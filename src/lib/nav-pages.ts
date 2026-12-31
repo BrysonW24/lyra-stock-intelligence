@@ -12,6 +12,7 @@ import {
   Compass,
   FileText,
   Fingerprint,
+  Flag,
   FlaskConical,
   Gauge,
   Gem,
@@ -62,6 +63,9 @@ import { BRIEFING_NAV_LABEL } from '@/lib/nav-labels';
 // from the menu's foot, from Settings, or by its address) while a bar that pinned it still works.
 export type NavItem = ExploreItem & { primary?: boolean; menu?: false };
 
+/** Where a goal is set. A goal is kept on an account, so Solo, which keeps none, lists no page for it. */
+export const GOAL_PAGE = '/goal/set';
+
 export const NAV_ITEMS: NavItem[] = [
   // YOUR DESK - what you own and act on
   { href: '/', label: 'Home', short: 'Home', icon: Gauge, bucket: 'desk', primary: true, gloss: 'Your book and what is setting up' },
@@ -70,6 +74,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: '/plan', label: 'Plan a trade', was: 'Trade Plan', short: 'Plan', icon: Target, bucket: 'desk', gloss: 'Size and cost for one name' },
   { href: '/trades', label: 'Your trades', was: 'Trade Log', short: 'Trades', icon: ReceiptText, bucket: 'desk', gloss: 'Every trade you have logged' },
   { href: '/twin', label: 'How you trade', was: 'Your Twin', short: 'Twin', icon: Fingerprint, bucket: 'desk', gloss: 'What Lyra has learned about you' },
+  { href: GOAL_PAGE, label: 'Set a goal', short: 'Goal', icon: Flag, bucket: 'desk', gloss: 'Your goal, as an amount and a date' },
   // DISCOVER - find the next opportunity
   { href: '/radar', label: "Today's scan", was: 'Signal Radar', short: 'Radar', icon: Radar, bucket: 'discover' },
   { href: '/small-caps', label: 'Small companies', was: 'Small Caps', short: 'SmCaps', icon: Microscope, bucket: 'discover' },
@@ -87,7 +92,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: '/intelligence', label: 'News that matters', was: 'Intelligence', short: 'Intel', icon: Newspaper, bucket: 'research' },
   { href: '/filings', label: 'Company filings', was: 'Filings & Evidence', short: 'Filings', icon: FileText, bucket: 'research' },
   { href: '/fundamentals', label: 'Company figures', was: 'Fundamentals', short: 'Fundies', icon: BarChart3, bucket: 'research' },
-  { href: '/supply-chain', label: 'Who supplies whom', was: 'Supply Chain', short: 'Chain', icon: Workflow, bucket: 'research' },
+  { href: '/supply-chain', label: 'Supply chains', was: 'Who supplies whom', short: 'Chain', icon: Workflow, bucket: 'research' },
   { href: '/comparison', label: 'Compare names', was: 'Comparison Lab', short: 'Compare', icon: GitCompare, bucket: 'research' },
   { href: '/world', label: 'The world today', short: 'World', icon: LayoutGrid, bucket: 'research' },
   { href: '/charts', label: 'Charts', short: 'Charts', icon: PieChart, bucket: 'research' },
@@ -98,10 +103,10 @@ export const NAV_ITEMS: NavItem[] = [
   { href: '/economy', label: 'Australian Economy', short: 'Economy', icon: HeartPulse, bucket: 'research' },
   { href: '/data', label: 'Stored data', short: 'Data', icon: BarChart3, bucket: 'research', gloss: 'Market events, event risks, fundamentals and valuation figures, as stored', menu: false },
   // PRACTICE - test ideas with no real money
-  { href: '/paper-bot', label: 'Practice account', was: 'Paper Bot', short: 'Paper Bot', icon: Bot, bucket: 'practice', primary: true },
+  { href: '/paper-bot', label: 'Practice account', was: 'Paper Bot', short: 'Practice', icon: Bot, bucket: 'practice', primary: true },
   { href: '/simulation', label: 'What-if tests', was: 'Simulation Lab', short: 'Simulate', icon: Calculator, bucket: 'practice' },
   { href: '/strategy-lab', label: 'Test a rule', was: 'Strategy Lab', short: 'Strategy', icon: FlaskConical, bucket: 'practice' },
-  { href: '/track-record', label: 'How past signals did', was: 'Track Record', short: 'Record', icon: Trophy, bucket: 'practice' },
+  { href: '/track-record', label: 'Track Record', was: 'How past signals did', short: 'Record', icon: Trophy, bucket: 'practice' },
   { href: '/calculators', label: 'Calculators', short: 'Calc', icon: Coins, bucket: 'practice' },
   // LEARN & SET UP
   // Live trading is the real-money desk, switched off, so it does not sit under "no real money" (audit V4-034, V4-046).
@@ -125,9 +130,9 @@ export const NAV_BUCKETS: NavBucket[] = [
   { id: 'learn', label: 'Learn', icon: GraduationCap, blurb: 'Get better, tune the rules', color: 'var(--lyra-ink-2)' },
 ];
 
-/** The pages the menu lists: every page not kept off it, and the briefing only while it is switched on. */
-export function menuPages(briefingOn: boolean): NavItem[] {
-  return NAV_ITEMS.filter((item) => item.menu !== false && (briefingOn || item.href !== '/briefing'));
+/** The pages the menu lists: every page not kept off it, the briefing only while it is switched on, and no goal page on Solo. */
+export function menuPages(briefingOn: boolean, solo = false): NavItem[] {
+  return NAV_ITEMS.filter((item) => item.menu !== false && (briefingOn || item.href !== '/briefing') && !(solo && item.href === GOAL_PAGE));
 }
 
 /** The menu's groups, each with its pages in menu order. */

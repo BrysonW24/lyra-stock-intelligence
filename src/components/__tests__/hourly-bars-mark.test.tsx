@@ -4,9 +4,12 @@
  * phone row and the Model Lab's radar evidence carry a visible "hourly bars" mark; Solo never does, since
  * Solo has no stored scan (its rows are read live or are samples).
  */
-import { cleanup, render } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SignalTable } from '@/components/SignalTable';
+import { hourlyMark } from '@/components/HourlyBarsMark';
+import { SimpleWatching } from '@/components/simple/SimpleWatching';
+import { StrategyLab } from '@/components/strategy/StrategyLab';
 import { RadarDetail } from '@/components/models/lab/ResultsView';
 import { demoDashboardData } from '@/lib/demo-data';
 import { HOURLY_MARK, isStoredRead } from '@/lib/bar-basis';
@@ -70,6 +73,33 @@ describe('the hourly bars mark (row 589)', () => {
     cleanup();
     expect(text({ ...stored, ...read, scoredDay: undefined })).toContain('Scored on the bar at ');
     expect(document.body.textContent).not.toMatch(/Last updated|2026-12-11T/);
+  });
+
+  it('marks only the stored row in a list that mixes both kinds (26 Dec 2026)', () => {
+    const rows = [stored, daily].map((signal) => ({ ...signal, lifecycleState: 'unchanged' as const }));
+    const data = { ...demoDashboardData, mode: 'supabase' as const, generatedFrom: 'supabase' as const, signals: rows, watchlist: rows.map(({ symbol, companyName }) => ({ ...demoDashboardData.watchlist[0]!, symbol, companyName })) };
+    const { container } = render(<SimpleWatching data={data} />);
+    const marks = [...container.querySelectorAll('[data-hourly-mark]')];
+    expect(marks).toHaveLength(1);
+    expect(marks[0]!.closest('li')?.textContent).toContain(stored.symbol);
+  });
+
+  it('marks a match on Strategy Lab in the phone row and in the wide table', () => {
+    const early = { ...stored, rsi: 40, rsiChange: 3, macdHistogramChange: 0.2, distanceFromLow: 4, volumeRatio: 1.4 };
+    const { container } = render(<StrategyLab signals={[early]} />);
+    fireEvent.click(within(screen.getByRole('list', { name: 'Rule sets' })).getAllByRole('button')[0]!);
+    const marks = [...container.querySelectorAll('[data-hourly-mark]')];
+    expect(marks.filter((mark) => mark.closest('ul'))).toHaveLength(1);
+    expect(marks.filter((mark) => mark.closest('table'))).toHaveLength(1);
+  });
+
+  it('marks nothing on Strategy Lab in Solo, and gives no mark to a daily, sample or unscored row', () => {
+    configured = false;
+    expect(marked(render(<StrategyLab signals={[stored, daily]} />).container)).toBe(false);
+    expect(hourlyMark(stored)).toBeUndefined();
+    configured = true;
+    expect(hourlyMark(stored)).toBeDefined();
+    for (const row of [daily, sample, { ...stored, score: null }, { ...stored, score: Number.NaN }, undefined]) expect(hourlyMark(row as typeof stored)).toBeUndefined();
   });
 
   it('the Solo flag overrides an unset scoredOn', () => {

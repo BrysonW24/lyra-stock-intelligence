@@ -42,6 +42,8 @@ export interface LocalTradeLog {
   /** One unit of the trade's currency in the cash's currency, as used, and the trading day of that rate. */
   fx_rate?: number;
   fx_session?: string;
+  /** Who published that rate, as the rate's own reply named it. Absent on trades logged before it was kept. */
+  fx_source?: string;
   /**
    * The holding exactly as it was before this trade (null = none held), and as the trade left it.
    * Undo puts back holding_before only while the holding still equals holding_after; a holding the
@@ -65,7 +67,7 @@ export interface LocalTradeLog {
 import { holdingSplit, inNewShares, knownSplits, splitDays, type HoldingSplit, type SplitActions } from '@/lib/holding-splits';
 import { requestHoldingActions } from '@/lib/request-holding-actions';
 import { NOT_COVERED, requestTickerLookup } from '@/lib/request-quote';
-import { isTypedPair } from '@/lib/trading/trade-intent';
+import { FEE_OVER_SALE, feeOverSale, isTypedPair } from '@/lib/trading/trade-intent';
 import {
   addLocalHolding,
   loadLocalHoldings,
@@ -74,7 +76,7 @@ import {
   type LocalHolding,
 } from './local-portfolio';
 import { tradeCurrency } from './symbols';
-import { formatCurrency, formatSessionDay, formatShares } from './format';
+import { formatSessionDay, formatSharePrice, formatShares } from './format';
 import {
   loadOnboardingSummary,
   saveOnboardingSummary,
@@ -162,8 +164,9 @@ function holdingAfterTrade(log: LocalTradeLog, saved: LocalHolding | undefined):
     quantity: q1,
     averageBuyPrice: a1,
     ...(existing?.notes !== undefined ? { notes: existing.notes } : {}),
-    // The lot keeps its fee and the day it was first bought; a typed fee adds to the lot's fees.
-    ...(log.fee ? { brokerageFee: (existing?.brokerageFee ?? 0) + log.fee } : existing?.brokerageFee ? { brokerageFee: existing.brokerageFee } : {}),
+    // The lot keeps its fees and the day it was first bought, and a buy's own fee is added to them. A sale's fee came out
+    // of the money it brought in, so it is no part of what the shares still held cost (as on an account, migration 149).
+    ...(log.fee && log.side === 'buy' ? { brokerageFee: (existing?.brokerageFee ?? 0) + log.fee } : existing?.brokerageFee ? { brokerageFee: existing.brokerageFee } : {}),
     // The same rule as the account (migration 131): the purchase day only moves EARLIER, and only on a buy. More shares
     // never make a held lot newer, and the day of a sale says nothing about when the shares were bought. Shares held
     // with no day keep none: the day of a new buy is not theirs, and would be shown as certain.
@@ -229,7 +232,7 @@ export const RATE_TIMEOUT_MS = 5_000;
  * unrounded. Null for any other pair, a failed read, or one slower than RATE_TIMEOUT_MS - a hung request
  * must never leave the form saying "Logging..." for good.
  */
-async function readRate(from: string, to: string): Promise<{ rate: number; session: string } | null> {
+async function readRate(from: string, to: string): Promise<{ rate: number; session: string; source?: string } | null> {
   if ([from, to].sort().join('/') !== 'AUD/USD') return null;
   const controller = typeof AbortController === 'undefined' ? null : new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -243,10 +246,12 @@ async function readRate(from: string, to: string): Promise<{ rate: number; sessi
     try {
       const reply = await fetch('/api/portfolio/fx', controller ? { signal: controller.signal } : undefined);
       if (!reply.ok) return null;
-      const json = (await reply.json()) as { audPerUsd?: number | null; rateSession?: string | null };
+      const json = (await reply.json()) as { audPerUsd?: number | null; rateSession?: string | null; source?: string | null };
       const audPerUsd = json.audPerUsd;
       if (typeof audPerUsd !== 'number' || !Number.isFinite(audPerUsd) || audPerUsd <= 0 || !json.rateSession) return null;
-      return { rate: from === 'USD' ? audPerUsd : 1 / audPerUsd, session: json.rateSession };
+      // Kept only when the reply names one in plain words: a source is never filled in here.
+      const source = typeof json.source === 'string' && /^[A-Za-z][A-Za-z .&'-]{1,59}$/.test(json.source) ? json.source : undefined;
+      return { rate: from === 'USD' ? audPerUsd : 1 / audPerUsd, session: json.rateSession, ...(source ? { source } : {}) };
     } catch {
       return null;
     }
@@ -258,8 +263,8 @@ async function readRate(from: string, to: string): Promise<{ rate: number; sessi
   }
 }
 
-/** The share's splits, or null when they could not be read in time: the sale then goes by the saved count, as typed. */
-async function readSplits(symbol: string): Promise<SplitActions | null> {
+/** The share's splits, or null when they could not be read in time: a logged sale then goes by the saved count, as typed. */
+export async function readSplits(symbol: string): Promise<SplitActions | null> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<null>((resolve) => {
     timer = setTimeout(() => resolve(null), RATE_TIMEOUT_MS);
@@ -290,7 +295,7 @@ export { tradeCurrency };
 
 interface CashPlan {
   /** What goes on the log: the cash it moves, in the cash's currency, and how that was reached. */
-  fields: Pick<LocalTradeLog, 'cash_moved' | 'cash_currency' | 'fx_rate' | 'fx_session'>;
+  fields: Pick<LocalTradeLog, 'cash_moved' | 'cash_currency' | 'fx_rate' | 'fx_session' | 'fx_source'>;
   /** Said once the trade is logged: what was taken from or added to the cash, and at which rate, or that it was left alone. */
   note?: string;
   /** Said instead of logging, when the buy is larger than the saved cash. */
@@ -298,6 +303,9 @@ interface CashPlan {
   /** Why the cash is left alone, as a phrase ("none is saved in Lyra"): kept on the log and said before logging. */
   why?: string;
 }
+
+/** What a trade does to cash. A fee is paid either way: on top of a buy, and out of what a sale brings in (as migration 149). */
+const cashOf = (side: 'buy' | 'sell', notional: number, fee: number) => (side === 'buy' ? -(notional + fee) : notional - fee);
 
 /**
  * What a trade does to the saved cash. The same currency moves it by cash_delta. Another currency is
@@ -335,10 +343,10 @@ async function planCash(cashDelta: number, tradeIn: string | undefined, tradedOn
       };
     }
     const moved = cents(cashDelta * fx.rate);
-    fields = { cash_moved: moved, cash_currency: cashIn, fx_rate: fx.rate, fx_session: fx.session };
+    fields = { cash_moved: moved, cash_currency: cashIn, fx_rate: fx.rate, fx_session: fx.session, ...(fx.source ? { fx_source: fx.source } : {}) };
     const rate = `${rateWords(fx.rate)} ${cashIn} per ${tradeIn}`;
-    words = `This buy comes to ${formatCurrency(Math.abs(moved), cashIn)} at ${rate}, more than the cash you have saved in Lyra, so it was not logged.`;
-    const amount = formatCurrency(Math.abs(moved), cashIn);
+    words = `This buy comes to ${formatSharePrice(Math.abs(moved), cashIn)} at ${rate}, more than the cash you have saved in Lyra, so it was not logged.`;
+    const amount = formatSharePrice(Math.abs(moved), cashIn);
     const day = formatSessionDay(fx.session);
     // A back-dated trade still takes the latest rate Lyra has: say so, rather than imply it is that day's.
     // A trade dated today is not back-dated, even when the latest rate is yesterday's close.
@@ -357,11 +365,13 @@ async function planCash(cashDelta: number, tradeIn: string | undefined, tradedOn
 /** What logging a trade would do to the saved cash, worked out before the reader confirms. */
 export type CashPreview =
   /** The cash moves: `amount` (always positive) off a buy or onto a sale, in the cash's currency. */
-  | { kind: 'moves'; amount: number; cashIn: string; tradeIn: string; rate?: number; session?: string }
+  | { kind: 'moves'; amount: number; cashIn: string; tradeIn: string; rate?: number; session?: string; /** Where the rate is from. Absent when its reply named none. */ rateFrom?: string }
   /** The cash is left alone, and why, as a phrase. */
   | { kind: 'left'; why: string }
   /** A buy bigger than the saved cash: the store will not log it. */
-  | { kind: 'too-big'; amount: number; cashIn: string };
+  | { kind: 'too-big'; amount: number; cashIn: string }
+  /** A sale whose fee is more than it brings in: the store will not log it, in these words. */
+  | { kind: 'refused'; words: string };
 
 /**
  * The same plan addLocalTradeLog makes, for a trade the reader has typed but not logged, so the form
@@ -369,11 +379,12 @@ export type CashPreview =
  * trade's currency is its listing's (a quote naming another currency can still change it when logged).
  */
 export async function previewTradeCash(input: { side: 'buy' | 'sell'; symbol: string; shares: number; price: number; fee?: number; tradedOn?: string }): Promise<CashPreview> {
+  if (input.side === 'sell' && feeOverSale(input.shares, input.price, input.fee)) return { kind: 'refused', words: FEE_OVER_SALE };
   const symbol = input.symbol.trim().toUpperCase();
   const tradeIn = tradeCurrency(symbol);
   const fee = typeof input.fee === 'number' && input.fee > 0 ? Math.round(input.fee * 100) / 100 : 0;
   const notional = Math.round(input.shares * input.price * 10_000) / 10_000;
-  const cashDelta = (input.side === 'buy' ? -1 : 1) * (notional + fee);
+  const cashDelta = cashOf(input.side, notional, fee);
   const plan = await planCash(cashDelta, tradeIn, input.tradedOn);
   const cashIn = plan.fields.cash_currency ?? '';
   if (plan.refusal) return { kind: 'too-big', amount: Math.abs(plan.fields.cash_moved ?? cashDelta), cashIn };
@@ -383,7 +394,7 @@ export async function previewTradeCash(input: { side: 'buy' | 'sell'; symbol: st
     amount: Math.abs(plan.fields.cash_moved),
     cashIn,
     tradeIn,
-    ...(plan.fields.fx_rate ? { rate: plan.fields.fx_rate, session: plan.fields.fx_session } : {}),
+    ...(plan.fields.fx_rate ? { rate: plan.fields.fx_rate, session: plan.fields.fx_session, ...(plan.fields.fx_source ? { rateFrom: plan.fields.fx_source } : {}) } : {}),
   };
 }
 
@@ -417,6 +428,10 @@ export async function addLocalTradeLog(input: {
   if (!symbol || !Number.isFinite(notional) || notional <= 0) return null;
 
   const side = input.side === 'sell' ? 'sell' : 'buy';
+  if (side === 'sell' && typed && feeOverSale(typed.shares, typed.price, input.fee)) {
+    input.onRefused?.(FEE_OVER_SALE);
+    return null;
+  }
   const tradedOn = typed && input.tradedOn && /^\d{4}-\d{2}-\d{2}$/.test(input.tradedOn) ? input.tradedOn : undefined;
   // A sale cannot be bigger than the position: the store refuses it, not only a form in front of it.
   const splits = snapshotHolding(symbol) ? await readSplits(symbol) : null;
@@ -490,7 +505,7 @@ export async function addLocalTradeLog(input: {
   const fee = typed && typeof input.fee === 'number' && input.fee > 0 ? Math.round(input.fee * 100) / 100 : 0;
   // A unit that is not a currency code (London's pence) is left unnamed, never read as dollars.
   const currency = tradeCurrency(symbol, quoted);
-  const cashDelta = (side === 'buy' ? -1 : 1) * (notional + fee);
+  const cashDelta = cashOf(side, notional, fee);
   const plan = await planCash(cashDelta, currency, tradedOn);
   if (plan.refusal) {
     input.onRefused?.(plan.refusal, 'shares');

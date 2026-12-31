@@ -39,21 +39,49 @@ function account(muteAll: boolean, snoozedUntil: string | null, briefingsOnly = 
   return patches;
 }
 
-it('shows the three Sydney editions instead of per-stock controls for a briefing-only account', async () => {
+it('shows the three Sydney editions beside every other control for a briefing-only account', async () => {
   account(false, null, true);
   render(<PushNotificationSetup />);
-  expect(await screen.findByText('Telegram briefings')).toBeTruthy();
+  expect(await screen.findByText('Your briefs')).toBeTruthy();
   for (const label of ['8 am', 'Noon', '6 pm']) expect(screen.getByText(label)).toBeTruthy();
-  expect(screen.queryByText('Minimum score')).toBeNull();
-  expect(screen.getByRole('button', {name:'Muted'})).toBeTruthy();
+  expect(screen.getByText('How many')).toBeTruthy();
+  expect(screen.getByText('Noon').closest('li')?.textContent).toContain('Monday to Friday');
+  // Alerts mutes the briefs too, Stock alerts is the way back, and no brief has a switch of its own.
+  expect(screen.getAllByRole('switch').map((one) => one.getAttribute('aria-label'))).toEqual(
+    ['Alerts', 'Stock alerts', 'This phone', 'My holdings', 'My watchlist', 'Price levels I set', 'Practice trades']);
 });
 
-// The Alerts control's On: quiet hours off, unmuted (Lyra-comms N1).
-const on = () => screen.getByRole('button', { name: 'On' });
+// The Alerts control's On: unmuted, with the saved quiet hours left as they are.
+const on = () => screen.getByRole('switch', { name: 'Alerts' });
 const chooseOn = async () => {
   fireEvent.click(on());
-  await waitFor(() => expect(on().getAttribute('aria-pressed')).toBe('true'));
+  await waitFor(() => expect(on().getAttribute('aria-checked')).toBe('true'));
 };
+
+describe('an Alerts switch that did not save', () => {
+  it.each([
+    ['the connection is lost', () => { throw new TypeError('Failed to fetch'); }, 'Check your connection and try again.'],
+    ['the server fails', () => new Response('{"ok":false,"error":"relation does not exist"}', { status: 500 }), 'Check your connection and try again.'],
+    ['the reader was signed out', () => new Response('{"ok":false,"error":"Sign in to set up notifications."}', { status: 401 }), 'Sign in to set up notifications.'],
+  ])('when %s: says so under the switch, which is back where it was', async (_when, answer, line) => {
+    vi.stubGlobal('fetch', async (_url: string, init?: RequestInit) =>
+      init?.method === 'PATCH' ? answer() : new Response(JSON.stringify({ ok: true, preferences: { ...DEFAULT_NOTIFICATION_PREFERENCES, perStockPings: true }, snoozedUntil: null })));
+    render(<PushNotificationSetup />);
+    const alerts = await screen.findByRole('switch', { name: 'Alerts' });
+    const before = alerts.getAttribute('aria-checked');
+    fireEvent.click(alerts);
+    const notice = await screen.findByRole('alert');
+    const words = notice.textContent!.replace(/\s+/g, ' ');
+    for (const said of ['Alerts not saved', 'The switch is back where it was.', line]) expect(words).toContain(said);
+    // A browser's or a database's own error is not for a reader.
+    expect(words).not.toMatch(/fetch|relation/);
+    expect(alerts.getAttribute('aria-checked')).toBe(before);
+    // Between the switch and the places alerts go, and Save keeps its own word: there is nothing of its to try again.
+    expect(screen.getByRole('region', { name: 'Alerts' }).compareDocumentPosition(notice) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'Send to' }).compareDocumentPosition(notice) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+    expect(screen.getByRole('button', { name: /save preferences/i })).toBeTruthy();
+  });
+});
 
 describe('choosing in the Alerts control on the notification screen', () => {
   it('leaves a snooze running and still says when it ends', async () => {
@@ -65,9 +93,10 @@ describe('choosing in the Alerts control on the notification screen', () => {
     await screen.findByText(/Snoozed until/);
     await chooseOn();
 
-    expect(patches[0]).toMatchObject({ alertMode: 'live', muteAll: false, quietHoursEnabled: false });
+    expect(patches[0]).toMatchObject({ alertMode: 'live', muteAll: false });
+    expect(patches[0]).not.toHaveProperty('quietHoursEnabled');
     expect(patches[0]).not.toHaveProperty('mutedUntil');
-    expect(loadAlertPrefs()).toMatchObject({ mode: 'live', quietHoursEnabled: false, mutedUntil: Date.parse(until) });
+    expect(loadAlertPrefs()).toMatchObject({ mode: 'live', quietHoursEnabled: true, mutedUntil: Date.parse(until) });
     expect(screen.getByText(/Snoozed until/).textContent).toContain(snoozeEndLabel(until));
   });
 
@@ -76,11 +105,13 @@ describe('choosing in the Alerts control on the notification screen', () => {
     saveAlertPrefsOnDevice({ mode: 'muted' });
 
     render(<PushNotificationSetup />);
-    await screen.findByText(/Your alerts are muted/);
+    await screen.findByText('Muted until you turn them on');
     await chooseOn();
 
-    expect(patches[0]).toMatchObject({ alertMode: 'live', muteAll: false, quietHoursEnabled: false });
-    expect(screen.queryByText(/Your alerts are muted/)).toBeNull();
+    expect(patches[0]).toMatchObject({ alertMode: 'live', muteAll: false });
+    expect(patches[0]).not.toHaveProperty('quietHoursEnabled');
+    expect(screen.getByText('10pm to 7am')).toBeTruthy();
+    expect(screen.queryByText('Muted until you turn them on')).toBeNull();
     expect(loadAlertPrefs()).toMatchObject({ mode: 'live', mutedUntil: null });
   });
 
@@ -105,39 +136,9 @@ describe('choosing in the Alerts control on the notification screen', () => {
     saveAlertPrefsOnDevice({ mutedUntil: Date.parse(inAnHour()) });
 
     render(<PushNotificationSetup />);
-    await screen.findByText(/off until you choose On or Quiet hours/);
+    await screen.findByText('Levels you set still arrive');
     await chooseOn();
 
     expect(loadAlertPrefs().mutedUntil).toBeNull();
-  });
-});
-
-describe('minimum notification score (row 515)', () => {
-  it('keeps malformed drafts and sends only an accepted number', async () => {
-    const patches = account(false, null);
-    render(<PushNotificationSetup />);
-
-    await screen.findByRole('button', { name: 'On' });
-    fireEvent.click(screen.getByRole('button', { name: /^Minimum score/ }));
-    const score = screen.getByRole('textbox', { name: 'Minimum signal score' }) as HTMLInputElement;
-    await waitFor(() => expect(score.matches(':disabled')).toBe(false));
-    expect(score.getAttribute('inputmode')).toBe('numeric');
-    const accepted = score.value;
-    const saveButtons = () => screen.getAllByRole('button', { name: 'Save preferences' }) as HTMLButtonElement[];
-
-    for (const value of ['', '-1', '100.5', '101', '1e2']) {
-      fireEvent.change(score, { target: { value } });
-      expect(score.value).toBe(value);
-      expect(screen.getByText(`Enter a whole number from 0 to 100. Still using ${accepted}.`)).toBeTruthy();
-      expect(saveButtons().every((button) => button.disabled)).toBe(true);
-    }
-    expect(patches).toEqual([]);
-
-    fireEvent.change(score, { target: { value: '0' } });
-    expect(score.getAttribute('aria-invalid')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
-    fireEvent.click(saveButtons()[0]);
-    await waitFor(() => expect(patches).toHaveLength(1));
-    expect(patches[0]?.minRelevanceScore).toBe(0);
   });
 });

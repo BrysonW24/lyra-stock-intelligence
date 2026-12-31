@@ -49,6 +49,31 @@ describe('TickerRow with a small line', () => {
     }
   });
 
+  it('puts the line at the end of the company line in a row that opens or has a bell, where a phone has no room beside the figure', () => {
+    const { container } = render(
+      <ul>
+        <TickerRow symbol="PLTR" company="Palantir" value="US$84.10" sub="+3.2% today" subTone="up" spark={<Spark values={[0, 1, 3]} />} />
+        <TickerRow symbol="WDS.AX" company="Woodside" value="A$27.45" sub="+1.8% on Wednesday" subTone="up" spark={<Spark values={[0, 2, 1]} />} opened={<p>Score 82</p>} />
+        <TickerRow symbol="CSL.AX" value="A$270.10" sub="-0.4% on Wednesday" subTone="down" spark={<Spark values={[0, 2, 1]} />} bell={<button type="button">Alerts</button>} />
+        <TickerRow symbol="BHP.AX" company="BHP Group" value="A$45.10" sub="+0.2% on Wednesday" subTone="up" bell={<button type="button">Alerts</button>} />
+      </ul>,
+    );
+    const [plain, opens, belled, unlined] = [...container.querySelectorAll('li')];
+    // A plain row keeps it before the figure, with no line of its own for the company.
+    expect(plain!.querySelector('[data-company]')).toBeNull();
+    expect(plain!.querySelector('svg path')).toBeTruthy();
+    // One line, in the company's line, which runs the row's width on a phone.
+    for (const row of [opens!, belled!]) {
+      expect(row.querySelectorAll('svg[viewBox="0 0 100 100"]')).toHaveLength(1);
+      expect(row.querySelector('[data-company] svg path')).toBeTruthy();
+      expect(row.querySelector('[data-company]')!.className).toContain('col-span-full');
+    }
+    // With no company the line still has its place, and a row without a line is as it was.
+    expect(belled!.querySelector('[data-company]')!.textContent).toBe('');
+    expect(unlined!.querySelector('[data-company]')!.className).not.toContain('flex');
+    expect(unlined!.querySelector('[data-company]')!.textContent).toBe('BHP Group');
+  });
+
   it('leaves a row without one as it was, and draws none beside a score chip', () => {
     const { container } = render(
       <ul>
@@ -91,6 +116,12 @@ describe('MarketTiles', () => {
     expect(screen.getByRole('link', { name: /Australia/ }).getAttribute('href')).toBe('/markets');
     expect(screen.queryByRole('link', { name: /Europe/ })).toBeNull();
     expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('a tile that opens something is heard by the words it is given, where the caller gives them', () => {
+    render(<MarketTiles label="Markets" tiles={[{ ...tiles[0]!, said: 'Australia, +0.4%. Open Updates' }, { ...tiles[1]!, said: 'never heard: nothing to press' }]} />);
+    expect(screen.getByRole('link', { name: 'Australia, +0.4%. Open Updates' }).getAttribute('href')).toBe('/markets');
+    expect(document.querySelectorAll('[aria-label]')).toHaveLength(2);
   });
 
   it('names what the figure is under the region, and draws no line where there is no series', () => {
@@ -189,6 +220,79 @@ describe('ThemeMap', () => {
     expect(ai / area(container.querySelector('[data-theme-block="Quantum"]'))).toBeCloseTo(2, 5);
   });
 
+  /** A tall map's blocks in px on a phone, where the map is the screen less 66px of edges, with each block's weight. */
+  const drawn = (weights: number[], screenWidth: number) => {
+    const { container } = render(<ThemeMap tall label="Themes" blocks={weights.map((weight, place) => ({ name: `T${place}`, weight, move: 1, text: '+1.0%' }))} />);
+    const found = [...container.querySelectorAll<HTMLElement>('[data-theme-block]')].map((el) => ({
+      weight: weights[Number(el.dataset.themeBlock!.slice(1))]!,
+      width: (parseFloat(el.style.width) / 100) * (screenWidth - 66),
+      height: (parseFloat(el.style.height) / 100) * 288,
+    }));
+    cleanup();
+    return found;
+  };
+
+  it.each([320, 375, 430])('at %ipx keeps every block wide enough for its name and high enough to press, and a bigger one always holds more', (screenWidth) => {
+    // The same made-up counts every run: 3 to 77 names in two to six themes.
+    let seed = 7;
+    const count = () => {
+      seed = (seed * 16807) % 2147483647;
+      return 3 + (seed % 75);
+    };
+    const faults: string[] = [];
+    for (let themes = 2; themes <= 6; themes += 1) {
+      for (let round = 0; round < 60; round += 1) {
+        const weights = Array.from({ length: themes }, count);
+        const map = drawn(weights, screenWidth);
+        if (map.length !== themes) faults.push(`${weights}: ${map.length} blocks`);
+        if (map.some((one) => one.width < 79.9)) faults.push(`${weights}: too narrow`);
+        if (map.some((one) => one.height < 45.9)) faults.push(`${weights}: too low`);
+        if (map.some((one) => map.some((other) => one.weight > other.weight && one.width * one.height <= other.width * other.height))) faults.push(`${weights}: a lighter theme is as big`);
+      }
+    }
+    expect(faults).toEqual([]);
+  });
+
+  it.each([320, 375, 1160])('at %ipx keeps the same true of seven to twelve themes, which are set in rows', (screenWidth) => {
+    let seed = 7;
+    const count = () => {
+      seed = (seed * 16807) % 2147483647;
+      return 1 + (seed % 24);
+    };
+    // Small companies on 27 Dec 2026, then made-up counts.
+    const sets = [[5, 5, 4, 3, 3, 3, 2, 2, 2, 1]];
+    for (let themes = 7; themes <= 12; themes += 1) for (let round = 0; round < 15; round += 1) sets.push(Array.from({ length: themes }, count));
+    const faults: string[] = [];
+    for (const weights of sets) {
+      const map = drawn(weights, screenWidth);
+      if (map.length !== weights.length) faults.push(`${weights}: ${map.length} blocks`);
+      if (map.some((one) => one.width < 79.9)) faults.push(`${weights}: too narrow`);
+      if (map.some((one) => one.height < 45.9)) faults.push(`${weights}: too low`);
+      if (map.some((one) => map.some((other) => one.weight > other.weight && one.width * one.height <= other.width * other.height))) faults.push(`${weights}: a lighter theme is as big`);
+      const area = map.reduce((sum, one) => sum + one.width * one.height, 0);
+      if (Math.abs(area - (screenWidth - 66) * 288) > 1) faults.push(`${weights}: the blocks do not fill the map`);
+    }
+    expect(faults).toEqual([]);
+  });
+
+  it('makes a block that chooses a button, with the name and the move it says as a link', () => {
+    const chosen: string[] = [];
+    render(<ThemeMap label="Themes" blocks={[{ name: 'AI', weight: 2, move: 3.1, text: '+3.1%', onPress: () => chosen.push('AI') }, { name: 'Energy', weight: 1, move: 0, text: '0.0%' }]} />);
+    fireEvent.click(screen.getByRole('button', { name: 'AI +3.1%' }));
+    expect(chosen).toEqual(['AI']);
+    // A block with neither stays plain words.
+    expect(screen.getAllByRole('button')).toHaveLength(1);
+    expect(screen.queryByRole('link')).toBeNull();
+  });
+
+  it('leaves a map that already reads right as it was: near its true shares', () => {
+    // Home's five on 25 Dec 2026.
+    const weights = [75, 68, 28, 15, 10];
+    const map = drawn(weights, 320);
+    const whole = 254 * 288;
+    for (const one of map) expect(Math.abs((one.width * one.height) / whole / (one.weight / 196) - 1)).toBeLessThan(0.1);
+  });
+
   it('prints each name with its move, solid from 1% and pale under it, green up and red down', () => {
     render(<ThemeMap label="Themes" blocks={blocks} />);
     expect(classOf(screen.getByText('AI').parentElement)).toMatch(/bg-positive(\s|$)/);
@@ -196,6 +300,13 @@ describe('ThemeMap', () => {
     expect(classOf(screen.getByText('Quantum').parentElement)).toMatch(/bg-negative(\s|$)/);
     expect(screen.getByText('+3.1%')).toBeTruthy();
     expect(screen.getByText('-2.4%')).toBeTruthy();
+  });
+
+  it('lets the one long word in a name break where a block is narrower than it, and says the name whole', () => {
+    const names = ['Semiconductors', 'AGI infrastructure', 'Cybersecurity', 'Critical minerals'];
+    render(<ThemeMap tall label="Themes" blocks={names.map((name) => ({ name, weight: 1, move: 1, text: '+1.0%', onPress: () => undefined }))} />);
+    const shown = names.map((name) => screen.getByRole('button', { name: `${name} +1.0%` }).querySelector('b')!.textContent!);
+    expect(shown.map((words) => words.split('\u00ad'))).toEqual([['Semicon', 'ductors'], ['AGI infra', 'structure'], ['Cyber', 'security'], ['Critical minerals']]);
   });
 
   it('opens a theme that has a page, saying its name and move, and draws nothing with no themes', () => {

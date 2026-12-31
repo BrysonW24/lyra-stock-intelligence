@@ -1,4 +1,4 @@
-import { formatCurrency, formatPercent, toneClass } from '@/lib/format';
+import { formatSharePrice, formatPercent, toneClass } from '@/lib/format';
 import { tradeCurrency } from '@/lib/symbols';
 import type { PortfolioHolding } from '@/types/scanner';
 import { currencyWord } from '@/lib/money-named';
@@ -50,7 +50,9 @@ const hasGain = (holding: PortfolioHolding) => hasCost(holding) && holding.split
 
 /** What stands where a total gain cannot be drawn. */
 export function noGainWords(holdings: PortfolioHolding[]): string {
-  return holdings.some((holding) => hasCost(holding) && holding.splitCheck === 'pending') ? 'Checking splits' : NO_COST;
+  if (holdings.some((holding) => hasCost(holding) && holding.splitCheck === 'pending')) return 'Checking splits';
+  if (holdings.some((holding) => hasCost(holding) && !isPriced(holding))) return 'Price unavailable';
+  return NO_COST;
 }
 
 /** A loss that may only be an unread split is not coloured as one. */
@@ -159,6 +161,8 @@ export interface FxRates {
   /** The day the rates are from, as shown to the reader, e.g. "10 Dec", or "read 10 Dec" when only the read is known. */
   asOf: string;
   usdPer: Record<string, number>;
+  /** Who published the rates and what was done to them, said beside the day wherever a total uses one. */
+  source?: string;
 }
 
 /** An amount in another currency at the day's rate, or null when there is no rate for it. */
@@ -189,15 +193,25 @@ export interface Book extends CurrencyTotal {
   valued: Array<{ holding: PortfolioHolding; value: number }>;
   /** What the figures leave out, in plain words; null when they cover the whole book. */
   note: string | null;
+  /** Every holding is in the total and no share count is in doubt. A note that only names the rate a currency was converted at leaves it true. */
+  whole?: boolean;
   /** Worth of the holdings in `value` that have no cost saved, so are in no gain. */
   uncostedValue: number;
   /** What `pnl` leaves out or cannot vouch for; null when there is nothing to say. */
   gainNote: string | null;
+  /** Set when a gain in another currency is in `pnl`: what a gain at one day's rate leaves out. */
+  rateNote: string | null;
   /** What to show when `pnl` is NaN. */
   noGain: string;
   /** `pnl` counts a holding whose splits could not be read. */
   doubted: boolean;
 }
+
+/**
+ * The cost is converted at the same day's rate as the value, not at the rate of the day each share was bought. So the
+ * gain has the share price in it and none of what the exchange rate did in between, and the cost is not what was paid.
+ */
+export const GAIN_AT_TODAYS_RATE = "Your gain uses today's exchange rate for what you paid as well, so it leaves out what the rate itself has done since you bought.";
 
 /**
  * One total for the surfaces that can only show one. It is in the preferred (cash) currency when the
@@ -213,7 +227,10 @@ export function bookTotals(holdings: PortfolioHolding[], preferred: string | nul
   const fx = preferred === null ? null : rates;
   const currency =
     preferred !== null && (cash > 0 || totals.some((total) => total.currency === preferred)) ? preferred : (totals[0]?.currency ?? preferred ?? '');
-  const base = totals.find((total) => total.currency === currency) ?? { currency, value: 0, pnl: 0, cost: 0 };
+  // Cash can select a base currency with no priced holding in it. That is unknown P&L,
+  // whereas a genuinely empty book retains its zero starting figure.
+  const base = totals.find((total) => total.currency === currency) ??
+    { currency, value: 0, pnl: holdings.length === 0 ? 0 : Number.NaN, cost: 0 };
   const converted = fx ? totals.filter((total) => total.currency !== currency && convert(1, total.currency, currency, fx) !== null) : [];
   const into = (amount: number, from: string) => convert(amount, from, currency, fx) as number;
   const costedConverted = converted.filter((total) => Number.isFinite(total.pnl));
@@ -228,7 +245,7 @@ export function bookTotals(holdings: PortfolioHolding[], preferred: string | nul
   };
   const others = totals
     .filter((total) => total.currency !== currency && !converted.includes(total))
-    .map((total) => `${formatCurrency(total.value, total.currency)} in ${currencyWord(total.currency)} (no exchange rate applied)`);
+    .map((total) => `${formatSharePrice(total.value, total.currency)} in ${currencyWord(total.currency)} (no exchange rate applied)`);
   const usedRates = converted.map((total) => rateWords(total.currency, currency, fx as FxRates));
   const left = [...others, notPricedNote(holdings)].filter(Boolean);
   const unclear = splitUnclearNote(holdings);
@@ -238,7 +255,10 @@ export function bookTotals(holdings: PortfolioHolding[], preferred: string | nul
   // is only meaningful in one currency. The notes and the doubt flag cover everything in the total.
   const own_ = covered.filter((holding) => currencyOf(holding) === currency);
   const uncosted = covered.filter((holding) => !hasGain(holding));
-  const inNote = usedRates.length > 0 ? `Includes ${converted.map((total) => formatCurrency(total.value, total.currency)).join(' and ')} converted at ${usedRates.join(', ')} (${(fx as FxRates).asOf}).` : null;
+  // Filtering the book to priced holdings loses the reason an otherwise costed share has no gain.
+  const missingRate = covered.length === 0 && others.length > 0 &&
+    holdings.some((holding) => isPriced(holding) && hasGain(holding));
+  const inNote = usedRates.length > 0 ? `Includes ${converted.map((total) => formatSharePrice(total.value, total.currency)).join(' and ')} converted at ${usedRates.join(', ')} (${[(fx as FxRates).asOf, (fx as FxRates).source].filter(Boolean).join(', ')}).` : null;
   return {
     ...own,
     pnlPct: own.cost > 0 ? (own.pnl / own.cost) * 100 : Number.NaN,
@@ -246,8 +266,10 @@ export function bookTotals(holdings: PortfolioHolding[], preferred: string | nul
     valued: covered.map((holding) => ({ holding, value: into(holding.marketValue, currencyOf(holding)) })),
     uncostedValue: finiteSum(uncosted.map((holding) => into(holding.marketValue, currencyOf(holding)) ?? holding.marketValue)),
     gainNote: gainNotes(covered),
-    noGain: noGainWords(covered),
+    rateNote: costedConverted.length > 0 ? GAIN_AT_TODAYS_RATE : null,
+    noGain: missingRate ? 'No exchange rate available' : noGainWords(holdings),
     doubted: covered.some((holding) => holding.splitCheck === 'failed' && hasCost(holding)),
+    whole: left.length === 0 && !unclear,
     note: [inNote, left.length > 0 ? `Not in this total: ${left.join('; ')}${unclear ? '.' : ''}` : null, unclear && `${unclear}.`].filter(Boolean).join(' ') || null,
   };
 }

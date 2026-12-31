@@ -1,6 +1,6 @@
 'use client';
 
-import { useTransition } from 'react';
+import { useTransition, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { Action, HeadlineFigure, ListCard, Notice, PlainRow, TextAction } from '@/components/ScreenKit';
 import { CandleGuide, CandleKeys, CandlesChart } from '@/components/ScreenKitCandles';
@@ -9,7 +9,7 @@ import { SpanSwitch } from '@/components/ScreenKitForms';
 import { writtenDay } from '@/lib/local-day';
 import { currencyWord } from '@/lib/money-named';
 import { changeWords, markWords, priceMarks, priceWords, sharesWords, type Candles, type CandleSlot, type CandleView } from './candles';
-import type { Span } from './how-it-is-doing';
+import { ADJUSTED, type Span } from './how-it-is-doing';
 
 type Read = Extract<Candles, { status: 'read' }>;
 
@@ -23,7 +23,7 @@ function heard(slot: CandleSlot, currency: string): string {
 }
 
 /** The candles in place of the line, inside the How it is doing card (mockups/chart-candles-v3.html, frames 1 and 2). */
-export function CandlesBody({ symbol, candles, view, onSpan, chosen, onChoose, reading, onReading }: {
+export function CandlesBody({ symbol, candles, view, onSpan, chosen, onChoose, reading, onReading, over, under, dividends = false, note }: {
   symbol: string;
   candles: Read;
   view: CandleView;
@@ -33,6 +33,11 @@ export function CandlesBody({ symbol, candles, view, onSpan, chosen, onChoose, r
   /** Whether How to read one is open, on a phone. */
   reading: boolean;
   onReading: () => void;
+  /** The splits over the bars, the dividends under them, and what to say of either (`ShareMarks`). */
+  over?: ReactNode;
+  under?: ReactNode;
+  dividends?: boolean;
+  note?: ReactNode;
 }) {
   const ranges = view.slots.flatMap((slot) => (slot.range ? [slot.range] : []));
   // A place with no bar still has a close to point at, so the scale holds that too.
@@ -56,14 +61,18 @@ export function CandlesBody({ symbol, candles, view, onSpan, chosen, onChoose, r
         onChoose={onChoose}
         pins={view.pins}
         sharesWords={sharesWords}
+        over={over}
+        under={under}
       />
-      <CandleKeys number={view.pins[0]?.number} numberName="Its row under What is new" />
+      <CandleKeys number={view.pins[0]?.number} numberName="Its row under What is new" dividends={dividends} />
+      {note}
       {view.missing ? <p className="text-small text-ink-2">{view.missing}</p> : null}
       <div className="lg:hidden">
         <TextAction label={reading ? 'Hide how to read one' : 'How to read one'} onClick={onReading} />
       </div>
       <p className="text-xs text-ink-3">
         Yahoo Finance daily prices, to {writtenDay(candles.through)}
+        <span className="block">{ADJUSTED}</span>
         {newest.soFar ? <span className="block">The last bar is the {view.each} so far.</span> : null}
       </p>
     </>
@@ -90,7 +99,7 @@ export function CandleDetails({ candles, view, chosen, reading, onLine }: { cand
             ) : null}
             <PlainRow tall strong name={closeWord(slot)} value={money(slot.close)} valueNote={change ? `${change.text} ${view.each === 'day' ? 'on the day' : 'in the week'}` : undefined} valueNoteTone={change?.tone} />
             {slot.shares === null ? null : <PlainRow tall strong name="Shares traded" second={view.usual ? `${view.usual.label}: ${sharesWords(view.usual.shares)}` : undefined} value={sharesWords(slot.shares)} />}
-            {pin ? <PlainRow tall number={pin.number} name={pin.title} second={pin.detail} /> : null}
+            {pin ? <PlainRow tall number={pin.number} name={pin.title} second={pin.detail} href={pin.href} external={pin.href !== undefined} /> : null}
           </ListCard>
         </div>
       ) : null}

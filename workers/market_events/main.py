@@ -11,11 +11,13 @@ import os
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
+from workers.market_events.companies import check_companies
 from workers.market_events.detect import detect_day, load_contract, symbols_read, thread
 from workers.market_events.names import daily_closes, detect_name
 from workers.market_events.scheduled import scheduled_events
 from workers.market_events.read import load_events
 from workers.stock_scanner.config import load_settings
+from workers.stock_scanner.ended_listings import still_listed
 from workers.stock_scanner.log_safety import describe_error
 from workers.stock_scanner.logger import get_logger
 from workers.stock_scanner.provenance_columns import upsert_with_provenance
@@ -100,7 +102,7 @@ def universe_symbols(client: Any) -> set[str]:
     from workers.stock_scanner.supabase_repo import every_row
 
     rows = every_row(lambda: client.table("stock_tickers").select("symbol").eq("is_active", True).eq("scan_enabled", True).order("symbol"))
-    return {row["symbol"] for row in rows}
+    return {row["symbol"] for row in still_listed(rows)}
 
 
 def name_events(client: Any, contract: dict[str, Any], now: datetime) -> list[dict[str, Any]]:
@@ -131,7 +133,12 @@ def write_scheduled(client: Any, contract: dict[str, Any], now: datetime) -> int
     horizon = (today + timedelta(days=int(contract["scheduled"]["notice_days"]))).isoformat()
     earnings = every_row(lambda: client.table("company_events").select("event_id,event_date,event_type,ticker,title").eq("event_type", contract["scheduled"]["earnings_event_type"]).gte("event_date", today.isoformat()).lte("event_date", horizon).order("event_id"))
     dividends = every_row(lambda: client.table("dividends").select("symbol,ex_date,amount,currency,source_name,source_url,read_at").gte("ex_date", today.isoformat()).lte("ex_date", horizon).order("symbol"))
-    rows = scheduled_events(today, now.isoformat(), int(contract["scheduled"]["notice_days"]), earnings, dividends, universe_symbols(client))
+    universe = universe_symbols(client)
+    # A notice already written for a refused ticker is left where it is: whoever reads it makes the same check. One that
+    # could not be checked is still written, and the screens say so beside it.
+    refused = check_companies(client, {row["symbol"] for row in dividends} & universe).refused
+    dividends = [row for row in dividends if row["symbol"] not in refused]
+    rows = scheduled_events(today, now.isoformat(), int(contract["scheduled"]["notice_days"]), earnings, dividends, universe)
     for row in rows:
         if row["subject"].startswith("earnings:"):
             # The company moved its date: the row for the old date must not stay.

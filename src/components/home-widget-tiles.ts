@@ -1,5 +1,6 @@
 import {
   ArrowUpDown,
+  BarChart3,
   Bell,
   BellRing,
   BookOpen,
@@ -45,6 +46,7 @@ export const HOME_WIDGET_TILES: Record<string, [LucideIcon, TileGroup]> = {
   'evening-briefing': [Sunrise, 'research'],
   book: [Briefcase, 'desk'],
   'needs-you': [BellRing, 'desk'],
+  moved: [BarChart3, 'desk'],
   watching: [Eye, 'desk'],
   'coming-up': [CalendarDays, 'desk'],
   alerts: [Bell, 'desk'],
@@ -55,6 +57,7 @@ export const HOME_WIDGET_TILES: Record<string, [LucideIcon, TileGroup]> = {
   'next-best': [ListChecks, 'desk'],
   'paper-bot': [BookOpen, 'practice'],
   setups: [Target, 'research'],
+  'talked-about': [Newspaper, 'research'],
   prime: [Target, 'research'],
   signals: [Bell, 'research'],
   catalysts: [CalendarDays, 'research'],

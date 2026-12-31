@@ -2,7 +2,8 @@
 /**
  * Row 613 (walk V9-011): the "accelerating" pill on /themes and a theme's own page read 4.4 to 1 in
  * light. The pill is gone (24 Dec 2026): explore-themes.html writes the stage into the line under a
- * theme's name ("Scaling · 14 companies"), in the kit's ink, with no fill of its own. The fact row 613
+ * theme's name ("Scaling · 14 companies"), in the kit's ink, with no fill of its own. On the list, since
+ * explore-themes-v3.html (27 Dec 2026), it is a dot by the count, named in the key over the tiles. The fact row 613
  * protects stays: a theme's stage reads at 4.5 to 1 or better on every surface its line can sit on, in
  * both themes. The colour is worked out from the class the rendered line carries and the token sheet.
  */
@@ -73,11 +74,15 @@ const momentum = knownScores(demoDashboardData.signals);
 const STAGE_LINE = /^(Early|Scaling|Mature|Bubble risk|Cooling) · \d+ compan(y|ies)$/;
 
 describe('a theme\'s stage reads at 4.5 to 1 or better (row 613)', () => {
-  it.each<Theme>(['dark', 'light'])('on /themes in %s: under each theme\'s name, on the card and on the row a pointer is over', (theme) => {
+  it.each<Theme>(['dark', 'light'])('on /themes in %s: the words under each theme\'s line, on the card and on the tile a pointer is over', (theme) => {
     const view = render(<ThemeRadar themes={getThemes()} newest={getCapitalEvents().slice(0, 8)} />);
     // Every theme is on the first view: there is no Show all to press.
-    const lines = view.getAllByText(STAGE_LINE);
+    // The stage is a dot now, named once in the key; the words beside it are how many companies the theme holds.
+    const lines = view.getAllByText(/^\d+ compan(y|ies)$/);
     expect(lines).toHaveLength(getThemes().length);
+    const key = view.getByRole('list', { name: 'What a dot means' });
+    expect(key.textContent).toMatch(/Scaling/);
+    expect(worstRatio(key, ['panel'], theme), `${key.textContent} in ${theme}`).toBeGreaterThanOrEqual(4.5);
     for (const line of lines) expect(worstRatio(line, ['panel', 'well'], theme), `${line.textContent} in ${theme}`).toBeGreaterThanOrEqual(4.5);
   });
 

@@ -1,4 +1,5 @@
 import { buildFacts, type NewsNote, type StoryInputs } from './build-facts';
+import type { HeadlineLink } from './distinct-reports';
 import { formatSessionDay } from './zone';
 import { BEATS, type Beat, type Fact, type FactSource, type Story } from './types';
 
@@ -18,7 +19,8 @@ export function noteText(note: NewsNote, timeZone: string): string {
   const day = note.at ? formatSessionDay(note.at, timeZone) : '';
   if (note.kind === 'all') return 'News could not be read just now.';
   if (note.kind === 'unread') return `News could not be read for ${day}.`;
-  return `Showing the latest ${note.limit} headlines of ${note.limit} or more for ${day}.`;
+  // The daily limit counts reports checked. The story quotes at most two across all days.
+  return `For ${day}, Lyra checked the latest ${note.limit} headlines and looked for earlier reports on companies it follows closely.`;
 }
 
 /** Assemble the story. Pure: same inputs, same story. */
@@ -27,7 +29,8 @@ export const SOLO_PRICE_SOURCE_NAME = 'Yahoo Finance prices';
 
 export function composeStory(input: StoryInputs): Story {
   const rename = (src: FactSource): FactSource => (input.solo && src.name === 'Lyra scan' ? { ...src, name: SOLO_PRICE_SOURCE_NAME } : src);
-  const facts = buildFacts(input).map((f) => ({ ...f, source: rename(f.source), ...(f.moreSources ? { moreSources: f.moreSources.map(rename) } : {}) }));
+  const disputed: HeadlineLink[] = [];
+  const facts = buildFacts(input, disputed).map((f) => ({ ...f, source: rename(f.source), ...(f.moreSources ? { moreSources: f.moreSources.map(rename) } : {}) }));
   const beats = BEATS.map((beat) => ({
     beat,
     facts: facts.filter((f) => f.beat === beat),
@@ -49,6 +52,7 @@ export function composeStory(input: StoryInputs): Story {
     sources,
     sourceCount: sources.length,
     notes: [...new Set((input.newsNotes ?? []).map((n) => noteText(n, input.timeZone)))],
+    ...(disputed.length ? { disputed } : {}),
     enough: beats.filter((b) => b.facts.length > 0).length >= 2,
   };
 }

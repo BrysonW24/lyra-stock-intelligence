@@ -21,7 +21,7 @@ type Phase = 'idle' | 'loading' | 'offer' | 'unavailable';
  * spent on a page view: the route answers `on_request`, and this shows a button instead. One tap
  * writes the brief.
  *
- * A tap is answered by the free model, so it honours the reader's "Include my book" choice: with
+ * A tap is answered by the free model, so it honours the reader's "Include my portfolio" choice: with
  * no account and the choice off, only `marketBrief` - the same brief built without their holdings
  * or watchlist - is sent, and the caption under the button says which it will be.
  */
@@ -122,7 +122,7 @@ export function BriefAiNarration({ brief, marketBrief }: { brief: DailyBrief; ma
           onClick={() => request(true)}
           className="inline-flex min-h-[44px] items-center gap-1.5 text-xs font-semibold text-pending transition hover:underline"
         >
-          <Sparkles size={13} /> Write this brief in plain English
+          <Sparkles aria-hidden size={13} /> Write this brief in plain English
         </button>
         <p className="-mt-1 pb-1 text-[10px] leading-snug text-ink-dim">
           {bookStaysHome

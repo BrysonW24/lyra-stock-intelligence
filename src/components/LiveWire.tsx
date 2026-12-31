@@ -1,35 +1,38 @@
 'use client';
 
-import Link from 'next/link';
 import { useState, type ReactNode } from 'react';
-import { Activity, CalendarDays, Newspaper, type LucideIcon } from 'lucide-react';
-import { CalendarEventDrawer } from '@/components/calendar/CalendarEventDrawer';
-import { Chips, Segmented, Sheet } from '@/components/ScreenKitForms';
-import { Action, GroupLabel, HeadlineRow, IconTile, ListCard, Notice, PlainRow, SourceLine, type TileGroup } from '@/components/ScreenKit';
 import { useBookSymbols, useDeviceBook } from '@/components/briefing/useDeviceSymbols';
+import { CalendarEventDrawer } from '@/components/calendar/CalendarEventDrawer';
 import type { CalendarNames } from '@/components/calendar/words';
+import { DisputedReports } from '@/components/market-story/HeadlineLinks';
+import { DetailDrawer } from '@/components/DetailDrawer';
 import { LocalTime } from '@/components/LocalTime';
 import { DataMark } from '@/components/phone/DataLabel';
+import { Beside, OPENED_COLUMN, useBeside, useCursorBeside } from '@/components/radar/Beside';
+import { Action, HeadlineFigure, HeadlineRow, ListCard, Notice, PlainRow, SourceLine } from '@/components/ScreenKit';
+import { Chips, PageHeader, Segmented } from '@/components/ScreenKitForms';
 import { safeSourceUrl } from '@/components/SourceLink';
+import { ScoreLabel } from '@/components/track-record/ScoreLabel';
 import { TryAgain } from '@/components/TryAgain';
-import { byDay, closeWords, dayWords, openedTitle, rowLine, rowTitle, sameDayAs, sourceWords, wasWords, whenWords } from '@/components/wire/words';
+import { ScoreLine } from '@/components/wire/ScoreLine';
+import { TodayCard } from '@/components/wire/TodayCard';
+import { WireRow, opensHere, type WirePrice } from '@/components/wire/WireRow';
+import { atWords, beforeWords, byDay, clockIn, dayHeading, isAbout, sameDayAs, sourceWords } from '@/components/wire/words';
 import type { MarketDays } from '@/lib/calendar';
 import type { FeedItem, FeedKind } from '@/lib/feed';
+import type { DisputedReport } from '@/lib/market-story/distinct-reports';
+import { newWords, useNewSince } from '@/lib/news/use-new-since';
 import { STATUS_WORD } from '@/lib/score-words';
 import type { BriefingBook } from '@/lib/updates/book';
 import type { SignalRow } from '@/types/scanner';
 
-/** Days on the page before "Show older", as explore-wire.html draws them, and rows of one day before the rest of it. */
+/** Days on the page before "Show older", as explore-wire-v3.html draws them, and rows of one day before "Show 6 more". */
 const DAYS = 2;
-const DAY_ROWS = 10;
+const DAY_ROWS = 3;
 /** Rows at a time where no day is known. */
 const PAGE = 30;
-
-const TILE: Record<FeedKind, { icon: LucideIcon; group: TileGroup }> = {
-  signal: { icon: Activity, group: 'discover' },
-  news: { icon: Newspaper, group: 'research' },
-  event: { icon: CalendarDays, group: 'practice' },
-};
+/** The page is given the largest score changes and no more than this many (deriveSignalChanges in lib/data.ts). */
+const MOST_SIGNALS = 6;
 
 const FILTERS: Array<{ value: 'all' | FeedKind; label: string }> = [
   { value: 'all', label: 'All' },
@@ -45,84 +48,56 @@ const PART: Record<FeedKind, { name: string; failed: string; why: string; rest: 
   event: { name: 'the calendar', failed: 'Events unavailable', why: 'Lyra could not read the calendar.', rest: 'Signals and news are still shown under All.' },
 };
 
-/**
- * One line of the wire, and one tap: a signal change or an event opens its view, a headline opens the page it was
- * read from, and a row with nothing to open is plain. No link sits inside another.
- */
-function WireRow({ item, zone, onOpen }: { item: FeedItem; zone?: string; onOpen: () => void }) {
-  const url = item.kind === 'news' && !item.sample ? safeSourceUrl(item.url) : null;
-  const opens = !item.sample && (item.kind === 'signal' || Boolean(item.event));
-  const time = whenWords(item, zone);
-  const body = (
-    <>
-      <IconTile {...TILE[item.kind]} row />
-      <span className="min-w-0 flex-1">
-        <span className="block break-words text-body font-semibold leading-[1.25] text-ink">{rowTitle(item)}</span>{' '}
-        <span className="block break-words text-xs text-ink-3">{rowLine(item, Boolean(url))}</span>
-      </span>{' '}
-      {time ? <span className="shrink-0 font-mono text-sm tabular-nums text-ink-2">{time}</span> : null}
-    </>
-  );
-  const look = 'flex min-h-[52px] w-full items-center gap-[12px] py-[8px] text-left';
-  return (
-    <li className="border-b border-line last:border-b-0">
-      {url ? (
-        <a href={url} target="_blank" rel="noopener noreferrer" className={`${look} transition hover:bg-panel`}>{body}</a>
-      ) : opens ? (
-        <button type="button" onClick={onOpen} className={`${look} transition hover:bg-panel`}>{body}</button>
-      ) : (
-        <div className={look}>{body}</div>
-      )}
-    </li>
-  );
-}
-
 const DIRECTION: Record<NonNullable<FeedItem['status']>, string> = { improving: 'Improving', weakening: 'Weakening', neutral: 'No clear direction' };
 
-/** A signal change opened: the score and status before and after, the headlines of the same day, and the way to the ticker. */
-function SignalView({ item, sameDay }: { item: FeedItem; sameDay: FeedItem[] }) {
-  const { read } = item;
-  const close = closeWords(item);
+/**
+ * A signal change opened (explore-wire-v3.html, frame 1b): the status and the score it moved to, the score at each close
+ * up to then, the price and what moved, the headlines of the same day, and the way to the ticker. The line is drawn for a
+ * score that belongs to a close; one from an hourly scan has no close of its own to end on.
+ */
+function SignalView({ item, price, sameDay, zone }: { item: FeedItem; price?: WirePrice; sameDay: FeedItem[]; zone?: string }) {
+  const { read, ticker } = item;
   return (
-    <div className="space-y-[12px]">
-      {item.who ? <p className="-mt-[8px] text-sub text-ink-3">{item.who}</p> : null}
-      <ListCard label="What changed">
-        {read ? (
-          <>
-            <PlainRow tall name="Score" value={String(read.score)} second={wasWords(read.was, read.basis)} />
-            <PlainRow tall name="Status" value={STATUS_WORD[read.status]}
-              second={read.wasStatus ? (read.wasStatus === read.status ? 'No change' : `Was ${STATUS_WORD[read.wasStatus]}`) : undefined} />
-            {read.momentum ? <PlainRow tall name="Momentum" second={read.momentum} /> : null}
-          </>
-        ) : (
-          <>
-            {item.status ? <PlainRow tall name="Direction" value={DIRECTION[item.status]} /> : null}
-            {item.change ? <PlainRow tall name="Score moved" value={`${item.change > 0 ? '+' : ''}${item.change}`} /> : null}
-          </>
-        )}
-      </ListCard>
-      {sameDay.length > 0 ? (
-        <ListCard title="Headlines the same day">
-          {sameDay.map((news) => <HeadlineRow key={news.id} title={news.text} meta={news.source} href={safeSourceUrl(news.url) ?? undefined} external />)}
+    <>
+      {read ? (
+        <section aria-label="The change" className="terminal-panel space-y-[12px] rounded-panel p-[16px]">
+          <HeadlineFigure label={atWords(item, zone)} value={STATUS_WORD[read.status]} note={beforeWords(read)} />
+          {ticker && read.basis === 'daily' && read.day ? <ScoreLine symbol={ticker} day={read.day} /> : null}
+        </section>
+      ) : (
+        <ListCard label="What changed">
+          {item.status ? <PlainRow tall name="Direction" value={DIRECTION[item.status]} /> : null}
+          {item.change ? <PlainRow tall name="Score moved" value={`${item.change > 0 ? '+' : ''}${item.change}`} /> : null}
+        </ListCard>
+      )}
+      {read ? <ScoreLabel /> : null}
+      {price || read?.momentum ? (
+        <ListCard label="Price and what moved">
+          {price ? <PlainRow tall name="Price" value={price.value} valueNote={price.sub} valueNoteTone={price.tone} /> : null}
+          {read?.momentum ? <PlainRow tall name="What moved" second={read.momentum} /> : null}
         </ListCard>
       ) : null}
-      {item.ticker ? (
-        // The wire's rows are the universe's score changes, the same for everyone: this link may prefetch off, like every ticker link.
-        <Link prefetch={false} href={`/tickers/${item.ticker}`} className="inline-flex min-h-11 w-full items-center justify-center gap-[6px] rounded-control bg-[image:var(--lyra-brand-gradient)] px-[16px] py-[6px] text-center text-body font-semibold leading-tight text-[color:var(--lyra-on-brand)] transition hover:brightness-105">
-          Open {item.ticker}
-        </Link>
+      {sameDay.length > 0 ? (
+        <ListCard title="Headlines the same day">
+          {sameDay.map((news) => (
+            <HeadlineRow key={news.id} title={news.text} meta={[news.source, clockIn(news.time, zone)].filter(Boolean).join(' · ')} href={safeSourceUrl(news.url) ?? undefined} external />
+          ))}
+        </ListCard>
       ) : null}
-      <div className="text-xs text-ink-3">
-        {close ? <p>{item.source}, {close}</p> : null}
-        <p>{read?.basis === 'daily' ? 'Prices read' : `${item.source},`} <LocalTime iso={item.time} /></p>
-      </div>
-    </div>
+      {ticker ? <Action wide href={`/tickers/${ticker}`}>Open {ticker}</Action> : null}
+      <p className="text-xs text-ink-3">
+        {read ? (read.basis === 'daily' ? 'Compared with the trading day before. ' : 'Compared with the scan before. ') : null}
+        {price && !price.example ? 'Price: Yahoo Finance. ' : null}
+        {read?.basis === 'daily' ? 'Prices read' : `${item.source},`} <LocalTime iso={item.time} />
+      </p>
+    </>
   );
 }
 
 /**
- * The wire as explore-wire.html draws it: a four-part switch, Everything or My names, a card for each day with one
- * tap a row, two days at first, and one source line.
+ * Latest news as explore-wire-v3.html draws it: what is new today by kind, a four-part switch, Everything or My names, a
+ * card for each day with one tap a row and each company's price, two days at first, and one source line. A signal change
+ * opens over the list on a phone and beside it on a laptop.
  */
 export function LiveWire({
   items,
@@ -131,6 +106,8 @@ export function LiveWire({
   unlisted = [],
   signals = [],
   companies,
+  prices = {},
+  connected = true,
   held,
   watched,
   book,
@@ -138,6 +115,8 @@ export function LiveWire({
   todayIso,
   marketToday,
   newsReadAt,
+  newestOnly,
+  disputed,
   children,
 }: {
   items: FeedItem[];
@@ -151,6 +130,10 @@ export function LiveWire({
   signals?: SignalRow[];
   /** Each scanned name's company and group, as /calendar passes it, so an opened event carries the same line under its title. */
   companies?: CalendarNames;
+  /** The scan's own price and move for each name on the page it holds, by ticker. A name it does not hold has none. */
+  prices?: Readonly<Record<string, WirePrice>>;
+  /** Whether a news or calendar feed is connected here: an empty page says so when neither is. */
+  connected?: boolean;
   /** An account's holdings and watchlist, apart: an opened event says which the name is in. A book kept on this device is read here. */
   held?: string[];
   watched?: string[];
@@ -162,6 +145,10 @@ export function LiveWire({
   marketToday?: MarketDays;
   /** When the headlines were last read. */
   newsReadAt?: string | null;
+  /** How many stories the news read stopped at, when it did: older ones are stored and not on this page. */
+  newestOnly?: number;
+  /** Reports left off because a correction and what it corrects carry one time. */
+  disputed?: DisputedReport[];
   /** What stands after the days and before the source line. */
   children?: ReactNode;
 }) {
@@ -173,6 +160,11 @@ export function LiveWire({
   const [whole, setWhole] = useState<string[]>([]);
   const [limit, setLimit] = useState(PAGE);
   const [openId, setOpenId] = useState<string | null>(null);
+  // At the 1280px boundary, opening a sheet can remove the page scrollbar. Keep the
+  // opened view in a column throughout that change, including in WebKit.
+  const beside = useBeside('sheet');
+  const newSince = useNewSince('wire', newsReadAt);
+  const isNew = (item: FeedItem) => item.kind === 'news' && !item.sample && newSince(item.readAt);
 
   // Sample and live rows never share one list (row 518, D3): with any live row on the wire the
   // sample rows are left off; only a wire with no live row at all shows its samples, marked once.
@@ -182,12 +174,13 @@ export function LiveWire({
   const samplesLeftOut = items.length - kept.length;
   const list = kept.filter((item) => item.kind !== 'event' || !item.ticker || !unlisted.includes(item.ticker) || names.includes(item.ticker));
   const mine = scope === 'mine' && isLive;
-  const shown = list.filter((item) => (filter === 'all' || filter === item.kind) && (!mine || (item.ticker && names.includes(item.ticker))));
+  const shown = list.filter((item) => (filter === 'all' || filter === item.kind) && (!mine || isAbout(item, names)));
 
   const grouped = todayIso ? byDay(shown, zone) : null;
   const groups = grouped
     ? grouped.slice(0, days).map(({ day, items: all }) => ({ day, all, rows: whole.includes(day) ? all : all.slice(0, DAY_ROWS) }))
     : [{ day: '', all: shown.slice(0, limit), rows: shown.slice(0, limit) }];
+  const fresh = newWords(shown.filter(isNew).length);
   const older = grouped ? grouped.length > days : shown.length > limit;
 
   const opened = list.find((item) => item.id === openId) ?? null;
@@ -197,88 +190,116 @@ export function LiveWire({
   const inBook = (symbols: string[] | undefined) => !!eventTicker && !!symbols?.some((symbol) => symbol.toUpperCase() === eventTicker);
   const signal = opened?.kind === 'signal' ? opened : null;
   const sameDay = signal
-    ? list.filter((item) => item.kind === 'news' && !item.sample && item.ticker === signal.ticker && safeSourceUrl(item.url) && sameDayAs(signal, item, zone))
+    ? list.filter((item) => item.kind === 'news' && !item.sample && signal.ticker && isAbout(item, [signal.ticker]) && safeSourceUrl(item.url) && sameDayAs(signal, item, zone))
     : [];
   const empty = list.length === 0;
   const failedTab = !empty && shown.length === 0 && filter !== 'all' && unread.includes(filter) ? PART[filter] : null;
   const missing = unread.filter((kind) => filter === 'all' || filter === kind).map((kind) => PART[kind].name);
 
+  const priceOf = (item: FeedItem) => (item.ticker ? prices[item.ticker.toUpperCase()] : undefined);
+  const priced = groups.some(({ rows }) => rows.some((item) => { const price = priceOf(item); return price !== undefined && !price.example; }));
+  const scored = groups.some(({ rows }) => rows.some((item) => item.kind === 'signal' && !item.sample && item.read));
+  const openedBeside = beside && signal ? signal : null;
+  // The rows that are buttons, in order: the cursor goes back to the one that was opened.
+  const buttons = groups.flatMap(({ day, all, rows }) => [...rows.filter(opensHere).map(({ id }) => id), ...(day && all.length > rows.length ? [`rest of ${day}`] : [])]);
+  const { list: listed, column } = useCursorBeside(beside, openedBeside?.id, buttons);
+  const close = () => setOpenId(null);
+  const view = signal ? <SignalView key={signal.id} item={signal} price={priceOf(signal)} sameDay={sameDay} zone={zone} /> : null;
+
   return (
-    <section aria-label="Feed" className="space-y-[12px]">
-      <p role="status" className="sr-only">{shown.length} {shown.length === 1 ? 'item' : 'items'}</p>
-      <Segmented label="Show" value={filter} onChange={setFilter} options={FILTERS} />
-      {isLive && (
-        <Chips label="Whose names" options={[{ value: 'all', label: 'Everything' }, { value: 'mine', label: 'My names' }]} value={scope} onChange={setScope} />
-      )}
+    <Beside
+      opened={
+        openedBeside ? (
+          <section ref={column} tabIndex={-1} aria-label={`${openedBeside.ticker ?? 'Signal change'} opened`} className={`${OPENED_COLUMN} space-y-3`}>
+            <PageHeader title={openedBeside.ticker ?? 'Signal change'} sub={openedBeside.who} onBack={close} />
+            {view}
+          </section>
+        ) : null
+      }
+    >
+      <section aria-label="Feed" className="space-y-[12px]">
+        <p role="status" className="sr-only">{shown.length} {shown.length === 1 ? 'item' : 'items'}</p>
+        {/* Not where there is nothing to count: Solo's empty page, or a page whose every read failed. */}
+        {todayIso && !(empty && (solo || unread.length > 0)) ? <TodayCard items={list} names={names} unread={unread} todayIso={todayIso} zone={zone} /> : null}
+        {/* Under the card that counts the examples; with no card, only while an example is on show. */}
+        {!isLive && !empty && (todayIso || shown.length > 0) && (
+          <div className="flex flex-wrap items-center gap-[8px] text-xs text-ink-2">
+            <DataMark kind="sample" />
+            <p>Rows tagged &quot;sample&quot; are examples, not real news.</p>
+          </div>
+        )}
+        <Segmented label="Show" value={filter} onChange={setFilter} options={FILTERS} />
+        {isLive && (
+          <Chips label="Whose names" options={[{ value: 'all', label: 'Everything' }, { value: 'mine', label: 'My names' }]} value={scope} onChange={setScope} />
+        )}
 
-      {shown.some((item) => item.sample) && (
-        <div className="flex flex-wrap items-center gap-[8px] text-xs text-ink-2">
-          <DataMark kind="sample" />
-          <p>Rows tagged &quot;sample&quot; are examples, not real news.</p>
-        </div>
-      )}
-      {!empty && !failedTab && missing.length > 0 && (
-        <p className="text-xs leading-snug text-ink-3">Could not be read just now: {missing.join(', ')}. This list may be incomplete.</p>
-      )}
+        {!empty && !failedTab && missing.length > 0 && (
+          <p className="text-xs leading-snug text-ink-3">Could not be read just now: {missing.join(', ')}. This list may be incomplete.</p>
+        )}
 
-      {empty ? (
-        unread.length > 0 ? (
+        {empty ? (
+          unread.length > 0 ? (
+            <>
+              <Notice kind="trouble" headline="Latest news could not be read just now" />
+              <TryAgain />
+            </>
+          ) : solo ? (
+            <Notice headline="Nothing here" lines={['Solo keeps no history of signal changes and has no news feed.', 'Coming dates are in Calendar.']} />
+          ) : (
+            <Notice headline="Nothing on the wire yet." lines={[connected ? 'Headlines and dates appear as Lyra reads them.' : 'No news or calendar feed is connected here.']} />
+          )
+        ) : failedTab ? (
           <>
-            <Notice kind="trouble" headline="The wire could not be read just now" />
+            <Notice kind="trouble" headline={failedTab.failed} lines={[failedTab.why, failedTab.rest]} />
             <TryAgain />
           </>
-        ) : solo ? (
-          <Notice headline="Nothing on the wire" lines={['Solo keeps no history of signal changes and has no news feed.', 'Coming dates are in Calendar.']} />
+        ) : shown.length === 0 ? (
+          <>
+            {mine
+              ? <Notice headline={names.length > 0 ? 'No matching items for your names.' : 'You have no names here yet'} lines={names.length > 0 ? undefined : ['Names you watch or hold appear here.']} />
+              : <Notice headline="Nothing of this kind yet" />}
+            {mine && <Action quiet wide onClick={() => setScope('all')}>Show everything</Action>}
+          </>
         ) : (
-          <Notice headline="Nothing on the wire yet" lines={['Signal changes appear after the next scan.', 'Headlines and dates appear as Lyra reads them.']} />
-        )
-      ) : failedTab ? (
-        <>
-          <Notice kind="trouble" headline={failedTab.failed} lines={[failedTab.why, failedTab.rest]} />
-          <TryAgain />
-        </>
-      ) : shown.length === 0 ? (
-        <>
-          {mine
-            ? <Notice headline={names.length > 0 ? 'No matching items for your names.' : 'You have no names here yet'} lines={names.length > 0 ? undefined : ['Names you watch or hold appear here.']} />
-            : <Notice headline="Nothing of this kind on the wire." />}
-          {mine && <Action quiet wide onClick={() => setScope('all')}>Show everything</Action>}
-        </>
-      ) : (
-        groups.map(({ day, all, rows }) => {
-          const words = todayIso && day ? dayWords(day, todayIso) : null;
-          return (
-            <div key={day} className="space-y-[8px]">
-              {words && <GroupLabel>{words.heading}</GroupLabel>}
-              <ListCard label={words?.heading ?? 'Newest first'}>
-                {rows.map((item) => <WireRow key={item.id} item={item} zone={zone} onOpen={() => setOpenId(item.id)} />)}
+          <div ref={listed} className="space-y-[12px]">
+            {fresh ? <p className="text-xs text-ink-3">{fresh}</p> : null}
+            {groups.map(({ day, all, rows }) => (
+              <ListCard key={day} title={todayIso && day ? dayHeading(day, todayIso) : undefined} label={day ? undefined : 'Newest first'}>
+                {rows.map((item) => <WireRow key={item.id} item={item} price={priceOf(item)} zone={zone} picked={openedBeside === item} fresh={isNew(item)} onOpen={() => setOpenId(item.id)} />)}
+                {day && all.length > rows.length ? <PlainRow tall chevron name={`Show ${all.length - rows.length} more`} onClick={() => setWhole([...whole, day])} /> : null}
               </ListCard>
-              {words && all.length > rows.length && (
-                <Action quiet wide onClick={() => setWhole([...whole, day])}>Show the rest of {words.inline}</Action>
-              )}
-            </div>
-          );
-        })
-      )}
+            ))}
+          </div>
+        )}
 
-      {older && (
-        <Action quiet wide onClick={() => (grouped ? setDays(days + DAYS) : setLimit(limit + PAGE))}>
-          Show older
-        </Action>
-      )}
-      {samplesLeftOut > 0 && (
-        <p className="text-xs text-ink-3">
-          {`${samplesLeftOut} sample ${samplesLeftOut === 1 ? 'row is' : 'rows are'} left off, so sample and live rows are never mixed in one list.`}
-        </p>
-      )}
-      {children}
-      {!empty && <SourceLine words={sourceWords(list, newsReadAt, zone, todayIso)} />}
+        {older && (
+          <Action quiet wide onClick={() => (grouped ? setDays(days + DAYS) : setLimit(limit + PAGE))}>
+            Show older
+          </Action>
+        )}
+        {samplesLeftOut > 0 && (
+          <p className="text-xs text-ink-3">
+            {`${samplesLeftOut} sample ${samplesLeftOut === 1 ? 'row is' : 'rows are'} left off, so sample and live rows are never mixed in one list.`}
+          </p>
+        )}
+        {list.filter((item) => item.kind === 'signal' && !item.sample).length >= MOST_SIGNALS && (
+          <p className="text-xs text-ink-3">{`Signals are the ${MOST_SIGNALS} largest score changes.`}</p>
+        )}
+        {newestOnly && !empty && (filter === 'all' || filter === 'news') ? (
+          <p className="text-xs text-ink-3">{`News comes from the newest ${newestOnly} stored stories: open a company for its own latest.`}</p>
+        ) : null}
+        {filter === 'all' || filter === 'news' ? <DisputedReports reports={mine ? disputed?.filter(({ symbols }) => symbols?.some((symbol) => names.includes(symbol))) : disputed} zone={zone} /> : null}
+        {children}
+        {/* A signal change on show is about its score: the line is said once, here or in the change opened beside the list. */}
+        {scored && !openedBeside && <ScoreLabel />}
+        {!empty && <SourceLine source={sourceWords(list, newsReadAt, zone, todayIso, priced)} />}
 
-      <Sheet open={Boolean(signal)} title={signal ? openedTitle(signal) : ''} onClose={() => setOpenId(null)}>
-        {signal ? <SignalView item={signal} sameDay={sameDay} /> : null}
-      </Sheet>
-      <CalendarEventDrawer event={opened?.event ?? null} names={companies} signals={signals} source="live" todayIso={todayIso} marketToday={marketToday} time={opened?.clock}
-        held={inBook(own?.held)} watched={inBook(own?.watched)} onClose={() => setOpenId(null)} />
-    </section>
+        <DetailDrawer back open={Boolean(signal) && !beside} title={signal?.ticker ?? 'Signal change'} subtitle={signal?.who ?? ''} onClose={close}>
+          {beside ? null : view}
+        </DetailDrawer>
+        <CalendarEventDrawer event={opened?.event ?? null} names={companies} signals={signals} source="live" todayIso={todayIso} marketToday={marketToday} time={opened?.clock}
+          held={inBook(own?.held)} watched={inBook(own?.watched)} onClose={close} />
+      </section>
+    </Beside>
   );
 }

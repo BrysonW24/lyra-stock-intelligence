@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { retrieveKnowledge, buildKnowledgeBlock } from '@/lib/knowledge/retrieve';
+import { retrieveKnowledge, buildKnowledgeBlock, guideLabel } from '@/lib/knowledge/retrieve';
+import { buildVectorIndex, vectorizeQuery } from '@/lib/knowledge/vectorize';
 
 /**
  * Golden retrieval tests: the questions a friend actually asks must surface the right doc.
@@ -72,8 +73,15 @@ describe('buildKnowledgeBlock', () => {
   it('formats hits with the KNOWLEDGE header and a citable source per entry', () => {
     const block = buildKnowledgeBlock('how does the score work?');
     expect(block.startsWith('KNOWLEDGE (part of your grounded context')).toBe(true);
-    expect(block).toContain('05-understand-the-score');
+    // A reader is told the guide's title. The file it lives in is not sent as its name.
+    expect(block).toContain('[Understand the score - ');
+    expect(block).not.toMatch(/^\[[^\]\n]*\.md/m);
     expect(block.length).toBeLessThanOrEqual(2600);
+  });
+
+  it('labels a guide with no file name, in its title or its first heading', () => {
+    const title = 'COSTS.md - what Lyra costs to run';
+    expect(guideLabel({ docTitle: title, heading: title })).toBe('[what Lyra costs to run - what Lyra costs to run]');
   });
 
   it('returns an empty string when the question is not about Lyra itself', () => {
@@ -83,5 +91,14 @@ describe('buildKnowledgeBlock', () => {
   it('never contains an em dash', () => {
     const block = buildKnowledgeBlock('deploy on vercel costs');
     expect(block.includes('—')).toBe(false);
+  });
+
+  it('reads a very long run of marks once, and finds the same pages with one after the question', () => {
+    const marks = '.$'.repeat(60_000);
+    const started = performance.now();
+    expect(retrieveKnowledge(`a${marks}a`)).toEqual([]);
+    expect(retrieveKnowledge(`how do I deploy on vercel${marks}`)).toEqual(retrieveKnowledge('how do I deploy on vercel'));
+    vectorizeQuery(`a${marks}a`, buildVectorIndex([]));
+    expect(performance.now() - started).toBeLessThan(1_000);
   });
 });

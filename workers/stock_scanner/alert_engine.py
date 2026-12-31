@@ -6,9 +6,11 @@ from datetime import datetime, timezone
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from workers.stock_scanner.candle_persistence import exchange_zone
 from workers.stock_scanner.config import Settings
-from workers.stock_scanner.market_hours import follows
+from workers.stock_scanner.market_hours import bar_end, follows
 from workers.stock_scanner.models import DEFAULT_MOVE_STEPS, PortfolioOverlay, SignalResult, WatchlistOverlay
+from workers.stock_scanner.signal_engine import rules_changed
 
 
 @dataclass(frozen=True)
@@ -29,6 +31,10 @@ def signal_alert_decision(signal: SignalResult, previous_signal: dict[str, Any] 
     previous_score = float(previous_score_raw) if previous_score_raw is not None else None
     score_delta = signal.signal_score_delta
 
+    if previous_signal and rules_changed(previous_signal.get("signal_type"), signal.signal_type):
+        # Every kind below is a change since the scan before, and here it could be the rules that changed.
+        return AlertDecision(False, signal.symbol, "none", "telegram", "First scan under new scoring rules.", 6, signal.raw_payload, user_id=None)
+
     if signal.signal_status == "invalidated":
         return AlertDecision(True, signal.symbol, "signal_invalidated", "telegram", "Signal invalidated after prior setup.", 6, signal.raw_payload, user_id=None)
 
@@ -42,6 +48,20 @@ def signal_alert_decision(signal: SignalResult, previous_signal: dict[str, Any] 
         return AlertDecision(True, signal.symbol, "watchlist_upgrade", "telegram", "Ticker entered watchlist setup.", 12, signal.raw_payload, user_id=None)
 
     return AlertDecision(False, signal.symbol, "none", "telegram", "No meaningful alert state change.", 6, signal.raw_payload, user_id=None)
+
+
+def _side(before: float, now: float, level: float) -> str | None:
+    """Which way a close reached or passed the level, or None. A close exactly on the level has reached it, so
+    the hour after it is not a second crossing. Compared to four decimals: a source can send 41.20 as 41.2000008."""
+    before, now, level = round(before, 4), round(now, 4), round(level, 4)
+    return "below" if before > level >= now else "above" if before < level <= now else None
+
+
+def _where(side: str, now: float, level: float, symbol: str) -> str:
+    """", below the US$120.00 level", or ", down to the US$120.00 level" when both print the same."""
+    said = _price(level, symbol)
+    word = side if _price(now, symbol) != said else "down to" if side == "below" else "up to"
+    return f"{word} the {said} level"
 
 
 def _set_on(overlay: WatchlistOverlay) -> str:
@@ -67,6 +87,31 @@ def _price(value: float, symbol: str) -> str:
     return f"{prefix}{value:,.2f}"
 
 
+def _level_active_at_close(overlay: WatchlistOverlay) -> bool:
+    """A target saved during the bar can qualify. A save at or after its close cannot.
+
+    Migration 086 stamps price changes. For a legacy level the watch date only
+    tells us when the item first existed. Never present it as the target date.
+    Keep the original undated rule when neither timestamp was recorded.
+    """
+    stamps = [overlay.explanation.get(key) for key in ("target_price_set_at", "added_at")]
+    if all(value is None for value in stamps):
+        return True
+    close = bar_end(overlay.symbol, overlay.candle_time)
+    if close is None:
+        return False
+    for value in stamps:
+        if value is None:
+            continue
+        try:
+            saved = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        except (ValueError, TypeError):
+            return False
+        if saved.tzinfo is None or saved >= close:
+            return False
+    return True
+
+
 def reader_level_decisions(
     overlays: list[WatchlistOverlay],
     previous_close: dict[str, float | None],
@@ -75,10 +120,16 @@ def reader_level_decisions(
     """A level the reader set on a watched name, crossed between the last two hourly closes. The words report
     their own rule and what the price did: never what to do about it.
 
+    The rule: a close at the level or past it is a crossing (`_side`). It can be told again the same way only once
+    the price has gone back past the level and reached it again, and after `cooldown_hours`. No distance is asked of
+    the way back. The key holds the exchange's own day: a Sydney session runs over UTC midnight, so with the UTC
+    date one morning's alert had the key of the day before and was never sent.
+
     `previous_time` is when the bar behind each previous close began. The scanner always gives it, and a
     crossing is then called only when that bar is the completed hour just before this one
     (market_hours.follows): with an hour missing in between, the pair says nothing and the next clean
-    pair decides. Without it the two closes are taken as given."""
+    pair decides. A dated level must precede the newer close. Without a time series
+    the two closes are taken as given for wording and historical comparisons."""
     decisions: list[AlertDecision] = []
     for overlay in overlays:
         level = overlay.explanation.get("target_price")
@@ -87,8 +138,10 @@ def reader_level_decisions(
             continue
         if previous_time is not None and not follows(overlay.symbol, previous_time.get(overlay.symbol), overlay.candle_time):
             continue
-        side = "below" if before >= level > now else "above" if before <= level < now else None
+        side = _side(before, now, level)
         if not side:
+            continue
+        if previous_time is not None and not _level_active_at_close(overlay):
             continue
         decisions.append(
             AlertDecision(
@@ -96,7 +149,7 @@ def reader_level_decisions(
                 symbol=overlay.symbol,
                 alert_type=f"reader_level_{side}",
                 channel="multi_channel",
-                reason=f"{overlay.symbol} closed the hour at {_price(now, overlay.symbol)}, {side} the {_price(level, overlay.symbol)} level you set{_set_on(overlay)}{overlay.explanation.get('level_note', '')}.",
+                reason=f"{overlay.symbol} closed the hour at {_price(now, overlay.symbol)}, {_where(side, now, level, overlay.symbol)} you set{_set_on(overlay)}{overlay.explanation.get('level_note', '')}.",
                 cooldown_hours=12,
                 payload={
                     "target_price": level,
@@ -106,7 +159,7 @@ def reader_level_decisions(
                     "level_note": str(overlay.explanation.get("level_note", "")).strip(),
                     # The hour read. A message held overnight says this day, not the day it arrives.
                     "candle_time": overlay.candle_time.isoformat(),
-                    "dedupe_key": f"reader_level:{overlay.symbol}:{side}:{level:.2f}:{overlay.candle_time:%Y-%m-%d}",
+                    "dedupe_key": f"reader_level:{overlay.symbol}:{side}:{level:.2f}:{overlay.candle_time.astimezone(exchange_zone(overlay.symbol)):%Y-%m-%d}",
                 },
                 user_id=overlay.user_id,
             )
@@ -214,6 +267,9 @@ def watchlist_alert_decisions(
                     cooldown_hours=RULE_MET_COOLDOWN_HOURS,
                     payload={
                         **overlay.explanation,
+                        # The score that met the rule. Not named signal_score: _overlay_relevance (main.py) would then rank
+                        # the alert by it, and a reader's own floor could stop one that is sent today.
+                        "scan_score": overlay.signal_score,
                         # One key per rule, alert type and bar: the router tells a key once, for ever.
                         "dedupe_key": f"watchlist_upgrade:{overlay.symbol}:{overlay.watchlist_item_id or 'none'}:{int(overlay.candle_time.timestamp())}",
                     },
@@ -258,7 +314,8 @@ def pct_move_from_reference(current_price: float | None, reference_price: Any) -
 
 
 def normalise_thresholds(thresholds: Any = None) -> list[int]:
-    if not thresholds:
+    # A saved or filtered list can be empty. Only an absent list gets the default steps.
+    if thresholds is None:
         thresholds = DEFAULT_MOVE_STEPS
     out: set[int] = set()
     for raw in thresholds:

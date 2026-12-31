@@ -1,4 +1,5 @@
-import { BRIEFINGS_ONLY } from '@/lib/notifications/briefing-mode';
+import { BRIEFINGS_ONLY, SYDNEY } from '@/lib/notifications/briefing-mode';
+import { mayChooseBriefs, STOCK_ALERTS } from '@/lib/notifications/briefs-choice';
 import { randomUUID } from 'node:crypto';
 import { accountReadsOn, marketReadsOf } from '@/lib/preferences/market-reads';
 import { NextRequest, NextResponse } from 'next/server';
@@ -7,11 +8,13 @@ import { saveRefused } from '@/lib/api/save-refused';
 import { createSupabaseServerClient, createSupabaseServiceClient } from '@/lib/supabase/server';
 import { voiceFirstName } from '@/lib/notifications/voice';
 import { chatProofAvailable, withProvenTelegram } from '@/lib/notifications/chat-proof';
+import { readMovesUsed } from '@/lib/notifications/moves-used';
 import { DEFAULT_NOTIFICATION_PREFERENCES, isVoiceId, type NotificationPreferences } from '@/lib/notifications/types';
 import { record } from '@/lib/messaging/ledger';
 import { sendTelegramMessage } from '@/lib/notifications/telegram';
 import { sendWhatsAppMessage } from '@/lib/notifications/whatsapp';
 import { isValidSlackWebhook, sendSlackMessage } from '@/lib/notifications/slack';
+import { retireMutedLevelRetries } from '@/lib/notifications/dispatch';
 import { validTimezone } from '@/lib/timezone';
 import { unlinkChat } from '@/lib/people/link';
 
@@ -215,7 +218,7 @@ export async function GET() {
     const user = userData.user;
     if (!user) return unauthenticated();
 
-    const [{ data: prefRow, error: prefError }, { data: channels, error: channelError }, { count: activePushCount, error: pushError }, { data: profile }] = await Promise.all([
+    const [{ data: prefRow, error: prefError }, { data: channels, error: channelError }, { count: activePushCount, error: pushError }, { data: profile }, movesUsed] = await Promise.all([
       supabase.from('user_alert_preferences').select('*').eq('user_id', user.id).maybeSingle(),
       supabase
         .from('notification_channels')
@@ -228,6 +231,7 @@ export async function GET() {
         .eq('user_id', user.id)
         .eq('is_active', true),
       supabase.from('profiles').select('display_name').eq('id', user.id).maybeSingle(),
+      readMovesUsed(supabase, user.id),
     ]);
 
     // A failed read is said, never answered with the defaults: a screen that saves the settings back would
@@ -252,7 +256,11 @@ export async function GET() {
     return NextResponse.json({
       ok: true,
       marketReads,
+      // Null when it could not be read. The settings above are still true, so that alone does not fail the answer.
+      movesUsed,
       ...(prefRow?.frequency === BRIEFINGS_ONLY ? { briefingsOnly: true } : {}),
+      // Whether Stock alerts can be turned off here. An account already on briefs only can always turn it on.
+      ...((await mayChooseBriefs(user, server)) ? { stockAlertsChoice: true } : {}),
       voiceFirstName: voiceFirstName(profile),
       preferences: coercePrefs(prefRow as PreferenceRow | null, connected, activePushCount || 0),
       // Kept apart from the preferences, so a screen that saves them all back never writes it.
@@ -347,8 +355,34 @@ export async function PATCH(request: NextRequest) {
       patch.muted_themes = normaliseList(preferences.mutedThemes).map((item) => item.toLowerCase());
     }
 
+    // Stock alerts: off is briefs only, which runs on Sydney time. The saved row is read first, so On changes nothing
+    // on an account that is not on briefs only. A refusal saves none of the request. Only a real true or false counts.
+    const stockAlerts = (preferences as { stockAlerts?: unknown }).stockAlerts;
+    const picked = typeof stockAlerts === 'boolean';
+    if (picked || (patch.timezone && patch.timezone !== SYDNEY)) {
+      const { data: saved, error: readError } = await supabase.from('user_alert_preferences').select('frequency').eq('user_id', user.id).maybeSingle();
+      const onBriefs = saved?.frequency === BRIEFINGS_ONLY;
+      if (!picked) {
+        // Another zone would stop the briefs without a word, and a tab opened before the switch was pressed elsewhere still
+        // sends one. The rest is saved. A row that could not be read keeps its zone, which the next save sets.
+        if (onBriefs || readError) delete patch.timezone;
+      } else if (readError) {
+        return NextResponse.json({ ok: false, error: 'Your alert settings could not be read just now.' }, { status: 503 });
+      } else if (stockAlerts) {
+        if (onBriefs) patch.frequency = STOCK_ALERTS;
+      } else if (onBriefs || (await mayChooseBriefs(user, createSupabaseServiceClient()))) {
+        patch.frequency = BRIEFINGS_ONLY;
+        patch.timezone = SYDNEY;
+      } else {
+        return NextResponse.json({ ok: false, error: 'Briefs only cannot be chosen on this account yet.' }, { status: 403 });
+      }
+    }
+
     const { error } = await supabase.from('user_alert_preferences').upsert(patch, { onConflict: 'user_id' });
     if (error) return NextResponse.json({ ok: false, error: saveRefused(error, 'notifications.preferences', 'Lyra could not save your alert choices, try again.') }, { status: 400 });
+    if (!(await retireMutedLevelRetries(supabase, user.id, patch, new Date()))) {
+      return NextResponse.json({ ok: false, error: 'Your mute was saved, but Lyra could not confirm older retries were stopped, so save it again before restoring alerts.' }, { status: 503 });
+    }
     if (patch.mute_all === true || (typeof patch.muted_until === 'string' && Date.parse(patch.muted_until) > Date.now())) await record({ type: 'alert', channel: 'app', metric: 'paused' });
 
     return NextResponse.json({ ok: true });

@@ -41,6 +41,14 @@ describe('KeyValueRow, a setting and its value in a card', () => {
   });
 });
 
+describe('PlainRow with a second line that warns', () => {
+  it('prints it in ink and semibold, with a value or without, and quietly when not asked', () => {
+    render(<ul><PlainRow name="One" second="Not checked" secondStrong /><PlainRow name="Two" second="Ended" secondStrong value="6" valueNote="shares" /><PlainRow name="Three" second="Waiting" /></ul>);
+    for (const words of ['Not checked', 'Ended']) expect(classOf(screen.getByText(words)).split(' ')).toEqual(expect.arrayContaining(['font-semibold', 'text-ink']));
+    expect(classOf(screen.getByText('Waiting')).split(' ')).toContain('text-ink-3');
+  });
+});
+
 describe('ListCard with its own buttons', () => {
   it('draws them inside the card, after the rows and before the note', () => {
     const { container } = render(
@@ -53,6 +61,13 @@ describe('ListCard with its own buttons', () => {
     expect(Array.from(slot.querySelectorAll('button')).map((button) => button.textContent)).toEqual(['Answer 4 questions', 'Skip for now']);
     expect(slot.previousElementSibling?.tagName.toLowerCase()).toBe('ul');
     expect(slot.nextElementSibling?.textContent).toBe('Example note.');
+  });
+
+  it('has a few quiet words under its title, and none without a title to sit under', () => {
+    const { container, rerender } = render(<ListCard title="Past your limit" sub="2 holdings"><PlainRow name="About you" /></ListCard>);
+    expect(container.querySelector('h2')?.nextElementSibling?.textContent).toBe('2 holdings');
+    rerender(<ListCard label="Past your limit" sub="2 holdings"><PlainRow name="About you" /></ListCard>);
+    expect(container.textContent).toBe('About you');
   });
 
   it('draws no slot when no button is given', () => {

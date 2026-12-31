@@ -11,22 +11,24 @@
  * The order itself is built again here for the second, so nothing else from the browser reaches it.
  */
 import { getDashboardData } from '@/lib/data';
-import { formatSignedPercent } from '@/lib/format';
+import { amountsIn } from '@/lib/edge/costs';
+import { quoteChange } from '@/lib/quote-change';
 import { MARKET_DAY_ZONE } from '@/lib/calendar';
 import { tradingCurrency } from '@/lib/fx';
 import { moveDayWords } from '@/lib/home-words';
 import type { DailyPriceSeries } from '@/lib/live-signals';
-import { dayInWords, localDayIso } from '@/lib/local-day';
-import { markPrice } from '@/lib/mark-price';
+import { localDayIso } from '@/lib/local-day';
+import { markPrice, orderPriceFrom, type OrderPriceFrom } from '@/lib/mark-price';
 import { exchangeOf } from '@/lib/market-calendar';
-import { lastFinishedSession, priceDayOf } from '@/lib/price-as-of';
-import { isKnown } from '@/lib/score-words';
+import { priceDayOf, priceSources } from '@/lib/price-as-of';
 import { onesToWatch, type WatchReason } from '@/lib/watch-reasons';
 import type { SignalRow } from '@/types/scanner';
+import { whyNotTry } from './can-try';
 import { signClaim, verifyClaim, type IntentClaim } from './intent-signing';
 import { buildPaperOrderIntent } from './order-intent-builder';
+import { orderSaved } from './paper-account-repo';
 import { PAPER_BOT_MAX_SHARES } from './paper-bot-link';
-import { checkPracticeBuy, executeBotRun, readRoom, simulatePaperFill, snapshotOf, type BotRun, type PaperFill } from './paper-fills';
+import { checkPracticeBuy, executeBotRun, NO_CURRENCY, readRoom, simulatePaperFill, snapshotOf, type BotRun, type PaperFill } from './paper-fills';
 import { indexFor, type PaperIdea } from './paper-idea';
 import { costIn, paperRates, shareOfAccount, type PracticeRoom } from './paper-money';
 import { readPaperRisk, type PaperRisk } from './paper-risk';
@@ -75,9 +77,20 @@ export interface PaperTryOffer {
   symbol: string;
   company: string;
   price: number;
+  /** Where the price came from, in the words the rest of the app uses. It is a price of Lyra's own scan, which names no other source, so today this is always "Yahoo Finance". */
+  priceFrom: string;
+  /** The exchange's day the price is from (YYYY-MM-DD). It can be today's, so it is not always a close. A price with no day is refused, so an offer always has one. */
+  priceDay: string;
+  /** The price's own time stamp, and whether it is a finished day's close: what sets it apart from another price of the same day. */
+  priceAt?: string;
+  priceFinal?: boolean;
+  /** The session that price is from, so the practice ticket can name its day. */
+  from?: OrderPriceFrom;
   /** The share's own currency. */
   currency: 'USD' | 'AUD';
   move: { text: string; tone: 'up' | 'down' | 'flat' };
+  /** Compare the new read with a dated goal card without parsing the display label. */
+  dayChangePct?: number | null;
   reasons: WatchReason[];
   risk: PaperRisk;
   /** The practice account's currency, its cash, and the rate used when the share is in another one. */
@@ -89,6 +102,16 @@ export interface PaperTryOffer {
   /** The smallest amount there is. With less practice cash than that, `sizes` is empty. */
   smallest: number;
   sizes: PaperTrySize[];
+  /** The days a reason can be looked at again. Left out where no reason can be kept, and then none is asked for. */
+  reasonDays?: PaperTryChecks['days'];
+}
+
+/** No offer, and why. `wait`: trying again now cannot help. `needsCurrency`: the person has to choose their currency first. */
+export interface PaperTryNoOffer {
+  ok: false;
+  reason: string;
+  wait?: true;
+  needsCurrency?: true;
 }
 
 /** When Lyra looks again, and what it sets the trade against. Null where the copy keeps no results. */
@@ -105,9 +128,6 @@ const claimOf = (order: { id: string; symbol: string; quantity: number }, caller
   id: order.id, symbol: order.symbol, side: 'buy', quantity: order.quantity, owner: caller, stage: 'checked', tour: false,
 });
 
-/** "26 Oct" for a plain YYYY-MM-DD day. */
-const dayAndMonth = (day: string) => dayInWords(day).replace(/^\S+ /, '');
-
 interface BuiltOrder {
   intent: OrderIntent;
   price: number;
@@ -118,27 +138,43 @@ interface BuiltOrder {
   prices: DailyPriceSeries | null;
 }
 
+/** Why there is no order. `wait`: trying again now cannot help, so the sheet does not offer it. */
+interface NoOrder {
+  reason: string;
+  wait?: true;
+}
+
+/**
+ * The reason tags the sheet shows for a name: worked out here from Lyra's own scan, at both taps, and never taken
+ * from the browser. The second tap's are kept with the trade, so Track Record can show what Lyra read when it was bought.
+ */
+const reasonsShown = (signal: SignalRow): WatchReason[] => onesToWatch([signal], [], false).ones[0]?.reasons ?? [];
+
 /**
  * Build the order from Lyra's own scan, or say why there is not one. `orderedAt` is the first tap, which the
  * order's id is made from. `now` is this tap: the price must be from
  * the exchange's current session or its last finished one, so a weekend or a holiday never refuses a good close.
  */
-async function buildOrder(symbol: string, quantity: number, orderedAt: Date, now: Date): Promise<BuiltOrder | string> {
+export async function buildOrder(symbol: string, quantity: number, orderedAt: Date, now: Date): Promise<BuiltOrder | NoOrder> {
   const name = symbol.trim().toUpperCase();
   const history: { prices: DailyPriceSeries | null } = { prices: null };
   const data = await getDashboardData({ symbol: name, receive: (series) => { history.prices = series; } });
+  if (data.unavailable) return { reason: 'Lyra could not read its scan just now, so try again.' };
   const signal = data.signals.find((row) => row.symbol === name);
-  if (!signal) return `Lyra has no scan for ${name} yet, so there is no price to use.`;
-  if (!isKnown(signal.score)) return `${name} has no score yet, so there is nothing to check it on.`;
-  const price = markPrice(signal);
-  if (!price) return `Lyra has no price for ${name} right now.`;
-  const currency = tradingCurrency(name);
-  if (!currency) return `${name} trades in a currency Lyra can't name yet, so it can't go in the practice account.`;
-  const priceDay = priceDayOf(signal);
-  if (!priceDay) return "Lyra can't tell which day its price for this is from, so it can't be tried yet.";
-  if (priceDay < lastFinishedSession(name, now)) return `The latest price Lyra has for this is from ${dayAndMonth(priceDay)}, so it can't be tried yet.`;
-  const intent = buildPaperOrderIntent({ userId: 'local', symbol: name, side: 'buy', quantity, referencePrice: price, signalSnapshot: { ...snapshotOf(signal), priceDay }, evidenceRefs: [], now: orderedAt });
+  const why = whyNotTry(signal, name, now);
+  // A price missing just now can be there a moment later. The rest wait for the next scan.
+  if (why) return { reason: why.reason, ...(why.kind === 'no_price' ? {} : { wait: true as const }) };
+  const [price, currency, priceDay] = [markPrice(signal), tradingCurrency(name), signal ? priceDayOf(signal) : null];
+  if (!signal || !currency || !priceDay) return { reason: `Lyra has no price for ${name} right now.` };
+  const intent = buildPaperOrderIntent({ userId: 'local', symbol: name, side: 'buy', quantity, referencePrice: price, signalSnapshot: { ...snapshotOf(signal), priceDay, reasons: reasonsShown(signal) }, evidenceRefs: [], now: orderedAt });
   return { intent, price, currency, signal, priceDay, prices: history.prices };
+}
+
+/** The share's move on the day its price is from: "+0.8% on Tue". */
+export function moveOf(signal: SignalRow, now: Date): PaperTryOffer['move'] {
+  const move = quoteChange(signal.priceChange1d);
+  if (!move) return { text: 'Move not read', tone: 'flat' };
+  return { text: `${move.text} ${moveDayWords([signal], now)}`, tone: move.tone };
 }
 
 /** The days Lyra looks at a pretend trade again, counted from the day its price is from, as Track Record counts them. */
@@ -147,9 +183,6 @@ const checkDays = (symbol: string, priceDay: string): PaperTryChecks['days'] =>
     const on = tradingDayAfter(priceDay, days, exchangeOf(symbol));
     return on ? [{ days, on }] : [];
   });
-
-/** The amounts offered. Yen has no cents, so a hundred times the figure is the same sort of size. */
-export const amountsIn = (currency: string): number[] => [500, 1000, 2000].map((amount) => (currency === 'JPY' ? amount * 100 : amount));
 
 const round2 = (value: number) => Math.round(value * 100) / 100;
 
@@ -185,20 +218,18 @@ function sizeOf(shares: number, amount: number | null, built: BuiltOrder, room: 
  * The first tap: everything the sheet shows, in one answer. With no `shares` it is what each amount buys, never
  * more than the practice cash. With `shares`, as from a plan, it is that many and no other.
  */
-export async function offerPaperTry(input: { symbol: string; shares?: number; caller: string; now?: Date }): Promise<PaperTryOffer | { ok: false; reason: string }> {
+export async function offerPaperTry(input: { symbol: string; shares?: number; caller: string; now?: Date }): Promise<PaperTryOffer | PaperTryNoOffer> {
   const now = input.now ?? new Date();
   const built = await buildOrder(input.symbol, input.shares ?? 1, now, now);
-  if (typeof built === 'string') return { ok: false, reason: built };
+  if ('reason' in built) return { ok: false, ...built };
   const { intent, signal, price, currency, priceDay } = built;
   const first = checkDays(intent.symbol, priceDay)[0]?.on ?? null;
   const [room, risk] = await Promise.all([
     readRoom(intent.symbol),
     readPaperRisk({ symbol: intent.symbol, today: localDayIso(now, exchangeOf(intent.symbol) === 'ASX' ? MARKET_DAY_ZONE.au : MARKET_DAY_ZONE.us), checkDay: first, prices: built.prices }),
   ]);
-  if (typeof room === 'string') return { ok: false, reason: room };
+  if (typeof room === 'string') return { ok: false, reason: room, ...(room === NO_CURRENCY ? { needsCurrency: true as const } : {}) };
   const used = (await paperRates([intent.symbol], room.currency)).used[0];
-  const move = signal.priceChange1d;
-  const known = Number.isFinite(move);
   const one = simulatePaperFill({ ...intent, quantity: 1 }, price, room.accountCurrency);
   return {
     ok: true,
@@ -206,9 +237,15 @@ export async function offerPaperTry(input: { symbol: string; shares?: number; ca
     symbol: intent.symbol,
     company: signal.companyName,
     price,
+    priceFrom: priceSources([{}]),
+    priceDay,
+    ...(signal.lastUpdated ? { priceAt: signal.lastUpdated } : {}),
+    ...(signal.priceFinal ? { priceFinal: true } : {}),
+    from: orderPriceFrom({ signals: [signal] }, intent.symbol),
     currency,
-    move: known ? { text: `${formatSignedPercent(move)} ${moveDayWords([signal], now)}`, tone: move > 0 ? 'up' : move < 0 ? 'down' : 'flat' } : { text: 'Move not read', tone: 'flat' },
-    reasons: onesToWatch([signal], [], false).ones[0]?.reasons ?? [],
+    move: moveOf(signal, now),
+    dayChangePct: Number.isFinite(signal.priceChange1d) ? signal.priceChange1d : null,
+    reasons: reasonsShown(signal),
     risk,
     account: room.currency,
     cash: round2(room.cash),
@@ -219,6 +256,16 @@ export async function offerPaperTry(input: { symbol: string; shares?: number; ca
       ? [sizeOf(input.shares, null, built, room, input.caller)]
       : amountsIn(room.currency).filter((amount) => amount <= room.cash).map((amount) => sizeOf(sharesFor(amount, built, room), amount, built, room, input.caller)),
   };
+}
+
+/**
+ * Whether an order the browser has no answer for was bought. It buys nothing. `notYours`: the order was not checked for
+ * this reader, as when someone else has signed in since, so it says nothing about their account.
+ */
+export async function wasBought(input: { id: string; symbol: string; quantity: number; token: unknown; caller: string }): Promise<{ ok: true; bought: boolean } | { ok: false; reason: string; notYours?: true }> {
+  if (!verifyClaim(claimOf(input, input.caller), input.token)) return { ok: false, notYours: true, reason: 'This order was not checked, so nothing was bought.' };
+  const saved = await orderSaved(input.id);
+  return saved === 'unread' ? { ok: false, reason: 'Lyra could not check your last buy just now.' } : { ok: true, bought: saved };
 }
 
 /** The second tap: the same order, checked again and filled on paper, with the idea kept beside it. */
@@ -232,7 +279,7 @@ export async function fillPaperTry(input: { id: string; symbol: string; quantity
     return { ok: false, reason: 'Nothing was bought because the price may have moved since you checked.', checkAgain: true };
   }
   const built = await buildOrder(input.symbol, input.quantity, new Date(checkedAt), now);
-  if (typeof built === 'string') return { ok: false, reason: built };
+  if ('reason' in built) return { ok: false, reason: built.reason };
   const { stopPrice, targetPrice } = input.idea;
   if (stopPrice !== undefined && stopPrice >= built.price) return { ok: false, reason: 'Your stop needs to be below the price.' };
   if (targetPrice !== undefined && targetPrice <= built.price) return { ok: false, reason: 'Your target needs to be above the price.' };
@@ -246,7 +293,7 @@ export async function fillPaperTry(input: { id: string; symbol: string; quantity
   }
 
   // No owner is passed for alerts: the reader is looking at the answer, and nothing is sent anywhere.
-  const run = await executeBotRun({ ...built.intent, reasonCode: 'paper_try', status: 'approved' }, null, input.idea);
+  const run = await executeBotRun({ ...built.intent, reasonCode: 'paper_try', status: 'approved' }, null, input.idea, built.price);
   if (run.status === 'blocked_by_risk') return { ok: false, reason: 'This order did not pass the checks.', blocking: run.report?.blocking };
   if (run.status !== 'paper_executed' || !run.fill) return { ok: false, reason: run.error ?? 'Nothing was bought.', ...(run.saved ? { saved: run.saved } : {}) };
   const { fill } = run;

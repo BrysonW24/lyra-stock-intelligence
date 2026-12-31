@@ -8,6 +8,16 @@ vi.mock('@/lib/supabase/ticker', () => ({ ensureTickerExists: async (symbol: str
 vi.mock('@/lib/supabase/server', () => ({
   createSupabaseServerClient: async () => ({
     auth: { getUser: async () => ({ data: { user: { id: 'u1' } } }) },
+    rpc: async (fn: string, { p_rows }: { p_rows: Record<string, unknown>[] }) => {
+      expect(fn).toBe('replace_imported_holding');
+      for (const row of p_rows) {
+        expect(row.id).toBe('a1');
+        const patch = { ...row };
+        delete patch.id;
+        writes.push(patch);
+      }
+      return { data: p_rows.length, error: null };
+    },
     from: () => ({
       select: () => ({ eq: async () => ({ data: lots, error: null }) }),
       update: (patch: Record<string, unknown>) => {

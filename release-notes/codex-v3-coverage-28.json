@@ -1,0 +1,8 @@
+{
+  "title": "What the records cover",
+  "highlights": [
+    "The events list flags missing SEC filings before the first event.",
+    "Insider trades show how many filings went unchecked. The cybersecurity fund list names the funds left out."
+  ],
+  "bump": "patch"
+}

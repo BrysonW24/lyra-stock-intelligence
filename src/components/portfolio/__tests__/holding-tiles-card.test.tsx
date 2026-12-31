@@ -63,6 +63,8 @@ describe('a small chart for each holding', () => {
     expect((await tiles()).map((tile) => tile.textContent)).toEqual([expect.stringContaining('NVDA+50.0%'), expect.stringContaining('CBA.AX+8.0%')]);
     expect(card.textContent).toContain('Since you bought, to Fri 4 Dec.');
     expect(card.textContent).toContain('The dashed line is the price you paid.');
+    // Each line has its own first and last day under it.
+    for (const tile of await tiles()) expect(tile.querySelector('[data-line-days]')?.textContent, tile.textContent ?? '').toMatch(/\d{1,2} \w{3}.* to .*\d{1,2} \w{3}/);
 
     fireEvent.click(screen.getByRole('radio', { name: '1W' }));
     await vi.waitFor(() => expect(card.textContent).toContain('Over 1 week, to Fri 4 Dec.'));
@@ -73,7 +75,7 @@ describe('a small chart for each holding', () => {
   it('shows the price and the day’s move, and opens only a holding that has a page', async () => {
     render(<Page holdings={[held({}), held({ symbol: 'CBA.AX', currency: 'AUD', currentPrice: 108, marketValue: 1080 })]} />);
     const [nvda, cba] = await tiles();
-    expect(nvda!.textContent).toContain('$150.00+0.8% today');
+    expect(nvda!.textContent).toContain('US$150.00+0.8% today');
     expect(within(nvda!).getByRole('link').getAttribute('href')).toBe('/tickers/NVDA');
     expect(cba!.textContent).toContain('A$108.00');
     expect(within(cba!).queryByRole('link')).toBeNull();
@@ -99,6 +101,14 @@ describe('a small chart for each holding', () => {
     expect(await tiles()).toHaveLength(6);
   });
 
+  it('draws every one from the start where each is there to be checked, as setup asks', async () => {
+    const many = Array.from({ length: 8 }, (_, i) => held({ symbol: `TST${i}`, marketValue: 1000 - i }));
+    closes.mockResolvedValue(Object.fromEntries(many.map(({ symbol }) => [symbol, on([95, 100, 130, 144, 146, 148, 150])])));
+    render(<HoldingTilesCard whole title="Are these right?" holdings={many} span="Bought" moveOf={() => null} whenOf={() => null} pricedOn={() => null} companyOf={() => undefined} />);
+    expect(await tiles()).toHaveLength(8);
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
   it('is an outline while the daily prices are read, and keeps every price when they could not be', async () => {
     let answer: (read: null) => void = () => undefined;
     closes.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
@@ -109,7 +119,7 @@ describe('a small chart for each holding', () => {
     answer(null);
     const [tile] = await tiles();
     expect(tile!.textContent).toContain('No daily prices read');
-    expect(tile!.textContent).toContain('$150.00');
+    expect(tile!.textContent).toContain('US$150.00');
     expect(card.getAttribute('aria-busy')).toBeNull();
   });
 

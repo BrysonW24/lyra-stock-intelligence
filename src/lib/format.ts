@@ -28,6 +28,39 @@ export function formatShares(value: number): string {
   return value.toLocaleString('en-US', { maximumFractionDigits: 4 });
 }
 
+/** A comma that does not group thousands, as in "350,50". */
+const STRAY_COMMA = /,(?!\d{3}(?:\D|$))/;
+export const hasStrayComma = (typed: string): boolean => STRAY_COMMA.test(typed);
+
+/** What was put in between two versions of a box: the part of the new one that they do not share at either end. */
+function putIn(before: string, typed: string): string {
+  const most = Math.min(before.length, typed.length);
+  let start = 0;
+  while (start < most && before[start] === typed[start]) start += 1;
+  let end = 0;
+  while (end < most - start && before[before.length - 1 - end] === typed[typed.length - 1 - end]) end += 1;
+  return typed.slice(start, typed.length - end);
+}
+
+/**
+ * An amount with its thousands grouped as it is typed ("1000000" is "1,000,000"), and the caret kept by the same digit.
+ * Words that are not an amount are left alone. So is a comma the reader put in that groups nothing: "350,50" may mean
+ * cents, so it is never turned into 35,050. `forward` is the Delete key, which steps over a comma where Backspace stops at it.
+ */
+export function groupTyped(before: string, typed: string, caret: number, forward = false): { text: string; caret: number } {
+  const amount = /^(\s*[A-Za-z]{0,3}\s?[$£€¥]?\s*)([\d,]+)((?:\.\d*)?\s*)$/.exec(typed);
+  const added = putIn(before, typed);
+  if (!amount || (hasStrayComma(typed) && (hasStrayComma(before) || added.includes(',')))) return { text: typed, caret };
+  // A 5 typed after a 0 is 5. The noughts of 1,000 stay while its 1 is taken out to be typed again.
+  const whole = amount[2]!.replace(/,/g, '');
+  const digits = added ? whole.replace(/^0+(?=\d)/, '') : whole;
+  const text = `${amount[1]}${digits.replace(/\B(?=(?:\d{3})+$)/g, ',')}${amount[3]}`;
+  const without = (part: string) => part.replace(/,/g, '').length;
+  let at = text.length;
+  while (at > 0 && without(text.slice(at)) < without(typed.slice(caret))) at -= 1;
+  return { text, caret: !forward && text[at - 1] === ',' ? at - 1 : at };
+}
+
 export function formatPercent(value: number, digits = 1): string {
   // '-' not '-%': unmeasured reads as missing, never as a unit with no number.
   if (!Number.isFinite(value)) return '-';
@@ -64,8 +97,11 @@ export function formatCurrency(value: number, currency = 'USD'): string {
   });
 }
 
+/** The currency as a reader writes it: A$, NZ$, US$, £. */
+export const currencySign = (currency: string): string => (currency === 'USD' ? 'US$' : formatCurrency(0, currency).replace(/[\d.,\s]/g, ''));
+
 /**
- * Book money in whole dollars, as the approved Portfolio render draws it ("$10,078", "Paid $2,404").
+ * Book money in whole dollars, with no country on a US figure ("$10,078"). Beside other money use formatWholeMoney.
  * A price per share keeps its cents through formatCurrency. Under half a dollar reads as $0, never -$0.
  */
 export function formatWholeCurrency(value: number, currency = 'USD'): string {
@@ -90,9 +126,32 @@ export function formatCompactCurrency(value: number, currency = 'USD'): string {
   return formatCurrency(value, currency);
 }
 
-/** A price or level in its listing's currency: BHP.AX in A$, a US name in $, any other a plain number. */
+/** Puts "US" before a US dollar sign, wherever the minus is: "-$58" is "-US$58". Any other currency has its own sign already. */
+const withUs = (plain: string, currency: string): string => (currency === 'USD' ? plain.replace('$', 'US$') : plain);
+
+/**
+ * What a share costs, or what is held in it: "US$182.40", "A$45.10". A US figure says "US", since it is read beside
+ * totals in Australian dollars, where a bare "$" can be taken for either. A currency Lyra could not tell stays a
+ * plain number. On one row the price, the cost and the value all come from here or from the two under it, so they
+ * never disagree.
+ */
+export function formatSharePrice(value: number, currency: string): string {
+  return withUs(formatCurrency(value, currency), currency);
+}
+
+/** The same in whole money, for what a holding is worth: "US$10,078", "-US$58". */
+export function formatWholeMoney(value: number, currency: string): string {
+  return withUs(formatWholeCurrency(value, currency), currency);
+}
+
+/** The same for a tight chip: "US$13.1K". */
+export function formatCompactMoney(value: number, currency: string): string {
+  return withUs(formatCompactCurrency(value, currency), currency);
+}
+
+/** A price or level in its listing's currency: BHP.AX in A$, a US name in US$, any other a plain number. */
 export function formatListingPrice(value: number, symbol: string): string {
-  return formatCurrency(value, tradeCurrency(symbol));
+  return formatSharePrice(value, tradeCurrency(symbol));
 }
 
 /**

@@ -9,18 +9,21 @@ import { Sheet, StaticChips, SwitchRow } from '@/components/ScreenKitForms';
 import { PhoneRow, TelegramConnect, usePhonePush, verifiedDestination, type NotificationApiState } from '@/components/notifications/DeliveryChannels';
 import { TickerLogo } from '@/components/TickerLogo';
 import { Toggle } from '@/components/Toggle';
+import { AlertChart } from '@/components/watchlist/AlertChart';
+import { LevelChecked } from '@/components/watchlist/LevelChecked';
 import { accountSave } from '@/lib/account-save';
 import { isSupabaseConfigured } from '@/lib/supabase/client';
 import { WATCHLIST_EDIT_EVENT } from '@/lib/local-watchlist';
 import { DEFAULT_WATCHLIST_ALERT_PCTS } from '@/lib/onboarding';
 import { STRONG_SCORE } from '@/lib/score-bands';
 import { LEVEL_HELD } from '@/lib/alert-status';
-import { formatCurrency } from '@/lib/format';
+import { formatSharePrice } from '@/lib/format';
 import { tradeCurrency } from '@/lib/symbols';
+import { sortMoves } from '@/lib/notifications/moves-used';
 import type { NotificationPreferences } from '@/lib/notifications/types';
 import { WATCHLIST_ALERTS_SENT } from '@/lib/notifications/watchlist-sending';
 
-type Name = { movementAlertPcts?: number[]; id?: string; symbol: string; targetSignalScore?: number; notes?: string; companyName?: string; targetBuyZone?: number | null; levelUnchecked?: boolean };
+type Name = { movementAlertPcts?: number[]; id?: string; symbol: string; targetSignalScore?: number; notes?: string; companyName?: string; targetBuyZone?: number | null; levelUnchecked?: boolean; levelBarAt?: string; levelSetAt?: string; /** What its moves are measured from: the price when it was added, or what was paid a share. */ startPrice?: number };
 type Book = { kind: 'portfolio' | 'watchlist'; names: Name[]; solo: boolean };
 type Setting = Pick<NotificationPreferences, 'mutedSymbols' | 'watchlistMovementAlerts' | 'portfolioMovementAlerts' | 'strongSetupAlerts' | 'levelAlerts'>;
 const settings = '/account/notifications';
@@ -155,6 +158,8 @@ export function useBookAlerts({ kind, names, solo }: Book) {
   // Briefs only stops every alert about a stock, levels too, whatever mode was chosen before it (should_send_alert_to_user).
   const briefsOnly = !muteOn && delivery.briefingsOnly === true;
   const paused = muteOn || !prefs.instantAlerts;
+  // This mode drops every move of a name, held or watched (router.ts 4b). A level the reader set is still sent.
+  const importantOnly = prefs.alertMode === 'quiet';
   const telegram = !!verifiedDestination(delivery, 'telegram');
   const connected = phone.accountEnabled || telegram ||
     !!verifiedDestination(delivery, 'whatsapp') || !!verifiedDestination(delivery, 'slack');
@@ -167,8 +172,7 @@ export function useBookAlerts({ kind, names, solo }: Book) {
     : setup === 'Connect alerts' ? 'No place is connected, so none are sent.'
     : levelsOnly ? 'For now, only a price level you set sends an alert.'
     : 'You have not chosen your alerts, so none are sent.';
-  // Settings has no way off briefs only, so that line offers no link.
-  const everyLevel: LevelHeld = setup === 'Briefs only' ? { line: LEVEL_HELD.briefs, settings: false }
+  const everyLevel: LevelHeld = setup === 'Briefs only' ? { line: LEVEL_HELD.briefs, settings: true }
     : setup === 'Alerts paused' ? { line: LEVEL_HELD.paused, settings: true }
     : setup === 'Connect alerts' ? { line: LEVEL_HELD.nowhere, settings: true }
     : prefs.levelAlerts === false ? { line: LEVEL_HELD.off, settings: true } : null;
@@ -183,17 +187,27 @@ export function useBookAlerts({ kind, names, solo }: Book) {
     : [];
   const level = selected?.targetBuyZone;
   const levelText = selected?.levelUnchecked ? 'Level not checked' : level && Number.isFinite(level)
-    ? formatCurrency(level, tradeCurrency(selected!.symbol)) : 'No level set';
+    ? formatSharePrice(level, tradeCurrency(selected!.symbol)) : 'No level set';
   const hasLevel = !!level && Number.isFinite(level) && !selected?.levelUnchecked;
+  // Only what would really be sent is shaded: never an alert that is off, held back, or not sent yet.
+  const nameOn = !!selected && !muted.has(selected.symbol);
+  const movesSent = nameOn && !setup && !importantOnly && (portfolio || WATCHLIST_ALERTS_SENT) && prefs[movement] === true;
+  // A holding's move comes up once and never again, and holds the smaller ones back for 30 days. While what has come
+  // up is not known, no move is promised.
+  const used = portfolio ? delivery.movesUsed && (delivery.movesUsed[selected?.symbol.toUpperCase() ?? ''] ?? []) : [];
+  const sizesSent = movesSent ? (portfolio ? DEFAULT_WATCHLIST_ALERT_PCTS : selected.movementAlertPcts ?? []) : [];
+  const moves = sortMoves(used ? sizesSent : [], used ?? []);
+  const sizeWords = (sizes: number[]) => [...sizes].sort((a, b) => a - b).map((size) => `${size > 0 ? '+' : ''}${size}%`).join(', ');
+  const sentLevel = nameOn && hasLevel && prefs.levelAlerts !== false && (!setup || levelsOnly) ? level : null;
   const levelOf = (name: Name) => !!name.targetBuyZone && Number.isFinite(name.targetBuyZone) && !name.levelUnchecked;
   function description(name: Name) {
     if (muted.has(name.symbol)) return 'Off';
     if (levelsOnly && !levelOf(name)) return 'No level set';
     const parts: string[] = [];
-    const sizes = levelsOnly ? [] : moveLabels(portfolio ? DEFAULT_WATCHLIST_ALERT_PCTS : name.movementAlertPcts ?? []);
+    const sizes = levelsOnly || importantOnly ? [] : moveLabels(portfolio ? DEFAULT_WATCHLIST_ALERT_PCTS : name.movementAlertPcts ?? []);
     if ((portfolio || WATCHLIST_ALERTS_SENT) && prefs?.[movement] && sizes.length) parts.push(`${sizes.join(', ')} moves`);
     // A whole-dollar level reads "$430 level", as the list is drawn; cents stay when the level has them.
-    if (prefs?.levelAlerts && name.targetBuyZone && !name.levelUnchecked) parts.push(`${formatCurrency(name.targetBuyZone, tradeCurrency(name.symbol)).replace(/\.00$/, '')} level`);
+    if (prefs?.levelAlerts && name.targetBuyZone && !name.levelUnchecked) parts.push(`${formatSharePrice(name.targetBuyZone, tradeCurrency(name.symbol)).replace(/\.00$/, '')} level`);
     if (prefs?.strongSetupAlerts && !levelsOnly) parts.push('strong setup');
     return parts.join(' · ') || name.symbol;
   }
@@ -208,7 +222,6 @@ export function useBookAlerts({ kind, names, solo }: Book) {
     onClick: () => {
       close();
       window.dispatchEvent(new CustomEvent(WATCHLIST_EDIT_EVENT, { detail: { ...selected, targetBuyPrice: selected.targetBuyZone } }));
-      document.getElementById('watch-rule')?.scrollIntoView?.({ block: 'nearest' });
     },
   } : { label: 'Watchlist', href: '/watchlist#watch-rule' };
   const saveError = error ? <p role="alert" className="text-sm text-negative-soft">{error}</p> : null;
@@ -235,14 +248,20 @@ export function useBookAlerts({ kind, names, solo }: Book) {
             {muted.has(selected.symbol) && (
               <p className="text-sm text-ink-2">Alerts are off for {selected.symbol}. <TextAction label="Turn on" disabled={busy} onClick={() => setEnabled([selected.symbol], true)} /></p>
             )}
-            {/* The moves switch is one setting for every name, so it lives in Notifications; here it is a label. */}
-            <GroupLabel>{portfolio ? 'Moves since you bought' : 'Moves since you added it'}</GroupLabel>
-            {chips.length > 0 ? (
-              <StaticChips items={chips} label={`Move sizes for ${selected.symbol}, up or down unless a plus or minus sign specifies the direction`} />
-            ) : !muted.has(selected.symbol) && (
-              <p className="text-sm text-ink-2">Off. <TextAction label="Settings" href={settings} /></p>
-            )}
-            {!portfolio && !WATCHLIST_ALERTS_SENT && chips.length > 0 && <p className="text-sm text-ink-2">These are not sent yet.</p>}
+            <AlertChart key={selected.symbol} symbol={selected.symbol} startName={portfolio ? 'Bought' : 'Added'} startPrice={selected.startPrice} steps={moves.open} level={sentLevel}>
+              {/* The moves switch is one setting for every name, so it lives in Notifications; here it is a label. */}
+              <GroupLabel>{portfolio ? 'Moves since you bought' : 'Moves since you added it'}</GroupLabel>
+              {chips.length > 0 ? (
+                <StaticChips items={chips} label={`Move sizes for ${selected.symbol}, up or down unless a plus or minus sign specifies the direction`} />
+              ) : !muted.has(selected.symbol) && (
+                <p className="text-sm text-ink-2">Off. <TextAction label="Settings" href={settings} /></p>
+              )}
+              {!portfolio && !WATCHLIST_ALERTS_SENT && chips.length > 0 && <p className="text-sm text-ink-2">These are not sent yet.</p>}
+              {importantOnly && chips.length > 0 && (portfolio || WATCHLIST_ALERTS_SENT) && <p className="text-sm text-ink-2">You chose only the important ones, so these are not sent.</p>}
+              {movesSent && !used && <p className="text-sm text-ink-2">Which of these have already come up could not be read, so none is drawn.</p>}
+              {moves.used.length > 0 && <p className="text-sm text-ink-2"><Sentences plain headline="Each size comes up once." lines={[`Already used: ${sizeWords(moves.used)}.`]} /></p>}
+              {moves.heldBack.length > 0 && <p className="text-sm text-ink-2"><Sentences plain headline={`Held back for now: ${sizeWords(moves.heldBack)}.`} lines={['A bigger move the same way came up in the last 30 days.']} /></p>}
+            </AlertChart>
             <ul>
               {/* A switch, as drawn. Nothing is kept for one name alone (a level has no armed or fired record), so
                   the switch is the account's level alerts, said as "all names"; it is off and still while this name
@@ -250,6 +269,9 @@ export function useBookAlerts({ kind, names, solo }: Book) {
               <SwitchRow name="Crosses my price level" second={hasLevel ? `${levelText} \u00b7 all names` : levelText}
                 checked={hasLevel && prefs.levelAlerts !== false} disabled={busy || !hasLevel} quiet={!!setup && !levelsOnly}
                 onChange={(levelAlerts) => void save(() => ({ levelAlerts }))} />
+              {/* The scanner's own rule: reader_level_decisions in workers/stock_scanner/alert_engine.py. */}
+              {hasLevel && <li className="pt-1.5 text-xs text-ink-3">Comes when an hourly close reaches or passes your level, and again once the price has gone back and reached it again, at most once in 12 hours each way.</li>}
+              {hasLevel && <LevelChecked key={selected.symbol} symbol={selected.symbol} barAt={selected.levelBarAt} setAt={selected.levelSetAt} />}
               <li className="flex justify-end border-b border-line"><TextAction {...levelAction} /></li>
               {typeof prefs.strongSetupAlerts === 'boolean' ? (
                 <SwitchRow name="Strong setup" second={`Score reaches ${STRONG_SCORE} · all names`}
@@ -274,7 +296,7 @@ export function useBookAlerts({ kind, names, solo }: Book) {
                     </span>
                   </button>
                   <Toggle label={name.symbol} largeTarget checked={!muted.has(name.symbol)}
-                    onClassName={!setup || (levelsOnly && levelOf(name)) ? 'bg-blue' : 'bg-ink-3'} offClassName="bg-line-strong"
+                    onClassName={!setup || (levelsOnly && levelOf(name)) ? 'bg-blue' : 'bg-ink-3/75'} offClassName="bg-line-strong"
                     disabled={busy} onChange={(on) => setEnabled([name.symbol], on)} />
                 </li>
               ))}
@@ -313,15 +335,23 @@ export function useBookAlerts({ kind, names, solo }: Book) {
 
 const NOT_HELD = () => null;
 
-/** Watchlist's count and list are siblings in the server-rendered page. */
-export function WatchlistAlerts({ names, children }: { names: Name[]; children: ReactNode }) {
+/**
+ * Watchlist's count and list are siblings in the server-rendered page. With `foot` the alerts line comes after
+ * the children and the foot after it: the page opens on its names, then the line, then the add form.
+ */
+export function WatchlistAlerts({ names, children, foot }: { names: Name[]; children: ReactNode; foot?: ReactNode }) {
   const { bell, line, sheet, levelHeld, sheetOpen } = useBookAlerts({ kind: 'watchlist', names, solo: false });
+  const held = (inside: ReactNode) => (
+    <LevelHeldContext.Provider value={levelHeld ?? NOT_HELD}>
+      <SheetOpenContext.Provider value={sheetOpen}>{inside}</SheetOpenContext.Provider>
+    </LevelHeldContext.Provider>
+  );
   return (
     <BellContext.Provider value={bell}>
-      {names.length > 0 && line}
-      <LevelHeldContext.Provider value={levelHeld ?? NOT_HELD}>
-        <SheetOpenContext.Provider value={sheetOpen}>{children}</SheetOpenContext.Provider>
-      </LevelHeldContext.Provider>
+      {foot === undefined && names.length > 0 && line}
+      {held(children)}
+      {foot !== undefined && names.length > 0 && line}
+      {foot !== undefined && held(foot)}
       {sheet}
     </BellContext.Provider>
   );

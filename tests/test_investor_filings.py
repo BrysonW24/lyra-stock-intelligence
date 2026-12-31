@@ -256,3 +256,162 @@ def test_a_cusip_that_is_not_the_common_share_keeps_the_issuer_ticker_but_is_mar
     brkr = next(p for p in row["positions"] if p["cusip"] == "116794207")
     assert brkr["symbol"] == "BRKR" and brkr["symbol_via"] == "name" and brkr["share_class"] == "a bond or note"
     assert "share_class" not in next(p for p in row["positions"] if p["cusip"] == "037833100")
+
+
+def _cover(period, count, cik=1):
+    # Match the paths in the original SEC primary document. Count includes options and notes.
+    return f"""<edgarSubmission xmlns="http://www.sec.gov/edgar/thirteenffiler">
+        <headerData><submissionType>13F-HR</submissionType><filerInfo>
+        <liveTestFlag>LIVE</liveTestFlag><filer><credentials><cik>{cik:010d}</cik></credentials></filer>
+        <periodOfReport>{period}</periodOfReport></filerInfo></headerData>
+        <formData><coverPage><reportCalendarOrQuarter>{period}</reportCalendarOrQuarter>
+        <reportType>13F HOLDINGS REPORT</reportType></coverPage>
+        <summaryPage><tableEntryTotal>{count}</tableEntryTotal><isConfidentialOmitted>false</isConfidentialOmitted>
+        </summaryPage></formData></edgarSubmission>""".encode()
+
+
+def _import(monkeypatch, *, stored=(), subs=None, current=CURRENT, previous=PREVIOUS,
+            current_cover=None, previous_cover=None, seen=None):
+    monkeypatch.setattr("workers.investor_filings.main.roster", lambda: [{"id": "m1", "cik": 1}])
+
+    def get(url):
+        if "submissions" in url:
+            return json.dumps(subs).encode() if subs else fake_get(url)
+        if url.endswith("index.json"):
+            return fake_get(url)
+        if url.endswith("company_tickers.json"):
+            return b"{}"
+        newest = "000000000126000002" in url
+        if url.endswith("primary_doc.xml"):
+            if newest:
+                return current_cover or _cover("09-30-2026", 6)
+            return previous_cover or _cover("06-30-2026", 3)
+        return (current if newest else previous).encode()
+
+    def post(jobs):
+        if seen is not None:
+            seen.extend(j["idValue"] for j in jobs)
+        return [{"data": [{"ticker": "T", "securityType": "Common Stock"}]} for _ in jobs]
+
+    client = Client(stored)
+    return run(client, get, post), client.written
+
+
+def test_all_exits_beyond_rank_15_while_display_and_lookups_remain_bounded(monkeypatch):
+    prev = [line(f"Company {i}", f"{i:09}", 1000 - i, i) for i in range(1, 101)]
+    seen = []
+    counts, rows = _import(monkeypatch, previous=table(*prev), previous_cover=_cover("06-30-2026", 100), seen=seen)
+    assert counts["written"] == 1
+    positions = rows[0]["positions"]
+    assert sum(p["action"] == "exit" for p in positions) == 100
+    assert sum(not p.get("comparison_only") for p in positions) == 15 + 3
+    assert len(seen) <= 15 + 3 + 10
+    p = next(p for p in positions if p["cusip"] == "000000020")
+    assert p["action"] == "exit" and p["comparison_only"] and p["comparison_verified"]
+    assert p["previous_period_end"] == "2026-06-30" and p["previous_accession"] == "0000000001-26-000001"
+    assert p["prev_shares"] == 20 and p["weight_pct"] == 0
+    assert p["prev_weight_pct"] == round(980 * 100 / sum(range(900, 1000)), 6)
+
+
+def test_extra_changes_require_material_weight_in_either_full_share_book():
+    def make(rows):
+        return aggregate(parse_info_table(table(*(line(c, c, v, n) for c, v, n in rows)), "2026-09-30"))
+
+    prev = make([("A", 985, 100), ("B", 10, 10), ("C", 5, 1)])
+    cur = make([("A", 980, 100), ("B", 1, 1), ("C", 10, 2), ("D", 5, 1), ("E", 4, 1)])
+    positions = build_positions(cur, prev, top=1)["positions"]
+    assert [(p["cusip"], p["action"]) for p in positions if p.get("comparison_only")] == [
+        ("C", "increase"), ("D", "new"), ("B", "reduce")]
+    assert [p["cusip"] for p in build_positions(cur, None, top=1)["positions"]] == ["A"]
+
+
+def test_empty_books_debt_and_options_cannot_manufacture_exits(monkeypatch):
+    for unit, option, action in [("SH", "Call", "options_only"), ("SH", "Put", "options_only"), ("PRN", None, "unknown")]:
+        position = line("INTEL", "458140100", 0, 10, unit=unit, put_call=option)
+        xml = CURRENT.replace("</informationTable>", position + "</informationTable>")
+        _, rows = _import(monkeypatch, current=xml, current_cover=_cover("09-30-2026", 7))
+        intel = next(p for p in rows[0]["positions"] if p["cusip"] == "458140100")
+        assert intel["action"] == action and not intel["comparison_verified"]
+        _, rows = _import(monkeypatch, current=table(position), current_cover=_cover("09-30-2026", 1))
+        assert rows[0]["positions"] == []
+
+
+def test_reject_bad_rows_and_ignore_incomplete_or_mismatched_reports(monkeypatch):
+    for bad in (CURRENT.replace("4000", "NaN", 1), CURRENT.replace("67066G104", "", 1),
+                CURRENT.replace("Put", "bad"), table(*[line("NVIDIA", "67066G104", 10, 1)] * 2)):
+        counts, rows = _import(monkeypatch, current=bad)
+        assert counts["failed"] == 1 and not rows
+    cover = _cover("09-30-2026", 6)
+    for invalid in (_cover("09-30-2026", 7), _cover("09-30-2026", 6, 2), _cover("03-31-2026", 6),
+                    cover.replace(b"false", b"true"), cover.replace(b"HOLDINGS", b"COMBINATION"),
+                    cover.replace(b"LIVE", b"TEST"), cover.replace(b"13F-HR", b"13F-HR/A")):
+        _, rows = _import(monkeypatch, current_cover=invalid)
+        assert all(not p["comparison_verified"] and p["action"] == "unknown" for p in rows[0]["positions"])
+    _, rows = _import(monkeypatch, previous_cover=_cover("06-30-2026", 4))
+    assert all(not p["comparison_verified"] and p["action"] == "unknown" for p in rows[0]["positions"])
+
+
+def test_upgrade_existing_accession_once_and_recheck_prior_changes_and_gaps(monkeypatch):
+    old = {"manager_id": "m1", "period_end": "2026-09-30", "accession": "0000000001-26-000002",
+           "positions": [{"cusip": "11135F101"}]}
+    _, rows = _import(monkeypatch, stored=[old])
+    assert len(rows) == 1
+    pos = {p["cusip"]: p for p in rows[0]["positions"]}
+    assert pos["11135F101"]["comparison_verified"] and pos["11135F101"]["prev_weight_pct"] == 50
+    assert not pos["67066G104"]["comparison_verified"]  # also reports puts
+    assert _import(monkeypatch, stored=rows)[0]["current"] == 1
+    subs = json.loads(fake_get("submissions"))
+    recent = subs["filings"]["recent"]
+    recent["accessionNumber"][1] = "0000000001-26-000003"
+    _, refreshed = _import(monkeypatch, stored=rows, subs=subs)
+    assert refreshed[0]["positions"][0]["previous_accession"] == "0000000001-26-000003"
+    recent["reportDate"][1] = "2026-03-31"
+    _, gap = _import(monkeypatch, stored=refreshed, subs=subs)
+    assert all(p["action"] == "unknown" and not p["comparison_verified"] for p in gap[0]["positions"])
+
+
+def test_supplement_and_restatement_both_invalidate_cached_comparison(monkeypatch):
+    _, rows = _import(monkeypatch)
+    subs = json.loads(fake_get("submissions"))
+    recent = subs["filings"]["recent"]
+    for key, value in zip(("form", "accessionNumber", "filingDate", "reportDate"),
+                          ("13F-HR/A", "0000000001-26-000003", "2026-11-20", "2026-06-30")):
+        recent[key].append(value)
+    for kind in ("RESTATEMENT", "NEW HOLDINGS"):
+        doc = f"<amendmentType>{kind}</amendmentType>".encode()
+        _, refreshed = _import(monkeypatch, stored=rows, subs=subs, previous_cover=doc)
+        assert all(p["action"] == "unknown" and not p["comparison_verified"] for p in refreshed[0]["positions"])
+
+
+def _amended_current_quarter(*rows):
+    subs = json.loads(fake_get("submissions"))
+    for row in rows:
+        for key, value in zip(("form", "accessionNumber", "filingDate", "reportDate"), row):
+            subs["filings"]["recent"][key].append(value)
+    return subs
+
+
+def test_a_later_filing_that_only_adds_holdings_is_named_once_and_never_used(monkeypatch):
+    _, before = _import(monkeypatch)
+    assert "added_later" not in before[0]["positions"][0]
+    subs = _amended_current_quarter(("13F-HR/A", "0000000001-26-000003", "2026-11-20", "2026-09-30"))
+    doc = b"<amendmentType>NEW HOLDINGS</amendmentType>"
+    _, rows = _import(monkeypatch, stored=before, subs=subs, previous_cover=doc)
+    assert rows[0]["accession"] == "0000000001-26-000002"
+    assert rows[0]["positions"][0]["added_later"] == [{"accession": "0000000001-26-000003", "filing_date": "2026-11-20"}]
+    assert sum("added_later" in p for p in rows[0]["positions"]) == 1
+    assert {p["cusip"] for p in rows[0]["positions"]} <= {p["cusip"] for p in before[0]["positions"]}
+    # Stored once: the same filings the next night write nothing.
+    assert _import(monkeypatch, stored=rows, subs=subs, previous_cover=doc)[0]["current"] == 1
+
+
+def test_an_addition_to_the_quarter_before_is_not_named_on_this_one(monkeypatch):
+    subs = _amended_current_quarter(("13F-HR/A", "0000000001-26-000003", "2026-11-20", "2026-06-30"))
+    _, rows = _import(monkeypatch, subs=subs, previous_cover=b"<amendmentType>NEW HOLDINGS</amendmentType>")
+    assert "added_later" not in rows[0]["positions"][0]
+
+
+def test_changed_identifier_or_issuer_has_no_verified_move(monkeypatch):
+    xml = CURRENT.replace("TESLA INC", "Intel Corp").replace("BROADCOM INC", "New Holding")
+    _, rows = _import(monkeypatch, current=xml)
+    assert all(not p["comparison_verified"] for p in rows[0]["positions"])

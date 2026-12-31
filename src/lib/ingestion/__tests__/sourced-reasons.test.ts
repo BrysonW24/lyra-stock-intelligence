@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AWARD_WINDOW_DAYS, INSIDER_WINDOW_DAYS, MAX_NAMES, readSourcedReasons, usSymbols } from '@/lib/ingestion/sourced-reasons';
+import { AWARD_WINDOW_DAYS, awardReason, INSIDER_WINDOW_DAYS, MAX_NAMES, readSourcedReasons, usSymbols } from '@/lib/ingestion/sourced-reasons';
 
 const NOW = new Date('2026-12-24T03:00:00Z');
 const READ = '2026-12-23T22:10:00Z';
@@ -60,6 +60,24 @@ describe('sourced reasons for a list of names', () => {
     expect(calls.map((c) => c.table).sort()).toEqual(['gov_awards', 'insider_buys']);
     expect(calls.find((c) => c.table === 'insider_buys')).toMatchObject({ in: { symbol: ['NVDA', 'AMD', 'MSFT'] }, gte: ['filed_on', '2026-11-24'], limit: 60 });
     expect(calls.find((c) => c.table === 'gov_awards')).toMatchObject({ overlaps: ['NVDA', 'AMD', 'MSFT'], gte: ['award_date', '2026-08-26'], limit: 60 });
+  });
+
+  it('drops a contract its company\'s last search left out, even when that answer has nothing recent enough to be read', async () => {
+    const searched = (patch: Row) => won({ kind: 'contract', ...patch });
+    const { db, calls } = fakeDb({ insider_buys: [], gov_awards: [
+      searched({ id: 'usa-old', award_date: '2026-10-20', read_at: '2026-12-15T13:00:00Z' }),
+      searched({ id: 'usa-now', award_date: '2022-01-10', source_url: `${award}2`, read_at: READ }),
+    ] });
+    expect(await readSourcedReasons(db, ['NVDA'], { now: NOW })).toEqual({});
+    expect(calls.map((c) => c.table).sort()).toEqual(['gov_awards', 'gov_awards', 'insider_buys']);
+  });
+
+  it('keeps a contract from the last search, and one it cannot check because the second read failed', async () => {
+    const { db } = fakeDb({ insider_buys: [], gov_awards: [won({ kind: 'contract' })] });
+    expect((await readSourcedReasons(db, ['NVDA'], { now: NOW })).NVDA).toHaveLength(1);
+    let asked = 0;
+    const once = { from: (table: string) => db.from(table === 'gov_awards' && ++asked > 1 ? 'down' : table) };
+    expect((await readSourcedReasons(once, ['NVDA'], { now: NOW })).NVDA).toHaveLength(1);
   });
 
   it('never carries a person: only the role class, the figures, the date and the filing link', async () => {
@@ -197,6 +215,15 @@ describe('sourced reasons for a list of names', () => {
     // Anything else stays as its record wrote it.
     expect(await purposeOf('Purpose built trailers for the Navy')).toBe('Purpose built trailers for the Navy');
     expect(await purposeOf('The purpose of this requisition is to: 1. Buy spares')).toBe('The purpose of this requisition is to: 1. Buy spares');
+  });
+
+  it('shows no small company contract until the first night has been checked by hand', async () => {
+    const { db } = fakeDb({ gov_awards: [won({ id: 'small-1', kind: 'small_contract' })] });
+    expect(await readSourcedReasons(db, ['NVDA'], { now: NOW })).toEqual({});
+    // Then it is dated by its signing, never as the day work starts.
+    const reason = awardReason(won({ kind: 'small_contract' }), new Set(['NVDA']));
+    expect(reason).toMatchObject({ kind: 'gov_award', date: '2026-11-02' });
+    expect(Object.keys(reason!)).not.toContain('dateIs');
   });
 
   it('says when the date is the day work starts, and lists a contract stored twice once, by its signing date', async () => {

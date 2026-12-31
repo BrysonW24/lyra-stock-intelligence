@@ -27,7 +27,9 @@ vi.mock('@/lib/supabase/server', () => ({
     rpc: async (_name: string, args: { p_holdings?: unknown[] }) => {
       db.touched++;
       db.written.push(...(args.p_holdings ?? []));
-      return { data: { added: [], already_held: [], inserted: args.p_holdings?.length ?? 0 }, error: null };
+      // The real function names every listing it added, once each.
+      const added = [...new Set((args.p_holdings ?? []).map((holding) => (holding as { symbol: string }).symbol))];
+      return { data: { added, already_held: [], inserted: args.p_holdings?.length ?? 0 }, error: null };
     },
   }),
 }));

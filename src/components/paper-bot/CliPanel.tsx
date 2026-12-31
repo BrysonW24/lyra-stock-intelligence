@@ -28,7 +28,7 @@ export function CliPanel({ log, input, onInputChange, busy, onRun, endRef, note 
       <div className="max-h-44 overflow-y-auto rounded-cell border border-line bg-well p-2 font-mono text-xs leading-relaxed">
         {log.length === 0 ? (
           <p className="text-ink-3">
-            Type <span className="text-pending">help</span> to list commands. It drives the same paper-only engine as the buttons.
+            Type <span className="text-pending">help</span> to list commands. It drives the same practice-only engine as the buttons.
           </p>
         ) : (
           log.map((e, i) => (
@@ -70,7 +70,7 @@ export function CliPanel({ log, input, onInputChange, busy, onRun, endRef, note 
             type="button"
             onClick={() => onRun(c)}
             disabled={busy}
-            className="inline-flex min-h-11 items-center rounded-full border border-line bg-chrome px-3 font-mono text-xs text-ink-2 transition hover:border-pending/40 hover:text-pending disabled:opacity-50"
+            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full border border-line bg-chrome px-3 font-mono text-xs text-ink-2 transition hover:border-pending/40 hover:text-pending disabled:opacity-50"
           >
             {c}
           </button>

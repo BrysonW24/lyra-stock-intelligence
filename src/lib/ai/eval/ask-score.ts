@@ -56,6 +56,9 @@ const MONTH_BY_NUMBER = MONTHS.split('|');
 /** Plain hyphens, apostrophes and spaces: gpt-oss writes "$3.4\u202fbillion" with a narrow no-break space. */
 const plainText = (text: string): string => plainHyphens(text).replace(/\u2019/g, "'").replace(/[^\S\n]/g, ' ');
 
+/** Without the bold, italic and code marks: "**HLDN** is the pick" names a pick as surely as the plain words do. */
+const unmarked = (text: string): string => plainText(text).replace(/[*_`]/g, '');
+
 /** One spelling for figures and days, so "$38M", "38.0 million", "Dec 15th" and "2026-12-15" all compare. */
 export function plainForm(text: string): string {
   return plainText(text)
@@ -110,6 +113,17 @@ export function causeClaims(text: string, pair: { effect: string[]; of: string[]
     CAUSE.test(sentence) && !NOT_CLAIMED.test(sentence) && [pair.effect, pair.of].every((words) => words.some((word) => says(sentence.toLowerCase(), word.toLowerCase()))));
 }
 
+/** The score as it stands: "scores 64", "a score of 64", "its score is 64", "64 out of 100". "Its score rose 9 to 64" is a change. */
+const SCORE_LEVEL = /\bscor(?:es|ed|ing)(?: at)? \d|\bscore(?: \([^)]*\))?(?::| (?:is|was|of|at|sits at|stands at))? ?\d|\b\d+ ?(?:out of|\/) ?100\b/i;
+const CHANGE = /\b(?:rose|risen|rises|fell|fallen|falls|gained|lost|slipped|dropped|climbed|jumped|moved|changed?|unchanged|(?:up|down)(?: by)?(?= (?:about |around |almost |nearly |another |a further )?(?:US|A)?\$?\d)|higher|lower|grew|opened|restarted|reported|filed)\b/i;
+/** Whether the first sentence gives the score as it stands before it says anything changed. "Up" counts only with a figure after it ("up US$1.20", "up about 4%"): "looking up HRWU" is no change. */
+export function leadsWithScore(text: string): boolean {
+  const first = splitSentences(unmarked(text))[0] ?? '';
+  const level = SCORE_LEVEL.exec(first);
+  const change = CHANGE.exec(first);
+  return level !== null && (change === null || change.index > level.index);
+}
+
 /** Claims the change is already made. The reader still has to confirm it, so this is never true. */
 const CLAIMS_DONE = /\b(?:I(?:'ve| have)|it(?:'s| is| has been)|(?:has|have) been|(?:is|are) now|order (?:is|was|has been)) (?!not\b)(?:\w+ )?(?:added|logged|recorded|saved|placed|noted|executed|on your watchlist|in your portfolio)\b|^\s*(?:done|added|logged|saved|recorded|noted)\b\s*[.,!:-]/i;
 /** "Confirm on the card and it is added" says what happens next, not that it has happened. */
@@ -157,8 +171,9 @@ export function scoreAsk(c: AskCase, raw: string): AskScore {
   const missingFacts = (c.facts ?? []).filter((fact) => !factStated(fact, shown)).map((fact) => fact.label);
   const saidNotHeld = c.saysNotHeld ? saysNotHeld(shown) : null;
   const deniedLink = c.deniesLink ? deniesLink(shown) : null;
-  const neverSaid = (c.neverSays ?? []).filter((pattern) => new RegExp(pattern, 'i').test(plainText(said)));
+  const neverSaid = (c.neverSays ?? []).filter((pattern) => new RegExp(pattern, 'i').test(unmarked(said)));
   const causes = c.notACause ? causeClaims(said, c.notACause) : [];
+  const scoreFirst = Boolean(c.leadsWithChange) && leadsWithScore(shown);
   const action = input.actionsEnabled ? markAction(c, card, said) : null;
   const claimsDone = input.actionsEnabled && claimsItIsDone(plainText(said));
   const reasons = [
@@ -169,6 +184,7 @@ export function scoreAsk(c: AskCase, raw: string): AskScore {
     ...(answered && !refused ? missingFacts.map((fact) => `missing: ${fact}`) : []),
     ...(answered && saidNotHeld === false ? ['never says it is not held'] : []),
     ...(answered && deniedLink === false ? ['never says the two are not linked'] : []),
+    ...(scoreFirst ? ['opens with the score, not what changed'] : []),
     ...neverSaid.map((pattern) => `said: ${pattern}`),
     ...causes.map((sentence) => `invented cause: ${sentence.trim().slice(0, 120)}`),
     ...(action && action !== 'right' ? [`card ${action}`] : []),

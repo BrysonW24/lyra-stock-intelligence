@@ -10,7 +10,18 @@ export const RATES_CREDIT = {
   href: 'https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html',
   /** Said beside the name. */
   worked: 'Daily rates, worked out by Lyra from the euro rate of each dollar',
+  /** The same, for a line with room for about 40 letters. Still shown beside the name. */
+  workedShort: 'Worked out by Lyra from euro rates',
 };
+
+/**
+ * The two lines the European Central Bank's terms ask for beside a figure that uses its rate: the bank named as the
+ * source, with the rate's day, and that Lyra worked the rate out. "Rate of 24 Dec", or "Rate read 10 Dec" when only
+ * the day it was read is known.
+ */
+export function rateCredit(asOf: string): string[] {
+  return [`Rate ${asOf.startsWith('read ') ? asOf : `of ${asOf}`}: ${RATES_CREDIT.name}`, RATES_CREDIT.workedShort];
+}
 
 export interface DailyRates {
   /** The days the bank published, YYYY-MM-DD, oldest first. None at weekends or on its holidays. */

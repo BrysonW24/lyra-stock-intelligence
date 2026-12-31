@@ -145,7 +145,7 @@ function FundCard({ fund, named }: { fund: FactFund<string>; named: boolean }) {
       <dl className="mt-[6px] grid gap-[6px]">
         {lines.map(([name, value]) => <div key={name} className="flex items-baseline justify-between gap-[8px]"><dt className="text-small text-ink-3">{name}</dt><dd className="text-sub font-semibold tabular-nums text-ink">{value}</dd></div>)}
       </dl>
-      {measured ? <span aria-hidden className="mt-[6px] block h-[8px] overflow-hidden rounded-full bg-well"><span className="block h-full rounded-full bg-series-7" style={{ width: `${measured.pct}%` }} /></span> : null}
+      {measured ? <span aria-hidden className="mt-[6px] block h-[8px] overflow-hidden rounded-full bg-track"><span className="block h-full rounded-full bg-series-7" style={{ width: `${measured.pct}%` }} /></span> : null}
     </li>
   );
 }
@@ -166,7 +166,7 @@ export function FactBlock({ block, context }: { block: Block; context: FactConte
       return (
         <section className={CARD}>
           <ul>
-            <li className="border-b border-line"><MaybeLink href={`/supply-chain?theme=${context.slug}`}><IconTile icon={Link2} row /><Words title="See who supplies whom" /></MaybeLink></li>
+            <li className="border-b border-line"><MaybeLink href={`/supply-chain?theme=${context.slug}`}><IconTile icon={Link2} row /><Words title="See the supply chain" /></MaybeLink></li>
             <li><MaybeLink href={`/themes/${context.slug}/idea`}><IconTile icon={FileText} group="learn" row /><Words title="The longer idea" /></MaybeLink></li>
           </ul>
         </section>
@@ -270,7 +270,7 @@ export function FactBlock({ block, context }: { block: Block; context: FactConte
                   <Words title={name} second={what}>
                     {line ? <span className={`block text-small font-semibold ${line.loss ? 'text-negative-soft' : 'text-ink-2'}`}>{line.text}</span> : null}
                     {share === undefined ? null : <span className="mt-[4px] flex items-center gap-[8px] text-small text-ink-2">
-                      <span aria-hidden className={`block h-[8px] w-[76px] max-w-[30%] overflow-hidden rounded-full ${share === null ? 'border border-dashed border-line-strong' : 'bg-well'}`}>{share === null ? null : <span className="block h-full rounded-full bg-series-7" style={{ width: `${share}%` }} />}</span>
+                      <span aria-hidden className={`block h-[8px] w-[76px] max-w-[30%] overflow-hidden rounded-full ${share === null ? 'border border-dashed border-line-strong' : 'bg-track'}`}>{share === null ? null : <span className="block h-full rounded-full bg-series-7" style={{ width: `${share}%` }} />}</span>
                       {share === null ? 'Not stated' : `${share} in 100`}
                     </span>}
                   </Words>

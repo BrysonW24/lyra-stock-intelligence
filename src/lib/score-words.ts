@@ -74,6 +74,24 @@ export function knownDesc(a: number | null, b: number | null): number {
   return 0;
 }
 
+/** Compare two figures, lowest first; a missing one goes last here too. */
+export function knownAsc(a: number | null, b: number | null): number {
+  return isKnown(a) && isKnown(b) ? a - b : knownDesc(a, b);
+}
+
+/** A to Z by ticker, the same in every browser and on the server. */
+export function byTicker<T extends { symbol: string }>(a: T, b: T): number {
+  return a.symbol < b.symbol ? -1 : a.symbol > b.symbol ? 1 : 0;
+}
+
+/**
+ * The one order of a list ranked by score: highest first, names level on the score A to Z, names with no score last.
+ * Radar's list, its top eight and the signal table all use it. How far a score rose never decides a place.
+ */
+export function byScoreThenTicker<T extends { symbol: string; score: number | null }>(a: T, b: T): number {
+  return byScoreDesc(a, b) || byTicker(a, b);
+}
+
 /** The parts the engine stored, with missing ones left out (never handed on as a 0). */
 export function knownParts(breakdown: ScoreBreakdown): Partial<Record<keyof ScoreBreakdown, number>> {
   const out: Partial<Record<keyof ScoreBreakdown, number>> = {};
@@ -103,3 +121,9 @@ export const SCORE_UNTESTED = 'The score is not yet shown to beat the average sc
  * the night the test passes (scripts/track-record-measured.mjs), and the line is taken out of the contract that day.
  */
 export const STRONG_LIST_UNTESTED: string = scoreLabel.untested;
+
+/**
+ * Said once in every Telegram message that prints a score from the hourly scan (the founder, 26 Dec 2026). The app
+ * works the same share's score out from daily prices, so the page a message opens can show another figure.
+ */
+export const SCORE_FROM_HOURLY: string = scoreLabel.hourly;

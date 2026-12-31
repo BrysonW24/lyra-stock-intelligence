@@ -42,7 +42,10 @@ describe('Check a trade first', () => {
     expect(facts).toContain('Cost to sellAbout A$7.56');
     // $80 on the price of 4 shares, less US$5.04 to sell them.
     expect(facts).toContain('Gain after costs, before taxUS$74.96');
-    expect(facts).toMatch(/capital gains tax discount\.\s*You reach 12 months after \d+ \w{3} \d{4}, 26\d days away\./);
+    // The rule changes on 1 July 2027: the discount is promised only for gain made before it, with the source.
+    expect(facts).toMatch(/discount can apply to gain made before 1 July 2027\.\s*Gain made from 1 July 2027 gets no discount: the cost is adjusted for inflation instead\.\s*You reach 12 months after \d+ \w{3} \d{4}, 26\d days away\./);
+    expect(facts).toContain('Australian Taxation Office');
+    expect(facts).toContain('Lyra is not a tax adviser.');
     expect(facts).not.toMatch(/should|recommend/i);
     // Breaking even is only a buyer's question.
     expect(facts).not.toContain('would have to rise');
@@ -59,15 +62,17 @@ describe('Check a trade first', () => {
       return (await screen.findByRole('region', { name: 'What this trade would do' })).querySelector('[data-rate-from]')?.textContent ?? null;
     };
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ audPerUsd: 1.5, rateSession: '2026-12-23' }))));
-    expect(await check([], 'NVDA')).toBe('Converted at 1.5 AUD per USD (Yahoo Finance, Wed 23 Dec)');
+    expect(await check([], 'NVDA')).toBe('Converted at 1.5 AUD per USD (European Central Bank, Wed 23 Dec)');
+    // The bank's terms ask for this beside its name.
+    expect(screen.getByText('Worked out by Lyra from euro rates')).toBeTruthy();
     cleanup();
     // An Australian buy beside a US holding: the share is worked out through the rate.
-    expect(await check([nvda], 'CBA.AX')).toBe('Converted at 1.5 AUD per USD (Yahoo Finance, Wed 23 Dec)');
+    expect(await check([nvda], 'CBA.AX')).toBe('Converted at 1.5 AUD per USD (European Central Bank, Wed 23 Dec)');
     cleanup();
     expect(await check([], 'CBA.AX')).toBeNull();
     cleanup();
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ audPerUsd: 1.5 }))));
-    expect(await check([], 'NVDA')).toBe('Converted at 1.5 AUD per USD (Yahoo Finance)');
+    expect(await check([], 'NVDA')).toBe('Converted at 1.5 AUD per USD (European Central Bank)');
     cleanup();
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ audPerUsd: null }))));
     expect(await check([], 'NVDA')).toBeNull();

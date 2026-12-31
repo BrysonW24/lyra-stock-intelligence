@@ -1,6 +1,7 @@
 'use client';
 
 import { Bell, BellRing, BellOff, BadgePercent } from 'lucide-react';
+import { clockTime } from '@/lib/format';
 import type { Flag } from './paper-bot-types';
 
 /*
@@ -13,6 +14,9 @@ const FLAG_DOT: Record<string, string> = {
   warn: 'bg-accent/70',
   info: 'bg-ink-3',
 };
+
+/** When an alert was raised, on the reader's own clock: "At 3:42 pm", or "On 24 Dec at 3:42 pm" on another day. */
+const raisedAt = (iso: string) => (Number.isFinite(Date.parse(iso)) ? clockTime(iso).replace(/^./, (first) => first.toUpperCase()) : 'Time not known');
 
 interface FlagsPanelProps {
   flags: Flag[];
@@ -30,7 +34,7 @@ export function FlagsPanel({ flags, channels, alertsOn, onToggleAlerts }: FlagsP
       <div className="flex items-center justify-between mb-2">
         <div className="flex items-center gap-2">
           <span className="grid h-6 w-6 place-items-center rounded-cell border border-accent/30 bg-accent-tint/80 text-accent">
-            <Bell size={13} />
+            <Bell aria-hidden size={13} />
           </span>
           <span className="text-xs font-semibold text-ink-title">Portfolio Alerts</span>
           {unread > 0 && (
@@ -49,7 +53,7 @@ export function FlagsPanel({ flags, channels, alertsOn, onToggleAlerts }: FlagsP
               : 'border-line-strong bg-panel text-ink-dim hover:border-line-hair'
           }`}
         >
-          {alertsOn ? <BellRing size={10} /> : <BellOff size={10} />}
+          {alertsOn ? <BellRing aria-hidden size={10} /> : <BellOff aria-hidden size={10} />}
           {alertsOn ? 'Alerts on' : 'Alerts off'}
         </button>
       </div>
@@ -57,7 +61,7 @@ export function FlagsPanel({ flags, channels, alertsOn, onToggleAlerts }: FlagsP
       {/* Alert threshold info */}
       {alertsOn && (
         <div className="mb-2 flex items-center gap-2 rounded-cell border border-accent-border/30 bg-accent-tint/60 px-2.5 py-1.5">
-          <BadgePercent size={11} className="shrink-0 text-accent" />
+          <BadgePercent aria-hidden size={11} className="shrink-0 text-accent" />
           <p className="text-xs text-accent max-md:text-xs">Notified when any position moves <span className="font-semibold">±5%</span> - fills, approvals and risk blocks also flagged</p>
         </div>
       )}
@@ -71,7 +75,7 @@ export function FlagsPanel({ flags, channels, alertsOn, onToggleAlerts }: FlagsP
       {/* Flags feed */}
       {flags.length === 0 ? (
         <div className="flex flex-col items-center gap-2 rounded-cell border border-dashed border-line py-5 text-center">
-          <Bell size={16} className="text-ink-dim/80" />
+          <Bell aria-hidden size={16} className="text-ink-dim/80" />
           <p className="text-xs text-ink-dim">No alerts yet - they&apos;ll appear here as your portfolio moves</p>
         </div>
       ) : (
@@ -84,7 +88,10 @@ export function FlagsPanel({ flags, channels, alertsOn, onToggleAlerts }: FlagsP
               'border-line bg-well'
             }`}>
               <span className={`mt-1 h-1.5 w-1.5 shrink-0 rounded-full ${FLAG_DOT[f.severity] ?? FLAG_DOT.info}`} />
-              <span className="flex-1 text-xs leading-snug text-ink-2">{f.message}</span>
+              <span className="flex-1 text-xs leading-snug text-ink-2">
+                {f.message}
+                <span data-alert-time className="block text-ink-3">{raisedAt(f.createdAt)}</span>
+              </span>
             </li>
           ))}
         </ul>

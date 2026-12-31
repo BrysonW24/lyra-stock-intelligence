@@ -77,7 +77,7 @@ describe('a level in its listing currency', () => {
     expect(html).toContain('A$45.00');
     expect(html).toContain('>72.5<');
     expect(html).not.toContain('$72.5');
-    expect(html).toContain('$170.00');
+    expect(html).toContain('US$170.00');
   });
 
   it('the old board on /today names the level and the price now the same way', () => {
@@ -95,15 +95,15 @@ describe('a level in its listing currency', () => {
     expect(html).not.toContain('$72.5');
     expect(html).not.toContain('$71.25');
   });
-  it('the old board on /today shows a US name in $ and an ASX name in A$, for the level and the price now', () => {
+  it('the old board on /today shows a US name in US$ and an ASX name in A$, for the level and the price now', () => {
     const html = renderToStaticMarkup(
       <WatchlistTriggerBoard rows={[
         row('NVDA', { targetBuyZone: 170, currentPrice: 171.5, distanceToTarget: 1, triggerState: 'approaching' }),
         row('BHP.AX', { targetBuyZone: 45, currentPrice: 44.1, distanceToTarget: 1, triggerState: 'approaching' }),
       ]} />,
     );
-    expect(html).toContain('your $170.00 buy zone');
-    expect(html).toContain('$171.50');
+    expect(html).toContain('your US$170.00 buy zone');
+    expect(html).toContain('US$171.50');
     expect(html).not.toContain('A$171.50');
     expect(html).toContain('your A$45.00 buy zone');
     expect(html).toContain('A$44.10');
@@ -155,6 +155,17 @@ describe('What to check next', () => {
   /** Each row's words, without the letter a logo falls back to. */
   const rowsOf = (html: string) =>
     html.split('<li').slice(1).map((part) => `<li${part}`.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().replace(/^[A-Z] (?=[A-Z])/, ''));
+
+  it('dates a loss by the prices of all its lots, without guessing across gaps or mixed days', () => {
+    const loss = (...days: Array<string | undefined>) => rowsOf(renderToStaticMarkup(
+      <SimpleCheckNext signals={[]} watchlist={[]} portfolio={days.map((priceBarDay) => ({
+        symbol: 'TSLA', unrealisedPnl: -900, marketValue: 4100, riskState: 'elevated', priceBarDay,
+      }))} />,
+    ))[0];
+    expect(loss('2026-12-22')).toContain('Your holdings · Tue 22 Dec');
+    expect(loss('2026-12-22', '2026-12-23')).toContain('mixed price dates');
+    expect(loss('2026-12-22', undefined)).toContain('price date unavailable');
+  });
 
   it('says the day of the close each fact is from, and "Now strong" only for a score that crossed the line then', () => {
     const at = (scoreDelta: number) =>

@@ -10,6 +10,7 @@
  * filing and Wikidata agree. "No trades in twelve months" is an answer (empty lists); "not known" is an absent field;
  * "could not be read just now" is `unread`, so a page can say which it was.
  */
+import { writtenDay } from '@/lib/local-day';
 
 /** Weekly job, so this allows four missed weeks. */
 export const FACT_DAYS = 35;
@@ -65,6 +66,10 @@ export interface CompanyFacts {
     readAt: string;
   };
 }
+
+/** Where a company's sentence is from, in words: its annual report at the SEC, or Wikipedia. */
+export const doesSourceWords = ({ filed, yearEnded }: NonNullable<CompanyFacts['does']>): string =>
+  !filed ? 'From Wikipedia' : yearEnded ? `Written from its annual report for the year to ${writtenDay(yearEnded)}` : `Written from its annual report, filed ${writtenDay(filed)}`;
 
 export interface CompanyFactsRead {
   facts: CompanyFacts;

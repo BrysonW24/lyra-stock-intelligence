@@ -9,11 +9,13 @@
  * copy shows the sample set, which only the demo tour draws.
  */
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { headers } from 'next/headers';
-import { unstable_rethrow } from 'next/navigation';
-import { isSoloHost, readCalendarFromMain } from '@/lib/calendar-public';
+import { readCalendarFromMain } from '@/lib/calendar-public';
+import { hasEndedBy } from '@/lib/ended-listings';
 import { env } from '@/lib/env';
+import { hasListingDay, storedIpoStatus } from '@/lib/ipos';
 import { isDemoIpoRow } from '@/lib/ipos-demo-rows';
+import { onSoloHost } from '@/lib/solo-host';
+import { fetchAllRows } from '@/lib/supabase/paging';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { CALENDAR_AHEAD_DAYS, getDemoCalendarEvents, type CalendarEvent, type EventImportance, type EventType } from '@/lib/calendar';
 
@@ -100,6 +102,8 @@ interface IpoEventRow {
   symbol?: string;
   company_name?: string;
   ipo_date?: string;
+  status?: string | null;
+  provider_status?: string | null;
   category?: string | null;
   valuation_usd_m?: number | string | null;
   source_name?: string | null;
@@ -107,9 +111,12 @@ interface IpoEventRow {
   read_at?: string | null;
 }
 
-/** IPO listings live in the `ipos` table, not company_events - synthesize their calendar entries. */
+/**
+ * IPO listings live in the `ipos` table, not company_events - synthesize their calendar entries. Only a listing day
+ * is one: a company that has filed, withdrawn, or is no longer named has no day here.
+ */
 function mapIpoEventRow(row: IpoEventRow): CalendarEvent | null {
-  if (!row.symbol || !row.company_name) return null;
+  if (!row.symbol || !row.company_name || !hasListingDay(storedIpoStatus(row))) return null;
   if (!row.ipo_date || !ISO_DATE_RE.test(row.ipo_date)) return null;
   const valuation = typeof row.valuation_usd_m === 'string' ? Number(row.valuation_usd_m) : (row.valuation_usd_m ?? 0);
   return {
@@ -125,10 +132,9 @@ function mapIpoEventRow(row: IpoEventRow): CalendarEvent | null {
 
 /**
  * All calendar events for the board: live tables when configured + populated,
- * re-anchored sample set otherwise. The window is BOUNDED [yesterday, +35d] with
- * generous row caps - the board renders 30 days, and an unbounded ascending select
- * against a whole-market earnings table would truncate to the first few days during
- * earnings season. IPO entries come from the `ipos` table (the worker writes IPOs
+ * re-anchored sample set otherwise. The window is BOUNDED [yesterday, +35d] and every row
+ * in it is read, page by page: one ascending request stops at 1,000 rows, which in results
+ * season would drop the latest dates without a word. IPO entries come from the `ipos` table (the worker writes IPOs
  * there, never to company_events), so live mode keeps the IPO event class the sample
  * set has. Rows are deduped by id across the three sources.
  */
@@ -151,19 +157,6 @@ export async function readPublicCalendarRows(now: Date = new Date()): Promise<Ca
   return readCalendarRows(createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } }), now);
 }
 
-/** Is this request for the public Solo site? Read from the request's own host, so no setting is needed. */
-async function onSoloHost(): Promise<boolean> {
-  try {
-    const requested = await headers();
-    return isSoloHost(requested.get('x-forwarded-host') ?? requested.get('host'));
-  } catch (error) {
-    // Next marks a page that reads the request as rendered per request by throwing; that must reach it.
-    unstable_rethrow(error);
-    // Outside a request (a script, a test): not the Solo site.
-    return false;
-  }
-}
-
 export async function readCalendarRows(supabase: Pick<SupabaseClient, 'from'>, now: Date): Promise<CalendarDataset> {
   // With Supabase configured the sample never stands in: empty is empty, a failure says so.
   const unavailable: CalendarDataset = { events: [], source: 'live', updatedAt: null, unavailable: true };
@@ -171,17 +164,21 @@ export async function readCalendarRows(supabase: Pick<SupabaseClient, 'from'>, n
   try {
     const from = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
     const to = new Date(now.getTime() + CALENDAR_AHEAD_DAYS * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const dated = (table: string) =>
+      fetchAllRows<EventRow>((first, last) =>
+        supabase.from(table).select('*').gte('event_date', from).lte('event_date', to).order('event_date').order('event_id').range(first, last),
+      );
     const [company, market, ipos] = await Promise.all([
-      supabase.from('company_events').select('*').gte('event_date', from).lte('event_date', to).order('event_date').limit(1000),
+      dated('company_events'),
       // No writer fills this table yet (the worker upserts only company_events) - kept
       // because the schema ships it and a future macro provider lands here for free.
-      supabase.from('market_calendar_events').select('*').gte('event_date', from).lte('event_date', to).order('event_date').limit(500),
-      supabase.from('ipos').select('symbol, company_name, ipo_date, valuation_usd_m, category, source_name, source_url, read_at').gte('ipo_date', from).lte('ipo_date', to).limit(200),
+      dated('market_calendar_events'),
+      supabase.from('ipos').select('symbol, company_name, ipo_date, status, provider_status, valuation_usd_m, category, source_name, source_url, read_at').gte('ipo_date', from).lte('ipo_date', to).limit(200),
     ]);
-    if (company.error || market.error) return unavailable;
+    // Part of the dates would read as all of them, so a page that failed leaves the calendar unread.
+    if (!company.complete || !market.complete) return unavailable;
 
-    const rows = [...((company.data ?? []) as EventRow[]), ...((market.data ?? []) as EventRow[])];
-    const mapped = rows.map(mapEventRow).filter((e): e is CalendarEvent => e !== null);
+    const mapped = [...company.rows, ...market.rows].map(mapEventRow).filter((e): e is CalendarEvent => e !== null && !hasEndedBy(e.ticker, e.date));
     // IPO read failure only loses the IPO class, never the whole live board.
     const ipoEvents = ipos.error
       ? []

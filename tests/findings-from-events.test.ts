@@ -45,6 +45,20 @@ describe('findingFromEvent', () => {
     expect(f.relationships.some((r) => r.fromEntityId === 'NVDA' && r.toEntityId === 'theme:AGI infrastructure' && r.relationshipType === 'exposed_to')).toBe(true);
   });
 
+  it('shows no order number or id as a name: an alert can point at something that is not one', () => {
+    // A practice fill carries its order's id, and a stock's own alert says "symbol".
+    const fill = findingFromEvent({ ...baseEvent, theme: null, related_entity_type: 'paper_fill', related_entity_id: 'intent_8f2c' });
+    expect(fill.entities.map((e) => e.id)).toEqual(['NVDA']);
+    expect(fill.relationships).toEqual([]);
+    const own = findingFromEvent({ ...baseEvent, theme: null, related_entity_type: 'symbol', related_entity_id: 'nvda' });
+    expect(own.entities.map((e) => e.id)).toEqual(['NVDA']);
+  });
+
+  it("draws a theme once when the theme's own alert names it twice", () => {
+    const theme = findingFromEvent({ ...baseEvent, symbol: null, theme: 'Nuclear', related_entity_type: 'theme', related_entity_id: 'Nuclear' });
+    expect(theme.entities.map((e) => e.id)).toEqual(['theme:Nuclear']);
+  });
+
   it('always carries the honesty line + every evidence link resolves to an entity', () => {
     for (const ev of f.evidence) {
       expect(ev.whatItDoesNotProve.length).toBeGreaterThan(0);
@@ -55,6 +69,11 @@ describe('findingFromEvent', () => {
   it('starts in Monitor and never proposes a Buy action', () => {
     expect(f.state).toBe('Monitor');
     expect(f.actions.every((a) => a.label.toLowerCase() !== 'buy' && a.kind !== ('buy' as never))).toBe(true);
+  });
+
+  it('offers only an action that opens something, or Ask Lyra', () => {
+    expect(f.actions.map((a) => [a.label, a.href])).toEqual([['Open your watchlist', '/watchlist'], ['Ask Lyra', undefined]]);
+    expect(findingFromEvent({ ...baseEvent, symbol: null }).actions.map((a) => a.kind)).toEqual(['ask_lyra']);
   });
 
   it('does NOT promote relevance_score to the headline total (no fake 100), keeps it as confidence', () => {

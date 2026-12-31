@@ -87,7 +87,7 @@ describe('the Paper Bot opened from a link that names a company', () => {
       const start = readPaperBotStart(paramsOf(candidate.paperBot.route));
       render(<PaperBotView start={start ?? undefined} />);
 
-      expect(screen.getByRole('heading', { level: 1, name: 'Paper trade' })).toBeTruthy();
+      expect(screen.getByRole('heading', { level: 1, name: 'Practice trade' })).toBeTruthy();
       expect(field('Ticker').value).toBe(candidate.symbol);
       expect(field('Shares').value).toBe(String(candidate.paperBot.defaultQuantity));
       // Opening the draft sends nothing to the Paper Bot: no proposal, approval, fill or typed command.
@@ -102,15 +102,39 @@ describe('the Paper Bot opened from a link that names a company', () => {
     expect(readPaperBotStart(paramsOf(notOffered!.paperBot.route))).toBeNull();
   });
 
-  it('opens as it always has with no name in the address: the account first, then a draft on NVDA and 10', () => {
+  it('opens as it always has with no name in the address: the account first, then the ticket with no company picked', () => {
     serve();
     render(<PaperBotView start={readPaperBotStart(paramsOf('/paper-bot?quantity=500')) ?? undefined} />);
     expect(screen.getByRole('heading', { level: 1, name: 'Practice account' })).toBeTruthy();
     expect(screen.queryByRole('textbox', { name: 'Ticker' })).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: /Propose a paper trade/ }));
-    expect(field('Ticker').value).toBe('NVDA');
-    expect(field('Shares').value).toBe('10');
+    fireEvent.click(screen.getByRole('button', { name: /Propose a practice trade/ }));
+    expect(field('Which company?').value).toBe('');
+    expect(screen.queryByRole('textbox', { name: 'Shares' })).toBeNull();
+  });
+
+  it('says Ask filled it in, only where Ask did', () => {
+    const asked = serve();
+    render(<PaperBotView start={readPaperBotStart(paramsOf('/paper-bot?symbol=AMD&quantity=10&from=ask')) ?? undefined} />);
+    expect([field('Ticker').value, field('Shares').value]).toEqual(['AMD', '10']);
+    expect(screen.getByText('From Ask')).toBeTruthy();
+    expect(asked.filter((request) => request.url.startsWith('/api/trading/paper-bot'))).toEqual([]);
+    cleanup();
+    render(<PaperBotView start={{ symbol: 'AMD', quantity: 10 }} />);
+    expect(screen.queryByText('From Ask')).toBeNull();
+  });
+
+  it('says plainly when not even one share fits, and only of the company the link named', () => {
+    serve();
+    render(<PaperBotView start={{ symbol: 'BKNG', quantity: 1, noneFit: 'It costs US$5,310.00 with the fee, and you have US$5,000.00.' }} />);
+    expect(screen.getByText('Not even one share of BKNG fits.')).toBeTruthy();
+    expect(screen.getByText('It costs US$5,310.00 with the fee, and you have US$5,000.00.')).toBeTruthy();
+    const review = () => screen.getByRole('button', { name: 'Review practice trade' }) as HTMLButtonElement;
+    expect(review().disabled).toBe(true);
+
+    fireEvent.change(field('Ticker'), { target: { value: 'AMD' } });
+    expect(screen.queryByText(/Not even one share/)).toBeNull();
+    expect(review().disabled).toBe(false);
   });
 
   it('lets the person go back from a draft the link opened to their account', () => {

@@ -2,11 +2,16 @@ import { notFound } from 'next/navigation';
 import { PageHeader } from '@/components/ScreenKitForms';
 import { AppShell } from '@/components/AppShell';
 import { CommoditiesFailed, CommodityOpened, type ExposedRow } from '@/components/CommoditiesCard';
+import { MaterialSides } from '@/components/commodities/MaterialRoles';
+import { SentencesText } from '@/components/Sentences';
 import { commodityBySlug, MONTHLY_SERIES } from '@/lib/commodities';
 import { getDashboardData } from '@/lib/data';
 import { formatListingPrice, formatSignedPercent } from '@/lib/format';
-import { moveDayWords } from '@/lib/home-words';
-import { scannedCompaniesExposedTo } from '@/lib/value-chain';
+import { besideAName, DAY_NOT_KNOWN, moveDayWords, moveSession } from '@/lib/home-words';
+import { dayLabel } from '@/lib/local-day';
+import { sidesOf } from '@/lib/world/material-roles';
+import { companiesExposedTo, scannedCompaniesExposedTo } from '@/lib/value-chain';
+import { readCommodityLines } from '@/lib/world/commodity-lines';
 import { readCommodityPrices } from '@/lib/world/commodity-prices';
 import { readMonthlyPrices } from '@/lib/world/monthly-prices';
 import type { SignalRow } from '@/types/scanner';
@@ -15,6 +20,17 @@ import type { SignalRow } from '@/types/scanner';
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   return { title: commodityBySlug(decodeURIComponent(slug))?.name ?? 'Commodities' };
+}
+
+/**
+ * "+2.0% today", or the day of the price alone where there is no move. A real price whose day is not known says so,
+ * and keeps no colour: green or red would still show a move the row does not print.
+ */
+function moveLine(signal: SignalRow, movePct: number | null): Pick<ExposedRow, 'move' | 'tone'> {
+  const session = moveSession(signal);
+  if (!signal.sample && !session) return { move: DAY_NOT_KNOWN, tone: 'flat' };
+  if (movePct === null) return { move: signal.sample || !session ? undefined : dayLabel(session.day), tone: 'flat' };
+  return { move: besideAName(`${formatSignedPercent(movePct)} ${moveDayWords([signal])}`), tone: movePct === 0 ? 'flat' : movePct > 0 ? 'up' : 'down' };
 }
 
 /**
@@ -31,8 +47,7 @@ function exposed(material: string, signals: readonly SignalRow[]): { companies: 
     symbol: company.symbol,
     company: `${company.name} · ${company.link}${mixed && isSample(company.symbol) ? ' · sample price' : ''}`,
     price: formatListingPrice(company.close, company.symbol),
-    move: company.movePct === null ? undefined : `${formatSignedPercent(company.movePct)} ${moveDayWords([signalOf.get(company.symbol)!])}`,
-    tone: company.movePct === null || company.movePct === 0 ? 'flat' : company.movePct > 0 ? 'up' : 'down',
+    ...moveLine(signalOf.get(company.symbol)!, company.movePct),
   }));
   if (samples === listed.length) return { companies };
   return { companies, pricedBy: mixed ? 'Yahoo Finance, except where a row says sample price' : 'Yahoo Finance' };
@@ -42,20 +57,25 @@ export default async function CommodityPage({ params }: { params: Promise<{ slug
   const { slug } = await params;
   const commodity = commodityBySlug(decodeURIComponent(slug));
   if (!commodity) notFound();
-  const [data, read, monthly] = await Promise.all([getDashboardData(), readCommodityPrices(), readMonthlyPrices()]);
+  const [data, read, monthly, lines] = await Promise.all([getDashboardData(), readCommodityPrices(), readMonthlyPrices(), readCommodityLines()]);
   // A material priced by the month does not wait on the recorded closes.
   const failed = read.status === 'failed' && !(commodity.name in MONTHLY_SERIES);
 
   return (
     <AppShell data={data}>
       <div className="mx-auto max-w-3xl space-y-[12px] pb-28 xl:pb-6">
-        <PageHeader title={commodity.name} sub={failed ? 'Could not load' : commodity.from} backHref="/commodities" />
+        {/* The line under the name is the material's commentary, one sentence to a line. */}
+        <PageHeader title={commodity.name} sub={failed ? 'Could not load' : <SentencesText text={commodity.note} />} backHref="/commodities" />
+        {/* Read from Lyra's own list, so it stands whether or not the prices loaded. */}
+        <MaterialSides sides={sidesOf(commodity.name, companiesExposedTo(commodity.name))} />
         {failed ? (
           <CommoditiesFailed />
         ) : (
           <CommodityOpened
             commodity={commodity}
             price={read.status === 'ok' ? read.prices[commodity.name] : undefined}
+            line={lines[commodity.name]}
+            daily={read.status === 'ok' ? Object.keys(read.prices).length : 0}
             monthly={monthly}
             {...exposed(commodity.name, data.signals)}
             scanUnread={data.unavailable === true}

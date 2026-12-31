@@ -1,0 +1,7 @@
+{
+  "title": "An alert is no longer lost or repeated if Lyra stops while sending it",
+  "highlights": [
+    "An alert that was never sent goes out within a day.",
+    "One that may already have reached you is not sent again. Messages says it may not have arrived."
+  ]
+}

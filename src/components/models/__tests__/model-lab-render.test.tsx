@@ -7,7 +7,7 @@ import type { DashboardData } from '@/types/scanner';
 import type { EmergingWinnerQueue } from '@/lib/emerging-winner/types';
 
 /**
- * The Model Lab as learn-model-lab.html draws it (20 Dec): the page is called Model Lab, the question's
+ * The Model Lab as learn-model-lab-v3.html draws it (24 Dec; first drawn 20 Dec): the page is called Model Lab, the question's
  * heading is a small capitals label, the outcome reads Winner resemblance, the Run button is the kit's
  * 44px button, the off notice is two lines, and the Data sources sheet has second lines only where the
  * render draws them, a grey Not connected and no closing line. What exact matching took off the screen
@@ -46,6 +46,9 @@ const DATA = {
 const OFF: EmergingWinnerQueue = { queue: [], generated_at: null, engine_version: 'emerging-winner-classifier-real-v1', demo: true, note: '' };
 const ON: EmergingWinnerQueue = { ...OFF, demo: false, generated_at: '2026-12-19T10:00:00Z' };
 
+/** The question's rows wait behind one. */
+const changeQuestion = () => fireEvent.click(screen.getByRole('button', { name: /^Change the question/ }));
+
 describe('Model Lab, as learn-model-lab.html draws it', () => {
   it('is called Model Lab in the heading and the tab', async () => {
     render(<ModelLab data={DATA} ew={OFF} />);
@@ -63,20 +66,18 @@ describe('Model Lab, as learn-model-lab.html draws it', () => {
     expect(router.back).not.toHaveBeenCalled();
   });
 
-  it('draws the question rows with their tiles: a flask, a target, a tag, a list and a database', () => {
+  it('draws the question rows with words and an arrow, and no icon tile', () => {
     render(<ModelLab data={DATA} ew={OFF} />);
-    const rows = within(screen.getByRole('region', { name: 'The question' })).getAllByRole('listitem');
-    expect(rows.map((row) => row.querySelector('svg')?.getAttribute('class')?.match(/lucide-[a-z0-9-]+/)?.[0])).toEqual([
-      'lucide-flask-conical',
-      'lucide-target',
-      'lucide-tag',
-      'lucide-list',
-      'lucide-database',
-    ]);
+    changeQuestion();
+    // After the row that opens them.
+    const rows = within(screen.getByRole('region', { name: 'The question' })).getAllByRole('listitem').slice(1);
+    expect(rows).toHaveLength(5);
+    for (const row of rows) expect([...row.querySelectorAll('svg')].map((icon) => icon.getAttribute('class')?.match(/lucide-[a-z0-9-]+/)?.[0])).toEqual(['lucide-chevron-right']);
   });
 
   it('heads the question with a small capitals label and reads the outcome as Winner resemblance', () => {
     render(<ModelLab data={DATA} ew={OFF} />);
+    changeQuestion();
     const question = screen.getByRole('region', { name: 'The question' });
     const heading = within(question).getByRole('heading', { level: 2, name: 'The question' });
     expect(heading.className).toContain('uppercase');
@@ -112,8 +113,17 @@ describe('Model Lab, as learn-model-lab.html draws it', () => {
     expect(how.textContent).not.toContain('illustrative set');
   });
 
+  it('puts a neutral letter tile beside the SEC, which has no logo here, and a mark beside no other source', () => {
+    render(<ModelLab data={DATA} ew={OFF} />);
+    changeQuestion();
+    fireEvent.click(screen.getByRole('button', { name: 'Data sources, 7' }));
+    const boxes = [...screen.getByRole('dialog', { name: 'Data sources' }).querySelectorAll<HTMLElement>('[data-logo]')];
+    expect(boxes.map((box) => [box.closest('li')?.textContent?.includes('SEC filings'), box.dataset.letters, box.querySelector('img')])).toEqual([[true, 'S', null]]);
+  });
+
   it('draws the Data sources sheet row for row, with second lines only where the render has them', () => {
     render(<ModelLab data={DATA} ew={OFF} />);
+    changeQuestion();
     fireEvent.click(screen.getByRole('button', { name: 'Data sources, 7' }));
     const sheet = screen.getByRole('dialog', { name: 'Data sources' });
     // Each row's name and, where drawn, its second line (the tag sits apart, after them).

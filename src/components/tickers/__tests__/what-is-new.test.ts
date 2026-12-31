@@ -53,9 +53,9 @@ describe('the rows', () => {
     expect(whatIsNew([bought({ role: 'large owner' })])[0]!.title).toBe('A large owner bought shares');
   });
 
-  it('a contract reads "so far", because the figure is the money committed so far', () => {
+  it('a contract labels the reported award amount and read date', () => {
     expect(whatIsNew([awarded()])).toEqual([
-      { id: `contract:2026-09-11:${AWARD}`, kind: 'contract', title: 'Department of Defense', short: 'Department of Defense contract', meta: 'Contract · 11 Sep', value: 'US$48m', valueNote: 'so far', href: AWARD, day: '2026-09-11', dated: { kind: 'event', day: '2026-09-11' } },
+      { id: `contract:2026-09-11:${AWARD}`, kind: 'contract', title: 'Department of Defense', short: 'Department of Defense contract', meta: 'Contract · 11 Sep', value: 'US$48m', valueNote: 'reported, read 23 Dec', href: AWARD, day: '2026-09-11', dated: { kind: 'event', day: '2026-09-11' } },
     ]);
   });
 
@@ -78,10 +78,10 @@ describe('the rows', () => {
     const [row] = whatIsNew([awarded({ dateIs: 'started', date: '2026-10-01' })]);
     expect(row!.meta).toBe('Contract · work from 1 Oct');
     expect(row!.dated).toBeNull();
-    expect(sourcedWatchReasons([awarded({ dateIs: 'started', date: '2026-10-01' })])[0]!.long).toBe('Department of Defense contract, work from 1 Oct, US$48m committed so far');
+    expect(sourcedWatchReasons([awarded({ dateIs: 'started', date: '2026-10-01' })])[0]!.long).toBe('Department of Defense contract, work from 1 Oct, US$48m reported, read 23 Dec');
   });
 
-  it('leaves out a figure the source did not give, and its "so far" with it', () => {
+  it('leaves out the value and its label when the amount is missing', () => {
     const [contract] = whatIsNew([awarded({ amountUsd: undefined })]);
     expect(contract).not.toHaveProperty('value');
     expect(contract).not.toHaveProperty('valueNote');
@@ -123,8 +123,8 @@ describe('each row carries what the dot rule needs', () => {
 describe('the reasons added to "Why it is one to watch"', () => {
   it('each carries its amount, the contract first', () => {
     expect(sourcedWatchReasons([bought(), awarded()])).toEqual([
-      { short: 'Department of Defense contract, US$48m so far', long: 'Department of Defense contract, signed 11 Sep, US$48m committed so far' },
-      { short: 'An officer bought US$1.0m', long: 'An officer bought US$1.0m of shares on 10 Dec' },
+      { short: 'Department of Defense contract, US$48m reported (read 23 Dec), signed 11 Sep', long: 'Department of Defense contract, signed 11 Sep, US$48m reported, read 23 Dec', from: 'Award record · 11 Sep' },
+      { short: 'An officer bought US$1.0m on 10 Dec', long: 'An officer bought US$1.0m of shares on 10 Dec', from: 'SEC filing · bought 10 Dec' },
     ]);
   });
 
@@ -133,16 +133,18 @@ describe('the reasons added to "Why it is one to watch"', () => {
       bought({ date: '2026-12-01', valueUsd: 400_000 }), bought({ date: '2026-12-10', valueUsd: 600_000, role: 'director' }),
       awarded({ date: '2026-09-11' }), awarded({ date: '2026-10-02', amountUsd: 7_000_000, agency: 'Department of Energy' }),
     ]);
-    expect(reasons.map((r) => r.short)).toEqual(['Department of Energy contract, US$7.0m so far', 'A director bought US$600k']);
+    expect(reasons.map((r) => r.short)).toEqual(['Department of Energy contract, US$7.0m reported (read 23 Dec), signed 2 Oct', 'A director bought US$600k on 10 Dec']);
   });
 
   it('says less when the amount is not known, never a zero', () => {
-    expect(sourcedWatchReasons([awarded({ amountUsd: undefined })])).toEqual([{ short: 'Department of Defense contract', long: 'Department of Defense contract, signed 11 Sep' }]);
-    expect(sourcedWatchReasons([bought({ valueUsd: undefined })])).toEqual([{ short: 'An officer bought shares', long: 'An officer bought shares on 10 Dec' }]);
+    expect(sourcedWatchReasons([awarded({ amountUsd: undefined })])).toEqual([{ short: 'Department of Defense contract, signed 11 Sep', long: 'Department of Defense contract, signed 11 Sep', from: 'Award record · 11 Sep' }]);
+    expect(sourcedWatchReasons([bought({ valueUsd: undefined })])).toEqual([{ short: 'An officer bought shares on 10 Dec', long: 'An officer bought shares on 10 Dec', from: 'SEC filing · bought 10 Dec' }]);
   });
 
   it('a filing with no trade date is said to be a filing', () => {
     expect(sourcedWatchReasons([bought({ dateIs: 'filed', date: '2026-12-14' })])[0]!.long).toBe('An officer bought US$1.0m of shares in a filing of 14 Dec');
+    expect(sourcedWatchReasons([bought({ dateIs: 'filed', date: '2026-12-14' })])[0]!.from).toBe('SEC filing · filed 14 Dec');
+    expect(sourcedWatchReasons([awarded({ dateIs: 'started', date: '2026-10-01' })])[0]!.from).toBe('Award record · work from 1 Oct');
   });
 
   it('no reason and no row says the price moved', () => {

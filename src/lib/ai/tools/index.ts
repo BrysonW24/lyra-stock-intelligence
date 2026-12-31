@@ -5,7 +5,8 @@
  * tools have no implementation at all, by design). Executed only through the fail-closed gate in
  * ./runtime so an agent can never call a tool it was not granted.
  */
-import { THEMES, THEME_COMPANIES, SUPPLY_CHAIN_NODES, getThemeCompanies } from '@/lib/world-radar';
+import { THEMES, THEME_COMPANIES, SUPPLY_CHAIN_NODES, getThemeCompanies, themeTie } from '@/lib/world-radar';
+import { roleSourceWords } from '@/lib/theme-library';
 import { FINANCE_FACTS } from '@/lib/finance-facts';
 import { EDUCATION_MODULES, getModuleCorpusText, getModuleHref } from '@/lib/education';
 import { getDashboardData } from '@/lib/data';
@@ -18,11 +19,16 @@ import { backingFor, stageFor } from '@/lib/small-cap-lifecycle';
 import { CHAT_READ_MS, getFundMovesRead } from '@/lib/investor-filings';
 import { fundStatusWords } from '@/lib/world-radar';
 import { buildTradePlan, renderTradePlanText, withMeasuredExpectancyOnly } from '@/lib/edge/trade-plan';
-import { fxRate, tradingCurrency, type FxRate } from '@/lib/fx';
+import { askRateWords, rateForAsk, type AskRate } from '@/lib/ai/total-rate';
+import { tradingCurrency } from '@/lib/fx';
 import { onePerName } from '@/lib/portfolio-totals';
-import { byScoreDesc, changeText, isKnown, knownScores, NO_SCORE_YET } from '@/lib/score-words';
+import { changeFacts } from '@/lib/score-change';
+import { comparedText } from '@/lib/score-comparison';
+import { byScoreDesc, isKnown, knownScores, NO_SCORE_YET } from '@/lib/score-words';
 import { oneNameLimit } from '@/lib/size-limit';
 import { changesMoney } from '@/lib/symbols';
+import { RESEARCH_AS_OF } from '@/lib/research-as-of';
+import { handScored } from '@/lib/ai/bottleneck-month';
 
 /** Matches the agent registry's evidenceItemSchema: { id, text }. */
 export interface EvidenceItem {
@@ -40,7 +46,7 @@ const CORPUS: EvidenceItem[] = (() => {
     items.push({ id: `company:${c.symbol}`, text: `${c.name} (${c.symbol}) - ${c.theme} theme, ${c.exposure} exposure: ${c.whyItMatters}` });
   }
   for (const n of SUPPLY_CHAIN_NODES) {
-    items.push({ id: `node:${n.id}`, text: `${n.name} (${n.theme} supply chain, bottleneck ${n.bottleneck}/100, scarcity ${n.scarcity}/100): ${n.whyItMatters}` });
+    items.push({ id: `node:${n.id}`, text: `${n.name} (${n.theme} supply chain, scarcity ${n.scarcity}/100, bottleneck ${n.bottleneck}/100): ${n.whyItMatters}` });
   }
   // No IPO lines here: the bundled listings are samples. The stored table is added by the tool runtime (ai/ipo-facts.ts).
   for (const f of FINANCE_FACTS) {
@@ -54,6 +60,23 @@ const CORPUS: EvidenceItem[] = (() => {
   }
   return items;
 })();
+
+/** A theme and a supply-chain step go out with the month they were written or scored. Added after the search, so those words never decide what is found. */
+function withResearchMonth(item: EvidenceItem): EvidenceItem {
+  if (item.id.startsWith('theme:')) return { ...item, text: item.text.replace(/momentum \d+\/100/, (momentum) => `${momentum}, written in ${RESEARCH_AS_OF}`) };
+  if (item.id.startsWith('node:')) return { ...item, text: item.text.replace(/bottleneck (\d+)\/100/, (_, score: string) => `bottleneck ${handScored(Number(score))}`) };
+  return item;
+}
+
+const COMPANY_BY_ID = new Map(THEME_COMPANIES.map((c) => [`company:${c.symbol}`, c]));
+
+/** A company's role goes out in the app's words, with its source and day. Written after the search, so the words never decide what is found. */
+function withRoleSource(item: EvidenceItem): EvidenceItem {
+  const company = COMPANY_BY_ID.get(item.id);
+  if (!company) return item;
+  const tie = `. Tie to the theme: ${themeTie(company).replace(/\.$/, '')}. `;
+  return { ...item, text: `${item.text.replace(`, ${company.exposure} exposure: `, () => tie)} ${roleSourceWords(company)}` };
+}
 
 /** Keyword search over the content layer. Deterministic, no embeddings. Symbol/id hits are boosted. */
 export function searchEvidence(query: string, limit = 6): EvidenceItem[] {
@@ -73,7 +96,7 @@ export function searchEvidence(query: string, limit = 6): EvidenceItem[] {
     .filter((s) => s.score > 0)
     .sort((a, b) => b.score - a.score)
     .slice(0, limit)
-    .map((s) => s.item);
+    .map((s) => withRoleSource(withResearchMonth(s.item)));
 }
 
 /** Deterministic signal snapshot for a symbol (or the top signals when no symbol given). */
@@ -87,7 +110,9 @@ export async function readSignals(symbol?: string) {
   return signals.map((s) => ({
     symbol: s.symbol,
     score: isKnown(s.score) ? s.score : NO_SCORE_YET,
-    scoreChange: changeText(s.scoreDelta, s.score),
+    scoreChange: comparedText(s),
+    // The stock page's own account of the change, or why it gives none.
+    whyScoreChanged: changeFacts(s) ?? undefined,
     rsi: Math.round(s.rsi),
     macdState: s.macdState,
     volumeRatio: Number(s.volumeRatio.toFixed(2)),
@@ -192,7 +217,7 @@ export async function readTradingTwin() {
  * them into a "go" signal.
  *
  * Prices passed in are in the share's own trading currency. The plan is worked in the reader's
- * currency, converted at a dated rate; with no rate, nothing is sized.
+ * currency, converted at the rate of the total on their pages; with no rate, nothing is sized.
  */
 export async function readTradePlan(args: {
   symbol: string;
@@ -205,6 +230,9 @@ export async function readTradePlan(args: {
   if (!symbol) return { hasPlan: false, note: 'A symbol is required to build a trade plan.' };
 
   const constraints = await getUserConstraints();
+  if (constraints?.unread) {
+    return { hasPlan: false, note: "The user's saved cash and currency could not be loaded just now, so nothing was sized. They may well be set: do not ask for them, say it can be tried again." };
+  }
   if (!constraints) {
     // Signed out: there is no saved account to size against, so there is no currency to ask for.
     return { hasPlan: false, note: 'The user is not signed in, so there is no saved cash or currency to size a plan against. They can sign in, or work one out by hand on the plan page.' };
@@ -240,9 +268,9 @@ export async function readTradePlan(args: {
   if (!priceCurrency) {
     return { hasPlan: false, note: `Lyra cannot tell which currency ${symbol} is priced in, so nothing was sized.` };
   }
-  let fx: FxRate | null = null;
+  let fx: AskRate | null = null;
   if (priceCurrency !== baseCurrency) {
-    fx = await fxRate(priceCurrency, baseCurrency);
+    fx = await rateForAsk(priceCurrency, baseCurrency, data.fx);
     if (!fx) {
       return {
         hasPlan: false,
@@ -285,7 +313,7 @@ export async function readTradePlan(args: {
     currency: baseCurrency,
     fx,
     text: fx
-      ? `${text}\n- All money figures are in ${baseCurrency}. ${symbol} is priced in ${fx.from}, converted at 1 ${fx.from} = ${fx.rate} ${fx.to} (${fx.session}).`
+      ? `${text}\n- All money figures are in ${baseCurrency}. ${symbol} is priced in ${fx.from}, converted at ${askRateWords(fx)}. Give the rate's day and source when you state a converted figure.`
       : text,
     disclaimer:
       "Deterministic sizing and cost math from the user's own capital and stop. Research only - present the flags honestly; never turn this into a recommendation to place the trade.",
@@ -301,6 +329,7 @@ export function readThemes(slug?: string) {
     maturity: t.maturity,
     momentum: Math.round(t.momentum),
     bottlenecks: t.bottlenecks,
+    writtenIn: RESEARCH_AS_OF,
     falsifier: t.falsifier,
   }));
 }

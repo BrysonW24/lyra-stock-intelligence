@@ -78,6 +78,11 @@ export function wallClock(time: string): string {
   return `${hour % 12 || 12}:${match[2]}${hour < 12 ? 'am' : 'pm'}`;
 }
 
+/** The same time with a whole hour said short, for a line of words: "22:00" is "10pm", "22:30" stays "10:30pm". */
+export function shortClock(time: string): string {
+  return wallClock(time).replace(/:00(?=[ap]m$)/, '');
+}
+
 /** What to say under a slot whose time falls in quiet hours. */
 export function slotNote(form: ScheduleForm, slot: Slot): string | null {
   const time = form[slot];
@@ -150,7 +155,7 @@ export async function loadScheduleSettings(accounts: boolean, fetcher: Fetch = f
     }
 
     if (succeeded(profile)) {
-      // No row yet: what this device holds is the only choice the reader has made.
+      // No schedule on the account yet: what this device holds is the only choice the reader has made.
       if (profile.body!.stored) {
         schedule = normaliseSchedule((profile.body!.profile as { schedule?: unknown }).schedule);
         timesFrom = 'account';

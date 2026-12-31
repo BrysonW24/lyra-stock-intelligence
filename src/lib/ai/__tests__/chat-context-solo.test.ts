@@ -27,7 +27,7 @@ describe('Solo device grounding', () => {
     expect(result).toContain('USD holdings with a price total $208.76.');
     expect(result).toContain('No current price is available for AMD: left out of every total and weight');
     expect(result).toContain('- AMD: 2 shares, average $150.00, no current price available, no scan signal available.');
-    expect(result).toContain('last scanned price $208.76 (read 6 Dec 2026, 14:05 Sydney time), value $208.76, weight 100% of the priced USD holdings only');
+    expect(result).toContain('last scanned price $208.76 (price of 2026-12-04), value $208.76, weight 100% of the priced USD holdings only');
     // What they paid for AMD is in no total, and is not shown as its price or value.
     expect(result).not.toContain('508.76');
     expect(result).not.toContain('value $300.00');
@@ -47,7 +47,7 @@ describe('Solo device grounding', () => {
 
     expect(result).toContain('has NOT shared them with you');
     expect(result).toContain('You cannot see their book');
-    expect(result).toContain('Include my book');
+    expect(result).toContain('Include my portfolio');
     // "None added" would be a statement about the reader's book, and a false one.
     expect(result).not.toContain('none added');
     expect(result).not.toContain('NVDA');
@@ -81,7 +81,7 @@ describe('Solo device grounding', () => {
     expect(result).toContain('WATCHLIST (device-local)');
     expect(result).toContain('target $190.00');
     expect(result).toContain('cash $10,000.00');
-    expect(result).toContain('max position 10%');
+    expect(result).toContain('max position 10% of the value of all holdings (not of cash)');
   });
 
   it('never adds Australian and US dollars into one total', () => {
@@ -99,7 +99,7 @@ describe('Solo device grounding', () => {
     expect(result).toContain('USD holdings with a price total $208.76.');
     expect(result).toContain('AUD holdings with a price total A$400.00.');
     expect(result).toContain('never add totals together');
-    expect(result).toContain('average A$40.00, last scanned price A$40.00 (time of reading not stored), value A$400.00, weight 100% of the priced AUD holdings only');
+    expect(result).toContain('average A$40.00, last scanned price A$40.00 (the day of its price is not known), value A$400.00, weight 100% of the priced AUD holdings only');
     expect(result).toContain('target A$38.00');
     // 208.76 + 400, the figure the old single total gave.
     expect(result).not.toContain('608.76');

@@ -24,7 +24,9 @@ from ..stock_scanner.indicators import calculate_indicators
 from ..stock_scanner.market_data import MarketDataProvider, create_provider
 from . import fx
 from .edgar_source import fetch_edgar_features
+from .finite_features import finite_features
 from .universe_source import currency_for_symbol
+from .volatility import trailing_volatility
 
 MIN_CANDLES = 30  # below this, indicators (esp. the longer SMAs) are too sparse to be honest
 
@@ -173,6 +175,9 @@ def assemble_features(
             sum((c.close or 0.0) * (c.volume or 0.0) for c in window) / len(window)
         )
 
+    # Kept with each pick and never scored: a year on, the model is compared with volatility alone (monitor.py).
+    put("volatility", trailing_volatility([c.close for c in candles if c.candle_time <= latest.candle_time]))
+
     # Price context.
     put("close", latest.close)
     put("open", last_candle.open)
@@ -193,7 +198,7 @@ def assemble_features(
         feats["sponsorship"] = sponsorship
 
     # Government: same shape as the corpus assembler (history_source) - award presence +
-    # magnitude from USAspending, v1 totals are a documented floor (subsidiary booking).
+    # signed flow for the matched recipients when the transaction window is covered.
     if government is not None and government.get("available"):
         feats["government"] = {
             "award_count": government.get("award_count_2y"),
@@ -234,4 +239,4 @@ def assemble_features(
     # Still deliberately absent (the deep data gate): government contracts, insider/institutional CHANGE,
     # adoption/traction, and the point-in-time delisted-inclusive history. Those domains read `unavailable`
     # rather than being defaulted.
-    return feats
+    return finite_features(feats, symbol)

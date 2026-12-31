@@ -2,7 +2,8 @@ import { localDayIso } from '@/lib/local-day';
 import { UNIVERSE_TICKERS } from '@/lib/universe';
 
 export interface ParsedTradeIntent {
-  side: 'buy';
+  /** 'sell' only from parseSellLogIntent: a sale the reader says they made, always with a typed count and price. */
+  side: 'buy' | 'sell';
   symbol: string;
   notional: number;
   /** The share count and price the reader typed. Set together, and only for that wording. */
@@ -98,6 +99,8 @@ function feeOf(clause: string): number | null {
  */
 function feeAndDay(clause: string, now: Date, zone: string | null | undefined): { fee: number; tradedOn: string } | null {
   const words = clause.split(/\s+/);
+  // A fee and a day never take this many words.
+  if (words.length > 20) return null;
   for (let i = 1; i < words.length; i += 1) {
     const head = words.slice(0, i).join(' ');
     const tail = words.slice(i).join(' ');
@@ -133,6 +136,12 @@ function parseTail(rawTail: string, now: Date, zone: string | null | undefined):
   }
   return { ok: true, fee, tradedOn };
 }
+
+/**
+ * The text with each gap cut to two characters, so a very long one is not walked again and again. Two and not one:
+ * "bought $500  NVDA" is read only with two. A gap with a line break keeps one: the words after a price never cross it.
+ */
+const shortGaps = (text: string): string => text.replace(/\s{3,}/g, (gap) => (/[\n\r\u2028\u2029]/.test(gap) ? '\n\n' : '  ')).trim();
 
 // Said before a trade without changing what it says: a greeting, a filler, or when it happened.
 const DAY = String.raw`(?:mon|tues|wednes|thurs|fri|satur|sun)day`;
@@ -175,6 +184,15 @@ function isNotATrade(text: string): boolean {
 /** The most a typed share count and price may be. The API and the no-account log both use it. */
 export function isTypedPair(shares: number, price: number): boolean {
   return shares > 0 && shares <= 1_000_000_000 && price > 0 && price <= 100_000_000;
+}
+
+/** Why a sale with such a fee is not logged, in the words the account's own save uses (log_sell_trade, migration 149). */
+export const FEE_OVER_SALE = 'A fee cannot be more than the sale itself.';
+
+/** A sale's fee is more than the sale brings in, rounded as migration 149 rounds the two. A fee of the whole sale is allowed. */
+export function feeOverSale(shares: number, price: number, fee: number | undefined): boolean {
+  const kept = (value: number) => Math.round(value * 10_000) / 10_000;
+  return kept(fee ?? 0) > kept(shares * price);
 }
 
 function parseAmount(raw: string, suffix?: string): number {
@@ -224,12 +242,40 @@ function parseStrictBuy(input: string, now: Date, zone: string | null | undefine
   return notional > 0 ? { side: 'buy', symbol, notional } : null;
 }
 
+/** "I sold 10 shares of NVDA at $180", "sold 10 NVDA at $180 a share": the count and the price are both the reader's own. */
+const SOLD_SHARES_AT_PRICE = new RegExp(String.raw`^(?:(?:i|we)\s+)?(?:just\s+)?sold\s+${NUMBER}\s+shares?\s+of\s+${TICKER}\s+(?:at|@)\s*\$?\s*${NUMBER}(?:\s*${PER_SHARE})?(?:\s+(.*?))?\s*[.!]?$`, 'i');
+const SOLD_COUNT_TICKER_AT_PRICE = new RegExp(String.raw`^(?:(?:i|we)\s+)?(?:just\s+)?sold\s+${NUMBER}\s+${TICKER}\s+(?:at|@)\s*\$?\s*${NUMBER}(?:\s*${PER_SHARE})?(?:\s+(.*?))?\s*[.!]?$`, 'i');
+
+/**
+ * A sale the reader says they made, with the shares sold and the price of each. Only this whole-sentence wording
+ * makes a card: a sale is never worked out from an amount and a quote, so "I sold $500 of NVDA" is not one (the
+ * caller asks for the count and price, see detectSellLogIntent). A question is never a sale. It records what the
+ * reader did and places no order.
+ */
+export function parseSellLogIntent(text: string, options: TradeIntentOptions = {}): ParsedTradeIntent | null {
+  const { now = new Date(), readerZone: zone, held = [] } = options;
+  const input = withoutSubjectFiller(withoutFiller(shortGaps(text)));
+  if (!input || isNotATrade(input) || /\b(short|shorted|option|options|call|put|margin)\b/i.test(input)) return null;
+  const sold = input.match(SOLD_SHARES_AT_PRICE) ?? input.match(SOLD_COUNT_TICKER_AT_PRICE);
+  const symbol = sold?.[2];
+  if (!sold || !symbol) return null;
+  // A ticker typed in lower case counts only when it is a name Lyra knows or one the reader holds, as for a buy.
+  const upper = symbol.toUpperCase();
+  if (!isTicker(symbol) && !UNIVERSE_SYMBOLS.has(upper) && !held.some((h) => h.toUpperCase() === upper)) return null;
+  const count = Math.round(parseAmount(sold[1]) * 1_000_000) / 1_000_000;
+  const price = Math.round(parseAmount(sold[3]) * 10_000) / 10_000;
+  const notional = Math.round(count * price * 10_000) / 10_000;
+  const tail = parseTail(sold[4] ?? '', now, zone);
+  if (!tail.ok || !isTypedPair(count, price) || !(notional > 0)) return null;
+  return { side: 'sell', symbol: upper, notional, shares: count, price, ...(tail.fee !== undefined ? { fee: tail.fee } : {}), ...(tail.tradedOn ? { tradedOn: tail.tradedOn } : {}) };
+}
+
 // "at $180" and "$180 a share" are prices. With no share count there is no amount to log.
 const PRICE_ONLY = new RegExp(String.raw`^(?:(?:i|we)\s+)?(?:just\s+)?(?:bought|purchased)\s+${TICKER}\s+(?:(?:at|@)\s*\$?\s*${NUMBER}(?:\s+${PER_SHARE})?|(?:for\s*)?\$\s*${NUMBER}\s*${PER_SHARE}|for\s+${NUMBER}\s+${PER_SHARE})${END}`, 'i');
 
 /** The ticker, when the reader typed a buy with a price and no amount ("I bought NVDA at $180"). */
 export function detectPriceWithoutAmount(text: string): string | null {
-  const input = withoutFiller(text.trim());
+  const input = withoutFiller(shortGaps(text));
   if (isNotATrade(input)) return null;
   const symbol = input.match(PRICE_ONLY)?.[1];
   return symbol && isTicker(symbol) ? symbol : null;
@@ -248,13 +294,13 @@ const SELL_LOG_PATTERNS: RegExp[] = [
 ];
 
 /**
- * True when the text is a declarative request to LOG a sell ("I sold $5k of NVDA", "closed my AMD"),
- * which is NOT yet supported - so the caller can reply honestly instead of dropping it into a generic
- * answer. Deliberately does NOT fire on research questions ("should I sell NVDA?", "is it time to
+ * True when the text is a declarative request to LOG a sell ("I sold $5k of NVDA", "closed my AMD").
+ * parseSellLogIntent takes the one wording that has the shares and the price; for any other the caller
+ * asks for those two, instead of dropping it into a generic answer. Deliberately does NOT fire on research questions ("should I sell NVDA?", "is it time to
  * sell?") so those still reach the AI as normal questions.
  */
 export function detectSellLogIntent(text: string): boolean {
-  const input = withoutFiller(text.trim());
+  const input = withoutFiller(shortGaps(text));
   if (!input || isNotATrade(input)) return false;
   return SELL_LOG_PATTERNS.some((pattern) => startsWithTrade(input, pattern));
 }
@@ -284,7 +330,7 @@ export interface TradeIntentOptions {
 
 export function parseTradeLogIntent(text: string, options: TradeIntentOptions = {}): ParsedTradeIntent | null {
   const { now = new Date(), readerZone: zone, held = [] } = options;
-  const input = withoutSubjectFiller(withoutFiller(text.trim()));
+  const input = withoutSubjectFiller(withoutFiller(shortGaps(text)));
   if (!input || isNotATrade(input) || /\b(sell|sold|short|option|call|put option|live|margin)\b/i.test(input)) return null;
 
   const strict = parseStrictBuy(input, now, zone);

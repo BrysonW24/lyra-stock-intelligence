@@ -1,7 +1,7 @@
 import { AppShell } from '@/components/AppShell';
 import { ModelLab } from '@/components/models/ModelLab';
 import { getDashboardData } from '@/lib/data';
-import { loadEmergingWinnerQueue, queueForLab } from '@/lib/emerging-winner/load';
+import { loadLabQueue } from '@/lib/emerging-winner/load';
 
 export const metadata = {
   title: 'Model Lab',
@@ -12,11 +12,11 @@ export const metadata = {
 export const dynamic = 'force-dynamic';
 
 export default async function ModelsPage() {
-  const [data, ew] = await Promise.all([getDashboardData(), loadEmergingWinnerQueue()]);
+  const [data, ew] = await Promise.all([getDashboardData(), loadLabQueue()]);
   return (
     <AppShell data={data}>
       {/* No finished run to show: the lab runs on the illustrative set, which it labels as such. */}
-      <ModelLab data={data} ew={queueForLab(ew)} />
+      <ModelLab data={data} ew={ew} readAt={new Date().toISOString()} />
     </AppShell>
   );
 }

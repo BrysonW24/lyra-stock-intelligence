@@ -45,7 +45,13 @@ function ideaBars(count) {
 }
 
 const steady = (from, to) => (count) => Array.from({ length: count }, (_, i) => ({ close: Math.round((from + ((to - from) * i) / (count - 1)) * 10_000) / 10_000, volume: 1_000_000 }));
+/** Level, then a steady fall over the last trading days: a share that has gone backwards for a month and no longer. */
+const levelThenFall = (from, to, days) => (count) =>
+  Array.from({ length: count }, (_, i) => ({ close: Math.round((i < count - days ? from : from + ((to - from) * (i - (count - days) + 1)) / days) * 10_000) / 10_000, volume: 1_000_000 }));
 const PRICES = {
+  // The goal card's colours (goal-monthly.loop.ts): one that fell for the past month only, and one that fell all year.
+  AMBQ: { currency: 'USD', bars: levelThenFall(50, 45, 25) },
+  REDQ: { currency: 'USD', bars: steady(60, 42) },
   [IDEA]: { currency: 'USD', bars: ideaBars },
   // The one chosen from Plan's list (plan.loop.ts).
   KO: { currency: 'USD', bars: steady(62, 70) },
@@ -86,10 +92,20 @@ function chartFor(symbol) {
   };
 }
 
+/**
+ * The share of the finished pretend trade (loop-rows.json). It has no made-up price, and no walk needs one. But what a
+ * sale paid is only said once the share's splits are read, so that one question is answered: it has had none. The app asks
+ * for dividends in the same question, so this says it paid none of those either. No walk shows them.
+ */
+const FINISHED = 'NVDA';
+const NO_SPLITS = { chart: { error: null, result: [{ meta: { symbol: FINISHED, currency: 'USD', exchangeTimezoneName: 'America/New_York' }, events: {} }] } };
+const asksForSplits = (symbol, { searchParams }) => symbol === FINISHED && searchParams.get('interval') === '1mo' && Boolean(searchParams.get('events')?.includes('splits'));
+
 /** What an outside address answers on this day. */
 function outsideAnswer(url, now) {
   const chart = /^query[12]\.finance\.yahoo\.com$/.test(url.hostname) && /^\/v8\/finance\/chart\/([^/]+)$/.exec(url.pathname);
-  const body = chart ? chartFor(decodeURIComponent(chart[1])) : null;
+  const symbol = chart ? decodeURIComponent(chart[1]) : null;
+  const body = symbol && (asksForSplits(symbol, url) ? NO_SPLITS : chartFor(symbol));
   const headers = { 'content-type': 'application/json', date: new Date(now).toUTCString() };
   return new Response(JSON.stringify(body ?? { error: 'Nothing outside this machine is read in this test.' }), { status: body ? 200 : 503, headers });
 }

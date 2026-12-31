@@ -10,6 +10,7 @@ import { ArrowUpRight, ChevronDown, ChevronRight } from 'lucide-react';
 import { ICON, IconTile } from '@/components/ScreenKit';
 import { LogoTile } from '@/components/LogoTile';
 import { PageHeader } from '@/components/ScreenKitForms';
+import { ResearchCheck } from '@/components/themes/ResearchCheck';
 import { writtenDay } from '@/lib/local-day';
 import { fundCount, linesOf, PARTS, sourcesOf, tileBlock, type PartId, type Source, type ThemeFacts } from '@/lib/theme-facts';
 import { FACT_ICONS } from './fact-icons';
@@ -77,10 +78,13 @@ export function ThemeOverview({ facts, name, companies }: ThemePageProps) {
               <span className="text-small text-ink-3">{part.name}</span>
               <span className="grid h-[52px] content-center overflow-hidden lg:h-[118px]"><TilePicture facts={facts} part={part.id} companies={companies} /></span>
               <span className="text-sub font-semibold leading-[1.3] text-ink">{facts.parts[part.id].tile ?? `${companies.length} on Lyra's list`}</span>
+              {/* Who gave this line, which can be fewer than its page credits. A tile with no words of its own counts Lyra's list, and says so. */}
+              {facts.parts[part.id].tile ? <span className="text-small leading-[1.3] text-ink-3">{facts.parts[part.id].tileCredit ?? facts.parts[part.id].credit}</span> : null}
             </Link>
           </li>
         ))}
       </ul>
+      <p className="text-small text-ink-3">Sources checked {writtenDay(facts.checked)}</p>
     </div>
   );
 }
@@ -133,6 +137,7 @@ export function ThemePart({ facts, name, companies, opens, part: id }: ThemePage
       <FactBlocks blocks={part.blocks} context={{ slug: facts.slug, all, companies, opens }} />
       <Notes notes={part.notes} />
       <CameFrom credit={part.credit} checked={facts.checked} sources={sourcesOf(facts, part.blocks)} />
+      {id === 'what-could-go-wrong' && <ResearchCheck slug={facts.slug} />}
       {next ? (
         <Link href={`/themes/${facts.slug}/${next.id}`} className="flex min-h-[48px] items-center justify-between gap-[12px] rounded-control border border-line-strong bg-panel px-[16px] text-body font-medium text-ink hover:bg-well lg:hidden">
           {`Next: ${next.name}`}

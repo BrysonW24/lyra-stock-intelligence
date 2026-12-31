@@ -39,7 +39,8 @@ describe('The market on Home', () => {
     expect(text()).toContain('4 of 9 fell');
     expect(text()).toMatch(/Together they rose \d\.\d%/);
     expect(text()).toContain('US names Lyra scans, sized by company value · Wed 23 Dec');
-    expect(text()).toContain('1 name has no price yet');
+    expect(text()).toContain('11 scanned · 10 sized · 9 with a comparable move');
+    expect(text()).not.toContain('no price yet');
     expect(text()).toContain('1 not sized: no company value');
     expect(text()).toContain('Prices: Yahoo Finance, Wed close');
     expect(screen.getByRole('link', { name: 'CC BY-SA 4.0' }).getAttribute('href')).toContain('creativecommons.org');
@@ -58,9 +59,9 @@ describe('The market on Home', () => {
   });
 
   it('says the prices did not load, with nothing in their place', () => {
-    render(<MarketMapFailed lastRead="at 9:41 pm" />);
+    render(<MarketMapFailed lastScan="at 9:41 pm" />);
     expect(screen.getByRole('alert').textContent).toContain('Nothing is shown in its place.');
-    expect(text()).toContain('Last good read at 9:41 pm');
+    expect(text()).toContain('Last scan at 9:41 pm');
     expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
     expect(document.querySelector('[data-heat-tile]')).toBeNull();
   });

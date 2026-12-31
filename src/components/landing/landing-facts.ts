@@ -166,6 +166,8 @@ export const WINNER_TEST = {
   companies: 991,
   /** The same test for picking the most volatile stocks and nothing else. */
   volatilityLift: 1.4,
+  /** The day this result is from: the registry's own `as_of`. */
+  asOf: '2026-08-03',
 } as const;
 
 /** The plain bar's height beside the model's, which is drawn full height. */
@@ -436,7 +438,8 @@ const KEY_MAKERS: Record<string, SourceMark> = {
   anthropic: { name: 'Claude', logo: aiLogo('claude') },
   openai: { name: 'OpenAI', logo: aiLogo('openai') },
   google: { name: 'Gemini', logo: aiLogo('gemini') },
-  xai: { name: 'xAI', logo: aiLogo('xai') },
+  // No logo: the file once here drew SpaceX's X. The page prints the name on a plain tile.
+  xai: { name: 'xAI' },
   openrouter: { name: 'OpenRouter', logo: aiLogo('openrouter') },
 };
 

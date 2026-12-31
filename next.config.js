@@ -6,7 +6,8 @@ const path = require('path');
 // (TradingView widget, Google favicons, Supabase, Vercel analytics) and tighten before flipping
 // to enforcing. Sources reflect what the app actually loads:
 //   - script/frame: TradingView embed widget    - img: data + https favicons/logos
-//   - connect: Supabase (REST + realtime WS) + Vercel insights   - style: Next.js inline styles
+//   - connect: Supabase (REST + realtime WS) + Vercel insights + Sentry (the browser sends to it
+//     directly) + Open-Meteo (the weather line)   - style: Next.js inline styles
 // AI provider calls are server-side (never browser), so no provider host is needed in connect-src.
 const cspReportOnly = [
   "default-src 'self'",
@@ -17,8 +18,10 @@ const cspReportOnly = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: https:",
   "font-src 'self' data:",
-  "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.tradingview.com https://*.vercel-insights.com",
+  "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.tradingview.com https://*.vercel-insights.com https://*.sentry.io https://*.open-meteo.com",
   "frame-src https://*.tradingview.com https://www.tradingview-widget.com",
+  // Where the reports go (src/app/api/csp-report).
+  "report-uri /api/csp-report",
 ].join('; ');
 
 // Baseline security headers (Phase 9 hardening). Applied to every route.
@@ -41,10 +44,14 @@ const nextConfig = {
   // Allow an isolated build output dir (e.g. CI / verification builds) so a
   // running `next dev` server's .next folder is never touched. Unset in normal use.
   ...(process.env.NEXT_DIST_DIR ? { distDir: process.env.NEXT_DIST_DIR } : {}),
+  // Private fixture builds only: one worker and lower-memory webpack compilation.
+  ...(process.env.LYRA_FIXTURE_NO_CACHE === '1' ? { experimental: { cpus: 1, webpackMemoryOptimizations: true, staticGenerationMaxConcurrency: 1, staticGenerationMinPagesPerWorker: 1000 } } : {}),
   async headers() {
     return [{ source: '/:path*', headers: securityHeaders }];
   },
   webpack: (config) => {
+    // The isolated walkthrough can skip webpack's large local disk cache.
+    if (process.env.LYRA_FIXTURE_NO_CACHE === '1') config.cache = false;
     config.resolve.alias['@'] = path.resolve(__dirname, 'src');
     return config;
   },
@@ -58,6 +65,7 @@ module.exports = nextConfig;
 const { withSentryConfig } = require("@sentry/nextjs");
 
 module.exports = withSentryConfig(module.exports, {
+  ...(process.env.LYRA_FIXTURE_NO_CACHE === '1' ? { telemetry: false } : {}),
   // For all available options, see:
   // https://www.npmjs.com/package/@sentry/webpack-plugin#options
 

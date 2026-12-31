@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import { CHARTS } from '../../playwright.signed-in.config';
 import { expect, expectNoCrash, test } from '../e2e/support';
+import { ALERT_LEVEL_FRAMES } from './alert-chart-states';
 import { reader, signIn } from './session';
 
 /**
@@ -8,10 +9,13 @@ import { reader, signIn } from './session';
  * beside their drawings. They come from the copy of the app that reaches nothing outside, so a picture is the same
  * every run. The folder:
  *   signed-in-pictures/charts/<frame>-<width>-<theme>-<engine>.png        the chart
- *   signed-in-pictures/charts/<frame>-<width>-<theme>-<engine>-page.png   the page it is on
+ *   signed-in-pictures/charts/<frame>-<width>-<theme>-<engine>-page.png   the page it is on; a page too tall for one
+ *                                                                         picture goes on in -page-2.png and so on
  * What a picture cannot be trusted for is checked here: a tile a finger can press with its words at the top, no word cut, no sideways scroll.
  */
 const WIDTHS = [320, 375, 430, 1280];
+/** Safari's engine takes no picture over 32,767px, and the visual library is longer than that on the narrowest phone. */
+const TALLEST = 30_000;
 const charts = reader('charts-reader@example.test');
 const MAP = '[data-heat-tile]';
 
@@ -21,6 +25,8 @@ interface Frame {
   /** The chart on the page. */
   chart: (page: Page) => ReturnType<Page['locator']>;
   user?: typeof charts;
+  /** What shows as the page opens, for a chart that comes only with the press in `open`. */
+  before?: (page: Page) => ReturnType<Page['locator']>;
   open?: (page: Page) => Promise<void>;
   /** A frame that draws no map on purpose. */
   noMap?: boolean;
@@ -33,6 +39,8 @@ const toDots = async (page: Page) => {
 };
 /** A press a finger's width off the dot, as a thumb lands. */
 const pressDot = async (page: Page, symbol: string) => {
+  // Brought to the middle of the screen first, as a reader scrolls to it. At once: the site scrolls smoothly, and a place read on the way is wrong.
+  await page.locator(`[data-dot="${symbol}"]`).evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
   const dot = (await page.locator(`[data-dot="${symbol}"]`).boundingBox())!;
   await page.mouse.click(dot.x + dot.width / 2 + 3, dot.y + dot.height / 2 + 3);
   await expect(page.locator(`[data-picked="${symbol}"]`)).toBeVisible();
@@ -47,6 +55,12 @@ const FRAMES: Frame[] = [
   { name: 'dots-another', path: '/radar', chart: main, open: async (page) => { await toDots(page); await pressDot(page, 'NFLX'); }, noMap: true },
   { name: 'dots-off', path: '/radar', chart: main, open: async (page) => { await toDots(page); await pressChip(page, 'No profit', 'SNOW'); }, noMap: true },
   { name: 'dots-list', path: '/radar', chart: main, noMap: true },
+  { name: 'movers', path: '/radar', chart: (page) => page.locator('[data-movers]'), noMap: true },
+  {
+    name: 'movers-open', path: '/radar', chart: (page) => page.locator('[data-movers]'), noMap: true,
+    // A wide card shows it all and has no button.
+    open: async (page) => { if (page.viewportSize()!.width < 700) await page.getByRole('button', { name: 'More about the Movers strip' }).click(); },
+  },
   {
     name: 'dots-list-off', path: '/radar', chart: main, noMap: true,
     open: async (page) => {
@@ -55,6 +69,7 @@ const FRAMES: Frame[] = [
       await expect(page.locator('details[open]').first()).toBeVisible();
     },
   },
+  { name: 'up-the-list', path: '/visual-library', chart: (page) => page.locator('[data-up-the-list-states]'), noMap: true },
   { name: 'dots-states', path: '/visual-library', chart: (page) => page.locator('[data-dots-states]'), noMap: true },
 
   // A company with something stored for every card its page has.
@@ -79,6 +94,16 @@ const FRAMES: Frame[] = [
       expect(read).toBe(reading);
     },
   },
+  { name: 'holding-up', path: '/market', chart: (page) => page.locator('[data-holding-up]'), noMap: true },
+  {
+    name: 'holding-up-year', path: '/market', chart: (page) => page.locator('[data-holding-up]'), noMap: true,
+    open: (page) => page.locator('[data-holding-up]').getByRole('radio', { name: '1Y' }).click(),
+  },
+  {
+    name: 'themes-turning', path: '/themes', chart: (page) => page.locator('[data-turning]:visible'), noMap: true,
+    before: (page) => page.getByRole('radio', { name: 'Turning' }),
+    open: (page) => page.getByRole('radio', { name: 'Turning' }).click(),
+  },
   { name: 'heat-sectors', path: '/market', chart: (page) => page.locator('main') },
   { name: 'heat-sector', path: '/market/technology', chart: (page) => page.locator('main') },
   { name: 'heat-sector-pressed', path: '/market/technology', chart: (page) => page.locator('main'), open: (page) => visibleTile(page, /^AVGO /).click() },
@@ -93,6 +118,8 @@ const FRAMES: Frame[] = [
   { name: 'heat-one-holding', path: '/portfolio', user: reader('one-name-reader@example.test'), chart: (page) => page.getByText('there is nothing to compare yet'), noMap: true },
   { name: 'stock-events', path: '/tickers/PLTR/events', chart: main, noMap: true },
   { name: 'heat-states', path: '/visual-library', chart: (page) => page.locator('[data-heat-states]') },
+  // The alerts sheet with a price level on its chart, in whole dollars and with cents.
+  ...ALERT_LEVEL_FRAMES,
 ];
 
 /** Every tile that takes a press is at least 44 each way with its words whole, and the page does not scroll sideways. */
@@ -131,12 +158,65 @@ function faults(floor: number) {
       for (const other of labels.slice(index + 1)) if (box.left < other.box.right && other.box.left < box.right && box.top + 2 < other.box.bottom && other.box.top + 2 < box.bottom) found.push(`${name} sits on ${other.name}`);
     });
   }
+  // The Movers strip: every dot and word on its card, and no name on another.
+  for (const strip of document.querySelectorAll<HTMLElement>('[data-movers]')) {
+    const card = strip.getBoundingClientRect();
+    const words = [...strip.querySelectorAll<HTMLElement>('[data-own-label]')].filter((label) => label.getClientRects().length > 0).map((label) => ({ name: label.dataset.ownLabel, box: label.getBoundingClientRect() }));
+    for (const mark of strip.querySelectorAll<HTMLElement>('[data-mover], [data-own-label], [data-middle]')) {
+      if (mark.getClientRects().length === 0) continue;
+      const box = mark.getBoundingClientRect();
+      if (box.left < card.left || box.right > card.right || box.top < card.top) found.push(`${mark.dataset.mover ?? mark.textContent} runs off the Movers strip`);
+    }
+    words.forEach(({ name, box }, index) => {
+      for (const other of words.slice(index + 1)) if (box.left < other.box.right && other.box.left < box.right && box.top + 1 < other.box.bottom && other.box.top + 1 < box.bottom) found.push(`${name} sits on ${other.name} on the Movers strip`);
+    });
+  }
   const rows = [...document.querySelectorAll<HTMLElement>('[aria-label="Largest first"], [aria-label="Your largest names"]')].flatMap((card) => [...card.querySelectorAll<HTMLElement>('a .truncate')]);
   for (const ticker of rows) if (ticker.scrollWidth > ticker.clientWidth) found.push(`${ticker.textContent} is cut in its row`);
+  // A name wraps between its words and never inside one: every word sits on one line. None here is too long for its row.
+  for (const name of document.querySelectorAll<HTMLElement>('[data-whole-words]')) {
+    const text = name.firstChild;
+    if (!(text instanceof Text) || name.getClientRects().length === 0) continue;
+    if (name.scrollWidth > name.clientWidth + 1) found.push(`"${text.data}" is cut in its row`);
+    for (const word of text.data.matchAll(/\S+/g)) {
+      const range = document.createRange();
+      range.setStart(text, word.index);
+      range.setEnd(text, word.index + word[0].length);
+      if (new Set([...range.getClientRects()].map((box) => Math.round(box.top))).size > 1) found.push(`"${word[0]}" breaks inside the word, in "${text.data}"`);
+    }
+  }
   return found;
 }
 
-for (const { name, path, chart, user = charts, open, noMap } of FRAMES) {
+// What the reader came to Radar for is on the first screen, clear of the bottom bar, with the strip above it.
+for (const [width, height] of [[375, 812], [320, 568]] as const) {
+  for (const view of ['List', 'Dots'] as const) {
+    test(`the Movers strip leaves the ${view} on the first screen at ${width} by ${height}`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await page.addInitScript(() => window.localStorage.setItem('lyra.tourSeen', 'true'));
+      await signIn(page, charts);
+      await page.goto(`${CHARTS}/radar`);
+      const strip = page.locator('[data-movers]');
+      await expect(strip).toBeVisible({ timeout: 30_000 });
+      if (view === 'Dots') await toDots(page);
+      const first = view === 'Dots' ? page.locator('[data-dot-plot]').first() : page.locator('main li').filter({ has: page.locator('a[href^="/tickers/"]') }).first();
+      await expect(first).toBeVisible();
+      // At once: the site scrolls smoothly, and a place read on the way is wrong.
+      await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+      expect(await page.evaluate(() => window.scrollY)).toBe(0);
+      const bar = (await page.getByRole('navigation', { name: 'Primary' }).boundingBox())!;
+      const [card, top] = [(await strip.boundingBox())!, (await first.boundingBox())!];
+      expect.soft(card.height, 'the strip is slim').toBeLessThan(130);
+      // The closed strip says where its figures are from, on the counts' own line.
+      const [counts, source] = [(await strip.getByText(/\d+\sup\s· \d+\sdown/).boundingBox())!, (await strip.getByText('Yahoo', { exact: true }).boundingBox())!];
+      expect.soft(source.y + source.height, 'the source shares the line of the counts').toBeLessThanOrEqual(counts.y + counts.height + 2);
+      // The whole of the first row, or a clear part of the dots: 60px of them.
+      expect(top.y + (view === 'Dots' ? 60 : top.height), `the ${view} is on screen above the bottom bar at ${Math.round(bar.y)}`).toBeLessThan(bar.y);
+    });
+  }
+}
+
+for (const { name, path, chart, user = charts, before = chart, open, noMap } of FRAMES) {
   for (const width of WIDTHS) {
     for (const theme of ['light', 'dark'] as const) {
       test(`${name} at ${width} in ${theme}`, async ({ page }) => {
@@ -156,12 +236,13 @@ for (const { name, path, chart, user = charts, open, noMap } of FRAMES) {
         // On a laptop Home draws one column, then moves every card into two once the app starts, which makes each card
         // anew. The two columns are what a laptop reader sees, so they are what is measured and pictured.
         if (path === '/' && width >= 1100) await expect(page.locator('[data-home-wide]')).toBeVisible({ timeout: 30_000 });
-        await expect(chart(page).first()).toBeVisible({ timeout: 30_000 });
+        await expect(before(page).first()).toBeVisible({ timeout: 30_000 });
         if (!noMap) await expect(page.locator(`${MAP}:visible`).first()).toBeVisible();
         await page.waitForLoadState('networkidle', { timeout: 20_000 }).catch(() => undefined);
         // The library keeps a theme of its own, and starts dark whatever the reader chose.
         if (path === '/visual-library') await page.getByRole('group', { name: 'Theme' }).getByRole('button', { name: theme }).click();
         await open?.(page);
+        await expect(chart(page).first()).toBeVisible();
         await expectNoCrash(page);
         await expect(page.locator('html[data-theme="light"]'), `the page is not in ${theme}`).toHaveCount(theme === 'light' ? 1 : 0);
         expect(await page.evaluate(faults, 43.9)).toEqual([]);
@@ -171,8 +252,52 @@ for (const { name, path, chart, user = charts, open, noMap } of FRAMES) {
         const length = await page.evaluate(() => document.documentElement.scrollHeight);
         if (length > height) await page.setViewportSize({ width, height: length });
         await chart(page).first().screenshot({ path: `${file}.png` });
-        await page.screenshot({ path: `${file}-page.png`, fullPage: true });
+        const whole = await page.evaluate(() => document.documentElement.scrollHeight);
+        if (whole <= TALLEST) await page.screenshot({ path: `${file}-page.png`, fullPage: true });
+        else
+          for (let part = 0; part * TALLEST < whole; part += 1) {
+            const y = part * TALLEST;
+            await page.screenshot({ path: `${file}-page${part ? `-${part + 1}` : ''}.png`, fullPage: true, clip: { x: 0, y, width, height: Math.min(TALLEST, whole - y) } });
+          }
       });
     }
+  }
+}
+
+/**
+ * The company in the gallery is fictional. Capture its cards and both explanations directly:
+ * the whole-page picture can stop before these examples, and the sample scan has no SEC history.
+ * Reuse one visit per width and theme instead of opening the full gallery for each state.
+ */
+for (const width of WIDTHS) {
+  for (const theme of ['light', 'dark'] as const) {
+    test(`fair-value examples at ${width} in ${theme}`, async ({ page, browserName }) => {
+      await page.setViewportSize({ width, height: width < 700 ? 812 : 900 });
+      await signIn(page, charts);
+      await page.goto(`${CHARTS}/visual-library`);
+      await page.waitForLoadState('networkidle', { timeout: 20_000 }).catch(() => undefined);
+      await expectNoCrash(page);
+      await page.getByRole('group', { name: 'Theme' }).getByRole('button', { name: theme, exact: true }).click();
+      await expect(page.locator('html[data-theme="light"]')).toHaveCount(theme === 'light' ? 1 : 0);
+      await expect(page.getByTestId('fair-value-ranges')).toHaveCount(4);
+      const cards = page.getByRole('region', { name: 'Fair-value estimate', exact: true });
+      const workings = (name: RegExp) => page.locator('section').filter({ has: page.getByRole('heading', { name }) });
+      const frames = {
+        'stored-year': cards.filter({ hasText: 'inside all 3 ranges' }),
+        'five-years': cards.filter({ hasText: 'inside all 6 ranges' }),
+        'mixed': cards.filter({ hasText: 'below 3 ranges and inside 3' }),
+        'lowest-price': cards.filter({ hasText: '24 similar companies' }),
+        'loss': cards.filter({ hasText: 'Not enough to say' }),
+        'loading': cards.filter({ hasText: 'Working out the ranges' }),
+        'failed': cards.filter({ hasText: 'The estimate did not load' }),
+        'stored-workings': workings(/^How a fair-value estimate was worked out, from what Lyra keeps today/),
+        'five-year-workings': workings(/^How a fair-value estimate was worked out, once five years are kept/),
+      };
+      await expect(frames['stored-workings'].getByRole('row').filter({ hasText: 'Example Semiconductors' })).toBeVisible();
+      for (const [name, frame] of Object.entries(frames)) {
+        await expect(frame).toBeVisible();
+        await frame.screenshot({ path: `signed-in-pictures/charts/fair-value-example-${name}-${width}-${theme}-${browserName}.png`, animations: 'disabled' });
+      }
+    });
   }
 }

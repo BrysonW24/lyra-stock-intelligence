@@ -34,7 +34,7 @@ function Line({ from, to, value, apart, mark = 0.5 }: { from: Point; to: Point; 
   return (
     <g className={tone} data-line={value > 0 ? 'together' : 'opposite'}>
       <line x1={`${from.x}%`} y1={from.y} x2={`${to.x}%`} y2={to.y} strokeWidth={1 + Math.abs(value) * 6} strokeDasharray={apart ? '7 6' : undefined} />
-      <svg x={`${at.x}%`} y={at.y} overflow="visible">
+      <svg aria-hidden x={`${at.x}%`} y={at.y} overflow="visible">
         <circle r="8" className="fill-panel" strokeWidth="1.5" />
         <path d={value > 0 ? 'M-3.5 0h7M0 -3.5v7' : 'M-3.5 0h7'} strokeWidth="2" fill="none" />
       </svg>

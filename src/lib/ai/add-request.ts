@@ -30,7 +30,7 @@ const TO_A_LIST = new RegExp(String.raw`^${POLITE}${ASKING}(?:add|put|save|inclu
 const TO_WATCH = new RegExp(String.raw`^${POLITE}${ASKING}(?:watch|track)\s+(.{1,60}?)${TAIL}$`, 'i');
 
 export function addRequest(message: string): AddRequest | null {
-  const asked = message.replace(/[\u2018\u2019]/g, "'").replace(/\s+/g, ' ').trim().replace(/[\s.!?]+$/, '');
+  const asked = message.replace(/[\u2018\u2019]/g, "'").replace(/\s+/g, ' ').trim().replace(/(?<![\s.!?])[\s.!?]+$/, ''); // the look-behind reads a very long run of marks once
   const listed = TO_A_LIST.exec(asked);
   const match = listed ?? TO_WATCH.exec(asked);
   if (!match) return null;

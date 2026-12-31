@@ -65,6 +65,8 @@ const watched = (figures: Record<string, unknown>, over: Partial<NotificationEve
 
 // The words every card with a score or a strong setup carries, as the contract has them.
 const UNTESTED = 'A reading list: not yet shown to beat the average stock.';
+// And the one a card says once when it prints a score, which is the hourly scan's.
+const HOURLY = "Scores here are from hourly prices.\nThe app's score uses daily prices, so the two can differ.";
 
 describe('a level the reader set, crossed', () => {
   it('reads as the approved message: what happened, the company, the price, their own level', () => {
@@ -228,6 +230,7 @@ describe('a new strong setup', () => {
         '',
         '🔺 <b>US$412.30, +3.4% on the day</b>',
         'Setup score 78 out of 100, up 9.',
+        HOURLY,
         UNTESTED,
         '<i>Reading of Mon 14 Dec · Research, not advice.</i>',
       ].join('\n'),
@@ -250,9 +253,20 @@ describe('a new strong setup', () => {
       '<b>Adobe</b> (ADBE) · design software',
       '',
       'Setup score 78 out of 100, up 9.',
+      ...HOURLY.split('\n'),
       UNTESTED,
       '<i>Reading of Mon 14 Dec · Research, not advice.</i>',
     ]);
+  });
+
+  it('says which parts moved the score, only with a change and only in the scanner’s own form', () => {
+    const line = (figures: Record<string, unknown>) => buildTelegramTextForEvent(setup(figures)).split('\n').find((said) => said.startsWith('Points gained or lost'));
+    expect(line({ score_moved: 'Momentum +8, Trading volume +5, Trend -4' })).toBe('Points gained or lost: Momentum +8, Trading volume +5, Trend -4.');
+    expect(line({ score_moved: 'RSI +10, Momentum -4' })).toBe('Points gained or lost: RSI +10, Momentum -4.');
+    expect(line({ score_moved: 'Momentum -4, RSI +10' })).toBe('Points gained or lost: Momentum -4, RSI +10.');
+    expect(line({})).toBeUndefined();
+    expect(line({ score_moved: 'Momentum +8', score_delta: null })).toBeUndefined();
+    for (const odd of ['', '<b>Momentum</b> +8', 'Momentum', 8, null]) expect(line({ score_moved: odd })).toBeUndefined();
   });
 
   it('names a company Lyra has no words for by the name on the alert, and dates the reading by the exchange’s own day', () => {
@@ -268,6 +282,35 @@ describe('a new strong setup', () => {
       expect(buildTelegramTextForEvent(setup({}, { dedupeKey: `signal_alert:ADBE:${kind}:2026-12-14` }))).not.toContain('Turning up after a fall');
     }
     expect(buildTelegramTextForEvent(setup({ signal_score: null }))).not.toContain('Turning up after a fall');
+  });
+});
+
+describe('which prices a printed score is from', () => {
+  const times = (text: string) => text.split(HOURLY.replaceAll("'", '&#39;')).length + text.split(HOURLY).length - 2;
+  const digestText = (body: string) =>
+    buildTelegramTextForEvent(event({ type: 'daily_digest', title: 'Today', body, triggerReason: 'Scheduled daily digest', relatedEntityType: undefined, relatedEntityId: undefined, dedupeKey: 'daily_digest:u1:x', payload: {} }));
+
+  it('is said once in every signal alert with a score, short or long', () => {
+    expect(times(buildTelegramTextForEvent(setup()))).toBe(1);
+    for (const kind of ['score_jump', 'watchlist_upgrade', 'signal_invalidated']) {
+      expect(times(buildTelegramTextForEvent(setup({}, { dedupeKey: `signal_alert:ADBE:${kind}:2026-12-14` })))).toBe(1);
+    }
+  });
+
+  it('is said once in a digest however many scores it lists, and not when it lists none', () => {
+    expect(times(digestText('Top setups: ADBE 78/100 (+9), SWKS 74/100, TXN 71/100.'))).toBe(1);
+    expect(times(digestText('No active setups right now.'))).toBe(0);
+  });
+
+  it('is not said where no score is printed, or where the figure is not the scan’s', () => {
+    expect(times(buildTelegramTextForEvent(event({ payload: { target_price: 170, current_price: 168.4, candle_time: '2026-12-14T19:30:00+00:00' } })))).toBe(0);
+    expect(times(buildTelegramTextForEvent(event({ type: 'paper_fill', title: 'Practice order filled', body: 'ADBE, score 78', dedupeKey: 'paper_fill:x', payload: {} })))).toBe(0);
+  });
+
+  it('keeps a long alert inside Telegram’s limit, with the line in it', () => {
+    const text = buildTelegramTextForEvent(setup({}, { dedupeKey: 'signal_alert:ADBE:score_jump:2026-12-14', body: `Score 78/100 (+9), ${'x'.repeat(6000)}` }));
+    expect(text.length).toBeLessThanOrEqual(4096);
+    expect(times(text)).toBe(1);
   });
 });
 
@@ -763,7 +806,7 @@ describe('sent through the dispatcher', () => {
   type Sent = { text: string; reply_markup?: { inline_keyboard: { text: string; url?: string }[][] } };
   let fetchMock: ReturnType<typeof vi.fn>;
   const sent = (): Sent[] =>
-    fetchMock.mock.calls.filter(([target]) => String(target).includes('api.telegram.org')).map(([, init]) => JSON.parse(String((init as RequestInit).body)) as Sent);
+    fetchMock.mock.calls.filter(([target]) => String(target).startsWith('https://api.telegram.org/')).map(([, init]) => JSON.parse(String((init as RequestInit).body)) as Sent);
 
   const tables = (): Record<string, Row[]> => ({
     user_alert_preferences: [{ user_id: 'u1', quiet_hours_enabled: false, telegram_enabled: true, min_signal_score: 40, alert_mode: 'live' }],
@@ -788,12 +831,15 @@ describe('sent through the dispatcher', () => {
   };
 
   beforeEach(() => {
+    // Sent on Tuesday evening in Sydney, a day after the reading. On the real clock the card adds the year from January.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-15T09:30:00Z') });
     vi.stubEnv('TELEGRAM_BOT_TOKEN', 'test-token');
     vi.stubEnv('NEXT_PUBLIC_APP_URL', 'https://lyra.example');
     fetchMock = vi.fn(async () => new Response(JSON.stringify({ ok: true, result: { message_id: 1 } }), { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);
   });
   afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
   });
@@ -863,6 +909,7 @@ describe('sent through the dispatcher', () => {
       '',
       '🔺 <b>US$412.30, +3.4% on the day</b>',
       'Setup score 78 out of 100, up 9.',
+      ...HOURLY.split('\n'),
       UNTESTED,
       '<i>Reading of Mon 14 Dec · Research, not advice.</i>',
     ]);
@@ -979,7 +1026,7 @@ describe('sent through the dispatcher', () => {
       url: '/watchlist',
       created_at: made,
     });
-    data.notification_deliveries.push({ event_id: 'evt-late-1', user_id: 'u1', channel: 'telegram', status: 'failed', error_message: '[refused_retry] telegram 429', idempotency_key: 'evt-late-1:telegram:ch-1', created_at: made });
+    data.notification_deliveries.push({ event_id: 'evt-late-1', user_id: 'u1', channel: 'telegram', destination: '4242', status: 'failed', error_message: '[refused_retry] telegram 429', idempotency_key: 'evt-late-1:telegram:ch-1', created_at: made });
 
     expect((await sweepNotifications(fakeSupabase(data), now)).retried).toBe(1);
     const [message] = sent();

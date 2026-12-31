@@ -13,7 +13,7 @@ const queries: Array<{ kind: 'select' | 'update'; filters: Filter[] }> = [];
 let activeRows: Array<{ symbol: string }> = [];
 /**
  * Migration 098's add_holdings_if_absent: 'missing' is a database it has not been applied to (the
- * route falls back to its read then insert), 'installed' behaves as the function does, 'failing'
+ * route must stop safely), 'installed' behaves as the function does, 'failing'
  * is any other database error.
  */
 let rpcMode: 'missing' | 'installed' | 'failing' = 'missing';
@@ -83,7 +83,7 @@ beforeEach(() => {
   updates.length = 0;
   queries.length = 0;
   activeRows = [];
-  rpcMode = 'missing';
+  rpcMode = 'installed';
   rpcCalls.length = 0;
   ensureTickerExists.mockReset().mockResolvedValue({ ok: true, symbol: 'CBA.AX' });
 });
@@ -165,9 +165,8 @@ describe('PUT /api/portfolio only adds to the book', () => {
     expect(updates).toEqual([]);
     expect(queries.filter((q) => q.kind === 'update')).toEqual([]);
     expect(inserted).toEqual([]);
-    const read = queries.find((q) => q.kind === 'select')!;
-    expect(read.filters).toContainEqual(['in', 'symbol', ['CBA.AX']]);
-    expect(read.filters).toContainEqual(['eq', 'is_active', true]);
+    expect(queries).toEqual([]);
+    expect(rpcCalls[0].name).toBe('add_holdings_if_absent');
   });
 
   it('adds the new ticker and leaves the held one alone when both are sent', async () => {
@@ -238,15 +237,16 @@ describe('PUT /api/portfolio with add_holdings_if_absent (migration 098)', () =>
     expect(inserted).toHaveLength(1);
   });
 
-  it('when the function is not installed it logs a warning and saves the old way', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const res = await PUT(request('PUT', { holdings: [{ symbol: 'cba', quantity: 5, averageBuyPrice: 100 }] }));
-    expect(await res.json()).toMatchObject({ ok: true, inserted: 1, added: ['CBA'], alreadyHeld: [] });
-    expect(rpcCalls).toHaveLength(1);
-    expect(inserted).toHaveLength(1);
-    expect(warn).toHaveBeenCalledTimes(1);
-    expect(JSON.parse(String(warn.mock.calls[0][0]))).toMatchObject({ at: 'portfolio.put', event: 'add_holdings_if_absent_missing', fallback: 'read_then_insert' });
-    warn.mockRestore();
+  it('refuses both attempts without a second write path when the lock function is missing', async () => {
+    rpcMode = 'missing';
+    const send = () => PUT(request('PUT', { holdings: [{ symbol: 'cba', quantity: 5, averageBuyPrice: 100 }] }));
+    for (const res of await Promise.all([send(), send()])) {
+      expect(res.status).toBe(503);
+      expect(await res.json()).toMatchObject({ ok: false, error: expect.stringMatching(/Nothing was added/) });
+    }
+    expect(rpcCalls).toHaveLength(2);
+    expect(queries).toEqual([]);
+    expect(inserted).toEqual([]);
   });
 
   it('any other database error changes nothing and is not retried the old way', async () => {

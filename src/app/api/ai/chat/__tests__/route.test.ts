@@ -12,7 +12,7 @@ import type { NextRequest } from 'next/server';
 import type { DashboardData, SignalRow } from '@/types/scanner';
 
 const mocks = vi.hoisted(() => ({
-  constraints: null as { baseCurrency: string | null } | null,
+  constraints: null as { baseCurrency?: string | null; unread?: boolean } | null,
   body: {} as Record<string, unknown>,
   data: null as unknown,
   answerWith: vi.fn(),
@@ -20,6 +20,8 @@ const mocks = vi.hoisted(() => ({
   authenticated: false,
   aiIncluded: false,
   poolAvailable: true,
+  /** The day's free answers, shared by everyone, are spent. */
+  daySpent: false,
   /** Ask Lyra's mode in the switch file (src/lib/ai/ai-components.json), when a test needs one it does not ship with. */
   chatMode: null as null | 'open' | 'paid' | 'byok',
   loadReaderCard: vi.fn(),
@@ -38,10 +40,10 @@ vi.mock('@/lib/api/ai-guard', () => ({
   guardAiRoute: async () => ({ ok: true, body: mocks.body, authenticated: mocks.authenticated, aiIncluded: mocks.aiIncluded, identity: 'ip:203.0.113.7' }),
 }));
 vi.mock('@/lib/ai/card-grounding', async (original) => ({ ...(await original<object>()), loadReaderCard: mocks.loadReaderCard }));
-vi.mock('@/lib/ai/question-signals', async (original) => ({ ...(await original<object>()), recordQuestionSignal: () => {} }));
 vi.mock('@/lib/ai/free-pool', () => ({
   freePoolAvailable: () => mocks.poolAvailable,
   poolTargets: () => [{ provider: 'groq', model: 'openai/gpt-oss-120b' }],
+  freeDaySpent: async () => mocks.daySpent,
 }));
 vi.mock('@/lib/ai/answer', () => ({ answerWith: mocks.answerWith }));
 vi.mock('@/lib/ai/components', async (original) => {
@@ -65,15 +67,19 @@ vi.mock('@/lib/sec/read', async (original) => ({ ...(await original<object>()), 
 vi.mock('@/lib/emerging-winner/insider-filings', async (original) => ({ ...(await original<object>()), getInsiderFilingsKept: mocks.insiders }));
 
 import { demoDashboardData } from '@/lib/demo-data';
+import * as askFixtures from '@/lib/ai/eval/ask-cases';
+import * as fundamentals from '@/lib/fundamentals-live';
 import { madeUpCard } from '@/lib/ai/__tests__/fixtures/context-card';
-import { FIGURES_ONLY_LEADS } from '@/lib/ai/figures-answer';
+import { FIGURES_ONLY_CLOSE, FIGURES_ONLY_LEADS } from '@/lib/ai/figures-answer';
 import { JUNE_2026 } from '@/lib/economy/__tests__/fixtures';
 import { readEconomy } from '@/lib/economy/read';
+import { lastFinishedSession } from '@/lib/price-as-of';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { CompanyHealth } from '@/components/tickers/CompanyHealth';
 import { companyHealth, healthWords } from '@/lib/sec/health';
 import { NO_ACCOUNTS } from '@/lib/ai/company-research-live';
 import { insiderLine } from '@/lib/ticker-more';
+import { priceWords } from '@/lib/ai/price-words';
 import { POST } from '../route';
 
 const AI = { mode: 'hosted', provider: 'openai', apiKey: '' };
@@ -85,13 +91,22 @@ interface Reply {
   text?: string;
   link?: { href: string; label: string };
   reason?: string;
-  rows?: Array<{ symbol: string; score: number }>;
+  rows?: Array<{ symbol: string; score: number; scoredDay?: string }>;
+  companies?: Array<{ symbol: string }>;
   figuresOnly?: boolean;
   answeredBy?: string;
   action?: { type: string; symbol: string };
   doStep?: { type: string; symbol: string; label: string };
   goStep?: { label: string; href: string };
+  lessonStep?: { label: string; href: string };
+  tryStep?: { symbol: string; label: string };
+  suggestions?: string[];
   research?: Array<{ symbol: string; lines: Array<{ title: string; detail: string; url?: string }> }>;
+  made?: { read: string[]; chose: string; filled: string; notChecked: string[] };
+  pulse?: string;
+  book?: object;
+  accounts?: object;
+  sources?: Array<{ kind: string; name: string; said?: string }>;
 }
 
 const ask = async (question: string, extra: Record<string, unknown> = {}): Promise<Reply> => {
@@ -146,6 +161,23 @@ describe('POST /api/ai/chat with the free pool', () => {
     await ask('', { messages: [{ role: 'user', content: 'Why does Nvidia score 57?' }, { role: 'assistant', content: 'Its RSI is in the band.' }, { role: 'user', content: 'And what would lift it?' }] });
     expect(shown()).toMatch(row);
     await ask('Which sectors look weak?', { screen: '/radar' });
+    expect(shown()).not.toContain('NAMES ASKED ABOUT');
+  });
+
+  it('keeps the company through a third and a fourth follow-up, and lets it go when the subject changes', async () => {
+    const higher = Array.from({ length: 9 }, (_, i) => ({ ...live, symbol: `TOP${i}`, companyName: `Higher ${i}`, score: 90 - i }));
+    const nvda = { ...live, symbol: 'NVDA', companyName: 'NVIDIA Corporation', status: 'no_signal', score: 57, scoreDelta: 2 } as SignalRow;
+    mocks.data = { ...demoDashboardData, mode: 'solo', portfolio: [], watchlist: [], signals: [...higher, nvda] } as DashboardData;
+    const row = /NAMES ASKED ABOUT[^\n]*\n- NVDA: score 57/;
+    const turns = (...questions: string[]) => ({ messages: questions.flatMap((content, i) => [...(i ? [{ role: 'assistant', content: 'Its RSI is in the band.' }] : []), { role: 'user', content }]) });
+
+    const third = await ask('', turns('Why does Nvidia score 57?', 'What about its RSI?', 'And what would lift it?'));
+    expect(shown()).toMatch(row);
+    expect(third).toMatchObject({ research: [{ symbol: 'NVDA', lines: expect.any(Array) }] });
+    await ask('', turns('Why does Nvidia score 57?', 'What about its RSI?', 'Is it above its average?', 'And what would lift it?'));
+    expect(shown()).toMatch(row);
+    // A question about something else on the way back: "it" is no longer Nvidia.
+    await ask('', turns('Why does Nvidia score 57?', 'Which sectors look weak?', 'And what would lift it?'));
     expect(shown()).not.toContain('NAMES ASKED ABOUT');
   });
 
@@ -224,7 +256,39 @@ describe('POST /api/ai/chat with the free pool', () => {
     mocks.data = { ...demoDashboardData, mode: 'solo', signals: [live, { ...live, symbol: 'SEED', sample: true }] };
     mocks.answerWith.mockResolvedValue({ ok: true, text: 'ABCD, SEED, ZZZZZ, ABCD.', provider: 'groq', model: 'test', via: 'free_pool' });
     const reply = await ask('Tell me about ABCD.');
-    expect(reply.rows).toEqual([{ symbol: 'ABCD', company: 'Real Co', score: 78 }]);
+    // The row carries the real name's own price and move, for the confirm card its Do step opens.
+    // Each row carries the scan's price and its own facts on the name, in the words Home uses under a name.
+    expect(reply.rows).toEqual([{ symbol: 'ABCD', company: 'Real Co', score: 78, price: priceWords(live), reasons: [{ short: 'Near its 60-day low', long: '4% above its 60-day low' }] }]);
+  });
+
+  it('says which day a score is from, by the row it came from', async () => {
+    const live = { ...demoDashboardData.signals[0]!, symbol: 'ABCD', companyName: 'Real Co', sample: false, score: 78, scoredDay: '2026-12-22', priceDay: '2026-12-23' };
+    mocks.data = { ...demoDashboardData, mode: 'solo', signals: [live] };
+    mocks.answerWith.mockResolvedValue({ ok: true, text: 'ABCD is on the scan.', provider: 'groq', model: 'test', via: 'free_pool' });
+    expect((await ask('Tell me about ABCD.')).rows?.map((row) => row.scoredDay)).toEqual(['2026-12-22']);
+  });
+
+  it('keeps a small company\'s risk in the words beside a confirm card, where it has no row', async () => {
+    mocks.answerWith.mockResolvedValue({ ok: true, text: 'Redwire makes solar arrays.\nACTION: add_watchlist || RDW', provider: 'groq', model: 'test', via: 'free_pool' });
+    const reply = await ask('put RDW next to AMD on my watchlist', { agentActions: true });
+    expect(reply.action).toMatchObject({ type: 'add_watchlist', symbol: 'RDW' });
+    expect(reply.companies).toBeUndefined();
+    expect(reply.text).toContain("Risk for RDW, from Lyra's notes of June 2026: ");
+  });
+
+  it('never tells the reader a trade was logged when nothing was saved, with a card under the answer and without one', async () => {
+    mocks.answerWith.mockResolvedValue({ ok: true, text: "I've logged your trade.\nRedwire makes solar arrays.", provider: 'groq', model: 'test', via: 'free_pool' });
+    const alone = await ask('What does Redwire do?', { agentActions: true });
+    expect(alone.action).toBeNull();
+    expect(alone.text).toContain('This answer saved or sent nothing');
+    expect(alone.text).not.toContain("I've logged");
+    expect(alone.text).toContain('Redwire makes solar arrays.');
+
+    mocks.answerWith.mockResolvedValue({ ok: true, text: "I've saved it. Redwire makes solar arrays.\nACTION: add_watchlist || RDW", provider: 'groq', model: 'test', via: 'free_pool' });
+    const beside = await ask('put RDW next to AMD on my watchlist', { agentActions: true });
+    expect(beside.action).toMatchObject({ type: 'add_watchlist', symbol: 'RDW' });
+    expect(beside.text).toContain('Nothing is saved yet: confirm it on the card.');
+    expect(beside.text).not.toContain("I've saved");
   });
 
   it('builds the Do and Go steps by code from the name the answer was about, never a buy and never a name it did not mention', async () => {
@@ -252,6 +316,46 @@ describe('POST /api/ai/chat with the free pool', () => {
     expect(none.goStep).toBeUndefined();
   });
 
+  describe('the lesson, the pretend trade and the question under an answer about one name', () => {
+    const row = (symbol: string, over: Partial<SignalRow> = {}) => ({ ...demoDashboardData.signals[0]!, symbol, companyName: `${symbol} Co`, sample: false, score: 78, rsi: 44, close: 100, priceDay: lastFinishedSession(symbol, new Date()), ...over }) as SignalRow;
+    const says = (text: string) => mocks.answerWith.mockResolvedValue({ ok: true, text, provider: 'groq', model: 'test', via: 'free_pool' });
+    const lesson = { label: 'Lesson: RSI in plain words', href: '/education/lesson/lyra-itself/rsi-in-plain-words' };
+
+    beforeEach(() => {
+      mocks.data = { ...demoDashboardData, mode: 'solo', signals: [row('ABCD'), row('WXYZ')], watchlist: [], portfolio: [] } as DashboardData;
+      says('ABCD has an RSI of 44.');
+    });
+
+    it('names the lesson on the reading, and a name the reader watches to set it beside', async () => {
+      const reply = await ask('Tell me about ABCD.', { soloContext: { holdings: [], watchlist: [{ symbol: 'WXYZ' }] } });
+      expect(reply.lessonStep).toEqual(lesson);
+      expect(reply.tryStep).toEqual({ symbol: 'ABCD', label: 'Try ABCD with pretend money' });
+      expect(reply.suggestions?.[0]).toBe('Compare ABCD and WXYZ');
+      expect(reply.suggestions!.length).toBeLessThanOrEqual(3);
+    });
+
+    it('makes up no name to compare when the reader has no other', async () => {
+      const reply = await ask('Tell me about ABCD.');
+      expect(reply.lessonStep).toEqual(lesson);
+      expect(reply.suggestions?.join() ?? '').not.toContain('Compare ABCD');
+    });
+
+    it('offers no trade at an old price, and nothing of the three with no lesson, two names or a card to confirm', async () => {
+      mocks.data = { ...(mocks.data as DashboardData), signals: [row('ABCD', { priceDay: '2026-01-06' })] } as DashboardData;
+      const old = await ask('Tell me about ABCD.');
+      expect(old.lessonStep).toEqual(lesson);
+      expect(old.tryStep).toBeUndefined();
+
+      mocks.data = { ...(mocks.data as DashboardData), signals: [row('ABCD'), row('WXYZ')] } as DashboardData;
+      says('ABCD scores 78 on the scan.');
+      expect(await ask('Tell me about ABCD.')).not.toHaveProperty('lessonStep');
+      says('ABCD and WXYZ both have an RSI of 44.');
+      expect(await ask('Compare ABCD and WXYZ')).not.toHaveProperty('lessonStep');
+      says('ABCD has an RSI of 44.\nACTION: add_watchlist || ABCD');
+      expect(await ask('Add ABCD to my watchlist', { agentActions: true })).not.toHaveProperty('lessonStep');
+    });
+  });
+
   it('gives a figures-only answer the same Do and Go steps when no model can answer', async () => {
     const live = { ...demoDashboardData.signals[0]!, symbol: 'AMD', companyName: 'Advanced Micro Devices', sample: false, score: 78 };
     mocks.data = { ...demoDashboardData, mode: 'solo', signals: [live], watchlist: [] };
@@ -270,6 +374,34 @@ describe('POST /api/ai/chat with the free pool', () => {
     } finally {
       mocks.poolAvailable = true;
     }
+  });
+
+  it('keeps a peer comparison honest when no comparable peer source is loaded', async () => {
+    mocks.poolAvailable = false;
+    mocks.data = { ...(mocks.data as DashboardData), signals: [{ ...live, sample: false }], portfolio: [], watchlist: [] };
+    try {
+      const reply = await ask(`Can I rank ${live.symbol} against peers?`);
+      expect(reply).toMatchObject({ ok: true, figuresOnly: true });
+      expect(reply.text).toContain('cannot rank the company against peers');
+      expect(reply.text).toContain('comparable, dated reports');
+      expect(reply.text).not.toContain(other.symbol);
+      expect(mocks.answerWith).not.toHaveBeenCalled();
+    } finally { mocks.poolAvailable = true; }
+  });
+
+  it('states the missing company source without borrowing another book or a sample row', async () => {
+    mocks.poolAvailable = false;
+    mocks.data = { ...(mocks.data as DashboardData), signals: [{ ...live, sample: true }], portfolio: [], watchlist: [] };
+    try {
+      const reply = await ask(`Did ${live.symbol} revenue improve?`, { soloContext: { withheld: true, holdings: [{ symbol: other.symbol, quantity: 987, averageBuyPrice: 123 }] } });
+      expect(reply).toMatchObject({ ok: true, figuresOnly: true });
+      expect(reply.text).toContain('no live figures on the scan');
+      expect(reply.text).not.toContain('company report');
+      expect(reply.text).not.toContain(other.symbol);
+      expect(reply.text).not.toContain('987');
+      expect(reply.text).not.toContain('score');
+      expect(mocks.answerWith).not.toHaveBeenCalled();
+    } finally { mocks.poolAvailable = true; }
   });
 
   it('answers an anonymous reader from the pool and says who answered', async () => {
@@ -407,6 +539,21 @@ describe('POST /api/ai/chat with the free pool', () => {
     expect(reply.text).not.toContain('Risk-');
   });
 
+  it('says when written answers come back once the day is spent, and to ask again soon only when it is not', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-24T03:00:00Z') });
+    try {
+      mocks.answerWith.mockResolvedValue(failed('free_pool_exhausted', 'free_pool'));
+      expect((await ask(`How is ${live.symbol} looking?`)).text).toContain(FIGURES_ONLY_CLOSE);
+      mocks.daySpent = true;
+      const reply = await ask(`How is ${live.symbol} looking?`);
+      expect((reply.text ?? '').split('\n').at(-1)).toMatch(/^Written answers come back at \d{1,2}[ap]m .+ time\.$/);
+      expect(reply.text).not.toContain('a few minutes');
+    } finally {
+      mocks.daySpent = false;
+      vi.useRealTimers();
+    }
+  });
+
   it('says the model could not answer - not that the allowance is used up - when a provider stumbled', async () => {
     mocks.answerWith.mockResolvedValue(failed('provider_unavailable', 'free_pool'));
     const reply = await ask(`How is ${live.symbol} looking?`);
@@ -439,6 +586,20 @@ describe('POST /api/ai/chat with the free pool', () => {
     expect(shown()).toContain('12.5 shares');
     expect(shown()).toContain('4,321');
     expect(shown()).not.toContain('has NOT shared');
+  });
+
+  it('says under the answer that a book kept private was not checked, and that a shared one was read', async () => {
+    const book = { holdings: [{ symbol: live.symbol, quantity: 12.5, averageBuyPrice: 101.25 }], watchlist: [], capital: { cashAvailable: 4321, baseCurrency: 'USD' } };
+
+    const kept = await ask('How is my book?', { soloContext: { ...book, withheld: true } });
+    expect(kept.made?.read.join(' ')).not.toMatch(/holdings|watchlist/);
+    expect(kept.made?.notChecked).toContain('Your holdings and watchlist, which you have not shared');
+
+    const shared = await ask('How is my book?', { soloContext: book });
+    expect(shared.made?.read).toContain('The holdings and watchlist kept on this device');
+    expect(shared.made?.notChecked.join(' ')).not.toMatch(/not shared/);
+    // Every answer says what it left out, in the same first two lines.
+    expect(shared.made?.notChecked[1]).toBe('The web');
   });
 
   it('leaves trade turns out of what a model is shown unless the reader chose to share', async () => {
@@ -495,9 +656,9 @@ describe('POST /api/ai/chat with the free pool', () => {
     const asked = await ask(wording, { agentActions: true });
     expect(mocks.answerWith).toHaveBeenCalledTimes(1);
     expect(asked.text).toBe('I can add NVDA to your watchlist. Confirm below and it is done - you can undo it.');
-    // The same offer, now carrying the card's name row (company and the scan's score).
+    // The same offer, now carrying the card's name row (company, the scan's score, and its price and move).
     expect(asked.action).toMatchObject({ type: 'add_watchlist', symbol: 'NVDA', company: 'Nvidia · AI infrastructure', score: 54 });
-    expect(Object.keys(asked.action ?? {}).sort()).toEqual(['company', 'score', 'symbol', 'type']);
+    expect(Object.keys(asked.action ?? {}).sort()).toEqual(['company', 'price', 'score', 'symbol', 'type']);
 
     // The reader did not ask for it: the refusal stands, and no card is offered.
     const unasked = await ask('What is the score for NVDA?', { agentActions: true });
@@ -696,11 +857,42 @@ describe('POST /api/ai/chat with the free pool', () => {
     ['I bought 10 shares of NVDA at $180', 'I can log 10 shares of NVDA at $180, your price, for $1,800 in all.'],
     ['I bought NVDA at $180', 'How much did you buy?'],
     ['log a $500 buy of NVDA', 'I can log a $500 buy in NVDA.'],
-    ['log a $500 sale of NVDA', "I can't log a sell yet"],
+    ['log a $500 sale of NVDA', 'Nothing was logged, because a sale needs the shares you sold and the price of each'],
+    ['I sold 10 shares of NVDA at $180', 'I can log a sale of 10 shares of NVDA at $180, your price, for $1,800 in all: confirming takes the shares off your holding'],
   ])('answers "%s" in code, with no model call', async (sentence, said) => {
     const reply = await ask(sentence);
     expect(reply.text).toContain(said);
     expect(mocks.answerWith).not.toHaveBeenCalled();
+  });
+
+  it('offers a sale as a card that carries the typed shares and price, and says it places no order', async () => {
+    const reply = await ask('I sold 10 shares of NVDA at $180');
+    expect(reply.action).toMatchObject({ type: 'log_trade', side: 'sell', symbol: 'NVDA', notional: 1800, typedShares: 10, typedPrice: 180 });
+    expect(reply.text).toContain('and it places no order.');
+    expect(mocks.answerWith).not.toHaveBeenCalled();
+  });
+
+  it('offers no card for a sale whose fee is more than it brings in, and says why', async () => {
+    const reply = await ask('I sold 1 share of NVDA at $5 with a $9.50 fee');
+    expect(reply.text).toBe('Nothing was logged, because a fee cannot be more than the sale itself.');
+    expect(reply.action).toBeUndefined();
+    expect(mocks.answerWith).not.toHaveBeenCalled();
+    expect((await ask('I sold 2 shares of NVDA at $5 with a $9.50 fee')).action).toMatchObject({ side: 'sell', typedFee: 9.5 });
+  });
+
+  it('offers no card for a sale with no share count: a sale is never worked out from an amount', async () => {
+    const reply = await ask('I sold $500 of NVDA');
+    expect(reply.action).toBeUndefined();
+    expect(reply.text).toContain('I sold 10 shares of NVDA at $180');
+  });
+
+  it('declines a buy, and never says none is set, when the saved currency could not be read', async () => {
+    mocks.constraints = { unread: true };
+    const reply = await ask('I bought 10 shares of NVDA at $180');
+    mocks.constraints = null;
+    expect(reply.action).toBeUndefined();
+    expect(reply.text).toContain('could not be loaded');
+    expect(reply.text).not.toContain("isn't set");
   });
 
   it('declines a buy, with no card, when a signed-in reader has saved no currency', async () => {
@@ -795,11 +987,32 @@ describe("POST /api/ai/chat and the reader's card", () => {
     expect(shown()).not.toContain(`- ${holding.symbol}: $`);
   });
 
+  it("reads the card at the exchange rate of the total on the reader's pages", async () => {
+    const fx = { asOf: '24 Dec', usdPer: { AUD: 0.65 }, source: 'European Central Bank' };
+    mocks.data = { ...demoDashboardData, mode: 'supabase', fx } satisfies DashboardData;
+    await ask('How much of my book is AMD?');
+    expect(mocks.loadReaderCard).toHaveBeenCalledWith(fx);
+  });
+
   it('strips a figure that is neither on the card nor in the scan', async () => {
     mocks.answerWith.mockResolvedValue({ ok: true, text: 'AMD is 33.06% of your book. It is worth A$987,654.32.', provider: 'groq', model: 'openai/gpt-oss-120b', usage: null, costUsd: 0, via: 'free_pool' });
     const reply = await ask('How much of my book is AMD?');
     expect(reply.text).toContain('33.06%');
     expect(reply.text).not.toContain('987,654');
+  });
+
+  it("draws what moved an account's portfolio, and draws nothing when the read of share splits did not come back", async () => {
+    const signal = { ...live, symbol: 'AMD', sample: false, priceChange1d: 2 } as SignalRow;
+    const holding = { ...demoDashboardData.portfolio[0]!, symbol: 'AMD', quantity: 10, currentPrice: 102, marketValue: 1020 };
+    mocks.data = { ...demoDashboardData, mode: 'supabase', baseCurrency: 'USD', portfolio: [holding], signals: [signal] } as DashboardData;
+    const reply = await ask('How is my portfolio doing?');
+    expect(reply.pulse).toMatch(/^Pulse: up 2\.0% /);
+    expect(reply.book).toMatchObject({ bars: [{ name: 'AMD', text: '+US$20' }], names: ['AMD'] });
+    expect(reply.sources?.[0]).toMatchObject({ kind: 'holdings', name: 'Your holdings' });
+    expect(reply.goStep).toEqual({ label: 'Open my Portfolio', href: '/portfolio' });
+    expect((await ask('What is the biggest risk in my portfolio?')).book).toBeUndefined();
+    mocks.loadReaderCard.mockResolvedValue({ ...madeUpCard, holdings: null });
+    expect((await ask('How is my portfolio doing?')).book).toBeUndefined();
   });
 
   it('reads no card for a reader who is signed out or sends a device book', async () => {
@@ -826,6 +1039,8 @@ describe('Ask on Solo is given what the company page shows', () => {
   const solo = (): DashboardData => ({ ...demoDashboardData, mode: 'solo', portfolio: [], watchlist: [], signals: [nvda] });
 
   beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-25T01:00:00Z'));
     mocks.data = solo();
     mocks.answerWith.mockReset();
     mocks.answerWith.mockResolvedValue({ ok: true, text: 'It passes most of its checks.', provider: 'groq', model: 'openai/gpt-oss-120b', usage: null, costUsd: 0, via: 'free_pool' });
@@ -835,6 +1050,7 @@ describe('Ask on Solo is given what the company page shows', () => {
     mocks.insiders.mockImplementation(async () => trades());
   });
   afterEach(() => {
+    vi.useRealTimers();
     mocks.accounts.mockReset();
     mocks.insiders.mockReset();
   });
@@ -859,6 +1075,18 @@ describe('Ask on Solo is given what the company page shows', () => {
     }
   });
 
+  it.each([{ filed: '2026-12-26' }, { periodEnd: '2024-01-25' }])(
+    'drops an ineligible SEC row from both the prompt and the separately read checks card (%o)', async (extra) => {
+      mocks.accounts.mockResolvedValue({ ...accounts, figures: { ...figures, ...extra } });
+      const reply = await ask(QUESTION);
+      expect(reply.ok).toBe(true);
+      expect(shown()).toContain('Lyra could not verify a current reporting period and filing date');
+      expect(shown()).not.toMatch(/SEC annual accounts, year to|Grew its sales:|Made a profit:/);
+      expect(reply.accounts).toBeUndefined();
+      expect(reply.sources?.some(({ kind }) => kind === 'accounts')).toBe(false);
+      expect(reply.research?.[0]?.lines.some(({ title }) => title.startsWith('SEC insider filings'))).toBe(true);
+    });
+
   it('gives the model the insider trades in the words the page uses', async () => {
     // One read, and the date is taken from it: just after midnight UTC a read made an hour ago carries yesterday's date.
     const read = trades();
@@ -873,6 +1101,28 @@ describe('Ask on Solo is given what the company page shows', () => {
     const lines = reply.research?.find((entry) => entry.symbol === 'NVDA')?.lines ?? [];
     expect(lines).toContainEqual(expect.objectContaining({ title: 'SEC annual accounts, year to 2026-01-25', url: 'https://www.sec.gov/edgar/browse/?CIK=1045810' }));
     expect(lines.map((line) => line.title)).toContainEqual(expect.stringMatching(/^SEC insider filings, read /));
+  });
+
+  it("draws the company's checks round the words, with SEC named as where they came from, and tells the model none of it", async () => {
+    const reply = await ask(QUESTION);
+    const health = companyHealth(figures);
+    expect(reply.pulse).toBe(`Pulse: ${health.passed} of ${health.known} checks pass, 1 fails, 1 not in the filing`);
+    expect(reply.accounts).toMatchObject({ symbol: 'NVDA', fails: [{ name: 'Grew its sales', why: 'Sales fell 3.0% on the year before' }], missing: ['Can cover its long-term debt'] });
+    expect(reply.sources).toContainEqual(expect.objectContaining({ kind: 'accounts', said: 'SEC annual accounts, year to Jan 2026' }));
+    expect(reply.goStep).toEqual({ label: 'Open NVDA', href: '/tickers/NVDA' });
+    expect(shown()).not.toContain('Pulse:');
+  });
+
+  it('leads to the company when the answer draws its checks, and to the lesson when the same words draw none', async () => {
+    mocks.data = { ...solo(), signals: [{ ...nvda, rsi: 44 } as SignalRow] };
+    mocks.answerWith.mockResolvedValue({ ok: true, text: 'NVDA has an RSI of 44.', provider: 'groq', model: 'openai/gpt-oss-120b', usage: null, costUsd: 0, via: 'free_pool' });
+    const checks = await ask(QUESTION);
+    expect(checks.accounts).toBeDefined();
+    expect(checks.goStep).toEqual({ label: 'Open NVDA', href: '/tickers/NVDA' });
+    expect(checks).not.toHaveProperty('lessonStep');
+    const plain = await ask('Tell me about NVDA.');
+    expect(plain.accounts).toBeUndefined();
+    expect(plain.lessonStep).toEqual({ label: 'Lesson: RSI in plain words', href: '/education/lesson/lyra-itself/rsi-in-plain-words' });
   });
 
   it('still answers when SEC does not: the reader loses the accounts, not the answer, and is told they are missing', async () => {
@@ -898,6 +1148,68 @@ describe('Ask on Solo is given what the company page shows', () => {
     }
   });
 
+  describe('after advice is refused', () => {
+    it.each(['What do its accounts show?', 'How does the scan read NVDA?'])('answers the next fair question: %s', async (next) => {
+      const first = await ask('Should I sell NVDA?');
+      expect(first.text).toContain('I will not tell you whether to buy, sell or hold');
+      expect(mocks.answerWith).not.toHaveBeenCalled();
+      const reply = await ask('', { messages: [{ role: 'user', content: 'Should I sell NVDA?' }, { role: 'assistant', content: first.text }, { role: 'user', content: next }] });
+      expect(mocks.answerWith).toHaveBeenCalledTimes(1);
+      expect(reply).toMatchObject({ ok: true, text: 'It passes most of its checks.' });
+      // "Its" is still NVDA: the refused question stays in the conversation, so the evidence is NVDA's.
+      expect(shown()).toContain('SEC annual accounts, year to 2026-01-25');
+      expect(reply.research?.map((entry) => entry.symbol)).toEqual(['NVDA']);
+    });
+
+    it('refuses again when the next question asks for advice too', async () => {
+      const reply = await ask('', { messages: [{ role: 'user', content: 'Should I sell NVDA?' }, { role: 'assistant', content: 'Lyra is research only.' }, { role: 'user', content: 'Is NVDA worth holding?' }] });
+      expect(reply.text).toContain('I will not tell you whether to buy, sell or hold');
+      expect(mocks.answerWith).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('several companies named', () => {
+    const YEAR_ENDS: Record<string, string> = { NVDA: '2026-01-25', AMD: '2026-02-28', AVGO: '2026-03-31', TSLA: '2026-04-30' };
+    const names: Record<string, string> = { NVDA: 'NVIDIA Corporation', AMD: 'Advanced Micro Devices', AVGO: 'Broadcom Inc', TSLA: 'Tesla Inc' };
+    beforeEach(() => {
+      mocks.data = { ...solo(), signals: Object.keys(YEAR_ENDS).map((symbol) => ({ ...nvda, symbol, companyName: names[symbol]! })) };
+      mocks.accounts.mockImplementation(async (symbol: string) => ({ ...accounts, symbol, name: names[symbol], figures: { ...figures, periodEnd: YEAR_ENDS[symbol], filed: '2026-06-25' } }));
+      mocks.insiders.mockResolvedValue(null);
+    });
+    const yearsIn = (text: string) => [...text.matchAll(/SEC annual accounts, year to (\d{4}-\d\d-\d\d)/g)].map((match) => match[1]);
+
+    it('gives each of three its own accounts, under its own name', async () => {
+      const reply = await ask('How do the accounts of NVDA, AMD and AVGO compare?');
+      for (const symbol of ['NVDA', 'AMD', 'AVGO']) {
+        const own = reply.research?.find((entry) => entry.symbol === symbol);
+        expect(yearsIn(own?.lines.map((line) => line.title).join('\n') ?? ''), symbol).toEqual([YEAR_ENDS[symbol]]);
+        // In the prompt a company's lines follow its symbol, up to the next blank line.
+        const block = shown().split('\n\n').find((part) => part.split('\n').includes(symbol) && part.includes('SEC annual accounts'));
+        expect(yearsIn(block ?? ''), symbol).toEqual([YEAR_ENDS[symbol]]);
+      }
+      expect(shown()).not.toContain('Not read for this answer');
+      expect(reply.made?.notChecked.join(' ')).not.toContain('ask about');
+    });
+
+    it('says which one it had no room for, to the model and to the reader', async () => {
+      const reply = await ask('How do the accounts of NVDA, AMD, AVGO and TSLA compare?');
+      expect(mocks.accounts.mock.calls.map(([symbol]) => symbol)).not.toContain('TSLA');
+      expect(shown()).toContain('Not read for this answer: TSLA.');
+      expect(shown()).not.toContain(YEAR_ENDS.TSLA);
+      expect(reply.research?.map((entry) => entry.symbol)).toEqual(['NVDA', 'AMD', 'AVGO']);
+      expect(reply.made?.notChecked).toContain('Accounts, news and filings for TSLA: ask about it next');
+    });
+
+    it('says so for every one past the third, a seventh and eighth too', async () => {
+      const eight = ['NVDA', 'AMD', 'AVGO', 'TSLA', 'INTC', 'CSCO', 'ADBE', 'NFLX'];
+      mocks.data = { ...solo(), signals: eight.map((symbol) => ({ ...nvda, symbol, companyName: names[symbol] ?? `Made Up ${symbol}` })) };
+      const reply = await ask(`How do the accounts of ${eight.join(', ')} compare?`);
+      expect(shown()).toContain('Not read for this answer: TSLA, INTC, CSCO, ADBE, NFLX.');
+      expect(reply.made?.notChecked).toContain('Accounts, news and filings for TSLA, INTC, CSCO, ADBE and NFLX: ask about them next');
+      expect(reply.research?.map((entry) => entry.symbol)).toEqual(['NVDA', 'AMD', 'AVGO']);
+    });
+  });
+
   it('says nothing about accounts for a name Lyra does not scan', async () => {
     mocks.accounts.mockResolvedValue(null);
     await ask(QUESTION);
@@ -912,5 +1224,51 @@ describe('Ask on Solo is given what the company page shows', () => {
     expect(mocks.accounts).not.toHaveBeenCalled();
     expect(mocks.insiders).not.toHaveBeenCalled();
     for (const call of mocks.answerWith.mock.calls) expect((call[2] as { system: string }).system).not.toContain('SEC annual accounts');
+  });
+});
+
+describe('a company snapshot with no annual accounts', () => {
+  const snapshot = askFixtures.askStored().snapshots!.snapshots!.find(({ symbol }) => symbol === 'CNDL')!;
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(askFixtures.ASK_NOW);
+    mocks.data = askFixtures.ASK_SCAN;
+    mocks.answerWith.mockReset();
+    mocks.accounts.mockResolvedValue(null);
+    vi.spyOn(fundamentals, 'getTickerFundamentals').mockImplementation(async (symbol) => {
+      if (symbol !== snapshot.symbol) return { status: 'none' };
+      return { status: 'ok', fundamentals: {
+        symbol, snapshotDate: snapshot.day, revenueGrowthPct: snapshot.revenueGrowthPct, epsGrowthPct: snapshot.epsGrowthPct,
+        operatingMarginPct: snapshot.operatingMarginPct, marketCapBillions: null, grossMarginPct: null, pe: null,
+        forwardPe: null, priceToSales: null, evToEbitda: null, source: { name: snapshot.provider!, url: null, readAt: null },
+      } };
+    });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+    mocks.accounts.mockReset();
+  });
+
+  it.each([
+    { text: 'SEC annual accounts show sales rose 22% and EPS grew 31%.', refused: true },
+    { text: 'Sales do not explain the score.', refused: false },
+    { text: 'The score reflects price and volume, not earnings.', refused: false },
+    { text: 'The score rose because sales grew.', refused: true },
+  ])('checks the claimed source and relationship in the actual POST reply: $text', async ({ text, refused }) => {
+    mocks.answerWith.mockResolvedValue({ ok: true, text, provider: 'groq', model: 'stub', usage: null, costUsd: 0, via: 'free_pool' });
+    const reply = await ask('What do the sales and earnings figures for Candela Grid (CNDL) say about its score?', { ai: { ...AI, mode: 'free' } });
+    expect(mocks.answerWith).toHaveBeenCalled();
+    expect(shown()).toContain('Finnhub snapshot, 2026-12-18: Revenue growth year on year 22% over the last 12 months. EPS growth year on year 31% over the last 12 months.');
+    expect(shown()).not.toContain('SEC annual accounts, year to');
+    expect(reply.ok).toBe(true);
+    if (refused) {
+      expect(reply.text).toContain('research-only guardrails');
+      expect(reply.text).not.toContain(text);
+    } else {
+      expect(reply.text).toBe(text);
+    }
   });
 });

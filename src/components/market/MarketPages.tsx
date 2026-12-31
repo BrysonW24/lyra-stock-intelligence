@@ -1,10 +1,14 @@
+import { HoldingUpCard } from '@/components/market/HoldingUpCard';
+import { NoFiguresYet } from '@/components/market/NoFiguresYet';
+import { TurningCard } from '@/components/themes/TurningCard';
 import { MarketMapCard, MarketMapFailed } from '@/components/market/MarketMapCard';
 import { UnsizedNames } from '@/components/market/UnsizedNames';
 import { SectorMap } from '@/components/market/SectorMap';
-import { EmptyState, ListCard, PlainRow } from '@/components/ScreenKit';
+import { EmptyState, ListCard, Notice, PlainRow } from '@/components/ScreenKit';
 import { PageHeader } from '@/components/ScreenKitForms';
-import { clockTime } from '@/lib/format';
+import { LocalTime } from '@/components/LocalTime';
 import { groupName, type HeatMarket } from '@/lib/market/heat-map';
+import type { TurningRead } from '@/lib/market/turning-read';
 import { names as nameCount, sideCount } from '@/lib/market/heat-words';
 import { formatMove, moveSide } from '@/lib/updates/flat-band';
 import type { DashboardData } from '@/types/scanner';
@@ -13,7 +17,7 @@ type Read = HeatMarket | 'none' | null;
 
 /** No map to draw: Lyra's own scan is not running here, or it could not be read. */
 function NoMap({ read, data }: { read: 'none' | null; data: DashboardData }) {
-  if (read === null) return <MarketMapFailed lastRead={data.latestRun?.finishedAt ? clockTime(data.latestRun.finishedAt) : null} />;
+  if (read === null) return <MarketMapFailed lastScan={data.latestRun?.finishedAt ? <LocalTime iso={data.latestRun.finishedAt} /> : null} />;
   return (
     <div className="terminal-panel rounded-card">
       <EmptyState line="No market map here." second="It is drawn from Lyra's own scan, which needs an account." />
@@ -21,8 +25,29 @@ function NoMap({ read, data }: { read: 'none' | null; data: DashboardData }) {
   );
 }
 
+/** The evening's two charts of the scanned names. The themes' own is on the Themes page, and here too where there is room. */
+function Evening({ read }: { read: TurningRead }) {
+  if (read.status === 'none') return null;
+  if (read.status === 'failed') {
+    const lost = (name: string) => <Notice kind="trouble" headline={`${name} could not be read`} lines={['Nothing is shown in its place.']} />;
+    return (
+      <div className="grid items-start gap-[12px] lg:grid-cols-2">
+        {lost('How many are holding up')}
+        <div className="hidden lg:block">{lost('Ahead or behind, and turning')}</div>
+      </div>
+    );
+  }
+  const { holding, turning } = read.status === 'ok' ? read : { holding: null, turning: null };
+  return (
+    <div className="grid items-start gap-[12px] lg:grid-cols-2">
+      {holding ? <HoldingUpCard holding={holding} /> : <NoFiguresYet name="How many are holding up" />}
+      <div className="hidden lg:block">{turning ? <TurningCard turning={turning} /> : <NoFiguresYet name="Ahead or behind, and turning" />}</div>
+    </div>
+  );
+}
+
 /** Every sector: the map, then each as a row, so the ones that share a tile can be opened too. */
-export function MarketPage({ read, data }: { read: Read; data: DashboardData }) {
+export function MarketPage({ read, data, turning = { status: 'none' } }: { read: Read; data: DashboardData; turning?: TurningRead }) {
   return (
     <div className="space-y-[12px]">
       <PageHeader title="The market by sector" sub="US names Lyra scans" backFallback="/" />
@@ -48,6 +73,7 @@ export function MarketPage({ read, data }: { read: Read; data: DashboardData }) 
           <UnsizedNames names={read.unsized} />
         </>
       )}
+      <Evening read={turning} />
     </div>
   );
 }

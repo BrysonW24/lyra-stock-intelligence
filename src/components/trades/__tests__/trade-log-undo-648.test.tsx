@@ -39,10 +39,12 @@ async function logBuy(symbol: string, shares: string) {
 }
 
 function undoTrade(trade: RegExp) {
-  const row = screen.getByRole('button', { name: trade }).closest('tr')!;
-  fireEvent.click(within(row).getByRole('button', { name: 'Undo' }));
+  const opener = screen.getByRole('button', { name: trade });
+  const row = opener.closest('li')!;
+  if (opener.getAttribute('aria-expanded') === 'false') fireEvent.click(opener);
+  fireEvent.click(within(row).getByRole('button', { name: 'Undo trade' }));
   expect(screen.getByRole('dialog', { name: 'Undo this trade?' })).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: 'Undo trade' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
   return row;
 }
 
@@ -52,12 +54,18 @@ describe('Solo Trade log Undo', () => {
     await logBuy('AMD', '1');
     await logBuy('NVDA', '1');
 
-    const table = screen.getByRole('table', { name: 'Trade log, newest trade first' });
-    const firstTrade = () => table.querySelector('tbody tr td:nth-child(2)')?.textContent;
-    expect(firstTrade()).toContain('NVDA');
-    fireEvent.click(within(table).getByRole('button', { name: 'Sort by Trade' }));
-    expect(firstTrade()).toContain('AMD');
-    expect(table.querySelector('caption')?.textContent).toContain('sorted by ticker ascending');
+    const firstTrade = (list: string) => within(screen.getByRole('region', { name: list })).getAllByRole('listitem')[0]!.textContent;
+    const sortBy = (now: string, next: string) => {
+      fireEvent.click(screen.getByRole('button', { name: `Sort: ${now}` }));
+      fireEvent.click(within(screen.getByRole('dialog', { name: 'Sort' })).getByRole('radio', { name: next }));
+    };
+    expect(firstTrade('Trade log, newest first')).toContain('NVDA');
+    sortBy('newest', 'Oldest');
+    expect(firstTrade('Trade log, oldest first')).toContain('AMD');
+    sortBy('oldest', 'Newest');
+    expect(firstTrade('Trade log, newest first')).toContain('NVDA');
+    sortBy('newest', 'Ticker');
+    expect(firstTrade('Trade log, by ticker')).toContain('AMD');
     undoTrade(/BUY AMD/);
     await screen.findByText(/Trade undone for AMD/);
     expect(loadLocalHoldings()).toMatchObject([{ symbol: 'NVDA', quantity: 1 }]);
@@ -69,9 +77,9 @@ describe('Solo Trade log Undo', () => {
     expect(screen.queryByRole('region', { name: 'Decision journal' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /BUY AMD.*reason/ }));
     expect(await screen.findByLabelText('Your reason for the AMD trade')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Undo trade' }));
     const dialog = screen.getByRole('dialog', { name: 'Undo this trade?' });
-    expect(dialog.textContent).toContain('Bought 2 AMD at $150.00');
+    expect(dialog.textContent).toContain('AMDBought 2 at US$150.00');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Keep it' }));
     expect(loadLocalTradeLogs()[0].status).toBe('applied');
     expect(loadOnboardingSummary()?.capital?.cashAvailable).toBe(700);
@@ -88,7 +96,7 @@ describe('Solo Trade log Undo', () => {
     const row = undoTrade(/BUY AMD/);
     const confirmation = await screen.findByText(/Trade undone for AMD/);
     expect(confirmation.closest('[role="status"]')).not.toBeNull();
-    expect(within(row).getByText('undone')).toBeTruthy();
+    expect(within(row).getByText('Undone')).toBeTruthy();
     expect(screen.queryByText(/^Logged:/)).toBeNull();
     expect(loadLocalTradeLogs()).toMatchObject([{ symbol: 'AMD', status: 'undone' }]);
     expect(loadLocalHoldings()).toEqual([]);

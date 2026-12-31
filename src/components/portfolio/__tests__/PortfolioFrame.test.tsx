@@ -22,7 +22,7 @@ describe('the index line', () => {
     expect(block(await screen.findByText(/^Your USD holdings: .* since you bought\.$/))).toMatch(/The same money in the S&P 500 on the same dates/);
     expect(block(screen.getByText(/^Your AUD holdings: .* since you bought\.$/))).toMatch(/The same money in the ASX 200 on the same dates/);
     expect(screen.getAllByText(/Yahoo Finance, as at/)).toHaveLength(2);
-    expect(screen.getByText(/US dollar holdings are set against the S&P 500 and Australian dollar holdings against the ASX 200\. Where no dividends are named, both are price only, so that is not a like-for-like return\. Shares you have sold are not counted\./)).toBeTruthy();
+    expect(screen.getByText(/US dollar holdings are set against the S&P 500 and Australian dollar holdings against the ASX 200\. Where no dividends are named, both are price only, so that is not a like-for-like return\. These count only the shares you still hold\./)).toBeTruthy();
   });
 });
 
@@ -45,6 +45,41 @@ describe('a figure that does not cover every holding', () => {
     render(<PortfolioFrame holdings={[holding('NVDA', 'USD')]} />);
     expect((await screen.findByText(/^30\.0 points ahead of the S&P 500/)).textContent).toBe('30.0 points ahead of the S&P 500');
     expect(screen.queryByText(/^Left out:/)).toBeNull();
+  });
+
+  const unpriced = (symbol: string): PortfolioHolding => ({ ...holding(symbol, 'AUD'), marketValue: undefined }) as unknown as PortfolioHolding;
+
+  it('says beside the total how many holdings it counts, and that each part is of those', async () => {
+    frame();
+    // NVDA is held twice and is one holding; ZZZ.AX has no price. 2 x 1,500 at 1.5, and 1,500: A$6,000.
+    render(<PortfolioFrame holdings={[holding('NVDA', 'USD'), holding('NVDA', 'USD'), holding('BHP.AX', 'AUD'), unpriced('ZZZ.AX')]} />);
+    expect((await screen.findByText(/2 of 3 holdings, about/)).textContent).toMatch(/^2 of 3 holdings, about A?\$6,000/);
+    expect(screen.getByText('Not counted: ZZZ.AX')).toBeTruthy();
+    expect(screen.getByText('Each part is of the rest')).toBeTruthy();
+  });
+
+  it('counts a share with one part valued as in the total, and says part of it is not', async () => {
+    frame();
+    const { unmount } = render(<PortfolioFrame holdings={[holding('BHP.AX', 'AUD'), unpriced('BHP.AX')]} />);
+    expect((await screen.findByText(/^About/)).textContent).toMatch(/^About A?\$1,500/);
+    expect(screen.getByText('Not counted: part of BHP.AX')).toBeTruthy();
+    expect(screen.getByText('Each part is of the rest')).toBeTruthy();
+    unmount();
+    // Beside a share with no value at all, only that one is missing from the count.
+    render(<PortfolioFrame holdings={[holding('BHP.AX', 'AUD'), unpriced('BHP.AX'), holding('NVDA', 'USD'), unpriced('ZZZ.AX')]} />);
+    expect((await screen.findByText(/holdings, about/)).textContent).toMatch(/^2 of 3 holdings, about A?\$3,750/);
+    expect(screen.getByText('Not counted: part of BHP.AX, ZZZ.AX')).toBeTruthy();
+  });
+
+  it('gives no count when every holding is in the total, and speaks of no parts when none is', async () => {
+    frame();
+    const { container } = render(<PortfolioFrame holdings={[holding('NVDA', 'USD'), holding('BHP.AX', 'AUD')]} />);
+    expect((await screen.findByText(/^About/)).textContent).toMatch(/^About A?\$3,750/);
+    expect(container.textContent).not.toMatch(/of 2 holdings|Not counted|Each part/);
+    cleanup();
+    render(<PortfolioFrame holdings={[unpriced('ZZZ.AX')]} />);
+    expect(await screen.findByText('Not counted: ZZZ.AX')).toBeTruthy();
+    expect(screen.queryByText('Each part is of the rest')).toBeNull();
   });
 
   it('tells a book with no purchase dates why it has no comparison, and names the holdings', async () => {
@@ -106,5 +141,53 @@ describe('shared allocation views', () => {
     expect(bars[0].getAttribute('aria-label')).toContain('BHP.AX 33.3 percent');
     expect(bars[1].getAttribute('aria-label')).toContain('USD 66.7 percent');
     expect(screen.getByText('By theme')).toBeTruthy();
+  });
+});
+
+describe('the one return, held and sold', () => {
+  const series = { dates: ['2026-01-02', '2026-12-04'], closes: [100, 120] };
+  const parcel = {
+    symbol: 'AMD', currency: 'USD', shares: 10, sharesToday: 10, boughtOn: '2026-01-05', cost: 1000, soldOn: '2026-06-01', worth: 700,
+    tax: { twelveMonthsOn: '2027-01-05', heldOverTwelveMonths: false, taxYear: '2025-26' },
+  };
+  const none = { currency: 'USD', dividends: [], splits: [], readAt: '2026-12-04T00:00:00Z', closes: {} };
+  const asked: string[][] = [];
+  const answer = (sales: { status?: number; body: unknown }) => {
+    asked.length = 0;
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === '/api/portfolio/sold') return new Response(JSON.stringify(sales.body), { status: sales.status ?? 200 });
+      if (url !== '/api/holdings/actions') return new Response(JSON.stringify({ audPerUsd: 1.5, rateSession: '2026-12-04', indices: { USD: series, AUD: null } }));
+      const { symbols } = JSON.parse(String(init?.body)) as { symbols: string[] };
+      asked.push(symbols);
+      return new Response(JSON.stringify({ actions: Object.fromEntries(symbols.map((symbol) => [symbol, none])) }));
+    }));
+  };
+  const block = () => document.querySelector('[data-held-and-sold]') as HTMLElement;
+
+  it('counts an account\'s sales, and reads the dividends of what was sold too', async () => {
+    answer({ body: { ok: true, sold: { parcels: [parcel], leftOut: [{ symbol: 'ORCL', currency: 'USD', soldOn: '2026-05-04', shares: 5, reason: 'record' }], kept: {} } } });
+    render(<PortfolioFrame holdings={[holding('CRM', 'USD')]} account salesKept base="USD" />);
+    expect(await screen.findByText('Return, held and sold')).toBeTruthy();
+    // 500 made on what is held and 300 lost on what was sold, on 2,000 paid.
+    expect(block().textContent).toContain('+10.0%');
+    expect(block().textContent).toContain('1 sale left out: ORCL');
+    expect(asked).toEqual([['AMD', 'CRM', 'ORCL']]);
+    // The rows under it are for the shares still held, and say so.
+    expect(screen.getByText('Only the shares you still hold')).toBeTruthy();
+  });
+
+  it('gives no figure when the sales could not be read, and never calls it none', async () => {
+    answer({ status: 503, body: { ok: false } });
+    render(<PortfolioFrame holdings={[holding('INTC', 'USD')]} account salesKept base="USD" />);
+    await screen.findByText(/^Your saved sales could not be read/);
+    expect(block().dataset.heldAndSold).toBe('none');
+    expect(block().textContent).not.toMatch(/%|No sale is saved/);
+  });
+
+  it('asks no account for sales when the book is on this device', async () => {
+    answer({ status: 500, body: {} });
+    render(<PortfolioFrame holdings={[holding('QCOM', 'USD')]} />);
+    expect(await screen.findByText('No sale is saved, so this is only the shares you hold.')).toBeTruthy();
+    expect(vi.mocked(fetch).mock.calls.some(([url]) => url === '/api/portfolio/sold')).toBe(false);
   });
 });

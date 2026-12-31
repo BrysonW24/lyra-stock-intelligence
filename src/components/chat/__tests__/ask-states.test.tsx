@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { MouseEvent, ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ChatWidget } from '@/components/chat/ChatWidget';
+import { forgetOwner } from '@/lib/device-owner';
 
 const hoisted = vi.hoisted(() => ({ accounts: true, path: '/' }));
 vi.mock('@/lib/supabase/client', async (importOriginal) => ({
@@ -28,6 +29,7 @@ vi.mock('next/link', () => ({
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
   vi.useRealTimers();
   hoisted.accounts = true;
   hoisted.path = '/';
@@ -81,6 +83,7 @@ describe('when an answer fails', () => {
     await ask('Which names are strongest today?');
     expect(await screen.findByText('Lyra could not answer just now.')).toBeTruthy();
     expect(screen.getByText('Your question is kept.')).toBeTruthy();
+    expect(screen.getByText('The day, already written').closest('a')!.getAttribute('href')).toBe('/updates');
     expect(screen.getAllByText('Which names are strongest today?')).toHaveLength(1);
     const again = screen.getByText('Try again', { selector: 'button' });
     expect(again.className).toContain('w-full');
@@ -88,6 +91,34 @@ describe('when an answer fails', () => {
     expect(await screen.findByText('Three names lead.')).toBeTruthy();
     expect(asked[1]).toEqual(['Which names are strongest today?']);
     expect(screen.getAllByText('Which names are strongest today?')).toHaveLength(1);
+  });
+
+  it('leads with the reader having used their own free answers, and says what they can do', async () => {
+    const asked = boot([{ ok: false, reason: 'free_limit' }, { ok: true, text: 'Three names lead.' }]);
+    await ask('Which names are strongest today?');
+    expect(await screen.findByText('You have used your free answers for now')).toBeTruthy();
+    expect(screen.queryByText('Lyra could not answer just now.')).toBeNull();
+    // It may be the day's share that is used, so it never promises more each minute.
+    expect(screen.queryByText(/each minute/)).toBeNull();
+    expect(screen.getByText(/^If today's share is used up, it starts again at /)).toBeTruthy();
+    expect(screen.getByText('Use my own AI key').closest('a')!.getAttribute('href')).toBe('/account/ai');
+    expect(screen.getByText("Today's scan").closest('a')!.getAttribute('href')).toBe('/radar');
+    expect(screen.getByText('The day, already written').closest('a')!.getAttribute('href')).toBe('/updates');
+    fireEvent.click(screen.getByText('Try again', { selector: 'button' }));
+    expect(await screen.findByText('Three names lead.')).toBeTruthy();
+    expect(asked[1]).toEqual(['Which names are strongest today?']);
+  });
+
+  it('offers the reader their own AI key under an answer no model wrote, and not under one a model did', async () => {
+    boot([{ ok: true, text: 'NVDA scores 61.', figuresOnly: true }, { ok: true, text: 'Three names lead.' }]);
+    await ask('How is NVDA doing?');
+    await screen.findByText('NVDA scores 61.');
+    expect(await screen.findByText('Use my own AI key')).toBeTruthy();
+    const box = screen.getByLabelText<HTMLTextAreaElement>('Message to Lyra');
+    fireEvent.change(box, { target: { value: 'And the rest?' } });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    await screen.findByText('Three names lead.');
+    expect(screen.queryByText('Use my own AI key')).toBeNull();
   });
 
   it('keeps a question typed meanwhile when Try again is pressed', async () => {
@@ -214,6 +245,40 @@ describe('an answer', () => {
     expect(asked[1]).toEqual(['Which names are strongest today?', said, 'Tell me about the first one']);
   });
 
+  it('draws a small company with its risk in view, keeps the risk of one with no row, and sends the words back whole', async () => {
+    const line = "Risk for AAAA, from Lyra's notes of June 2026: one customer is most of its sales.";
+    const other = "Risk for DDDD, from Lyra's notes of June 2026: launches can slip by years.";
+    const text = `AAAA and DDDD won contracts.\n\n${line}\n${other}`;
+    const companies = [{ symbol: 'AAAA', company: 'Example Works', notScanned: true, reason: { fact: 'Example Agency: US$48m committed so far', source: 'Contract signed 4 Nov, USAspending' }, risk: { fact: 'Risk: one customer is most of its sales.', source: "Lyra's notes of June 2026" }, line }];
+    const asked = boot([{ ok: true, text, companies }, { ok: true, text: 'Noted.' }]);
+    await ask('What small companies stand out?');
+    expect(await screen.findByText('Risk: one customer is most of its sales.')).toBeTruthy();
+    for (const words of ['No price held', 'Not scanned', 'Example Agency: US$48m committed so far', 'Contract signed 4 Nov, USAspending', "Lyra's notes of June 2026"]) expect(screen.getByText(words)).toBeTruthy();
+    expect(document.body.textContent).not.toContain('Risk for AAAA');
+    expect(document.body.textContent).toContain(other);
+    // No score is drawn, so none has a day.
+    expect(document.body.textContent).not.toMatch(/Lyra's scan|day not known/);
+    fireEvent.change(screen.getByLabelText('Message to Lyra'), { target: { value: 'And the first one?' } });
+    fireEvent.click(screen.getByLabelText('Send'));
+    await screen.findByText('Noted.');
+    expect(asked[1]).toEqual(['What small companies stand out?', text, 'And the first one?']);
+  });
+
+  it('says which close its scores are from', async () => {
+    boot([{ ok: true, text: 'ADBE scores 72.', rows: [{ symbol: 'ADBE', company: 'Adobe', score: 72, scoredDay: '2026-12-23' }] }]);
+    await ask('How is ADBE?');
+    expect(await screen.findByText("Score from Lyra's scan, at the Wed 23 Dec close.")).toBeTruthy();
+  });
+
+  it('leads a scanned small company with its price and move, and gives its score, price and risk each a source and day', async () => {
+    const companies = [{ symbol: 'AAAA', company: 'Example Works', score: 72, scoredDay: '2026-12-22', price: { price: 'US$9.10', move: { text: '+1.8% on Wednesday', tone: 'up' }, from: 'Yahoo Finance, Wed 23 Dec' }, risk: { fact: 'Risk: one customer is most of its sales.', source: "Lyra's notes of June 2026" } }];
+    boot([{ ok: true, text: 'AAAA is on the scan.', companies }]);
+    await ask('How is AAAA?');
+    expect(await screen.findByText('US$9.10')).toBeTruthy();
+    for (const words of ['+1.8% on Wednesday', 'Score 72', "Lyra's scan, at the Tue 22 Dec close", 'Price from Yahoo Finance, Wed 23 Dec.', "Lyra's notes of June 2026"]) expect(screen.getByText(words)).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/\bbuy\b/i);
+  });
+
   it('draws no chart when the reply carries none', async () => {
     boot([{ ok: true, text: 'ADBE scores 72.', rows: [{ symbol: 'ADBE', company: 'Adobe', score: 72 }] }]);
     await ask('How is ADBE?');
@@ -265,13 +330,13 @@ describe('the empty screen', () => {
     boot([], { authenticated: true });
     render(<ChatWidget open onClose={() => {}} />);
     const log = await screen.findByRole('log');
-    await screen.findByText("Answers come from today's scan and your book");
+    await screen.findByText("Answers come from Lyra's last scan and your book");
     expect(log.textContent).not.toMatch(/More questions|What can I do\?/);
     const more = screen.getByText('More questions').closest('details')!;
     expect(log.contains(more)).toBe(false);
     expect(more.open).toBe(false);
     // Behind the dock's source line, the last thing on the sheet: no row of its own (walk 21 Dec).
-    expect(screen.getByText("Answers come from today's scan and your book").closest('details')).toBe(more);
+    expect(screen.getByText("Answers come from Lyra's last scan and your book").closest('details')).toBe(more);
     expect(screen.getByText('More questions').closest('summary')).toBeNull();
     expect(more.nextElementSibling).toBeNull();
     // What can I do comes along, with its Telegram commands.
@@ -285,7 +350,7 @@ describe('the empty screen', () => {
     boot([], { authenticated: true });
     render(<ChatWidget open onClose={() => {}} />);
     const log = await screen.findByRole('log');
-    await screen.findByText("Answers come from today's scan and your book");
+    await screen.findByText("Answers come from Lyra's last scan and your book");
     const how = screen.getByText('How it works').closest('details')!;
     how.open = true;
     // The conversation keeps a floor that holds the box; the dock shrinks and scrolls instead.
@@ -317,7 +382,7 @@ describe('the empty screen', () => {
     render(<ChatWidget open onClose={() => {}} />);
     const link = (await screen.findAllByText('How it works')).pop()!;
     const line = link.parentElement!;
-    expect(line.textContent).toMatch(/^Answers come from today's scan(?: and your book)?\. Research, not advice\. How it works$/);
+    expect(line.textContent).toMatch(/^Answers come from Lyra's last scan(?: and your book)?\. Research, not advice\. How it works$/);
     expect(link.className).toContain('py-[calc((44px-1lh)/2)] -my-[calc((44px-1lh)/2)]');
   });
 
@@ -328,18 +393,18 @@ describe('the empty screen', () => {
     });
     render(<ChatWidget open onClose={() => {}} />);
     const line = (await screen.findByText('How it works')).closest('summary')!;
-    expect(line.textContent).toBe("Answers come from today's scan. Research, not advice. How it works");
+    expect(line.textContent).toBe("Answers come from Lyra's last scan. Research, not advice. How it works");
     const link = screen.getByText('How Lyra works').closest('a')!;
     expect(link.getAttribute('href')).toBe('/account/how-it-works');
     expect(line.parentElement!.contains(link)).toBe(true);
     expect(screen.queryByText(/A free open-source model answers/)).toBeNull();
   });
 
-  it('gives Include my book its own row under the starters, off to begin with', async () => {
+  it('gives Include my portfolio its own row under the starters, off to begin with', async () => {
     hoisted.accounts = false;
     boot([], { authenticated: false });
     render(<ChatWidget open onClose={() => {}} />);
-    const row = await screen.findByText('Include my book');
+    const row = await screen.findByText('Include my portfolio');
     expect(screen.getByText('Off: your book stays on this device.')).toBeTruthy();
     const starters = screen.getByText('What moved the market today?').closest('ul')!;
     expect(starters.nextElementSibling?.contains(row)).toBe(true);
@@ -350,11 +415,11 @@ describe('the source line', () => {
   it('names the book for a signed-in reader, whose book goes with the question, and not for a visitor', async () => {
     boot([], { authenticated: true });
     render(<ChatWidget open onClose={() => {}} />);
-    expect(await screen.findByText("Answers come from today's scan and your book")).toBeTruthy();
+    expect(await screen.findByText("Answers come from Lyra's last scan and your book")).toBeTruthy();
     cleanup();
     boot([], { authenticated: false });
     render(<ChatWidget open onClose={() => {}} />);
-    expect(await screen.findByText("Answers come from today's scan")).toBeTruthy();
+    expect(await screen.findByText("Answers come from Lyra's last scan")).toBeTruthy();
   });
 
   it("names an economy page's figures when they loaded, and keeps today's line when they did not or on any other page", async () => {
@@ -364,14 +429,14 @@ describe('the source line', () => {
       render(<ChatWidget open pageFigures={pageFigures} onClose={() => {}} />);
       return (await screen.findByText(/^Answers come from/)).textContent;
     };
-    expect(await line(true, false)).toBe("Answers come from today's scan and this page's figures");
-    expect(await line(false, false)).toBe("Answers come from today's scan");
-    expect(await line(undefined, false)).toBe("Answers come from today's scan");
+    expect(await line(true, false)).toBe("Answers come from Lyra's last scan and this page's figures");
+    expect(await line(false, false)).toBe("Answers come from Lyra's last scan");
+    expect(await line(undefined, false)).toBe("Answers come from Lyra's last scan");
     // A signed-in reader's book still goes, so it is still named.
     boot([], { authenticated: true });
     cleanup();
     render(<ChatWidget open pageFigures onClose={() => {}} />);
-    expect(await screen.findByText("Answers come from today's scan, your book and this page's figures")).toBeTruthy();
+    expect(await screen.findByText("Answers come from Lyra's last scan, your book and this page's figures")).toBeTruthy();
   });
 
   it("goes by the answer once there is one: Ask's own read can miss figures the page got", async () => {
@@ -382,13 +447,13 @@ describe('the source line', () => {
       fireEvent.change(box, { target: { value: words } });
       fireEvent.keyDown(box, { key: 'Enter' });
     };
-    expect(await screen.findByText("Answers come from today's scan and this page's figures")).toBeTruthy();
+    expect(await screen.findByText("Answers come from Lyra's last scan and this page's figures")).toBeTruthy();
     send('What is inflation?');
     await screen.findByText('Those figures did not load.');
-    expect(screen.getByText("Answers come from today's scan")).toBeTruthy();
+    expect(screen.getByText("Answers come from Lyra's last scan")).toBeTruthy();
     send('And now?');
     await screen.findByText('Inflation was 4.3%.');
-    expect(screen.getByText("Answers come from today's scan and this page's figures")).toBeTruthy();
+    expect(screen.getByText("Answers come from Lyra's last scan and this page's figures")).toBeTruthy();
   });
 });
 
@@ -404,4 +469,135 @@ describe('Ask closes itself', () => {
     view.rerender(<ChatWidget open onClose={onClose} />);
     expect(onClose).toHaveBeenCalledTimes(2);
   });
+});
+
+it('does not let a foreign storage event reveal a changed same-owner saved list', async () => {
+  hoisted.accounts = false;
+  const key = 'lyra.savedPrompts.v1';
+  const first = 'Fictional question NOVA-TEST-73?';
+  const second = 'Fictional question ORBIT-TEST-91?';
+  const data: Record<string, string> = {};
+  Object.defineProperty(window, 'localStorage', { configurable: true, value: {
+    getItem: (name: string) => data[name] ?? null,
+    setItem: (name: string, value: string) => { data[name] = value; },
+    removeItem: (name: string) => { delete data[name]; },
+  } });
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ freeAvailable: true, authenticated: false })));
+  const view = render(<ChatWidget open onClose={() => {}} />);
+  await screen.findByPlaceholderText('Ask a question');
+  data[key] = JSON.stringify([first]);
+  fireEvent(window, new StorageEvent('storage', { key, newValue: data[key] }));
+  expect(screen.getByText(first)).toBeTruthy();
+  data[key] = JSON.stringify([first, second]);
+  fireEvent(window, new StorageEvent('storage', { key: 'lyra.savedPrompts.v1:account:other', newValue: '["Foreign"]' }));
+  expect(screen.queryByText(second)).toBeNull();
+  expect(screen.queryByText('Foreign')).toBeNull();
+  fireEvent(window, new StorageEvent('storage', { key, newValue: data[key] }));
+  expect(screen.getByText(second)).toBeTruthy();
+  view.unmount();
+});
+
+it('keeps a saved question through a failed storage read and removes the listener on close', async () => {
+  hoisted.accounts = false;
+  const key = 'lyra.savedPrompts.v1';
+  const prompt = 'Fictional saved question COMET-TEST-14?';
+  const data: Record<string, string> = {};
+  let blocked = false;
+  Object.defineProperty(window, 'localStorage', { configurable: true, value: {
+    getItem: (name: string) => { if (blocked) throw Error('read blocked'); return data[name] ?? null; },
+    setItem: (name: string, value: string) => { data[name] = value; },
+    removeItem: (name: string) => { delete data[name]; },
+  } });
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ freeAvailable: true, authenticated: false })));
+  const removed = vi.spyOn(window, 'removeEventListener');
+  const view = render(<ChatWidget open onClose={() => {}} />);
+  await screen.findByPlaceholderText('Ask a question');
+  data[key] = JSON.stringify([prompt]);
+  fireEvent(window, new StorageEvent('storage', { key, newValue: data[key] }));
+  expect(screen.getByText(prompt)).toBeTruthy();
+  blocked = true;
+  fireEvent(window, new StorageEvent('storage', { key, newValue: null }));
+  expect(screen.getByText(prompt)).toBeTruthy();
+  blocked = false;
+  view.rerender(<ChatWidget open={false} onClose={() => {}} />);
+  expect(removed).toHaveBeenCalledWith('storage', expect.any(Function));
+  expect(removed).toHaveBeenCalledWith('focus', expect.any(Function));
+  removed.mockRestore();
+  view.unmount();
+});
+
+it('restores a unique saved prompt while open and preserves it on a failed storage read', async () => {
+  hoisted.accounts = false;
+  const prompt = 'Fictional question about NOVA-TEST-73?';
+  const key = 'lyra.savedPrompts.v1';
+  const data: Record<string, string> = {};
+  let readFails = false;
+  Object.defineProperty(window, 'localStorage', { configurable: true, value: {
+    getItem: (name: string) => { if (readFails) throw Error('storage blocked'); return data[name] ?? null; },
+    setItem: (name: string, value: string) => { data[name] = value; },
+    removeItem: (name: string) => { delete data[name]; },
+  } });
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ freeAvailable: true, authenticated: false })));
+  const removed = vi.spyOn(window, 'removeEventListener');
+  const view = render(<ChatWidget open onClose={() => {}} />);
+  await screen.findByPlaceholderText('Ask a question');
+  expect(screen.queryByText(prompt)).toBeNull();
+  data[key] = JSON.stringify([prompt]);
+  fireEvent(window, new StorageEvent('storage', { key, newValue: data[key] }));
+  expect(screen.getByText(prompt)).toBeTruthy();
+  fireEvent(window, new StorageEvent('storage', { key: 'lyra.savedPrompts.v1:account:other', newValue: '["Private"]' }));
+  expect(screen.queryByText('Private')).toBeNull();
+  readFails = true;
+  fireEvent(window, new StorageEvent('storage', { key, newValue: null }));
+  expect(screen.getByText(prompt)).toBeTruthy();
+  view.unmount();
+  expect(removed).toHaveBeenCalledWith('storage', expect.any(Function));
+  removed.mockRestore();
+});
+
+it('recovers a same-owner saved question on focus after a missed storage event', async () => {
+  hoisted.accounts = false;
+  const key = 'lyra.savedPrompts.v1';
+  const first = 'Fictional question NOVA-TEST-73?';
+  const second = 'Fictional question ORBIT-TEST-91?';
+  const data: Record<string, string> = { [key]: JSON.stringify([first]) };
+  Object.defineProperty(window, 'localStorage', { configurable: true, value: {
+    getItem: (name: string) => data[name] ?? null,
+    setItem: (name: string, value: string) => { data[name] = value; },
+    removeItem: (name: string) => { delete data[name]; },
+  } });
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ freeAvailable: true, authenticated: false })));
+  const view = render(<ChatWidget open onClose={() => {}} />);
+  await screen.findByPlaceholderText('Ask a question');
+  expect(screen.getByText(first)).toBeTruthy();
+  data[key] = JSON.stringify([first, second]);
+  expect(screen.queryByText(second)).toBeNull();
+  fireEvent.focus(window);
+  expect(screen.getByText(second)).toBeTruthy();
+  view.unmount();
+});
+
+// The identity switch uses the same saved-sign-in cookie shape as device-owner.test.ts.
+it('does not copy a saved question into a second account on a same-tab save click', async () => {
+  vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://x.supabase.co');
+  const cookie = (id: string) => {
+    const user = { id, email: `${id}@example.test` };
+    document.cookie = `sb-x-auth-token=base64-${Buffer.from(JSON.stringify({ access_token: 'a.b.c', user })).toString('base64url')}; path=/`;
+  };
+  boot([]);
+  const data: Record<string, string> = { 'lyra.savedPrompts.v1:account:first': JSON.stringify(['First earlier question?']) };
+  Object.defineProperty(window, 'localStorage', { configurable: true, value: {
+    getItem: (key: string) => data[key] ?? null,
+    setItem: (key: string, value: string) => { data[key] = value; },
+    removeItem: (key: string) => { delete data[key]; },
+  } });
+  cookie('first');
+  forgetOwner();
+  await ask('How is ADBE?');
+  await screen.findByText('Noted.');
+  fireEvent.click(screen.getByText('How is ADBE?').closest('button')!);
+  cookie('second'); // Same tab: no storage or focus event before the next click.
+  fireEvent.click(screen.getByText('Save question', { selector: 'button' }));
+  expect(data['lyra.savedPrompts.v1:account:second']).toBeUndefined();
+  expect(JSON.parse(data['lyra.savedPrompts.v1:account:first'])).toEqual(['First earlier question?']);
 });

@@ -23,10 +23,11 @@ const EXAMPLE_CHIPS = ['RSI 41 ↑', 'Volume 1.4×', 'Score 78'];
 const PANEL = `${GLASS} px-4 pb-[14px] pt-4`;
 const PANEL_TITLE = `mb-3 text-[17px] font-bold tracking-[-0.01em] ${INK}`;
 
+/** A maker's mark on a tile that is white in both themes, so a name in place of a logo keeps its dark ink in both. */
 function Logo({ mark }: { mark: SourceMark }) {
   return (
     <span title={mark.name} className="inline-grid h-[30px] w-[30px] shrink-0 place-items-center overflow-hidden rounded-[8px] shadow-[0_3px_8px_-3px_rgba(14,30,58,0.4)]" style={{ background: '#fff' }}>
-      {mark.logo ? <Image src={mark.logo} alt={mark.name} width={30} height={30} unoptimized className="h-[30px] w-[30px] object-contain" /> : <span className="px-1 text-[12px] font-bold text-[#0e1e3a]">{mark.name}</span>}
+      {mark.logo ? <Image src={mark.logo} alt={mark.name} width={30} height={30} unoptimized className="h-[30px] w-[30px] object-contain" /> : <span className="px-1 text-[12px] font-bold" style={{ color: '#0e1e3a' }}>{mark.name}</span>}
     </span>
   );
 }
@@ -91,7 +92,7 @@ export function AskLyra({ free, ownKey, checks, safetyTests, modelsCompared, sol
                   ))}
                 </ul>
                 <p className={`mt-2 flex items-center gap-[5px] text-[12px] ${INK_2}`}>
-                  <Database size={13} strokeWidth={1.8} />
+                  <Database aria-hidden size={13} strokeWidth={1.8} />
                   From today&apos;s scan
                 </p>
               </div>
@@ -107,7 +108,7 @@ export function AskLyra({ free, ownKey, checks, safetyTests, modelsCompared, sol
             <div className={`mt-1 flex items-center justify-between rounded-full border border-[#788caa]/30 py-[6px] pl-4 pr-[6px] text-[14px] ${INK_2}`}>
               <p>Ask anything</p>
               <p className="grid h-[34px] w-[34px] place-items-center rounded-full text-white" style={{ background: '#1E63FF' }}>
-                <ArrowUp size={18} strokeWidth={1.8} />
+                <ArrowUp aria-hidden size={18} strokeWidth={1.8} />
               </p>
             </div>
           </div>
@@ -147,7 +148,7 @@ export function AskLyra({ free, ownKey, checks, safetyTests, modelsCompared, sol
               <Row icon={SlidersHorizontal} tint="w-tint">Your setup answers</Row>
               {soloMode ? null : <Row icon={Bookmark} tint="w-tint">What you ask it to remember</Row>}
             </ul>
-            {soloMode ? <p className={`mt-[10px] text-[13px] ${INK_2}`}>Your book stays on this device unless you tick Include my book.</p> : null}
+            {soloMode ? <p className={`mt-[10px] text-[13px] ${INK_2}`}>Your book stays on this device unless you tick Include my portfolio.</p> : null}
           </div>
 
           <div className={PANEL}>

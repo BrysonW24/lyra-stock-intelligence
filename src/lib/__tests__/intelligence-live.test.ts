@@ -10,12 +10,18 @@ import { asCategory, asSentiment, asRelevance, asTrend, endCutSummary, sourceTyp
 describe('intelligence-live field validators', () => {
   it('keeps known values and defaults unknown ones', () => {
     expect(asCategory('Earnings')).toBe('Earnings');
-    expect(asCategory('garbage')).toBe('Macro');
-    expect(asCategory(undefined)).toBe('Macro');
+    expect(asCategory('garbage')).toBe('Unclassified');
+    expect(asCategory(undefined)).toBe('Unclassified');
+    // What the news worker stores when no category fits.
+    expect(asCategory('News')).toBe('Unclassified');
+    expect(asCategory('Macro')).toBe('Macro');
+    expect(sourceTypeFor('Unclassified')).toBe('news');
 
     expect(asSentiment('positive')).toBe('positive');
-    expect(asSentiment('bullish')).toBe('neutral'); // not a member -> default
-    expect(asSentiment(null)).toBe('neutral');
+    expect(asSentiment('neutral')).toBe('neutral');
+    // Neutral is a reading. A tone that is missing or not known is neither that nor a side.
+    expect(asSentiment('bullish')).toBe('unknown');
+    expect(asSentiment(null)).toBe('unknown');
 
     expect(asRelevance('high')).toBe('high');
     expect(asRelevance('critical')).toBe('medium');

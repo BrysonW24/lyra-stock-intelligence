@@ -26,7 +26,8 @@ export function parseMessage(text: string): ParsedMessage {
   if (!trimmed.startsWith('/')) {
     // "Stop." or "STOP!" is still the bare word; "Stop?" is a question (the morning guide talks about
     // the stops a reader set) and a sentence that merely contains the word is not one either.
-    const bare = trimmed.replace(/[\s.!]+$/u, '').toUpperCase();
+    // The look-behind starts the match only where the run of marks starts, so a very long run is read once.
+    const bare = trimmed.replace(/(?<![\s.!])[\s.!]+$/u, '').toUpperCase();
     return { kind: 'command', command: STOP_WORDS.has(bare) ? 'stop' : 'unknown', args: '' };
   }
   const [head = '', ...rest] = trimmed.slice(1).split(/\s+/);

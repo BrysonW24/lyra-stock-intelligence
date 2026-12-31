@@ -16,6 +16,8 @@ import { SCANNED_NAMES } from './names';
 import { salesYears, type SalesYear } from './history';
 import { nineMonthReports, profitAShare, QUARTER_MAX_AGE_DAYS, quarterMoney, type Filing, type PerShare, type QuarterMoney } from './money';
 import { profitYears, type ProfitYear } from './profit-steps';
+import { firstAndNewest, type QuarterPair } from './first-newest';
+import { reportedYears, type ReportedYear } from './first-reported';
 import { newestPeriodEnd, quarterlyFigures, type Quarter } from './quarters';
 import { MAX_AGE_DAYS, parseCompanyFacts, type AnnualFigures, type CompanyFacts } from './parse';
 
@@ -52,13 +54,19 @@ async function keep<T>(key: string, value: T, seconds: number): Promise<void> {
   if (held.size > MOST_HELD) held.delete(held.keys().next().value!);
 }
 
-/** What the store has, else what this instance holds. A `read` that throws when the store cannot be read throws here too, before this instance's own copy is looked at. */
+/** What the store has or what this instance holds, whichever was read from SEC later: a store that keeps nothing new still gives its old copy. A `read` that throws when the store cannot be read throws here too, before this instance's own copy is looked at. */
 async function take<T>(key: string, read: typeof cacheGet = cacheGet): Promise<T | null> {
   const stored = await read<T>(key);
-  if (stored !== null) return stored;
-  const own = held.get(key);
-  return own && Date.now() < own.until ? (own.value as T) : null;
+  const entry = held.get(key);
+  const own = entry && Date.now() < entry.until ? (entry.value as T) : null;
+  if (stored === null || own === null) return stored ?? own;
+  return readAtOf(own) > readAtOf(stored) ? own : stored;
 }
+
+const readAtOf = (value: unknown): string => {
+  const at = typeof value === 'object' && value !== null && 'readAt' in value ? value.readAt : null;
+  return typeof at === 'string' ? at : '';
+};
 
 export interface CompanyQuarters {
   readAt: string;
@@ -71,6 +79,10 @@ export interface CompanyQuarters {
   years?: SalesYear[];
   /** Where the last years' sales went, newest first. Missing as `years` is. */
   profit?: ProfitYear[];
+  /** Each of the last years as first reported, beside the newest report's figures, newest first. Kept for a screen that is not drawn yet. Missing on a reading kept from before 31 Dec 2026. */
+  reported?: ReportedYear[];
+  /** Each of the last quarters as first reported, beside the newest figure for it, oldest first. Missing as `reported` is. */
+  pairs?: QuarterPair[];
   /** Profit a share against a year earlier, or null when no one filing gives both. Missing as `years` is. */
   perShare?: PerShare | null;
   /** The nine-month reports the last quarters were worked out from, by accession. Missing as `years` is. */
@@ -83,13 +95,15 @@ export interface CompanyQuarters {
  */
 async function keepQuarters(symbol: string, cik: number, readAt: string, facts: CompanyFacts | null): Promise<CompanyQuarters> {
   let quarters: Quarter[] = [];
+  let pairs: QuarterPair[] = [];
   if (facts) {
     // SEC's acceptance times, where the filing index holds them, order two filings of one day.
     const index = await keptFilingIndex(symbol);
     const accepted = Object.fromEntries((index?.filings ?? []).flatMap((filing) => (filing.acceptedAt ? [[filing.accession, filing.acceptedAt]] : [])));
     quarters = quarterlyFigures(facts, accepted);
+    pairs = firstAndNewest(facts, accepted);
   }
-  const kept: CompanyQuarters = { readAt, cik, quarters, newestEnd: facts && newestPeriodEnd(facts), years: facts ? salesYears(facts) : [], profit: facts ? profitYears(facts) : [], perShare: facts && profitAShare(facts), nineMonths: facts ? nineMonthReports(facts, quarters) : {} };
+  const kept: CompanyQuarters = { readAt, cik, quarters, pairs, newestEnd: facts && newestPeriodEnd(facts), years: facts ? salesYears(facts) : [], profit: facts ? profitYears(facts) : [], reported: facts ? reportedYears(facts) : [], perShare: facts && profitAShare(facts), nineMonths: facts ? nineMonthReports(facts, quarters) : {} };
   await keep(QUARTERS_KEY(symbol), kept, KEEP_SECONDS);
   return kept;
 }
@@ -119,7 +133,7 @@ const REFUSED_KEY = 'sec:refused:v1';
 const REFUSED_SECONDS = 600;
 
 /** True when a company's kept quarters are missing or a day old. */
-export const quartersAreDue = (kept: CompanyQuarters | null, nowMs = Date.now()): boolean => !kept || nowMs - Date.parse(kept.readAt) >= FRESH_MS;
+export const quartersAreDue = (kept: Pick<CompanyQuarters, 'readAt'> | null, nowMs = Date.now()): boolean => !kept || nowMs - Date.parse(kept.readAt) >= FRESH_MS;
 
 /**
  * Reads one scanned company's accounts again when its quarters are due, for the results row on its own page. That page
@@ -159,6 +173,26 @@ export interface FundamentalsBoard {
 
 type Readings = Record<string, CompanyReading>;
 
+/**
+ * What a kept reading still says at `nowMs`, by the rules a new one is read by: nothing once it is a week old, and no figures
+ * once their year is too old to be the latest. The board is saved whole on every pass, so without this a company SEC stopped
+ * answering for stayed in it, and was ranked, for good.
+ */
+function still(reading: CompanyReading | null | undefined, nowMs: number): CompanyReading | undefined {
+  if (!reading || nowMs - Date.parse(reading.readAt) >= KEEP_SECONDS * 1_000) return undefined;
+  const old = reading.figures && nowMs - Date.parse(reading.figures.periodEnd) > MAX_AGE_DAYS * 86_400_000;
+  return old ? { ...reading, figures: null } : reading;
+}
+
+function stillAll(readings: Readings | null, nowMs: number): Readings {
+  const all: Readings = {};
+  for (const [symbol, reading] of Object.entries(readings ?? {})) {
+    const current = still(reading, nowMs);
+    if (current) all[symbol] = current;
+  }
+  return all;
+}
+
 export interface ReadOptions {
   budgetMs?: number;
   nowMs?: number;
@@ -179,7 +213,7 @@ export function readSecFundamentals(options: ReadOptions = {}): Promise<Fundamen
 }
 
 async function pass({ budgetMs = 8_000, nowMs = Date.now(), fetchImpl = fetch, spacingMs = SPACING_MS }: ReadOptions): Promise<FundamentalsBoard> {
-  const kept = (await cacheGet<Readings>(CACHE_KEY)) ?? {};
+  const kept = stillAll(await cacheGet<Readings>(CACHE_KEY), nowMs);
   const due = SCANNED_NAMES.map(([symbol]) => symbol).filter((symbol) => !kept[symbol] || nowMs - Date.parse(kept[symbol].readAt) >= FRESH_MS);
   const failed = new Set<string>();
 
@@ -286,7 +320,7 @@ export async function readSecCompany(symbol: string, options: CompanyReadOptions
 type CompanyReadOptions = Pick<ReadOptions, 'nowMs' | 'fetchImpl'>;
 
 /** One company's reading. With `money`, one kept from before sales by year were read is read again rather than waited out. */
-async function companyRead(symbol: string, { nowMs = Date.now(), fetchImpl = fetch, money = false }: CompanyReadOptions & { money?: boolean }): Promise<{ row: FundamentalsRow; kept: CompanyQuarters | null; /** SEC answered 403 or 429: ask it nothing more now. */ refused?: true } | null> {
+async function companyRead(symbol: string, { nowMs = Date.now(), fetchImpl = fetch, money = false, heedRefusal = false }: CompanyReadOptions & { money?: boolean; /** Ask nothing for a while after SEC refused a read. */ heedRefusal?: boolean }): Promise<{ row: FundamentalsRow; kept: CompanyQuarters | null; /** SEC was not asked, or did not answer: `row` and `kept` are what was held. */ unanswered?: true; /** SEC answered 403 or 429: ask it nothing more now. */ refused?: true } | null> {
   const ticker = secTicker(symbol);
   if (!ticker) return null;
   // The row carries the symbol it was asked for (BRK.B); SEC is asked, and the reading kept, under SEC's spelling (BRK-B).
@@ -295,10 +329,19 @@ async function companyRead(symbol: string, { nowMs = Date.now(), fetchImpl = fet
   const rowOf = ({ readAt, figures, cik, unclear }: CompanyReading): FundamentalsRow =>
     figures ? { symbol: asked, name, state: 'ok', readAt, figures, cik } : { symbol: asked, name, state: unclear ? 'unclear' : 'none' };
   const known = [await take<CompanyReading>(COMPANY_KEY(ticker)), (await cacheGet<Readings>(CACHE_KEY))?.[ticker]]
+    .map((reading) => still(reading, nowMs))
     .filter((reading): reading is CompanyReading => Boolean(reading))
     .sort((a, b) => b.readAt.localeCompare(a.readAt))[0];
   const kept = money ? await take<CompanyQuarters>(QUARTERS_KEY(ticker)) : null;
-  if (known && nowMs - Date.parse(known.readAt) < FRESH_MS && (!money || !known.figures || (kept?.years && kept.profit))) return { row: rowOf(known), kept };
+  if (known && nowMs - Date.parse(known.readAt) < FRESH_MS) {
+    // SEC has no accounts for it, or not for one company: quarters kept from before that answer are not its own.
+    if (!known.figures && !known.cik) return { row: rowOf(known), kept: null };
+    // The quarters can be older than the yearly reading, which the board reads too, so they are looked at on their own.
+    if (!money || (kept && !quartersAreDue(kept, nowMs) && (!known.figures || (kept.years && kept.profit && kept.pairs)))) return { row: rowOf(known), kept };
+  }
+  // The last reading, under its own date, beats none.
+  const last = (): FundamentalsRow => (known ? rowOf(known) : { symbol: asked, name, state: 'failed' });
+  if (heedRefusal && (await take<string>(REFUSED_KEY))) return { row: last(), kept, unanswered: true };
 
   const get = async (url: string) => {
     const res = await fetchImpl(url, {
@@ -333,8 +376,7 @@ async function companyRead(symbol: string, { nowMs = Date.now(), fetchImpl = fet
   } catch (error) {
     const refused = error instanceof Refused;
     if (refused) await keep(REFUSED_KEY, new Date(nowMs).toISOString(), REFUSED_SECONDS);
-    // The last reading, under its own date, beats none.
-    return { row: known ? rowOf(known) : { symbol: asked, name, state: 'failed' }, kept, ...(refused ? { refused } : {}) };
+    return { row: last(), kept, unanswered: true, ...(refused ? { refused } : {}) };
   }
 }
 
@@ -342,13 +384,14 @@ async function companyRead(symbol: string, { nowMs = Date.now(), fetchImpl = fet
  * What is kept for these names, asking SEC nothing: a list of holdings is read on every view of Portfolio, and one
  * company's file is a few megabytes. Undefined for a name not read yet; null for one the SEC does not cover.
  */
-export async function keptCompanies(symbols: ReadonlyArray<string>): Promise<Record<string, CompanyReading | null | undefined>> {
+export async function keptCompanies(symbols: ReadonlyArray<string>, nowMs = Date.now()): Promise<Record<string, CompanyReading | null | undefined>> {
   const board = (await cacheGet<Readings>(CACHE_KEY)) ?? {};
   const entries = await Promise.all(
     symbols.map(async (symbol) => {
       const ticker = secTicker(symbol);
       if (!ticker) return [symbol, null] as const;
       const newest = [await take<CompanyReading>(COMPANY_KEY(ticker)), board[ticker]]
+        .map((reading) => still(reading, nowMs))
         .filter((reading): reading is CompanyReading => Boolean(reading))
         .sort((a, b) => b.readAt.localeCompare(a.readAt))[0];
       return [symbol, newest] as const;
@@ -357,12 +400,27 @@ export async function keptCompanies(symbols: ReadonlyArray<string>): Promise<Rec
   return Object.fromEntries(entries);
 }
 
+/**
+ * The newest yearly figures kept for `symbol` and for every built-in name, asking SEC nothing. For a figure that sets one
+ * company beside the others: two reads of the store, however many names there are. A store that cannot be read is a throw,
+ * never "none kept".
+ */
+export async function keptYearly(symbol: string, nowMs = Date.now()): Promise<{ own: CompanyReading | null; all: Record<string, CompanyReading> }> {
+  const ticker = secTicker(symbol);
+  const [board, alone] = await Promise.all([cacheGetOrThrow<Readings>(CACHE_KEY), ticker ? take<CompanyReading>(COMPANY_KEY(ticker), cacheGetOrThrow) : null]);
+  const all = stillAll(board, nowMs);
+  const own = [still(alone, nowMs), ticker ? all[ticker] : null]
+    .filter((reading): reading is CompanyReading => Boolean(reading))
+    .sort((a, b) => b.readAt.localeCompare(a.readAt))[0];
+  return { own: own ?? null, all };
+}
+
 /** Companies one view of a list may read, one after another. The next view reads the next few. */
 const LIST_READS = 4;
 
 /** Reads the first few of these names that are not kept, or are a day old. For after a page has answered. A refusal ends it. */
 export async function refreshCompanies(symbols: ReadonlyArray<string>, { nowMs = Date.now(), fetchImpl = fetch }: CompanyReadOptions = {}): Promise<void> {
-  const kept = await keptCompanies(symbols);
+  const kept = await keptCompanies(symbols, nowMs);
   let read = 0;
   for (const symbol of symbols) {
     if (read >= LIST_READS || (await take<string>(REFUSED_KEY))) return;
@@ -388,10 +446,20 @@ export type CompanyMoney =
       /** The latest yearly accounts, for the health checks. */
       figures: AnnualFigures;
       /** Null when neither this company's quarters nor its years could be read this time: not read, which is not none. */
-      money: { quarter: QuarterMoney | null; perShare: PerShare | null; years: SalesYear[]; profit?: ProfitYear[] } | null;
+      money: { quarter: QuarterMoney | null; perShare: PerShare | null; years: SalesYear[]; profit?: ProfitYear[]; pairs?: QuarterPair[] } | null;
     }
   /** `elsewhere`: not listed in the US, so the SEC has no accounts for it and is not asked. */
   | { state: 'none' | 'unclear' | 'failed' | 'elsewhere'; symbol: string };
+
+/**
+ * One company's quarters, for a page that is ready to wait for them: SEC is asked when none are kept or they are a day old.
+ * `answered` is false when SEC did not answer, or refused a read a moment ago and is left alone: the quarters are then
+ * the last ones kept, under their own day, or null.
+ */
+export async function readQuarters(symbol: string, options: CompanyReadOptions = {}): Promise<{ quarters: CompanyQuarters | null; answered: boolean }> {
+  const read = await companyRead(symbol, { ...options, money: true, heedRefusal: true });
+  return { quarters: read?.kept ?? null, answered: !read?.unanswered };
+}
 
 /** How one company makes money: its newest quarter against a year earlier, profit a share, sales by year, and its yearly accounts. Nothing goes in the database. */
 export async function readCompanyMoney(symbol: string, options: CompanyReadOptions = {}): Promise<CompanyMoney> {
@@ -403,7 +471,7 @@ export async function readCompanyMoney(symbol: string, options: CompanyReadOptio
   return {
     state: 'ok', symbol: row.symbol, cik: row.cik ?? kept?.cik ?? null, readAt: row.readAt, figures: row.figures,
     money: kept?.years
-      ? { quarter: quarterMoney(kept.quarters, kept.newestEnd, nowMs, kept.nineMonths), perShare: recent(kept.perShare ?? null, nowMs), years: kept.years, ...(kept.profit ? { profit: kept.profit } : {}) }
+      ? { quarter: quarterMoney(kept.quarters, kept.newestEnd, nowMs, kept.nineMonths), perShare: recent(kept.perShare ?? null, nowMs), years: kept.years, ...(kept.profit ? { profit: kept.profit } : {}), ...(kept.pairs ? { pairs: kept.pairs } : {}) }
       : null,
   };
 }

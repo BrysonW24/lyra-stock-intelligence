@@ -118,13 +118,13 @@ export function OnboardingShell({
                 aria-label={single ? 'Back to Lyra' : 'Go back'}
                 type="button"
               >
-                <ChevronLeft size={18} />
+                <ChevronLeft aria-hidden size={18} />
               </button>
             )}
             <BrandLogo size={24} showWordmark />
             {!single && (
               <span className="ml-1 font-mono text-xs uppercase tracking-[0.16em] text-ink-3">
-                Setup · {safeNumber}{totalKnown ? `/${totalSteps}` : ''}
+                {totalKnown ? `Step ${safeNumber} of ${totalSteps}` : `Step ${safeNumber}`}
               </span>
             )}
           </div>
@@ -182,7 +182,7 @@ export function OnboardingShell({
                   canGoBack ? 'text-ink-2 hover:text-ink' : 'cursor-not-allowed text-ink-dim'
                 }`}
               >
-                <ChevronLeft size={14} /> Back
+                <ChevronLeft aria-hidden size={14} /> Back
               </button>
               {canGoBack ? (
                 <span />

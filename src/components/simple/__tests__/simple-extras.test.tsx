@@ -152,6 +152,29 @@ describe('Practice trading', () => {
     expect(shown('AUD')).toContain('A$101,240.00');
   });
 
+  it('names the rate its total was worked out with, and the day of it', () => {
+    const { container } = render(<SimplePractice account={{ ...traded(), currency: 'AUD', rates: [{ rate: 1.5, from: 'USD', to: 'AUD', session: '2026-12-24' }] }} />);
+    expect(container.textContent).toContain('Exchange rate for USD: Yahoo Finance, 24 Dec');
+    cleanup();
+    expect(render(<SimplePractice account={traded()} />).container.textContent).not.toContain('Exchange rate');
+  });
+
+  it('names where its prices are from and which close, and nothing when no share is priced', () => {
+    const held = { symbol: 'NWRA', quantity: 2, avgEntryPrice: 10, currentPrice: 11, marketValue: 22, unrealisedPnl: 2, unrealisedPnlPct: 10 };
+    const priced = { ...traded(), positions: [held as PaperAccountSummary['positions'][number]], priceSessions: [{ market: 'US', open: true, early: true, day: '2026-12-24' }] as PaperAccountSummary['priceSessions'] };
+    expect(render(<SimplePractice account={priced} />).container.textContent).toContain('Prices: Yahoo Finance, session open');
+    cleanup();
+    expect(render(<SimplePractice account={traded()} />).container.textContent).not.toContain('Yahoo Finance');
+  });
+
+  it('says when a share with no price is counted at its entry price, and gives no change for it', () => {
+    const held = { symbol: 'NWRB', quantity: 2, avgEntryPrice: 10, currentPrice: 10, marketValue: 20, unrealisedPnl: 0, unrealisedPnlPct: 0, priceMissing: true };
+    const { container } = render(<SimplePractice account={{ ...traded(), positions: [held as PaperAccountSummary['positions'][number]] }} />);
+    expect(container.textContent).toContain('A price is missing, so that position is valued at entry');
+    expect(container.textContent).toContain('US$101,240.00');
+    expect(container.textContent).not.toContain('since you started');
+  });
+
   it('names a loss with a minus and no invented figure for an empty account', () => {
     expect(practiceChange({ equity: 99_000, startingEquity: 100_000 })?.text).toBe('-US$1,000.00 (-1.0%) since you started');
     expect(practiceChange({ equity: 0, startingEquity: 0 })).toBeNull();
@@ -163,9 +186,9 @@ describe('Practice trading', () => {
     expect(container.textContent).not.toMatch(/No (paper|pretend) trades yet/);
   });
 
-  it('says there are no paper trades yet and offers the first one', () => {
+  it('says there are no practice trades yet and offers the first one', () => {
     const { container } = render(<SimplePractice account={emptyPaperAccountSummary()} />);
-    expect(screen.getByText('No paper trades yet')).toBeTruthy();
+    expect(screen.getByText('No practice trades yet')).toBeTruthy();
     expect(container.querySelector('a[href="/paper-bot?tour=true"]')).toBeTruthy();
     expect(container.textContent).not.toContain('US$');
   });

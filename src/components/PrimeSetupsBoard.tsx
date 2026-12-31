@@ -3,14 +3,17 @@
 import Link from 'next/link';
 import { ChevronRight, Crosshair } from 'lucide-react';
 import type { DashboardData, SignalRow } from '@/types/scanner';
+import { hourlyMark } from '@/components/HourlyBarsMark';
 import { Notice, Tag, TickerRow, ICON } from '@/components/ScreenKit';
 import { DataLabel } from '@/components/phone/DataLabel';
 import { PrimeSetupsHelp } from '@/components/PrimeSetupsHelp';
 import { SimpleSection } from '@/components/simple/SimpleSection';
 import { derivePrimeSetups, risingNote, type PrimeSetup } from '@/lib/prime-setups';
-import { changeText, isKnown, scoreText } from '@/lib/score-words';
+import { comparedDelta, comparedText } from '@/lib/score-comparison';
+import { scoreText } from '@/lib/score-words';
 import { scanFreshness } from '@/lib/scan-freshness';
-import { ScoreLabel } from '@/components/track-record/ScoreLabel';
+import { relativeTime } from '@/lib/format';
+import { scoreDayWords } from '@/lib/mark-price';
 
 /** Home shows the top few; the radar's Setups list has the rest. */
 const ROWS = 3;
@@ -29,7 +32,7 @@ function Meter({ on, closing }: { on: number; closing: boolean }) {
 }
 
 function changeWords(signal: SignalRow): string {
-  const said = changeText(signal.scoreDelta, signal.score);
+  const said = comparedText(signal);
   return said.startsWith('+') || said.startsWith('-') ? `${said} points` : said;
 }
 
@@ -44,7 +47,7 @@ function SetupRow({ item }: { item: PrimeSetup }) {
       company={signal.companyName === signal.symbol ? undefined : signal.companyName}
       value={scoreText(signal.score)}
       sub={changeWords(signal)}
-      tone={!isKnown(signal.scoreDelta) ? 'flat' : signal.scoreDelta > 0 ? 'up' : signal.scoreDelta < 0 ? 'down' : 'flat'}
+      tone={(comparedDelta(signal) ?? 0) > 0 ? 'up' : (comparedDelta(signal) ?? 0) < 0 ? 'down' : 'flat'}
       href={`/tickers/${signal.symbol}`}
       prefetch={false}
       note={
@@ -53,6 +56,7 @@ function SetupRow({ item }: { item: PrimeSetup }) {
             <Tag kind={closing ? 'caution' : 'good'}>{closing ? 'Closing in' : 'Prime'}</Tag>
             <Meter on={item.confirming} closing={closing} />
             <span className="text-xs text-ink-2">{`${item.confirming} of 4 confirming`}</span>
+            {hourlyMark(signal)}
           </span>
           <span className="block break-words text-xs text-ink-2">{reasons}</span>
           {rising ? <span className="block text-xs text-ink-3">{rising}</span> : null}
@@ -98,7 +102,7 @@ export function PrimeSetupsBoard({
   const label = signals.some((signal) => signal.sample) ? (
     <DataLabel kind="sample" phrase="Some setups are examples, not today's" />
   ) : stale ? (
-    <DataLabel kind="stale" updatedAt={run?.finishedAt} phrase={failed ? 'The last scan did not finish' : undefined} />
+    <DataLabel kind="stale" updatedAt={run?.finishedAt} phrase={[failed ? 'The last scan did not finish' : `Last scan ${relativeTime(run?.finishedAt ?? null)}`, scoreDayWords(signals)].filter(Boolean).join('. ')} />
   ) : undefined;
 
   const sub =
@@ -122,7 +126,6 @@ export function PrimeSetupsBoard({
           <span className="block text-xs text-ink-3">Lyra does not force a setup.</span>
         </p>
       ) : null}
-      {total > 0 ? <ScoreLabel /> : null}
       {shownPrime.length > 0 ? (
         <>
           {groupLabel('Worth a look now')}

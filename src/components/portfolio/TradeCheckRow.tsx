@@ -4,12 +4,15 @@
  * "Check a trade first": type a buy or a sell and see its cost, its share of the book and the tax date
  * together, before doing anything at a broker. It logs nothing and sends nothing but the exchange-rate read.
  */
+import { CGT_SOURCE_LINES, cgtRuleLines } from '@/lib/cgt';
 import { useEffect, useRef, useState } from 'react';
+import { holdInView } from '@/components/hold-in-view';
 import { ClipboardCheck } from 'lucide-react';
 import { KeyValueLine } from '@/components/ScreenKit';
 import { Sentences } from '@/components/Sentences';
 import { Chips, OpeningRow, TextArea, TextField } from '@/components/ScreenKitForms';
 import { dayLabel, localDayIso } from '@/lib/local-day';
+import { RATES_CREDIT } from '@/lib/market/aud-per-usd';
 import { moneyNamed } from '@/lib/money-named';
 import { currencyOf, isPriced } from '@/lib/portfolio-totals';
 import type { OneNameLimit } from '@/lib/size-limit';
@@ -34,7 +37,10 @@ export function checkLines(check: TradeCheck, base: string, limit: OneNameLimit)
   const sale = check.sale;
   if (sale?.moreThanHeld) lines.push(`You hold ${sale.held.toLocaleString('en-AU', { maximumFractionDigits: 6 })} shares in Lyra, fewer than this sale.`);
   if (sale?.taxDate && !sale.taxDate.past) {
-    lines.push('Shares held over 12 months can get the capital gains tax discount.', `You reach 12 months after ${dayWords(sale.taxDate.day)}${sale.taxDate.daysLeft > 0 ? `, ${sale.taxDate.daysLeft} day${sale.taxDate.daysLeft === 1 ? '' : 's'} away` : ''}.`);
+    // The date is a year after the purchase, so the purchase day is the same date a year back.
+    const bought = `${Number(sale.taxDate.day.slice(0, 4)) - 1}${sale.taxDate.day.slice(4)}`;
+    // The rule changes on 1 July 2027, so no discount is promised on gain made after it.
+    lines.push(...cgtRuleLines(bought), `You reach 12 months after ${dayWords(sale.taxDate.day)}${sale.taxDate.daysLeft > 0 ? `, ${sale.taxDate.daysLeft} day${sale.taxDate.daysLeft === 1 ? '' : 's'} away` : ''}.`, ...CGT_SOURCE_LINES);
   }
   if (sale?.taxDate && sale.severalLots) lines.push('You bought on more than one day, so that date is only for your first shares.');
   return lines;
@@ -61,6 +67,7 @@ export function TradeCheckRow({ holdings, base, limit }: { holdings: PortfolioHo
   const held = useRef(holdings);
   held.current = holdings;
   useEffect(() => {
+    let release = () => {};
     const open = () => {
       const side = askedTradeCheck(window.location.hash);
       const row = body.current?.closest('details');
@@ -76,12 +83,17 @@ export function TradeCheckRow({ holdings, base, limit }: { holdings: PortfolioHo
       row.open = true;
       // Used once: a refresh opens the page as usual. null, not the entry's own state, as the add form does it.
       window.history.replaceState(null, '', window.location.pathname + window.location.search);
-      row.scrollIntoView?.({ block: 'start' });
       row.querySelector<HTMLInputElement>(name ? 'input[name="check-shares"]' : 'input')?.focus({ preventScroll: true });
+      // The row is near the foot of the page, under every card that is still filling in.
+      release();
+      release = holdInView(row);
     };
     open();
     window.addEventListener('hashchange', open);
-    return () => window.removeEventListener('hashchange', open);
+    return () => {
+      release();
+      window.removeEventListener('hashchange', open);
+    };
   }, []);
 
   // Read once, when there is first something to work out.
@@ -137,7 +149,10 @@ export function TradeCheckRow({ holdings, base, limit }: { holdings: PortfolioHo
             {checkLines(check, base, limit).map((line) => (
               <p key={line} className="text-ink-2">{line}</p>
             ))}
-            {converted && <p className="text-xs text-ink-3" data-rate-from>Converted at {rate} AUD per USD (Yahoo Finance{rateDay ? `, ${dayLabel(rateDay)}` : ''})</p>}
+            {converted && <div className="text-xs text-ink-3">
+              <p data-rate-from>Converted at {rate} AUD per USD ({RATES_CREDIT.name}{rateDay ? `, ${dayLabel(rateDay)}` : ''})</p>
+              <p>{RATES_CREDIT.workedShort}</p>
+            </div>}
           </section>
         )}
         {ticker !== '' && (

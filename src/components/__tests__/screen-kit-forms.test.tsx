@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Briefcase, GraduationCap, Send, Smartphone } from 'lucide-react';
 import { kitChipOnClass } from '@/components/ScreenKit';
-import { ChoiceList, Chips, ConfirmSheet, LessonAnswers, OpeningRow, PageHeader, Segmented, SelectField, Sheet, StaticChips, StepHeader, SwitchRow, TextArea, TextField } from '@/components/ScreenKitForms';
+import { ChoiceList, Chips, ConfirmSheet, LessonAnswers, OpeningRow, PageHeader, Segmented, SelectField, Sheet, SpanSwitch, StaticChips, StepHeader, SwitchRow, TextArea, TextField } from '@/components/ScreenKitForms';
 
 afterEach(cleanup);
 
@@ -20,6 +20,16 @@ describe('PageHeader', () => {
   it('has no back link when there is nowhere to go back to', () => {
     render(<PageHeader title="Home" />);
     expect(screen.queryByRole('link')).toBeNull();
+  });
+
+  it('puts one caution word beside the name, outside its heading, and Sample wins over it', () => {
+    const { rerender } = render(<PageHeader title="What-if tests" tag="Example" />);
+    const title = screen.getByRole('heading', { level: 1 });
+    expect(title.textContent).toBe('What-if tests');
+    expect(title.nextElementSibling?.textContent).toBe('Example');
+    rerender(<PageHeader title="What-if tests" tag="Example" sample />);
+    expect(screen.queryByText('Example')).toBeNull();
+    expect(screen.getByText('Sample')).toBeTruthy();
   });
 });
 
@@ -50,7 +60,7 @@ describe('SwitchRow', () => {
   });
 });
 describe('SwitchRow in the alerts sheet (K13)', () => {
-  it('puts a 36px tile first and a word where the switch goes, with the name 16px medium', () => {
+  it('puts a 36px tile first and a word where the switch goes, with the name 16px semibold as drawn', () => {
     const connect = vi.fn();
     const { container } = render(
       <ul>
@@ -68,7 +78,8 @@ describe('SwitchRow in the alerts sheet (K13)', () => {
     expect(screen.queryByRole('switch', { name: 'Telegram' })).toBeNull();
     fireEvent.click(word);
     expect(connect).toHaveBeenCalledOnce();
-    expect(screen.getByText('Telegram').className).toContain('text-body font-medium');
+    expect(screen.getByText('Telegram').className).toContain('text-body font-semibold');
+    expect(screen.getByText('This phone').className).toContain('text-body font-semibold');
   });
 });
 
@@ -231,6 +242,27 @@ describe('Segmented and Chips', () => {
     expect(on.className).toContain('text-sub');
   });
 
+  it.each(['Segmented', 'SpanSwitch'])('arrow keys move the choice in %s, and wrap at the ends', (which) => {
+    const change = vi.fn();
+    const props = { label: 'Text size', value: 'medium', onChange: change, options: sizes };
+    render(which === 'Segmented' ? <Segmented {...props} /> : <SpanSwitch {...props} />);
+    const [small, medium, large] = screen.getAllByRole('radio') as [HTMLElement, HTMLElement, HTMLElement];
+    medium.focus();
+    fireEvent.keyDown(medium, { key: 'ArrowRight' });
+    expect(change).toHaveBeenLastCalledWith('large');
+    expect(document.activeElement).toBe(large);
+    fireEvent.keyDown(large, { key: 'ArrowDown' });
+    expect(change).toHaveBeenLastCalledWith('small');
+    expect(document.activeElement).toBe(small);
+    fireEvent.keyDown(small, { key: 'ArrowLeft' });
+    expect(change).toHaveBeenLastCalledWith('large');
+    expect(change).toHaveBeenCalledTimes(3);
+    // Back on Alt and Left, and any other key, are the browser's.
+    fireEvent.keyDown(large, { key: 'ArrowLeft', altKey: true });
+    fireEvent.keyDown(large, { key: 'a' });
+    expect(change).toHaveBeenCalledTimes(3);
+  });
+
   it('Chips mark the chosen one as pressed', () => {
     const change = vi.fn();
     render(<Chips label="Show" value="small" onChange={change} options={sizes} />);
@@ -367,12 +399,13 @@ const answers = [
 ] as const;
 
 describe('LessonAnswers, a lesson question (9)', () => {
-  it('shows no why and no Yes before a tap, every answer 16px medium', () => {
+  it('shows no why and no Yes before a tap, every answer in its own box', () => {
     render(<LessonAnswers label="What helps most?" answers={[...answers]} right="pause" picked={null} onPick={() => undefined} />);
     expect(screen.getByRole('group', { name: 'What helps most?' })).toBeTruthy();
     expect(screen.queryByText('Yes')).toBeNull();
     expect(screen.queryByText('A pause breaks the urge.')).toBeNull();
-    expect(screen.getByText('Double the next trade').className).toContain('font-medium');
+    for (const { label } of answers) expect(screen.getByText(label).closest('label')?.className).toContain('min-h-[60px]');
+    expect(screen.getByText('Double the next trade').closest('label')?.className).not.toContain('bg-blue-tint');
   });
 
   it("shows the tapped answer's why and tags the right one Yes, even after a wrong tap", () => {
@@ -380,13 +413,13 @@ describe('LessonAnswers, a lesson question (9)', () => {
     const { rerender } = render(<LessonAnswers label="What helps most?" answers={[...answers]} right="pause" picked="double" onPick={pick} />);
     const wrong = screen.getByRole('radio', { name: 'Double the next trade', description: 'Bigger size, less thought.' });
     expect((wrong as HTMLInputElement).checked).toBe(true);
-    expect(screen.getByText('Bigger size, less thought.').className).toContain('text-sub text-ink-2');
+    expect(screen.getByText('Bigger size, less thought.').className).toContain('text-small text-ink-2');
     expect(screen.getByText('Yes').closest('label')?.textContent).toContain('Step away for an hour');
     fireEvent.click(screen.getByRole('radio', { name: 'Step away for an hour' }));
     expect(pick).toHaveBeenCalledWith('pause');
     rerender(<LessonAnswers label="What helps most?" answers={[...answers]} right="pause" picked="pause" onPick={pick} />);
-    expect(screen.getByText('Step away for an hour').className).toContain('font-semibold');
-    expect(screen.getByText('Step away for an hour').closest('li')?.className).toBe('border-t border-line');
+    expect(screen.getByText('Step away for an hour').closest('label')?.className).toContain('border-blue bg-blue-tint');
+    expect(screen.getByText('Double the next trade').closest('label')?.className).not.toContain('bg-blue-tint');
   });
 });
 
@@ -397,7 +430,7 @@ describe('StepHeader, setup (Lyra-walk E)', () => {
     render(<StepHeader step={1} of={8} onBack={back} onSkip={skip} />);
     const bar = screen.getByRole('progressbar', { name: 'Setup' });
     expect(bar.getAttribute('aria-valuetext')).toBe('1 of 8');
-    expect(bar.className).toContain('h-[6px] overflow-hidden rounded-full bg-well');
+    expect(bar.className).toContain('h-[6px] overflow-hidden rounded-full bg-track');
     expect((bar.firstElementChild as HTMLElement).style.width).toBe('12.5%');
     expect(screen.getByText('1 of 8').className).toContain('mt-[4px] text-xs text-ink-3');
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));

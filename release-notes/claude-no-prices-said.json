@@ -1,0 +1,7 @@
+{
+  "title": "Lists say so when no price could be read",
+  "highlights": [
+    "When no company on a list has a price because the read failed, the list now says so. Before, some lists just left the prices out."
+  ],
+  "bump": "patch"
+}

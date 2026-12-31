@@ -1,14 +1,20 @@
+import { RATES_CREDIT } from '@/lib/market/aud-per-usd';
+import { WATCHLIST_ALERTS_SENT } from '@/lib/notifications/watchlist-sending';
 import { cache } from 'react';
 import { cookies } from 'next/headers';
+import { isListed, readOwnNames } from '@/lib/added-names';
+import { endedListing } from '@/lib/ended-listings';
 import { demoDashboardData } from '@/lib/demo-data';
+import { isStoredRead } from '@/lib/bar-basis';
+import { scansFollowOn } from '@/lib/score-change';
+import { changeFields, comparedDelta } from '@/lib/score-comparison';
 import { byScoreDesc, isKnown } from '@/lib/score-words';
-import { cached } from '@/lib/cache';
-import { fxRate } from '@/lib/fx';
 import type { FxRates } from '@/lib/portfolio-totals';
 import { applyLiveSignals, type DashboardPriceHistory } from '@/lib/live-signals';
 import { isTrendState } from '@/lib/engine-read';
 import { APPROACHING_WITHIN_PCT, DEFAULT_TARGET_SIGNAL_SCORE, watchMoveSteps } from '@/lib/watchlist-rule';
 import { buildSoloMarketDashboard } from '@/lib/local-dashboard';
+import { fetchAllRows, POSTGREST_PAGE_SIZE } from '@/lib/supabase/paging';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { directCallsAllowed } from '@/lib/ai/recommend/levels';
 import { RISK_READ } from '@/lib/portfolio-actions';
@@ -16,9 +22,11 @@ import { lookupMarketQuote, type MarketQuote } from '@/lib/market/quote';
 import { tradeCurrency } from '@/lib/symbols';
 import { splitHistories, withSplits } from '@/lib/holding-splits-server';
 import { dayMove } from '@/lib/day-move';
+import { listingDay } from '@/lib/price-as-of';
 import { laterDate, readLevel, type SplitHistory } from '@/lib/level-splits';
 import { pickLatestRun } from '@/lib/latest-run';
-import { readScanCoverage } from '@/lib/scan-coverage';
+import { readUnscored } from '@/lib/no-score';
+import { lateNames, latePrices, readScanCoverage } from '@/lib/scan-coverage';
 import { SAMPLE_LOTS, SAMPLE_WATCH } from '@/lib/sample-book';
 import { withPortfolioWeights } from '@/lib/portfolio-totals';
 import dashboardColumns from '@/lib/dashboard-columns.json';
@@ -38,7 +46,7 @@ import type {
   TickerSetting,
   WatchlistRow,
 } from '@/types/scanner';
-import { getFxRatesLive } from '@/lib/market-context-live';
+import { nobodySignedIn } from '@/lib/auth/sign-in-check';
 import { getUserConstraints } from '@/lib/ai/user-context';
 
 export type SignalRecord = {
@@ -130,6 +138,8 @@ type PortfolioOverlayRecord = {
 type WatchlistItemRecord = {
   movement_alert_pcts?: number[] | null;
   move_steps_already_past?: number[] | null;
+  /** The price when the name was added. Null for a name added without one. */
+  reference_price?: number | null;
   id: string;
   symbol: string;
   target_price: number | null;
@@ -229,6 +239,28 @@ export function withListings(rows: SignalRow[], tickers: readonly TickerSetting[
   return rows.map((row) => ({ ...row, ...listingOf(row.symbol, tickers) }));
 }
 
+/** The earlier scan the worker compared this one with (signal_engine.py, compared_with). Null when it kept none, or kept only its time and there is nothing to say of it. */
+function scanComparisonOf(record: SignalRecord): SignalRow['scanComparison'] {
+  const kept = record.raw_payload?.compared_with as { at?: unknown; rules?: unknown; parts?: Record<string, unknown> | null } | null | undefined;
+  if (typeof kept?.at !== 'string' || typeof kept.rules !== 'string') return null;
+  const parts = kept.parts && typeof kept.parts === 'object' ? kept.parts : null;
+  const followsOn = scansFollowOn(record.symbol, kept.at, record.candle_time);
+  // An old scan can have its time and not its parts. The time and the rules alone still say when the two are not to be compared.
+  if (!parts && followsOn && kept.rules === record.signal_type) return null;
+  const part = (key: string) => nullableNumberFromPayload(parts, key);
+  return {
+    from: kept.at,
+    to: record.candle_time,
+    // Worked out once here: lists sort by it.
+    ...(followsOn ? {} : { skipped: true as const }),
+    rules: { before: kept.rules, after: record.signal_type },
+    before: {
+      rsiScore: part('rsi'), macdScore: part('macd'), priceLocationScore: part('price_location'),
+      trendScore: part('trend'), volumeScore: part('volume'),
+    },
+  };
+}
+
 export function latestSignals(records: SignalRecord[], tickers: TickerSetting[]): SignalRow[] {
   const companies = new Map(tickers.map((ticker) => [ticker.symbol, ticker.companyName]));
   const seen = new Set<string>();
@@ -268,6 +300,7 @@ export function latestSignals(records: SignalRecord[], tickers: TickerSetting[])
       lifecycleState: record.lifecycle_state ?? 'unchanged',
       signalType: record.signal_type,
       scoreBreakdown: parts,
+      scanComparison: scanComparisonOf(record),
       close: numberFromPayload(record.raw_payload, 'close'),
       // Unmeasured stays NaN (renders '-'); a 0 here read as a flat hour that was never measured.
       priceChange1h: nullableNumberFromPayload(record.raw_payload, 'price_change_1h') ?? Number.NaN,
@@ -355,6 +388,7 @@ function mapRun(record: RunRecord | null): ScannerRun {
     watchlistOverlaysCreated: record.watchlist_overlays_created ?? 0,
     alertsSent: record.alerts_sent ?? 0,
     coverage: readScanCoverage(record.status, record.payload),
+    unscored: readUnscored(record.status, record.payload),
   };
 }
 
@@ -434,6 +468,36 @@ function readingsFrom(overlay: { explanation: Record<string, unknown> | null } |
   };
 }
 
+/**
+ * The day of the price read just now for a name: the live read of a scanned name, or the quote of one the scan does not
+ * cover. Null when neither has a price and a day.
+ */
+function dayReadNow(symbol: string, signal: SignalRow | undefined, quote: MarketQuote | undefined): string | null {
+  const price = signal ? (signal.sample ? null : signal.close) : quote?.price;
+  const day = signal ? signal.priceDay : (quote?.sessionDate ?? listingDay(symbol, quote?.asOf));
+  return typeof price === 'number' && price > 0 && day ? day : null;
+}
+
+/**
+ * Whether the price read just now goes in place of a stored scan's: the day's move is that read's, so its price goes
+ * beside it. Not when the scan is from a later day. Yahoo can send a finished session with no close, and the day before
+ * would then undo a hit the scan has since found: the scan's price stays, and the move keeps its own day.
+ */
+function replacesScan(day: string | null, row: { symbol: string; candle_time: string } | null): boolean {
+  const scanDay = row && listingDay(row.symbol, row.candle_time);
+  return day !== null && !(scanDay && scanDay > day);
+}
+
+/**
+ * The scan's state for a watched name, held to the gap on screen now: a hit whose price has moved back above the level
+ * is no longer a hit, and "approaching" is the gap alone. A hit is never added here: only the scan finds one, and sends its alert.
+ */
+function stateAtGap(state: WatchlistRow['triggerState'], gap: number): WatchlistRow['triggerState'] {
+  if (state === 'invalidated' || (state === 'triggered' && gap <= 0)) return state;
+  if (gap > 0 && gap <= APPROACHING_WITHIN_PCT) return 'approaching';
+  return state === 'missed' && gap > 15 ? state : 'not_ready';
+}
+
 function mapPortfolio(
   positions: PortfolioPositionRecord[],
   overlays: PortfolioOverlayRecord[],
@@ -459,6 +523,8 @@ function mapPortfolio(
       const overlay = signal || isRecent(latest) ? latest : null;
       const scanned = signal != null || overlay != null;
       const readings = signal ? null : readingsFrom(overlay);
+      // The scan's hourly score beside a signal read on daily prices: that signal's change belongs to another score.
+      const otherPrices = overlay?.signal_score != null && signal != null && !isStoredRead(signal);
       const quote = quotes.get(position.symbol);
       const action = (overlay?.action_state ?? 'hold') as ActionState;
       const riskState = (overlay?.risk_state ?? 'neutral') as PortfolioHolding['riskState'];
@@ -466,7 +532,9 @@ function mapPortfolio(
 
       // No price is NaN (renders '-'), never the user's own buy price - that read as a
       // measured 0% P/L.
-      const measured = overlay?.current_price ?? signal?.close ?? quote?.price ?? 0;
+      const readDay = dayReadNow(position.symbol, signal, quote);
+      const scanPrice = replacesScan(readDay, overlay) ? null : (overlay?.current_price ?? null);
+      const measured = scanPrice ?? signal?.close ?? quote?.price ?? 0;
       const currentPrice = measured > 0 ? measured : Number.NaN;
       // Fee-inclusive, matching the worker overlay and the Solo builder - the fee-free
       // fallback overstated P/L until the overlay landed (2026-08-14 audit).
@@ -476,7 +544,7 @@ function mapPortfolio(
       // A lot edited after the scan that wrote its overlay (a quantity change, say) has a value the overlay
       // does not know: price x quantity until the next scan rewrites it, shared signal or not.
       const editedSince = lotRecord != null && position.updated_at != null && Date.parse(lotRecord.candle_time) < Date.parse(position.updated_at);
-      const lotOverlay = (signal || isRecent(lotRecord)) && !editedSince ? lotRecord : null;
+      const lotOverlay = (signal || isRecent(lotRecord)) && !editedSince && !replacesScan(readDay, lotRecord) ? lotRecord : null;
       const marketValue = lotOverlay?.market_value ?? currentPrice * position.quantity;
       // No cost saved: no gain, whatever the overlay worked out from a zero cost.
       const costed = position.average_buy_price > 0;
@@ -494,7 +562,8 @@ function mapPortfolio(
         unrealisedPnlPercent,
         portfolioWeight: lotOverlay?.portfolio_weight_pct ?? 0,
         signalScore: roundOrNull(overlay?.signal_score ?? signal?.score),
-        scoreDelta: signal ? signal.scoreDelta : (readings?.scoreDelta ?? null),
+        ...(overlay?.signal_score != null || (signal && isKnown(signal.score) && isStoredRead(signal)) ? { hourlyScore: true as const } : {}),
+        ...(otherPrices ? { scoreDelta: null, changeLeftOut: true as const } : signal ? changeFields(signal) : { scoreDelta: readings?.scoreDelta ?? null }),
         signalStatus: (overlay?.signal_status ?? signal?.status ?? 'no_signal') as SignalStatus,
         actionState: action,
         rsi: signal?.rsi ?? readings?.rsi ?? 0,
@@ -504,12 +573,15 @@ function mapPortfolio(
         scanned,
         currency: tradeCurrency(position.symbol, quote?.currency),
         // The quote's own time for a name the scan does not cover, as Solo keeps it: without it the day is not known.
-        priceAsOf: overlay?.current_price != null ? overlay.candle_time : signal?.lastUpdated ?? quote?.asOf ?? null,
-        ...(overlay?.current_price == null && signal?.priceDay ? { priceBarDay: signal.priceDay, priceFinal: signal.priceFinal } : {}),
-        ...(!scanned && quote?.sessionDate ? { priceSessionDate: quote.sessionDate, priceSource: quote.source } : {}),
+        priceAsOf: overlay && scanPrice !== null ? overlay.candle_time : signal?.lastUpdated ?? quote?.asOf ?? null,
+        ...(scanPrice === null && !signal && quote?.price != null && !quote.sessionDate ? { pointQuote: true } : {}),
+        ...(scanPrice === null && signal?.priceDay ? { priceBarDay: signal.priceDay, priceFinal: signal.priceFinal } : {}),
+        ...(scanPrice === null && !signal && quote?.sessionDate ? { priceSessionDate: quote.sessionDate, priceSource: quote.source } : {}),
         // The quote that priced an unscanned name also carries its day's change. Without it here the book's move on
         // Home was blank for any account holding a name outside the scan list (24 Dec).
         ...(!signal ? { dayChangePct: dayMove(position.symbol, { quote })?.pct ?? null } : {}),
+        // That move is the quote's, so its day is too, never the day of the scan's price beside it.
+        ...(!signal && quote && scanPrice !== null ? { moveDay: { sessionDate: quote.sessionDate, asOf: quote.asOf } } : {}),
         explanation: explanationFromPayload(overlay?.explanation ?? null, action),
         purchaseDate: position.purchase_date,
         notes: position.notes,
@@ -545,37 +617,43 @@ function mapWatchlist(
       // symbol yet. The old zero defaults rendered '$0.00' as a quote and 'RSI 0.0' as
       // a reading on the account watchlist (2026-08-14 audit).
       const scanned = overlay != null || signal != null;
-      const quoted = scanned ? null : (quotes.get(item.symbol)?.price ?? null);
-      const currentPrice = overlay?.current_price ?? signal?.close ?? quoted ?? Number.NaN;
+      const quote = quotes.get(item.symbol);
+      const readDay = dayReadNow(item.symbol, signal, quote);
+      const repriced = overlay?.current_price != null && replacesScan(readDay, overlay);
+      const scanPrice = repriced ? null : (overlay?.current_price ?? null);
+      const quoted = scanned && !repriced ? null : (quote?.price ?? null);
+      const currentPrice = scanPrice ?? signal?.close ?? quoted ?? Number.NaN;
       const reading = item.target_price
         ? readLevel(item.symbol, item.target_price, item.target_price_set_at ?? laterDate(item.created_at, item.updated_at), histories.get(item.symbol) ?? null)
         : null;
       const level = reading ? reading.level : null;
+      const startPrice = item.reference_price ? readLevel(item.symbol, item.reference_price, item.created_at, histories.get(item.symbol) ?? null).level : null;
       const unchecked = reading !== null && level === null;
       const distance = level !== null && Number.isFinite(currentPrice) ? ((currentPrice - level) / level) * 100 : Number.NaN;
       // A level changed since the scan wrote its overlay: the stored gap and state are about the old one.
       const moved = Boolean(item.target_price_set_at && overlay?.created_at && Date.parse(overlay.created_at) < Date.parse(item.target_price_set_at));
-      // The scanner's state may have been reached against the level as typed: hold it to the level read here.
+      // The scanner's state may have been reached against the level as typed, or at an earlier price: hold it to both as read here.
       let triggerState = scanState;
       if (unchecked) triggerState = scanState === 'invalidated' ? scanState : 'not_ready';
-      else if (reading?.state === 'converted' || (moved && level !== null)) {
-        if (scanState === 'triggered' && !(currentPrice <= (level as number))) triggerState = distance > 0 && distance <= APPROACHING_WITHIN_PCT ? 'approaching' : 'not_ready';
-        if (scanState === 'missed' && !(currentPrice > (level as number) * 1.15)) triggerState = 'not_ready';
-      }
+      else if (reading?.state === 'converted' || ((moved || repriced) && level !== null)) triggerState = stateAtGap(scanState, distance);
       return {
         ...(item.id ? { id: item.id } : {}),
         ...(item.movement_alert_pcts !== undefined ? { movementAlertPcts: watchMoveSteps(item) } : {}),
+        ...(startPrice !== null ? { startPrice } : {}),
         symbol: item.symbol,
         companyName: ticker?.companyName ?? signal?.companyName ?? item.symbol,
         category: ticker?.category ?? ticker?.sector ?? 'Tracked',
         targetBuyZone: level ?? item.target_price ?? null,
         ...(reading?.note ? { levelNote: reading.note } : {}),
         ...(unchecked ? { levelUnchecked: true } : {}),
+        ...(level !== null && latest ? { levelBarAt: latest.candle_time } : {}),
+        ...(level !== null && (item.target_price_set_at ?? item.created_at) ? { levelSetAt: (item.target_price_set_at ?? item.created_at)! } : {}),
         currentPrice,
-        dayChangePct: dayMove(item.symbol, scanned ? { signal } : { quote: quotes.get(item.symbol) })?.pct ?? null,
-        ...(scanned && signal && overlay?.current_price != null ? { moveDay: { priceDay: signal.priceDay, priceFinal: signal.priceFinal, asOf: signal.lastUpdated } } : {}),
+        dayChangePct: dayMove(item.symbol, signal ? { signal } : { quote: scanPrice === null || readDay ? quote : undefined })?.pct ?? null,
+        ...(signal && scanPrice !== null ? { moveDay: { priceDay: signal.priceDay, priceFinal: signal.priceFinal, asOf: signal.lastUpdated } } : {}),
+        ...(!signal && quote && readDay && scanPrice !== null ? { moveDay: { sessionDate: quote.sessionDate, asOf: quote.asOf } } : {}),
         distanceToTarget:
-          reading?.state === 'as_set' && !moved ? (overlay?.distance_to_target_price_pct ?? (quoted != null ? distance : Number.NaN)) : reading?.state === 'converted' || reading?.state === 'as_set' ? distance : Number.NaN,
+          reading?.state === 'as_set' && !moved && !repriced ? (overlay?.distance_to_target_price_pct ?? (quoted != null ? distance : Number.NaN)) : reading?.state === 'converted' || reading?.state === 'as_set' ? distance : Number.NaN,
         // The Setup column follows the same recomputed signal as the name page. The
         // owner's stored overlay still decides the alert, so expose that score too
         // when its scan basis differs instead of silently showing one as the other.
@@ -583,7 +661,7 @@ function mapWatchlist(
         ...(signal && isKnown(signal.score) && overlay?.signal_score != null && Math.round(overlay.signal_score) !== Math.round(signal.score)
           ? { alertScanScore: Math.round(overlay.signal_score) } : {}),
         ...(!signal && overlay?.signal_score != null ? { scanScoreOnly: true } : {}),
-        scoreDelta: signal ? signal.scoreDelta : (readings?.scoreDelta ?? null),
+        ...(signal ? changeFields(signal) : { scoreDelta: readings?.scoreDelta ?? null }),
         ...(signal?.priceFinal === false ? { scoreOpen: true, scoredThrough: signal.scoredThrough ?? null } : {}),
         signalStatus: (overlay?.signal_status ?? signal?.status ?? 'watchlist_setup') as SignalStatus,
         triggerState,
@@ -593,9 +671,10 @@ function mapWatchlist(
         // never set (2026-08-14 audit).
         targetSignalScore: item.target_signal_score ?? DEFAULT_TARGET_SIGNAL_SCORE,
         scanned,
-        priceAsOf: overlay?.current_price != null ? overlay.candle_time : signal?.lastUpdated ?? quotes.get(item.symbol)?.asOf ?? null,
-        ...(overlay?.current_price == null && signal?.priceDay ? { priceBarDay: signal.priceDay, priceFinal: signal.priceFinal } : {}),
-        ...(!scanned && quotes.get(item.symbol)?.sessionDate ? { priceSessionDate: quotes.get(item.symbol)?.sessionDate, priceSource: quotes.get(item.symbol)?.source } : {}),
+        priceAsOf: overlay && scanPrice !== null ? overlay.candle_time : signal?.lastUpdated ?? quote?.asOf ?? null,
+        ...(scanPrice === null && !signal && quoted != null && !quote?.sessionDate ? { pointQuote: true } : {}),
+        ...(scanPrice === null && signal?.priceDay ? { priceBarDay: signal.priceDay, priceFinal: signal.priceFinal } : {}),
+        ...((!scanned || repriced) && !signal && quote?.sessionDate ? { priceSessionDate: quote.sessionDate, priceSource: quote.source } : {}),
         rsi: signal?.rsi ?? readings?.rsi ?? Number.NaN,
         macdHistogram: signal?.macdHistogram ?? readings?.macdHistogram ?? Number.NaN,
         volumeRatio: signal?.volumeRatio ?? readings?.volumeRatio ?? Number.NaN,
@@ -610,7 +689,11 @@ function mapWatchlist(
 function deriveSignalChanges(signals: SignalRow[]): SignalChange[] {
   return signals
     .map((signal) => ({ signal, label: signalChangeLabel(signal) }))
-    .flatMap(({ signal, label }) => (label !== null && isKnown(signal.scoreDelta) && Math.abs(signal.scoreDelta) >= 1 ? [{ signal, label, delta: signal.scoreDelta }] : []))
+    .flatMap(({ signal, label }) => {
+      // A change across a missing trading day is no change since the read before, so it is not told as one.
+      const delta = comparedDelta(signal);
+      return label !== null && isKnown(delta) && Math.abs(delta) >= 1 ? [{ signal, label, delta }] : [];
+    })
     .sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta))
     .slice(0, 6)
     .map(({ signal, label, delta }) => ({
@@ -632,6 +715,13 @@ function deriveSignalChanges(signals: SignalRow[]): SignalChange[] {
 
 type DashboardClient = NonNullable<Awaited<ReturnType<typeof createSupabaseServerClient>>>;
 
+type Page<T> = PromiseLike<{ data: T[] | null; error: unknown }>;
+
+/** One page of a read. A list of names under one page long is a single request. */
+function onePage<T>(query: { limit(count: number): unknown; range(from: number, to: number): unknown }, from: number, to: number): Page<T> {
+  return (from === 0 ? query.limit(POSTGREST_PAGE_SIZE) : query.range(from, to)) as Page<T>;
+}
+
 /**
  * A ticker's newest signal stops counting as "its signal" once it trails the freshest signal in
  * the universe by this much. Long enough to ride out a long weekend or a few failed fetches for
@@ -652,27 +742,28 @@ const STALE_SIGNAL_DAYS = 5;
  *    (69 MB, 1.5 s in the database) on every page that draws the shell.
  *
  * Asking per ticker instead rides the (symbol, timeframe, candle_time desc) index: one probe per
- * ticker, about 3 ms for the whole universe, and nothing can fall off the end of a limit.
+ * ticker, about 3 ms for the whole universe, and nothing can fall off the end of a limit: a list longer
+ * than one page is read page by page (it stopped at 500 names, in order of symbol, with no error).
  */
 export async function loadTickersWithLatestSignal(
   supabase: DashboardClient,
 ): Promise<Universe> {
-  const embedded = (timeframe: string, symbols?: string[]) => {
+  const embedded = (timeframe: string, symbols?: string[]) => fetchAllRows<TickerRecord>((from, to) => {
     const base = supabase
       .from('stock_tickers')
       .select(`${TICKER_COLUMNS}, stock_signals(${SIGNAL_COLUMNS})`)
       .eq('stock_signals.timeframe', timeframe);
-    return (symbols ? base.in('symbol', symbols) : base)
+    const query = (symbols ? base.in('symbol', symbols) : base)
       .order('symbol', { ascending: true })
       .order('candle_time', { referencedTable: 'stock_signals', ascending: false })
-      .limit(1, { referencedTable: 'stock_signals' })
-      .limit(500);
-  };
+      .limit(1, { referencedTable: 'stock_signals' });
+    return onePage<TickerRecord>(query, from, to);
+  });
 
   const primary = await embedded(DEFAULT_SCAN_TIMEFRAME);
-  if (primary.error) return loadTickersAndSignalsWithoutEmbed(supabase);
+  if (!primary.complete) return loadTickersAndSignalsWithoutEmbed(supabase);
 
-  const tickers = (primary.data ?? []) as unknown as TickerRecord[];
+  const tickers = primary.rows;
   const signals = tickers.flatMap((ticker) => ticker.stock_signals ?? []);
 
   // Tickers scanned on another timeframe (none today) get the same one-probe read for theirs.
@@ -685,8 +776,9 @@ export async function loadTickersWithLatestSignal(
   }
   for (const [timeframe, symbols] of byOtherTimeframe) {
     const extra = await embedded(timeframe, symbols);
-    if (extra.error) continue;
-    for (const ticker of (extra.data ?? []) as unknown as TickerRecord[]) signals.push(...(ticker.stock_signals ?? []));
+    // Left out, these names would read as "no score". A read that failed is said as one.
+    if (!extra.complete) return { tickers, signals: [], failed: true };
+    for (const ticker of extra.rows) signals.push(...(ticker.stock_signals ?? []));
   }
 
   return withoutRetired(tickers, signals);
@@ -695,6 +787,8 @@ export async function loadTickersWithLatestSignal(
 interface Universe {
   tickers: TickerRecord[];
   signals: SignalRecord[];
+  /** The newest saved rows that are too old for `signals`, of names still covered. */
+  old?: SignalRecord[];
   /** Symbols switched off (is_active = false): Lyra no longer covers them. */
   retired?: string[];
   failed: boolean;
@@ -703,12 +797,20 @@ interface Universe {
 /**
  * A retired symbol outlives its company - ANSS went on returning a fund's price - and its old
  * signal rows stay in the table. Neither it nor its signals may reach any list.
+ *
+ * A company someone added by hand is not in this list either: a reader's own are put back in loadDashboardData, from
+ * what they hold and watch.
  */
-function withoutRetired(tickers: TickerRecord[], signals: SignalRecord[]): Universe {
+function withoutRetired(read: TickerRecord[], signals: SignalRecord[]): Universe {
+  const tickers = read.filter((ticker) => isListed(ticker));
   const retired = new Set(tickers.filter((ticker) => ticker.is_active === false).map((ticker) => ticker.symbol));
+  const shown = new Set(tickers.filter((ticker) => !retired.has(ticker.symbol)).map((ticker) => ticker.symbol));
+  const kept = signals.filter((signal) => shown.has(signal.symbol));
+  const fresh = dropStaleSignals(kept);
   return {
-    tickers: tickers.filter((ticker) => !retired.has(ticker.symbol)),
-    signals: dropStaleSignals(signals.filter((signal) => !retired.has(signal.symbol))),
+    tickers: tickers.filter((ticker) => shown.has(ticker.symbol)),
+    signals: fresh,
+    old: kept.filter((signal) => !fresh.includes(signal)),
     retired: [...retired],
     failed: false,
   };
@@ -722,9 +824,10 @@ function withoutRetired(tickers: TickerRecord[], signals: SignalRecord[]): Unive
 async function loadTickersAndSignalsWithoutEmbed(
   supabase: DashboardClient,
 ): Promise<Universe> {
-  const tickersResult = await supabase.from('stock_tickers').select(TICKER_COLUMNS).order('symbol', { ascending: true }).limit(500);
-  if (tickersResult.error) return { tickers: [], signals: [], failed: true };
-  const tickers = (tickersResult.data ?? []) as unknown as TickerRecord[];
+  const read = await fetchAllRows<TickerRecord>((from, to) =>
+    onePage<TickerRecord>(supabase.from('stock_tickers').select(TICKER_COLUMNS).order('symbol', { ascending: true }), from, to));
+  if (!read.complete) return { tickers: [], signals: [], failed: true };
+  const tickers = read.rows;
   const signalsResult = await supabase
     .from('stock_signals')
     .select(SIGNAL_COLUMNS)
@@ -778,12 +881,16 @@ function unavailableDashboard(): DashboardData {
   };
 }
 
-/** The same USD/AUD close the portfolio frame converts at; null (no total across currencies) when unreadable. */
-async function soloFxRates(): Promise<FxRates | null> {
-  const rate = await cached('fx:usd-aud', 3600, () => fxRate('USD', 'AUD')).catch(() => null);
+/**
+ * The day's rate for a total across the two currencies: the European Central Bank's, the same one the portfolio frame
+ * and every other total use. Null (the currencies stay apart) when it could not be read.
+ */
+export async function bookFxRates(): Promise<FxRates | null> {
+  // Asked for here and not at the top: the reader is marked server-only, and this file is also read by code tests.
+  const rate = await import('@/lib/market/aud-per-usd-read').then(({ latestAudPerUsd }) => latestAudPerUsd({ forPage: true })).catch(() => null);
   if (!rate) return null;
   const asOf = new Date(`${rate.session}T00:00:00Z`).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', timeZone: 'UTC' });
-  return { asOf, usdPer: { AUD: 1 / rate.rate } };
+  return { asOf, usdPer: { AUD: 1 / rate.rate }, source: `${RATES_CREDIT.name}, ${RATES_CREDIT.workedShort.charAt(0).toLowerCase()}${RATES_CREDIT.workedShort.slice(1)}` };
 }
 
 /** An empty signal row for a listed name the sample does not carry, to be filled in by the live read. It never reaches a screen unfilled. */
@@ -833,13 +940,14 @@ async function loadDashboardData(history?: DashboardPriceHistory): Promise<Dashb
     const read = await applyLiveSignals(withListings([...demoDashboardData.signals, ...shell], demoDashboardData.tickers), 'demo', history);
     const signals = read.filter((row) => !(shell.length > 0 && row.symbol === shell[0]!.symbol && row.sample));
     // The day's rate, so a book in two currencies has one total on every screen, not just /portfolio.
-    return { ...buildSoloMarketDashboard(demoDashboardData, signals), fx: await soloFxRates() };
+    return { ...buildSoloMarketDashboard(demoDashboardData, signals), fx: await bookFxRates() };
   }
 
   try {
     const { data: userData, error: userError } = await supabase.auth.getUser();
-    // "No session" is a normal signed-out read; an unreachable auth server is not.
-    if (userError?.name === 'AuthRetryableFetchError') return unavailableDashboard();
+    // "No session" is a normal signed-out read. A check with no answer (no connection, too many requests) is not:
+    // going on without a user would read no holdings and call that an empty book.
+    if (!userData.user && !nobodySignedIn(userError)) return unavailableDashboard();
     const userId = userData.user?.id ?? null;
 
     // Named columns, not `*`: these run on every page that draws the shell, and every byte they
@@ -867,10 +975,11 @@ async function loadDashboardData(history?: DashboardPriceHistory): Promise<Dashb
     }
 
     const retired = new Set(universe.retired ?? []);
-    const tickers = mapTickers(universe.tickers);
-    const signals = latestSignals(universe.signals, tickers);
+    // A name on the list of endings is retired whatever the database says: it is in no list, and an old score of it is no price.
+    for (const { symbol } of universe.tickers) if (endedListing(symbol)) retired.add(symbol);
+    const tickers = mapTickers(universe.tickers.filter((ticker) => !endedListing(ticker.symbol)));
+    const signals = latestSignals(universe.signals.filter((signal) => !endedListing(signal.symbol)), tickers);
     const pickedRun = pickLatestRun((runsResult.data ?? []) as unknown as RunRecord[]);
-    const latestRun = { ...mapRun(pickedRun.record), ...(pickedRun.scanning ? { scanning: true } : {}) };
     const alerts = mapAlerts((alertsResult.data ?? []) as unknown as AlertRecord[]);
 
     // Recompute the signal brain from live prices ONCE, up front, and thread the SAME array into
@@ -881,8 +990,19 @@ async function loadDashboardData(history?: DashboardPriceHistory): Promise<Dashb
     // (fresh deploy, pre-first-scan, retention wipe) used to render fully-authored demo
     // rows under the green LIVE badge and feed the wire "live" change rows derived from
     // them (2026-08-14 audit). Empty is the truth; surfaces carry the empty state.
-    const liveSignals = await applyLiveSignals(signals, 'db', history);
+    const readSignals = await applyLiveSignals(signals, 'db', history);
+    const covered = universe.tickers.filter((ticker) => !endedListing(ticker.symbol));
+    const late = latePrices(pickedRun.record, covered, readSignals);
+    const lateRows = lateNames(late, covered, readSignals);
+    // Marked on the row, so every ranking and shortlist leaves out the same names.
+    const behind = new Set(lateRows.map((name) => name.symbol));
+    const liveSignals = readSignals.map((signal): SignalRow => (behind.has(signal.symbol.toUpperCase()) ? { ...signal, late: true } : signal));
+    // A late name whose last scan is over five days old has no row above, and its own page still needs one.
+    const old = history && behind.has(history.symbol) ? (universe.old ?? []).filter((record) => record.symbol.toUpperCase() === history.symbol) : [];
+    const [asked] = await applyLiveSignals(latestSignals(old, tickers), 'db', history);
+    const askedLate = asked && latePrices(pickedRun.record, covered, [...readSignals, asked])?.names.includes(asked.symbol.toUpperCase());
     const signalsBySymbol = new Map(liveSignals.map((signal) => [signal.symbol, signal]));
+    const latestRun = { ...mapRun(pickedRun.record), late, ...(pickedRun.scanning ? { scanning: true } : {}) };
 
     // Live path: signal changes are derived from live signals or honestly EMPTY. The old
     // demo-substitution here put fabricated "NVDA score dropped" rows into the Live Wire
@@ -915,17 +1035,23 @@ async function loadDashboardData(history?: DashboardPriceHistory): Promise<Dashb
       userId ? watchlistOverlayQuery.eq('user_id', userId) : watchlistOverlayQuery,
     ]);
 
-    // A book that could not be read is not an empty book.
-    if (positionsResult.error || watchlistItemsResult.error) return unavailableDashboard();
+    // A book that could not be read is not an empty book. Nor is a scan of it that could not be read "no score" or
+    // "not triggered": a name added by hand has its score, and every watched name its state, only there.
+    if (positionsResult.error || watchlistItemsResult.error || portfolioOverlayResult.error || watchlistOverlayResult.error) return unavailableDashboard();
 
-    const quotes = await quoteUnscanned(
-      [
-        ...((positionsResult.data ?? []) as PortfolioPositionRecord[]).map((row) => row.symbol),
-        ...((watchlistItemsResult.data ?? []) as WatchlistItemRecord[]).map((row) => row.symbol),
-      ],
-      signalsBySymbol,
-      retired,
-    );
+    const ownSymbols = [
+      ...((positionsResult.data ?? []) as PortfolioPositionRecord[]).map((row) => row.symbol),
+      ...((watchlistItemsResult.data ?? []) as WatchlistItemRecord[]).map((row) => row.symbol),
+    ];
+    for (const symbol of ownSymbols) if (endedListing(symbol)) retired.add(symbol);
+    // The companies this reader added themselves, which the list above leaves out for everyone.
+    const listed = new Set([...tickers.map((ticker) => ticker.symbol), ...retired]);
+    for (const row of userId ? await readOwnNames(ownSymbols.filter((symbol) => !listed.has(symbol))) : []) {
+      if (row.is_active === false) retired.add(row.symbol);
+      else tickers.push(...mapTickers([row]));
+    }
+
+    const quotes = await quoteUnscanned(ownSymbols, signalsBySymbol, retired);
 
     // Both start from the user's own rows or nothing: the demo book belongs to the demo tour,
     // and an anonymous visitor's honest book is empty (2026-08-14 audit).
@@ -941,8 +1067,9 @@ async function loadDashboardData(history?: DashboardPriceHistory): Promise<Dashb
         retired,
       )
     ).map((holding) => (retired.has(holding.symbol) ? { ...holding, retired: true, suggestedAction: 'No longer covered' } : holding));
+    // A price saved with the name is only used to draw its moves, so it asks for nothing until those are sent.
     const histories = await splitHistories(
-      ((watchlistItemsResult.data ?? []) as WatchlistItemRecord[]).filter((row) => row.target_price && !retired.has(row.symbol)).map((row) => row.symbol),
+      ((watchlistItemsResult.data ?? []) as WatchlistItemRecord[]).filter((row) => (row.target_price || (WATCHLIST_ALERTS_SENT && row.reference_price)) && !retired.has(row.symbol)).map((row) => row.symbol),
     );
     const watchlist = mapWatchlist(
       (watchlistItemsResult.data ?? []) as WatchlistItemRecord[],
@@ -955,17 +1082,20 @@ async function loadDashboardData(history?: DashboardPriceHistory): Promise<Dashb
     );
 
     // What every surface needs to draw the same book total: the day's rate and the account's own currency and cash.
-    const [fx, constraints] = await Promise.all([getFxRatesLive().catch(() => null), getUserConstraints().catch(() => null)]);
+    const [fx, constraints] = await Promise.all([bookFxRates(), getUserConstraints().catch(() => null)]);
     return {
       generatedFrom: 'supabase',
       mode: 'supabase',
       ...((await isLookingAround(userId, userError)) ? { lookAround: true as const } : {}),
       fx,
-      baseCurrency: constraints ? (constraints.baseCurrency ?? null) : undefined,
+      // Null is "none saved". One that could not be read is left out, as it is for someone signed out.
+      baseCurrency: constraints && !constraints.unread ? (constraints.baseCurrency ?? null) : undefined,
       cashAvailable: typeof constraints?.cashAvailable === 'number' ? constraints.cashAvailable : undefined,
       maxPositionPct: constraints?.maxPositionSizePct ?? undefined,
       latestRun,
       signals: liveSignals,
+      late: lateRows,
+      ...(asked ? { asked: askedLate ? { ...asked, late: true as const } : asked } : {}),
       alerts,
       tickers,
       retiredSymbols: [...retired],

@@ -24,21 +24,22 @@ describe('signed-in notification controls', () => {
     const settings = (await screen.findByRole('group', { name: 'Notification settings' })) as HTMLFieldSetElement;
     await waitFor(() => expect(settings.disabled).toBe(false));
 
-    fireEvent.click(screen.getByRole('button', { name: 'How alerts work' }));
-    fireEvent.click(screen.getByRole('button', { name: 'More alerts' }));
+    fireEvent.click(screen.getByRole('button', { name: /^More alerts/ }));
     const more = screen.getByRole('dialog', { name: 'More alerts' });
-    const controls = [...settings.querySelectorAll('button, input'), ...more.querySelectorAll('button[role=switch]'), ...screen.getByRole('group', { name: 'Alerts' }).querySelectorAll('button')];
+    const controls = [...settings.querySelectorAll('button, input'), ...more.querySelectorAll('button[role=switch]'), ...screen.getByRole('region', { name: 'Alerts' }).querySelectorAll('button, a')];
     expect(controls.length).toBeGreaterThan(20);
     for (const control of controls) {
-      expect(control.className, control.getAttribute('aria-label') || control.textContent || control.tagName).toMatch(/(?:^| )(?:min-h-11|h-11)(?: |$)/);
+      expect(control.className, control.getAttribute('aria-label') || control.textContent || control.tagName).toMatch(/(?:^| )(?:min-h-11|h-11|min-h-\[52px\])(?: |$)/);
     }
     for (const button of controls) {
       // The kit text actions use the global :focus-visible rule. All controls must receive keyboard focus.
       (button as HTMLElement).focus();
       expect(document.activeElement).toBe(button);
     }
-    expect(within(settings).getAllByRole('switch')).toHaveLength(4);
+    // Alerts and This phone are switches too, each a row like the four under Tell me about.
+    expect(within(settings).getAllByRole('switch').map((one) => one.getAttribute('aria-label'))).toEqual(['Alerts', 'This phone', 'My holdings', 'My watchlist', 'Price levels I set', 'Practice trades']);
     expect(within(more).getAllByRole('switch')).toHaveLength(7);
+    expect(within(settings).getByRole('button', { name: /^More alerts/ }).textContent).toBe('More alerts');
     expect(within(more).getByRole('switch', { name: 'Instant alerts' }).getAttribute('aria-checked')).toBe('true');
     expect(container.querySelectorAll('[class*="text-[9px]"], [class*="text-[10px]"], [class*="text-[11px]"]')).toHaveLength(0);
   });
@@ -52,8 +53,7 @@ describe('signed-in notification controls', () => {
     render(<PushNotificationSetup />);
     const settings = (await screen.findByRole('group', { name: 'Notification settings' })) as HTMLFieldSetElement;
     await waitFor(() => expect(settings.disabled).toBe(false));
-    fireEvent.click(screen.getByRole('button', { name: 'How alerts work' }));
-    fireEvent.click(screen.getByRole('button', { name: 'More alerts' }));
+    fireEvent.click(screen.getByRole('button', { name: /^More alerts/ }));
     const instant = screen.getByRole('switch', { name: 'Instant alerts' });
     fireEvent.click(instant);
     expect(instant.getAttribute('aria-checked')).toBe('false');

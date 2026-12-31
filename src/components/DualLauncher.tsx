@@ -102,7 +102,7 @@ export function DualLauncher({ floating = true, pageFigures = false }: { floatin
                   aria-label={`Open ${slot.label}`}
                   className={`inline-flex items-center gap-1.5 rounded-full ${slot.bg} px-3 py-2 [@media(pointer:coarse)]:min-h-11 text-xs font-semibold text-ink-title transition border border-transparent ${slot.ring}`}
                 >
-                  <Icon size={15} className={slot.accent} /> {slot.label}
+                  <Icon aria-hidden size={15} className={slot.accent} /> {slot.label}
                 </button>
                 <button
                   type="button"
@@ -110,7 +110,7 @@ export function DualLauncher({ floating = true, pageFigures = false }: { floatin
                   aria-label="Switch action"
                   className="grid h-7 w-6 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-9 [@media(pointer:coarse)]:min-w-11 place-items-center rounded-full text-ink-dim transition hover:text-ink-title"
                 >
-                  <ChevronRight size={14} />
+                  <ChevronRight aria-hidden size={14} />
                 </button>
               </div>
             </div>

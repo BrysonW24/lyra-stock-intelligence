@@ -2,12 +2,16 @@
 
 import { useEffect, useId, useRef, useState } from 'react';
 import { CapitalContext } from '@/lib/onboarding';
-import { Coins, Cpu, GraduationCap, PiggyBank, Shield, TrendingUp } from 'lucide-react';
-import { Action, GroupLabel } from '@/components/ScreenKit';
+import { CircleAlert, Coins, Cpu, GraduationCap, RefreshCw, Shield, TrendingUp } from 'lucide-react';
+import { Action, Notice, SourceLine, TextAction, type TileGroup } from '@/components/ScreenKit';
 import { Sentences } from '@/components/Sentences';
-import { formatCurrency } from '@/lib/format';
+import { currencySign } from '@/lib/format';
+import { heldAndCash } from '@/lib/held-and-cash';
 import { Chips, ChoiceList, Sheet, SwitchRow } from '@/components/ScreenKitForms';
-import { AnswerRow, SetupAnswerFrame } from './SetupAnswerFrame';
+import { HeldAndCashCard, LargestAgainstLimit } from './MoneyPictures';
+import { AnswerRow } from './AnswerRow';
+import { SetupCard, SetupScreen, SetupTitle, useLaptop, useTitleFocus } from './SetupScreen';
+import { useHeldBook } from './use-held-book';
 import { Toggle } from '@/components/Toggle';
 
 interface CapitalContextFormProps {
@@ -24,6 +28,8 @@ interface CapitalContextFormProps {
   needsCurrency?: boolean;
   saving?: boolean;
   deviceOnly?: boolean;
+  /** The last save did not go through, in the words for it. `again` turns Done into Try again. */
+  failed?: { headline: string; lines?: string[]; again?: boolean };
 }
 
 /** The most a money box takes. Past this a figure is a slip of the hand, not a balance. */
@@ -54,8 +60,8 @@ export function readMoney(typed: string): { ok: true; text: string; value: numbe
 
 const CURRENCY_SIGN: Record<string, string> = { GBP: '£', EUR: '€' };
 
-/** The currency's own sign, as the money render writes a figure: A$5,000, $500, £20. None ('') has no sign. */
-const signFor = (currency?: string) => (currency === '' ? '' : currency && /^[A-Z]{3}$/.test(currency) ? formatCurrency(0, currency).replace(/[\d.,\s]/g, '') : '$');
+/** The currency's own sign in front of a figure: A$5,000, US$500, £20. None ('') has no sign. */
+const signFor = (currency?: string) => (currency ? currencySign(currency) : '');
 
 const labelClass = 'text-xs font-semibold uppercase tracking-[0.14em] text-ink-3';
 const moneyInputClass =
@@ -94,7 +100,7 @@ function MoneyInput({ value, onChange, onValidityChange, currency, question }: {
           className={question
             ? `h-[48px] w-full min-w-0 rounded-control bg-panel px-[12px] text-body tabular-nums text-ink outline-none focus:border-[1.5px] focus:border-blue focus:ring-4 focus:ring-blue-tint ${why ? 'border-[1.5px] border-negative' : 'border border-line-strong'}`
             : moneyInputClass}
-          placeholder={question === 'Added each month' ? 'e.g. 500' : 'e.g. 5000'}
+          placeholder={question === 'Added each month' ? 'e.g. 500' : question ? 'e.g. 5,000' : 'e.g. 5000'}
           aria-invalid={why ? true : undefined}
           aria-describedby={why ? noteId : undefined}
           value={why ? text : focused ? text : question && value != null ? `${signFor(currency)}${grouped(value)}` : grouped(value)}
@@ -134,16 +140,20 @@ const CURRENCIES = [
   ['EUR', 'Euro'], ['CAD', 'Canadian dollar'], ['NZD', 'New Zealand dollar'],
 ];
 
-const OUTCOMES = [
-  // The render folds these six into four rows and says to keep all six when they cannot be mapped
-  // cleanly: each is a stored answer the AI and What Lyra knows read back. Icons as it draws them.
-  { value: 'portfolio_growth', label: 'Portfolio growth', icon: TrendingUp },
-  { value: 'income_from_trading', label: 'Income from trading', icon: Coins },
-  { value: 'dividend_income', label: 'Dividend income', icon: PiggyBank },
+/**
+ * The rows onboarding-money-v3.html draws, with its tiles. It draws the two incomes as one row that asks which kind, and
+ * has no row for the last one here, which stays because readers have saved it and Ask and What Lyra knows read it back.
+ */
+const INCOME = 'income';
+const OUTCOMES: Array<{ value: string; label: string; second?: string; icon: typeof Coins; group?: TileGroup }> = [
+  { value: 'portfolio_growth', label: 'Portfolio growth', icon: TrendingUp, group: 'discover' },
+  { value: INCOME, label: 'Income', second: 'From trading or dividends', icon: Coins, group: 'practice' },
   { value: 'capital_preservation', label: 'Keeping what I have', icon: Shield },
-  { value: 'learning_discipline', label: 'Learning and discipline', icon: GraduationCap },
-  { value: 'high_growth_tech', label: 'High-growth tech exposure', icon: Cpu },
+  { value: 'learning_discipline', label: 'Learning and discipline', icon: GraduationCap, group: 'learn' },
+  { value: 'high_growth_tech', label: 'High-growth tech exposure', icon: Cpu, group: 'discover' },
 ];
+const INCOMES = [{ value: 'income_from_trading', label: 'Trading' }, { value: 'dividend_income', label: 'Dividends' }];
+const isIncome = (outcome?: string | null) => INCOMES.some(({ value }) => value === outcome);
 
 export function CapitalContextForm(props: CapitalContextFormProps) {
   const { capital, onChange, currencyUnread } = props;
@@ -151,6 +161,12 @@ export function CapitalContextForm(props: CapitalContextFormProps) {
   // The outcome list takes its name from the heading above it, so "What you want most" is said once.
   const outcomeHeading = useId();
   const [currencies, setCurrencies] = useState(false);
+  /** Income was tapped and no kind of it is chosen yet. */
+  const [incomeAsked, setIncomeAsked] = useState(false);
+  const incomeNote = useId();
+  const sideBySide = useLaptop();
+  const title = useTitleFocus(limits && !sideBySide ? 'limits' : 'money');
+  const book = useHeldBook({ wanted: Boolean(props.onClose), onDevice: Boolean(props.deviceOnly) });
   const [invalidFields, setInvalidFields] = useState<Record<string, boolean>>({});
   const onValidityChange = (field: string) => (invalid: boolean) =>
     setInvalidFields((current) => ({ ...current, [field]: invalid }));
@@ -189,11 +205,16 @@ export function CapitalContextForm(props: CapitalContextFormProps) {
   }, []);
 
   if (props.onClose) {
-    const { onClose, saving } = props;
+    const { onClose, saving, failed } = props;
     const more = !currency || currency === 'AUD' || currency === 'USD';
     function pick(code: string) {
       handleChange('baseCurrency', code);
       setCurrencies(false);
+    }
+    function want(outcome: string | null) {
+      setIncomeAsked(outcome === INCOME);
+      // null, not undefined: a cleared outcome has to reach the save, or the saved one comes back.
+      handleChange('primaryOutcome', outcome === INCOME ? null : outcome);
     }
     const money = (key: 'cashAvailable' | 'monthlyContribution' | 'defaultTradeAmount', label: string) => (
       <label className="grid min-w-0 gap-[4px]">
@@ -202,69 +223,93 @@ export function CapitalContextForm(props: CapitalContextFormProps) {
           onChange={(v) => handleChange(key, v)} onValidityChange={onValidityChange(key)} />
       </label>
     );
-    const title = limits ? 'The most in one holding?' : 'How much to invest?';
-    const invalid = limits ? invalidFields.defaultTradeAmount && capital.simulationEnabled : invalidFields.cashAvailable || invalidFields.monthlyContribution;
+    const amountsWrong = Boolean(invalidFields.cashAvailable || invalidFields.monthlyContribution);
+    const tradeWrong = Boolean(invalidFields.defaultTradeAmount && capital.simulationEnabled);
+    const income = incomeAsked || isIncome(capital.primaryOutcome);
+    const noKind = income && !isIncome(capital.primaryOutcome);
+    const last = limits || sideBySide;
+    const wrong = sideBySide ? amountsWrong || tradeWrong : limits ? tradeWrong : amountsWrong;
+    // Nothing typed is a fair answer here, so Continue stays open and quiet. A box to fix makes it quiet too.
+    const quiet = wrong || (!last && capital.cashAvailable == null && capital.monthlyContribution == null);
+    const button = (
+      <Action block quiet={quiet} disabled={wrong || saving} waits={last && noKind ? incomeNote : undefined}
+        onClick={last || props.needsCurrency ? onNext : () => setLimits(true)}>
+        {last && failed?.again && !saving ? <RefreshCw aria-hidden size={16} /> : null}
+        {saving ? 'Saving…' : !last ? 'Continue' : failed?.again ? 'Try again' : 'Done'}
+      </Action>
+    );
     return (
-      <SetupAnswerFrame label="Your money" title={title} step={limits ? 2 : 1} total={2}
-        back={limits ? () => setLimits(false) : onClose} close={onClose} saving={saving}
-        // The render draws this line under Continue on screen 1 only; screen 2 is one Back away from it.
-        note={limits ? undefined : `Lyra never moves money · ${props.deviceOnly ? 'Saved on this device' : 'Saved to your account'}`}
-        action={
-          // A box to fix turns Continue quiet, as the render draws it: the one gradient waits for a usable answer.
-          <Action block quiet={!!invalid} disabled={!!invalid || saving} onClick={limits || props.needsCurrency ? onNext : () => setLimits(true)}>
-            {saving ? 'Saving…' : limits ? 'Done' : 'Continue'}
-          </Action>
-        }>
-        <div hidden={limits}>
-          <div className="grid min-w-0 gap-[12px]">
-            <p className="text-sub text-ink-2"><Sentences plain headline="Optional." lines={['Used for what-if sums only.']} /></p>
-            <div className="grid gap-[4px]">
-              <div ref={chooser} className="flex flex-wrap items-center gap-2" role="group" aria-label="Account currency" aria-describedby={note ? currencyNote : undefined}>
-                <Chips label="Currency" value={currency} options={[{ value: 'AUD', label: 'AUD' }, { value: 'USD', label: 'USD' }]} onChange={pick} />
-                <button type="button" aria-haspopup="dialog" aria-pressed={!more} onClick={() => setCurrencies(true)}
-                  className={`min-h-11 rounded-full border px-4 text-sm ${more ? 'border-line-strong bg-panel text-ink-2' : 'border-transparent bg-blue-tint font-semibold text-blue-info'}`}>
-                  {more ? '4 more' : currency}
-                </button>
-              </div>
-              {note}
+      <SetupScreen label="Your money" step={last ? 2 : 1} of={2} wide close={onClose} saving={saving}
+        back={limits && !sideBySide ? () => setLimits(false) : undefined}>
+        {failed ? <Notice kind="trouble" icon={CircleAlert} headline={failed.headline} lines={failed.lines} /> : null}
+        <div className="grid min-w-0 gap-[12px] xl:grid-cols-2 xl:items-start xl:gap-[16px]">
+          <div hidden={limits && !sideBySide}>
+            <div className="grid min-w-0 gap-[12px]">
+              <SetupTitle title="How much to invest?" titleRef={limits && !sideBySide ? undefined : title}>
+                <Sentences plain headline="Optional." lines={['Used for what-if sums only.']} />
+              </SetupTitle>
+              <section aria-label="Your amounts" className="terminal-panel grid min-w-0 gap-[12px] rounded-panel p-[16px]">
+                <div className="grid gap-[4px]">
+                  <div ref={chooser} className="flex flex-wrap items-center gap-2" role="group" aria-label="Account currency" aria-describedby={note ? currencyNote : undefined}>
+                    <Chips label="Currency" value={currency} options={[{ value: 'AUD', label: 'AUD' }, { value: 'USD', label: 'USD' }]} onChange={pick} />
+                    <button type="button" aria-haspopup="dialog" aria-pressed={!more} onClick={() => setCurrencies(true)}
+                      className={`min-h-11 rounded-full border px-4 text-sm ${more ? 'border-line-strong bg-panel text-ink-2' : 'border-transparent bg-blue-tint font-semibold text-blue-info'}`}>
+                      {more ? '4 more' : currency}
+                    </button>
+                  </div>
+                  {note}
+                </div>
+                {money('cashAvailable', 'Cash available')}
+                {money('monthlyContribution', 'Added each month')}
+              </section>
+              <Sheet open={currencies} title="Currency" onClose={() => setCurrencies(false)}>
+                <ul>
+                  {CURRENCIES.map(([code, name]) =>
+                    <AnswerRow key={code} name={code} second={name} picked={currency === code} onClick={() => pick(code)} />)}
+                </ul>
+              </Sheet>
+              <HeldAndCashCard sum={amountsWrong ? null : heldAndCash(book, currency, capital.cashAvailable)} currency={currency} cash={capital.cashAvailable ?? 0} prices={book?.prices} />
+              {last ? null : button}
+              {/* Drawn on the first screen alone. */}
+              {limits && !sideBySide ? null : <SourceLine words={`Lyra never moves money · ${props.deviceOnly ? 'Saved on this device' : 'Saved to your account'}`} />}
             </div>
-            <Sheet open={currencies} title="Currency" onClose={() => setCurrencies(false)}>
-              <ul>
-                {CURRENCIES.map(([code, name]) =>
-                  <AnswerRow key={code} name={code} second={name} picked={currency === code} onClick={() => pick(code)} />)}
-              </ul>
-            </Sheet>
-            {money('cashAvailable', 'Cash available')}
-            {money('monthlyContribution', 'Added each month')}
+          </div>
+          <div hidden={!last}>
+            <div className="grid min-w-0 gap-[12px]">
+              {/* True: Lyra marks a holding over this share of the book "concentrated" (portfolio-actions.ts). */}
+              <SetupCard main={!sideBySide} title="The most in one holding?" titleRef={limits && !sideBySide ? title : undefined} sub="Lyra flags a holding that grows past this">
+                <div className="grid gap-[12px] px-[16px] pb-[12px]">
+                  <Chips label="Maximum position size" value={String(capital.maxPositionSizePct ?? '')}
+                    options={[5, 10, 15, 20].map((pct) => ({ value: String(pct), label: `${pct}%` }))}
+                    onChange={(pct) => handleChange('maxPositionSizePct', capital.maxPositionSizePct === Number(pct) ? undefined : Number(pct))} />
+                  <LargestAgainstLimit largest={book?.largest ?? null} limit={capital.maxPositionSizePct ?? undefined} prices={book?.prices} />
+                </div>
+              </SetupCard>
+              <SetupCard title="What you want most" titleId={outcomeHeading}
+                end={capital.primaryOutcome || income ? <TextAction label="Clear outcome" onClick={() => want(null)} /> : undefined}>
+                <ChoiceList label="What you want most" labelledBy={outcomeHeading} choices={OUTCOMES} mark="pick"
+                  value={income ? INCOME : (capital.primaryOutcome ?? null)} onChange={want} />
+                {income ? (
+                  <div className="grid gap-[4px] border-t border-line px-[16px] py-[12px]">
+                    <p id={incomeNote} className="text-sub text-ink-2">{noKind ? 'Choose which kind of income' : 'Income from'}</p>
+                    <Chips label="Income from" value={capital.primaryOutcome ?? null} options={INCOMES} onChange={(kind) => handleChange('primaryOutcome', kind)} />
+                  </div>
+                ) : null}
+              </SetupCard>
+              <section aria-label="Simulations" className="terminal-panel rounded-panel px-[16px]">
+                <ul>
+                  <SwitchRow name="Enable portfolio simulations" checked={!!capital.simulationEnabled} onChange={(enabled) => {
+                    if (!enabled) onValidityChange('defaultTradeAmount')(false);
+                    handleChange('simulationEnabled', enabled);
+                  }} />
+                </ul>
+                {capital.simulationEnabled ? <div className="pb-[16px]">{money('defaultTradeAmount', 'Default trade amount')}</div> : null}
+              </section>
+              {last ? button : null}
+            </div>
           </div>
         </div>
-        <div hidden={!limits}>
-          <div className="grid min-w-0 gap-[12px]">
-            {/* True: Lyra marks a holding over this share of the book "concentrated" (portfolio-actions.ts). */}
-            <p className="text-sub text-ink-2">Lyra flags a holding that grows past this.</p>
-            <Chips label="Maximum position size" value={String(capital.maxPositionSizePct ?? '')}
-              options={[5, 10, 15, 20].map((pct) => ({ value: String(pct), label: `${pct}%` }))}
-              onChange={(pct) => handleChange('maxPositionSizePct', capital.maxPositionSizePct === Number(pct) ? undefined : Number(pct))} />
-            <div className="mt-[12px] flex flex-wrap items-center justify-between gap-1">
-              <GroupLabel id={outcomeHeading}>What you want most</GroupLabel>
-              {/* null, not undefined: a cleared outcome has to reach the save, or the saved one comes back. */}
-              {capital.primaryOutcome && <button type="button" className="min-h-11 text-sub text-blue-info"
-                onClick={() => handleChange('primaryOutcome', null)}>Clear outcome</button>}
-            </div>
-            <div className="terminal-panel overflow-hidden rounded-card">
-              <ChoiceList label="What you want most" labelledBy={outcomeHeading} choices={OUTCOMES} mark="pick"
-                value={capital.primaryOutcome ?? null} onChange={(outcome) => handleChange('primaryOutcome', outcome)} />
-            </div>
-            <ul className="terminal-panel rounded-card px-[16px]">
-              <SwitchRow name="Enable portfolio simulations" checked={!!capital.simulationEnabled} onChange={(enabled) => {
-                if (!enabled) onValidityChange('defaultTradeAmount')(false);
-                handleChange('simulationEnabled', enabled);
-              }} />
-            </ul>
-            {capital.simulationEnabled && money('defaultTradeAmount', 'Default trade amount')}
-          </div>
-        </div>
-      </SetupAnswerFrame>
+      </SetupScreen>
     );
   }
 
@@ -380,5 +425,22 @@ export function CapitalContextForm(props: CapitalContextFormProps) {
         Continue
       </button>
     </div>
+  );
+}
+
+/** Your money while the saved answers are read: its title, its bars and the boxes' outlines, none of them a figure. */
+export function MoneyReading({ onClose }: { onClose: () => void }) {
+  return (
+    <SetupScreen label="Your money" step={1} of={2} wide close={onClose}>
+      <div className="grid min-w-0 gap-[12px] xl:grid-cols-2 xl:items-start xl:gap-[16px]">
+        <div className="grid min-w-0 gap-[12px]">
+          <SetupTitle title="How much to invest?" />
+          <div className="terminal-panel grid gap-[12px] rounded-panel p-[16px]">
+            <p role="status" className="sr-only">Reading your saved answers</p>
+            {['w-[70%]', 'w-full', 'w-full', 'w-full'].map((width, box) => <div key={box} aria-hidden className={`h-11 rounded-control bg-well ${width}`} />)}
+          </div>
+        </div>
+      </div>
+    </SetupScreen>
   );
 }

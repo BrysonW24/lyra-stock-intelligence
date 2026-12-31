@@ -8,7 +8,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 type Result = { data: unknown; error: unknown };
 const tables: Record<string, Result> = {};
 let userResult: { data: { user: { id: string } | null }; error: unknown };
-const recomputed = vi.hoisted(() => ({ score: null as number | null }));
+const recomputed = vi.hoisted(() => ({ score: null as number | null, daily: false, priceDay: null as string | null }));
 
 function query(table: string) {
   const result = () => tables[table] ?? { data: [], error: null };
@@ -31,13 +31,14 @@ vi.mock('next/headers', () => ({
 const createSupabaseServerClient = vi.fn();
 vi.mock('@/lib/supabase/server', () => ({ createSupabaseServerClient: () => createSupabaseServerClient() }));
 vi.mock('@/lib/live-signals', () => ({ applyLiveSignals: async (signals: { score: number }[]) =>
-  recomputed.score == null ? signals : signals.map((signal) => ({ ...signal, score: recomputed.score })) }));
+  recomputed.score == null ? signals : signals.map((signal) => ({ ...signal, score: recomputed.score, ...(recomputed.daily ? { scoredOn: 'daily', scoreDelta: 9, priceDay: recomputed.priceDay } : {}) })) }));
 const lookupMarketQuote = vi.fn();
 const readActions = vi.fn(async (_symbol: string): Promise<unknown> => ({ splits: [] }));
 vi.mock('@/lib/market/corporate-actions', () => ({ readHoldingActions: async () => ({}), readActions: (symbol: string) => readActions(symbol) }));
 vi.mock('@/lib/market/quote', () => ({ lookupMarketQuote: (symbol: string) => lookupMarketQuote(symbol) }));
 
 import { getDashboardData } from '@/lib/data';
+import { nyParts } from '@/lib/market-calendar';
 
 const position = {
   id: 'p1',
@@ -52,6 +53,8 @@ const position = {
 
 beforeEach(() => {
   recomputed.score = null;
+  recomputed.daily = false;
+  recomputed.priceDay = null;
   jar.cookies = {};
   jar.outside = false;
   for (const key of Object.keys(tables)) delete tables[key];
@@ -120,7 +123,7 @@ function expectUnavailable(data: Awaited<ReturnType<typeof getDashboardData>>) {
 }
 
 describe('getDashboardData in live mode', () => {
-  it.each(['stock_tickers', 'stock_scanner_runs', 'stock_alerts', 'portfolio_positions', 'watchlist_items'])(
+  it.each(['stock_tickers', 'stock_scanner_runs', 'stock_alerts', 'portfolio_positions', 'watchlist_items', 'portfolio_signal_overlay', 'watchlist_signal_overlay'])(
     'reports data unavailable, not the sample book, when the %s read fails',
     async (table) => {
       tables[table] = { data: null, error: { message: 'paused' } };
@@ -144,6 +147,18 @@ describe('getDashboardData in live mode', () => {
     expectUnavailable(await getDashboardData());
   });
 
+  it('reports data unavailable, never an empty portfolio, when the sign-in check was turned away for too many requests', async () => {
+    userResult = { data: { user: null }, error: { name: 'AuthApiError', status: 429 } };
+    expectUnavailable(await getDashboardData());
+  });
+
+  it('is an honest empty portfolio and watchlist when every read worked and found nothing', async () => {
+    const data = await getDashboardData();
+    expect(data.unavailable).toBeUndefined();
+    expect(data.portfolio).toEqual([]);
+    expect(data.watchlist).toEqual([]);
+  });
+
   it('never borrows sample rows for an empty database', async () => {
     const data = await getDashboardData();
     expect(data.unavailable).toBeFalsy();
@@ -151,6 +166,50 @@ describe('getDashboardData in live mode', () => {
     expect(data.scoreHistory).toEqual([]);
     expect(data.latestRun.status).toBe('skipped');
     expect(data.latestRun.tickersScanned).toBe(0);
+  });
+
+  it('gives the frame the names with no new price from the scan or the page, leaving out a company that has gone', async () => {
+    const at = Date.now() - 20 * 60_000;
+    const bar = (hours: number) => new Date(at - hours * 3_600_000).toISOString();
+    const ticker = (symbol: string, hours: number | null) => ({
+      symbol, is_active: true, scan_enabled: true, scan_timeframe: '1h',
+      stock_signals: hours === null ? [] : [{ symbol, timeframe: '1h', candle_time: bar(hours), signal_score: 60, raw_payload: {} }],
+    });
+    tables.stock_tickers = { data: [ticker('AMD', 2), ticker('MU', 1), ticker('NVDA', 1), ticker('VRNS', null)], error: null };
+    tables.stock_scanner_runs = {
+      data: [{
+        job_name: 'hourly_stock_scanner', timeframe: '1h', status: 'success', started_at: bar(0.1), finished_at: bar(0), tickers_scanned: 3, signals_created: 3,
+        payload: {
+          symbols_scanned: ['AMD', 'MU', 'NVDA'], symbols_not_scored: [], symbols_failed: [],
+          scan_coverage: { version: 1, universe: 'active_scan_tickers', listed_count: 3, scored_count: 3, price_only_count: 0, price_only_symbols: [] },
+        },
+      }],
+      error: null,
+    };
+    const held = await getDashboardData();
+    expect(held.latestRun.late).toEqual({ names: ['AMD'], of: 3 });
+    expect(held.late).toEqual([{ symbol: 'AMD', companyName: 'AMD', priceDay: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) }]);
+    expect(held.signals.filter((signal) => signal.late).map((signal) => signal.symbol)).toEqual(['AMD']);
+    // The page's own daily read brought every name's newest price, so none is late on it.
+    recomputed.score = 70;
+    recomputed.daily = true;
+    recomputed.priceDay = nyParts(new Date(bar(1))).date;
+    const read = await getDashboardData();
+    expect(read.latestRun.late).toEqual({ names: [], of: 3 });
+    expect(read.late).toEqual([]);
+    expect(read.signals.some((signal) => signal.late)).toBe(false);
+    recomputed.score = null;
+
+    // A last scan over five days old leaves every list, and only that name's own page is given its row.
+    tables.stock_tickers.data = [ticker('AMD', 24 * 8), ticker('MU', 1), ticker('NVDA', 1), ticker('VRNS', null)];
+    const own = await getDashboardData({ symbol: 'AMD', receive: () => {} });
+    expect(own.signals.map((signal) => signal.symbol)).not.toContain('AMD');
+    expect(own.asked).toMatchObject({ symbol: 'AMD', late: true });
+    expect((await getDashboardData({ symbol: 'MU', receive: () => {} })).asked).toBeUndefined();
+    expect((await getDashboardData()).asked).toBeUndefined();
+    // Its own daily read is up to date, so its page is an ordinary one.
+    recomputed.score = 70;
+    expect((await getDashboardData({ symbol: 'AMD', receive: () => {} })).asked).not.toHaveProperty('late');
   });
 
   it('prices a holding outside the scanned universe from a live quote, in its own currency', async () => {
@@ -182,7 +241,7 @@ describe('getDashboardData in live mode', () => {
   });
 
   it('leaves the move of a scanned signal that stored no day change not known, and keeps a stored flat day', async () => {
-    const row = (raw_payload: object) => ({ symbol: 'CBA.AX', company_name: 'CBA', is_active: true, scan_timeframe: '1h',
+    const row = (raw_payload: object) => ({ symbol: 'CBA.AX', company_name: 'CBA', is_active: true, scan_enabled: true, scan_timeframe: '1h',
       stock_signals: [{ symbol: 'CBA.AX', timeframe: '1h', candle_time: new Date().toISOString(), signal_score: 61, signal_type: 'momentum_recovery_v1', signal_status: 'watchlist_setup', raw_payload }] });
     tables.stock_tickers = { data: [row({ close: 120 })], error: null };
     expect((await getDashboardData()).signals.find((signal) => signal.symbol === 'CBA.AX')?.priceChange1d).toBeNaN();
@@ -214,13 +273,35 @@ describe('getDashboardData in live mode', () => {
     tables.portfolio_positions = { data: [position], error: null };
     tables.portfolio_signal_overlay = { data: [scoredOverlay(new Date().toISOString())], error: null };
     const [holding] = (await getDashboardData()).portfolio;
-    expect(holding).toMatchObject({ scanned: true, currentPrice: 130, signalScore: 72, scoreDelta: 5, rsi: 44, macdState: 'improving' });
+    expect(holding).toMatchObject({ scanned: true, currentPrice: 130, signalScore: 72, hourlyScore: true, scoreDelta: 5, rsi: 44, macdState: 'improving' });
+  });
+
+  it("leaves out a daily score's change beside the scan's hourly score, and keeps one on the same prices", async () => {
+    const now = new Date().toISOString();
+    tables.stock_tickers = { data: [{ symbol: 'CBA.AX', company_name: 'CBA', is_active: true, scan_enabled: true, scan_timeframe: '1h', stock_signals: [{ symbol: 'CBA.AX', timeframe: '1h', candle_time: now, signal_score: 72, signal_score_delta: 5, signal_status: 'watchlist_setup', close: 130 }] }], error: null };
+    tables.portfolio_positions = { data: [position], error: null };
+    tables.portfolio_signal_overlay = { data: [scoredOverlay(now)], error: null };
+    // Both from the hourly scan: the change is that score's own.
+    const [same] = (await getDashboardData()).portfolio;
+    expect(same).toMatchObject({ signalScore: 72, hourlyScore: true, scoreDelta: 5 });
+    expect(same).not.toHaveProperty('changeLeftOut');
+    // The name is read again on daily prices: 61, up 9. The hourly 72 stays, and the 9 is not put beside it.
+    recomputed.score = 61;
+    recomputed.daily = true;
+    const mixed = await getDashboardData();
+    expect(mixed.signals[0]).toMatchObject({ score: 61, scoreDelta: 9 });
+    expect(mixed.portfolio[0]).toMatchObject({ signalScore: 72, hourlyScore: true, scoreDelta: null, changeLeftOut: true });
+    // With no score from the scan, both are daily and the change is shown.
+    tables.portfolio_signal_overlay = { data: [], error: null };
+    const [daily] = (await getDashboardData()).portfolio;
+    expect(daily).toMatchObject({ signalScore: 61, scoreDelta: 9 });
+    expect(daily).not.toHaveProperty('changeLeftOut');
   });
 
   it('keeps the account watch setup equal to its name page while naming a different alert scan score', async () => {
     const now = new Date().toISOString();
     recomputed.score = 73; // Daily-bar name-page recompute, separate from the worker's stored 1H score.
-    tables.stock_tickers = { data: [{ symbol: 'CBA.AX', company_name: 'CBA', is_active: true, scan_timeframe: '1h', stock_signals: [{ symbol: 'CBA.AX', timeframe: '1h', candle_time: now, signal_score: 61, signal_type: 'momentum_recovery_v1', signal_status: 'watchlist_setup', raw_payload: { close: 120 } }] }], error: null };
+    tables.stock_tickers = { data: [{ symbol: 'CBA.AX', company_name: 'CBA', is_active: true, scan_enabled: true, scan_timeframe: '1h', stock_signals: [{ symbol: 'CBA.AX', timeframe: '1h', candle_time: now, signal_score: 61, signal_type: 'momentum_recovery_v1', signal_status: 'watchlist_setup', raw_payload: { close: 120 } }] }], error: null };
     tables.watchlist_items = { data: [{ id: 'w1', symbol: 'CBA.AX', target_price: null, target_signal_score: 75, notes: null, is_active: true }], error: null };
     tables.watchlist_signal_overlay = { data: [{ ...scoredOverlay(now), signal_score: 88, watchlist_trigger_state: 'triggered', watchlist_item_id: 'w1' }], error: null };
     const data = await getDashboardData();
@@ -284,7 +365,7 @@ describe('getDashboardData in live mode', () => {
     const now = Date.now();
     const iso = (ms: number) => new Date(ms).toISOString();
     tables.stock_tickers = {
-      data: [{ symbol: 'CBA.AX', company_name: 'CBA', is_active: true, scan_timeframe: '1h', stock_signals: [{ symbol: 'CBA.AX', timeframe: '1h', candle_time: iso(now), signal_score: 70, signal_type: 'momentum_recovery_v1', signal_status: 'watchlist_setup', raw_payload: { close: 120 } }] }],
+      data: [{ symbol: 'CBA.AX', company_name: 'CBA', is_active: true, scan_enabled: true, scan_timeframe: '1h', stock_signals: [{ symbol: 'CBA.AX', timeframe: '1h', candle_time: iso(now), signal_score: 70, signal_type: 'momentum_recovery_v1', signal_status: 'watchlist_setup', raw_payload: { close: 120 } }] }],
       error: null,
     };
     lookupMarketQuote.mockResolvedValue({ valid: true, price: 120, currency: 'AUD' });
@@ -382,7 +463,9 @@ describe('a ticker Lyra has retired', () => {
   const tickerRow = (symbol: string, is_active: boolean) => ({
     symbol,
     company_name: symbol === 'ANSS' ? 'Ansys' : 'Nvidia',
+    category: 'software',
     is_active,
+    scan_enabled: is_active,
     scan_timeframe: '1h',
     stock_signals: [signalRow(symbol)],
   });
@@ -400,6 +483,16 @@ describe('a ticker Lyra has retired', () => {
     expect(data.signals.map((s) => s.symbol)).toEqual(['NVDA']);
     expect(data.tickers.map((t) => t.symbol)).toEqual(['NVDA']);
     expect(data.retiredSymbols).toEqual(['ANSS']);
+  });
+
+  it('is retired by the list of endings alone, while the database still has it switched on', async () => {
+    tables.stock_tickers = { data: [tickerRow('ANSS', true), tickerRow('NVDA', true)], error: null };
+    const data = await getDashboardData();
+    expect(data.signals.map((s) => s.symbol)).toEqual(['NVDA']);
+    expect(data.tickers.map((t) => t.symbol)).toEqual(['NVDA']);
+    expect(data.retiredSymbols).toEqual(['ANSS']);
+    expect(data.portfolio[0].currentPrice).toBeNaN();
+    expect(lookupMarketQuote).not.toHaveBeenCalled();
   });
 
   it('gets no price on a holding or a watch row', async () => {
@@ -423,5 +516,16 @@ describe('an account watch level changed since the last scan', () => {
     expect(row.id).toBe('w1');
     expect(row.distanceToTarget).toBe(100);
     expect(row.triggerState).toBe('not_ready');
+  });
+
+  it('hands on the hour last read and when the level was set, and neither where no level is set', async () => {
+    const [scanned, set] = [2, 1].map((hours) => new Date(Date.now() - hours * 3_600_000).toISOString());
+    const item = { id: 'w1', symbol: 'ZZZ', target_price: 50, target_price_set_at: set, is_active: true };
+    tables.watchlist_items = { data: [item], error: null };
+    tables.watchlist_signal_overlay = { data: [{ watchlist_item_id: 'w1', symbol: 'ZZZ', candle_time: scanned, created_at: scanned, current_price: 100 }], error: null };
+    expect((await getDashboardData()).watchlist[0]).toMatchObject({ levelBarAt: scanned, levelSetAt: set });
+    tables.watchlist_items = { data: [{ ...item, target_price: null }], error: null };
+    const [bare] = (await getDashboardData()).watchlist;
+    expect([bare.levelBarAt, bare.levelSetAt]).toEqual([undefined, undefined]);
   });
 });

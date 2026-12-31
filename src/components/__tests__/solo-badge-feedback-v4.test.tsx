@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-/** Audit V4-137/138 (row 456, partial): the Solo badge says what Solo means on a tap; the feedback form has real labels and phone-sized fields. */
+/** Audit V4-137/138 (row 456, partial): the bell says what Solo means on a tap; the feedback form has real labels and phone-sized fields. */
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -9,23 +9,28 @@ vi.mock('@/lib/supabase/client', () => ({
 }));
 vi.mock('next/navigation', () => ({ usePathname: () => '/', useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
 
-import { AlertStatusBadge } from '@/components/AlertStatusBadge';
+import { AlertsBell } from '@/components/AlertsBell';
 import { FeedbackWidget } from '@/components/FeedbackWidget';
 
 afterEach(cleanup);
 
-describe('Solo badge', () => {
-  it('tap shows what Solo means, a second tap or an outside tap hides it', () => {
-    render(<AlertStatusBadge />);
-    expect(document.querySelector('[data-solo-note]')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: /solo/i }));
-    expect(document.querySelector('[data-solo-note]')!.textContent).toMatch(/saved on this device/i);
-    expect(document.querySelector('[data-solo-note]')!.textContent).toMatch(/no alerts/i);
-    fireEvent.click(screen.getByRole('button', { name: /solo/i }));
-    expect(document.querySelector('[data-solo-note]')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: /solo/i }));
-    fireEvent.click(document.querySelector('span.fixed.inset-0')!);
-    expect(document.querySelector('[data-solo-note]')).toBeNull();
+describe('the bell in Solo', () => {
+  it('tap says Solo sends no alerts and opens Latest news; a second tap or a press outside closes it', () => {
+    render(<AlertsBell />);
+    const bell = screen.getByRole('button', { name: 'Alerts' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    fireEvent.click(bell);
+    expect(screen.getByRole('status').textContent).toMatch(/Solo sends no alerts/);
+    expect(screen.getByRole('status').textContent).toMatch(/saved on this device/i);
+    expect(screen.getByRole('link', { name: 'Latest news' }).getAttribute('href')).toBe('/wire');
+    // There is nothing to hold back, so there is no switch and no mute.
+    expect(screen.queryByRole('switch')).toBeNull();
+    expect(screen.queryByText('Mute')).toBeNull();
+    fireEvent.click(bell);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    fireEvent.click(bell);
+    fireEvent.mouseDown(document.body);
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });
 

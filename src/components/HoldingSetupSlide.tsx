@@ -4,8 +4,8 @@ import { missingLine } from '@/lib/reading-words';
 import type { ActionState, PortfolioHolding, SignalRow, TickerSetting } from '@/types/scanner';
 import { toneClass } from '@/lib/format';
 import { useDirectCalls } from '@/components/DirectCalls';
-import { changeText, FIRST_SCAN, isKnown, NO_CHANGE, NO_SCORE_YET } from '@/lib/score-words';
-import { ScoreLabel } from '@/components/track-record/ScoreLabel';
+import { comparedDelta, comparedText, rulesChanged } from '@/lib/score-comparison';
+import { FIRST_SCAN, isKnown, NO_CHANGE, NO_SCORE_YET } from '@/lib/score-words';
 
 /** Human label + tone for the backend-owned action state. */
 const ACTION_META: Record<ActionState, { label: string; tone: 'good' | 'warn' | 'bad' | 'neutral' }> = {
@@ -42,19 +42,19 @@ interface HoldingSetupSlideProps {
   signal: SignalRow;
   holding?: PortfolioHolding;
   ticker?: TickerSetting;
-  /** False where the row that opens this slide already carries the label. */
-  scoreLabel?: boolean;
 }
 
 /** "at 72/100, with a +3 point change since the previous read." - or its first scan, no change, or no score yet. */
-function readWords(signal: Pick<SignalRow, 'score' | 'scoreDelta'>): string {
+function readWords(signal: Pick<SignalRow, 'score' | 'scoreDelta' | 'scoredOn' | 'dailyComparison' | 'scanComparison'>): string {
   if (!isKnown(signal.score)) return `with ${NO_SCORE_YET}.`;
   if (!isKnown(signal.scoreDelta)) return `at ${signal.score}/100, its ${FIRST_SCAN}.`;
+  if (rulesChanged(signal)) return `at ${signal.score}/100, scored by new rules, so it is not compared with the score before.`;
+  if (comparedDelta(signal) === null) return `at ${signal.score}/100, with no score for the trading day before.`;
   if (Math.round(signal.scoreDelta) === 0) return `at ${signal.score}/100, with ${NO_CHANGE} since the previous read.`;
-  return `at ${signal.score}/100, with a ${changeText(signal.scoreDelta, signal.score)} point change since the previous read.`;
+  return `at ${signal.score}/100, with a ${comparedText(signal)} point change since the previous read.`;
 }
 
-export function HoldingSetupSlide({ signal, ticker, scoreLabel = true }: HoldingSetupSlideProps) {
+export function HoldingSetupSlide({ signal, ticker }: HoldingSetupSlideProps) {
   const direct = useDirectCalls();
   const action = ACTION_META[signal.actionState] ?? ACTION_META.watch;
   // The step-to-take words only where a direct call is allowed (row 609, check 8); a measured reading otherwise.
@@ -88,14 +88,13 @@ export function HoldingSetupSlide({ signal, ticker, scoreLabel = true }: Holding
           {isKnown(signal.score) ? (
             <>
               Setup <span className="text-sm font-semibold text-ink">{signal.score}</span>/100{' '}
-              <span className={toneClass(signal.scoreDelta)}>{changeText(signal.scoreDelta, signal.score)}</span>
+              <span className={toneClass(comparedDelta(signal))}>{comparedText(signal)}</span>
             </>
           ) : (
             'No score yet'
           )}
         </span>
       </div>
-      {scoreLabel && isKnown(signal.score) ? <ScoreLabel /> : null}
 
       {showsRuleView && (
         <div className="space-y-0.5 text-xs text-ink-3">

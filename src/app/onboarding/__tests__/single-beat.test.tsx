@@ -129,6 +129,31 @@ describe('answering one setup question later', () => {
     expect(calls[0].body).toMatchObject({ symbol: 'NVDA', quantity: 2, averageBuyPrice: 100 });
   });
 
+  it('holdings: a try with no answer is sent again as the same holding, so it is never saved twice', async () => {
+    saveOnboardingProgress({
+      state: { ...createInitialOnboardingState('full_setup'), portfolio: [{ symbol: 'NVDA', quantity: 2, averageBuyPrice: 100 }, { symbol: 'CBA.AX', quantity: 3, averageBuyPrice: 90 }] },
+      currentStep: 5,
+      phase: 'questionnaire',
+      savedAt: '2026-12-07T00:00:00Z',
+    });
+    failing = '/api/portfolio';
+    await answer('holdings');
+    expect(await screen.findByText(/could not save holdings for NVDA, CBA.AX/i)).toBeTruthy();
+    failing = null;
+    // The button does nothing until the first try has ended. Not pressed again once the second is sent: the next
+    // question has the same button.
+    await waitFor(() => {
+      if (calls.length === 2) fireEvent.click(screen.getByText(/^(continue|next:|save answers$)/i));
+      expect(calls.length).toBeGreaterThan(2);
+    });
+    await movedTo('watchlist');
+    const sent = calls.filter(({ url }) => url === '/api/portfolio').map(({ body }) => [body.symbol, body.id]);
+    expect(sent).toHaveLength(4);
+    expect(sent.slice(2)).toEqual(sent.slice(0, 2));
+    expect(new Set(sent.map(([, id]) => id)).size).toBe(2);
+    expect(sent[0]![1]).toMatch(/^[0-9a-f-]{36}$/);
+  });
+
   it('holdings: a refused row is not reported as saved', async () => {
     // The lot index also covers removed rows, so this refusal can mean the holding is NOT in the book.
     vi.stubGlobal('fetch', async (url: string) => ({
@@ -147,6 +172,21 @@ describe('answering one setup question later', () => {
     expect(replace).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['?beat=capital&only=1&then=goal', '/goal/set'],
+    ['?beat=capital&only=1', '/'],
+    // Only that one word is read, so an address can never send anyone anywhere else.
+    ['?beat=capital&only=1&then=https://example.com', '/'],
+  ])('%s goes on to %s once it is saved', async (address, to) => {
+    window.history.replaceState(null, '', `/onboarding${address}`);
+    render(<OnboardingPage />);
+    // Two screens: the money, then the limits.
+    fireEvent.click(await screen.findByText('Continue'));
+    expect(replace).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByText('Done'));
+    await waitFor(() => expect(replace).toHaveBeenCalledWith(to));
+  });
+
   it('says so on screen when that one save fails', async () => {
     failing = '/api/onboarding';
     await answer('capital');
@@ -162,6 +202,15 @@ describe('answering one setup question later', () => {
     await saved(beat);
     expect(loadLocalHoldings().map((h) => h.symbol)).toEqual(['CBA.AX']);
     expect(loadLocalWatchlist().map((w) => w.symbol)).toEqual(['AMD']);
+  });
+
+  it('Solo watchlist: keeps a saved score, which this step never shows, with the level and note it does', async () => {
+    configured = false;
+    const kept = [{ symbol: 'AMD', targetBuyPrice: 130, targetSignalScore: 70, notes: 'chips', levelSetAt: '2026-11-02T00:00:00.000Z' }];
+    saveLocalWatchlist(kept);
+    await answer('watchlist');
+    await saved('watchlist');
+    expect(loadLocalWatchlist()).toEqual(kept);
   });
 
   it('an old Solo Alerts link exits to the no-delivery information without changing the book', async () => {

@@ -65,15 +65,46 @@ const MONITORED = [
   // One ~120-byte row per copy of a scheduled read (migration 127, applied by hand): friends and accounts x 2 reads a day.
   // The next firing of the same slot is its only reader, so a row is spent after a day; nothing prunes it yet.
   { table: 'read_claims', ageColumn: 'claimed_at', horizonDays: 3, budgetMb: 5, prunedBy: 'none', awaitingApply: true, feeds: 'the next firing of the same read slot, so no copy is sent twice' },
+  // One ~200-byte row per chat, Sydney day and slot (migration 165, applied by hand). Spent once the slot's day is over; nothing prunes it yet.
+  { table: 'circle_destination_slots', ageColumn: 'reserved_at', horizonDays: 3, budgetMb: 5, prunedBy: 'none', awaitingApply: true, feeds: 'the next sender to the same chat in the same slot, so a chat never gets two reads for one slot' },
+  // The database's copy of each published market read (migration 147, applied by hand): one row of a few KB per US
+  // session, about 250 a year. The Updates page reads the newest one, and only when the shared store does not answer.
+  { table: 'published_reads', ageColumn: 'saved_at', horizonDays: null, budgetMb: 5, prunedBy: 'keep', awaitingApply: true, feeds: 'the Updates page and /api/updates/latest, when the shared store does not answer' },
+  // The facts each market read is written from (migration 152, applied by hand): one row of about 60 KB per US
+  // session. The app deletes rows more than 30 days older than the session it saves, so about 22 rows are held.
+  // Read only when the shared store does not answer, or answers and holds nothing for a session.
+  { table: 'published_read_facts', ageColumn: 'saved_at', horizonDays: 30, budgetMb: 5, prunedBy: 'the app, at each save (src/lib/updates/saved-facts.ts)', awaitingApply: true, feeds: 'the facts route, the publish check and the Updates page figures, when the shared store does not answer' },
+  // The evening briefing on a night the shared store does not answer (migration 156, applied by hand): one row of a
+  // few KB per such evening, none on any other. Read only while the store is away, and once more to put it back.
+  { table: 'published_briefings', ageColumn: 'saved_at', horizonDays: null, budgetMb: 5, prunedBy: 'keep', awaitingApply: true, feeds: 'the briefing job, /briefing, /updates and the Home card, when the shared store does not answer' },
   // Market moves worth a look, a few hundred rows a year. Migration 080 is applied by hand.
   // Nightly dividend history (migration 094, applied by hand): a few rows per name per year.
   { table: 'dividends', ageColumn: 'ex_date', horizonDays: null, budgetMb: 5, prunedBy: 'keep', awaitingApply: true, feeds: 'dividend dates and amounts, each with its source and time read' },
+  // The day each US company next reports (migration 160, applied by hand): one ~200-byte row a company, written over each night.
+  { table: 'next_results', ageColumn: 'read_at', horizonDays: null, budgetMb: 1, prunedBy: 'keep (replaced in place)', awaitingApply: true, feeds: 'the Next results row on the stock page (src/components/tickers/next-results.ts)' },
+  // Stories that name each scanned US company, by day (migration 162, applied by hand): one ~90-byte row a company a day,
+  // about 36,000 a year for 99 companies (3 MB). Kept: what is usual for a company, and what followed an earlier rise, are
+  // worked from it. At 600 companies it is about 20 MB a year, so set a horizon before the list grows to that.
+  { table: 'company_story_days', ageColumn: 'day', horizonDays: null, budgetMb: 10, prunedBy: 'keep', awaitingApply: true, feeds: 'nothing yet - the usual day on a stock news page, once that page is switched on' },
+  // The nine ranking factors of each company on each day it was assessed (migration 166, applied by hand): one packed
+  // row of about 700 bytes a company a weekday, about 1.6 MB a month for 99 companies. Kept, and never changed: a ranking can only be tested on
+  // what was known then. At 600 companies it is about 10 MB a month, so make room before that.
+  { table: 'ranking_factor_days', ageColumn: 'day', horizonDays: null, budgetMb: 30, prunedBy: 'keep', awaitingApply: true, feeds: 'nothing yet - the test of the company ranking on what was known at the time' },
+  // The score Radar's list is ordered by, for each name after each session (migration 168, applied by hand): one ~110-byte
+  // row a name a weekday, about 3 MB a year for 99 names. Kept: a past list can't be rebuilt without it.
+  { table: 'radar_score_days', ageColumn: 'day', horizonDays: null, budgetMb: 10, prunedBy: 'keep', awaitingApply: true, feeds: 'nothing a reader sees yet - rebuilding a past Radar list from what it showed' },
+  // Each followed company's daily close (migration 169, applied by hand): one ~100-byte row a trading day with its key,
+  // about 0.2 MB a month for 99 companies and two funds. Kept: the ranking is tested over 756 trading days, again and again.
+  { table: 'price_closes', ageColumn: 'day', horizonDays: null, budgetMb: 20, prunedBy: 'keep', awaitingApply: true, feeds: 'nothing yet - the forward test of the company ranking (20, 126 and 756 trading days)' },
+  { table: 'share_events', ageColumn: 'day', horizonDays: null, budgetMb: 2, prunedBy: 'keep', awaitingApply: true, feeds: 'nothing yet - puts two closes from price_closes on the same footing' },
   // Tonight's crossovers, rewritten each night (migration 101, applied by hand): a few dozen rows.
   { table: 'crossover_signals', ageColumn: 'read_at', horizonDays: null, budgetMb: 2, prunedBy: 'rewritten nightly (departed rows deleted)', awaitingApply: true, feeds: 'nothing yet - a ranked crossover view, once built' },
   // Insiders' open-market purchases (migration 125, applied by hand): one ~250-byte row a filing, a few hundred a year.
   { table: 'insider_buys', ageColumn: 'filed_on', horizonDays: null, budgetMb: 2, prunedBy: 'keep', awaitingApply: true, feeds: 'the insider family of the crossover job, and a later test of whether clusters of buying helped' },
   // Each scanned US company's year of profit and share counts (migration 135, applied by hand): one ~500-byte row a company, replaced in place.
   { table: 'company_values', ageColumn: 'tried_at', horizonDays: null, budgetMb: 2, prunedBy: 'keep', awaitingApply: true, feeds: 'the price for each $1 of profit and the company value on the scan list (src/lib/sec/company-value.ts)' },
+  // The newest once-a-day score of each company outside the scan (migration 154, applied by hand): one row under 1 KB, written over.
+  { table: 'daily_scores', ageColumn: 'tried_at', horizonDays: null, budgetMb: 2, prunedBy: 'keep (replaced in place)', awaitingApply: true, feeds: 'Small companies and the page of a stock outside the half-hourly scan' },
   // Live government awards as read (migration 095, applied by hand): tens of rows, rewritten in place by award id.
   { table: 'gov_awards', ageColumn: 'read_at', horizonDays: null, budgetMb: 5, prunedBy: 'keep', awaitingApply: true, feeds: 'the award record links, kept as read' },
   { table: 'market_events', ageColumn: 'session_date', horizonDays: 90, budgetMb: 5, prunedBy: 'nightly prune-old-rows.sql (under PRUNE_OLD_ROWS, on since 10 Dec 2026; skipped while the table is absent)', awaitingApply: true, feeds: 'nothing yet - the message jobs, once built' },
@@ -86,6 +117,10 @@ const MONITORED = [
   // How the charts connect (migration 141, applied by hand): 49 rows of about 1 KB, replaced in place each weekday.
   { table: 'indicator_connections', ageColumn: 'as_of', horizonDays: null, budgetMb: 1, prunedBy: 'keep (replaced in place)', awaitingApply: true, feeds: 'nothing yet - How they connect and If this, then what, under The world today' },
   { table: 'filing_summaries', ageColumn: 'written_at', horizonDays: null, budgetMb: 5, prunedBy: 'keep', feeds: 'the opened filing on /filings - each line with the SEC passage it came from (~3 KB a row, 12 a night at most)' },
+  // Each new annual or quarterly report set against last year's (migration 173, applied by hand): about 250 rows a year at about 80 KB.
+  { table: 'filing_comparisons', ageColumn: 'written_at', horizonDays: null, budgetMb: 25, prunedBy: 'keep', awaitingApply: true, feeds: 'What changed, on the page of a yearly or quarterly report' },
+  // Each small company's SEC filing list (migration 025, in the database since then): 30 rows of about 1 KB, replaced in place each night.
+  { table: 'small_cap_source_events', ageColumn: 'created_at', horizonDays: null, budgetMb: 1, prunedBy: 'keep (replaced in place)', feeds: 'the small company page - what it filed in the last 30 days, and when SEC was read' },
   // The stock page's company facts (migration 129, applied by hand): at most four rows a company, replaced in place.
   // At 700 companies it measured 1.74 MB and is 2.27 MB at the most (24 Dec 2026, lyra-architecture/
   // 2026-12-24-company-page-sources.md). Nothing trims it, so the budget sits above that most: 3 MB.
@@ -93,6 +128,8 @@ const MONITORED = [
   // The weekly reference stock list (migration 089, applied by hand): a few thousand rows, rewritten in place.
   { table: 'reference_stocks', ageColumn: 'profiled_at', horizonDays: null, budgetMb: 5, prunedBy: 'keep', awaitingApply: true, feeds: 'ticker type-ahead, company logos and size sorting' },
   { table: 'world_sessions', ageColumn: 'session_date', horizonDays: 730, budgetMb: 40, prunedBy: 'none', awaitingApply: true, feeds: 'world board + circle reads (100d)' },
+  // What a future's close was before it was rewritten (migration 167, applied by hand): 8 futures, about 2,100 rows a year.
+  { table: 'world_session_versions', ageColumn: 'read_at', horizonDays: null, budgetMb: 5, prunedBy: 'keep', awaitingApply: true, feeds: 'commodity prices and lines as of an earlier moment' },
   // Adds a reader confirmed in Ask (migration 118, applied by hand): a handful a reader a month, ~150
   // bytes a row, and every row goes with the account. Kept: no retention rule is needed at this size.
   { table: 'confirmed_changes', ageColumn: 'created_at', horizonDays: null, budgetMb: 2, prunedBy: 'keep', awaitingApply: true, feeds: 'Changes Lyra made (/account/changes)' },
@@ -108,9 +145,21 @@ const MONITORED = [
   // How deep a fall a reader said they would sit through (migration 143, applied by hand): one ~60-byte row an
   // account, and it goes with the account.
   { table: 'account_fall_limits', ageColumn: 'updated_at', horizonDays: null, budgetMb: 2, prunedBy: 'keep', feeds: 'the reader\'s own limit, drawn on Portfolio and the stock page (/api/account/fall-limit)' },
+  // How confident a reader was in a holding on a day, and why (migration 161, applied by hand): one ~120-byte row a
+  // holding a day they answer, and it goes with the account.
+  { table: 'holding_check_ins', ageColumn: 'updated_at', horizonDays: null, budgetMb: 5, prunedBy: 'keep', awaitingApply: true, feeds: 'the reader\'s own check-ins, drawn on Portfolio (/api/account/check-ins)' },
+  // Every purchase saved and every change to one, before and after (migration 175, applied by hand): one ~400-byte row a
+  // change, written by the database as the holding is saved, and it goes with the account. Never pruned: it is the only copy.
+  { table: 'holding_changes', ageColumn: 'changed_at', horizonDays: null, budgetMb: 10, prunedBy: 'keep', awaitingApply: true, feeds: "the reader's own download (/api/account/export); no screen draws it yet" },
   // Why a pretend buy was made and whether it paid (migration 134, applied by hand): one ~300-byte row
   // a pretend buy, and it goes with the trade or the account.
   { table: 'paper_trade_ideas', ageColumn: 'bought_at', horizonDays: null, budgetMb: 5, prunedBy: 'keep', awaitingApply: true, feeds: 'whether pretend trades paid, in Track Record; no screen reads it yet' },
+  // Which pretend buy a part sale came from (migration 170, applied by hand): one ~150-byte row a part sale.
+  { table: 'paper_part_sales', ageColumn: 'created_at', horizonDays: null, budgetMb: 5, prunedBy: 'keep', awaitingApply: true, feeds: "a pretend trade's own page, beside the parts of it already sold" },
+  // The reader's own reason for a pretend buy and their review of it (migration 172, applied by hand): two ~300-byte
+  // rows a pretend buy at most, and they go with the trade or the account.
+  { table: 'paper_trade_reasons', ageColumn: 'written_at', horizonDays: null, budgetMb: 5, prunedBy: 'keep', awaitingApply: true, feeds: 'the reason checked on Did it pay, in Track Record' },
+  { table: 'paper_trade_reviews', ageColumn: 'reviewed_at', horizonDays: null, budgetMb: 5, prunedBy: 'keep', awaitingApply: true, feeds: 'Practice review, from the Trade log' },
   { table: 'call_records', ageColumn: 'called_at', horizonDays: null, budgetMb: 2, prunedBy: 'keep', awaitingApply: true, feeds: 'the owner-only record of exit, trim and wait calls on the AI Ops page' },
   // Binding reader: yearly portfolio review baseline (first_close_at_or_after Jan 1 + 5 grace
   // days ~ 371d; review_job.py). gte+asc+limit-1 returns a LATER surviving bar if pruned tighter
@@ -139,6 +188,11 @@ const MONITORED = [
   { table: 'scout_theme_days', ageColumn: 'day', horizonDays: null, budgetMb: 5, prunedBy: 'keep', awaitingApply: true, feeds: 'nothing yet - whether a theme is louder than usual, once the theme page is approved' },
   // Two ids a row, one for each counted feed that listed a story; goes with the story at 90 days (on delete cascade).
   { table: 'scout_story_feeds', ageColumn: 'listed_at', horizonDays: 90, budgetMb: 5, prunedBy: 'worker (scout nightly prune, with its story)', awaitingApply: true, feeds: 'the nightly count per feed (scout_theme_days)' },
+  // Stories that name a company, per counted feed per day (migration 150, applied by hand): up to 5 rows a day, each a
+  // small map of symbol to count, ~1,800 a year (under 2 MB). Kept: the usual week is worked from it, and it outlives the stories.
+  { table: 'scout_company_days', ageColumn: 'day', horizonDays: null, budgetMb: 5, prunedBy: 'keep', awaitingApply: true, feeds: 'News this week on a stock page: this week against the usual week' },
+  // One row a counted story: the companies it names. Goes with the story at 90 days (on delete cascade).
+  { table: 'scout_story_companies', ageColumn: 'counted_at', horizonDays: 90, budgetMb: 5, prunedBy: 'worker (scout nightly prune, with its story)', awaitingApply: true, feeds: "the week's list of stories under News this week" },
   // KEEP (audited - no safe finite horizon): findings/graph project events with no age bound,
   // and portfolio/watchlist threshold dedupe keys are date-less and holding-lifetime. Held
   // deliveries must live until released. All three are tiny.
@@ -147,12 +201,12 @@ const MONITORED = [
   { table: 'notification_engagements', ageColumn: 'engaged_at', horizonDays: null, budgetMb: 5, prunedBy: 'keep', feeds: 'personalization - which alerts actually get acted on' },
   // Audited: no code reader today (worker computes hype from fresh provider fetches). Budget
   // guard only; ~25 tiny rows/night once migration 049 is applied.
-  { table: 'news_items', ageColumn: 'published_at', horizonDays: 10, budgetMb: 20, prunedBy: 'nightly prune-old-rows.sql (under PRUNE_OLD_ROWS, on since 10 Dec 2026)', feeds: 'the Sydney briefings (30 hours) + market story (since the last US close) + newest 120 headlines - 10 days stays past the 7-day fetch' },
+  { table: 'news_items', ageColumn: 'published_at', horizonDays: 10, budgetMb: 20, prunedBy: 'nightly prune-old-rows.sql (under PRUNE_OLD_ROWS, on since 10 Dec 2026)', feeds: 'the Sydney briefings (30 hours) + market story (since the last US close) + newest 240 headlines + the own stories of a stock page - 10 days stays past the 7-day fetch' },
   // Audited 18 Dec 2026 (DATA-ECONOMICS.md section 12): readers look back at most a calendar month plus 7
   // days (the AI budget ledgers) or a fixed count of runs (the briefing page's newest 21). Proposed, not
   // written: 62 days keeping each job's newest 30 runs - a flat 62 days would delete every paid briefing.
   { table: 'stock_scanner_runs', ageColumn: 'started_at', horizonDays: null, budgetMb: 20, prunedBy: 'none (rule proposed, not written)', feeds: 'monthly AI budget ledgers + latest run + briefing pages (newest 21) + schedule watch (7d) + morning guide (8d)' },
-  { table: 'ticker_news_map', ageColumn: 'published_at', horizonDays: 10, budgetMb: 25, prunedBy: 'nightly prune-old-rows.sql (under PRUNE_SCORES_NEWS, on since 18 Dec 2026)', feeds: 'ticker tags for the newest 120 headlines (intelligence-live.ts) - 10 days stays past the 7-day news fetch, so a deleted link cannot come straight back' },
+  { table: 'ticker_news_map', ageColumn: 'published_at', horizonDays: 10, budgetMb: 25, prunedBy: 'nightly prune-old-rows.sql (under PRUNE_SCORES_NEWS, on since 18 Dec 2026)', feeds: 'ticker tags for the newest 240 headlines (intelligence-live.ts), the own stories of a stock page (company-news.ts) and which stories the messages may choose (message-news.ts) - 10 days stays past the 7-day news fetch, so a deleted link cannot come straight back' },
   // Capped by migration 112's trigger. The newest 8 are kept whatever their age (a returning user must
   // not be a cold start), so no age horizon is counted here. Gap-miner needs only 30d.
   { table: 'chat_turns', ageColumn: 'created_at', horizonDays: null, budgetMb: 10, prunedBy: 'trigger (migration 112)', feeds: 'copilot cross-session memory + gap-miner 30d; 200 turns and 90 days per reader, newest 8 kept (consent-gated)' },

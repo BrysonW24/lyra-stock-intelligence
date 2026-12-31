@@ -1,5 +1,7 @@
 /** What the Full read page shows: the market part read once for everyone, the reader's own part for them. */
 import { cacheGet, cacheSet } from '@/lib/cache';
+import { stillOnRecord } from '@/lib/ingestion/awards-on-record';
+import { SMALL_CONTRACT_KIND } from '@/lib/ingestion/new-contracts';
 import { EODHD_ASX_SOURCE, readAsxDirectory, readAsxQuote } from '@/lib/market/eodhd-asx';
 import { lookupMarketQuote, type MarketQuote } from '@/lib/market/quote';
 import { SYDNEY } from '@/lib/notifications/briefing-mode';
@@ -96,13 +98,14 @@ export async function readMarketPart(client: SupabaseLike | null, ms: number, io
     const [market, company, awards, funds] = await Promise.all([
       marketInputs(io, ms),
       companyInputs(client, ms),
-      // The week's largest contracts are kept in the same table under their own kind, and have their own reader.
-      optional<Award>(client, (db) => db.from('gov_awards').select('agency,recipient,award_date,amount_text,source_url').neq('kind', 'new_contract').order('award_date', { ascending: false }).limit(40)),
+      // The week's largest contracts, and those small companies won, are in the same table under kinds of their own.
+      // Enough for three contracts from each company searched, so each one's newest answer is here to judge its others by.
+      optional<Award & Record<string, unknown>>(client, (db) => db.from('gov_awards').select('kind,tickers,read_at,amount_usd,agency,recipient,award_date,amount_text,source_url').neq('kind', 'new_contract').neq('kind', SMALL_CONTRACT_KIND).order('award_date', { ascending: false }).limit(120)),
       optional<NonNullable<MarketInputs['funds']>[number]>(client, (db) =>
         db.from('investor_filings').select('manager_id,period_end,filing_date,form,cik,accession,positions').order('filing_date', { ascending: false }).limit(32),
       ),
     ]);
-    const read = { readAt: new Date(ms).toISOString(), boardRead: market.world !== null, sections: marketSections({ ...market, ...company, awards, funds }, ms, date) };
+    const read = { readAt: new Date(ms).toISOString(), boardRead: market.world !== null, sections: marketSections({ ...market, ...company, awards: stillOnRecord(awards, new Date(ms)), funds }, ms, date) };
     if (market.world) await cacheSet(key, read, KEEP_SECONDS);
     return read;
   })().finally(() => {
@@ -118,5 +121,5 @@ export async function readOwnPart(
   io: Pick<LiveSources, 'world'> & { asx: (ms: number) => Promise<MarketQuote[]> } = { world: (at) => getWorldSnapshot(at), asx: dataCentreQuotes },
 ): Promise<FullSection[]> {
   const [scan, company, names, world, asx] = await Promise.all([scanInputs(shared, ms), companyInputs(shared, ms), ownNames(own, user), io.world(ms).catch(() => null), io.asx(ms).catch(() => [])]);
-  return ownSections({ ...scan, ...company, ...names, world, asx }, sydneyDay(ms));
+  return ownSections({ ...scan, ...company, ...names, world, asx }, sydneyDay(ms), ms);
 }

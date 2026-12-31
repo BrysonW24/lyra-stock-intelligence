@@ -7,6 +7,7 @@
  */
 import { escapeHtml as esc } from '@/lib/notifications/telegram-templates';
 import type { InstrumentMove } from '@/lib/world/compute';
+import { shortIndexName } from '@/lib/world/short-names';
 import { sessionLabel } from '@/lib/world/text';
 import type { Edition } from './briefing-edition';
 
@@ -21,15 +22,6 @@ const CONTINENTS: Record<Continent, { label: string; lead: string[] }> = {
 const ORDER = Object.keys(CONTINENTS) as Continent[];
 /** A board region's continent; the gauges under "macro" have none. */
 const OF_REGION: Record<string, Continent | undefined> = { australia: 'australia', us: 'americas', americas: 'americas', europe: 'europe', asia: 'asia' };
-/** Names that would not fit the table's first column. */
-const SHORT: Record<string, string> = {
-  '^STOXX': 'STOXX 600',
-  '^STOXX50E': 'Euro Stoxx',
-  '000001.SS': 'Shanghai',
-  '^SOX': 'US chips',
-  '^AXIJ': 'ASX tech',
-  '^STI': 'Singapore',
-};
 
 const NAME_WIDTH = 15;
 const DAY_WIDTH = 7;
@@ -43,7 +35,8 @@ export interface PulseRow {
   move: Read;
 }
 
-const shortName = (move: InstrumentMove) => SHORT[move.symbol] ?? move.label;
+/** Names that would not fit the table's first column are cut short, by the list Home's Markets tiles share. */
+const shortName = (move: InstrumentMove) => shortIndexName(move.symbol, move.label);
 const percent = (n: number | null) => (n === null ? 'n/a' : `${n > 0 ? '+' : ''}${(Object.is(n, -0) ? 0 : n).toFixed(1)}%`);
 const weekday = (session: string) => sessionLabel(session).slice(0, 3);
 
@@ -82,9 +75,44 @@ export interface Pulse {
   rest: string;
 }
 
+/** Reconcile repeated exchange reads before deciding which markets are open.
+ * A conflict at the same instant cannot be resolved from input order. */
+function distinctReads(rows: PulseRow[], date: string, ms: number): PulseRow[] {
+  const groups = new Map<string, PulseRow[]>();
+  for (const row of rows) {
+    const { session, movingAt, symbol } = row.move;
+    const day = Date.parse(session + 'T12:00:00Z');
+    if (!Number.isFinite(day) || new Date(day).toISOString().slice(0, 10) !== session
+      || session > date || (row.move.trading && ms - day > WEEKDAY_ENOUGH_MS)) continue;
+    if (movingAt !== undefined) {
+      const at = Date.parse(movingAt);
+      if (!Number.isFinite(at) || at > ms || ms - at > WEEKDAY_ENOUGH_MS) continue;
+    }
+    const key = row.continent + '/' + symbol;
+    const group = groups.get(key) ?? [];
+    group.push(row);
+    groups.set(key, group);
+  }
+  return [...groups.values()].flatMap((group) => {
+    const lastDay = group.reduce((day, r) => r.move.session > day ? r.move.session : day, '');
+    const latest = group.filter((r) => r.move.session === lastDay);
+    const time = ({ move }: PulseRow) => move.movingAt ? Date.parse(move.movingAt) : -Infinity;
+    // Only order intraday quotes when every competing row has a verified timestamp.
+    const lastTime = Math.max(...latest.map(time));
+    const tied = latest.every((r) => r.move.movingAt) ? latest.filter((r) => time(r) === lastTime) : latest;
+    const first = tied[0]!;
+    const same = tied.every(({ move }) => move.last === first.move.last && move.change1d === first.move.change1d
+      && move.change5d === first.move.change5d && move.trading === first.move.trading
+      && move.priorSession === first.move.priorSession && move.smallCap === first.move.smallCap
+      && shortName(move) === shortName(first.move));
+    return same ? [first] : [];
+  });
+}
+
 export function pulse(moves: readonly InstrumentMove[], slot: Edition, date: string, ms: number): Pulse | null {
-  const all = shown(exchanges(moves), slot, date);
-  const recent = all.filter((row) => row.move.trading || ms - Date.parse(`${row.move.session}T12:00:00Z`) <= WEEKDAY_ENOUGH_MS);
+  const unique = shown(distinctReads(exchanges(moves), date, ms), slot, date);
+  // Older closes remain in the expanded list, where the full session date fits.
+  const recent = unique.filter(({ move }) => ms - Date.parse(move.session + 'T12:00:00Z') <= WEEKDAY_ENOUGH_MS);
   const rows = ORDER.flatMap((continent) =>
     CONTINENTS[continent].lead.flatMap((symbol) => recent.find((row) => row.continent === continent && row.move.symbol === symbol) ?? []).slice(0, 2),
   );
@@ -106,7 +134,7 @@ export function pulse(moves: readonly InstrumentMove[], slot: Edition, date: str
     table.push(line(` ${shortName(move).slice(0, NAME_WIDTH - 1 - own.length)}${own}`, percent(move.change1d), percent(move.change5d)));
   }
 
-  const rest = all.filter((row) => !rows.includes(row) && !row.move.smallCap);
+  const rest = unique.filter((row) => !rows.includes(row) && !row.move.smallCap);
   const folded = ORDER.flatMap((continent) => {
     const names = rest.filter((row) => row.continent === continent);
     if (!names.length) return [];

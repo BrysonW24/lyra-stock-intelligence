@@ -9,7 +9,7 @@
  */
 import { exchangeOf } from '@/lib/market-calendar';
 import { moneyNamed } from '@/lib/money-named';
-import { STRONG_LIST_UNTESTED } from '@/lib/score-words';
+import { SCORE_FROM_HOURLY, STRONG_LIST_UNTESTED } from '@/lib/score-words';
 import { tradeCurrency } from '@/lib/symbols';
 import { tickerWords } from '@/lib/ticker-words';
 import { RESEARCH_SUFFIX } from './templates';
@@ -117,8 +117,10 @@ function levelCard(event: NotificationEvent, symbol: string, figures: Figures): 
   const up = side === 'above';
   const setOn = shortDay(figures.target_price_set_at, event.createdAt);
   const note = words(figures.level_note);
+  // A close on the level itself has reached it, not passed it.
+  const on = money(price, symbol) === money(level, symbol);
   return card(
-    `${up ? 'Rose above' : 'Fell below'} your ${roundMoney(level, symbol)} level`,
+    `${up ? 'Rose' : 'Fell'} ${on ? 'to' : up ? 'above' : 'below'} your ${roundMoney(level, symbol)} level`,
     companyLine(symbol, figures),
     [
       `${arrow(up)} <b>${escape(money(price, symbol))}</b> at the hourly close, ${read}`,
@@ -202,6 +204,10 @@ function followupCard(event: NotificationEvent, symbol: string, figures: Figures
   );
 }
 
+/** The parts behind the score's change, as the scanner wrote them: "Momentum +8, Trading volume -2". Anything else is left out. */
+const MOVED = /^(RSI|[A-Z][a-z ]+) [+-]\d{1,3}(, (RSI|[A-Z][a-z ]+) [+-]\d{1,3}){0,4}$/;
+const movedParts = (value: unknown): string | null => (typeof value === 'string' && MOVED.test(value) ? value : null);
+
 /**
  * A name the scan newly reads as a strong setup. It says what was read and the figures: the price at
  * that reading with its move on the day, and the score with its change. It never says what to do about
@@ -213,6 +219,7 @@ function setupCard(event: NotificationEvent, symbol: string, figures: Figures): 
   const price = number(figures.close);
   const change = number(figures.score_delta);
   const by = change === null ? 0 : Math.round(Math.abs(change));
+  const moved = by === 0 ? null : movedParts(figures.score_moved);
   const read = marketDay(figures.candle_time, event, symbol);
   const pct = number(figures.day_change_pct);
   const move = pct === null ? null : Number(pct.toFixed(1));
@@ -223,6 +230,8 @@ function setupCard(event: NotificationEvent, symbol: string, figures: Figures): 
     [
       ...(price === null || price <= 0 ? [] : [`${move === null || move === 0 ? '' : `${arrow(move > 0)} `}<b>${escape(money(price, symbol))}${move === null ? '' : `, ${signed(move)} on the day`}</b>`]),
       `Setup score ${Math.round(score)} out of 100${by === 0 ? '' : `, ${change! > 0 ? 'up' : 'down'} ${by}`}.`,
+      ...(moved ? [`Points gained or lost: ${moved}.`] : []),
+      escape(SCORE_FROM_HOURLY),
       UNTESTED,
     ],
     read ? closing(figures.session_closed === true ? `${read} close` : `Reading of ${read}`) : RESEARCH,

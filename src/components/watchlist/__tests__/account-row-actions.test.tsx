@@ -41,6 +41,24 @@ const page = () => (
 );
 
 describe('an account watch row', () => {
+  it('opens on one main button, with Edit level and Remove one tap down in More', () => {
+    const { container } = render(page());
+    fireEvent.click(screen.getByRole('button', { name: 'NVDA details' }));
+    const row = container.querySelector('[data-watch-list] > li')!;
+    // One main button, to the name's own page.
+    const main = [...row.querySelectorAll('a')].filter((link) => link.textContent === 'Open NVDA');
+    expect(main).toHaveLength(1);
+    expect(main[0]!.getAttribute('href')).toBe('/tickers/NVDA');
+    // The rest sit inside a closed More row, and nowhere else in the opened name.
+    const more = row.querySelector('[data-row-more] details')!;
+    expect(more.hasAttribute('open')).toBe(false);
+    expect(more.querySelector('summary')!.textContent).toContain('More');
+    const inMore = [...more.querySelectorAll('button')].map((button) => button.getAttribute('aria-label'));
+    expect(inMore).toEqual(['Edit watch rule for NVDA', 'Stop watching NVDA']);
+    const outside = [...row.querySelectorAll('button')].filter((button) => !more.contains(button)).map((button) => button.getAttribute('aria-label') ?? button.textContent);
+    expect(outside.some((name) => /Edit watch rule|Stop watching/.test(name ?? ''))).toBe(false);
+  });
+
   it('saves an edited level to that row', async () => {
     render(page());
     fireEvent.click(screen.getByRole('button', { name: 'NVDA details' }));
@@ -54,11 +72,68 @@ describe('an account watch row', () => {
     expect(sent[0].body).toMatchObject({ id: 'row-1', targetPrice: '120', notes: 'chips' });
   });
 
+  it('takes focus without moving the page, then brings the form to the top, once', async () => {
+    const steps: unknown[] = [];
+    const focus = vi.spyOn(HTMLInputElement.prototype, 'focus').mockImplementation(function (this: HTMLInputElement, how) { steps.push(['focus', this.name, how]); });
+    Element.prototype.scrollIntoView = function (this: Element, how) { steps.push(['scroll', this.id, how]); };
+    try {
+      render(page());
+      fireEvent.click(screen.getByRole('button', { name: 'NVDA details' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Edit watch rule for NVDA' }));
+      await waitFor(() => expect(steps).toEqual([
+        ['focus', 'targetPrice', { preventScroll: true }],
+        ['scroll', 'watch-rule', { block: 'start', behavior: 'instant' }],
+      ]));
+    } finally {
+      focus.mockRestore();
+      Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+    }
+  });
+
   it('removes by id and reads the page again', async () => {
     render(page());
     fireEvent.click(screen.getByRole('button', { name: 'NVDA details' }));
     fireEvent.click(screen.getByRole('button', { name: 'Stop watching NVDA' }));
     await waitFor(() => expect(refresh).toHaveBeenCalled());
     expect(sent).toEqual([{ method: 'DELETE', body: { id: 'row-1' } }]);
+  });
+
+  /** Remove pressed on an open row, with one answer from the server for each press. */
+  function removeWith(...answers: Array<() => Promise<Response>>) {
+    refresh.mockClear();
+    const answer = vi.fn(async () => answers.shift()!());
+    vi.stubGlobal('fetch', async (url: string) => (url === '/api/watchlist' ? answer() : new Response(JSON.stringify({ ok: true }))));
+    render(page());
+    fireEvent.click(screen.getByRole('button', { name: 'NVDA details' }));
+    const press = () => fireEvent.click(screen.getByRole('button', { name: 'Stop watching NVDA' }));
+    press();
+    return { answer, press };
+  }
+  const says = (body: object, status: number) => async () => new Response(JSON.stringify(body), { status });
+  const NOT_CONFIRMED = 'Lyra could not confirm NVDA was removed, so press Remove again to be sure.';
+
+  it('says a removal with no answer is not confirmed, and a second press settles it', async () => {
+    const { answer, press } = removeWith(async () => { throw new TypeError('Failed to fetch'); }, says({ ok: true }, 200));
+    expect((await screen.findByRole('alert')).textContent).toBe(NOT_CONFIRMED);
+    expect(refresh).not.toHaveBeenCalled();
+    press();
+    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+    expect(answer).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it.each([
+    ['the database gave no clear answer', { ok: false, unsure: true, error: 'x' }, 502],
+    ['the server broke', { ok: false, error: 'x' }, 500],
+  ])('reads the page again when %s, and does not call it failed', async (_, body, status) => {
+    removeWith(says(body, status));
+    expect((await screen.findByRole('alert')).textContent).toBe(NOT_CONFIRMED);
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives the reason for a removal that was refused, and leaves the page as it is', async () => {
+    removeWith(says({ ok: false, error: 'Could not remove that name, try again.' }, 400));
+    expect((await screen.findByRole('alert')).textContent).toBe('Could not remove that name, try again.');
+    expect(refresh).not.toHaveBeenCalled();
   });
 });

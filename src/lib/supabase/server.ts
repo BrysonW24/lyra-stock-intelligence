@@ -1,6 +1,7 @@
 import { createServerClient } from '@supabase/ssr';
 import { createClient } from '@supabase/supabase-js';
 import { cookies } from 'next/headers';
+import { cache } from 'react';
 
 /**
  * Catch the silent split where the worker fills the DB (unprefixed SUPABASE_URL set) but the
@@ -31,8 +32,50 @@ export async function createSupabaseServerClient() {
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   if (!url || !key) return null;
 
+  // Asked for before anything a page shares: Next refuses it inside a read kept for everyone, and must go on doing so.
   const cookieStore = await cookies();
 
+  const client = readersClient(url, key, cookieStore);
+  const page = onePage();
+  return page === onePage() ? askingOnce(client, page) : client;
+}
+
+type ReadersClient = ReturnType<typeof readersClient>;
+
+/**
+ * What one page shares while it is drawn. React gives a page the same object each time, and gives a route, an action or
+ * a script a new one each time: those may sign someone in or out part way, so there nothing is shared.
+ */
+const onePage = cache((): PageShare => ({}));
+
+interface PageShare {
+  whoIsSignedIn?: ReturnType<ReadersClient['auth']['getUser']>;
+}
+
+/**
+ * A page asks who is signed in about ten times over. The answer cannot change while it is drawn, so it is asked once.
+ * Only the answer is shared: each part still reads with a client of its own.
+ */
+function askingOnce(client: ReadersClient, page: PageShare): ReadersClient {
+  const ask = client.auth.getUser.bind(client.auth);
+  client.auth.getUser = (jwt?: string) => {
+    if (jwt) return ask(jwt);
+    if (page.whoIsSignedIn) return page.whoIsSignedIn;
+    const asked = ask();
+    page.whoIsSignedIn = asked;
+    // One that failed is not the page's answer: the next part to ask asks again, as each part always did.
+    const forget = () => {
+      if (page.whoIsSignedIn === asked) page.whoIsSignedIn = undefined;
+    };
+    asked.then(({ error }) => {
+      if (error) forget();
+    }, forget);
+    return asked;
+  };
+  return client;
+}
+
+function readersClient(url: string, key: string, cookieStore: Awaited<ReturnType<typeof cookies>>) {
   return createServerClient(url, key, {
     cookies: {
       getAll() {

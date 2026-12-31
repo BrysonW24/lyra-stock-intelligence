@@ -29,7 +29,7 @@ const earnings: CalendarEvent = { id: 'e1', date: '2027-01-05', type: 'earnings'
 const failedRead = () => {
   const chain: Record<string, unknown> = {};
   for (const step of ['select', 'gte', 'lte', 'order']) chain[step] = () => chain;
-  chain.limit = async () => ({ data: null, error: { message: 'upstream timed out' } });
+  chain.limit = chain.range = async () => ({ data: null, error: { message: 'upstream timed out' } });
   return readCalendarRows({ from: () => chain } as never, new Date());
 };
 const words = (el: Element) => el.textContent!.replace(/\s+/g, ' ');
@@ -44,7 +44,8 @@ describe('Calendar > Economy', () => {
     const inflation = screen.getByRole('region', { name: 'Wed 6 Jan' });
     expect(words(inflation)).toContain('Australian inflation');
     expect(words(inflation)).toContain('Economy · ABS');
-    expect(words(inflation)).toContain('11:30am Sydney');
+    // The time over its place.
+    expect(words(inflation)).toContain('11:30amSydney');
     expect(words(screen.getByRole('region', { name: 'Thu 21 Jan' }))).toContain('Australian jobs');
     expect(words(container)).not.toContain('Nothing due');
     expect(words(container)).toContain('ABS release calendar, checked Fri 18 Dec');
@@ -101,7 +102,7 @@ describe('Calendar > Economy', () => {
     reads.zone.mockResolvedValue('America/New_York');
     reads.calendar.mockResolvedValue(await failedRead());
     await show();
-    expect(words(screen.getByRole('region', { name: 'Tue 5 Jan' }))).toContain('7:30pm New York');
+    expect(words(screen.getByRole('region', { name: 'Tue 5 Jan' }))).toContain('7:30pmNew York');
   });
 
   it('opens with why it matters and the ABS calendar it came from', async () => {

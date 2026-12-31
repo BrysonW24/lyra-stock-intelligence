@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { PieChart } from 'lucide-react';
 import type { PortfolioHolding, SignalRow, TickerSetting } from '@/types/scanner';
+import { hourlyMark } from '@/components/HourlyBarsMark';
 import { KeyValueLine, TickerRow } from '@/components/ScreenKit';
 import { SimpleSection } from '@/components/simple/SimpleSection';
 import { DataMark } from '@/components/phone/DataLabel';
@@ -13,12 +14,11 @@ import { PanelCarousel } from '@/components/PanelCarousel';
 import { TradingViewChart, DEFAULT_CHART_INDICATORS, type ChartIndicators } from '@/components/TradingViewChart';
 import { HoldingSetupSlide } from '@/components/HoldingSetupSlide';
 import { HoldingIntelSlide, type HoldingIntel } from '@/components/HoldingIntelSlide';
-import { readLine } from '@/components/HoldingsMomentumBoard';
-import { sinceRead } from '@/components/tickers/ScanDeltaPanel';
-import { formatCurrency, formatSignedPercent } from '@/lib/format';
+import { rowReadLine } from '@/components/HoldingsMomentumBoard';
+import { formatSharePrice, formatSignedPercent } from '@/lib/format';
 import { NO_COST, currencyOf, hasCost, onePerName, rowWeightText, splitCaveat } from '@/lib/portfolio-totals';
-import { changeText, isKnown, NO_SCORE_YET, scoreText } from '@/lib/score-words';
-import { ScoreLabel } from '@/components/track-record/ScoreLabel';
+import { comparedText } from '@/lib/score-comparison';
+import { isKnown, NO_SCORE_YET, scoreText } from '@/lib/score-words';
 
 /** Rows on Home: three at most (home-widgets-money.html). The rest are a tap away on Portfolio. */
 export const HOLDINGS_ON_HOME = 3;
@@ -113,10 +113,10 @@ function Opened({
   const currency = currencyOf(holding);
   return (
     <>
-      <KeyValueLine label="Value" value={formatCurrency(holding.marketValue, currency)} />
+      <KeyValueLine label="Value" value={formatSharePrice(holding.marketValue, currency)} />
       {hasCost(holding) ? (
         <>
-          <KeyValueLine label="Spent" value={formatCurrency(holding.quantity * holding.averagePrice, currency)} />
+          <KeyValueLine label="Spent" value={formatSharePrice(holding.quantity * holding.averagePrice, currency)} />
           <KeyValueLine label="Gain or loss" value={`${formatSignedPercent(holding.unrealisedPnlPercent)}${splitCaveat(holding)}`} />
         </>
       ) : (
@@ -124,14 +124,14 @@ function Opened({
       )}
       <KeyValueLine
         label="Setup score"
-        value={signal && isKnown(signal.score) ? `${scoreText(signal.score)} ${changeText(signal.scoreDelta, signal.score)}`.trim() : NO_SCORE_YET}
+        value={signal && isKnown(signal.score) ? `${scoreText(signal.score)} ${comparedText(signal)}`.trim() : NO_SCORE_YET}
       />
-      {signal && isKnown(signal.score) ? <ScoreLabel /> : null}
+      {hourlyMark(signal)}
       <KeyValueLine label="Risk" value={holding.riskState.replaceAll('_', ' ')} />
       <KeyValueLine label="Read" value={holding.suggestedAction} />
       {signal ? (
         <>
-          <p className="text-ink-2">{readLine(signal.scoreDelta, signal.histDelta, sinceRead(signal, pageMode === 'solo'))}</p>
+          <p className="text-ink-2">{rowReadLine(signal, pageMode === 'solo')}</p>
           <WhenOpened>
             <div className="mt-1 space-y-2">
               <Indicators value={indicators} onToggle={onToggle} />
@@ -153,7 +153,7 @@ function Opened({
                       />
                     ),
                   },
-                  { key: 'setup', label: 'Setup', color: 'amber', node: <HoldingSetupSlide signal={signal} holding={holding} ticker={ticker} scoreLabel={false} /> },
+                  { key: 'setup', label: 'Setup', color: 'amber', node: <HoldingSetupSlide signal={signal} holding={holding} ticker={ticker} /> },
                   { key: 'intel', label: 'News', color: 'green', node: <HoldingIntelSlide symbol={signal.symbol} intel={intel} pageMode={pageMode} /> },
                 ]}
               />

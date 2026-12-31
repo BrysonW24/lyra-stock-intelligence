@@ -10,7 +10,7 @@ import type { DailyBrief } from '@/lib/daily-brief';
 import { FIGURES_ONLY_CLOSE, FIGURES_ONLY_LEADS, figuresOnlyAnswer } from '../figures-answer';
 
 const signal = (symbol: string, score: number, extra: Partial<SignalRow> = {}): SignalRow =>
-  ({ symbol, score, scoreDelta: 6, status: 'strong_setup', priceChange1d: -4.4, rsi: 41.2, volumeRatio: 1.34, ...extra }) as SignalRow;
+  ({ symbol, score, scoreDelta: 6, status: 'strong_setup', priceChange1d: -4.4, rsi: 41.2, volumeRatio: 1.34, scoredDay: '2026-12-10', priceDay: '2026-12-11', ...extra }) as SignalRow;
 
 const DATA = {
   signals: [signal('NVDA', 82), signal('AMD', 48, { status: 'weakening', scoreDelta: -37, priceChange1d: -17.3 }), signal('CRWD', 91, { status: 'strong_setup' }), signal('MSFT', 60, { status: 'watchlist_setup' })],
@@ -29,19 +29,65 @@ const BRIEF: DailyBrief = {
 };
 
 describe('figuresOnlyAnswer', () => {
+  it('keeps technical scan questions out of the company-evidence disclaimer', () => {
+    const rsi = figuresOnlyAnswer('What does NVDA\'s RSI mean?', DATA, null);
+    const rank = figuresOnlyAnswer('Rank NVDA on this scan', DATA, null);
+    expect(rsi).not.toContain('company report');
+    expect(rsi).not.toContain('company description');
+    expect(rank).not.toContain('peers');
+    expect(rank).not.toContain('company report');
+  });
+
+  it('does not add a company-evidence disclaimer for an unknown or sample-only name', () => {
+    const unknown = figuresOnlyAnswer('What does PLTR do?', DATA, null);
+    const sample = { ...DATA, signals: [signal('NWRX', 71, { companyName: 'Northwander', sample: true })] } as DashboardData;
+    const sampleAnswer = figuresOnlyAnswer('What does Northwander do?', sample, null);
+    expect(unknown).not.toContain('company description');
+    expect(sampleAnswer).not.toContain('company description');
+    expect(sampleAnswer).not.toContain('score 71');
+  });
+
+  it('answers a peer-ranking request with the specific evidence limit before the score', () => {
+    const data = { ...DATA, signals: [signal('NWRX', 71, { companyName: 'Northwander' })] } as DashboardData;
+    const answer = figuresOnlyAnswer('Can I rank Northwander against peers?', data, null);
+    expect(answer).toContain('This scan cannot rank the company against peers');
+    expect(answer).toContain('comparable, dated reports');
+    expect(answer.indexOf('cannot rank')).toBeLessThan(answer.indexOf('- NWRX: score'));
+    expect(answer).not.toContain('business results');
+  });
+
+  it('names the company and limits business claims when only scan figures can answer', () => {
+    const data = { ...DATA, signals: [signal('NWRX', 71, { companyName: 'Northwander' })] } as DashboardData;
+    const answer = figuresOnlyAnswer('What does Northwander do and did revenue improve?', data, null);
+    expect(answer).toContain('Northwander (NWRX):');
+    expect(answer).toContain('- NWRX: score 71');
+    expect(answer).toContain('cannot verify the company\'s business results');
+    expect(answer).toContain('Check a dated company report');
+    expect(answer.indexOf('cannot verify')).toBeLessThan(answer.indexOf('- NWRX: score'));
+    expect(answer).not.toContain('peer ranking');
+    expect(answer).not.toMatch(/revenue (rose|grew|fell)/i);
+  });
+
   it('prints the engine figures for the tickers the question named', () => {
     const answer = figuresOnlyAnswer('How are NVDA and AMD looking after that fall?', DATA, BRIEF);
     expect(answer.split('\n')).toEqual([
       FIGURES_ONLY_LEADS.used_up,
-      '- NVDA: score 82 (+6), strong setup, -4.4% on the day, RSI 41, volume 1.34x',
-      '- AMD: score 48 (-37), weakening, -17.3% on the day, RSI 41, volume 1.34x',
+      '- NVDA: score 82 (+6), strong setup, -4.4% on Fri 11 Dec, RSI 41, volume 1.34x, scored at the Thu 10 Dec close',
+      '- AMD: score 48 (-37), weakening, -17.3% on Fri 11 Dec, RSI 41, volume 1.34x, scored at the Thu 10 Dec close',
       FIGURES_ONLY_CLOSE,
     ]);
   });
 
   it("says a day's move was not read, never +0.0%", () => {
     const unread = { ...DATA, signals: DATA.signals.map((signal) => (signal.symbol === 'NVDA' ? { ...signal, priceChange1d: Number.NaN } : signal)) };
-    expect(figuresOnlyAnswer('How is NVDA looking?', unread, BRIEF)).toContain("- NVDA: score 82 (+6), strong setup, day's move not read, RSI 41, volume 1.34x");
+    expect(figuresOnlyAnswer('How is NVDA looking?', unread, BRIEF)).toContain("- NVDA: score 82 (+6), strong setup, day's move not read, RSI 41, volume 1.34x, scored at the Thu 10 Dec close");
+  });
+
+  it('gives the price and the score a day each, and says so when one is not known', () => {
+    const undated = { ...DATA, signals: [signal('NVDA', 82, { scoredDay: null, priceDay: null })] } as DashboardData;
+    expect(figuresOnlyAnswer('How is NVDA looking?', undated, BRIEF)).toContain('-4.4% on a day not known, RSI 41, volume 1.34x, the day of the score not known');
+    const unscored = { ...DATA, signals: [signal('NVDA', Number.NaN)] } as DashboardData;
+    expect(figuresOnlyAnswer('How is NVDA looking?', unscored, BRIEF)).toMatch(/- NVDA: no score yet.*, volume 1\.34x\n/);
   });
 
   it('says why there is no written answer: used up is not the same as unavailable', () => {
@@ -62,6 +108,19 @@ describe('figuresOnlyAnswer', () => {
   it("uses the day's brief when there is no ticker and no book", () => {
     const lines = figuresOnlyAnswer('what happened today?', DATA, BRIEF).split('\n');
     expect(lines.slice(1, 4)).toEqual(['Risk-off: 60 of 61 names fell.', '- Breadth: 1 up, 60 down', '- Setups: 0 strong, 7 on watch']);
+  });
+
+  it("prints whose the brief's figures are under its headline", () => {
+    const lines = figuresOnlyAnswer('what happened today?', DATA, { ...BRIEF, sources: ["Scores: Lyra, US Friday's close", "Share prices: Yahoo Finance, Friday's close"] }).split('\n');
+    expect(lines[2]).toBe("Scores: Lyra, US Friday's close. Share prices: Yahoo Finance, Friday's close.");
+    expect(lines[3]).toBe('- Breadth: 1 up, 60 down');
+  });
+
+  it('dates the count of names, says when a close was not recorded, and gives a sample no source', () => {
+    expect(figuresOnlyAnswer('what happened today?', DATA, null).split('\n')[2]).toMatch(/^Scores: Lyra, .*close/);
+    const undated = { ...DATA, signals: [signal('NVDA', 82, { scoredDay: null })] } as DashboardData;
+    expect(figuresOnlyAnswer('what happened today?', undated, null).split('\n')[2]).toMatch(/^Scores: Lyra, .*not/);
+    expect(figuresOnlyAnswer('what happened today?', { ...DATA, mode: 'demo' } as DashboardData, null)).not.toContain('Scores: Lyra');
   });
 
   it('counts the setups instead of naming a shortlist when the brief is not live', () => {
@@ -95,9 +154,44 @@ describe('figuresOnlyAnswer', () => {
     expect(figuresOnlyAnswer('my book?', data, null, ['NVDA'])).not.toContain('score 82');
   });
 
+  it('ends with when written answers come back only when the day is known to be spent', () => {
+    const last = (...rest: [('used_up' | 'unavailable' | 'not_configured')?, (string | null)?]) => figuresOnlyAnswer('How is NVDA?', DATA, null, [], ...rest).split('\n').at(-1);
+    expect(last('used_up', '11am Sydney time')).toBe('Written answers come back at 11am Sydney time.');
+    expect(last('used_up')).toBe(FIGURES_ONLY_CLOSE);
+    expect(last('unavailable')).toBe(FIGURES_ONLY_CLOSE);
+  });
+
   it('caps how many names it prints', () => {
     const many = { ...DATA, signals: ['NVDA', 'AMD', 'CRWD', 'MSFT', 'ORCL', 'ADBE'].map((symbol, index) => signal(symbol, 90 - index)) } as DashboardData;
     const answer = figuresOnlyAnswer('NVDA AMD CRWD MSFT ORCL ADBE', many, null);
     expect(answer.split('\n').filter((line) => line.startsWith('- ')).length).toBe(4);
+  });
+
+  it('says a made-up ticker has no figures, and never shows the reader their own book instead', () => {
+    for (const question of ['How is ZZQX doing?', 'what about $ZZQX']) {
+      expect(figuresOnlyAnswer(question, DATA, BRIEF, ['NVDA']).split('\n')).toEqual([
+        FIGURES_ONLY_LEADS.used_up,
+        '- ZZQX: no live figures on the scan right now, so there is nothing to show for it.',
+        FIGURES_ONLY_CLOSE,
+      ]);
+    }
+  });
+
+  it('knows any name the scan has, by its company or its short ticker, and says it once', () => {
+    const data = { ...DATA, signals: [signal('NWRX', 71, { companyName: 'Northwander' }), signal('QBHZ.AX', 64, { companyName: 'Quillbank' })] } as DashboardData;
+    expect(figuresOnlyAnswer('how is Northwander looking?', data, BRIEF, ['QBHZ.AX'])).toContain('- NWRX: score 71');
+    for (const question of ['How is QBHZ looking?', 'How is QBHZ.AX looking?']) {
+      const lines = figuresOnlyAnswer(question, data, BRIEF).split('\n').filter((line) => line.startsWith('- '));
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).toContain('- QBHZ.AX: score 64');
+    }
+  });
+
+  it('does not take a short form, or a line typed all in capitals, for a ticker', () => {
+    for (const question of ['What does RSI mean for my book?', 'HOW IS MY BOOK DOING', 'Should I SELL my book?', 'How was my book at 4 PM?']) {
+      const answer = figuresOnlyAnswer(question, DATA, BRIEF, ['CRWD']);
+      expect(answer).toContain('- CRWD: score 91');
+      expect(answer).not.toContain('no live figures');
+    }
   });
 });

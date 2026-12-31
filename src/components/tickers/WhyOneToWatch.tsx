@@ -7,6 +7,7 @@ import { ListCard, PlainRow, ReasonTags, Tag } from '@/components/ScreenKit';
 import { OpeningRow } from '@/components/ScreenKitForms';
 import { scanReasons } from '@/components/tickers/scan-reasons';
 import { SCORE_TAG, STRONG_LINE, figuresShown, scoreDrivers, scoreRead, type TickerPageMode } from '@/lib/ticker-screen';
+import { MESSAGE_SCORE_LINE, SCREEN_SCORE_LINE, TESTED_SCORE_LINE } from '@/lib/bar-basis';
 import { isKnown } from '@/lib/score-words';
 import type { WatchReason } from '@/lib/watch-reasons';
 import type { SignalRow } from '@/types/scanner';
@@ -25,16 +26,30 @@ export function WatchTags({ scan, sourced = [] }: { scan: readonly WatchReason[]
  * the row "Lyra's score" with the number. The row opens to the band, the line it is judged against, the read in
  * sentences and "What moves the score". A name that is not one to watch has no reasons, so its card is the score
  * row alone. `ask` is the card's last row, "Ask about this". `tags` takes the place of the scan's own tags, for a page that also reads contracts and purchases.
+ * `nudges` are the two rows learn-nudges-v3.html puts right under the tags: the lesson on the first reason, then the
+ * trial with pretend money. They show only with reasons above them.
  */
-export function WhyOneToWatch({ signal, mode, tags, ask }: { signal: SignalRow; mode: TickerPageMode; tags?: ReactNode; ask?: ReactNode }) {
+export function WhyOneToWatch({ signal, mode, tags, ask, nudges }: { signal: SignalRow; mode: TickerPageMode; tags?: ReactNode; ask?: ReactNode; nudges?: ReactNode }) {
   const solo = mode === 'solo';
   const shown = figuresShown(signal, mode);
   const scan = scanReasons(signal, solo);
   const band = shown ? SCORE_TAG[signal.status] : undefined;
   const read = scoreRead(signal, solo);
+  // No new price: the last score came from old ones, so none is shown (partial-on-pages-v3.html, frame 3).
+  if (signal.late) {
+    return (
+      <ListCard title={SCORE}>
+        <li className="pb-[12px] text-sub leading-relaxed text-ink-2" data-no-score-for-now>
+          <Sentences headline="No score for now." lines={['The last one used old prices.']} headlineClassName="font-semibold text-ink" />
+        </li>
+        {ask ? <li className="empty:hidden [&>ul]:border-t-0">{ask}</li> : null}
+      </ListCard>
+    );
+  }
   return (
     <ListCard title={scan.length > 0 ? TITLE : undefined} label={scan.length > 0 ? undefined : SCORE}>
       {scan.length > 0 ? <li className="pb-[8px] pt-[4px]">{tags ?? <WatchTags scan={scan} />}</li> : null}
+      {scan.length > 0 ? nudges : null}
       <OpeningRow name={SCORE} second="What the model reads" secondStays icon={Gauge} group="research" chevron="right" score={shown && isKnown(signal.score) ? signal.score : null}>
         <div className="grid gap-[8px]">
           <p className="flex flex-wrap items-center gap-[8px] text-sub text-ink-2">
@@ -54,6 +69,14 @@ export function WhyOneToWatch({ signal, mode, tags, ask }: { signal: SignalRow; 
                   ))}
                 </ul>
               </div>
+              {signal.scoredOn === 'daily' && signal.sample !== true ? (
+                <div data-score-prices className="text-sub leading-relaxed text-ink-2">
+                  <p>{SCREEN_SCORE_LINE}</p>
+                  {/* Solo sends no messages, so there is no second score to tell apart. */}
+                  {solo ? null : <p>{MESSAGE_SCORE_LINE}</p>}
+                  {solo ? null : <p>{TESTED_SCORE_LINE}</p>}
+                </div>
+              ) : null}
             </>
           ) : null}
         </div>

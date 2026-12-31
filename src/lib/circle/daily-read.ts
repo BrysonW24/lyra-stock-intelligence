@@ -15,6 +15,8 @@ import { escapeHtml as esc, visibleText } from '@/lib/notifications/telegram-tem
 import { detectInjectionAttempt } from '@/lib/ai/guardrails/injection';
 import { nextAbsRelease, nextRbaDecision } from '@/lib/economy/release-dates';
 import { isTradingDayOn } from '@/lib/market-calendar';
+import { morningFundMove } from './fund-moves';
+import { mayName } from '@/lib/small-names';
 import type { InstrumentMove, WorldSnapshot } from '@/lib/world/compute';
 import { WORLD_INSTRUMENTS } from '@/lib/world/instruments';
 import { sessionLabel } from '@/lib/world/text';
@@ -403,18 +405,23 @@ export interface ComposedRead {
   keys: string[];
 }
 
-/** What a read may show this reader: nothing they muted, and no market called open once its bell has rung. */
+/**
+ * What a read may show this reader: nothing they muted, no scanned small company they do not hold or watch, and no
+ * market called open once its bell has rung.
+ */
 export function forReader(raw: Inputs, ms: number): { input: Inputs; world: WorldSnapshot | null; allowed: (symbol: string) => boolean } {
   const muted = new Set(raw.mutedSymbols ?? []);
   const topics = new Set((raw.mutedThemes ?? []).map((t) => t.toLowerCase()));
   const allowed = (symbol: string) => !muted.has(symbol) && !themeOf(symbol).some((id) => topics.has(id));
+  const named = mayName([...(raw.holdings ?? []), ...(raw.watched ?? []).map((w) => w.symbol)]);
+  const scanned = (symbol: string) => allowed(symbol) && named(symbol);
   // A market the board's copy calls open has shut once its bell has rung: its figures are then that day's.
   const world = raw.world ? { ...raw.world, moves: raw.world.moves.filter((m) => allowed(m.symbol)).map((m) => (m.trading && bellRung(m, ms) ? { ...m, trading: false } : m)) } : null;
   const input: Inputs = {
     ...raw,
     world,
-    scans: raw.scans.filter((s) => allowed(s.symbol)),
-    events: (raw.events ?? []).filter((e) => !valid(e.subject) || allowed(e.subject)),
+    scans: raw.scans.filter((s) => scanned(s.symbol)),
+    events: (raw.events ?? []).filter((e) => !valid(e.subject) || scanned(e.subject)),
     reports: raw.reports.filter((r) => allowed(r.symbol)),
     smallCaps: raw.smallCaps?.filter((m) => allowed(m.symbol)),
     largeCaps: raw.largeCaps?.filter((m) => allowed(m.symbol)),
@@ -461,10 +468,12 @@ export function composeRead(window: Window, ms: number, raw: Inputs, app: string
   const large = capLines(c, input.largeCaps);
   const yours = yourLines(c);
   const fresh = newLines(c, slot === 'morning' ? [small, large, yours].flatMap((lines) => lines.slice(0, 3)) : []).slice(0, slot === 'morning' ? 4 : 3);
+  const move = slot === 'morning' ? morningFundMove(input, ms, allowed) : null;
   const sections: Section[] =
     slot === 'morning'
       ? [
           { head: 'New today', lines: fresh },
+          ...(move ? [{ head: '🏦 Fund moves', lines: [move] }] : []),
           { head: 'Small caps', lines: small },
           { head: 'Large caps', lines: large },
           { head: 'Government spending', lines: governmentLines(c), note: input.govContracts?.covers },
@@ -482,7 +491,7 @@ export function composeRead(window: Window, ms: number, raw: Inputs, app: string
   const has = (head: string) => sections.some((s) => s.head === head && s.lines.length);
   const missing = world ? [] : slot === 'morning' ? ['the world pulse', ...(has('Small caps') ? [] : ['small caps']), ...(has('Themes on the move') ? [] : ['themes'])] : ['the exchange table'];
   const unread = missing.length ? `World markets could not be read, so ${missing.length > 1 ? `${missing.slice(0, -1).join(', ')} and ${missing.at(-1)} are` : `${missing[0]} is`} missing.` : '';
-  const words = [board ? pulseSentence(board, slot) : shut || unread, fresh.length ? '' : slot === 'morning' ? 'Nothing new since yesterday.' : `Nothing new since ${after}.`].filter(Boolean).join(' ');
+  const words = [board ? pulseSentence(board, slot) : shut || unread, fresh.length || move ? '' : slot === 'morning' ? 'Nothing new since yesterday.' : `Nothing new since ${after}.`].filter(Boolean).join(' ');
   const { html, keys } = fit([`<b>${TITLE[slot]}</b> · ${esc(sessionLabel(date))}`, words].filter(Boolean).join('\n'), board, sections, READ_CHARS[slot]);
   return { label: TITLE[slot], html, keys: [...new Set(keys)] };
 }

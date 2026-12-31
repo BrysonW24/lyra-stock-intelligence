@@ -50,24 +50,71 @@ it('does not say a currency is left out of the total when it has a total of its 
   const total = screen.getByRole('region', { name: 'Portfolio total' }).textContent;
   expect(total).toContain('Worth, USD');
   expect(total).not.toContain('Not in this total');
+  expect(total).not.toContain('no exchange rate available');
+});
+
+it('keeps mixed US and AU close dates visible when a dated conversion joins their values', () => {
+  read.actions = null;
+  const portfolio = [
+    { ...held('CBA.AX', 'AUD', 505), priceBarDay: '2026-12-24', priceFinal: true },
+    { ...held('NVDA', 'USD', 300), priceBarDay: '2026-12-23', priceFinal: true },
+  ];
+  const { container } = render(<PortfolioView data={{ ...data, portfolio, baseCurrency: 'AUD',
+    fx: { asOf: '23 Dec', usdPer: { AUD: 0.5 } } } as unknown as DashboardData} firstView />);
+  const total = screen.getByRole('region', { name: 'Portfolio total' }).textContent ?? '';
+  expect(total).toContain('A$1,105');
+  expect(total).not.toContain('Totals are separate');
+  expect(total).toContain('23 Dec');
+  expect(container.querySelector('[data-holdings-map]')?.textContent).toMatch(/US (Wednesday|Wed 23 Dec)'s close, ASX (Thursday|Thu 24 Dec)'s close/);
+});
+
+it('does not convert USD at 1:1 or claim a clean combined gain when FX is unavailable', () => {
+  read.actions = null;
+  render(<PortfolioView data={{ ...data, baseCurrency: 'AUD', fx: null } as unknown as DashboardData} firstView />);
+  const total = screen.getByRole('region', { name: 'Portfolio total' }).textContent ?? '';
+  expect(total).toContain('Worth, AUD');
+  expect(total).toContain('Worth, USD');
+  expect(total).not.toContain('A$805');
+  expect(total).not.toContain('A$1,105');
+  expect(total).not.toMatch(/gain.*for all holdings/i);
+  expect(total).toContain('Totals are separate because there’s no exchange rate available.');
+});
+
+it('credits the map to the feeds its prices came from, not always to one', () => {
+  read.actions = null;
+  const draw = (cba: object) => {
+    const book = [{ ...held('CBA.AX', 'AUD', 505), ...cba }, held('NVDA', 'USD', 300)];
+    const { container } = render(<PortfolioView data={{ ...data, portfolio: book, fx: { asOf: '23 Dec', usdPer: { AUD: 0.5 } }, baseCurrency: 'AUD' } as unknown as DashboardData} firstView />);
+    return container.querySelector('[data-holdings-map]')!.textContent!;
+  };
+  expect(draw({})).toContain('Prices: Yahoo Finance');
+  cleanup();
+  // An Australian close read from another feed is named beside Yahoo, as the page's foot names it.
+  const two = draw({ priceSource: 'EODHD' });
+  expect(two).toContain('Prices: Yahoo Finance and EODHD');
 });
 
 it("dates the map's moves as Step by step does, and calls no session open when only one market's is", () => {
   read.actions = null;
-  const draw = (nvda: object) => {
+  const draw = (nvda: { priceDay?: string; priceFinal?: boolean }) => {
+    // The map's sizes come from the prices, so its source line has the prices' own days.
+    const days = { 'CBA.AX': { priceBarDay: '2026-12-24', priceFinal: true }, NVDA: { priceBarDay: nvda.priceDay ?? '2026-12-23', priceFinal: true } };
+    const book = [{ ...held('CBA.AX', 'AUD', 505), ...days['CBA.AX'] }, { ...held('NVDA', 'USD', 300), ...days.NVDA }];
     const signals = [{ symbol: 'CBA.AX', priceChange1d: 1, priceDay: '2026-12-24', priceFinal: true }, { symbol: 'NVDA', priceChange1d: 2, priceDay: '2026-12-23', priceFinal: false, ...nvda }];
-    const { container } = render(<PortfolioView data={{ ...data, signals, fx: { asOf: '23 Dec', usdPer: { AUD: 0.5 } }, baseCurrency: 'AUD' } as unknown as DashboardData} firstView />);
+    const { container } = render(<PortfolioView data={{ ...data, portfolio: book, signals, fx: { asOf: '23 Dec', usdPer: { AUD: 0.5 } }, baseCurrency: 'AUD' } as unknown as DashboardData} firstView />);
     return { map: container.querySelector('[data-holdings-map]')!.textContent!, page: container.textContent! };
   };
   const mixed = draw({});
   expect(mixed.page).toContain('What moved your portfolio last session');
   expect(mixed.map).toContain('Sized by how much you hold · last session');
   expect(mixed.map).not.toContain('session open');
+  expect(mixed.map).toMatch(/Prices: Yahoo Finance, US (Wednesday|Wed 23 Dec)'s close, ASX (Thursday|Thu 24 Dec)'s close/);
+  expect(mixed.page).toMatch(/US (Wednesday|Wed 23 Dec)'s close, ASX (Thursday|Thu 24 Dec)'s close\. Gain is before tax/);
   cleanup();
   const same = draw({ priceDay: '2026-12-24', priceFinal: true });
   expect(same.page).not.toContain('What moved your portfolio last session');
   expect(same.map).toContain('Sized by how much you hold · Thu 24 Dec');
-  expect(same.map).toContain('Thu close');
+  expect(same.map).toMatch(/Prices: Yahoo Finance, (Thursday|Thu 24 Dec)'s close/);
 });
 
 it('prints the same share on the map and on the list under it, with a holding left off the map', () => {

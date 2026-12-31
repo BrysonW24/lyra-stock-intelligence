@@ -2,8 +2,12 @@ import { bookOf, onePerName } from '@/lib/portfolio-totals';
 import type { DashboardData } from '@/types/scanner';
 import type { MarketContextSnapshot } from '@/lib/market-context';
 import { formatPercent, formatSessionDay, formatSignedNumber, formatSignedPercent, statusLabel } from '@/lib/format';
-import { byScoreDesc, changeText, isKnown } from '@/lib/score-words';
+import { partsAfter } from '@/lib/score-change';
+import { comparedDelta, comparedText } from '@/lib/score-comparison';
+import { byScoreDesc, isKnown } from '@/lib/score-words';
 import { currencyLabel } from '@/lib/money-named';
+import { heldPriceWords, heldSession, scoreDayWords, type PricedRow } from '@/lib/mark-price';
+import { priceSources } from '@/lib/price-as-of';
 
 /**
  * Daily Brief - a plain-English synthesis of today's scan.
@@ -32,6 +36,22 @@ export interface DailyBrief {
   regimeLabel: string;
   regimeTone: BriefTone;
   lines: BriefLine[];
+  /** Whose figures the headline's are, and their closes, to print under it. Empty over the demo's made-up ones. */
+  sources?: string[];
+}
+
+/** "Scores: Lyra, US Wednesday's close", or that their close was not recorded. Null when nothing here has a score. */
+export function scoreSource(signals: DashboardData['signals']): string | null {
+  const scored = signals.filter((signal) => !signal.sample && isKnown(signal.score));
+  return scored.length === 0 ? null : scoreDayWords(scored) ?? 'Scores: Lyra, not every close was recorded';
+}
+
+/** Where one watched name's distance is measured from: its price's own close and source, or that the day is not known. */
+function pricedAt(row: PricedRow): string {
+  const session = heldSession(row);
+  const day = session ? formatSessionDay(session.day) : '';
+  const when = !session || !day ? 'on a price whose day is not known' : `on the ${day} price${session.open ? ' so far' : ''}`;
+  return `${when}, from ${priceSources([row])}`;
 }
 
 const COUNT_WORDS = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'];
@@ -106,6 +126,8 @@ export function buildDailyBrief(data: DashboardData, market: MarketContextSnapsh
     ? ` · your ${book.note ? (currencyLabel(book.currency) ? `priced ${book.currency} holdings are` : 'priced holdings are') : book.gainNote ? 'holdings with a cost saved are' : 'book is'} ${formatSignedPercent(book.pnlPct)} unrealised`
     : '';
   const headline = `${setupClause}${bookClause}.`;
+  const demo = data.mode === 'demo';
+  const sources = demo ? [] : [scoreSource(signals), bookClause ? heldPriceWords(book.holdings) : null].filter((words): words is string => words !== null);
 
   // Market backdrop
   const marketRead = market.source !== 'unavailable';
@@ -115,7 +137,16 @@ export function buildDailyBrief(data: DashboardData, market: MarketContextSnapsh
   const vix = market.vixPrice;
   // Sample market figures are examples, not today's market: the sentence says so itself, so a
   // brief read on its own never restates them as fact (row 454, V4-129).
-  const figures = marketRead ? `${nasdaq != null ? ` - Nasdaq ${formatSignedPercent(nasdaq)}` : ''}${vix != null ? `, VIX ${vix.toFixed(1)}` : ''}` : '';
+  const read = [
+    ...(nasdaq != null ? [{ words: `Nasdaq ${formatSignedPercent(nasdaq)}`, day: market.days?.nasdaq }] : []),
+    ...(vix != null ? [{ words: `VIX ${vix.toFixed(1)}`, day: market.days?.vix }] : []),
+  ];
+  // Real figures name their exchange's own day and whose they are: once where they share a day, else one by one.
+  const dated = (day: string | undefined) => (formatSessionDay(day) ? `on ${formatSessionDay(day)}` : '(day not known)');
+  const oneDay = read.every((each) => each.day === read[0]?.day);
+  const words = market.source !== 'live' ? read.map((each) => each.words).join(', ')
+    : `${oneDay ? `${read.map((each) => each.words).join(', ')} ${dated(read[0]?.day)}` : read.map((each) => `${each.words} ${dated(each.day)}`).join(', ')}, from Yahoo Finance`;
+  const figures = marketRead && read.length > 0 ? ` - ${words}` : '';
   lines.push({
     label: 'Market',
     text: !marketRead
@@ -131,8 +162,8 @@ export function buildDailyBrief(data: DashboardData, market: MarketContextSnapsh
     lines.push({
       label: 'Lead setup',
       // Names the session it read where the read knows it, so Home and /updates can be checked against each other (row 639).
-      text: `${topSetup.symbol} leads at ${topSetup.score}/100 (${changeText(topSetup.scoreDelta, topSetup.score)}) - ${statusLabel(topSetup.status).toLowerCase()}${formatSessionDay(topSetup.scoredDay) ? `, on the ${formatSessionDay(topSetup.scoredDay)} close` : ''}.`,
-      tone: !isKnown(topSetup.scoreDelta) ? 'neutral' : topSetup.scoreDelta >= 0 ? 'pos' : 'neg',
+      text: `${topSetup.symbol} leads at ${topSetup.score}/100 (${comparedText(topSetup)}${partsAfter(topSetup)}) - ${statusLabel(topSetup.status).toLowerCase()}${formatSessionDay(topSetup.scoredDay) ? `, on the ${formatSessionDay(topSetup.scoredDay)} close` : ''}.`,
+      tone: comparedDelta(topSetup) === null ? 'neutral' : comparedDelta(topSetup)! >= 0 ? 'pos' : 'neg',
       symbol: topSetup.symbol,
     });
   }
@@ -141,13 +172,18 @@ export function buildDailyBrief(data: DashboardData, market: MarketContextSnapsh
   if (holdings.length > 0) {
     const names = onePerName(holdings);
     // A first scan has no change to report, so it is never the book's mover.
-    const moved = names.flatMap((h) => (isKnown(h.scoreDelta) && Math.round(h.scoreDelta) !== 0 ? [{ ...h, scoreDelta: h.scoreDelta }] : []));
+    // Nor has a name whose earlier close is not the trading day before.
+    const gapped = new Set(signals.filter((signal) => isKnown(signal.scoreDelta) && comparedDelta(signal) === null).map((signal) => signal.symbol));
+    const moved = names.filter((h) => !gapped.has(h.symbol)).flatMap((h) => (isKnown(h.scoreDelta) && Math.round(h.scoreDelta) !== 0 ? [{ ...h, scoreDelta: h.scoreDelta }] : []));
     const mover = moved.sort((a, b) => Math.abs(b.scoreDelta) - Math.abs(a.scoreDelta))[0];
     if (mover) {
       const rising = mover.scoreDelta > 0;
+      const scoredRow = signals.find((signal) => signal.symbol === mover.symbol);
+      const scoredOn = formatSessionDay(scoredRow?.scoredDay);
+      const when = demo ? '' : scoredOn ? `, on the ${scoredOn} close` : ', on a close whose day is not known';
       lines.push({
         label: 'Your book',
-        text: `${mover.symbol} ${rising ? 'is strengthening' : 'is cooling'} (${formatSignedNumber(mover.scoreDelta, 0)}) - ${statusLabel(mover.signalStatus).toLowerCase()}.`,
+        text: `${mover.symbol} ${rising ? 'is strengthening' : 'is cooling'} (${formatSignedNumber(mover.scoreDelta, 0)}${partsAfter(scoredRow)}) - ${statusLabel(mover.signalStatus).toLowerCase()}${when}.`,
         tone: rising ? 'pos' : 'neg',
         symbol: mover.symbol,
       });
@@ -182,7 +218,7 @@ export function buildDailyBrief(data: DashboardData, market: MarketContextSnapsh
     if (nearest) {
       lines.push({
         label: 'Watchlist',
-        text: `${nearest.symbol} is closest to the level you set - ~${formatPercent(Math.abs(nearest.distanceToTarget))} away.`,
+        text: `${nearest.symbol} is closest to the level you set - ~${formatPercent(Math.abs(nearest.distanceToTarget))} away${demo ? '' : ` ${pricedAt(nearest)}`}.`,
         tone: 'neutral',
         symbol: nearest.symbol,
       });
@@ -196,5 +232,5 @@ export function buildDailyBrief(data: DashboardData, market: MarketContextSnapsh
     tone: 'neutral',
   });
 
-  return { headline, regimeLabel, regimeTone, lines };
+  return { headline, regimeLabel, regimeTone, lines, sources };
 }

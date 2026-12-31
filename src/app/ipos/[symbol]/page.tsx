@@ -5,11 +5,13 @@ import { Action, HeadlineFigure, KeyValueLine, ListCard, Notice, PlainRow, Sourc
 import { OpeningRow, PageHeader } from '@/components/ScreenKitForms';
 import { SourceLink } from '@/components/SourceLink';
 import { TryAgain } from '@/components/TryAgain';
+import { ListingPrice } from '@/components/ipos/ListingPrice';
 import { ListingSourceLine } from '@/components/ipos/ListingSourceLine';
 import { getDashboardData } from '@/lib/data';
 import { getIpoBySymbolLive } from '@/lib/ipos-live';
 import { closeDayOf } from '@/lib/price-as-of';
 import { isRetired } from '@/lib/retired-symbols';
+import { noScoreFrom } from '@/lib/no-score';
 import { noTickerPageWords, tickerPageState } from '@/lib/scan-coverage';
 import {
   aboutWords,
@@ -128,9 +130,9 @@ export default async function IpoDetailPage({ params }: { params: Promise<{ symb
           <Notice kind="caution" headline="These are example figures, not a real listing." lines={['The dates, prices and valuations are made up to show how this page works.']} />
         ) : null}
 
-        {/* The list tags a SPAC unit beside its name. Opened, the page says it too, since it has no company figures to show. */}
+        {/* The list tags a SPAC beside its name. Opened, the page says it too, since it has no company figures to show. */}
         {isSpacUnit(ipo) ? (
-          <p className="text-sub text-ink-2">This is a SPAC unit, a blank-cheque shell that raised money to buy a company later.</p>
+          <p className="text-sub text-ink-2">This is a SPAC, a blank-cheque shell: it raises money first and looks for a company to buy later.</p>
         ) : null}
 
         {figure ? (
@@ -143,6 +145,8 @@ export default async function IpoDetailPage({ params }: { params: Promise<{ symb
               note={`${day}${Number.isFinite(ipo.offerPrice) ? ` at ${offerPriceLabel(ipo, listingPrice)}` : ''}`}
             />
           </section>
+        ) : source !== 'sample' && shownStatus === 'recent' ? (
+          <ListingPrice symbol={ipo.symbol} listedOn={ipo.ipoDate} listed={day} />
         ) : (
           <p className="text-sub text-ink-2">{day}</p>
         )}
@@ -159,7 +163,7 @@ export default async function IpoDetailPage({ params }: { params: Promise<{ symb
             Open {ipo.symbol}
           </Action>
         ) : (
-          <p className="text-sub text-ink-2">{noTickerPageWords(ipo.symbol, tickerPage)}</p>
+          <p className="text-sub text-ink-2">{noTickerPageWords(ipo.symbol, tickerPage, noScoreFrom(data.latestRun, ipo.symbol))}</p>
         )}
 
         {/* Not in the render: what the company is, its own figures, the modelled band and the rest, one tap deeper. */}

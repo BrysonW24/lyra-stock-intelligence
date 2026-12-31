@@ -32,7 +32,7 @@ export function SetupCompleteBeat({ holdMs = 2600 }: { holdMs?: number }) {
         style={{ animation: reduced ? undefined : 'beatIn 700ms cubic-bezier(0.22, 0.61, 0.36, 1) both' }}
       >
         <span className="grid h-20 w-20 place-items-center rounded-full border border-positive/40 bg-positive-tint text-positive shadow-[0_0_50px_-10px_rgba(67,209,139,0.6)]">
-          <Check size={40} strokeWidth={2.5} />
+          <Check aria-hidden size={40} strokeWidth={2.5} />
         </span>
         <div className="text-center">
           <p className="text-2xl font-semibold tracking-tight text-ink">You&apos;re all set</p>

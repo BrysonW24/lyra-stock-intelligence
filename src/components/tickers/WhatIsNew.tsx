@@ -1,9 +1,12 @@
 import { Suspense } from 'react';
 import { HeadlineRow, ListCard } from '@/components/ScreenKit';
+import { againstWords, reportWords } from '@/components/filings/changes-words';
+import { readNewestCompared, type ComparedReport } from '@/components/tickers/read-compared';
 import { dotsFor, readDoing } from '@/components/tickers/read-doing';
 import { eventsNow, readEvents, type EventsRead } from '@/components/tickers/read-events';
-import { readNewRows, readRowsWithResults, resultsMayCome } from '@/components/tickers/read-new';
+import { readFiledNote, readNewRows, readRowsWithResults, resultsMayCome } from '@/components/tickers/read-new';
 import type { NewItem } from '@/components/tickers/what-is-new';
+import { writtenDay } from '@/lib/local-day';
 
 /**
  * "What is new" as mockups/ticker-v3.html draws it (frame 1f): one dated list, newest first. Each row is what
@@ -11,20 +14,30 @@ import type { NewItem } from '@/components/tickers/what-is-new';
  * filing or the award on its source's own site. The words wrap and none are cut, and a contract's
  * amount goes on the small line, so its words have the full width. Kit pieces only.
  *
- * Three of the drawn kinds are read today: an insider's purchase, a US government contract and a scanned US name's
- * latest results. Deals and money raised have no source yet, so they have no row. `numbers` is the dot on the price line each
+ * The drawn kinds read today: an insider's purchase, a US government contract, and a scanned US name's latest results,
+ * deals and funding. `numbers` is the dot on the price line each
  * row starts with, by the row's id: a row without one keeps the space, and with none at all the rows start at the edge. "Everything older" ends the
- * card when the full list has something this card does not, and opens that list. A card with no row is left out.
+ * card when the full list has something this card does not, and opens that list. `compared` is the newest report set
+ * against the one a year before: a row under the dated ones that opens what changed in it. `foot` is a quiet note under the last row. A card with no row is left out, whatever the note.
  */
-export function WhatIsNewCard({ items, numbers = {}, olderHref }: { items: readonly NewItem[]; numbers?: Record<string, number>; olderHref?: string }) {
-  if (items.length === 0 && !olderHref) return null;
+export function WhatIsNewCard({ items, numbers = {}, olderHref, compared, foot }: { items: readonly NewItem[]; numbers?: Record<string, number>; olderHref?: string; compared?: ComparedReport | null; foot?: string[] }) {
+  if (items.length === 0 && !olderHref && !compared) return null;
   const numbered = items.some((item) => numbers[item.id] !== undefined);
   return (
     <div data-testid="ticker-what-is-new">
-      <ListCard title="What is new">
+      <ListCard title="What is new" foot={foot}>
         {items.map((item) => (
-          <HeadlineRow key={item.id} number={numbered ? numbers[item.id] ?? null : undefined} title={item.title} meta={item.meta} href={item.href} external whole valueUnder={Boolean(item.purpose)} value={item.value} valueNote={item.value ? item.valueNote : undefined} />
+          <HeadlineRow key={item.id} number={numbered ? numbers[item.id] ?? null : undefined} title={item.title} meta={item.meta} href={item.href} external whole valueUnder={item.kind === 'contract'} value={item.value} valueNote={item.value ? item.valueNote : undefined} />
         ))}
+        {compared ? (
+          <HeadlineRow
+            number={numbered ? null : undefined}
+            title={`What changed in its ${reportWords(compared.form)}`}
+            meta={`SEC filing, ${writtenDay(compared.filed)} · against ${againstWords(compared.form)}`}
+            href={`/filings/${compared.accession}/changes`}
+            whole
+          />
+        ) : null}
         {olderHref ? <HeadlineRow number={numbered ? null : undefined} title="Everything older" href={olderHref} /> : null}
       </ListCard>
     </div>
@@ -38,23 +51,26 @@ export function WhatIsNewCard({ items, numbers = {}, olderHref }: { items: reado
  * A name whose accounts were not kept shows its other rows at once, and its results join them when the page has read them.
  */
 export async function WhatIsNew({ symbol }: { symbol: string }) {
-  const [items, more, all] = await Promise.all([readNewRows(symbol), resultsMayCome(symbol), readEvents(symbol).catch(() => null)]);
+  const [items, more, all, filedNote, newest] = await Promise.all([readNewRows(symbol), resultsMayCome(symbol), readEvents(symbol).catch(() => null), readFiledNote(symbol), readNewestCompared(symbol)]);
+  const compared = newest === 'unread' ? null : newest;
+  const note = newest === 'unread' ? [...(filedNote ?? []), 'Lyra could not check what changed in its reports.'] : filedNote;
   const olderHref = olderPage(symbol, items, all);
   const numbers = items.length ? dotsFor(symbol, await readDoing(symbol), items).rows : {};
-  const card = <WhatIsNewCard items={items} numbers={numbers} olderHref={olderHref} />;
-  return more ? <Suspense fallback={card}><WithResults symbol={symbol} numbers={numbers} olderBefore={olderHref} /></Suspense> : card;
+  const card = <WhatIsNewCard items={items} numbers={numbers} olderHref={olderHref} compared={compared} foot={note ?? undefined} />;
+  return more ? <Suspense fallback={card}><WithResults symbol={symbol} numbers={numbers} olderBefore={olderHref} compared={compared} note={note} /></Suspense> : card;
 }
 
 /**
- * Results have no dot on the price line, so the other rows keep their numbers when it joins them. Older quarters came with
+ * The line was numbered before these results were read, so they join with no dot and the other rows keep their numbers.
+ * The next view has them from the start, with a dot when SEC's time for the report is known. Older quarters came with
  * them, so the full list is looked at again. When that second look fails, in whole or in part, the first answer stands:
  * the row never goes away because a read did not come back.
  */
-async function WithResults({ symbol, numbers, olderBefore }: { symbol: string; numbers: Record<string, number>; olderBefore?: string }) {
+async function WithResults({ symbol, numbers, olderBefore, compared, note }: { symbol: string; numbers: Record<string, number>; olderBefore?: string; compared: ComparedReport | null; note: string[] | null }) {
   const items = await readRowsWithResults(symbol);
   const all = await eventsNow(symbol).catch(() => null);
-  const sure = all !== null && all.failed.length === 0;
-  return <WhatIsNewCard items={items} numbers={numbers} olderHref={olderPage(symbol, items, all) ?? (sure ? undefined : olderBefore)} />;
+  const sure = all !== null && all.failed.length === 0 && !all.old;
+  return <WhatIsNewCard items={items} numbers={numbers} olderHref={olderPage(symbol, items, all) ?? (sure ? undefined : olderBefore)} compared={compared} foot={note ?? undefined} />;
 }
 
 /** The page of every event, when it has something this card does not. */

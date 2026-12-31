@@ -22,6 +22,10 @@ import {
   type PublishedRead,
   type StoredBriefing,
 } from '@/lib/updates/store';
+import type { SessionFacts } from '@/lib/updates/facts';
+import { loadBriefingCopy, saveBriefingCopy } from '@/lib/updates/saved-briefing';
+import { loadFactsCopy, loadReadCopy, loadSavedReadFor, saveFactsCopy, savedFacts } from '@/lib/updates/saved-facts';
+import { saveReadCopy } from '@/lib/updates/saved-read';
 
 export const dynamic = 'force-dynamic';
 
@@ -45,6 +49,13 @@ export const dynamic = 'force-dynamic';
  *      Publishing only stores: nothing is sent to anyone.
  *
  * A `rehearsal` is checked exactly the same way and stored where no reader looks.
+ *
+ * WITH THE SHARED STORE AWAY a market read is still checked in full, against the database's copy of the
+ * facts the app served (src/lib/updates/saved-facts.ts), and is published to the database's copy of the
+ * read, which is what the Updates page shows on such a day. No check is dropped: with no saved facts to
+ * check against, the publish is refused as before. A rewrite from the final volume waits for the store.
+ * A briefing carries its own page windows, so its check needs no store: it is made in full and the briefing
+ * is published to the database (src/lib/updates/saved-briefing.ts), which the pages read on such a day.
  */
 const MAX_BODY_CHARS = 240_000;
 
@@ -131,15 +142,80 @@ export async function POST(request: NextRequest) {
   }
 }
 
+/** What a market read is checked against, and whether it came from the store or, with the store away, the database. */
+interface Held {
+  facts: SessionFacts | null;
+  /** The recomputed facts, when this publish is the one rewrite from the final volume. */
+  rewrite: SessionFacts | null;
+  existing: PublishedRead | null;
+  /** The facts `existing` quotes, when only the database holds that read: both go back into the store. */
+  putBack: SessionFacts | null;
+  away: boolean;
+}
+
+async function heldInStore(session: string, factsHash: string): Promise<Held> {
+  // The store answering with no facts (they are kept 14 days, or were served while it was away): the database's.
+  const facts = (await loadFacts(session)) ?? (await savedFacts(session));
+  const final = await loadFinalFacts(session);
+  const rewrite = final && final.hash === factsHash && !(await loadRefreshed(session)) ? final : null;
+  const inStore = await loadRead(session);
+  const copy = inStore ? null : await publishedWhileAway(session, facts);
+  return { facts, rewrite, existing: inStore ?? copy?.read ?? null, putBack: copy?.quoted ?? null, away: false };
+}
+
+/**
+ * A read published while the store was away is only in the database until it is put back. It counts as long as the
+ * facts it quotes are still held: without them it cannot be put back, and the session is still owed its read. A
+ * database that cannot say does not hold up a publish the store can vouch for.
+ */
+async function publishedWhileAway(session: string, facts: SessionFacts | null): Promise<{ read: PublishedRead; quoted: SessionFacts } | null> {
+  const read = await loadSavedReadFor(session);
+  if (!read) return null;
+  const quoted = facts?.hash === read.factsHash ? facts : await savedFacts(session);
+  return quoted?.hash === read.factsHash ? { read, quoted } : null;
+}
+
+/**
+ * The pages read only the store while it answers, so a read that only the database holds is on no page until it is back
+ * there. The facts go first, so the read always has its figures. A store that refuses changes nothing for the caller:
+ * the session has its read, and the pages take it from the database while the store is away.
+ */
+async function putBackInStore(read: PublishedRead, quoted: SessionFacts): Promise<void> {
+  try {
+    await saveFacts(quoted);
+    await saveRead(read);
+  } catch {
+    // The facts route puts it back on the next ask.
+  }
+}
+
+/** Null when the database cannot vouch for the session's facts either. */
+async function heldInDatabase(session: string): Promise<Held | null> {
+  const facts = await loadFactsCopy(session);
+  if (!facts || facts === 'unreadable') return null;
+  const existing = await loadReadCopy(session);
+  // Not known is not "none": this publish could write over a read that readers already have.
+  if (existing === 'unreadable') return null;
+  return { facts, rewrite: null, existing, putBack: null, away: true };
+}
+
 async function publishRead(parsed: z.infer<typeof MarketRead>) {
-  const facts = await loadFacts(parsed.session);
-  const final = await loadFinalFacts(parsed.session);
-  const rewrite = final && final.hash === parsed.factsHash && !(await loadRefreshed(parsed.session)) ? final : null;
+  let held: Held;
+  try {
+    held = await heldInStore(parsed.session, parsed.factsHash);
+  } catch (error) {
+    if (error instanceof StoreUnavailableError) throw error;
+    const saved = await heldInDatabase(parsed.session);
+    // Nothing to check the read against: refused, as it was before there was a copy.
+    if (!saved) throw error;
+    held = saved;
+  }
+  const { facts, rewrite, existing } = held;
   if (!rewrite && (!facts || facts.hash !== parsed.factsHash)) return refuse('facts_mismatch', 409);
 
   const rehearsal = parsed.rehearsal === true;
-  const existing = await loadRead(parsed.session);
   if (!rehearsal && !parsed.replace && !rewrite && existing) {
+    if (held.putBack) await putBackInStore(existing, held.putBack);
     return NextResponse.json({ ok: true, session: parsed.session, already: true });
   }
 
@@ -165,18 +241,48 @@ async function publishRead(parsed: z.infer<typeof MarketRead>) {
     proseNote,
     writer: prose ? parsed.writer : null,
   };
-  if (rehearsal) await saveRehearsal(read);
-  else {
-    if (rewrite) await saveFacts(rewrite);
-    await saveRead(read);
-    if (rewrite) await markRefreshed(parsed.session);
+  if (rehearsal) {
+    await saveRehearsal(read);
+    return NextResponse.json({ ok: true, session: read.session, prose: prose !== null, rehearsal });
   }
-  return NextResponse.json({ ok: true, session: read.session, prose: prose !== null, rehearsal });
+  let storeFailed: unknown = null;
+  if (held.away) storeFailed = new Error('updates store: away');
+  else {
+    try {
+      if (rewrite) await saveFacts(rewrite);
+      await saveRead(read);
+      if (rewrite) await markRefreshed(parsed.session);
+    } catch (error) {
+      if (error instanceof StoreUnavailableError) throw error;
+      // The store stopped answering between the check and the save: the database's copy is still written.
+      storeFailed = error;
+    }
+  }
+  // Last, once the publish is whole: the database's copies, for a day the store does not answer. With the
+  // store answering they never fail the publish. The facts go first, so a saved read always has its figures.
+  const quoted = rewrite ?? facts;
+  if (quoted) await saveFactsCopy(quoted, { replace: true });
+  const copied = await saveReadCopy(read);
+  // Stored nowhere a reader could be shown it: not published.
+  if (storeFailed && !copied) throw storeFailed;
+  return NextResponse.json({ ok: true, session: read.session, prose: prose !== null, rehearsal, ...(storeFailed ? { savedOnly: true } : {}) });
+}
+
+/** Whether a date already has its briefing. With the store away the database says; one that cannot say refuses the publish, as before. */
+async function briefingHeld(date: string): Promise<boolean> {
+  try {
+    return (await loadBriefing(date)) !== null;
+  } catch (error) {
+    if (error instanceof StoreUnavailableError) throw error;
+    const saved = await loadBriefingCopy(date);
+    if (saved === 'unreadable') throw error;
+    return saved !== null;
+  }
 }
 
 async function publishBriefing(parsed: z.infer<typeof Briefing>) {
   const rehearsal = parsed.rehearsal === true;
-  if (!rehearsal && !parsed.replace && (await loadBriefing(parsed.date))) {
+  if (!rehearsal && !parsed.replace && (await briefingHeld(parsed.date))) {
     return NextResponse.json({ ok: true, date: parsed.date, already: true });
   }
 
@@ -221,7 +327,17 @@ async function publishBriefing(parsed: z.infer<typeof Briefing>) {
       generated_at: publishedAt,
     },
   };
+  let savedOnly = false;
   if (rehearsal) await saveBriefingRehearsal(briefing);
-  else await saveBriefing(briefing);
-  return NextResponse.json({ ok: true, date: parsed.date, items: kept.length, dropped, droppedFor, stored: true, rehearsal });
+  else {
+    try {
+      await saveBriefing(briefing);
+    } catch (error) {
+      // The store did not take it: the database does, and the pages read it from there (saved-briefing.ts).
+      // Held nowhere a reader could be shown it: not published.
+      if (error instanceof StoreUnavailableError || !(await saveBriefingCopy(briefing))) throw error;
+      savedOnly = true;
+    }
+  }
+  return NextResponse.json({ ok: true, date: parsed.date, items: kept.length, dropped, droppedFor, stored: true, rehearsal, ...(savedOnly ? { savedOnly } : {}) });
 }

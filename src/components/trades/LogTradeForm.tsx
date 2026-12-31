@@ -4,10 +4,12 @@ import { HandsOver } from '@/components/HandsOver';
 import { ADD_PURCHASE_DATE_HREF } from '@/lib/portfolio-totals';
 import { useEffect, useRef, useState } from 'react';
 import { Calendar } from 'lucide-react';
-import { Action, ICON, KeyValueLine, Notice } from '@/components/ScreenKit';
+import { Action, ICON, Notice } from '@/components/ScreenKit';
+import { StatTiles } from '@/components/ScreenKitCards';
 import { Sentences } from '@/components/Sentences';
-import { Chips, fieldLabelClass } from '@/components/ScreenKitForms';
-import { formatSessionDay } from '@/lib/format';
+import { fieldLabelClass, Segmented } from '@/components/ScreenKitForms';
+import { cashAmount } from '@/components/trades/useTradeLogs';
+import { formatNumber, formatSessionDay, formatShares } from '@/lib/format';
 import { EARLIEST_BUY_DAY, localDayIso, TOO_EARLY, writtenDay } from '@/lib/local-day';
 import { currencyWords, moneyNamed } from '@/lib/money-named';
 import { tradeCurrency } from '@/lib/symbols';
@@ -43,11 +45,13 @@ function cashWords(preview: CashPreview, side: 'buy' | 'sell'): string {
   if (preview.kind === 'too-big') {
     return `That is ${moneyNamed(preview.amount, preview.cashIn)}, more than the cash you have saved in Lyra, so it cannot be logged.`;
   }
+  if (preview.kind === 'refused') return preview.words;
   const where = side === 'buy' ? 'comes off' : 'goes onto';
   const amount = moneyNamed(preview.amount, preview.cashIn);
   if (!preview.rate) return `${amount} ${where} your saved cash.`;
-  const day = formatSessionDay(preview.session);
-  return `${amount} ${where} your saved cash, at ${rateWords(preview.rate)} ${preview.cashIn} per ${preview.tradeIn}${day ? ` (${day})` : ''}.`;
+  // As the log says it once the trade is in it.
+  const from = [preview.rateFrom ?? 'source not known', formatSessionDay(preview.session)].filter(Boolean).join(', ');
+  return `${amount} ${where} your saved cash, at ${rateWords(preview.rate)} ${preview.cashIn} per ${preview.tradeIn} (${from}).`;
 }
 
 /** A trade just logged, and what to say about it. */
@@ -58,6 +62,15 @@ export interface LoggedTrade {
   lines?: string[];
   /** The form is still saying something about it, so the sheet around it stays up until `onDone`. */
   stay?: boolean;
+}
+
+/** What was typed in the form, kept by the page when the trade was refused. */
+export interface TradeDraft {
+  side: 'buy' | 'sell';
+  symbol: string;
+  shares: string;
+  price: string;
+  day: string;
 }
 
 /** `listed`: the trade is in the list under these words, so its Undo is there to point at. */
@@ -81,6 +94,8 @@ export function LogTradeForm({
   account = false,
   onDone,
   onOpenLog,
+  draft,
+  onFailed,
 }: {
   onLogged?: (result: LoggedTrade) => void;
   names?: Record<string, string>;
@@ -93,12 +108,19 @@ export function LogTradeForm({
   onDone?: () => void;
   /** Shows the trade log, when it could not be told whether the trade was saved. */
   onOpenLog?: () => void;
+  /** Figures from a trade that was refused, to try again with. */
+  draft?: TradeDraft | null;
+  /** The figures of a trade that was refused, as they now stand in the form. Null once there is none. A stable function. */
+  onFailed?: (draft: TradeDraft | null) => void;
 }) {
-  const [side, setSide] = useState<'buy' | 'sell'>('buy');
-  const [symbol, setSymbol] = useState(startSymbol);
-  const [shares, setShares] = useState('');
-  const [price, setPrice] = useState('');
-  const [day, setDay] = useState('');
+  const [side, setSide] = useState<'buy' | 'sell'>(draft?.side ?? 'buy');
+  const [symbol, setSymbol] = useState(draft?.symbol ?? startSymbol);
+  const [shares, setShares] = useState(draft?.shares ?? '');
+  const [price, setPrice] = useState(draft?.price ?? '');
+  const [day, setDay] = useState(draft?.day ?? '');
+  /** The last save was refused, so nothing was logged. Never set where the trade may have been saved. Still so when the form opens on a refused trade's figures. */
+  const [notSaved, setNotSaved] = useState(!!draft);
+  useEffect(() => { onFailed?.(notSaved && (shares || price) ? { side, symbol, shares, price, day } : null); }, [onFailed, notSaved, side, symbol, shares, price, day]);
   const dayBox = useRef<HTMLInputElement>(null);
   /** The answer was lost: the trade may be saved, so it is not offered again. */
   const [unsure, setUnsure] = useState(false);
@@ -143,6 +165,7 @@ export function LogTradeForm({
     onBusy?.(true);
     setErrors({});
     setFix(undefined);
+    setNotSaved(false);
     const refused: Errors = {};
     let notice = '';
     let log;
@@ -185,7 +208,9 @@ export function LogTradeForm({
       onBusy?.(false);
     }
     if (!log) {
-      setErrors(Object.keys(refused).length > 0 ? refused : { form: 'Could not log this. Check the ticker is one Lyra can read.' });
+      const why = Object.keys(refused).length > 0 ? refused : { form: 'Could not log this. Check the ticker is one Lyra can read.' };
+      setErrors(why);
+      setNotSaved(!!why.form);
       return;
     }
     const result: LoggedTrade = {
@@ -214,6 +239,8 @@ export function LogTradeForm({
   const amount = Number(shares) * Number(price);
   const tradeIn = ticker ? tradeCurrency(ticker) : null;
   const tradeInWords = currencyWords(tradeIn);
+  /** Where the currency cannot be told, the line under the boxes says so and the figure stands alone. */
+  const money = (value: number) => (tradeInWords && tradeIn ? moneyNamed(value, tradeIn) : formatNumber(value, 2));
   const previewKey = validPair && ticker ? `${side}|${ticker}|${shares}|${price}` : '';
   // What the saved cash will do, read once the typing settles, so the reader sees it before confirming.
   useEffect(() => {
@@ -231,8 +258,8 @@ export function LogTradeForm({
     };
   }, [previewKey, account, side, ticker, shares, price]);
   const cash = preview && preview.key === previewKey ? preview.cash : null;
-  // Only a buy the preview has read as over the saved cash waits. No saved cash, or no rate, logs as today.
-  const overCash = cash?.kind === 'too-big';
+  // Only a trade the store will not log waits: a buy the preview has read as over the saved cash, or a refused sale. No saved cash, or no rate, logs as today.
+  const overCash = cash?.kind === 'too-big' || cash?.kind === 'refused';
 
   const box = ({ key, label, placeholder, value, change }: (typeof fields)[number]) => {
     const described = [errors[key] ? `log-trade-${key}-error` : undefined, key === 'price' && ticker && (!account || !tradeInWords) ? PRICE_CURRENCY_ID : undefined].filter(Boolean).join(' ') || undefined;
@@ -317,7 +344,7 @@ export function LogTradeForm({
           It is a record only, so no order is placed.
         </p>
       ) : (
-        <Chips<'buy' | 'sell'>
+        <Segmented<'buy' | 'sell'>
           label="Side"
           options={[{ value: 'buy', label: 'Bought' }, { value: 'sell', label: 'Sold' }]}
           value={side}
@@ -336,15 +363,18 @@ export function LogTradeForm({
         </p>
       )}
       {account && dayField}
-      {account && validPair && (
-        <div className="text-sub" aria-live="polite"><KeyValueLine label="Cash out" value={ticker ? moneyNamed(amount, tradeIn) : amount.toFixed(2)} /></div>
-      )}
-      {!account && validPair && (
-        <p className="text-sub text-ink-2" aria-live="polite">
-          Cash {side === 'buy' ? 'out' : 'in'} <b>{ticker ? moneyNamed(amount, tradeIn) : amount.toFixed(2)}</b>.
-          {cash ? <><br /><span id={overCash ? TOO_BIG_ID : undefined}>{cashWords(cash, side)}</span></> : null}
-          <br />Your Portfolio updates when you log it.
-        </p>
+      {validPair && (
+        <div data-trade-figures aria-live="polite" className="grid gap-[8px]">
+          <StatTiles
+            tiles={[
+              { label: 'Shares', figure: formatShares(Number(shares)) },
+              { label: 'Each', figure: money(Number(price)) },
+              { label: `Cash ${side === 'buy' ? 'out' : 'in'}`, figure: tradeInWords && tradeIn ? cashAmount(amount, tradeIn) : money(amount) },
+            ]}
+          />
+          {/* Only this device's log can say what its saved cash will do. */}
+          {!account && cash ? <p id={overCash ? TOO_BIG_ID : undefined} className="text-sub text-ink-2">{cashWords(cash, side)}</p> : null}
+        </div>
       )}
       {errors.form && <p role="alert" className="text-sub text-negative-soft">{errors.form}</p>}
       {errors.form && fix && <Action quiet wide href={fix.href}>{fix.label}</Action>}
@@ -358,7 +388,7 @@ export function LogTradeForm({
           {busy ? 'Logging...' : 'Log trade'}
         </Action>
       )}
-      {account && !unsure && <p className="text-center text-xs text-ink-3">Your Portfolio updates when you log it.</p>}
+      {!unsure && <p className="text-xs text-ink-3">Your Portfolio updates when you log it.</p>}
       {done && <p role="status" className="text-sub text-positive"><LoggedWords trade={done} /></p>}
     </form>
   );

@@ -13,7 +13,9 @@ describe('price against the other scanned names', () => {
 
   it("carries the name's own date and source, and not another name's", () => {
     const rows = [{ symbol: 'NVDA', pe: 60, priceToSales: 20, asOf: '2026-12-19', source: 'Finnhub company profile and metrics' }, ...others(21).map((row) => ({ ...row, asOf: '2026-12-14', source: 'Another source' }))];
-    expect(priceContext('NVDA', rows)).toMatchObject({ asOf: '2026-12-19', source: 'Finnhub company profile and metrics' });
+    expect(priceContext('NVDA', rows)).toMatchObject({ asOf: '2026-12-19', source: 'Finnhub company profile and metrics', othersAsOf: { from: '2026-12-14', to: '2026-12-14' } });
+    // One of the others with no day kept: no day is claimed for them.
+    expect('othersAsOf' in priceContext('NVDA', rows.map((row, at) => (at === 1 ? { ...row, asOf: undefined } : row)))!).toBe(false);
     const bare = priceContext('NVDA', [{ symbol: 'NVDA', pe: 60, priceToSales: 20 }, ...rows.slice(1)])!;
     expect('asOf' in bare).toBe(false);
     expect('source' in bare).toBe(false);
@@ -31,6 +33,16 @@ describe('price against the other scanned names', () => {
     expect(priceContext('NVDA', rows)?.others).toBe(MIN_OTHERS);
     expect(priceContext('NVDA', rows.filter((row) => row.symbol !== 'P0'))).toBeNull();
     expect(priceContext('ZZZZ', rows)).toBeNull();
+  });
+
+  it('excludes zero baselines and keeps the median finite for large valid multiples', () => {
+    const own = { symbol: 'OWN', pe: -1, priceToSales: 5 };
+    const zeros = others(MIN_OTHERS).map(row => ({ ...row, priceToSales: 0 }));
+    expect(priceContext(own.symbol, [own, ...zeros])).toBeNull();
+    const high = others(MIN_OTHERS).map(row => ({ ...row, priceToSales: 1e308 }));
+    const ctx = priceContext(own.symbol, [own, { ...own, symbol: 'ZERO', priceToSales: 0 }, ...high]);
+    expect(ctx).toMatchObject({ others: MIN_OTHERS, middle: 1e308 });
+    expect(priceLines(ctx!).join(' ')).not.toMatch(/Infinity|NaN/);
   });
 
   it('never calls a price right or wrong, or tells anyone to act', () => {

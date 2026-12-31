@@ -6,6 +6,7 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppShellClient } from '@/components/AppShellClient';
+import { OPEN_LAUNCHER_EVENT } from '@/lib/launcher-events';
 import type { ViewMode } from '@/lib/view-mode';
 import type { DashboardData } from '@/types/scanner';
 
@@ -58,17 +59,18 @@ const DESK = ['/', '/portfolio', '/watchlist', '/plan', '/trades', '/twin'];
 const GROUPS = ['Discover', 'Research', 'Practice', 'Learn'];
 
 describe('Your desk comes first', () => {
-  it.each(['simple', 'full'] as const)('shows the six desk pages first in %s view, each with a line on what it is for and a 44px row', (view) => {
+  it.each(['simple', 'full'] as const)('shows the six desk pages first in %s view, each a tile with its icon and its name alone', (view) => {
     const { menu, hrefs } = openMenu(view);
     expect(hrefs().slice(0, 6)).toEqual(DESK);
     for (const page of menu.querySelectorAll<HTMLElement>('section[aria-label="Your desk"] a')) {
-      const [name, gloss] = [...page.querySelectorAll('span > span')];
-      expect(name.textContent!.length).toBeGreaterThan(3);
-      expect(gloss.textContent!.length).toBeGreaterThan(20);
-      expect(gloss.className).toContain('text-xs');
-      expect(page.className).toMatch(/min-h-\[60px\]/);
+      expect(page.textContent!.length).toBeGreaterThan(3);
+      expect(page.querySelector('span[aria-hidden] svg')).not.toBeNull();
+      // Two things in a tile: the icon's box (a pin may sit on it) and the name, which is every word the tile says.
+      expect(page.children).toHaveLength(2);
+      expect(page.children[1]!.textContent).toBe(page.textContent);
     }
-    expect(within(menu).getByText('What you own and how it is doing')).toBeTruthy();
+    // explore-v3.html: no page carries a sentence. Each page says what it is in its own heading.
+    expect(within(menu).queryByText('What you own and how it is doing')).toBeNull();
   });
 
   it('calls the first page Home, as its own heading and the desktop header do', () => {
@@ -87,7 +89,7 @@ describe('on a phone the other pages are one tap away, in four folded groups', (
     for (const name of GROUPS) {
       const fold = within(menu).getByRole('button', { name: new RegExp(`^${name}`) });
       expect(fold.getAttribute('aria-expanded')).toBe('false');
-      expect(fold.className).toContain('min-h-[56px]');
+      expect(fold.className).toContain('min-h-[52px]');
       expect(fold.textContent).toMatch(/\d+$/);
     }
   });
@@ -123,6 +125,20 @@ describe('on a phone the other pages are one tap away, in four folded groups', (
     fireEvent.click(fold);
     expect(fold.getAttribute('aria-expanded')).toBe('true');
     expect(group(menu, 'Discover')).toContain('/radar');
+  });
+
+  it('keeps the keyboard on a group that is opened, though it moves to a card of its own', () => {
+    phone = true;
+    const { menu } = openMenu('simple');
+    const fold = within(menu).getByRole('button', { name: /^Practice/ });
+    fold.focus();
+    fireEvent.click(fold);
+    expect(document.activeElement).toBe(within(menu).getByRole('button', { name: /^Practice/ }));
+    // Its corners are its own, and so are those of the groups on either side.
+    const corners = (name: string) => menu.querySelector(`section[aria-label="${name}"]`)!.className;
+    expect(corners('Practice')).toMatch(/rounded-t-panel.*rounded-b-panel/);
+    expect(corners('Research')).toContain('rounded-b-panel');
+    expect(corners('Learn')).toContain('rounded-t-panel');
   });
 
   it('gives Close a 44px target and group names 12px type', () => {
@@ -178,9 +194,9 @@ describe('a wider screen keeps the whole map open, the same in Simple and Full',
     expect(pages()[0].textContent).toContain('Home');
   });
 
-  it('draws an icon on every row', () => {
-    const { pages } = openMenu('full');
-    for (const page of pages()) expect(page.querySelector('svg'), page.getAttribute('href')!).not.toBeNull();
+  it('draws an icon on every tile', () => {
+    const { menu } = openMenu('full');
+    for (const page of menu.querySelectorAll('section a[href]')) expect(page.querySelector('svg'), page.getAttribute('href')!).not.toBeNull();
   });
 });
 
@@ -196,13 +212,35 @@ describe('the Live Bot is not filed under "no real money" (V4-034)', () => {
 describe('pins', () => {
   it('gives the Simple and Full switch 44px buttons, and shows no pin in Simple view', async () => {
     const { ViewModeToggle } = await vi.importActual<typeof import('@/components/simple/ViewModeToggle')>('@/components/simple/ViewModeToggle');
-    render(<ViewModeToggle mode="simple" hint={false} />);
+    render(<ViewModeToggle mode="simple" />);
     const [simple, full] = [screen.getByText('Simple'), screen.getByText('Full')];
     for (const button of [simple, full]) expect(button.className.split(' ')).toContain('min-h-11');
     cleanup();
 
     const { menu } = openMenu('simple');
     expect(menu.querySelectorAll('a svg.lucide-pin').length).toBe(0);
+  });
+
+  it('puts a pin on its icon, so it takes no room from the name beside it', () => {
+    const { menu } = openMenu('full');
+    const pins = [...menu.querySelectorAll('section a[href] svg.lucide-pin')];
+    expect(pins.length).toBeGreaterThan(0);
+    for (const pin of pins) {
+      const tile = pin.closest('a')!;
+      // A tile holds two things: the icon, with the pin on it, and the name.
+      expect(tile.children.length, tile.getAttribute('href')!).toBe(2);
+      expect(tile.children[0]!.contains(pin)).toBe(true);
+      expect(tile.children[1]!.textContent).toBe(tile.textContent);
+    }
+  });
+});
+
+describe('a tap on a page closes the menu', () => {
+  it.each(['a tile', 'a link at the foot', 'a search result'])('on %s', (from) => {
+    const { menu } = openMenu('simple');
+    if (from === 'a search result') fireEvent.change(within(menu).getByLabelText('Search pages'), { target: { value: 'radar' } });
+    fireEvent.click(menu.querySelector(`a[href="${from === 'a link at the foot' ? '/whats-new' : '/radar'}"]`)!);
+    expect(screen.queryByLabelText('Search pages')).toBeNull();
   });
 });
 
@@ -226,6 +264,23 @@ describe('Search pages', () => {
     expect(hrefs()).not.toContain('/portfolio');
   });
 
+  it('finds Ask Lyra, which opens Ask and closes the menu', () => {
+    const asked: unknown[] = [];
+    const heard = (event: Event) => asked.push((event as CustomEvent).detail);
+    window.addEventListener(OPEN_LAUNCHER_EVENT, heard);
+    const { menu } = search('ask');
+    fireEvent.click(within(menu).getByRole('button', { name: 'Ask Lyra' }));
+    window.removeEventListener(OPEN_LAUNCHER_EVENT, heard);
+    expect(asked).toEqual([{ slot: 'chat', ask: undefined }]);
+    expect(screen.queryByLabelText('Search pages')).toBeNull();
+  });
+
+  it('finds Track Record by the words it had before, and says so', () => {
+    const { menu, hrefs } = search('how past signals');
+    expect(hrefs()).toContain('/track-record');
+    expect(within(menu).getByText('was How past signals did')).toBeTruthy();
+  });
+
   it('finds an old name on a phone without opening a group first', () => {
     phone = true;
     const { hrefs } = search('Capital Flows');
@@ -235,6 +290,7 @@ describe('Search pages', () => {
   it('says so when nothing matches, and brings the menu back when the box is cleared', () => {
     const { menu, hrefs } = search('zzzz');
     expect(within(menu).getByText('No page matches "zzzz"')).toBeTruthy();
+    expect(within(menu).getByText("Try a shorter word, or the page's old name.")).toBeTruthy();
     fireEvent.change(within(menu).getByLabelText('Search pages'), { target: { value: '' } });
     expect(hrefs().slice(0, 6)).toEqual(DESK);
   });

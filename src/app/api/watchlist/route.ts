@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { readSave, SETTINGS_SAVE_BYTES } from '@/lib/api/body';
+import { definitelyRefused } from '@/lib/api/save-refused';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { ensureTickerExists } from '@/lib/supabase/ticker';
 import { stateAtAdd } from '@/lib/twin/state-at-add';
@@ -87,8 +88,9 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ ok: false, error: 'symbol cannot be empty' }, { status: 400 });
     }
 
-    // Plain numbers only, and the answer names the field: see watchNumber in watchlist-rule.ts.
-    const refuse = (error: string) => NextResponse.json({ ok: false, error }, { status: 400 });
+    // Plain numbers only, and the answer names the field: see watchNumber in watchlist-rule.ts. `refused` says that
+    // sending the same thing again cannot work, unlike a read or a write that only failed.
+    const refuse = (error: string) => NextResponse.json({ ok: false, error, refused: true }, { status: 400 });
     const price = watchPrice(body.targetPrice, 'The alert price');
     if ('error' in price) return refuse(price.error);
     const low = body.rsiMin === undefined ? { value: 0 } : watchNumber(body.rsiMin, 'The lowest RSI', { min: 0, max: 100 });
@@ -110,7 +112,7 @@ export async function POST(request: NextRequest) {
 
     const resolvedScore = resolveTargetSignalScore(body.targetSignalScore);
     if ('error' in resolvedScore) {
-      return NextResponse.json({ ok: false, error: resolvedScore.error }, { status: 400 });
+      return refuse(resolvedScore.error);
     }
     const targetSignalScore = resolvedScore.value;
     if (rsiMin >= rsiMax) {
@@ -119,7 +121,7 @@ export async function POST(request: NextRequest) {
     // Ensure ticker exists in the system universe (auto-registers if valid, returns error if not)
     const tickerResult = await ensureTickerExists(typed);
     if (!tickerResult.ok) {
-      return NextResponse.json({ ok: false, error: tickerResult.error || 'Failed to register stock ticker.' }, { status: 400 });
+      return NextResponse.json({ ok: false, error: tickerResult.error || 'Failed to register stock ticker.', ...(tickerResult.refused ? { refused: true } : {}) }, { status: 400 });
     }
     const symbol = tickerResult.symbol;
 
@@ -261,6 +263,8 @@ export async function DELETE(request: NextRequest) {
       .eq('user_id', user.id);
 
     if (error) {
+      // Any answer but the database's own refusal can follow a removal that went through.
+      if (!definitelyRefused(error)) return NextResponse.json({ ok: false, unsure: true, error: plain('Lyra could not confirm that name was removed, so check your watchlist.', error) }, { status: 502 });
       return NextResponse.json({ ok: false, error: plain('Could not remove that name, try again.', error) }, { status: 400 });
     }
 

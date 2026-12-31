@@ -33,6 +33,16 @@ describe('WatchTriggers on an account (row 479)', () => {
     expect(screen.getAllByText(/73/).length).toBeGreaterThan(0);
     expect(screen.getAllByText('triggered').length).toBeGreaterThan(0);
   });
+
+  it('says why a company that left the market has no price, on the phone row and in the table', () => {
+    const row = {
+      symbol: 'QRVO', companyName: 'Qorvo', currentPrice: Number.NaN, targetBuyZone: 80, targetSignalScore: 75,
+      signalScore: Number.NaN, scoreDelta: Number.NaN, triggerState: 'watching', signalStatus: 'watch', scanned: false,
+    } as unknown as WatchlistRow;
+    const { container } = render(<WatchTriggers rows={[row]} signals={[]} soloMode={false} />);
+    expect(screen.getAllByText('Bought by Skyworks, 5 Oct 2026, not priced')).toHaveLength(2);
+    expect(container.querySelector('[data-watch-list]')?.textContent).not.toContain('Price unavailable');
+  });
 });
 afterEach(() => {
   cleanup();
@@ -51,7 +61,7 @@ describe('WatchTriggers in Solo', () => {
   it('says there is nothing rather than showing an empty table', () => {
     render(<WatchTriggers rows={[]} signals={[] as SignalRow[]} soloMode />);
     expect(screen.getByText('Not watching anything yet.')).toBeTruthy();
-    expect(screen.getByText('Add a ticker above.')).toBeTruthy();
+    expect(screen.getByText('Add a ticker below to follow its price and score.')).toBeTruthy();
   });
 
   it('keeps a name saved with no price level on the list, with no level line', async () => {

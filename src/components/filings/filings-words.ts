@@ -27,6 +27,12 @@ const ITEM_TITLES: Record<string, string> = {
   'new debt': 'New debt agreement',
   'restructuring costs': 'Restructuring costs',
   impairment: 'Impairment',
+  'item 3.02': 'Unregistered share sale',
+  // Lists saved before 31 Dec 2026 have these by number.
+  'item 1.03': 'Bankruptcy or receivership',
+  'item 1.05': 'Material cybersecurity incident',
+  'item 4.01': 'Change of auditor',
+  'item 4.02': 'Earlier accounts no longer relied on',
   'listing notice': 'Listing notice',
   'director or officer change': 'Director or officer change',
   'bylaw change': 'Charter or bylaw change',
@@ -41,7 +47,7 @@ const lower = (words: string) => words.charAt(0).toLowerCase() + words.slice(1);
 /**
  * A filing's title on its row. An 8-K is named by what it reports, the first item first and the rest
  * after it in small letters ("Director or officer change, vote"); an 8-K that names no item stays "Current report".
- * An item the table does not know keeps the read's own words ("Item 4.01").
+ * An item the table does not know keeps the read's own words ("Item 3.03").
  */
 export function filingTitle(form: string, covers: string): string {
   if (form !== '8-K') return FORM_TITLES[form] ?? covers;

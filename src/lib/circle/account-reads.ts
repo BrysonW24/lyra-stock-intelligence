@@ -11,7 +11,7 @@
  * read twice. Someone who connected before this was switched on is told once first, and their first
  * read is the next one.
  *
- * Once per chat, slot and date: claimed right before the send, given back if the send fails. A board
+ * Once per chat, slot and date: claimed before sending, returned only if a retry is safe. A board
  * that cannot be read sends nothing and claims nothing, so a later firing tries again.
  *
  * The short reads (short-reads.ts, off unless SHORT_READS_ENABLED=1): when `io.short` is handed in,
@@ -23,11 +23,12 @@ import { BRIEFINGS_ONLY } from '@/lib/notifications/briefing-mode';
 import { randomUUID } from 'node:crypto';
 import { actionKeyboard, readsStopRow } from '@/lib/notifications/telegram-actions';
 import { withProvenTelegram } from '@/lib/notifications/chat-proof';
-import { mayHaveArrived } from '@/lib/notifications/delivery-kind';
+import { canRetryScheduledRead, telegramBlocked } from '@/lib/notifications/delivery-kind';
 import type { SendTelegramOptions } from '@/lib/notifications/telegram';
 import type { DeliveryRecord } from '@/lib/notifications/types';
 import { accountReadsOn, marketReadsOf, saveMarketReads } from '@/lib/preferences/market-reads';
 import type { ReadClaims } from './read-claims';
+import type { DestinationSlots } from './destination-slot';
 import { normaliseProfile } from '@/lib/preferences/profile';
 import { dueSlots, type Due, type Slot } from '@/lib/preferences/schedule';
 import { withQuietHours } from '@/lib/preferences/schedule-settings';
@@ -36,8 +37,8 @@ import type { InstrumentMove, WorldSnapshot } from '@/lib/world/compute';
 import type { Headline, IpoListing } from '@/lib/world/news';
 import { NOT_ADVICE } from './ui';
 import { budgetedWriter } from './personal-budget';
-import { delivered as reached, goalCompanyToday, recentReads } from './send-edition';
-import { NEW_LOOK, withFullRead, type ShortReads, type ShortReadsIo } from './short-reads';
+import { goalCompanyToday, possiblyShown, recentReads } from './send-edition';
+import { NEW_LOOK, sydneyDay, withFullRead, type ShortReads, type ShortReadsIo } from './short-reads';
 import { composeRead, hasOwnNote, namesBlocks, noteInputs, ownNoteWriter, personalise, poolNoteWriter, writeOwnNote, type ComposedRead, type NoteWriter } from './reads';
 import type { CircleStore } from './store';
 
@@ -52,6 +53,7 @@ export const ANNOUNCEMENT =
 export interface AccountReader {
   userId: string;
   chatId: string;
+  proofAt: string;
   slots: Due[];
   told: boolean;
   /** Held first, then watched, without the muted ones. */
@@ -67,6 +69,7 @@ export interface AccountReadsIo {
   store: CircleStore;
   /** Where each read's claim is kept. Absent = the cache alone (`store`). See read-claims.ts. */
   claims?: ReadClaims;
+  destinationSlots?: DestinationSlots;
   send: (chatId: string, text: string, key: string, options?: SendTelegramOptions) => Promise<DeliveryRecord>;
   snapshot: () => Promise<WorldSnapshot>;
   headlines: () => Promise<Headline[]>;
@@ -84,7 +87,8 @@ export interface AccountReadsIo {
 }
 
 export interface AccountReadsResult {
-  status: 'sent' | 'off' | 'nobody_due' | 'board_unreadable';
+  /** `not_sent`: copies were due and none went, because no slot could be reserved. */
+  status: 'sent' | 'not_sent' | 'off' | 'nobody_due' | 'board_unreadable';
   rehearsal: boolean;
   recipients: number;
   delivered: number;
@@ -97,6 +101,8 @@ export interface AccountReadsResult {
   short: number;
   /** Still due when the route ran out of time: a later firing sends them. */
   waiting: number;
+  /** Copies skipped, not sent, because the slot reservation did not answer. Tried again by the next firing. */
+  unreserved?: number;
 }
 
 /** A read claim outlives the slot's three hours of lateness and its date. */
@@ -120,8 +126,9 @@ const text = (value: unknown): string => (typeof value === 'string' ? value : ''
 const hhmm = (value: unknown, fallback: string): string => /^\d{2}:\d{2}/.exec(text(value))?.[0] ?? fallback;
 
 /** Everyone a read could be due for at `nowMs`, with what is due. `forced` asks for one slot now. */
-export async function loadAccountReaders(client: SupabaseLike, nowMs: number, forced?: Slot): Promise<AccountReader[]> {
-  const channels = await rows(client.from('notification_channels').select('user_id, channel_type, destination, is_active, is_verified').eq('channel_type', 'telegram').eq('is_active', true));
+export async function loadAccountReaders(client: SupabaseLike, nowMs: number, forced?: Slot, onlyUser?: string): Promise<AccountReader[]> {
+  const active = client.from('notification_channels').select('user_id, channel_type, destination, is_active, is_verified').eq('channel_type', 'telegram').eq('is_active', true);
+  const channels = await rows(onlyUser ? active.eq('user_id', onlyUser) : active);
   const ids = [...new Set(channels.map((row) => text(row.user_id)).filter(Boolean))];
   if (!ids.length) return [];
   const [prefs, profiles, positions, watched] = await Promise.all([
@@ -154,12 +161,15 @@ export async function loadAccountReaders(client: SupabaseLike, nowMs: number, fo
     const mine = channels.filter((row) => row.user_id === userId && row.is_verified !== false) as Array<Row & { channel_type: string; destination: string }>;
     const chat = (await withProvenTelegram(client, userId, mine))[0]?.destination;
     if (!chat) continue;
+    const proof = (await rows(client.from('telegram_chat_proofs').select('chat_id,user_id,proven_at').eq('chat_id', chat).eq('user_id', userId)))[0];
+    const proofAt = text(proof?.proven_at);
+    if (!proofAt || !Number.isFinite(Date.parse(proofAt))) continue;
 
     const muted = new Set((Array.isArray(pref.muted_symbols) ? pref.muted_symbols : []).map(String));
     const symbols = (list: Row[]) => byUser(list, userId).map((row) => text(row.symbol).toUpperCase()).filter((symbol) => symbol && !muted.has(symbol));
     const held = [...new Set(symbols(positions))];
     const themes = (Array.isArray(pref.muted_themes) ? pref.muted_themes : []).map(String);
-    readers.push({ userId, chatId: chat, slots, told: reads.toldAt !== null, held, names: [...new Set([...held, ...symbols(watched)])].slice(0, MAX_NAMES), mutedSymbols: [...muted], mutedThemes: themes });
+    readers.push({ userId, chatId: chat, proofAt, slots, told: reads.toldAt !== null, held, names: [...new Set([...held, ...symbols(watched)])].slice(0, MAX_NAMES), mutedSymbols: [...muted], mutedThemes: themes });
   }
   return readers;
 }
@@ -263,13 +273,41 @@ export async function sendAccountReads(nowMs: number, io: AccountReadsIo, option
         result.waiting += 1;
         continue;
       }
+      // A schedule's local date need not be the Sydney delivery day.
+      const day = sydneyDay(nowMs);
+      const stillDue = async () => {
+        const now = nowMs + Math.max(0, clock() - startedAt);
+        if (sydneyDay(now) !== day || now - nowMs > SENDS_WITHIN_MS) return false;
+        const [active] = await loadAccountReaders(io.client, now, undefined, reader.userId);
+        return active && active.userId === reader.userId && active.chatId === reader.chatId && active.proofAt === reader.proofAt &&
+          active.told === reader.told && active.slots.some(s => s.slot === slot.slot && s.date === slot.date) &&
+          JSON.stringify([active.names, active.held, active.mutedSymbols, active.mutedThemes]) ===
+            JSON.stringify([reader.names, reader.held, reader.mutedSymbols, reader.mutedThemes]);
+      };
       const claim = `account-read:${slot.slot}:${slot.date}:${reader.chatId}`;
+      // The chat's slot, or null with the copy counted as skipped. No answer gives the claim back: nothing was handed over.
+      const reserve = async (): Promise<string | null> => {
+        let unavailable = !io.destinationSlots;
+        const noAnswer = () => { unavailable = true; };
+        const token = io.destinationSlots
+          ? await io.destinationSlots.reserve(reader.chatId, day, slot.slot, noAnswer).catch(() => { noAnswer(); return null; })
+          : null;
+        if (token) return token;
+        result.skipped += 1;
+        if (unavailable) {
+          result.unreserved = (result.unreserved ?? 0) + 1;
+          await claims.releaseOnce(claim);
+        }
+        return null;
+      };
       const keySuffix = rehearsal ? `:${nowMs}` : '';
 
       if (!rehearsal && !reader.told) {
         // Claims the slot too, so the announcement is the only message about it.
         if (!(await claims.claimOnce(claim, ONCE_TTL))) continue;
-        // No step stands between this claim and its send, so it is never one to give back.
+        const token = await reserve();
+        if (!token) continue;
+        if (!(await stillDue())) { result.skipped += 1; continue; }
         const told = await io.send(reader.chatId, ANNOUNCEMENT, `account-reads:told:${reader.userId}`, { userId: reader.userId, replyMarkup: { inline_keyboard: [stopRow] } });
         if (told.status === 'sent' || told.status === 'demo_logged') {
           result.announced += 1;
@@ -277,7 +315,7 @@ export async function sendAccountReads(nowMs: number, io: AccountReadsIo, option
           await saveMarketReads(io.client, reader.userId, { toldAt: new Date(nowMs).toISOString() });
         } else {
           result.failed += 1;
-          if (!mayHaveArrived(told)) await claims.releaseOnce(claim);
+          if (canRetryScheduledRead(told) && told.providerMessageId == null && await stillDue()) { await claims.releaseOnce(claim); await io.destinationSlots!.release(token); }
         }
         // Their first read is the next slot, not this one.
         break;
@@ -295,6 +333,8 @@ export async function sendAccountReads(nowMs: number, io: AccountReadsIo, option
         result.skipped += 1;
         continue;
       }
+      const token = !rehearsal ? await reserve() : null;
+      if (!rehearsal && !token) continue;
       if (!rehearsal) copy.unsent = claim;
       result.recipients += 1;
       const moveOf = await prices();
@@ -305,7 +345,7 @@ export async function sendAccountReads(nowMs: number, io: AccountReadsIo, option
       });
       // Their short read, from what their reads of the past week showed and when the last one went.
       const past = ready.short ? await recentReads(io.client, reader.userId, nowMs).catch(() => []) : [];
-      const before = ready.short ? (await reached(io.client, past)).filter((read) => Date.parse(read.created_at ?? '') < nowMs) : [];
+      const before = ready.short ? (await possiblyShown(io.client, past)).filter((read) => Date.parse(read.created_at ?? '') < nowMs) : [];
       const goalCompany = ready.short ? (await goalCompanyToday(io.client, reader.userId, nowMs)).filter((symbol) => !reader.names.includes(symbol)) : [];
       const mine =
         ready.short?.for({
@@ -326,6 +366,11 @@ export async function sendAccountReads(nowMs: number, io: AccountReadsIo, option
       const first = mine && before.length && !before.some((read) => read.payload?.editionKeys) ? `${NEW_LOOK}\n\n` : '';
       const html = label + (mine ? first + mine.html : personalise(note ? { ...ready.read, note } : ready.read, { topics: [] }, names));
       const keyboard = mine && ready.short ? withFullRead(actionKeyboard(null), ready.short.fullReadUrl) : actionKeyboard(io.updatesUrl);
+      if (!rehearsal && !(await stillDue())) {
+        copy.unsent = null;
+        result.skipped += 1;
+        continue;
+      }
       copy.unsent = null;
       const sent = await io.send(reader.chatId, html, `account-read:${slot.slot}:${slot.date}:${reader.userId}${keySuffix}`, {
         userId: reader.userId,
@@ -341,7 +386,7 @@ export async function sendAccountReads(nowMs: number, io: AccountReadsIo, option
         }
       } else if (sent.status === 'suppressed') {
         result.skipped += 1;
-      } else if (/sendMessage 403\b/.test(sent.errorMessage ?? '')) {
+      } else if (telegramBlocked(sent)) {
         // They blocked the bot. The claim is kept: trying again in half an hour helps nobody.
         result.blocked += 1;
         if (!rehearsal) await io.count?.('switched_off');
@@ -350,7 +395,7 @@ export async function sendAccountReads(nowMs: number, io: AccountReadsIo, option
         if (!rehearsal) {
           await io.count?.('failed');
           // A read that may have arrived keeps its claim: the next firing must not send it again.
-          if (!mayHaveArrived(sent)) await claims.releaseOnce(claim);
+          if (canRetryScheduledRead(sent) && sent.providerMessageId == null && await stillDue()) { await claims.releaseOnce(claim); if (token) await io.destinationSlots!.release(token); }
         }
       }
     }
@@ -375,5 +420,6 @@ export async function sendAccountReads(nowMs: number, io: AccountReadsIo, option
     console.warn(JSON.stringify({ at: 'account_reads', event: 'people_failed', people: stopped, ...result }));
     throw failure.error;
   }
-  return { ...result, status: unreadableBoard && !result.delivered && !result.announced ? 'board_unreadable' : 'sent' };
+  const none = !result.delivered && !result.announced;
+  return { ...result, status: none && result.unreserved ? 'not_sent' : none && unreadableBoard ? 'board_unreadable' : 'sent' };
 }

@@ -1,13 +1,14 @@
 import { isStoredRead } from '@/lib/bar-basis';
 import { dateWords } from '@/lib/date-words';
 import { moveDayWords } from '@/lib/home-words';
-import { formatCurrency, formatSignedPercent, relativeTime } from '@/lib/format';
+import { formatSharePrice, formatSignedPercent, relativeTime } from '@/lib/format';
 import { dayInWords, localDayIso } from '@/lib/local-day';
 import { listingOf, priceAsOf, sourceTimeWords } from '@/lib/price-as-of';
 import { STRONG_SCORE } from '@/lib/score-bands';
 import { tradeCurrency } from '@/lib/symbols';
 import type { SignalRow, SignalStatus, TrendState } from '@/types/scanner';
 import { isKnown } from '@/lib/score-words';
+import { nyParts, tradingDaysBetween, US_MARKET_CALENDAR_END } from '@/lib/market-calendar';
 
 /**
  * The words and figures of the ticker page as its render draws them (mockups/ticker.html, approved
@@ -30,18 +31,18 @@ export function figuresShown(signal: Pick<SignalRow, 'sample'>, mode: TickerPage
 
 /** The price, in the name's own currency, or "-". */
 export function priceText(signal: Pick<SignalRow, 'symbol' | 'close' | 'sample'>, mode: TickerPageMode): string {
-  return figuresShown(signal, mode) ? formatCurrency(signal.close, tradeCurrency(signal.symbol)) : '-';
+  return figuresShown(signal, mode) ? formatSharePrice(signal.close, tradeCurrency(signal.symbol)) : '-';
 }
 
 /**
- * "+$2.16 (+1.2%) today" while the session is open, "+$2.16 (+1.2%) on Friday" once it has closed. The dollar figure is the same move as the percent, taken back to the
+ * "+US$2.16 (+1.2%) today" while the session is open, "+US$2.16 (+1.2%) on Friday" once it has closed. The dollar figure is the same move as the percent, taken back to the
  * previous close (close / (1 + move)), so the two can never disagree.
  */
 export function dayChangeLine(signal: Pick<SignalRow, 'symbol' | 'close' | 'priceChange1d' | 'sample' | 'priceDay' | 'priceFinal' | 'lastUpdated'>, mode: TickerPageMode): { text: string; tone: Tone } {
   const pct = signal.priceChange1d;
   if (!figuresShown(signal, mode) || !Number.isFinite(pct) || !Number.isFinite(signal.close) || pct <= -100) return { text: '-', tone: 'flat' };
   const move = signal.close - signal.close / (1 + pct / 100);
-  const money = formatCurrency(Math.abs(move), tradeCurrency(signal.symbol));
+  const money = formatSharePrice(Math.abs(move), tradeCurrency(signal.symbol));
   return { text: `${move < 0 ? '-' : '+'}${money} (${formatSignedPercent(pct)}) ${moveDayWords([{ ...signal, sample: false }])}`, tone: pct > 0 ? 'up' : pct < 0 ? 'down' : 'flat' };
 }
 
@@ -77,8 +78,10 @@ export interface PriceTime {
   scored?: string;
 }
 
-export function priceTime(signal: Pick<SignalRow, 'symbol' | 'sample' | 'score' | 'scoredOn' | 'scoredDay' | 'lastUpdated'>, mode: TickerPageMode, now: Date = new Date()): PriceTime {
+export function priceTime(signal: Pick<SignalRow, 'symbol' | 'sample' | 'late' | 'score' | 'scoredOn' | 'scoredDay' | 'lastUpdated'>, mode: TickerPageMode, now: Date = new Date()): PriceTime {
   if (signal.sample === true) return { readAt: null };
+  // A late name shows no score, so the line names no close it counts to.
+  if (signal.late && signal.scoredOn === 'daily') return { readAt: signal.lastUpdated };
   // Solo reads daily closes only.
   if (mode === 'solo' || signal.scoredOn === 'daily') return { readAt: signal.lastUpdated, ...(isKnown(signal.score) && signal.scoredDay ? { scored: dayInWords(signal.scoredDay) } : {}) };
   return { readAt: null, at: sourceTimeWords({ stamp: signal.lastUpdated, symbol: signal.symbol }, now) ?? undefined };
@@ -119,6 +122,26 @@ export function unreadPrice(
     headline: 'The price could not be read just now',
     lines: ["So today's move is not shown.", 'The rest of the page is as Lyra last read it.'],
   };
+}
+
+const TIMES = ['', 'once', 'twice', 'three times', 'four times', 'five times', 'six times', 'seven times', 'eight times', 'nine times', 'ten times'];
+
+/**
+ * A name with no new price (partial-on-pages-v3.html, frame 3): the day of its last one, and how many times its market
+ * has opened since. That count is left out where the holiday list ends. Nothing is guessed about why. Only US names are
+ * ever marked late. Null for any other name.
+ */
+export function lateNotice(signal: Pick<SignalRow, 'symbol' | 'late' | 'scoredOn' | 'priceDay' | 'scoredDay' | 'lastUpdated'>, now: Date = new Date()): { headline: string; lines: string[] } | null {
+  if (!signal.late) return null;
+  const why = 'Lyra does not know why yet.';
+  const at = new Date(signal.lastUpdated);
+  const day = signal.scoredOn === 'daily' ? signal.priceDay ?? signal.scoredDay : Number.isFinite(at.getTime()) ? nyParts(at).date : null;
+  if (!day) return { headline: 'No new price.', lines: [why] };
+  const clock = nyParts(now);
+  // Before 9:30am in New York today's session has not opened, so the count ends at the day before.
+  const opened = tradingDaysBetween(day, clock.minutes < 570 ? nyParts(new Date(now.getTime() - 86_400_000)).date : clock.date, 'US');
+  const times = clock.date > US_MARKET_CALENDAR_END || opened < 1 ? null : TIMES[opened] ?? `${opened} times`;
+  return { headline: `No new price since ${dayInWords(day)}.`, lines: [...(times ? [`The market has opened ${times} since.`] : []), why] };
 }
 
 /** The score as the card shows it: the engine's whole number, or "-". */

@@ -88,15 +88,19 @@ describe('with no copy of the ABS\'s own', () => {
     for (const id of ['wages', 'realWages', 'productivity', 'housePrices']) expect(figure(read, id).provenance).toBe('unavailable');
   });
 
-  it('says on each tile its period, that it is kept, when it was read, and "ABS, through the RBA"', async () => {
+  it('says on each tile its period and when it was read, and once over them all that they come through the RBA', async () => {
     render(<EconomyReport read={await take(agencies().fetchImpl)} today="2026-12-25" />);
-    const kept = ['Kept: the ABS did not answer.', 'Read 25 Dec.', 'ABS, through the RBA.'];
-    expect(lines(/^Inflation/)).toEqual(['Inflation', '4.9%', 'Year to Oct 2026', ...kept]);
-    expect(lines(/^Unemployment/)).toEqual(['Unemployment', '4.8%', 'Nov 2026', ...kept]);
+    expect(lines(/^Inflation/)).toEqual(['Inflation', '4.9%', 'Year to Oct', 'Read 25 Dec']);
+    expect(lines(/^Unemployment/)).toEqual(['Unemployment', '4.8%', 'Nov', 'Read 25 Dec']);
     // The quarter's growth is not in the table, so the figure is the year's and says so.
-    expect(lines(/^GDP growth/)).toEqual(['GDP growth', '+1.9%', 'Year to Sep qtr 2026', ...kept]);
-    expect(lines(/^GDP per person/)).toEqual(['GDP per person', '+0.5%', 'Year to Sep qtr 2026', ...kept]);
+    expect(lines(/^GDP growth/)).toEqual(['GDP growth', '+1.9%', 'Year to Sep qtr', 'Read 25 Dec']);
+    expect(lines(/^GDP per person/)).toEqual(['GDP per person', '+0.5%', 'Year to Sep qtr', 'Read 25 Dec']);
     expect(screen.getByText('Six ABS figures come through the RBA.')).toBeTruthy();
+    // The four ABS figures waiting are a subset. Eight other missing tiles bring the count to twelve.
+    expect(screen.getByText('18 figures · 6 ABS figures through the RBA · 12 not read')).toBeTruthy();
+    expect(screen.getByText("The ABS did not answer, so each shows the RBA's copy, with its date.")).toBeTruthy();
+    // A screen reader may land on one tile, so it still hears the whole of it there.
+    expect(tile(/^Inflation/).getAttribute('aria-label')).toBe('Inflation 4.9%, Year to Oct 2026, Kept: the ABS did not answer, Read 25 Dec, ABS, through the RBA');
   });
 
   it('claims no move, no finding and no verdict from them', async () => {
@@ -104,14 +108,18 @@ describe('with no copy of the ABS\'s own', () => {
     expect(read.questions.map((q) => q.verdict)).toEqual(read.questions.map(() => 'unknown'));
     expect(all(read).every((i) => i.direction === undefined)).toBe(true);
     const { container } = render(<EconomyReport read={read} today="2026-12-25" />);
-    expect(words(container)).not.toMatch(/Latest official|\b(Up|Down) (from|\d)|rose to|picked up|What changed since|Bigger, /);
+    expect(words(container)).not.toMatch(/Latest official|\b(Up|Down) (from|\d)|rose to|picked up|What changed since|Output (grew|fell|was flat)/);
   });
 
   it('credits both on the figure\'s own page and in the Chart Pack, and links to the RBA\'s tables', async () => {
     const read = await take(agencies().fetchImpl);
     const { container, unmount } = render(<EconomyFigure read={read} id="cpi" today="2026-12-25" />);
+    // A related figure kept through the RBA names both agencies in its own words, so none is put before them.
+    const kept = [...container.querySelectorAll('li p:last-child')].map((line) => line.textContent ?? '').filter((line) => line.includes('through the RBA'));
+    expect(kept.length).toBeGreaterThan(0);
+    for (const line of kept) expect(line).not.toMatch(/^(ABS|RBA) \u00b7 /);
     expect(screen.getByText('ABS, through the RBA.')).toBeTruthy();
-    expect(words(container.querySelector('figcaption')!)).toContain('Source: ABS, through RBA table G4, Oct 2026.');
+    expect(words(container.querySelector('figcaption')!)).toBe("Lyra's chart from ABS data · RBA table G4, Oct 2026");
     for (const link of screen.getAllByRole('link', { name: /RBA tables/ })) expect(link.getAttribute('href')).toBe('https://www.rba.gov.au/statistics/tables/');
     // The trimmed mean beside it did not load, so its own row still points to the ABS.
     for (const key of screen.getAllByText(/G4 GCPIAGYPM/)) expect(words(key.closest('li') ?? key.parentElement!)).toMatch(/RBA tables/);
@@ -195,13 +203,13 @@ describe('what the blanks say', () => {
     render(<EconomyReport read={await take(agencies().fetchImpl)} today="2026-12-25" />);
     expect(screen.getByText(notice)).toBeTruthy();
     expect(screen.getByText('Four figures are waiting for it.')).toBeTruthy();
-    expect(screen.queryByText(/^(Four|Five|Six) figures could not be fetched\.$/)).toBeNull();
+    expect(screen.queryByText(/^(Four|Five|Six) figures could not be read\.$/)).toBeNull();
   });
 
   it.each(['2027-01-04', '2027-01-20', '2026-12-22'])('goes back to the ordinary words by itself (%s)', async (today) => {
     render(<EconomyReport read={await take(agencies().fetchImpl)} today={today} />);
     expect(screen.queryByText(notice)).toBeNull();
-    expect(screen.getByText(/figures could not be fetched\.$/)).toBeTruthy();
+    expect(screen.getByText(/figures could not be read\.$/)).toBeTruthy();
   });
 
   it('stops saying it the moment any ABS figure is read', async () => {
@@ -216,7 +224,7 @@ describe('6 January, the next inflation release', () => {
     expect(figure(await take(agencies().fetchImpl), 'cpi').kept!.newerDue).toBeUndefined();
     at('2027-01-06T00:30:00Z');
     const { container } = render(<EconomyReport read={await take(agencies().fetchImpl)} today="2027-01-06" />);
-    expect(words(tile(/^Inflation/))).toContain("The ABS's 6 Jan figure is not here yet.");
+    expect(words(tile(/^Inflation/))).toContain("The ABS's 6 Jan figure is not here yet");
     expect(within(container).queryByText(/missed/i)).toBeNull();
     // The RBA's table a day later. Lyra read the old one after the release, so the read time cannot be what decides.
     at('2027-01-07T07:00:00Z');

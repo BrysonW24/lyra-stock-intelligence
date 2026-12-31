@@ -63,7 +63,7 @@ describe('The chart', () => {
   it('says when no flag is old enough, and draws nothing from a reply that lacks the comparison', () => {
     const { rerender } = render(<StrongerFlagsCard calibration={read(flags(82, 0, 4, { return_20d: null, scan_return_20d: null, signal_candle_time: '2026-12-10T14:30:00Z' }))} passed={false} />);
     expect(chart().textContent).toContain('No flag is 20 trading days old yet.');
-    expect(within(chart()).getByRole('link', { name: "See today's flags" }).getAttribute('href')).toBe('/radar');
+    expect(within(chart()).getByRole('link', { name: "See today's scan" }).getAttribute('href')).toBe('/radar');
     rerender(<StrongerFlagsCard calibration={{ ...read(LIVE), against: undefined }} passed={false} />);
     expect(screen.queryByRole('region')).toBeNull();
   });
@@ -106,6 +106,15 @@ describe('A band pressed', () => {
     expect(sheet.textContent).toContain('When it beat it+4.7 pointsMiddle of 256When it did not-4.3 pointsMiddle of 301');
   });
 
+  it('opens the stock from its row, an Australian one too', async () => {
+    const [first] = flagsBehindBands(LIVE)['90 and over'];
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ ok: true, flags: [{ ...first, symbol: 'NVDA' }, { ...first, symbol: 'BHP.AX' }] })));
+    render(<StrongerFlagsCard calibration={read(LIVE)} passed={false} />);
+    fireEvent.click(screen.getByRole('button', { name: /^90 and over/ }));
+    const list = await screen.findByRole('list', { name: 'Flags scored 90 and over' });
+    expect(within(list).getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual(['/tickers/NVDA', '/tickers/BHP.AX']);
+  });
+
   it('says its returns are before costs, and lists a name that is there twice on one day', async () => {
     const twice = flagsBehindBands(LIVE)['90 and over'].slice(0, 1);
     vi.stubGlobal('fetch', vi.fn(async () => Response.json({ ok: true, flags: [...twice, ...twice] })));
@@ -114,7 +123,7 @@ describe('A band pressed', () => {
     fireEvent.click(screen.getByRole('button', { name: /^90 and over/ }));
     const list = await screen.findByRole('list', { name: 'Flags scored 90 and over' });
     expect(within(list).getAllByRole('listitem')).toHaveLength(2);
-    expect(screen.getByRole('dialog').textContent).toContain('its change after 20 trading days, before costs.');
+    expect(screen.getByRole('dialog').textContent).toContain('The price when flagged, from Yahoo Finance, and its change after 20 trading days, before costs.');
     expect(complaint).not.toHaveBeenCalled();
     complaint.mockRestore();
   });

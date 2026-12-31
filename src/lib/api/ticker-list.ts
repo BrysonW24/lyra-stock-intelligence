@@ -10,7 +10,7 @@ export const TICKER_LIST_BYTES = 8 * 1024;
 const MAX_TICKERS = 30;
 
 const listSchema = z
-  .object({ symbols: z.array(z.unknown()).catch([]), range: z.unknown() })
+  .object({ symbols: z.array(z.unknown()).catch([]), range: z.unknown().optional() })
   .catch({ symbols: [], range: undefined });
 const tickerSchema = z.string().max(20).transform(normaliseSymbol).refine(isTickerSymbol);
 

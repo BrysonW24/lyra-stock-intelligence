@@ -29,9 +29,22 @@ describe('a tile for each holding', () => {
     const { words, tiles } = card({ companyOf: () => 'NVIDIA', hrefOf: () => '/tickers/NVDA' });
     // 120 a week ago to 132.
     expect(tiles).toHaveLength(1);
-    expect(tiles[0]).toMatchObject({ symbol: 'NVDA', company: 'NVIDIA', since: '+10.0%', sinceTone: 'up', price: '$141.20', day: '+0.8% today', dayTone: 'up', slot: 0, href: '/tickers/NVDA' });
+    expect(tiles[0]).toMatchObject({ symbol: 'NVDA', company: 'NVIDIA', since: '+10.0%', sinceTone: 'up', price: 'US$141.20', day: '+0.8% today', dayTone: 'up', slot: 0, href: '/tickers/NVDA' });
     expect(tiles[0]!.values!.map((point) => Math.round(point!))).toEqual([0, 5, 7, 10]);
     expect(words).toEqual(['Over 1 week, to Wed 23 Dec.', 'The dashed line is the price a week ago.']);
+  });
+
+  it('names the first and last day of each line it draws, and no days where there is no line', () => {
+    // The week asked for, which this share has a close on at both ends.
+    expect(card({}).tiles[0]!.days).toEqual({ from: '2026-12-16', to: '2026-12-23' });
+    // Bought inside the week: the line starts on the day it was bought, and that is the day named.
+    expect(card({ holdings: [held({ purchaseDate: '2026-12-18' })] }).tiles[0]!.days).toEqual({ from: '2026-12-18', to: '2026-12-23' });
+    // Too short for a line, bought too recently, and prices not read: nothing is drawn, so no days are named.
+    expect(card({ holdings: [held({ purchaseDate: '2026-12-21' })] }).tiles[0]!.days).toBeUndefined();
+    expect(card({ holdings: [held({ purchaseDate: '2026-12-23' })] }).tiles[0]!.days).toBeUndefined();
+    expect(card({ closes: null }).tiles[0]!.days).toBeUndefined();
+    // Every tile with days has a line, and the other way round.
+    for (const tile of card({ span: 'Bought' }).tiles) expect(tile.days !== undefined).toBe(tile.values !== undefined);
   });
 
   it('measures since you bought from the price paid', () => {
@@ -55,7 +68,7 @@ describe('a tile for each holding', () => {
 
   it('says a share was bought too recently, and draws nothing for it', () => {
     const { words, tiles } = card({ holdings: [held({ purchaseDate: '2026-12-23' })] });
-    expect(tiles[0]).toMatchObject({ since: 'Bought Wed 23 Dec', note: 'Too recent for a line', sinceTone: 'flat', price: '$141.20', day: '+0.8% today' });
+    expect(tiles[0]).toMatchObject({ since: 'Bought Wed 23 Dec', note: 'Too recent for a line', sinceTone: 'flat', price: 'US$141.20', day: '+0.8% today' });
     expect(tiles[0]!.values).toBeUndefined();
     expect(words).toEqual(['Over 1 week.']);
   });
@@ -79,7 +92,7 @@ describe('a tile for each holding', () => {
     const holdings = [held({ symbol: 'CBA.AX', currency: 'AUD', currentPrice: 171.5 }), held({}), held({ symbol: 'BHP.AX', currency: 'AUD', currentPrice: 40 })];
     const { tiles } = card({ holdings, order: ['NVDA', 'CBA.AX', 'BHP.AX'], closes: { NVDA: nvda, 'CBA.AX': nvda, 'BHP.AX': null } });
     expect(tiles.map((tile) => [tile.symbol, tile.since, tile.price])).toEqual([
-      ['NVDA', '+10.0%', '$141.20'],
+      ['NVDA', '+10.0%', 'US$141.20'],
       ['CBA.AX', '+10.0%', 'A$171.50'],
       ['BHP.AX', 'No daily prices read', 'A$40.00'],
     ]);
@@ -99,7 +112,7 @@ describe('a tile for each holding', () => {
 
   it('keeps every tile with its price when the daily prices could not be read', () => {
     const { words, tiles } = card({ closes: null });
-    expect(tiles[0]).toMatchObject({ since: 'No daily prices read', price: '$141.20', day: '+0.8% today' });
+    expect(tiles[0]).toMatchObject({ since: 'No daily prices read', price: 'US$141.20', day: '+0.8% today' });
     expect(words).toEqual(['Over 1 week.']);
   });
 
@@ -117,7 +130,7 @@ describe('a tile for each holding', () => {
   });
 
   it('gives the price its day when the move was not read', () => {
-    expect(card({ moveOf: () => null }).tiles[0]).toMatchObject({ price: '$141.20', day: 'Price 23 Dec', dayTone: 'flat' });
+    expect(card({ moveOf: () => null }).tiles[0]).toMatchObject({ price: 'US$141.20', day: 'Price 23 Dec', dayTone: 'flat' });
     expect(card({ moveOf: () => null, pricedOn: () => ({ day: '2026-12-23', open: true }) }).tiles[0]!.day).toBe('Price today');
     expect(card({ moveOf: () => null, pricedOn: () => null }).tiles[0]!.day).toBe('Day not known');
     // Every line a tile can print under its price fits the 15 letters a small phone has room for.

@@ -12,7 +12,7 @@ import { paperBotHref, readPaperBotStart } from '@/lib/trading/paper-bot-link';
 import type { Scan } from '../briefing-edition';
 import type { GoalIdeaRows } from '../goal-ideas';
 import type { GoalSet } from '../goal-note';
-import { sendGoalMessages, type GoalSendIo } from '../goal-send';
+import { goalPage, sendGoalMessages, type GoalSendIo } from '../goal-send';
 import { goalCompanyToday } from '../send-edition';
 import { CircleStore } from '../store';
 import { fakeRedis } from './fake-redis';
@@ -226,23 +226,64 @@ describe('when it goes', () => {
   it('tries again only when the message cannot have arrived', async () => {
     let result = answer({ status: 'failed', failureKind: 'refused_retry', errorMessage: 'telegram sendMessage 429: Too Many Requests' });
     const refused = rig(tables([{ id: '1' }]), { send: async () => result });
-    expect((await sendGoalMessages(TEN, refused.io)).failed).toBe(1);
+    expect(await sendGoalMessages(TEN, refused.io)).toMatchObject({ failed: 1, retryable: 1 });
     result = answer({ status: 'sent' });
     expect((await sendGoalMessages(HALF_PAST, refused.io)).delivered).toBe(1);
 
     result = answer({ status: 'failed', failureKind: 'unknown', errorMessage: 'timed out' });
     const unknown = rig(tables([{ id: '1' }]), { send: async () => result });
-    expect((await sendGoalMessages(TEN, unknown.io)).failed).toBe(1);
+    expect(await sendGoalMessages(TEN, unknown.io)).toMatchObject({ failed: 1, uncertain: 1 });
     result = answer({ status: 'sent' });
-    expect((await sendGoalMessages(HALF_PAST, unknown.io)).delivered).toBe(0);
+    expect(await sendGoalMessages(HALF_PAST, unknown.io)).toMatchObject({ delivered: 0, claimHeld: 1, acceptedEarlier: 0 });
+  });
+
+  it.each(['unknown', 'refused_final'] as const)('distinguishes a 403 classified as %s', async (failureKind) => {
+    const send = vi.fn(async () => answer({ status: 'failed', failureKind, errorMessage: 'telegram sendMessage 403: Forbidden' }));
+    const { io } = rig(tables([{ id: '1' }]), { send });
+    expect(await sendGoalMessages(TEN, io)).toMatchObject({ blocked: failureKind === 'refused_final' ? 1 : 0, uncertain: failureKind === 'unknown' ? 1 : 0 });
+    await sendGoalMessages(HALF_PAST, io);
+    expect(send).toHaveBeenCalledOnce();
+  });
+
+  it('does not try a permanent refusal again or count the claim as acceptance', async () => {
+    const send = vi.fn(async () => answer({ status: 'failed', failureKind: 'refused_final' }));
+    const { io } = rig(tables([{ id: '1' }]), { send });
+    expect(await sendGoalMessages(TEN, io)).toMatchObject({ failed: 1, refused: 1, retryable: 0 });
+    expect(await sendGoalMessages(HALF_PAST, io)).toMatchObject({ skipped: 1, claimHeld: 1, acceptedEarlier: 0 });
+    expect(send).toHaveBeenCalledOnce();
   });
 
   it.each(['insiders', 'sales'] as const)('waits for the next run when the %s cannot be read, then goes and says so', async (part) => {
     const { io, sent } = rig(tables([{ id: '1' }]), { ideaRows: async () => shared({ [part]: null }) });
-    expect((await sendGoalMessages(TEN, io)).status).toBe('ideas_unreadable');
+    expect(await sendGoalMessages(TEN, io)).toMatchObject({ status: 'ideas_unreadable', missingSources: [part] });
     expect(sent).toHaveLength(0);
-    expect(await sendGoalMessages(HALF_PAST, io)).toMatchObject({ delivered: 1, ideasUnread: true });
+    expect(await sendGoalMessages(HALF_PAST, io)).toMatchObject({ delivered: 1, ideasUnread: true, missingSources: [part] });
+    expect(await sendGoalMessages(HALF_PAST + 60 * 60_000, io)).toMatchObject({ delivered: 0, skipped: 1, acceptedEarlier: 1, claimHeld: 0 });
+    expect(sent).toHaveLength(1);
     expect(sent[0]!.text).toContain('💡 Lyra could not look for a company today.');
+  });
+
+  it('uses an independent price risk only on the late sales-quota path and keeps the failure visible', async () => {
+    const { io, sent } = rig(tables([{ id: '1' }]), { ideaRows: async () => shared({ sales: null, salesOverLimit: true }) });
+    expect(await sendGoalMessages(TEN, io)).toMatchObject({ status: 'ideas_unreadable', salesLimited: false, missingSources: ['sales'] });
+    expect(sent).toHaveLength(0);
+    expect(await sendGoalMessages(HALF_PAST, io)).toMatchObject({ delivered: 1, ideas: 1, ideasUnread: true, salesLimited: true, missingSources: ['sales'] });
+    expect(sent[0]!.text).toContain('Lyra could not check its latest sales');
+    expect(sent[0]!.text).toContain('What could go wrong');
+    expect(await sendGoalMessages(HALF_PAST, io)).toMatchObject({ delivered: 0, skipped: 1 });
+  });
+
+  it('never calls a sales quota day quiet when there is no independently risky company', async () => {
+    const { io, sent } = rig(tables([{ id: '1' }]), { ideaRows: async () => shared({ sales: null, salesOverLimit: true, month: [] }) });
+    expect(await sendGoalMessages(HALF_PAST, io)).toMatchObject({ salesLimited: false, ideasUnread: true, missingSources: ['sales'] });
+    expect(sent[0]!.text).toContain('Lyra could not look for a company today');
+    expect(sent[0]!.text).not.toContain('Nothing new worth a look today');
+  });
+
+  it('never treats an ordinary sales failure as quota recovery', async () => {
+    const { io, sent } = rig(tables([{ id: '1' }]), { ideaRows: async () => shared({ sales: null }) });
+    expect(await sendGoalMessages(HALF_PAST, io)).toMatchObject({ salesLimited: false, ideasUnread: true, missingSources: ['sales'] });
+    expect(sent[0]!.text).toContain('Lyra could not look for a company today');
   });
 });
 
@@ -373,5 +414,324 @@ describe('what it shows only once', () => {
     await sendGoalMessages(TEN, io);
     expect(sent[0]!.text).toContain('Your total could not be worked out today.');
     expect(sent[0]!.text).not.toMatch(/ahead|behind/);
+  });
+});
+
+describe('with a picture above it', () => {
+  const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 9, 9]);
+  interface Photo {
+    chatId: string;
+    png: Uint8Array;
+    text: string;
+    replyMarkup: unknown;
+  }
+  type Drawn = Parameters<NonNullable<GoalSendIo['picture']>>[0];
+  type Outcome = Awaited<ReturnType<NonNullable<GoalSendIo['sendPhoto']>>>;
+  function withPicture(data: Record<string, Row[]>, outcome: Outcome = { status: 'sent', messageId: '5' }, extra: Partial<GoalSendIo> = {}) {
+    const photos: Photo[] = [];
+    const asked: Drawn[] = [];
+    const run = rig(data, {
+      picture: async (picture) => {
+        asked.push(picture);
+        return PNG;
+      },
+      sendPhoto: async (chatId, png, caption, options) => {
+        photos.push({ chatId, png, text: visibleText(caption), replyMarkup: options?.replyMarkup });
+        return outcome;
+      },
+      ...extra,
+    });
+    return { ...run, photos, asked };
+  }
+
+  it.each(['mute', 'off', 'disconnected', 'quiet', 'noon'])('checks %s again after drawing the private picture', async (change) => {
+    const data = hadOne(tables([{ id: '1' }]));
+    let at = change === 'noon' ? NOON - 2000 : TEN;
+    const { io, sent, photos } = withPicture(data, undefined, {
+      clock: () => at,
+      picture: async () => {
+        if (change === 'mute') data.user_alert_preferences![0]!.mute_all = true;
+        if (change === 'off') data.preference_profiles![0]!.profile = { goalMessage: { on: false } };
+        if (change === 'disconnected') data.telegram_chat_proofs = [];
+        if (change === 'quiet') Object.assign(data.user_alert_preferences![0]!, { quiet_start: '10:00', quiet_end: '12:00' });
+        if (change === 'noon') at = NOON;
+        return PNG;
+      },
+    });
+    expect(await sendGoalMessages(at, io)).toMatchObject({ delivered: 0, skipped: 1 });
+    expect([photos.length, sent.length]).toEqual([0, 0]);
+  });
+
+  it('leaves a muted goal behind while preserving its unsent deposit reminder for a later day', async () => {
+    const data = hadOne(tables([{ id: '1', goal: { addition_day: 15 } }]));
+    const { io, sent } = withPicture(data, undefined, {
+      picture: async () => {
+        data.user_alert_preferences![0]!.mute_all = true;
+        return null;
+      },
+    });
+    expect(await sendGoalMessages(TEN, io)).toMatchObject({ skipped: 1, delivered: 0 });
+    data.user_alert_preferences![0]!.mute_all = false;
+    io.picture = undefined;
+    expect(await sendGoalMessages(HALF_PAST, io)).toMatchObject({ claimHeld: 1, delivered: 0 });
+    expect(await sendGoalMessages(NEXT_DAY, io)).toMatchObject({ delivered: 1 });
+    expect(sent[0]!.text).toContain('Tue 15 Dec has passed');
+  });
+
+  it('does not fall back to text when the reader stops the goal during the photo attempt', async () => {
+    const data = hadOne(tables([{ id: '1' }]));
+    const { io, sent } = withPicture(data, undefined, {
+      sendPhoto: async () => {
+        data.preference_profiles![0]!.profile = { goalMessage: { on: false } };
+        return { status: 'refused', errorMessage: 'rejected' };
+      },
+    });
+    expect(await sendGoalMessages(TEN, io)).toMatchObject({ delivered: 0, skipped: 1 });
+    expect(sent).toHaveLength(0);
+  });
+
+  it('shows the risk and sales gap in the actual Telegram caption, and never sends a second copy', async () => {
+    const { io, sent, photos } = withPicture(hadOne(tables([{ id: '1' }])), undefined, {
+      ideaRows: async () => shared({ sales: null, salesOverLimit: true }),
+    });
+    expect(await sendGoalMessages(HALF_PAST, io)).toMatchObject({ ideas: 1, pictures: 1, salesLimited: true });
+    expect(photos[0]!.text).toContain('Lyra could not check its latest sales');
+    expect(photos[0]!.text).toContain('11%');
+    expect(await sendGoalMessages(HALF_PAST + 60 * 60_000, io)).toMatchObject({ delivered: 0, acceptedEarlier: 1 });
+    expect(photos).toHaveLength(1);
+    expect(sent).toHaveLength(0);
+  });
+
+  it.each([{ insiders: null }, { month: null }, { scans: [] }, { priceSource: null }])('requires independent evidence during a sales outage %o', async (absent) => {
+    const { io, sent } = rig(tables([{ id: '1' }]), { ideaRows: async () => shared({ sales: null, salesOverLimit: true, ...absent }) });
+    expect(await sendGoalMessages(HALF_PAST, io)).toMatchObject({ ideas: 0, salesLimited: false });
+    expect(sent[0]!.text).not.toContain('Nothing new worth a look');
+  });
+
+  it('sends the picture with fewer words under it, and the same two buttons', async () => {
+    const { io, sent, photos, asked } = withPicture(hadOne(tables([{ id: '1' }])));
+    expect(await sendGoalMessages(TEN, io)).toMatchObject({ status: 'sent', delivered: 1, ideas: 1, pictures: 1, failed: 0 });
+    expect(sent).toHaveLength(0);
+    expect(asked).toEqual([{ day: 'Thu 24 Dec', standing: { words: 'Ahead of your path', figure: 'A$2,300', tone: 'good', from: 'Yahoo Finance, Wed 23 Dec close' }, setups: null }]);
+    expect(photos).toHaveLength(1);
+    expect(photos[0]!.chatId).toBe('101');
+    expect(photos[0]!.png).toBe(PNG);
+    expect(photos[0]!.text).toBe(`🧭 Lyra goal · Thu 24 Dec
+Up A$600 on the day
+
+💡 Harbourline Security (HLSX) US$118.40 (+1.8%)
+Same industry as Quillgate, which you hold
+• 2 insiders bought US$2.6M (SEC Form 4, 21 Dec)
+• Sales for the quarter to 31 Oct up 14% on a year before (SEC 10-Q, 4 Dec)
+
+⚖️ What could go wrong
+• Already up 11% in 30 days
+
+Prices: Yahoo Finance, Wed 23 Dec close
+Research, not financial advice · You decide`);
+    const row = (photos[0]!.replyMarkup as { inline_keyboard: Array<Array<{ text: string }>> }).inline_keyboard.flat();
+    expect(row.map((button) => button.text)).toEqual(['Try it with pretend money', 'Stop this daily message']);
+  });
+
+  it('goes once a day with a picture, as without one', async () => {
+    const { io, sent, photos } = withPicture(hadOne(tables([{ id: '1' }])));
+    await sendGoalMessages(TEN, io);
+    expect(await sendGoalMessages(HALF_PAST, io)).toMatchObject({ delivered: 0, pictures: 0 });
+    expect([photos.length, sent.length]).toEqual([1, 0]);
+  });
+
+  it('says that it is new above the words under the first one', async () => {
+    const { io, photos } = withPicture(tables([{ id: '1' }]));
+    await sendGoalMessages(TEN, io);
+    expect(photos[0]!.text.startsWith('New: one message a day about the goal you set.\nThe button below stops it.\n\n🧭 Lyra goal · Thu 24 Dec')).toBe(true);
+  });
+
+  it('sends the whole message as words when the picture cannot be drawn', async () => {
+    for (const picture of [async () => null, async () => Promise.reject(new Error('no picture'))]) {
+      const { io, sent, photos } = withPicture(hadOne(tables([{ id: '1' }])), undefined, { picture });
+      expect(await sendGoalMessages(TEN, io)).toMatchObject({ delivered: 1, ideas: 1, pictures: 0, failed: 0 });
+      expect(photos).toHaveLength(0);
+      expect(sent).toHaveLength(1);
+      expect(sent[0]!.text).toContain('A$2,300 ahead of your path to A$250,000 by June 2034. Up A$600 on the day.');
+      expect(sent[0]!.text).toContain('• 2 insiders bought US$2.6M of shares, filed since 16 Dec (SEC Form 4, 21 Dec)');
+      expect(buttons(sent[0]!).map((button) => button.text)).toEqual(['Try it with pretend money', 'Stop this daily message']);
+    }
+  });
+
+  it('sends the whole message as words when Telegram refuses the picture', async () => {
+    const { io, sent, photos } = withPicture(hadOne(tables([{ id: '1' }])), { status: 'refused', errorMessage: 'telegram sendPhoto 400: Bad Request' });
+    expect(await sendGoalMessages(TEN, io)).toMatchObject({ delivered: 1, ideas: 1, pictures: 0, failed: 0 });
+    expect(photos).toHaveLength(1);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.text).toContain('💡 Worth a look');
+  });
+
+  it('sends nothing more when there was no clear answer about the picture, because it may have arrived', async () => {
+    const { io, sent, photos } = withPicture(hadOne(tables([{ id: '1' }])), { status: 'unknown', errorMessage: 'telegram sendPhoto timed out after 8000ms' });
+    expect(await sendGoalMessages(TEN, io)).toMatchObject({ delivered: 0, pictures: 0, failed: 1 });
+    expect(await sendGoalMessages(HALF_PAST, io)).toMatchObject({ delivered: 0, failed: 0 });
+    expect([photos.length, sent.length]).toEqual([1, 0]);
+  });
+
+  it('draws no picture on a quiet day or at the weekend: the words go alone', async () => {
+    const quiet = withPicture(hadOne(tables([{ id: '1' }])), undefined, { ideaRows: async (_ms, date) => shared({ date, ...NOTHING_NEW }) });
+    expect(await sendGoalMessages(TEN, quiet.io)).toMatchObject({ delivered: 1, ideas: 0, pictures: 0 });
+    const weekend = withPicture(hadOne(tables([{ id: '1' }])), undefined, { standing: async () => ({ ...AHEAD!, on: '2026-12-24' }) });
+    expect(await sendGoalMessages(SATURDAY, weekend.io)).toMatchObject({ delivered: 1, ideas: 0, pictures: 0 });
+    for (const run of [quiet, weekend]) {
+      expect([run.asked.length, run.photos.length, run.sent.length]).toEqual([0, 0, 1]);
+    }
+    expect(weekend.sent[0]!.text).toContain('🌙 Markets are shut for the weekend, so there is no company today.');
+  });
+
+  it('draws and sends nothing while the rule stands, which it does today', async () => {
+    expect(GOAL_RULE_STANDS).toBe(true);
+    const { io, sent, photos, asked } = withPicture(hadOne(tables([{ id: '1' }])), undefined, { ruleStands: undefined });
+    expect(await sendGoalMessages(TEN, io)).toMatchObject({ status: 'rule_stands', delivered: 0, pictures: 0 });
+    expect([asked.length, photos.length, sent.length]).toEqual([0, 0, 0]);
+  });
+
+  it('draws and sends nothing while the switch is off', async () => {
+    vi.stubEnv('GOAL_MESSAGE_ENABLED', '');
+    const { io, sent, photos, asked } = withPicture(hadOne(tables([{ id: '1' }])));
+    expect(await sendGoalMessages(TEN, io)).toMatchObject({ status: 'off', delivered: 0 });
+    expect([asked.length, photos.length, sent.length]).toEqual([0, 0, 0]);
+  });
+});
+
+describe('the time the route has', () => {
+  it('begins nobody too late to finish, and leaves them for the next firing with their claim untaken', async () => {
+    const times = [TEN, TEN + 26_000];
+    const late = rig(hadOne(tables([{ id: '1' }])), { clock: () => times.shift() ?? TEN + 26_000 });
+    expect(await sendGoalMessages(TEN, late.io)).toMatchObject({ delivered: 0, waiting: 1 });
+    expect(late.sent).toHaveLength(0);
+    expect(await sendGoalMessages(HALF_PAST, { ...late.io, clock: undefined })).toMatchObject({ delivered: 1, waiting: 0 });
+    expect(late.sent).toHaveLength(1);
+  });
+});
+
+describe('on for the owner while it is tested', () => {
+  const people = [{ id: '1' }, { id: '2' }, { id: '3' }];
+
+  it('goes to an owner once a day with the switch on, and to nobody else who set a goal', async () => {
+    expect(GOAL_RULE_STANDS).toBe(true);
+    const { io, sent } = rig(tables(people), { ruleStands: undefined, ownerIds: async () => ['102'] });
+    expect(await sendGoalMessages(TEN, io)).toMatchObject({ status: 'sent', rehearsal: false, recipients: 1, delivered: 1 });
+    expect(sent.map((message) => message.chatId)).toEqual(['102']);
+    // The same morning's later firings send nothing more, to the owner or to anyone.
+    await sendGoalMessages(HALF_PAST, io);
+    expect(sent.map((message) => message.chatId)).toEqual(['102']);
+  });
+
+  it('sends to nobody when no owner is connected with a goal, however many others are', async () => {
+    for (const ownerIds of [async () => [], async () => ['999'], async () => ['']]) {
+      const { io, sent } = rig(tables(people), { ruleStands: undefined, ownerIds });
+      expect((await sendGoalMessages(TEN, io)).status).toBe('rule_stands');
+      expect(sent).toHaveLength(0);
+    }
+  });
+
+  it('sends nothing to the owner with the switch off, or outside the hours', async () => {
+    const { io, sent } = rig(tables(people), { ruleStands: undefined, ownerIds: async () => ['102'] });
+    expect((await sendGoalMessages(BEFORE, io)).status).toBe('too_early');
+    vi.stubEnv('GOAL_MESSAGE_ENABLED', '');
+    expect((await sendGoalMessages(TEN, io)).status).toBe('off');
+    expect(sent).toHaveLength(0);
+  });
+
+  it('sends nothing when the owners cannot be read', async () => {
+    const { io, sent } = rig(tables(people), { ruleStands: undefined, ownerIds: async () => { throw new Error('unread'); } });
+    await expect(sendGoalMessages(TEN, io)).rejects.toThrow('unread');
+    expect(sent).toHaveLength(0);
+  });
+});
+
+describe('once per person, and told when it could not be sent', () => {
+  it('surfaces history failure without sending again or treating a held claim as accepted', async () => {
+    const { io, sent } = rig(tables([{ id: '1' }]));
+    const mend = failing(io, 'notification_events');
+    expect(await sendGoalMessages(TEN, io)).toMatchObject({ delivered: 1, unrecorded: 1 });
+    mend();
+    expect(await sendGoalMessages(HALF_PAST, io)).toMatchObject({ delivered: 0, acceptedEarlier: 0, claimHeld: 1 });
+    expect(sent).toHaveLength(1);
+  });
+
+  const LAST_FIRING = Date.parse('2026-12-24T00:32:00Z');
+  const twoChats = () => {
+    const data = tables([{ id: '1' }]);
+    data.notification_channels!.unshift({ user_id: '1', channel_type: 'telegram', destination: '109', is_active: true, is_verified: true });
+    data.telegram_chat_proofs!.push({ chat_id: '109', user_id: '1' });
+    return data;
+  };
+  /** Any read of these tables fails. */
+  const failing = (io: GoalSendIo, ...broken: string[]) => {
+    const client = io.client;
+    const refused: unknown = new Proxy({}, { get: (_target, key) => (key === 'then' ? (done: (value: unknown) => void) => done({ data: null, error: { message: 'down' } }) : () => refused) });
+    io.client = { from: (table: string) => (broken.includes(table) ? refused : client.from(table)) } as unknown as GoalSendIo['client'];
+    return () => { io.client = client; };
+  };
+
+  it('sends one message to someone with two chats, whatever order the database lists them in', async () => {
+    for (const owners of [['101', '109'], ['101'], ['109']]) {
+      const data = twoChats();
+      const { io, sent } = rig(data, { ruleStands: undefined, ownerIds: async () => owners });
+      await sendGoalMessages(TEN, io);
+      data.notification_channels!.reverse();
+      await sendGoalMessages(HALF_PAST, io);
+      expect(sent.map((message) => message.chatId)).toEqual([owners[0]]);
+    }
+  });
+
+  it('counts a saved goal that makes no sense apart from one already sent, and pages at the last firing', async () => {
+    const { io, sent } = rig(tables([{ id: '1', goal: { currency: null } }]), { ruleStands: undefined, ownerIds: async () => ['101'] });
+    // At a weekend there is nothing else to say, so nothing is sent.
+    const weekend = await sendGoalMessages(SATURDAY, io);
+    expect(weekend).toMatchObject({ status: 'sent', delivered: 0, skipped: 0, goalsUnclear: 1, why: 'goal_unclear' });
+    expect(sent).toHaveLength(0);
+    expect(goalPage(weekend, SATURDAY)).toBe(false);
+    const saturdayLast = SATURDAY + 90 * 60_000;
+    expect(goalPage(await sendGoalMessages(saturdayLast, io), saturdayLast)).toBe(true);
+    // On a weekday the message goes and says so, and it is counted all the same.
+    expect(await sendGoalMessages(TEN, io)).toMatchObject({ delivered: 1, goalsUnclear: 1 });
+    expect(sent[0]!.text).toContain('Your goal could not be read today');
+    expect(goalPage(await sendGoalMessages(LAST_FIRING, io), LAST_FIRING)).toBe(true);
+  });
+
+  it('pages only at the last firing when the confirmed chats cannot be read, and sends once they can', async () => {
+    const { io, sent } = rig(tables([{ id: '1' }]), { ruleStands: undefined, ownerIds: async () => ['101'] });
+    const mend = failing(io, 'telegram_chat_proofs');
+    const first = await sendGoalMessages(TEN, io);
+    expect(first).toMatchObject({ status: 'rule_stands', why: 'chats_unread', chatsUnread: 1 });
+    expect(goalPage(first, TEN)).toBe(false);
+    expect(goalPage(await sendGoalMessages(LAST_FIRING, io), LAST_FIRING)).toBe(true);
+    expect(sent).toHaveLength(0);
+    mend();
+    const fine = await sendGoalMessages(LAST_FIRING, io);
+    expect(sent).toHaveLength(1);
+    expect(goalPage(fine, LAST_FIRING)).toBeUndefined();
+  });
+
+  it('does not page for chats that cannot be read after the message arrived, unless that cannot be read either', async () => {
+    const { io, sent } = rig(tables([{ id: '1' }]), { ruleStands: undefined, ownerIds: async () => ['101'] });
+    await sendGoalMessages(TEN, io);
+    expect(sent).toHaveLength(1);
+    const mend = failing(io, 'telegram_chat_proofs');
+    const later = await sendGoalMessages(LAST_FIRING, io);
+    expect(later).toMatchObject({ why: 'sent_today', chatsUnread: 0 });
+    expect(goalPage(later, LAST_FIRING)).toBeUndefined();
+    mend();
+    failing(io, 'telegram_chat_proofs', 'notification_events');
+    expect(goalPage(await sendGoalMessages(LAST_FIRING, io), LAST_FIRING)).toBe(true);
+  });
+
+  it('does not page the owner about somebody else', async () => {
+    const { io } = rig(tables([{ id: '1' }, { id: '2', goal: { currency: null } }]), { ruleStands: undefined, ownerIds: async () => ['101'] });
+    expect(goalPage(await sendGoalMessages(LAST_FIRING, io), LAST_FIRING)).toBeUndefined();
+  });
+
+  it('knows the last firing in summer, in winter and when it starts late', () => {
+    const told = { goalsUnclear: 1, chatsUnread: 0 };
+    expect(goalPage({ goalsUnclear: 0, chatsUnread: 0, waiting: 1 }, LAST_FIRING)).toBe(true);
+    expect(['2026-12-23T23:32:00Z', '2026-12-24T00:02:00Z', '2026-12-24T00:32:00Z', '2026-12-24T00:51:00Z', '2026-06-24T00:02:00Z', '2026-06-24T00:32:00Z'].map((at) => goalPage(told, Date.parse(at)))).toEqual([false, false, true, true, false, true]);
   });
 });

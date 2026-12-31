@@ -5,6 +5,7 @@
  * 20 trading days (from the track record, read once on the first opening and never on load), and Open,
  * which goes to the ticker page. Back returns to the list as it was.
  */
+import { SCORE_RULES_VERSION } from '@/lib/score-model';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { AnchorHTMLAttributes } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -54,6 +55,8 @@ const rowOf = (symbol: string) => screen.getAllByRole('button').find((button) =>
 const ready = (groups: TrackRecordGroup[], measured = true): StatusRecord => ({ kind: 'ready', measured, groups, to: '2026-12-10' });
 
 let calls: string[] = [];
+/** Every read but the opened name's own public ones: its daily closes, for its chart (explore-radar-v3.html, frame 2), and what the company does. */
+const otherReads = () => calls.filter((url) => url !== '/api/holdings/closes' && !url.startsWith('/api/company-about'));
 beforeEach(() => {
   installMemoryStorage();
   calls = [];
@@ -68,7 +71,74 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+const dailyScore: SignalRow = {
+  ...signal, scoredOn: 'daily', scoredDay: '2026-12-11',
+  dailyComparison: { symbol: signal.symbol, from: '2026-12-10', to: '2026-12-11',
+    before: { ...signal.scoreBreakdown, macdScore: 21 } },
+};
+
 describe('a name opened on the radar', () => {
+  it('does not rank or label a skipped session as a previous-day rise', () => {
+    const valid = { ...dailyScore, scoreDelta: 8,
+      dailyComparison: { ...dailyScore.dailyComparison!, before: { ...signal.scoreBreakdown, macdScore: 19 } } };
+    const gap = { ...valid, symbol: 'GAP', scoreDelta: 17, dailyComparison: null };
+    render(<RadarList signals={[gap, valid]} groups={{}} portfolioSymbols={[]} watchlistSymbols={[]} solo={false} readAt={signal.lastUpdated} readToday />);
+    fireEvent.click(screen.getByRole('button', { name: 'Filter and sort' }));
+    const sheet = within(screen.getByRole('dialog', { name: 'Filter and sort' }));
+    fireEvent.click(sheet.getByRole('radio', { name: 'Biggest score change' }));
+    fireEvent.click(sheet.getByRole('button', { name: 'Show 2 names' }));
+    expect(rowOf('NVDA').compareDocumentPosition(rowOf('GAP')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Filter and sort' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Score up 8 or more' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Show 1 name' }));
+    expect(rowOf('GAP')).toBeUndefined();
+    fireEvent.click(rowOf('NVDA'));
+    expect(scoreLine()).toContain('up 8 since the previous trading day');
+    expect(words(screen.getByText('The trading day before').closest('li'))).toContain('80');
+    cleanup();
+    window.history.replaceState(null, '', '/radar?name=GAP');
+    render(<RadarList signals={[gap, valid]} groups={{}} portfolioSymbols={[]} watchlistSymbols={[]} solo={false} readAt={signal.lastUpdated} readToday />);
+    expect(scoreLine()).toBe('88Strong · no comparable prior score');
+    expect(screen.queryByText('The trading day before')).toBeNull();
+    expect(screen.queryByText('What changed in the score')).toBeNull();
+  });
+
+  it('says how it moved against its industry once that is read, and opens the comparison', async () => {
+    const moves = Promise.resolve({ NVDA: { ahead: 18, rose: 8, of: 12, day: '2026-12-30', latest: true } });
+    render(<RadarList signals={[{ ...signal, sample: false }]} groups={{}} industryMoves={moves} portfolioSymbols={[]} watchlistSymbols={[]} solo={false} readAt={signal.lastUpdated} readToday />);
+    fireEvent.click(rowOf('NVDA'));
+    const row = await screen.findByRole('link', { name: /Against its industry/ });
+    expect(row.getAttribute('href')).toBe('/tickers/NVDA/industry');
+    expect(words(row)).toContain('1.8 points ahead at the last close');
+    expect(words(row)).toContain('8 of 12 rose');
+  });
+
+  it('names the day of an older close, and has no row for a name with no fair comparison', () => {
+    const { rerender } = render(<WhyItScored signal={signal} record={null} industry={{ ahead: -19, rose: 9, of: 12, day: '2026-12-29', latest: false }} />);
+    expect(screen.getByText('1.9 points behind at the close on Tue 29 Dec')).toBeTruthy();
+    rerender(<WhyItScored signal={signal} record={null} />);
+    expect(screen.queryByText('Against its industry')).toBeNull();
+  });
+
+  it('shows offsetting factors in a comparable pair without treating a score as a return', () => {
+    const daily = {
+      ...signal, sample: false, scoredOn: 'daily' as const, scoredDay: '2026-12-11',
+      dailyComparison: { symbol: signal.symbol, from: '2026-12-10', to: '2026-12-11',
+        before: { ...signal.scoreBreakdown, macdScore: 19, volumeScore: 15 },
+        rules: { before: SCORE_RULES_VERSION, after: SCORE_RULES_VERSION } },
+    };
+    const { rerender } = render(<WhyItScored signal={daily} record={null} />);
+    const open = screen.getByText('What changed in the score');
+    fireEvent.click(open);
+    const details = open.closest('details')!;
+    expect(details.open).toBe(true);
+    expect(words(details)).toContain('19 to 27 (+8)');
+    expect(words(details)).toContain('15 to 13 (-2)');
+    expect(words(details)).toContain('Total +6 points');
+    rerender(<WhyItScored signal={daily} record={null} example />);
+    expect(screen.queryByText('What changed in the score')).toBeNull();
+  });
+
   it('shows the score with its status and change, and the five engine parts in order with their readings', () => {
     render(<WhyItScored signal={signal} group="Semiconductors" record={ready([group(100, 61)])} />);
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('NVDA');
@@ -86,7 +156,7 @@ describe('a name opened on the radar', () => {
     expect(words(screen.getByText('Last scan').closest('li'))).toBe('Last scan82');
     expect(screen.getByRole('link', { name: 'Open NVDA' }).getAttribute('href')).toBe('/tickers/NVDA');
     expect([...document.querySelectorAll('[class*="lyra-brand-gradient"]')].map(words)).toEqual(['Open NVDA']);
-    expect(screen.getByText('See the track record').closest('a')?.getAttribute('href')).toBe('/track-record');
+    expect(screen.getByText('See the Track Record').closest('a')?.getAttribute('href')).toBe('/track-record');
   });
 
   it('claims a turn only where the reading shows one, and says when a part was not measured', () => {
@@ -114,8 +184,14 @@ describe('a name opened on the radar', () => {
     expect(partLines()[4]!.replace(/, \d+ of 100$/, '')).toBe('Long-term trendAbove 200-day');
   });
 
+  it('labels a previous available close without inventing an adjacent day', () => {
+    render(<WhyItScored signal={{ ...signal, scoredOn: 'daily', scoredDay: '2026-12-11', dailyComparison: null }} record={null} />);
+    expect(screen.getByText('Previous available close')).toBeTruthy();
+    expect(screen.queryByText('The trading day before')).toBeNull();
+  });
+
   it('dates a daily score by its close, and says when prices were read', () => {
-    render(<WhyItScored signal={{ ...signal, scoredOn: 'daily', scoredDay: '2026-12-11' }} record={null} />);
+    render(<WhyItScored signal={dailyScore} record={null} />);
     expect(words(screen.getByRole('link', { name: 'How it works' }).closest('p'))).toBe('Scored at the Fri 11 Dec close, Yahoo Finance prices read 9:05am, 14 Dec · How it works');
     expect(screen.getByText('The trading day before')).toBeTruthy();
     cleanup();
@@ -132,10 +208,19 @@ describe('a name opened on the radar', () => {
     expect(screen.getByText(/^Signals to 10 Dec 2026/)).toBeTruthy();
   });
 
+  it('says its past results are for the hourly score, and names the daily one only above a daily score', () => {
+    const { rerender } = render(<WhyItScored signal={{ ...signal, scoredOn: 'daily', scoredDay: '2026-12-11' }} record={ready([group(6558, 61)])} />);
+    expect(screen.getByText('These results are for scores from hourly prices.')).toBeTruthy();
+    expect(screen.getByText('The score above is from daily prices.')).toBeTruthy();
+    rerender(<WhyItScored signal={signal} record={ready([group(6558, 61)])} />);
+    expect(screen.queryByText('The score above is from daily prices.')).toBeNull();
+  });
+
   it('shows the count and no rate under 20 results, and says so when there are none', () => {
     const few = render(<WhyItScored signal={signal} record={ready([group(12, 75)])} />);
-    expect(screen.getByText('Only 12 strong setups have a 20-day result so far.')).toBeTruthy();
-    expect(screen.getByText('Too few to judge')).toBeTruthy();
+    // Nine of twelve is said as that, here and one tap down, and never as 75 of 100 or 75%.
+    expect(words(screen.getByText('Setups like this before').closest('li'))).toBe('Setups like this before9 of 12 roseOver 20 days · Track Record');
+    expect(screen.getByText('9 of the 12 with a 20-day result rose more than 0.3%.')).toBeTruthy();
     expect(screen.queryByText(/75/)).toBeNull();
     few.unmount();
     render(<WhyItScored signal={signal} record={ready([], false)} />);
@@ -168,7 +253,7 @@ describe('a name opened on the radar', () => {
 
     fireEvent.click(rowOf('AMD'));
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('AMD');
-    expect(calls).toEqual(['/api/track-record']);
+    expect(otherReads()).toEqual(['/api/track-record']);
     // The phone's own Back does the same as the button.
     window.history.back();
     await waitFor(() => expect(screen.getByRole('heading', { level: 1 }).textContent).toBe("Today's scan"));
@@ -303,8 +388,8 @@ describe('guards on the opened name (#1107)', () => {
 
   it('names a missing score on the opened name, not "scored 0", and puts no 0 in a score\'s place on the row', () => {
     render(<RadarList signals={[{ ...signal, score: null, scoreDelta: null }]} groups={{}} portfolioSymbols={[]} watchlistSymbols={[]} solo={false} readAt="2026-12-13T22:05:00Z" readToday />);
-    // A row carries no score since rows lead with the price: it ends on its price and the day's move.
-    expect(words(rowOf('NVDA'))).toMatch(/\$[\d,.]+[+-][\d.]+% \w+$/);
+    // A row carries no score since rows lead with the price: it ends on its price, move and the date of that move.
+    expect(words(rowOf('NVDA'))).toMatch(/\$[\d,.]+[+-][\d.]+% Sun 13 Dec$/);
     fireEvent.click(rowOf('NVDA'));
     expect(screen.getByRole('group', { name: 'Why NVDA has no score yet' })).toBeTruthy();
     expect(screen.queryByRole('group', { name: /scored 0/ })).toBeNull();
@@ -367,7 +452,7 @@ describe('guards on the opened name (#1107)', () => {
   });
 
   it('on Solo says the change is since the previous trading day, since Solo reads daily prices and keeps no scan', () => {
-    render(<WhyItScored signal={{ ...signal, scoreDelta: 37 }} record={null} solo />);
+    render(<WhyItScored signal={{ ...dailyScore, scoreDelta: 37 }} record={null} solo />);
     expect(screen.getByText('Strong · up 37 since the previous trading day')).toBeTruthy();
     expect(screen.queryByText('Last scan')).toBeNull();
     expect(screen.queryByText(/since the last scan/)).toBeNull();
@@ -380,11 +465,11 @@ describe('guards on the opened name (#1107)', () => {
     expect(screen.queryByText('Last scan')).toBeNull();
   });
 
-  it('says Solo keeps no results, and reads nothing', () => {
+  it('says Solo keeps no results, and reads nothing but the name\'s public closes', () => {
     render(<RadarList signals={[signal]} groups={{}} portfolioSymbols={[]} watchlistSymbols={[]} solo readAt="2026-12-13T22:05:00Z" readToday />);
     fireEvent.click(rowOf('NVDA'));
     expect(screen.getByText('Solo keeps no results.')).toBeTruthy();
-    expect(calls).toEqual([]);
+    expect(otherReads()).toEqual([]);
   });
 
   it('says the results are past setups, not a forecast for the name', () => {
@@ -409,6 +494,54 @@ describe('guards on the opened name (#1107)', () => {
     fail = false;
     fireEvent.click(again);
     await screen.findByText('61 of 100 rose');
-    expect(calls).toEqual(['/api/track-record', '/api/track-record']);
+    expect(otherReads()).toEqual(['/api/track-record', '/api/track-record']);
+  });
+});
+
+describe('the day the track record is measured to', () => {
+  const dated = () => words(screen.getByText(/^Signals to /).closest('li'));
+
+  it('is on the view beside the figure, not behind a tap, for a rate and for a count', () => {
+    const rate = render(<WhyItScored signal={signal} record={ready([group(6558, 61)])} />);
+    expect(screen.getByText('61 of 100 rose')).toBeTruthy();
+    // A row of its own: the row that opens holds none of it.
+    expect(dated()).toMatch(/^Signals to 10 Dec 2026, (today|yesterday|\d+ days ago)$/);
+    rate.unmount();
+    render(<WhyItScored signal={signal} record={ready([group(12, 75)])} />);
+    expect(screen.getByText('9 of 12 rose')).toBeTruthy();
+    expect(dated()).toMatch(/^Signals to 10 Dec 2026, /);
+  });
+
+  it('shows no figure when the record has no day to it', () => {
+    render(<WhyItScored signal={signal} record={{ ...ready([group(6558, 61)]), to: null } as StatusRecord} />);
+    expect(screen.queryByText(/of 100 rose/)).toBeNull();
+    expect(screen.queryByText(/^Signals to /)).toBeNull();
+    // Nor one tap down: the row that says how it is counted is not there to open.
+    expect(screen.queryByText(/61%/)).toBeNull();
+    expect(screen.queryByText('How this is counted')).toBeNull();
+    expect(screen.getByText('Data unavailable')).toBeTruthy();
+  });
+
+  it('is not shown where no figure is', () => {
+    render(<WhyItScored signal={signal} record={ready([group(6558, 61)])} solo />);
+    expect(screen.queryByText(/^Signals to /)).toBeNull();
+  });
+});
+
+describe('the price feed on the source line', () => {
+  const line = () => words(screen.getByRole('link', { name: 'How it works' }).closest('p'));
+
+  it('is named for a daily score even where its close could not be dated', () => {
+    render(<WhyItScored signal={{ ...signal, scoredOn: 'daily', scoredDay: null }} record={null} />);
+    expect(line()).toBe('Prices from Yahoo Finance, read 9:05am, 14 Dec · How it works');
+  });
+
+  it('is not named for a row kept from the stored scan, whose feed the row does not carry', () => {
+    for (const scoredOn of [undefined, 'hourly'] as const) {
+      const view = render(<WhyItScored signal={{ ...signal, scoredOn, scoredDay: '2026-12-11' }} record={null} />);
+      expect(line()).toBe('Scanned 9:05am, 14 Dec · How it works');
+      expect(view.container.textContent).not.toMatch(/Yahoo|Stooq/);
+      view.unmount();
+    }
   });
 });

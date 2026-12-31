@@ -1,0 +1,9 @@
+{
+  "title": "Clearer gaps in filings, contracts and economic data",
+  "highlights": [
+    "Lyra leaves disputed SEC filings out of the count and names the affected tickers.",
+    "You can see which companies have incomplete government contract searches.",
+    "Economy waits for a missing observation before updating its verdict and keeps matching revisions when the source goes offline."
+  ],
+  "bump": "patch"
+}

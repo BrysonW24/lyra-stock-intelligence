@@ -32,6 +32,10 @@ vi.mock('@/lib/use-split-history', () => ({ useSplitHistory: () => () => ({ spli
 vi.mock('@/components/portfolio/AddHoldingForm', () => ({ AddHoldingForm: () => null }));
 // It reads five years of closes and offers its own Try again when it has none; it has its own tests.
 vi.mock('@/components/portfolio/FallCards', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/components/portfolio/FallCards')>()), FallCards: () => null }));
+// The same for the cards under it, which read the same closes.
+vi.mock('@/components/portfolio/TogetherCards', () => ({ TogetherCards: () => null }));
+// And for the first card, which reads the index and the same closes.
+vi.mock('@/components/portfolio/AgainstIndexCard', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/components/portfolio/AgainstIndexCard')>()), AgainstIndexCard: () => null }));
 vi.mock('@/components/portfolio/PortfolioFrame', () => ({ PortfolioFrame: () => null }));
 vi.mock('@/components/portfolio/ImportHoldings', () => ({ ImportHoldings: () => null }));
 vi.mock('@/lib/request-quote', () => ({
@@ -97,6 +101,20 @@ describe('Mine while its prices are read (frame 5)', () => {
 });
 
 describe('Mine when the prices could not be read (frame 6)', () => {
+  it('updates the held share count after a local edit even while the price source is down', async () => {
+    lookup = async () => down();
+    saveLocalHoldings([held('QEA.AX', 2)]);
+    render(<PortfolioView data={visitor} sample={SAMPLE} />);
+    expect(await screen.findByText('Prices could not be read just now')).toBeTruthy();
+    const rows = () => within(screen.getByRole('region', { name: 'Your holdings' })).getAllByRole('listitem');
+    expect(rows()[0].textContent).toMatch(/QEA\.AX.*2 shares.*No price right now/);
+
+    saveLocalHoldings([held('QEA.AX', 7)]);
+    await waitFor(() => expect(rows()[0].textContent).toMatch(/QEA\.AX.*7 shares.*No price right now/));
+    expect(loadLocalHoldings()[0].quantity).toBe(7);
+    expect(total()).toBeNull();
+  });
+
   it('says so, counts the holdings, lists each with its shares and no price, and draws no total', async () => {
     lookup = async () => down();
     saveLocalHoldings([held('QBA.AX', 60), held('QBB.AX', 150), held('QBC.AX', 2400), held('QBD.AX', 1)]);
@@ -144,6 +162,20 @@ describe('Mine when the prices could not be read (frame 6)', () => {
     const rows = within(screen.getByRole('region', { name: 'Your holdings' })).getAllByRole('listitem').map((row) => row.textContent);
     expect(rows).toEqual([expect.stringMatching(/QDA\.AX.*10 shares.*A\$20/), expect.stringMatching(/QDB\.AX.*5 shares.*No price right nowQDB\.AX details/)]);
     expect(total()).toBeNull();
+    // The price that was read says where it is from, under the line on where the holdings are kept.
+    const foot = document.querySelector('[data-portfolio-source]')!.textContent ?? '';
+    expect(foot).toContain('Kept on this device, not in an account.');
+    expect(foot).toContain('Yahoo Finance');
+  });
+
+  it('with no price read at all, the foot names no source: there is no price to credit', async () => {
+    lookup = async () => down();
+    saveLocalHoldings([held('QTA.AX', 10), held('QTB.AX', 5)]);
+    render(<PortfolioView data={visitor} sample={SAMPLE} />);
+    expect(await screen.findByText('Prices could not be read just now')).toBeTruthy();
+    const foot = document.querySelector('[data-portfolio-source]')!.textContent ?? '';
+    expect(foot).toContain('Kept on this device, not in an account.');
+    expect(foot).not.toMatch(/Yahoo|Prices/);
   });
 
   it('says so when the price source did not answer, which the lookup sends as a plain "not valid"', async () => {

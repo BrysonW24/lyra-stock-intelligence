@@ -8,11 +8,13 @@ import { isSupabaseConfigured } from '@/lib/supabase/client';
 import { DataLabel } from '@/components/phone/DataLabel';
 import { ListRow } from '@/components/phone/ListRow';
 import { Notice, TickerRow } from '@/components/ScreenKit';
+import { hourlyMark } from '@/components/HourlyBarsMark';
 import { AsOfMark } from '@/components/tickers/AsOfMark';
 import { AskAbout } from '@/components/chat/AskAbout';
 import { askNamesYouWatch } from '@/components/chat/card-questions';
 import { SimpleSection } from '@/components/simple/SimpleSection';
 import { companyLine } from '@/lib/home-words';
+import { rowMove } from '@/components/radar/words';
 
 /** Home shows three at most (home-widgets-money.html); the watchlist page has the rest. */
 const SHOWN = 3;
@@ -81,6 +83,8 @@ export function SimpleWatching({ data, sample = false }: { data: DashboardData; 
           const signal = signals.get(symbol);
           // Only a real read is a score: an authored sample row is not one.
           const scored = signal && !signal.sample && Number.isFinite(signal.score) ? signal : null;
+          // Keep the day beside the move. A sample list can contain real scan rows, never invent a move for a sample price.
+          const move = data.lookAround && scored ? rowMove(scored, data.mode) : null;
           const company = signal?.companyName ?? data.watchlist.find((row) => row.symbol === symbol)?.companyName ?? symbol;
           return (
             <TickerRow
@@ -88,9 +92,10 @@ export function SimpleWatching({ data, sample = false }: { data: DashboardData; 
               symbol={symbol}
               company={companyLine(data, symbol, company)}
               score={scored?.score}
+              sub={move?.text.split('\n')[0]}
               word={Boolean(scored)}
               value={scored ? undefined : 'Not scored'}
-              note={scored ? <AsOfMark open={scored.priceFinal === false} scoredThrough={scored.scoredThrough} /> : undefined}
+              note={scored ? <>{hourlyMark(scored)}<AsOfMark open={scored.priceFinal === false} scoredThrough={scored.scoredThrough} /></> : undefined}
               href={`/tickers/${symbol}`}
               prefetch={false}
             />

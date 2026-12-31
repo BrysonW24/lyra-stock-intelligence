@@ -1,0 +1,1 @@
+{"title":"Test strict Form 4 issuer identity","highlights":["Cover valid issuer XML, malformed and repeated issuer tags, boolean CIK, mocked fetch and legacy or conflicting cache entries."],"bump":"patch"}

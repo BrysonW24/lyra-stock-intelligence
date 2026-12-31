@@ -10,7 +10,9 @@ import { HowItIsDoing } from '@/components/tickers/HowItIsDoing';
 import { WhatIsNew, WhatIsNewCard } from '@/components/tickers/WhatIsNew';
 import { whatIsNew, type NewReason } from '@/components/tickers/what-is-new';
 
-const mocks = vi.hoisted(() => ({ read: vi.fn(), client: vi.fn(), quarters: vi.fn(), index: vi.fn(), later: vi.fn(), closes: vi.fn(), events: vi.fn() }));
+const mocks = vi.hoisted(() => ({ read: vi.fn(), client: vi.fn(), quarters: vi.fn(), index: vi.fn(), later: vi.fn(), closes: vi.fn(), events: vi.fn(), filed: vi.fn() }));
+// Its splits and dividends have their own tests, in share-marks.test.tsx: here it had none, and nothing leaves the machine.
+vi.mock('@/components/tickers/read-actions', () => ({ actionsForChart: async () => ({ currency: 'USD', dividends: [], splits: [], readAt: '2026-12-30T22:00:00Z' }) }));
 vi.mock('@/lib/market/daily-closes', () => ({ readDailyCloses: mocks.closes }));
 // The candles have their own tests, in candles-card.test.tsx: here their read did not come back, so nothing leaves the machine.
 vi.mock('@/lib/market/day-bars', () => ({ readDayBars: async () => ({ status: 'unread' }) }));
@@ -18,7 +20,7 @@ vi.mock('@/lib/ingestion/sourced-reasons', () => ({ readSourcedReasons: mocks.re
 vi.mock('@/components/tickers/read-events', () => ({ readEvents: mocks.events, eventsNow: mocks.events }));
 vi.mock('next/server', () => ({ after: mocks.later }));
 vi.mock('@/lib/sec/read', () => ({ keptQuarters: mocks.quarters, quartersAreDue: () => false, refreshQuarters: vi.fn() }));
-vi.mock('@/lib/sec/filings-live', () => ({ keptFilingIndex: mocks.index }));
+vi.mock('@/lib/sec/filings-live', () => ({ keptFilingIndex: mocks.index, keptFilingsOf: mocks.filed }));
 vi.mock('@/lib/supabase/server', () => ({ createSupabaseServerClient: mocks.client }));
 
 const BUY: NewReason = { kind: 'insider_buy', symbol: 'NWR', role: 'officer', date: '2026-12-10', dateIs: 'traded', valueUsd: 1_000_000, shares: 5400, sourceUrl: 'https://www.sec.gov/Archives/edgar/data/1/form4.xml', readAt: '2026-12-11T02:00:00Z' };
@@ -26,10 +28,12 @@ const AWARD: NewReason = { kind: 'gov_award', symbol: 'NWR', agency: 'Department
 const NO_AMOUNT: NewReason = { kind: 'gov_award', symbol: 'NWR', agency: 'Department of Energy', date: '2026-10-02', sourceUrl: 'https://www.usaspending.gov/award/CONT_AWD_2', readAt: '2026-12-11T02:00:00Z' };
 
 beforeEach(() => {
+  window.sessionStorage.clear();
   vi.clearAllMocks();
   mocks.client.mockResolvedValue({ from: () => ({}) });
   mocks.quarters.mockResolvedValue(null);
   mocks.index.mockResolvedValue(null);
+  mocks.filed.mockResolvedValue(null);
   mocks.closes.mockResolvedValue(null);
   mocks.events.mockResolvedValue({ items: [], failed: [], cut: false });
 });
@@ -44,13 +48,13 @@ describe('What is new, as drawn', () => {
     expect(rows.map((row) => row.textContent)).toEqual([
       'An officer bought sharesInsider · 10 DecUS$1.0m',
       'Department of EnergyContract · 2 Oct',
-      'Department of DefenseContract · 11 SepUS$48mso far',
+      'Department of DefenseContract · 11 SepUS$48m reported, read 11 Dec',
     ]);
   });
 
   it('a contract says what was bought, in the words of its record', () => {
     render(<WhatIsNewCard items={whatIsNew([{ ...AWARD, purpose: 'Warehouse robots' }])} />);
-    expect(within(screen.getByTestId('ticker-what-is-new')).getByRole('listitem').textContent).toBe('Warehouse robotsContract · Department of Defense · 11\u00a0SepUS$48m so far');
+    expect(within(screen.getByTestId('ticker-what-is-new')).getByRole('listitem').textContent).toBe('Warehouse robotsContract · Department of Defense · 11\u00a0SepUS$48m reported, read 11 Dec');
   });
 
   it('cuts no word of either line, with or without numbered dots', () => {
@@ -62,11 +66,11 @@ describe('What is new, as drawn', () => {
     }
   });
 
-  it('a contract with no amount has no figure and no "so far": never a zero', () => {
+  it('hides the figure and label when the award amount is absent', () => {
     render(<WhatIsNewCard items={whatIsNew([NO_AMOUNT])} />);
     const row = within(screen.getByTestId('ticker-what-is-new')).getByRole('listitem');
     expect(row.textContent).not.toContain('US$');
-    expect(row.textContent).not.toContain('so far');
+    expect(row.textContent).not.toContain('reported');
   });
 
   it('each row opens the filing or the award on its source\'s own site, in a new tab', () => {
@@ -111,6 +115,54 @@ describe('the read behind the card', () => {
   });
 });
 
+describe('deals and funding, from the filings kept', () => {
+  const filing = (filed: string, covers: string) => ({ form: '8-K', filed, covers, url: `https://www.sec.gov/Archives/edgar/data/1/${filed}.htm` });
+  const kept = (...filings: ReturnType<typeof filing>[]) => mocks.filed.mockResolvedValue({ readAt: '2026-12-26T00:00:00Z', filings });
+  /** NVDA is a name Lyra scans, NWR is not. The filings are made up. */
+  const draw = async (symbol = 'NVDA') => render(await WhatIsNew({ symbol }));
+  const card = () => screen.getByTestId('ticker-what-is-new');
+
+  beforeEach(() => {
+    mocks.quarters.mockResolvedValue({ cik: 1, quarters: [], newestEnd: null });
+    mocks.index.mockResolvedValue({ readAt: '2026-12-26T00:00:00Z', cik: 1, filings: [{ form: '10-Q', filed: '2026-11-01' }] });
+    mocks.read.mockResolvedValue({ NVDA: [BUY], NWR: [BUY] });
+  });
+
+  it('joins the other rows by its day, opens the filing, gives no figure and says how far back they go', async () => {
+    kept(filing('2026-12-16', 'Current report: acquisition or sale completed'), filing('2026-12-02', 'Current report: new debt'));
+    await draw();
+    const rows = within(card()).getAllByRole('listitem');
+    expect(rows.map((row) => row.textContent)).toEqual(['Filed about a dealDeal · 16 Dec', 'An officer bought sharesInsider · 10 DecUS$1.0m', 'Filed about new debtFunding · 2 Dec']);
+    expect(within(rows[0]!).getByRole('link').getAttribute('href')).toBe('https://www.sec.gov/Archives/edgar/data/1/2026-12-16.htm');
+    expect(card().textContent).toContain('Deals and funding: SEC filings in the last 30 days.');
+  });
+
+  it('says none of these kinds was filed, under the other rows only', async () => {
+    kept(filing('2026-12-10', 'Current report: results of operations'));
+    await draw();
+    expect(card().textContent).toContain('No deal or funding filing of the kinds Lyra lists in the last 30 days, read 26 Dec.');
+    expect(card().textContent).toContain('Some share and bond sales are filed on forms not listed here.');
+    cleanup();
+    mocks.read.mockResolvedValue({});
+    expect((await draw()).container.innerHTML).toBe('');
+  });
+
+  it('says Lyra does not read them for a company it does not scan', async () => {
+    await draw('NWR');
+    expect(card().textContent).toContain("Lyra does not read this company's filings for deals or funding.");
+  });
+
+  it('says nothing of them when the filings were not read, or did not come back', async () => {
+    await draw();
+    expect(card().textContent).not.toMatch(/funding/);
+    cleanup();
+    mocks.filed.mockRejectedValue(new Error('down'));
+    await draw();
+    expect(within(card()).getAllByRole('listitem')).toHaveLength(1);
+    expect(card().textContent).not.toMatch(/funding/);
+  });
+});
+
 describe('the numbered dots on the line and at the start of the rows', () => {
   const dates: string[] = [];
   for (let at = Date.parse('2025-06-02T00:00:00Z'); at <= Date.parse('2026-12-23T00:00:00Z'); at += 86_400_000) if (![0, 6].includes(new Date(at).getUTCDay())) dates.push(new Date(at).toISOString().slice(0, 10));
@@ -122,18 +174,22 @@ describe('the numbered dots on the line and at the start of the rows', () => {
     mocks.closes.mockResolvedValue(CLOSES);
     render(<>{await HowItIsDoing({ symbol: 'NWR' })}{await WhatIsNew({ symbol: 'NWR' })}</>);
     const doing = screen.getByRole('region', { name: 'How it is doing' });
-    expect(within(doing).getAllByRole('button').map((dot) => dot.getAttribute('aria-label'))).toEqual(['1. Department of Defense contract, 11 Sep · US$48m so far', '2. An officer bought shares, 10 Dec · US$1.0m']);
+    expect(within(doing).getAllByRole('button').map((dot) => dot.getAttribute('aria-label'))).toEqual(['1. Department of Defense contract, 11 Sep · US$48m reported, read 11 Dec', '2. An officer bought shares, 10 Dec · US$1.0m']);
     // Newest first; the contract dated by the day its work starts has a row and no dot.
     expect(rowNumbers()).toEqual(['2', null, '1']);
     expect(screen.getByTestId('ticker-what-is-new').querySelectorAll('[data-no-dot]')).toHaveLength(1);
     expect(within(doing).getByRole('list', { name: 'Lines in the chart' }).textContent).toContain('1Its row under What is new');
 
     fireEvent.click(within(doing).getByRole('button', { name: /^1\./ }));
-    expect(doing.querySelector('[data-pin-label]')!.textContent).toBe('Department of Defense contract11 Sep · US$48m so far');
+    // Its words are in the panel under the chart, with the closes around the day.
+    expect(doing.querySelector('[data-pin-label]')).toBeNull();
+    const panel = screen.getByRole('region', { name: 'Dot 1: Department of Defense contract' });
+    expect(within(panel).getByText('Signed Fri 11 Sep · US$48m reported, read 11 Dec')).toBeTruthy();
+    expect(panel.querySelector('[data-marked]')!.textContent).toContain('Fri 11 Sep');
     // A month back the contract is off the line: its dot goes, its words go with it, and the other keeps its number.
     fireEvent.click(within(doing).getByRole('radio', { name: '1M' }));
     expect(within(doing).getAllByRole('button').map((dot) => dot.getAttribute('data-pin-press'))).toEqual(['2']);
-    expect(doing.querySelector('[data-pin-label]')).toBeNull();
+    expect(screen.queryByRole('region', { name: /^Dot/ })).toBeNull();
     expect(within(doing).getByRole('list', { name: 'Lines in the chart' }).textContent).toContain('2Its row under What is new');
   });
 

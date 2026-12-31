@@ -9,7 +9,7 @@ import type { PortfolioHolding } from '@/types/scanner';
 import { dateWords } from '@/lib/date-words';
 import { sessionDay } from '@/lib/saved-price-since';
 import { dayInWords, localDayIso } from '@/lib/local-day';
-import { exchangeOf, isTradingDayOn, tradingDaysBetween, US_MARKET_HALF_DAYS } from '@/lib/market-calendar';
+import { ASX_MARKET_HALF_DAYS, exchangeOf, isTradingDayOn, tradingDaysBetween, US_MARKET_HALF_DAYS } from '@/lib/market-calendar';
 
 export interface PriceAsOf {
   /** "close, Wed 9 Dec" or "15:42 New York". */
@@ -120,22 +120,24 @@ export interface PriceStamp {
   sessionDate?: string;
   priceDay?: string | null;
   priceFinal?: boolean;
+  /** True when the timestamp is an instant, not the start of an hourly scan bar. */
+  pointQuote?: boolean;
 }
 
 /** What a holding knows about when its price is from, as PriceAsOf reads it. */
-export const priceStampOf = (holding: PortfolioHolding): PriceStamp =>
-  ({ stamp: holding.priceAsOf, symbol: holding.symbol, sessionDate: holding.priceSessionDate, priceDay: holding.priceBarDay, priceFinal: holding.priceFinal });
+export const priceStampOf = (holding: Pick<PortfolioHolding, 'symbol' | 'priceAsOf' | 'priceSessionDate' | 'priceBarDay' | 'priceFinal' | 'scanned' | 'pointQuote'>): PriceStamp =>
+  ({ stamp: holding.priceAsOf, symbol: holding.symbol, sessionDate: holding.priceSessionDate, priceDay: holding.priceBarDay, priceFinal: holding.priceFinal, pointQuote: holding.pointQuote ?? (holding.scanned === false) });
 
 /**
  * The close a price is from, in words ("Fri 11 Dec"), for the one line under a list. Null for a price
  * from an open session, one with no stamp, or a stale one: those keep their own mark on their row.
  */
 export function closeDayOf(price: PriceStamp, now: Date = new Date()): string | null {
+  if (price.priceFinal === false) return null;
   if (price.priceDay) {
-    if (price.priceFinal === false) return null;
     return priceAsOf(`${price.priceDay}T12:00:00Z`, price.symbol, now)?.stale ? null : dayInWords(price.priceDay);
   }
-  const read = priceAsOf(price.stamp, price.symbol, now);
+  const read = barPriceAsOf(price, now);
   if (price.sessionDate) return read?.stale ? null : dayInWords(price.sessionDate);
   if (!read || read.stale || !read.label.startsWith('close, ')) return null;
   return read.label.slice('close, '.length);
@@ -150,13 +152,38 @@ export function sharedCloseDay(prices: readonly PriceStamp[], now: Date = new Da
 }
 
 /**
+ * The days behind prices that do not share one close: "between Thu 10 Dec and Fri 11 Dec", "from Fri 11 Dec" when they
+ * are one day's but not all at its close, or that none or some have a day. Null when there is no price.
+ */
+export function priceDaysWords(prices: readonly PriceStamp[]): string | null {
+  if (prices.length === 0) return null;
+  const days = prices.map((price) => price.priceDay ?? price.sessionDate ?? listingDay(price.symbol, price.stamp) ?? '').sort();
+  const [first, last] = [days[0]!, days[days.length - 1]!];
+  if (!last) return 'with no day recorded';
+  if (!first) return 'with no day on some of them';
+  return first === last ? `from ${dayInWords(last)}` : `between ${dayInWords(first)} and ${dayInWords(last)}`;
+}
+
+/**
  * As priceAsOf, but a finished session's price is dated by its bar's own exchange day where the read
  * knows it. The stamp can be when Lyra read the prices, which can fall on a weekend or before the
  * open; the bar's day cannot, so a price is never called a Sunday's close. A session still open keeps
  * the stamp's time.
  */
 export function barPriceAsOf(price: PriceStamp, now: Date = new Date()): PriceAsOf | null {
-  if (!price.priceDay || price.priceFinal === false) return priceAsOf(price.stamp, price.symbol, now);
+  if (!price.priceDay || price.priceFinal === false) {
+    const read = priceAsOf(price.stamp, price.symbol, now);
+    // Age alone never turns an unfinished read or an intraday point into a close.
+    if (!read || !price.stamp || !read.label.startsWith('close, ')) return read;
+    const { sessions, zone } = listingOf(price.symbol);
+    const at = new Date(price.stamp);
+    const raw = price.pointQuote && !price.sessionDate && price.priceFinal === undefined;
+    if (price.priceFinal === false || (raw && sessions && (!isTradingDayOn(dayIn(at, zone), sessions) || !afterBell(at, zone, sessions)))) {
+      const label = scanTimeWords(price.stamp, price.symbol);
+      return label ? { ...read, label } : null;
+    }
+    return read;
+  }
   const stale = priceAsOf(`${price.priceDay}T12:00:00Z`, price.symbol, now)?.stale ?? false;
   return { label: `close, ${dayInWords(price.priceDay)}`, stale };
 }
@@ -174,8 +201,17 @@ export function sourceTimeWords(price: PriceStamp, now: Date = new Date()): stri
   return `${read.stale ? day : day.split(' ')[0]} close`;
 }
 
-/** The hour a session shuts on the exchange's own clock: 4pm, or 1pm on a New York half day. */
-const shutHour = (day: string, exchange: 'US' | 'ASX') => (exchange === 'US' && US_MARKET_HALF_DAYS.has(day) ? 13 : 16);
+/** Compare on the exchange clock, including the ten minutes after 2pm on short ASX days. */
+function afterBell(at: Date, zone: string, exchange: 'US' | 'ASX'): boolean {
+  const day = dayIn(at, zone);
+  const [hours, minutes] = new Intl.DateTimeFormat('en-GB', {
+    timeZone: zone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).format(at).split(':').map(Number);
+  let close = 16 * 60;
+  if (exchange === 'ASX' && ASX_MARKET_HALF_DAYS.has(day)) close = 14 * 60 + 10;
+  if (exchange === 'US' && US_MARKET_HALF_DAYS.has(day)) close = 13 * 60;
+  return hours * 60 + minutes >= close;
+}
 
 const dayBefore = (day: string) => new Date(Date.parse(`${day}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
 
@@ -193,14 +229,44 @@ export function priceDayOf(row: { symbol: string; priceDay?: string | null; last
 }
 
 /**
+ * The exchange's own day (YYYY-MM-DD) of a price, for any listing. A US or ASX price goes by its session. Lyra holds no
+ * calendar for the other exchanges, so theirs is the day stored with the price, else the day there when it was stamped.
+ */
+export function exchangeDayOf(row: { symbol: string; priceDay?: string | null; lastUpdated?: string | null }): string | null {
+  const { zone, sessions } = listingOf(row.symbol);
+  if (sessions) return priceDayOf(row);
+  const at = Date.parse(row.lastUpdated ?? '');
+  return row.priceDay ?? (Number.isFinite(at) ? dayIn(new Date(at), zone) : null);
+}
+
+/**
  * The last session that has finished on the listing's exchange, by its own calendar and the closing hour `quoteWhen`
  * uses. A price from before this day is an old one. US and ASX listings only.
  */
 export function lastFinishedSession(symbol: string, now: Date): string {
   const zone = zoneOf(symbol);
   const today = dayIn(now, zone);
-  const closed = Number(new Intl.DateTimeFormat('en-GB', { timeZone: zone, hour: '2-digit', hour12: false }).format(now)) >= shutHour(today, exchangeOf(symbol));
+  const closed = afterBell(now, zone, exchangeOf(symbol));
   return tradingDayAtOrBefore(closed ? today : dayBefore(today), symbol);
+}
+
+/** The day a price stamped at `stamp` is from, on its listing's own clock. Null for a stamp that cannot be read. */
+export function listingDay(symbol: string, stamp: string | null | undefined): string | null {
+  const at = stamp ? new Date(stamp) : null;
+  return at && Number.isFinite(at.getTime()) ? dayIn(at, zoneOf(symbol)) : null;
+}
+
+/** The scan stamps an hourly bar with the time it opened, so the bar that ends at the close is stamped up to an hour before. */
+const BAR_MS = 3_600_000;
+
+/**
+ * What a scan's price from `day` is: from a session still `open`, from before that session's close (`early`), or its
+ * `close`. Told from the bar's own stamp and the exchange's hours. US and ASX listings only.
+ */
+export function scanPriceReach(symbol: string, stamp: string | null | undefined, day: string, now: Date): 'open' | 'early' | 'close' {
+  if (lastFinishedSession(symbol, now) < day) return 'open';
+  const at = stamp ? Date.parse(stamp) : Number.NaN;
+  return Number.isFinite(at) && lastFinishedSession(symbol, new Date(at + BAR_MS)) >= day ? 'close' : 'early';
 }
 
 /**
@@ -240,13 +306,12 @@ export function quoteWhen(quote: { symbol: string; asOf?: string | null; session
     return { live: false, at: `the close on ${read.label.slice('close, '.length)} (${place})` };
   }
   // A stamp at or after the exchange shut, on its own clock, is the day's closing price, not one still moving.
-  const shutAt = shutHour(dayIn(at, zone), sessions);
-  const atClose = Number(new Intl.DateTimeFormat('en-GB', { timeZone: zone, hour: '2-digit', hour12: false }).format(at)) >= shutAt;
+  const atClose = afterBell(at, zone, sessions);
   if (!read.label.startsWith('close, ') && !atClose) {
     const age = now.getTime() - at.getTime();
     // After the exchange has shut for the day, its last price before the bell is not the price now,
     // and it is not the closing price either (that comes from the closing auction): it says its time.
-    const shut = Number(new Intl.DateTimeFormat('en-GB', { timeZone: zone, hour: '2-digit', hour12: false }).format(now)) >= shutAt;
+    const shut = afterBell(now, zone, sessions);
     return age >= 0 && age < NOW_WINDOW_MS && !read.stale && !shut ? { live: true } : { live: false, at: read.label };
   }
   if (read.stale && !read.label.startsWith('close, ')) return { live: false, at: read.label };

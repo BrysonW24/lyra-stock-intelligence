@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 const signUp = vi.fn();
 const signInWithPassword = vi.fn();
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
+vi.mock('@/lib/auth/sign-in-return', async (original) => ({ ...(await original<typeof import('@/lib/auth/sign-in-return')>()), openSignedIn: vi.fn() }));
 vi.mock('@/lib/supabase/client', () => ({
   isSupabaseConfigured: () => true,
   createSupabaseBrowserClient: () => ({ auth: { signUp, signInWithPassword, getSession: async () => ({ data: { session: null } }) } }),
@@ -14,6 +15,8 @@ vi.mock('@/lib/supabase/client', () => ({
 import { AuthForm, plainAuthError } from '@/components/auth/AuthForm';
 import { cardChatReader, keepCardChat, keptCardChat } from '@/components/chat/card-answers';
 import SupportPage from '@/app/support/page';
+import LoginPage from '@/app/auth/login/page';
+import { takeForgotEmail } from '@/lib/auth/pin-link';
 
 afterEach(() => {
   cleanup();
@@ -84,10 +87,14 @@ describe('after signing up', () => {
     type('Email', 'ana@example.com');
     type(/PIN/, '123456');
     submit();
-    expect(await screen.findByText('Check your email.')).toBeTruthy();
-    expect(document.body.textContent).toContain('ana@example.com');
-    expect(screen.getByText('Check your email.').closest('[role="status"]')!.className).toContain('bg-positive-tint');
-    expect(screen.getByRole('link', { name: 'Sign in' }).getAttribute('href')).toBe('/auth/login');
+    // The second of five (join-in-five-v3.html, frame 2).
+    expect(await screen.findByRole('heading', { level: 1, name: 'Check your email' })).toBeTruthy();
+    expect(screen.getByRole('progressbar', { name: 'Setup' }).getAttribute('aria-valuetext')).toBe('2 of 5');
+    const said = document.body.textContent?.replace(/\s+/g, ' ') ?? '';
+    for (const words of ['Tap the link we sent', 'It went to ana@example.com.', 'Open it on this device, in this browser.', 'Then you sign in with your PIN.']) expect(said).toContain(words);
+    // Nothing is done yet, so nothing is green.
+    expect(document.querySelector('[class*="bg-positive"]')).toBeNull();
+    expect(screen.getByRole('link', { name: 'I opened it somewhere else' }).getAttribute('href')).toBe('/auth/login');
     expect(document.querySelector('form')).toBeNull();
     // One thing to do: the line under the form goes with it.
     expect(screen.queryByRole('link', { name: 'How it works' })).toBeNull();
@@ -98,13 +105,37 @@ describe('after signing up', () => {
 });
 
 describe('sign in', () => {
-  it('draws no PIN reset row; How it works opens Support, which says a PIN cannot be reset by email yet', () => {
+  it('links to Forgot your PIN, handing on the email typed and never in the address; Support says the same', () => {
     render(<AuthForm mode="login" />);
-    expect(screen.queryByText('Forgot your PIN?')).toBeNull();
-    expect(screen.getByRole('link', { name: 'How it works' }).getAttribute('href')).toBe('/support');
+    type('Email', 'ana@example.com');
+    const forgot = screen.getByRole('link', { name: 'Forgot your PIN?' });
+    expect(forgot.getAttribute('href')).toBe('/auth/forgot-pin');
+    fireEvent.click(forgot);
+    expect(takeForgotEmail()).toBe('ana@example.com');
+    const how = screen.getByRole('link', { name: 'How it works' });
+    expect(how.getAttribute('href')).toBe('/support');
+    // On a line of its own under the sentence, at every width: beside it, the link broke in two.
+    expect(how.previousElementSibling?.tagName).toBe('BR');
+    expect(how.closest('p')!.textContent).toBe('Your names and holdings are kept with your accountHow it works');
     cleanup();
     render(<SupportPage />);
-    expect(document.body.textContent?.replace(/\s+/g, ' ')).toContain('cannot reset a PIN by email yet.');
+    const support = document.body.textContent?.replace(/\s+/g, ' ') ?? '';
+    expect(support).toContain('On sign in, press Forgot your PIN?');
+    expect(support).not.toContain('cannot reset a PIN');
+  });
+
+  it('tells a reader whose link failed to sign in or press Forgot your PIN?', async () => {
+    render(await LoginPage({ searchParams: Promise.resolve({ error: 'confirm_failed' }) }));
+    const said = document.body.textContent?.replace(/\s+/g, ' ') ?? '';
+    expect(said).toContain('That link did not work.');
+    expect(said).toContain('Sign in, or press Forgot your PIN?');
+    expect(said).not.toContain('sign up again');
+    expect(screen.getByRole('link', { name: 'Forgot your PIN?' })).toBeTruthy();
+  });
+
+  it('draws no Forgot your PIN link on create an account', () => {
+    render(<AuthForm mode="signup" />);
+    expect(screen.queryByText('Forgot your PIN?')).toBeNull();
   });
 
   it('sends the email and PIN, and puts a wrong pair under the PIN box', async () => {
@@ -113,7 +144,8 @@ describe('sign in', () => {
     type('Email', 'ana@example.com');
     type(/PIN/, '123456');
     submit();
-    const line = await screen.findByText('That email and PIN do not match.');
+    // The waiting screen stays for 0.7 seconds before the form is back, so this waits longer than the usual second.
+    const line = await screen.findByText('That email and PIN do not match.', {}, { timeout: 4000 });
     expect(screen.getByLabelText(/PIN/).getAttribute('aria-describedby')).toBe(line.id);
     expect(signInWithPassword).toHaveBeenCalledWith({ email: 'ana@example.com', password: '123456' });
   });
@@ -143,14 +175,11 @@ describe('sign in', () => {
   });
 });
 
-describe('as the renders draw it (auth-sign-in.html, auth-sign-up.html)', () => {
-  it.each([
-    ['login', 'Sign in', 'Create an account'],
-    ['signup', 'Create your account', 'I have an account'],
-  ] as const)('%s: back and the mark in a row, the name on its own line at 34px, both buttons 52px', (mode, title, other) => {
-    render(<AuthForm mode={mode} />);
+describe('as the renders draw it (auth-sign-in.html; join-in-five-v3.html, frame 1)', () => {
+  it('login: back and the mark in a row, the name on its own line at 34px, both buttons 52px', () => {
+    render(<AuthForm mode="login" />);
     const heading = screen.getByRole('heading', { level: 1 });
-    expect(heading.textContent).toBe(title);
+    expect(heading.textContent).toBe('Sign in');
     expect(heading.className).toContain('text-figure');
     // The back arrow sits in the row above the name, not beside it.
     const back = screen.getByRole('link', { name: 'Back' });
@@ -158,6 +187,30 @@ describe('as the renders draw it (auth-sign-in.html, auth-sign-up.html)', () => 
     expect(back.parentElement!.contains(heading)).toBe(false);
     const main = document.querySelector('button[type="submit"]')!;
     expect(main.className).toContain('min-h-[52px]');
-    expect(screen.getByRole('link', { name: other }).className).toContain('min-h-[52px]');
+    expect(screen.getByRole('link', { name: 'Create an account' }).className).toContain('min-h-[52px]');
+  });
+
+  it('login: a labelled sample beside the form, for a laptop only, with every figure from the one made-up line', () => {
+    render(<AuthForm mode="login" />);
+    const sample = screen.getByRole('region', { name: 'A sample, until you sign in', hidden: true });
+    // A phone has no room for it.
+    expect(sample.parentElement!.className.split(' ')).toEqual(expect.arrayContaining(['hidden', 'lg:block']));
+    const said = sample.textContent ?? '';
+    expect(said).toContain('A sample portfolio against the S&P 500');
+    expect(said).toContain('+2.1 points');
+    expect(said).toContain('+18.4% against +16.3%');
+    // The same example the joining screens show: its line ends on the figures beside it.
+    expect(screen.getByRole('list', { name: 'Lines in the sample', hidden: true }).textContent).toBe('Sample+18.4%S&P 500+16.3%');
+    expect(document.querySelectorAll('h1')).toHaveLength(1);
+  });
+
+  it('signup: the first of five, with a way back, a way to sign in and a labelled example', () => {
+    render(<AuthForm mode="signup" />);
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Create your account');
+    expect(screen.getByRole('progressbar', { name: 'Setup' }).getAttribute('aria-valuetext')).toBe('1 of 5');
+    expect(screen.getByRole('link', { name: 'Back' }).getAttribute('href')).toBe('/welcome');
+    expect(screen.getByRole('link', { name: 'I have an account' }).getAttribute('href')).toBe('/auth/login');
+    expect(screen.queryByRole('button', { name: 'Skip' })).toBeNull();
+    expect(screen.getByText('Example, not yours')).toBeTruthy();
   });
 });

@@ -54,7 +54,7 @@ const press = async (name: string | RegExp, inside: HTMLElement = document.body)
 };
 
 describe('the list', () => {
-  it('shows each sale, each import, and that the return does not count them', async () => {
+  it('shows each sale, each import, and that the return counts them', async () => {
     await open();
     expect(screen.getByText('3 sales saved')).toBeTruthy();
     const [first, , last] = [...document.querySelectorAll('[data-sale]')].map((row) => row.textContent);
@@ -63,7 +63,20 @@ describe('the list', () => {
     expect([...document.querySelectorAll('[data-import]')].map((row) => row.textContent)).toEqual([
       expect.stringContaining('CommSec · 2 sales'), expect.stringMatching(/[ap]m1 sale/),
     ]);
-    expect(screen.getByText('Your return does not count these sales yet.')).toBeTruthy();
+    expect(screen.getByText('While you hold shares, your return on Portfolio counts these sales and names any it leaves out.')).toBeTruthy();
+  });
+
+  it('explains missing purchase information on the affected sales only', async () => {
+    list = { body: { ok: true, sales: [
+      sale('1', 'ZZA.AX', { missingPurchase: 'both' }),
+      sale('2', 'ZZB.AX', { missingPurchase: 'partial' }),
+      sale('3', 'ZZC.AX'),
+    ] } };
+    await open();
+    const rows = [...document.querySelectorAll('[data-sale]')];
+    expect(rows[0].textContent).toContain('No purchase record. Excluded from gains and tax estimates.');
+    expect(rows[1].textContent).toContain('Some purchase details are missing.');
+    expect(rows[2].textContent).not.toContain('tax estimates');
   });
 
   it('tells none from could not be read', async () => {
@@ -86,11 +99,20 @@ describe('the list', () => {
 });
 
 describe('removing', () => {
+  it('does not say an unknown-basis sale was counted before removal', async () => {
+    list = { body: { ok: true, sales: [sale('1', 'ZZA.AX', { missingPurchase: 'both' })] } };
+    await open();
+    await press('Remove 10 ZZA.AX sold 4 May 2026');
+    const sheet = screen.getByRole('dialog', { name: 'Remove this sale?' });
+    expect(sheet.textContent).toContain('Gains and tax estimates are already excluded for these sales because purchase details are missing.');
+    expect(sheet.textContent).not.toContain('Your return on Portfolio stops counting it.');
+  });
+
   it('asks once, says what changes, and does nothing on Cancel', async () => {
     await open();
     await press('Remove 10 ZZA.AX sold 4 May 2026');
     const sheet = screen.getByRole('dialog', { name: 'Remove this sale?' });
-    expect(sheet.textContent).toContain('Your return and your holdings do not change.');
+    expect(sheet.textContent).toContain('Your return on Portfolio stops counting it.');
     expect(sheet.textContent).toContain('To get it back later, import the file again.');
     expect(sheet.textContent).toContain('Lyra keeps a record marked as removed until you delete your account.');
     await press('Cancel', sheet);

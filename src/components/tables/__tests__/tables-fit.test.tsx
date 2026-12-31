@@ -274,9 +274,24 @@ describe('the holdings table', () => {
     }
     const row = within(table).getAllByRole('row')[1];
     const cells = within(row).getAllByRole('cell');
-    expect(cells[cols.indexOf('Unrealised P/L')].textContent).toBe('$200.00 / 20.0%');
+    expect(cells[cols.indexOf('Unrealised P/L')].textContent).toBe('US$200.00 / 20.0%');
     expect(showsFromRem(cells[cols.indexOf('Unrealised P/L')])).toBe(0);
     expect(within(cells[cols.indexOf('Remove')]).getByRole('button', { name: 'Remove NVDA' })).toBeTruthy();
+  });
+
+  it('shows the score alone when its change was on other prices', () => {
+    const signalCell = (extra: object) => {
+      const view = render(<PortfolioView data={{ ...bookData, portfolio: [{ ...holding, ...extra }] } as unknown as DashboardData} />);
+      const table = screen.getByRole('table');
+      const said = within(within(table).getAllByRole('row')[1]).getAllByRole('cell')[names(table).indexOf('Signal')].textContent;
+      view.unmount();
+      return said;
+    };
+    expect(signalCell({ scoreDelta: 9 })).toContain('50 +9');
+    const alone = signalCell({ scoreDelta: null, hourlyScore: true, changeLeftOut: true });
+    expect(alone).toMatch(/^50(?! )/);
+    expect(alone).toContain('hourly prices');
+    expect(alone).not.toContain('first scan');
   });
 
   it('shows what was paid and how long it has been held at 1280, and drops RSI and MACD first, then Risk', () => {

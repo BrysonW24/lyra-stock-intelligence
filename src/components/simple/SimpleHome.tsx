@@ -2,7 +2,9 @@ import type { ReactNode } from 'react';
 import { CalendarDays } from 'lucide-react';
 import { SourceLine } from '@/components/ScreenKit';
 import { dayLabel } from '@/lib/local-day';
+import { ScoreLabel } from '@/components/track-record/ScoreLabel';
 import { priceSources } from '@/lib/price-as-of';
+import { scoreDaysShort } from '@/lib/mark-price';
 import { isKnown } from '@/lib/score-words';
 import type { CommandSectionNode } from '@/components/CommandLayout';
 import type { DashboardData } from '@/types/scanner';
@@ -12,6 +14,7 @@ import { SimpleGovernment } from '@/components/simple/SimpleGovernment';
 import { askWhatMoved } from '@/components/chat/card-questions';
 import { SimpleSection } from '@/components/simple/SimpleSection';
 import { SimpleBook } from '@/components/simple/SimpleBook';
+import { SimpleMoved } from '@/components/simple/SimpleMoved';
 import { CardErrorBoundary } from '@/components/CardErrorBoundary';
 import { SimpleWatching } from '@/components/simple/SimpleWatching';
 import { SimpleSetups } from '@/components/simple/SimpleSetups';
@@ -59,7 +62,7 @@ export interface HomeSourceOptions {
  * Nothing at all over samples or a failed read: no source is claimed for figures that are not there.
  */
 export function homeSourceLines(data: DashboardData, { now, shown = [], onDevice = data.mode === 'solo' }: HomeSourceOptions = {}): string[] {
-  const sessions = marketSessions(data);
+  const sessions = marketSessions(data, now);
   const closes = sessionWords(sessions, now);
   if (!closes) return [];
   const real = data.signals.filter((signal) => !signal.sample);
@@ -77,7 +80,7 @@ export function homeSourceLines(data: DashboardData, { now, shown = [], onDevice
       ? 'Scores: Lyra, close not recorded'
       : scoredDays.size === 1 && oneDay
         ? `Scores: Lyra, ${dayLabel(oneDay)} close`
-        : 'Scores: Lyra, not all from one close';
+        : `Scores: Lyra, ${scoreDaysShort(scored, now) ?? 'not all from one close'}`;
   return [prices, closes, scores];
 }
 
@@ -95,6 +98,8 @@ export function HomeFootLink({ data, also = [], ...options }: { data?: Dashboard
   return (
     <div className="px-1 pt-1" data-home-foot>
       <SourceLine lines={[...lines, ...reasons]} />
+      {/* Home says once what the score is worth, here with its sources: the cards above carry no line of their own. */}
+      <ScoreLabel />
     </div>
   );
 }
@@ -125,7 +130,7 @@ export interface SimpleHomeProps {
 
 /**
  * The calm cards, each as one Home widget, in their default order. Which are on before the reader
- * has chosen is set in `HOME_WIDGETS` (book, names you watch, setups, movers, next dates).
+ * has chosen is set in `HOME_WIDGETS` (book, what moved it, names you watch, setups, movers, next dates).
  */
 export function homeWidgets({
   data,
@@ -141,6 +146,7 @@ export function homeWidgets({
 
   return [
     { id: 'book', node: <CardErrorBoundary><SimpleBook data={data} market={market} /></CardErrorBoundary> },
+    { id: 'moved', node: <CardErrorBoundary><SimpleMoved data={data} /></CardErrorBoundary> },
     { id: 'watching', node: <CardErrorBoundary><SimpleWatching data={data} /></CardErrorBoundary> },
     { id: 'setups', node: <CardErrorBoundary>{setupsSlot ?? <SimpleSetups data={data} />}</CardErrorBoundary> },
     // With no real move to show there is no card at all: an empty box only said it was empty.

@@ -101,3 +101,34 @@ def test_candidate_universe_is_real_small_caps_and_never_empty_offline():
 def test_theme_map_covers_known_symbols():
     themes = universe_source.theme_by_symbol()
     assert "RGTI" in themes and themes["RGTI"]["themes"]
+
+
+def test_nonfinite_provider_readings_cannot_break_the_prediction_batch(monkeypatch):
+    import json
+    from unittest.mock import Mock
+
+    from workers.emerging_winner import feature_source
+    from workers.emerging_winner.repo import EmergingWinnerRepo
+
+    # Stand in for the source and the final write only. Exercise real scoring and payload creation.
+    monkeypatch.setattr(feature_source, "_fetch_fundamentals", lambda symbol: {
+        "market_cap": float("inf") if symbol == "BAD" else 45_000_000,
+        "fundamentals": {"revenue_growth_yoy": float("nan")},
+    })
+    records = [{"transactions": [{"price_usd": 4.0}, {"price_usd": float("inf")}]}]
+    rows = []
+    for symbol in ("GOOD", "BAD"):
+        features = assemble_features(
+            symbol, provider=_StubProvider(), currency="USD",
+            sponsorship={"recent_filings": records, "form4_filings_90d": 1} if symbol == "BAD" else None,
+        )
+        assert features is not None
+        rows.append(run_engine(symbol, features, generated_at=GENERATED_AT))
+    repo = EmergingWinnerRepo.__new__(EmergingWinnerRepo)
+    repo.client = Mock()
+    assert repo.save_predictions("sample", rows) == 2
+    batch = repo.client.table.return_value.insert.call_args.args[0]
+    persisted = json.loads(json.dumps(batch, allow_nan=False))
+    assert [row["payload"]["market_cap"] for row in persisted] == [45_000_000, None]
+    assert persisted[1]["payload"]["insider_filings"] is None
+    assert len(records[0]["transactions"]) == 2

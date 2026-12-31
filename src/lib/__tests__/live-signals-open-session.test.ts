@@ -5,7 +5,7 @@
  * minutes after the US open, "light volume", on a 0.1% move.)
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { buildLiveSignal, exchangeZoneFor, sessionDayOf } from '@/lib/live-signals';
+import { buildLiveSession, buildLiveSignal, buildScoreHistory, buildStrongDays, exchangeZoneFor, newYorkDay, sessionDayOf } from '@/lib/live-signals';
 
 vi.mock('@/lib/retired-symbols', () => ({ isRetired: async () => false }));
 vi.mock('@/lib/supabase/server', () => ({ createSupabaseServerClient: async () => null }));
@@ -59,8 +59,10 @@ function chart(o: ChartOptions) {
 const US = { openUtcSeconds: (14 * 60 + 30) * 60, zone: 'America/New_York', sessionHours: 6.5 }; // 09:30 EST
 const SYDNEY = { openUtcSeconds: 23 * 3600, zone: 'Australia/Sydney', sessionHours: 6 }; // 10:00 AEDT is 23:00 UTC the day before
 
-function stub(payload: unknown) {
-  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => payload, headers: { get: () => null } })));
+/** `readAt` is when the source answered: a kept answer carries its first time. Left out, it answered just now. */
+function stub(payload: unknown, readAt?: string) {
+  const date = readAt ? new Date(readAt).toUTCString() : null;
+  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => payload, headers: { get: (name: string) => (name.toLowerCase() === 'date' ? date : null) } })));
 }
 
 const ENGINE_FIELDS = [
@@ -100,6 +102,13 @@ describe('buildLiveSignal while the session is open', () => {
     stub(chart({ ...US, lastDay: '2026-12-10', dropLast: true }));
     const without = await buildLiveSignal('MSFT');
     expect(open!.priceFinal).toBe(false);
+    expect(open!.dailyComparison).toMatchObject({ symbol: 'MSFT', from: '2026-12-08', to: '2026-12-09' });
+    expect(open!.dailyComparison).toEqual(without!.dailyComparison);
+    // The pair carries its rules, its earlier readings and every rule that moved, so its change can be explained.
+    const pair = open!.dailyComparison!;
+    expect(pair.rules!.before).toBe(pair.rules!.after);
+    expect(pair.readings!.rsi).toBeCloseTo(open!.previousRsi!, 5);
+    expect(pair.moved!.reduce((sum, rule) => sum + rule.after - rule.before, 0)).toBe(open!.scoreDelta);
     for (const field of ENGINE_FIELDS) expect(open![field], field).toEqual(without![field]);
     // The volume of the five minutes never reaches the engine: not 0.05x, not "light".
     expect(open!.volumeRatio).toBeCloseTo(1, 5);
@@ -155,6 +164,7 @@ describe('buildLiveSignal while the session is open', () => {
     const open = await buildLiveSignal('MSFT');
     expect(open!.priceFinal).toBe(false);
     expect(open!.scoredThrough).toBeNull();
+    expect(open!.dailyComparison).toBeNull();
     expect(open!.volumeRatio).toBeCloseTo(1, 5); // still not the five minutes
   });
 
@@ -163,6 +173,70 @@ describe('buildLiveSignal while the session is open', () => {
     expect(sessionDayOf({ time: [stamp], zone: 'Australia/Sydney' }, 0)).toBe('2026-12-11');
     expect(sessionDayOf({ time: [stamp], zone: null }, 0)).toBe('2026-12-10');
     expect(sessionDayOf({ time: [Number.NaN], zone: null }, 0)).toBeNull();
+  });
+});
+
+describe('an answer read mid-session and asked for after the close', () => {
+  // New York shuts at 21:00 UTC. The answer was read at 2pm there and is asked for at 7pm.
+  const READ_OPEN = '2026-12-10T19:00:00Z';
+  const READ_SHUT = '2026-12-10T21:30:00Z';
+  const LATER = new Date('2026-12-11T00:00:00Z');
+  const kept = () => chart({ ...US, lastDay: '2026-12-10', partialLast: true });
+
+  beforeEach(() => vi.useFakeTimers({ toFake: ['Date'], now: LATER }));
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('scores the day before and says its day, never the mid-session price as the close', async () => {
+    stub(kept(), READ_OPEN);
+    const receive = vi.fn();
+    const row = await buildLiveSignal('MSFT', receive);
+    stub(chart({ ...US, lastDay: '2026-12-10', dropLast: true }));
+    const without = await buildLiveSignal('MSFT');
+    expect(row!.priceFinal).toBe(false);
+    expect(row!.scoredDay).toBe('2026-12-09');
+    expect(row!.scoredThrough).toBe('2026-12-09');
+    for (const field of ENGINE_FIELDS) expect(row![field], field).toEqual(without![field]);
+    expect(receive.mock.calls[0][0].points.at(-1).date).toBe('2026-12-09');
+  });
+
+  it('takes the same bar as the close when the answer was read after it', async () => {
+    stub(kept(), READ_SHUT);
+    const row = await buildLiveSignal('MSFT');
+    expect(row!.priceFinal).toBe(true);
+    expect(row!.scoredDay).toBe('2026-12-10');
+  });
+
+  it("ends each past score on the same day as the row's", async () => {
+    const newest = async () => [(await buildScoreHistory('MSFT')).at(-1)?.day, (await buildStrongDays('MSFT')).at(-1)?.day];
+    stub(kept(), READ_OPEN);
+    expect(await newest()).toEqual(['2026-12-09', '2026-12-09']);
+    stub(kept(), READ_SHUT);
+    expect(await newest()).toEqual(['2026-12-10', '2026-12-10']);
+  });
+
+  it('writes no session from it either, when asking again gets the same old answer', async () => {
+    const day = async () => newYorkDay(Date.parse((await buildLiveSession('MSFT'))!.session.time) / 1000);
+    stub(kept(), READ_OPEN);
+    expect(await day()).toBe('2026-12-09');
+    stub(kept(), READ_SHUT);
+    expect(await day()).toBe('2026-12-10');
+  });
+
+  it('says a close is late only when it was already late as the answer was read', async () => {
+    const blank = kept();
+    const closes: (number | null)[] = blank.chart.result[0].indicators.quote[0].close;
+    closes[closes.length - 1] = null;
+    stub(blank, READ_OPEN);
+    const open = await buildLiveSignal('MSFT');
+    expect(open!.priceBehind).toBeUndefined();
+    expect(open!.scoredDay).toBe('2026-12-09');
+    stub(blank, READ_SHUT);
+    const shut = await buildLiveSignal('MSFT');
+    expect(shut!.priceBehind).toBe(true);
+    expect(shut!.scoredDay).toBe('2026-12-09');
   });
 });
 

@@ -37,10 +37,10 @@ describe('price beside the level field', () => {
     await type(container, 'symbol', 'NVDA');
     await settle();
     const note = () => container.querySelector('[data-price-note]')!.textContent!;
-    expect(note()).toBe('NVDA is $132.82 now.');
+    expect(note()).toBe('NVDA is US$132.82 now.');
     // Where the price sits against the level is the row's to say once it is added, not this line's.
     await type(container, 'targetPrice', '150');
-    expect(note()).toBe('NVDA is $132.82 now.');
+    expect(note()).toBe('NVDA is US$132.82 now.');
   });
 
   it('says when the price is from, never "now", for a price from a session that has shut', async () => {
@@ -51,7 +51,17 @@ describe('price beside the level field', () => {
     const { container } = render(<AddWatchRuleForm />);
     await type(container, 'symbol', 'NVDA');
     await settle();
-    expect(container.querySelector('[data-price-note]')!.textContent).toBe("NVDA was $141.22 at Friday's close.");
+    expect(container.querySelector('[data-price-note]')!.textContent).toBe("NVDA was US$141.22 at Friday's close.");
+  });
+
+  it('names whose price it is, as the lookup says, before what Solo does not score', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-21T02:50:00Z'));
+    lookup.mockResolvedValue({ json: async () => ({ valid: true, price: 45.1, currency: 'AUD', sessionDate: '2026-12-18', source: 'EODHD' }) });
+    const { container } = render(<AddWatchRuleForm scored={['NVDA']} />);
+    await type(container, 'symbol', 'BHP.AX');
+    await settle();
+    expect(container.querySelector('[data-price-note]')!.textContent).toMatch(/^BHP\.AX was A\$45\.10 at the close on Fri 18 Dec\. Price from EODHD\. /);
   });
 
   it.each([
@@ -68,7 +78,7 @@ describe('price beside the level field', () => {
     await type(container, 'symbol', symbol);
     await settle();
     const note = container.querySelector('[data-price-note]')!.textContent!;
-    expect(note).toContain(`${symbol} was $100.00 at its last close.`);
+    expect(note).toContain(`${symbol} was US$100.00 at its last close.`);
     expect(note.includes('Not scored on Solo.')).toBe(notScored);
   });
 

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -7,27 +7,37 @@ const { refresh } = vi.hoisted(() => ({ refresh: vi.fn() }));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ refresh, push: () => {} }),
   usePathname: () => '/small-caps',
+  useSearchParams: () => new URLSearchParams(),
   notFound: () => {
     throw new Error('NEXT_NOT_FOUND');
   },
 }));
 vi.mock('@/lib/data', () => ({ getDashboardData: vi.fn() }));
+// No price can be read here, so the list is in the research's own order. With prices: small-caps-v3-pictures.test.tsx.
+vi.mock('@/lib/request-holding-closes', () => ({ requestHoldingCloses: async () => null }));
+vi.mock('@/lib/request-portfolio-frame', () => ({ requestPortfolioFrame: async () => null }));
 // The names retired by hand, which the ticker page asks about too.
 const retiredByHand: string[] = [];
 vi.mock('@/lib/retired-symbols', () => ({ isRetired: async (symbol: string) => retiredByHand.includes(symbol.toUpperCase()) }));
+// The stored insider purchases and contracts, by symbol: the page's one read of them.
+const stored: Record<string, NewReason[]> = {};
+vi.mock('@/components/tickers/read-new', async (original) => ({ ...(await original<typeof import('@/components/tickers/read-new')>()), readNew: async (symbol: string) => stored[symbol] ?? [] }));
+// The company's saved SEC filings have a test of their own: company-filings.test.tsx.
+vi.mock('@/lib/sec/company-filings', () => ({ readCompanyFilings: async () => ({ status: 'unavailable' }) }));
 vi.mock('@/components/AppShell', () => ({ AppShell: ({ children }: { children: ReactNode }) => <>{children}</> }));
 
-import SmallCapsPage from '@/app/small-caps/page';
+import SmallCapsPage from '@/app/small-caps/(list)/page';
 import SmallCapNamePage from '@/app/small-caps/[symbol]/page';
 import { SmallCapName } from '@/components/smallcaps/SmallCapName';
 import { SmallCapsList } from '@/components/smallcaps/SmallCapsList';
+import type { NewReason } from '@/components/tickers/what-is-new';
 import { SupplyChainGraph } from '@/components/supply-chain/SupplyChainGraph';
 import { getDashboardData } from '@/lib/data';
 import { demoDashboardData } from '@/lib/demo-data';
 import { buildSignalIntelligence, topConvergence } from '@/lib/signal-intelligence';
 import { REAL_BACKING_ONLY, buildLifecycleCandidates } from '@/lib/small-cap-lifecycle';
 import { buildSmallCapDetail, buildSmallCapsView, plainThemeName, type SmallCapRow } from '@/lib/small-caps-view';
-import { THEME_COMPANIES, getTheme, getThemes, scoreThemeCompanies } from '@/lib/world-radar';
+import { THEME_COMPANIES, getCapitalEvents, getTheme, getThemes, isAgreed, scoreThemeCompanies } from '@/lib/world-radar';
 import type { SignalRow } from '@/types/scanner';
 
 afterEach(() => {
@@ -53,6 +63,12 @@ const THEMES = [
   { slug: 'fusion-energy', label: 'Fusion' },
 ];
 
+/** Draws a page and waits for its one read of prices, which fails in this file. */
+const draw = async (page: ReactNode) => {
+  const drawn = render(<>{page}</>);
+  await act(async () => {});
+  return drawn;
+};
 const rowSymbols = () => Array.from(document.querySelectorAll('li a[href^="/small-caps/"]')).map((a) => a.getAttribute('href'));
 const chip = (name: string) => within(screen.getByRole('group', { name: 'Theme' })).getByText(name);
 const chipNames = () => within(screen.getByRole('group', { name: 'Theme' })).getAllByRole('button').map((b) => b.textContent);
@@ -83,13 +99,21 @@ describe('the small company research, picked out for the screens', () => {
     const detail = buildSmallCapDetail('POWL', [scan('POWL', 97, sample)])!;
     const momentum = detail.parts.find((part) => part.name === 'Price momentum');
     if (sample) {
-      expect(momentum).toMatchObject({ reading: 'Not measured', share: null });
+      expect(momentum).toMatchObject({ reading: 'Not scanned yet', share: null });
       expect(detail.score).toBe(unscanned.score);
       expect(buildSmallCapsView([scan('POWL', 97, true)]).rows.find((row) => row.symbol === 'POWL')?.score).toBe(unscanned.score);
     } else {
-      expect(momentum).toMatchObject({ reading: 'High', share: 0.97 });
+      expect(momentum).toMatchObject({ reading: 'High, scan date unavailable', share: 0.97 });
       expect(detail.score).not.toBe(unscanned.score);
     }
+  });
+
+  it('identifies an undated once-a-day read beside the measured part of an opened score', () => {
+    const detail = buildSmallCapDetail('POWL', [{ ...scan('POWL', 97, false), onceADay: true }])!;
+    render(<SmallCapName detail={detail} tickerPage="scanned" />);
+    const part = screen.getByText('Price momentum').closest('li')!;
+    expect(part.textContent).toContain('High, once-a-day read date unavailable');
+    expect(part.textContent).toContain('97 of 100');
   });
 
   it('gives price momentum the day of its own scan, since the rest of the score is June research', () => {
@@ -98,23 +122,24 @@ describe('the small company research, picked out for the screens', () => {
     expect(detail.parts.filter((part) => part.reading.includes('scan of'))).toHaveLength(1);
   });
 
-  it('says which scan the price part of the scores is from, and only when a score has one', () => {
+  it('says which scan the price part of the scores is from, and only when a score has one', async () => {
     const scanned = (symbol: string, scoredDay?: string) => ({ ...scan(symbol, 80, false), scoredDay });
-    const notice = (signals: SignalRow[]) => {
+    const notice = async (signals: SignalRow[]) => {
       cleanup();
       const view = buildSmallCapsView(signals);
-      return render(<SmallCapsList rows={view.rows} themes={view.themes} scan={view.scan} />).container.textContent;
+      return (await draw(<SmallCapsList rows={view.rows} themes={view.themes} scan={view.scan} />)).container.textContent;
     };
     const none = "Scores are research scores, not today's scan.";
-    expect(notice([])).toContain(none);
-    expect(notice([scan('POWL', 97, true)])).toContain(none);
+    expect(await notice([])).toContain(none);
+    expect(await notice([scan('POWL', 97, true)])).toContain(none);
     // A larger company is not on this list, so its scan says nothing about these scores.
-    expect(notice([scanned('NVDA', '2026-12-11')])).toContain(none);
-    const one = notice([scanned('POWL', '2026-12-11'), scanned('NVDA', '2026-12-10')]);
+    expect(await notice([scanned('NVDA', '2026-12-11')])).toContain(none);
+    const one = await notice([scanned('POWL', '2026-12-11'), scanned('NVDA', '2026-12-10')]);
     expect(one).toContain('Only the price part of a score is from the Fri 11 Dec scan.');
     expect(one).not.toContain(none);
-    expect(notice([scanned('POWL', '2026-12-11'), scanned('LUNR', '2026-12-10')])).toContain('from the latest scan.');
-    expect(notice([scanned('POWL')])).toContain('from the latest scan.');
+    expect(await notice([scanned('POWL', '2026-12-11'), scanned('LUNR', '2026-12-10')])).toContain('from scans to Fri 11 Dec.');
+    expect(await notice([scanned('POWL', '2026-12-11'), scanned('LUNR')])).toContain('from scans to Fri 11 Dec, some with no day recorded.');
+    expect(await notice([scanned('POWL')])).toContain('from scans with no day recorded.');
   });
 
   it("gives the month to the written research alone when an opened name's score has a price part", () => {
@@ -126,8 +151,17 @@ describe('the small company research, picked out for the screens', () => {
     expect(head([])).toContain('Research score · June 2026');
   });
 
-  it('says a failed read of the scan, rather than Not measured', () => {
+  it('says a failed read of the scan, rather than Not scanned yet', () => {
     expect(buildSmallCapDetail('POWL', [], true)!.parts.find((part) => part.name === 'Price momentum')).toMatchObject({ reading: 'Data unavailable', share: null });
+  });
+
+  it('says in the place of its button that the scan read it with too little data, and on which day', () => {
+    const run = { ...demoDashboardData.latestRun, finishedAt: '2026-12-23T20:05:00Z', unscored: { tooLittleData: ['POWL'], other: [] } };
+    render(<SmallCapName detail={buildSmallCapDetail('POWL', [], false, [], 'read', run)!} tickerPage="not-scanned" />);
+    const page = document.body.textContent!.replace(/\u00a0/g, ' ');
+    expect(page).toContain('Not enough data yet');
+    expect(page).toContain('Lyra scanned POWL on Thu 24 Dec, but there was not enough data for a score.');
+    expect(page).not.toMatch(/Not scanned yet|does not scan/);
   });
 
   it('reads every part of every name in words, with the figure behind it as its bar', () => {
@@ -172,22 +206,26 @@ describe('the small company research, picked out for the screens', () => {
 });
 
 describe('/small-caps', () => {
-  it('opens on the dated notice, the shortlist count, the chips and the top five names', () => {
-    render(<SmallCapsList rows={ROWS} themes={THEMES} />);
+  it('with no price to read, says so and shows the top five names in research order, with no figure beside them', async () => {
+    await draw(<SmallCapsList rows={ROWS} themes={THEMES} />);
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Small companies');
-    expect(screen.getByText('Small companies, by theme')).toBeTruthy();
-    expect(screen.getByText('Written research to June 2026')).toBeTruthy();
+    expect(screen.getByText('7 names in 3 themes')).toBeTruthy();
+    expect(screen.getByText('Prices could not be read just now')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Research rank' })).toBeTruthy();
+    expect(screen.getByText('Written research to June 2026.')).toBeTruthy();
     expect(screen.getByText("Scores are research scores, not today's scan.")).toBeTruthy();
-    expect(screen.getByText('On the shortlist')).toBeTruthy();
-    expect(screen.getByText('7')).toBeTruthy();
-    expect(screen.getByText('in 3 themes')).toBeTruthy();
+    expect(screen.getAllByText('Price not read')).toHaveLength(5);
+    // No map, no switch and no source for prices that are not there.
+    expect(screen.queryByRole('list', { name: 'Themes' })).toBeNull();
+    expect(screen.queryByRole('radiogroup')).toBeNull();
+    expect(document.body.textContent).not.toMatch(/Yahoo|US\$|easy to push/);
     expect(within(screen.getByRole('group', { name: 'Theme' })).getAllByRole('button').map((b) => b.textContent)).toEqual(['All themes', 'Space', 'Power grid', 'Nuclear', 'Fusion', 'Several signals']);
     expect(rowSymbols()).toEqual(['/small-caps/AAA', '/small-caps/BBB', '/small-caps/CCC', '/small-caps/DDD', '/small-caps/EEE']);
     expect(screen.getByText(/Lyra research, written June 2026/)).toBeTruthy();
     // The render's words and How it works, with no disclaimer in the line: the footer carries it.
     expect(screen.getByRole('link', { name: 'How it works' }).closest('p')?.textContent).toBe('Lyra research, written June 2026 · How it works');
-    // Company, then what it does in its theme, as the render's rows read.
-    expect(screen.getByText('Alpha Launch · Launch')).toBeTruthy();
+    // Company, then its theme, as the drawing's rows read. What it does is under its opened name's heading.
+    expect(screen.getByText('Alpha Launch · Space')).toBeTruthy();
     // No primary button on the list: the one gradient is on the opened name.
     expect(document.querySelectorAll('[class*="lyra-brand-gradient"]')).toHaveLength(0);
 
@@ -196,14 +234,18 @@ describe('/small-caps', () => {
     expect(screen.queryByRole('button', { name: /Show all/ })).toBeNull();
   });
 
-  it('filters by theme, shows a theme with no names, and goes back to all themes', () => {
-    render(<SmallCapsList rows={ROWS} themes={THEMES} />);
+  it('filters by theme, shows a theme with no names, and goes back to all themes', async () => {
+    await draw(<SmallCapsList rows={ROWS} themes={THEMES} />);
     fireEvent.click(chip('Space'));
     expect(rowSymbols()).toEqual(['/small-caps/AAA', '/small-caps/CCC', '/small-caps/GGG']);
-    expect(screen.queryByText('On the shortlist')).toBeNull();
+    expect(screen.getByText('Space · 3 names')).toBeTruthy();
+    // The heading says the theme, so a row does not.
+    expect(screen.getByRole('heading', { name: 'Names in Space' })).toBeTruthy();
+    expect(screen.getByText('Alpha Launch')).toBeTruthy();
 
     fireEvent.click(chip('Fusion'));
-    expect(screen.getByText('No names in this theme yet')).toBeTruthy();
+    expect(screen.getByText('No names in Fusion yet')).toBeTruthy();
+    expect(screen.getByText('Fusion · no names')).toBeTruthy();
     // The chosen theme leads the row, as the render's "A theme with no names" draws it; the rest keep their order.
     expect(chipNames()).toEqual(['Fusion', 'All themes', 'Space', 'Power grid', 'Nuclear', 'Several signals']);
     expect(chip('Fusion').getAttribute('aria-pressed')).toBe('true');
@@ -213,13 +255,15 @@ describe('/small-caps', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Show all themes' }));
     expect(chip('All themes').getAttribute('aria-pressed')).toBe('true');
     expect(chipNames()).toEqual(['All themes', 'Space', 'Power grid', 'Nuclear', 'Fusion', 'Several signals']);
-    expect(screen.getByText('On the shortlist')).toBeTruthy();
+    // The button that was pressed is gone, so the cursor is on what is chosen now.
+    expect(document.activeElement).toBe(chip('All themes'));
     expect(rowSymbols()).toHaveLength(5);
   });
 
-  it('lists the names with several signals on their own chip', () => {
-    render(<SmallCapsList rows={ROWS} themes={THEMES} />);
+  it('lists the names with several signals on their own chip, each with its theme', async () => {
+    await draw(<SmallCapsList rows={ROWS} themes={THEMES} />);
     fireEvent.click(chip('Several signals'));
+    expect(screen.getByText('Delta Grid · Power grid')).toBeTruthy();
     expect(rowSymbols()).toEqual(['/small-caps/AAA', '/small-caps/DDD']);
   });
 
@@ -228,20 +272,37 @@ describe('/small-caps', () => {
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Small companies');
     expect(screen.getByText('Data unavailable')).toBeTruthy();
     expect(screen.getByText('Lyra could not read the small company research.')).toBeTruthy();
-    expect(screen.queryByText('On the shortlist')).toBeNull();
+    expect(rowSymbols()).toEqual([]);
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(refresh).toHaveBeenCalledTimes(1);
   });
 
   it('keeps showing the research when the scan cannot be read', async () => {
     vi.mocked(getDashboardData).mockResolvedValue({ ...demoDashboardData, mode: 'supabase', signals: [], unavailable: true });
-    render(await SmallCapsPage());
+    await draw(await SmallCapsPage());
     expect(screen.queryByText('Data unavailable')).toBeNull();
     expect(rowSymbols()).toHaveLength(5);
   });
 });
 
 describe('/small-caps/<symbol>', () => {
+  it('names the theme destination when the chain has no step for SERV', () => {
+    const detail = buildSmallCapDetail('SERV', [])!;
+    expect(detail.place).toBeUndefined();
+    render(<SmallCapName detail={detail} tickerPage="not-scanned" />);
+    expect(screen.getByRole('link', { name: 'The theme’s supply chain' }).getAttribute('href')).toBe('/supply-chain?theme=robotics-automation');
+    expect(screen.queryByRole('link', { name: 'Its value chain' })).toBeNull();
+  });
+
+  it('keeps the rest of a longer explanation available in a collapsed row', () => {
+    const why = 'First sentence. Second sentence. Last detail.';
+    render(<SmallCapName detail={{ ...buildSmallCapDetail('POWL', [])!, why }} tickerPage="scanned" />);
+    const section = within(screen.getByRole('region', { name: 'Why it matters' }));
+    const deeper = section.getByText('Read the research').closest('details')!;
+    expect(deeper.open).toBe(false);
+    expect(`${section.getByText('First sentence.').textContent} ${deeper.lastElementChild!.textContent}`).toBe(why);
+  });
+
   it('shows the score, its six parts, why it matters and the evidence, with one gradient on Open', () => {
     const detail = buildSmallCapDetail('POWL', [])!;
     // Open is drawn only for a name the scan carries, so the page is told Powell is one.
@@ -255,23 +316,29 @@ describe('/small-caps/<symbol>', () => {
     expect(screen.getByText(String(detail.score))).toBeTruthy();
     const scored = within(screen.getByRole('region', { name: 'Research score' }));
     expect(['Fits the theme', 'Sits at a bottleneck', 'Evidence', 'Price momentum', 'Quality', 'Easy to trade'].map((name) => scored.getByText(name).textContent)).toHaveLength(6);
-    expect(scored.getByText('Not measured')).toBeTruthy();
+    expect(scored.getByText('Not scanned yet')).toBeTruthy();
     // The score, then its line; each part is a word with a bar, and its figure is said to a screen reader.
     expect(screen.getByText(String(detail.score)).nextElementSibling?.textContent).toBe('Research score · June 2026');
     const evidencePart = detail.parts.find((part) => part.name === 'Evidence')!;
     expect(scored.getByText('Evidence').closest('li')!.textContent).toBe(`Evidence${evidencePart.reading}, ${Math.round(evidencePart.share! * 100)} of 100`);
     expect(scored.getByText(plainThemeName(getTheme('agi-infrastructure')!.name))).toBeTruthy();
     expect(screen.getByText('Why it matters')).toBeTruthy();
-    expect(screen.getByText(detail.why)).toBeTruthy();
+    // The sourced, single-sentence role stays visible without inventing lead times.
+    const why = within(screen.getByRole('region', { name: 'Why it matters' }));
+    expect(why.getByText('Powell supplies electrical equipment for large sites, including data centres.')).toBeTruthy();
+    expect(why.queryByText('Read the research')).toBeNull();
+    expect(why.getByText(/^Powell supplies/).textContent).toBe(detail.why);
     const evidence = within(screen.getByRole('region', { name: 'Evidence' }));
     // No backer was found for Powell, and the page says when it was looked for.
     expect(evidence.getByText('Disclosed backing').closest('li')!.textContent).toBe('Disclosed backingNo disclosed backer found, checked 21 Dec 2026');
     expect(evidence.queryByText(/Hyperscaler/)).toBeNull();
     expect(evidence.getByText('Stage')).toBeTruthy();
-    expect(evidence.getByText(/step \d+ of \d+$/)).toBeTruthy();
+    const sits = within(screen.getByRole('region', { name: 'Where it sits' }));
+    expect(sits.getByText(`AGI infrastructure · ${detail.place!.step}`)).toBeTruthy();
+    expect(sits.getByRole('progressbar').getAttribute('aria-valuetext')).toBe(`Step ${detail.place!.at} of ${detail.place!.of}`);
     expect(screen.queryByRole('region', { name: /^Backing/ })).toBeNull();
 
-    expect(screen.getByRole('link', { name: 'See its value chain' }).getAttribute('href')).toBe('/supply-chain?theme=agi-infrastructure');
+    expect(screen.getByRole('link', { name: 'Its value chain' }).getAttribute('href')).toBe('/supply-chain?theme=agi-infrastructure');
     const open = screen.getByRole('link', { name: 'Open POWL' });
     expect(open.getAttribute('href')).toBe('/tickers/POWL');
     const gradients = document.querySelectorAll('[class*="lyra-brand-gradient"]');
@@ -294,6 +361,18 @@ describe('/small-caps/<symbol>', () => {
       const link = screen.getAllByRole('link', { name: /^Source: / }).find((a) => a.getAttribute('href')?.includes(host));
       // Outside pages open in a new tab, so the reader never leaves the app.
       expect(link?.getAttribute('target'), symbol).toBe('_blank');
+      cleanup();
+    }
+  });
+
+  it('opens the source of every deal not agreed yet, and never says a day it was checked', () => {
+    const open = getCapitalEvents().filter((deal) => !isAgreed(deal) && buildSmallCapDetail(deal.symbol ?? '', []));
+    for (const symbol of ['UUUU', 'NVX']) expect(open.map((deal) => deal.symbol)).toContain(symbol);
+    for (const deal of open) {
+      render(<SmallCapName detail={buildSmallCapDetail(deal.symbol!, [])!} tickerPage="not-scanned" />);
+      const links = screen.getAllByRole('link', { name: /^Source: / }).filter((a) => a.getAttribute('href') === deal.sourceUrl);
+      expect(links, deal.id).toHaveLength(1);
+      expect(links[0]!.textContent, deal.id).not.toMatch(/checked|\d{4}-\d{2}/);
       cleanup();
     }
   });
@@ -341,6 +420,45 @@ describe('/small-caps/<symbol>', () => {
     expect(screen.getByText(UNREAD)).toBeTruthy();
   });
 
+  it('shows what is new for a company the scan does not carry, with its risk straight after', async () => {
+    stored.POWL = [
+      { kind: 'gov_award', symbol: 'POWL', agency: 'US Navy', purpose: 'Switchgear for a shipyard', amountUsd: 4_800_000, date: '2026-12-10', sourceUrl: 'https://www.usaspending.gov/award/CONT_AWD_1', readAt: '2026-12-20T13:00:00Z' },
+      { kind: 'insider_buy', symbol: 'POWL', role: 'director', valueUsd: 330_000, date: '2026-12-15', dateIs: 'traded', sourceUrl: 'https://www.sec.gov/Archives/edgar/data/1/1.txt', readAt: '2026-12-20T13:00:00Z' },
+    ];
+    try {
+      await openPowl({ signals: [scan('NVDA', 61, false)] });
+    } finally {
+      delete stored.POWL;
+    }
+    expect(screen.getByText(NOT_SCANNED)).toBeTruthy();
+    const card = screen.getByRole('region', { name: 'What is new' });
+    // Newest first, each opening its record on its source's own site.
+    expect(within(card).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['https://www.sec.gov/Archives/edgar/data/1/1.txt', 'https://www.usaspending.gov/award/CONT_AWD_1']);
+    expect(card.textContent).toContain('A director bought shares');
+    expect(card.textContent).toContain('Switchgear for a shipyard');
+    expect(within(card).getByText('Defense contracts are published about 90 days late.')).toBeTruthy();
+    const evidence = screen.getByRole('region', { name: 'Evidence' });
+    expect(within(evidence).getByText('Risk taken off')).toBeTruthy();
+    expect(card.compareDocumentPosition(evidence) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(document.body.textContent).toContain('Filings: SEC · Contracts: USAspending');
+  });
+
+  it('says nothing about late contracts when no contract is listed', async () => {
+    stored.POWL = [{ kind: 'insider_buy', symbol: 'POWL', role: 'director', valueUsd: 330_000, date: '2026-12-15', dateIs: 'traded', sourceUrl: 'https://www.sec.gov/Archives/edgar/data/1/1.txt', readAt: '2026-12-20T13:00:00Z' }];
+    try {
+      await openPowl({ signals: [scan('NVDA', 61, false)] });
+    } finally {
+      delete stored.POWL;
+    }
+    expect(screen.getByRole('region', { name: 'What is new' }).textContent).not.toMatch(/Defense/);
+  });
+
+  it('has no "What is new" card, and names no source for one, when nothing is stored', async () => {
+    await openPowl({ signals: [scan('POWL', 61, false)] });
+    expect(screen.queryByText('What is new')).toBeNull();
+    expect(document.body.textContent).not.toMatch(/USAspending|Filings: SEC/);
+  });
+
   it('is a page only for a small company in the research', async () => {
     vi.mocked(getDashboardData).mockResolvedValue({ ...demoDashboardData, mode: 'solo' });
     await expect(SmallCapNamePage({ params: Promise.resolve({ symbol: 'NVDA' }) })).rejects.toThrow('NEXT_NOT_FOUND');
@@ -351,7 +469,7 @@ describe('/small-caps/<symbol>', () => {
 
 describe('/supply-chain?theme=', () => {
   it('opens on the theme a link names, and on the first theme otherwise', () => {
-    // The head names the theme under "Who supplies whom"; its thesis is behind How it works.
+    // The head names the theme under "Supply chains"; its thesis is behind How it works.
     const sub = () => screen.getByRole('heading', { level: 1 }).nextElementSibling?.textContent;
     render(<SupplyChainGraph initialSlug="power-grid" />);
     expect(sub()).toBe(plainThemeName(getTheme('power-grid')!.name));
@@ -366,7 +484,8 @@ describe('what a company does comes from its own research words', () => {
     const voyg = THEME_COMPANIES.find((company) => company.symbol === 'VOYG')!;
     expect(voyg.nodes).toEqual(['space-defence-payloads']);
     expect(voyg.whatItDoes).toBe('Commercial space station (Starlab) and defence technology');
-    expect(voyg.whyItMatters).toContain('Starlab');
+    expect(voyg.whyItMatters).toBe('Building a space station requires assembly and testing on Earth first.');
+    expect(voyg.evidenceSummary).toBe('Starlab named Leidos to lead US assembly, integration and testing for the planned station.');
     const row = buildSmallCapsView([]).rows.find((entry) => entry.symbol === 'VOYG');
     expect(row?.sub).toBe(voyg.whatItDoes);
   });

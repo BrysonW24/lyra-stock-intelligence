@@ -4,7 +4,7 @@ import { DataMark, DATA_MARK_CLASS, type DataLabelKind } from '@/components/phon
 import { EmptyState } from '@/components/phone/EmptyState';
 import { type Figure, FigureText } from '@/components/phone/Figure';
 import { StatTile } from '@/components/phone/StatTile';
-import { formatCurrency } from '@/lib/format';
+import { formatCurrency, formatSharePrice } from '@/lib/format';
 
 export type VisualState =
   | { kind: 'ready' }
@@ -59,11 +59,14 @@ const pct = (n: number) => `${Math.max(0, Math.min(100, n)).toFixed(1)}%`;
  * screen has one (row 522: a page shows the figure the backend worked out, never a second sum); the
  * bar works it out only where no engine figure exists, as in the component gallery.
  *
- * `short` is the Watchlist render's .lvl, with its 10px above for a row: an 8px track, the level as a
- * 2px mark, the price as a 12px blue dot, and one line, "2% above your $430 level", with no price and no date on it (the label
- * keeps both). Whole percents from 1% up, one decimal under it; a whole-dollar level drops its cents.
+ * `short` is a Watchlist row's (watchlist-v3.html), with its 10px above: one line, "2% above your $430 level", with no
+ * price and no date on it (the label keeps both), over an 8px track. The level is a 2px ink mark in the middle of every
+ * bar, and a fill runs from it towards the price, on one scale, so the rows of a list can be compared: 1.25% of the
+ * track for each 1% away, stopping at the track's end, 40% away. Whole percents from 1% up, one decimal under it; a
+ * whole-dollar level drops its cents. `near` turns the fill amber and puts the word Near at the end of the line, both
+ * from the one prop, so the colour never says what the words do not.
  */
-export function LevelBar({ current, level, currency, asOf, distance: given, short = false }: { current: number | null; level: number | null; currency: string; asOf: string; distance?: number | null; short?: boolean }) {
+export function LevelBar({ current, level, currency, asOf, distance: given, short = false, near: isNear = false }: { current: number | null; level: number | null; currency: string; asOf: string; distance?: number | null; short?: boolean; near?: boolean }) {
   if (current == null || level == null || !Number.isFinite(current) || !Number.isFinite(level) || level <= 0) return <p className="text-sm text-ink-2">Set a level and read a price to see the distance.</p>;
   const low = Math.min(current, level) * 0.9;
   const high = Math.max(current, level) * 1.1;
@@ -71,16 +74,20 @@ export function LevelBar({ current, level, currency, asOf, distance: given, shor
   const distance = given != null && Number.isFinite(given) ? given : ((current - level) / level) * 100;
   const near = Math.abs(distance) <= 5;
   const relation = Math.abs(distance) < 0.05 ? 'at' : distance < 0 ? 'below' : 'above';
-  const label = `${formatCurrency(current, currency)} is ${Math.abs(distance).toFixed(1)} percent ${relation} your ${formatCurrency(level, currency)} level, as of ${asOf}`;
+  const label = `${formatSharePrice(current, currency)} is ${Math.abs(distance).toFixed(1)} percent ${relation} your ${formatSharePrice(level, currency)} level, as of ${asOf}`;
   if (short) {
     const gap = Math.abs(distance);
     const words = relation === 'at' ? 'At' : `${gap >= 1 ? Math.round(gap) : gap.toFixed(1)}% ${relation}`;
+    const reach = relation === 'at' ? 0 : Math.min(50, gap * 1.25);
     return <div className="mt-[10px]" aria-label={label}>
-      <div className="relative h-[8px] rounded-full bg-well" aria-hidden>
-        <span className="absolute -top-[3px] h-[14px] w-[2px] rounded-[2px] bg-ink" style={{ left: place(level) }} />
-        <span className="absolute -top-[2px] -ml-[6px] h-[12px] w-[12px] rounded-full border-2 border-panel bg-blue" style={{ left: place(current) }} />
+      <p className="flex items-baseline justify-between gap-[8px] text-sub text-ink-2">
+        <span>{words} your {formatSharePrice(level, currency).replace(/\.00$/, '')} level</span>
+        {isNear ? <>{' '}<b className="font-semibold text-ink">Near</b></> : null}
+      </p>
+      <div className="relative mt-[6px] h-[8px] rounded-full bg-track" aria-hidden>
+        {reach > 0 ? <span data-level-fill className={`absolute inset-y-0 rounded-full ${isNear ? 'bg-accent' : 'bg-ink-2'}`} style={{ left: pct(distance < 0 ? 50 - reach : 50), width: pct(reach) }} /> : null}
+        <span data-level-mark className="absolute bottom-[-5px] left-1/2 top-[-5px] ml-[-1px] w-[2px] bg-ink" />
       </div>
-      <p className="mt-[8px] text-sub text-ink-2"><b className="text-ink">{words}</b> your {formatCurrency(level, currency).replace(/\.00$/, '')} level</p>
     </div>;
   }
   return <div className="space-y-2" aria-label={label}>
@@ -88,7 +95,7 @@ export function LevelBar({ current, level, currency, asOf, distance: given, shor
       <span className="absolute top-0 h-5 w-0.5 bg-ink" style={{ left: place(level) }} />
       <span className={`absolute top-0 h-5 w-1 ${near ? 'bg-accent' : 'bg-blue-info'}`} style={{ left: place(current) }} />
     </div>
-    <p className={`text-sm ${near ? 'text-accent' : 'text-ink'}`}>{formatCurrency(current, currency)} is {Math.abs(distance).toFixed(1)}% {relation} your {formatCurrency(level, currency)} level · {asOf}</p>
+    <p className={`text-sm ${near ? 'text-accent' : 'text-ink'}`}>{formatSharePrice(current, currency)} is {Math.abs(distance).toFixed(1)}% {relation} your {formatSharePrice(level, currency)} level · {asOf}</p>
   </div>;
 }
 
@@ -106,22 +113,25 @@ export function PriceLine({ points, currency, level }: { points: PricePoint[]; c
   const min = axisLow - pad;
   const max = axisHigh + pad;
   const y = (value: number) => 92 - ((value - min) / (max - min)) * 76;
-  const x = (index: number) => 42 + (index / (valid.length - 1)) * 298;
+  // The prices down the side have the room the longest needs: at 13px a letter or a figure takes up to 8.
+  const ticks = [max, (min + max) / 2, min].map((value) => ({ value, words: formatSharePrice(value, currency) }));
+  const left = Math.max(42, ...ticks.map(({ words }) => words.length * 8 + 4));
+  const x = (index: number) => left + (index / (valid.length - 1)) * (340 - left);
   const path = valid.map((point, index) => `${index ? 'L' : 'M'} ${x(index).toFixed(1)} ${y(point.value).toFixed(1)}`).join(' ');
   const first = valid[0]!;
   const last = valid[valid.length - 1]!;
   const move = ((last.value - first.value) / first.value) * 100;
-  const levelLabel = watchLevel == null ? '' : `Watch level ${formatCurrency(watchLevel, currency)}.`;
+  const levelLabel = watchLevel == null ? '' : `Watch level ${formatSharePrice(watchLevel, currency)}.`;
   return <div className="space-y-2">
-    <svg viewBox="0 0 360 120" role="img" aria-label={`${move < 0 ? 'Down' : 'Up'} ${Math.abs(move).toFixed(1)}% from ${first.date} to ${last.date}; between ${formatCurrency(lo, currency)} and ${formatCurrency(hi, currency)}. Axis starts at ${formatCurrency(min, currency)}, not zero.${levelLabel ? ` ${levelLabel}` : ''}`} className="w-full">
-      {[max, (min + max) / 2, min].map((value) => <g key={value}><text x="0" y={y(value) + 3} className="fill-ink-2 text-[13px]">{formatCurrency(value, currency)}</text><line x1="42" x2="340" y1={y(value)} y2={y(value)} className="stroke-line" /></g>)}
-      {watchLevel != null && <line x1="42" x2="340" y1={y(watchLevel)} y2={y(watchLevel)} className="stroke-accent" strokeDasharray="4 3" />}
+    <svg viewBox="0 0 360 120" role="img" aria-label={`${move < 0 ? 'Down' : 'Up'} ${Math.abs(move).toFixed(1)}% from ${first.date} to ${last.date}; between ${formatSharePrice(lo, currency)} and ${formatSharePrice(hi, currency)}. Axis starts at ${formatSharePrice(min, currency)}, not zero.${levelLabel ? ` ${levelLabel}` : ''}`} className="w-full">
+      {ticks.map(({ value, words }) => <g key={value}><text x="0" y={y(value) + 3} className="fill-ink-2 text-[13px]">{words}</text><line x1={left} x2="340" y1={y(value)} y2={y(value)} className="stroke-line" /></g>)}
+      {watchLevel != null && <line x1={left} x2="340" y1={y(watchLevel)} y2={y(watchLevel)} className="stroke-accent" strokeDasharray="4 3" />}
       <path d={path} fill="none" className={move < 0 ? 'stroke-negative' : 'stroke-positive'} strokeWidth="2" />
-      <text x="42" y="114" className="fill-ink-2 text-[13px]">{first.date}</text><text x="286" y="114" className="fill-ink-2 text-[13px]">{last.date}</text>
+      <text x={left} y="114" className="fill-ink-2 text-[13px]">{first.date}</text><text x="286" y="114" className="fill-ink-2 text-[13px]">{last.date}</text>
     </svg>
-    <p className="text-xs text-ink-2">{move < 0 ? 'Down' : 'Up'} {Math.abs(move).toFixed(1)}% over this period, between {formatCurrency(lo, currency)} and {formatCurrency(hi, currency)}. The price axis starts at {formatCurrency(min, currency)}, not zero.</p>
+    <p className="text-xs text-ink-2">{move < 0 ? 'Down' : 'Up'} {Math.abs(move).toFixed(1)}% over this period, between {formatSharePrice(lo, currency)} and {formatSharePrice(hi, currency)}. The price axis starts at {formatSharePrice(min, currency)}, not zero.</p>
     {levelLabel && <p className="text-xs font-semibold text-ink-2">{levelLabel} Shown as a dashed line.</p>}
-    <details className="text-xs text-ink-2"><summary className="inline-flex min-h-11 cursor-pointer items-center text-blue-info">Show as table</summary><table className="w-full"><thead><tr><th className="text-left">Date</th><th className="text-right">Price ({currency})</th></tr></thead><tbody>{valid.map((point) => <tr key={point.date}><td>{point.date}</td><td className="text-right">{formatCurrency(point.value, currency)}</td></tr>)}</tbody></table></details>
+    <details className="text-xs text-ink-2"><summary className="inline-flex min-h-11 cursor-pointer items-center text-blue-info">Show as table</summary><table className="w-full"><thead><tr><th className="text-left">Date</th><th className="text-right">Price ({currency})</th></tr></thead><tbody>{valid.map((point) => <tr key={point.date}><td>{point.date}</td><td className="text-right">{formatSharePrice(point.value, currency)}</td></tr>)}</tbody></table></details>
   </div>;
 }
 

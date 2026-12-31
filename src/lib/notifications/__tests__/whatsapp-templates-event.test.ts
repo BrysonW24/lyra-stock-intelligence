@@ -37,6 +37,15 @@ describe('buildWhatsAppMessageForEvent', () => {
     expect(message.previewText).toContain('NVDA');
   });
 
+  it('gives the scan score when a watch rule is met, not the relevance it is sent with', () => {
+    const met = (payload?: Record<string, unknown>) => {
+      const message = buildWhatsAppMessageForEvent(baseEvent({ dedupeKey: 'watchlist_upgrade:NVDA:w1:1782400000', relevanceScore: 70, payload }));
+      return message.kind === 'template' ? message.previewText : message.body;
+    };
+    expect(met({ scan_score: 78.4 })).toContain('Lyra signal: NVDA score 78 (');
+    for (const payload of [undefined, {}, { scan_score: null }]) expect(met(payload)).not.toContain('70');
+  });
+
   it('maps a portfolio_risk event onto the approved portfolio-risk template', () => {
     const message = buildWhatsAppMessageForEvent(
       baseEvent({ type: 'portfolio_risk', relatedEntityId: 'TSLA', severity: 'critical' }),

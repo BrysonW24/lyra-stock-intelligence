@@ -49,12 +49,24 @@ export class CircleStoreUnavailable extends Error {
   }
 }
 
+/** The shared store is set up but did not answer (refused, timed out, over its limit). Nothing was read or written. */
+export class CircleStoreUnreachable extends Error {
+  constructor() {
+    super('circle store: the shared store did not answer');
+    this.name = 'CircleStoreUnreachable';
+  }
+}
+
 /** One Redis command, as the Upstash REST endpoint takes it. Injected so tests can run a fake. */
 export type RedisCommand = (command: (string | number)[]) => Promise<unknown>;
 
 export const upstashRedis: RedisCommand = async (command) => {
   if (!sharedStoreConfigured()) throw new CircleStoreUnavailable();
-  return upstashCommand(command);
+  try {
+    return await upstashCommand(command);
+  } catch {
+    throw new CircleStoreUnreachable();
+  }
 };
 
 export function circleStoreConfigured(): boolean {
@@ -223,12 +235,32 @@ export class CircleStore {
    * With either copy mode on, a record that never said whether noticing is on is read as off.
    */
   private async records(chatIds: readonly string[]): Promise<CircleMember[]> {
-    const raw = await Promise.all(chatIds.map(async (id) => parseJson<CircleMember & { dbBehind?: boolean }>(await this.redis(['GET', `${PREFIX}member:${id}`]))));
+    if (!chatIds.length) return [];
+    if (chatIds.some((id) => !id.trim()) || new Set(chatIds).size !== chatIds.length) {
+      throw new Error('Circle member identity mismatch');
+    }
+    const values: unknown[] = [];
+    for (let offset = 0; offset < chatIds.length; offset += 100) {
+      const page = chatIds.slice(offset, offset + 100);
+      const response = page.length === 1
+        ? [await this.redis(['GET', `${PREFIX}member:${page[0]}`])]
+        : await this.redis(['MGET', ...page.map((id) => `${PREFIX}member:${id}`)]);
+      // A failed or truncated page is not a list of absent members. Never return a partial consent list.
+      if (!Array.isArray(response) || response.length !== page.length) throw new Error('Circle member batch read failed');
+      values.push(...response);
+    }
+    const raw = values.map((value) => parseJson<CircleMember & { dbBehind?: boolean }>(value));
+    // A missing record means the reader left. A mismatched record cannot prove that.
+    if (raw.some((record, index) => record !== null && record.chatId !== chatIds[index])) {
+      throw new Error('Circle member identity mismatch');
+    }
     const present = raw.filter((record) => record !== null);
     const rows = this.db && process.env.CIRCLE_STORE === 'postgres' && present.length ? await this.db.read(present.map((record) => record.chatId)) : null;
     return present
       .map((record) => {
-        const stored = { ...record, ...(record.dbBehind ? null : rows?.get(record.chatId)) };
+        const copy = record.dbBehind ? undefined : rows?.get(record.chatId);
+        if (copy && copy.chatId !== record.chatId) throw new Error('Circle member identity mismatch');
+        const stored = { ...record, ...copy };
         return normaliseMember(copyingToDb() ? { ...stored, learning: stored.learning === true } : stored);
       })
       .filter((member): member is CircleMember => member !== null);

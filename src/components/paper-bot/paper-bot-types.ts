@@ -3,7 +3,10 @@
  * render. Extracted from PaperBotView.tsx when the 970-line component was split into panels;
  * these mirror (a subset of) the server types in src/lib/trading/types.ts + paper-bot.ts.
  */
+import type { OrderPriceFrom } from '@/lib/mark-price';
+import type { PracticeEvidence } from '@/lib/trading/practice-evidence';
 import type { BeforeCurrencyCost } from '@/lib/trading/paper-money';
+import type { FinishedLine, WaitingLine } from '@/lib/trading/waiting-orders';
 import { aiFailureMessage, normaliseAiFailureReason } from '@/lib/ai/failures';
 
 export interface MarketQuote {
@@ -82,6 +85,16 @@ export interface BotRun {
   fill?: Fill;
   /** What a proposed order would cost on top of the shares, in the share's own currency. */
   costs?: Pick<Fill, 'simulatedFee' | 'currencyCost' | 'currency'>;
+  /** What one share costs on the scan, which the order was worked out from. Absent on the tour. */
+  each?: { price: number; currency: 'USD' | 'AUD' | null };
+  /** Where the price the order or the fill was worked out from came from. */
+  price?: OrderPriceFrom;
+  /** Why, and what could go wrong, each with its source. Absent when it was not read. */
+  evidence?: PracticeEvidence;
+  /** The reader's own stop and what is lost at it, in the share's own currency. Absent when they set none. */
+  ifWrong?: { stopPrice: number; perShare: number; loss: number; currency: 'USD' | 'AUD' | null };
+  /** How much of the practice account the share would be, and the limit for one share, in percent. */
+  accountShare?: { percent: number; limit: number };
   requiresApproval?: boolean;
   /** Server-signed capability carried across propose -> approve -> execute (the approval gate). */
   token?: string;
@@ -97,6 +110,8 @@ export interface AccountPosition {
   unrealisedPnlPct: number;
   /** No scan price: marked at entry, so the P/L is fees only. */
   priceMissing?: boolean;
+  /** Set with `priceMissing`: there is a price, and the share's splits since the buy could not be read. */
+  splitsUnread?: boolean;
   /** The currency its two prices are in; null when Lyra cannot name it. The value and profit are in the account's. */
   currency?: 'USD' | 'AUD' | null;
   /** No rate into the account's currency: listed in its own, and in none of the totals. */
@@ -105,6 +120,10 @@ export interface AccountPosition {
   beforeCurrencyCost?: BeforeCurrencyCost;
   /** What selling it all would cost in changing money, in the share's own currency. */
   saleCurrencyCost?: number;
+  /** The trading day (YYYY-MM-DD) its price is from, when that is more than a session behind. */
+  oldPriceDay?: string;
+  /** The trading day its price is from, when the shares held on its exchange are not all priced on one day. */
+  priceDay?: string;
 }
 
 export interface Account {
@@ -118,8 +137,13 @@ export interface Account {
   startingEquity: number;
   equity: number;
   equityCurve: number[];
+  /** When the last point of that line was saved. A point is saved only on a trade, so it can be weeks old. Absent when not known. */
+  equityTo?: string;
   realisedPnl: number;
   closedTrades: number;
+  /** How many of them made money, and how many lost it: one that came out even is neither. Absent in an older reply. */
+  wins?: number;
+  losses?: number;
   winRate: number;
   avgWin: number;
   avgLoss: number;
@@ -131,12 +155,23 @@ export interface Account {
   currency?: string;
   /** The rates shares were turned into it at, each with its trading day. */
   rates?: Array<{ rate: number; from: string; to: string; session: string }>;
-  /** Shares, held or sold, that no total holds because Lyra had no rate for them. */
+  /** Shares, held or sold, that no total holds: no rate, or a sale whose result is not known. */
   notCounted?: string[];
+  /** Those of `notCounted` sold with share splits that could not be read. */
+  splitsUnread?: string[];
   /** The site has accounts and nobody is signed in: a fill made now is saved nowhere. */
   signedOut?: boolean;
+  /** The session the positions' prices are from, one for each exchange. Absent when none is priced. */
+  priceSessions?: Array<{ market: string; open: boolean; day: string; oldest?: string; undated?: boolean }>;
   /** Signed in, and no currency is saved to open an account in. */
   needsCurrency?: boolean;
+  /** Limit buys still waiting, oldest first, and the practice cash they keep back. Absent when there are none. */
+  waiting?: WaitingLine[];
+  setAside?: number;
+  /** Limit buys that were bought or ended in the last month, newest first. */
+  finished?: FinishedLine[];
+  /** Which orders are over could not be read, so none are listed. */
+  finishedNotRead?: boolean;
 }
 
 export interface Flag {

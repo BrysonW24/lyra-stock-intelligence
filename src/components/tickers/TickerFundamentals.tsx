@@ -1,5 +1,7 @@
+import { Sentences } from '@/components/Sentences';
 import { formatMarketCap, formatSessionDay } from '@/lib/format';
 import { getTickerFundamentals, type FundamentalsRead, type TickerFundamentals as Figures } from '@/lib/fundamentals-live';
+import { writtenDay } from '@/lib/local-day';
 import { panelClass, statCellClass, statLabelClass, statValueClass } from '@/lib/ui';
 
 interface Line {
@@ -12,9 +14,11 @@ interface Line {
 const pct = (value: number) => `${value > 0 ? '+' : ''}${value.toFixed(1)}%`;
 const plainPct = (value: number) => `${value.toFixed(1)}%`;
 const times = (value: number) => `${value.toFixed(1)}x`;
+const salesMultiple = (value: number) => value <= 0 ? 'Not meaningful' : value < 0.05 ? `${value.toPrecision(2)}x` : times(value);
 
 /** A price-to-earnings figure only means something while the company earns: a loss makes it not meaningful. */
 function earningsMultiple(value: number): string {
+  if (value === 0) return 'Not meaningful';
   return value > 0 ? times(value) : 'Not meaningful (loss)';
 }
 
@@ -28,8 +32,8 @@ export function fundamentalsLines(f: Figures): Line[] {
     f.epsGrowthPct !== null ? { label: 'Earnings growth', hint: 'Earnings per share over 12 months against the 12 before.', value: pct(f.epsGrowthPct) } : null,
     f.pe !== null ? { label: 'P/E', hint: 'Share price divided by the last 12 months of earnings per share.', value: earningsMultiple(f.pe) } : null,
     f.forwardPe !== null ? { label: 'Forward P/E', hint: 'Share price divided by the earnings expected over the next 12 months.', value: earningsMultiple(f.forwardPe) } : null,
-    f.priceToSales !== null ? { label: 'Price / sales', hint: 'Market cap divided by the last 12 months of sales.', value: times(f.priceToSales) } : null,
-    f.evToEbitda !== null ? { label: 'EV / EBITDA', hint: 'Company value including debt, divided by operating earnings before non-cash costs.', value: times(f.evToEbitda) } : null,
+    f.priceToSales !== null ? { label: 'Price / sales', hint: 'Market cap divided by the last 12 months of sales.', value: salesMultiple(f.priceToSales) } : null,
+    f.evToEbitda !== null ? { label: 'EV / EBITDA', hint: 'Company value including debt, divided by operating earnings before non-cash costs.', value: f.evToEbitda > 0 ? times(f.evToEbitda) : 'Not meaningful' } : null,
   ];
   return lines.filter((line): line is Line => line !== null);
 }
@@ -48,7 +52,9 @@ export function FundamentalsPanel({ symbol, read }: { symbol: string; read: Fund
       <section className={`${panelClass} space-y-1 p-3`} aria-labelledby="fundamentals-title" data-testid="ticker-fundamentals">
         {title}
         <p className="text-[12px] text-ink-dim">
-          {read.status === 'none' ? `No company figures are stored for ${symbol} yet.` : 'Company figures could not be read just now.'}
+          {read.status === 'none' ? `No company figures are stored for ${symbol} yet.`
+            : read.status === 'old' ? `The last company figures stored for ${symbol} are from ${writtenDay(read.day)}, too old to show.`
+            : 'Company figures could not be read just now.'}
         </p>
       </section>
     );
@@ -58,7 +64,12 @@ export function FundamentalsPanel({ symbol, read }: { symbol: string; read: Fund
   return (
     <section className={`${panelClass} space-y-2 p-3`} aria-labelledby="fundamentals-title" data-testid="ticker-fundamentals">
       {title}
-      <p className="text-[12px] leading-snug text-ink-dim">The company behind the chart, in reported figures. Research context, not a reason on its own to act.</p>
+      <p className="text-[12px] leading-snug text-ink-dim">
+        <Sentences plain headline="Research context, not a reason on its own to act." lines={
+          f.pe !== null || f.priceToSales !== null || f.forwardPe !== null || f.evToEbitda !== null
+            ? ['The stored ratios have no exact price date or reporting period attached.'] : []
+        } />
+      </p>
       <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
         {fundamentalsLines(f).map((line) => (
           <div key={line.label} className={statCellClass}>
@@ -68,6 +79,7 @@ export function FundamentalsPanel({ symbol, read }: { symbol: string; read: Fund
           </div>
         ))}
       </dl>
+      {f.marketCapNote ? <p className="text-xs leading-snug text-ink-3">{f.marketCapNote}</p> : null}
       <p className="break-words text-xs leading-snug text-ink-3" data-testid="fundamentals-source">
         Source:{' '}
         {f.source?.url ? (

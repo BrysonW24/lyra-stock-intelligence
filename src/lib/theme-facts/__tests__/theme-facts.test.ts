@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { flatBlocks, fundCount, getThemeFacts, PARTS, sourcesOf, tileBlock, themesWithFacts, type Block, type Chart } from '@/lib/theme-facts';
-import { getTheme, getThemeCompanies } from '@/lib/world-radar';
+import { capitalAmount, getCapitalEvents, getTheme, getThemeCompanies } from '@/lib/world-radar';
 
 const everyBlock = (slug: string): Block[] => {
   const facts = getThemeFacts(slug)!;
@@ -57,11 +57,19 @@ describe('what cybersecurity says matches its own figures', () => {
     for (const card of block('card')) {
       if (card.chart?.kind === 'bubbles') for (const group of card.chart.groups) for (const item of group.items) finished[item.name.split(',')[0]!] = group.finished;
     }
-    expect(finished).toEqual({ Zscaler: false, Varonis: false, Wiz: true, CyberArk: true, Armis: true });
+    expect(finished).toEqual({ Zscaler: false, Varonis: true, Wiz: true, CyberArk: true, Armis: true });
     const deals = getThemeFacts('cybersecurity')!.parts['money-going-in'].all!.blocks[0] as Extract<Block, { kind: 'rows' }>;
     for (const row of deals.rows) if (row.title in finished) expect(row.tag?.label, row.title).toBe(finished[row.title] ? 'Finished' : 'Not finished');
     const next = block('rows').find(({ title }) => title === "What's next")!;
     expect(next.rows.every((row) => row.when && !row.when.sure)).toBe(true);
+  });
+
+  it.each([['Wiz', 'ce-2026-03-google-wiz-completed'], ['CyberArk', 'ce-2026-02-panw-cyberark-completed']])('gives %s the price capital news gives it, in the chart and in the list', (name, id) => {
+    const paid = capitalAmount(getCapitalEvents('cybersecurity').find((event) => event.id === id)!.amountUsdM);
+    const drawn = block('card').flatMap(({ chart }) => (chart?.kind === 'bubbles' ? chart.groups.flatMap(({ items }) => [...items]) : [])).find((item) => item.name.startsWith(`${name},`))!;
+    const deals = getThemeFacts('cybersecurity')!.parts['money-going-in'].all!.blocks[0] as Extract<Block, { kind: 'rows' }>;
+    expect(deals.rows.find(({ title }) => title === name)!.value).toBe(paid);
+    expect([`US${drawn.text}`, `US$${drawn.value}B`]).toEqual([paid, paid]);
   });
 
   it("does not say the two ASX names are missing from Lyra's list once they are on it", () => {

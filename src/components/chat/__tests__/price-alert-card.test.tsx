@@ -18,8 +18,11 @@ let action: Record<string, unknown>;
 let saves: Array<{ method: string; body: Record<string, unknown> }>;
 /** What the watchlist answers a save with; a test may hold it open or refuse it. */
 let save: () => Promise<Response>;
+/** The daily closes the card is given, by ticker. None unless a case sets them, and the card then draws no chart. */
+let closes: Record<string, { dates: string[]; closes: number[] }>;
 beforeEach(() => {
   saves = [];
+  closes = {};
   save = async () => Response.json({ ok: true, data: { id: 'row-1' } });
   Element.prototype.scrollTo = () => {};
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
@@ -29,6 +32,8 @@ beforeEach(() => {
       saves.push({ method: String(init?.method), body: JSON.parse(String(init?.body)) });
       return save();
     }
+    // The card's own read of the last 30 days: public closes, by ticker alone.
+    if (url === '/api/holdings/closes') return Response.json({ closes });
     return Response.json({ ok: false });
   });
 });
@@ -70,6 +75,20 @@ it("changes only the level of a watched name, and undo puts the reader's own lev
     { method: 'PATCH', body: { id: 'row-1', levelOnly: true, targetPrice: 150, whileLevel: 120 } },
     { method: 'PATCH', body: { id: 'row-1', levelOnly: true, targetPrice: 120, whileLevel: 150 } },
   ]);
+});
+
+it.each([
+  ['a price alert', {}, () => Response.json({ ok: false, demo: true })],
+  ['a watchlist name', { type: 'add_watchlist' }, () => Response.json({ ok: false }, { status: 401 })],
+])('says to sign in, and that nothing was saved, when nobody is signed in: %s', async (_, asked, reply) => {
+  action = asked;
+  save = async () => reply();
+  fireEvent.click(await ask());
+  expect(await screen.findByText('Nothing was saved.')).toBeTruthy();
+  expect(document.body.textContent).toContain('Sign in to save NVDA to your watchlist.');
+  expect(document.body.textContent).not.toMatch(/demo mode|real watchlist/i);
+  expect(screen.getByRole('link', { name: 'Sign in' }).getAttribute('href')).toBe('/auth/login');
+  expect(screen.queryByText('Undo', { selector: 'button' })).toBeNull();
 });
 
 const gradient = (el: Element) => el.className.includes('lyra-brand-gradient');
@@ -126,4 +145,38 @@ it('calls it a level, never an alert, when the settings send none', async () => 
   fireEvent.click(confirm);
   await screen.findByText('Price level saved on NVDA at US$150.00.');
   expect(screen.queryByText(/Price alert set/)).toBeNull();
+});
+
+// The two below come last: the closes they read are kept for half an hour, so a card after them would draw them too.
+const DAYS = Array.from({ length: 20 }, (_, place) => `2026-12-${String(place + 4).padStart(2, '0')}`);
+const NVDA_CLOSES = { NVDA: { dates: DAYS, closes: DAYS.map((_, place) => 160 + place) } };
+
+it('draws the level on the last 30 days of the price, and names it under the chart', async () => {
+  closes = NVDA_CLOSES;
+  action = {};
+  await ask();
+  const chart = await screen.findByRole('img', { name: 'NVDA daily closes from Yahoo Finance, 4 Dec to 23 Dec, from US$160.00 to US$179.00, with your level at US$150' });
+  const plot = chart.closest('[data-price-around-level]') as HTMLElement;
+  expect(plot.querySelector('[data-level="150"]')).toBeTruthy();
+  expect(plot.querySelector('[data-line="own"]')?.getAttribute('class')).toContain('stroke-ink');
+  // Three days along the foot: the first, the middle and the last one read.
+  expect([...plot.querySelectorAll('[data-foot-day]')].map((day) => day.textContent)).toEqual(['4 Dec', '13 Dec', '23 Dec']);
+  const keys = screen.getByRole('list', { name: 'In the chart' });
+  expect(within(keys).getByText('NVDA')).toBeTruthy();
+  // Its first price here is 19 days old, so the key says where the prices start and not "30 days".
+  expect(within(keys).getByText('Since 4 Dec')).toBeTruthy();
+  expect(within(keys).getByText('Your level, US$150')).toBeTruthy();
+  // Under the card's label and above its buttons, and nothing is saved by drawing it.
+  const words = document.body.textContent ?? '';
+  expect(words.indexOf('Set a price alert · US$150.00')).toBeLessThan(words.indexOf('Your level, US$150'));
+  expect(words.indexOf('Your level, US$150')).toBeLessThan(words.indexOf('Not now'));
+  expect(saves).toEqual([]);
+});
+
+it('says in words when the level is too far from the price to draw', async () => {
+  closes = NVDA_CLOSES;
+  action = { level: 20 };
+  await ask();
+  expect(await screen.findByText('Too far away to draw: your US$20.00 level.')).toBeTruthy();
+  expect(document.querySelector('[data-price-around-level]')).toBeNull();
 });

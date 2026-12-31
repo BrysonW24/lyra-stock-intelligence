@@ -2,12 +2,15 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Check, ChevronDown, ChevronLeft, ChevronRight, Upload, X, type LucideIcon } from 'lucide-react';
-import { useEffect, useId, useLayoutEffect, useRef, useState, type InputHTMLAttributes, type ReactNode, type Ref, type TextareaHTMLAttributes } from 'react';
+import { Calendar, Check, ChevronDown, ChevronLeft, ChevronRight, Upload, X, type LucideIcon } from 'lucide-react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type InputHTMLAttributes, type KeyboardEvent, type ReactNode, type Ref, type TextareaHTMLAttributes } from 'react';
 import { Action, ICON, IconTile, Notice, SampleTag, ScoreChip, Tag, TextAction, kitChipClass, kitChipOnClass, kitLabelClass, type TileGroup } from '@/components/ScreenKit';
 import { loadsAhead } from '@/components/kitLink';
 import { LogoTile } from '@/components/LogoTile';
 import { useModalDialog } from '@/components/useModalDialog';
+import type { AiCompany } from '@/lib/ai/companies';
+import { groupTyped } from '@/lib/format';
+import { writtenDay } from '@/lib/local-day';
 import type { LogoBroker } from '@/lib/ticker-logos';
 import { Toggle } from '@/components/Toggle';
 
@@ -21,7 +24,8 @@ import { Toggle } from '@/components/Toggle';
  * other placeholders stay small). 48px tall (sign in, setup), or 44px compact (Watchlist, alerts). Focus is a
  * 1.5px blue border in a 4px blue-tint ring; an error keeps a 1.5px red border.
  */
-const FIELD = 'min-w-0 w-full rounded-control bg-panel px-[12px] text-body text-ink outline-none transition placeholder:text-body focus:ring-4 focus:ring-blue-tint';
+const FIELD_BOX = 'min-w-0 w-full rounded-control bg-panel px-[12px] text-body outline-none transition placeholder:text-body focus:ring-4 focus:ring-blue-tint';
+const FIELD = `${FIELD_BOX} text-ink`;
 const FIELD_TALL = 'h-[48px]';
 /** The Watchlist and alerts renders' .field: a 44px box, what is typed in semibold, the example not. */
 const FIELD_COMPACT = 'max-[375px]:px-2 h-11 font-semibold placeholder:font-normal';
@@ -109,7 +113,8 @@ export function BackRow({ label, href, onBack }: { label: string } & ({ href: st
  * `large` puts the name on its own line under the back arrow and the mark, at 34px: the renders' .q, for sign
  * in, create account and the setup steps. `onBack` is a back button for a step inside one page (a form's
  * second state), in place of a link. `sample` puts the Sample tag after the name, on a page that shows the
- * sample and not the reader's own.
+ * sample and not the reader's own. `tag` puts another caution there, such as "Example" on a form that opens on
+ * example figures.
  */
 export function PageHeader({
   title,
@@ -121,10 +126,13 @@ export function PageHeader({
   mark,
   large = false,
   sample = false,
+  tag,
 }: {
   title: string;
   /** A node is for a line that says more where there is room for it. */
   sub?: ReactNode;
+  /** One caution word beside the name ("Example"). `sample` wins where both are given. */
+  tag?: string;
   /** The page shows the sample portfolio: "Sample" beside its name. */
   sample?: boolean;
   backHref?: string;
@@ -156,10 +164,10 @@ export function PageHeader({
   ) : null;
   /** The tag sits after the name and drops under a long one. It is outside the h1, so the page's name stays its name. */
   const name = (look: string, above = '') =>
-    sample ? (
+    sample || tag ? (
       <div className={`flex flex-wrap items-center gap-x-[8px] gap-y-[4px] ${above}`}>
         <h1 className={look}>{title}</h1>
-        <SampleTag />
+        {sample ? <SampleTag /> : <Tag kind="caution">{tag!}</Tag>}
       </div>
     ) : (
       <h1 className={`${above} ${look}`}>{title}</h1>
@@ -198,6 +206,8 @@ type SwitchEnd =
       disabled?: boolean;
       /** On, but doing nothing just now (alerts are paused): grey in place of blue. It still turns on and off. */
       quiet?: boolean;
+      /** Why it cannot be turned on here yet, said in place of `second`. A tap does nothing, and the keyboard still reaches it to hear why. Where a tap could put it right, use `action`. */
+      needs?: string;
     }
   | {
       /** A word in place of the switch, as the alerts sheet's "Connect" on a Telegram not yet joined. */
@@ -206,22 +216,25 @@ type SwitchEnd =
 
 /**
  * A setting that is on or off: its name, at most one muted line (it wraps where it does not fit, never cut), and the switch. Blue when on: green
- * means up. As the renders' .srow: 52px high, the name 16px medium, the muted line 12px. `icon` puts a
+ * means up. As the renders' .srow: 52px high, the name 16px semibold, the muted line 12px. `icon` puts a
  * 36px tile first. Use `mark` for custom artwork and `action` for a word in place of the switch.
  */
-export function SwitchRow(props: { name: string; second?: string; icon?: LucideIcon; mark?: ReactNode; group?: TileGroup } & SwitchEnd) {
-  const { name, second, icon, mark, group } = props;
+export function SwitchRow(props: { name: string; second?: ReactNode; icon?: LucideIcon; mark?: ReactNode; group?: TileGroup } & SwitchEnd) {
+  const { name, icon, mark, group } = props;
+  const needs = 'action' in props ? undefined : props.needs;
+  const second = needs ?? props.second;
+  const secondId = useId();
   return (
-    <li className="flex min-h-[52px] items-center gap-[12px] border-b border-line py-1.5 last:border-b-0">
+    <li data-name-row={mark || icon ? '' : undefined} className="flex min-h-[52px] items-center gap-[12px] border-b border-line py-1.5 last:border-b-0">
       {mark ?? (icon ? <IconTile icon={icon} group={group} row /> : null)}
       <span className="min-w-0 flex-1">
-        <span className="block text-body font-medium text-ink">{name}</span>
-        {second ? <span className="block break-words text-xs text-ink-3">{second}</span> : null}
+        <span className="block text-body font-semibold text-ink">{name}</span>
+        {second ? <span id={secondId} className="block break-words text-xs text-ink-3">{second}</span> : null}
       </span>
       {'action' in props ? (
         <TextAction label={props.action.label} href={props.action.href} onClick={props.action.onClick} />
       ) : (
-        <Toggle checked={props.checked} onChange={props.onChange} label={name} disabled={props.disabled} largeTarget onClassName={props.quiet ? 'bg-ink-3' : 'bg-blue'} offClassName="bg-line-strong" />
+        <Toggle checked={props.checked} onChange={props.onChange} label={name} disabled={props.disabled} describedBy={second ? secondId : undefined} blocked={needs !== undefined} largeTarget onClassName={props.quiet ? 'bg-ink-3/75' : 'bg-blue'} offClassName="bg-line-strong" />
       )}
     </li>
   );
@@ -255,6 +268,16 @@ function useKeepsTyped<Box extends HTMLInputElement | HTMLTextAreaElement>(value
   return box;
 }
 
+/** Groups a money box's thousands. The box is written to here, so React finds nothing to change and the caret stays put. */
+function groupInBox(box: HTMLInputElement, before: string, forward: boolean): string {
+  const { text, caret } = groupTyped(before, box.value, box.selectionStart ?? box.value.length, forward);
+  if (text !== box.value) {
+    box.value = text;
+    box.setSelectionRange(caret, caret);
+  }
+  return text;
+}
+
 /** One line of typed input, with its label above and at most one hint or one error below. For more than a line, `TextArea`. */
 export function TextField({
   label,
@@ -264,6 +287,7 @@ export function TextField({
   error,
   type = 'text',
   inputMode,
+  money = false,
   placeholder,
   input,
   suffix,
@@ -280,6 +304,8 @@ export function TextField({
   error?: ReactNode;
   type?: 'text' | 'email' | 'number' | 'search' | 'password';
   inputMode?: 'text' | 'decimal' | 'numeric' | 'email';
+  /** An amount of money: its thousands are grouped as it is typed, so what `onChange` hears has commas in it. */
+  money?: boolean;
   placeholder?: string;
   /** Anything else the box needs: name, autoComplete, pattern, and what a suggestion list needs. */
   input?: Pick<
@@ -299,6 +325,8 @@ export function TextField({
     | 'aria-controls'
     | 'aria-activedescendant'
     | 'aria-autocomplete'
+    /** The whole spoken name, where the label on the page leaves out what the row above it says ("Shares", "Shares of NVDA"). */
+    | 'aria-label'
   >;
   /** A control inside the box on the right, such as "Show". */
   suffix?: ReactNode;
@@ -310,7 +338,7 @@ export function TextField({
   below?: ReactNode;
 }) {
   const id = useId();
-  const box = useKeepsTyped<HTMLInputElement>(value, onChange);
+  const box = useKeepsTyped<HTMLInputElement>(value, money ? (typed) => onChange(groupTyped('', typed, typed.length).text) : onChange);
   return (
     <div className="min-w-0">
       <label htmlFor={id} className={hideLabel ? 'sr-only' : LABEL}>
@@ -327,11 +355,72 @@ export function TextField({
           placeholder={placeholder}
           aria-invalid={error ? true : undefined}
           aria-describedby={noteId(id, error, hint)}
-          onChange={(event) => onChange(event.target.value)}
+          onChange={(event) => onChange(money ? groupInBox(event.target, value, (event.nativeEvent as InputEvent).inputType === 'deleteContentForward') : event.target.value)}
           className={`${FIELD} ${error ? FIELD_ERROR : FIELD_CALM} ${compact ? FIELD_COMPACT : FIELD_TALL} ${suffix ? 'pr-16' : ''}`}
         />
         {suffix ? <span className="absolute right-1 top-0 flex h-full items-center">{suffix}</span> : null}
         {below}
+      </span>
+      <FieldNote id={id} error={error} hint={hint} />
+    </div>
+  );
+}
+
+/** A half-typed day reads as empty, so it would be saved as no day at all. Only the browser can say. */
+const halfTyped = (box: HTMLInputElement) => box.validity.badInput;
+/** Whether a form holds a day that was started and not finished, for its save to stop on. */
+export const hasHalfDay = (form: HTMLFormElement): boolean => [...form.querySelectorAll<HTMLInputElement>('input[type="date"]')].some(halfTyped);
+export const HALF_DAY = 'Choose a whole day, or clear it.';
+
+/** A finger opens the phone's own picker by itself. With a mouse a browser may open its calendar from a small mark only, so a press anywhere on the box does. */
+function openCalendar(box: HTMLInputElement) {
+  if (!window.matchMedia?.('(pointer: fine)').matches) return;
+  try {
+    box.showPicker();
+  } catch {
+    // An older browser: its own mark still opens the calendar, and the day can be typed.
+  }
+}
+
+/**
+ * A day, chosen from the phone's or the laptop's own calendar. It is kept as YYYY-MM-DD and written out ("30 Jun 2034");
+ * the browser's own date words show only while the box is in use. `onLeave` says whether a day was left half typed.
+ */
+export function DayField({ label, value, onChange, onLeave, min, max, error, hint }: {
+  label: ReactNode;
+  value: string;
+  onChange: (value: string) => void;
+  onLeave?: (half: boolean) => void;
+  min?: string;
+  max?: string;
+  hint?: ReactNode;
+  /** What is wrong with this day. It takes the hint's place. */
+  error?: ReactNode;
+}) {
+  const id = useId();
+  const box = useKeepsTyped<HTMLInputElement>(value, onChange);
+  return (
+    <div className="min-w-0">
+      <label htmlFor={id} className={LABEL}>{label}</label>
+      <span className="relative block">
+        <input
+          ref={box}
+          id={id}
+          type="date"
+          value={value}
+          min={min}
+          max={max}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={noteId(id, error, hint)}
+          onChange={(event) => onChange(event.target.value)}
+          onClick={(event) => openCalendar(event.currentTarget)}
+          onBlur={(event) => onLeave?.(halfTyped(event.currentTarget))}
+          className={`peer block appearance-none text-left text-transparent focus:text-ink [&::-webkit-calendar-picker-indicator]:opacity-0 ${FIELD_BOX} ${error ? FIELD_ERROR : FIELD_CALM} ${FIELD_COMPACT}`}
+        />
+        <span aria-hidden className={`pointer-events-none absolute inset-y-0 left-[13px] flex items-center whitespace-nowrap text-body peer-focus:hidden max-[375px]:left-[9px] ${value ? 'font-semibold text-ink' : 'text-ink-3'}`}>
+          {value ? writtenDay(value) : 'Choose a day'}
+        </span>
+        <Calendar aria-hidden size={ICON.small} strokeWidth={ICON.stroke} className="pointer-events-none absolute right-[12px] top-1/2 -translate-y-1/2 text-ink-3 max-[359px]:hidden" />
       </span>
       <FieldNote id={id} error={error} hint={hint} />
     </div>
@@ -426,26 +515,38 @@ export function SelectField<T extends string>({
   );
 }
 
-/** Two or three choices where one is always chosen, side by side. */
+/**
+ * Arrow keys move the choice along a radio group and wrap at its ends, as a screen reader says they will. Tab still
+ * reaches every choice. A key held with Alt, Ctrl or Command stays the browser's.
+ */
+function arrowTo<T extends string>(event: KeyboardEvent<HTMLButtonElement>, options: Option<T>[], value: T, onChange: (value: T) => void) {
+  const step = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1 : 0;
+  if (step === 0 || event.altKey || event.ctrlKey || event.metaKey) return;
+  event.preventDefault();
+  const radios = [...(event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="radio"]') ?? [])];
+  const next = (radios.indexOf(event.currentTarget) + step + options.length) % options.length;
+  radios[next]?.focus();
+  if (options[next]!.value !== value) onChange(options[next]!.value);
+}
+
+/**
+ * Two or three choices where one is always chosen, side by side. Equal widths until a word needs more: then its choice
+ * takes what the word needs and the others share the rest. A longer label folds between its words, so every label keeps
+ * at least 6px at each side (8px would fold Set a goal's names at 320). Important, because globals.css makes every grid's columns equal on a phone, where words run out.
+ */
 export function Segmented<T extends string>({
   label,
   value,
   onChange,
   options,
-  fit = false,
 }: {
   label: string;
   value: T;
   onChange: (value: T) => void;
   options: Option<T>[];
-  /**
-   * Equal widths until a word needs more: then its choice takes what the word needs, and the others share the rest.
-   * Important, because globals.css makes every grid's columns equal on a phone, which is where the word runs out.
-   */
-  fit?: boolean;
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className={`grid ${fit ? '!auto-cols-[minmax(max-content,1fr)]' : 'auto-cols-fr'} grid-flow-col gap-[4px] rounded-control bg-well p-[4px]`}>
+    <div role="radiogroup" aria-label={label} data-segments className="grid !auto-cols-[minmax(min-content,1fr)] grid-flow-col gap-[4px] rounded-control bg-well p-[4px]">
       {options.map((option) => {
         const on = option.value === value;
         return (
@@ -455,7 +556,8 @@ export function Segmented<T extends string>({
             role="radio"
             aria-checked={on}
             onClick={() => onChange(option.value)}
-            className={`min-h-11 rounded-[7px] px-[8px] text-sub ${on ? 'bg-panel font-semibold text-ink shadow-[0_1px_2px_rgba(0,0,0,0.15)]' : 'text-ink-2'}`}
+            onKeyDown={(event) => arrowTo(event, options, value, onChange)}
+            className={`min-h-11 rounded-[7px] px-[6px] py-[4px] text-sub ${on ? 'bg-panel font-semibold text-ink shadow-[0_1px_2px_rgba(0,0,0,0.15)]' : 'text-ink-2'}`}
           >
             {option.label}
           </button>
@@ -483,6 +585,7 @@ export function SpanSwitch<T extends string>({ label, value, onChange, options }
             role="radio"
             aria-checked={on}
             onClick={() => onChange(option.value)}
+            onKeyDown={(event) => arrowTo(event, options, value, onChange)}
             className={`min-h-[44px] min-w-[44px] rounded-control px-[8px] text-sub ${on ? 'bg-well font-semibold text-ink' : 'text-ink-2'}`}
           >
             {option.label}
@@ -573,6 +676,7 @@ export function OpeningRow({
   chevron = 'down',
   value,
   openGroup,
+  onOpen,
   secondWraps = false,
   secondStays = false,
   score,
@@ -585,6 +689,8 @@ export function OpeningRow({
    * element's own name, so no script runs). Leave out for rows that open on their own.
    */
   openGroup?: string;
+  /** Called each time the row opens: for content that is read only once it is asked for. */
+  onOpen?: () => void;
   /** A preview below the header, replaced by the full content when open. */
   preview?: ReactNode;
   /** A line under the name while closed. */
@@ -621,7 +727,7 @@ export function OpeningRow({
   return (
     <li className="border-b border-line last:border-b-0">
       {/* A named group: a row inside an open row turns only by its own state, not its parent's. */}
-      <details open={open} name={openGroup} className="group/open peer">
+      <details open={open} name={openGroup} onToggle={onOpen ? (event) => { if (event.currentTarget.open) onOpen(); } : undefined} className="group/open peer">
         <summary className="flex min-h-[52px] cursor-pointer list-none items-center justify-between gap-3 text-body font-semibold text-ink [&::-webkit-details-marker]:hidden">
           {icon || broker ? (
             <span className="flex min-w-0 items-center gap-[12px]">
@@ -669,15 +775,67 @@ export function SheetHead({ title, sub, onBack, backRef }: { title: string; sub?
   );
 }
 
+/** One step of a `Trail`: the name of a place, and what goes back to it. The last step is where the reader is. */
+export type TrailStep = { name: string; onOpen?: () => void };
+
+/**
+ * The line of names at the top of a view opened from another, as kit-charts-lyra-draw-1-v3.html draws it: "Radar › NVDA ›
+ * TSM", each earlier name a way back to it and the last in ink. From three names it starts with a back arrow, which
+ * goes one step back. A long trail wraps and no name is cut. `onClose` adds
+ * Close at the right. The names only: what is under them, and how the view opens, is the screen's own.
+ */
+export function Trail({ steps, onClose }: { steps: TrailStep[]; onClose?: () => void }) {
+  if (steps.length === 0) return null;
+  const before = steps.length > 2 ? steps[steps.length - 2] : undefined;
+  return (
+    <div className="flex items-start justify-between gap-[8px]">
+      <nav aria-label="How you got here" className="flex min-w-0 flex-1 items-start">
+        {before?.onOpen ? (
+          <button type="button" aria-label={`Back to ${before.name}`} onClick={before.onOpen} className={BACK}>
+            <ChevronLeft aria-hidden size={ICON.body} strokeWidth={ICON.stroke} />
+          </button>
+        ) : null}
+        <ol className="flex min-w-0 flex-wrap items-center gap-x-[8px] text-sub">
+          {steps.map(({ name, onOpen }, place) => {
+            const here = place === steps.length - 1;
+            return (
+              <li key={`${place}-${name}`} className="flex min-h-11 min-w-0 items-center gap-[8px]">
+                {here || !onOpen ? (
+                  <span aria-current={here || undefined} className={`min-w-0 break-words ${here ? 'font-semibold text-ink' : 'text-ink-2'}`}>{name}</span>
+                ) : (
+                  <button type="button" onClick={onOpen} className="min-h-11 min-w-11 break-words text-left text-blue-info underline underline-offset-2">
+                    {name}
+                  </button>
+                )}
+                {here ? null : <span aria-hidden className="text-ink-3">›</span>}
+              </li>
+            );
+          })}
+        </ol>
+      </nav>
+      {onClose ? (
+        <button type="button" aria-label="Close" onClick={onClose} className="-mr-2 grid h-11 w-11 shrink-0 place-items-center rounded-full text-ink-2">
+          <X aria-hidden size={ICON.body} strokeWidth={ICON.stroke} />
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
 /**
  * A panel over the page: from the bottom on a phone, in the middle on a wide screen. Escape closes it.
  * It is drawn where it is opened from, so it sets its own left alignment: a button inside a centred empty
  * state would otherwise centre everything in the sheet. A line that should be centred says so itself.
  */
-export function Sheet({ open, title, onClose, children, wide }: {
+export function Sheet({ open, title, onClose, onBack, children, wide }: {
   open: boolean;
   title: string;
   onClose: () => void;
+  /**
+   * For a sheet one step inside another (Alerts, inside a phone's menu): a back arrow before the title, which takes the
+   * focus on the way in. Close still closes the whole sheet. The caller puts the focus back on the row that opened it.
+   */
+  onBack?: () => void;
   children: ReactNode;
   /**
    * 'side': from 768px up, a 420px panel down the right edge with the page left in view beside it, for
@@ -691,7 +849,12 @@ export function Sheet({ open, title, onClose, children, wide }: {
 }) {
   const id = useId();
   const container = useRef<HTMLDivElement>(null);
+  const back = useRef<HTMLButtonElement>(null);
+  const inside = Boolean(onBack);
   useModalDialog({ open, container, onEscape: onClose });
+  useEffect(() => {
+    if (open && inside) back.current?.focus();
+  }, [open, inside]);
   if (!open) return null;
   const side = wide === 'side';
   return (
@@ -704,6 +867,7 @@ export function Sheet({ open, title, onClose, children, wide }: {
         aria-modal="true"
         aria-labelledby={id}
         data-sheet={wide}
+        data-follows-text
         className={
           side
             ? 'relative max-h-[85dvh] w-full overflow-y-auto rounded-t-panel border border-line bg-panel p-4 text-left pb-[max(1rem,env(safe-area-inset-bottom))] md:max-h-none md:w-[420px] md:rounded-none md:border-y-0 md:border-r-0 md:pt-[max(1rem,env(safe-area-inset-top))] md:shadow-2xl'
@@ -712,9 +876,18 @@ export function Sheet({ open, title, onClose, children, wide }: {
       >
         <span aria-hidden className={side ? 'mx-auto -mt-1 mb-2 block h-1 w-9 rounded-full bg-line-strong md:hidden' : 'mx-auto -mt-1 mb-2 block h-1 w-9 rounded-full bg-line-strong sm:hidden'} />
         <div className="mb-3 flex items-center justify-between gap-3">
-          <h2 id={id} className="text-title font-bold tracking-[-0.01em] text-ink">
-            {title}
-          </h2>
+          {onBack ? (
+            <div className="flex min-w-0 items-center">
+              <button ref={back} type="button" aria-label="Back" onClick={onBack} className={BACK}>
+                <ChevronLeft aria-hidden size={ICON.body} strokeWidth={ICON.stroke} />
+              </button>
+              <h2 id={id} className="text-title font-bold tracking-[-0.01em] text-ink">{title}</h2>
+            </div>
+          ) : (
+            <h2 id={id} className="text-title font-bold tracking-[-0.01em] text-ink">
+              {title}
+            </h2>
+          )}
           <button type="button" aria-label="Close" onClick={onClose} className="-mr-2 grid h-11 w-11 shrink-0 place-items-center rounded-full text-ink-2">
             <X aria-hidden size={ICON.body} strokeWidth={ICON.stroke} />
           </button>
@@ -766,7 +939,7 @@ export function ConfirmSheet({
 }
 
 /** One choice in a ChoiceList: its name, at most one muted line, and for `pick` an optional icon tile. */
-export type Choice<T extends string> = { value: T; label: string; second?: string; icon?: LucideIcon; group?: TileGroup };
+export type Choice<T extends string> = { value: T; label: string; second?: string; icon?: LucideIcon; group?: TileGroup; /** The mark of the company the choice is about, before its name. */ company?: AiCompany };
 
 /** The keyboard mark for a row whose input is hidden: the app's 2px blue ring, drawn inside the row. */
 const FOCUS_ROW =
@@ -838,6 +1011,7 @@ export function ChoiceList<T extends string>(props: ChoiceListProps<T>) {
                   className="sr-only"
                 />
                 {mark === 'pick' && choice.icon ? <IconTile icon={choice.icon} group={choice.group} row /> : null}
+                {choice.company ? <LogoTile company={choice.company} size="tile" /> : null}
                 <span className="min-w-0 flex-1">
                   <span id={nameId} className={`block text-body text-ink ${mark === 'check' ? '' : 'font-semibold'}`}>
                     {choice.label}{tile && on && <Check aria-hidden size={15} strokeWidth={3} className="ml-1 inline text-blue-info" />}
@@ -859,7 +1033,7 @@ export function ChoiceList<T extends string>(props: ChoiceListProps<T>) {
                     aria-hidden
                     className={`grid h-[24px] w-[24px] shrink-0 place-items-center border-[1.5px] ${props.multiple ? 'rounded-[7px]' : 'rounded-full'} ${on ? 'border-blue bg-blue text-white' : 'border-line-strong bg-panel'}`}
                   >
-                    {on ? <Check size={14} strokeWidth={3} /> : null}
+                    {on ? <Check aria-hidden size={14} strokeWidth={3} /> : null}
                   </span>
                 ) : null}
               </label>
@@ -910,13 +1084,14 @@ export function ChipLinks({ title, items }: { title: string; items: { label: str
 
 /**
  * Pills that show settings, all on and not a choice, as the Notifications render draws the move sizes
- * ("5%", "10%", "20%"): the look of a chosen chip, but plain text, so nothing offers a tap.
+ * ("5%", "10%", "20%"): the look of a chosen chip, but plain text, so nothing offers a tap. Under 360px
+ * they are 8px narrower, so four stay on one line.
  */
 export function StaticChips({ items, label }: { items: string[]; label: string }) {
   return (
     <ul aria-label={label} className="flex flex-wrap gap-[8px]">
       {items.map((item) => (
-        <li key={item} className={`inline-flex min-h-11 items-center rounded-full px-[16px] text-sub ${kitChipOnClass}`}>
+        <li key={item} className={`inline-flex min-h-11 items-center rounded-full px-[16px] text-sub max-[359px]:px-[12px] ${kitChipOnClass}`}>
           {item}
         </li>
       ))}
@@ -928,10 +1103,10 @@ export function StaticChips({ items, label }: { items: string[]; label: string }
 export type LessonAnswer<T extends string> = { value: T; label: string; why: string };
 
 /**
- * The answers to a lesson question, as learn-lesson.html draws them, on the browser's own radio
- * buttons: before a tap every answer is 16px medium; a tap shows that answer's one-line why under it
- * (14px ink-2, the answer semibold) and tags the right one "Yes". No score: the reader may tap another.
- * Sits in a `LessonCard` under its question, with a line above the first answer, as drawn.
+ * The answers to a lesson question, as learn-lesson-v3.html draws them, on the browser's own radio
+ * buttons: each answer is its own 60px box, 16px semibold. A tap turns that box blue, shows its one-line
+ * why (12px, in ink-2: ink-3 on the blue tint is too faint to read) and tags the right one "Yes". No score:
+ * the reader may tap another. The boxes are their own cards: put them on the page under the question, not in one.
  */
 export function LessonAnswers<T extends string>({
   label,
@@ -951,14 +1126,14 @@ export function LessonAnswers<T extends string>({
   return (
     <fieldset className="min-w-0">
       <legend className="sr-only">{label}</legend>
-      <ul>
+      <ul className="grid gap-[8px]">
         {answers.map((answer, index) => {
           const on = picked === answer.value;
           const nameId = `${name}-${index}-name`;
           const whyId = `${name}-${index}-why`;
           return (
-            <li key={answer.value} className="border-t border-line">
-              <label className={`flex min-h-[52px] w-full cursor-pointer items-center gap-[12px] px-[16px] py-[6px] text-left ${FOCUS_ROW}`}>
+            <li key={answer.value}>
+              <label className={`flex min-h-[60px] w-full cursor-pointer items-center gap-[12px] rounded-card border px-[16px] py-[8px] text-left ${on ? 'border-blue bg-blue-tint' : 'border-line-strong bg-panel'} ${FOCUS_ROW}`}>
                 <input
                   type="radio"
                   name={name}
@@ -970,11 +1145,11 @@ export function LessonAnswers<T extends string>({
                   className="sr-only"
                 />
                 <span className="min-w-0 flex-1">
-                  <span id={nameId} className={`block text-body text-ink ${on ? 'font-semibold' : 'font-medium'}`}>
+                  <span id={nameId} className="block text-body font-semibold text-ink">
                     {answer.label}
                   </span>
                   {on ? (
-                    <span id={whyId} className="block text-sub text-ink-2">
+                    <span id={whyId} className="block text-small text-ink-2">
                       {answer.why}
                     </span>
                   ) : null}
@@ -986,6 +1161,41 @@ export function LessonAnswers<T extends string>({
         })}
       </ul>
     </fieldset>
+  );
+}
+
+/**
+ * How far something has run, as learn-model-lab-v3.html draws it: a 4px strip a step, blue when it is done, with
+ * "2 of 6 steps" beside it. `stopped` is a run that failed on the next step: that step is red and the words say
+ * "Stopped at 3 of 6" (learn-model-lab-failed-run-v3.html), so it never rests on the colour. For a run, not for the
+ * reader's own place in setup, which is `StepHeader`. `says` takes the place of both the printed and the spoken words
+ * where the strip shows a place and not a run: "Step 2 of 5" (explore-small-caps-v3.html). `bare` leaves the word out,
+ * as learn-nudges-v3.html counts lessons: "2 of 6".
+ */
+export function StepStrip({ done, of, stopped = false, bare = false, label, says }: {
+  /** Steps finished. */
+  done: number;
+  of: number;
+  stopped?: boolean;
+  bare?: boolean;
+  /** Names the strip for a screen reader ("Steps done"). */
+  label: string;
+  says?: string;
+}) {
+  const total = Math.max(1, Math.round(of));
+  const finished = Math.min(Math.max(Math.round(done), 0), total);
+  const failed = stopped && finished < total ? finished : null;
+  const words = says ?? (failed === null ? `${finished} of ${total}${bare ? '' : ' steps'}` : `Stopped at ${failed + 1} of ${total}`);
+  return (
+    <div className="flex items-center gap-[8px]">
+      <span role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={total} aria-valuenow={finished} aria-valuetext={words} className="flex min-w-0 flex-1 gap-[8px]">
+        {Array.from({ length: total }, (_, step) => {
+          const state = step < finished ? 'done' : step === failed ? 'stopped' : 'waiting';
+          return <span key={step} data-step={state} className={`h-[4px] flex-1 rounded-full ${{ done: 'bg-blue', stopped: 'bg-negative', waiting: 'bg-track' }[state]}`} />;
+        })}
+      </span>
+      <span aria-hidden className="shrink-0 whitespace-nowrap text-xs text-ink-3">{words}</span>
+    </div>
   );
 }
 
@@ -1040,7 +1250,7 @@ export function StepHeader({
           aria-valuemax={total}
           aria-valuenow={at}
           aria-valuetext={words}
-          className="h-[6px] overflow-hidden rounded-full bg-well"
+          className="h-[6px] overflow-hidden rounded-full bg-track"
         >
           <span className="block h-full rounded-full bg-blue" style={{ width: `${(at / total) * 100}%` }} />
         </div>
@@ -1096,7 +1306,7 @@ export function TickRow({
           aria-hidden
           className={`mt-[2px] grid h-[24px] w-[24px] shrink-0 place-items-center rounded-[4px] border-2 text-white peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-blue-focus ${checked ? 'border-blue bg-blue' : 'border-line-strong'}`}
         >
-          {checked ? <Check size={ICON.small} strokeWidth={3} /> : null}
+          {checked ? <Check aria-hidden size={ICON.small} strokeWidth={3} /> : null}
         </span>
         <span className="min-w-0 flex-1">
           <span className="block text-body font-medium text-ink [overflow-wrap:anywhere]">{name}</span>

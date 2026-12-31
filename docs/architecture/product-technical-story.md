@@ -96,8 +96,8 @@ Primary code paths:
 - `src/app/portfolio/page.tsx` - portfolio.
 - `src/app/watchlist/page.tsx` - watchlist.
 - `src/app/charts/page.tsx` - chart pack.
-- `src/app/themes/page.tsx` and `src/app/themes/[slug]/page.tsx` - World Radar and theme dossiers.
-- `src/app/small-caps/page.tsx` - small-cap discovery.
+- `src/app/themes/(list)/page.tsx` and `src/app/themes/[slug]/page.tsx` - World Radar and theme dossiers.
+- `src/app/small-caps/(list)/page.tsx` - small-cap discovery.
 - `src/app/paper-bot/page.tsx` - paper bot.
 - `src/app/trading/page.tsx` - Live Bot readiness, not live trading.
 
@@ -279,7 +279,7 @@ Primary code paths:
 - `src/lib/ai/guardrails/schema.ts` - strict output validation and citation enforcement.
 - `src/lib/ai/guardrails/injection.ts` - injection detection.
 - `src/lib/ai/audit.ts` - AI audit logging.
-- `src/lib/ai/question-signals.ts` - listening layer.
+- `src/lib/ai/question-signals.ts` - the tickers a question names.
 - `src/lib/ai/gateway.ts` - provider/model-agnostic gateway.
 - `src/app/api/ai/chat/route.ts` - grounded chat.
 - `src/app/api/ai/agent/route.ts` - registered agents.

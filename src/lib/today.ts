@@ -5,8 +5,9 @@
  */
 import type { CalendarEvent } from '@/lib/calendar';
 import { dayMove } from '@/lib/day-move';
-import { formatCurrency, formatSignedPercent } from '@/lib/format';
+import { formatSharePrice, formatSignedPercent } from '@/lib/format';
 import { localDayIso } from '@/lib/local-day';
+import { lossMarkFrom, lossRead } from '@/lib/loss-mark';
 import type { NextAction } from '@/lib/next-best-actions';
 import { thresholdsForRisk, type PortfolioAction } from '@/lib/portfolio-actions';
 import { oneNameLimit } from '@/lib/size-limit';
@@ -111,7 +112,7 @@ function changedLine(input: TodayInput, at: Date | null): TodayLine {
   const down = moves.filter((m) => m.pct < 0).length;
   // The same holding count as Home: a name left out of the total is said to be, never dropped from the count.
   const counted = book.valued.length < holdings.length ? `${book.valued.length} of ${plural(holdings.length, 'holding')}` : plural(holdings.length, 'holding');
-  const worth = book.valued.length > 0 ? `${formatCurrency(book.value, book.currency)} in ${counted}.` : '';
+  const worth = book.valued.length > 0 ? `${formatSharePrice(book.value, book.currency)} in ${counted}.` : '';
   const move = largest
     ? `${up} up, ${down} down. Largest move: ${largest.symbol} ${formatSignedPercent(largest.pct)}.`
     : 'No day change is available for these names.';
@@ -151,7 +152,7 @@ function levelsLine(input: TodayInput): TodayLine {
   const day = row.priceBarDay ?? row.priceSessionDate ?? sydneyDate(new Date(row.priceAsOf as string));
   return {
     ...base,
-    text: `${row.symbol} is ${Math.abs(gap).toFixed(1)}% ${gap > 0 ? 'above' : gap < 0 ? 'below' : 'at'} your ${formatCurrency(row.targetBuyZone as number, tradeCurrency(row.symbol))} level.`,
+    text: `${row.symbol} is ${Math.abs(gap).toFixed(1)}% ${gap > 0 ? 'above' : gap < 0 ? 'below' : 'at'} your ${formatSharePrice(row.targetBuyZone as number, tradeCurrency(row.symbol))} level.`,
     note: `Price session ${shortDate(day)}. Closest of ${plural(checked.length, 'comparable level')}.`,
   };
 }
@@ -159,6 +160,18 @@ function levelsLine(input: TodayInput): TodayLine {
 /** False while a holding's split history is still being read, could not be read, or leaves its share count unclear. */
 function figuresSettled(h: PortfolioHolding): boolean {
   return !h.splitCheck && !h.splitUnclear;
+}
+
+/**
+ * The largest holding's share of everything held, when it is past the most to hold in one name: the size rule
+ * `everyReached` keeps, for a screen that gives the figure and not the name. Null when none is past it, or when a
+ * share count, a price's split or an exchange rate has not settled.
+ */
+export function largestPastLimit({ holdings, fx, riskComfort, maxPositionPct }: Pick<TodayInput, 'holdings' | 'fx' | 'riskComfort' | 'maxPositionPct'>): number | null {
+  const shares = holdings.every(figuresSettled) ? sharesOfAll(holdings, fx ?? null) : null;
+  const sizes = onePerName(shares ?? []).map((holding) => holding.portfolioWeight).filter(Number.isFinite);
+  const largest = Math.max(0, ...sizes);
+  return largest > thresholdsForRisk(riskComfort, maxPositionPct).maxPositionPct ? largest : null;
 }
 
 const names = (rows: PortfolioHolding[]) => uniqueNames(rows).join(', ');
@@ -192,7 +205,7 @@ export function everyReached(input: TodayInput): ReachedFact[] {
     .map((w): ReachedFact => {
       const cur = tradeCurrency(w.symbol);
       const level = w.targetBuyZone as number;
-      return { symbol: w.symbol, kind: 'level', value: w.currentPrice, line: level, day: priceDay(w), text: `${w.symbol} is ${formatCurrency(w.currentPrice, cur)}, at or below the ${formatCurrency(level, cur)} level you set.` };
+      return { symbol: w.symbol, kind: 'level', value: w.currentPrice, line: level, day: priceDay(w), text: `${w.symbol} is ${formatSharePrice(w.currentPrice, cur)}, at or below the ${formatSharePrice(level, cur)} level you set.` };
     });
   // A size limit compares each holding with the whole book, so it is only stated once every holding's
   // share count and price have settled: one still being checked or left out for a split moves them all.
@@ -202,8 +215,9 @@ export function everyReached(input: TodayInput): ReachedFact[] {
     const base = { symbol: h.symbol, day: priceDay(h) };
     const facts: ReachedFact[] = [];
     if (h.riskState === 'invalidated') facts.push({ ...base, kind: 'broken', value: Number.NaN, line: null, text: `${h.symbol}: the setup Lyra scored has broken.` });
-    if (figuresSettled(h) && h.unrealisedPnlPercent <= t.cutLossPct) {
-      facts.push({ ...base, kind: 'loss', value: h.unrealisedPnlPercent, line: t.cutLossPct, text: `${h.symbol} is ${formatSignedPercent(h.unrealisedPnlPercent)} against cost, past the ${t.cutLossPct}% loss line.` });
+    const loss = lossRead(h, input.riskComfort);
+    if (loss?.past) {
+      facts.push({ ...base, kind: 'loss', value: loss.pct, line: loss.mark, text: `${h.symbol} is ${formatSignedPercent(loss.pct)} against cost, past the ${loss.mark}% loss line.` });
     }
     // The same risk read the block underneath shows, so the two never disagree.
     if (h.riskState === 'elevated_risk') facts.push({ ...base, kind: 'risk', value: Number.NaN, line: null, text: `${h.symbol}: Lyra reads rising risk.` });
@@ -303,7 +317,7 @@ export function reportPortfolioActions(
       case 'exit_invalidated':
         return say(`${a.symbol}: the setup has broken`, `${move}, ${score}.`);
       case 'cut_loss':
-        return say(`${a.symbol} is past the loss line`, `${move}. The line for this risk setting is ${t.cutLossPct}%.`);
+        return say(`${a.symbol} is past the loss line`, `${formatSignedPercent((h && lossRead(h, riskComfort)?.pct) ?? Number.NaN)} against cost, past the ${t.cutLossPct}% line ${lossMarkFrom(riskComfort)}.`);
       case 'reduce_risk':
         return say(`${a.symbol}: Lyra reads rising risk`, `${move}, ${score}.`);
       case 'take_profit':
@@ -335,7 +349,7 @@ export function reportNextActions(actions: NextAction[]): NextAction[] {
       case 'paper_test':
         return []; // a suggestion with no fact behind it
       case 'review_position':
-        return say(a.title.replace(/^Review (\S+) - /, '$1 is ') + ' against cost', 'Past the loss line, or Lyra reads rising risk.');
+        return say(a.title.replace(/^Review (\S+) - /, '$1 is ') + ' against cost', a.detail);
       case 'watch_setup':
         return say(a.title, 'Not on your watchlist or in your holdings.');
       case 'approaching_target':

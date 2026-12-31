@@ -15,10 +15,11 @@
  * more often a share split than a move.
  */
 import { finite, nameDays, type Company, type Earning, type Scan } from '@/lib/circle/briefing-edition';
-import { isDay, type Idea, type OwnName, type Reason, type Risk, type SetupRecord } from '@/lib/circle/goal-note';
+import { isDay, type DayClose, type Idea, type OwnName, type Reason, type Risk, type SetupRecord } from '@/lib/circle/goal-note';
 import { INSIDER_WINDOW_DAYS, insiderReason } from '@/lib/ingestion/sourced-reasons';
-import { closeOn } from '@/lib/market-calendar';
+import { closeOn, exchangeOf, tradingDaysBetween } from '@/lib/market-calendar';
 import { oncePerStretch, SCORE_CHANGED_ON, testScore, type ScoreTestRow } from '@/lib/score-test';
+import { isSmallName } from '@/lib/small-names';
 import { WIN_THRESHOLD_PCT } from '@/lib/track-record';
 
 /** A setup from an older session than this is not today's. */
@@ -49,12 +50,19 @@ export interface GoalIdeaRows {
   scans: Scan[] | null;
   prior: Scan[] | null;
   month: Scan[] | null;
+  /**
+   * Each of those companies' closing prices from that bar about 30 days earlier to the last one, a row a company
+   * a day. Null or left out when they could not be read: the run is then still told, with no line to draw.
+   */
+  closes?: Array<DayClose & { symbol: string }> | null;
   /** Where the scan's prices come from, as stored with them. */
   priceSource: string | null;
-  companies: Company[] | null;
+  companies: (Company & { scan_enabled?: boolean | null })[] | null;
   /** Every stored filing, planned ones too: a correction can be the one that says a purchase was planned. */
   insiders: InsiderRow[] | null;
   sales: QuarterSales[] | null;
+  /** True only when the SEC sales cache read failed solely with typed store quota refusals. */
+  salesOverLimit?: boolean;
   /** Results dates still to come, with when each was read. */
   earnings: Array<Earning & { readAt: string | null }> | null;
   /** Every labelled setup, with its yardsticks: the same rows the Track Record tests. */
@@ -77,17 +85,44 @@ export function sourceName(source: string | null | undefined): string | null {
   return /yahoo|yfinance/i.test(text) ? 'Yahoo Finance' : text;
 }
 
+/** A line needs a middle: two ends alone are the figure already told. */
+const FEWEST_CLOSES = 3;
+
+/**
+ * One company's closes for the line of its run, the oldest first, or null when they are not the same run the figure
+ * tells: the line must start at the price and day the run is measured from and end at the price and day it is for,
+ * with a close for every day its own exchange traded between, and no other. A line that ends anywhere else would not
+ * agree with the figure beside it, and one with a day missing would be drawn as if that day had not been.
+ */
+export function runCloses(all: GoalIdeaRows['closes'], symbol: string, from: DayClose, to: DayClose): DayClose[] | null {
+  const mine = (all ?? []).filter((row) => name(row.symbol) === symbol && isDay(row.on) && Number.isFinite(row.close) && row.close > 0).sort((a, b) => a.on.localeCompare(b.on));
+  if (mine.length < FEWEST_CLOSES || new Set(mine.map((row) => row.on)).size !== mine.length) return null;
+  const same = (a: DayClose, b: DayClose) => a.on === b.on && Math.abs(a.close - b.close) <= Math.abs(b.close) * 1e-6;
+  if (!same(mine[0]!, from) || !same(mine[mine.length - 1]!, to)) return null;
+  // Both ends are counted. Each close is a day that market closed, so the right number of them is every such day.
+  if (mine.length !== tradingDaysBetween(from.on, to.on, exchangeOf(symbol)) + 1) return null;
+  return mine.map(({ on, close }) => ({ on, close }));
+}
+
+/**
+ * Each strong setup's move over the next 20 trading days, in percent, counted as `strongRecord` counts them. Small
+ * companies are left out, so theirs are never mixed into a record told about a large one.
+ */
+export function strongMoves(outcomes: ScoreTestRow[]): number[] {
+  const since = SCORE_CHANGED_ON ? Date.parse(SCORE_CHANGED_ON) : -Infinity;
+  const at = (row: ScoreTestRow) => Date.parse(row.signal_candle_time ?? '');
+  const live = outcomes.filter((row) => row.symbol && at(row) >= since);
+  const from = live.reduce((first, row) => Math.min(first, at(row)), Infinity);
+  return oncePerStretch(live.filter((row) => row.signal_status === 'strong_setup' && !isSmallName(row.symbol)), from).flatMap((row) => finite(row.return_20d) ?? []);
+}
+
 /**
  * What strong setups did over the next 20 trading days, each stock counted once in each four-week stretch, as the
  * market test counts them. The totals on the Track Record count every hourly signal, so a name that stayed strong
  * for a week would be told as dozens of setups. "Up" is up by more than the cost of a round trip.
  */
 export function strongRecord(outcomes: ScoreTestRow[], on: string): SetupRecord | null {
-  const since = SCORE_CHANGED_ON ? Date.parse(SCORE_CHANGED_ON) : -Infinity;
-  const at = (row: ScoreTestRow) => Date.parse(row.signal_candle_time ?? '');
-  const live = outcomes.filter((row) => row.symbol && at(row) >= since);
-  const from = live.reduce((first, row) => Math.min(first, at(row)), Infinity);
-  const moves = oncePerStretch(live.filter((row) => row.signal_status === 'strong_setup'), from).flatMap((row) => finite(row.return_20d) ?? []);
+  const moves = strongMoves(outcomes);
   if (!moves.length) return null;
   return {
     rose: moves.filter((move) => move > WIN_THRESHOLD_PCT).length,
@@ -145,26 +180,61 @@ function insiderBuys(rows: InsiderRow[], symbols: ReadonlySet<string>, date: str
 }
 
 type Read = { [K in keyof GoalIdeaRows]: K extends 'priceSource' ? GoalIdeaRows[K] : NonNullable<GoalIdeaRows[K]> };
-const allRead = (rows: GoalIdeaRows): rows is Read =>
-  [rows.scans, rows.prior, rows.month, rows.companies, rows.insiders, rows.sales, rows.earnings, rows.outcomes, rows.labelledOn].every((part) => part !== null) &&
+const REQUIRED = ['scans', 'prior', 'month', 'companies', 'insiders', 'sales', 'earnings', 'outcomes', 'labelledOn'] as const;
+type IdeaSource = (typeof REQUIRED)[number] | 'yardsticks' | 'priceSource';
+
+/** Fixed source labels only. Never return row values, names or the underlying database error. */
+export function missingIdeaSources(rows: GoalIdeaRows): IdeaSource[] {
+  const missing: IdeaSource[] = REQUIRED.filter((part) => rows[part] == null);
+  if (rows.month === null && rows.priceSource === null) missing.push('priceSource');
   // Without the yardstick columns the market test can only answer "too early", which would hide a fail.
-  (!rows.outcomes!.length || rows.outcomes!.some((row) => row.scan_return_20d !== undefined && row.index_return_20d !== undefined));
+  if (rows.outcomes?.length && !rows.outcomes.some((row) => row.scan_return_20d !== undefined && row.index_return_20d !== undefined)) missing.push('yardsticks');
+  return missing;
+}
+
+const allRead = (rows: GoalIdeaRows): rows is Read => !missingIdeaSources(rows).length;
+
+/** The session the scan is from, and whether it is recent enough to tell a setup from. */
+function sessionOf(rows: Read) {
+  const { days, session } = nameDays(rows.scans, rows.prior);
+  return { days, session, current: session !== null && daysFrom(session, rows.date) >= 0 && daysFrom(session, rows.date) <= SETUP_DAYS };
+}
+
+export interface LookedAt {
+  /** How many companies had a price in the scan it was chosen from. */
+  lookedAt: number;
+  /** How many others could not be checked. */
+  unchecked: number;
+  /** YYYY-MM-DD: the day of those prices. Null when there is no recent scan. */
+  pricesOn: string | null;
+}
+
+/** How many companies the choice was made from, so that a quiet day can say what was checked. Null when any part could not be read. */
+export function companiesLookedAt(rows: GoalIdeaRows): LookedAt | null {
+  if (!allRead(rows)) return null;
+  const { days, session, current } = sessionOf(rows);
+  const listed = new Set(rows.companies.flatMap((c) => (c.company_name?.trim() && c.industry?.trim() ? [name(c.symbol)] : [])));
+  const lookedAt = current ? [...listed].filter((symbol) => (days.get(symbol)?.close ?? null) !== null).length : 0;
+  return { lookedAt, unchecked: listed.size - lookedAt, pricesOn: current ? session : null };
+}
 
 /** The companies with something new about them, strongest first. Null when any part could not be read. */
 export function goalIdeas(rows: GoalIdeaRows): Idea[] | null {
   if (!allRead(rows)) return null;
   const { date } = rows;
-  const { days, session } = nameDays(rows.scans, rows.prior);
+  const { days, session, current } = sessionOf(rows);
   const then = nameDays(rows.month, []);
   const lastBar = Math.max(...rows.scans.map((s) => Date.parse(s.candle_time)));
-  const current = session !== null && daysFrom(session, date) >= 0 && daysFrom(session, date) <= SETUP_DAYS;
   // The day's last bar opens within the hour before the close. An earlier one is not a closing price.
-  const closed = current && lastBar + HOUR >= closeOn(session).getTime();
+  const closed = current && session !== null && lastBar + HOUR >= closeOn(session).getTime();
   const priceSource = sourceName(rows.priceSource);
-  const record = strongRecord(rows.outcomes, rows.labelledOn);
+  const counted = strongRecord(rows.outcomes, rows.labelledOn);
+  // The picture draws a bar for each one, so each one's move goes with the count.
+  const record = counted && { ...counted, moves: strongMoves(rows.outcomes).sort((a, b) => a - b), cost: WIN_THRESHOLD_PCT };
 
-  // With no industry on file it may be a fund, which is not a company to look at.
-  const companies = new Map(rows.companies.flatMap((c) => (c.company_name?.trim() && c.industry?.trim() ? [[name(c.symbol), c] as const] : [])));
+  // With no industry on file it may be a fund, which is not a company to look at. A small company is never offered:
+  // the message only shows companies the reader does not hold or watch.
+  const companies = new Map(rows.companies.flatMap((c) => (!isSmallName(c.symbol) && c.company_name?.trim() && c.industry?.trim() ? [[name(c.symbol), c] as const] : [])));
   const bought = insiderBuys(rows.insiders, new Set(companies.keys()), date);
   const sold = new Map<string, QuarterSales>();
   for (const row of rows.sales) if (isDay(row.quarterTo) && row.quarterTo > (sold.get(name(row.symbol))?.quarterTo ?? '')) sold.set(name(row.symbol), row);
@@ -195,13 +265,16 @@ export function goalIdeas(rows: GoalIdeaRows): Idea[] | null {
     const close = closed && priceSource && day?.close ? day.close : null;
     const was = then.days.get(symbol)?.close ?? null;
     const run = close && was && then.session ? believed(100 * (close / was - 1)) : null;
-    if (run !== null) risks.push({ kind: 'run', pct: run, days: daysFrom(then.session!, session!), source: priceSource!, on: session! });
+    if (run !== null) {
+      const closes = runCloses(rows.closes, symbol, { on: then.session!, close: was! }, { on: session!, close: close! });
+      risks.push({ kind: 'run', pct: run, days: daysFrom(then.session!, session!), source: priceSource!, on: session!, ...(closes ? { closes } : {}) });
+    }
 
     const idea: Idea = {
       symbol,
       company: company.company_name!.trim(),
       industry: company.industry!.trim(),
-      price: close ? { value: close, change: believed(day!.change), source: priceSource!, on: session! } : null,
+      price: close ? { value: close, change: believed(day!.change), source: priceSource!, on: session!, at: new Date(lastBar).toISOString() } : null,
       reasons,
       risks,
       ...(growth === null || !growthSource ? { salesUnknown: true as const } : {}),

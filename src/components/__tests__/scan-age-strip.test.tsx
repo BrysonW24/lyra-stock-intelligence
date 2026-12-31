@@ -5,6 +5,7 @@
  * scan is fresh, on sample data, or while the data could not be read at all (that has its own strip).
  */
 import { cleanup, render, screen } from '@testing-library/react';
+import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DashboardData } from '@/types/scanner';
 
@@ -13,7 +14,7 @@ vi.mock('@/lib/supabase/client', () => ({ isSupabaseConfigured: () => true, crea
 vi.mock('@/components/DualLauncher', () => ({ DualLauncher: () => null }));
 vi.mock('@/components/RatingPrompt', () => ({ RatingPrompt: () => null }));
 vi.mock('@/components/DemoConversionCta', () => ({ DemoConversionCta: () => null }));
-vi.mock('@/components/AlertStatusBadge', () => ({ AlertStatusBadge: () => null, OPEN_ACCOUNT_MENU_EVENT: 'lyra:account-menu-open' }));
+vi.mock('@/components/AlertsBell', () => ({ AlertsBell: () => null }));
 vi.mock('@/components/TickerQuickSearch', () => ({ TickerQuickSearch: () => null }));
 vi.mock('@/components/simple/ViewModeToggle', () => ({ ViewModeToggle: () => null }));
 
@@ -89,14 +90,54 @@ describe('the strip', () => {
     expect(strip.querySelector('time')?.getAttribute('datetime')).toBe(before(0.5));
   });
 
+  it.each([
+    { status: 'skipped', finishedAt: '' },
+    { status: 'success', finishedAt: before(-1) },
+  ])('does not imply an empty scan when the run time is unusable ($status)', (run) => {
+    render(<ScanAgeStrip run={run} />);
+    const strip = screen.getByTestId('scan-age');
+    expect(words(strip)).toContain('Scan time unknown.');
+    expect(words(strip)).toContain('Check the date beside each price.');
+    expect(strip.querySelector('time')).toBeNull();
+  });
+
   it('draws nothing while the scan is fresh', () => {
     const { container } = render(<ScanAgeStrip run={{ status: 'success', finishedAt: before(0.4) }} />);
     expect(container.firstChild).toBeNull();
   });
 
+  it('says how many names have no new price once that is more than one in ten, and nothing below it', () => {
+    const run = (count: number) => ({ status: 'success', finishedAt: before(0.2), late: { names: Array.from({ length: count }, (_, i) => `N${i}`), of: 99 } });
+    const { container, rerender } = render(<ScanAgeStrip run={run(9)} />);
+    expect(container.firstChild).toBeNull();
+    rerender(<ScanAgeStrip run={run(37)} />);
+    expect(words(screen.getByTestId('scan-age'))).toContain('37 of 99 names are not up to date.');
+    expect(words(screen.getByTestId('scan-age'))).toContain('Lists are missing them for now.');
+    expect(screen.getByRole('link', { name: '37 of 99 names are not up to date. Lists are missing them for now.' }).getAttribute('href')).toBe('/radar?show=behind');
+    expect(renderToString(<ScanAgeStrip run={run(37)} start={scanAge(run(37), NOW)} />)).toContain('37 of 99');
+  });
+
   it('is for widths under 640px only, where the header mark is not drawn', () => {
     render(<ScanAgeStrip run={{ status: 'success', finishedAt: before(30) }} />);
     expect(screen.getByTestId('scan-age').className.split(/\s+/)).toContain('sm:hidden');
+  });
+});
+
+// A phone's page jumped down by the strip's height once the browser took over: it was never in the first HTML.
+describe('the strip in the first HTML', () => {
+  const old = { status: 'success', finishedAt: before(6.5) };
+
+  it('is there from the server\'s answer, so nothing under it moves when the browser takes over', () => {
+    const html = renderToString(<ScanAgeStrip run={old} start={scanAge(old, NOW)} />);
+    expect(html).toContain('data-testid="scan-age"');
+    expect(html.replace(/\u00a0/g, ' ')).toContain('The last scan finished 6 hours');
+  });
+
+  it('is there through the frame, and is not there while the scan is fresh', () => {
+    const fresh = { status: 'success', finishedAt: before(0.4) };
+    const frame = (run: typeof old) => renderToString(<AppShellClient data={page({ latestRun: { ...run, timeframe: '1h' } as DashboardData['latestRun'] })} scanAgeAtStart={scanAge(run, NOW)}>x</AppShellClient>);
+    expect(frame(old)).toContain('data-testid="scan-age"');
+    expect(frame(fresh)).not.toContain('data-testid="scan-age"');
   });
 });
 

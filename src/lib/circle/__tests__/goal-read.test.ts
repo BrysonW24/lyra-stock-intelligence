@@ -1,4 +1,5 @@
 /** The figures behind the goal message. Every holding and amount is made up. */
+import { cacheGetOrThrow, resetCacheForTests } from '@/lib/cache';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ContextCard } from '@/lib/ai/context-card';
 import type { SavedGoal } from '@/lib/goal-input';
@@ -64,6 +65,14 @@ describe('the reader’s total against their path', () => {
     expect(await standing({ holdings: [], lots: [] })).toMatchObject({ cashOnly: true, dayChange: null });
     expect(await standing({ holdings: [], lots: [], cash: null })).toBeNull();
   });
+
+  it('says when no cash is saved, and counts a saved nought as a figure', async () => {
+    const none = await standing({ cash: null });
+    expect(none).toMatchObject({ noCash: true });
+    expect(none!.difference).toBeCloseTo(1_500 - pathValueOn(plan, '2026-12-23')!, 5);
+    expect(await standing({ cash: 0 })).not.toHaveProperty('noCash');
+    expect(await standing()).not.toHaveProperty('noCash');
+  });
 });
 
 describe('a goal that is an amount alone', () => {
@@ -97,6 +106,17 @@ describe('what a company is chosen from', () => {
     const whole = fakeSupabase({ stock_tickers: [], insider_buys: [], signal_outcomes: [], stock_signals: [], stock_candles: [] });
     return { from: (table: string) => (table === broken ? refused : whole.from(table)) } as unknown as SupabaseLike;
   };
+
+  it('requires the latest closing scan, accepting the Christmas Eve half-day across the long weekend', async () => {
+    const at = Date.parse('2026-12-27T23:02:00Z');
+    const expected = '2026-12-24T17:30:00.000Z';
+    for (const stamp of [expected, '2026-12-24T16:30:00.000Z', CLOSE_23, '']) {
+      const client = fakeSupabase({ stock_signals: stamp ? [bar('HLSX', stamp, 100)] : [] });
+      const found = await readGoalIdeaRows(client, at, '2026-12-28');
+      if (stamp === expected) expect(found.scans?.[0]?.candle_time).toBe(expected);
+      else expect(found.scans).toBeNull();
+    }
+  });
 
   it('is unknown, not empty, for a part that could not be read', async () => {
     const at = Date.parse('2026-12-23T23:02:00Z');
@@ -135,6 +155,31 @@ describe('what a company is chosen from', () => {
     expect(goalIdeas(all)).toBeNull();
   });
 
+  it('distinguishes an isolated sales quota failure from other errors and partially read accounts', async () => {
+    vi.stubEnv('UPSTASH_REDIS_REST_URL', 'https://cache.example.test');
+    vi.stubEnv('UPSTASH_REDIS_REST_TOKEN', 'sample');
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('rate limited', { status: 429 })));
+    resetCacheForTests();
+    try {
+      const quota = await cacheGetOrThrow('quota').catch((error) => error);
+      const load = async () => {
+        const insider_buys = ['HLSX', 'QLGT'].map((symbol, i) => ({ symbol, filed_on: '2026-12-21', accession: String(i) }));
+        const client = fakeSupabase({ stock_tickers: [], signal_outcomes: [], stock_signals: [], stock_candles: [], insider_buys }) as unknown as SupabaseLike;
+        return readGoalIdeaRows(client, Date.parse('2026-12-23T23:02:00Z'), '2026-12-24');
+      };
+      kept.mockRejectedValue(quota);
+      expect(await load()).toMatchObject({ sales: null, salesOverLimit: true });
+      kept.mockRejectedValueOnce(new Error('upstash over-limit'));
+      expect((await load()).salesOverLimit).toBeUndefined();
+      kept.mockResolvedValueOnce(read([YEAR_BEFORE, quarter('2026-10-31', figure(50, '2026-12-04'))]));
+      expect((await load()).salesOverLimit).toBeUndefined();
+    } finally {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+      resetCacheForTests();
+    }
+  });
+
   it('has no sales it cannot compare: none kept, a newer quarter unread, or either figure restated', async () => {
     const newest = figure(114, '2026-12-04');
     expect(await salesOf(null)).toEqual([]);
@@ -153,6 +198,33 @@ describe('what a company is chosen from', () => {
       stock_candles: candles,
     });
     const at = Date.parse('2026-12-23T23:02:00Z');
+
+    it('reads one close a day from that bar to the last, for the line of the run', async () => {
+      const candles = [
+        bar('HLSX', MONTH_AGO, 106.67),
+        // The middle of a day is not a close, and the last bar of a day wins.
+        bar('HLSX', '2026-11-24T19:30:00.000Z', 108),
+        bar('HLSX', '2026-11-24T20:30:00.000Z', 109),
+        { ...bar('HLSX', '2026-11-25T20:30:00.000Z', 1), source: 'finnhub' },
+        { ...bar('HLSX', '2026-11-27T20:30:00.000Z', 2), timeframe: '1d' },
+        bar('HLSX', CLOSE_23, 118),
+        // Nothing new about this one, so it is not read.
+        bar('QLGT', MONTH_AGO, 50),
+        bar('QLGT', CLOSE_23, 55),
+      ];
+      const { closes } = await readGoalIdeaRows(fakeSupabase(tables(candles)) as unknown as SupabaseLike, at, '2026-12-24');
+      expect([...closes!].sort((a, b) => a.on.localeCompare(b.on))).toEqual([
+        { symbol: 'HLSX', on: '2026-11-23', close: 106.67 },
+        { symbol: 'HLSX', on: '2026-11-24', close: 109 },
+        { symbol: 'HLSX', on: '2026-12-23', close: 118 },
+      ]);
+    });
+
+    it('has no closes for a line when there is no price a month before', async () => {
+      const { month, closes } = await readGoalIdeaRows(fakeSupabase(tables([bar('HLSX', CLOSE_23, 118)])) as unknown as SupabaseLike, at, '2026-12-24');
+      expect(month).toEqual([]);
+      expect(closes).toBeNull();
+    });
 
     it('is read from the stored hourly prices, for the companies with something new and no others', async () => {
       const candles = [bar('HLSX', CLOSE_23, 118), bar('HLSX', MONTH_AGO, 106.67), bar('QLGT', MONTH_AGO, 50), bar('HLSX', '2026-11-23T19:30:00.000Z', 105), bar('HLSX', '2026-11-24T20:30:00.000Z', 109), { ...bar('HLSX', MONTH_AGO, 1), timeframe: '1d' }];

@@ -9,18 +9,29 @@ const TABLE = 'telegram_chat_proofs';
 
 export const CONNECT_UNAVAILABLE = 'Connecting Telegram is not available yet. Nothing is sent to a Telegram chat from an account until it is.';
 
-/** False until migration 071 is applied, or without the service key. */
-export async function chatProofAvailable(client: SupabaseLike): Promise<boolean> {
+/** `missing` until migration 071 is applied. `unread` when this one check failed, and another may not. */
+export async function chatProofState(client: SupabaseLike): Promise<'ready' | 'missing' | 'unread'> {
   const { error } = await client.from(TABLE).select('chat_id').limit(1);
-  return !error;
+  if (!error) return 'ready';
+  return ['PGRST205', '42P01'].includes((error as { code?: string }).code ?? '') ? 'missing' : 'unread';
 }
 
-/** The chats this account confirmed. */
-export async function provenChatIds(client: SupabaseLike, userId: string): Promise<Set<string>> {
+/** False until migration 071 is applied, when it could not be read, or without the service key. */
+export async function chatProofAvailable(client: SupabaseLike): Promise<boolean> {
+  return (await chatProofState(client)) === 'ready';
+}
+
+/** The chats this account confirmed, or null when that could not be read. */
+export async function readProvenChatIds(client: SupabaseLike, userId: string): Promise<Set<string> | null> {
   const { data, error } = await client.from(TABLE).select('chat_id').eq('user_id', userId);
-  if (error) return new Set();
+  if (error) return null;
   const rows = (Array.isArray(data) ? data : data ? [data] : []) as { chat_id?: string }[];
   return new Set(rows.map((row) => String(row.chat_id ?? '')).filter(Boolean));
+}
+
+/** The chats this account confirmed. Ones that could not be read count as none. */
+export async function provenChatIds(client: SupabaseLike, userId: string): Promise<Set<string>> {
+  return (await readProvenChatIds(client, userId)) ?? new Set();
 }
 
 /** The account that confirmed this chat, if any. A table not yet applied is "nobody", not a failed read. */

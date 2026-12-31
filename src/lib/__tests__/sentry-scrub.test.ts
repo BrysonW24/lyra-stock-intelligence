@@ -69,6 +69,27 @@ describe('scrubSentryEvent', () => {
     ]) expect(cutWords(words)).toBe(cut);
   });
 
+  it('reads a very long row of dashes once, and still finds the page after one', () => {
+    const started = performance.now();
+    for (const row of ['-', 'a-', '-a.a', '-a.a-', 'ab-cd.ef', 'localhost-']) expect(cutWords(row.repeat(8_000))).toBe(row.repeat(8_000));
+    expect(performance.now() - started).toBeLessThan(1_000);
+    for (const site of ['my-app.a-b.com', 'a-.b-.com', '--.com', '1-2.x.y', 'x.1-app.com', 'src/my-app.com', 'on-localhost:3000', 'a.b-c.1-d.com'])
+      expect(cutWords(`${site}/tickers/QZXW`)).toBe(`${site}/tickers/[symbol]`);
+  });
+
+  it('reads a very long run of closing marks once, and takes the same marks off the end', () => {
+    const marks = ')'.repeat(31_000);
+    const started = performance.now();
+    for (let time = 0; time < 5; time += 1) {
+      expect(cutWords(`https://a.b/tickers/QZXW${marks}a`)).toBe('https://a.b/tickers/[symbol]');
+      expect(cutWords(`/tickers/[symbol]${marks}a`)).toBe('/tickers/[symbol]');
+    }
+    expect(cutWords(`/holdings${marks}`)).toBe('/holdings');
+    expect(performance.now() - started).toBeLessThan(1_000);
+    for (const ending of ['', ')', '],', ').', '...', '!}', ';:']) expect(cutWords(`/holdings${ending}`)).toBe('/holdings');
+    for (const inside of [')a', '.a', '(']) expect(cutWords(`/holdings${inside}`)).toBe('/other');
+  });
+
   it('drops a part, a tag or a context nobody listed', () => {
     const event = scrubSentryEvent({
       event_id: 'e1', level: 'error', tags: { runtime: 'node', holding: 'QZXW' }, fingerprint: ['QZXW'], user: { ip_address: '203.0.113.7' }, a_later_part: 'QZXW',

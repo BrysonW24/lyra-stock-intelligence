@@ -11,6 +11,7 @@ import { FallChart, FallRow, FallSpark } from '@/components/FallPictures';
 import { HandsOver } from '@/components/HandsOver';
 import { LogoTile } from '@/components/LogoTile';
 import { SKELETON } from '@/components/phone/Figure';
+import { useKeptRange } from '@/components/tickers/chart-choice';
 import { useFallLimit } from '@/components/portfolio/useFallLimit';
 import { Action, HeadlineFigure, ICON, Notice, RowActions, SourceLine, Tag, TextAction, kitLabelClass } from '@/components/ScreenKit';
 import { OpeningRow, Sheet, SpanSwitch, TextField } from '@/components/ScreenKitForms';
@@ -19,10 +20,11 @@ import { holdingsFall, type FallSpan } from '@/lib/below-peak';
 import { fallCard, fallTiles, nameFall, type LimitRead } from '@/lib/fall-card';
 import { FallLimitInput, MAX_FALL_LIMIT_PCT, MIN_FALL_LIMIT_PCT } from '@/lib/fall-limit';
 import { howItWorks } from '@/lib/how-it-works-links';
-import { dayInWords } from '@/lib/local-day';
+import { markSourceWords, sessionsBehind } from '@/lib/mark-price';
 import { whyWords } from '@/lib/portfolio-first-card';
 import { namesBySize, type ClosesBySymbol } from '@/lib/portfolio-lines';
 import { ADD_PURCHASE_DATE_HREF } from '@/lib/portfolio-totals';
+import { heldPriceWords } from '@/lib/mark-price';
 import { holdingsKey } from '@/lib/request-holding-actions';
 import { requestHoldingCloses } from '@/lib/request-holding-closes';
 import { requestPortfolioFrame } from '@/lib/request-portfolio-frame';
@@ -48,6 +50,8 @@ export interface NameNow {
   company?: string;
   price: string | null;
   move: { text: string; tone: 'up' | 'down' | 'flat' } | null;
+  /** The holding `price` is of, to say where it is from and its close. Left out for a made-up price, which has neither. */
+  held?: PortfolioHolding | null;
 }
 const MOVE = { up: 'text-positive', down: 'text-negative-soft', flat: 'text-ink-2' } as const;
 
@@ -76,14 +80,14 @@ function useCloses(key: string): { closes: ClosesBySymbol | null | undefined; ag
   };
 }
 
-/** The last day any of these closes is from, for the source line. */
-function sourceOf(closes: ClosesBySymbol | null | undefined): string {
-  let last: { day: string; open: boolean } | null = null;
-  for (const series of Object.values(closes ?? {})) {
-    const day = series?.dates[series.dates.length - 1];
-    if (series && day && (!last || day > last.day)) last = { day, open: series.lastDayFinished === false };
-  }
-  return last ? `Prices: Yahoo Finance, ${dayInWords(last.day)}${last.open ? ' so far' : ' close'}` : 'Prices: Yahoo Finance';
+/** The day these closes run to, each exchange's own: a US line can end the day before an Australian one. */
+function sourceOf(closes: ClosesBySymbol | null | undefined, label = 'Prices'): string {
+  const last = Object.entries(closes ?? {}).flatMap(([symbol, series]) => {
+    const priceDay = series?.dates.at(-1);
+    return series && priceDay ? [{ symbol, priceDay, priceFinal: series.lastDayFinished !== false }] : [];
+  });
+  const from = `${label}: Yahoo Finance`;
+  return markSourceWords(sessionsBehind(last), undefined, from) ?? from;
 }
 
 const Facts = ({ facts }: { facts: string[] }) =>
@@ -99,10 +103,14 @@ function Reading() {
   );
 }
 
-function NotRead({ says = 'Your past prices did not load.', onAgain }: { says?: string; onAgain: () => void }) {
+function NotRead({ symbol, onAgain }: { symbol?: string; onAgain: () => void }) {
   return (
     <div className="grid gap-[12px]">
-      <Notice kind="trouble" headline={says} lines={['Nothing is shown in its place.']} />
+      {symbol ? (
+        <Notice kind="trouble" headline={`Lyra could not load the chart of ${symbol}'s fall from its peak.`} />
+      ) : (
+        <Notice kind="trouble" headline="Your past prices did not load." />
+      )}
       <Action quiet wide onClick={onAgain}>Try again</Action>
     </div>
   );
@@ -135,7 +143,7 @@ function LimitSheet({ limit, account, onSave, onClose }: { limit: LimitRead; acc
           inputMode="numeric"
           input={{ name: 'limit', autoComplete: 'off', maxLength: 2, enterKeyHint: 'done' }}
           suffix={<span aria-hidden className="pr-[8px] text-body text-ink-3">%</span>}
-          hint={<Sentences plain headline={account ? 'Only you see it.' : 'Kept on this device.'} lines={['It is a line on your chart and nothing else.']} />}
+          hint={<Sentences plain headline={account ? 'Only you see it.' : 'Kept on this device.'} lines={[account ? 'Lyra marks it wherever it shows you a fall.' : 'It is a line on your chart and nothing else.']} />}
           error={error ? <Sentences plain headline={error[0]} lines={error.slice(1)} /> : undefined}
         />
         <Action wide type="submit" disabled={busy}>Save</Action>
@@ -277,18 +285,19 @@ export const fallKey = (symbol: string) => `${FALL}${symbol}`;
 export const fallSymbol = (key: string | null) => (key?.startsWith(FALL) ? key.slice(FALL.length) : null);
 
 /** One name below its own peak: the card and its rows, for Portfolio's opened name and the stock page of a name you hold. */
-export function NameFallCard({ symbol, currency, account, reason }: { symbol: string; currency: string; account: boolean; reason?: string }) {
+export function NameFallCard({ symbol, currency, account, reason, priceFrom }: { symbol: string; currency: string; account: boolean; reason?: string; /** Where the price in the heading is from: said until the past closes are in, and beside them when they are from another source or day. */ priceFrom?: string | null }) {
   const { closes, again } = useCloses(symbol);
   const { limit } = useFallLimit(account);
-  const [span, setSpan] = useState<FallSpan>('1Y');
+  const [span, setSpan] = useKeptRange<FallSpan>(`fall:${symbol}`, '1Y', ONE_NAME.map((option) => option.value));
   const loading = closes === undefined || limit === null;
   const name = loading || !closes ? null : nameFall(symbol, closes[symbol], currency, span, limit.state === 'set' ? limit.pct : null);
+  const apart = name && priceFrom && priceFrom !== sourceOf(closes, 'Share prices');
   return (
     <div className="grid min-w-0 gap-[12px]" data-name-fall={symbol}>
       <section className={CARD} aria-label={`${symbol} below its own peak`} aria-busy={loading || undefined}>
-        {loading ? <Reading /> : !name ? <NotRead says={`No past prices were read for ${symbol}.`} onAgain={again} /> : (
+        {loading ? <Reading /> : !name ? <NotRead symbol={symbol} onAgain={again} /> : (
           <>
-            <HeadlineFigure label={name.label} value={name.value} />
+            <HeadlineFigure label={name.label} value={name.value} note={name.basis} />
             <p className="mt-[2px] text-body text-ink-2">{name.sub}</p>
             {name.periods ? <div className="mt-[16px]"><SpanSwitch label="Period of the fall" value={span} onChange={setSpan} options={ONE_NAME} /></div> : null}
             <div className={name.periods ? 'mt-[8px]' : 'mt-[16px]'}><FallChart picture={name.picture} label={name.spoken} /></div>
@@ -303,7 +312,8 @@ export function NameFallCard({ symbol, currency, account, reason }: { symbol: st
           {reason ? <OpeningRow name="Why you own it" second="Your note" chevron="right"><p className="whitespace-pre-line break-words text-sub text-ink">{reason}</p></OpeningRow> : null}
         </ul>
       ) : null}
-      {name ? <SourceLine source={sourceOf(closes)} href={howItWorks('watchlistPortfolio')} /> : null}
+      {apart ? <SourceLine lines={[{ text: priceFrom }, { text: sourceOf(closes, 'The fall') }]} href={howItWorks('watchlistPortfolio')} />
+        : name ? <SourceLine source={sourceOf(closes)} href={howItWorks('watchlistPortfolio')} /> : priceFrom ? <SourceLine source={priceFrom} href={howItWorks('watchlistPortfolio')} /> : null}
     </div>
   );
 }
@@ -330,7 +340,7 @@ export function NameFallPage({ symbol, now, currency, account, reason, onBack }:
           </p>
         </div>
       </div>
-      <NameFallCard symbol={symbol} currency={currency} account={account} reason={reason} />
+      <NameFallCard symbol={symbol} currency={currency} account={account} reason={reason} priceFrom={now.price && now.held ? heldPriceWords([now.held]) : null} />
     </div>
   );
 }

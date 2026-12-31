@@ -29,7 +29,7 @@ const ATTENTION_WEIGHT = 0.5;
 const UNDATED_RECENCY = 45;
 
 const EARLY_STAGES: LifecycleStage[] = ['concept', 'funded', 'contracted'];
-const LATE_STAGES: LifecycleStage[] = ['scaling', 'crowded'];
+export const LATE_STAGES: LifecycleStage[] = ['scaling', 'crowded'];
 
 // --- Inputs (pure; the repo maps DB rows onto these) ---------------------------------------------
 
@@ -83,8 +83,9 @@ export interface TwinInputs {
 /**
  * Where the capital came from. `setup`: there is no practice account, so it is the cash saved in setup.
  * `unread`: the practice account could not be read, which is not the same as having none, so there is no capital.
+ * `setup_unread`: there is no practice account, and the cash saved in setup could not be read.
  */
-export type CapitalFrom = 'practice_account' | 'setup' | 'unread';
+export type CapitalFrom = 'practice_account' | 'setup' | 'unread' | 'setup_unread';
 
 // --- Outputs -------------------------------------------------------------------------------------
 
