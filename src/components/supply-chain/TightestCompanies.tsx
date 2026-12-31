@@ -1,3 +1,4 @@
+import { RetryPrices } from '@/components/radar/RetryPrices';
 import { TickerRow } from '@/components/ScreenKit';
 import { HoldingTiles, TilesOutline, percentFromStart, type HoldingTile } from '@/components/ScreenKitCharts';
 import type { RowCloses, RowClosesRead } from '@/components/radar/useRowCloses';
@@ -53,6 +54,7 @@ export function TightestCompanies({ title, companies, closes }: { title: string;
         </ul>
       ) : null}
       {closes.status === 'failed' && companies.length > 0 ? <p role="status" className="pt-[8px] text-xs text-ink-3">{PRICES_NOT_READ}</p> : null}
+      {companies.length > 0 ? <RetryPrices again={closes.again} /> : null}
     </section>
   );
 }

@@ -3,6 +3,7 @@
 import { Landmark } from 'lucide-react';
 import { DayMarkLine } from '@/components/DayMark';
 import { LogoTile } from '@/components/LogoTile';
+import { RetryPrices } from '@/components/radar/RetryPrices';
 import { Action, EmptyState, HeadlineFigure, IconTile, ListCard, TickerRow } from '@/components/ScreenKit';
 import { DatesLine, Spark } from '@/components/ScreenKitCharts';
 import { Chips, Segmented } from '@/components/ScreenKitForms';
@@ -58,7 +59,12 @@ export function WinnersCard({ winners, names, prices, all, onAll, onOpen }: { wi
         title="Who is winning them"
         sub={shown.some(({ symbol }) => lineOf(prices.rows[symbol])) ? 'Lines show 30 days' : undefined}
         foot={prices.status === 'failed' ? [NOT_READ] : undefined}
-        actions={winners.length > FIRST_COMPANIES ? <Action quiet wide onClick={() => onAll(!all)}>{all ? 'Show fewer' : `Show all ${winners.length} companies`}</Action> : undefined}
+        actions={winners.length > FIRST_COMPANIES || prices.again ? (
+          <>
+            <RetryPrices again={prices.again} />
+            {winners.length > FIRST_COMPANIES ? <Action quiet wide onClick={() => onAll(!all)}>{all ? 'Show fewer' : `Show all ${winners.length} companies`}</Action> : null}
+          </>
+        ) : undefined}
       >
         {shown.map((winner) => {
           const row = prices.rows[winner.symbol];
@@ -176,6 +182,7 @@ export function CompanyContractsCard({ winner, names, prices, readAt, hasStockPa
         />
       </ul>
       {prices.status === 'failed' ? <p className="px-[16px] pb-[12px] text-xs text-ink-3">{NOT_READ}</p> : null}
+      {prices.again ? <div className="px-[16px]"><RetryPrices again={prices.again} /></div> : null}
     </section>
   );
 }

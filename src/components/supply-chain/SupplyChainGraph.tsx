@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import { RetryPrices } from '@/components/radar/RetryPrices';
 import { ListCard, SourceLine, TickerRow } from '@/components/ScreenKit';
 import { ChartKeys } from '@/components/ScreenKitCharts';
 import { Chips, PageHeader } from '@/components/ScreenKitForms';
@@ -168,6 +169,7 @@ export function SupplyChainLink({ id }: { id: string }) {
         </ListCard>
       ) : null}
       {closes.status === 'failed' ? <p role="status" className={CARD_LINE}>{PRICES_NOT_READ}</p> : null}
+      <RetryPrices again={closes.again} />
       <RelationshipCheck id={id} inputs={link.node.commodities} />
       <section aria-label="What would break this" className={CARD}>
         <h2 className={`${CARD_TITLE} pb-[4px]`}>What would break this</h2>

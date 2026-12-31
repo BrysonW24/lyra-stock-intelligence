@@ -231,6 +231,13 @@ describe('the trades', () => {
     expect(rows()).toHaveLength(12);
     expect(screen.getByText('Prices could not be read just now.')).toBeTruthy();
     expect(source().parentElement!.textContent).not.toContain('Yahoo');
+    // Another try asks again on the spot, and while it still fails the button stays.
+    const before = closesRead.mock.calls.length;
+    fireEvent.click(screen.getByRole('button', { name: 'Try again to read the prices' }));
+    expect(document.activeElement).not.toBe(document.body);
+    await settle();
+    expect(closesRead.mock.calls.length).toBe(before + 1);
+    expect(screen.getByRole('button', { name: 'Try again to read the prices' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Show more trades' }));
     await settle();
     expect(rows()).toHaveLength(13);

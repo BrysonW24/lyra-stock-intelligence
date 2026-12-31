@@ -346,6 +346,11 @@ describe('a listing opened on its own page', () => {
     expect(said()).toContain('Some daily closes could not be read.');
     expect(said()).toContain('+41.0%');
     expect(said()).not.toContain('Return column is empty');
+    read.closes = CLOSES;
+    fireEvent.click(screen.getByRole('button', { name: 'Try again to read the prices' }));
+    await act(async () => {});
+    expect(said()).not.toContain('Some daily closes could not be read.');
+    expect(screen.queryByRole('button', { name: 'Try again to read the prices' })).toBeNull();
   });
 
   it('leads with the change since its first close, over a dated chart with that close dashed', async () => {
