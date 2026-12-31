@@ -12,7 +12,7 @@ import { againstYearEarlier, type Quarter, type QuarterFigure } from '@/lib/sec/
  * - The two figures are on one footing. A year-earlier quarter the company has since restated is read at the figure
  *   it gave last, up to the report the newest quarter came in. Where that figure is not known, or the newest quarter
  *   itself was restated, there is no fair comparison and no row.
- * - The day is the day the results were announced, when the company's own notice to SEC gives it (`announcedAt`). Without
+ * - The day is the day the results were announced, when the company's own notice to SEC gives it (`announcedIn`). Without
  *   that it is the day the report was filed, and the row says so: the results were often out weeks before.
  * - No row says the price moved because of the results.
  */
@@ -33,14 +33,15 @@ function onTheSameFooting(figure: QuarterFigure, filed: string): number | null {
 }
 
 /**
- * The moment a quarter's results came out: when SEC accepted the company's results notice (an 8-K with item 2.02), which
- * can come weeks before the full report. Null unless exactly one notice was filed after the quarter ended and by the day
+ * The company's own notice of a quarter's results (an 8-K with item 2.02), and the moment they came out: when SEC
+ * accepted it, which can be weeks before the full report. Null unless exactly one notice was filed after the quarter ended and by the day
  * the report was. With none, the results may have come out unseen. With two, one may be early sales or a delivery count,
  * and which one gave the results is not known.
  */
-function announcedAt(filings: readonly IndexedFiling[], periodEnd: string, reportFiled: string): string | null {
+function announcedIn(filings: readonly IndexedFiling[], periodEnd: string, reportFiled: string): { at: string; notice: IndexedFiling } | null {
   const notices = filings.filter(({ form, filed }) => form === '8-K' && filed > periodEnd && filed <= reportFiled);
-  return notices.length === 1 ? acceptedInstant(notices[0]!) : null;
+  const at = notices.length === 1 ? acceptedInstant(notices[0]!) : null;
+  return at ? { at, notice: notices[0]! } : null;
 }
 
 function salesWords(now: number, before: number): string {
@@ -78,8 +79,8 @@ export function newestResults(kept: KeptQuarters | null, filings: readonly Index
   if (before === null || before <= 0 || !value) return null;
   const filing = filings.find((entry) => entry.accession === sales.accession);
   const { periodEnd } = pair.latest;
-  const announced = announcedAt(filings, periodEnd, sales.filed);
-  const day = announced ? nyParts(new Date(announced)).date : sales.filed;
+  const announced = announcedIn(filings, periodEnd, sales.filed);
+  const day = announced ? nyParts(new Date(announced.at)).date : sales.filed;
   return {
     id: `results:${sales.filed}:${sales.accession}`,
     kind: 'results',
@@ -89,8 +90,10 @@ export function newestResults(kept: KeptQuarters | null, filings: readonly Index
     value,
     // The report itself, or its page on SEC's site when the filing list has not been read.
     href: filing ? filingUrl(kept.cik, filing) : `https://www.sec.gov/Archives/edgar/data/${kept.cik}/${sales.accession.replace(/-/g, '')}/${sales.accession}-index.htm`,
+    // The report gives the figure and the notice gives the day, so the dot links the notice.
+    ...(announced ? { dotHref: filingUrl(kept.cik, announced.notice) } : {}),
     day,
     // The full report's own time is never used: a dot there would say the results were news weeks after they were out.
-    dated: announced ? { kind: 'published', at: announced } : { kind: 'published', day: sales.filed },
+    dated: announced ? { kind: 'published', at: announced.at } : { kind: 'published', day: sales.filed },
   };
 }

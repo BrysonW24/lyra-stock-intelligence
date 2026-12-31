@@ -36,7 +36,7 @@ export interface CandlePin {
   number: number;
   title: string;
   detail: string;
-  /** What its row opens, on the source's own site. */
+  /** The page that backs it, on the source's own site. */
   href?: string;
 }
 
