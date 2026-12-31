@@ -116,3 +116,29 @@ export function followedQuestions(questions: readonly string[], names: (question
   }
   return lastTwo;
 }
+
+/** The newest question sets what it names beside something: "compare it with AMD", "vs AMD?", "how does AMD stack up?". */
+const SETS_BESIDE = /\bcompar(?:e|es|ed|ing|ison)\b|\bvs\b|\bversus\b|\bside by side\b|\bstacks? up\b|\bagainst\b/i;
+/** The same, said with a word that points back: "is AMD cheaper than it?", "AMD or that one?". "Than it was" points at no company. */
+const BESIDE_IT = /\b(?:than|or) (?:it|them|that one|the other one)\b(?! (?:was|is|did|does|used|had|has|were|are|will|would|can|could|might|should)\b)/i;
+/** What a company is set beside when it is not another company: its peers, its sector, the market, its own past, what was expected of it. */
+const NOT_A_COMPANY = /\b(?:peers?|rivals?|competitors?|sector|industry|market|index|benchmark|average|median|the rest|others|theme|s&p|nasdaq|asx|years?|quarters?|months?|weeks?|over time|history|historical|previous|prior|past|own|expectations?|estimates?|guidance|forecasts?|consensus|targets?)\b/i;
+
+/**
+ * The companies named earlier that the newest question sets its own company beside, in the order they were named.
+ * "Tell me about Nvidia", then "compare it with Dell": the answer needs Nvidia too, and the newest question names
+ * Dell alone. Empty unless the newest question names one company and sets it beside another it does not name. The
+ * earlier company is the last one named, found back through questions that point back, as a follow-up is. A change
+ * of subject on the way stops the search. `names` gives the companies one question names.
+ */
+export function setBeside(questions: readonly string[], names: (question: string) => readonly string[]): string[] {
+  const newest = questions.at(-1) ?? '';
+  const current = names(newest);
+  if (current.length !== 1 || !(BESIDE_IT.test(newest) || (SETS_BESIDE.test(newest) && !NOT_A_COMPANY.test(newest)))) return [];
+  for (let at = questions.length - 2; at >= 0; at -= 1) {
+    const earlier = names(questions[at]!);
+    if (earlier.length > 0) return earlier.filter((symbol) => !current.includes(symbol));
+    if (!POINTS_BACK.test(questions[at]!)) break;
+  }
+  return [];
+}
