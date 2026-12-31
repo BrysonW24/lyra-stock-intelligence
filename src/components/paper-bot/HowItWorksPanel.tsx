@@ -25,7 +25,7 @@ export function HowItWorksPanel({ open, onToggle }: { open: boolean; onToggle: (
   return (
     <div className="terminal-panel rounded-panel p-3">
       <button type="button" onClick={onToggle} className="flex min-h-[44px] w-full items-center gap-2 text-left">
-        <Sparkles size={13} className="text-pending" />
+        <Sparkles aria-hidden size={13} className="text-pending" />
         <span className="text-xs font-semibold text-ink-title">What is this, and why?</span>
         <span className="ml-auto text-xs text-ink-dim">{open ? 'hide' : 'show'}</span>
       </button>
@@ -43,7 +43,7 @@ export function HowItWorksPanel({ open, onToggle }: { open: boolean; onToggle: (
               return (
                 <li key={step.title} className="flex items-start gap-2.5">
                   <span className="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-cell border border-line bg-chrome text-pending">
-                    <Icon size={13} />
+                    <Icon aria-hidden size={13} />
                   </span>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5">

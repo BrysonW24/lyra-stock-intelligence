@@ -105,7 +105,7 @@ export function SourceList({ indicators }: { indicators: EconomyIndicator[] }) {
                 rel="noopener noreferrer"
                 className="inline-flex shrink-0 items-center gap-0.5 text-ink-2 underline-offset-2 hover:text-accent hover:underline min-h-11 md:min-h-7 md:[@media(pointer:coarse)]:min-h-11"
               >
-                {sourceLinkWords(i)} <ArrowUpRight size={11} />
+                {sourceLinkWords(i)} <ArrowUpRight aria-hidden size={11} />
               </a>
             )}
           </li>
@@ -359,8 +359,8 @@ function TileDetail({ indicator: i, indicators, question, ask, today, open }: {
           {/* The chart's credit names the publication, as drawn; the agency's own key for the series is kept here. */}
           <p className="break-words text-xs text-ink-3">Series: {i.seriesKey}</p>
           <div className="flex flex-wrap gap-x-4">
-            {i.sourceUrl && <a className={externalClass} target="_blank" rel="noopener noreferrer" href={i.sourceUrl}>{sourceLinkWords(i)} <ArrowUpRight size={14} /></a>}
-            {next && <a className={externalClass} target="_blank" rel="noopener noreferrer" href={next.url}>{next.agency === 'RBA' ? 'RBA schedule' : 'ABS calendar'} <ArrowUpRight size={14} /></a>}
+            {i.sourceUrl && <a className={externalClass} target="_blank" rel="noopener noreferrer" href={i.sourceUrl}>{sourceLinkWords(i)} <ArrowUpRight aria-hidden size={14} /></a>}
+            {next && <a className={externalClass} target="_blank" rel="noopener noreferrer" href={next.url}>{next.agency === 'RBA' ? 'RBA schedule' : 'ABS calendar'} <ArrowUpRight aria-hidden size={14} /></a>}
           </div>
         </OpeningRow>
         {readable(i) ? <OpeningRow name="View readings" openGroup={`economy-${i.id}`}><Readings indicator={i} /></OpeningRow> : null}

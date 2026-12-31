@@ -284,7 +284,7 @@ function SaveGhost({ result }: { result: LabResult }) {
           : 'border-ink/12 bg-ink/[0.03] text-ink-2 hover:border-ink/25 hover:text-ink-title'
       }`}
     >
-      {saved ? <BookmarkCheck size={12} /> : <Bookmark size={12} />} {saved ? 'Saved' : 'Save'}
+      {saved ? <BookmarkCheck aria-hidden size={12} /> : <Bookmark aria-hidden size={12} />} {saved ? 'Saved' : 'Save'}
     </button>
   );
 }
@@ -439,7 +439,7 @@ function CandidateCard({ result, rank, focus, source, sample, scanned }: { resul
       {/* Primary risk */}
       <div className="mt-2.5 flex items-start justify-between gap-2 rounded-lg border border-ink/8 bg-ink/[0.02] px-2.5 py-1.5">
         <span className="flex min-w-0 items-start gap-1.5 text-xs text-ink-2">
-          <AlertTriangle size={12} className="mt-0.5 shrink-0 text-accent" />
+          <AlertTriangle aria-hidden size={12} className="mt-0.5 shrink-0 text-accent" />
           <span className="min-w-0">
             <span className="mr-1 text-xs font-semibold uppercase tracking-wide text-ink-3">Primary risk</span>
             {r.primaryRisk}
@@ -467,11 +467,11 @@ function CandidateCard({ result, rank, focus, source, sample, scanned }: { resul
           {detailOpen ? 'Close finding' : 'Open finding'}
         </button>
         <SaveGhost result={r} />
-        <GhostLink href="/comparison" icon={<GitCompare size={12} />} label="Compare" />
+        <GhostLink href="/comparison" icon={<GitCompare aria-hidden size={12} />} label="Compare" />
       </div>
       <div className="mt-1.5 grid grid-cols-2 gap-1.5">
         <AskGhost symbol={r.symbol} sample={sample} scanned={scanned} />
-        <GhostLink href="/paper-bot" icon={<Bot size={12} />} label="Practice account" />
+        <GhostLink href="/paper-bot" icon={<Bot aria-hidden size={12} />} label="Practice account" />
       </div>
 
       {/* Full finding decode */}
@@ -595,7 +595,7 @@ export function RadarDetail({ s }: { s: SignalRow }) {
       <Section title="Provenance">
         <p className="text-xs text-ink-3">Deterministic score (TS + Python golden-vector parity). Scored {scoredWhen(s)}{s.sample ? '' : <MarkedText text=", on Yahoo Finance prices" />}.</p>
         <Link href={`/tickers/${s.symbol}`} className="mt-1.5 inline-flex min-h-11 items-center gap-1 text-xs text-blue-info hover:underline">
-          Open full ticker view <ArrowRight size={12} />
+          Open full ticker view <ArrowRight aria-hidden size={12} />
         </Link>
       </Section>
     </>
@@ -757,7 +757,7 @@ function EwDetail({ r, focus }: { r: EmergingWinnerResult; focus: string[] }) {
           {r.engine_version} · {sydneyDayTime(r.generated_at)}
         </p>
         <Link href="/emerging-winners" className="mt-1.5 inline-flex min-h-11 items-center gap-1 text-xs text-blue-info hover:underline">
-          Open the full card in Rising names <ArrowRight size={12} />
+          Open the full card in Rising names <ArrowRight aria-hidden size={12} />
         </Link>
       </Section>
     </>

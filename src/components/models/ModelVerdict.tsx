@@ -677,7 +677,7 @@ export function ModelVerdict({ evidence = loadModelEvidence() }: { evidence?: Ev
                       <span className="ml-2 rounded-chip bg-accent-tint px-2 py-0.5 font-mono text-xs text-accent">forced over floor</span>
                     ) : null}
                   </span>
-                  <ChevronDown size={13} className={`text-ink-3 transition-transform ${showPromotion ? 'rotate-180' : ''}`} />
+                  <ChevronDown aria-hidden size={13} className={`text-ink-3 transition-transform ${showPromotion ? 'rotate-180' : ''}`} />
                 </button>
                 {showPromotion ? (
                   <div className="border-t border-line px-3 py-2">

@@ -46,7 +46,7 @@ export function PrimeSetupsHelp({ asLink = false }: { asLink?: boolean } = {}) {
           className="-m-[12.625px] group grid h-11 w-11 shrink-0 place-items-center text-ink-3 transition hover:text-ink"
         >
           <span className="grid h-5 w-5 place-items-center rounded-full border border-line-strong transition group-hover:border-line-hair">
-            <HelpCircle size={12} />
+            <HelpCircle aria-hidden size={12} />
           </span>
         </button>
       )}
@@ -84,7 +84,7 @@ export function PrimeSetupsHelp({ asLink = false }: { asLink?: boolean } = {}) {
           {CONDITIONS.map((c, i) => (
             <div key={c.label} className="flex items-start gap-2 rounded-cell border border-line bg-panel p-2.5">
               <span className="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-cell border border-positive/40 bg-positive-tint text-positive">
-                <c.icon size={13} />
+                <c.icon aria-hidden size={13} />
               </span>
               <div className="min-w-0">
                 <p className="flex flex-wrap items-center gap-1.5 text-[12px] font-semibold text-ink">

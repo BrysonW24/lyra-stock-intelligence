@@ -31,7 +31,7 @@ function SourcePicture({ id }: { id: SourceCard['id'] }) {
   switch (id) {
     case 'prices':
       return (
-        <svg viewBox="0 0 120 56" className={size}>
+        <svg aria-hidden viewBox="0 0 120 56" className={size}>
           {[
             [14, 8, 38, 9, 12, 18, '#e06a6a'],
             [32, 18, 48, 27, 22, 18, '#e06a6a'],
@@ -49,7 +49,7 @@ function SourcePicture({ id }: { id: SourceCard['id'] }) {
       );
     case 'results':
       return (
-        <svg viewBox="0 0 120 56" className={size}>
+        <svg aria-hidden viewBox="0 0 120 56" className={size}>
           <rect x="10" y="38" width="16" height="14" rx="3" fill="#9cc2ff" />
           <rect x="32" y="30" width="16" height="22" rx="3" fill="#6b9bff" />
           <rect x="54" y="22" width="16" height="30" rx="3" fill="#3f7bff" />
@@ -59,7 +59,7 @@ function SourcePicture({ id }: { id: SourceCard['id'] }) {
       );
     case 'investors':
       return (
-        <svg viewBox="0 0 120 56" className={size}>
+        <svg aria-hidden viewBox="0 0 120 56" className={size}>
           <circle cx="60" cy="28" r="24" fill="#d9ccfb" />
           <path d="M60 28V4A24 24 0 0 1 81 40Z" fill="#8b6be0" />
           <path d="M60 28L81 40A24 24 0 0 1 48 49Z" fill="#b79bff" />
@@ -67,7 +67,7 @@ function SourcePicture({ id }: { id: SourceCard['id'] }) {
       );
     case 'government':
       return (
-        <svg viewBox="0 0 120 56" className={size}>
+        <svg aria-hidden viewBox="0 0 120 56" className={size}>
           <path d="M60 4L98 20H22Z" fill="#e08a1e" />
           <g fill="#f3b566">
             <rect x="30" y="24" width="8" height="20" />
@@ -80,7 +80,7 @@ function SourcePicture({ id }: { id: SourceCard['id'] }) {
       );
     case 'economy':
       return (
-        <svg viewBox="0 0 120 56" className={size}>
+        <svg aria-hidden viewBox="0 0 120 56" className={size}>
           <path d="M8 46C28 46 30 14 52 16S74 40 90 30L112 10" fill="none" stroke="#1f9d66" strokeWidth="4" strokeLinecap="round" />
           <circle cx="112" cy="10" r="5" fill="#1f9d66" />
           <path d="M8 53H112" stroke="#b9d9ca" strokeWidth="2" />
@@ -88,7 +88,7 @@ function SourcePicture({ id }: { id: SourceCard['id'] }) {
       );
     case 'news':
       return (
-        <svg viewBox="0 0 120 56" className={size}>
+        <svg aria-hidden viewBox="0 0 120 56" className={size}>
           <rect x="24" y="4" width="72" height="48" rx="6" fill="#fff" stroke="#9cc2ff" strokeWidth="2" />
           <rect x="32" y="12" width="24" height="18" rx="3" fill="#5BC8FF" />
           <g stroke="#9cb3d6" strokeWidth="3" strokeLinecap="round">

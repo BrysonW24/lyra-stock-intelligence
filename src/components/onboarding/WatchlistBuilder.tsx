@@ -89,7 +89,7 @@ export function WatchlistBuilder({ watchlist, onChange, onNext, hideContinue }: 
                       aria-label={`Remove ${item.symbol}`}
                       className="-m-2 grid h-11 w-11 place-items-center text-ink-3 transition hover:text-negative"
                     >
-                      <X size={15} />
+                      <X aria-hidden size={15} />
                     </button>
                   </div>
                 </div>

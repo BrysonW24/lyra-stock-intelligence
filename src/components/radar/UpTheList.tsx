@@ -36,7 +36,7 @@ export function ListLines({ list }: { list: UpTheList }) {
       <span />
       <span>{Array.from({ length: TOP }, (_, i) => <span key={i} className="block h-[20px]">{i + 1}</span>)}</span>
       <span className="relative mx-[6px] block" style={{ height: TOP * ROW }}>
-        <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 h-full w-full overflow-visible">
+        <svg aria-hidden viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 h-full w-full overflow-visible">
           {drawn.map((name) => (
             <path
               key={name.symbol}
