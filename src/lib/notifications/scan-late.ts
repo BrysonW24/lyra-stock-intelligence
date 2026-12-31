@@ -12,8 +12,11 @@
  * missing on the next trading day does. A run of any result counts, one the market-hours guard skipped
  * included: this asks whether scans are being started and finished, and a failed scan pages on its own.
  *
- * Once per outage: two rows in `read_claims` (migration 127). The told row says whether the owner has been
- * told, 'held' for yes. It is written only after Telegram has accepted the message, so it is never ahead of
+ * Once per outage with a sound, and at most once before that without one. The night check is silent, so what it says is
+ * kept in a row of its own: a scan still missing at the next daytime check is told again, with a sound.
+ *
+ * Three rows in `read_claims` (migration 127). The told row says whether the owner has been told with a sound,
+ * and the noted row whether the silent note went, 'held' for yes. Each is written only after Telegram has accepted the message, so it is never ahead of
  * what was sent. The sending row stops two starts that overlap from both sending. It holds for SENDING_MS and
  * then lapses on its own, so a start that stopped half way, or a write that landed late, holds up no later
  * start: they are ten minutes apart. When it is not known whether a message or its record went through, the
@@ -35,9 +38,11 @@ export const LATE_AFTER_MS = 3 * 3_600_000;
 const STEP_LIMIT_MS = 1_500;
 
 const TABLE = 'read_claims';
-/** Two rows for good: a hash of each name, with no reader in it. */
+/** Three rows for good: a hash of each name, with no reader in it. */
 export const rowOf = (name: string): string => createHash('sha256').update(name).digest('hex');
 export const TOLD_ROW = rowOf('scan-late:owner-told');
+/** The silent note at night. It never stands in for the told row. */
+export const NOTED_ROW = rowOf('scan-late:owner-noted');
 export const SENDING_ROW = rowOf('scan-late:sending');
 /** Longer than one whole check can take (under 15 seconds), and shorter than the ten minutes between starts. */
 export const SENDING_MS = 2 * 60_000;
@@ -62,9 +67,9 @@ async function newestFinish(client: SupabaseLike): Promise<number | null> {
   return Number.isFinite(at) ? at : null;
 }
 
-/** Whether the owner has been told of an outage that has not been called over. Throws when the database cannot say. */
-async function ownerTold(client: SupabaseLike): Promise<boolean> {
-  const { data, error } = await step(client.from(TABLE).select('state').eq('claim_hash', TOLD_ROW).limit(1));
+/** Whether that message has gone for an outage that has not been called over. Throws when the database cannot say. */
+async function isHeld(client: SupabaseLike, row: string): Promise<boolean> {
+  const { data, error } = await step(client.from(TABLE).select('state').eq('claim_hash', row).limit(1));
   if (error || !Array.isArray(data)) throw new Error('unreadable');
   return (data[0] as { state?: string } | undefined)?.state === 'held';
 }
@@ -81,10 +86,11 @@ export async function takeSending(client: SupabaseLike, nowMs: number, row: stri
 }
 
 /** Sends, and only then records what the owner now knows. */
-async function tell(client: SupabaseLike, nowMs: number, state: 'held' | 'released', text: string, silent: boolean): Promise<boolean> {
+async function tell(client: SupabaseLike, nowMs: number, rows: string[], state: 'held' | 'released', text: string, silent: boolean): Promise<boolean> {
   if (!(await takeSending(client, nowMs)) || !(await sendOwnerAlert(text, silent))) return false;
   try {
-    await step(client.from(TABLE).upsert({ claim_hash: TOLD_ROW, state, claimed_at: new Date(nowMs).toISOString() }, { onConflict: 'claim_hash' }));
+    const claimed_at = new Date(nowMs).toISOString();
+    for (const claim_hash of rows) await step(client.from(TABLE).upsert({ claim_hash, state, claimed_at }, { onConflict: 'claim_hash' }));
   } catch {
     // The message went. Without its record the next start sends it again.
   }
@@ -95,24 +101,26 @@ async function tell(client: SupabaseLike, nowMs: number, state: 'held' | 'releas
 export async function checkScanIsCurrent(client: SupabaseLike, nowMs: number, { silent = false }: { silent?: boolean } = {}): Promise<ScanCheck> {
   try {
     if (!ownerAlertReady()) return 'off';
-    const [finished, told] = await Promise.all([newestFinish(client), ownerTold(client)]);
+    const [finished, told, noted] = await Promise.all([newestFinish(client), isHeld(client, TOLD_ROW), isHeld(client, NOTED_ROW)]);
     if (finished === null) return 'unknown';
 
     if (nowMs - finished <= LATE_AFTER_MS) {
-      if (!told) return 'current';
+      const said = [...(told ? [TOLD_ROW] : []), ...(noted ? [NOTED_ROW] : [])];
+      if (!said.length) return 'current';
       const text = ['Lyra: scans are back.', `The newest one finished at ${sydneyTime(finished)}.`].join('\n');
-      return (await tell(client, nowMs, 'released', text, silent)) ? 'told_back' : 'not_sent';
+      // An outage that never made a sound ends without one.
+      return (await tell(client, nowMs, said, 'released', text, silent || !told)) ? 'told_back' : 'not_sent';
     }
 
-    if (told) return 'already_told';
+    if (told || (silent && noted)) return 'already_told';
     if (!isTradingDayOn(nyParts(new Date(nowMs)).date, 'US')) return 'closed_day';
     const text = [
       `Lyra: no scan has finished since ${sydneyTime(finished)}.`,
       'One is expected every hour, so prices and scores in the app may be old.',
       'The scheduled jobs on GitHub are the place to look.',
-      'One more message comes when scans are back.',
+      silent ? 'If scans are still missing at the next daytime check, this comes again with a sound.' : 'One more message comes when scans are back.',
     ].join('\n');
-    return (await tell(client, nowMs, 'held', text, silent)) ? 'told_late' : 'not_sent';
+    return (await tell(client, nowMs, [silent ? NOTED_ROW : TOLD_ROW], 'held', text, silent)) ? 'told_late' : 'not_sent';
   } catch {
     return 'unknown';
   }

@@ -26,7 +26,7 @@ function authorized(req: Request) {
  * Asks whether scans are still finishing, while the US market is open. The briefings job asks the same at its own
  * starts, and none of those falls between 7:10pm and 8am in Sydney, which is the whole US session. It is started by the
  * app's host and not by GitHub, where the scan itself is started. It writes only to the owner's ops chat, without a
- * sound because it is night there, and it shares the briefings job's record, so one outage is one message.
+ * sound because it is night there, and once for an outage. The briefings job still tells it with a sound in the morning.
  */
 export async function GET(req: Request) {
   if (!authorized(req)) return reply('unauthorized', 401);
