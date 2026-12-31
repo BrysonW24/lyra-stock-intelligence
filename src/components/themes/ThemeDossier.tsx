@@ -24,7 +24,6 @@ import { noScoreReading, type NoScore } from '@/lib/no-score';
 import { roleBasis, themeDefinition, type ThemeDefinition } from '@/lib/theme-library';
 import { noTickerPageWords, type TickerPageState } from '@/lib/scan-coverage';
 import {
-  EXPOSURE_WORDS,
   FILING_CAVEAT,
   SIZE_WORDS,
   STATE_WORDS,
@@ -41,6 +40,7 @@ import {
   capitalEventSource,
   capitalEventWords,
   scoreParts,
+  themeTie,
 } from '@/lib/world-radar';
 
 const publicationDay = new Intl.DateTimeFormat('en-AU', {
@@ -317,7 +317,7 @@ export function ThemeDossier({ theme, backHref = '/themes', nodes, companies, ev
                 <div className="mb-3 space-y-2 rounded-control bg-ground p-[12px]">
                   <div className="space-y-1 text-sub">
                     <KeyValueLine label="Company size" value={SIZE_WORDS[company.sizeBucket]} />
-                    <KeyValueLine label="Tie to the theme" value={company.themeTieNote ?? EXPOSURE_WORDS[company.exposure]} />
+                    <KeyValueLine label="Tie to the theme" value={themeTie(company)} />
                   </div>
                   <p className="text-xs text-ink-3">{company.roleChecked ? `Lyra checked this role on ${writtenDay(company.roleChecked)}.` : `Lyra assessed this role in ${RESEARCH_AS_OF}.`}</p>
                   <RoleSource company={company} />
