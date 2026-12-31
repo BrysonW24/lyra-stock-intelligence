@@ -164,6 +164,23 @@ describe('POST /api/ai/chat with the free pool', () => {
     expect(shown()).not.toContain('NAMES ASKED ABOUT');
   });
 
+  it('keeps the company through a third and a fourth follow-up, and lets it go when the subject changes', async () => {
+    const higher = Array.from({ length: 9 }, (_, i) => ({ ...live, symbol: `TOP${i}`, companyName: `Higher ${i}`, score: 90 - i }));
+    const nvda = { ...live, symbol: 'NVDA', companyName: 'NVIDIA Corporation', status: 'no_signal', score: 57, scoreDelta: 2 } as SignalRow;
+    mocks.data = { ...demoDashboardData, mode: 'solo', portfolio: [], watchlist: [], signals: [...higher, nvda] } as DashboardData;
+    const row = /NAMES ASKED ABOUT[^\n]*\n- NVDA: score 57/;
+    const turns = (...questions: string[]) => ({ messages: questions.flatMap((content, i) => [...(i ? [{ role: 'assistant', content: 'Its RSI is in the band.' }] : []), { role: 'user', content }]) });
+
+    const third = await ask('', turns('Why does Nvidia score 57?', 'What about its RSI?', 'And what would lift it?'));
+    expect(shown()).toMatch(row);
+    expect(third).toMatchObject({ research: [{ symbol: 'NVDA', lines: expect.any(Array) }] });
+    await ask('', turns('Why does Nvidia score 57?', 'What about its RSI?', 'Is it above its average?', 'And what would lift it?'));
+    expect(shown()).toMatch(row);
+    // A question about something else on the way back: "it" is no longer Nvidia.
+    await ask('', turns('Why does Nvidia score 57?', 'Which sectors look weak?', 'And what would lift it?'));
+    expect(shown()).not.toContain('NAMES ASKED ABOUT');
+  });
+
   it("adds an economy page's own figures to what the model is given, and nothing on any other page", async () => {
     const question = 'What is the latest on inflation in Australia?';
     mocks.economyRead.mockReset();

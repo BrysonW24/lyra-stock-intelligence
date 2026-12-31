@@ -32,7 +32,7 @@ from workers.stock_scanner.same_company import saved_names
 from workers.stock_scanner.small_names import is_small, own_symbols
 from workers.stock_scanner.splits import YahooSplits, adjust_positions_for_splits, adjust_watchlist_for_splits
 from workers.stock_scanner.scheduler_guard import should_run_now
-from workers.stock_scanner.signal_engine import calculate_signal
+from workers.stock_scanner.signal_engine import calculate_signal, rules_changed, score_moved
 from workers.stock_scanner.supabase_repo import SupabaseRepository
 from workers.stock_scanner.message_ledger import count_send
 from workers.stock_scanner.message_log import log_send
@@ -237,12 +237,15 @@ def _send_and_log_alert(
 
 
 def _as_told(signal: SignalResult, previous_signal: dict | None) -> SignalResult:
-    """The signal as an alert may give it. When a trading day was missed since the scan before, the score's
-    change covers more than the reader would think, so it is not a jump and no change is given. The stored
-    signal keeps its own figures."""
+    """The signal as an alert may give it. When a trading day was missed since the scan before, or that
+    scan was scored by other rules, the score's change is not what the reader would think, so it is not a jump
+    and no change is given. Otherwise the parts behind the change go with it, when they add up. The stored signal
+    keeps its own figures."""
     previous_time = previous_signal_time(previous_signal)
-    if previous_time is None or not missed_a_session(previous_time, signal.candle_time, exchange_zone(signal.symbol)):
-        return signal
+    missed = previous_time is not None and missed_a_session(previous_time, signal.candle_time, exchange_zone(signal.symbol))
+    if not missed and not rules_changed((previous_signal or {}).get("signal_type"), signal.signal_type):
+        moved = score_moved(signal) if previous_time is not None else None
+        return replace(signal, raw_payload={**signal.raw_payload, "score_moved": moved}) if moved else signal
     # The Telegram card reads the change from these figures.
     figures = {**signal.raw_payload, "score_delta": None}
     return replace(signal, signal_score_delta=None, previous_signal_score=None, raw_payload=figures)
@@ -291,7 +294,8 @@ def _signal_dispatch_body(signal: SignalResult) -> str:
     state = measured_state(signal.action_state)
     if state:
         parts.append(state)
-    return ", ".join(parts)
+    moved = metrics.get("score_moved")
+    return ", ".join(parts) + (f"\nPoints gained or lost: {moved}" if moved else "")
 
 
 def _route_signal_alert(repository, settings, signal_id, ticker, signal, decision, message) -> int:

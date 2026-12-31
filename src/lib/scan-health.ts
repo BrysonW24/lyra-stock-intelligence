@@ -1,6 +1,6 @@
 import { storySession } from '@/lib/market-story/load';
 import { closeOn, exchangeOf, US_MARKET_CALENDAR_END, US_MARKET_CALENDAR_START, nyParts } from '@/lib/market-calendar';
-import { readScanCoverage } from '@/lib/scan-coverage';
+import { namesBehind, readScanCoverage } from '@/lib/scan-coverage';
 import { scanFreshness } from '@/lib/scan-freshness';
 import { hasEndedBy } from '@/lib/ended-listings';
 
@@ -122,27 +122,6 @@ function commonSavedHour(rows: Listing[], count: number | null, now: number): st
 }
 
 /**
- * Listed names the run held back or missed, and names whose newest scored bar is behind the rest: each counted once.
- * The next run saves one name at a time, so a bar that closed after this run finished is newer, not late. Such a name is
- * judged by its bar before that, which is the one this run could have saved.
- */
-function countNotUpToDate(rows: Listing[], missed: Set<string>, tooNew: Set<string>, completedAt: number): number {
-  const bars = rows.flatMap((row): (number | null)[] => {
-    const name = row.symbol.trim().toUpperCase();
-    if (missed.has(name)) return [null];
-    if (tooNew.has(name)) return [];
-    const saved = Array.isArray(row.stock_signals) ? row.stock_signals : [];
-    if (!saved.length || saved[0].signal_score == null) return [null];
-    const bar = saved.find((signal) => !(Date.parse(signal.candle_time) + HOUR > completedAt));
-    // Only newer bars: this run has nothing to say about it.
-    if (!bar) return [];
-    return [bar.signal_score != null && timestamp(bar.candle_time) ? Date.parse(bar.candle_time) : null];
-  });
-  const newest = Math.max(...bars.filter((at): at is number => at !== null));
-  return bars.filter((at) => at !== newest).length;
-}
-
-/**
  * A recent job timestamp alone cannot vouch for the public US scanner. Reconcile
  * the worker's same-run roster with the enabled list and the latest saved hourly
  * score for each name. Neither private overlays nor Australian quotes or annual
@@ -182,7 +161,7 @@ export function assessScan(run: Run | null, rows: Listing[], count: number | nul
   // history. Only a name the run failed to read, or held back, makes the scan partial.
   const missed = new Set([...failed, ...omitted, ...roster.filter((name) => !recorded.has(name))]);
   const tooNew = new Set(priceOnly);
-  const late = countNotUpToDate(rows, missed, tooNew, Date.parse(result.completedAt));
+  const late = namesBehind(rows, missed, tooNew, Date.parse(result.completedAt)).length;
   const partial = (): ScanHealth => {
     if (late) result.notUpToDate = late;
     return fail('partial');

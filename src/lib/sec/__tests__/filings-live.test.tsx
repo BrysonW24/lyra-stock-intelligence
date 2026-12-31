@@ -54,7 +54,8 @@ describe('what a filing covers', () => {
 
   it('names 8-K items in words and leaves the exhibit item out', () => {
     expect(filingCovers('8-K', '2.02,9.01')).toBe('Current report: results of operations');
-    expect(filingCovers('8-K', '5.02,4.01')).toBe('Current report: director or officer change, item 4.01');
+    expect(filingCovers('8-K', '5.02,3.03')).toBe('Current report: director or officer change, item 3.03');
+    expect(filingCovers('8-K', '1.05')).toBe('Current report: material cybersecurity incident');
     expect(filingCovers('10-Q', undefined)).toBe('Quarterly report');
   });
 

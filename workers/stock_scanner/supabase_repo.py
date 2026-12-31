@@ -433,6 +433,9 @@ class SupabaseRepository:
         return None
 
     def get_previous_signal(self, symbol: str, timeframe: str, candle_time: datetime) -> dict[str, Any] | None:
+        """The scan before this one, whatever rules scored it. Its own rules come with it (signal_type), so the
+        caller can leave out a change between two sets. Kept to one set, a new set would be measured against
+        the last scan of the old one for good."""
         if not self.client:
             return None
 
@@ -446,7 +449,6 @@ class SupabaseRepository:
             )
             .eq("symbol", symbol)
             .eq("timeframe", timeframe)
-            .eq("signal_type", "momentum_recovery_v1")
             .lt("candle_time", candle_time.isoformat())
             .order("candle_time", desc=True)
             .limit(1)
@@ -1160,12 +1162,13 @@ class SupabaseRepository:
     def load_latest_signals_snapshot(self, timeframe: str, since: datetime) -> list[dict[str, Any]]:
         """Most recent signal row per symbol within the window (client-side dedupe). `statuses` is every status
         the symbol had at any reading in the window, so a week can be told from its last hour. `scan_before` is
-        the time of the reading before the latest one, or None when the window holds no earlier one."""
+        the time of the reading before the latest one and `rules_before` the scoring rules it used, or None when
+        the window holds no earlier one."""
         if not self.client:
             return []
         rows = _every_row(
             lambda: self.client.table("stock_signals")
-            .select("symbol, candle_time, signal_status, signal_score, signal_score_delta")
+            .select("symbol, candle_time, signal_type, signal_status, signal_score, signal_score_delta")
             .eq("timeframe", timeframe)
             .gte("candle_time", since.isoformat())
             .order("candle_time", desc=True)
@@ -1175,9 +1178,10 @@ class SupabaseRepository:
         for row in rows:
             symbol = str(row["symbol"])
             if symbol not in latest_by_symbol:
-                latest_by_symbol[symbol] = {**row, "statuses": [], "scan_before": None}
+                latest_by_symbol[symbol] = {**row, "statuses": [], "scan_before": None, "rules_before": None}
             elif latest_by_symbol[symbol]["scan_before"] is None:
                 latest_by_symbol[symbol]["scan_before"] = row["candle_time"]
+                latest_by_symbol[symbol]["rules_before"] = row.get("signal_type")
             seen = latest_by_symbol[symbol]["statuses"]
             if row["signal_status"] not in seen:
                 seen.append(row["signal_status"])

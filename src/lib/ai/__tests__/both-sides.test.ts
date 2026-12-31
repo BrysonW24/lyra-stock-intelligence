@@ -62,9 +62,73 @@ describe('which side is the other one', () => {
     expect(withBothSides('HLDN scores 82.', ASKED, null)).toEqual({ text: 'HLDN scores 82.', added: [] });
   });
 
-  it('is left out for two companies at once', () => {
-    const one: CompanyResearch = { symbol: 'HLDN', lines: accounts({ ...sound, freeCashFlow: -5 }) };
-    expect(sidesOf([one, { ...one, symbol: 'OTHR' }])).toBeNull();
+});
+
+describe('two or three companies read together', () => {
+  const linesOf = (symbol: string, figures: AnnualFigures) => companyLines(symbol, Date.parse('2026-12-19T01:00:00Z'), { accounts: { symbol, name: symbol, state: 'ok', figures } } as unknown as CompanyFacts);
+  const read = (symbol: string, figures: AnnualFigures, ...more: ResearchLine[]): CompanyResearch => ({ symbol, lines: [...more, ...linesOf(symbol, figures)] });
+  const burnt = read('HLDN', { ...sound, freeCashFlow: -5 });
+  const lossMaker = read('OTHR', { ...sound, netIncome: -1 });
+  const COMPARE = 'Compare HLDN and OTHR';
+  const GAP = '- OTHR: Lyra holds nothing that goes the other way. That is a gap in what it holds, not a good sign.';
+
+  it('gives each company its own line, and calls it a gap where Lyra holds nothing against one', () => {
+    expect(withBothSides('HLDN scores 82 and OTHR scores 61.', COMPARE, sidesOf([burnt, read('OTHR', sound)]))).toEqual({
+      text: [
+        'HLDN scores 82 and OTHR scores 61.',
+        '',
+        'The other side:',
+        "- HLDN: In HLDN's SEC annual accounts for the year to 30 Jun 2026, it did not bring in more cash than it spent.",
+        GAP,
+        'What to check next:',
+        "- Whether HLDN's next annual accounts show more cash coming in than going out.",
+      ].join('\n'),
+      added: ['other_side', 'next_check'],
+    });
+  });
+
+  it("gives every company's own check that failed, and its own next check", () => {
+    const { text } = withBothSides('HLDN scores 82 and OTHR scores 61.', COMPARE, sidesOf([burnt, lossMaker]));
+    expect(text).toContain("- HLDN: In HLDN's SEC annual accounts for the year to 30 Jun 2026, it did not bring in more cash than it spent.");
+    expect(text).toContain("- OTHR: In OTHR's SEC annual accounts for the year to 30 Jun 2026, it did not make a profit.");
+    expect(text).toContain("- Whether OTHR's next annual accounts show a profit.");
+    expect(text).not.toContain('nothing that goes the other way');
+  });
+
+  it('reads three, each from its own evidence, and never writes a ticker twice', () => {
+    const fell = read('HLDN', { ...sound, freeCashFlow: -5 }, scan('-9'));
+    const themed: CompanyResearch = { symbol: 'THRD', lines: [...linesOf('THRD', sound), ...theme] };
+    const { text } = withBothSides('All three score above 60.', 'How do HLDN, OTHR and THRD stack up?', sidesOf([fell, lossMaker, themed]));
+    expect(text).toContain('- HLDN: Sales rose 8%');
+    expect(text).not.toContain('HLDN: HLDN:');
+    expect(text).toContain("- OTHR: In OTHR's SEC annual accounts");
+    expect(text).toContain("- THRD: Lyra's theme notes of June 2026 say what could weaken it: Orders for new sites slow.");
+    expect(text).toContain("- Whether THRD's score holds at the next scan.");
+  });
+
+  it('leaves out the line of a company whose other side the answer gave by its ticker', () => {
+    const answer = 'HLDN scores 82. HLDN spent more cash than it brought in, so cash is the gap. OTHR scores 61.';
+    const { text } = withBothSides(answer, COMPARE, sidesOf([burnt, lossMaker]));
+    expect(text).not.toContain('- HLDN: In');
+    expect(text).toContain("- OTHR: In OTHR's SEC annual accounts");
+    // One company's failed check said of the other does not count for it.
+    const crossed = withBothSides('OTHR scores 61. OTHR spent more cash than it brought in. HLDN scores 82.', COMPARE, sidesOf([burnt, lossMaker])).text;
+    expect(crossed).toContain('- HLDN: In');
+  });
+
+  it('adds nothing when the answer gave every side Lyra holds, and never a list of gaps alone', () => {
+    const answer = 'HLDN scores 82. HLDN spent more cash than it brought in, so cash is the gap. OTHR scores 61. Its next annual accounts are the thing to check.';
+    expect(withBothSides(answer, COMPARE, sidesOf([burnt, read('OTHR', sound)]))).toEqual({ text: answer, added: [] });
+    expect(sidesOf([read('HLDN', sound), read('OTHR', sound)])).toBeNull();
+    expect(sidesOf([])).toBeNull();
+  });
+
+  it.each(['What are the scores of HLDN and OTHR?', 'When do HLDN and OTHR report?'])('stays as it was for a one-fact question: %s', (question) => {
+    expect(withBothSides('HLDN 82, OTHR 61.', question, sidesOf([burnt, lossMaker])).added).toEqual([]);
+  });
+
+  it('stays as it was when the answer refuses', () => {
+    expect(withBothSides('Sorry, I cannot give advice.', COMPARE, sidesOf([burnt, lossMaker])).added).toEqual([]);
   });
 });
 

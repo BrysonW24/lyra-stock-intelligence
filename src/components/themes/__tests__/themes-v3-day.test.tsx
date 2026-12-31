@@ -154,6 +154,7 @@ describe('the list', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Least crowded' }));
     const order = () => [...document.querySelectorAll('a[href^="/themes/"]')].map((link) => link.getAttribute('href'));
     const before = order();
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
     expect(before[0]).toBe(`/themes/${[...THEMES].sort((a, b) => a.crowdingRisk - b.crowdingRisk)[0]!.slug}`);
     await act(async () => arrive(DAY));
     expect(order()).toEqual(before);
@@ -165,6 +166,7 @@ describe('the list', () => {
     await list(Promise.resolve(null));
     expect(screen.getByText('Data unavailable')).toBeTruthy();
     expect(screen.getByText("Lyra could not read the themes' prices.")).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
     expect(document.querySelectorAll('a[href^="/themes/"]')).toHaveLength(THEMES.length);
     expect(document.querySelector('[data-tile-figure], [data-line], [data-skeleton]')).toBeNull();
     expect(said()).not.toContain('lines show 30 days');
