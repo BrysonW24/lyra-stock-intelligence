@@ -65,6 +65,8 @@ const MONITORED = [
   // One ~120-byte row per copy of a scheduled read (migration 127, applied by hand): friends and accounts x 2 reads a day.
   // The next firing of the same slot is its only reader, so a row is spent after a day; nothing prunes it yet.
   { table: 'read_claims', ageColumn: 'claimed_at', horizonDays: 3, budgetMb: 5, prunedBy: 'none', awaitingApply: true, feeds: 'the next firing of the same read slot, so no copy is sent twice' },
+  // One ~200-byte row per chat, Sydney day and slot (migration 165, applied by hand). Spent once the slot's day is over; nothing prunes it yet.
+  { table: 'circle_destination_slots', ageColumn: 'reserved_at', horizonDays: 3, budgetMb: 5, prunedBy: 'none', awaitingApply: true, feeds: 'the next sender to the same chat in the same slot, so a chat never gets two reads for one slot' },
   // The database's copy of each published market read (migration 147, applied by hand): one row of a few KB per US
   // session, about 250 a year. The Updates page reads the newest one, and only when the shared store does not answer.
   { table: 'published_reads', ageColumn: 'saved_at', horizonDays: null, budgetMb: 5, prunedBy: 'keep', awaitingApply: true, feeds: 'the Updates page and /api/updates/latest, when the shared store does not answer' },
