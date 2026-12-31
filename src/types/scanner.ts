@@ -169,6 +169,8 @@ export interface ScannerRun {
    * read. They have no stored row (the database keeps only scored ones). Null when the run did not record them.
    */
   unscored?: { tooLittleData: string[]; other: string[] } | null;
+  /** The US names with no new price, from that run or on the page, of how many the run covers. Null when not known. */
+  late?: { names: string[]; of: number } | null;
   /** A newer scan has started and not finished: every figure above is from the last finished run. */
   scanning?: boolean;
 }

@@ -8,7 +8,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 type Result = { data: unknown; error: unknown };
 const tables: Record<string, Result> = {};
 let userResult: { data: { user: { id: string } | null }; error: unknown };
-const recomputed = vi.hoisted(() => ({ score: null as number | null, daily: false }));
+const recomputed = vi.hoisted(() => ({ score: null as number | null, daily: false, priceDay: null as string | null }));
 
 function query(table: string) {
   const result = () => tables[table] ?? { data: [], error: null };
@@ -31,7 +31,7 @@ vi.mock('next/headers', () => ({
 const createSupabaseServerClient = vi.fn();
 vi.mock('@/lib/supabase/server', () => ({ createSupabaseServerClient: () => createSupabaseServerClient() }));
 vi.mock('@/lib/live-signals', () => ({ applyLiveSignals: async (signals: { score: number }[]) =>
-  recomputed.score == null ? signals : signals.map((signal) => ({ ...signal, score: recomputed.score, ...(recomputed.daily ? { scoredOn: 'daily', scoreDelta: 9 } : {}) })) }));
+  recomputed.score == null ? signals : signals.map((signal) => ({ ...signal, score: recomputed.score, ...(recomputed.daily ? { scoredOn: 'daily', scoreDelta: 9, priceDay: recomputed.priceDay } : {}) })) }));
 const lookupMarketQuote = vi.fn();
 const readActions = vi.fn(async (_symbol: string): Promise<unknown> => ({ splits: [] }));
 vi.mock('@/lib/market/corporate-actions', () => ({ readHoldingActions: async () => ({}), readActions: (symbol: string) => readActions(symbol) }));
@@ -53,6 +53,7 @@ const position = {
 beforeEach(() => {
   recomputed.score = null;
   recomputed.daily = false;
+  recomputed.priceDay = null;
   jar.cookies = {};
   jar.outside = false;
   for (const key of Object.keys(tables)) delete tables[key];
@@ -164,6 +165,32 @@ describe('getDashboardData in live mode', () => {
     expect(data.scoreHistory).toEqual([]);
     expect(data.latestRun.status).toBe('skipped');
     expect(data.latestRun.tickersScanned).toBe(0);
+  });
+
+  it('gives the frame the names with no new price from the scan or the page, leaving out a company that has gone', async () => {
+    const at = Date.now() - 20 * 60_000;
+    const bar = (hours: number) => new Date(at - hours * 3_600_000).toISOString();
+    const ticker = (symbol: string, hours: number | null) => ({
+      symbol, is_active: true, scan_enabled: true, scan_timeframe: '1h',
+      stock_signals: hours === null ? [] : [{ symbol, timeframe: '1h', candle_time: bar(hours), signal_score: 60, raw_payload: {} }],
+    });
+    tables.stock_tickers = { data: [ticker('AMD', 2), ticker('MU', 1), ticker('NVDA', 1), ticker('VRNS', null)], error: null };
+    tables.stock_scanner_runs = {
+      data: [{
+        job_name: 'hourly_stock_scanner', timeframe: '1h', status: 'success', started_at: bar(0.1), finished_at: bar(0), tickers_scanned: 3, signals_created: 3,
+        payload: {
+          symbols_scanned: ['AMD', 'MU', 'NVDA'], symbols_not_scored: [], symbols_failed: [],
+          scan_coverage: { version: 1, universe: 'active_scan_tickers', listed_count: 3, scored_count: 3, price_only_count: 0, price_only_symbols: [] },
+        },
+      }],
+      error: null,
+    };
+    expect((await getDashboardData()).latestRun.late).toEqual({ names: ['AMD'], of: 3 });
+    // The page's own daily read brought every name's newest price, so none is late on it.
+    recomputed.score = 70;
+    recomputed.daily = true;
+    recomputed.priceDay = '2026-12-21';
+    expect((await getDashboardData()).latestRun.late).toEqual({ names: [], of: 3 });
   });
 
   it('prices a holding outside the scanned universe from a live quote, in its own currency', async () => {
