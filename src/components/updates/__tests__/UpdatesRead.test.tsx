@@ -6,6 +6,7 @@ import { PulseCard, WorthALook } from '../OneRead';
 import { BriefingPreview } from '../BriefingPreview';
 import type { PublishedRead } from '@/lib/updates/store';
 import type { SessionView } from '@/lib/updates/session-view';
+import { strongOnRadar } from '@/lib/strong-setups';
 import { briefingFromRow } from '@/lib/briefing';
 
 afterEach(cleanup);
@@ -79,6 +80,22 @@ describe('Updates as one read (updates-one-read-b-v3.html)', () => {
     const explain = screen.getByRole('button', { name: 'Explain these facts' });
     expect(order[4]!.compareDocumentPosition(explain) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(explain.compareDocumentPosition(screen.getByText('Biggest moves')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('on Solo the row that opens Radar gives the count Radar shows, not the count of every listed name', () => {
+    // SWKS and MSFT are strong at the close and are not among the names Solo's Radar scores.
+    const scored = ['AAPL', 'NVDA', 'AMD'].map((symbol) => ({ symbol, status: 'watchlist_setup', sample: false }));
+    expect(strongOnRadar(scored)).toBe(0);
+    render(<WorthALook view={view} onRadar={strongOnRadar(scored)} />);
+    const row = within(region('Worth a look')).getByText('Open radar').closest('a')!;
+    expect(row.getAttribute('href')).toBe('/radar');
+    expect(row.textContent).not.toContain('strong setup');
+    expect(region('Worth a look').textContent).toContain('1 new strong setup');
+    cleanup();
+    // One of Radar's names is strong, and an example row never counts: the row says one, as the page will.
+    const one = [...scored, { symbol: 'TSM', status: 'strong_setup', sample: false }, { symbol: 'EX', status: 'strong_setup', sample: true }];
+    render(<WorthALook view={view} onRadar={strongOnRadar(one)} />);
+    expect(within(region('Worth a look')).getByText('Open radar').closest('a')!.textContent).toContain('1 strong setup');
   });
 
   it('shows one setup under Worth a look, the newest strong one, and sends the rest to the radar', () => {

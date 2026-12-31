@@ -1,4 +1,4 @@
-import { insiderTradeCount } from '@/lib/ticker-more';
+import { insiderTradeCount, readDay } from '@/lib/ticker-more';
 import { Sentences } from '@/components/Sentences';
 import { LocalTime } from '@/components/LocalTime';
 import { SourceLink } from '@/components/SourceLink';
@@ -17,6 +17,9 @@ function printedDate(value: string | null): string {
 
 export function InsiderFilingsPanel({ read }: { read: InsiderFilingsRead }) {
   const trades = read.status === 'available' ? insiderTradeCount(read) : '';
+  // An old read speaks for the 90 days up to its own day, not up to today.
+  const until = read.status === 'available' && read.old ? readDay(read.predictedAt) : '';
+  const span = until ? `the 90 days to ${until}` : '90 days';
   return (
     <section aria-labelledby="ticker-form4" className="terminal-panel rounded-panel p-4">
       <h2 id="ticker-form4" className="text-sm font-semibold text-ink">Insider Form 4 trades</h2>
@@ -29,8 +32,9 @@ export function InsiderFilingsPanel({ read }: { read: InsiderFilingsRead }) {
       ) : (
         <>
           <p className="mt-2 text-sm font-medium text-ink">
-            {trades ? `${trades} in 90 days` : (read.notRead === 0 ? 'No purchases or sales in 90 days.' : 'No purchases or sales in the filings checked.')}
+            {trades ? `${trades} in ${span}` : (read.notRead === 0 ? `No purchases or sales in ${span}.` : `No purchases or sales in the filings checked${until ? ` by ${until}` : ''}.`)}
           </p>
+          {read.old ? <p className="mt-1 text-sm text-ink-2">Lyra has no newer read from the SEC.</p> : null}
           {read.notRead === undefined ? (
             <p role="status" className="mt-1 text-sm text-ink-2">This scan didn’t record how many filings it checked.</p>
           ) : read.notRead > 0 ? (

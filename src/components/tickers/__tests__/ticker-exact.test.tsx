@@ -102,18 +102,38 @@ describe('the ticker page, as its render draws it', () => {
     expect(page(read)).not.toContain('What could go wrong');
   });
 
+  it('puts your position straight under the price on a phone only, ahead of what could go wrong', () => {
+    const doc = new DOMParser().parseFromString(page(read, { position: <div data-testid="position-slot" />, risks: [{ fact: 'NVDA is 26% of your portfolio', from: 'Above your limit of 20% in one name' }] }), 'text/html');
+    const phone = doc.querySelector('[data-testid="ticker-position-phone"]')!;
+    expect(phone.className.split(' ')).toContain('lg:hidden');
+    expect(phone.previousElementSibling!.getAttribute('data-testid')).toBe('ticker-price');
+    expect(phone.nextElementSibling!.getAttribute('aria-label')).toBe('What could go wrong');
+    expect(page(read)).not.toContain('ticker-position-phone');
+  });
+
+  it('says the next results day on the price card with where it is from, says when it was not read, and draws no row without one', () => {
+    const card = (results?: React.ComponentProps<typeof TickerDetail>['results']) => section(page(read, { results }), 'ticker-price');
+    const known = card({ value: 'About 25 Feb', second: "Yahoo's estimate", source: 'Next results: Yahoo Finance, read Sun 13 Dec, by the day in New York.' });
+    for (const words of ['Next results', 'About 25 Feb', 'Yahoo Finance, read Sun 13 Dec']) expect(known).toContain(words);
+    expect(card({ second: 'Not read just now' })).toContain('Not read just now');
+    expect(card()).not.toContain('Next results');
+  });
+
   it('is two columns under the name on a laptop: the price and the reading left; the buttons, your book, More about and the source right', () => {
     const html = page(read, { intel: { news: [newsFor('NVDA')], newsSource: 'live', pageMode: 'supabase' } });
     const doc = new DOMParser().parseFromString(html, 'text/html');
     const piece = (id: string) => doc.querySelector(`[data-testid="${id}"]`)!;
-    expect(piece('ticker-who').className).toContain('lg:col-span-2 lg:row-start-1');
-    expect(piece('ticker-quote').className).toContain('lg:col-start-1 lg:row-span-2 lg:row-start-2');
-    expect(piece('ticker-actions').closest('[class*="lg:col-start-"]')!.className).toContain('lg:col-start-2 lg:row-start-2');
-    expect(piece('ticker-reading').className).toContain('lg:col-start-1 lg:row-start-4');
-    expect(piece('ticker-yours').className).toContain('lg:col-start-2 lg:row-span-2 lg:row-start-3');
+    // Who and the row of jumps are above the two columns, not in them: a sticky grid item stays inside its own cell.
+    expect(piece('ticker-screen').contains(piece('ticker-who'))).toBe(false);
+    expect(piece('ticker-who').nextElementSibling).toBe(piece('ticker-jumps'));
+    expect(piece('ticker-jumps').nextElementSibling).toBe(piece('ticker-screen'));
+    expect(piece('ticker-quote').className).toContain('lg:col-start-1 lg:row-span-2 lg:row-start-1');
+    expect(piece('ticker-actions').closest('[class*="lg:col-start-"]')!.className).toContain('lg:col-start-2 lg:row-start-1');
+    expect(piece('ticker-reading').className).toContain('lg:col-start-1 lg:row-start-3');
+    expect(piece('ticker-yours').className).toContain('lg:col-start-2 lg:row-span-2 lg:row-start-2');
     // The last row takes what is left over, so neither a tall price card nor a tall right column pushes the other
     // column's cards apart (the price card's side is measured at 1280 in tests/e2e/ticker-width.e2e.ts).
-    expect(piece('ticker-screen').className).toContain('lg:grid-rows-[auto_auto_auto_1fr]');
+    expect(piece('ticker-screen').className).toContain('lg:grid-rows-[auto_auto_1fr]');
     for (const id of ['ticker-score', 'ticker-news']) expect(piece('ticker-reading').contains(piece(id)), id).toBe(true);
     for (const id of ['book-slot', 'ticker-about-row', 'ticker-source']) expect(piece('ticker-yours').contains(piece(id)), id).toBe(true);
   });

@@ -26,6 +26,7 @@ from . import fx
 from .edgar_source import fetch_edgar_features
 from .finite_features import finite_features
 from .universe_source import currency_for_symbol
+from .volatility import trailing_volatility
 
 MIN_CANDLES = 30  # below this, indicators (esp. the longer SMAs) are too sparse to be honest
 
@@ -173,6 +174,9 @@ def assemble_features(
         feats["avg_dollar_volume"] = (
             sum((c.close or 0.0) * (c.volume or 0.0) for c in window) / len(window)
         )
+
+    # Kept with each pick and never scored: a year on, the model is compared with volatility alone (monitor.py).
+    put("volatility", trailing_volatility([c.close for c in candles if c.candle_time <= latest.candle_time]))
 
     # Price context.
     put("close", latest.close)

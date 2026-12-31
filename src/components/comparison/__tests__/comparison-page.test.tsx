@@ -13,9 +13,11 @@ vi.mock('next/link', () => ({ default: ({ href, children, ...rest }: { href: str
 // The daily prices have not come back.
 vi.mock('@/lib/request-holding-closes', () => ({ requestHoldingCloses: () => new Promise(() => {}) }));
 vi.mock('@/lib/data', () => ({ getDashboardData: vi.fn() }));
+vi.mock('@/lib/comparison-company', () => ({ readComparedCompanies: vi.fn(async () => ({ companies: {}, unread: null })) }));
 vi.mock('@/components/AppShell', () => ({ AppShell: ({ children }: { children: ReactNode }) => <>{children}</> }));
 
 import ComparisonPage from '@/app/comparison/page';
+import { readComparedCompanies } from '@/lib/comparison-company';
 import { getDashboardData } from '@/lib/data';
 import { demoDashboardData } from '@/lib/demo-data';
 import type { DashboardData } from '@/types/scanner';
@@ -47,6 +49,17 @@ describe('/comparison', () => {
     expect(screen.getByText('Add one more name to compare.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Back' })).toBeTruthy();
     expect(screen.queryByRole('link', { name: 'Back' })).toBeNull();
+  });
+
+  it('hands the page each company\'s own figures, read for the names in the scan', async () => {
+    const signals = demoDashboardData.signals.slice(0, 2).map((signal) => ({ ...signal, sample: false }));
+    const [first, second] = signals;
+    vi.mocked(getDashboardData).mockResolvedValue(visitor({ signals, portfolio: [first!, second!].map(({ symbol }) => ({ ...demoDashboardData.portfolio[0]!, symbol })) }));
+    vi.mocked(readComparedCompanies).mockResolvedValueOnce({ companies: { [first!.symbol]: { priceToProfit: 31.2, loss: false, salesGrowth: 12, operatingMargin: 24, yearTo: '2026-09-30' } }, unread: 'P/E, sales growth and margin' });
+    render(await ComparisonPage(opened()));
+    expect(vi.mocked(readComparedCompanies).mock.calls.at(-1)![0]).toBe(signals);
+    expect(within(screen.getByRole('table', { name: /side by side/ })).getByText('31.2')).toBeTruthy();
+    expect(screen.getByText('P/E, sales growth and margin did not load.')).toBeTruthy();
   });
 
   it.each(['NOTSCANNED', '<b>AMD</b>', ''])('chooses nothing for a link that names %j', async (name) => {

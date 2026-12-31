@@ -6,7 +6,7 @@
  * heading was not found once in both reports, or that stops at different headings, is "not matched": never new, taken
  * out or the same.
  */
-import { READ_MS, client, withTimeout } from './filing-summaries';
+import { READ_MS, accessionsFound, client, withTimeout, type Found } from './filing-summaries';
 import { isAccession } from './filing-accession';
 import { isFilingDay } from './filing-index';
 
@@ -161,7 +161,7 @@ export function comparisonFromRow(row: unknown): FilingComparison | null {
 
 const COLUMNS = 'accession,symbol,form,filed,url,earlier,corrected,state,reason,sections,read_at';
 /** The table is not there until migration 173 is applied. That is "no comparison", not a failed read. */
-const NO_TABLE = new Set(['PGRST205', '42P01']);
+export const NO_TABLE = new Set(['PGRST205', '42P01']);
 
 /** One report's comparison. Null when there is none; 'unread' when the store did not answer or holds one that cannot be shown. */
 export async function readFilingComparison(accession: string): Promise<FilingComparison | null | 'unread'> {
@@ -175,4 +175,15 @@ export async function readFilingComparison(accession: string): Promise<FilingCom
   } catch {
     return 'unread';
   }
+}
+
+/**
+ * Which of these reports were set against an earlier one. A row that says there was nothing to compare, or that a report
+ * did not load, is not one: its page would only send the reader on to EDGAR. With no table yet there are none.
+ */
+export function readComparedAccessions(accessions: string[]): Promise<Found> {
+  return accessionsFound(accessions, async (supabase, group) => {
+    const { data, error } = await supabase.from('filing_comparisons').select('accession').in('accession', group).eq('state', 'compared');
+    return error && NO_TABLE.has(error.code) ? { data: [], error: null } : { data, error };
+  });
 }

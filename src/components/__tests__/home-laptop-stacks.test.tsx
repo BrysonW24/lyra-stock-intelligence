@@ -2,7 +2,8 @@
 /**
  * Home on a laptop: Your book and Needs you side by side first (24 Dec), the Markets tape across under them, two
  * stacks side by side (the book side on the left, the watch side on the right), then the News and
- * Australia tapes across the foot. A phone keeps one column in the reader's own order.
+ * Australia tapes across the foot. A phone keeps one column: its own shorter Home (version 4, home-phone-own-cards.test.tsx),
+ * or the reader's own order where they have arranged one.
  */
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -14,6 +15,8 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {}, refresh:
 
 const DEFAULT_ON = ['book', 'needs-you', 'markets-tape', 'watching', 'telegram', 'setups', 'movers', 'news-tape', 'coming-up', 'alerts', 'au-tape'];
 const sections = DEFAULT_ON.map((id) => ({ id, node: <p>{`widget ${id}`}</p> }));
+/** What a phone starts with from those cards (version 4): its own names first, and the tapes left in Customise. */
+const ON_A_PHONE = ['book', 'needs-you', 'watching', 'setups', 'movers', 'coming-up', 'alerts', 'telegram'];
 const ids = (selector: string) => [...document.querySelectorAll(selector)].map((cell) => cell.getAttribute('data-widget'));
 
 function screenWidth(wide: boolean) {
@@ -243,14 +246,13 @@ describe('Home on a laptop', () => {
     for (const stack of document.querySelectorAll('[data-home-stack]')) expect(stack.className.split(' ')).toContain('gap-[12px]');
   });
 
-  it('keeps one column in the reader order on a phone', async () => {
+  it('keeps one column on a phone, with the phone\'s own cards in its own order', async () => {
     screenWidth(false);
     render(<CommandLayout sections={sections} afterBook={<p>setup row</p>} />);
-    await waitFor(() => expect(ids('[data-home-widgets] > [data-widget]')).toContain('au-tape'));
+    await waitFor(() => expect(ids('[data-home-widgets] > [data-widget]')).toEqual(ON_A_PHONE));
     // The setup row is drawn under Your book, inside its cell.
     expect(document.querySelector('[data-widget="book"] [data-after-book]')?.textContent).toBe('setup row');
     expect(document.querySelector('[data-home-wide]')).toBeNull();
-    expect(ids('[data-home-widgets] > [data-widget]')).toEqual(DEFAULT_ON);
   });
 
   it('puts the guest watchlist and the move ahead of setup, import and the market map on a phone', async () => {
@@ -292,7 +294,7 @@ describe('Home on a laptop', () => {
     await waitFor(() => expect(ids('[data-home-widgets] > [data-widget]')).toEqual(mine));
     fireEvent.click(screen.getByRole('button', { name: /Customise/ }));
     fireEvent.click(await screen.findByRole('button', { name: "Reset to Lyra's order" }));
-    await waitFor(() => expect(ids('[data-home-widgets] > [data-widget]').slice(0, 3)).toEqual(['book', 'needs-you', 'markets-tape']));
+    await waitFor(() => expect(ids('[data-home-widgets] > [data-widget]')).toEqual(ON_A_PHONE));
   });
 
   it('keeps the setup row under the header when Your book is off Home', async () => {
@@ -319,12 +321,11 @@ describe('Home on a laptop', () => {
       expect(ids('[data-home-stack="left"] > [data-widget]')).toEqual(['telegram', 'setups', 'coming-up', 'alerts']);
     });
 
-    it('gives the new order on a phone too', async () => {
+    it('gives the new order on a phone too, which is the phone\'s own', async () => {
       screenWidth(false);
       save(OLD_DEFAULT);
       render(<CommandLayout sections={sections} />);
-      await waitFor(() => expect(ids('[data-home-widgets] > [data-widget]')).toContain('au-tape'));
-      expect(ids('[data-home-widgets] > [data-widget]')).toEqual(DEFAULT_ON);
+      await waitFor(() => expect(ids('[data-home-widgets] > [data-widget]')).toEqual(ON_A_PHONE));
     });
 
     it('keeps an order one swap away from it, untouched', async () => {
@@ -355,8 +356,8 @@ describe('Home on a laptop', () => {
       const later = ['watching', 'book', 'what-moved', 'needs-you', 'markets-tape', 'telegram', 'setups', 'movers', 'news-tape', 'coming-up', 'alerts', 'au-tape'];
       save(OLD_DEFAULT);
       render(<CommandLayout sections={later.map((id) => ({ id, node: <p>{`widget ${id}`}</p> }))} />);
-      await waitFor(() => expect(ids('[data-home-widgets] > [data-widget]')).toContain('au-tape'));
-      expect(ids('[data-home-widgets] > [data-widget]')).toEqual(later);
+      // On a phone: its own cards lead, then the one Lyra added since, and the tapes wait in Customise.
+      await waitFor(() => expect(ids('[data-home-widgets] > [data-widget]')).toEqual([...ON_A_PHONE, 'what-moved']));
     });
 
     it('knows it as Customise really saved it, with every card Home had and the rest off', async () => {
@@ -365,17 +366,14 @@ describe('Home on a laptop', () => {
       const on = new Set(OLD_DEFAULT.filter((id) => id !== 'au-tape'));
       window.localStorage.setItem(COMMAND_LAYOUT_KEY, JSON.stringify({ order: all, hidden: all.filter((id) => !on.has(id)), seen: all }));
       render(<CommandLayout sections={sections} />);
-      await waitFor(() => expect(ids('[data-home-widgets] > [data-widget]')).toContain('alerts'));
-      expect(ids('[data-home-widgets] > [data-widget]').slice(0, 3)).toEqual(['book', 'needs-you', 'markets-tape']);
+      await waitFor(() => expect(ids('[data-home-widgets] > [data-widget]')).toEqual(ON_A_PHONE));
     });
 
     it('keeps the Australia tape off for a reader in Australia who switched it off', async () => {
       screenWidth(false);
       save(OLD_DEFAULT, { hidden: ['au-tape'] });
       render(<CommandLayout sections={sections} />);
-      await waitFor(() => expect(ids('[data-home-widgets] > [data-widget]')).toContain('alerts'));
-      expect(ids('[data-home-widgets] > [data-widget]').slice(0, 3)).toEqual(['book', 'needs-you', 'markets-tape']);
-      expect(ids('[data-home-widgets] > [data-widget]')).not.toContain('au-tape');
+      await waitFor(() => expect(ids('[data-home-widgets] > [data-widget]')).toEqual(ON_A_PHONE));
     });
 
     it('keeps the Australia tape on for a reader elsewhere who switched it on', async () => {
@@ -384,9 +382,8 @@ describe('Home on a laptop', () => {
       try {
         save(OLD_DEFAULT);
         render(<CommandLayout sections={sections} />);
-        await waitFor(() => expect(ids('[data-home-widgets] > [data-widget]')).toContain('alerts'));
-        expect(ids('[data-home-widgets] > [data-widget]').slice(0, 3)).toEqual(['book', 'needs-you', 'markets-tape']);
-        expect(ids('[data-home-widgets] > [data-widget]')).toContain('au-tape');
+        // The one card they chose stays on, after the phone's own.
+        await waitFor(() => expect(ids('[data-home-widgets] > [data-widget]')).toEqual([...ON_A_PHONE, 'au-tape']));
       } finally {
         zone.mockRestore();
       }

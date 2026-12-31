@@ -315,7 +315,7 @@ export default async function OverviewPage({ searchParams }: { searchParams?: Pr
             />
           )}
           {/* Only a copy that stores filings and headlines has anything new to find. */}
-          {sampleBook || data.mode !== 'supabase' ? null : <QuestionsOnHome />}
+          {sampleBook || data.mode !== 'supabase' ? null : <QuestionsOnHome signals={data.unavailable ? null : data.signals} />}
         </>
       ),
     },
