@@ -6,7 +6,8 @@ import { SourceFavicon } from '@/components/SourceFavicon';
 import { DataMark } from '@/components/phone/DataLabel';
 import { useRelativeTime } from '@/lib/use-relative-time';
 
-const SENTIMENT_DOT: Record<Exclude<Sentiment, 'unknown'>, string> = {
+/** Only a tone that leans one way, or says it does not, has a dot. Mixed and unknown have none. */
+const SENTIMENT_DOT: Partial<Record<Sentiment, string>> = {
   positive: 'bg-positive',
   neutral: 'bg-ink-3',
   negative: 'bg-negative-soft',
@@ -80,7 +81,7 @@ export function HoldingIntelSlide({
           {items.map((item) => (
             <li key={item.id} className="border-b border-line/70 pb-2 last:border-0 last:pb-0">
               <div className="flex items-center gap-1.5">
-                {item.sentiment === 'unknown' ? null : <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${SENTIMENT_DOT[item.sentiment]}`} />}
+                {SENTIMENT_DOT[item.sentiment] ? <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${SENTIMENT_DOT[item.sentiment]}`} /> : null}
                 <span className="rounded border border-line-strong bg-panel px-1.5 py-0.5 font-mono text-xs uppercase tracking-wide text-ink-3">
                   {item.category}
                 </span>

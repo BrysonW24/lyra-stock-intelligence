@@ -1,0 +1,5 @@
+{
+  "title": "Two tests follow the pages they check",
+  "highlights": ["The tests for the models roadmap and for a contract's amount match the pages again. Nothing in the app changes."],
+  "bump": "patch"
+}

@@ -6,12 +6,12 @@
  * The percent is what was paid, so it says nothing true about a company that has since cut or stopped its dividend.
  * Such a row says which of the two it is, and has no percent.
  */
+import { readActionsOnce } from '@/components/tickers/read-actions';
 import { paidWords } from '@/components/tickers/share-words';
 import { localDayIso, dayLabel, writtenDay } from '@/lib/local-day';
-import { readActions, type CorporateActions, type Dividend } from '@/lib/market/corporate-actions';
+import type { CorporateActions, Dividend } from '@/lib/market/corporate-actions';
 import { yearOfDividends } from '@/lib/portfolio-figures';
 import { barPriceAsOf, type PriceStamp } from '@/lib/price-as-of';
-import { isRetired } from '@/lib/retired-symbols';
 
 /** The price the page shows, with the day or time it is from. */
 export type PagePrice = PriceStamp & { price: number };
@@ -82,9 +82,8 @@ const WAIT_MS = 1_500;
 export async function readDividendRow(price: PagePrice): Promise<DividendRow> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), WAIT_MS); });
-  const read = async () => ((await isRetired(price.symbol)) ? null : readActions(price.symbol));
   try {
-    return dividendRow(await Promise.race([read(), late]), price);
+    return dividendRow(await Promise.race([readActionsOnce(price.symbol), late]), price);
   } catch {
     return NOT_READ;
   } finally {

@@ -15,6 +15,9 @@
     "src/lib/generated/harness-map.json and public/harness-map.html",
     "src/lib/generated/knowledge.json"
   ],
+  "src/components/__tests__/home-phone-own-cards.test.tsx": [
+    "has the rules, for narrow screens only"
+  ],
   "src/components/__tests__/readability-floor.test.ts": [
     "keeps Tailwind xs at the floor"
   ],
@@ -30,6 +33,9 @@
   ],
   "src/lib/__tests__/person-data.test.ts": [
     "has every table a migration links to a person"
+  ],
+  "src/lib/__tests__/text-size.test.ts": [
+    "every rule that grows words is for marked pages only"
   ],
   "src/lib/ai/__tests__/model-door.test.ts": [
     "only the door and the circle reach the gateway or the free pool",

@@ -4,6 +4,7 @@
  */
 import { DEFAULT_DAY_ZONE, localDayIso, noYear, withWeekday } from '@/lib/local-day';
 import type { TickerHype } from '@/lib/intelligence';
+import { companyOf } from '@/lib/one-company';
 import { clockIn } from '@/lib/timezone';
 
 /** "Thu 11 Dec" for a day key (YYYY-MM-DD), a calendar day in the reader's zone. */
@@ -67,8 +68,6 @@ export const nameHref = (symbol: string): string => `/intelligence?name=${encode
 
 /** One read writes all its counts within seconds of each other, and the next read is at least an hour later. */
 const ONE_READ_MS = 10 * 60_000;
-/** A count is of seven days, so one older than that says nothing about the days shown. */
-const COUNT_LASTS_MS = 7 * 86_400_000;
 const countedAt = ({ computedAt }: TickerHype): number => Date.parse(computedAt ?? '');
 /** When the newest counts were made; null for the sample, whose counts carry no time. */
 const newestCount = (hypeMap: Record<string, TickerHype>): number | null => {
@@ -82,15 +81,21 @@ function fromNewestRead(hypeMap: Record<string, TickerHype>): TickerHype[] {
   return Object.values(hypeMap).filter((hype) => newest === null || newest - countedAt(hype) <= ONE_READ_MS);
 }
 
-/** How many of these names have only a count from an earlier read of the same week. */
-export function leftOutOfRead(hypeMap: Record<string, TickerHype>, symbols: Iterable<string>): number {
-  const newest = newestCount(hypeMap);
-  if (newest === null) return 0;
-  return [...new Set(symbols)].filter((symbol) => {
-    const hype = hypeMap[symbol];
-    const age = hype ? newest - countedAt(hype) : 0;
-    return age > ONE_READ_MS && age <= COUNT_LASTS_MS;
-  }).length;
+/**
+ * How many of these companies have no count from the newest read: one whose count is older, and one never counted. A
+ * company read and found with no story was counted, so it is not one of them. A second share class is counted as its company.
+ */
+export function leftOutOfRead(counted: Record<string, string> | undefined, symbols: Iterable<string>): number {
+  const times = Object.values(counted ?? {}).map((at) => Date.parse(at)).filter(Number.isFinite);
+  if (!counted || times.length === 0) return 0;
+  const newest = Math.max(...times);
+  const inNewest = (symbol: string) => newest - Date.parse(counted[symbol] ?? '') <= ONE_READ_MS;
+  const companies = new Map<string, boolean>();
+  for (const symbol of symbols) {
+    const company = companyOf(symbol);
+    companies.set(company, companies.get(company) || inNewest(company) || inNewest(symbol));
+  }
+  return [...companies.values()].filter((read) => !read).length;
 }
 
 /** The names the most stories are about, most first: a count, never a score. Five at most, as Most talked about lists them. */

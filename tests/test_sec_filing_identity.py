@@ -127,6 +127,9 @@ def test_a_ticker_listed_for_two_companies_is_given_to_neither(monkeypatch):
         ({"cik": 77, "tickers": []}, False),
         ({"cik": "0000000078", "tickers": ["TEST"]}, True),
         ({"cik": 77, "tickers": ["ELSE"]}, True),
+        ({"tickers": ["TEST"]}, True),
+        ({"cik": None, "tickers": ["TEST"]}, True),
+        ({"cik": "", "tickers": []}, True),
     ],
 )
 def test_a_reply_about_another_company_is_told_apart(reply, other):
@@ -160,6 +163,22 @@ def test_no_filing_is_summarised_from_another_companys_list():
         return json.dumps(listed(("8-K", "2026-12-09", "0000000078-26-000001", "a.htm"), cik=78, tickers=["ELSE"])).encode()
 
     counts = fs.run(Store(), [], get=get, ask=None, now=datetime(2026, 12, 10, tzinfo=timezone.utc), symbols=["TEST", "BOTH"])
+    assert (counts["companies"], counts["unread"], counts["candidates"]) == (1, 1, 0)
+    assert not [url for url in asked if "/Archives/" in url]
+
+
+def test_no_filing_is_summarised_from_a_list_that_names_no_company():
+    asked: list[str] = []
+
+    def get(url):
+        asked.append(url)
+        if url == fs.SEC_TICKERS:
+            return json.dumps(TICKERS).encode()
+        reply = listed(("8-K", "2026-12-09", "0000000077-26-000001", "a.htm"))
+        reply.pop("cik", None)
+        return json.dumps(reply).encode()
+
+    counts = fs.run(Store(), [], get=get, ask=None, now=datetime(2026, 12, 10, tzinfo=timezone.utc), symbols=["TEST"])
     assert (counts["companies"], counts["unread"], counts["candidates"]) == (1, 1, 0)
     assert not [url for url in asked if "/Archives/" in url]
 

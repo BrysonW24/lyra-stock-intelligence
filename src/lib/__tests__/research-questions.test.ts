@@ -55,6 +55,16 @@ describe('what would weaken it', () => {
     expect(at(48, '2026-12-04')).not.toHaveProperty('hit');
     expect(at(48, '2026-12-30')).toMatchObject({ hit: { day: '2026-12-30', at: 48 } });
   });
+
+  it('finds the first close a score crossed at, after the save, though it has come back', () => {
+    save();
+    const at = (days: { day: string; score: number }[] | null, score = 68) => withHits(only(), null, () => null, { score, scoreDay: '2026-12-30' }, days)[1];
+    expect(at([{ day: '2026-12-04', score: 40 }, { day: '2026-12-29', score: 50 }])).not.toHaveProperty('hit');
+    expect(at([{ day: '2026-12-04', score: 40 }, { day: '2026-12-10', score: 49 }, { day: '2026-12-11', score: 42 }])).toMatchObject({ hit: { day: '2026-12-10', at: 49 } });
+    // Still under it: the first day is kept, not the newest. With those days not read, no day is kept.
+    expect(at([{ day: '2026-12-10', score: 47 }], 44)).toMatchObject({ hit: { day: '2026-12-10', at: 47 } });
+    expect(at(null, 44)).not.toHaveProperty('hit');
+  });
 });
 
 describe('what counts as new', () => {
@@ -143,7 +153,7 @@ describe('the record', () => {
     const crossed = only().limits.map((limit) => (limit.kind === 'price' ? { ...limit, hit: { day: '2026-12-30', at: 188.4 } } : limit));
     window.localStorage.setItem(PLAIN, JSON.stringify([{ ...only(), limits: crossed }]));
     editQuestion(id, 'Will it?', limitsFrom('Closes under US$190\nScore under 40', 'AMD'), later('2026-12-31'));
-    expect(only().limits).toEqual([expect.objectContaining({ kind: 'price', hit: { day: '2026-12-30', at: 188.4 } }), { kind: 'score', under: 40, since: '2026-12-31' }]);
+    expect(only().limits).toEqual([expect.objectContaining({ kind: 'price', hit: { day: '2026-12-30', at: 188.4 } }), { kind: 'score', under: 40, since: '2026-12-30' }]);
   });
 });
 
@@ -180,5 +190,40 @@ describe('storage', () => {
     save();
     expect(window.localStorage.getItem(PLAIN)).toBeNull();
     expect(JSON.parse(window.localStorage.getItem(`${PLAIN}:visitor`)!)).toHaveLength(1);
+  });
+});
+
+describe('the same question saved twice', () => {
+  const again = (more: Partial<Parameters<typeof saveQuestion>[0]> = {}) =>
+    saveQuestion({ symbol: 'AMD', question: '  will sales   keep growing? ', atSave: { price: 230 }, limits: [], ...more }, later('2026-12-20'));
+
+  it('opens the one already kept, with the figures and the limits of the first save', () => {
+    const first = save();
+    const before = only();
+    expect(again()).toBe(first);
+    expect(readQuestions().items).toEqual([before]);
+  });
+
+  it('keeps a limit typed the second time, counted from that day', () => {
+    const first = save();
+    const had = only().limits;
+    expect(again({ limits: [...had, { kind: 'price', under: 150 }] })).toBe(first);
+    expect(readQuestions().items).toHaveLength(1);
+    expect(only().limits).toEqual([...had, { kind: 'price', under: 150, since: '2026-12-19' }]);
+  });
+
+  it('is a new question for another company, other words, or once the first is archived', () => {
+    const first = save() as string;
+    expect(again({ symbol: 'MSFT' })).not.toBe(first);
+    expect(again({ question: 'Will margins hold?' })).not.toBe(first);
+    archiveQuestion(first, 'held', '', {}, 1);
+    expect(again()).not.toBe(first);
+    expect(readQuestions().items).toHaveLength(4);
+  });
+
+  it('gives no id when the added limit could not be stored', () => {
+    save();
+    vi.spyOn(window.localStorage, 'setItem').mockImplementation(() => { throw new Error('full'); });
+    expect(again({ limits: [{ kind: 'price', under: 150 }] })).toBeNull();
   });
 });

@@ -64,7 +64,7 @@ describe('chart labels paint at 12px or more at every width (row 618)', () => {
     const { container } = render(<PaperAccountCharts positions={positions} totalMarketValue={1650} equityCurve={[5000, 5100]} startingEquity={5000} />);
     const donut = Array.from(container.querySelectorAll('svg')).find((svg) => svg.getAttribute('viewBox') === '0 0 104 104');
     expect(donut).toBeTruthy();
-    const labels = smallestLabels(donut!.parentElement as HTMLElement).filter((l) => l.label.startsWith('drawing'));
+    const labels = smallestLabels(donut!.parentElement as HTMLElement).filter((l) => l.label.startsWith('2 positions by size'));
     expect(labels.length).toBe(2);
     for (const { label, px } of labels) expect(px, label).toBeGreaterThanOrEqual(12);
   });

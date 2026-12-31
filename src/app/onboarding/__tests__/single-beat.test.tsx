@@ -131,7 +131,7 @@ describe('answering one setup question later', () => {
 
   it('holdings: a try with no answer is sent again as the same holding, so it is never saved twice', async () => {
     saveOnboardingProgress({
-      state: { ...createInitialOnboardingState('full_setup'), portfolio: [{ symbol: 'NVDA', quantity: 2 }, { symbol: 'CBA.AX', quantity: 3 }] },
+      state: { ...createInitialOnboardingState('full_setup'), portfolio: [{ symbol: 'NVDA', quantity: 2, averageBuyPrice: 100 }, { symbol: 'CBA.AX', quantity: 3, averageBuyPrice: 90 }] },
       currentStep: 5,
       phase: 'questionnaire',
       savedAt: '2026-12-07T00:00:00Z',
@@ -140,9 +140,10 @@ describe('answering one setup question later', () => {
     await answer('holdings');
     expect(await screen.findByText(/could not save holdings for NVDA, CBA.AX/i)).toBeTruthy();
     failing = null;
-    // The button does nothing until the first try has ended.
+    // The button does nothing until the first try has ended. Not pressed again once the second is sent: the next
+    // question has the same button.
     await waitFor(() => {
-      fireEvent.click(screen.getByText(/^(continue|next:|save answers$)/i));
+      if (calls.length === 2) fireEvent.click(screen.getByText(/^(continue|next:|save answers$)/i));
       expect(calls.length).toBeGreaterThan(2);
     });
     await movedTo('watchlist');
