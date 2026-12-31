@@ -262,6 +262,8 @@ describe('a new strong setup', () => {
   it('says which parts moved the score, only with a change and only in the scanner’s own form', () => {
     const line = (figures: Record<string, unknown>) => buildTelegramTextForEvent(setup(figures)).split('\n').find((said) => said.startsWith('Points gained or lost'));
     expect(line({ score_moved: 'Momentum +8, Trading volume +5, Trend -4' })).toBe('Points gained or lost: Momentum +8, Trading volume +5, Trend -4.');
+    expect(line({ score_moved: 'RSI +10, Momentum -4' })).toBe('Points gained or lost: RSI +10, Momentum -4.');
+    expect(line({ score_moved: 'Momentum -4, RSI +10' })).toBe('Points gained or lost: Momentum -4, RSI +10.');
     expect(line({})).toBeUndefined();
     expect(line({ score_moved: 'Momentum +8', score_delta: null })).toBeUndefined();
     for (const odd of ['', '<b>Momentum</b> +8', 'Momentum', 8, null]) expect(line({ score_moved: odd })).toBeUndefined();

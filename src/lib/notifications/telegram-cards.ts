@@ -205,7 +205,7 @@ function followupCard(event: NotificationEvent, symbol: string, figures: Figures
 }
 
 /** The parts behind the score's change, as the scanner wrote them: "Momentum +8, Trading volume -2". Anything else is left out. */
-const MOVED = /^[A-Z][a-z ]+ [+-]\d{1,3}(, [A-Z][a-z ]+ [+-]\d{1,3}){0,4}$/;
+const MOVED = /^(RSI|[A-Z][a-z ]+) [+-]\d{1,3}(, (RSI|[A-Z][a-z ]+) [+-]\d{1,3}){0,4}$/;
 const movedParts = (value: unknown): string | null => (typeof value === 'string' && MOVED.test(value) ? value : null);
 
 /**

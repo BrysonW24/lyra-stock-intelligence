@@ -192,7 +192,8 @@ def test_no_reason_for_a_score_its_own_parts_do_not_make() -> None:
     assert score_moved(replace(signal, signal_score_delta=0)) is None
 
 
-def test_the_parts_are_named_as_the_app_names_them() -> None:
+def test_the_parts_are_named_as_the_app_names_them_but_for_rsi() -> None:
     app = (Path(__file__).parents[1] / "src/lib/score-change.ts").read_text()
     names = app.split("FACTOR_NAMES", 1)[1].split("};", 1)[0]
-    assert [line.split("'")[1] for line in names.splitlines() if "'" in line] == list(PART_NAMES)
+    named = [line.split("'")[1] for line in names.splitlines() if "'" in line]
+    assert named[0] == "Selling pressure" and ["RSI", *named[1:]] == list(PART_NAMES)

@@ -236,8 +236,9 @@ def rules_changed(before: Any, now: Any) -> bool:
 _PARTS = ("rsi", "macd", "price_location", "trend", "volume")
 
 
-# The app's own names for the parts (FACTOR_NAMES in src/lib/score-change.ts), in the order of _PARTS.
-PART_NAMES = ("Selling pressure", "Momentum", "Price position", "Trend", "Trading volume")
+# The app's own names for the parts (FACTOR_NAMES in src/lib/score-change.ts), in the order of _PARTS. In a message the
+# first is "RSI": "Selling pressure +10" on its own reads as more selling, when the points are for less of it.
+PART_NAMES = ("RSI", "Momentum", "Price position", "Trend", "Trading volume")
 
 
 def score_moved(signal: SignalResult) -> str | None:
