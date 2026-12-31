@@ -58,6 +58,24 @@ describe('the morning read in full', () => {
     expect(own).not.toContain('now a');
   });
 
+  it('sets no score or setup beside one from other scoring rules, and still gives the price move', () => {
+    const base = { ...monday(), holdings: [], watched: [{ symbol: 'KSTL', target_price: null }] };
+    const by = (before: string | null, now: string | null) => {
+      const scans = base.scans.map((s) => ({ ...s, signal_type: now, ...(s.symbol === 'KSTL' ? { signal_status: 'watchlist_setup', signal_score: 71 } : {}) }));
+      const prior = base.scans.map((s) => ({ ...s, candle_time: '2026-12-17T20:30:00Z', signal_type: before, signal_status: 'no_signal', signal_score: 40, raw_payload: { close: 50 } }));
+      const text = words({ ...base, scans, prior });
+      return { own: part(text, 'Names you watch'), setups: part(text, 'Setups turning up') };
+    };
+    const other = by('rules_one', 'rules_two');
+    expect(other.own).toContain('score 71, a watch setup');
+    expect(other.own).not.toMatch(/40 to|now a/);
+    expect(other.setups).not.toMatch(/Score \d+ to|Losing strength/);
+    for (const [before, now] of [['rules_one', 'rules_one'], [null, 'rules_two'], ['rules_one', null]] as const) {
+      expect(by(before, now).own).toContain('score 40 to 71, now a watch setup');
+      expect(by(before, now).setups).toContain('Score 40 to 71');
+    }
+  });
+
   it('says the day of a name priced on another session, and that an open market is not finished', () => {
     const prices = new Map([share('KSTL', 52.4, 6.5, 4.8), share('BWCL', 118.2, -0.8, 2.3), share('HQB.AX', 38.6, 0.4, 1.2, { session: '2026-12-17' })]);
     expect(words({ ...monday(), holdings: ['KSTL', 'BWCL', 'HQB.AX'], prices })).toContain('A$38.60 · +0.4% (Thu 17 Dec)');
