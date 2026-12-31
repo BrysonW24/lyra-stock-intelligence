@@ -22,7 +22,7 @@ import { dayMove, NO_DAY_CHANGE } from '@/lib/day-move';
 import { buildLocalWatchlistRows } from '@/lib/local-dashboard';
 import { loadLocalWatchlist, removeLocalWatchItem, WATCHLIST_CHANGED_EVENT, WATCHLIST_EDIT_EVENT, type LocalWatchItem } from '@/lib/local-watchlist';
 import { tradeCurrency } from '@/lib/symbols';
-import { watchRuleReason } from '@/lib/watch-rule-reason';
+import { usualScoreNote, watchRuleReason } from '@/lib/watch-rule-reason';
 import { useSoloQuotes } from '@/lib/use-solo-quotes';
 import { DEFAULT_TARGET_SIGNAL_SCORE, nearPriceLevel } from '@/lib/watchlist-rule';
 import { useSplitHistory } from '@/lib/use-split-history';
@@ -113,7 +113,8 @@ function LinesFoot({ lines, rowsOnly }: NamesKey) {
 /** A rule in words: the score it waits for and, when one is set, the price level. */
 function ruleText(item: Row): string {
   const score = `Rule: a score of ${item.targetSignalScore} or more`;
-  return item.targetBuyZone === null ? score : `${score}, at or under your ${formatSharePrice(item.targetBuyZone, tradeCurrency(item.symbol))} level`;
+  const rule = item.targetBuyZone === null ? score : `${score}, at or under your ${formatSharePrice(item.targetBuyZone, tradeCurrency(item.symbol))} level`;
+  return `${rule}.${usualScoreNote(item.targetSignalScore)}`;
 }
 
 /** A Solo name saved with no price level: on the list with its price and score, and no level line. */
