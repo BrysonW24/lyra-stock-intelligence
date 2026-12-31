@@ -137,7 +137,7 @@ describe('ModelVerdict (post-run evidence surface)', () => {
   it('dates the promotion note and names the newer test the figures at the top are from', () => {
     render(<ModelVerdict />);
     fireEvent.click(screen.getByText('Promotion justification'));
-    expect(screen.getByText('Written when this model was trained, on 31 Jul 2026.')).toBeTruthy();
+    expect(screen.getByText('Written when this model was trained, on 31 July 2026.')).toBeTruthy();
     expect(screen.getByText('The figures at the top are from a newer test, on 3 Aug 2026: 1.69×, ECE 0.084.')).toBeTruthy();
   });
 
