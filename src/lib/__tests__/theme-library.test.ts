@@ -70,7 +70,7 @@ describe('new evidence in a theme', () => {
 describe('one rule for the tie to a theme', () => {
   const tie = (slug: string, symbol: string) => getThemeCompanies(slug).find((one) => one.symbol === symbol)?.exposure;
   it('gives companies that sell the same kind of thing the same tie', () => {
-    for (const symbol of ['VRT', 'ETN', 'MOD', 'POWL']) expect(tie('agi-infrastructure', symbol), symbol).toBe('direct'); // complete equipment in the data centre
+    for (const symbol of ['VRT', 'ETN', 'MOD', 'POWL', 'GEV']) expect(tie('agi-infrastructure', symbol), symbol).toBe('direct'); // complete equipment in the data centre
     for (const symbol of ['TSM', 'AVGO', 'CRDO', 'ALAB', 'CEG', 'VST']) expect(tie('agi-infrastructure', symbol), symbol).toBe('supplier'); // chips, cables and power for it
     for (const symbol of ['UMAC', 'AMPX', 'MRCY', 'HWM']) expect(tie('defence-drones', symbol), symbol).toBe('supplier'); // parts for someone else's system
     for (const symbol of ['GFS', 'AMKR', 'AAPL', 'TXN']) expect(tie('semiconductors', symbol), symbol).toBe('direct'); // designs or makes chips
