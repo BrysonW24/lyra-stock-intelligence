@@ -46,7 +46,9 @@ it('says none, and only as far back as the list goes', async () => {
   await screen.findByText('None on NVDA yet');
   cleanup();
   open(answer({ ok: true, messages: [sent('1', { symbol: 'AMD' })], oldest: '2026-12-01T00:00:00Z' }));
-  await screen.findByText('None on NVDA in your last 100 messages');
+  const none = await screen.findByText(/^None on NVDA since/);
+  expect(none.querySelector('time')!.getAttribute('datetime')).toBe('2026-12-01T00:00:00Z');
+  expect(none.textContent).toMatch(/^None on NVDA since \d+ \w+, \d+:\d\d [ap]m \w+/);
 });
 
 it('never says none when the read failed, and reads again when asked', async () => {

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { LocalTime } from '@/components/LocalTime';
 import { ICON, TextAction } from '@/components/ScreenKit';
-import { MESSAGE_LIMIT, troubleWords, type SentMessage } from '@/lib/messaging/centre';
+import { troubleWords, type SentMessage } from '@/lib/messaging/centre';
 import { requestSent, type SentRead } from '@/lib/messaging/request-sent';
 
 /** The newest few; Messages has the rest, with what each one said. */
@@ -43,8 +43,8 @@ export function PastAlerts({ symbol }: { symbol: string }) {
         )}
         {ready?.signedOut && <p className="text-sm text-ink-2">Sign in to see past alerts.</p>}
         {ready && !ready.signedOut && alerts.length === 0 && (
-          // The list stops at its limit, so past that it can only speak for what it holds.
-          <p className="text-sm text-ink-2">{ready.oldest ? `None on ${symbol} in your last ${MESSAGE_LIMIT} messages` : `None on ${symbol} yet`}</p>
+          // A list cut short speaks only from its oldest record on. It counts records, and one that sent nothing is no message.
+          <p className="text-sm text-ink-2">{ready.oldest ? <>None on {symbol} since <LocalTime iso={ready.oldest} /></> : `None on ${symbol} yet`}</p>
         )}
         {alerts.length > 0 && (
           <ul aria-label={`Past alerts on ${symbol}`}>
