@@ -102,6 +102,13 @@ describe('first and newest, as a page', () => {
     expect(mocks.read).not.toHaveBeenCalled();
   });
 
+  it('still reads the accounts of a name with no new price, though it has no row', async () => {
+    mocks.data = { mode: 'supabase', signals: real, late: [{ symbol: 'WOLF', companyName: 'Wolfspeed', priceDay: '2026-12-24' }] };
+    await open({}, 'wolf');
+    expect(screen.queryByText(/does not scan/)).toBeNull();
+    expect(mocks.read).toHaveBeenCalled();
+  });
+
   it('shows its own head while it loads', async () => {
     render(await FirstNewestPageLoading());
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('First and newest');

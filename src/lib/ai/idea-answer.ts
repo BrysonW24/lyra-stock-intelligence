@@ -15,13 +15,14 @@ import type { LookedAt } from '@/lib/circle/goal-ideas';
 import { LIMIT_WORDS, SALES_NOT_CHECKED, todaysIdea, type LoopIdea, type LoopSource } from '@/lib/loop/idea';
 import type { ChosenIdeas } from '@/lib/loop/read-idea';
 import { moneyNamed } from '@/lib/money-named';
+import { noNewPriceSentence } from '@/lib/no-score';
 import { priceDayOf } from '@/lib/price-as-of';
 import { isKnown } from '@/lib/score-words';
 import { isStrongSetup } from '@/lib/strong-setups';
 import { whyNotTry } from '@/lib/trading/can-try';
 import { readPracticeEvidence, type PracticeEvidence } from '@/lib/trading/practice-evidence';
 import { onesToWatch, watchReasons, WATCH_SHOWN } from '@/lib/watch-reasons';
-import type { DashboardData, SignalRow } from '@/types/scanner';
+import type { DashboardData, LateName, SignalRow } from '@/types/scanner';
 import { ideaAsText, type BuyAsk, type IdeaAnswer, type IdeaLine } from './idea-question';
 
 export interface IdeaReply {
@@ -117,9 +118,10 @@ export function withGoal(reply: IdeaReply, size: GoalSize | NoGoalSize | 'unread
   return { ...reply, idea, said: ideaAsText(reply.text, idea) };
 }
 
-/** A listed name with no row on the scan: there is nothing to weigh, and no price for a pretend trade. */
-export function notScannedReply(asked: BuyAsk, symbol: string): Pick<IdeaReply, 'text' | 'suggestions'> {
+/** A listed name with no row on the scan: there is nothing to weigh, and no price for a pretend trade. `late` when it is scanned and only its price is old. */
+export function notScannedReply(asked: BuyAsk, symbol: string, late?: LateName): Pick<IdeaReply, 'text' | 'suggestions'> {
   const first = asked === 'order' ? NO_ORDER_PLACED : 'Lyra does not say what to buy or sell.';
+  if (late) return { text: [first, noNewPriceSentence(late), 'So there is no evidence for or against it today.'].join('\n'), suggestions: [] };
   return { text: `${first} Lyra has not scanned ${symbol}, so there is no evidence for or against it here.`, suggestions: [] };
 }
 

@@ -19,7 +19,7 @@ import { CannotTry } from '@/components/practice/CannotTry';
 import { WhyOneToWatch } from '@/components/tickers/WhyOneToWatch';
 import { scanReasons } from '@/components/tickers/scan-reasons';
 import { HeadlineFigure, ICON, ListCard, Notice, PlainRow } from '@/components/ScreenKit';
-import { dayChangeLine, priceNote, priceText, readNotice, unreadPrice, priceTime } from '@/lib/ticker-screen';
+import { dayChangeLine, lateNotice, priceNote, priceText, readNotice, unreadPrice, priceTime } from '@/lib/ticker-screen';
 import { whyNotTry } from '@/lib/trading/can-try';
 
 /**
@@ -91,9 +91,11 @@ interface TickerDetailProps {
 export function TickerDetail({ signal, intel, book, position, results, yours = false, watching = false, tradeCheck = false, now, series, chartLevel, paid, risks = [], goal, evidence, whatItDoes, whoRunsIt, whereItSits, fairValue, money, doing, newsUsual, newsTalk, whatIsNew, watchTags, lesson, ask, sourceLine }: TickerDetailProps) {
   const mode = intel.pageMode;
   const unread = unreadPrice(signal, mode);
-  const change = unread ? null : dayChangeLine(signal, mode);
+  // No new price: said first, before the price, and no move is shown, because it would be an older day's.
+  const late = lateNotice(signal, now);
+  const change = unread || late ? null : dayChangeLine(signal, mode);
   // An unread price is said inside the price card, under the last one; any other trouble stays above it.
-  const notice = unread ? null : readNotice(signal, mode, now);
+  const notice = unread || late ? null : readNotice(signal, mode, now);
   // The practice account's own rule, so the button is never offered where it would be refused. The sample's days are
   // made up, so they are not held against it: its button opens on Sign in.
   const why = whyNotTry(signal, signal.symbol, now ?? new Date());
@@ -135,12 +137,13 @@ export function TickerDetail({ signal, intel, book, position, results, yours = f
         data-testid="ticker-screen"
       >
         <div className="grid min-w-0 gap-[12px] lg:col-start-1 lg:row-span-2 lg:row-start-1" data-testid="ticker-quote" data-jump="price">
+          {late ? <Notice kind="caution" headline={late.headline} lines={late.lines} /> : null}
           {notice ? <Notice kind="trouble" headline={notice.headline} facts={notice.facts} /> : null}
           <section aria-label="Price" data-testid="ticker-price" className="terminal-panel rounded-panel p-[16px]">
             <HeadlineFigure label="Price" value={priceText(signal, mode)} change={change?.text} tone={change?.tone} note={(unread ? unread.note : priceNote(signal, mode, now)) ?? undefined} />
-            {/* The dated chart leads the page (v3 review, money screens, 2); an unread price draws no chart under it. */}
-            {unread ? null : <TickerLeadChart symbol={signal.symbol} series={series} solo={mode === 'solo'} accountLevel={chartLevel} paid={paid} dayChangePct={change && change.text !== '-' ? signal.priceChange1d : undefined} />}
-            {unread ? (
+            {/* The dated chart leads the page (v3 review, money screens, 2); an unread or late price draws no chart under it. */}
+            {unread || late ? null : <TickerLeadChart symbol={signal.symbol} series={series} solo={mode === 'solo'} accountLevel={chartLevel} paid={paid} dayChangePct={change && change.text !== '-' ? signal.priceChange1d : undefined} />}
+            {unread && !late ? (
               <div className="mt-[16px]">
                 <Notice kind="caution" headline={unread.headline} lines={unread.lines} />
               </div>
@@ -151,7 +154,7 @@ export function TickerDetail({ signal, intel, book, position, results, yours = f
                 {results.source ? <p className="text-small leading-[1.4] text-ink-3">{results.source}</p> : null}
               </div>
             ) : null}
-            <SessionOpenNote open={signal.priceFinal === false} behind={signal.priceBehind === true} scoredThrough={signal.scoredThrough} />
+            {late ? null : <SessionOpenNote open={signal.priceFinal === false} behind={signal.priceBehind === true} scoredThrough={signal.scoredThrough} />}
           </section>
           {position ? <div className="min-w-0 lg:hidden" data-testid="ticker-position-phone" data-jump="position">{position}</div> : null}
           <RiskCard risks={risks} />

@@ -42,7 +42,8 @@ _ARTIFACT_PATH = os.path.join(
 
 def verify_drift_guard(path: str = _ARTIFACT_PATH) -> dict:
     """Re-run every frozen fixture through the deployed classifier and report the max probability error.
-    max_error ~0 means training-time and serving-time inference agree exactly."""
+    max_error ~0 means training-time and serving-time inference agree exactly. With no fixture to run, or a
+    probability that is not a number, nothing was proved, so that is a failure and never a pass."""
     from .classifier import _classify_trained, load_champion_model
     from .domains import DomainResult
 
@@ -50,7 +51,10 @@ def verify_drift_guard(path: str = _ARTIFACT_PATH) -> dict:
     if model is None:
         return {"ok": False, "reason": "no champion artifact", "max_error": None, "n": 0}
     with open(os.path.abspath(path)) as fh:
-        fixtures = json.load(fh).get("fixtures", [])
+        fixtures = json.load(fh).get("fixtures") or []
+    if not fixtures:
+        return {"ok": False, "reason": "no fixtures in the artifact", "max_error": None, "n": 0,
+                "model_version": model.model_version}
     max_error = 0.0
     for fx in fixtures:
         domains = [
@@ -58,7 +62,11 @@ def verify_drift_guard(path: str = _ARTIFACT_PATH) -> dict:
             for k, s in zip(FEATURE_ORDER, fx["scores"])
         ]
         got = _classify_trained(domains, model).probability
-        max_error = max(max_error, abs(got - fx["probability"]))
+        error = abs(got - fx["probability"])
+        if not math.isfinite(error):  # max() would keep the 0 and call it a match
+            return {"ok": False, "reason": "a fixture's probability is not a number", "max_error": None,
+                    "n": len(fixtures), "model_version": model.model_version}
+        max_error = max(max_error, error)
     return {"ok": max_error < 1e-6, "max_error": max_error, "n": len(fixtures),
             "model_version": model.model_version}
 
@@ -171,7 +179,8 @@ MIN_MATURED_PAIRS = 20
 # The pass line: the interim waypoint and the calibration guardrail of lyra-evals/MODEL-REGISTRY.md, written down before
 # any live result. All of them together make the model a candidate and no more: the arrived bar there is higher still.
 TOP_SHARE = 0.05        # the record's measure is the top 5%
-MIN_TOP_PICKS = 10      # with fewer, one lucky pick decides it and a range means little
+MIN_TOP_PICKS = 10      # chosen 31 December 2026: with fewer, one lucky pick decides it and a range means little
+MIN_TOP_COMPANIES = 10  # the range is drawn company by company, so picks of a few companies give it no width
 PASS_LIFT = 2.0
 PASS_LIFT_LOW = 1.5     # the low end of the 90% range
 PASS_CALIBRATION = 0.05
@@ -223,6 +232,7 @@ def model_health(predictions: list[dict], outcomes: list[dict], k_frac: float = 
             "pr_auc": round(average_precision(y, p), 4),      # PRIMARY discrimination under imbalance
             "ece": round(expected_calibration_error(y, p), 4),  # adaptive (equal-mass) ECE
             "k": k,
+            "top_companies": len({row[2] for row in sorted(pairs, key=lambda row: (-row[0], row[2]))[:k]}),
             "calibration": calibration_bins(y, p),  # equal-mass reliability bins
             "lift_range": _symbol_bootstrap_ci(y, p, symbols, k_frac)["lift_at_k"],  # 90%, by company
             "brier": round(sum((a - b) ** 2 for a, b in zip(p, y)) / len(y), 6),
@@ -269,17 +279,21 @@ def _read(live: dict) -> tuple[str, str]:
     if not 0 < live["base_rate"] < 1:
         return "too early", "Every pick ended the same way, so nothing can be told apart. Stay shadow-live."
     ece = sum(abs(b["predicted"] - b["actual"]) * b["n"] for b in calib) / tot
-    # The record's failed reading: probabilities no better than saying the base rate every time.
+    lift, low = live["lift_at_k"], live["lift_range"]["p05"]
+    # The record's failed reading: probabilities no better than saying the base rate every time. The lift and the
+    # calibration error go with it: a good lift beside a large error is a model that is too sure, not one that orders badly.
     if live["brier"] >= live["base_rate_brier"]:
         return "failed", (f"FAILED READING: probabilities no better than the base rate (Brier {live['brier']} against "
-                          f"{live['base_rate_brier']}). It orders and recommends nothing until the owner decides "
-                          "(lyra-evals/MODEL-REGISTRY.md).")
-    lift, low = live["lift_at_k"], live["lift_range"]["p05"]
+                          f"{live['base_rate_brier']}). Over {live['n_matured_pairs']} picks: lift {lift}x with a low end "
+                          f"of {low}, calibration error {ece:.3f}. It orders and recommends nothing until the owner "
+                          "decides (lyra-evals/MODEL-REGISTRY.md).")
     against = live["against_volatility"]
     ahead = (against.get("lift_ahead_range") or {}).get("p05")
     short = []
     if live["k"] < MIN_TOP_PICKS:
         short.append(f"{live['k']} top picks, {MIN_TOP_PICKS} needed")
+    elif live["top_companies"] < MIN_TOP_COMPANIES:
+        short.append(f"top picks from {live['top_companies']} companies, {MIN_TOP_COMPANIES} needed")
     if lift < PASS_LIFT or low is None or low < PASS_LIFT_LOW:
         short.append(f"lift {lift}x with a low end of {low}, {PASS_LIFT}x and {PASS_LIFT_LOW} needed")
     if ece > PASS_CALIBRATION:
@@ -347,7 +361,8 @@ if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     rep = run_monitor()
     dg = rep["drift_guard"]
-    print(f"drift-guard: ok={dg['ok']} max_error={dg['max_error']} n={dg['n']} ({dg.get('model_version')})")
+    print(f"drift-guard: ok={dg['ok']} max_error={dg['max_error']} n={dg['n']} ({dg.get('model_version')})"
+          + (f" - {dg['reason']}" if dg.get("reason") else ""))
     s = rep["summary"]
     if s.get("n"):
         print(f"ledger: {s['n']} predictions | mean similarity {s['mean_similarity']} | "

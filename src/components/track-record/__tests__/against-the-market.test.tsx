@@ -79,6 +79,18 @@ describe('The score verdict', () => {
     expect(said()).toContain('1 finished Strong setup has no result to compare and is left out: GONE.');
   });
 
+  it('gives the bought-out rule with its date, and how many setups it has counted', () => {
+    const rows = setups(5, 8, 2, 1);
+    show(testScore(rows));
+    expect(said()).toContain('A rule set on 31 Dec 2026');
+    expect(said()).not.toContain('this way');
+    cleanup();
+    show(testScore([...rows, { ...rows[0], symbol: 'GONE', return_20d: null, scan_return_20d: null, index_return_20d: null, bought_out: { '20d': { return: 12, scan: 3, index: 6, priced: 'last_close' } } }]));
+    expect(said()).toContain('1 Strong setup was bought out and counts this way: GONE.');
+    expect(said()).toContain('1 of 1 uses the last close.');
+    expect(said()).not.toContain('left out');
+  });
+
   describe('the row of dots while it is too early', () => {
     const NOW = new Date('2026-12-25T01:00:00Z');
     const waiting = (over: object = {}): ScoreTest => ({ ...testScore([]), waitingOn: { yardstick: 'scan', detectablePct: 1.4, enoughFrom: '2027-04-19', spells: 6, spellsNeeded: 16, ...over } });

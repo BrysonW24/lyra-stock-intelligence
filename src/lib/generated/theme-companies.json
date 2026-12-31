@@ -11,7 +11,7 @@
     "exposure": "direct",
     "whyItMatters": "Cloud and AI demand shapes how much Microsoft spends on computing equipment.",
     "evidence": 97,
-    "evidenceSummary": "Microsoft reported US$34.9 billion in capital spending in the first quarter of fiscal 2026. About half went to shorter-lived equipment such as processors.",
+    "evidenceSummary": "Microsoft reported US$45.2 billion in capital spending in the first quarter of fiscal 2027. About three quarters went to shorter-lived equipment, mainly processors.",
     "financialQuality": 97,
     "liquidity": 99,
     "crowding": 90,
@@ -22,8 +22,9 @@
       "Regulatory scrutiny of the OpenAI relationship",
       "Azure growth deceleration would compress the multiple"
     ],
-    "sourceDate": "2025-10-29",
-    "sourceUrl": "https://www.microsoft.com/en-us/investor/events/fy-2026/earnings-fy-2026-q1"
+    "sourceDate": "2026-10-28",
+    "sourceUrl": "https://www.microsoft.com/en-us/investor/events/fy-2027/earnings-fy-2027-q1",
+    "roleChecked": "2026-12-31"
   },
   {
     "symbol": "NVDA",
@@ -799,9 +800,9 @@
     ],
     "sizeBucket": "small",
     "exposure": "direct",
-    "whyItMatters": "Production and utility contracts show two sides of the uranium business.",
+    "whyItMatters": "Mining and long-term contracts show two sides of the uranium business.",
     "evidence": 68,
-    "evidenceSummary": "Energy Fuels reported producing over a million pounds of uranium and signing two long-term sales contracts with utilities.",
+    "evidenceSummary": "Energy Fuels sold 320,000 pounds of uranium in the third quarter of 2026, 270,000 of them under long-term contracts. By then it had mined about 1.1 million pounds that year.",
     "financialQuality": 45,
     "liquidity": 52,
     "crowding": 42,
@@ -812,8 +813,9 @@
       "Rare earth economics unproven at scale",
       "Uranium production costs above tier-one peers"
     ],
-    "sourceDate": "2025-12-29",
-    "sourceUrl": "https://investors.energyfuels.com/2025-12-29-Energy-Fuels-U-S-Uranium-Business-Continues-to-Deliver%2C-with-Year-End-Production-and-Sales-Exceeding-Guidance"
+    "sourceDate": "2026-11-04",
+    "sourceUrl": "https://investors.energyfuels.com/2026-11-04-Energy-Fuels-Announces-Q3-2026-Results",
+    "roleChecked": "2026-12-31"
   },
   {
     "symbol": "MP",
@@ -1566,9 +1568,9 @@
     ],
     "sizeBucket": "mid",
     "exposure": "supplier",
-    "whyItMatters": "The proposed Weirton transformer plant should be left out of estimates of future capacity.",
+    "whyItMatters": "Cleveland-Cliffs makes the electrical steel used in transformers for power grids.",
     "evidence": 70,
-    "evidenceSummary": "In May 2025, Cleveland-Cliffs said it would stop investing in that project.",
+    "evidenceSummary": "In October 2026, the company said a US$200 million project at its Butler Works would raise output of this steel by up to 25%. It expects to finish in early 2028.",
     "financialQuality": 45,
     "liquidity": 85,
     "crowding": 40,
@@ -1579,9 +1581,9 @@
       "High leverage into a cyclical downturn",
       "GOES is a small share of total revenue"
     ],
-    "sourceDate": "2025-05-07",
-    "sourceUrl": "https://www.clevelandcliffs.com/news/news-releases/detail/674/cleveland-cliffs-reports-first-quarter-2025-results",
-    "openQuestion": "Cleveland-Cliffs dropped its planned transformer plant in May 2025. Does its other steel still tie it to power grids?"
+    "sourceDate": "2026-10-05",
+    "sourceUrl": "https://www.clevelandcliffs.com/news/news-releases/detail/704/cleveland-cliffs-to-host-u-s-secretary-of-energy-chris",
+    "roleChecked": "2026-12-31"
   },
   {
     "symbol": "SCCO",
@@ -1671,7 +1673,7 @@
     "exposure": "direct",
     "whyItMatters": "A reviewed reactor design is one step towards building a plant. Each site still needs its own approvals.",
     "evidence": 45,
-    "evidenceSummary": "The US Nuclear Regulatory Commission approved NuScale’s US460 standard design in May 2025.",
+    "evidenceSummary": "In 2026, NuScale signed an agreement with Doosan Enerbility to make a main part of its reactor module. US regulators have approved the design. NuScale named no customer or site for the part.",
     "financialQuality": 30,
     "liquidity": 80,
     "crowding": 85,
@@ -1682,8 +1684,9 @@
       "Cash burn funded partly through equity issuance",
       "Valuation prices in orders that are not yet firm"
     ],
-    "sourceDate": "2025-05-29",
-    "sourceUrl": "https://www.nrc.gov/about-nrc/news-releases/2025/nrc-approves-standard-design-nuscale-us460-small-modular-reactor"
+    "sourceDate": "2026-11-05",
+    "sourceUrl": "https://www.nuscalepower.com/press-releases/2026/nuscale-power-reports-third-quarter-2026-results",
+    "roleChecked": "2026-12-31"
   },
   {
     "symbol": "NXE",

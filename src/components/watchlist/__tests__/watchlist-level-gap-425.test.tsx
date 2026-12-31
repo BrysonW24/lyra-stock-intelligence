@@ -25,12 +25,18 @@ describe('watchlist level gap (row 425)', () => {
   it('names the percent direction on desktop and phone without inventing a gap for score-only or unknown rules', () => {
     const { container } = render(<WatchTriggers rows={rows} signals={demoDashboardData.signals} soloMode={false} />);
     const desktop = [...container.querySelectorAll('td[data-level-gap]')].map((cell) => cell.textContent);
+    // The table keeps the saved order.
     expect(desktop).toEqual([
       '+1.8% above', '-4.0% below', '0.0% at level', 'Score-only rule',
       'Gap unavailable', 'Level not checked', '<0.1% above',
     ]);
-    const phone = [...container.querySelectorAll('p[data-level-gap]')].map((line) => line.textContent);
-    expect(phone).toEqual(desktop.map((value) => `Level gap: ${value}`));
+    // The phone's list opens nearest the level first (v4-12), so each name is matched to its own words in the table.
+    const phone = [...container.querySelectorAll('[data-watch-list] > li')].map((line) => [
+      line.querySelector('a[href^="/tickers/"]')?.getAttribute('href')?.replace('/tickers/', ''),
+      line.querySelector('p[data-level-gap]')?.textContent,
+    ]);
+    const inTable = (symbol: string) => `Level gap: ${desktop[rows.findIndex((one) => one.symbol === symbol)]}`;
+    expect(phone).toEqual(['TINY', 'ABOVE', 'AT', 'BELOW', 'SCORE', 'UNREAD', 'UNCHECKED'].map((symbol) => [symbol, inTable(symbol)]));
     expect([...container.querySelectorAll('th[title]')].find((th) => th.textContent === 'Your level')?.getAttribute('title'))
       .toContain('The price or setup score');
     expect([...container.querySelectorAll('th')].find((th) => th.textContent === 'Gap, %')?.title)

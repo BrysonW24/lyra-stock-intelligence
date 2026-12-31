@@ -28,11 +28,14 @@ const LOOKS: Array<{ value: ChartLook; label: string }> = [{ value: 'line', labe
  * open at a time. Without `marks` nothing is said of either. A panel that opens below the screen is brought into view, and
  * a screen reader hears that it opened, as the reader's place stays on the mark that was pressed.
  *
+ * `rowsShown` is false where the page has no What is new card, and the key then names no row.
+ *
  * With `candles` a switch at the top changes the line for bars (mockups/chart-candles-v3.html). The line is what a new
  * reader sees, the choice is remembered on the device, and the span carries over. Where only closes are known the line
  * stays and the card says why. A stock listed under a month ago has no line yet, so its few bars show with no switch.
  */
-export function HowItIsDoingCard({ symbol, indexName, views, pins = [], stories = {}, marks, candles }: { symbol: string; indexName: string; views: DoingView[]; pins?: ChartPin[][]; stories?: Record<number, DotStory>; marks?: ShareMarks; candles?: Candles }) {
+export function HowItIsDoingCard({ symbol, indexName, views, pins = [], stories = {}, marks, candles, rowsShown = true }: { symbol: string; indexName: string; views: DoingView[]; pins?: ChartPin[][]; stories?: Record<number, DotStory>; marks?: ShareMarks; candles?: Candles; rowsShown?: boolean }) {
+  const dotName = rowsShown ? 'Its row under What is new' : 'What happened that day';
   const [look, setLook] = useChartLook();
   const [span, setSpan] = useKeptRange<Span>(`doing:${symbol}`, views[views.length - 1]?.span ?? '1M', SPANS);
   // The dot's own number, not its place: a shorter span shows fewer dots, and an open one that is still there stays open.
@@ -92,9 +95,9 @@ export function HowItIsDoingCard({ symbol, indexName, views, pins = [], stories 
         <h2 className="text-body font-[650] text-ink">How it is doing</h2>
         {candles && views.length > 0 ? <Segmented label="Line or candles" value={showing} onChange={setLook} options={LOOKS} /> : null}
         {showing === 'line' ? (
-          lineView ? <LineBody symbol={symbol} indexName={indexName} views={views} view={lineView} shown={shown} onSpan={pickSpan} openDot={openDot} onDot={pickDot} {...extras} /> : null
+          lineView ? <LineBody symbol={symbol} indexName={indexName} views={views} view={lineView} shown={shown} onSpan={pickSpan} openDot={openDot} onDot={pickDot} dotName={dotName} {...extras} /> : null
         ) : bars && barsView ? (
-          <CandlesBody symbol={symbol} candles={bars} view={barsView} onSpan={pickSpan} chosen={bar} onChoose={pickBar} reading={reading} onReading={() => setReading(!reading)} {...extras} />
+          <CandlesBody symbol={symbol} candles={bars} view={barsView} onSpan={pickSpan} chosen={bar} onChoose={pickBar} reading={reading} onReading={() => setReading(!reading)} dotName={dotName} {...extras} />
         ) : (
           <CandlesUnread symbol={symbol} />
         )}
@@ -117,7 +120,7 @@ export function HowItIsDoingCard({ symbol, indexName, views, pins = [], stories 
 }
 
 /** The two lines, as the card has always drawn them. */
-function LineBody({ symbol, indexName, views, view, shown, onSpan, openDot, onDot, over, under, dividends, note }: { symbol: string; indexName: string; views: DoingView[]; view: DoingView; shown: ChartPin[]; onSpan: (span: Span) => void; openDot: number | null; onDot: (number: number | null) => void; over?: ReactNode; under?: ReactNode; dividends: boolean; note?: ReactNode }) {
+function LineBody({ symbol, indexName, views, view, shown, onSpan, openDot, onDot, dotName, over, under, dividends, note }: { symbol: string; indexName: string; views: DoingView[]; view: DoingView; shown: ChartPin[]; onSpan: (span: Span) => void; openDot: number | null; onDot: (number: number | null) => void; dotName: string; over?: ReactNode; under?: ReactNode; dividends: boolean; note?: ReactNode }) {
   const open = shown.findIndex((pin) => pin.number === openDot);
   const first = shown[0]?.number;
   return (
@@ -128,7 +131,7 @@ function LineBody({ symbol, indexName, views, view, shown, onSpan, openDot, onDo
       ) : null}
       <AgainstIndexChart own={view.own} index={view.index} days={view.days} label={view.heard} pins={shown} pinWords={false} over={over} openPin={open < 0 ? null : open} onPin={(place) => onDot(place === null ? null : shown[place]?.number ?? null)} />
       {under}
-      <ChartKeys label="Lines in the chart" keys={[{ name: symbol, slot: 'own' as const }, ...(view.index ? [{ name: indexName, slot: 'index' as const }] : []), ...(first === undefined ? [] : [{ name: 'Its row under What is new', slot: 'number' as const, number: first }]), ...(dividends ? [{ name: 'Dividend', slot: 'coin' as const }] : [])]} />
+      <ChartKeys label="Lines in the chart" keys={[{ name: symbol, slot: 'own' as const }, ...(view.index ? [{ name: indexName, slot: 'index' as const }] : []), ...(first === undefined ? [] : [{ name: dotName, slot: 'number' as const, number: first }]), ...(dividends ? [{ name: 'Dividend', slot: 'coin' as const }] : [])]} />
       {note}
       <p className="text-xs text-ink-3">
         Yahoo Finance daily closes, to {writtenDay(view.through)}
