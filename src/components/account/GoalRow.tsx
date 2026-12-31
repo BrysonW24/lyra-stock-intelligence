@@ -13,6 +13,7 @@ const NAME = 'Your goal';
 /**
  * The goal's row on Account, right under who you are (first-goal-v3.html). With none saved it opens Set a goal; once
  * saved it shows the amount, or the rate, and opens Your goal. A goal that could not be read is never "Not set yet".
+ * Someone signed out sees no more than that: Create a free account is the button right above it.
  * Solo keeps no goal, so it has no row.
  */
 export function GoalRow({ goal }: { goal: GoalState }) {
@@ -33,7 +34,7 @@ export function GoalRow({ goal }: { goal: GoalState }) {
     ) : goal.state === 'unread' ? (
       <PlainRow icon={Flag} name={NAME} second="Could not be read just now" href="/goal" chevron />
     ) : (
-      <PlainRow icon={Flag} name={NAME} value="Not set yet" second={goal.state === 'signed_out' ? 'A free account keeps it' : undefined} href="/goal/set" chevron />
+      <PlainRow icon={Flag} name={NAME} value="Not set yet" href="/goal/set" chevron />
     );
   return <ListCard label={NAME}>{row}</ListCard>;
 }

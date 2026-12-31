@@ -92,7 +92,7 @@ export function AskLyra({ free, ownKey, checks, safetyTests, modelsCompared, sol
                   ))}
                 </ul>
                 <p className={`mt-2 flex items-center gap-[5px] text-[12px] ${INK_2}`}>
-                  <Database size={13} strokeWidth={1.8} />
+                  <Database aria-hidden size={13} strokeWidth={1.8} />
                   From today&apos;s scan
                 </p>
               </div>
@@ -108,7 +108,7 @@ export function AskLyra({ free, ownKey, checks, safetyTests, modelsCompared, sol
             <div className={`mt-1 flex items-center justify-between rounded-full border border-[#788caa]/30 py-[6px] pl-4 pr-[6px] text-[14px] ${INK_2}`}>
               <p>Ask anything</p>
               <p className="grid h-[34px] w-[34px] place-items-center rounded-full text-white" style={{ background: '#1E63FF' }}>
-                <ArrowUp size={18} strokeWidth={1.8} />
+                <ArrowUp aria-hidden size={18} strokeWidth={1.8} />
               </p>
             </div>
           </div>

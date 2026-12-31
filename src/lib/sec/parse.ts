@@ -79,6 +79,18 @@ export interface Point {
 
 export const days = (from: string, to: string) => (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS;
 
+/**
+ * The file as it stood at `nowMs`: a row filed later was not known yet. The latest filing of a year wins, so without this
+ * an amendment filed in May would be in a view of March.
+ */
+export function knownBy(facts: CompanyFacts, nowMs: number): CompanyFacts {
+  const day = new Date(nowMs).toISOString().slice(0, 10);
+  const filedBy = (units: Record<string, FactRow[]> = {}) =>
+    Object.fromEntries(Object.entries(units).map(([unit, rows]) => [unit, rows.filter((row) => !row.filed || row.filed <= day)] as const));
+  const concepts = Object.entries(facts.facts?.['us-gaap'] ?? {}).map(([concept, { units }]) => [concept, { units: filedBy(units) }] as const);
+  return { facts: { ...facts.facts, 'us-gaap': Object.fromEntries(concepts) } };
+}
+
 /** A concept's annual points, one per period end, oldest first. */
 export function annual(facts: CompanyFacts, concept: string, unit = 'USD'): Point[] {
   const byEnd = new Map<string, Point>();
@@ -211,8 +223,9 @@ function matchedMargins(facts: CompanyFacts, anchor: Point, now: number): Annual
     ...(operating !== undefined ? { operating } : {}) };
 }
 
-/** Null when there is no US-dollar annual figure recent enough to show. */
-export function parseCompanyFacts(facts: CompanyFacts, nowMs: number): AnnualFigures | null {
+/** The newest year as it was known at `nowMs`. Null when there is no US-dollar annual figure recent enough to show. */
+export function parseCompanyFacts(filed: CompanyFacts, nowMs: number): AnnualFigures | null {
+  const facts = knownBy(filed, nowMs);
   const revenueSeries = totalSales(facts);
   const incomeSeries = freshest(facts, NET_INCOME);
   const anchorSeries = revenueSeries.length && !(incomeSeries.length && days(revenueSeries.at(-1)!.end, incomeSeries.at(-1)!.end) > 200) ? revenueSeries : incomeSeries;

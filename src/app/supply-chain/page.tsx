@@ -2,7 +2,7 @@ import { AppShell } from '@/components/AppShell';
 import { SupplyChainGraph } from '@/components/supply-chain/SupplyChainGraph';
 import { getDashboardData } from '@/lib/data';
 
-export const metadata = { title: 'Who supplies whom' };
+export const metadata = { title: 'Supply chains' };
 
 /**
  * explore-supply-chain-v3.html: a theme's chain from demand down to the bottleneck, and who sits at its tightest link,

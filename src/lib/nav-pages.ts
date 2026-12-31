@@ -92,7 +92,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: '/intelligence', label: 'News that matters', was: 'Intelligence', short: 'Intel', icon: Newspaper, bucket: 'research' },
   { href: '/filings', label: 'Company filings', was: 'Filings & Evidence', short: 'Filings', icon: FileText, bucket: 'research' },
   { href: '/fundamentals', label: 'Company figures', was: 'Fundamentals', short: 'Fundies', icon: BarChart3, bucket: 'research' },
-  { href: '/supply-chain', label: 'Who supplies whom', was: 'Supply Chain', short: 'Chain', icon: Workflow, bucket: 'research' },
+  { href: '/supply-chain', label: 'Supply chains', was: 'Who supplies whom', short: 'Chain', icon: Workflow, bucket: 'research' },
   { href: '/comparison', label: 'Compare names', was: 'Comparison Lab', short: 'Compare', icon: GitCompare, bucket: 'research' },
   { href: '/world', label: 'The world today', short: 'World', icon: LayoutGrid, bucket: 'research' },
   { href: '/charts', label: 'Charts', short: 'Charts', icon: PieChart, bucket: 'research' },

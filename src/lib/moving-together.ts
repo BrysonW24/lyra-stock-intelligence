@@ -17,6 +17,7 @@
 import { fallFrom } from '@/lib/below-peak';
 import { sectorOf } from '@/lib/market/sectors';
 import { exchangeOf, type Exchange } from '@/lib/market-calendar';
+import { companyCount } from '@/lib/one-company';
 import { themesOf, type IndexSeries } from '@/lib/portfolio-frame';
 import { dayBefore, rateInto, type ClosesBySymbol } from '@/lib/portfolio-lines';
 import { currencyOf, isPriced, noWorth, uniqueNames } from '@/lib/portfolio-totals';
@@ -213,7 +214,7 @@ export interface SharedExposure {
   name: string;
   /** Of everything with a worth, in Australian dollars. */
   percent: number;
-  /** The names in it, the largest first. Always two or more. */
+  /** The names in it, the largest first. Always from two companies or more: two share classes of one company share nothing. */
   symbols: string[];
 }
 
@@ -248,7 +249,7 @@ export function sharedExposures(holdings: PortfolioHolding[], audPerUsd: number 
         groups.set(name, { aud: group.aud + aud, symbols: [...group.symbols, symbol] });
       }
     }
-    const [top] = [...groups].filter(([, { symbols }]) => symbols.length > 1).sort(([a, x], [b, y]) => y.aud - x.aud || a.localeCompare(b));
+    const [top] = [...groups].filter(([, { symbols }]) => companyCount(symbols) > 1).sort(([a, x], [b, y]) => y.aud - x.aud || a.localeCompare(b));
     return top && total > 0 ? [{ kind, name: top[0], percent: (top[1].aud / total) * 100, symbols: top[1].symbols }] : [];
   });
   return { biggest, leftOut };

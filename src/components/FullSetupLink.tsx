@@ -18,7 +18,7 @@ export function FullSetupLink({ symbol, compact = true }: { symbol: string; comp
         'min-h-7 [@media(pointer:coarse)]:min-h-11 px-2 py-0.5 text-xs',
       ].join(' ')}
     >
-      <LineChart size={compact ? 10 : 12} /> Full setup
+      <LineChart aria-hidden size={compact ? 10 : 12} /> Full setup
     </Link>
   );
 }

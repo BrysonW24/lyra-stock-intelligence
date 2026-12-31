@@ -136,6 +136,12 @@ describe('what the holdings share', () => {
     expect(biggest.map(({ kind, name }) => [kind, name])).toEqual([['sector', 'Financials'], ['listed', 'ASX'], ['currency', 'AUD']]);
   });
 
+  it('does not say two share classes of one company have something in common', () => {
+    expect(sharedExposures([held('GOOG', 200), held('GOOGL', 200)], 1.5).biggest).toEqual([]);
+    const listed = sharedExposures([held('GOOG', 200), held('GOOGL', 200), held('NVDA', 100)], 1.5).biggest.find((row) => row.kind === 'listed')!;
+    expect(listed.symbols).toEqual(['GOOG', 'GOOGL', 'NVDA']);
+  });
+
   it('does not call a London share a US one, and says why a holding is not counted', () => {
     const { biggest, leftOut } = sharedExposures([held('AAA', 10), held('VOD.L', 10), held('BBB', 10, { marketValue: Number.NaN }), held('CCC', 10, { currency: 'GBP' })], 1.5);
     expect(biggest.map(({ kind }) => kind)).toEqual(['currency']);

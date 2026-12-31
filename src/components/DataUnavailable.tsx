@@ -36,7 +36,7 @@ export function NothingSyncedYet({
 }) {
   return (
     <section className="terminal-panel mx-auto max-w-xl rounded-panel p-5 text-center">
-      <Inbox size={22} className="mx-auto text-ink-3" />
+      <Inbox aria-hidden size={22} className="mx-auto text-ink-3" />
       <h2 className="mt-2 text-sm font-semibold text-ink">No {what} yet</h2>
       <p className="mt-1.5 text-xs leading-relaxed text-ink-3">
         Nothing has synced for this page yet, and no examples are shown in its place.

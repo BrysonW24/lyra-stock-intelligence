@@ -1,0 +1,8 @@
+{
+  "title": "Two share classes count as one company",
+  "highlights": [
+    "If you hold both GOOGL and GOOG, Portfolio now shows them as one part of your money, named by both.",
+    "Two classes of one company are no longer described as holdings with something in common."
+  ],
+  "bump": "patch"
+}

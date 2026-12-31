@@ -7,6 +7,7 @@
  * Nothing here is recomputed: the screen formats what was stored.
  */
 import { checkedCap, listedInUsd } from '@/lib/market/cap-currency';
+import { multiplesSince } from '@/lib/price-context';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 
 export interface FundamentalsSource {
@@ -20,7 +21,7 @@ export interface TickerFundamentals {
   /** The day the snapshot is for (YYYY-MM-DD). */
   snapshotDate: string;
   marketCapBillions: number | null;
-  /** Why the market cap is left out, in one sentence. Absent or null when nothing was left out. */
+  /** Why the market cap, or every figure a share price sets, is left out, in one sentence. Absent or null when nothing was left out. */
   marketCapNote?: string | null;
   revenueGrowthPct: number | null;
   grossMarginPct: number | null;
@@ -113,8 +114,21 @@ export function mapFundamentalsRow(row: FundamentalsRow, listed: Record<string, 
   return figures.some((value) => value !== null) ? fundamentals : null;
 }
 
+/**
+ * A share price moves every day, so what one sets is not shown once the row is too old to compare (`multiplesSince`): the panel
+ * and the comparison under it stop on the same day. Growth and margins cover a year, and keep their own date.
+ */
+function withoutOldPrices(f: TickerFundamentals, now: Date): TickerFundamentals {
+  if (f.snapshotDate >= multiplesSince(now)) return f;
+  const had = [f.marketCapBillions, f.pe, f.forwardPe, f.priceToSales, f.evToEbitda].some((value) => value !== null);
+  return {
+    ...f, marketCapBillions: null, pe: null, forwardPe: null, priceToSales: null, evToEbitda: null,
+    marketCapNote: had ? 'Market cap and price ratios are left out because the last read is more than a week old.' : f.marketCapNote,
+  };
+}
+
 /** The newest stored snapshot for one name. Never throws: a failure is 'unavailable', never a blank page. */
-export async function getTickerFundamentals(symbol: string): Promise<FundamentalsRead> {
+export async function getTickerFundamentals(symbol: string, now = new Date()): Promise<FundamentalsRead> {
   const supabase = await createSupabaseServerClient();
   if (!supabase) return { status: 'no_database' };
   try {
@@ -127,7 +141,7 @@ export async function getTickerFundamentals(symbol: string): Promise<Fundamental
     if (error) return { status: 'unavailable' };
     const row = (data as FundamentalsRow[] | null)?.[0];
     const fundamentals = row ? mapFundamentalsRow(row, await listedInUsd(supabase, [row])) : null;
-    return fundamentals ? { status: 'ok', fundamentals } : { status: 'none' };
+    return fundamentals ? { status: 'ok', fundamentals: withoutOldPrices(fundamentals, now) } : { status: 'none' };
   } catch {
     return { status: 'unavailable' };
   }

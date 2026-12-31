@@ -31,6 +31,8 @@ export interface IntelligenceDataset {
   /** 'live' = rows from the nightly sync; 'unavailable' = that read failed; 'sample' = no database. */
   source: IntelligenceSource;
   updatedAt: string | null;
+  /** How many stories the read stops at, when it reached that many: older ones are stored and not in `feed`. */
+  newestOnly?: number;
 }
 
 const SAMPLE: () => IntelligenceDataset = () => ({
@@ -46,7 +48,7 @@ const CATEGORIES: ReadonlySet<string> = new Set<IntelligenceCategory>([
   'Earnings', 'Product launch', 'AI announcement', 'Analyst upgrade', 'Analyst downgrade',
   'Partnership', 'Regulatory', 'Macro', 'Litigation', 'Guidance', 'M&A',
 ]);
-const SENTIMENTS: ReadonlySet<string> = new Set<Sentiment>(['positive', 'neutral', 'negative']);
+const SENTIMENTS: ReadonlySet<string> = new Set<Sentiment>(['positive', 'neutral', 'negative', 'unknown']);
 const RELEVANCES: ReadonlySet<string> = new Set<Relevance>(['high', 'medium', 'low']);
 const HYPE_TRENDS: ReadonlySet<string> = new Set<HypeImpact>(['rising', 'steady', 'cooling']);
 
@@ -57,7 +59,7 @@ export function asCategory(raw: unknown): IntelligenceCategory {
   return typeof raw === 'string' && CATEGORIES.has(raw) ? (raw as IntelligenceCategory) : 'Macro';
 }
 export function asSentiment(raw: unknown): Sentiment {
-  return typeof raw === 'string' && SENTIMENTS.has(raw) ? (raw as Sentiment) : 'neutral';
+  return typeof raw === 'string' && SENTIMENTS.has(raw) ? (raw as Sentiment) : 'unknown';
 }
 export function asRelevance(raw: unknown): Relevance {
   return typeof raw === 'string' && RELEVANCES.has(raw) ? (raw as Relevance) : 'medium';
@@ -210,6 +212,7 @@ export async function getIntelligenceLive(): Promise<IntelligenceDataset> {
     const articles = snapshot.data?.articles as SnapshotArticle[] | undefined;
     const tickersByKey = new Map<string, Set<string>>();
     let newsRows: (NewsRow | SnapshotArticle)[];
+    let full = false;
     if (Array.isArray(articles)) {
       newsRows = articles;
     } else {
@@ -217,6 +220,7 @@ export async function getIntelligenceLive(): Promise<IntelligenceDataset> {
       if (snapshot.error && !['42P01', 'PGRST205'].includes(snapshot.error.code)) return noRows('unavailable');
       const news = await supabase.from('news_items').select('*').order('published_at', { ascending: false }).order('id').limit(FEED_STORIES);
       if (news.error) return noRows('unavailable');
+      full = (news.data ?? []).length >= FEED_STORIES;
       const stored = indexStoredArticles((news.data ?? []) as NewsRow[]);
       newsRows = [...stored.values()];
       // Avoid one long URL and page every matching association in a stable order. Asked for by time and matched by
@@ -280,6 +284,7 @@ export async function getIntelligenceLive(): Promise<IntelligenceDataset> {
       hypeMap,
       source: 'live',
       updatedAt,
+      ...(full ? { newestOnly: FEED_STORIES } : {}),
     };
   } catch {
     return noRows('unavailable');

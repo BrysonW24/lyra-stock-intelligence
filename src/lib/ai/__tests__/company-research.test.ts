@@ -2,6 +2,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { demoDashboardData } from '@/lib/demo-data';
 import { researchFor, researchText } from '@/lib/ai/company-research';
 import { addStoredResearch, companyLines, NO_ACCOUNTS, storedLines, usdInWords } from '@/lib/ai/company-research-live';
+import { companyContradiction, companyEvidence } from '@/lib/ai/guardrails/company-claims';
 import { getIntelligenceLive, type IntelligenceDataset } from '@/lib/intelligence-live';
 import { getTickerFundamentals, type FundamentalsRead } from '@/lib/fundamentals-live';
 import type { NewContractList } from '@/lib/ingestion/new-contracts';
@@ -62,11 +63,11 @@ describe('Behind the read', () => {
   it('keeps zero growth, names the snapshot date and uses the original article address only on the card', () => {
     const lines = storedLines('NVDA', now, news('New partnership'), facts);
     expect(lines[0]?.business).toEqual({
-      change: 'Sales were flat year on year.',
+      change: 'Sales were flat over the last 12 months, against the 12 before.',
       context: 'Sales alone cannot tell you how much the business kept after expenses.',
       source: 'Finnhub, stored 20 Dec 2026',
     });
-    expect(lines[0]?.detail).toBe('Revenue growth year on year 0%. Operating margin 15.2%. The snapshot does not establish the annual filing margin.');
+    expect(lines[0]?.detail).toBe('Revenue growth year on year 0%. Operating margin 15.2%. The snapshot does not establish the annual filing margin. Growth here is the last 12 months against the 12 before, not a filed year.');
     expect(lines[0]?.title).toContain('2026-12-20');
     expect(lines[0]?.from).toBe('Growth and margin: Finnhub, stored 20 Dec 2026');
     expect(lines[1]?.from).toBeUndefined();
@@ -87,6 +88,8 @@ describe('Behind the read', () => {
     expect(lines[0]?.title).toBe(title);
     expect(lines[0]?.from).toBe(`Growth and margin: ${credit}, stored 20 Dec 2026`);
     expect(lines[0]?.business?.source).toBe(`${credit}, stored 20 Dec 2026`);
+    // Its period is not known, so none is claimed.
+    expect(lines[0]?.business?.change).toBe('Sales were flat year on year.');
     expect(researchText([{ symbol: 'NVDA', lines }])).toBe(`NVDA\n${title}: Revenue growth year on year 0%. Operating margin 15.2%. The snapshot does not establish the annual filing margin.`);
   });
 
@@ -154,10 +157,29 @@ describe('Behind the read', () => {
     expect(read({ ...proof, operating: 21 })).not.toContain('Annual operating margin');
   });
 
+  it('gives two growth figures for one company two different periods', () => {
+    if (facts.status !== 'ok') throw new Error('Expected a snapshot');
+    const snapshot = { ...facts, fundamentals: { ...facts.fundamentals, revenueGrowthPct: 22.21, epsGrowthPct: 31 } };
+    const lines = [...companyLines('NVDA', now, { accounts: { ...accounts, figures: { ...accounts.figures, revenueGrowth: 15.1 } } }), ...storedLines('NVDA', now, undefined, snapshot)];
+    expect(lines.map((line) => line.business?.change)).toEqual([
+      'Sales rose 15.1% in the year to 25 Jan 2026, against the year before.',
+      'Sales rose 22.21% over the last 12 months, against the 12 before.',
+    ]);
+    expect(lines[1]?.business?.context).toBe('Earnings per share rose 31% over the same 12 months.');
+    const text = researchText([{ symbol: 'NVDA', lines }]);
+    expect(text).toContain('Sales rose 15.1% in the year to 25 Jan 2026');
+    expect(text).toContain('Growth here is the last 12 months against the 12 before, not a filed year.');
+    // The answer check still reads both, each under its own source.
+    const records = companyEvidence([row('NVDA', null)], [{ symbol: 'NVDA', lines }]);
+    expect(companyContradiction('NVDA sales rose 15.1% in the year to 25 Jan 2026, on its annual accounts.', records)).toBeUndefined();
+    expect(companyContradiction('NVDA sales rose 22.21% over the last 12 months, on the Finnhub snapshot.', records)).toBeUndefined();
+    expect(companyContradiction('On its annual accounts, NVDA sales rose 22.21%.', records)).toBeTruthy();
+  });
+
   it('describes the change and contrary evidence together, only from an identifiable filing', () => {
     const brief = (extra: object) => companyLines('NVDA', now, { accounts: { ...accounts, figures: { ...accounts.figures, ...extra } } })[0]?.business;
     expect(brief({})).toEqual({
-      change: 'Sales fell 3% year on year.',
+      change: 'Sales fell 3% in the year to 25 Jan 2026, against the year before.',
       context: 'The business still made a profit after expenses.',
       source: 'SEC annual accounts, year to 25 Jan 2026, filed 25 Feb 2026',
     });

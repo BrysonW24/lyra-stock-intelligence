@@ -153,6 +153,9 @@ def purchases_for(
         if not form4_issuer_matches(text, cik):
             failed += 1
             continue
+        # An amended form can repeat the purchase of the form it corrects, which has a row of its own.
+        if entry.get("amended"):
+            continue
         purchase = parse_purchase(text)
         if purchase:
             rows.append({"accession": entry["accession"], "symbol": symbol, "filed_on": entry["filed"], "source_url": url, **purchase})

@@ -1887,7 +1887,7 @@
     "theme": "cybersecurity",
     "layer": 4,
     "name": "Data security, encryption and post-quantum migration",
-    "description": "Data resilience, encryption and key management - Rubrik, Varonis, Commvault, Thales - plus the multi-year migration of certificates, HSMs and protocols to the NIST post-quantum standards finalised in 2024.",
+    "description": "Data resilience, encryption and key management - Rubrik, Commvault, Thales - plus the multi-year migration of certificates, HSMs and protocols to the NIST post-quantum standards finalised in 2024.",
     "whyItMatters": "Ransomware turned backup into a security product, and the decade-long post-quantum re-encryption of global infrastructure is one of the few genuinely new spend cycles in a mature theme.",
     "scarcity": 55,
     "bottleneck": 60,

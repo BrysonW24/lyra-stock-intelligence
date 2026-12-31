@@ -54,7 +54,8 @@ etc. all still get recorded every cycle; they are diagnostics. This is the one w
 
 **Surfacing is still not earned.** Generation 3 lifted the worst holdout quarter above random (1.33x, from
 0.83x), but the arrived bar wants at least 90% of quarters beating random, ECE at or below 0.03 at
-deployment prevalence and live evidence, and the engine has not yet logged a live prediction. The
+deployment prevalence and live evidence. The engine has logged live predictions since December 2026, and
+each needs a full year before it counts, so there is no live reading before December 2027. The
 1.94x to 1.69x move between generations 2 and 3 is noise (paired delta -0.18, CI90 [-0.57, +0.20]).
 
 ### What counts as an "improvement" (the standing rule)
@@ -67,6 +68,22 @@ A new version is an **improvement**, not merely a **change**, only if **all four
 4. it **separates from the incumbent by confidence interval**, not point estimate.
 
 Anything short of all four is recorded as "a change." The registry keeps both honest.
+
+### When a model or ranking loses its place (written 31 December 2026, before any live reading)
+
+Written first so that a bad reading cannot be argued away. It covers the Emerging Winner engine and the
+company ranking (`src/lib/research/rank.ts`).
+
+1. **What counts as a reading.** Only the fixed ones: the monitor from 20 separate finished picks, and the
+   forward test at 6, 12, 24 and 48 separate periods. Nothing between them changes a decision, good or bad.
+2. **A failed reading.** The monitor finds probabilities no better than the base rate, or the forward test
+   says "behind". From that day it orders and recommends nothing until the owner decides. The result stays
+   on record.
+3. **Going back.** Return to the last version that passed a reading. If none has, there is nothing to go
+   back to, and it comes off.
+4. **A challenger** gets its name and its rules in a commit first. Its count starts at the next saved day.
+   Scoring it on days already saved is allowed for study and is never a reading.
+5. **"Ahead, could be luck" and "too early" change nothing.** They promote nothing and remove nothing.
 
 ---
 

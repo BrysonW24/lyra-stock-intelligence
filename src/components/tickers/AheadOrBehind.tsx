@@ -51,5 +51,5 @@ export async function AheadOrBehind({ symbol }: { symbol: string }) {
       : []),
     ...(index ? [{ id: 'index' as const, tab: index.name, against: `the ${index.name}`, name: index.name, closes: doing.market }] : []),
   ];
-  return <AheadOrBehindCard sides={leadSides(symbol, doing.own, sides)} credit={creditFor(symbol)} />;
+  return <AheadOrBehindCard symbol={symbol} sides={leadSides(symbol, doing.own, sides)} credit={creditFor(symbol)} />;
 }

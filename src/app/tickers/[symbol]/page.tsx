@@ -19,6 +19,8 @@ import { WhatIsNew } from '@/components/tickers/WhatIsNew';
 import { WhatItDoes, WhatItDoesLoading } from '@/components/tickers/WhatItDoes';
 import { WhereItSits, WhereItSitsLoading } from '@/components/tickers/WhereItSits';
 import { WhoRunsIt, WhoRunsItLoading } from '@/components/tickers/WhoRunsIt';
+import { EvidenceLoading } from '@/components/tickers/EvidenceCard';
+import { EvidenceOnPage } from '@/components/tickers/EvidenceOnPage';
 import { FairValueLoading } from '@/components/tickers/FairValueCard';
 import { FairValueOnPage } from '@/components/tickers/FairValueOnPage';
 import { MoneyLoading, MoneyOnPage } from '@/components/tickers/MoneyOnPage';
@@ -185,6 +187,14 @@ export default async function TickerPage({ params, searchParams }: TickerPagePro
             ) : (
               bookSentence
             )
+          }
+          // From stored rows about every scanned company, shared by all readers. A sample row has no evidence behind it.
+          evidence={
+            data.mode === 'supabase' && signal.sample !== true && !data.unavailable ? (
+              <Suspense fallback={<EvidenceLoading />}>
+                <EvidenceOnPage symbol={signal.symbol} />
+              </Suspense>
+            ) : undefined
           }
           // The stored sentence from its annual report, and its accounts from the SEC: a sample row is not a real company's read.
           whatItDoes={

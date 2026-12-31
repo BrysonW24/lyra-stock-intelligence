@@ -114,8 +114,8 @@ describe('one part opened', () => {
     expect(screen.getByText('Agreed, not finished').closest('[hidden]')).toBeTruthy();
     cleanup();
     await openAll('money-going-in');
-    expect(screen.getAllByText('Not finished')).toHaveLength(2);
-    expect(screen.getAllByText('Finished')).toHaveLength(5);
+    expect(screen.getAllByText('Not finished')).toHaveLength(1);
+    expect(screen.getAllByText('Finished')).toHaveLength(6);
   });
 
   it('says which way each government went in words as well as colour, under its own headline', async () => {

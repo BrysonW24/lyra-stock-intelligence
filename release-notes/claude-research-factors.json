@@ -1,0 +1,8 @@
+{
+  "title": "Nine measured factors for every scanned company",
+  "highlights": [
+    "Behind the scenes, Lyra can now place each scanned company on nine factors from what it already stores, each with its source's own day.",
+    "A factor with nothing behind it says why, and never counts as nought."
+  ],
+  "bump": "patch"
+}

@@ -124,7 +124,7 @@ function DonutChart({ slices }: { slices: { label: string; pct: number; color: s
   return (
     <div className="flex items-center gap-4">
       {/* Drawn at 128px from a 104-unit box, so the centre labels paint at about 12-13px (row 618). */}
-      <svg viewBox="0 0 104 104" className="h-[128px] w-[128px] shrink-0">
+      <svg role="img" aria-label={`${slices.length} positions by size`} viewBox="0 0 104 104" className="h-[128px] w-[128px] shrink-0">
         {arcs.map(a => (
           <path key={a.label} d={a.d} fill={a.color}
             opacity={hovered && hovered !== a.label ? 0.25 : 1}
@@ -286,7 +286,7 @@ function BenchmarkChart({
 
       {/* SVG chart */}
       <div className="relative overflow-hidden rounded-cell border border-line/70 bg-ground">
-        <svg
+        <svg aria-hidden
           viewBox={`0 0 ${W} ${H}`}
           className="w-full"
           style={{ height: '120px' }}
@@ -459,7 +459,7 @@ export function PaperAccountCharts({ positions, totalMarketValue, equityCurve, e
             className={`flex min-h-[44px] flex-1 items-center justify-center gap-1 py-2.5 text-xs font-semibold transition-colors ${
               tab === id ? 'border-b-2 border-pending text-pending bg-panel-deep' : 'text-ink-dim hover:text-ink-3'
             }`}>
-            <Icon size={11} />{label}
+            <Icon aria-hidden size={11} />{label}
           </button>
         ))}
       </div>

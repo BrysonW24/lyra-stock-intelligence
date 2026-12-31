@@ -433,7 +433,7 @@ export function WatchTriggers(props: Props) {
                     <td className={`${cell} font-semibold text-ink ${FIXED_KEY_CELL}`}>
                       <Link prefetch={false} href={`/tickers/${item.symbol}`} className="inline-flex min-h-[24px] min-w-[24px] items-center gap-1.5 rounded-cell focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-focus [@media(pointer:coarse)]:min-h-[44px] [@media(pointer:coarse)]:min-w-[44px]">
                         <TickerLogo symbol={item.symbol} companyName={item.companyName} size={16} />
-                        {item.symbol} <ArrowUpRight size={11} />
+                        {item.symbol} <ArrowUpRight aria-hidden size={11} />
                       </Link>
                       {newsMark(item.symbol, 'font-sans font-normal')}
                       <span className="block max-w-[11rem] whitespace-normal break-words font-sans font-normal text-ink-3">{item.companyName}</span>
@@ -465,7 +465,7 @@ export function WatchTriggers(props: Props) {
                         onClick={() => setOpen((current) => (current.includes(item.symbol) ? current.filter((s) => s !== item.symbol) : [...current, item.symbol]))}
                         className="grid h-11 w-11 place-items-center rounded-cell text-ink-3 transition hover:bg-line/40 hover:text-ink"
                       >
-                        <ChevronDown size={15} className={`transition-transform ${isOpen ? 'rotate-180' : ''}`} />
+                        <ChevronDown aria-hidden size={15} className={`transition-transform ${isOpen ? 'rotate-180' : ''}`} />
                       </button>
                     </td>
                   </tr>

@@ -38,6 +38,8 @@ export type ScanHealth = {
   savedBarAt?: string;
   verifiedScores: number | null;
   enabled: number | null;
+  /** On a partial scan: listed names it held back or could not read, or whose newest bar is behind the rest. */
+  notUpToDate?: number;
   /** Names the run priced but could not score yet: too little history. Covered, not missed. */
   tooNew?: number;
 };
@@ -120,6 +122,27 @@ function commonSavedHour(rows: Listing[], count: number | null, now: number): st
 }
 
 /**
+ * Listed names the run held back or missed, and names whose newest scored bar is behind the rest: each counted once.
+ * The next run saves one name at a time, so a bar that closed after this run finished is newer, not late. Such a name is
+ * judged by its bar before that, which is the one this run could have saved.
+ */
+function countNotUpToDate(rows: Listing[], missed: Set<string>, tooNew: Set<string>, completedAt: number): number {
+  const bars = rows.flatMap((row): (number | null)[] => {
+    const name = row.symbol.trim().toUpperCase();
+    if (missed.has(name)) return [null];
+    if (tooNew.has(name)) return [];
+    const saved = Array.isArray(row.stock_signals) ? row.stock_signals : [];
+    if (!saved.length || saved[0].signal_score == null) return [null];
+    const bar = saved.find((signal) => !(Date.parse(signal.candle_time) + HOUR > completedAt));
+    // Only newer bars: this run has nothing to say about it.
+    if (!bar) return [];
+    return [bar.signal_score != null && timestamp(bar.candle_time) ? Date.parse(bar.candle_time) : null];
+  });
+  const newest = Math.max(...bars.filter((at): at is number => at !== null));
+  return bars.filter((at) => at !== newest).length;
+}
+
+/**
  * A recent job timestamp alone cannot vouch for the public US scanner. Reconcile
  * the worker's same-run roster with the enabled list and the latest saved hourly
  * score for each name. Neither private overlays nor Australian quotes or annual
@@ -157,31 +180,35 @@ export function assessScan(run: Run | null, rows: Listing[], count: number | nul
   if (!scored.length) return result;
   // A name the run priced but is too new to score is covered: it will be scored once it has
   // history. Only a name the run failed to read, or held back, makes the scan partial.
-  if (failed.length || omitted.length || coverage.listed !== count ||
-      roster.some((name) => !recorded.has(name))) return fail('partial');
+  const missed = new Set([...failed, ...omitted, ...roster.filter((name) => !recorded.has(name))]);
   const tooNew = new Set(priceOnly);
+  const late = countNotUpToDate(rows, missed, tooNew, Date.parse(result.completedAt));
+  const partial = (): ScanHealth => {
+    if (late) result.notUpToDate = late;
+    return fail('partial');
+  };
+  if (missed.size || coverage.listed !== count) return partial();
 
   const expected = expectedScanBar(now);
   if (expected === null) return fail('invalid');
   result.expectedBarAt = new Date(expected).toISOString();
-  const bars = new Set<number>();
-  let unscored = false;
+  const bars: number[] = [];
   for (const row of rows) {
     if (!Array.isArray(row.stock_signals)) return fail('invalid');
     if (tooNew.has(row.symbol.trim().toUpperCase())) continue;
     const [latest, previous] = row.stock_signals;
-    if (!latest || latest.signal_score == null) { unscored = true; continue; }
+    if (!latest || latest.signal_score == null) continue;
     if (!Number.isFinite(latest.signal_score) || latest.signal_score < 0 || latest.signal_score > 100 ||
         !timestamp(latest.candle_time)) return fail('invalid');
     const at = Date.parse(latest.candle_time);
     if (at + HOUR > Date.parse(result.completedAt) || at > expected ||
         (previous && (!timestamp(previous.candle_time) || Date.parse(previous.candle_time) >= at))) return fail('invalid');
-    bars.add(at);
+    bars.push(at);
   }
-  if (!bars.size) return result;
-  if (bars.size !== 1 || unscored) return fail('partial');
+  if (!bars.length) return result;
+  const at = Math.max(...bars);
+  if (late) return partial();
 
-  const [at] = bars;
   if (expectedScanBar(at + HOUR) !== at) return fail('invalid');
   const { stale, hoursAgo } = scanFreshness(result.completedAt, Math.max(now, Date.parse(result.completedAt)));
   // Allow a single cadence for the worker to catch up after a new bar matures.

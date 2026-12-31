@@ -47,6 +47,7 @@ const linesSpan = (container: HTMLElement) => container.querySelector('[data-lin
 
 beforeEach(() => {
   installMemoryStorage();
+  window.sessionStorage.clear();
   net.asked.length = 0;
   net.answer = () => Promise.resolve(CLOSES);
 });

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SupabaseLike } from '@/lib/subscribe-store';
-import { checkScanIsCurrent, LATE_AFTER_MS, SENDING_ROW, TOLD_ROW } from '../scan-late';
+import { checkScanIsCurrent, LATE_AFTER_MS, NOTED_ROW, SENDING_ROW, TOLD_ROW } from '../scan-late';
 
 const HOUR = 3_600_000;
 const NEXT_START = 10 * 60_000;
@@ -74,7 +74,7 @@ function database(finishedAt: number | null) {
 }
 
 const send = vi.fn();
-const messages = () => send.mock.calls.map(([url, init]) => ({ url: String(url), ...(JSON.parse(init.body) as { chat_id: string; text: string }) }));
+const messages = () => send.mock.calls.map(([url, init]) => ({ url: String(url), ...(JSON.parse(init.body) as { chat_id: string; text: string; disable_notification?: boolean }) }));
 
 beforeEach(() => {
   vi.stubEnv('OPS_TELEGRAM_BOT_TOKEN', 'ops-token');
@@ -130,6 +130,46 @@ describe('a scan that stops', () => {
     const both = await Promise.all([checkScanIsCurrent(client, TUESDAY), checkScanIsCurrent(client, TUESDAY + 1)]);
     expect(both.sort()).toEqual(['not_sent', 'told_late']);
     expect(send).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the silent check at night', () => {
+  const night = { silent: true };
+  const sounds = () => messages().map((message) => !message.disable_notification);
+
+  it('says it once without a sound, and the morning check still sounds', async () => {
+    const { db, client } = database(TUESDAY - 4 * HOUR);
+    expect(await checkScanIsCurrent(client, TUESDAY, night)).toBe('told_late');
+    expect(await checkScanIsCurrent(client, TUESDAY + HOUR / 2, night)).toBe('already_told');
+    expect(db.rows.has(TOLD_ROW)).toBe(false);
+    expect(await checkScanIsCurrent(client, TUESDAY + 4 * HOUR)).toBe('told_late');
+    expect(await checkScanIsCurrent(client, TUESDAY + 4 * HOUR + NEXT_START)).toBe('already_told');
+    expect(await checkScanIsCurrent(client, TUESDAY + 24 * HOUR, night)).toBe('already_told');
+    expect(sounds()).toEqual([false, true]);
+
+    // One message ends it, and the next outage starts afresh at night.
+    db.finishedAt = TUESDAY + 25 * HOUR;
+    expect(await checkScanIsCurrent(client, TUESDAY + 25.5 * HOUR)).toBe('told_back');
+    expect(await checkScanIsCurrent(client, TUESDAY + 25.6 * HOUR, night)).toBe('current');
+    expect(await checkScanIsCurrent(client, TUESDAY + 29 * HOUR, night)).toBe('told_late');
+    expect(sounds()).toEqual([false, true, true, false]);
+    expect([...db.rows.keys()].sort()).toEqual([NOTED_ROW, SENDING_ROW, TOLD_ROW].sort());
+  });
+
+  it('makes no sound in the morning for one that ended in the night', async () => {
+    const { db, client } = database(TUESDAY - 4 * HOUR);
+    await checkScanIsCurrent(client, TUESDAY, night);
+    db.finishedAt = TUESDAY + HOUR;
+    expect(await checkScanIsCurrent(client, TUESDAY + 2 * HOUR)).toBe('told_back');
+    expect(await checkScanIsCurrent(client, TUESDAY + 2 * HOUR + NEXT_START)).toBe('current');
+    expect(sounds()).toEqual([false, false]);
+  });
+
+  it('says nothing at night when it was already told with a sound', async () => {
+    const { client } = database(TUESDAY - 4 * HOUR);
+    await checkScanIsCurrent(client, TUESDAY);
+    expect(await checkScanIsCurrent(client, TUESDAY + NEXT_START, night)).toBe('already_told');
+    expect(sounds()).toEqual([true]);
   });
 });
 

@@ -6,7 +6,7 @@ import { TickerLeadChart } from '@/components/tickers/TickerLeadChart';
 import { pricePaid } from '@/components/tickers/price-paid';
 import type { PortfolioHolding } from '@/types/scanner';
 
-afterEach(cleanup);
+afterEach(() => { cleanup(); window.sessionStorage.clear(); });
 
 // A close every calendar day through 23 Dec 2026: 100 a year back, rising by one a day, so the last month runs 435 to 465.
 const points = Array.from({ length: 366 }, (_, i) => ({ date: new Date(Date.UTC(2025, 11, 23 + i)).toISOString().slice(0, 10), value: 100 + i }));
@@ -29,6 +29,21 @@ describe('the chart the stock page leads with', () => {
       expect(screen.getByText('1 day +1.1%')).toBeTruthy();
       expect(screen.getByText(`${range} closes ${change}`)).toBeTruthy();
     }
+  });
+
+  it('opens on the range last chosen for the stock, unless the page says which range to open on', () => {
+    const chosen = () => screen.getAllByRole('radio').find((radio) => radio.getAttribute('aria-checked') === 'true')!.textContent;
+    render(<TickerLeadChart symbol="NVDA" series={usd} />);
+    fireEvent.click(screen.getByRole('radio', { name: '3M' }));
+    cleanup();
+    render(<TickerLeadChart symbol="NVDA" series={usd} />);
+    expect(chosen()).toBe('3M');
+    cleanup();
+    render(<TickerLeadChart symbol="NVDA" series={usd} opensOn="1Y" />);
+    expect(chosen()).toBe('1Y');
+    cleanup();
+    render(<TickerLeadChart symbol="KSL" series={usd} />);
+    expect(chosen()).toBe('1M');
   });
 
   it('labels short history by its first actual close and never guesses a daily move', () => {
