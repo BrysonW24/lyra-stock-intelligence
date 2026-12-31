@@ -246,11 +246,13 @@ async function readOhlcv(symbol: string, caching: Pick<RequestInit, 'cache'> & {
       const stamp = typeof sent === 'number' && Number.isFinite(sent) ? sent : Number.NaN;
       // Yahoo can send the open day twice: its bar, then its latest trade as a bar of its own. The later one is the
       // day. Kept as two, the day's move was measured from itself and read 0.0%.
-      const at = sameDay(time.at(-1), stamp, zone) ? time.length - 1 : time.length;
+      const again = sameDay(time.at(-1), stamp, zone);
+      const at = again ? time.length - 1 : time.length;
       close[at] = c;
-      high[at] = h;
-      low[at] = l;
-      volume[at] = v ?? 0;
+      // One trade is not the whole day: the day keeps its widest range and its largest volume.
+      high[at] = again ? Math.max(high[at]!, h) : h;
+      low[at] = again ? Math.min(low[at]!, l) : l;
+      volume[at] = again ? Math.max(volume[at]!, v ?? 0) : (v ?? 0);
       time[at] = stamp;
     }
     const regular = result?.meta?.currentTradingPeriod?.regular;
