@@ -213,6 +213,31 @@ describe('a company the scan does not know', () => {
     expect(ask('And what is its score?', ["What is NVDA's RSI?", 'What about Rivian?'])).toContain('- Rivian: no live figures');
   });
 
+  it.each([['Rivian?', 'Rivian'], ['Rocket Lab', 'Rocket Lab']])('is named when it is all that was typed: %s', (question, name) => {
+    expect(ask(question)).toContain(`- ${name}: no live figures`);
+    expect(ask(question)).not.toContain('MSFT');
+  });
+
+  it.each(['Thanks!', 'Why?', 'Dividends?', 'Radar', 'Momentum?', 'Tuesday?', 'Morning Brief'])('is not made out of one word that is no name: %s', (question) => {
+    expect(ask(question)).not.toContain('no live figures');
+  });
+
+  it.each(['Compare NVDA and Rivian', 'Compare Rivian with NVDA', 'Rivian or NVDA?', 'How are NVDA, Rivian doing?', 'Is NVDA cheaper than Rivian?', 'Rivian vs NVDA'])(
+    'is said beside one the scan has: %s', (question) => {
+      const answer = ask(question);
+      expect(answer).toContain('- NVDA: score 82');
+      expect(answer).toContain('- Rivian: no live figures');
+      expect(answer).not.toContain('MSFT');
+    },
+  );
+
+  it.each(['Why did NVDA fall when Blackwell slipped?', 'Did NVDA rise after Jensen Huang spoke?', 'How did NVDA do in December and January?', 'Compare NVDA and AMD'])(
+    'is not made out of a product, a person or a month in a question about another company: %s', (question) => {
+      expect(ask(question)).toContain('- NVDA: score 82');
+      expect(ask(question)).not.toContain('no live figures');
+    },
+  );
+
   it.each([
     'How did my portfolio do with Commsec?', 'How was my book in December?', 'What did the Reserve Bank do on Tuesday?', 'What is Wall Street doing?',
     'Can Lyra tell me how I am doing?', 'What Is The Best Setup Now?', 'How do I connect Telegram?',

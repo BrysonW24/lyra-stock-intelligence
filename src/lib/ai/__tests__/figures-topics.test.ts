@@ -3,7 +3,7 @@ import type { CalendarDataset } from '@/lib/calendar-live';
 import type { CalendarEvent } from '@/lib/calendar';
 import type { DashboardData, SignalRow } from '@/types/scanner';
 import { TOPIC_LEADS, figuresOnlyAnswer } from '../figures-answer';
-import { askedTopic, calendarAnswer, closeAnswer, lessonAnswer, SMALL_COMPANIES } from '../figures-topics';
+import { askedTopic, calendarAnswer, closeAnswer, hoursAnswer, lessonAnswer, SMALL_COMPANIES } from '../figures-topics';
 
 const topicName = (question: string) => {
   const topic = askedTopic(question);
@@ -15,6 +15,9 @@ describe('what a question with no company is about', () => {
     ['What moved the market today?', 'market'], ['What is on the calendar this week?', 'calendar'], ['What is new on the radar today?', 'radar'],
     ['What small companies stand out today?', 'small'], ['What changed on my watchlist?', 'watchlist'],
     ['What does RSI mean?', 'lesson rsi'], ["What's the P/E?", 'lesson earnings-per-share'], ['what is free cash flow', 'lesson free-cash-flow'],
+    ['Is the market open today?', 'hours'], ['When does the ASX close?', 'hours'], ['what time do US markets open', 'hours'],
+    ['What is a bear market?', 'term'], ['What are small caps?', 'term'], ['What does contango mean?', 'term'],
+    ['How did the market close?', 'market'], ['What is the market doing today?', 'market'], ['What are small companies doing today?', 'small'],
   ])('%s', (question, topic) => expect(topicName(question)).toBe(topic));
 
   it.each(['How is my portfolio doing?', 'How did my holdings do against the market?', 'What does RSI mean for my book?', 'What is its market cap?', 'what happened today?'])(
@@ -46,6 +49,24 @@ describe('the calendar', () => {
     expect(calendarAnswer(read([]), at).lines[0]).toBe('- Nothing is on it from today to Wed 16 Dec for the market, your names or the names Lyra scans.');
     expect(calendarAnswer(read([], { unavailable: true }), at).lines).toEqual(['- The calendar could not be read just now, so nothing can be said about what is coming.']);
     expect(calendarAnswer(read([event('2026-12-11', 'Sample results', 'NWRX')], { source: 'sample' }), at).lines.join()).not.toContain('Sample results');
+  });
+});
+
+describe('whether the market is open', () => {
+  const at = (iso: string) => hoursAnswer(new Date(iso), 'Australia/Sydney', 'Sydney').lines;
+
+  it('says each exchange apart, over a holiday and a weekend', () => {
+    expect(at('2026-12-31T17:24:00Z')).toEqual(['- New York is open until 8:00am Fri 1 Jan.', '- The ASX is shut. It next opens at 10:00am Mon 4 Jan.', 'Times are Sydney time.']);
+    expect(at('2027-01-04T01:00:00Z').slice(0, 2)).toEqual(['- New York is shut. It next opens at 1:30am Tue 5 Jan.', '- The ASX is open until 4:00pm Mon 4 Jan.']);
+  });
+
+  it('knows a day that closes early', () => {
+    expect(at('2026-12-24T17:00:00Z')[0]).toBe('- New York is open until 5:00am Fri 25 Dec.');
+    expect(at('2026-12-24T18:30:00Z')[0]).toBe('- New York is shut. It next opens at 1:30am Tue 29 Dec.');
+  });
+
+  it('gives no opening past the end of the list of closed days', () => {
+    expect(at('2027-12-31T06:00:00Z')[1]).toBe('- The ASX is shut. Its next opening is not known here.');
   });
 });
 

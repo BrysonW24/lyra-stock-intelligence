@@ -121,6 +121,40 @@ function namesWritten(question: string): string[] {
   return found;
 }
 
+/** One word on its own that is no company: a reply, a question word, or a figure asked for in short. */
+const NOT_A_NAME_ALONE = new Set(
+  ('hi hello hey thanks thank cheers ok okay yes yep no nope sure great good bad nice wow really why how what when where who which explain more continue go next stop help please sorry test maybe again nothing anything everything everyone ' +
+    'dividend dividends earnings revenue profit profits sales debt cash margin margins results news price prices risk risks valuation insiders filings chart inflation interest rates tax crypto options shares bonds').split(' '),
+);
+/** A name with nothing round it: "Rivian?", "Rocket Lab". */
+const NAME_ALONE = /^\s*([A-Z][a-z][\w&-]*(?: [A-Z][\w&-]*){0,2})\s*[?.!]*\s*$/;
+/** A name a question opens on, beside another: "Rivian or NVDA?". */
+const NAME_FIRST = /^\s*([A-Z][a-z][\w&-]*(?: [A-Z][\w&-]*){0,2})(?=\s*,|\s+(?:and|or|vs\.?|versus)\s)/;
+
+function nameAlone(question: string): string[] {
+  const name = NAME_ALONE.exec(question)?.[1];
+  return name && !name.toLowerCase().split(' ').some((word) => NOT_A_NAME_ALONE.has(word) || NOT_A_COMPANY.has(word)) ? [name] : [];
+}
+
+/**
+ * Names set beside one the scan has: "compare NVDA and Rivian". Only where the words join the two, so a product or a
+ * person in a question about one company is not taken for a second one.
+ */
+function namesBeside(question: string, isKnown: (words: string) => boolean): string[] {
+  const first = NAME_FIRST.exec(question)?.[1];
+  const compares = /^\s*compare\b/i.test(question);
+  return [...(first && !NOT_A_COMPANY.has(first.toLowerCase()) ? [first] : []), ...namesWritten(question)].filter((name) => {
+    if (isKnown(name)) return false;
+    const at = question.indexOf(name);
+    const before = question.slice(0, at);
+    const after = question.slice(at + name.length);
+    if (compares || /\b(?:vs\.?|versus|against|than)\s+$/i.test(before) || /^\s+(?:vs\.?|versus)\s/i.test(after)) return true;
+    const left = /([\w.&-]+(?: [\w.&-]+)?)(?:\s*,|\s+(?:and|or))\s+$/i.exec(before)?.[1];
+    const right = /^(?:\s*,|\s+(?:and|or))\s+([\w.&-]+(?: [\w.&-]+)?)/i.exec(after)?.[1];
+    return [left, right].some((words) => words !== undefined && isKnown(words));
+  });
+}
+
 function signalLine(signal: SignalRow): string {
   const status = STATUS_WORDS[signal.status] ?? signal.status.replace(/_/g, ' ');
   // Two days, since a price can be newer than the bar its score was read from.
@@ -162,16 +196,19 @@ export function scanCounts(live: SignalRow[], mode: DashboardData['mode']): stri
 
 /**
  * The tickers a question names, by ticker, company or usual name, as Ask reads a question for a model. A name the scan
- * does not have is still a name, by its ticker or, when it is the only one, as it was written ("Rivian"): the reader's own book or the day's brief is never shown in its place.
+ * does not have is still a name, by its ticker or, alone or beside another, as it was written ("Rivian"): the reader's own book or the day's brief is never shown in its place.
  */
 function namesIn(question: string, live: readonly SignalRow[]): string[] {
-  const scanned = askedNames(live.map((signal) => ({ symbol: signal.symbol, companyName: signal.companyName ?? signal.symbol })), question, null).map((symbol) => symbol.toUpperCase());
+  const universe = live.map((signal) => ({ symbol: signal.symbol, companyName: signal.companyName ?? signal.symbol }));
+  const scannedIn = (words: string) => askedNames(universe, words, null).map((symbol) => symbol.toUpperCase());
+  const scanned = scannedIn(question);
   const has = new Set(live.map((signal) => signal.symbol.toUpperCase()));
   // A share on another market is scanned as "BHP.AX" and typed as "BHP": that is one name, and the scan has it.
   const typedShort = new Set(scanned.map((symbol) => symbol.split('.')[0]!));
   const written = [...extractSymbols(question), ...tickersWritten(question)].filter((word) => has.has(word) || !typedShort.has(word));
   const known = [...new Set([...written, ...scanned])];
-  return known.length > 0 ? known : [...new Set(namesWritten(question))];
+  const others = known.length > 0 ? namesBeside(question, (words) => scannedIn(words).length > 0 || tickersWritten(words).length > 0) : [...namesWritten(question), ...nameAlone(question)];
+  return [...new Set([...known, ...others])];
 }
 
 /** The tickers a question is about: those it names, or those named before it when it points back at them. */
