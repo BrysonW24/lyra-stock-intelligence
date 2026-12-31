@@ -287,6 +287,21 @@ describe('how many names are not up to date', () => {
     expect(assessScan(held, roster(), 2, now)).toMatchObject({ status: 'partial', notUpToDate: 1 });
     expect(assessScan(run(), roster(), 2, now).notUpToDate).toBeUndefined();
   });
+
+  it('counts a held-back name and a behind name in the same scan, each once', () => {
+    const record = run();
+    record.payload.symbols_scanned = ['AMD', 'NVDA'];
+    record.payload.symbols_not_scored = ['DELL'];
+    record.payload.scan_coverage.listed_count = 3;
+    const rows = [...roster(), { ...roster()[0], symbol: 'AMD' }];
+    expect(assessScan(record, rows, 3, now)).toMatchObject({ status: 'partial', enabled: 3, notUpToDate: 1 });
+    // AMD's newest score is an hour behind NVDA's.
+    rows[2].stock_signals.shift();
+    expect(assessScan(record, rows, 3, now)).toMatchObject({ status: 'partial', enabled: 3, notUpToDate: 2 });
+    // The held-back name's own old bar does not count it twice.
+    rows[0].stock_signals.shift();
+    expect(assessScan(record, rows, 3, now)).toMatchObject({ status: 'partial', notUpToDate: 2 });
+  });
 });
 
 describe('the latest shared saved bar', () => {

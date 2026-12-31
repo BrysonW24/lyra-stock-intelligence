@@ -1,6 +1,6 @@
 """Which scanned names have had no new price for five trading days?
 
-The scan stops scoring such a name after its first missed session (ticker_health.py), but it only says so on its run record, so QRVO and
+The scan stops scoring such a name after its first missed session (price_batch.py), but it only says so on its run record, so QRVO and
 PSTG sat with an old price until someone counted. This runs in Nightly Maintenance and prints one word per name to
 stdout, which the workflow adds to the night's failures, so the failure message names the stock.
 

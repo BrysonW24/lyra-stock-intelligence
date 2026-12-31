@@ -6,7 +6,7 @@
       "id": "yahoo-hourly",
       "provider": "Yahoo Finance, through yfinance",
       "owner": "The operator",
-      "covers": "The enabled US names in stock_tickers: 99 on 31 December 2026. No Australian name",
+      "covers": "The enabled US names in stock_tickers: 98 on 31 December 2026. No Australian name",
       "cadence": "Every 30 minutes, day and night, at :17 and :47",
       "expected_delay": "A bar is due one hour after it opens. From 7 to 30 December 2026 every bar was first saved within 29 minutes of closing, and half within about 23",
       "terms": "Yahoo's terms bar automated reading. Unofficial, with no service promise",

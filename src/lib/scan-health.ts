@@ -105,6 +105,21 @@ function commonSavedHour(rows: Listing[], count: number | null, now: number): st
   return match === undefined ? null : new Date(match).toISOString();
 }
 
+/** Listed names the run held back or missed, and names whose newest scored bar is behind the rest: each counted once. */
+function countNotUpToDate(rows: Listing[], missed: Set<string>, tooNew: Set<string>, completedAt: number): number {
+  const bars = rows.flatMap((row): (number | null)[] => {
+    const name = row.symbol.trim().toUpperCase();
+    if (missed.has(name)) return [null];
+    if (tooNew.has(name)) return [];
+    const latest = Array.isArray(row.stock_signals) ? row.stock_signals[0] : undefined;
+    const at = latest && latest.signal_score != null && timestamp(latest.candle_time) ? Date.parse(latest.candle_time) : NaN;
+    // No scored bar, or one that had not closed when the run finished, is not an up to date one.
+    return [at + HOUR <= completedAt ? at : null];
+  });
+  const newest = Math.max(...bars.filter((at): at is number => at !== null));
+  return bars.filter((at) => at !== newest).length;
+}
+
 /**
  * A recent job timestamp alone cannot vouch for the public US scanner. Reconcile
  * the worker's same-run roster with the enabled list and the latest saved hourly
@@ -143,21 +158,24 @@ export function assessScan(run: Run | null, rows: Listing[], count: number | nul
   if (!scored.length) return result;
   // A name the run priced but is too new to score is covered: it will be scored once it has
   // history. Only a name the run failed to read, or held back, makes the scan partial.
-  const unrecorded = roster.filter((name) => !recorded.has(name)).length;
-  if (unrecorded) result.notUpToDate = unrecorded;
-  if (failed.length || omitted.length || coverage.listed !== count || unrecorded) return fail('partial');
+  const missed = new Set([...failed, ...omitted, ...roster.filter((name) => !recorded.has(name))]);
   const tooNew = new Set(priceOnly);
+  const late = countNotUpToDate(rows, missed, tooNew, Date.parse(result.completedAt));
+  const partial = (): ScanHealth => {
+    if (late) result.notUpToDate = late;
+    return fail('partial');
+  };
+  if (missed.size || coverage.listed !== count) return partial();
 
   const expected = expectedScanBar(now);
   if (expected === null) return fail('invalid');
   result.expectedBarAt = new Date(expected).toISOString();
   const bars: number[] = [];
-  let unscored = 0;
   for (const row of rows) {
     if (!Array.isArray(row.stock_signals)) return fail('invalid');
     if (tooNew.has(row.symbol.trim().toUpperCase())) continue;
     const [latest, previous] = row.stock_signals;
-    if (!latest || latest.signal_score == null) { unscored += 1; continue; }
+    if (!latest || latest.signal_score == null) continue;
     if (!Number.isFinite(latest.signal_score) || latest.signal_score < 0 || latest.signal_score > 100 ||
         !timestamp(latest.candle_time)) return fail('invalid');
     const at = Date.parse(latest.candle_time);
@@ -167,11 +185,7 @@ export function assessScan(run: Run | null, rows: Listing[], count: number | nul
   }
   if (!bars.length) return result;
   const at = Math.max(...bars);
-  const late = unscored + bars.filter((bar) => bar !== at).length;
-  if (late) {
-    result.notUpToDate = late;
-    return fail('partial');
-  }
+  if (late) return partial();
 
   if (expectedScanBar(at + HOUR) !== at) return fail('invalid');
   const { stale, hoursAgo } = scanFreshness(result.completedAt, Math.max(now, Date.parse(result.completedAt)));
