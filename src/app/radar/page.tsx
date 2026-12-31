@@ -38,26 +38,28 @@ export default async function RadarPage({ searchParams }: { searchParams: Promis
 
   return (
     <AppShell data={data}>
-      <RadarList
-        signals={data.signals}
-        dots={dots}
-        topEight={topEight}
-        // Not waited for: the list is drawn at once and the 30-day lines join it. It never throws.
-        lines={data.unavailable ? undefined : readScanLines(data)}
-        groups={groups}
-        themes={themesOf([...scanned])}
-        portfolioSymbols={data.portfolio.map((holding) => holding.symbol)}
-        watchlistSymbols={data.watchlist.map((item) => item.symbol)}
-        solo={data.mode !== 'supabase'}
-        mode={data.mode}
-        unavailable={data.unavailable === true}
-        readAt={readAt}
-        readToday={readToday}
-        initialShow={show === 'setups' ? 'setups' : undefined}
-        // Home's "Scores at a glance" rows open one band; an unknown value is ignored.
-        initialBand={parseScoreBand(band) ?? undefined}
-        bandEdges={data.thresholds}
-      />
+      <div data-follows-text>
+        <RadarList
+          signals={data.signals}
+          dots={dots}
+          topEight={topEight}
+          // Not waited for: the list is drawn at once and the 30-day lines join it. It never throws.
+          lines={data.unavailable ? undefined : readScanLines(data)}
+          groups={groups}
+          themes={themesOf([...scanned])}
+          portfolioSymbols={data.portfolio.map((holding) => holding.symbol)}
+          watchlistSymbols={data.watchlist.map((item) => item.symbol)}
+          solo={data.mode !== 'supabase'}
+          mode={data.mode}
+          unavailable={data.unavailable === true}
+          readAt={readAt}
+          readToday={readToday}
+          initialShow={show === 'setups' ? 'setups' : undefined}
+          // Home's "Scores at a glance" rows open one band; an unknown value is ignored.
+          initialBand={parseScoreBand(band) ?? undefined}
+          bandEdges={data.thresholds}
+        />
+      </div>
     </AppShell>
   );
 }

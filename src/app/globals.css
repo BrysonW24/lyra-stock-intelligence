@@ -570,12 +570,17 @@ pre[class*='font-mono'] {
 
 /*
  * Larger text (src/lib/text-size.ts). When the reader's phone or browser asks for larger text, <html> says so and how much,
- * and a page marked `data-follows-text` grows its words with it. Home and a stock's page are marked so far; the bars, sheets
- * and every other page keep their size. Nothing here applies at the usual size. Big figures and titles grow less, as
+ * and a page marked `data-follows-text` grows its words with it. Home, a stock's page, Radar, Portfolio and the watchlist are marked so far; the
+ * bars, sheets and every other page keep their size. Nothing here applies at the usual size. Big figures and titles grow less, as
  * Apple's do, so an amount still fits a phone. A drawn chart keeps its own labels: its figures are also in words.
  */
 [data-follows-text] { --lyra-text: var(--lyra-phone-text, 1); }
-[data-follows-text] :is(svg, [role='img']) { --lyra-text: 1; }
+[data-follows-text] :is(svg, [role='img'], [data-dot-plot]) { --lyra-text: 1; }
+/* Side by side at the usual size, one under the other at a larger one: Radar's strips, and the watchlist's one-line form. */
+html[data-larger-text] [data-follows-text] :is([data-strip], [data-one-line]) { grid-template-columns: minmax(0, 1fr); }
+/* A figure held on one line may wrap, and a table of set widths is wider than its box, which scrolls, so no words meet. */
+html[data-larger-text] [data-follows-text] .text-figure { white-space: normal; }
+html[data-larger-text] [data-follows-text] table.table-fixed { min-width: calc(100% * var(--lyra-text)); }
 @layer utilities {
   :where(html[data-larger-text] [data-follows-text]) :is(.text-\[7px\], .text-\[8px\], .text-\[8\.5px\], .text-\[9px\], .text-\[9\.5px\], .text-\[10px\], .text-\[10\.5px\], .text-\[11px\], .text-\[11\.5px\]) { font-size: calc(var(--lyra-type-floor) * var(--lyra-text)); }
   :where(html[data-larger-text] [data-follows-text]) .text-xs { font-size: calc(0.8rem * var(--lyra-text)); line-height: calc(1.15rem * var(--lyra-text)); }
