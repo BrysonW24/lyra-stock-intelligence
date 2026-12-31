@@ -104,6 +104,12 @@ describe('the symbol list', () => {
     expect(otherNames()).toEqual(['ADBE', 'AMD']);
   });
 
+  it('says a name of the reader\'s with no new price has none, not that Lyra does not scan it', () => {
+    card({ mine: ['WOLF', 'BHP.AX', 'NVDA'], late: ['WOLF', 'CREE'] });
+    expect(document.querySelector('[data-no-new-price]')?.textContent).toBe('WOLF is not in this list: Lyra has no new price for it. Type it in the box above to plan from your own entry price.');
+    expect(document.querySelector('[data-not-scanned]')?.textContent).toMatch(/^BHP\.AX is not in this list: Lyra does not scan it\./);
+  });
+
   it('stays one plain list when the reader has no names yet', () => {
     card();
     expect(groupNames()).toEqual([]);

@@ -3,7 +3,7 @@ import type { FilingRow } from '@/lib/investor-filings';
 import type { SupabaseLike } from '@/lib/subscribe-store';
 import { board, quiet, eightAm, APP } from './read-fixtures';
 import { fundCandidates, morningFundMove } from '../fund-moves';
-import { composeMorning } from '../morning-note';
+import { composeMorning, NOTE_CHARS, withLeftOut } from '../morning-note';
 import { composeRead, visibleLength } from '../daily-read';
 import { morningFunds } from '../fund-source';
 import { marketSections } from '../full-read';
@@ -45,6 +45,55 @@ describe('one filing story within a scheduled read', () => {
     expect(short.keys).toContain('fund/duquesne-family-office/2026-09-30');
     expect(composeMorning(date, ms, { ...sample, previous: new Set(long.keys.flat()) }, APP)!.messages.join()).not.toContain('Fund moves');
     expect(composeRead(morning, ms, { ...sample, previous: new Set(short.keys) }, APP)!.html).not.toContain('Fund moves');
+  });
+  describe('a move the morning message has no room for', () => {
+    const LINE = '1 fund move left out, <a href="' + APP + '/investors?manager=duquesne-family-office">see Lyra</a>';
+    /** A morning with five filings from companies whose names are this long, to fill the message. */
+    const filled = (chars: number, funds: FilingRow[]) => {
+      const names = ['MSFT', 'NVDA', 'AMD', 'AVGO', 'ORCL'];
+      return { ...input(...funds), companies: names.map((symbol) => ({ symbol, company_name: symbol + ' ' + 'x'.repeat(chars) })),
+        reports: names.map((symbol, i) => ({ symbol, form: '8-K', covers: 'material agreement', url: 'https://www.sec.gov/Archives/edgar/data/1/' + i + '.htm',
+          filed: '2026-11-16T20:0' + i + ':00Z', readAt: '2026-11-16T20:30:00Z' })) } as unknown as ReturnType<typeof input>;
+    };
+    const notes = Array.from({ length: 700 }, (_, chars) => ({ without: composeMorning(date, ms, filled(chars, []), APP)!, note: composeMorning(date, ms, filled(chars, [pair]), APP)! }));
+    const told = (n: { note: { messages: string[] } }) => n.note.messages.join('\n').includes('Fund moves');
+    const said = (n: { note: { messages: string[] } }) => n.note.messages.join('\n').includes(LINE);
+
+    it('says one was left out, once, with a link to that manager', () => {
+      const left = notes.filter(said);
+      expect(left.length).toBeGreaterThan(0);
+      for (const { note } of left) {
+        expect(note.messages.join('\n').split('left out')).toHaveLength(2);
+        expect(note.messages.join('\n')).not.toContain('Fund moves');
+        // Not told, so not marked as told: it can still be told on a later morning.
+        expect(note.keys.flat().join()).not.toContain('fund/');
+      }
+    });
+    it('never does both, adds a message or passes the limit', () => {
+      for (const n of notes) {
+        expect(told(n) && said(n)).toBe(false);
+        expect(n.note.messages).toHaveLength(n.without.messages.length);
+        expect(n.note.keys).toHaveLength(n.note.messages.length);
+        for (const html of n.note.messages) expect(visibleLength(html)).toBeLessThanOrEqual(NOTE_CHARS);
+      }
+    });
+    it('is silent only when no message has room for the line', () => {
+      for (const n of notes.filter((x) => !told(x) && !said(x))) {
+        for (const html of n.note.messages) expect(visibleLength(html)).toBeGreaterThan(NOTE_CHARS - 35);
+      }
+    });
+    it('goes above the closing link, or into an earlier message when the last is full', () => {
+      const note = (first: string, last: string) => ({ label: 'x', messages: [first, last + '\n\nclosing link'], keys: [['a'], ['b']] });
+      expect(withLeftOut(note('one', 'two'), 'LEFT').messages).toEqual(['one', 'two\n\nLEFT\n\nclosing link']);
+      const full = 'x'.repeat(NOTE_CHARS - 15);
+      expect(withLeftOut(note('one', full), 'LEFT').messages).toEqual(['one\n\nLEFT', full + '\n\nclosing link']);
+      const packed = note('y'.repeat(NOTE_CHARS), full);
+      expect(withLeftOut(packed, 'LEFT')).toEqual(packed);
+    });
+    it('is not said when there was no move, or when the move is in the message', () => {
+      for (const { without } of notes) expect(without.messages.join()).not.toContain('left out');
+      expect(composeMorning(date, ms, sample, APP)!.messages.join()).not.toContain('left out');
+    });
   });
   it('shows prior weights on the full read instead of filtering exits with current weight zero', () => {
     const section = marketSections(sample, ms, date).find(s => s.id === 'filings')!;

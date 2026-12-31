@@ -77,6 +77,9 @@ describe('what it reads', () => {
     render(<WhatItReads cards={cards} wall={[]} soloMode />);
     expect(screen.queryByRole('list', { name: 'News and industry feeds Lyra reads' })).toBeNull();
     expect(text()).toContain('Sample in Solo');
+    // Prices and company results are read there too, so neither says it is a sample.
+    for (const name of ['Prices', 'Company results']) expect(screen.getByText(name).closest('button')!.textContent).not.toContain('Sample in Solo');
+    expect(screen.getByText('Government deals').closest('button')!.textContent).toContain('Sample in Solo');
     // Solo cannot send a message: no Telegram mark, and the change shows in the app.
     expect(document.querySelector('img[src="/logos/telegram.svg"]')).toBeNull();
     expect(text()).not.toContain('Message');

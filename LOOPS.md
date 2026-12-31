@@ -1165,7 +1165,11 @@ surfacing slowly and honestly. All in `workers/emerging_winner/` (stdlib, CI-por
   when it is. The job never writes a correction: that is a new row beside the first, by hand, with its reason.
 - **The first try waits for the evening's figures.** The first save of a day stands, and Nightly Maintenance
   (22:05 UTC) writes the company figures and the research run until about 22:45 UTC. So the first try is at 23:05
-  UTC, after it and before the 23:40 UTC news read.
+  UTC, after it and before the 23:40 UTC news read. The clock is not trusted alone: GitHub can start that run late,
+  so the first try saves nothing until a company figure was read since the close and at least half an hour ago
+  (`evening-not-in`, red and not paged): one fresh figure says the run has started, and half an hour lets it
+  finish. Only the company figures are watched, not the research run. The second try saves the day with the
+  figures held, each under its own date.
 - **One switch on and the other off is red.** The job starts on the repository variable. If the app then answers
   `off`, the job fails and says so: a green run there would lose every day unseen.
 - **Known open half-loop:** no page and no test reads the rows back yet. `src/lib/research/read-factors.ts` is
@@ -1219,7 +1223,7 @@ means no code reads it back. A pull request opened before this check is covered 
 | `economy-figures.yml` | 6 | every day 01:50 UTC; the app reads each ABS series and keeps it in the shared store for 120 days, so /economy opens with stored figures; a failed read changes nothing; see docs/runbooks/economy-figures.md |
 | `world-sessions.yml` | 6 | records each world market's completed session; then market moves, when switched on |
 | `vercel:/api/notifications/briefings` | 3g | The briefings-only account's Telegram reads: morning 8:00am, midday 12:00pm Monday to Friday, evening 6:00pm Sydney, one message each, with one retry before a slot is claimed. Each start also checks that a scan has finished in the last three hours on a US trading day, and tells the owner's ops chat once when not and once when scans are back (`src/lib/notifications/scan-late.ts`; needs `OPS_TELEGRAM_BOT_TOKEN` and `OPS_TELEGRAM_CHAT_ID` on the app's host). With the same pair it also tells the owner, once for each ticker, when two scans running have held a company back because the price source gives it another name (`src/lib/notifications/names-to-check.ts`). |
-| `vercel:/api/notifications/scan-watch` | 1 | twice an hour while the US market is open, Monday to Friday (13:25 to 22:55 UTC); asks whether a scan has finished in the last three hours and tells the owner's ops chat once, without a sound. Started by the app's host, so it still runs when GitHub starts nothing. Same check as the briefings job (`src/lib/notifications/scan-late.ts`), with a record of its own: a scan still missing at that job's next start is told again, with a sound |
+| `vercel:/api/notifications/scan-watch` | 1 | twice an hour while the US market is open, Monday to Friday (13:25 to 22:55 UTC); asks whether a scan has finished in the last three hours, and since the newest hourly bar was due (80 minutes' grace), and tells the owner's ops chat once, without a sound. Started by the app's host, so it still runs when GitHub starts nothing. Same check as the briefings job (`src/lib/notifications/scan-late.ts`), with a record of its own: a scan still missing at that job's next start is told again, with a sound |
 | `vercel:/api/ingestion/gov-awards` | 6 |  |
 | `vercel:/api/ingestion/radar-scores` | 7 | 02:40 and 03:40 UTC Tuesday to Saturday, hours after the New York close, the second to fill what the first could not read, asking about those names first; stops asking after 40 seconds and saves what it has; keeps the daily score of every listed name still trading in `radar_score_days`, then reads the list back in Radar's order; does nothing until migration 168 is applied |
 | `vercel:/api/ingestion/news-theme-days` | 7 | 02:50 and 06:50 UTC Tuesday to Saturday, after the 23:40 and 05:40 UTC news reads; counts the finished session's stories by theme, to the close, into `news_theme_days`, and says how many of the 20 like sessions a change needs are kept; the second run replaces a count that was not whole with a fuller one; does nothing until migration 179 is applied |

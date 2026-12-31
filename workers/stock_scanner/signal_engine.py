@@ -284,9 +284,11 @@ def calculate_signal(
     previous_score = float(previous_score_raw) if previous_score_raw is not None else None
     previous_status = previous_signal.get("signal_status") if previous_signal else None
     score_delta = _score_delta(score.final_score, previous_score)
-    signal_status = assign_signal_status(score.final_score, previous_score, settings)
+    # The first scan under new rules is judged on its own score: a fall or a new label could be the rules, not the stock.
+    new_rules = previous_signal is not None and rules_changed(previous_signal.get("signal_type"), SCORE_RULES_VERSION)
+    signal_status = assign_signal_status(score.final_score, None if new_rules else previous_score, settings)
     action_state = action_state_for(signal_status)
-    lifecycle_state = lifecycle_state_for(signal_status, previous_status, score_delta, settings)
+    lifecycle_state = "unchanged" if new_rules else lifecycle_state_for(signal_status, previous_status, score_delta, settings)
 
     explanation = structured_explanation(latest, score, action_state)
     # The engine's plain read (no AI): the live daily engine writes the same sentences from the same facts.

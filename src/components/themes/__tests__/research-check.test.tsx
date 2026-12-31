@@ -58,6 +58,8 @@ describe('dated evidence, separately from the research scores', () => {
       if (['agi-advanced-packaging', 'semi-packaging-test', 'semi-foundries'].includes(node.id)) {
         examples++;
         view.getByText('Reported relationship').click();
+        // Closed, it says who, as every other supply does.
+        expect(view.container.querySelector('summary')!.textContent).toMatch(node.id === 'semi-foundries' ? /^TSMC for NVIDIA/ : /^Amkor for NVIDIA/);
         expect(view.getByText('Customer · NVIDIA')).toBeTruthy();
         expect(view.getByText(node.id === 'semi-foundries' ? 'Supplier · TSMC' : 'Supplier · Amkor')).toBeTruthy();
         expect(new URL(view.getByRole('link').getAttribute('href')!).hostname).toBe('nvidianews.nvidia.com');

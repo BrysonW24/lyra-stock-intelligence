@@ -64,6 +64,19 @@ function NewsDates({ events }: { events: CapitalEvent[] }) {
   );
 }
 
+/** The themes whose pages rest on newer sources than the written research, a line for each day they were checked. */
+function newerPages(themes: Theme[], checked: Record<string, string>): string[] {
+  const days = new Map<string, string[]>();
+  for (const { slug, name } of themes) {
+    const day = checked[slug];
+    if (day) days.set(day, [...(days.get(day) ?? []), themeWords(name)]);
+  }
+  return [...days].map(([day, names]) => {
+    const said = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)!} have newer pages` : `${names[0]!} has a newer page`;
+    return `${said}, with sources checked ${writtenDay(day)}.`;
+  });
+}
+
 type Sort = 'confidence' | 'capitalFlow' | 'crowdingRisk';
 const OPTIONS: { value: Sort; label: string }[] = [
   { value: 'confidence', label: 'Highest score' }, { value: 'capitalFlow', label: 'Most capital' }, { value: 'crowdingRisk', label: 'Least crowded' },
@@ -162,12 +175,14 @@ function OpenedTheme({ theme, onBack }: { theme: Theme; onBack: () => void }) {
   );
 }
 
-export function ThemeRadar({ themes, day, newest = [], turning = { status: 'none' }, source, evidence }: {
+export function ThemeRadar({ themes, day, newest = [], turning = { status: 'none' }, checked = {}, source, evidence }: {
   themes: Theme[];
   /** Every theme's move and 30-day line, still being read when the page is sent. Left out, it is as if they could not be read. */
   day?: Promise<ThemesDay | null>;
   newest?: CapitalEvent[];
   turning?: TurningRead;
+  /** The day each theme's own page had its sources checked, by slug. A theme with no such page is not in it. */
+  checked?: Record<string, string>;
   /** Where the list's research is from. The Turning chart has a source line of its own. */
   source?: ReactNode;
   /** The way in to New evidence, first under the page's name. The page writes it, as it knows the reader's day. */
@@ -251,7 +266,7 @@ export function ThemeRadar({ themes, day, newest = [], turning = { status: 'none
         )
       ) : (
       <>
-      <Notice kind="caution" icon={CalendarClock} headline={`Written research to ${RESEARCH_AS_OF}`} lines={['The themes are not a live feed.', 'Daily prices can change without a new review.']} />
+      <Notice kind="caution" icon={CalendarClock} headline={`Written research to ${RESEARCH_AS_OF}`} lines={['The themes are not a live feed.', 'Daily prices can change without a new review.', ...newerPages(themes, checked)]} />
       <div className="grid min-w-0 grid-cols-1 items-start gap-[12px] lg:grid-cols-2">
         <div className="min-w-0 space-y-[12px]">
           <Suspense fallback={<DayCard count={themes.length} read="reading" />}>

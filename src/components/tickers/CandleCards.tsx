@@ -1,6 +1,6 @@
 'use client';
 
-import { useTransition } from 'react';
+import { useTransition, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { Action, HeadlineFigure, ListCard, Notice, PlainRow, TextAction } from '@/components/ScreenKit';
 import { CandleGuide, CandleKeys, CandlesChart } from '@/components/ScreenKitCandles';
@@ -23,7 +23,7 @@ function heard(slot: CandleSlot, currency: string): string {
 }
 
 /** The candles in place of the line, inside the How it is doing card (mockups/chart-candles-v3.html, frames 1 and 2). */
-export function CandlesBody({ symbol, candles, view, onSpan, chosen, onChoose, reading, onReading }: {
+export function CandlesBody({ symbol, candles, view, onSpan, chosen, onChoose, reading, onReading, over, under, dividends = false, note, dotName }: {
   symbol: string;
   candles: Read;
   view: CandleView;
@@ -33,6 +33,13 @@ export function CandlesBody({ symbol, candles, view, onSpan, chosen, onChoose, r
   /** Whether How to read one is open, on a phone. */
   reading: boolean;
   onReading: () => void;
+  /** The splits over the bars, the dividends under them, and what to say of either (`ShareMarks`). */
+  over?: ReactNode;
+  under?: ReactNode;
+  dividends?: boolean;
+  note?: ReactNode;
+  /** What the key calls a numbered dot. */
+  dotName: string;
 }) {
   const ranges = view.slots.flatMap((slot) => (slot.range ? [slot.range] : []));
   // A place with no bar still has a close to point at, so the scale holds that too.
@@ -56,8 +63,11 @@ export function CandlesBody({ symbol, candles, view, onSpan, chosen, onChoose, r
         onChoose={onChoose}
         pins={view.pins}
         sharesWords={sharesWords}
+        over={over}
+        under={under}
       />
-      <CandleKeys number={view.pins[0]?.number} numberName="Its row under What is new" />
+      <CandleKeys number={view.pins[0]?.number} numberName={dotName} dividends={dividends} />
+      {note}
       {view.missing ? <p className="text-small text-ink-2">{view.missing}</p> : null}
       <div className="lg:hidden">
         <TextAction label={reading ? 'Hide how to read one' : 'How to read one'} onClick={onReading} />

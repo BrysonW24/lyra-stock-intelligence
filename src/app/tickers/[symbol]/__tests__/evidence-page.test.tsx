@@ -43,6 +43,13 @@ it('reads nothing for a sample or a name that is not scanned, and says which', a
   expect(mocks.read).not.toHaveBeenCalled();
 });
 
+it('still shows what was read of a name with no new price, though it has no row', async () => {
+  const words = await page({ late: [{ symbol: 'WOLF', companyName: 'Wolfspeed', priceDay: '2026-12-24' }] }, 'wolf');
+  expect(words).toContain('Nothing read for this company yet');
+  expect(words).not.toContain('does not scan');
+  expect(mocks.read).toHaveBeenCalled();
+});
+
 it('puts the card straight after why it is one to watch', () => {
   render(<TickerDetail signal={signal} intel={{ news: [], newsSource: 'live', pageMode: 'supabase' }} book={null} evidence={<p>Card</p>} whatItDoes={<p>What it does</p>} />);
   expect(screen.getByTestId('ticker-score').nextElementSibling).toBe(screen.getByTestId('ticker-evidence'));

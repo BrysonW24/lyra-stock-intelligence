@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MIN_SPELLS, ROUND_TRIP_COST_PCT, oncePerSetup, oncePerStretch, testScore, verdictWords, type ScoreTestRow } from '../score-test';
+import { MIN_SPELLS, ROUND_TRIP_COST_PCT, YARDSTICK_COLUMNS, oncePerSetup, oncePerStretch, testScore, verdictWords, type BoughtOutResult, type ScoreTestRow } from '../score-test';
 
 /**
  * These keep the test of the score honest: one count per setup, the same hours for both sides, costs charged
@@ -252,5 +252,42 @@ describe('testScore', () => {
   it('has plain words for every verdict', () => {
     expect(verdictWords('behind', 'a Nasdaq-100 fund')).toBe('So far Strong setups have done worse than a Nasdaq-100 fund.');
     expect(verdictWords('too_early', 'a Nasdaq-100 fund')).toContain('too early');
+  });
+});
+
+describe('a company bought before its days were up', () => {
+  const measured = [setup('A', 0, 4, 1, 2), setup('B', 40, 2, 1, 2)];
+  const paid = (more: Partial<BoughtOutResult> = {}): BoughtOutResult => ({ return: 12, scan: 3, index: 6, priced: 'final', ...more });
+  const bought = (result: BoughtOutResult | undefined, status = 'strong_setup'): ScoreTestRow => ({ ...setup('GONE', 3, null, null, null, status), bought_out: result ? { '20d': result } : null });
+
+  it('counts like any other setup, after costs, against both yardsticks', () => {
+    const rows = [...measured, bought(paid())];
+    const asPriced = [...measured, setup('GONE', 3, 12, 3, 6)];
+    expect(month(rows)).toEqual(month(asPriced));
+    expect(testScore(rows).firstCounting).toEqual(testScore(asPriced).firstCounting);
+    expect(month(rows).scan!.n).toBe(3);
+    expect(testScore(rows)).toMatchObject({ leftOut: { setups: 0, symbols: [] }, boughtOut: { setups: 1, symbols: ['GONE'], atLastClose: 0 } });
+  });
+
+  it('says how many are at the last close', () => {
+    expect(testScore([...measured, bought(paid({ priced: 'last_close' }))]).boughtOut).toEqual({ setups: 1, symbols: ['GONE'], atLastClose: 1 });
+  });
+
+  it('stays left out, and moves nothing, when the nightly job gave it no result', () => {
+    const rows = [...measured, bought(undefined)];
+    expect(month(rows)).toEqual(month(measured));
+    expect(testScore(rows)).toMatchObject({ leftOut: { setups: 1, symbols: ['GONE'] }, boughtOut: { setups: 0, symbols: [], atLastClose: 0 } });
+  });
+
+  it('is for Strong setups with no price of their own, and never replaces one that has', () => {
+    const watched = [...measured, bought(paid(), 'watchlist_setup')];
+    expect(month(watched, 'watchlist_setup').scan).toBeNull();
+    const priced = { ...setup('GONE', 3, -5, 1, 1), bought_out: { '20d': paid() } };
+    expect(month([...measured, priced])).toEqual(month([...measured, setup('GONE', 3, -5, 1, 1)]));
+    expect(testScore([...measured, priced]).boughtOut!.setups).toBe(0);
+  });
+
+  it('is read with the yardsticks, so every reader of the verdict has it', () => {
+    expect(YARDSTICK_COLUMNS.split(', ')).toContain('bought_out:sample_horizon_bars->bought_out');
   });
 });

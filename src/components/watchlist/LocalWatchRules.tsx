@@ -2,16 +2,17 @@
 
 import { SoloAlertsLine } from '@/components/watchlist/BookAlerts';
 import { CountLine, STRONG_RULE, strongCount, type Count } from '@/components/watchlist/WatchlistCounts';
+import { withLateRows } from '@/components/watchlist/late-rows';
 import { APPROACHING_RULE, nearPriceLevel } from '@/lib/watchlist-rule';
 import { useEffect, useState } from 'react';
 import { loadLocalWatchlist, WATCHLIST_CHANGED_EVENT, type LocalWatchItem } from '@/lib/local-watchlist';
 import { buildLocalWatchlistRows } from '@/lib/local-dashboard';
 import { useSoloQuotes } from '@/lib/use-solo-quotes';
 import { useSplitHistory } from '@/lib/use-split-history';
-import type { SignalRow } from '@/types/scanner';
+import type { LateName, SignalRow } from '@/types/scanner';
 
 /** Solo's count tiles. The names themselves are rows on the one list (WatchTriggers). */
-export function SoloWatchlistMetrics({ signals, simple = false }: { signals: SignalRow[]; simple?: boolean }) {
+export function SoloWatchlistMetrics({ signals, late, simple = false }: { signals: SignalRow[]; late?: readonly LateName[]; simple?: boolean }) {
   const [items, setItems] = useState<LocalWatchItem[]>([]);
   const quotes = useSoloQuotes(signals);
 
@@ -23,13 +24,13 @@ export function SoloWatchlistMetrics({ signals, simple = false }: { signals: Sig
   }, []);
 
   const splitHistory = useSplitHistory(items.filter((item) => item.targetBuyPrice).map((item) => item.symbol));
-  const rows = buildLocalWatchlistRows(items, signals, quotes, splitHistory);
+  const rows = withLateRows(buildLocalWatchlistRows(items, signals, quotes, splitHistory), late);
   const near = rows.filter(nearPriceLevel).length;
   // A name saved with no level is not in the level rows, so its score is read from the scan itself.
   const bySymbol = new Map(signals.map((signal) => [signal.symbol, signal]));
   const strong = strongCount(items.map((item) => {
     const signal = bySymbol.get(item.symbol);
-    return { scanned: signal != null && signal.close > 0 && !signal.sample, signalScore: signal?.score ?? Number.NaN };
+    return { scanned: signal != null && signal.close > 0 && !signal.sample, signalScore: signal?.late ? null : signal?.score ?? Number.NaN };
   }));
   const watching: Count = { label: 'Watching', value: String(items.length), rule: 'Names saved on this device.' };
   const nearCount: Count = { label: 'Near your level', value: String(near), rule: APPROACHING_RULE };

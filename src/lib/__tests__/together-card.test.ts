@@ -1,7 +1,7 @@
 /** What "How your holdings move together" says: its words, its order, its scales and one day's hours. Made-up holdings; the days are fixed. */
 import { describe, expect, it } from 'vitest';
 import { DAYS, FOUR, made, NEW_SHARE, QUIET, STATES } from '@/app/visual-library/moves-together/sample';
-import { changeWords, coverWords, daySessions, daySource, fallDates, fallsScale, fellWords, isReady, lastCloses, mostOfFall, moveWords, outLines, sharedCard, sizeWords, togetherCard, type PastFall } from '@/lib/together-card';
+import { changeWords, coverWords, daySessions, daySource, fallDates, fallsScale, fellWords, isReady, lastCloses, moneyIn, mostOfFall, moveWords, outLines, sharedCard, sizeWords, togetherCard, type PastFall } from '@/lib/together-card';
 
 const card = (names: Parameters<typeof made>[0], index?: Parameters<typeof made>[1]) => {
   const { holdings, read } = made(names, index);
@@ -17,6 +17,8 @@ describe('the words', () => {
     expect([moveWords(-3.32), moveWords(-0.02), moveWords(0), moveWords(1.26)]).toEqual(['-3.3%', '-0.02%', '0.0%', '+1.3%']);
     expect([sizeWords(-5), sizeWords(-0.001)]).toEqual(['5.0%', '0.00%']);
     expect([changeWords(-18309.4), changeWords(410), changeWords(0.2)]).toEqual(['-A$18,309', '+A$410', 'A$0']);
+    const usd = { currency: 'USD', aud: 1.5 } as const;
+    expect([changeWords(-1500, usd), changeWords(1500, usd), changeWords(0.6, usd), moneyIn(1686, usd)]).toEqual(['-US$1,000', '+US$1,000', 'US$0', 'US$1,124']);
   });
 
   it('never rounds the money counted up to all of it, or up to the half it needs', () => {
@@ -110,6 +112,25 @@ describe('the biggest thing they share', () => {
       value: '73%', what: 'Listed on the ASX', note: '3 of 4 holdings, A$63,070', sector: null, credit: false,
       parts: [{ name: 'On the ASX', aud: 63_070 }, { name: 'In the US', aud: 23_330 }],
     });
+  });
+
+  it('is said in the dollars the page\'s total is in, with the same shares of it', () => {
+    const { holdings, read } = made(FOUR);
+    const indices = { USD: read.market.indices.USD!, AUD: read.market.indices.AUD };
+    const inUsd = togetherCard(holdings, read.closes, 1.5, indices, 'USD')!;
+    const inAud = togetherCard(holdings, read.closes, 1.5, indices, 'AUD')!;
+    expect(inUsd.said).toEqual({ currency: 'USD', aud: 1.5 });
+    const asx = inUsd.shared!.parts[0]!.aud;
+    expect(inUsd.shared!.note).toBe(`3 of 4 holdings, ${moneyIn(asx, inUsd.said)}`);
+    expect(inUsd.shared!.note).toMatch(/US\$/);
+    expect(inUsd.shared!.value).toBe(inAud.shared!.value);
+    expect(inUsd.falls).toEqual(inAud.falls);
+  });
+
+  it('stays in Australian dollars when there is no rate to say it in others', () => {
+    const { holdings, read } = made(FOUR);
+    const drawn = togetherCard(holdings, read.closes, null, { USD: read.market.indices.USD!, AUD: read.market.indices.AUD }, 'USD')!;
+    expect(drawn.said).toEqual({ currency: 'AUD', aud: 1 });
   });
 
   it('is nothing for one holding', () => {

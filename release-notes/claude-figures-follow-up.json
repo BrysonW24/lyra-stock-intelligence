@@ -1,0 +1,5 @@
+{
+  "title": "Ask keeps to the company you asked about",
+  "highlights": ["When no written answer is available, a second question such as \"and what is its score?\" now gives that company's figures. Before, it could give the figures of one you hold instead."],
+  "bump": "patch"
+}
