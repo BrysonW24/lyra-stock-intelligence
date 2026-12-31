@@ -1,0 +1,9 @@
+{
+  "title": "Contract amounts say what they are",
+  "highlights": [
+    "Government contracts now says its figures are reported award amounts, on each list and each opened contract.",
+    "An opened contract shows when its work is due to end, and says an award can cover several years of sales.",
+    "A company page no longer lists one contract twice when its record changed."
+  ],
+  "bump": "patch"
+}

@@ -63,6 +63,16 @@ export function startWords(award: Pick<GovAward, 'date'>): string {
   return day ? `Work from ${awardDate(day)}` : 'Start date unavailable';
 }
 
+/** What every amount from the search is. It gives one figure, and does not say how much of it is a ceiling, owed or paid. */
+export const AMOUNT_TYPE = 'Reported award amount';
+
+/** The day its work is due to end, or null where the record gives none that can follow its start. */
+export function endWords(award: Pick<GovAward, 'date' | 'endDate'>): string | null {
+  const start = startDay(award);
+  if (!award.endDate || (start && award.endDate < start)) return null;
+  return awardDate(award.endDate);
+}
+
 export function countOf(count: number, one: string, many = `${one}s`): string {
   return `${count.toLocaleString('en-AU')} ${count === 1 ? one : many}`;
 }

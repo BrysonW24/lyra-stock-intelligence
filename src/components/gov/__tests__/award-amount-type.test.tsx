@@ -1,0 +1,55 @@
+// @vitest-environment jsdom
+/** Every amount on Government contracts says what kind it is, and a contract over years is not read as one year of sales. */
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, expect, it, vi } from 'vitest';
+import { endWords } from '@/components/gov/award-figures';
+import { GovAwardsView } from '@/components/gov/GovAwardsView';
+import type { GovAward } from '@/lib/gov-awards';
+import { normaliseAward } from '@/lib/ingestion/usaspending';
+
+vi.mock('@/lib/request-holding-closes', () => ({ requestHoldingCloses: () => Promise.resolve(null) }));
+afterEach(() => {
+  cleanup();
+  window.history.replaceState(null, '');
+});
+
+const award = (extra: Partial<GovAward> = {}): GovAward => ({
+  id: 'usa-1', region: 'US', kind: 'contract', agency: 'Department of Defense', recipient: 'AMSC INC', tickers: ['AMSC'], theme: 'power-grid',
+  amount: '$5M', amountUsd: 5_000_000, date: '2025-09-24', summary: 'Power works. More of it.', why: '',
+  source: { name: 'USAspending', domain: 'usaspending.gov', url: 'https://www.usaspending.gov/award/1' }, ...extra,
+});
+const show = (one: GovAward) => {
+  const { container } = render(<GovAwardsView awards={[one]} readStatus="complete" sales={{ AMSC: { usd: 223_000_000, yearTo: '2026-03-31' } }} />);
+  return { container, open: () => fireEvent.click(container.querySelector('[data-award]')!) };
+};
+
+it('says it for the list, for each company and on an opened contract', () => {
+  const { open } = show(award());
+  expect(screen.getByRole('region', { name: 'Every contract' }).textContent).toContain('Reported award amount for each');
+  expect(screen.getByRole('region', { name: 'Who is winning them' }).textContent).toContain('Each total adds up reported award amounts.');
+  open();
+  expect(screen.getByRole('group', { name: 'Power works' }).textContent).toContain('Reported award amount');
+  expect(screen.getByRole('region', { name: "AMSC's contracts" }).textContent).toContain('US$5.0M in reported award amounts');
+});
+
+it('says beside the sales bar that an award can cover several years, and when its work is due to end', () => {
+  const { container, open } = show(award({ endDate: '2030-09-23' }));
+  open();
+  expect(container.textContent).toContain('An award can cover several years, so this is not the share of sales it brings in a year.');
+  expect(screen.getByText('Work due to end').nextElementSibling!.textContent).toBe('23 Sep 2030');
+});
+
+it('gives no type to an amount that was not reported, and no end the record does not give', () => {
+  const { open } = show(award({ amountUsd: null }));
+  open();
+  expect(screen.getByText('Not reported').parentElement!.parentElement!.textContent).not.toContain('Reported award amount');
+  expect(screen.queryByText('Work due to end')).toBeNull();
+});
+
+it('reads the end day from the record, and drops one that is missing, unreadable or before the start', () => {
+  const read = (end: string | null | undefined) =>
+    normaliseAward({ 'Award ID': 'X1', 'Start Date': '2025-09-14', 'End Date': end }, { symbol: 'LUNR', recipient: 'Intuitive Machines', theme: 'space-economy' });
+  expect(read('2028-09-13').endDate).toBe('2028-09-13');
+  for (const none of [null, undefined, '', 'soon']) expect(read(none)).not.toHaveProperty('endDate');
+  expect(endWords(read('2024-01-01'))).toBeNull();
+});

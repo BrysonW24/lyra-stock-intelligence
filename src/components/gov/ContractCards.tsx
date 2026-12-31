@@ -9,7 +9,7 @@ import { Chips, Segmented } from '@/components/ScreenKitForms';
 import type { RowCloses, RowClosesRead } from '@/components/radar/useRowCloses';
 import { AWARDS_KEPT_EACH, type GovAward } from '@/lib/gov-awards';
 import { dayLabel } from '@/lib/local-day';
-import { amountWithCode, companiesIn, contractLine, countOf, startWords, totalOf, usd, type Winner } from './award-figures';
+import { AMOUNT_TYPE, amountWithCode, companiesIn, contractLine, countOf, startWords, totalOf, usd, type Winner } from './award-figures';
 import { awardTitle, companyOf, type AwardNames } from './awards-words';
 
 const CARD = 'terminal-panel min-w-0 rounded-panel';
@@ -45,6 +45,8 @@ export function OnRecordCard({ awards, readAt, className = '' }: { awards: GovAw
 const lineOf = (row: RowCloses | undefined) => (row && row.line.length > 1 ? <Spark values={row.line} /> : undefined);
 /** Under a card with prices: what its lines cover, or that the prices were not read. */
 const NOT_READ = 'Prices could not be read just now.';
+/** What a company's total adds up, said once under its card. */
+const TOTALS_ARE = 'Each total adds up reported award amounts.';
 
 /** Companies shown before "Show all". */
 const FIRST_COMPANIES = 3;
@@ -57,7 +59,7 @@ export function WinnersCard({ winners, names, prices, all, onAll, onOpen }: { wi
       <ListCard
         title="Who is winning them"
         sub={shown.some(({ symbol }) => lineOf(prices.rows[symbol])) ? 'Lines show 30 days' : undefined}
-        foot={prices.status === 'failed' ? [NOT_READ] : undefined}
+        foot={[TOTALS_ARE, ...(prices.status === 'failed' ? [NOT_READ] : [])]}
         actions={winners.length > FIRST_COMPANIES ? <Action quiet wide onClick={() => onAll(!all)}>{all ? 'Show fewer' : `Show all ${winners.length} companies`}</Action> : undefined}
       >
         {shown.map((winner) => {
@@ -128,6 +130,7 @@ export function EveryContract({ awards, count, names, signed, order, onOrder, th
   return (
     <section aria-label="Every contract" className={`${CARD} ${className}`}>
       <h2 className={CARD_TITLE}>Every contract</h2>
+      {awards.length ? <p className="px-[16px] pb-[4px] text-xs text-ink-3">{AMOUNT_TYPE} for each</p> : null}
       <div className="grid min-w-0 grid-cols-1 gap-[12px] px-[16px] pb-[8px] pt-[4px]">
         <Segmented<ContractOrder> label="Order the contracts" value={order} onChange={onOrder} options={[{ value: 'largest', label: 'Largest' }, { value: 'newest', label: 'Newest' }]} />
         {themes.length ? (
@@ -162,7 +165,7 @@ export function CompanyContractsCard({ winner, names, prices, readAt, hasStockPa
   return (
     <section aria-label={title} className={CARD}>
       <h2 className={CARD_TITLE}>{title}</h2>
-      <p className="px-[16px] pb-[4px] text-xs text-ink-3">{[countOf(awards.length, 'contract'), total === null ? '' : usd(total), line ? 'line shows 30 days' : ''].filter(Boolean).join(' · ')}</p>
+      <p className="px-[16px] pb-[4px] text-xs text-ink-3">{[countOf(awards.length, 'contract'), total === null ? '' : `${usd(total)} in reported award amounts`, line ? 'line shows 30 days' : ''].filter(Boolean).join(' · ')}</p>
       <div className="px-[16px]"><ContractDates awards={awards} readAt={readAt} /></div>
       <ul className="px-[16px]">
         <TickerRow
