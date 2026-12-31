@@ -1261,7 +1261,7 @@ describe('a company snapshot with no annual accounts', () => {
     mocks.answerWith.mockResolvedValue({ ok: true, text, provider: 'groq', model: 'stub', usage: null, costUsd: 0, via: 'free_pool' });
     const reply = await ask('What do the sales and earnings figures for Candela Grid (CNDL) say about its score?', { ai: { ...AI, mode: 'free' } });
     expect(mocks.answerWith).toHaveBeenCalled();
-    expect(shown()).toContain('Finnhub snapshot, 2026-12-18: Revenue growth year on year 22%. EPS growth year on year 31%.');
+    expect(shown()).toContain('Finnhub snapshot, 2026-12-18: Revenue growth year on year 22% over the last 12 months. EPS growth year on year 31% over the last 12 months.');
     expect(shown()).not.toContain('SEC annual accounts, year to');
     expect(reply.ok).toBe(true);
     if (refused) {
