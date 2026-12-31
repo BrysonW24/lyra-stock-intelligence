@@ -301,6 +301,8 @@ describe('Behind the read', () => {
       expect(await said(asked, 'scan', { other: [] })).toContain(table);
     }
     expect(await said('Did an NVDA director buy?', 'sec')).not.toContain(table);
+    // The reader sees these lines under "Behind the read", so none of them is an order to the model.
+    for (const origin of ['scan', 'sec'] as const) expect(await said('Did the NVDA CFO get an option grant?', origin, { other: [], otherNotKept: 1 })).not.toMatch(/\bNever\b|\bnever say\b/);
     // Filings read before the scan kept these lines are said as well.
     const grants = 'Did an NVDA director get a stock grant?';
     expect(await said(grants, 'scan', { other: [] })).not.toContain(words);
