@@ -17,7 +17,7 @@ from workers.stock_scanner.alert_engine import (
 )
 from workers.stock_scanner.reader_day import reader_date
 from workers.stock_scanner.candle_persistence import candles_to_persist, exchange_zone, previous_signal_time
-from workers.stock_scanner.day_move import reading_figures
+from workers.stock_scanner.day_move import missed_a_session, reading_figures
 from workers.stock_scanner.config import load_settings
 from workers.stock_scanner.indicators import calculate_indicators
 from workers.stock_scanner.log_safety import describe_error
@@ -232,6 +232,18 @@ def _send_and_log_alert(
     return 1 if result.sent_status == "sent" else 0
 
 
+def _as_told(signal: SignalResult, previous_signal: dict | None) -> SignalResult:
+    """The signal as an alert may give it. When a trading day was missed since the scan before, the score's
+    change covers more than the reader would think, so it is not a jump and no change is given. The stored
+    signal keeps its own figures."""
+    previous_time = previous_signal_time(previous_signal)
+    if previous_time is None or not missed_a_session(previous_time, signal.candle_time, exchange_zone(signal.symbol)):
+        return signal
+    # The Telegram card reads the change from these figures.
+    figures = {**signal.raw_payload, "score_delta": None}
+    return replace(signal, signal_score_delta=None, previous_signal_score=None, raw_payload=figures)
+
+
 def _message_for_signal(signal: SignalResult, ticker: Ticker, previous_score: float | None, alert_type: str) -> str:
     if alert_type == "signal_invalidated":
         return build_invalidation_message(signal, ticker, previous_score)
@@ -394,6 +406,7 @@ def main() -> None:
     previous_time_by_symbol: dict[str, datetime | None] = {}
     signal_id_by_symbol: dict[str, str | None] = {}
     ticker_by_symbol: dict[str, Ticker] = {}
+    told_by_symbol: dict[str, SignalResult] = {}
     # Kept apart from signal_by_symbol, which is written to the public run record.
     signal_by_symbol_added: dict[str, SignalResult] = {}
 
@@ -455,14 +468,14 @@ def main() -> None:
 
             try:
                 previous_signal = scan.previous_signal
-                decision = signal_alert_decision(signal, previous_signal, settings)
+                told = _as_told(signal, previous_signal)
+                told_by_symbol[ticker.symbol] = told
+                decision = signal_alert_decision(told, previous_signal, settings)
                 if decision.should_send:
-                    previous_score_raw = previous_signal.get("signal_score") if previous_signal else None
-                    previous_score = float(previous_score_raw) if previous_score_raw is not None else None
-                    message = _message_for_signal(signal, ticker, previous_score, decision.alert_type)
+                    message = _message_for_signal(told, ticker, told.previous_signal_score, decision.alert_type)
                     # The day's move and whether the day had closed, for the short message. Not stored with every signal.
                     decision = replace(decision, payload={**decision.payload, **scan.reading_figures})
-                    alerts_sent += _route_signal_alert(repository, settings, scan.signal_id, ticker, signal, decision, message)
+                    alerts_sent += _route_signal_alert(repository, settings, scan.signal_id, ticker, told, decision, message)
             except Exception as exc:  # noqa: BLE001 - counted: the run goes red once every ticker is done
                 alert_errors += 1
                 LOGGER.error("Signal alert for %s failed: %s", ticker.symbol, describe_error(exc))
@@ -629,7 +642,7 @@ def main() -> None:
                 if is_level:
                     message = f"{decision.reason}\n\nNot financial advice."
                 elif signal:
-                    message = _message_for_signal(signal, ticker, signal.previous_signal_score, decision.alert_type)
+                    message = _message_for_signal(signal, ticker, told_by_symbol.get(decision.symbol, signal).previous_signal_score, decision.alert_type)
                 else:
                     message = f"{decision.alert_type.replace('_', ' ').title()}\n\n{decision.reason}\n\nNot financial advice."
 

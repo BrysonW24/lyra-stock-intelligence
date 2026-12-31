@@ -17,11 +17,11 @@ from collections import Counter
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from workers.stock_scanner.candle_persistence import exchange_zone
+from workers.stock_scanner.candle_persistence import exchange_zone, previous_signal_time
 from workers.stock_scanner.cgt_radar import send_cgt_notices
 from workers.stock_scanner.reader_day import reader_date
 from workers.stock_scanner.config import Settings, load_settings
-from workers.stock_scanner.day_move import day_move, read_to_the_close
+from workers.stock_scanner.day_move import day_move, missed_a_session, read_to_the_close
 from workers.stock_scanner.event_radar import send_event_notices
 from workers.stock_scanner.goal_standing import add_goal_standing
 from workers.stock_scanner.log_safety import describe_error
@@ -120,6 +120,19 @@ def day_moves(repo: Any, timeframe: str, rows: list[dict[str, Any]], now: dateti
     return moves
 
 
+def score_change(row: dict[str, Any]) -> float | None:
+    """A name's change in score since the scan before, or None when that scan is too old to stand against:
+    a trading day was missed in between, or the digest's window holds no earlier scan to date it by."""
+    delta = row.get("signal_score_delta")
+    if delta is None:
+        return None
+    if "scan_before" in row:
+        before, latest = (previous_signal_time({"candle_time": row.get(key)}) for key in ("scan_before", "candle_time"))
+        if before is None or latest is None or missed_a_session(before, latest, exchange_zone(str(row.get("symbol") or ""))):
+            return None
+    return float(delta)
+
+
 def compose_digest(
     latest_signals: list[dict[str, Any]],
     alerts: list[dict[str, Any]],
@@ -158,8 +171,8 @@ def compose_digest(
         top_bits = []
         for row in top:
             score = float(row.get("signal_score") or 0)
-            delta = row.get("signal_score_delta")
-            delta_text = f" ({float(delta):+.0f})" if delta is not None else ""
+            delta = score_change(row)
+            delta_text = f" ({delta:+.0f})" if delta is not None else ""
             top_bits.append(f"{row.get('symbol')} {score:.0f}/100{delta_text}")
         lines.append("Top setups: " + ", ".join(top_bits) + ".")
         lines.append(SCORE_UNTESTED)
