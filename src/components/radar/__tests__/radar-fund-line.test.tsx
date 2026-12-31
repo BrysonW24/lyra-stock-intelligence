@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * v4-18: one line under Radar's count on how past Strong setups did against the index fund, opening Track Record.
- * It is the market test's own sentence, and it is drawn only once the test holds a real result against the fund.
+ * It is the market test's own sentence, and it is drawn only once the test holds a settled result against the fund.
  * The companies are made up (TSTA, TSTB, TSTC).
  */
 import { cleanup, render, screen, within } from '@testing-library/react';
@@ -32,7 +32,7 @@ import { cacheSet, resetCacheForTests } from '@/lib/cache';
 import { VERDICT_SAY, fundLine } from '@/lib/score-verdict';
 import { TRACK_RECORD_KEPT } from '@/lib/track-record';
 
-const against = (verdict: ScoreVerdict): YardstickComparison => ({ n: 40, setupPct: 2, yardstickPct: 1, differencePct: 0.7, spells: 8, verdict, detectablePct: 1, enoughFrom: null });
+const against = (verdict: ScoreVerdict, more: Partial<YardstickComparison> = {}): YardstickComparison => ({ n: 40, setupPct: 2, yardstickPct: 1, differencePct: 0.7, spells: 8, verdict, detectablePct: 1, enoughFrom: null, ...more });
 /** The market test with Strong setups over 20 days set against the average scanned stock and the fund. */
 const test = (passMark: PassMark, fund: ScoreVerdict | null, scan: ScoreVerdict = 'too_early', more: Partial<ScoreTest> = {}): ScoreTest => ({
   bands: [{ signalStatus: 'strong_setup', setups: 40, horizons: [{ horizon: '20d', scan: against(scan), index: fund ? against(fund) : null, rising: null, falling: null }] }],
@@ -41,6 +41,14 @@ const test = (passMark: PassMark, fund: ScoreVerdict | null, scan: ScoreVerdict 
   listBeatFund: false,
   ...more,
 });
+/** The same test with the fund's comparison given whole, for a comparison that is still waiting. */
+const testWith = (passMark: PassMark, index: YardstickComparison, more: Partial<ScoreTest> = {}): ScoreTest => {
+  const made = test(passMark, index.verdict, 'no_clear_difference', more);
+  made.bands[0]!.horizons[0]!.index = index;
+  return made;
+};
+/** No clear difference so far, but a gap worth having could not have shown yet: the mark is "too early". */
+const STILL_WAITING = against('no_clear_difference', { spells: 7, spellsNeeded: 94, detectablePct: 3.7, enoughFrom: '2033-09-26' });
 
 const BEHIND = 'So far Strong setups have done worse than a Nasdaq-100 fund.';
 const NO_DIFFERENCE = 'So far there is no clear difference between Strong setups and a Nasdaq-100 fund.';
@@ -68,10 +76,25 @@ describe('what the line may say', () => {
     expect(fundLine(test('too_early', null, 'behind'))).toBeNull();
   });
 
-  it('says behind the fund and no clear difference as the test says them', () => {
+  it('says nothing while the test still waits on the fund, though no difference shows so far', () => {
+    // The live record on 1 January 2027: 7 stretches measured, 94 needed, so Track Record leads with "too early".
+    expect(fundLine(testWith('too_early', STILL_WAITING))).toBeNull();
+    expect(fundLine(testWith('too_early', STILL_WAITING, { waitingOn: { yardstick: 'index', detectablePct: 3.7, enoughFrom: '2033-09-26', spells: 7, spellsNeeded: 94 } }))).toBeNull();
+  });
+
+  it('says behind the fund, and no clear difference once the test can tell', () => {
     expect(fundLine(test('not_passed', 'behind'))).toBe(BEHIND);
-    expect(fundLine(test('too_early', 'behind'))).toBe(BEHIND);
+    expect(fundLine(testWith('not_passed', against('behind', { enoughFrom: '2033-09-26', spellsNeeded: 94 })))).toBe(BEHIND);
     expect(fundLine(test('not_passed', 'no_clear_difference'))).toBe(NO_DIFFERENCE);
+  });
+
+  it('says nothing short of a pass when the first count of setups gave a different mark', () => {
+    const first = (passMark: PassMark) => ({ firstCounting: { setups: 40, scan: null, index: null, passMark } });
+    expect(fundLine(test('not_passed', 'behind', 'behind', first('passed')))).toBeNull();
+    expect(fundLine(test('not_passed', 'no_clear_difference', 'ahead', first('too_early')))).toBeNull();
+    // The same mark both ways is no disagreement, and a first count with no mark says nothing either way.
+    expect(fundLine(test('not_passed', 'behind', 'behind', first('not_passed')))).toBe(BEHIND);
+    expect(fundLine(test('not_passed', 'behind', 'behind', { firstCounting: { setups: 40, scan: null, index: null } }))).toBe(BEHIND);
   });
 
   it('never says ahead of the fund alone: short of a pass that lead has no line', () => {
@@ -109,6 +132,11 @@ describe('the line under the count', () => {
     list({ fund: BEHIND, signals: SIGNALS.map((signal) => ({ ...signal, sample: true })) });
     expect(line()).toBeNull();
   });
+
+  it('is drawn over a list that mixes real names and examples: the count holds the real ones only', () => {
+    list({ fund: BEHIND, signals: [SIGNALS[0]!, { ...SIGNALS[1]!, sample: true }] });
+    expect(line()?.textContent).toBe(BEHIND);
+  });
 });
 
 describe("Today's scan, the whole page", () => {
@@ -130,6 +158,15 @@ describe("Today's scan, the whole page", () => {
     cleanup();
     await cacheSet(TRACK_RECORD_KEPT, { scoreTest: test('too_early', 'too_early') }, 60);
     await page();
+    expect(line()).toBeNull();
+    cleanup();
+    await cacheSet(TRACK_RECORD_KEPT, { scoreTest: testWith('too_early', STILL_WAITING) }, 60);
+    await page();
+    expect(line()).toBeNull();
+    cleanup();
+    await cacheSet(TRACK_RECORD_KEPT, { scoreTest: null }, 60);
+    await page();
+    expect(card()).toBeTruthy();
     expect(line()).toBeNull();
     cleanup();
     await cacheSet(TRACK_RECORD_KEPT, { scoreTest: test('not_passed', 'behind') }, 60);
