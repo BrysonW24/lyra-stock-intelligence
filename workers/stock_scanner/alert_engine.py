@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 
 from workers.stock_scanner.candle_persistence import exchange_zone
 from workers.stock_scanner.config import Settings
-from workers.stock_scanner.market_hours import follows
+from workers.stock_scanner.market_hours import bar_end, follows
 from workers.stock_scanner.models import DEFAULT_MOVE_STEPS, PortfolioOverlay, SignalResult, WatchlistOverlay
 
 
@@ -82,6 +82,31 @@ def _price(value: float, symbol: str) -> str:
     return f"{prefix}{value:,.2f}"
 
 
+def _level_active_at_close(overlay: WatchlistOverlay) -> bool:
+    """A target saved during the bar can qualify. A save at or after its close cannot.
+
+    Migration 086 stamps price changes. For a legacy level the watch date only
+    tells us when the item first existed. Never present it as the target date.
+    Keep the original undated rule when neither timestamp was recorded.
+    """
+    stamps = [overlay.explanation.get(key) for key in ("target_price_set_at", "added_at")]
+    if all(value is None for value in stamps):
+        return True
+    close = bar_end(overlay.symbol, overlay.candle_time)
+    if close is None:
+        return False
+    for value in stamps:
+        if value is None:
+            continue
+        try:
+            saved = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        except (ValueError, TypeError):
+            return False
+        if saved.tzinfo is None or saved >= close:
+            return False
+    return True
+
+
 def reader_level_decisions(
     overlays: list[WatchlistOverlay],
     previous_close: dict[str, float | None],
@@ -98,7 +123,8 @@ def reader_level_decisions(
     `previous_time` is when the bar behind each previous close began. The scanner always gives it, and a
     crossing is then called only when that bar is the completed hour just before this one
     (market_hours.follows): with an hour missing in between, the pair says nothing and the next clean
-    pair decides. Without it the two closes are taken as given."""
+    pair decides. A dated level must precede the newer close. Without a time series
+    the two closes are taken as given for wording and historical comparisons."""
     decisions: list[AlertDecision] = []
     for overlay in overlays:
         level = overlay.explanation.get("target_price")
@@ -109,6 +135,8 @@ def reader_level_decisions(
             continue
         side = _side(before, now, level)
         if not side:
+            continue
+        if previous_time is not None and not _level_active_at_close(overlay):
             continue
         decisions.append(
             AlertDecision(
