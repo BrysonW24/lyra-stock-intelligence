@@ -369,10 +369,10 @@ export function ThemeDossier({ theme, backHref = '/themes', nodes, companies, ev
           );
         })}
         {companies.length > shownCompanies.length ? <PlainRow tall chevron name={`Show all ${companies.length}`} onClick={() => keepOpen({ all: true })} /> : null}
-        <PlainRow tall chevron name="See who supplies whom" href={`/supply-chain?theme=${theme.slug}`} />
+        <PlainRow tall chevron name="See the supply chain" href={`/supply-chain?theme=${theme.slug}`} />
       </LinedList>
 
-      {/* The render stops at See who supplies whom. The rest of the dossier waits one tap deeper, a row each. */}
+      {/* The render stops at See the supply chain. The rest of the dossier waits one tap deeper, a row each. */}
       <ListCard label="More about this theme">
         <OpeningRow name={`The case in ${RESEARCH_AS_OF}`}>
           <p className="text-sub text-ink-2">{theme.whyNow}</p>
@@ -410,7 +410,7 @@ export function ThemeDossier({ theme, backHref = '/themes', nodes, companies, ev
                         {!open && <p className="text-xs text-ink-3">{node.description}</p>}
                       </div>
                     </div>
-                    <ChevronDown size={14} className={`shrink-0 text-ink-3 transition-transform ${open ? 'rotate-180' : ''}`} />
+                    <ChevronDown aria-hidden size={14} className={`shrink-0 text-ink-3 transition-transform ${open ? 'rotate-180' : ''}`} />
                   </button>
                   {open && (
                     <div className="space-y-2 border-t border-line px-2.5 py-2">

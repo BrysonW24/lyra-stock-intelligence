@@ -119,6 +119,8 @@ const MONITORED = [
   // The weekly reference stock list (migration 089, applied by hand): a few thousand rows, rewritten in place.
   { table: 'reference_stocks', ageColumn: 'profiled_at', horizonDays: null, budgetMb: 5, prunedBy: 'keep', awaitingApply: true, feeds: 'ticker type-ahead, company logos and size sorting' },
   { table: 'world_sessions', ageColumn: 'session_date', horizonDays: 730, budgetMb: 40, prunedBy: 'none', awaitingApply: true, feeds: 'world board + circle reads (100d)' },
+  // What a future's close was before it was rewritten (migration 167, applied by hand): 8 futures, about 2,100 rows a year.
+  { table: 'world_session_versions', ageColumn: 'read_at', horizonDays: null, budgetMb: 5, prunedBy: 'keep', awaitingApply: true, feeds: 'commodity prices and lines as of an earlier moment' },
   // Adds a reader confirmed in Ask (migration 118, applied by hand): a handful a reader a month, ~150
   // bytes a row, and every row goes with the account. Kept: no retention rule is needed at this size.
   { table: 'confirmed_changes', ageColumn: 'created_at', horizonDays: null, budgetMb: 2, prunedBy: 'keep', awaitingApply: true, feeds: 'Changes Lyra made (/account/changes)' },
@@ -140,6 +142,8 @@ const MONITORED = [
   // Why a pretend buy was made and whether it paid (migration 134, applied by hand): one ~300-byte row
   // a pretend buy, and it goes with the trade or the account.
   { table: 'paper_trade_ideas', ageColumn: 'bought_at', horizonDays: null, budgetMb: 5, prunedBy: 'keep', awaitingApply: true, feeds: 'whether pretend trades paid, in Track Record; no screen reads it yet' },
+  // Which pretend buy a part sale came from (migration 170, applied by hand): one ~150-byte row a part sale.
+  { table: 'paper_part_sales', ageColumn: 'created_at', horizonDays: null, budgetMb: 5, prunedBy: 'keep', awaitingApply: true, feeds: "a pretend trade's own page, beside the parts of it already sold" },
   { table: 'call_records', ageColumn: 'called_at', horizonDays: null, budgetMb: 2, prunedBy: 'keep', awaitingApply: true, feeds: 'the owner-only record of exit, trim and wait calls on the AI Ops page' },
   // Binding reader: yearly portfolio review baseline (first_close_at_or_after Jan 1 + 5 grace
   // days ~ 371d; review_job.py). gte+asc+limit-1 returns a LATER surviving bar if pruned tighter

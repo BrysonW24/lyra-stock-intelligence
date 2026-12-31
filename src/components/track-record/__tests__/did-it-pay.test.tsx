@@ -95,6 +95,19 @@ describe('the answer', () => {
     expect(page()).not.toContain('88');
   });
 
+  it('gives each part sold before the rest its own result, and says the answer leaves it out', () => {
+    const sold = (on: string, pct: number, indexPct: number | null) => ({ on, move: { pct, indexPct } });
+    show(ready(TXN, { shares: 6, parts: [{ shares: 3, sold: sold('2026-11-02', 2, 1.5) }, { shares: 1, sold: sold('2026-11-16', -1.2, null) }] }));
+    expect(plain(document.querySelector('[data-bought]'))).toContain('6 of 10 shares at US$170.00');
+    expect(plain(document.querySelector('[data-parts-sold]'))).toBe('Sold 3 shares, 2 Nov+2.0%, fund +1.5%Sold 1 share, 16 Nov-1.2%, no fund priceSold before the rest, so not in the answer above');
+    cleanup();
+    show(ready(TXN));
+    expect(document.querySelector('[data-parts-sold]')).toBeNull();
+    cleanup();
+    show(ready(TXN, { partsUnread: true }));
+    expect(page()).toContain('Lyra could not read whether some of the shares were sold earlier');
+  });
+
   it('draws a loss the same way, with no softer words', () => {
     show(ready(MSFT, { shares: 5 }));
     expect(answer()).toContain('No.');

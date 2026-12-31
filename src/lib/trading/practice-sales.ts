@@ -15,7 +15,7 @@ import { exchangeOf } from '@/lib/market-calendar';
 import { readDayBars, type DayBar } from '@/lib/market/day-bars';
 import { priceDayOf } from '@/lib/price-as-of';
 import { orderDays } from './order-rules';
-import { getOrCreateAccount, getPaperAccountSummaryAuthAware, resolveWriter } from './paper-account-repo';
+import { getOrCreateAccount, getPaperAccountSummaryAuthAware, resolveWriter, savedSale } from './paper-account-repo';
 import { NO_CURRENCY, runClose } from './paper-fills';
 import { paperRates } from './paper-money';
 import { NO_ACCOUNTS, NOT_PLACED, SALE_TICKET, settlePracticeOrders, TOO_MANY, UNREAD, type Placed } from './practice-orders';
@@ -146,8 +146,27 @@ export type SoldNow =
 
 const NOT_SOLD = 'Nothing was sold';
 
+type SaleAsked = { symbol: string; quantity?: number; selectionId?: string };
+
+/**
+ * The answer to a part sale that is saved already, or that may be, and null when it is not. The same request sent again gets the sale
+ * it made, at the price it was made at. One id with other shares or another name on it is a different request.
+ */
+async function alreadySold({ symbol, quantity, selectionId }: SaleAsked): Promise<SoldNow | null> {
+  const sale = selectionId ? await savedSale(selectionId) : null;
+  if (!sale) return null;
+  if (sale === 'unread') return { ok: false, look: true, reason: 'Lyra could not check whether this sale is saved, so look at your practice account first.' };
+  if (sale.symbol !== symbol.trim().toUpperCase() || sale.quantity !== quantity) {
+    return { ok: false, look: true, reason: 'Check your practice account and open a new sale to choose shares again.' };
+  }
+  return { ok: true, symbol: sale.symbol, shares: sale.quantity, price: sale.price, currency: tradingCurrency(sale.symbol), made: sale.made };
+}
+
 /** Sell the selected practice shares at the latest checked price. `seen` is what the ticket showed: anything else is looked at again first. */
 export async function sellPracticeNow(input: { symbol: string; shares: number; quantity?: number; selectionId?: string; price: number; owner: string | null; now?: Date }): Promise<SoldNow> {
+  // Before the price and the shares are compared: this sale is what changed the shares.
+  const before = await alreadySold(input);
+  if (before) return before;
   const checked = await check(input.symbol, input.now ?? new Date());
   if (!('offer' in checked)) return { ok: false, reason: checked.reason };
   const { offer } = checked;
@@ -166,6 +185,9 @@ export async function sellPracticeNow(input: { symbol: string; shares: number; q
   if (run.status === 'closed' && run.fill) {
     return { ok: true, symbol: offer.symbol, shares: run.fill.quantity, price: run.fill.fillPrice, currency: run.fill.currency ?? null, made: run.realisedPnl ?? null };
   }
+  // It is there all the same when only the answer was lost, or when the same sale was sent twice at once.
+  const after = await alreadySold(input);
+  if (after) return after;
   if (run.status === 'no_position') return { ok: false, look: true, reason: `Your practice account holds no ${offer.symbol} shares now.` };
   if (run.status === 'blocked_by_risk') return { ok: false, reason: `${NOT_SOLD} because it did not pass the checks.` };
   const [reason = `${NOT_SOLD}.`, ...lines] = (run.error ?? '').split('\n').filter(Boolean);

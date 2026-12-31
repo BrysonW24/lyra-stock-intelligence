@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Briefcase, GraduationCap, Send, Smartphone } from 'lucide-react';
 import { kitChipOnClass } from '@/components/ScreenKit';
-import { ChoiceList, Chips, ConfirmSheet, LessonAnswers, OpeningRow, PageHeader, Segmented, SelectField, Sheet, StaticChips, StepHeader, SwitchRow, TextArea, TextField } from '@/components/ScreenKitForms';
+import { ChoiceList, Chips, ConfirmSheet, LessonAnswers, OpeningRow, PageHeader, Segmented, SelectField, Sheet, SpanSwitch, StaticChips, StepHeader, SwitchRow, TextArea, TextField } from '@/components/ScreenKitForms';
 
 afterEach(cleanup);
 
@@ -240,6 +240,27 @@ describe('Segmented and Chips', () => {
     const on = screen.getByRole('radio', { name: 'Medium' });
     expect(on.className).toContain('rounded-[7px]');
     expect(on.className).toContain('text-sub');
+  });
+
+  it.each(['Segmented', 'SpanSwitch'])('arrow keys move the choice in %s, and wrap at the ends', (which) => {
+    const change = vi.fn();
+    const props = { label: 'Text size', value: 'medium', onChange: change, options: sizes };
+    render(which === 'Segmented' ? <Segmented {...props} /> : <SpanSwitch {...props} />);
+    const [small, medium, large] = screen.getAllByRole('radio') as [HTMLElement, HTMLElement, HTMLElement];
+    medium.focus();
+    fireEvent.keyDown(medium, { key: 'ArrowRight' });
+    expect(change).toHaveBeenLastCalledWith('large');
+    expect(document.activeElement).toBe(large);
+    fireEvent.keyDown(large, { key: 'ArrowDown' });
+    expect(change).toHaveBeenLastCalledWith('small');
+    expect(document.activeElement).toBe(small);
+    fireEvent.keyDown(small, { key: 'ArrowLeft' });
+    expect(change).toHaveBeenLastCalledWith('large');
+    expect(change).toHaveBeenCalledTimes(3);
+    // Back on Alt and Left, and any other key, are the browser's.
+    fireEvent.keyDown(large, { key: 'ArrowLeft', altKey: true });
+    fireEvent.keyDown(large, { key: 'a' });
+    expect(change).toHaveBeenCalledTimes(3);
   });
 
   it('Chips mark the chosen one as pressed', () => {

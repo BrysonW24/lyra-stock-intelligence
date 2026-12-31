@@ -65,7 +65,7 @@ export function HelpDrawer({ title, subtitle, intro, terms, footnote, ariaLabel 
         {/* The button is a 44px target everywhere (row 605); the ring it draws is 19px, 28px on a phone,
             and the negative margin keeps the row the height it was. */}
         <span className="grid h-5 w-5 place-items-center rounded-full border border-line-strong transition group-hover:border-line-hair max-md:h-[28px] max-md:w-[28px]">
-          <HelpCircle size={12} />
+          <HelpCircle aria-hidden size={12} />
         </span>
       </button>
 

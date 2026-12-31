@@ -118,7 +118,7 @@ export function OnboardingShell({
                 aria-label={single ? 'Back to Lyra' : 'Go back'}
                 type="button"
               >
-                <ChevronLeft size={18} />
+                <ChevronLeft aria-hidden size={18} />
               </button>
             )}
             <BrandLogo size={24} showWordmark />
@@ -182,7 +182,7 @@ export function OnboardingShell({
                   canGoBack ? 'text-ink-2 hover:text-ink' : 'cursor-not-allowed text-ink-dim'
                 }`}
               >
-                <ChevronLeft size={14} /> Back
+                <ChevronLeft aria-hidden size={14} /> Back
               </button>
               {canGoBack ? (
                 <span />

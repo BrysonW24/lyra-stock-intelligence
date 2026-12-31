@@ -115,7 +115,7 @@ export interface FactFund<K extends string> {
 
 export type Block<K extends string = string> =
   | { kind: 'picture'; picture: 'shield' | 'bits'; keys: readonly { name: string; tone: 'bad' | Slot }[]; sentence: Said; from: From<K> }
-  /** The two ways on from What it is: who supplies whom, and the longer idea. */
+  /** The two ways on from What it is: the supply chain, and the longer idea. */
   | { kind: 'ways' }
   | { kind: 'sentence'; text: Said; from: From<K> }
   | { kind: 'card'; title?: string; label?: string; figure?: string; note?: Said; chart?: Chart; line?: Said; foot?: Said; more?: true; from: From<K> }

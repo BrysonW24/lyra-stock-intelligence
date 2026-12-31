@@ -265,3 +265,9 @@ export const ROADMAP: RoadmapPhase[] = [
   { phase: 5, title: 'Live research queue', status: 'pending', note: 'Built, not switched on: the ranked queue and ledger exist, the nightly job has not scored a real company, and the queue shown is an illustrative set.' },
   { phase: 6, title: 'Feedback loop', status: 'next', note: 'The live-calibration gate is wired but nothing has been logged for it yet; outcomes mature over 12 months, then surfacing and challenger promotion can be earned.' },
 ];
+
+/** The phases that read differently once the engine has a stored run. The rest are the same on every site. */
+export const RAN_PHASES: Record<number, Pick<RoadmapPhase, 'status' | 'note'>> = {
+  5: { status: 'ongoing', note: 'The nightly job scores real companies and ranks them for research, but the queue has not earned Live yet.' },
+  6: { status: 'next', note: 'Picks are being logged, and each one counts only after a full year, so no result can be read before the first year is over.' },
+};

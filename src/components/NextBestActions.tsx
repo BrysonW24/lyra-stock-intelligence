@@ -104,7 +104,7 @@ export function NextBestActions({ signals, portfolio, watchlist, report = false,
     <section className="terminal-panel rounded-panel p-3">
       <div className="flex items-center gap-2">
         <span className="grid h-6 w-6 place-items-center rounded-cell border border-pending/30 bg-blue-tint text-pending">
-          <Zap size={13} />
+          <Zap aria-hidden size={13} />
         </span>
         <div>
           <h2 className="text-sm font-semibold uppercase tracking-[0.14em] text-ink-title">{report ? (portfolio.length === 0 && watchlist.length === 0 ? 'Setups Lyra found today' : 'Also in your data') : 'What to watch'}</h2>
@@ -123,7 +123,7 @@ export function NextBestActions({ signals, portfolio, watchlist, report = false,
             <li key={a.id} className={`flex items-start gap-2.5 rounded-cell border p-2.5 ${tone.ring}`}>
               <span className="mt-0.5 flex shrink-0 items-center gap-1">
                 <span className="font-mono text-[10px] text-ink-dim">{i + 1}</span>
-                <Icon size={13} className={tone.iconColor} />
+                <Icon aria-hidden size={13} className={tone.iconColor} />
               </span>
               <div className="min-w-0 flex-1">
                 <p className="text-[12px] font-semibold leading-snug text-ink">{a.title}</p>
@@ -132,28 +132,28 @@ export function NextBestActions({ signals, portfolio, watchlist, report = false,
                   {a.cta?.addWatchlist ? (
                     st === 'done' ? (
                       <span className="inline-flex items-center gap-1.5 text-[11px] text-positive">
-                        <Check size={12} /> Added to watchlist
+                        <Check aria-hidden size={12} /> Added to watchlist
                         {undoIds[a.id] && (
                           <button type="button" onClick={() => undo(a)} className="ml-1 inline-flex items-center gap-1 rounded border border-negative-soft/30 bg-negative-soft/10 px-1.5 py-0.5 text-[9px] uppercase tracking-wide text-negative-soft transition hover:bg-negative-soft/20">
-                            <Undo2 size={9} /> Undo
+                            <Undo2 aria-hidden size={9} /> Undo
                           </button>
                         )}
                       </span>
                     ) : st === 'undone' ? (
-                      <span className="inline-flex items-center gap-1.5 text-[11px] text-ink-3"><RotateCcw size={11} /> Undone</span>
+                      <span className="inline-flex items-center gap-1.5 text-[11px] text-ink-3"><RotateCcw aria-hidden size={11} /> Undone</span>
                     ) : st === 'demo' ? (
                       <span className="text-[10.5px] text-accent">
                         <Link href="/auth/login" className={`underline ${TAP_INLINE}`}>Sign in</Link> to save {a.symbol} to your watchlist.
                       </span>
                     ) : (
                       <button type="button" onClick={() => addWatch(a)} disabled={st === 'running'} className="inline-flex items-center gap-1.5 rounded-cell border border-pending/40 bg-blue-tint px-2.5 py-1 text-[11px] font-semibold text-pending transition hover:bg-blue-deep/30 disabled:opacity-50">
-                        {st === 'running' ? <Loader2 size={12} className="animate-spin" /> : <Plus size={12} />} {a.cta.label}
+                        {st === 'running' ? <Loader2 aria-hidden size={12} className="animate-spin" /> : <Plus aria-hidden size={12} />} {a.cta.label}
                         {st === 'failed' && <span className="ml-1 text-negative">retry</span>}
                       </button>
                     )
                   ) : a.cta?.href ? (
                     <Link prefetch={false} href={a.cta.href} className={`inline-flex items-center gap-1 rounded-cell border border-line-strong bg-panel px-2.5 py-1 text-[11px] font-semibold text-ink-2 transition hover:text-ink ${TAP}`}>
-                      {a.cta.label} <ArrowUpRight size={12} />
+                      {a.cta.label} <ArrowUpRight aria-hidden size={12} />
                     </Link>
                   ) : null}
                 </div>

@@ -52,7 +52,7 @@ export function DayWithLyra({ steps, soloMode }: { steps: DayStep[]; soloMode: b
               <li key={step.id} className="relative grid grid-cols-[50px_76px_1fr] items-center gap-3 lg:grid-cols-1 lg:justify-items-center lg:gap-2">
                 <span className={`col-start-2 row-start-1 text-[15px] font-bold tracking-[-0.02em] lg:col-start-1 lg:text-[19px] ${INK}`}>{step.when}</span>
                 <span aria-hidden className="w-ring col-start-1 row-start-1 grid h-[50px] w-[50px] place-items-center rounded-full text-white lg:row-start-2" style={{ background: TONES[step.tone] }}>
-                  <Icon size={24} strokeWidth={1.8} />
+                  <Icon aria-hidden size={24} strokeWidth={1.8} />
                 </span>
                 <b className={`col-start-3 row-start-1 text-[15px] font-[650] lg:col-start-1 lg:row-start-3 ${INK}`}>{step.name}</b>
               </li>

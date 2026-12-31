@@ -7,6 +7,7 @@ import { guardProse } from '@/lib/ai/guardrails/prose';
 import { picksAStock } from '@/lib/ai/stock-picks';
 import { maskPaymentCards } from '@/lib/ai/guardrails/privacy';
 import { removeOrderClaims } from '@/lib/ai/order-claims';
+import { removeSavedClaims } from '@/lib/ai/saved-claims';
 import { guardWatchlistClaims, plainChips } from '@/lib/ai/watchlist-claims';
 import { guardStrongSetupClaims } from '@/lib/ai/strong-setup-claims';
 import { checkBreadth, plainHyphens } from '@/lib/ai/breadth';
@@ -277,8 +278,10 @@ export const CHAT_ANSWER: PromptSpec<ChatInput, ChatAnswer> = {
     const accounts = guardAccountsClaims(breadth.text, rendered.system, input.conversation.at(-1)?.content ?? '');
     // Trading is off: a sentence that says an order was placed is replaced with the truth.
     const orders = removeOrderClaims(accounts.text, input.conversation.filter((m) => m.role === 'user').map((m) => m.content));
+    // Nothing is saved, set or sent until the reader confirms a card: a sentence that says it already was is replaced too.
+    const saved = removeSavedClaims(orders.text, { card: action !== null, records: / \(newest \d/.test(input.history) });
     // A small company is never named without what could go wrong with it: code adds the risk an answer left out.
-    const risk = withSmallCompanyRisk(orders.text, rendered.system);
+    const risk = withSmallCompanyRisk(saved.text, rendered.system);
     // A stock picked for the reader stops the whole answer, as a trade told to them does.
     const blocked = [...guarded.verdict.blockedReasons, ...(picksAStock(answer) ? ['picks a stock for the reader'] : [])];
     const mismatch = companyContradiction(answer, input.companies);
@@ -307,6 +310,7 @@ export const CHAT_ANSWER: PromptSpec<ChatInput, ChatAnswer> = {
         ...(breadth.corrected ? ['breadth_corrected'] : []),
         ...(accounts.corrected ? ['accounts_claim'] : []),
         ...(orders.removed ? ['order_claim'] : []),
+        ...(saved.removed ? ['saved_claim'] : []),
         ...(risk.added.length ? ['small_company_risk_added'] : []),
         ...guarded.strippedFigures.map(() => 'stripped:figure'),
         ...guarded.removedPredictions.map((why) => `prediction:${why}`),

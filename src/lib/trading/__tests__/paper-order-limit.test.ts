@@ -33,3 +33,10 @@ it('says the same when it is checked again at the approval', async () => {
 it('leaves an order inside the limit as it was', () => {
   expect(checked('NVDA', 20, 'USD')).toMatchObject({ passed: true, blocking: [] });
 });
+
+it('lists only checks the practice account makes, and none that passed on a figure nobody measured', () => {
+  const report = checked('NVDA', 20, 'USD');
+  const ids = report.checks.map((check) => check.id);
+  expect(ids).toEqual(expect.arrayContaining(['no_live_execution', 'max_order_notional', 'max_position_pct', 'practice_cash']));
+  for (const id of ['market_open', 'quote_fresh', 'liquidity', 'spread', 'max_daily_loss', 'earnings_blackout']) expect(ids).not.toContain(id);
+});

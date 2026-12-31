@@ -20,6 +20,8 @@ export interface FeedItem {
   kind: FeedKind;
   time: string; // ISO
   ticker?: string;
+  /** A news row about several companies: every one of them, `ticker` among them. */
+  tickers?: string[];
   text: string;
   tone: FeedTone;
   source: string;
@@ -115,6 +117,7 @@ export function buildLiveWire(
       kind: 'news',
       time: n.publishedAt,
       ticker: n.tickers[0],
+      ...(n.tickers.length > 1 && !intelligenceIsSample ? { tickers: n.tickers } : {}),
       text: n.headline,
       tone: newsTone(n.sentiment),
       source: n.sourceName,

@@ -125,7 +125,7 @@ export interface CapitalEvent {
   id: string;
   /** ISO date. */
   date: string;
-  /** 'capex' | 'contract' | 'grant' | 'ppa' | 'offtake' | 'ma' | 'investment' | 'expansion'. */
+  /** 'capex' | 'contract' | 'grant' | 'ppa' | 'offtake' | 'ma' | 'investment' | 'expansion' | 'contract-notice' | 'conditional-loan' | 'commitment'. */
   type: string;
   /** Who is committing the capital (company or government body). */
   actor: string;
@@ -139,6 +139,8 @@ export interface CapitalEvent {
   geography?: string;
   summary: string;
   sourceName: string;
+  /** The publication the row rests on. It does not say anyone compared the row with the page. A row without one has not been traced. */
+  sourceUrl?: string;
   relevance: number;
   smallCapRelevance: number;
 }
@@ -182,6 +184,8 @@ export interface Investor {
   source?: 'sec' | 'hand-typed';
   /** The filing's own EDGAR index page, built from the stored CIK and accession number. Absent when either is not in the expected shape. */
   filingUrl?: string;
+  /** Later amendments for this quarter that only add holdings, newest first. None of their holdings are in `moves`. */
+  addedLater?: { filingDate: string; url: string }[];
   /** Set when a quarter between this filing and the one its changes are compared with is not in our records. */
   comparedWithPeriod?: string;
   /** The period end of the stored filing this one's changes are compared with, when there is one. */
@@ -545,6 +549,10 @@ export function bucketSmallCaps(scored: ScoredCompany[]): SmallCapBucket[] {
 const EVENT_WORDS: Record<string, [string, string?]> = {
   capex: ['capital spending'],
   contract: ['contract', 'with'],
+  // Meant, not yet signed: a notice is never written as a contract, nor a loan with conditions as money paid.
+  'contract-notice': ['notice of a contract', 'with'],
+  'conditional-loan': ['conditional loan', 'to'],
+  commitment: ['commitment', 'to'],
   grant: ['grant', 'to'],
   ppa: ['power purchase agreement', 'with'],
   offtake: ['supply deal', 'with'],

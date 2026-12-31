@@ -46,6 +46,13 @@ def _session_missing(before: date, latest: date, zone: ZoneInfo) -> bool:
     return skipped_between(before, latest, [day for day in between if day.weekday() < 5], us_calendar=_is_us(zone))
 
 
+def missed_a_session(before: datetime, latest: datetime, zone: ZoneInfo) -> bool:
+    """Did the exchange trade a whole day between these two readings? Two readings in one day, or on days one
+    straight after the other, missed none."""
+    days = [(stamp.replace(tzinfo=timezone.utc) if stamp.tzinfo is None else stamp).astimezone(zone).date() for stamp in (before, latest)]
+    return days[0] < days[1] and _session_missing(days[0], days[1], zone)
+
+
 def _last_two_days(closes: list[tuple[datetime, float | None]], zone: ZoneInfo) -> tuple[tuple[datetime, float], tuple[datetime, float], date] | None:
     """The last (time, close) of the exchange day before and of the latest one, and that latest day. None when
     the day before is not the session straight before it, or is not stored to its last bar."""

@@ -77,3 +77,56 @@ it.each([
 ])('holds back %s', (claim, reason) => {
   expect(companyContradiction(claim, stored)).toBe(reason);
 });
+
+// Short names, two companies in one sentence, and trading outside the session.
+const short = companyEvidence([
+  { ...base, symbol: 'MU', companyName: 'Micron Technology, Inc.', close: 251.37, priceChange1d: 3.04 },
+  { ...base, symbol: 'NVDA', companyName: 'NVIDIA Corporation', close: 187.54, priceChange1d: 1.2345 },
+  { ...base, symbol: 'TSM', companyName: 'Taiwan Semiconductor Manufacturing', close: 301.1, priceChange1d: 0.52 },
+  { ...base, symbol: 'DOW', companyName: 'Dow Inc.', close: 24.2, priceChange1d: -2.1 },
+  { ...base, symbol: 'QZX', companyName: 'Quartz Bay', close: 34.25, priceChange1d: 2.7 },
+  { ...base, symbol: 'QZY', companyName: 'Quartz Ridge', close: 87.5, priceChange1d: -1.8 },
+], []);
+
+it.each([
+  'Micron (MU) closed at US$251.37.', 'Micron rose 3%.', 'Nvidia rose 1.2%, while Micron rose 3%.', 'TSMC rose 0.5%.',
+  'Dow fell 0.4%.', 'Quartz rose 9%.', 'Micron, TSMC, and Nvidia rose 3%, 0.5% and 1.2%.',
+  'Nvidia rose 2% in premarket trading.', 'NVDA rose 2% pre-market.', 'NVDA fell 1% in extended trading.',
+])('leaves alone %s', (claim) => {
+  expect(companyContradiction(claim, short)).toBeUndefined();
+});
+
+it.each([
+  ['Micron (MU) closed at US$187.54.', 'close belongs to another company'],
+  ['Micron closed at US$187.54, and Nvidia closed at US$187.54.', 'close belongs to another company'],
+  ['Micron\u2019s shares closed at US$187.54.', 'close belongs to another company'],
+  ['Micron rose 3%, while Nvidia fell 1.2%.', 'move contradicts this company\u2019s daily change'],
+  ['Micron rose 1.2%.', 'move contradicts this company\u2019s daily change'],
+  ['TSMC (TSM) fell 0.5%.', 'move contradicts this company\u2019s daily change'],
+  ['Overall, Nvidia rose 3%.', 'move contradicts this company\u2019s daily change'],
+])('stops %s', (claim, reason) => {
+  expect(companyContradiction(claim, short)).toBe(reason);
+});
+
+// A sector or a country is not the company whose name starts with that word.
+const sectors = companyEvidence([
+  { ...base, symbol: 'UUUU', companyName: 'Energy Fuels', close: 18.4, priceChange1d: -3.1 },
+  { ...base, symbol: 'QUBT', companyName: 'Quantum Computing Inc', close: 12.6, priceChange1d: -4.2 },
+  { ...base, symbol: 'USAR', companyName: 'USA Rare Earth', close: 21.7, priceChange1d: -1.6 },
+], []);
+
+it.each([
+  'Tech fell 1%, while energy rose 2%.', 'Energy rose 2%.', 'Quantum rose 5%.', 'Tech fell 1%, while quantum computing rose 5%.',
+  'The market was mixed: the UK fell 1%, while USA rose 0.5%.', 'Energy Fuels fell 3.1%.', 'QUBT fell 4.2%.',
+])('leaves alone %s', (claim) => {
+  expect(companyContradiction(claim, sectors)).toBeUndefined();
+});
+
+it.each([
+  ['Energy Fuels rose 2%.', 'move contradicts this company\u2019s daily change'],
+  ['Quantum Computing Inc rose 5%.', 'move contradicts this company\u2019s daily change'],
+  ['USA Rare Earth rose 0.5%.', 'move contradicts this company\u2019s daily change'],
+  ['UUUU closed at US$12.60.', 'close belongs to another company'],
+])('stops %s', (claim, reason) => {
+  expect(companyContradiction(claim, sectors)).toBe(reason);
+});

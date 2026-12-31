@@ -83,7 +83,7 @@ export function LabSelect({
           {selected?.label}
         </span>
         {selected?.badge ? <Badge text={selected.badge.text} tone={selected.badge.tone} /> : null}
-        <ChevronDown size={compact ? 14 : 16} className={`shrink-0 text-ink-3 transition-transform ${open ? 'rotate-180' : ''}`} />
+        <ChevronDown aria-hidden size={compact ? 14 : 16} className={`shrink-0 text-ink-3 transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
 
       {open ? (
@@ -144,7 +144,7 @@ export function LabOptionList({
               }`}
             >
               <span className="flex h-4 w-4 shrink-0 items-center justify-center">
-                {active ? <Check size={14} className="text-blue-info" /> : null}
+                {active ? <Check aria-hidden size={14} className="text-blue-info" /> : null}
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block break-words text-sub text-ink-title">{o.label}</span>

@@ -10,6 +10,9 @@ What anyone holds or watches is private and these names are only here because so
   - nothing names them in a log (Actions logs are public): counts only;
   - they raise no operator signal alert and never enter the radar, digest or track record.
 
+A US name the market has traded without for a session is not scored, the same as in the scan
+(price_batch.behind_reason); its last reading stays, under its own date.
+
 Off unless ADDED_NAMES_SCORING_ENABLED is on. The owner is told only about what happens after a name
 is first scored: whatever was already true then is recorded in its overlay and never sent.
 """
@@ -17,12 +20,15 @@ from __future__ import annotations
 
 import io
 import logging
+from collections.abc import Callable
 from contextlib import redirect_stderr, redirect_stdout
 from dataclasses import dataclass, replace
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
+from math import isfinite
 
 from workers.stock_scanner.indicators import calculate_indicators
-from workers.stock_scanner.models import IndicatorSnapshot, SignalResult, Ticker
+from workers.stock_scanner.models import Candle, IndicatorSnapshot, SignalResult, Ticker
+from workers.stock_scanner.price_batch import behind_reason
 from workers.stock_scanner.signal_engine import calculate_signal
 from workers.stock_scanner.ticker_health import unhealthy_reason
 
@@ -38,7 +44,19 @@ class AddedRead:
     previous_time: datetime | None = None  # when that bar began: a crossing needs it to be the hour just before
 
 
-def _read_one(provider, settings, ticker: Ticker, now: datetime) -> AddedRead | None:
+def held_back(
+    ticker: Ticker, candles: list[Candle], listing: dict | None, now: datetime, market_session: Callable[[], date | None],
+) -> tuple[str | None, str | None]:
+    """(why this is no longer a name we can score, why its price is behind the market), each None when it is not so."""
+    # A recent row with no close cannot make an old price look current.
+    priced = [c for c in candles if c.close is not None and isfinite(c.close) and c.close > 0]
+    unhealthy = unhealthy_reason(ticker, priced or candles, listing, now)
+    if unhealthy or not priced:
+        return unhealthy, None
+    return None, behind_reason(ticker.provider_symbol or ticker.symbol, priced[0].timeframe, priced, now, market_session)
+
+
+def _read_one(provider, settings, ticker: Ticker, now: datetime, market_session: Callable[[], date | None]) -> AddedRead | None:
     provider_symbol = ticker.provider_symbol or ticker.symbol
     timeframe = ticker.scan_timeframe or settings.default_timeframe
     raw = provider.fetch_ohlcv(provider_symbol, timeframe, settings.lookback_period_days)
@@ -47,7 +65,7 @@ def _read_one(provider, settings, ticker: Ticker, now: datetime) -> AddedRead | 
         return None
     listings = getattr(provider, "listings", None)
     listing = listings.get(provider_symbol) if isinstance(listings, dict) else None
-    if unhealthy_reason(ticker, candles, listing, now):
+    if any(held_back(ticker, candles, listing, now, market_session)):
         return None
     indicators = calculate_indicators(candles)
     if len(indicators) < 4:
@@ -80,8 +98,13 @@ def run_index(now: datetime | None = None) -> int:
     return int((now or datetime.now(timezone.utc)).timestamp() // 1800)
 
 
-def read_added_names(provider, settings, tickers: list[Ticker], now: datetime | None = None) -> dict[str, AddedRead]:
+def read_added_names(
+    provider, settings, tickers: list[Ticker], now: datetime | None = None, *, market_session: Callable[[], date | None],
+) -> dict[str, AddedRead]:
     """One read per name that could be scored. Silent: the caller logs counts.
+
+    `market_session` is the run's own price_batch.market_session_reader, so the market is asked once a run and not
+    once a name.
 
     Names are readers' private holdings, so a skip is never logged by name (Actions logs are public):
     `last_skips` holds counts by reason for the caller to log.
@@ -100,14 +123,14 @@ def read_added_names(provider, settings, tickers: list[Ticker], now: datetime | 
         with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
             for ticker in chosen:
                 try:
-                    read = _read_one(provider, settings, ticker, now)
+                    read = _read_one(provider, settings, ticker, now, market_session)
                 except Exception:  # noqa: BLE001 - one name must not cost the others
                     skips["error"] += 1
                     continue
                 if read:
                     reads[ticker.symbol] = read
                 else:
-                    skips["no_usable_read"] += 1  # no candles, an unhealthy listing, or too little history
+                    skips["no_usable_read"] += 1  # no candles, an unhealthy listing, behind the market, or too little history
     finally:
         logging.disable(muted)
     last_skips = skips

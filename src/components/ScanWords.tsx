@@ -1,11 +1,9 @@
 'use client';
 
-import { useSyncExternalStore } from 'react';
+import { useMinute } from '@/lib/use-minute';
 import { useRelativeTime } from '@/lib/use-relative-time';
 import { ACCOUNT_BARS_NOTE } from '@/lib/format';
 import { scanAge, type ScanAge } from '@/lib/scan-freshness';
-
-const never = () => () => {};
 
 /** What the line says when the data is not as it should be, or null while all is well. */
 function wrongWords(age: ScanAge | null): string | null {
@@ -19,11 +17,11 @@ function wrongWords(age: ScanAge | null): string | null {
  * only when it needs the reader's eye. A phone's bar has no room for it; ScanAgeStrip says the same in words there,
  * from the same `scanAge`, so the two never disagree.
  *
- * `start` is the server's answer, so the first HTML already says it. After that the browser's own clock decides.
+ * `start` is the server's answer, so the first HTML already says it. After that the browser's own clock decides, each minute.
  */
 export function ScanWords({ run, start = null, demo = false, unavailable = false }: { run: { status: string; finishedAt: string }; start?: ScanAge | null; demo?: boolean; unavailable?: boolean }) {
   const ago = useRelativeTime();
-  const inBrowser = useSyncExternalStore(never, () => true, () => false);
+  const inBrowser = useMinute() !== null;
   const age = inBrowser ? scanAge(run) : start;
   const wrong = demo ? 'Sample data' : unavailable ? 'Data unavailable' : wrongWords(age);
   const title = demo

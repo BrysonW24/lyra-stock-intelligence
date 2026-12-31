@@ -189,7 +189,19 @@ export async function readRoom(symbol: string): Promise<PracticeRoom | string> {
   return (await practiceRoom(account, symbol)) ?? NO_RATE;
 }
 
-const recount = (report: PreTradeReport, checks: PreTradeCheck[]): PreTradeReport => {
+/**
+ * The engine asks these for an order with real money behind it. The practice account reads none of them, so the context
+ * above only lets them pass, and a report that listed them would say a price was seconds old when nobody measured it.
+ * What practice does check, the day of its price among them, is said on the ticket.
+ */
+const NOT_MEASURED: ReadonlySet<string> = new Set([
+  'kill_switches', 'theme_not_blocked', 'market_open', 'symbol_tradable', 'broker_connected', 'quote_fresh', 'max_daily_loss', 'max_drawdown',
+  'liquidity', 'spread', 'earnings_blackout', 'news_blackout', 'duplicate',
+]);
+
+/** The report with these checks in it, less any that passed on a figure nobody measured. One that failed always stays. */
+const recount = (report: PreTradeReport, given: PreTradeCheck[]): PreTradeReport => {
+  const checks = given.filter((check) => !check.passed || !NOT_MEASURED.has(check.id));
   const failed = (severity: PreTradeCheck['severity']) => checks.filter((check) => !check.passed && check.severity === severity);
   return { ...report, checks, blocking: failed('blocking'), warnings: failed('warning'), passed: failed('blocking').length === 0 };
 };

@@ -1,4 +1,4 @@
--- saves-in-one-step.sql - run by migrate-from-zero.sh after the migrations (164). As a signed-in reader: a new holding
+-- saves-in-one-step.sql - run by migrate-from-zero.sh after the migrations (164, 170). As a signed-in reader: a new holding
 -- keeps its market's currency, a correction or an import of sales or a part sale is saved whole or not at all, a stale
 -- page changes nothing, and one account can never touch another's. Every name, person and figure is made up.
 
@@ -255,6 +255,43 @@ begin
   exception when sqlstate '40001' then null;
   end;
   if (select quantity from public.paper_positions where paper_account_id = account) <> 5 then raise exception 'a refused sale changed the position'; end if;
+end $$;
+
+-- Which buy a part sale came from, and the index price at it (170). Only the server writes it, and only its owner reads it.
+reset role;
+insert into public.paper_part_sales (paper_trade_id, idea_trade_id, user_id, index_exit_price)
+select id, '71640000-0000-4000-8000-0000000000b2', user_id, 612.5 from public.paper_trades
+where paper_account_id = '71640000-0000-4000-8000-0000000000a1' and exit_time is not null and id <> '71640000-0000-4000-8000-0000000000b1';
+set local role authenticated;
+do $$
+declare
+  a constant uuid := '71640000-0000-4000-8000-000000000001';
+  b constant uuid := '71640000-0000-4000-8000-000000000002';
+  n integer;
+begin
+  perform set_config('request.jwt.claim.sub', a::text, true);
+  if (select count(*) from public.paper_part_sales) <> 1 then raise exception 'the owner cannot read their part sale'; end if;
+  begin
+    update public.paper_part_sales set index_exit_price = 1;
+    raise exception 'a signed-in account changed an index price' using errcode = 'ZZ001';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    insert into public.paper_part_sales (paper_trade_id, idea_trade_id, user_id) values ('71640000-0000-4000-8000-0000000000b1', '71640000-0000-4000-8000-0000000000b2', a);
+    raise exception 'a signed-in account wrote a part sale' using errcode = 'ZZ001';
+  exception when insufficient_privilege then null;
+  end;
+  perform set_config('request.jwt.claim.sub', b::text, true);
+  if exists (select 1 from public.paper_part_sales) then raise exception 'another account''s part sale can be read'; end if;
+  delete from public.paper_part_sales;
+  get diagnostics n = row_count;
+  if n <> 0 then raise exception 'another account''s part sale was removed'; end if;
+  perform set_config('request.jwt.claim.sub', a::text, true);
+end $$;
+reset role;
+delete from public.paper_trades where id = '71640000-0000-4000-8000-0000000000b2';
+do $$ begin
+  if exists (select 1 from public.paper_part_sales) then raise exception 'a part sale outlived the buy it came from'; end if;
 end $$;
 
 rollback;
