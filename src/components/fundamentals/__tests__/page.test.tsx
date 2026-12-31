@@ -1,12 +1,17 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const readSecFundamentals = vi.fn();
-vi.mock('@/lib/sec/read', () => ({ readSecFundamentals: () => readSecFundamentals() }));
-vi.mock('@/lib/data', () => ({ getDashboardData: async () => ({}) }));
-vi.mock('@/components/AppShell', () => ({ AppShell: ({ children }: { children: ReactNode }) => <>{children}</> }));
+const keptFundamentals = vi.fn();
+const getDashboardData = vi.fn();
+vi.mock('next/server', () => ({ after: () => {} }));
+vi.mock('@/lib/sec/read', () => ({ readSecFundamentals: () => readSecFundamentals(), keptFundamentals: () => keptFundamentals() }));
+vi.mock('@/lib/data', () => ({ getDashboardData: () => getDashboardData(), unavailableDashboard: () => ({ unavailable: true, tickers: [] }) }));
+vi.mock('@/components/AppShell', () => ({
+  AppShell: ({ data, children }: { data: { unavailable?: boolean }; children: ReactNode }) => <div data-testid="frame" data-unavailable={String(Boolean(data.unavailable))}>{children}</div>,
+}));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: () => {}, refresh: () => {}, replace: () => {} }),
   usePathname: () => '/fundamentals',
@@ -16,7 +21,29 @@ vi.mock('@/lib/request-holding-closes', () => ({ requestHoldingCloses: async () 
 
 import FundamentalsPage from '@/app/fundamentals/page';
 
-afterEach(cleanup);
+// In braces: a function given back here is run as clean-up, and a mock is one.
+beforeEach(() => {
+  getDashboardData.mockResolvedValue({});
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+const never = () => new Promise<never>(() => {});
+/** The page once both limits have passed. */
+async function afterTheWait() {
+  vi.useFakeTimers();
+  const page = FundamentalsPage();
+  await vi.advanceTimersByTimeAsync(12_000);
+  const drawn = await page;
+  vi.useRealTimers();
+  render(drawn);
+}
+const APPLE = {
+  symbol: 'AAPL', name: 'Apple', state: 'ok', readAt: '2026-12-23T00:06:00Z',
+  figures: { form: '10-K', filed: '2026-11-03', periodEnd: '2026-09-26', revenue: 479e9, revenueGrowth: 15.1, grossMargin: 48.8, operatingMargin: 33, netIncome: 132e9, freeCashFlow: 136e9, cash: 36.3e9, longTermDebt: 78.1e9 },
+};
 
 /** The page's words: a line's last words are kept together with a no-break space. */
 const shownText = () => (document.body.textContent ?? '').replace(/\u00a0/g, ' ');
@@ -42,7 +69,7 @@ describe('/fundamentals page', () => {
   it('shows the figures that were read when only some names failed, and names the ones that did not answer', async () => {
     readSecFundamentals.mockResolvedValue({
       rows: [
-        { symbol: 'AAPL', name: 'Apple', state: 'ok', readAt: '2026-12-23T00:06:00Z', figures: { form: '10-K', filed: '2026-11-03', periodEnd: '2026-09-26', revenue: 479e9, revenueGrowth: 15.1, grossMargin: 48.8, operatingMargin: 33, netIncome: 132e9, freeCashFlow: 136e9, cash: 36.3e9, longTermDebt: 78.1e9 } },
+        APPLE,
         { symbol: 'NVDA', name: 'Nvidia', state: 'failed' },
       ],
       pending: 0,
@@ -52,5 +79,29 @@ describe('/fundamentals page', () => {
     expect(shownText()).toContain('Latest annual figures, as filed');
     expect(shownText()).toContain('$479B');
     expect(shownText()).toContain('SEC did not answer for: NVDA.');
+  });
+
+  it('gives up on a read that does not come back, and offers Try again', async () => {
+    readSecFundamentals.mockImplementation(never);
+    keptFundamentals.mockResolvedValue({ rows: [{ symbol: 'NVDA', name: 'Nvidia', state: 'pending' }], pending: 1 });
+    await afterTheWait();
+    expect(screen.getByRole('alert').textContent?.replace(/\u00a0/g, ' ')).toContain('This page did not load.');
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+  });
+
+  it('shows the figures kept from earlier when the read it joined is still going', async () => {
+    readSecFundamentals.mockImplementation(never);
+    keptFundamentals.mockResolvedValue({ rows: [APPLE, { symbol: 'NVDA', name: 'Nvidia', state: 'pending' }], pending: 1 });
+    await afterTheWait();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(shownText()).toContain('$479B');
+  });
+
+  it('shows the figures when the scan is slow, and tells the frame the scan did not load', async () => {
+    getDashboardData.mockImplementation(never);
+    readSecFundamentals.mockResolvedValue({ rows: [APPLE], pending: 0 });
+    await afterTheWait();
+    expect(shownText()).toContain('$479B');
+    expect(screen.getByTestId('frame').dataset.unavailable).toBe('true');
   });
 });

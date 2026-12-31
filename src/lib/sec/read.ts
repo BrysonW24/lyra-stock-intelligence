@@ -212,6 +212,14 @@ export function readSecFundamentals(options: ReadOptions = {}): Promise<Fundamen
   return inFlight;
 }
 
+/**
+ * What is kept now, asking SEC nothing. For a page that has waited long enough: the pass it joined can be one that is
+ * finishing the rest for an earlier view, with a budget of 40 seconds.
+ */
+export function keptFundamentals(nowMs = Date.now()): Promise<FundamentalsBoard> {
+  return pass({ budgetMs: 0, nowMs });
+}
+
 async function pass({ budgetMs = 8_000, nowMs = Date.now(), fetchImpl = fetch, spacingMs = SPACING_MS }: ReadOptions): Promise<FundamentalsBoard> {
   const kept = stillAll(await cacheGet<Readings>(CACHE_KEY), nowMs);
   const due = SCANNED_NAMES.map(([symbol]) => symbol).filter((symbol) => !kept[symbol] || nowMs - Date.parse(kept[symbol].readAt) >= FRESH_MS);
@@ -291,7 +299,8 @@ async function pass({ budgetMs = 8_000, nowMs = Date.now(), fetchImpl = fetch, s
     clearTimeout(timer);
     // A refusal fails the rest too: asking again at once would only be refused again.
     if (refused) for (const symbol of due.slice(next)) failed.add(symbol);
-    await cacheSet(CACHE_KEY, kept, KEEP_SECONDS);
+    // With no budget nothing was read, and writing the same readings back could undo those of a pass still running.
+    if (budgetMs > 0) await cacheSet(CACHE_KEY, kept, KEEP_SECONDS);
   }
 
   const numbers = await cacheGet<Record<string, number>>(TICKERS_KEY);
