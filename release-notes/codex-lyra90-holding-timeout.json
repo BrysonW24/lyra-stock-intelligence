@@ -1,5 +1,0 @@
-{
-  "title": "Retry a stalled portfolio chart",
-  "highlights": ["If prices take more than ten seconds to load, you can try again from the chart. An older failed request can no longer discard a newer result."],
-  "bump": "patch"
-}

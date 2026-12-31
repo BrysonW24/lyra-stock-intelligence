@@ -1,8 +1,0 @@
-{
-  "title": "Part sales against the index",
-  "highlights": [
-    "Sell some of a practice buy and its page now shows what those shares made, beside an index fund over the same days.",
-    "If Lyra cannot check whether a practice sale was saved, it says so, and never that nothing was sold."
-  ],
-  "bump": "patch"
-}

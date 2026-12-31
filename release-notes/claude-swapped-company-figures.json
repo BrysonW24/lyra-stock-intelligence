@@ -1,7 +1,0 @@
-{
-  "title": "Ask keeps each company's figures with that company",
-  "highlights": [
-    "When an answer compares companies, Ask now checks that each sales or earnings growth figure, and each score, belongs to the company it is written for. An answer that swaps them is held back.",
-    "Ask no longer mistakes a comparison such as \"AMD's rose 22%\" for a share price move, which could hold back a correct answer."
-  ]
-}
