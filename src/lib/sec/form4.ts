@@ -42,7 +42,7 @@ export type Form4Read =
       filings: Form4Filing[];
       /** Form 4 filings in the 90-day window, including ones with no qualifying trade. */
       filingsInWindow: number;
-      /** Filings not fully checked, including contradictory records, unanswered reads and those beyond the cap. */
+      /** Filings not fully checked, including contradictory records, amended forms, unanswered reads and those beyond the cap. */
       notRead: number;
     }
   | { status: 'not-us' }
@@ -114,21 +114,27 @@ function form4Window(submissions: Submissions, nowMs: number, windowDays: number
   const end = new Date(nowMs).toISOString().slice(0, 10);
   const start = new Date(nowMs - windowDays * 86_400_000).toISOString().slice(0, 10);
   const out: { accession: string; filed: string; doc: string }[] = [];
+  let amended = 0;
   (recent?.form ?? []).forEach((form, index) => {
     const filed = recent?.filingDate?.[index];
     const accession = recent?.accessionNumber?.[index];
     const doc = recent?.primaryDocument?.[index];
-    if (form !== '4' || !isFilingDay(filed) || filed <= start || filed > end || !accession) return;
+    if ((form !== '4' && form !== '4/A') || !isFilingDay(filed) || filed <= start || filed > end || !accession) return;
     // Count a disputed accession once as unchecked, without spending a document slot on it.
     if (disputed.has(accession) || !doc) {
       withheld.add(accession);
       return;
     }
     if (first.get(accession) !== index) return;
+    // An amended form can repeat the trades of the form it corrects. Its trades are not added, and it counts as unchecked.
+    if (form === '4/A') {
+      amended += 1;
+      return;
+    }
     out.push({ accession, filed, doc });
   });
   const entries = out.sort((a, b) => b.filed.localeCompare(a.filed));
-  return { entries, total: entries.length + withheld.size, first };
+  return { entries, total: entries.length + withheld.size + amended, amended, first };
 }
 
 /** An archive response must not contradict its submissions row. Reporting owners have their own
@@ -193,7 +199,7 @@ export async function readForm4FromSec(symbol: string, options: Form4Options = {
       await cacheSet(READ_KEY(ticker), unclear, READ_KEEP_SECONDS);
       return unclear;
     }
-    const { entries, total, first } = form4Window(submissions, nowMs, WINDOW_DAYS);
+    const { entries, total, amended, first } = form4Window(submissions, nowMs, WINDOW_DAYS);
 
     const filings: Form4Filing[] = [];
     let read = 0;
@@ -216,7 +222,8 @@ export async function readForm4FromSec(symbol: string, options: Form4Options = {
         if (error instanceof SecRefused || budget.aborted) break;
       }
     }
-    if (total && read === 0 && !filings.length) return { status: 'unavailable' };
+    // Only amended forms in the window: the list was read, so the answer is that they were not checked.
+    if (total > amended && read === 0 && !filings.length) return { status: 'unavailable' };
     const result: Form4Read = {
       status: 'available',
       readAt: new Date(nowMs).toISOString(),

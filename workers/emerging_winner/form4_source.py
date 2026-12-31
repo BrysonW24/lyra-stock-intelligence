@@ -213,7 +213,9 @@ def sponsorship_features(cik: Optional[int], bundle: Optional[dict], cache_dir: 
     than `max_docs`, the MOST RECENT ones are read and the count notes the truncation - a bounded
     read is labelled, never silently passed off as complete. `cached_only=True` (corpus assembly)
     reads exclusively from the pre-fetched document cache and requires the WHOLE window to be
-    readable - a partially-cached window is unavailable, never a biased partial sum. `company` is the
+    readable - a partially-cached window is unavailable, never a biased partial sum. An amended form
+    (4/A) can repeat the trades of the form it corrects, so a live read leaves it out of the trades and
+    counts it as not read: the window then has no net. `company` is the
     issuer's name as SEC lists it; each kept filing carries it, so a reader sees whose shares were traded."""
     if not cik or not bundle or "form4_index" not in bundle:
         return None
@@ -234,13 +236,14 @@ def sponsorship_features(cik: Optional[int], bundle: Optional[dict], cache_dir: 
         return {"insider_net_buy_usd": round(net, 2), "form4_filings_90d": len(window)}
     if max_docs <= 0:
         return None
-    truncated = len(window) > max_docs
+    reading = [entry for entry in window if not entry.get("amended")][:max_docs]
+    truncated = len(window) > len(reading)
     net = 0.0
     read = 0
     filings: list[dict] = []
     details_complete = True
     missing_document = False
-    for entry in window[:max_docs]:
+    for entry in reading:
         parsed = fetch_form4_parsed(cik, entry["accession"], entry.get("doc", ""), cache_dir, ua=ua)
         if parsed is None:
             details_complete = False
@@ -267,7 +270,7 @@ def sponsorship_features(cik: Optional[int], bundle: Optional[dict], cache_dir: 
         out["recent_filings"] = filings
     if truncated:
         # An older sale outside this read could reverse the direction of the net.
-        out["form4_read_truncated_to"] = max_docs
+        out["form4_read_truncated_to"] = len(reading)
     else:
         out["insider_net_buy_usd"] = round(net, 2)
     return out

@@ -1,0 +1,8 @@
+{
+  "title": "A scheduled message that could not be sent is never shown as sent",
+  "highlights": [
+    "Each chat gets one scheduled read for each morning, midday or evening slot, even when more than one part of Lyra is due to send it.",
+    "If Lyra cannot confirm that slot, it holds the message, tries again at the next scheduled time and tells the owner."
+  ],
+  "bump": "patch"
+}
