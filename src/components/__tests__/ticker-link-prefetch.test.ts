@@ -30,6 +30,9 @@ const OWN: Record<string, number> = {
   'components/tickers/FairValueHead.tsx': 1,
   // Back on what Lyra has read about a name returns to it.
   'components/tickers/EvidenceHead.tsx': 1,
+  // Back on First and newest returns to the name it is about, and so does Back while it loads.
+  'app/tickers/[symbol]/first-and-newest/page.tsx': 1,
+  'components/tickers/FirstNewestHead.tsx': 1,
   // Back on a name's news returns to it.
   'app/tickers/[symbol]/news/page.tsx': 1,
   // The same Back while that page loads.
