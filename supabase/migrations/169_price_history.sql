@@ -7,7 +7,8 @@
 --                 so old rows stay true. To compare two days, divide the earlier close by every split dated after it, up
 --                 to and including the later day
 --   state         closed: there is a close. not-traded: the source has the day and nobody traded. missing: the exchange
---                 was open, the source answered, and five trading days later it still had nothing for this company
+--                 was open, and five trading days later the source had still given nothing for this company. A gap is
+--                 filled if the source gives the close later, however old it is
 -- share_events    splits (new shares for each old one) and dividends (cash a share as paid, before any later split), by
 --                 the day they took effect
 -- price_read_to   for each exchange, the last day by which every followed company has a row. A test period that runs past

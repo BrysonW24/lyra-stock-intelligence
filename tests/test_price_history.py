@@ -39,7 +39,7 @@ class Database:
 
 class Query:
     def __init__(self, database, name):
-        self.database, self.name, self.since, self.page = database, name, "", slice(None)
+        self.database, self.name, self.since, self.page, self.symbols = database, name, "", slice(None), None
 
     def select(self, *_a):
         return self
@@ -48,6 +48,10 @@ class Query:
 
     def gte(self, _column, value):
         self.since = value
+        return self
+
+    def in_(self, _column, values):
+        self.symbols = set(values)
         return self
 
     def range(self, start, end):
@@ -63,7 +67,7 @@ class Query:
         return self
 
     def execute(self):
-        found = [row for _key, row in sorted(self.database.rows[self.name].items()) if row.get("day", "") >= self.since]
+        found = [row for _key, row in sorted(self.database.rows[self.name].items()) if row.get("day", "") >= self.since and (self.symbols is None or row["symbol"] in self.symbols)]
         return SimpleNamespace(data=found[self.page])
 
 
@@ -142,8 +146,8 @@ def test_a_recent_close_is_corrected_and_an_older_one_stands():
     kept = {"close": 10.0, "state": "closed"}
     today = date(2026, 12, 31)
     row = lambda day, close: {"day": day, "close": close, "state": "closed" if close else "missing"}  # noqa: E731
-    assert job.verdict(kept, row("2026-12-21", 11.0), today) == "write"
-    assert job.verdict(kept, row("2026-12-20", 11.0), today) == "disagrees"
+    assert job.verdict(kept, row("2026-12-22", 11.0), today) == "write"
+    assert job.verdict(kept, row("2026-12-21", 11.0), today) == "disagrees"
     assert job.verdict(kept, row("2026-12-20", 10.001), today) == "same"
     assert job.verdict(kept, row("2026-12-30", None), today) == "same"  # a gap never replaces a close
 
@@ -158,6 +162,41 @@ def test_a_night_the_source_is_down_marks_nothing_missing_and_the_day_reached_wa
     assert state(database, "AAA", US[-6]) == ("missing", None)
     assert state(database, "AAA", US[-5]) is None
     assert counts["read_to"]["US"] == US[-6]
+
+
+def test_a_company_whose_first_night_failed_gets_every_day_since_the_start_when_it_answers():
+    database = Database()
+    others = {"BBB": every_day(), "CCC": every_day()}
+    run(database, {"AAA": ConnectionError("down"), **others})
+    assert state(database, "AAA", US[0]) == ("missing", None)
+    counts = run(database, {"AAA": every_day(), **others})
+    assert [day for day in US if state(database, "AAA", day) != ("closed", 10.0)] == []
+    assert counts["read_to"]["US"] == US[-1]
+
+
+def test_a_company_added_later_whose_first_night_failed_gets_every_day_too():
+    database = Database()
+    others = {name: every_day() for name in ("AAA", "BBB", "CCC")}
+    run(database, others)
+    scanned = ("AAA", "BBB", "CCC", "NEWB")
+    run(database, {"NEWB": None, **others}, scanned)
+    run(database, {"NEWB": every_day(), **others}, scanned)
+    assert [day for day in US if state(database, "NEWB", day) != ("closed", 10.0)] == []
+
+
+def test_a_company_silent_for_weeks_fills_its_gap_and_its_old_closes_stand():
+    later = datetime(2027, 2, 10, 23, 0, tzinfo=timezone.utc)
+    days, asx = job.finished_sessions("QQQ", later), job.finished_sessions("STW.AX", later)
+    funds = {"QQQ": every_day(days), "STW.AX": every_day(asx)}
+    database = Database()
+    run(database, {name: every_day() for name in ("AAA", "BBB", "CCC")})
+    others = {**funds, "BBB": every_day(days), "CCC": every_day(days)}
+    counts = run(database, {**others, "AAA": None}, now=later)
+    # It does not hold the others back.
+    assert counts["read_to"]["US"] == days[-6]
+    run(database, {**others, "AAA": every_day(days, price=11.0)}, now=later)
+    assert {state(database, "AAA", day) for day in US} == {("closed", 10.0)}
+    assert {state(database, "AAA", day) for day in days if day > US[-1]} == {("closed", 11.0)}
 
 
 def test_another_companys_prices_are_never_kept_under_the_old_letters():
