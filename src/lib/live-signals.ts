@@ -846,7 +846,9 @@ function cutShort({ close, time, firstTrade }: Ohlcv): boolean {
  */
 export async function buildScoreLine(symbol: string, days: number, nowMs: number = Date.now()): Promise<ScoreRead | null> {
   if (await isRetired(symbol)) return null;
-  const ohlcv = await fetchOhlcv(symbol, { least: 1 });
+  let ohlcv = await fetchOhlcv(symbol, { least: 1 });
+  // A short answer is kept for ten minutes like any other, so it is asked for once more past the cache: without that, Try again reads the same one.
+  if (ohlcv && cutShort(ohlcv)) ohlcv = await readOhlcv(symbol, { cache: 'no-store' }, YAHOO_TIMEOUT_MS, 1);
   if (!ohlcv || cutShort(ohlcv)) return null;
   // A name too new for a score today has none on its past days either.
   const scores = ohlcv.close.length < CLOSES_TO_SCORE ? [] : scoresIn(ohlcv, days, nowMs);
