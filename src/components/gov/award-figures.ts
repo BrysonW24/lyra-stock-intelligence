@@ -154,8 +154,16 @@ export interface YearSales {
   yearTo: string;
 }
 
+/** Whether the record gives work lasting more than a year. Such an award is not one year of sales, whatever its size. */
+export function overAYear(award: Pick<GovAward, 'date' | 'endDate'>): boolean {
+  const from = Date.parse(`${award.date}T00:00:00Z`);
+  const to = Date.parse(`${award.endDate ?? ''}T00:00:00Z`);
+  return Number.isFinite(from) && Number.isFinite(to) && to - from > 366 * 86_400_000;
+}
+
 /** "2% of US$223M", and how much of the bar that fills. Null with no sales to set it against. */
 export function againstSales(award: GovAward, sales: YearSales | undefined): { words: string; share: number } | null {
+  if (overAYear(award)) return null;
   const amount = dollars(award);
   if (!sales || !(sales.usd > 0) || !(amount > 0) || !Number.isFinite(amount)) return null;
   const share = amount / sales.usd;

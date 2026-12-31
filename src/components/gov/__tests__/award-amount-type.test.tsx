@@ -32,10 +32,16 @@ it('says it for the list, for each company and on an opened contract', () => {
   expect(screen.getByRole('region', { name: "AMSC's contracts" }).textContent).toContain('US$5.0M in reported award amounts');
 });
 
-it('says beside the sales bar that an award can cover several years, and when its work is due to end', () => {
-  const { container, open } = show(award({ endDate: '2030-09-23' }));
-  open();
-  expect(container.textContent).toContain('An award can cover several years, so this is not the share of sales it brings in a year.');
+it('sets a contract against a year of sales only when its work is not longer than a year', () => {
+  const year = show(award({ endDate: '2026-09-24' }));
+  year.open();
+  expect(year.container.textContent).toContain('Against a year of its sales');
+  expect(year.container.textContent).toContain('An award can cover several years, so this is not the share of sales it brings in a year.');
+  cleanup();
+  const longer = show(award({ endDate: '2030-09-23' }));
+  longer.open();
+  expect(longer.container.textContent).not.toContain('Against a year of its sales');
+  expect(longer.container.textContent).toContain('Its work lasts more than a year, so it is not set against one year of sales.');
   expect(screen.getByText('Work due to end').nextElementSibling!.textContent).toBe('23 Sep 2030');
 });
 
