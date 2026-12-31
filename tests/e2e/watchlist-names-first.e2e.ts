@@ -2,7 +2,7 @@ import { asReturningVisitor, expect, test } from './support';
 
 /**
  * Watchlist opens on its names (v3 review, money screens, 4): the first name is on the first view of a phone, the
- * add form is under the list, and Add in the head takes the reader to the form's Ticker box.
+ * add form is one closed row under the list, and Add in the head opens it and takes the reader to its Ticker box.
  */
 for (const width of [320, 375, 430]) {
   test(`Watchlist opens on its names at ${width}`, async ({ page }) => {
@@ -23,6 +23,15 @@ for (const width of [320, 375, 430]) {
     // The first name starts in the top half of the phone (it used to start halfway down), and the form is under the list.
     expect(nameBox.y, 'where the first name starts').toBeLessThan(800 / 2);
     expect(formBox.y, 'the add form is under the first name').toBeGreaterThan(nameBox.y + nameBox.height);
+
+    // With names on the list the form is one row, tall enough to tap.
+    await expect(form.getByLabel('Ticker', { exact: true })).toBeHidden();
+    const fold = form.getByRole('button', { name: 'Add a name' });
+    expect((await fold.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await fold.click();
+    await expect(form.getByLabel('Ticker', { exact: true })).toBeVisible();
+    await fold.click();
+    await expect(form.getByLabel('Ticker', { exact: true })).toBeHidden();
 
     const add = page.getByRole('link', { name: 'Add a name' });
     const addBox = (await add.boundingBox())!;
@@ -72,3 +81,24 @@ for (const width of [320, 375, 430]) {
     }).toPass({ timeout: 4_000 });
   });
 }
+
+test('the name nearest its level is the first row at 375', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 800 });
+  await asReturningVisitor(page);
+  await page.addInitScript(() => {
+    localStorage.setItem('lyra.watchlist.items', JSON.stringify([{ symbol: 'ZZZA' }, { symbol: 'ZZZB', targetBuyPrice: 50 }, { symbol: 'ZZZC', targetBuyPrice: 98 }]));
+  });
+  await page.route('**/api/holdings/actions', (route) => {
+    const { symbols } = route.request().postDataJSON() as { symbols: string[] };
+    return route.fulfill({ json: { actions: Object.fromEntries(symbols.map((symbol) => [symbol, { currency: 'USD', splits: [], dividends: [], closes: {} }])) } });
+  });
+  await page.route('**/api/ticker-lookup*', (route) => {
+    const { symbol } = route.request().postDataJSON() as { symbol: string };
+    return route.fulfill({ json: { valid: true, symbol, name: symbol, price: 100, currency: 'USD', exchange: 'TEST', changePercent: 1, asOf: new Date(Date.now() - 86_400_000).toISOString() } });
+  });
+  await page.goto('/watchlist');
+  const rows = page.locator('[data-watch-list] > li');
+  await expect(rows.nth(0)).toContainText('ZZZC');
+  await expect(rows.nth(1)).toContainText('ZZZB');
+  await expect(rows.nth(2)).toContainText('ZZZA');
+});
