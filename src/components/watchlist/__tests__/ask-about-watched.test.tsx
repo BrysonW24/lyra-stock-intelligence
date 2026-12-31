@@ -70,7 +70,7 @@ describe('an opened watched name', () => {
   });
 
   it('has none when the name has no new price, or no price at all', () => {
-    expect(opened({ late: [{ symbol: 'NVDA', priceDay: '2026-12-01' }] as ComponentProps<typeof WatchTriggers>['late'] }).textContent).not.toContain('Ask about this');
+    expect(opened({ late: [{ symbol: 'NVDA', companyName: 'NVIDIA', priceDay: '2026-12-01' }] }).textContent).not.toContain('Ask about this');
     cleanup();
     expect(opened({ rows: [named('NVDA', { currentPrice: Number.NaN })] }).textContent).not.toContain('Ask about this');
   });
