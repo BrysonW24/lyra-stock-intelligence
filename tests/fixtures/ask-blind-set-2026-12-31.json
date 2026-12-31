@@ -2,7 +2,7 @@
   "$comment": "The seal on Ask's 100 blind questions. The questions and their answer key are kept out of this repository, because it is public and whoever builds Ask reads it (lyra-evals/ASK-REVIEW.md). These two hashes show later that neither file was changed after this day. A changed question needs a new set and a new seal, never an edit here.",
   "frozenOn": "2026-12-31",
   "factsAsOf": "2026-12-31T06:26:00Z",
-  "writtenBy": "a lane that built no part of Ask",
+  "writtenBy": "a lane that built the blind runner (#2450) and two small Ask changes (#2484, #2485), so a reader who built no part of Ask must pass the set before the first run",
   "questions": 100,
   "needSeveralSources": 40,
   "kinds": {
