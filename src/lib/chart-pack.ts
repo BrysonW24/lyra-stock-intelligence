@@ -34,7 +34,7 @@ export const ECONOMY: MacroIndicator[] = [
 ];
 
 export const MARKETS: MacroIndicator[] = [
-  { key: 'yc-10y2y', label: '10Y-2Y spread', value: '+12 bps', delta: '+8', direction: 'up', series: [-18, -12, -6, -2, 2, 6, 9, 12], region: 'US', note: 'The 10-year yield less the 2-year, so below zero the shorter one pays more.' },
+  { key: 'yc-10y2y', label: '10Y-2Y spread', value: '+12 bps', delta: '+8', direction: 'up', series: [-18, -12, -6, -2, 2, 6, 9, 12], region: 'US', note: 'The 10-year yield less the 2-year. Below zero, the shorter one pays more.' },
   { key: 'us-10y', label: 'US 10Y yield', value: '3.98%', delta: '+0.08', direction: 'up', series: [3.82, 3.86, 3.84, 3.9, 3.92, 3.95, 3.96, 3.98], region: 'US', note: 'What the US government pays to borrow for 10 years.' },
   { key: 'us-2y', label: 'US 2Y yield', value: '3.86%', delta: '0.00', direction: 'flat', series: [3.95, 3.92, 3.9, 3.88, 3.87, 3.86, 3.86, 3.86], region: 'US', note: 'What the US government pays to borrow for 2 years.' },
   { key: 'ig-spread', label: 'IG credit spread', value: '92 bps', delta: '-3', direction: 'down', series: [102, 99, 98, 96, 95, 94, 93, 92], region: 'US', note: 'What safer companies pay over the US government.' },
