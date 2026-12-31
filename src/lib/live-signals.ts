@@ -138,8 +138,9 @@ const CACHE_STALE_MS = 15 * 60_000;
  * Updates, the first to ask, then worked out and kept a read of the session before the one the ticker page
  * and the radar showed (walk fault 8, 20 Dec).
  *
- * Only `askAgain` callers pay for the second ask, and only `buildLiveSession` is one: Solo's Updates facts and
- * the probe that names the session. Every other reader (the dashboard's per-name signals, the chat route) keeps
+ * Only `askAgain` callers pay for the second ask: `buildLiveSession` (Solo's Updates facts and the probe that
+ * names the session), and a stock set against its industry, which reads one industry's names on the stock's own
+ * page (`recentCloses` with `askAgain`). Every other reader (the dashboard's per-name signals, the chat route) keeps
  * the one cached read, so a quiet spell never makes ~63 names wait on fresh Yahoo reads, and a Yahoo hang cannot
  * stall them. For an `askAgain` caller an answer that has outlived its cache is asked for again, past the
  * cache; if that fails, the old answer stands, dated by its own `readAt`.
@@ -792,17 +793,22 @@ export interface DatedClose {
  * and a finished day whose close has not been sent yet. A day still trading is not a close and is left out.
  *
  * Null when the prices cannot be read, carry no dates, or hold under two closes in the span.
+ *
+ * `asRead` is for a screen that sets names beside each other. An answer kept from while the market was open holds a price
+ * from mid-session, and once the market shuts that price looks like the close. With `asRead` the newest bar is a close only
+ * if it already was when the answer was read. `askAgain` asks past the cache for an answer that has outlived it.
  */
-export async function recentCloses(symbol: string, days = 30, nowMs: number = Date.now()): Promise<DatedClose[] | null> {
+export async function recentCloses(symbol: string, days = 30, nowMs: number = Date.now(), { asRead = false, askAgain = false }: { asRead?: boolean; askAgain?: boolean } = {}): Promise<DatedClose[] | null> {
   if (await isRetired(symbol)) return null;
-  const ohlcv = await fetchOhlcv(symbol);
+  const ohlcv = await fetchOhlcv(symbol, { askAgain });
   if (!ohlcv) return null;
 
-  const newest = lastBarIsFinal(ohlcv, nowMs) ? ohlcv.close.length - 1 : ohlcv.close.length - 2;
+  const judgedAt = asRead ? Math.min(nowMs, Date.parse(ohlcv.readAt)) : nowMs;
+  const newest = lastBarIsFinal(ohlcv, judgedAt) ? ohlcv.close.length - 1 : ohlcv.close.length - 2;
   const read = sessionDayOf(ohlcv, newest);
   if (!read) return null;
   // A finished day sent without its close ends the span, as a day with no close.
-  const unread = sessionBehind(ohlcv, nowMs) ? sessionDayOf({ time: [ohlcv.unreadStamp ?? Number.NaN], zone: ohlcv.zone }, 0) : null;
+  const unread = sessionBehind(ohlcv, judgedAt) ? sessionDayOf({ time: [ohlcv.unreadStamp ?? Number.NaN], zone: ohlcv.zone }, 0) : null;
   const end = unread && unread > read ? unread : read;
   const start = new Date(Date.parse(end) - days * 86_400_000).toISOString().slice(0, 10);
 

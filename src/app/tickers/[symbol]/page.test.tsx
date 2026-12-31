@@ -87,7 +87,7 @@ it('says what could go wrong with no account too, from the closes alone, and nev
   expect(await risksFor({ mode: 'demo', signals: [row] })).toBeUndefined();
 });
 
-it('hands the page How it is doing, then Ahead or behind, for a stored row, and neither for a sample row', async () => {
+it('hands the page How it is doing, then Against its industry, then Ahead or behind, for a stored row, and neither for a sample row', async () => {
   const { demoDashboardData } = await import('@/lib/demo-data');
   const symbol = demoDashboardData.signals[0]!.symbol;
   mocks.news.mockResolvedValue({ source: 'live', feed: [] });
@@ -98,9 +98,10 @@ it('hands the page How it is doing, then Ahead or behind, for a stored row, and 
   render(await TickerPage({ params: Promise.resolve({ symbol }), searchParams: Promise.resolve({}) }));
   const handed = mocks.detail.mock.calls.at(-1)?.[0].doing as { props: { children: Array<{ props: { children: { type: unknown; props: { symbol: string } } } }> } };
   const { HowItIsDoing } = await import('@/components/tickers/HowItIsDoing');
+  const { AgainstIndustry } = await import('@/components/tickers/AgainstIndustry');
   const { AheadOrBehind } = await import('@/components/tickers/AheadOrBehind');
-  expect(handed.props.children.map(({ props }) => props.children.type)).toEqual([HowItIsDoing, AheadOrBehind]);
-  expect(handed.props.children.map(({ props }) => props.children.props.symbol)).toEqual([symbol, symbol]);
+  expect(handed.props.children.map(({ props }) => props.children.type)).toEqual([HowItIsDoing, AgainstIndustry, AheadOrBehind]);
+  expect(handed.props.children.map(({ props }) => props.children.props.symbol)).toEqual([symbol, symbol, symbol]);
 
   // The built-in sample rows have no real closes, so no card is asked for.
   render(await TickerPage({ params: Promise.resolve({ symbol }), searchParams: Promise.resolve({}) }));

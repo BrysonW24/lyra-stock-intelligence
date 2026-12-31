@@ -6,7 +6,7 @@ import { MoversStrip } from '@/components/radar/MoversStrip';
 import { Beside, OPENED_COLUMN, useBeside } from '@/components/radar/Beside';
 import { LineRoom, LinedList } from '@/components/radar/LinedList';
 import { scanReasons } from '@/components/radar/scan-reasons';
-import { useScanLines } from '@/components/radar/useScanLines';
+import { useIndustryMoves, useScanLines } from '@/components/radar/useScanLines';
 import { ScanCard, ScanCardPending, type ScanGroup, type ScanView } from '@/components/radar/ScanDots';
 import { UpTheListRow } from '@/components/radar/UpTheList';
 import { WhyItScored, type StatusRecord } from '@/components/radar/WhyItScored';
@@ -35,6 +35,7 @@ import { loadDeviceProfile } from '@/lib/preferences/device';
 import { isPennyPrice } from '@/lib/preferences/penny';
 import type { CapTier } from '@/lib/preferences/profile';
 import { useCompanyTiers } from '@/lib/use-company-tiers';
+import type { IndustryMoves } from '@/lib/market/against-industry-read';
 import type { ScanLines } from '@/lib/watch-lines';
 import type { SignalRow } from '@/types/scanner';
 import { byChangeDesc, byScoreThenTicker, byTicker, isKnown, knownAsc, knownDesc, NO_SCORE_YET } from '@/lib/score-words';
@@ -231,6 +232,7 @@ export function RadarList({
   dots,
   topEight,
   lines,
+  industryMoves,
   groups,
   themes = {},
   portfolioSymbols,
@@ -251,6 +253,8 @@ export function RadarList({
   topEight?: Promise<UpTheList | null>;
   /** Each name's last 30 days of closes, still being read when the list is drawn. A name with none has no line. */
   lines?: Promise<ScanLines>;
+  /** Each name's last move against its industry, still being worked out when the list is drawn. A name with none has no row. */
+  industryMoves?: Promise<IndustryMoves>;
   /** Each scanned name's group from the scan list, by its group name. A name without one shows its company alone. */
   groups: Record<string, string>;
   /** The Lyra theme of each name that is in one. */
@@ -347,6 +351,7 @@ export function RadarList({
   const besideNow = useRef(beside);
   besideNow.current = beside;
   const closes = useScanLines(lines);
+  const againstIndustry = useIndustryMoves(industryMoves);
   const lastOpened = useRef<string | null>(null);
   useEffect(() => {
     if (opened) {
@@ -535,6 +540,7 @@ export function RadarList({
           signal={openedSignal}
           group={groups[openedSignal.symbol]}
           record={record}
+          industry={examples || openedSignal.sample === true ? undefined : againstIndustry[openedSignal.symbol]}
           solo={solo}
           mode={mode}
           example={examples || openedSignal.sample === true}

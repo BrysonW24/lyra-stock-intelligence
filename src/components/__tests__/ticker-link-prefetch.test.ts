@@ -34,6 +34,9 @@ const OWN: Record<string, number> = {
   'app/tickers/[symbol]/news/page.tsx': 1,
   // The same Back while that page loads.
   'components/tickers/InTheNewsHead.tsx': 1,
+  // Back on a stock against its industry, and the same Back while it loads.
+  'app/tickers/[symbol]/industry/page.tsx': 1,
+  'components/tickers/AgainstIndustryHead.tsx': 1,
   // Back on All coverage, and the same Back while it loads.
   'app/tickers/[symbol]/coverage/page.tsx': 1,
   'components/tickers/CoverageHead.tsx': 1,
@@ -278,4 +281,10 @@ describe('links to ticker pages', () => {
     expect(tags.filter((tag) => !drawsNoPrefetch(tag))).toEqual([]);
     expect(tags.length).toBeGreaterThan(0);
   });
+});
+
+it('does not load Compare ahead of a tap when its address names a stock', () => {
+  const drawn = (href: string) => renderToStaticMarkup(createElement(PlainRow, { name: 'Compare side by side', href }));
+  expect(drawn('/comparison?name=NWR')).toContain('data-prefetch="false"');
+  expect(drawn('/comparison')).toContain('data-prefetch="undefined"');
 });

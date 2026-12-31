@@ -67,6 +67,20 @@ const chosen = () => rows().map((row) => row.textContent);
 const overTime = () => screen.getByRole('region', { name: 'Over time' });
 
 describe('Compare names', () => {
+  it('starts with the stock a link named, in place of the reader\'s own names, and takes more beside it', () => {
+    render(<ComparisonLab data={data} start="DDD" />);
+    expect(rows()).toHaveLength(1);
+    expect(chosen()[0]).toContain('DDD');
+    fireEvent.change(screen.getByLabelText('Add a name'), { target: { value: 'AAA' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Add AAA/ }));
+    expect(columns()).toEqual(['DDD', 'AAA']);
+  });
+
+  it('starts with the reader\'s own names when the named stock is not in the scan', () => {
+    render(<ComparisonLab data={data} start="ZZZ" />);
+    expect(columns()).toEqual(['AAA', 'BBB', 'CCC']);
+  });
+
   it('starts with the reader\'s names in the order of their rows, the price figures on the page and the scores one tap down', () => {
     render(<ComparisonLab data={data} />);
     expect(columns()).toEqual(['AAA', 'BBB', 'CCC']);

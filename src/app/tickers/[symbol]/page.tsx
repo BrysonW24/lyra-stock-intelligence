@@ -10,6 +10,7 @@ import { QuestionsOnStock } from '@/components/research/QuestionWaysIn';
 import { AskStock, AskStockLoading } from '@/components/tickers/AskStock';
 import { ForYourGoal, ForYourGoalLoading, GoalNotRead, SetAGoalRow } from '@/components/goal/ForYourGoal';
 import { AheadOrBehind, AheadOrBehindLoading } from '@/components/tickers/AheadOrBehind';
+import { AgainstIndustry, AgainstIndustryLoading } from '@/components/tickers/AgainstIndustry';
 import { HowItIsDoing, HowItIsDoingLoading } from '@/components/tickers/HowItIsDoing';
 import { NewsAgainstUsual } from '@/components/tickers/NewsAgainstUsual';
 import { newsCountsOn } from '@/components/tickers/news-page-href';
@@ -248,6 +249,11 @@ export default async function TickerPage({ params, searchParams }: TickerPagePro
                 <Suspense fallback={<HowItIsDoingLoading />}>
                   <HowItIsDoing symbol={signal.symbol} />
                 </Suspense>
+                {data.mode === 'supabase' ? (
+                  <Suspense fallback={<AgainstIndustryLoading />}>
+                    <AgainstIndustry symbol={signal.symbol} tickers={data.tickers} signals={data.signals} />
+                  </Suspense>
+                ) : null}
                 <Suspense fallback={<AheadOrBehindLoading />}>
                   <AheadOrBehind symbol={signal.symbol} />
                 </Suspense>
