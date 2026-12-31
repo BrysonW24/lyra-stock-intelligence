@@ -251,9 +251,10 @@ export function storedLines(symbol: string, now: number, news?: Pick<Intelligenc
     const provider = name === 'Finnhub company profile and metrics' ? 'Finnhub' : name;
     // Finnhub's growth is the last 12 months against the 12 before. Another source's period is not known, so none is claimed.
     const last12 = provider?.startsWith('Finnhub') === true;
-    const growth = last12 ? 'growth over the last 12 months:' : 'growth year on year';
-    const metrics = [[`Revenue ${growth}`, f.revenueGrowthPct], [`EPS ${growth}`, f.epsGrowthPct], ['Operating margin', f.operatingMarginPct]] as const;
-    const figures = metrics.flatMap(([label, n]) => Number.isFinite(n) ? [label + ' ' + Number(n!.toFixed(2)) + '%'] : []);
+    // The answer check reads 'growth year on year N%' back out of this line, so the period goes after the figure.
+    const over = last12 ? ' over the last 12 months' : '';
+    const metrics = [['Revenue growth year on year', f.revenueGrowthPct, over], ['EPS growth year on year', f.epsGrowthPct, over], ['Operating margin', f.operatingMarginPct, '']] as const;
+    const figures = metrics.flatMap(([label, n, period]) => Number.isFinite(n) ? [label + ' ' + Number(n!.toFixed(2)) + '%' + period] : []);
     if (figures.length && knownDay(f.snapshotDate, now) && age >= 0 && age <= 120 * DAY) {
       const source = (provider ?? 'Provider unknown') + ', stored ' + writtenDay(f.snapshotDate);
       const title = provider ? `${provider} snapshot, ${f.snapshotDate}` : `Company snapshot, ${f.snapshotDate} (provider unknown)`;

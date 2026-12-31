@@ -79,7 +79,7 @@ describe('Behind the read', () => {
       context: 'Sales alone cannot tell you how much the business kept after expenses.',
       source: 'Finnhub, stored 20 Dec 2026',
     });
-    expect(lines[0]?.detail).toBe('Revenue growth over the last 12 months: 0%. Operating margin 15.2%. The snapshot does not establish the annual filing margin. Growth here is the last 12 months against the 12 before, not a filed year.');
+    expect(lines[0]?.detail).toBe('Revenue growth year on year 0% over the last 12 months. Operating margin 15.2%. The snapshot does not establish the annual filing margin. Growth here is the last 12 months against the 12 before, not a filed year.');
     expect(lines[0]?.title).toContain('2026-12-20');
     expect(lines[0]?.from).toBe('Growth and margin: Finnhub, stored 20 Dec 2026');
     expect(lines[1]?.from).toBeUndefined();

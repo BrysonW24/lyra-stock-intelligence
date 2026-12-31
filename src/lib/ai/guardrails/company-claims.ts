@@ -57,7 +57,7 @@ export function companyEvidence(signals: SignalRow[], entries: CompanyResearch[]
       const snapshot = /^(.+) snapshot, (\d{4}-\d\d-\d\d)(?: \(provider unknown\))?$/.exec(line.title);
       if (!snapshot) continue;
       const report: GrowthReport = { kind: 'snapshot', provider: normal(snapshot[1]!), day: snapshot[2]! };
-      for (const metric of line.detail.matchAll(/(?:^|\. )(Revenue|EPS) growth (?:year on year|over the last 12 months:) (-?\d+(?:\.\d+)?)%/g)) {
+      for (const metric of line.detail.matchAll(/(?:^|\. )(Revenue|EPS) growth year on year (-?\d+(?:\.\d+)?)%/g)) {
         report[metric[1] === 'EPS' ? 'eps' : 'sales'] = Number(metric[2]);
       }
       record.reports.push(report);
