@@ -110,7 +110,7 @@ test('every column of the holdings table grows with its words', async ({ page })
   await page.getByRole('button', { name: /^Show \d+ more columns?$|^Show all columns$/ }).filter({ visible: true }).first().click();
   const table = page.locator('[data-view="table"] > table').filter({ visible: true });
   // 108rem is the width every column has at the usual size.
-  await expect.poll(() => table.evaluate((one) => one.offsetWidth / parseFloat(getComputedStyle(document.documentElement).fontSize))).toBeGreaterThanOrEqual(215.9);
+  await expect.poll(() => table.evaluate((one) => (one as HTMLElement).offsetWidth / parseFloat(getComputedStyle(document.documentElement).fontSize))).toBeGreaterThanOrEqual(215.9);
   expect(await faults(page)).toEqual([]);
 });
 
