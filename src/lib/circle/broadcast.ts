@@ -355,7 +355,11 @@ export async function sendCircleRead(kind: ReadKind, nowMs: number, io: Broadcas
     }
     // The Sydney reads have this look, so that chat has seen it too.
     if ((mine && result && delivered(result)) || already) await nowTold(member.chatId);
-    if (result && telegramBlocked(result) && !rehearsal) await io.store.saveMember({ ...member, paused: true, pausedBy: 'blocked' });
+    if (result && telegramBlocked(result) && !rehearsal) {
+      const latest = await io.store.getMember(member.chatId).catch(() => null);
+      if (latest && latest.joinedAt === member.joinedAt && !latest.removing)
+        await io.store.saveMember({ ...latest, paused: true, pausedBy: 'blocked' });
+    }
     // A "take a look" cue follows the read, when something new touches a name they hold.
     const cue = got && !rehearsal && io.cues && io.updatesUrl ? planCues(member, events, sydneyDate(nowMs), io.updatesUrl.replace(/\/updates$/, '')) : null;
     if (cue && await mayHandOff()) {
