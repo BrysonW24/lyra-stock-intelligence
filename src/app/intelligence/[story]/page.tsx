@@ -54,7 +54,8 @@ export default async function IntelligenceStoryPage({
 
   // The rows on screen only: their closes are the ones the scan was scored from, and the page does not wait for them.
   const listed = new Set(allNames ? item?.tickers : item?.tickers.slice(0, NAMES_AT_FIRST));
-  const signals = data.signals ?? [];
+  // Nor does a sample headline get a real price or move: it is made up, so it moved nothing.
+  const signals = intel.source === 'sample' ? [] : data.signals ?? [];
   // An example's price is made up, so it gets no real line beside it.
   const scanned = data.mode === 'demo' ? [] : signals.filter((signal) => listed.has(signal.symbol) && !signal.sample);
 
