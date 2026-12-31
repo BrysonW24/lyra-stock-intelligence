@@ -181,6 +181,20 @@ describe('POST /api/ai/chat with the free pool', () => {
     expect(shown()).not.toContain('NAMES ASKED ABOUT');
   });
 
+  it('researches the company named earlier when the newest question sets another beside it', async () => {
+    const nvda = { ...live, symbol: 'NVDA', companyName: 'NVIDIA Corporation', status: 'no_signal', score: 57, scoreDelta: 2 } as SignalRow;
+    const dell = { ...nvda, symbol: 'DELL', companyName: 'Dell Technologies', score: 44 } as SignalRow;
+    mocks.data = { ...demoDashboardData, mode: 'solo', portfolio: [], watchlist: [], signals: [nvda, dell] } as DashboardData;
+    const turns = (...questions: string[]) => ({ messages: questions.flatMap((content, i) => [...(i ? [{ role: 'assistant', content: 'Its RSI is in the band.' }] : []), { role: 'user', content }]) });
+    const researched = (reply: { research?: { symbol: string }[] }) => reply.research?.map(({ symbol }) => symbol) ?? [];
+
+    // Three questions deep: the newest names Dell alone, and Nvidia is two questions back.
+    expect(researched(await ask('', turns('Why does Nvidia score 57?', 'What about its RSI?', 'Compare it with Dell')))).toContain('NVDA');
+    expect(shown()).toMatch(/NAMES ASKED ABOUT[^\n]*\n- NVDA: score 57[^\n]*\n- DELL: score 44/);
+    // A new company with no comparison is a change of company: Nvidia is not researched for it.
+    expect(researched(await ask('', turns('Why does Nvidia score 57?', 'What about its RSI?', 'And Dell?')))).not.toContain('NVDA');
+  });
+
   it("adds an economy page's own figures to what the model is given, and nothing on any other page", async () => {
     const question = 'What is the latest on inflation in Australia?';
     mocks.economyRead.mockReset();

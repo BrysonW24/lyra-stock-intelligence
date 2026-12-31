@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { askedNames, everyAskedName, followedQuestions } from '@/lib/ai/asked-names';
+import { askedNames, everyAskedName, followedQuestions, setBeside } from '@/lib/ai/asked-names';
 import { buildGrounding } from '@/lib/ai/chat-context';
 import { demoDashboardData } from '@/lib/demo-data';
 import { moveDayWords } from '@/lib/home-words';
@@ -154,6 +154,46 @@ describe('finding the names a question is about', () => {
     for (const page of ['/tickers/NVDA/more', '/tickers/nvda/events', '/emerging-winners/NVDA', '/small-caps/NVDA', '/ipos/NVDA']) expect(inScan('Why this score?', page), page).toEqual(['NVDA']);
     expect(askedNames(data.signals, 'What could go wrong?', '/tickers/BHP.AX/more')).toEqual(['BHP.AX']);
     for (const page of ['/tickers', '/ipos', '/small-caps', '/tickers/NVDA/other', '/watchlist/NVDA']) expect(inScan('Why this score?', page), page).toEqual([]);
+  });
+});
+
+describe('a company set beside one named earlier', () => {
+  const beside = (...questions: string[]) => setBeside(questions, (question) => askedNames(data.signals, question, null));
+
+  it.each([
+    ['Compare it with Dell'],
+    ['How does it compare to Dell?'],
+    ['vs Dell?'],
+    ['How does Dell stack up against it?'],
+    ['Is Dell cheaper than it?'],
+    ['Dell or that one?'],
+  ])('brings the earlier company to "%s"', (newest) => {
+    expect(beside('Tell me about Nvidia', newest)).toEqual(['NVDA']);
+  });
+
+  it('finds the earlier company back through follow-ups, and every company of an earlier comparison', () => {
+    expect(beside('Tell me about Nvidia', 'What about its debt?', 'And its insiders?', 'Compare it with Dell')).toEqual(['NVDA']);
+    expect(beside('Compare Nvidia and BHP', 'And against Dell?')).toEqual(['NVDA', 'BHP.AX']);
+  });
+
+  it.each([
+    ['a new company with no comparison', 'And Dell?'],
+    ['a new company its own pronoun is about', 'What about Dell, is it oversold?'],
+    ['a company set beside its peers', 'How does Dell compare with its peers?'],
+    ['a company set beside the market', 'Dell versus the market?'],
+    ['a company set beside its own past', 'Is Dell cheaper than it was?'],
+    ['a company compared over years', 'Compare Dell with two years ago'],
+    ['a question that names both companies', 'Compare Dell and BHP'],
+    ['a question that names no company', 'Compare the two'],
+    ['the same company again', 'Compare it with Nvidia'],
+  ])('brings nothing for %s', (_, newest) => {
+    expect(beside('Tell me about Nvidia', newest)).toEqual([]);
+  });
+
+  it('stops at a change of subject, and has nothing to find in a first question', () => {
+    expect(beside('Tell me about Nvidia', 'Which sectors look weak?', 'Compare it with Dell')).toEqual([]);
+    expect(beside('Compare it with Dell')).toEqual([]);
+    expect(beside()).toEqual([]);
   });
 });
 
