@@ -11,6 +11,7 @@ import { FallChart, FallRow, FallSpark } from '@/components/FallPictures';
 import { HandsOver } from '@/components/HandsOver';
 import { LogoTile } from '@/components/LogoTile';
 import { SKELETON } from '@/components/phone/Figure';
+import { useKeptRange } from '@/components/tickers/chart-choice';
 import { useFallLimit } from '@/components/portfolio/useFallLimit';
 import { Action, HeadlineFigure, ICON, Notice, RowActions, SourceLine, Tag, TextAction, kitLabelClass } from '@/components/ScreenKit';
 import { OpeningRow, Sheet, SpanSwitch, TextField } from '@/components/ScreenKitForms';
@@ -287,7 +288,7 @@ export const fallSymbol = (key: string | null) => (key?.startsWith(FALL) ? key.s
 export function NameFallCard({ symbol, currency, account, reason, priceFrom }: { symbol: string; currency: string; account: boolean; reason?: string; /** Where the price in the heading is from: said until the past closes are in, and beside them when they are from another source or day. */ priceFrom?: string | null }) {
   const { closes, again } = useCloses(symbol);
   const { limit } = useFallLimit(account);
-  const [span, setSpan] = useState<FallSpan>('1Y');
+  const [span, setSpan] = useKeptRange<FallSpan>(`fall:${symbol}`, '1Y', ONE_NAME.map((option) => option.value));
   const loading = closes === undefined || limit === null;
   const name = loading || !closes ? null : nameFall(symbol, closes[symbol], currency, span, limit.state === 'set' ? limit.pct : null);
   const apart = name && priceFrom && priceFrom !== sourceOf(closes, 'Share prices');

@@ -63,7 +63,26 @@ describe('the results row', () => {
     expect(resultsItem(kept(LATEST), [], new Date('2027-04-03T00:00:00Z'))).toBeNull();
   });
 
-  it('has no dot: a filing day with no time is not placed by guess', () => {
+  describe('its dot', () => {
+    const CHART = { dates: ['2026-11-11', '2026-11-12', '2026-11-13'] };
+    const report = (acceptedAt: string | null, over: Partial<IndexedFiling> = {}): IndexedFiling => ({ accession: REPORT, form: '10-Q', filed: '2026-11-12', period: '2026-09-30', acceptedAt, doc: 'nwr-q3.htm', ...over });
+    const sits = (filing: IndexedFiling) => whereADotSits(resultsItem(kept(LATEST), [filing], NOW)!.dated!, CHART, 'NWR');
+
+    it('sits on the day of the filing when SEC took it before the close, and on the next session when after', () => {
+      expect(sits(report('2026-11-12T11:01:32.000Z'))).toEqual({ placed: true, session: '2026-11-12' }); // 6:01am New York
+      expect(sits(report('2026-11-12T21:30:33.000Z'))).toEqual({ placed: true, session: '2026-11-13' }); // 4:30pm
+    });
+
+    it('is left out when the time has no zone, does not fit the filing day, or is another filing\u2019s', () => {
+      const without = { placed: false, why: 'no-time' };
+      expect(sits(report('2026-11-12T16:30:33'))).toEqual(without);
+      expect(sits(report('2026-11-11T15:00:00.000Z'))).toEqual(without); // The morning before, for a filing dated the 12th.
+      expect(sits(report('2026-11-12T11:01:32.000Z', { accession: '0000000001-26-000010' }))).toEqual(without);
+      expect(sits(report('2026-11-13T11:01:32.000Z', { filed: '2026-11-13' }))).toEqual(without);
+    });
+  });
+
+  it('has no dot without a time: a filing day is not placed by guess', () => {
     const item = resultsItem(kept(LATEST), [], NOW)!;
     expect(whereADotSits(item.dated!, { dates: ['2026-11-11', '2026-11-12', '2026-11-13'] }, 'NWR')).toEqual({ placed: false, why: 'no-time' });
   });
