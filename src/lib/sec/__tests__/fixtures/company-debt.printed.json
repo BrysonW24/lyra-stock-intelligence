@@ -1,0 +1,16 @@
+[
+{"symbol":"QCOM","periodEnd":"2026-09-27","later":12620,"due":1993,"source":"https://s204.q4cdn.com/645488518/files/content_files/QCOM-09-27-26-10-K_Final-v2-IR.pdf"},
+{"symbol":"NXPI","periodEnd":"2025-12-31","later":10972,"due":1250,"source":"https://www.boardroomalpha.com/sec/nxpi-10-k-2026-02-19-0001413447-26-000008"},
+{"symbol":"TSLA","periodEnd":"2025-12-31","later":6736,"due":1640,"leases":223,"source":"https://ir.tesla.com/_flysystem/s3/sec/000162828026003952/tsla-20251231-gen.pdf"},
+{"symbol":"NFLX","periodEnd":"2025-12-31","later":13463.971,"due":998.865,"source":"https://s22.q4cdn.com/959853165/files/doc_financials/2025/q4/FINAL-Q4-25-Shareholder-Letter.pdf"},
+{"symbol":"PYPL","periodEnd":"2025-12-31","later":9987,"due":1396,"source":"https://www.boardroomalpha.com/sec/pypl-10-k-2026-02-03-0001633917-26-000024"},
+{"symbol":"CTSH","periodEnd":"2025-12-31","later":543,"due":33,"source":"https://cognizant.q4cdn.com/123993165/files/doc_earnings/2025/q4/earnings-result/Q4-25-Earnings-Press-Release.pdf"},
+{"symbol":"CDNS","periodEnd":"2025-12-31","later":2480.15,"due":0,"source":"https://s206.q4cdn.com/597110084/files/doc_downloads/2026/Mar/CDNS-FY-2025-Form-10-K.pdf"},
+{"symbol":"DDOG","periodEnd":"2024-12-31","later":979.282,"due":634.023,"source":"https://www.boardroomalpha.com/sec/ddog-10-k-2025-02-20-0001561550-25-000025"},
+{"symbol":"DDOG","periodEnd":"2025-12-31","later":983.449,"due":0,"source":"https://www.boardroomalpha.com/sec/ddog-10-k-2026-02-18-0001628280-26-008819"},
+{"symbol":"PANW","periodEnd":"2026-07-31","later":1774,"due":0,"source":"https://www.paloaltonetworks.com/company/press/2026/palo-alto-networks-reports-fiscal-fourth-quarter-and-fiscal-year-2026-financial-results"},
+{"symbol":"ZS","periodEnd":"2024-07-31","later":0,"due":1142.275,"source":"https://www.boardroomalpha.com/sec/zs-10-k-2024-09-12-0001713683-24-000109"},
+{"symbol":"ZS","periodEnd":"2026-07-31","later":1696.355,"due":0,"source":"https://finviz.com/news/388859/zscaler-announces-strong-fourth-quarter-and-fiscal-2026-financial-results"},
+{"symbol":"NOW","periodEnd":"2021-12-31","later":1484,"due":92,"source":"https://s205.q4cdn.com/916135447/files/doc_financials/2021/q4/Q4-Fiscal-Year-2021-Earnings-Release.pdf"},
+{"symbol":"NOW","periodEnd":"2025-12-31","later":1491,"due":0,"source":"https://s205.q4cdn.com/537566246/files/doc_news/2025/q4/ServiceNow-Reports-Fourth-Quarter-and-Full-Year-2025-Financial-Results-Board-of-Directors-Authorizes-Additional-5B-for-Share-Repurchase-Program.pdf"}
+]

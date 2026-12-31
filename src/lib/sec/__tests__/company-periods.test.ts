@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { reportedYears } from '../first-reported';
 import { MAX_AGE_DAYS, days, parseCompanyFacts } from '../parse';
-import { COMPANY_FACTS, PRINTED, reportDay, type PrintedPeriod } from './fixtures/company-periods';
+import { COMPANY_FACTS, PRINTED, PRINTED_DEBT, reportDay, type PrintedPeriod } from './fixtures/company-periods';
 
 const M = 1_000_000;
 const DAY = 86_400_000;
@@ -76,6 +76,17 @@ describe('debt, which companies do not all write the same way', () => {
       if (period.longTermDebt === null) expect(got).toBeNull();
       else expectAmount(got, period.longTermDebt + (period.currentDebt ?? 0) + (APART[symbol]?.by[i] ?? 0), half(period));
     });
+  });
+});
+
+describe('debt under the names that were not read, or were only a part', () => {
+  it.each(PRINTED_DEBT.map((printed) => [`${printed.symbol} ${printed.periodEnd}`, printed] as const))('%s is all of it, or not known', (_name, { symbol, periodEnd, later, due, leases = 0 }) => {
+    const got = readOn(symbol, reportDay(symbol, periodEnd))!;
+    expect(got.periodEnd).toBe(periodEnd);
+    // Cognizant's filing does not say its US$33m of short-term debt belongs to the US$543m, so neither is given as the whole.
+    if (symbol === 'CTSH') expect(got.longTermDebt).toBeNull();
+    // PayPal's part due within a year is in its repayment table before costs, US$1m over what the note prints.
+    else expectAmount(got.longTermDebt, later + due - leases, 1.5);
   });
 });
 

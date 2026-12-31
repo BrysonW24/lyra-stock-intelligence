@@ -29,6 +29,11 @@ describe('long-term debt', () => {
     expect(owed({ LongTermDebt: 77100, LongTermDebtNoncurrent: 76073, LongTermDebtCurrent: 1049 })).toBe(77100);
     expect(owed({ LongTermDebt: 90 })).toBe(90);
     expect(owed({ LongTermDebt: 1395, LongTermDebtNoncurrent: 1325, DebtInstrumentCarryingAmount: 1629 })).toBe(1395);
+    // AT&T, 2025: old low-interest bonds sit 7% below the amount owed, and the total with leases shows nothing is missing.
+    const att = { LongTermDebt: 134718, DebtCurrent: 9011, DebtInstrumentCarryingAmount: 144311 };
+    expect(owed({ ...att, LongTermDebtAndCapitalLeaseObligationsIncludingCurrentMaturities: 136100 })).toBe(134718);
+    // Without that total it could be either, so it is not known.
+    expect(owed(att)).toBeNull();
     // Nothing due within a year, and the filing says so.
     expect(owed({ LongTermDebt: 486, LongTermDebtNoncurrent: 486, DebtCurrent: 0, DebtInstrumentCarryingAmount: 563 })).toBe(486);
   });

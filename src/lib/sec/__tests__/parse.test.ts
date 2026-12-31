@@ -49,6 +49,16 @@ describe('parseCompanyFacts', () => {
     });
   });
 
+  it('knows a bank by the deposits it pays interest on, and gives it no spare cash', () => {
+    const holding = (deposits: number, interest: Record<string, FactRow[]> = { InterestExpenseDeposits: [year('2025-12-31', 20, '2026-02-03')] }) =>
+      parseCompanyFacts({ facts: { 'us-gaap': { ...FULL.facts!['us-gaap'], ...facts({ Deposits: [at('2025-12-31', deposits, '2026-02-03')], ...interest }).facts!['us-gaap'] } } }, NOW)!;
+    expect(holding(20_000)).toMatchObject({ bank: true, freeCashFlow: null, longTermDebt: 100 });
+    // Less than its sales, or a deposit it paid someone else: not a bank.
+    expect('bank' in holding(900)).toBe(false);
+    expect('bank' in holding(20_000, {})).toBe(false);
+    expect(holding(20_000, {}).freeCashFlow).toBe(200);
+  });
+
   it('reads the change in the share count from one report only, so a split is not new shares', () => {
     const withShares = (...rows: FactRow[]): CompanyFacts => ({ facts: { 'us-gaap': { ...FULL.facts!['us-gaap'], WeightedAverageNumberOfDilutedSharesOutstanding: { units: { shares: rows } } } } });
     // The newest report restates 2024 for a 10-for-1 split; the older one counted a tenth of the shares.

@@ -55,6 +55,12 @@ export interface PrintedPeriod {
  */
 export const PRINTED = read('company-periods.printed.json') as PrintedPeriod[];
 
+/** What a balance sheet and its debt note print, in US$ millions. `leases` is what the two lines hold of finance leases. */
+export interface PrintedDebt { symbol: string; periodEnd: string; later: number; due: number; leases?: number; source: string }
+
+/** Copied from the companies' own reports and results releases by a separate agent, as `PRINTED` was. */
+export const PRINTED_DEBT = read('company-debt.printed.json') as PrintedDebt[];
+
 /** The day a period's own yearly report was filed. */
 export function reportDay(symbol: string, periodEnd: string): string {
   const { filings } = companies.find((company) => company.symbol === symbol)!;

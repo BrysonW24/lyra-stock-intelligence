@@ -3,6 +3,7 @@
   "highlights": [
     "Oracle, Snowflake, ServiceNow, Cadence, Datadog, Palo Alto Networks and Zscaler now show their long-term debt. It was missing.",
     "Qualcomm, NXP, Tesla, Netflix and PayPal showed only the part due after a year. They now show all of it.",
+    "A bank is no longer marked down for its debt or spare cash: it borrows to lend, so those two checks are left out.",
     "When a filing does not make clear that a figure is the whole debt, Lyra says it is not known."
   ],
   "bump": "patch"

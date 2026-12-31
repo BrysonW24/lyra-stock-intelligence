@@ -19,6 +19,8 @@ const LATER = [
 ] as const;
 /** All the debt in one figure. Some are before issue costs, so they run a little above the balance sheet. */
 const EVERYTHING = ['DebtLongtermAndShorttermCombinedAmount', 'DebtInstrumentCarryingAmount', 'DebtInstrumentFaceAmount', 'NotesPayable'];
+/** The balance sheet's own total, with finance leases on top. Long-term debt that comes to about this much is the whole. */
+const WITH_LEASES = 'LongTermDebtAndCapitalLeaseObligationsIncludingCurrentMaturities';
 const DUE_NEXT_YEAR = 'LongTermDebtMaturitiesRepaymentsOfPrincipalInNextTwelveMonths';
 /** Other names for what is due within a year. They can hold commercial paper too. */
 const SHORT = ['DebtCurrent', 'ShortTermBorrowings'];
@@ -28,6 +30,8 @@ const SAME = 0.99;
 const NEARLY_ALL = 0.95;
 /** Two parts are the whole when they come this close to all the debt. */
 const ADDS_UP = 0.02;
+/** `LongTermDebt` this near all the debt could be the whole at a discount (AT&T's is 7% below), so nothing is added to it. */
+const COULD_BE_WHOLE = 0.85;
 
 export interface LongTermDebt {
   amount: number;
@@ -71,9 +75,12 @@ export function longTermDebt(held: Held): LongTermDebt | null {
   const holdsBoth = whole !== null && later !== null && later < whole * SAME;
   const noneDue = !someDue && (short !== null || next !== null);
   // Otherwise it must be about all the debt there is. `LongTermDebt` by itself is then taken at its name.
-  if (holdsBoth || noneDue || (found >= all * NEARLY_ALL && (later === null || !someDue))) {
+  const leases = held(WITH_LEASES);
+  const isTotal = later === null && leases !== null && found >= leases * NEARLY_ALL;
+  if (holdsBoth || noneDue || isTotal || (found >= all * NEARLY_ALL && (later === null || !someDue))) {
     return { amount: found, due: due ?? (holdsBoth ? whole! - later! : 0), dueHoldsPaper: false };
   }
+  if (later === null && found >= all * COULD_BE_WHOLE) return null;
   // The other part, under another name or from the repayment table: right only when the two come to all the debt.
   const missing = [short ?? 0, next ?? 0].find((part) => part > 0 && Math.abs(found + part - all) <= all * ADDS_UP);
   return missing === undefined ? null : { amount: found + missing, due: missing, dueHoldsPaper: missing === short };

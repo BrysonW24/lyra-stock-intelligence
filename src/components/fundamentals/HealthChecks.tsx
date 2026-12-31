@@ -23,7 +23,7 @@ export function HealthChecks({ figures }: { figures: AnnualFigures }) {
           plain
           headline="From its latest annual accounts."
           lines={[
-            `Debt counts as covered by its cash and ${DEBT_YEARS} years of spare cash.`,
+            figures.bank ? 'A bank borrows to lend, so its debt and spare cash are not checked.' : `Debt counts as covered by its cash and ${DEBT_YEARS} years of spare cash.`,
             `Steady means shares up ${SHARES_UP_PCT}% or less.`,
             "Lyra's score reads only the price, so these never change it.",
             HEALTH_TESTED,
