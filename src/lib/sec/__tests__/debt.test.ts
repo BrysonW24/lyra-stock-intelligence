@@ -28,12 +28,31 @@ describe('long-term debt', () => {
   it('takes a total filed with leases, less the leases, over a small part under the plain name', () => {
     // Marriott, 2025.
     const marriott = { LongTermDebt: 23, DebtAndCapitalLeaseObligations: 16204, LongTermDebtAndCapitalLeaseObligationsCurrent: 1209 };
-    expect(longTermDebt(filed({ ...marriott, FinanceLeaseLiability: 120 }))).toEqual({ amount: 16084, due: 1209, dueHoldsPaper: true });
+    expect(longTermDebt(filed({ ...marriott, FinanceLeaseLiability: 120 }))).toEqual({ amount: 16084, due: 1209, dueHoldsPaper: false, everything: true });
     // Leases not filed, or large enough to matter if they were never in it: not known, and never the 23.
     expect(owed(marriott)).toBeNull();
     expect(owed({ ...marriott, FinanceLeaseLiability: 900 })).toBeNull();
     // Leases are the only thing between the two figures, so the plain name is the whole.
     expect(owed({ LongTermDebt: 60, DebtAndCapitalLeaseObligations: 100, FinanceLeaseLiability: 40 })).toBe(60);
+  });
+
+  it('holds a figure against the total less its leases, closely where the leases are filed', () => {
+    expect(owed({ LongTermDebt: 86, DebtAndCapitalLeaseObligations: 100, FinanceLeaseLiability: 1 })).toBe(99);
+    expect(owed({ LongTermDebt: 86, DebtAndCapitalLeaseObligations: 100 })).toBe(86);
+  });
+
+  it('asks a pair under any name but the plain one to come to all the debt', () => {
+    expect(owed({ UnsecuredLongTermDebt: 80, UnsecuredDebtCurrent: 10, DebtInstrumentCarryingAmount: 200 })).toBeNull();
+    expect(owed({ ConvertibleDebtNoncurrent: 80, ConvertibleDebtCurrent: 0, DebtInstrumentCarryingAmount: 200 })).toBeNull();
+    expect(owed({ ConvertibleDebtNoncurrent: 80, ConvertibleDebtCurrent: 10, DebtInstrumentCarryingAmount: 92 })).toBe(90);
+    // A smaller debt beside it does not make LongTermDebt the whole: the 20 due within a year is still missing.
+    expect(owed({ LongTermDebt: 80, ConvertibleDebtNoncurrent: 30, DebtCurrent: 20, DebtInstrumentCarryingAmount: 101 })).toBe(100);
+  });
+
+  it('does not take nothing due within a year as proof by itself', () => {
+    expect(owed({ LongTermDebt: 80, DebtCurrent: 0, DebtInstrumentCarryingAmount: 200 })).toBeNull();
+    expect(owed({ LongTermDebtNoncurrent: 80, DebtCurrent: 0, DebtInstrumentCarryingAmount: 200 })).toBeNull();
+    expect(owed({ LongTermDebt: 80, DebtCurrent: 0, DebtInstrumentCarryingAmount: 82 })).toBe(80);
   });
 
   it('does not leave out notes of another kind', () => {
@@ -92,6 +111,13 @@ describe('everything borrowed', () => {
   it('does not count short-term borrowings again once they have made up the long-term debt', () => {
     expect(all({ LongTermDebtNoncurrent: 80, ShortTermBorrowings: 20, NotesPayable: 100 })).toBe(100);
     expect(all({ LongTermNotesPayable: 80, NotesPayableCurrent: 10, CommercialPaper: 4 })).toBe(90);
+  });
+
+  it('adds nothing to a total that is already every debt', () => {
+    const every = { DebtAndCapitalLeaseObligations: 1000, FinanceLeaseLiability: 5, LongTermDebtAndCapitalLeaseObligationsCurrent: 50 };
+    expect(all({ ...every, ShortTermBorrowings: 80, CommercialPaper: 80 })).toBe(995);
+    // The long-term name leaves short-term borrowings out, so they are added.
+    expect(all({ LongTermDebtAndCapitalLeaseObligationsIncludingCurrentMaturities: 1000, FinanceLeaseLiability: 5, ShortTermBorrowings: 80 })).toBe(1075);
   });
 
   it('does not add the size of a paper programme that nothing was drawn from', () => {

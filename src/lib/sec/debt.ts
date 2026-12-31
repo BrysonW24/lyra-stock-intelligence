@@ -40,24 +40,26 @@ export interface LongTermDebt {
   due: number;
   /** True when `due` can already hold commercial paper, so it is not added again. */
   dueHoldsPaper: boolean;
+  /** Set when `amount` is every debt, short-term borrowings with it, so nothing is added to it. */
+  everything?: true;
 }
 
 const first = (held: Held, concepts: readonly string[]) => concepts.map(held).find((value) => value !== null) ?? null;
 const everything = (held: Held) => Math.max(0, ...EVERYTHING.map((concept) => held(concept) ?? 0));
 
 /** The part due after a year and its other part. Two names with different amounts could be two debts or one, so neither is used. */
-function parts(held: Held): { later: number | null; due: number | null; paper: boolean } {
-  const [plain, ...others] = LATER.map(([after, within]) => ({ later: held(after), due: held(within), paper: within === 'NotesPayableCurrent' }));
+function parts(held: Held): { later: number | null; due: number | null; paper: boolean; plain: boolean } {
+  const [plain, ...others] = LATER.map(([after, within]) => ({ later: held(after), due: held(within), paper: within === 'NotesPayableCurrent', plain: after === 'LongTermDebtNoncurrent' }));
   const plainDue = plain!.due;
   if (plain!.later !== null) return plain!;
   const given = others.filter((pair) => pair.later !== null);
   const owing = given.filter((pair) => pair.later! > 0 || (pair.due ?? 0) > 0);
-  if (owing.length > 1) return { later: null, due: plainDue, paper: false };
+  if (owing.length > 1) return { later: null, due: plainDue, paper: false, plain: false };
   const pair = owing[0] ?? given[0];
   // Notes of another kind due within a year, for a different amount: a second debt, or the same one again. It does not say.
   const otherDue = others.some((other) => other !== pair && (other.due ?? 0) > 0 && other.due !== pair?.due);
-  if (pair && otherDue) return { later: null, due: plainDue, paper: false };
-  return pair ? { ...pair, due: pair.due ?? plainDue } : { later: null, due: plainDue, paper: false };
+  if (pair && otherDue) return { later: null, due: plainDue, paper: false, plain: false };
+  return pair ? { ...pair, due: pair.due ?? plainDue } : { later: null, due: plainDue, paper: false, plain: false };
 }
 
 /**
@@ -69,38 +71,43 @@ function lessLeases(held: Held): LongTermDebt | null {
   const leases = held(LEASES);
   if (total === null || leases === null || leases > total * (1 - SAME)) return null;
   const due = held('LongTermDebtAndCapitalLeaseObligationsCurrent') ?? 0;
-  // The name without `LongTerm` is every debt, commercial paper with it.
-  return { amount: total - leases, due, dueHoldsPaper: held(WITH_LEASES[0]!) === null };
+  // The name without `LongTerm` is short-term debt and long-term debt together.
+  return { amount: total - leases, due, dueHoldsPaper: false, ...(held(WITH_LEASES[0]!) === null ? { everything: true as const } : {}) };
 }
 
 /** Null when the filings give no long-term debt, or only a part of it. */
 export function longTermDebt(held: Held): LongTermDebt | null {
   const named = byName(held);
   const total = first(held, WITH_LEASES);
-  // Far less than the total with leases, by more than the leases: a part, whatever its name says.
-  if (named && (total === null || named.amount >= (total - (held(LEASES) ?? 0)) * COULD_BE_WHOLE)) return named;
+  const leases = held(LEASES);
+  // Less than the total with leases, by more than the leases: a part, whatever its name says. Unfiled leases get more room.
+  if (named && (total === null || named.amount >= (leases === null ? total * COULD_BE_WHOLE : (total - leases) * NEARLY_ALL))) return named;
   return lessLeases(held);
 }
 
 function byName(held: Held): LongTermDebt | null {
   const whole = held('LongTermDebt');
-  const { later, due, paper } = parts(held);
+  const { later, due, paper, plain } = parts(held);
+  const all = everything(held);
   if (later !== null && due !== null) {
     const sum = later + due;
-    return { amount: whole !== null && whole >= sum * SAME ? whole : sum, due, dueHoldsPaper: paper };
+    const amount = whole !== null && whole >= sum * SAME ? whole : sum;
+    // A company can have notes of one kind and loans of another, so any name but the plain one must come to all the debt.
+    return plain || amount >= all * NEARLY_ALL ? { amount, due, dueHoldsPaper: paper } : null;
   }
   const found = Math.max(whole ?? 0, later ?? 0);
   if (whole === null && later === null) return null;
   // Ondas filed US$0.3m as `LongTermDebt` beside US$15.6m of convertible notes: less than one part is not the whole.
   if (later === null && LATER.some(([after]) => (held(after) ?? 0) * SAME > found)) return null;
 
-  const all = everything(held);
   const short = first(held, SHORT);
   const next = held(DUE_NEXT_YEAR);
   const someDue = (short ?? 0) > 0 || (next ?? 0) > 0;
   // Clearly more than the part due after a year, so it holds the other part.
-  const holdsBoth = whole !== null && later !== null && later < whole * SAME;
-  const noneDue = !someDue && (short !== null || next !== null);
+  const holdsBoth = plain && whole !== null && later !== null && later < whole * SAME;
+  // Nothing is due, and either both plain names give this figure (AMD, 2019, well below what it borrowed) or it is about all.
+  const bothSay = plain && whole !== null && later !== null;
+  const noneDue = !someDue && (short !== null || next !== null) && (bothSay || found >= all * NEARLY_ALL);
   // Otherwise it must be about all the debt there is. `LongTermDebt` by itself is then taken at its name.
   const leases = first(held, WITH_LEASES);
   const isTotal = later === null && leases !== null && found >= leases * NEARLY_ALL;
@@ -123,6 +130,7 @@ export function totalDebt(held: Held): number | null {
   const borrowed = held('ShortTermBorrowings');
   if (long) {
     const { amount, due, dueHoldsPaper } = long;
+    if (long.everything) return amount;
     if (borrowed === null) {
       // `CommercialPaper` can be the size of the programme (NXP's US$2bn), so it is never more than current debt leaves room for.
       const room = Math.max(0, (held('DebtCurrent') ?? Infinity) - due);
