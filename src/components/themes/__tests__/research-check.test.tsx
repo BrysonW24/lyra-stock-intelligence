@@ -112,13 +112,14 @@ describe('dated evidence, separately from the research scores', () => {
   it('says a period is not stated only where the source was read for one, and only of a supply still to come', () => {
     const all = [...chainReports, ...moreReports];
     const said = all.filter((report) => 'noPeriod' in report && report.noPeriod);
-    expect(said.map(({ supplier }) => supplier).sort()).toEqual(['Apptronik', 'BAE Systems', 'Boeing', 'GE Hitachi', 'Pratt & Whitney']);
+    expect(said.map(({ supplier }) => supplier).sort()).toEqual(['AeroVironment', 'Apptronik', 'Aurubis', 'BAE Systems', 'Boeing', 'Commonwealth Fusion Systems', 'Fujikura', 'GE Vernova', 'HENSOLDT', 'Hitachi Energy India', 'IonQ', 'KSAT', 'Landis+Gyr', 'MDA Space', 'Ouster', 'Pratt & Whitney', 'Raytheon', 'Systematic']);
     for (const report of said) {
       expect(report.stage).toBe('agreed');
       expect(report.period).toBeUndefined();
     }
     const words = (id: string) => render(<RelationshipCheck id={id} inputs={[]} />).container.querySelector('summary')!.textContent;
-    expect(words('nuc-reactors-smr')).toMatch(/Agreed, delivery not shown · period not stated$/);
+    expect(words('def-primes')).toMatch(/Agreed, delivery not shown · period not stated$/);
+    expect(words('nuc-reactors-smr')).toMatch(/Agreed, delivery not shown · due over six years$/);
     expect(words('agi-hyperscalers')).toMatch(/Agreed, delivery not shown · due over five years$/);
     // ASML's page could not be opened, so nothing is said of its period either way.
     expect(words('agi-semicap-equipment')).toMatch(/Agreed, delivery not shown$/);
@@ -164,6 +165,12 @@ describe('dated evidence, separately from the research scores', () => {
     expect(view.container.querySelector('summary')!.textContent).toBe('Pratt & WhitneyEngine contract · 31 Mar 2026Agreed, delivery not shown · period not stated');
   });
 
+  it('holds at least 50 dated records, each from its own page', () => {
+    const all = [...chainReports, ...moreReports];
+    expect(all.length).toBeGreaterThanOrEqual(50);
+    expect(new Set(all.map(({ url }) => url)).size).toBe(all.length);
+  });
+
   it('leaves a further record out before the day it was published', () => {
     vi.setSystemTime(new Date('2026-02-20T00:00:00Z'));
     render(<MoreRelationships id="rob-humanoids-platforms" />);
@@ -174,7 +181,10 @@ describe('dated evidence, separately from the research scores', () => {
   it.each([
     ['nuc-uranium-miners', /Agreed, delivery not shown · due through 2040$/],
     ['nuc-enrichment-fuel', /Delivered$/],
-    ['nuc-reactors-smr', /Agreed, delivery not shown · period not stated$/],
+    ['nuc-reactors-smr', /Agreed, delivery not shown · due over six years$/],
+    ['min-rare-earth-producers', /Delivered$/],
+    ['space-satellites', /Agreed, delivery not shown · period not stated$/],
+    ['q-helium-isotopes', /Agreed, delivery not shown · due from 2028 to 2037$/],
   ] as const)('gives %s its first named supply', (id, stage) => {
     expect(render(<RelationshipCheck id={id} inputs={[]} />).container.querySelector('summary')!.textContent).toMatch(stage);
   });
