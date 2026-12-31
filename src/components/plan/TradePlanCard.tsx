@@ -673,7 +673,7 @@ export function TradePlanCard({ symbols, lines, emptyWhy, onlySamples, defaultAc
           {noRate && <Notice kind="caution" headline="No exchange rate was available." lines={[`Enter a buy price in ${activeCurrency || 'your currency'}.`]} />}
           <div className="grid grid-cols-1 gap-3">
             <TextField compact label="Price you would buy at" inputMode="decimal" value={entryEmpty ? '' : String(entryPrice)} placeholder={`Type a price${activeCurrency ? ` in ${activeCurrency}` : ''}`} onChange={setManualPrice} hint={lastPrice === null ? noPriceWhy ?? undefined : undefined} error={problems.entry} />
-            <div className="grid grid-cols-1 items-end gap-3 min-[360px]:grid-cols-2">
+            <div data-stack className="grid grid-cols-1 items-end gap-3 min-[360px]:grid-cols-2">
               <TextField compact label="Get out at (stop)" inputMode="decimal" value={String(stopPrice)} placeholder="Optional" onChange={setStopPrice} error={problems.stop} />
               <TextField compact label="Hope to sell at" inputMode="decimal" value={String(targetPrice)} placeholder="Optional" onChange={setTargetPrice} error={problems.target} />
             </div>
@@ -862,7 +862,7 @@ export function TradePlanCard({ symbols, lines, emptyWhy, onlySamples, defaultAc
       <Sheet open={limits} title="Your limits" onClose={() => setLimits(false)}>
         <div className="grid grid-cols-1 gap-3">
           <TextField compact label="Account size" inputMode="decimal" value={String(accountSize)} onChange={setTypedAccount} hint={exampleInUse ? 'An example until your cash is in setup.' : leftOut} error={problems.account} />
-          <div className="grid grid-cols-1 items-end gap-3 min-[360px]:grid-cols-2">
+          <div data-stack className="grid grid-cols-1 items-end gap-3 min-[360px]:grid-cols-2">
             <TextField compact label={<>At risk if the stop is hit<span className="sr-only"> (%)</span></>} inputMode="decimal" value={String(riskPct)} onChange={setRiskPct} suffix={percent} error={problems.riskPct} />
             <TextField compact label={<>Most in one name<span className="sr-only"> (%)</span></>} inputMode="decimal" value={String(maxPositionPct)} onChange={setMaxPositionPct} suffix={percent} error={problems.maxPositionPct} />
           </div>

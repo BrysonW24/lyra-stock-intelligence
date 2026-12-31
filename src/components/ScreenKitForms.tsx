@@ -867,6 +867,7 @@ export function Sheet({ open, title, onClose, onBack, children, wide }: {
         aria-modal="true"
         aria-labelledby={id}
         data-sheet={wide}
+        data-follows-text
         className={
           side
             ? 'relative max-h-[85dvh] w-full overflow-y-auto rounded-t-panel border border-line bg-panel p-4 text-left pb-[max(1rem,env(safe-area-inset-bottom))] md:max-h-none md:w-[420px] md:rounded-none md:border-y-0 md:border-r-0 md:pt-[max(1rem,env(safe-area-inset-top))] md:shadow-2xl'

@@ -571,11 +571,11 @@ pre[class*='font-mono'] {
 /*
  * Larger text (src/lib/text-size.ts). When the reader's phone or browser asks for larger text, <html> says so and how much,
  * and a page marked `data-follows-text` grows its words with it. Home, a stock's page, Radar, Portfolio, the watchlist, Ask as a page, Saved, Updates,
- * Account with every page under it, and Settings are marked so far; the bars, sheets and every other page keep their size. Nothing here applies at the usual size. Big figures and titles grow less, as
+ * Account with every page under it, and Settings are marked so far, and so are the shared sheet and side panel, over any page; the bars and every other page keep their size. Nothing here applies at the usual size. Big figures and titles grow less, as
  * Apple's do, so an amount still fits a phone. A drawn chart keeps its own labels: its figures are also in words.
  */
 [data-follows-text] { --lyra-text: var(--lyra-phone-text, 1); }
-[data-follows-text] :is(svg, [role='img'], [data-dot-plot]) { --lyra-text: 1; }
+[data-follows-text] :is(svg, [role='img'], [data-dot-plot], [data-rate-chart] > div) { --lyra-text: 1; }
 /* Side by side at the usual size, one under the other at a larger one: Radar's strips, a holding's tiles, the watchlist's one-line form, and
    any pair of tiles or buttons marked data-stack. */
 html[data-larger-text] [data-follows-text] :is([data-strip], [data-one-line], [data-stack]) { grid-template-columns: minmax(0, 1fr); }
@@ -594,6 +594,11 @@ html[data-larger-text] [data-follows-text] :is(.line-clamp-2, .line-clamp-3) { d
 /* A choice of two or three goes onto another line where it does not fit. */
 html[data-larger-text] [data-follows-text] [data-segments] { display: flex; flex-wrap: wrap; }
 html[data-larger-text] [data-follows-text] [data-segments] > * { flex: 1 1 auto; }
+/* A sheet is as narrow as the phone: its pairs go one under the other, and what it holds on one line may wrap. */
+html[data-larger-text] [role='dialog'][data-follows-text] .whitespace-nowrap:not(.absolute) { white-space: normal; }
+@media (max-width: 639px) {
+  html[data-larger-text] [role='dialog'][data-follows-text] .grid-cols-2 { grid-template-columns: minmax(0, 1fr); }
+}
 /* The days of a week stay seven, or four, to a row and 44px to tap, so their short names stop growing a little sooner. */
 [data-follows-text] [data-days] { --lyra-text: min(var(--lyra-phone-text, 1), 1.6); }
 @layer utilities {
