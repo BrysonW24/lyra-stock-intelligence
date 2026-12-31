@@ -26,6 +26,8 @@ import { comparedText } from '@/lib/score-comparison';
 import { byScoreDesc, isKnown, knownScores, NO_SCORE_YET } from '@/lib/score-words';
 import { oneNameLimit } from '@/lib/size-limit';
 import { changesMoney } from '@/lib/symbols';
+import { RESEARCH_AS_OF } from '@/lib/research-as-of';
+import { handScored } from '@/lib/ai/bottleneck-month';
 
 /** Matches the agent registry's evidenceItemSchema: { id, text }. */
 export interface EvidenceItem {
@@ -43,7 +45,7 @@ const CORPUS: EvidenceItem[] = (() => {
     items.push({ id: `company:${c.symbol}`, text: `${c.name} (${c.symbol}) - ${c.theme} theme, ${c.exposure} exposure: ${c.whyItMatters}` });
   }
   for (const n of SUPPLY_CHAIN_NODES) {
-    items.push({ id: `node:${n.id}`, text: `${n.name} (${n.theme} supply chain, bottleneck ${n.bottleneck}/100, scarcity ${n.scarcity}/100): ${n.whyItMatters}` });
+    items.push({ id: `node:${n.id}`, text: `${n.name} (${n.theme} supply chain, scarcity ${n.scarcity}/100, bottleneck ${n.bottleneck}/100): ${n.whyItMatters}` });
   }
   // No IPO lines here: the bundled listings are samples. The stored table is added by the tool runtime (ai/ipo-facts.ts).
   for (const f of FINANCE_FACTS) {
@@ -57,6 +59,13 @@ const CORPUS: EvidenceItem[] = (() => {
   }
   return items;
 })();
+
+/** A theme and a supply-chain step go out with the month they were written or scored. Added after the search, so those words never decide what is found. */
+function withResearchMonth(item: EvidenceItem): EvidenceItem {
+  if (item.id.startsWith('theme:')) return { ...item, text: item.text.replace(/momentum \d+\/100/, (momentum) => `${momentum}, written in ${RESEARCH_AS_OF}`) };
+  if (item.id.startsWith('node:')) return { ...item, text: item.text.replace(/bottleneck (\d+)\/100/, (_, score: string) => `bottleneck ${handScored(Number(score))}`) };
+  return item;
+}
 
 /** Keyword search over the content layer. Deterministic, no embeddings. Symbol/id hits are boosted. */
 export function searchEvidence(query: string, limit = 6): EvidenceItem[] {
@@ -76,7 +85,7 @@ export function searchEvidence(query: string, limit = 6): EvidenceItem[] {
     .filter((s) => s.score > 0)
     .sort((a, b) => b.score - a.score)
     .slice(0, limit)
-    .map((s) => s.item);
+    .map((s) => withResearchMonth(s.item));
 }
 
 /** Deterministic signal snapshot for a symbol (or the top signals when no symbol given). */
@@ -309,6 +318,7 @@ export function readThemes(slug?: string) {
     maturity: t.maturity,
     momentum: Math.round(t.momentum),
     bottlenecks: t.bottlenecks,
+    writtenIn: RESEARCH_AS_OF,
     falsifier: t.falsifier,
   }));
 }

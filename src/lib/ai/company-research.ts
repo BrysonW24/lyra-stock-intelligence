@@ -134,7 +134,7 @@ function editorialLines(symbol: string): ResearchLine[] {
     const adjacent = THEME_COMPANIES.filter((c) => c.symbol !== symbol && c.nodes.includes(tight.id)).slice(0, 2).map((c) => c.symbol);
     const inputs = tight.commodities.slice(0, 3);
     lines.push({
-      title: 'Supply chain',
+      title: 'Supply chain, ' + RESEARCH_AS_OF,
       detail: tight.name + '.',
       more: [
         tight.whyItMatters,
