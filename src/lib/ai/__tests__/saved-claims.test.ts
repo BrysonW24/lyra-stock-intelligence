@@ -74,6 +74,15 @@ const FALSE_CLAIMS = [
   'Alert set for HLDN at $40.',
   'Your alert for HLDN is set.',
   'The alert is set to $40.',
+  'The alert has been set to trigger at $40.',
+  'The alert is now set to go off at $40.',
+  'The alert has been created on the Alerts page.',
+  'The alert has been saved in the app.',
+  'The reminder is now set in Lyra.',
+  'Your alert is set to go off at $40.',
+  'Alert set to go off at $40.',
+  "I've recorded a buy of 20 HLDN.",
+  'The trade has been logged at $1,250.50.',
 ];
 
 const HONEST = [
@@ -132,6 +141,10 @@ const HONEST = [
   'Your alerts are saved in your account.',
   'The alert is set up when you confirm the card.',
   'The alert is set to go off once.',
+  'The sale has been recorded at US$1.2 billion.',
+  "I've noted the insider buy of 10,000 shares.",
+  "I've noted an insider buy of 10,000 shares.",
+  "I've noted the goal of $40bn in sales.",
 ];
 
 describe('a claim that something was saved, set or sent', () => {
