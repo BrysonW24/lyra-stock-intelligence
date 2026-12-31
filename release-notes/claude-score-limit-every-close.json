@@ -1,0 +1,7 @@
+{
+  "title": "A score limit on a saved question is checked at every close",
+  "highlights": [
+    "If a score went under your limit and came back before you looked, your question now says so, with the day.",
+    "The check goes back three months. If those scores did not load, Saved says the limit was not checked."
+  ]
+}

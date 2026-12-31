@@ -20,10 +20,10 @@ export function SavedViews({ show, question, current, watchlist, mode, unavailab
 }) {
   const [side, setSide] = useState<'names' | 'questions'>(show === 'questions' ? 'questions' : 'names');
   if (question) {
-    return <div className="mx-auto max-w-5xl space-y-3 pb-28 xl:pb-6"><QuestionRecord id={question} current={current} unavailable={unavailable} /></div>;
+    return <div data-follows-text className="mx-auto max-w-5xl space-y-3 pb-28 xl:pb-6"><QuestionRecord id={question} current={current} unavailable={unavailable} /></div>;
   }
   return (
-    <div className="mx-auto max-w-3xl space-y-3 pb-28 xl:pb-6">
+    <div data-follows-text className="mx-auto max-w-3xl space-y-3 pb-28 xl:pb-6">
       {show === 'archive' ? <QuestionArchive /> : (
         <>
           <PageHeader title="Saved" sub="What you want to come back to" />

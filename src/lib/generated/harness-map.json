@@ -277,6 +277,7 @@
         "workers/stock_scanner/briefing_subscribers.py",
         "src/lib/briefing.ts",
         "src/lib/briefing-live.ts",
+        "src/lib/briefing-public.ts",
         "src/lib/briefing-schedule.ts",
         "src/app/briefing/page.tsx",
         "src/lib/subscribe.ts",
@@ -511,6 +512,7 @@
     {
       "section": "Market-intel data libs",
       "paths": [
+        "src/lib/solo-host.ts",
         "src/lib/reads",
         "src/lib/price-context.ts",
         "src/lib/price-context-live.ts",

@@ -102,6 +102,8 @@ echo "migrate-from-zero: asserting a kept close stands after ten days, a gap say
 $PSQL -f scripts/price-history.sql
 echo "migrate-from-zero: asserting a corrected price leaves the first one behind, and a broken trail never stops a save (scripts/price-trail.sql)"
 $PSQL -f scripts/price-trail.sql
+echo "migrate-from-zero: asserting a purchase and every change to it are kept, before and after, for their owner alone (scripts/holding-changes.sql)"
+$PSQL -f scripts/holding-changes.sql
 
 tables=$($PSQL -t -A -c "select count(*) from information_schema.tables where table_schema = 'public'")
 echo ""

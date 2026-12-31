@@ -153,6 +153,9 @@ const MONITORED = [
   // How confident a reader was in a holding on a day, and why (migration 161, applied by hand): one ~120-byte row a
   // holding a day they answer, and it goes with the account.
   { table: 'holding_check_ins', ageColumn: 'updated_at', horizonDays: null, budgetMb: 5, prunedBy: 'keep', awaitingApply: true, feeds: 'the reader\'s own check-ins, drawn on Portfolio (/api/account/check-ins)' },
+  // Every purchase saved and every change to one, before and after (migration 175, applied by hand): one ~400-byte row a
+  // change, written by the database as the holding is saved, and it goes with the account. Never pruned: it is the only copy.
+  { table: 'holding_changes', ageColumn: 'changed_at', horizonDays: null, budgetMb: 10, prunedBy: 'keep', awaitingApply: true, feeds: "the reader's own download (/api/account/export); no screen draws it yet" },
   // Why a pretend buy was made and whether it paid (migration 134, applied by hand): one ~300-byte row
   // a pretend buy, and it goes with the trade or the account.
   { table: 'paper_trade_ideas', ageColumn: 'bought_at', horizonDays: null, budgetMb: 5, prunedBy: 'keep', awaitingApply: true, feeds: 'whether pretend trades paid, in Track Record; no screen reads it yet' },

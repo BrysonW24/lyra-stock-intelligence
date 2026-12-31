@@ -55,6 +55,16 @@ describe('what would weaken it', () => {
     expect(at(48, '2026-12-04')).not.toHaveProperty('hit');
     expect(at(48, '2026-12-30')).toMatchObject({ hit: { day: '2026-12-30', at: 48 } });
   });
+
+  it('finds the first close a score crossed at, after the save, though it has come back', () => {
+    save();
+    const at = (days: { day: string; score: number }[] | null, score = 68) => withHits(only(), null, () => null, { score, scoreDay: '2026-12-30' }, days)[1];
+    expect(at([{ day: '2026-12-04', score: 40 }, { day: '2026-12-29', score: 50 }])).not.toHaveProperty('hit');
+    expect(at([{ day: '2026-12-04', score: 40 }, { day: '2026-12-10', score: 49 }, { day: '2026-12-11', score: 42 }])).toMatchObject({ hit: { day: '2026-12-10', at: 49 } });
+    // Still under it: the first day is kept, not the newest. With those days not read, no day is kept.
+    expect(at([{ day: '2026-12-10', score: 47 }], 44)).toMatchObject({ hit: { day: '2026-12-10', at: 47 } });
+    expect(at(null, 44)).not.toHaveProperty('hit');
+  });
 });
 
 describe('what counts as new', () => {
