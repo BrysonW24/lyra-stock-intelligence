@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import type { ReactNode } from 'react';
-import { Action, ListCard, PlainRow, SourceLine } from '@/components/ScreenKit';
+import { Action, ListCard, PlainRow, SourceLine, Tag } from '@/components/ScreenKit';
 import { FactorCard, ScoreHead, type Factor } from '@/components/ScreenKitCards';
 import { OpeningRow, PageHeader } from '@/components/ScreenKitForms';
 import { DataLabel } from '@/components/phone/DataLabel';
@@ -10,8 +10,10 @@ import { hasComparableScore } from '@/components/radar/comparable-score';
 import { OpenedPrice } from '@/components/radar/OpenedPrice';
 import { scannedWords } from '@/components/radar/words';
 import { formatNumber } from '@/lib/format';
-import { DEFAULT_DAY_ZONE, dayLabel } from '@/lib/local-day';
+import { DEFAULT_DAY_ZONE, dayLabel, withWeekday } from '@/lib/local-day';
+import type { IndustryMoves } from '@/lib/market/against-industry-read';
 import { NEAR_LOW_PCT, RSI_BAND } from '@/lib/reading-words';
+import { AGAINST_TITLE, aheadWords, industryHref } from '@/components/tickers/against-industry';
 import { ScoreChanges } from '@/components/tickers/ScoreChanges';
 import { buildScoreBreakdown } from '@/lib/score-breakdown';
 import type { TickerPageMode } from '@/lib/ticker-screen';
@@ -193,6 +195,7 @@ export function WhyItScored({
   solo = false,
   mode = solo ? 'solo' : 'supabase',
   example = false,
+  industry,
   about,
   zone = DEFAULT_DAY_ZONE,
   onRetry = () => {},
@@ -208,6 +211,8 @@ export function WhyItScored({
   mode?: TickerPageMode;
   /** A built-in example row: its figures are made up. */
   example?: boolean;
+  /** Its last move against its industry. Leave out where there is no fair comparison. */
+  industry?: IndustryMoves[string];
   /** What the company does, under its price. The list asks for it when the name opens. */
   about?: ReactNode;
   /** The reader's own time zone. */
@@ -233,6 +238,18 @@ export function WhyItScored({
           {scored ? <p className="text-sub text-ink-3">The breakdown of this score is not available.</p> : null}
         </section>
       )}
+      {industry ? (
+        <ListCard label={AGAINST_TITLE}>
+          <PlainRow
+            tall
+            chevron
+            name={AGAINST_TITLE}
+            second={`${aheadWords(industry.ahead)} at the ${industry.latest ? 'last close' : `close on ${withWeekday(industry.day)}`}`}
+            mark={<Tag kind="plain">{`${industry.rose} of ${industry.of} rose`}</Tag>}
+            href={industryHref(signal.symbol)}
+          />
+        </ListCard>
+      ) : null}
       {!example && comparable ? <ScoreChanges signal={signal} /> : null}
       <HowItHasDone signal={signal} record={record} solo={solo} example={example} />
       {!solo && !example && record?.kind === 'error' ? (
