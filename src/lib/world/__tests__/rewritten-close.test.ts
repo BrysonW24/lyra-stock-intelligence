@@ -50,7 +50,27 @@ it('asks only the last closes for the page today', async () => {
   }
 });
 
-it('says the read failed when a page of versions is full, so an old close never passes for the last', async () => {
+it('says the read failed when every page of versions is full, so an old close never passes for the last', async () => {
   const full = Array.from({ length: 1000 }, () => VERSIONS[0]);
   expect(await readCommodityPrices(Date.parse(REWRITTEN), store(full), URL_, KEY)).toEqual({ status: 'failed' });
+});
+
+/** A first page with no room left, and what the second page answers. */
+const pages = (second: () => Response) => vi.fn(async (url: string | URL | Request) => {
+  if (String(url).includes('&offset=1000')) return second();
+  return Response.json(Array.from({ length: 1000 }, () => VERSIONS[0]));
+});
+
+it('reads on when one page of versions is full, and the last close comes from the second page', async () => {
+  const fetchImpl = pages(() => Response.json(VERSIONS.slice(1)));
+  const read = await readCommodityPrices(Date.parse(REWRITTEN), fetchImpl, URL_, KEY);
+  expect(read.status === 'ok' ? read.prices.Gold?.price : read.status).toBe(150);
+  expect(fetchImpl).toHaveBeenCalledTimes(2);
+  // The same order on both pages, with nothing left to chance between two readings of one session.
+  for (const [url] of fetchImpl.mock.calls) expect(String(url)).toContain('&order=symbol,session_date,read_at&');
+});
+
+it('says the read failed when a later page is not answered', async () => {
+  const fetchImpl = pages(() => new Response('{}', { status: 500 }));
+  expect(await readCommodityPrices(Date.parse(REWRITTEN), fetchImpl, URL_, KEY)).toEqual({ status: 'failed' });
 });

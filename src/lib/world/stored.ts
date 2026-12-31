@@ -169,6 +169,8 @@ export type RecordedCloses = { status: 'unconfigured' } | { status: 'failed' } |
 
 /** Two weeks of calendar days: at least two recorded sessions for every market, holidays included. */
 const RECORDED_WINDOW_DAYS = 14;
+/** Pages of kept readings one earlier view may ask for: six futures over six months are under one page, before any rewrite. */
+const REPLAY_PAGES = 5;
 
 /** One kept read per question asked (the symbols and how far back): the card's fortnight and the tiles' 30 sessions do not push each other out. */
 const recordedMemo = new Map<string, { at: number; series: Map<string, StoredSeries> }>();
@@ -244,22 +246,32 @@ export async function readRecordedCloses(
   const upper = throughDay
     ? `&session_date=lte.${encodeURIComponent(throughDay)}&read_at=lte.${encodeURIComponent(new Date(nowMs).toISOString())}`
     : '';
-  const query = `select=${fields}&symbol=in.${list}&session_date=gte.${since}${upper}&order=symbol,session_date&limit=${PAGE}`;
-  const ask = (table: string) => fetchImpl(`${url}/rest/v1/${table}?${query}`, {
+  const replay = throughDay !== undefined && reuse === 'exact';
+  // A session can have several readings, so their time settles the order and no page repeats or misses one.
+  const query = `select=${fields}&symbol=in.${list}&session_date=gte.${since}${upper}&order=symbol,session_date${replay ? ',read_at' : ''}&limit=${PAGE}`;
+  const signal = AbortSignal.timeout(TIMEOUT_MS);
+  const ask = (table: string, page = 0) => fetchImpl(`${url}/rest/v1/${table}?${query}${page ? `&offset=${page * PAGE}` : ''}`, {
     headers: { apikey: key, Authorization: `Bearer ${key}` },
     cache: 'no-store',
-    signal: AbortSignal.timeout(TIMEOUT_MS),
+    signal,
   });
   try {
     // An earlier moment is read from every reading kept (migration 167). Until that is applied there is only the last one.
-    const replay = throughDay !== undefined && reuse === 'exact';
-    let res = await ask(replay ? 'world_session_versions' : 'world_sessions');
-    if (replay && res.status === 404) res = await ask('world_sessions');
+    let table = replay ? 'world_session_versions' : 'world_sessions';
+    let res = await ask(table);
+    if (replay && res.status === 404) res = await ask((table = 'world_sessions'));
     if (!res.ok) return { status: 'failed' };
     const rows = (await res.json()) as unknown;
     if (!Array.isArray(rows)) return { status: 'failed' };
-    // A full page may stop short of the newest closes, and an old one must not pass for the last.
-    if (replay && rows.length >= PAGE) return { status: 'failed' };
+    for (let page = 1, full = rows.length >= PAGE; replay && full; page += 1) {
+      // Past the last page allowed the newest closes may be missing, and an old one must not pass for the last.
+      if (page === REPLAY_PAGES) return { status: 'failed' };
+      const next = await ask(table, page);
+      const more = next.ok ? ((await next.json()) as unknown) : null;
+      if (!Array.isArray(more)) return { status: 'failed' };
+      rows.push(...more);
+      full = more.length >= PAGE;
+    }
     // Check returned rows before selecting the latest two, even if the store ignored its filters.
     const eligible = throughDay
       ? newestReadings((rows as Row[]).filter((row) => typeof row?.session_date === 'string'
