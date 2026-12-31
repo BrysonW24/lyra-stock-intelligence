@@ -1,0 +1,104 @@
+/**
+ * What a company owes on long-term debt, the part due within a year included - pure.
+ *
+ * Companies file it under different names, and some give one part under a name that reads like the whole: Qualcomm's
+ * `LongTermDebt` leaves out the US$2.0bn due within a year. A part is never given as the whole. It is made up from the
+ * other part when the same year's figures show the two belong together, and otherwise the debt is not known.
+ */
+
+/** A concept's amount at one year's end, or null when the filings give none. */
+export type Held = (concept: string) => number | null;
+
+/** The part due after a year, and the name its other part goes by. */
+const LATER = [
+  ['LongTermDebtNoncurrent', 'LongTermDebtCurrent'],
+  ['LongTermNotesPayable', 'NotesPayableCurrent'],
+  ['ConvertibleLongTermNotesPayable', 'ConvertibleNotesPayableCurrent'],
+  ['ConvertibleDebtNoncurrent', 'ConvertibleDebtCurrent'],
+  ['UnsecuredLongTermDebt', 'UnsecuredDebtCurrent'],
+] as const;
+/** All the debt in one figure. Some are before issue costs, so they run a little above the balance sheet. */
+const EVERYTHING = ['DebtLongtermAndShorttermCombinedAmount', 'DebtInstrumentCarryingAmount', 'DebtInstrumentFaceAmount', 'NotesPayable'];
+const DUE_NEXT_YEAR = 'LongTermDebtMaturitiesRepaymentsOfPrincipalInNextTwelveMonths';
+/** Other names for what is due within a year. They can hold commercial paper too. */
+const SHORT = ['DebtCurrent', 'ShortTermBorrowings'];
+/** Two figures this close are the same one, rounded differently. */
+const SAME = 0.99;
+/** Issue costs and discounts take the balance sheet's figure this far below the amount borrowed, and seldom further. */
+const NEARLY_ALL = 0.95;
+/** Two parts are the whole when they come this close to all the debt. */
+const ADDS_UP = 0.02;
+
+export interface LongTermDebt {
+  amount: number;
+  /** The part of `amount` due within a year. Nought when none is filed. */
+  due: number;
+  /** True when `due` can already hold commercial paper, so it is not added again. */
+  dueHoldsPaper: boolean;
+}
+
+const first = (held: Held, concepts: readonly string[]) => concepts.map(held).find((value) => value !== null) ?? null;
+const everything = (held: Held) => Math.max(0, ...EVERYTHING.map((concept) => held(concept) ?? 0));
+
+/** The part due after a year and its other part. Two names with different amounts could be two debts or one, so neither is used. */
+function parts(held: Held): { later: number | null; due: number | null; paper: boolean } {
+  const [plain, ...others] = LATER.map(([after, within]) => ({ later: held(after), due: held(within), paper: within === 'NotesPayableCurrent' }));
+  const plainDue = plain!.due;
+  if (plain!.later !== null) return plain!;
+  const given = others.filter((pair) => pair.later !== null);
+  const owing = given.filter((pair) => pair.later! > 0 || (pair.due ?? 0) > 0);
+  if (owing.length > 1) return { later: null, due: plainDue, paper: false };
+  const pair = owing[0] ?? given[0];
+  return pair ? { ...pair, due: pair.due ?? plainDue } : { later: null, due: plainDue, paper: false };
+}
+
+/** Null when the filings give no long-term debt, or only a part of it. */
+export function longTermDebt(held: Held): LongTermDebt | null {
+  const whole = held('LongTermDebt');
+  const { later, due, paper } = parts(held);
+  if (later !== null && due !== null) {
+    const sum = later + due;
+    return { amount: whole !== null && whole >= sum * SAME ? whole : sum, due, dueHoldsPaper: paper };
+  }
+  const found = Math.max(whole ?? 0, later ?? 0);
+  if (whole === null && later === null) return null;
+
+  const all = everything(held);
+  const short = first(held, SHORT);
+  const next = held(DUE_NEXT_YEAR);
+  const someDue = (short ?? 0) > 0 || (next ?? 0) > 0;
+  // Clearly more than the part due after a year, so it holds the other part.
+  const holdsBoth = whole !== null && later !== null && later < whole * SAME;
+  const noneDue = !someDue && (short !== null || next !== null);
+  // Otherwise it must be about all the debt there is. `LongTermDebt` by itself is then taken at its name.
+  if (holdsBoth || noneDue || (found >= all * NEARLY_ALL && (later === null || !someDue))) {
+    return { amount: found, due: due ?? (holdsBoth ? whole! - later! : 0), dueHoldsPaper: false };
+  }
+  // The other part, under another name or from the repayment table: right only when the two come to all the debt.
+  const missing = [short ?? 0, next ?? 0].find((part) => part > 0 && Math.abs(found + part - all) <= all * ADDS_UP);
+  return missing === undefined ? null : { amount: found + missing, due: missing, dueHoldsPaper: missing === short };
+}
+
+/**
+ * Everything borrowed: long-term debt and short-term borrowings. The part due within a year is often filed a second time
+ * inside short-term borrowings (AMD files 874m under both; Analog Devices' 1,681m is 1,343m of it plus commercial paper), so
+ * borrowings at least that large are read as holding it, and it counts once.
+ */
+export function totalDebt(held: Held): number | null {
+  const long = longTermDebt(held);
+  const borrowed = held('ShortTermBorrowings');
+  if (long) {
+    const { amount, due, dueHoldsPaper } = long;
+    if (borrowed === null) {
+      // `CommercialPaper` can be the size of the programme (NXP's US$2bn), so it is never more than current debt leaves room for.
+      const room = Math.max(0, (held('DebtCurrent') ?? Infinity) - due);
+      return amount + (dueHoldsPaper ? 0 : Math.min(held('CommercialPaper') ?? 0, room));
+    }
+    return amount + (borrowed >= due ? borrowed - due : borrowed);
+  }
+  // Short-term borrowings need not be told apart from the part due within a year here: both are counted.
+  const { later } = parts(held);
+  if (later === null || !borrowed) return null;
+  const made = later + borrowed;
+  return made >= everything(held) * NEARLY_ALL && borrowed >= (held(DUE_NEXT_YEAR) ?? 0) * SAME ? made : null;
+}

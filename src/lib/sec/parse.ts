@@ -11,6 +11,8 @@
  * cover about a year, and the latest filing of a period wins.
  */
 
+import { longTermDebt } from './debt';
+
 export interface FactRow {
   start?: string;
   end?: string;
@@ -42,6 +44,7 @@ export interface AnnualFigures {
   netIncome: number | null;
   freeCashFlow: number | null;
   cash: number | null;
+  /** The part due within a year included. Null when the filings give none, or only a part of it (`./debt`). */
   longTermDebt: number | null;
   /**
    * Change in the average diluted share count on the year before, in percent, as the newest report restates both (so a
@@ -240,7 +243,6 @@ export function parseCompanyFacts(filed: CompanyFacts, nowMs: number): AnnualFig
   const operatingCash = at(facts, OPERATING_CASH, anchor.end);
   const capex = at(facts, CAPEX, anchor.end);
   const shares = sharesGrowth(facts, anchor.end);
-  const noncurrent = at(facts, ['LongTermDebtNoncurrent'], anchor.end);
 
   return {
     periodEnd: anchor.end,
@@ -254,7 +256,7 @@ export function parseCompanyFacts(filed: CompanyFacts, nowMs: number): AnnualFig
     netIncome: at(facts, NET_INCOME, anchor.end),
     freeCashFlow: operatingCash !== null && capex !== null ? operatingCash - capex : null,
     cash: at(facts, CASH, anchor.end),
-    longTermDebt: at(facts, ['LongTermDebt'], anchor.end) ?? (noncurrent === null ? null : noncurrent + (at(facts, ['LongTermDebtCurrent'], anchor.end) ?? 0)),
+    longTermDebt: longTermDebt((concept) => at(facts, [concept], anchor.end))?.amount ?? null,
     ...(shares === null ? {} : { sharesGrowth: shares }),
   };
 }
