@@ -52,10 +52,9 @@ export function carriedBy(symbols: readonly string[], closes: ClosesByName, on: 
   if (!average || whole.length <= LEAST) return null;
   const [most] = whole
     .map((symbol) => ({ symbol, move: on.moves[symbol]!, others: averageMove(whole.filter((other) => other !== symbol), on)!.move }))
-    // Only a company pulling the average the way it went: one that held it back did not carry it.
-    .filter(({ others }) => (average.move - others) * average.move > 0)
     .sort((a, b) => Math.abs(average.move - b.others) - Math.abs(average.move - a.others));
-  if (!most) return null;
+  // The biggest pull of all, or none: where that one held the average back, no other "moved it most".
+  if (!most || (average.move - most.others) * average.move <= 0) return null;
   const took = Math.abs(average.move - most.others);
   return took >= CARRIED_POINTS && took >= CARRIED_SHARE * Math.abs(average.move) ? most : null;
 }

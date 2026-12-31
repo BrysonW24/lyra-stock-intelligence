@@ -115,6 +115,8 @@ describe('the sums', () => {
     expect(of([0.1, 0.1, 0.1, 0.9])).toBeNull();
     expect(of([4, 4, 4, 4, -6])).toBeNull();
     expect(of([1, 1, 30])).toBeNull();
+    // The -11 pulls the average further than the +12 does, so the +12 did not move it most.
+    expect(of([12, 1, 1, 1, -11])).toBeNull();
   });
 
   it('put every theme on one day, and count a theme that only rounds to nothing as flat', () => {
