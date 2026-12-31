@@ -26,7 +26,8 @@ const bounded = async <T>(call: () => PromiseLike<T>): Promise<T | null> => {
 };
 const TOKEN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-export function destinationSlots(client: SupabaseLike | null): DestinationSlots {
+/** `later` keeps the server awake for work that outlives the reply (next/server's after). */
+export function destinationSlots(client: SupabaseLike | null, later?: (work: Promise<unknown>) => void): DestinationSlots {
   const rpc = (client as SlotClient | null)?.rpc?.bind(client);
   const giveBack = async (token: string) => { if (rpc) await bounded(() => rpc('release_circle_destination_slot', { p_token: token })); };
   return {
@@ -52,8 +53,9 @@ export function destinationSlots(client: SupabaseLike | null): DestinationSlots 
       // slot is given back for the next try. Only this token is removed, never another sender's.
       if (!result) {
         // No answer yet: do not hold the send up, and give it back again if the answer still comes.
-        void giveBack(token);
-        void asked.then((late) => (late.data === token ? giveBack(token) : undefined));
+        const back = giveBack(token);
+        const again = asked.then((late) => (late.data === token ? giveBack(token) : undefined));
+        later?.(Promise.all([back, bounded(() => again)]));
       } else if (!(result.error as { code?: string } | null)?.code) {
         // An error with no database code is a lost connection. One with a code means that no row was kept.
         await giveBack(token);

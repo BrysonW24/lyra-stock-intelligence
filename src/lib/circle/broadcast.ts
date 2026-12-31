@@ -164,15 +164,20 @@ function delivered(result: DeliveryRecord): boolean {
 /** A read this many minutes past its time is old news: three hours, as for the account reads. */
 const LATEST_BY = 180;
 
+/** An evening firing that starts after midnight belongs to the day before. The morning read has no such case. */
+const afterMidnight = (kind: ReadKind, nowMs: number) => kind === 'evening' && sydneyMinutes(nowMs) < SEND_AT.evening - 12 * 60;
+
 export async function sendCircleRead(kind: ReadKind, nowMs: number, io: BroadcastIo, options: { rehearsal?: boolean; force?: boolean } = {}): Promise<BroadcastResult> {
   const rehearsal = options.rehearsal === true;
   const force = options.force === true;
-  const readId = readIdFor(kind, sydneyDate(nowMs));
-  const lateBy = sydneyMinutes(nowMs) - SEND_AT[kind];
+  const scheduled = !rehearsal && !force;
+  // Twelve hours back is the evening before, whether or not the clocks changed overnight.
+  const overnight = scheduled && afterMidnight(kind, nowMs);
+  const readId = readIdFor(kind, sydneyDate(overnight ? nowMs - DAY_MS / 2 : nowMs));
+  const lateBy = sydneyMinutes(nowMs) - SEND_AT[kind] + (overnight ? 24 * 60 : 0);
   const empty = { readId, rehearsal, recipients: 0, delivered: 0, failed: 0, blocked: 0, skipped: 0, held: 0, unanswered: 0, note: false, ownNotes: 0, short: 0, missing: 0, lateBy };
 
   if (!io.circleOn) return { ...empty, status: 'circle_off' };
-  const scheduled = !rehearsal && !force;
   if (scheduled && lateBy < 0) return { ...empty, status: 'too_early' };
   io.step?.('check_if_sent');
   if (scheduled && (await io.store.isClaimed(`read-done:${readId}`))) return { ...empty, status: 'already_sent' };
