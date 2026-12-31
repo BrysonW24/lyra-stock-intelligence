@@ -3,7 +3,8 @@
   "highlights": [
     "Ask Lyra to rank the companies for a recovery, over six months or over three years, and it places every scanned company on nine measured factors.",
     "Ask where one company ranks to see its place in each view, with the figure, the source and the day behind every factor.",
-    "Every ranking says how much was measured and what was not, and that the weights are untested: it is research, not advice."
+    "Every ranking names the source and day of its figures, says how much was measured and what was not, and that the weights are untested: it is research, not advice.",
+    "A question about which company to buy is still refused, and one about another measure or a company Lyra does not scan is answered as it was before."
   ],
   "bump": "minor"
 }

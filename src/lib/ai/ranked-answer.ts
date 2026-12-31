@@ -9,8 +9,11 @@
  * each figure with its source and its source's own day.
  *
  * Narrow on purpose: a question missed goes where it went before. One taken by mistake would answer something else.
+ * So a question is taken only when it asks nothing more than the ranking: every word in it is a ranking word, a view
+ * or a scanned company. A company Lyra does not scan, another measure ("by dividend yield") or a future return
+ * ("the best returns") is a word more, and the question goes on. One that asks which to buy is refused as advice.
  */
-import { askedNames } from '@/lib/ai/asked-names';
+import { askedNames, writtenNames } from '@/lib/ai/asked-names';
 import { writtenDay } from '@/lib/local-day';
 import { FACTORS, type CompanyFactors, type Factor, type FactorReading, type MissingReason } from '@/lib/research/factors';
 import { rank, type Ranked } from '@/lib/research/rank';
@@ -22,9 +25,12 @@ export const RANK_HORIZONS: readonly RankHorizon[] = ['recovery', 'six-month', '
 export interface RankingAsk {
   /** The view asked for. With none named, all three are given. */
   horizon: RankHorizon | null;
-  /** The scanned companies the question names. Empty for a question about all of them. */
+  /** The scanned companies the question names, all of them. Empty for a question about all companies. */
   symbols: string[];
 }
+
+/** `'advice'` is a ranking question that asks which to buy or sell: it gets the refusal, never a list. */
+export type RankingQuestion = RankingAsk | 'advice' | null;
 
 export interface RankedReply {
   text: string;
@@ -33,7 +39,7 @@ export interface RankedReply {
 
 type Named = Pick<SignalRow, 'symbol' | 'companyName'>;
 
-/** A company's place takes ten lines or more, so two is a full answer. */
+/** A company's place takes ten lines or more, so two is a full answer. Any more are named as left out. */
 const MOST_COMPANIES = 2;
 /** The names listed for one view, and for each view when all three are given. */
 const MOST_LISTED = 5;
@@ -68,17 +74,57 @@ export function mayAskForRanking(question: string): boolean {
   return (RANKS.test(question) || ASSESSES.test(question) || STANDS_OUT.test(question)) && !ANOTHER_SUBJECT.test(question) && !HOW_IT_WORKS.test(question);
 }
 
-/** What the question asks of the ranking, or null when it asks something else. `scanned` is the scan's own rows. */
-export function rankingAsk(question: string, scanned: readonly Named[]): RankingAsk | null {
+/** Buying and selling words. A ranking question with one of these asks which to trade. "Short term" is a view. */
+const TRADES = /\b(?:buy|buying|purchase|purchasing|sell|selling|invest|investing|short(?![\s-]?term)|shorting)\b/i;
+/** The words that come with them: "worth buying", "should buy", "to put money into". */
+const WITH_A_TRADE = /\b(?:worth|good|should|right|time|put|money|into)\b/gi;
+/** Where the figures are kept, as a reader may put it: it asks nothing more. */
+const WHERE_IT_IS_KEPT = /\bdatabase\b/i;
+/** "What is the ranking?" speaks of every company without a word for them. */
+const THE_RANKING = /\brankings?\b/i;
+
+/**
+ * Every word a ranking question may hold besides its view and its scanned companies. One word more and it asks something
+ * else. No number is here: "the top 10" and "over five years" ask for a list or a view this answer does not give.
+ */
+const PLAIN = new Set(
+  ('a against all among amongst an and are as assess assessed assesses assessment assessments at best between business businesses by can come comes ' +
+    'companies company compare compared could do does each entire every first for from full get give has have highest horizon how i in ' +
+    'is it its leading list lyra me most name names next now of on one order ordered out over overall place placed places please rank ranked ranking ' +
+    'rankings ranks scan scanned scans see share shares show sit sits stand stands stock stocks strongest tell that the them these they this those ' +
+    'to today top universe us versus view views vs was we what where which whole who with would you your').split(' '),
+);
+const wordsOf = (text: string): string[] => text.toLowerCase().replace(/['\u2019]s\b/g, '').replace(/['\u2019]/g, '').match(/[a-z0-9]+/g) ?? [];
+
+/** True when the question holds nothing but ranking words, a view and the scanned companies it names. */
+function asksOnlyTheRanking(asked: string, named: readonly Named[]): boolean {
+  const withoutView = [ALL_OF_THEM, WHERE_IT_IS_KEPT, ...VIEW_SAID.map(([, said]) => said)].reduce((text, said) => text.replace(new RegExp(said.source, 'gi'), ' '), asked);
+  const names = new Set(named.flatMap(({ symbol, companyName }) => [...wordsOf(symbol), ...writtenNames(companyName).flatMap(wordsOf)]));
+  return wordsOf(withoutView).every((word) => PLAIN.has(word) || names.has(word));
+}
+
+/**
+ * What the question asks of the ranking: null when it asks something else, `'advice'` when it asks which to trade.
+ * `scanned` is the scan's own rows.
+ */
+export function rankingAsk(question: string, scanned: readonly Named[]): RankingQuestion {
   const asked = question.replace(/\s+/g, ' ').trim();
   if (!mayAskForRanking(asked)) return null;
   const horizon = VIEW_SAID.find(([, said]) => said.test(asked))?.[0] ?? null;
-  const symbols = askedNames(scanned, asked, null).slice(0, MOST_COMPANIES);
-  if (RANKS.test(asked)) return { horizon, symbols };
-  // "Assess Micron" is about one company. With no name it could be about anything.
-  if (ASSESSES.test(asked)) return symbols.length > 0 ? { horizon, symbols } : null;
-  // "The strongest companies for the long term": a list, and only when it says how long or says all of them.
-  return symbols.length === 0 && COMPANIES.test(asked) && (horizon !== null || ALL_OF_THEM.test(asked)) ? { horizon, symbols } : null;
+  const symbols = askedNames(scanned, asked, null);
+  const trades = TRADES.test(asked);
+  const besidesTheTrade = trades ? asked.replace(new RegExp(TRADES.source, 'gi'), ' ').replace(WITH_A_TRADE, ' ') : asked;
+  if (!asksOnlyTheRanking(besidesTheTrade, scanned.filter((row) => symbols.includes(row.symbol)))) return null;
+  const taken = RANKS.test(asked)
+    ? // "Where do I rank?" names no company and speaks of none.
+      symbols.length > 0 || COMPANIES.test(asked) || THE_RANKING.test(asked)
+    : ASSESSES.test(asked)
+      ? // "Assess Micron" is about one company. With no name it could be about anything.
+        symbols.length > 0
+      : // "The strongest companies for the long term": a list, and only when it says how long or says all of them.
+        symbols.length === 0 && COMPANIES.test(asked) && (horizon !== null || ALL_OF_THEM.test(asked));
+  if (!taken) return null;
+  return trades ? 'advice' : { horizon, symbols };
 }
 
 const VIEW: Record<RankHorizon, string> = { recovery: 'Recovery view', 'six-month': 'Six-month view', 'three-year': 'Three-year view' };
@@ -111,16 +157,19 @@ const lower = (words: string): string => words.charAt(0).toLowerCase() + words.s
 const list = (parts: readonly string[]): string => (parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0] ?? '');
 const day = (asOf: string): string => writtenDay(asOf.slice(0, 10));
 
-/** The figures behind one factor, in words. Null when the reading does not carry them. */
+/** How far back factors.ts counts a headline (its NEWS_DAYS, which it does not export). */
+const NEWS_DAYS = 30;
+
+/** The figures behind one factor, in words, with the period they cover where factors.ts fixes one. Null when the reading does not carry them. */
 const BEHIND: Record<Factor, (f: Record<string, number>) => string | null> = {
   technical: (f) => (has(f.score) ? `a score of ${figure(f.score)}` : null),
   financial: (f) => (has(f.salesGrowthPct) && has(f.operatingMarginPct) ? `sales growth of ${figure(f.salesGrowthPct)}% and an operating margin of ${figure(f.operatingMarginPct)}%` : null),
   funds: (f) => (has(f.netFunds) && has(f.fundsNaming) ? `tracked funds adding less those cutting came to ${figure(f.netFunds, 0)}, among ${figure(f.fundsNaming, 0)} that name it` : null),
-  insiders: (f) => (has(f.boughtUsd) && has(f.soldUsd) ? `insider purchases of ${dollars(f.boughtUsd)} and sales outside a plan of ${dollars(f.soldUsd)}` : null),
+  insiders: (f) => (has(f.boughtUsd) && has(f.soldUsd) ? `insider purchases of ${dollars(f.boughtUsd)} and sales outside a plan of ${dollars(f.soldUsd)}, over the months Lyra holds` : null),
   awards: (f) => (has(f.awardsUsd) && has(f.shareOfValuePct) ? `federal contracts of ${dollars(f.awardsUsd)} over two years, ${figure(f.shareOfValuePct, 2)}% of its market value` : null),
-  chain: (f) => (has(f.othersMovedPct) ? `the other companies on its links moved ${figure(f.othersMovedPct)}%` : null),
-  theme: (f) => (has(f.othersMovedPct) ? `the other companies in its themes moved ${figure(f.othersMovedPct)}%` : null),
-  news: (f) => (has(f.averageTone) && has(f.headlines) ? `an average tone of ${figure(f.averageTone, 2)} over ${figure(f.headlines, 0)} headlines` : null),
+  chain: (f) => (has(f.othersMovedPct) ? `the other companies on its links moved ${figure(f.othersMovedPct)}% over the stored price window` : null),
+  theme: (f) => (has(f.othersMovedPct) ? `the other companies in its themes moved ${figure(f.othersMovedPct)}% over the stored price window` : null),
+  news: (f) => (has(f.averageTone) && has(f.headlines) ? `an average tone of ${figure(f.averageTone, 2)} over ${figure(f.headlines, 0)} headlines in the last ${NEWS_DAYS} days` : null),
   downside: (f) => (has(f.deepestFallPct) ? `a deepest fall of ${figure(Math.abs(f.deepestFallPct))}% from a high` : null),
 };
 
@@ -162,12 +211,17 @@ function coverage(companies: readonly CompanyFactors[], horizons: readonly RankH
   if (thin.length > 0) lines.push(`Least measured: ${list(thin.map(({ factor, count }) => `${lower(FACTOR_WORDS[factor])} for ${count}`))} of ${total} companies.`);
   const unread = FACTORS.filter((_, i) => counts(i) && companies.some((company) => company.readings[i]?.missing === 'not-read'));
   if (unread.length > 0) lines.push(`Lyra could not read ${list(unread.map((factor) => lower(FACTOR_WORDS[factor])))} just now, so nothing is counted there.`);
+  // Each factor's newest figure, with where it came from: a list answer names its sources as a company's does.
   const newest = FACTORS.flatMap((factor, i) => {
     if (!counts(i)) return [];
-    const last = companies.flatMap((company) => { const reading = company.readings[i]; return measured(reading) && reading?.asOf ? [reading.asOf.slice(0, 10)] : []; }).sort().at(-1);
-    return last ? [`${lower(FACTOR_WORDS[factor])} ${day(last)}`] : [];
+    const dated = companies.flatMap((company) => {
+      const reading = company.readings[i];
+      return reading && measured(reading) && reading.asOf ? [{ asOf: reading.asOf, source: reading.source }] : [];
+    });
+    const last = dated.sort((a, b) => a.asOf.localeCompare(b.asOf)).at(-1);
+    return last ? [`${lower(FACTOR_WORDS[factor])} ${day(last.asOf)} (${last.source})`] : [];
   });
-  if (newest.length > 0) lines.push(`Newest figures: ${list(newest)}.`);
+  if (newest.length > 0) lines.push(`Newest figures, each with its source: ${newest.join('; ')}.`);
   lines.push('A factor with no figure adds nothing either way, so a company with little measured sits near 50.');
   return lines.join('\n');
 }
@@ -231,13 +285,22 @@ export function rankedReply(asked: RankingAsk, companies: readonly CompanyFactor
   const others = RANK_HORIZONS.filter((horizon) => horizon !== asked.horizon).slice(0, 2).map((horizon) => `Rank the companies ${VIEW_ASKED[horizon]}`);
 
   if (asked.symbols.length > 0) {
-    const blocks = asked.symbols.map((symbol) => {
+    const shown = asked.symbols.slice(0, MOST_COMPANIES);
+    const leftOut = asked.symbols.slice(MOST_COMPANIES);
+    const blocks = shown.map((symbol) => {
       const company = rows.find((row) => row.symbol === symbol);
       return company ? companyBlock(company, horizons, ranked, nameOf) : `${nameOf(symbol)}: Lyra holds no factors for it, so it has no place.`;
     });
     return {
-      text: [opening(rows.length), ...blocks, coverage(rows, horizons, ranked)].join('\n\n'),
-      suggestions: [`Rank the companies ${VIEW_ASKED[asked.horizon ?? 'three-year']}`, `What does ${asked.symbols[0]!} do?`],
+      text: [
+        opening(rows.length),
+        ...blocks,
+        ...(leftOut.length > 0 ? [`Not shown here, to keep the answer short: ${list(leftOut.map(nameOf))}.`] : []),
+        coverage(rows, horizons, ranked),
+      ].join('\n\n'),
+      suggestions: leftOut.length > 0
+        ? leftOut.slice(0, 2).map((symbol) => `Where does ${symbol} rank?`)
+        : [`Rank the companies ${VIEW_ASKED[asked.horizon ?? 'three-year']}`, `What does ${shown[0]!} do?`],
     };
   }
 

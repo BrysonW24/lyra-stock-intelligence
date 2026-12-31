@@ -456,14 +456,16 @@ export async function POST(request: NextRequest) {
     }
 
     // "Rank the companies over three years" and "Where does Micron rank?": every scanned company on the nine stored
-    // factors, written by code with how much was measured. No model is asked. Advice was refused above, so this never
-    // answers "which should I buy". With no stored figures on this deploy the question goes on as it did before.
+    // factors, written by code with how much was measured. No model is asked. A ranking question that asks which to
+    // buy ("the best stocks to buy for the long term") gets the same refusal as the advice above, never a list.
+    // With no stored figures on this deploy a ranking question goes on as it did before.
     if (last?.role === 'user' && mayAskForRanking(last.content)) {
       const data = await getDashboardData().catch(() => null);
-      if (data && data.mode === 'supabase' && !data.unavailable) {
-        const asked = rankingAsk(last.content, data.signals);
-        const factors = asked ? await readRankingFactors(new Date(), authenticated).catch(() => 'unread' as const) : null;
-        if (asked && factors) return NextResponse.json({ ok: true, ...rankedReply(asked, factors, data.signals), action: null });
+      const asked = data ? rankingAsk(last.content, data.signals) : null;
+      if (asked === 'advice') return NextResponse.json({ ok: true, ...adviceRefusal(last.content, Boolean(soloContext?.withheld)) });
+      if (asked && data && data.mode === 'supabase' && !data.unavailable) {
+        const factors = await readRankingFactors(new Date(), authenticated).catch(() => 'unread' as const);
+        if (factors) return NextResponse.json({ ok: true, ...rankedReply(asked, factors, data.signals), action: null });
       }
     }
 

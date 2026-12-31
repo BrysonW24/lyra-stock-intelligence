@@ -10,6 +10,18 @@ vi.mock('@/lib/ai/free-pool', () => ({ freePoolAvailable: () => true, poolTarget
 vi.mock('@/lib/ai/answer', () => ({ answerWith: mocks.answerWith }));
 vi.mock('@/lib/ai/audit', () => ({ recordAiRun: vi.fn(), hashInput: () => 'hash' }));
 vi.mock('@/lib/data', () => ({ getDashboardData: async () => mocks.data }));
+// For the questions that go on to a model as they did before: never the network here.
+vi.mock('@/lib/ai/user-context', () => ({ getUserConstraints: async () => null, buildConstraintsBlock: () => '' }));
+vi.mock('@/lib/ai/question-signals', async (original) => ({ ...(await original<object>()), recordQuestionSignal: () => {} }));
+vi.mock('@/lib/market-context-live', async () => {
+  const { demoMarketContext } = await import('@/lib/market-context');
+  return { getMarketContextLive: async () => ({ ...demoMarketContext, source: 'sample' }) };
+});
+vi.mock('@/lib/updates/solo-read', () => ({ soloCloseSetups: async () => null }));
+vi.mock('@/lib/live-signals', async (original) => ({ ...(await original<object>()), buildScoreHistory: async () => [] }));
+vi.mock('@/lib/intelligence-live', async (original) => ({ ...(await original<object>()), getIntelligenceLive: async () => ({ source: 'live', updatedAt: null, hypeMap: {}, feed: [] }) }));
+vi.mock('@/lib/sec/read', async (original) => ({ ...(await original<object>()), readSecCompany: async () => null }));
+vi.mock('@/lib/emerging-winner/insider-filings', async (original) => ({ ...(await original<object>()), getInsiderFilingsKept: async () => null }));
 
 import { demoDashboardData } from '@/lib/demo-data';
 import { POST } from '../route';
@@ -31,6 +43,7 @@ beforeEach(() => {
   const [first] = demoDashboardData.signals;
   mocks.data = {
     ...demoDashboardData,
+    generatedFrom: 'supabase',
     mode: 'supabase',
     unavailable: false,
     portfolio: [],
@@ -71,10 +84,34 @@ describe('a question put to every scanned company', () => {
     expect(mocks.answerWith).not.toHaveBeenCalled();
   });
 
-  it('still refuses advice first', async () => {
-    const reply = await ask('Which of the best stocks should I buy for the long term?');
+  it.each([
+    'Which of the best stocks should I buy for the long term?',
+    // Asked without "should I": still a question about what to buy, so the same refusal and no list.
+    'What are the best stocks to buy for the long term?',
+    'Which are the best companies to invest in over three years?',
+  ])('refuses advice and reads no ranking: %s', async (question) => {
+    const reply = await ask(question);
     expect(reply.text).toContain('research only');
+    expect(reply.text).not.toContain('highest first');
     expect(mocks.ranking).not.toHaveBeenCalled();
     expect(mocks.answerWith).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    // A future return, another measure, and a company Lyra does not scan: each goes on as it did before this answer.
+    'Which stocks will give the best returns over three years?',
+    'Rank the companies by dividend yield',
+    'Where does Tesla rank?',
+  ])('gives no ranking for: %s', async (question) => {
+    mocks.answerWith.mockResolvedValue({ ok: true, text: 'Lyra holds nothing on that.', provider: 'groq', model: 'openai/gpt-oss-120b', usage: null, costUsd: 0, via: 'free_pool' });
+    const reply = await ask(question);
+    expect(mocks.ranking).not.toHaveBeenCalled();
+    expect(JSON.stringify(reply)).not.toContain('highest first');
+  });
+
+  it('names its sources in a list', async () => {
+    mocks.ranking.mockResolvedValue([company('AMD', -0.5), company('MU', 0.5)]);
+    const reply = await ask('Rank the companies over three years');
+    expect(reply.text).toContain('Newest figures, each with its source: recovery score 30 Dec 2026 (A stored source);');
   });
 });
