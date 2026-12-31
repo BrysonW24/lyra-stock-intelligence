@@ -154,7 +154,8 @@ def choose(picks: list[dict[str, Any]], since: str, as_of: str, lists: Lists, nu
     def search(pick: dict[str, Any], where: list[tuple[str | None, int]]) -> dict[str, Any]:
         code = pick.get("code")
         for symbol, cik in where:
-            if (pick["form"], code, cik) in companies:
+            # A search moves on to another company each time. A pick that names its company can have several filings from it.
+            if "search" in pick and (pick["form"], code, cik) in companies:
                 continue
             try:
                 rows = [row for row in lists.of(cik, symbol) if fits(row, pick, since, as_of) and row["accession"] not in taken]
