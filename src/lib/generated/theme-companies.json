@@ -269,7 +269,7 @@
     "exposure": "supplier",
     "whyItMatters": "A long power contract can help fund a reactor restart.",
     "evidence": 88,
-    "evidenceSummary": "Constellation signed a 20-year power agreement with Microsoft. The proposed Crane restart still needed regulatory approvals when announced.",
+    "evidenceSummary": "In June 2026, the US nuclear regulator said it expected to decide in 2027 whether Constellation can restart its Crane plant. The restart would return more than 800 megawatts to the grid.",
     "financialQuality": 82,
     "liquidity": 90,
     "crowding": 74,
@@ -280,11 +280,12 @@
       "Power price normalisation would compress margins",
       "Nuclear operating incidents carry asymmetric downside"
     ],
-    "sourceDate": "2024-09-20",
-    "sourceUrl": "https://investors.constellationenergy.com/news-releases/news-release-details/constellation-launch-crane-clean-energy-center-restoring-jobs",
+    "sourceDate": "2026-06-09",
+    "sourceUrl": "https://www.nrc.gov/sites/default/files/cdn/doc-collection-news/2026/26-061.pdf",
     "scoredAs": {
       "exposure": "direct"
-    }
+    },
+    "roleChecked": "2026-12-31"
   },
   {
     "symbol": "VST",
@@ -575,7 +576,7 @@
     "exposure": "direct",
     "whyItMatters": "AST SpaceMobile aims to connect ordinary mobile phones beyond the reach of ground towers.",
     "evidence": 55,
-    "evidenceSummary": "AST SpaceMobile said BlueBird 6 reached orbit after launching on 23 December 2025.",
+    "evidenceSummary": "In August 2026, AST SpaceMobile said three more satellites, BlueBirds 11 to 13, had reached orbit.",
     "financialQuality": 30,
     "liquidity": 75,
     "crowding": 80,
@@ -586,8 +587,9 @@
       "Repeated capital raises to fund constellation",
       "Launch cadence dependence on third parties"
     ],
-    "sourceDate": "2025-12-24",
-    "sourceUrl": "https://www.businesswire.com/news/home/20251222922862/en/AST-SpaceMobile-Announces-Successful-Orbital-Launch-of-BlueBird-6-the-Largest-Commercial-Communications-Array-Ever-Deployed-in-Low-Earth-Orbit"
+    "sourceDate": "2026-08-05",
+    "sourceUrl": "https://www.businesswire.com/news/home/20260805761351/en/AST-SpaceMobile-Announces-Successful-Orbital-Launch-of-BlueBirds-11-12-and-13",
+    "roleChecked": "2026-12-31"
   },
   {
     "symbol": "KTOS",
@@ -628,7 +630,7 @@
     "exposure": "supplier",
     "whyItMatters": "HEICO supplies specialised components through its subsidiaries.",
     "evidence": 85,
-    "evidenceSummary": "HEICO said Sierra Microwave designed and manufactured flight-critical components for the James Webb Space Telescope.",
+    "evidenceSummary": "In April 2026, HEICO said three of its businesses had supplied electronic parts for NASA’s Artemis II mission.",
     "financialQuality": 88,
     "liquidity": 80,
     "crowding": 62,
@@ -639,8 +641,9 @@
       "Acquisition pipeline must keep replenishing growth",
       "Commercial aero cycle exposure"
     ],
-    "sourceDate": "2022-01-11",
-    "sourceUrl": "https://heico.com/2022/01/11/heico-subsidiary-supplies-components-on-james-webb-space-telescope/"
+    "sourceDate": "2026-04-13",
+    "sourceUrl": "https://heico.com/2026/04/13/three-heico-subsidiaries-supply-mission-critical-parts-for-artemis-ii-launch/",
+    "roleChecked": "2026-12-31"
   },
   {
     "symbol": "BKSY",
@@ -758,9 +761,9 @@
     ],
     "sizeBucket": "mid",
     "exposure": "direct",
-    "whyItMatters": "Cooling systems affect how much heat a nuclear-powered data centre can handle.",
+    "whyItMatters": "Data centres need steady power, and a new reactor takes years to build.",
     "evidence": 30,
-    "evidenceSummary": "Oklo and Vertiv agreed to work together on cooling designs for these sites.",
+    "evidenceSummary": "In January 2026, Oklo and Meta agreed on plans for a 1.2 gigawatt nuclear site in Ohio. The first part could run as early as 2030.",
     "financialQuality": 25,
     "liquidity": 68,
     "crowding": 80,
@@ -771,8 +774,9 @@
       "HALEU fuel supply is itself a bottleneck",
       "Valuation is almost entirely narrative"
     ],
-    "sourceDate": "2025-07-22",
-    "sourceUrl": "https://investor.oklo.com/news/news-details/2025/Oklo-and-Vertiv-Announce-Collaboration-to-Advance-Power-and-Cooling-Solutions-for-Hyperscale-and-Colocation-Data-Centers-in-the-United-States/default.aspx"
+    "sourceDate": "2026-01-09",
+    "sourceUrl": "https://oklo.com/newsroom/news-details/2026/Oklo-Meta-Announce-Agreement-in-Support-of-1-2-GW-Nuclear-Energy-Development-in-Southern-Ohio/default.aspx",
+    "roleChecked": "2026-12-31"
   },
   {
     "symbol": "LEU",
@@ -1353,7 +1357,7 @@
     "exposure": "direct",
     "whyItMatters": "NextEra invests in grid infrastructure and new sources of power.",
     "evidence": 92,
-    "evidenceSummary": "NextEra reported about US$2 billion of capital spending across Florida Power & Light in the second quarter of 2025.",
+    "evidenceSummary": "In July 2026, NextEra was chosen to build up to 4.6 gigawatts of gas power and batteries for a data centre site in Kentucky. The final contracts were not signed.",
     "financialQuality": 85,
     "liquidity": 96,
     "crowding": 70,
@@ -1364,8 +1368,9 @@
       "Interest rates pressure a capital-heavy model",
       "Renewables policy shifts alter project economics"
     ],
-    "sourceDate": "2025-07-23",
-    "sourceUrl": "https://www.investor.nexteraenergy.com/~/media/Files/N/NEE-IR/reports-and-fillings/quarterly-earnings/2025/Q2%202025/2025-0723%20NEEQ22025News%20Release%20vFINAL.pdf"
+    "sourceDate": "2026-07-29",
+    "sourceUrl": "https://newsroom.nexteraenergy.com/2026-07-29-DOE-Site-in-Western-Kentucky-Revitalized-with-Data-Center-Campus-and-Dedicated-Energy-Project,-Creating-Jobs-and-Protecting-Residents-and-Businesses-from-Costs",
+    "roleChecked": "2026-12-31"
   },
   {
     "symbol": "TLN",
@@ -1748,7 +1753,7 @@
     "exposure": "direct",
     "whyItMatters": "Uranium sold by a producer can include material bought elsewhere.",
     "evidence": 60,
-    "evidenceSummary": "Of the uranium enCore sold in 2024, 140,000 pounds came from its Rosita and Alta Mesa plants.",
+    "evidenceSummary": "enCore sold 685,000 pounds of uranium in the nine months to September 2026. It produced 125,000 pounds of that and bought the rest.",
     "financialQuality": 35,
     "liquidity": 55,
     "crowding": 45,
@@ -1759,8 +1764,9 @@
       "Higher-cost ISR ounces are sensitive to uranium prices",
       "Growth funded partly through equity issuance"
     ],
-    "sourceDate": "2025-03-03",
-    "sourceUrl": "https://encore.mediaroom.com/2025-03-03-enCore-Energy-Corp-Reports-Fiscal-Year-2024-Financial-Results-and-Files-Annual-Report-on-Form-10-K"
+    "sourceDate": "2026-11-12",
+    "sourceUrl": "https://www.prnewswire.com/news-releases/encore-energy-reports-third-quarter-2026-financial-and-operating-results-302937105.html",
+    "roleChecked": "2026-12-31"
   },
   {
     "symbol": "LTBR",
@@ -1912,7 +1918,7 @@
     "exposure": "direct",
     "whyItMatters": "Data centres need equipment that can handle higher voltages.",
     "evidence": 40,
-    "evidenceSummary": "Navitas announced a collaboration with NVIDIA on an 800-volt power system. The announcement did not confirm a production contract.",
+    "evidenceSummary": "In February 2026, Navitas announced a 10 kilowatt power unit for 800-volt AI data centres. The release gives no orders for it.",
     "financialQuality": 30,
     "liquidity": 55,
     "crowding": 55,
@@ -1923,8 +1929,9 @@
       "Infineon and other large rivals push into GaN and SiC",
       "Cash burn raises ongoing dilution risk"
     ],
-    "sourceDate": "2025-05-21",
-    "sourceUrl": "https://ir.navitassemi.com/news-releases/news-release-details/nvidia-selects-navitas-collaborate-next-generation-800-v-hvdc"
+    "sourceDate": "2026-02-24",
+    "sourceUrl": "https://ir.navitassemi.com/news-releases/news-release-details/navitas-semiconductor-announces-fourth-quarter-and-full-year-0",
+    "roleChecked": "2026-12-31"
   },
   {
     "symbol": "AMKR",
@@ -3085,7 +3092,7 @@
     "exposure": "second-order",
     "whyItMatters": "Google is a customer and investor in fusion. It does not build the plant.",
     "evidence": 93,
-    "evidenceSummary": "Google agreed to buy 200 megawatts from Commonwealth Fusion Systems’ planned plant in Virginia, and invested in the company again.",
+    "evidenceSummary": "By July 2026, Google and Eni had agreed to buy more than half the power from Commonwealth Fusion Systems’ planned plant. It aims to supply the grid in the early 2030s.",
     "financialQuality": 97,
     "liquidity": 99,
     "crowding": 93,
@@ -3096,8 +3103,8 @@
       "PPA is anchored on SPARC achieving net fusion energy, expected 2027 - a physics milestone, not a certainty",
       "ARC grid power is early-2030s at best"
     ],
-    "sourceDate": "2025-06-30",
-    "sourceUrl": "https://blog.google/company-news/outreach-and-initiatives/sustainability/our-latest-bet-on-a-fusion-powered-future/",
+    "sourceDate": "2026-07-30",
+    "sourceUrl": "https://www.prnewswire.com/news-releases/commonwealth-fusion-systems-raises-another-1-billion-bringing-total-capital-raised-to-4-billion-302837638.html",
     "roleChecked": "2026-12-31",
     "themeTieNote": "Agreed to buy power from a planned fusion plant."
   },
@@ -3112,7 +3119,7 @@
     "exposure": "second-order",
     "whyItMatters": "Eni is a shareholder in Commonwealth Fusion Systems and a future customer. Oil and gas remain its main business.",
     "evidence": 90,
-    "evidenceSummary": "Eni signed a power agreement worth more than US$1 billion for a planned plant in Virginia. Grid connection is expected in the early 2030s.",
+    "evidenceSummary": "By July 2026, Eni and Google had agreed to buy more than half the power from Commonwealth Fusion Systems’ planned plant. It aims to supply the grid in the early 2030s.",
     "financialQuality": 88,
     "liquidity": 95,
     "crowding": 55,
@@ -3123,8 +3130,8 @@
       "ARC delivery is early-2030s; PPA value realization depends on SPARC net-energy success",
       "ADR holders carry EUR/USD and Italian fiscal-policy exposure"
     ],
-    "sourceDate": "2025-09-22",
-    "sourceUrl": "https://www.eni.com/en-IT/media/press-release/2025/09/pr-eni-commonwealth-fusion-systems-1-billion-power-production-energy.html",
+    "sourceDate": "2026-07-30",
+    "sourceUrl": "https://www.prnewswire.com/news-releases/commonwealth-fusion-systems-raises-another-1-billion-bringing-total-capital-raised-to-4-billion-302837638.html",
     "roleChecked": "2026-12-31",
     "themeTieNote": "Agreed to buy power from a planned fusion plant."
   },
