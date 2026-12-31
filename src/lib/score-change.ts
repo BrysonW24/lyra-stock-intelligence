@@ -1,5 +1,4 @@
-import { adjacentSessions, exchangeOf } from '@/lib/market-calendar';
-import { localDayIso } from '@/lib/local-day';
+import { adjacentSessions, exchangeOf, type Exchange } from '@/lib/market-calendar';
 import { SCORE_COMPONENTS } from '@/lib/score-breakdown';
 import { isPreviousTradingDay } from '@/lib/score-comparison';
 import { SCORE_RULES, SCORE_RULES_VERSION, type ScoreRuleKey } from '@/lib/score-model';
@@ -58,13 +57,16 @@ function readingWords(signal: ScoreChangeRow, was: ScoreReadings): Record<keyof 
   };
 }
 
+/** YYYY-MM-DD where each exchange is. Kept, because every scanned row is read through it. */
+const dayIn = (timeZone: string) => new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' });
+const EXCHANGE_DAY: Record<Exchange, Intl.DateTimeFormat> = { US: dayIn('America/New_York'), ASX: dayIn('Australia/Sydney') };
+
 /** Two stored scans may stand beside each other on one trading day or across two that follow on, never over a gap. */
-function scansFollowOn(symbol: string, from: string, to: string): boolean {
+export function scansFollowOn(symbol: string, from: string, to: string): boolean {
   const [start, end] = [new Date(from), new Date(to)];
   if (!(start.getTime() < end.getTime())) return false;
   const exchange = exchangeOf(symbol);
-  const zone = exchange === 'ASX' ? 'Australia/Sydney' : 'America/New_York';
-  const [first, last] = [localDayIso(start, zone), localDayIso(end, zone)];
+  const [first, last] = [EXCHANGE_DAY[exchange].format(start), EXCHANGE_DAY[exchange].format(end)];
   return first === last || adjacentSessions(first, last, exchange);
 }
 

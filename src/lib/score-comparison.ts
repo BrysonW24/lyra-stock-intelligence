@@ -19,11 +19,12 @@ export function isPreviousTradingDay(signal: Pick<SignalRow, 'symbol' | 'scoredD
 /** What a row says in place of its change when the earlier close is not the trading day before. */
 export const NOT_COMPARED = 'not compared';
 
-type Compared = Pick<SignalRow, 'score' | 'scoreDelta' | 'scoredOn' | 'dailyComparison'>;
+type Compared = Pick<SignalRow, 'score' | 'scoreDelta' | 'scoredOn' | 'dailyComparison' | 'scanComparison'>;
 
-/** A row's change in score, or null when its daily score has no previous trading day to stand against. */
+/** A row's change in score, or null when a trading day is missing between its two scores, whether from daily prices or from two scans. */
 export function comparedDelta(signal: Compared): number | null {
-  return signal.scoredOn === 'daily' && signal.dailyComparison === null ? null : signal.scoreDelta;
+  const missed = signal.scoredOn === 'daily' ? signal.dailyComparison === null : signal.scanComparison?.skipped;
+  return missed ? null : signal.scoreDelta;
 }
 
 /** The same in words, for a row with no room to name the two days: "+3", "no change", "first scan" or "not compared". */
