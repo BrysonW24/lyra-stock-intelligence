@@ -11,8 +11,7 @@
     "sourceName": "Meta first quarter results (2026-04-29)",
     "relevance": 92,
     "smallCapRelevance": 55,
-    "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1326801/000162828026028364/meta-03312026xexhibit991.htm",
-    "checked": "2026-12-31"
+    "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1326801/000162828026028364/meta-03312026xexhibit991.htm"
   },
   {
     "id": "ce-2025-09-coreweave-openai-contract",
@@ -29,8 +28,7 @@
     "sourceName": "CoreWeave press release (2025-09-25)",
     "relevance": 88,
     "smallCapRelevance": 62,
-    "sourceUrl": "https://investors.coreweave.com/news/news-details/2025/CoreWeave-Expands-Agreement-with-OpenAI-by-up-to-6-5B/default.aspx",
-    "checked": "2026-12-31"
+    "sourceUrl": "https://investors.coreweave.com/news/news-details/2025/CoreWeave-Expands-Agreement-with-OpenAI-by-up-to-6-5B/default.aspx"
   },
   {
     "id": "ce-2024-01-rklb-sda-award",
@@ -47,8 +45,7 @@
     "sourceName": "Rocket Lab press release (2024-01-08)",
     "relevance": 85,
     "smallCapRelevance": 78,
-    "sourceUrl": "https://www.businesswire.com/news/home/20240108098500/en",
-    "checked": "2026-12-31"
+    "sourceUrl": "https://www.businesswire.com/news/home/20240108098500/en"
   },
   {
     "id": "ce-2025-01-gev-us-factories",
@@ -65,8 +62,7 @@
     "sourceName": "GE Vernova press release (2025-01-29)",
     "relevance": 84,
     "smallCapRelevance": 58,
-    "sourceUrl": "https://www.gevernova.com/news/press-releases/ge-vernova-invest-almost-600-million-us-factories-facilities-over-next-two-years",
-    "checked": "2026-12-31"
+    "sourceUrl": "https://www.gevernova.com/news/press-releases/ge-vernova-invest-almost-600-million-us-factories-facilities-over-next-two-years"
   },
   {
     "id": "ce-2025-03-tsmc-us-expansion",
@@ -83,13 +79,12 @@
     "sourceName": "TSMC press release (2025-03-04)",
     "relevance": 90,
     "smallCapRelevance": 45,
-    "sourceUrl": "https://pr.tsmc.com/english/news/3210",
-    "checked": "2026-12-31"
+    "sourceUrl": "https://pr.tsmc.com/english/news/3210"
   },
   {
     "id": "ce-2025-06-oklo-eielson-notice",
     "date": "2025-06-11",
-    "type": "contract",
+    "type": "contract-notice",
     "actor": "US Air Force",
     "beneficiary": "Oklo",
     "symbol": "OKLO",
@@ -100,8 +95,7 @@
     "sourceName": "US Air Force (2025-06-11)",
     "relevance": 76,
     "smallCapRelevance": 92,
-    "sourceUrl": "https://www.af.mil/News/Article-Display/Article/4213048/microreactor-pilot-reaches-major-project-milestone/",
-    "checked": "2026-12-31"
+    "sourceUrl": "https://www.af.mil/News/Article-Display/Article/4213048/microreactor-pilot-reaches-major-project-milestone/"
   },
   {
     "id": "ce-2024-12-rdw-afrl-contract",
@@ -118,13 +112,12 @@
     "sourceName": "Redwire press release (2024-12-10)",
     "relevance": 68,
     "smallCapRelevance": 90,
-    "sourceUrl": "https://ir.redwirespace.com/news-events/press-releases/detail/150/redwire-awarded-45-million-contract-from-air-force",
-    "checked": "2026-12-31"
+    "sourceUrl": "https://ir.redwirespace.com/news-events/press-releases/detail/150/redwire-awarded-45-million-contract-from-air-force"
   },
   {
     "id": "ce-2026-06-uuuu-osc-loan",
     "date": "2026-06-18",
-    "type": "investment",
+    "type": "conditional-loan",
     "actor": "US Department of Defense",
     "beneficiary": "Energy Fuels",
     "symbol": "UUUU",
@@ -136,8 +129,7 @@
     "sourceName": "Energy Fuels quarterly report (30 Sep 2026)",
     "relevance": 74,
     "smallCapRelevance": 88,
-    "sourceUrl": "https://www.sec.gov/Archives/edgar/data/0001385849/000138584926000037/efr-20260930.htm",
-    "checked": "2026-12-31"
+    "sourceUrl": "https://www.sec.gov/Archives/edgar/data/0001385849/000138584926000037/efr-20260930.htm"
   },
   {
     "id": "ce-2026-04-vrt-strategic-thermal-labs",
@@ -152,8 +144,7 @@
     "relevance": 72,
     "smallCapRelevance": 50,
     "beneficiary": "Strategic Thermal Labs",
-    "sourceUrl": "https://investors.vertiv.com/news/news-details/2026/Vertiv-Strengthens-Liquid-Cooling-System-Capability-with-Acquisition-of-Strategic-Thermal-Labs/default.aspx",
-    "checked": "2026-12-31"
+    "sourceUrl": "https://investors.vertiv.com/news/news-details/2026/Vertiv-Strengthens-Liquid-Cooling-System-Capability-with-Acquisition-of-Strategic-Thermal-Labs/default.aspx"
   },
   {
     "id": "ce-2024-09-msft-crane-ppa",
@@ -169,13 +160,12 @@
     "sourceName": "Constellation press release (2024-09-20)",
     "relevance": 90,
     "smallCapRelevance": 40,
-    "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1868275/000186827524000058/ceg-202409208kexh991.htm",
-    "checked": "2026-12-31"
+    "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1868275/000186827524000058/ceg-202409208kexh991.htm"
   },
   {
     "id": "ce-2025-07-mp-dod-offtake",
     "date": "2025-07-10",
-    "type": "offtake",
+    "type": "investment",
     "actor": "US Department of Defense",
     "beneficiary": "MP Materials",
     "symbol": "MP",
@@ -187,8 +177,7 @@
     "sourceName": "MP Materials press release (2025-07-10)",
     "relevance": 86,
     "smallCapRelevance": 72,
-    "sourceUrl": "https://www.businesswire.com/news/home/20250710526348/en",
-    "checked": "2026-12-31"
+    "sourceUrl": "https://www.businesswire.com/news/home/20250710526348/en"
   },
   {
     "id": "ce-2025-06-leu-haleu-contract",
@@ -205,8 +194,7 @@
     "sourceName": "Centrus Energy press release (2025-06-20)",
     "relevance": 75,
     "smallCapRelevance": 86,
-    "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1065059/000106505925000035/exhibit991p31yrextension.htm",
-    "checked": "2026-12-31"
+    "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1065059/000106505925000035/exhibit991p31yrextension.htm"
   },
   {
     "id": "ce-2025-11-rcat-army-srr",
@@ -223,8 +211,7 @@
     "sourceName": "Red Cat third quarter results (2025-11-13)",
     "relevance": 62,
     "smallCapRelevance": 95,
-    "sourceUrl": "https://ir.redcatholdings.com/news-events/press-releases/detail/204/red-cat-holdings-reports-q3-2025-revenue-growth-of-646-yy-sequential-quarterly-revenue-growth-of-200-guides-q4-revenue-to-1455-yy-fy-2025-revenue-guidance-to-124-yy-beating-q3-revenue-consensus-expectations",
-    "checked": "2026-12-31"
+    "sourceUrl": "https://ir.redcatholdings.com/news-events/press-releases/detail/204/red-cat-holdings-reports-q3-2025-revenue-growth-of-646-yy-sequential-quarterly-revenue-growth-of-200-guides-q4-revenue-to-1455-yy-fy-2025-revenue-guidance-to-124-yy-beating-q3-revenue-consensus-expectations"
   },
   {
     "id": "ce-2026-02-amzn-capex-guide",
@@ -239,13 +226,12 @@
     "sourceName": "Amazon fourth quarter results (2026-02-05)",
     "relevance": 93,
     "smallCapRelevance": 55,
-    "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1018724/000101872426000002/amzn-20251231xex991.htm",
-    "checked": "2026-12-31"
+    "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1018724/000101872426000002/amzn-20251231xex991.htm"
   },
   {
     "id": "ce-2024-05-asts-verizon-commitment",
     "date": "2024-05-29",
-    "type": "investment",
+    "type": "commitment",
     "actor": "Verizon",
     "beneficiary": "AST SpaceMobile",
     "symbol": "ASTS",
@@ -257,8 +243,7 @@
     "sourceName": "AST SpaceMobile press release (2024-05-29)",
     "relevance": 70,
     "smallCapRelevance": 68,
-    "sourceUrl": "https://www.businesswire.com/news/home/20240529554741/en",
-    "checked": "2026-12-31"
+    "sourceUrl": "https://www.businesswire.com/news/home/20240529554741/en"
   },
   {
     "id": "ce-2024-11-apple-globalstar-expansion",

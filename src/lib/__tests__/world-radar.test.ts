@@ -135,7 +135,7 @@ describe('raises and loans read as what they are', () => {
 
 describe('capital news happened when, and to whom, the row says', () => {
   const events = getCapitalEvents();
-  it('links every event dated 2026 to the page it was read from', () => {
+  it('links every event dated 2026 to a publication', () => {
     const recent = events.filter(({ date }) => date >= '2026-01-01');
     expect(recent.length).toBeGreaterThan(0);
     for (const { id, sourceUrl } of recent) expect(sourceUrl, id).toMatch(/^https:\/\/\S+$/);
@@ -145,6 +145,13 @@ describe('capital news happened when, and to whom, the row says', () => {
     expect(one('RKLB')).toEqual([['US Space Development Agency', '2024-01-08', 515]]);
     expect(one('RDW')).toEqual([['US Air Force Research Laboratory', '2024-12-10', 45]]);
     expect(one('LEU')).toEqual([['US Department of Energy', '2025-06-20', 110]]);
+  });
+  it('never writes a notice as a contract, a conditional loan as money paid, or shares bought as a supply deal', () => {
+    const title = (symbol: string) => events.filter((event) => event.symbol === symbol && event.sourceUrl).map((event) => [capitalAmount(event.amountUsdM), capitalEventWords(event)]);
+    expect(title('OKLO')).toEqual([[null, 'notice of a contract with Oklo']]);
+    expect(title('UUUU')).toEqual([['US$725M', 'conditional loan to Energy Fuels']]);
+    expect(title('MP')).toEqual([['US$400M', 'investment in MP Materials']]);
+    expect(title('ASTS')).toEqual([['US$100M', 'commitment to AST SpaceMobile']]);
   });
 });
 
