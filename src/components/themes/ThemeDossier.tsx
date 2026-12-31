@@ -312,7 +312,7 @@ export function ThemeDossier({ theme, backHref = '/themes', nodes, companies, ev
                     </a>
                   )}
                   {publication && company.sourceDate && company.sourceDate.slice(0, 7) > RESEARCH_MONTH && (
-                    <p className="text-xs text-ink-3">Published after Lyra’s {RESEARCH_AS_OF} role assessment. Review this later source separately.</p>
+                    <p className="text-xs text-ink-3"><Sentences plain headline={`Published after Lyra’s ${RESEARCH_AS_OF} role assessment.`} lines={['Review this later source separately.']} /></p>
                   )}
                   <div>
                     <KeyValueLine label="Research score" value={`${company.score.total} of 100`} />

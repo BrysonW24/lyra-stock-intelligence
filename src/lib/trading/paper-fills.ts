@@ -308,14 +308,14 @@ export async function runClose(symbol: string, owner: string | null, settle?: ()
   const pos = summary.positions.find((p) => p.symbol === sym);
   if (!pos || pos.quantity <= 0) return { status: 'no_position', symbol: sym };
 
-  if (request && (!Number.isFinite(request.quantity) || request.quantity <= 0 || request.quantity > request.expectedShares || request.expectedShares !== pos.quantity)) return { status: 'error', symbol: sym, error: 'Your practice shares changed. Read your holding again before selling.' };
+  if (request && (!Number.isFinite(request.quantity) || request.quantity <= 0 || request.quantity > request.expectedShares || request.expectedShares !== pos.quantity)) return { status: 'error', symbol: sym, error: 'Your practice shares changed, so read your holding again before selling.' };
   const soldQuantity = request?.quantity ?? pos.quantity;
   const signal = data.signals.find((s) => s.symbol === sym);
   // A sale at the price paid would be kept as a trade that broke even, which nobody measured. A sample price is not a price.
   const referencePrice = markPrice(signal);
   if (!signal || !referencePrice) return { status: 'error', symbol: sym, error: "Lyra has no price for this share right now, so it can't be sold yet.\nYour holding is unchanged." };
   if (request?.expectedPrice !== undefined && referencePrice !== request.expectedPrice) {
-    return { status: 'error', symbol: sym, error: 'The price changed. Open the sale again to check it. No shares were sold.' };
+    return { status: 'error', symbol: sym, error: 'No shares were sold because the price changed, so open the sale again to check it.' };
   }
   const intent = buildPaperOrderIntent({
     userId: 'local',

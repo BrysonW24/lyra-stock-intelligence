@@ -283,12 +283,12 @@ export async function PUT(request: NextRequest) {
     if (rpcError) {
       if (rpcError.code === 'PGRST202' || rpcError.code === '42883') {
         return NextResponse.json(
-          { ok: false, error: 'Saving holdings is temporarily unavailable. Nothing was added. Try again later.' },
+          { ok: false, error: 'Nothing was added because saving holdings is temporarily unavailable, so try again later.' },
           { status: 503 },
         );
       }
       return NextResponse.json(
-        { ok: false, error: saveRefused(rpcError, 'portfolio.put', rpcError.code ? NOT_SAVED : 'Lyra could not confirm the save. Check your portfolio before trying again.') },
+        { ok: false, error: saveRefused(rpcError, 'portfolio.put', rpcError.code ? NOT_SAVED : 'Lyra could not confirm the save, so check your portfolio before trying again.') },
         { status: 400 },
       );
     }
@@ -305,7 +305,7 @@ export async function PUT(request: NextRequest) {
       || returned.some((symbol) => !sentSymbols.has(symbol))
       || answer.inserted !== rows.filter(({ row }) => added.includes(row.symbol)).length) {
       return NextResponse.json(
-        { ok: false, error: 'Lyra could not confirm the save. Check your portfolio before trying again.' },
+        { ok: false, error: 'Lyra could not confirm the save, so check your portfolio before trying again.' },
         { status: 502 },
       );
     }

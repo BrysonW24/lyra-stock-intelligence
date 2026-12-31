@@ -1,5 +1,6 @@
 'use client';
 
+import { SentencesText } from '@/components/Sentences';
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Flag } from 'lucide-react';
@@ -331,7 +332,7 @@ export function SimpleGoal({
           ) : bookLine ? (
             <p className="text-sub text-ink-2">{bookLine}</p>
           ) : null}
-          {totalsNote ? <p className="text-xs text-ink-2">{totalsNote}</p> : null}
+          {totalsNote ? <p className="text-xs text-ink-2"><SentencesText text={totalsNote} /></p> : null}
           {goalNoCurrency && !cashUnread ? <p className="text-xs text-ink-2">Progress shows once your currency is set.</p> : null}
           {goalElsewhere ? (
             <div data-goal-elsewhere className="text-xs text-ink-2">

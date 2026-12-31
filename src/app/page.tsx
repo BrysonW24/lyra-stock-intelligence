@@ -180,7 +180,7 @@ export default async function OverviewPage({ searchParams }: { searchParams?: Pr
     && baseCurrency !== null && constraints?.cashAvailable === null && book.valued.length > 0;
   const uncounted = noneCounted(data.portfolio, book);
   const bookNote = [leftOutNote(book.note, uncounted), book.gainNote].filter(Boolean).join('. ');
-  const totalsNote = [sharesOnly && 'Shares only. No cash balance saved.', bookNote].filter(Boolean).join(' ') || null;
+  const totalsNote = [sharesOnly && 'Shares only.', sharesOnly && 'No cash balance saved.', bookNote].filter(Boolean).join(' ') || null;
   // A goal that could not be read is never "no goal", nor is it when only the older dollar figure, kept with the
   // reader's settings, could not be. While the goal is unread that figure is not drawn as the goal either: it may differ.
   const figureUnread = figureNotRead(constraints);

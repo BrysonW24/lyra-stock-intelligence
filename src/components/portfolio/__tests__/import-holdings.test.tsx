@@ -105,7 +105,8 @@ describe('ImportHoldings', () => {
     // The file also sells WOW.AX with no purchase. That sale is now offered and sent (#2164), so the count is of
     // holdings, and an absent sale acknowledgement leaves the result uncertain.
     await screen.findByText('Saved 1 holding.');
-    expect(screen.getByText('Lyra couldn’t confirm the sales of WOW.AX. Check your saved sales before trying again.')).toBeTruthy();
+    expect(screen.getByText('Lyra couldn’t confirm the sales of WOW.AX.')).toBeTruthy();
+    expect(screen.getByText('Check your saved sales before trying again.')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'View sales' }).getAttribute('href')).toBe('/portfolio/sold');
     expect(sent[0].holdings.map((row) => row.symbol)).toEqual(['CBA.AX', 'CBA.AX']);
     expect((sent[0] as { sales?: { symbol: string }[] }).sales?.map((sale) => sale.symbol)).toEqual(['WOW.AX']);
@@ -274,7 +275,8 @@ describe('ImportHoldings', () => {
     // The file also sells WOW.AX with no purchase. That sale is now offered and sent (#2164), so the count is of
     // holdings, and an absent sale acknowledgement leaves the result uncertain.
     await screen.findByText('Saved 1 holding.');
-    expect(screen.getByText('Lyra couldn’t confirm the sales of WOW.AX. Check your saved sales before trying again.')).toBeTruthy();
+    expect(screen.getByText('Lyra couldn’t confirm the sales of WOW.AX.')).toBeTruthy();
+    expect(screen.getByText('Check your saved sales before trying again.')).toBeTruthy();
     // One holding was not saved either, so the screen does not say the holdings were.
     expect(screen.queryByText('Your holdings were.')).toBeNull();
     expect(screen.getByText(/BHP.AX was not saved. Check the listing./)).toBeTruthy();

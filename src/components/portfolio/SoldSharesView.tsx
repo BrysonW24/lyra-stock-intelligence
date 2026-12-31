@@ -1,5 +1,6 @@
 'use client';
 
+import { Sentences } from '@/components/Sentences';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { FileUp } from 'lucide-react';
 import { Action, EmptyState, ListCard, Notice, TextAction } from '@/components/ScreenKit';
@@ -26,10 +27,10 @@ function savedWhen(at: string): string {
 }
 
 const purchaseNote = {
-  both: 'No purchase record. Excluded from gains and tax estimates.',
-  cost: 'Cost not known. Excluded from gains and tax estimates.',
-  date: 'Purchase date missing. Excluded from gains and tax estimates.',
-  partial: 'Some purchase details are missing. Only shares with a known cost and purchase date can count towards gains and tax estimates.',
+  both: ['No purchase record.', 'Excluded from gains and tax estimates.'],
+  cost: ['Cost not known.', 'Excluded from gains and tax estimates.'],
+  date: ['Purchase date missing.', 'Excluded from gains and tax estimates.'],
+  partial: ['Some purchase details are missing.', 'Only shares with a known cost and purchase date can count towards gains and tax estimates.'],
 };
 
 /** What was sold, at what price, and when. No figure is cut or broken over two lines. */
@@ -179,7 +180,7 @@ export function SoldSharesView() {
               <li key={sale.id} data-sale className={ROW}>
                 <div className="min-w-0 flex-1">
                   <SaleWords sale={sale} />
-                  {sale.missingPurchase && <p className="mt-1 text-small text-ink-2">{purchaseNote[sale.missingPurchase]}</p>}
+                  {sale.missingPurchase && <p className="mt-1 text-small text-ink-2"><Sentences plain headline={purchaseNote[sale.missingPurchase][0]} lines={purchaseNote[sale.missingPurchase].slice(1)} /></p>}
                 </div>
                 <TextAction label="Remove" ariaLabel={`Remove ${shares(sale.shares)} ${sale.symbol} sold ${writtenDay(sale.soldOn)}`} disabled={busy} onClick={() => ask([sale], null)} />
               </li>
@@ -197,7 +198,12 @@ export function SoldSharesView() {
                 </li>
               ))}
             </ListCard>
-            <p className="px-1 text-small text-ink-3">This is your saved sale history. A sale with unknown purchase cost or date is excluded from gains and tax estimates for those shares. Sales with known purchase cost and date can count. A missing sale price leaves proceeds unavailable here. Portfolio shows which sales count towards your return while you hold shares.</p>
+            <p className="px-1 text-small text-ink-3"><Sentences plain headline="This is your saved sale history." lines={[
+              'A sale with unknown purchase cost or date is excluded from gains and tax estimates for those shares.',
+              'Sales with known purchase cost and date can count.',
+              'A missing sale price leaves proceeds unavailable here.',
+              'Portfolio shows which sales count towards your return while you hold shares.',
+            ]} /></p>
           </div>
         </div>
       )}

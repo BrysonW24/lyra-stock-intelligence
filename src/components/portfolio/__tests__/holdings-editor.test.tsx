@@ -100,7 +100,7 @@ describe('HoldingsEditor', () => {
     press('Try again');
     expect(refresh).toHaveBeenCalledTimes(1);
     view.rerender(<HoldingsEditor data={{ ...account([]), unavailable: true } as DashboardData} />);
-    expect(await screen.findByText('Could not read your holdings again. Your edits are still here.')).toBeTruthy();
+    expect(await screen.findByText('Could not read your holdings again, but your edits are still here.')).toBeTruthy();
     expect(calls).toEqual([]);
   });
 
@@ -112,7 +112,7 @@ describe('HoldingsEditor', () => {
     const next = screen.getByRole('button', { name: 'Add holding' });
     next.focus();
     view.rerender(<HoldingsEditor data={{ ...account([]), unavailable: true } as DashboardData} />);
-    expect(await screen.findByText('Could not read your holdings again. Your edits are still here.')).toBeTruthy();
+    expect(await screen.findByText('Could not read your holdings again, but your edits are still here.')).toBeTruthy();
     expect(document.activeElement).toBe(next);
     expect(calls).toEqual([]);
   });

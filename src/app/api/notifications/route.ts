@@ -381,7 +381,7 @@ export async function PATCH(request: NextRequest) {
     const { error } = await supabase.from('user_alert_preferences').upsert(patch, { onConflict: 'user_id' });
     if (error) return NextResponse.json({ ok: false, error: saveRefused(error, 'notifications.preferences', 'Lyra could not save your alert choices, try again.') }, { status: 400 });
     if (!(await retireMutedLevelRetries(supabase, user.id, patch, new Date()))) {
-      return NextResponse.json({ ok: false, error: 'Your mute was saved. Lyra could not confirm older retries were stopped. Save the mute again before restoring alerts.' }, { status: 503 });
+      return NextResponse.json({ ok: false, error: 'Your mute was saved, but Lyra could not confirm older retries were stopped, so save it again before restoring alerts.' }, { status: 503 });
     }
     if (patch.mute_all === true || (typeof patch.muted_until === 'string' && Date.parse(patch.muted_until) > Date.now())) await record({ type: 'alert', channel: 'app', metric: 'paused' });
 
