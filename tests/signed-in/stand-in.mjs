@@ -258,7 +258,7 @@ function keepHoldings(rows, reader, method, sent, params) {
     }
     const made = asked.map((row, index) => ({
       id: `70000000-0000-4000-8000-${String(rows.length + index + 1).padStart(12, '0')}`,
-      brokerage_fee: 0, purchase_date: null, notes: null, is_active: true, created_at: at, updated_at: at, ...row,
+      brokerage_fee: 0, purchase_date: null, notes: null, currency: 'USD', is_active: true, created_at: at, updated_at: at, ...row,
     }));
     rows.push(...made);
     return { status: 201, rows: made };
@@ -266,6 +266,65 @@ function keepHoldings(rows, reader, method, sent, params) {
   const own = read(rows, params).filter((row) => row.user_id === reader);
   for (const row of own) Object.assign(row, sent, { updated_at: at });
   return { status: 200, rows: own };
+}
+
+const refused = (code, message) => ({ status: 400, body: { code, details: null, hint: null, message } });
+const currencyOf = (symbol) => (symbol.endsWith('.AX') ? 'AUD' : /^[A-Z][A-Z0-9-]*$/.test(symbol) ? 'USD' : null);
+const LEVELS = ['target_allocation_pct', 'stop_loss_price', 'take_profit_price', 'notes'];
+
+/** `add_holdings_if_absent` (migration 164): a name already held is left alone, and a new one is saved with every lot sent for it. */
+function addIfAbsent(rows, reader, { p_holdings: sent }) {
+  if (!Array.isArray(sent)) return refused('22023', 'holdings must be an array');
+  const lots = sent.map((lot) => ({ ...lot, symbol: String(lot.symbol ?? '').trim().toUpperCase() }));
+  const priced = (price) => price == null || price === '' || Number(price) > 0;
+  if (lots.some((lot) => !lot.symbol || !(Number(lot.quantity) > 0) || !priced(lot.average_buy_price))) {
+    return refused('22023', 'every holding needs a symbol, a quantity above zero, and a price above zero or no price');
+  }
+  const names = [...new Set(lots.map((lot) => lot.symbol))].sort();
+  const held = names.filter((name) => rows.some((row) => row.user_id === reader && row.symbol === name && row.is_active));
+  const fresh = names.filter((name) => !held.includes(name));
+  if (fresh.some((name) => { const own = lots.filter((lot) => lot.symbol === name); return own.length > 1 && own.some((lot) => !lot.purchase_date); })) {
+    return refused('P0001', 'Check the purchase dates before saving more than one lot of the same holding.');
+  }
+  const put = lots.filter((lot) => fresh.includes(lot.symbol));
+  keepHoldings(rows, reader, 'POST', put.map((lot) => ({
+    user_id: reader, symbol: lot.symbol, quantity: Number(lot.quantity), average_buy_price: lot.average_buy_price ? Number(lot.average_buy_price) : null,
+    brokerage_fee: Math.max(Number(lot.brokerage_fee ?? 0), 0), purchase_date: lot.purchase_date || null, notes: lot.notes || null, currency: currencyOf(lot.symbol),
+  })));
+  return { status: 200, body: { added: fresh, already_held: held, inserted: put.length } };
+}
+
+/**
+ * `replace_imported_holding` (migration 164): one name's lots become the ones sent, all or none. It is refused when a lot is not
+ * as the page was shown it, and a lot that leaves is switched off, never deleted.
+ */
+function replaceHolding(rows, reader, { p_symbol: symbol, p_seen: seen, p_rows: sent }) {
+  const unit = currencyOf(symbol ?? '');
+  if (!unit || !Array.isArray(seen) || !Array.isArray(sent) || !sent.length) return refused('22023', 'Unverified input');
+  const stored = rows.filter((row) => row.user_id === reader && row.symbol === symbol);
+  const shown = ['quantity', 'average_buy_price', 'brokerage_fee', 'purchase_date', 'is_active', 'currency', ...LEVELS];
+  const asShown = (row) => seen.some((lot) => lot.id === row.id && shown.every((key) => (lot[key] ?? null) === (row[key] ?? null)));
+  if (seen.length !== stored.length || !stored.every(asShown)) return refused('40001', 'Portfolio changed');
+  const marks = unit === 'AUD' ? ['AUD', 'USD', ''] : [unit];
+  if (stored.some((row) => row.is_active && !marks.includes(row.currency ?? ''))) return refused('22023', 'Check original currency');
+  if (sent.length > 1 && sent.some((lot) => !lot.purchase_date)) return refused('22023', 'Check purchase dates');
+  if (sent.some((lot) => !(lot.quantity > 0) || lot.average_buy_price < 0 || (lot.brokerage_fee ?? 0) < 0)) return refused('22023', 'Check quantity, cost and fees');
+  const ids = sent.map((lot) => lot.id).filter(Boolean);
+  if (new Set(ids).size !== ids.length || ids.some((id) => !stored.some((row) => row.id === id))) return refused('P0001', 'Repeated or unknown lot');
+
+  const at = new Date().toISOString();
+  for (const row of stored) if (row.is_active && !ids.includes(row.id)) Object.assign(row, { is_active: false, updated_at: at });
+  for (const lot of sent) {
+    const levels = Object.fromEntries(LEVELS.filter((key) => lot[key] != null).map((key) => [key, lot[key]]));
+    const row = stored.find((one) => one.id === lot.id);
+    // A lot that stays keeps the price and day it was found by.
+    if (row) Object.assign(row, levels, { quantity: lot.quantity, brokerage_fee: lot.brokerage_fee, is_active: true, updated_at: at });
+    else {
+      keepHoldings(rows, reader, 'POST', { user_id: reader, symbol, quantity: lot.quantity, average_buy_price: lot.average_buy_price,
+        brokerage_fee: lot.brokerage_fee, purchase_date: lot.purchase_date ?? null, currency: unit, ...levels });
+    }
+  }
+  return { status: 200, body: sent.length };
 }
 
 /** What `save_account_goal` and `clear_account_goal` do (migration 132): the plan and the older Money goal figure change together. */
@@ -442,6 +501,13 @@ export function startStandIn({ port = STAND_IN_PORT, rowsFile = join(HERE, 'rows
       }
       if ((name === 'log_buy_trade' || name === 'log_buy_trade_day_unknown') && reader && data.tables.user_trade_logs) {
         const saved = saveBuy(data.tables, reader, JSON.parse(body), { dayUnknown: name === 'log_buy_trade_day_unknown' });
+        note(`rpc ${name} ${saved.status === 200 ? 'kept' : 'refused'}`);
+        return send(saved.status, saved.body);
+      }
+      // The two saves the holdings page and setup make (holdings-kept.loop.ts, join-with-a-file.loop.ts), with the loop's rows only.
+      if ((name === 'add_holdings_if_absent' || name === 'replace_imported_holding') && data.tables.user_trade_logs) {
+        const save = name === 'add_holdings_if_absent' ? addIfAbsent : replaceHolding;
+        const saved = reader ? save(data.tables.portfolio_positions, reader, JSON.parse(body)) : refused('28000', 'Not signed in');
         note(`rpc ${name} ${saved.status === 200 ? 'kept' : 'refused'}`);
         return send(saved.status, saved.body);
       }
