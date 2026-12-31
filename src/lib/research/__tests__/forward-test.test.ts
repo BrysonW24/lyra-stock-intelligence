@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { tradingDayAfter } from '@/lib/trading/pretend-trades';
-import { WEIGHTS_VERSION, assessmentsFor, type Assessment, type FactorDayRow, type RankHorizon } from '../assessment-rows';
+import { assessmentsFor, type Assessment, type FactorDayRow } from '../assessment-rows';
 import { forwardTest, type Prices } from '../forward-test';
-import { rank } from '../rank';
 
 /** Thirty companies, so the top fifth is the first six: C00 to C05. By price alone it is the last six. */
 const NAMES = Array.from({ length: 30 }, (_, i) => `C${String(i).padStart(2, '0')}`);
@@ -305,31 +304,48 @@ it('has nothing to say with no rows', () => {
 });
 
 describe('the saved rows', () => {
-  const ORDER = ['technical', 'financial', 'funds', 'insiders', 'awards', 'chain', 'theme', 'news', 'downside'] as const;
-  const saved = (symbol: string, values: Partial<Record<(typeof ORDER)[number], number>>): FactorDayRow[] =>
-    ORDER.map((factor, i) => ({ day: FIRST_DAY, symbol, factor, value: values[factor] ?? null, code_version: 'v1', saved_at: `2026-01-05T22:30:0${i}+00:00` }));
+  // Technical, financial, funds, insiders, awards, chain, theme, news, downside.
+  const saved = (symbol: string, factor_values: Array<number | null>, over: Partial<FactorDayRow> = {}): FactorDayRow => ({
+    day: FIRST_DAY,
+    symbol,
+    revision: 0,
+    factor_values,
+    rules_version: 'factors-1 weights-1',
+    saved_at: '2026-01-05T22:30:08.123456+00:00',
+    ...over,
+  });
+  const AAA = [0.5, null, null, null, null, null, 0, -1, 1];
 
-  it('are scored for one horizon, with the companies that could not be counted', () => {
-    const rows = [...saved('AAA', { technical: 0.5, downside: 1, news: -1 }), ...saved('BBB', { funds: 1 }), ...saved('CCC', { technical: 1 }).slice(1)];
-    // Of 100: technical 55 at a half, downside 20 and news 10 against it. News is not price.
-    expect(assessmentsFor(rows.reverse(), 'recovery')).toEqual({
+  it('are scored for one horizon, with a middling factor counted and an unread one not', () => {
+    // Of 100: technical 55 at a half, downside 20 for it and news 10 against it. Theme was read, in the middle.
+    expect(assessmentsFor([saved('AAA', AAA), saved('BBB', [null, null, 1, null, null, null, null, null, null])], 'recovery')).toEqual({
       assessments: [
-        { assessedOn: FIRST_DAY, symbol: 'AAA', score: 68.75, priceScore: 73.75, coverage: 85, financialsRead: false, recordedAt: '2026-01-05T22:30:08+00:00', version: 'v1' },
+        { assessedOn: FIRST_DAY, symbol: 'AAA', score: 68.75, priceScore: 73.75, coverage: 95, financialsRead: false, recordedAt: '2026-01-05T22:30:08.123456+00:00', version: 'factors-1 weights-1' },
       ],
+      // Funds weigh nothing for a recovery, so BBB has no evidence for one.
       noEvidence: 1,
-      incomplete: 1,
+      corrections: 0,
     });
   });
 
-  it('are under a weights name that changes when a weight does', () => {
-    const weightsOf = (horizon: RankHorizon) =>
-      ORDER.map((_, i) => rank([{ symbol: 'AAA', factors: ORDER.map((__, j) => (i === j ? 1 : null)) }], horizon)[0]?.coverage ?? 0);
-    expect({ [WEIGHTS_VERSION]: [weightsOf('recovery'), weightsOf('six-month'), weightsOf('three-year')] }).toEqual({
-      'weights-1': [
-        [55, 5, 0, 0, 0, 0, 10, 10, 20],
-        [25, 20, 8, 7, 3, 5, 10, 10, 12],
-        [10, 40, 5, 5, 3, 8, 7, 7, 15],
-      ],
-    });
+  it('say when financials were read, and when price was not', () => {
+    const [only] = assessmentsFor([saved('AAA', [null, 0, null, null, null, null, null, null, null])], 'six-month').assessments;
+    expect(only).toMatchObject({ score: 50, coverage: 20, financialsRead: true, priceScore: null });
+  });
+
+  it('never use a correction, even one that comes first in the list', () => {
+    const corrected = saved('AAA', [1, 1, 1, 1, 1, 1, 1, 1, 1], { revision: 1, saved_at: '2026-01-05T23:00:00+00:00' });
+    const { assessments, corrections } = assessmentsFor([corrected, saved('AAA', AAA)], 'recovery');
+    expect(assessments.map((item) => item.score)).toEqual([68.75]);
+    expect(corrections).toBe(1);
+  });
+
+  it('go through the forward test under their rules version', () => {
+    const made = endToEnd([{ top: 10, fund: 4 }]);
+    const rows = NAMES.map((symbol, i) => saved(symbol, [1 - i / 20, null, null, null, null, null, null, null, 0]));
+    const { tested, leftOut } = forwardTest(assessmentsFor(rows, 'recovery').assessments, 'recovery', 'factors-1 weights-1', made.prices);
+    expect(tested.days[0]).toMatchObject({ companies: 30, topFifth: 6 });
+    expect(tested.days[0].overAverage).toBeCloseTo(7.7);
+    expect(leftOut).toEqual({ writtenLate: 0, corrections: 0, otherVersion: 0, unreadable: 0 });
   });
 });
