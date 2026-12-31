@@ -3,8 +3,9 @@
  *
  * The emerging-winners scan stores Form 4 trades only for the names it scores, so most ticker pages had
  * nothing to show. This reads the same record the worker reads (workers/emerging_winner/form4_source.py):
- * the company's filing index, then up to six Form 4 documents filed in the last 90 days, keeping only
- * private or open-market purchases (P) and sales (S). Free, no key, no database. Each company is read at most every
+ * the company's filing index, then up to six Form 4 documents filed in the last 90 days. Only private or
+ * open-market purchases (P) and sales (S) are trades. Every other code is kept apart, in `other`, and is never
+ * counted as buying or selling (./form4-codes.ts). Free, no key, no database. Each company is read at most every
  * six hours (shared cache). SEC asks for a declared User-Agent and at most ten requests a second:
  * requests start at least 150ms apart and a refusal (403 or 429) ends the read. Nothing is guessed: a
  * document that cannot be read is left out and the read says so.
@@ -13,6 +14,7 @@ import { cacheGet, cacheSet } from '@/lib/cache';
 import { archiveUrl, secCikMap, secGetter, SecRefused, submissionsUrl, SPACING_MS, type Submissions } from './client';
 import { reconcileAccessions } from './filing-accession';
 import { isFilingDay } from './filing-index';
+import { FORM4_CODES, type Form4Other } from './form4-codes';
 import { companyNumber, sameCompany, secTicker } from './identity';
 
 const READ_KEY = (symbol: string) => `sec:form4:v3:${symbol}`;
@@ -42,8 +44,10 @@ export type Form4Read =
       filings: Form4Filing[];
       /** Form 4 filings in the 90-day window, including ones with no qualifying trade. */
       filingsInWindow: number;
-      /** Filings not fully checked, including contradictory records, unanswered reads and those beyond the cap. */
+      /** Filings not fully checked, including contradictory records, amended forms, unanswered reads and those beyond the cap. */
       notRead: number;
+      /** Share lines with any other code, from the filings read. Not trades: nothing adds them to a purchase or a sale. */
+      other?: Form4Other[];
     }
   | { status: 'not-us' }
   /** SEC's records do not point to one company for the ticker, so no trades are shown. */
@@ -102,6 +106,27 @@ export function parseForm4Trades(xml: string): Form4Trade[] {
   return trades;
 }
 
+/**
+ * Pure: the share lines of one Form 4 that are neither P nor S, with what is written and nothing worked out. A code
+ * SEC does not list is kept as it is written. A share count or direction the form does not give plainly is null.
+ */
+export function parseForm4Other(xml: string): Omit<Form4Other, 'filed' | 'url'>[] {
+  return [...xml.matchAll(/<nonDerivativeTransaction>([\s\S]*?)<\/nonDerivativeTransaction>/g)].flatMap((match) => {
+    const block = match[1]!;
+    const code = (textIn(block, 'transactionCode') ?? '').toUpperCase();
+    if (code === 'P' || code === 'S' || !/^[A-Z]$/.test(code)) return [];
+    const shares = numberIn(block, 'transactionShares');
+    const acquired = (textIn(block, 'transactionAcquiredDisposedCode') ?? '').toUpperCase();
+    return [{
+      date: textIn(block, 'transactionDate'),
+      code,
+      meaning: Object.hasOwn(FORM4_CODES, code) ? FORM4_CODES[code]! : null,
+      direction: acquired === 'A' ? 'in' as const : acquired === 'D' ? 'out' as const : null,
+      shares: shares !== null && shares > 0 ? shares : null,
+    }];
+  });
+}
+
 /** Pure: the Form 4 filings in the window, newest first. */
 export function form4InWindow(submissions: Submissions, nowMs: number, windowDays = WINDOW_DAYS) {
   return form4Window(submissions, nowMs, windowDays).entries;
@@ -114,21 +139,27 @@ function form4Window(submissions: Submissions, nowMs: number, windowDays: number
   const end = new Date(nowMs).toISOString().slice(0, 10);
   const start = new Date(nowMs - windowDays * 86_400_000).toISOString().slice(0, 10);
   const out: { accession: string; filed: string; doc: string }[] = [];
+  let amended = 0;
   (recent?.form ?? []).forEach((form, index) => {
     const filed = recent?.filingDate?.[index];
     const accession = recent?.accessionNumber?.[index];
     const doc = recent?.primaryDocument?.[index];
-    if (form !== '4' || !isFilingDay(filed) || filed <= start || filed > end || !accession) return;
+    if ((form !== '4' && form !== '4/A') || !isFilingDay(filed) || filed <= start || filed > end || !accession) return;
     // Count a disputed accession once as unchecked, without spending a document slot on it.
     if (disputed.has(accession) || !doc) {
       withheld.add(accession);
       return;
     }
     if (first.get(accession) !== index) return;
+    // An amended form can repeat the trades of the form it corrects. Its trades are not added, and it counts as unchecked.
+    if (form === '4/A') {
+      amended += 1;
+      return;
+    }
     out.push({ accession, filed, doc });
   });
   const entries = out.sort((a, b) => b.filed.localeCompare(a.filed));
-  return { entries, total: entries.length + withheld.size, first };
+  return { entries, total: entries.length + withheld.size + amended, amended, first };
 }
 
 /** An archive response must not contradict its submissions row. Reporting owners have their own
@@ -193,9 +224,10 @@ export async function readForm4FromSec(symbol: string, options: Form4Options = {
       await cacheSet(READ_KEY(ticker), unclear, READ_KEEP_SECONDS);
       return unclear;
     }
-    const { entries, total, first } = form4Window(submissions, nowMs, WINDOW_DAYS);
+    const { entries, total, amended, first } = form4Window(submissions, nowMs, WINDOW_DAYS);
 
     const filings: Form4Filing[] = [];
+    const other: Form4Other[] = [];
     let read = 0;
     for (const entry of entries.slice(0, MAX_DOCS)) {
       const url = archiveUrl(cik, entry.accession, entry.doc);
@@ -211,18 +243,25 @@ export async function readForm4FromSec(symbol: string, options: Form4Options = {
         // Filing day sets the window. A delayed trade can predate it, but cannot follow the filing.
         const transactions = parsed.filter(({ date }) => date === null || (isFilingDay(date) && date <= entry.filed));
         if (transactions.length === parsed.length) read += 1;
+        for (const line of parseForm4Other(xml)) {
+          // A day that cannot be right is not shown as one. The line itself is still what the form says.
+          const date = isFilingDay(line.date) && line.date <= entry.filed ? line.date : null;
+          other.push({ ...line, date, filed: entry.filed, url });
+        }
         if (transactions.length) filings.push({ filed: entry.filed, url, read_at: new Date().toISOString(), transactions });
       } catch (error) {
         if (error instanceof SecRefused || budget.aborted) break;
       }
     }
-    if (total && read === 0 && !filings.length) return { status: 'unavailable' };
+    // Only amended forms in the window: the list was read, so the answer is that they were not checked.
+    if (total > amended && read === 0 && !filings.length) return { status: 'unavailable' };
     const result: Form4Read = {
       status: 'available',
       readAt: new Date(nowMs).toISOString(),
       filings,
       filingsInWindow: total,
       notRead: total - read,
+      ...(other.length ? { other } : {}),
     };
     await cacheSet(READ_KEY(ticker), result, READ_KEEP_SECONDS);
     return result;

@@ -98,6 +98,8 @@ def compact_submissions(subs: Optional[dict]) -> dict:
             "filed": str(dates[i]),
             "accession": str(accessions[i]),
             "doc": str(docs[i]) if i < len(docs) else "",
+            # A 4/A corrects an earlier Form 4 and can say its trades again. A reader that adds trades up must not count both.
+            **({"amended": True} if form == "4/A" else {}),
         })
     out["form4_index"] = form4s
     return out

@@ -60,6 +60,18 @@ describe('/goal', () => {
     expect(text()).toContain('your cash and currency');
     expect(text()).not.toMatch(/A\$|road over|when you set it/);
   });
+  it('draws no road from shares alone when no cash balance was saved, and draws one from a saved 0', async () => {
+    at.data = { mode: 'supabase', portfolio: [{ ...demoDashboardData.portfolio[0]!, symbol: 'BHP.AX', currency: 'AUD', currentPrice: 40, marketValue: 4_000 }] };
+    at.money = { baseCurrency: 'AUD', cashAvailable: null };
+    render(await GoalPage({}));
+    expect(text()).toContain('No cash balance saved.');
+    expect(text()).not.toContain('A$4,000 now');
+    expect(screen.getByRole('link', { name: 'Add your cash' }).getAttribute('href')).toBe('/onboarding?beat=capital&only=1');
+    cleanup();
+    at.money = { baseCurrency: 'AUD', cashAvailable: 0 };
+    render(await GoalPage({}));
+    expect(text()).toContain('A$4,000 now');
+  });
   it('draws no road when no holding has a price, and opens the holdings', async () => {
     at.data = { mode: 'supabase', portfolio: [{ ...demoDashboardData.portfolio[0]!, symbol: 'BHP.AX', currency: 'AUD', currentPrice: Number.NaN, marketValue: Number.NaN }] };
     render(await GoalPage({}));

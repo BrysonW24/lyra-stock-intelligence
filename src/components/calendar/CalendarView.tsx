@@ -440,7 +440,7 @@ function MonthCalendar({
             aria-label="Previous month"
             className="grid h-11 w-11 place-items-center rounded-control text-ink-2 transition hover:bg-panel hover:text-ink disabled:opacity-30 md:h-7 md:w-7 md:min-h-11 md:min-w-11"
           >
-            <ChevronLeft size={18} />
+            <ChevronLeft aria-hidden size={18} />
           </button>
           <button
             type="button"
@@ -449,7 +449,7 @@ function MonthCalendar({
             aria-label="Next month"
             className="grid h-11 w-11 place-items-center rounded-control text-ink-2 transition hover:bg-panel hover:text-ink disabled:opacity-30 md:h-7 md:w-7 md:min-h-11 md:min-w-11"
           >
-            <ChevronRight size={18} />
+            <ChevronRight aria-hidden size={18} />
           </button>
         </div>
       </div>

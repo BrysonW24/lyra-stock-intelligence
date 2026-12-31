@@ -139,6 +139,20 @@ describe('ImportHoldings', () => {
     expect(refresh).not.toHaveBeenCalled();
   });
 
+  it('with no answer to a save, offers the holdings to look at', async () => {
+    const onView = vi.fn();
+    reply({ ok: true });
+    render(<ImportHoldings held={[]} onView={onView} />);
+    choose(FILE);
+    await screen.findByText('CBA.AX');
+    vi.stubGlobal('fetch', async () => { throw new TypeError('Failed to fetch'); });
+    save();
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(refresh).toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'View holdings' }));
+    expect(onView).toHaveBeenCalledTimes(1);
+  });
+
   it('on Look around keeps the names on this device, and asks the account nothing', async () => {
     document.cookie = 'lyra_demo=1';
     reply({ ok: false, error: 'Sign in to save your portfolio.' }, 401);

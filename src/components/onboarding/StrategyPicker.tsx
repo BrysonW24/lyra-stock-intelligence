@@ -184,7 +184,7 @@ export function StrategyPicker(props: StrategyPickerProps) {
   return (
     <div data-setup-form className="space-y-3">
       <p className="flex items-start gap-1.5 text-xs leading-snug text-ink-2">
-        <TrendingUp className="mt-px shrink-0 text-blue-focus" size={14} />
+        <TrendingUp aria-hidden className="mt-px shrink-0 text-blue-focus" size={14} />
         <span>Tell us how you operate and Lyra tunes what it watches for - plain questions, no jargon. Change it anytime. (Research software, not advice.)</span>
       </p>
 
@@ -232,7 +232,7 @@ export function StrategyPicker(props: StrategyPickerProps) {
       <section className={`rounded-cell border p-3 ${profileComplete ? 'border-accent/60 bg-accent-tint/60' : 'border-line bg-chrome'}`}>
         <div className="flex items-center justify-between gap-2">
           <span className="flex items-center gap-1.5">
-            <Sparkles size={13} className="text-accent" />
+            <Sparkles aria-hidden size={13} className="text-accent" />
             <span className={kitLabelClass}>
               {profileComplete ? 'Recommended for you' : 'Your match so far'}
             </span>
@@ -259,7 +259,7 @@ export function StrategyPicker(props: StrategyPickerProps) {
           <span className={kitLabelClass}>
             Advanced - pick a specific strategy &amp; fine-tune (optional)
           </span>
-          <ChevronDown size={14} className={`text-ink-3 transition-transform ${showAdvanced ? 'rotate-180' : ''}`} />
+          <ChevronDown aria-hidden size={14} className={`text-ink-3 transition-transform ${showAdvanced ? 'rotate-180' : ''}`} />
         </button>
 
         {showAdvanced && (

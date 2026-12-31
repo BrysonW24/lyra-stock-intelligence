@@ -1,0 +1,8 @@
+{
+  "title": "A commodity price keeps its first close when it is corrected",
+  "highlights": [
+    "When a commodity's closing price is corrected later, an earlier view shows the price as it was first read.",
+    "Prices on the page today are read exactly as before."
+  ],
+  "bump": "patch"
+}

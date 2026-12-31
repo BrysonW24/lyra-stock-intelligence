@@ -25,8 +25,10 @@ export function PulseCard({ view }: { view: SessionView }) {
   if (view.middle === null || lines.length === 0) return null;
   // Names with no comparable close must never look like a flat move.
   const missing = view.names - view.up - view.down - view.flat;
+  // Radar counts every name on its latest day; this read holds one day, so it says how many of them it covers.
+  const partial = view.listed !== undefined && view.listed > view.names;
   const summary = [
-    `${view.names} ${view.names === 1 ? 'name' : 'names'} read`,
+    partial ? `${view.names} of ${view.listed} names read` : `${view.names} ${view.names === 1 ? 'name' : 'names'} read`,
     view.flat > 0 && `${view.flat} flat`,
     missing > 0 && `${missing} without a move reading`,
   ].filter(Boolean).join(' · ');

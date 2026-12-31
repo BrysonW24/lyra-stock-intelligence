@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { CircleAlert, Newspaper, RotateCw, Sparkles } from 'lucide-react';
 import { AgreeCard, FactsCard, MovedCard, NextCard, StoryOutline, YoursCard, sourceNames, sourceWords } from '@/components/market-story/StoryCards';
+import { DisputedReports } from '@/components/market-story/HeadlineLinks';
 import { ScoreLabel } from '@/components/track-record/ScoreLabel';
 import { localDayIso } from '@/lib/local-day';
 import { composeStory, noteText } from '@/lib/market-story/compose';
@@ -174,6 +175,7 @@ export function MarketStoryCard({ full = false }: { full?: boolean }) {
                 {story.notes.map((note) => (
                   <p key={note} className="text-xs text-ink-2">{note}</p>
                 ))}
+                <DisputedReports reports={story.disputed} zone={story.timeZone} />
                 {story.enough && !explained && (
                   // After the facts, so the facts read first. Said before the tap: the reader's book is never sent.
                   <div className="space-y-1">
@@ -200,7 +202,7 @@ export function MarketStoryCard({ full = false }: { full?: boolean }) {
   }
 
   // Home, as home-widgets-markets.html draws it: the session's date, two sentences and the arrow to the full
-  // story. Each line's source and read time, every beat, how many headlines were read and the explanation are
+  // story. Each line's source and read time, every beat, each day that held more headlines than are read and the explanation are
   // on /story. News that could not be read stays said here: without it two lines would pass as the whole day.
   const retry = () => {
     setLoaded({ state: 'loading' });
@@ -209,7 +211,12 @@ export function MarketStoryCard({ full = false }: { full?: boolean }) {
   const lines = story && story.enough ? story.beats.flatMap((beat) => beat.facts).slice(0, STORY_LINES_ON_HOME) : [];
   // Whose figures the lines are, each once, and every source of a line that several reported. The link and the read time of each stay on /story.
   const from = [...new Set(lines.flatMap(sourceNames))];
-  const gaps = loaded.state === 'ready' ? (loaded.payload.newsNotes ?? []).filter((note) => note.kind !== 'cut').map((note) => noteText(note, loaded.timeZone)) : [];
+  const newsNotes = loaded.state === 'ready' ? loaded.payload.newsNotes ?? [] : [];
+  // A list that stops at its limit is said once here, however many days it was reached on.
+  const cut = newsNotes.find((note) => note.kind === 'cut');
+  const gaps = loaded.state === 'ready'
+    ? [...newsNotes.filter((note) => note.kind !== 'cut').map((note) => noteText(note, loaded.timeZone)), ...(cut && lines.length > 0 ? [`Lyra checked the latest ${cut.limit} headlines of a busy day, so an earlier one can be missing.`] : [])]
+    : [];
   const sub =
     loaded.state === 'loading'
       ? 'Reading what Lyra has stored'

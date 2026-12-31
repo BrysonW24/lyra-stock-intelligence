@@ -3,7 +3,7 @@
 import { ChartPie, Clock, Gauge, List, Percent, Ruler } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Action, EmptyState, HeadlineFigure, ListCard, Notice, PlainRow, SourceLine } from '@/components/ScreenKit';
-import { ChartOutline, MoveBars } from '@/components/ScreenKitCharts';
+import { MoveBars } from '@/components/ScreenKitCharts';
 import { OpeningRow, PageHeader } from '@/components/ScreenKitForms';
 import { DataMark } from '@/components/phone/DataLabel';
 import { ShareButton } from '@/components/native/ShareButton';
@@ -16,6 +16,7 @@ import { STATUS_WORD } from '@/lib/score-words';
 import { ProofCard, ProofFailed } from './ProofCard';
 import { PROOF_SOURCE, ProofIdeas, useIdeasOpen } from './ProofIdeas';
 import { PretendTradesCard, usePretendTrades } from './PretendTrades';
+import { RecordOutline, TITLE, UNDER_TITLE } from './RecordOutline';
 import { SignalList } from './SignalList';
 import { ByHowMuchCard, HowSureIsThis, NotYetStrongCard, StrongerFlagsCard, flagsWhen } from './StrongerFlags';
 import {
@@ -47,10 +48,6 @@ interface TrackRecordResponse extends TrackRecord {
   /** Every Strong idea against the fund. Null when it could not be worked out; left out of replies cached before it existed. */
   proof?: PicksProof | null;
 }
-
-/** The page's one name, here, in the menu and on every link to it (ruled 26 Dec 2026). What it holds goes under it. */
-const TITLE = 'Track Record';
-const UNDER_TITLE = 'How past signals did';
 
 const STATUS_LABEL: Record<string, string> = {
   strong_setup: 'Strong setup',
@@ -420,17 +417,7 @@ export function TrackRecordView({ mine = false }: { mine?: boolean } = {}) {
     <div className={`mx-auto max-w-3xl space-y-[12px] pb-28 xl:pb-6 ${test || state === 'loading' ? 'xl:max-w-none' : ''}`}>
       <PageHeader title={TITLE} sub={calibration ? flagsWhen(calibration) : UNDER_TITLE} />
 
-      {state === 'loading' && (
-        // The shape the verdict card will take, so the page does not jump when it arrives.
-        <div className="xl:grid xl:grid-cols-[2fr_3fr] xl:gap-[16px]">
-          <section aria-busy="true" aria-label="Does the score beat simply holding?" className="terminal-panel rounded-panel px-4 pt-4">
-            <p role="status" className="pb-[12px] text-sub text-ink-3">
-              Measuring the record...
-            </p>
-            <ChartOutline />
-          </section>
-        </div>
-      )}
+      {state === 'loading' && <RecordOutline />}
 
       {state === 'error' && (
         <>

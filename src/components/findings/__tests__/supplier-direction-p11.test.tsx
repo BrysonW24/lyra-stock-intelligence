@@ -86,6 +86,23 @@ it('retains ordinary theme exposure', () => {
     [['XMAKE', 'exposed_to', 'theme:grid']]);
 });
 
+it('says the day of the newest record behind a supply, and says so when there is none', () => {
+  const f = confirmed();
+  const drawn = (finding: Finding) => {
+    render(<InvestigationDrawerStack finding={finding} stack={[{ type: 'company', id: 'XMAKE' }]} onPush={() => {}} onBack={() => {}} onClose={() => {}} />);
+    const link = screen.getByRole('button', { name: /^Open XBUY/ });
+    const said = [link.getAttribute('aria-label'), link.textContent];
+    cleanup();
+    return said;
+  };
+  const dated = { ...f, evidence: f.evidence.map(e => ({ ...e, eventDate: '2026-10-10' })) };
+  for (const said of drawn(dated)) assert.match(said ?? '', /Newest record 10 Oct 2026/);
+  const undated = { ...f, evidence: f.evidence.map(e => ({ ...e, eventDate: '' })) };
+  for (const said of drawn(undated)) assert.match(said ?? '', /Record has no date/);
+  const bare = { ...f, relationships: f.relationships.map(r => ({ ...r, evidenceIds: [] })) };
+  for (const said of drawn(bare)) assert.match(said ?? '', /No source, unverified/);
+});
+
 // Exercise the actual connection button from both the individual finding and the map.
 for (const view of ['finding', 'merged graph']) {
   for (const [focus, peer] of [['XMAKE', 'XBUY'], ['XBUY', 'XMAKE']] as const) {

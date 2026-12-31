@@ -114,7 +114,7 @@ export function DetailDrawer({ open, onClose, title, subtitle, badge, back = fal
               // with the old 32px button; a phone already had 44px and is unchanged.
               className="grid md:-my-1.5 h-11 w-11 shrink-0 place-items-center rounded border border-line-strong text-ink-3 transition hover:text-ink"
             >
-              <X size={15} />
+              <X aria-hidden size={15} />
             </button>
           </div>
         )}

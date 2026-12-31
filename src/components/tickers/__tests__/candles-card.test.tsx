@@ -34,7 +34,7 @@ const DOT = [{ number: 3, session: '2026-12-01', title: 'An officer bought', det
 const show = (days: DayBarsRead = read(DAYS)) => render(<HowItIsDoingCard symbol="NWR" indexName="S&P 500" views={VIEWS} candles={candlesFrom(days, DOT, NOW)} />);
 const pick = (name: string) => fireEvent.click(screen.getByRole('radio', { name }));
 
-beforeEach(() => { vi.clearAllMocks(); window.localStorage.clear(); });
+beforeEach(() => { vi.clearAllMocks(); window.localStorage.clear(); window.sessionStorage.clear(); });
 afterEach(cleanup);
 
 describe('the Line and Candles switch', () => {

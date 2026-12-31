@@ -51,6 +51,12 @@ describe('the goal card', () => {
     }
   });
 
+  it('is not ahead or behind when the total is known to be short: no cash balance saved, or a holding left out', () => {
+    expect(read(0, { now: now(40_000, { cashUnknown: true }) })).toMatchObject({ state: 'no_standing', lines: ['No cash balance saved.', expect.any(String)] });
+    expect(read(0, { now: now(40_000, { whole: false }) })).toMatchObject({ state: 'no_standing', lines: ['Some of your holdings could not be added up.', expect.any(String)] });
+    expect(read(0, { now: now(40_000, { whole: true, cashUnknown: false }) }).state).toBe('standing');
+  });
+
   it('gives the reason and no figure when holdings could not be added up, or are in another currency', () => {
     const uncounted = read(0, { now: now(0, { uncounted: true }) });
     const other = read(0, { now: now(40_000, { currency: 'USD' }) });

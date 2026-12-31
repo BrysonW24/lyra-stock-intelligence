@@ -1,0 +1,47 @@
+name: Fifty Filings
+
+# Hand-started only. Fetches the 50 real SEC filings listed in workers/filing_compare/fifty.json for the hand
+# check of what Lyra says about filings, and compares each report with the one before it. SEC's free lists and
+# documents only, by SEC's rules: a declared User-Agent, at most four requests a second, and it stops at the
+# first refusal. No database, no model, no key. The filings are public; they are kept as a run artifact, not in the
+# repository. Logs carry counts only. It ends red when fewer than all 50 were saved.
+
+on:
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fifty-filings
+  cancel-in-progress: false
+
+jobs:
+  fetch:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: ./.github/actions/setup-worker
+
+      - name: Fetch the 50 filings
+        run: python -m workers.filing_compare.fifty fifty-filings
+
+      # Kept when the run ends short, so what was fetched is not asked for again. The small files are apart from the
+      # documents, so they can be opened without fetching those.
+      - name: Keep the picks, the blank labels and the comparisons
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fifty-filings-lists
+          path: fifty-filings/*.json
+          retention-days: 90
+
+      - name: Keep the documents
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fifty-filings-documents
+          path: fifty-filings/documents
+          retention-days: 90

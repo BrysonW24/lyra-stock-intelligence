@@ -10,7 +10,7 @@ import { useScanLines } from '@/components/radar/useScanLines';
 import { ScanCard, ScanCardPending, type ScanGroup, type ScanView } from '@/components/radar/ScanDots';
 import { UpTheListRow } from '@/components/radar/UpTheList';
 import { WhyItScored, type StatusRecord } from '@/components/radar/WhyItScored';
-import { allDaily, rowMove, scannedWords, scoredLabel } from '@/components/radar/words';
+import { allDaily, orderWords, rowMove, scannedWords, scoredLabel } from '@/components/radar/words';
 import type { StockDots } from '@/lib/market/dot-plot';
 import type { UpTheList } from '@/lib/market/up-the-list';
 import type { TrackRecordGroup } from '@/lib/track-record';
@@ -37,7 +37,7 @@ import type { CapTier } from '@/lib/preferences/profile';
 import { useCompanyTiers } from '@/lib/use-company-tiers';
 import type { ScanLines } from '@/lib/watch-lines';
 import type { SignalRow } from '@/types/scanner';
-import { byChangeDesc, byScoreDesc, isKnown, NO_SCORE_YET } from '@/lib/score-words';
+import { byChangeDesc, byScoreThenTicker, byTicker, isKnown, knownAsc, knownDesc, NO_SCORE_YET } from '@/lib/score-words';
 import { parseScoreBand, scoreBandEdge, scoreBandOf, type BandEdges, type ScoreBand } from '@/lib/score-bands';
 import { ScoreLabel } from '@/components/track-record/ScoreLabel';
 import { themeMark } from '@/components/themes/theme-icons';
@@ -172,9 +172,6 @@ function placeIn(state: unknown): Place | null {
   const { row, top } = kept;
   return typeof row === 'number' && Number.isInteger(row) && row >= 0 && typeof top === 'number' && Number.isFinite(top) && top >= 0 ? { row, top } : null;
 }
-
-/** Smallest first. A figure the scan does not have goes after every one it has. */
-const knownFirst = (a: number, b: number) => (isKnown(a) && isKnown(b) ? a - b : isKnown(a) ? -1 : isKnown(b) ? 1 : 0);
 
 /** A test DOM without scrolling skips it. */
 const scrollPage = (top: number) => document.documentElement.scrollTo?.({ top, behavior: 'instant' });
@@ -476,14 +473,14 @@ export function RadarList({
       return KEEPS[only](signal);
     });
     // By ticker first, so names level on the chosen sort always come out in the same order, however the scan listed them.
-    const sorted = shown.sort((a, b) => a.symbol.localeCompare(b.symbol)).sort((a, b) => {
+    const sorted = shown.sort(byTicker).sort((a, b) => {
       // Biggest rise first; a first scan has no change, so it goes last.
       if (sort === 'change') return byChangeDesc(a, b);
-      if (sort === 'ticker') return a.symbol.localeCompare(b.symbol);
-      if (sort === 'low') return knownFirst(a.distanceFromLow, b.distanceFromLow);
-      if (sort === 'volume') return b.volumeRatio - a.volumeRatio;
-      if (sort === 'size') return (tiers.get(b.symbol)?.marketCapUsdM ?? -1) - (tiers.get(a.symbol)?.marketCapUsdM ?? -1) || byScoreDesc(a, b);
-      return byScoreDesc(a, b);
+      if (sort === 'ticker') return byTicker(a, b);
+      if (sort === 'low') return knownAsc(a.distanceFromLow, b.distanceFromLow);
+      if (sort === 'volume') return knownDesc(a.volumeRatio, b.volumeRatio);
+      if (sort === 'size') return (tiers.get(b.symbol)?.marketCapUsdM ?? -1) - (tiers.get(a.symbol)?.marketCapUsdM ?? -1) || byScoreThenTicker(a, b);
+      return byScoreThenTicker(a, b);
     });
     return sort === 'mine' ? bySizeChoice(sorted, (row) => row.symbol, tiers, chosenSizes, (row) => isPennyPrice(row.symbol, row.close, usdPer)) : sorted;
   }, [band, bandEdges, chosenSizes, held, inSetups, only, prime, saved, show, signals, solo, sort, tiers, usdPer]);
@@ -725,6 +722,13 @@ export function RadarList({
 
       {/* One tap from the list in score order, which is the order it is about. */}
       {topEight && sort === 'score' && signals.length > 0 ? <UpTheListRow list={topEight} /> : null}
+
+      {/* What the places are made from, and what settles a tie: said on the page, not left to be worked out. */}
+      {rows.length > 0 ? (
+        <div data-order-words className="text-xs text-ink-3">
+          {orderWords(rows, sort === 'score', solo).map((line) => <p key={line}>{line}</p>)}
+        </div>
+      ) : null}
 
       {/* The render's own words; examples have no price source, so they keep the kit's line. */}
       <SourceLine words={!examples && readAt ? `Prices: Yahoo Finance, ${allDaily(signals) ? 'read' : 'scanned'} ${scannedWords(readAt, zone)}` : undefined} />

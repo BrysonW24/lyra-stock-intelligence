@@ -12,7 +12,7 @@ test('Back to a theme has the company still open', async ({ page, problems }) =>
     await company.click();
     await expect(company).toHaveAttribute('aria-expanded', 'true', { timeout: 500 });
   }).toPass();
-  await page.getByRole('main').getByRole('link', { name: 'See who supplies whom' }).click();
+  await page.getByRole('main').getByRole('link', { name: 'See the supply chain' }).click();
   await expect(page).toHaveURL(/\/supply-chain/);
   await page.goBack();
   await expect(page).toHaveURL(/\/themes\/agi-infrastructure$/);

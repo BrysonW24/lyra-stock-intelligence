@@ -135,6 +135,12 @@ describe('what was not checked', () => {
     expect(failed.read).toEqual([SCAN, "Lyra's research notes on NVDA"]);
   });
 
+  it('names a company it had no room to read, and never lists it as read', () => {
+    const answer = made({ research: ['NVDA', 'AMD', 'AVGO'], researchLeftOut: ['TSLA'] });
+    expect(answer.notChecked[2]).toBe('Accounts, news and filings for TSLA: ask about it next');
+    expect(answer.read.join(' ')).not.toContain('TSLA');
+  });
+
   it('says nothing of a list this copy does not hold', () => {
     const none = made({ funds: 'not-connected', calendar: 'none', listings: 'none' });
     expect([...none.read, ...none.notChecked].join(' ')).not.toMatch(/fund|calendar|listing/i);

@@ -1,0 +1,310 @@
+{
+  "read": "2026-12-31",
+  "note": "Each outside source the registered figures come from: who looks after it, which names it covers, how often it is read, how late it can be, and what its terms were found to say. \"Not recorded\" is an answer: nobody has measured or read it yet. figures are ids in figures.json, matched on their outside_source.",
+  "feeds": [
+    {
+      "id": "yahoo-hourly",
+      "provider": "Yahoo Finance, through yfinance",
+      "owner": "The operator",
+      "covers": "The enabled US names in stock_tickers: 98 on 31 December 2026. No Australian name",
+      "cadence": "Every 30 minutes, day and night, at :17 and :47",
+      "expected_delay": "A bar is due one hour after it opens. From 7 to 30 December 2026 every bar was first saved within 29 minutes of closing, and half within about 23",
+      "terms": "Yahoo's terms bar automated reading. Unofficial, with no service promise",
+      "terms_read_in": "lyra-architecture/2026-12-24-company-page-sources.md",
+      "files": [
+        "workers/stock_scanner/market_data.py",
+        ".github/workflows/hourly-stock-scanner.yml"
+      ],
+      "figures": [
+        "A15",
+        "A16",
+        "B01",
+        "B02",
+        "B05",
+        "B06",
+        "B07",
+        "B23",
+        "B25",
+        "B26",
+        "B27",
+        "B29",
+        "B30",
+        "B35",
+        "B36",
+        "B37",
+        "C01",
+        "C02",
+        "C03",
+        "C04",
+        "C05",
+        "C06",
+        "C07",
+        "C08",
+        "C09",
+        "C14",
+        "C18",
+        "C19",
+        "C25",
+        "C26",
+        "C36",
+        "C37",
+        "C39"
+      ]
+    },
+    {
+      "id": "yahoo-daily",
+      "provider": "Yahoo Finance chart",
+      "owner": "The operator",
+      "covers": "Any US or Australian name, index or currency a page asks for",
+      "cadence": "When a page asks. An answer is kept for 10 minutes",
+      "expected_delay": "Not recorded",
+      "terms": "Yahoo's terms bar automated reading. Unofficial, with no service promise",
+      "terms_read_in": "lyra-architecture/2026-12-24-company-page-sources.md",
+      "files": [
+        "src/lib/live-signals.ts",
+        "src/lib/world/fetch.ts"
+      ],
+      "figures": [
+        "A01",
+        "A02",
+        "A03",
+        "A04",
+        "A05",
+        "A06",
+        "A07",
+        "A08",
+        "A09",
+        "A10",
+        "A11",
+        "A12",
+        "A13",
+        "A21",
+        "A23",
+        "A25",
+        "A26",
+        "A28",
+        "A29",
+        "A30",
+        "A31",
+        "A32",
+        "A34",
+        "B01",
+        "B02",
+        "B05",
+        "B06",
+        "B07",
+        "B12",
+        "B13",
+        "B14",
+        "B15",
+        "B16",
+        "B18",
+        "B23",
+        "B25",
+        "B26",
+        "B27",
+        "B29",
+        "B30",
+        "B32",
+        "B33",
+        "B34",
+        "C01",
+        "C02",
+        "C03",
+        "C04",
+        "C05",
+        "C06",
+        "C07",
+        "C08",
+        "C09",
+        "C10",
+        "C11",
+        "C12",
+        "C13",
+        "C17",
+        "D45",
+        "D46",
+        "D28",
+        "D29",
+        "D31",
+        "D32",
+        "L-01",
+        "L-02",
+        "L-04"
+      ]
+    },
+    {
+      "id": "eodhd-asx",
+      "provider": "EODHD end-of-day prices",
+      "owner": "The operator",
+      "covers": "Australian shares, for signed-in accounts only. Off unless ENABLE_EODHD_ASX is true",
+      "cadence": "When a page asks, up to 20 calls a day on the free plan",
+      "expected_delay": "Not recorded",
+      "terms": "Not recorded. Needs the operator to read the source's terms.",
+      "terms_read_in": null,
+      "files": [
+        "src/lib/market/eodhd-asx.ts",
+        "src/lib/market/asx-close.ts"
+      ],
+      "figures": []
+    },
+    {
+      "id": "finnhub",
+      "provider": "Finnhub",
+      "owner": "The operator",
+      "covers": "US names: company accounts, results dates, new listings and company news",
+      "cadence": "Accounts, results dates and listings on weeknights. News also three times a day",
+      "expected_delay": "Not recorded",
+      "terms": "The free key is for personal use. Showing the data, or anything worked out from it, to others needs written approval",
+      "terms_read_in": "lyra-architecture/2026-12-24-company-page-sources.md",
+      "files": [
+        "workers/finnhub_http.py",
+        "workers/events_worker/main.py",
+        "workers/fundamentals_worker/fundamentals_provider.py",
+        "workers/intelligence_worker/news_provider.py",
+        ".github/workflows/nightly-maintenance.yml",
+        ".github/workflows/daily-news.yml"
+      ],
+      "figures": [
+        "C17",
+        "C33",
+        "C34",
+        "D01",
+        "D02",
+        "D03",
+        "D04",
+        "D15",
+        "D16",
+        "D17",
+        "D18",
+        "D19",
+        "D20",
+        "D41",
+        "D42"
+      ]
+    },
+    {
+      "id": "sec-edgar",
+      "provider": "US Securities and Exchange Commission, EDGAR",
+      "owner": "The operator",
+      "covers": "US companies that file with the SEC. No Australian company",
+      "cadence": "Daily for company facts and filing summaries, weeknights for investor filings, and when a page asks",
+      "expected_delay": "Not recorded",
+      "terms": "Not recorded. Needs the operator to read the source's terms.",
+      "terms_read_in": null,
+      "files": [
+        "src/lib/sec/client.ts",
+        "workers/filing_summaries/filing_summary.py",
+        "workers/investor_filings/main.py",
+        ".github/workflows/company-facts.yml"
+      ],
+      "figures": [
+        "C26",
+        "C30",
+        "C35",
+        "D07",
+        "D08",
+        "D09",
+        "D10",
+        "D11",
+        "D12",
+        "D13",
+        "D14",
+        "D39",
+        "D40"
+      ]
+    },
+    {
+      "id": "usaspending",
+      "provider": "USAspending.gov",
+      "owner": "The operator",
+      "covers": "US federal contract awards",
+      "cadence": "When a page asks, and once a day at 13:00 UTC",
+      "expected_delay": "Defence awards run about 90 days late",
+      "terms": "Not recorded. Needs the operator to read the source's terms.",
+      "terms_read_in": null,
+      "files": [
+        "src/lib/ingestion/usaspending.ts",
+        "src/lib/ingestion/new-contracts.ts"
+      ],
+      "figures": [
+        "C31",
+        "C32"
+      ]
+    },
+    {
+      "id": "abs",
+      "provider": "Australian Bureau of Statistics",
+      "owner": "The operator",
+      "covers": "Australian growth, prices, jobs, wages and population",
+      "cadence": "Once a day at 01:50 UTC, and when a page asks",
+      "expected_delay": "Set by the bureau's release calendar",
+      "terms": "Not recorded. Needs the operator to read the source's terms.",
+      "terms_read_in": null,
+      "files": [
+        "src/lib/economy/abs.ts",
+        ".github/workflows/economy-figures.yml"
+      ],
+      "figures": [
+        "D21",
+        "D23",
+        "D24",
+        "D25",
+        "D26",
+        "D29"
+      ]
+    },
+    {
+      "id": "rba",
+      "provider": "Reserve Bank of Australia",
+      "owner": "The operator",
+      "covers": "The Australian cash rate and board meeting dates",
+      "cadence": "Once a day at 01:50 UTC, and when a page asks",
+      "expected_delay": "Not recorded",
+      "terms": "Not recorded. Needs the operator to read the source's terms.",
+      "terms_read_in": null,
+      "files": [
+        "src/lib/economy/rba.ts",
+        ".github/workflows/economy-figures.yml"
+      ],
+      "figures": [
+        "D01",
+        "D05",
+        "D22",
+        "D29"
+      ]
+    },
+    {
+      "id": "coingecko",
+      "provider": "CoinGecko",
+      "owner": "The operator",
+      "covers": "Bitcoin",
+      "cadence": "With the hourly scan",
+      "expected_delay": "Not recorded",
+      "terms": "Not recorded. Needs the operator to read the source's terms.",
+      "terms_read_in": null,
+      "files": [
+        "workers/stock_scanner/market_context.py"
+      ],
+      "figures": [
+        "D28"
+      ]
+    },
+    {
+      "id": "fear-greed",
+      "provider": "alternative.me",
+      "owner": "The operator",
+      "covers": "The crypto Fear and Greed Index",
+      "cadence": "With the hourly scan",
+      "expected_delay": "Not recorded",
+      "terms": "Not recorded. Needs the operator to read the source's terms.",
+      "terms_read_in": null,
+      "files": [
+        "workers/stock_scanner/market_context.py"
+      ],
+      "figures": [
+        "D27"
+      ]
+    }
+  ]
+}

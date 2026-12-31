@@ -323,12 +323,35 @@ export async function readPretendTrades(client: SupabaseClient, userId: string, 
 /** The list's columns (they already hold how many shares were bought), with where the idea came from. */
 const ONE_COLUMNS = `came_from, ${COLUMNS}`;
 
+/** Some of the shares of one buy, sold before the rest. `sold` reads as a whole sale's does. */
+export interface PartSold {
+  shares: number;
+  sold: NonNullable<PretendTrade['sold']>;
+}
+
 export type PretendTradeRead =
-  /** `shares`, `cameFrom` and `fundPaid` (the index fund's price kept with the buy) are null when the row does not hold them. */
-  | { state: 'ready'; trade: PretendTrade; shares: number | null; cameFrom: string | null; fundPaid: number | null }
+  /** `parts` is there when some of the shares were sold before the rest, oldest first, and `partsUnread` when Lyra could not read whether any were. `shares`, `cameFrom` and `fundPaid` (the index fund's price kept with the buy) are null when the row does not hold them. */
+  | { state: 'ready'; trade: PretendTrade; shares: number | null; cameFrom: string | null; fundPaid: number | null; parts?: PartSold[]; partsUnread?: true }
   /** No such trade of theirs: another person's reads the same as one that never was. */
   | { state: 'not_found' }
   | { state: 'failed' };
+
+/** One part sale as the database answers: the closed trade that holds the shares sold, and the index price beside it. */
+interface PartRow {
+  index_exit_price: number | null;
+  paper_trades: { quantity: number | null; exit_time: string | null; exit_price: number | null } | null;
+}
+
+/** The parts of one buy sold before the rest (migration 170), each as the idea's row would read had it been that sale. Null: not read. */
+async function readParts(client: SupabaseClient, userId: string, row: IdeaRow): Promise<IdeaRow[] | null> {
+  const { data, error } = await client.from('paper_part_sales').select('index_exit_price, paper_trades!paper_part_sales_sold_fkey(quantity, exit_time, exit_price)').eq('user_id', userId).eq('idea_trade_id', row.paper_trade_id).limit(200);
+  if (error) return NO_TABLE.has(error.code) ? [] : null;
+  return ((data ?? []) as unknown as PartRow[])
+    .flatMap((part) => (part.paper_trades?.exit_time && price(part.paper_trades.quantity) !== null
+      ? [{ ...row, index_exit_price: part.index_exit_price, paper_trades: { ...row.paper_trades, ...part.paper_trades, entry_price: row.paper_trades?.entry_price ?? null } }]
+      : []))
+    .sort((a, b) => Date.parse(a.paper_trades.exit_time!) - Date.parse(b.paper_trades.exit_time!));
+}
 
 /**
  * One idea of one signed-in person's, for its own page. `client` is that person's own client, so row-level
@@ -342,12 +365,20 @@ export async function readPretendTrade(client: SupabaseClient, userId: string, i
     if (!row) return { state: 'not_found' };
     const shares = Number(row.paper_trades?.quantity);
     const fundPaid = Number(row.index_entry_price);
+    const parts = await readParts(client, userId, row).catch(() => null);
+    const splitsOf = await readSplits([...new Set([row, ...(parts ?? [])].flatMap(splitsNeeded))]);
+    const sold = (parts ?? []).flatMap((part): PartSold[] => {
+      const sale = pretendTrade(part, now, splitsOf).sold;
+      return sale ? [{ shares: Number(part.paper_trades!.quantity), sold: sale }] : [];
+    });
     return {
       state: 'ready',
-      trade: pretendTrade(row, now, await readSplits(splitsNeeded(row))),
+      trade: pretendTrade(row, now, splitsOf),
       shares: Number.isFinite(shares) && shares > 0 ? shares : null,
       cameFrom: row.came_from ?? null,
       fundPaid: row.index_entry_price !== null && Number.isFinite(fundPaid) && fundPaid > 0 ? fundPaid : null,
+      ...(sold.length ? { parts: sold } : {}),
+      ...(parts === null ? { partsUnread: true as const } : {}),
     };
   } catch {
     return { state: 'failed' };

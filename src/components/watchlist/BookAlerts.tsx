@@ -268,6 +268,8 @@ export function useBookAlerts({ kind, names, solo }: Book) {
               <SwitchRow name="Crosses my price level" second={hasLevel ? `${levelText} \u00b7 all names` : levelText}
                 checked={hasLevel && prefs.levelAlerts !== false} disabled={busy || !hasLevel} quiet={!!setup && !levelsOnly}
                 onChange={(levelAlerts) => void save(() => ({ levelAlerts }))} />
+              {/* The scanner's own rule: reader_level_decisions in workers/stock_scanner/alert_engine.py. */}
+              {hasLevel && <li className="pt-1.5 text-xs text-ink-3">Comes when an hourly close reaches or passes your level, and again once the price has gone back and reached it again, at most once in 12 hours each way.</li>}
               <li className="flex justify-end border-b border-line"><TextAction {...levelAction} /></li>
               {typeof prefs.strongSetupAlerts === 'boolean' ? (
                 <SwitchRow name="Strong setup" second={`Score reaches ${STRONG_SCORE} · all names`}

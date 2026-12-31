@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }), useSearchParams: () => new URLSearchParams() }));
 
 import { IntelligenceFeed } from '@/components/intelligence/IntelligenceFeed';
-import { readWords, timeOf } from '@/components/intelligence/story-words';
+import { leftOutOfRead, mostTalked, readWords, timeOf } from '@/components/intelligence/story-words';
 import type { IntelligenceItem } from '@/lib/intelligence';
 
 afterEach(cleanup);
@@ -76,5 +76,33 @@ describe('names are ordered by story count, never a score', () => {
     const { container } = render(<IntelligenceFeed source="live" feed={[item({})]} hypeMap={hypeMap} />);
     const order = Array.from(container.querySelectorAll('a[href^="/intelligence?name="]')).map((a) => a.getAttribute('href'));
     expect(order).toEqual(['/intelligence?name=NVDA', '/intelligence?name=TSM', '/intelligence?name=AMD']);
+  });
+});
+
+describe('a company the newest read got no answer for', () => {
+  const at = (ticker: string, recentCount: number, computedAt: string) => ({ [ticker]: { ticker, recentCount, computedAt } });
+  const hypeMap = {
+    ...at('NVDA', 40, '2026-12-30T23:41:07Z'), ...at('AMD', 12, '2026-12-30T23:41:09Z'),
+    // The most stories of all, from the read before.
+    ...at('TSM', 90, '2026-12-30T19:41:00Z'), ...at('GONE', 99, '2026-12-01T19:41:00Z'),
+  };
+
+  it('is not ranked by its older count beside the new ones', () => {
+    expect(mostTalked(hypeMap).map(({ ticker }) => ticker)).toEqual(['NVDA', 'AMD']);
+  });
+
+  it('is counted as left out while it is scanned and its count is under a week old', () => {
+    expect(leftOutOfRead(hypeMap, ['NVDA', 'AMD', 'TSM', 'GONE', 'NEVER'])).toBe(1);
+    expect(leftOutOfRead(hypeMap, ['NVDA', 'AMD'])).toBe(0);
+    expect(leftOutOfRead({ NVDA: { ticker: 'NVDA', recentCount: 3 } }, ['NVDA'])).toBe(0);
+  });
+
+  it('is said on the card, and not when none was left out', () => {
+    const { container, rerender } = render(<IntelligenceFeed source="live" feed={[item({})]} hypeMap={hypeMap} leftOut={1} />);
+    expect(container.textContent).toContain('1 company has no count from this read, so it is left out.');
+    rerender(<IntelligenceFeed source="live" feed={[item({})]} hypeMap={hypeMap} leftOut={3} />);
+    expect(container.textContent).toContain('3 companies have no count from this read, so they are left out.');
+    rerender(<IntelligenceFeed source="live" feed={[item({})]} hypeMap={hypeMap} />);
+    expect(container.textContent).not.toContain('left out');
   });
 });

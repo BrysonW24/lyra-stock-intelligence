@@ -129,6 +129,30 @@ describe('answering one setup question later', () => {
     expect(calls[0].body).toMatchObject({ symbol: 'NVDA', quantity: 2, averageBuyPrice: 100 });
   });
 
+  it('holdings: a try with no answer is sent again as the same holding, so it is never saved twice', async () => {
+    saveOnboardingProgress({
+      state: { ...createInitialOnboardingState('full_setup'), portfolio: [{ symbol: 'NVDA', quantity: 2 }, { symbol: 'CBA.AX', quantity: 3 }] },
+      currentStep: 5,
+      phase: 'questionnaire',
+      savedAt: '2026-12-07T00:00:00Z',
+    });
+    failing = '/api/portfolio';
+    await answer('holdings');
+    expect(await screen.findByText(/could not save holdings for NVDA, CBA.AX/i)).toBeTruthy();
+    failing = null;
+    // The button does nothing until the first try has ended.
+    await waitFor(() => {
+      fireEvent.click(screen.getByText(/^(continue|next:|save answers$)/i));
+      expect(calls.length).toBeGreaterThan(2);
+    });
+    await movedTo('watchlist');
+    const sent = calls.filter(({ url }) => url === '/api/portfolio').map(({ body }) => [body.symbol, body.id]);
+    expect(sent).toHaveLength(4);
+    expect(sent.slice(2)).toEqual(sent.slice(0, 2));
+    expect(new Set(sent.map(([, id]) => id)).size).toBe(2);
+    expect(sent[0]![1]).toMatch(/^[0-9a-f-]{36}$/);
+  });
+
   it('holdings: a refused row is not reported as saved', async () => {
     // The lot index also covers removed rows, so this refusal can mean the holding is NOT in the book.
     vi.stubGlobal('fetch', async (url: string) => ({

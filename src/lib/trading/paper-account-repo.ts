@@ -23,7 +23,7 @@ import { exchangeOf } from '@/lib/market-calendar';
 import { priceDayOf } from '@/lib/price-as-of';
 import { tradingCurrency } from '@/lib/fx';
 import { changesMoney } from '@/lib/symbols';
-import { ideaForSave, noteIndexAtSale, noteLyrasReading, type PaperIdea } from './paper-idea';
+import { ideaForSave, noteIndexAtSale, noteLyrasReading, notePartSale, type PaperIdea } from './paper-idea';
 import { beforeCurrencyCost, currencyCostOn, isOverCash, paperRates, paysCurrencyCost, practiceRoom, ratesFrom, type BeforeCurrencyCost, type PaperRates } from './paper-money';
 import { getPaperAccountSummary as getInMemorySummary, emptyPaperAccountSummary, computeTradeAnalytics, withPriceSessions, type PaperAccountSummary } from './paper-account-store';
 import { buyBecame, buyDay, exchangeDay, heldInLaterShares, soldBuyBecame, type SavedBuy, type SplitsOf } from './trade-splits';
@@ -691,6 +691,34 @@ export interface KeptClose {
 /** Sell everything held in one share, by hand. False: there is no account to save to. */
 export interface SaleSelection { quantity: number; expectedShares: number; selectionId?: string }
 
+/** A part sale as it was saved. `made` is null when a trade in it has no result. */
+export interface SavedSale { symbol: string; quantity: number; price: number; made: number | null }
+
+/**
+ * The signed-in reader's part sale with this request's id. Null: there is none. 'unread': Lyra could not tell, or the
+ * sale is there and its trades could not be read, so nobody may be told that nothing was sold. The order line keeps the id, and the order and the trades it closed are written in one step at the same instant
+ * (save_practice_sale, migration 164). Never throws.
+ */
+export async function savedSale(selectionId: string): Promise<SavedSale | null | 'unread'> {
+  try {
+    const writer = await resolveWriter();
+    if (!writer || writer === 'not_saved') return null;
+    const { supabase, userId } = writer;
+    const { data: line, error } = await supabase.from('paper_orders').select('symbol, quantity, filled_at').eq('id', selectionId).eq('user_id', userId).eq('side', 'sell').eq('status', 'filled').maybeSingle();
+    if (error) return 'unread';
+    if (!line?.filled_at) return null;
+    const { data: closed, error: unread } = await supabase.from('paper_trades').select('exit_price, realised_pnl').eq('user_id', userId).eq('symbol', line.symbol).eq('exit_time', line.filled_at).eq('exit_reason', 'manual_close');
+    if (unread || !closed?.length) return 'unread';
+    const results = closed.map((row) => row.realised_pnl);
+    return {
+      symbol: String(line.symbol), quantity: Number(line.quantity), price: Number(closed[0]!.exit_price),
+      made: results.some((result) => result === null) ? null : round2(results.reduce<number>((sum, result) => sum + Number(result), 0)),
+    };
+  } catch {
+    return 'unread';
+  }
+}
+
 export async function persistCloseIfAuthed(symbol: string, exitPrice: number, exitFee: number, priceDay: string | null, selection?: SaleSelection): Promise<false | CloseNotKept | KeptClose> {
   const writer = await resolveWriter().catch(() => 'not_saved' as const);
   if (!writer || writer === 'not_saved') return writer;
@@ -790,10 +818,17 @@ export async function saveClose({ supabase, userId }: PaperWriter, { symbol, exi
         p_account: account.id, p_symbol: sym, p_request: selectionId, p_price: exitPrice,
         p_quantity: quantity, p_fee: exitFee, p_expected: expectedShares, p_original: original, p_pieces: pieces,
       });
-      if (error) return ['PGRST202', '42883', '22023', '40001', '42501', '23505'].includes(error.code) ? 'not_saved' : 'unsure';
+      // 23505: this same sale is there already, so "nothing was sold" would be false. `savedSale` finds it.
+      if (error) return ['PGRST202', '42883', '22023', '40001', '42501'].includes(error.code) ? 'not_saved' : 'unsure';
       if (!data || data.saved !== true || Number(data.quantity) !== quantity || data.request !== selectionId) return 'unsure';
       const before = beforeCurrencyCost(sym, pieces.map(({ id }) => byId.get(id)!.row), account.currency);
       await snapshotEquity(supabase, userId, account).catch(() => undefined);
+      // A buy sold in full keeps its own row and idea. Part of one is a new row, and the idea stays with the shares
+      // still held, so that part's index price is kept beside it instead.
+      const soldInFull = priced.filter((row) => row.originalSold === row.originalQuantity).map((row) => row.id);
+      await noteIndexAtSale({ tradeIds: soldInFull, userId, symbol: sym, priceDay });
+      const split = priced.find((row) => row.originalSold < row.originalQuantity);
+      if (split) await notePartSale({ orderId: selectionId, ideaTradeId: split.id, soldInFull, userId, symbol: sym, priceDay });
       return { realisedPnl: round2(net), exitPrice, currencyCost: round2(cost), soldQuantity: quantity, ...(before ? { beforeCurrencyCost: before } : {}) };
     }
     // More shares held than there are open trades: an earlier close kept some of the sale and stopped. This

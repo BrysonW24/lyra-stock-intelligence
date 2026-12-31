@@ -312,7 +312,7 @@ describe('the models, the tests and the limits', () => {
     for (const link of coming) expect(link.textContent).toMatch(/Not built yet|Partly in place/);
     cleanup();
     await draw((await import('@/app/transparency/tests/page')).default());
-    const marks = screen.getByRole('region', { name: "Passed in Ask's last test" });
+    const marks = screen.getByRole('region', { name: "Questions passed in Ask's last test" });
     for (const mark of askTest.models) expect(marks.textContent).toContain(`${mark.passed} of ${mark.marked}`);
     expect(marks.textContent).toContain(`${writtenDay(askTest.day)}, ${askTest.questions} made-up questions.`);
     expect(marks.textContent).toContain('Each model was marked on different ones, so this is not a ranking.');

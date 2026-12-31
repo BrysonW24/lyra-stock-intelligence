@@ -47,7 +47,7 @@ const norm = (s: string) => s.toUpperCase();
 /**
  * Build the two-sided orientation from the news flow and the user's names. A news item counts only
  * if it touches a held or watched symbol; positive sentiment lands as an opportunity, negative as a
- * risk, neutral is dropped (no signal). Held names weight double - that is where being wrong costs
+ * risk, neutral and unknown are dropped (no signal). Held names weight double - that is where being wrong costs
  * money. Ties break toward more recent items.
  */
 export function computeOrientation(input: {
@@ -66,7 +66,7 @@ export function computeOrientation(input: {
   const watchedHit = new Set<string>();
 
   for (const item of input.news ?? []) {
-    if (item.sentiment === 'neutral') continue;
+    if (item.sentiment !== 'positive' && item.sentiment !== 'negative') continue;
     // Pick the most relevant matching ticker: a held name beats a merely-watched one.
     const heldMatch = item.tickers.map(norm).find((t) => held.has(t));
     const watchMatch = item.tickers.map(norm).find((t) => watched.has(t));

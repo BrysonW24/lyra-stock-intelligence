@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { EXAMPLE_CLOSES } from '@/components/radar/up-the-list-example';
-import { spanWords, upTheList } from '@/lib/market/up-the-list';
+import { changeReasons, spanWords, upTheList } from '@/lib/market/up-the-list';
 import { readUpTheList } from '@/lib/market/up-the-list-read';
 import type { SignalRow } from '@/types/scanner';
 
@@ -30,6 +30,19 @@ describe('the top eight over five closes', () => {
     const list = upTheList(level)!;
     expect(list.answer).toEqual(['The same eight names, in the same order, as Thu 17 Dec.']);
     expect(list.names.map((name) => name.symbol)).toEqual([...'ABCDEFGH']);
+  });
+
+  it('says why a name moved: its own score, or the others passing it', () => {
+    const scores = still();
+    // I passes H at the last close; H's own score never changed.
+    scores[8]!.days[4] = { day: DAYS[4]!, score: 95 };
+    const list = upTheList(scores)!;
+    expect(list.changes).toEqual([
+      { symbol: 'I', kind: 'joined', from: 82, to: 95, places: [null, 1] },
+      { symbol: 'H', kind: 'left', from: 83, to: 83, places: [8, null] },
+    ]);
+    expect(changeReasons(list.changes)).toEqual(['Joined: I (82 to 95).', 'Left: H (83 to 83, others rose).']);
+    expect(list.label).toContain('Left: H (83 to 83, others rose).');
   });
 
   it('dates a name that left and came back from the day it came back', () => {
@@ -84,5 +97,13 @@ describe('reading it', () => {
       return still().find((name) => name.symbol === symbol)!.days;
     });
     expect((await readUpTheList(rows('daily')))!.leftOut).toEqual(['A']);
+  });
+
+  it('counts a listed name the scan has no row for, and draws nothing once too many are missing', async () => {
+    history.mockImplementation(async (symbol: string) => still().find((name) => name.symbol === symbol)!.days);
+    const listed = [...'ABCDEFGHIJ'];
+    const list = (await readUpTheList(rows('daily'), [...listed, 'Y', 'Z']))!;
+    expect([list.ranked, list.of, list.leftOut]).toEqual([10, 12, ['Y', 'Z']]);
+    expect(await readUpTheList(rows('daily'), [...listed, 'W', 'X', 'Y', 'Z'])).toBeNull();
   });
 });

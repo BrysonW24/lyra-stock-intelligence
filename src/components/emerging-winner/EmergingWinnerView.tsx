@@ -92,7 +92,7 @@ export function Explain({ label, children }: { label: string; children: React.Re
         className="-m-[14.5px] inline-flex h-11 w-11 shrink-0 items-center justify-center text-ink-3 hover:text-ink-title"
       >
         <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-line">
-          <Info size={10} />
+          <Info aria-hidden size={10} />
         </span>
       </button>
       {open && (
@@ -545,7 +545,7 @@ export function TrainedOnWords({ demo }: { demo: boolean }) {
           : 'You are viewing beta output: real scores logged to an immutable ledger, not surfaced as truth until they earn it.'}
       </p>
       <Link href="/models" className="inline-flex min-h-11 md:min-h-7 md:[@media(pointer:coarse)]:min-h-11 items-center gap-1 text-sm text-blue-info hover:text-blue-focus">
-        Open Model Lab <ArrowRight size={13} />
+        Open Model Lab <ArrowRight aria-hidden size={13} />
       </Link>
     </div>
   );

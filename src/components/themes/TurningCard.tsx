@@ -21,7 +21,7 @@ export function TurningCard({ turning, sample = false }: { turning: Turning; sam
       </div>
       <div className="text-body font-semibold text-ink">{answer.map((line) => <p key={line}>{line}</p>)}</div>
       <div role="img" aria-label={label} className="relative overflow-hidden rounded-control border border-line text-small text-ink-3" style={{ height: HEIGHT }}>
-        <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 h-full w-full">
+        <svg aria-hidden viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 h-full w-full">
           <path d="M50 0V100M0 50H100" fill="none" className="stroke-line-strong" strokeWidth={1} vectorEffect="non-scaling-stroke" />
           {placed.map(({ theme, at }) => (
             <polyline key={theme} points={at.map(({ x, y }) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ')} fill="none" className="stroke-ink-3" strokeWidth={1.5} vectorEffect="non-scaling-stroke" />

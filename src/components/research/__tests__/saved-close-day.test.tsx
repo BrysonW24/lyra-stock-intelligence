@@ -55,7 +55,8 @@ describe('/saved close day', () => {
     await waitFor(() => expect(container.textContent).toContain('Prices: Yahoo Finance, Wed 16 Dec close. Scores: Lyra, Wednesday\'s close.'));
     fireEvent.click(screen.getByText('Triple A'));
     expect(screen.getByText('Now')).toBeTruthy();
-    expect(container.textContent).toContain('score 72 (Wed 16 Dec close)');
+    // The price's own line and the line under the list give that day, so the score does not say it again.
+    expect(container.textContent).toContain('score 72 · US$110');
     expect(container.textContent).not.toMatch(/17 Dec/);
   });
 
@@ -140,11 +141,15 @@ describe('the day a saved price was from', () => {
   it("names the price's own session, not the day of the tap", () => {
     const text = show({ savedPriceDay: '2026-12-11', savedPriceFinal: true, savedScoreDay: '2026-12-11' });
     expect(text).toContain('When saved, Fri 11 Dec close');
-    expect(text).toContain('score 60 (Fri 11 Dec close) · US$100');
+    // The score is from that same close, so the day is said once.
+    expect(text).toContain('score 60 · US$100');
   });
 
-  it('gives no day to a save from before the day was kept', () => {
+  it('gives no day to a save from before the day was kept, and the score its own when only that was', () => {
     expect(show({})).toMatch(/When saved(?!,)/);
+    cleanup();
+    window.localStorage.clear();
+    expect(show({ savedScoreDay: '2026-12-11' })).toContain('score 60 (Fri 11 Dec close) · US$100');
   });
 
   // The score change is the count of names scoring higher (saved-v3.html): no count is the same as no change known.
