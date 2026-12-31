@@ -10,6 +10,8 @@ interface Company {
   score: number | null;
   close: number | null;
   move: number | null;
+  /** The day both are for, YYYY-MM-DD; empty when neither is known. */
+  day: string;
   reports: GrowthReport[];
 }
 
@@ -26,10 +28,10 @@ const normal = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').t
 export function companyEvidence(signals: SignalRow[], entries: CompanyResearch[]): Company[] {
   const bySymbol = new Map(entries.map((e) => [e.symbol, e.lines]));
   return signals.filter((s) => !s.sample).map(({ symbol, companyName, score, close, priceChange1d, priceFinal, priceDay }) => {
-    const dated = priceFinal === true && Boolean(priceDay);
+    const dated = priceFinal === true && /^\d{4}-\d\d-\d\d$/.test(priceDay ?? '');
     const record: Company = { symbol, name: normal(companyName ?? ''), score: score ?? null,
       close: dated && Number.isFinite(close) && close > 0 ? close : null,
-      move: dated && Number.isFinite(priceChange1d) ? priceChange1d : null, reports: [] };
+      move: dated && Number.isFinite(priceChange1d) ? priceChange1d : null, day: dated ? priceDay! : '', reports: [] };
     for (const line of bySymbol.get(symbol) ?? []) {
       // Neither an article nor a user-supplied number can authorise a claim about the accounts.
       const annual = /^SEC annual accounts, year to (\d{4}-\d\d-\d\d)$/.exec(line.title);
@@ -82,6 +84,27 @@ function reportsFor(line: string, reports: GrowthReport[]) {
   });
 }
 
+const MONTHS = 'Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sept?(?:ember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?';
+/** Another day, a longer stretch, or something that has not happened: the day's own figures cannot judge it. */
+const OTHER_TIME = new RegExp(`\\b(?:if|would|could|last|past|after|before|until|ago|days|sessions|hours?|(?:Mon|Tues?|Wed(?:nes)?|Thu(?:rs)?|Fri|Sat(?:ur)?|Sun)(?:day)?|${MONTHS}|(?:in|during|for|of) (?:19|20)\\d\\d)\\b`, 'i');
+/** A percentage that is not the day's move: a distance from a level, or another reading. */
+const OTHER_MEASURE = /\b(?:from|over|above|below|high|low|average|RSI|MACD|histogram)\b/i;
+
+/** The sentence without the price's own day, so any day left in it is another one. */
+function withoutDay(line: string, day: string): string {
+  const date = new Date(`${day}T00:00:00Z`);
+  const either = (part: 'weekday' | 'month') => {
+    const name = date.toLocaleDateString('en-US', { [part]: 'long', timeZone: 'UTC' });
+    return `${name.slice(0, 3)}(?:${name.slice(3)})?`;
+  };
+  const [weekday, month, number] = [either('weekday'), either('month'), date.getUTCDate()];
+  return line.replace(new RegExp(`\\b(?:(?:${weekday},? )?(?:${number} ${month}|${month} ${number}|${day})(?:,? ${day.slice(0, 4)})?|${weekday})\\b`, 'gi'), '');
+}
+
+/** True when a figure in an answer is the known one, rounded to the places the answer gives. */
+const roundsTo = (written: string, known: number) =>
+  Math.abs(Number(written) - known) <= 0.5 * 10 ** -(written.split('.')[1]?.length ?? 0) + 1e-9;
+
 /**
  * Match explicit claims to the issuing company and metric, including direction.
  * A bag of allowed numbers alone accepts swapped sales and earnings. Where there are
@@ -102,19 +125,16 @@ export function companyContradiction(text: string, records: Company[] = []): str
     const issuer = target[0]!;
     const score = /\bscore (?:is |of |was |stands at )?(\d{1,3})\b(?!\s*%)/i.exec(line);
     if (score && named.length && issuer.score !== null && issuer.score !== Number(score[1]) && !/\b(?:previous|prior|earlier|last|was|from|threshold|below|above)\b/i.test(line)) return 'score belongs to another company';
-    // Only compare the named share's daily price. A sales change, a previous
+    // Only compare the named share's price and move on its own day. A sales change, a previous
     // close or a multi-day move can legitimately differ from that observation.
-    if (named.length === 1 && !/\b(?:previous|prior|earlier|yesterday|week|month|year|quarter|since|sales|revenue|margin|earnings|profit|EPS|dividend|volume|score|index|sector|forecast|target)\b/i.test(line)) {
-      const closeClaim = /\bclosed at (?:USD|US\$|AUD|A\$|\$)\s*([\d,]+(?:\.\d+)?)\b/i.exec(line);
-      if (closeClaim && issuer.close !== null && Number(closeClaim[1]!.replace(/,/g, '')) !== issuer.close)
-        return 'close belongs to another company';
-      const moveClaim = /\b(rose|fell)\s+(?:by\s+)?(\d+(?:\.\d+)?)\s*%/i.exec(line);
-      if (moveClaim && issuer.move !== null) {
-        const signed = Number(moveClaim[2]) * (moveClaim[1]!.toLowerCase() === 'fell' ? -1 : 1);
-        const decimals = moveClaim[2]!.split('.')[1]?.length ?? 0;
-        if (Math.sign(signed) !== Math.sign(issuer.move) || Math.abs(signed - issuer.move) > 0.5 * 10 ** -decimals + 1e-9)
-          return 'move contradicts this company’s daily change';
-      }
+    const said = issuer.day ? withoutDay(line, issuer.day) : '';
+    if (said && named.length === 1 && !OTHER_TIME.test(said) && !/\b(?:previous|prior|earlier|yesterday|week|month|year|quarter|since|sales|revenue|margin|earnings|profit|EPS|dividend|volume|score|index|sector|forecast|target)\b/i.test(said)) {
+      const close = /\bclosed at (?:USD|US\$|AUD|A\$|\$)\s*([\d,]+(?:\.\d+)?)\b/i.exec(said)?.[1]?.replace(/,/g, '');
+      if (close && issuer.close !== null && !roundsTo(close, issuer.close)) return 'close belongs to another company';
+      const move = OTHER_MEASURE.test(said) ? null : /\b(rose|fell)\s+(?:by\s+)?(\d+(?:\.\d+)?)\s*%/i.exec(said);
+      const signed = move && issuer.move !== null ? issuer.move * (move[1]!.toLowerCase() === 'fell' ? -1 : 1) : null;
+      if (signed !== null && (Math.sign(signed) !== Math.sign(Number(move![2])) || !roundsTo(move![2]!, signed)))
+        return 'move contradicts this company’s daily change';
     }
     if (!issuer.reports.length) continue;
     // A second attribution starts a new group. Unlabelled metrics stay with the

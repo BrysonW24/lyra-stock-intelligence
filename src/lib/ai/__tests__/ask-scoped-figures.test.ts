@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { companyEvidence } from '@/lib/ai/guardrails/company-claims';
+import { companyContradiction, companyEvidence } from '@/lib/ai/guardrails/company-claims';
 import { CHAT_ANSWER, type ChatInput } from '@/lib/ai/prompts/chat';
 import { demoDashboardData } from '@/lib/demo-data';
 
@@ -37,4 +37,33 @@ it.each([
   'QZX fell 2.7%.',
 ])('withholds or corrects a claim that misuses a grounded figure: %s', (claim) => {
   expect(check(claim).value?.text ?? '').not.toContain(claim);
+});
+
+// The guard alone, against a stored close with more places than an answer gives. Friday 11 December is the price's own day.
+const stored = companyEvidence([
+  { ...base, symbol: 'QZX', companyName: 'Quartz Bay', close: 187.5399932861328, priceChange1d: 1.2345 },
+  { ...base, symbol: 'QZY', companyName: 'Quartz Ridge', close: 87.5, priceChange1d: -1.8 },
+], []);
+
+it.each([
+  'QZX closed at US$187.54.', 'QZX closed at US$187.539993.', 'QZX closed at US$188.', 'QZX closed at US$187.54 on Fri 11 Dec.',
+  'QZX rose 1.2%.', 'QZX rose 1.23% on Friday.', 'On 11 December 2026, QZX rose 1.2%.',
+  'QZX closed at US$180.10 on Monday.', 'QZX closed at US$180.10 on Friday 4 Dec.', 'QZX rose 3% on Monday.',
+  'QZX fell 8% in five days.', 'QZX fell 8% over the last 5 sessions.', 'QZX rose 4% in December.', 'QZX rose 40% in 2025.',
+  'QZX fell 12% from its high.', 'QZX rose 20% above its low.', 'If QZX fell 10%, your holding would be worth less.',
+])('does not hold back %s', (claim) => {
+  expect(companyContradiction(claim, stored)).toBeUndefined();
+});
+
+it.each([
+  ['QZX closed at US$87.50.', 'close belongs to another company'],
+  ['QZX closed at US$187.', 'close belongs to another company'],
+  ['QZX closed at US$187.45 on Fri 11 Dec.', 'close belongs to another company'],
+  ['Quartz Bay closed at US$87.50, above its average.', 'close belongs to another company'],
+  ['QZX fell 1.2%.', 'move contradicts this company’s daily change'],
+  ['QZX rose 1.8% on Friday 11 December.', 'move contradicts this company’s daily change'],
+  ['QZX rose 1.8% on 2026-12-11.', 'move contradicts this company’s daily change'],
+  ['Quartz Ridge rose 1.8%.', 'move contradicts this company’s daily change'],
+])('holds back %s', (claim, reason) => {
+  expect(companyContradiction(claim, stored)).toBe(reason);
 });
