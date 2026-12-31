@@ -2,7 +2,7 @@
 Deterministic lexicon-based sentiment scoring.
 
 No LLM. Pure keyword matching against documented lists.
-Returns ('positive'|'neutral'|'negative', score in -1..1).
+Returns ('positive'|'neutral'|'negative'|'unknown', score in -1..1).
 """
 
 from __future__ import annotations
@@ -49,6 +49,7 @@ def score_sentiment(text: str) -> tuple[str, float]:
     - 'positive': score > 0.2
     - 'negative': score < -0.2
     - 'neutral': -0.2 <= score <= 0.2
+    - 'unknown': no listed word was found, so nothing was read either way
     """
     text_lower = text.lower()
 
@@ -56,8 +57,11 @@ def score_sentiment(text: str) -> tuple[str, float]:
     negative_count = sum(1 for keyword in NEGATIVE_KEYWORDS if keyword in text_lower)
     neutral_count = sum(1 for keyword in NEUTRAL_KEYWORDS if keyword in text_lower)
 
+    total = positive_count + negative_count + neutral_count
+    if total == 0:
+        return "unknown", 0.0
+
     # Compute weighted score
-    total = max(positive_count + negative_count + neutral_count, 1)
     score = (positive_count - negative_count) / total
 
     # Boost neutral slightly if many neutral keywords

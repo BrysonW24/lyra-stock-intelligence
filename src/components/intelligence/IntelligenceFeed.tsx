@@ -32,6 +32,8 @@ interface IntelligenceFeedProps {
   priceFrom?: string | null;
   /** How each story's names moved, by story id; null where no move was read. */
   moves?: Record<string, StoryMoves | null>;
+  /** Scanned names whose only story count is from an earlier read, so they are not ranked. */
+  leftOut?: number;
 }
 
 const STORIES_PER_PAGE = 20;
@@ -47,7 +49,7 @@ type Scope = 'all' | 'mine' | 'talked' | 'name';
  * the names. A story opens on its own page; a name (?name=, from a row) shows only its stories, with its own chip, and
  * a story opened from there keeps the name for its back arrow.
  */
-export function IntelligenceFeed({ book, feed, hypeMap, source = 'sample', updatedAt = null, zone, names = {}, prices = NO_PRICES, priceFrom = null, moves = NO_MOVES }: IntelligenceFeedProps) {
+export function IntelligenceFeed({ book, feed, hypeMap, source = 'sample', updatedAt = null, zone, names = {}, prices = NO_PRICES, priceFrom = null, moves = NO_MOVES, leftOut = 0 }: IntelligenceFeedProps) {
   const name = oneName(useSearchParams()?.get('name'));
   const ago = useRelativeTime();
   const symbols = useBookSymbols(book);
@@ -112,7 +114,7 @@ export function IntelligenceFeed({ book, feed, hypeMap, source = 'sample', updat
             ...(name ? [{ value: 'name' as const, label: name }] : []),
           ]} />
           {talkedShown ? (
-            <TalkedAbout names={hypeNames} companies={names} prices={prices}
+            <TalkedAbout names={hypeNames} companies={names} prices={prices} leftOut={leftOut}
               sub={`${feed.length} ${feed.length === 1 ? 'story' : 'stories'} in this read${read ? ` · read ${read}` : ''}`} />
           ) : scope !== 'mine' ? (
             <p className="text-sub text-ink-2">Story counts have not been computed yet, so nothing is shown rather than sample values.</p>
