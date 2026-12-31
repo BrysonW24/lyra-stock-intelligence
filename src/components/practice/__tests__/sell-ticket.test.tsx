@@ -154,6 +154,9 @@ describe('a sale now', () => {
     expect(button(/^Sell|^Close/)?.hasAttribute('disabled')).toBe(true);
     fireEvent.change(quantity, { target: { value: '7' } });
     expect(button(/^Sell|^Close/)?.hasAttribute('disabled')).toBe(true);
+    expect(screen.getByText('Sells')).toBeTruthy();
+    fireEvent.change(quantity, { target: { value: '' } });
+    expect(screen.getByText('Sells')).toBeTruthy();
     fireEvent.change(quantity, { target: { value: '2' } });
     expect(screen.getByText('4 shares would remain.')).toBeTruthy();
     expect(screen.getByText('Not known')).toBeTruthy();

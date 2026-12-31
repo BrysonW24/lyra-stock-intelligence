@@ -256,6 +256,8 @@
         "src/lib/world/",
         "src/app/api/circle/",
         "scripts/circle-read.mjs",
+        "scripts/circle-destination-slots.sql",
+        "supabase/migrations/165_circle_destination_slots.sql",
         ".github/workflows/circle-reads.yml",
         ".github/workflows/account-reads.yml"
       ],
