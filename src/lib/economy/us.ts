@@ -34,6 +34,8 @@ export interface UsFigures {
   indicators: EconomyIndicator[];
   /** The day they were read, as YYYY-MM-DD in Washington, where the Bureau is. */
   readOn?: string;
+  /** The moment of a read that was answered. */
+  readAt?: string;
 }
 
 const Footnote = z.object({ code: z.string().nullish(), text: z.string().nullish() });
@@ -124,12 +126,13 @@ async function keep(read: Months, now: Date): Promise<void> {
 
 const washingtonDay = (at: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(at);
 
-let restUntil = 0;
+/** When this server last asked and got no answer. */
+let failedAt = -Infinity;
 
 /** One request for every series. A failure throws, so it is never kept, and this server asks no more for six hours. */
 export async function readUsFigures(): Promise<UsFigures> {
   const now = new Date();
-  if (now.getTime() < restUntil) throw new Error('resting after a failed read');
+  if (now.getTime() < failedAt + REST_MS) throw new Error('resting after a failed read');
   try {
     const readOn = washingtonDay(now);
     const year = Number(readOn.slice(0, 4));
@@ -145,9 +148,9 @@ export async function readUsFigures(): Promise<UsFigures> {
     const indicators = figuresOf(months);
     if (indicators.length === 0) throw new Error('the Bureau gave no figure');
     await keep(months, now);
-    return { indicators, readOn };
+    return { indicators, readOn, readAt: now.toISOString() };
   } catch (error) {
-    restUntil = now.getTime() + REST_MS;
+    failedAt = now.getTime();
     throw error;
   }
 }
@@ -174,10 +177,17 @@ export async function keptUsFigures(asOfMs: number): Promise<UsFigures> {
 /** While the Bureau does not answer, pages share one look at the kept copy for a few minutes. */
 const lastRead = createHold<UsFigures>();
 
-/** Never fails: the last figures read when there are no new ones, and with none of those either, no US charts. */
+/**
+ * Never fails: the last figures read when there are no new ones, and with none of those either, no US charts.
+ * Once a day is up, Next hands back the old answer at once, asks again behind it and hides a failure. So an answer read
+ * before this server's last failed read is marked 'kept' too. That shows from the visit after the one that asked.
+ */
 export async function getUsFigures(): Promise<UsFigures> {
   try {
-    return await daily();
+    const read = await daily();
+    const { readAt } = read;
+    if (!readAt || Date.parse(readAt) >= failedAt) return read;
+    return { ...read, indicators: read.indicators.map((i) => ({ ...i, provenance: 'kept' as const, kept: { readAt } })) };
   } catch {
     const held = lastRead.get(KEPT_KEY);
     if (held) return held;

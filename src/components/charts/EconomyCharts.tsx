@@ -17,6 +17,8 @@ import { PRICES_CREDIT } from '@/lib/goal-range';
 /** The charts of the Economy tab in explore-charts-v3.html's order, then the US ones; the first one that could be read leads. */
 const CHARTS = ['gdp', 'gdpPerCapita', 'unemployment', 'cpi', 'cashRate', 'usCpi', 'usCoreCpi', 'usUnemployment'];
 
+const US_CHARTS = CHARTS.filter((id) => id.startsWith('us')).length;
+
 const RANGES = [1, 2, 5, 10].map((years) => ({ years, value: `${years}Y` }));
 type Reading = EconomyIndicator['history'][number];
 
@@ -194,6 +196,7 @@ export function EconomyCharts({ indicators, usReadOn }: { indicators: EconomyInd
         )}
         <SourceLine words={`Figures: ${sources}`} />
         {!hasUs && <p className="text-xs text-ink-3">US figures did not load.</p>}
+        {hasUs && us.length < US_CHARTS && <p className="text-xs text-ink-3">Some US figures are missing.</p>}
         {us.some((i) => i.provenance === 'kept') && <p className="text-xs text-ink-3">New US figures did not load.</p>}
         {hasUs && usReadOn && <p className="text-xs text-ink-3">{`US figures were read on ${dayMonth(usReadOn)} ${usReadOn.slice(0, 4)}.`}</p>}
         {us.map((i) => i.status && <p key={i.id} className="text-xs text-ink-3">{`The Bureau marks ${labelOf(i)} for ${shortLabel(i.period)} ${i.status}.`}</p>)}

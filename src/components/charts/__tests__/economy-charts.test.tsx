@@ -147,6 +147,10 @@ describe('the Economy tab on Production and Solo', () => {
     cleanup();
     draw([ind('gdp'), us({})], '2026-12-30');
     expect(document.body.textContent).not.toContain('did not load');
+    expect(screen.getByText('Some US figures are missing.')).toBeTruthy();
+    cleanup();
+    draw([ind('gdp'), us({}), us({ id: 'usCpi' }), us({ id: 'usCoreCpi' })], '2026-12-30');
+    expect(document.body.textContent).not.toContain('are missing');
   });
 
   it('gives the Bureau\u2019s own mark on a US figure, and none where it gave none', () => {

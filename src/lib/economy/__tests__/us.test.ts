@@ -1,7 +1,26 @@
 /** US figures from the Bureau of Labor Statistics. The answers are in its own shape; every value is made up. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('next/cache', () => ({ unstable_cache: (fn: unknown) => fn }));
+type Read = () => Promise<unknown>;
+const next = vi.hoisted(() => ({ cache: (read: () => Promise<unknown>) => read }));
+vi.mock('next/cache', () => ({ unstable_cache: (read: Read) => () => next.cache(read)() }));
+
+/** As Next keeps it: a day old, the old answer comes back at once, the new read runs behind it, and a failure is hidden. */
+function asNextKeepsIt() {
+  let held: { answer: unknown; at: number } | null = null;
+  const behind: Promise<void>[] = [];
+  next.cache = (read) => async () => {
+    const fresh = async () => { held = { answer: await read(), at: Date.now() }; };
+    if (!held) await fresh();
+    else if (Date.now() - held.at >= 86_400_000) {
+      const old = held.answer;
+      behind.push(fresh().catch(() => {}));
+      return old;
+    }
+    return held!.answer;
+  };
+  return () => Promise.all(behind.splice(0));
+}
 
 type Point = [year: number, month: string, value: string];
 const line = (seriesID: string, points: Point[]) => ({ seriesID, data: points.map(([year, period, value]) => ({ year: String(year), period, value, footnotes: [{}] })) });
@@ -15,6 +34,7 @@ beforeEach(async () => {
   us = await import('../us');
 });
 afterEach(() => {
+  next.cache = (read) => read;
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
@@ -73,6 +93,30 @@ describe('getUsFigures', () => {
     const read = await us.getUsFigures();
     expect(read.readOn).toBe('2026-12-20');
     expect(read.indicators).toEqual([expect.objectContaining({ id: 'usUnemployment', value: 4.4, period: '2026-11', provenance: 'kept', kept: { readAt: '2026-12-20T15:00:00.000Z' } })]);
+  });
+
+  it('stops calling the day\u2019s answer new once a read behind it has failed, and says new again after the next good one', async () => {
+    const settled = asNextKeepsIt();
+    vi.useFakeTimers({ now: new Date('2026-12-20T15:00:00Z') });
+    const good = async () => Response.json(answer(line('LNS14000000', JOBLESS)));
+    const fetched = vi.fn(good);
+    vi.stubGlobal('fetch', fetched);
+    const visit = async () => {
+      const { readOn, indicators } = await us.getUsFigures();
+      await settled();
+      return [readOn, indicators[0]!.provenance];
+    };
+    expect(await visit()).toEqual(['2026-12-20', 'live']);
+    vi.setSystemTime(new Date('2026-12-21T16:00:00Z'));
+    fetched.mockImplementation(async () => new Response('', { status: 503 }));
+    // This visit gets the answer held, and the ask behind it fails. The next one must say so.
+    expect((await visit())[0]).toBe('2026-12-20');
+    expect(await visit()).toEqual(['2026-12-20', 'kept']);
+    expect(fetched).toHaveBeenCalledTimes(2);
+    vi.setSystemTime(new Date('2026-12-21T23:00:00Z'));
+    fetched.mockImplementation(good);
+    expect(await visit()).toEqual(['2026-12-20', 'kept']);
+    expect(await visit()).toEqual(['2026-12-21', 'live']);
   });
 
   it('keeps the newer figures when a reply stops at an earlier month', async () => {
