@@ -1,0 +1,9 @@
+{
+  "title": "Prices that stopped arriving are said to be old",
+  "highlights": [
+    "A company whose price stopped after the market traded on is no longer scored, or counted as up to date.",
+    "A page you leave open now keeps its scan time right, and reads the newest scan again once yours is old.",
+    "Stored data says how many companies are not up to date."
+  ],
+  "bump": "minor"
+}
