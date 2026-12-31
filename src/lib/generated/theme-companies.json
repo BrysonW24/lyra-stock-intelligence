@@ -160,7 +160,8 @@
       "White-box switching pressure on margins"
     ],
     "sourceDate": "2025-03-12",
-    "sourceUrl": "https://investors.arista.com/Communications/Press-Releases-and-Events/Press-Release-Detail/2025/Arista-Introduces-Intelligent-Innovations-for-AI-Networking/default.aspx"
+    "sourceUrl": "https://investors.arista.com/Communications/Press-Releases-and-Events/Press-Release-Detail/2025/Arista-Introduces-Intelligent-Innovations-for-AI-Networking/default.aspx",
+    "openQuestion": "Arista makes Ethernet switches. No step here covers them yet."
   },
   {
     "symbol": "VRT",
@@ -228,7 +229,7 @@
       "agi-transformers-switchgear"
     ],
     "sizeBucket": "large",
-    "exposure": "supplier",
+    "exposure": "direct",
     "whyItMatters": "Large computing sites need a reliable electricity supply.",
     "evidence": 86,
     "evidenceSummary": "GE Vernova announced a deal to supply 29 gas turbines for Crusoe’s AI data centres. The announcement did not confirm delivery.",
@@ -243,7 +244,10 @@
       "Execution risk on a young standalone company"
     ],
     "sourceDate": "2025-07-22",
-    "sourceUrl": "https://www.gevernova.com/news/press-releases/ge-vernova-crusoe-announce-major-29-unit-aeroderivative-gas-turbine-deliver-ai-data-centers"
+    "sourceUrl": "https://www.gevernova.com/news/press-releases/ge-vernova-crusoe-announce-major-29-unit-aeroderivative-gas-turbine-deliver-ai-data-centers",
+    "scoredAs": {
+      "exposure": "supplier"
+    }
   },
   {
     "symbol": "CEG",
@@ -1780,7 +1784,7 @@
     ],
     "sizeBucket": "mega",
     "exposure": "direct",
-    "whyItMatters": "Apple is a major customer of the foundries that manufacture its chip designs.",
+    "whyItMatters": "Apple designs its own chips. It is also a major customer of the factories that make them.",
     "evidence": 90,
     "evidenceSummary": "Apple said TSMC’s Arizona factory was producing tens of millions of chips for it in 2025.",
     "financialQuality": 97,
