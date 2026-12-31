@@ -153,6 +153,10 @@ const MONITORED = [
   { table: 'paper_trade_ideas', ageColumn: 'bought_at', horizonDays: null, budgetMb: 5, prunedBy: 'keep', awaitingApply: true, feeds: 'whether pretend trades paid, in Track Record; no screen reads it yet' },
   // Which pretend buy a part sale came from (migration 170, applied by hand): one ~150-byte row a part sale.
   { table: 'paper_part_sales', ageColumn: 'created_at', horizonDays: null, budgetMb: 5, prunedBy: 'keep', awaitingApply: true, feeds: "a pretend trade's own page, beside the parts of it already sold" },
+  // The reader's own reason for a pretend buy and their review of it (migration 172, applied by hand): two ~300-byte
+  // rows a pretend buy at most, and they go with the trade or the account.
+  { table: 'paper_trade_reasons', ageColumn: 'written_at', horizonDays: null, budgetMb: 5, prunedBy: 'keep', awaitingApply: true, feeds: 'the reason checked on Did it pay, in Track Record' },
+  { table: 'paper_trade_reviews', ageColumn: 'reviewed_at', horizonDays: null, budgetMb: 5, prunedBy: 'keep', awaitingApply: true, feeds: 'Practice review, from the Trade log' },
   { table: 'call_records', ageColumn: 'called_at', horizonDays: null, budgetMb: 2, prunedBy: 'keep', awaitingApply: true, feeds: 'the owner-only record of exit, trim and wait calls on the AI Ops page' },
   // Binding reader: yearly portfolio review baseline (first_close_at_or_after Jan 1 + 5 grace
   // days ~ 371d; review_job.py). gte+asc+limit-1 returns a LATER surviving bar if pruned tighter

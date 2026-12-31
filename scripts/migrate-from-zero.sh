@@ -81,6 +81,8 @@ echo "migrate-from-zero: asserting a reader's own check-ins are theirs alone (sc
 $PSQL -f scripts/holding-check-ins-owner-only.sql
 echo "migrate-from-zero: asserting a pretend trade is saved once, whole, and only by its owner (scripts/paper-trade-ideas-owner-only.sql)"
 $PSQL -f scripts/paper-trade-ideas-owner-only.sql
+echo "migrate-from-zero: asserting a pretend trade's reason and review are kept once, as written, for their owner alone (scripts/paper-trade-reasons-owner-only.sql)"
+$PSQL -f scripts/paper-trade-reasons-owner-only.sql
 echo "migrate-from-zero: asserting stories are counted by New York day, a missing company is never a quiet one, and no reader can read or run it (scripts/count-story-days.sql)"
 $PSQL -f scripts/count-story-days.sql
 echo "migrate-from-zero: asserting one headline from several outlets counts once a day, and a short or late one still counts (scripts/count-story-days-once.sql)"
