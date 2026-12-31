@@ -55,9 +55,9 @@ class HeldBack:
         return next((failure for failure in failures if failure not in self.failures), failures[0])
 
 
-def run_intelligence_worker(settings: Settings, repo: SupabaseRepository) -> dict[str, Any]:
+def run_intelligence_worker(settings: Settings, repo: SupabaseRepository, *, by_address: bool = False) -> dict[str, Any]:
     """
-    Run the intelligence worker: fetch news, score, and persist.
+    Run the intelligence worker: fetch news, score, and persist. `by_address` is what _kept_by_address said of the database.
 
     Returns a summary dict with counts.
     """
@@ -146,7 +146,7 @@ def run_intelligence_worker(settings: Settings, repo: SupabaseRepository) -> dic
             else:
                 # The messages read the snapshot whole, so it holds the names they may take news about and no others.
                 to_save = [item for item in scored_items if item["ticker"] in MESSAGE_NAMES] if snapshot_enabled else scored_items
-                persisted_count = _persist_news_to_supabase(repo, to_save, save_failures, snapshot=snapshot_enabled, held=held)
+                persisted_count = _persist_news_to_supabase(repo, to_save, save_failures, snapshot=snapshot_enabled, held=held, by_address=by_address)
             # A count must not date a partial read as complete, and one company's clash must not stop the others' counts.
             whole = held.whole(answered, save_failures)
             if whole:
@@ -300,7 +300,8 @@ def _twice(save: Callable[[list], Any]) -> Callable[[list], Any]:
 
 
 def _address(raw: str | None) -> str | None:
-    """Discard only unambiguous tracking parameters for comparison. Never rewrite a stored URL."""
+    """Discard only unambiguous tracking parameters for comparison. Never rewrite a stored URL.
+    Migration 176 keeps the same rule in news_address()."""
     if not raw:
         return None
     try:
@@ -333,8 +334,22 @@ def _is_copy(told: dict[tuple[str, str], list], ticker: str, item: Any) -> bool:
     return False
 
 
-def _article_key(item: dict) -> tuple[str, str]:
-    return item["headline"], item["source"]
+def _kept_by_address(repo: SupabaseRepository) -> bool:
+    """Whether the database keeps two stories with one headline and outlet apart by their address (migration 176).
+
+    A failed answer is read as no. If that is wrong the write names a rule the database no longer has, so it is refused
+    and the run fails out loud: nothing is stored under the wrong rule.
+    """
+    try:
+        return repo.client.table("news_rule").select("by_address").execute().data == [{"by_address": True}]
+    except Exception as error:  # noqa: BLE001 - before 176 there is no such view
+        logger.info("News is kept by headline and outlet (%s)", type(error).__name__)
+        return False
+
+
+def _article_key(item: dict, by_address: bool = False) -> tuple[str, ...]:
+    key = item["headline"], item["source"]
+    return (*key, _address(item.get("url")) or "") if by_address else key
 
 
 def _reason_counts(reasons: Counter[str]) -> str:
@@ -342,11 +357,24 @@ def _reason_counts(reasons: Counter[str]) -> str:
     return ", ".join(f"{key}={count}" for key, count in sorted(reasons.items()))
 
 
-def _one_revision(scored: list[dict], failures: list[str], held: HeldBack | None = None) -> list[dict]:
-    """049 and 105 can store one article per headline and publisher. Do not mix two into one."""
+def _one_revision(
+    scored: list[dict], failures: list[str], held: HeldBack | None = None, *, by_address: bool = False
+) -> list[dict]:
+    """049 and 105 can store one article per headline and publisher. Do not mix two into one.
+
+    With 176 (`by_address`) two addresses are two stories, and each is judged alone. One with no address could be any of
+    the others, so its headline is held back as before.
+    """
     groups: dict[tuple, list[dict]] = {}
     for item in scored:
         groups.setdefault(_article_key(item), []).append(item)
+    if by_address:
+        apart: dict[tuple, list[dict]] = {}
+        for key, group in groups.items():
+            known = all(_address(row["url"]) for row in group)
+            for row in group:
+                apart.setdefault(_article_key(row, True) if known else key, []).append(row)
+        groups = apart
     selected = []
     conflicts: Counter[str] = Counter()
     reports = 0
@@ -393,10 +421,12 @@ def _news_batches(keys: list[tuple], *, mismatches: dict[tuple, str] | None = No
     batch: list[tuple] = []
     size = 0
     for key in keys:
+        # The address is never asked for, so only the headline and the outlet take up room.
+        asked = key[:2]
         # Reject obviously oversized keys before allocating their encoded form.
-        cost = sum(len(field) for field in key)
+        cost = sum(len(field) for field in asked)
         if cost <= budget:
-            cost = sum(len(quote(field, safe="")) + 3 * (field.count('"') + field.count('\\')) + 9 for field in key)
+            cost = sum(len(quote(field, safe="")) + 3 * (field.count('"') + field.count('\\')) + 9 for field in asked)
         if cost > budget:
             if mismatches is not None:
                 mismatches[key] = "key_too_long"
@@ -418,8 +448,8 @@ def _news_key_rows(client: Any, keys: list[tuple]) -> list[dict]:
     return query.limit(1000).execute().data
 
 
-def _snapshot_keys_safe(client: Any, articles: dict[tuple, dict], failures: list[str]) -> bool:
-    """105 joins by headline/source after ignoring conflicts. Keep the previous snapshot on a known collision."""
+def _snapshot_keys_safe(client: Any, articles: dict[tuple, dict], failures: list[str], *, by_address: bool = False) -> bool:
+    """105 joins by headline/source (176: and address) after ignoring conflicts. Keep the previous snapshot on a known collision."""
     rejected: dict[tuple, str] = {}
     for keys in _news_batches(list(articles), mismatches=rejected):
         try:
@@ -429,7 +459,7 @@ def _snapshot_keys_safe(client: Any, articles: dict[tuple, dict], failures: list
                 continue
             wanted = set(keys)
             for row in rows:
-                key = _article_key(row)
+                key = _article_key(row, by_address)
                 if key not in wanted:
                     continue  # Two IN predicates can also return unrelated pairs.
                 article = articles[key]
@@ -452,7 +482,8 @@ ONE_STORY_REASONS = {"links", "summaries", "times", "key_too_long"}
 
 
 def _verified_articles(
-    client: Any, records: list[dict], inserted: set[tuple], failures: list[str], held: HeldBack | None = None
+    client: Any, records: list[dict], inserted: set[tuple], failures: list[str], held: HeldBack | None = None,
+    *, by_address: bool = False,
 ) -> set[tuple]:
     """Ignore-duplicates proves only the legacy key matched, not which URL owns the tags.
 
@@ -460,7 +491,7 @@ def _verified_articles(
     the stock page), avoiding long URLs and commas or quotes in headlines. A short read
     can only withhold tags and report failure, never certify another article.
     """
-    pending = {_article_key(row): row for row in records if _article_key(row) not in inserted}
+    pending = {_article_key(row, by_address): row for row in records if _article_key(row, by_address) not in inserted}
     mismatches: dict[tuple, str] = {}
     times = list(dict.fromkeys(row["published_at"] for row in pending.values()))
     for start in range(0, len(times), 60):
@@ -469,7 +500,7 @@ def _verified_articles(
                 "published_at", times[start:start + 60]
             ).limit(1000).execute().data
             for row in rows:
-                key = _article_key(row)
+                key = _article_key(row, by_address)
                 expected = pending.get(key)
                 if not expected:
                     continue
@@ -496,7 +527,7 @@ def _verified_articles(
                     for key in keys:
                         mismatches[key] = "truncated"
                     continue
-                by_key = {_article_key(row): row for row in rows}
+                by_key = {_article_key(row, by_address): row for row in rows}
                 for key in keys:
                     row = by_key.get(key)
                     if row is None:
@@ -521,7 +552,7 @@ def _verified_articles(
             logger.error(failures[-1])
             if held and reasons.keys() <= ONE_STORY_REASONS:
                 held.failures.append(failures[-1])
-    return {_article_key(row) for row in records} - pending.keys()
+    return {_article_key(row, by_address) for row in records} - pending.keys()
 
 
 def _persist_news_to_supabase(
@@ -531,6 +562,7 @@ def _persist_news_to_supabase(
     *,
     snapshot: bool = False,
     held: HeldBack | None = None,
+    by_address: bool = False,
 ) -> int:
     """
     Persist scored news items to Supabase.
@@ -549,7 +581,7 @@ def _persist_news_to_supabase(
             failures.append("news_items: no database connection, so nothing was saved")
             return 0
 
-        scored_items = _one_revision(scored_items, failures, held)
+        scored_items = _one_revision(scored_items, failures, held, by_address=by_address)
         if not scored_items or (snapshot and failures):
             # Publishing a partial generation would replace the last complete snapshot.
             return 0
@@ -572,16 +604,16 @@ def _persist_news_to_supabase(
                 "url": item["url"],
             }
             # A story tagged to a message name keeps the relevance that name gives it, whoever else it names.
-            if (item["headline"], item["source"]) not in articles or item["ticker"] in MESSAGE_NAMES:
-                articles[(item["headline"], item["source"])] = record
+            if _article_key(item, by_address) not in articles or item["ticker"] in MESSAGE_NAMES:
+                articles[_article_key(item, by_address)] = record
         records = list(articles.values())
 
         if snapshot:
-            if not _snapshot_keys_safe(client, articles, failures):
+            if not _snapshot_keys_safe(client, articles, failures, by_address=by_address):
                 return 0
             tickers_by_article: dict[tuple, set[str]] = {}
             for item in scored_items:
-                key = (item["headline"], item["source"])
+                key = _article_key(item, by_address)
                 tickers_by_article.setdefault(key, set()).add(item["ticker"])
             batch = [{**article, "tickers": sorted(tickers_by_article[key])} for key, article in articles.items()]
             result = client.rpc("publish_news_tag_snapshot", {"batch": batch}).execute()
@@ -592,28 +624,30 @@ def _persist_news_to_supabase(
 
         if records:
             inserted: set[tuple] = set()
+            # A write must name the database's own rule for one story, or it is refused.
+            address_rule = ",address_key" if by_address else ""
             accepted: list[dict] = []
 
             def save_articles(chunk):
-                result = client.table("news_items").upsert(chunk, on_conflict="headline,source", ignore_duplicates=True).execute()
+                result = client.table("news_items").upsert(chunk, on_conflict="headline,source" + address_rule, ignore_duplicates=True).execute()
                 if not isinstance(result.data, list):
                     raise RuntimeError("invalid news write acknowledgement")
-                inserted.update(_article_key(row) for row in result.data)
+                inserted.update(_article_key(row, by_address) for row in result.data)
                 accepted.extend(chunk)
                 return result
 
             saved = _save_in_chunks(records, _twice(save_articles), "news_items", failures)
             logger.info(f"Persisted {saved} of {len(records)} news items to Supabase")
-            verified = _verified_articles(client, accepted, inserted, failures, held)
+            verified = _verified_articles(client, accepted, inserted, failures, held, by_address=by_address)
             if held:
-                held.add(item["ticker"] for item in scored_items if _article_key(item) not in verified)
+                held.add(item["ticker"] for item in scored_items if _article_key(item, by_address) not in verified)
 
             # Build ticker_news_map
             ticker_news: dict[tuple, dict] = {}
             for item in scored_items:
-                if _article_key(item) not in verified:
+                if _article_key(item, by_address) not in verified:
                     continue
-                ticker_news[(item["ticker"], item["headline"], item["source"])] = {
+                ticker_news[(item["ticker"], *_article_key(item, by_address))] = {
                     "ticker": item["ticker"],
                     "headline": item["headline"],
                     "source": item["source"],
@@ -623,14 +657,17 @@ def _persist_news_to_supabase(
                     "sentiment_score": item["sentiment_score"],
                     "published_at": item["published_at"],
                 }
+                if by_address:
+                    # The column came with 176, and says which of two stories the tag is for.
+                    ticker_news[(item["ticker"], *_article_key(item, by_address))]["url"] = item["url"]
 
             if ticker_news:
                 ticker_rows = list(ticker_news.values())
-                # Each row has one (ticker, headline, source) - deduped above - and never a news_id or symbol,
+                # Each row has one (ticker, headline, source), and address with 176 - deduped above - and never a news_id or symbol,
                 # so the other unique index, (news_id, symbol), sees only NULLs and cannot clash.
                 tagged = _save_in_chunks(
                     ticker_rows,
-                    _twice(lambda chunk: client.table("ticker_news_map").upsert(chunk, on_conflict="ticker,headline,source", ignore_duplicates=True).execute()),
+                    _twice(lambda chunk: client.table("ticker_news_map").upsert(chunk, on_conflict="ticker,headline,source" + address_rule, ignore_duplicates=True).execute()),
                     "ticker_news_map",
                     failures,
                 )
@@ -728,7 +765,7 @@ def main() -> None:
     repo = SupabaseRepository(settings)
     if skip_without_key("Intelligence", repo):
         return
-    summary = run_intelligence_worker(settings, repo)
+    summary = run_intelligence_worker(settings, repo, by_address=True) if _kept_by_address(repo) else run_intelligence_worker(settings, repo)
     # Fail on anything that is not an explicit good outcome - == "failed" left unknown
     # statuses (like a fatal handler returning "error") exiting 0 under a green step.
     if summary.get("status") not in ("success", "no_tickers", "no_news"):

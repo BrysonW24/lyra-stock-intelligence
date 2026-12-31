@@ -1,0 +1,7 @@
+{
+  "title": "Two stories with one headline",
+  "highlights": [
+    "Ready for a coming update: when one outlet runs two different stories under the same headline, Lyra will keep both, each with its own companies. Until then both are still left out."
+  ],
+  "bump": "patch"
+}
