@@ -1,0 +1,289 @@
+import { describe, expect, it } from 'vitest';
+import { tradingDayAfter } from '@/lib/trading/pretend-trades';
+import { WEIGHTS_VERSION, assessmentsFor, type Assessment, type FactorDayRow, type RankHorizon } from '../assessment-rows';
+import { forwardTest, type Prices } from '../forward-test';
+import { rank } from '../rank';
+
+/** Thirty companies, so the top fifth is the first six: C00 to C05. By price alone it is the last six. */
+const NAMES = Array.from({ length: 30 }, (_, i) => `C${String(i).padStart(2, '0')}`);
+const TOP = NAMES.slice(0, 6);
+const FIRST_DAY = '2026-01-05';
+const FAR = '2099-12-31';
+const after = (day: string, sessions: number) => tradingDayAfter(day, sessions, 'US')!;
+const START = after(FIRST_DAY, 1);
+const END = after(START, 20);
+
+/** Saved at 5:30pm in New York, 9:30am the next morning in Sydney. */
+const row = (assessedOn: string, symbol: string, over: Partial<Assessment> = {}): Assessment => ({
+  assessedOn,
+  symbol,
+  score: 90 - NAMES.indexOf(symbol),
+  priceScore: 50 + NAMES.indexOf(symbol),
+  coverage: 80,
+  financialsRead: true,
+  recordedAt: `${assessedOn}T22:30:00Z`,
+  version: 'v1',
+  ...over,
+});
+
+/**
+ * Recovery periods laid end to end. In each, the top six move by `top`, the rest by nothing and the fund by `fund`.
+ * The next assessment is on the day the last period ended.
+ */
+function endToEnd(moves: Array<{ top: number; fund?: number }>) {
+  const closes = new Map<string, number>();
+  const finals = new Map<string, number>();
+  const rows: Assessment[] = [];
+  const days: string[] = [];
+  let day = FIRST_DAY;
+  for (const { top, fund = 0 } of moves) {
+    const start = after(day, 1);
+    const end = after(start, 20);
+    days.push(day);
+    for (const symbol of [...NAMES, 'QQQ']) {
+      const moved = symbol === 'QQQ' ? fund : TOP.includes(symbol) ? top : 0;
+      closes.set(`${symbol} ${start}`, 100);
+      closes.set(`${symbol} ${end}`, 100 + moved);
+    }
+    rows.push(...NAMES.map((symbol) => row(day, symbol)));
+    day = end;
+  }
+  const prices: Prices = { closeOn: (symbol, on) => closes.get(`${symbol} ${on}`) ?? null, finalValue: (symbol) => finals.get(symbol) ?? null, readTo: FAR };
+  return { rows, days, closes, finals, prices };
+}
+const run = (made: ReturnType<typeof endToEnd>, rows = made.rows, readTo = FAR) => forwardTest(rows, 'recovery', 'v1', { ...made.prices, readTo });
+const flat: Prices = { closeOn: () => 100, finalValue: () => null, readTo: FAR };
+/** Six good periods, the fund up in three and down in three. */
+const STEADY = [5, 5.5, 6, 5, 5.5, 6].map((top, i) => ({ top, fund: i % 2 === 0 ? 1 : -1 }));
+
+describe('one period, worked by hand', () => {
+  it('takes the top fifth against every company, the fund and price alone', () => {
+    const [day] = run(endToEnd([{ top: 10, fund: 4 }])).tested.days;
+    // Six of thirty moved 10%, so the average company moved 2%. Costs are 0.3 points.
+    expect(day).toMatchObject({ day: FIRST_DAY, endsOn: END, companies: 30, topFifth: 6, endedEarly: [], noStart: [] });
+    expect(day.topPct).toBeCloseTo(10);
+    expect(day.averagePct).toBeCloseTo(2);
+    expect(day.overAverage).toBeCloseTo(7.7);
+    expect(day.overFund).toBeCloseTo(5.7);
+    expect(day.overPriceOnly).toBeCloseTo(10);
+  });
+
+  it('starts at the close after the assessment day, so that day’s own move is never counted', () => {
+    const made = endToEnd([{ top: 10 }]);
+    for (const symbol of TOP) made.closes.set(`${symbol} ${FIRST_DAY}`, 1);
+    expect(run(made).tested.days[0].topPct).toBeCloseTo(10);
+  });
+
+  it('puts every company level with the last of the top fifth in it', () => {
+    const made = endToEnd([{ top: 10 }]);
+    const level = made.rows.map((item, i) => (i >= 5 && i < 10 ? { ...item, score: 85 } : item));
+    const [day] = run(made, level).tested.days;
+    expect(day.topFifth).toBe(10);
+    expect(day.topPct).toBeCloseTo(6);
+  });
+
+  it('starts an Australian company at the first session there to open after the row was written', () => {
+    for (const [time, start] of [['22:30', '2026-01-06'], ['23:30', '2026-01-07']]) {
+      const made = endToEnd([{ top: 10, fund: 4 }]);
+      const end = tradingDayAfter(start, 20, 'ASX')!;
+      const rows = made.rows.map((item) => ({ ...item, symbol: item.symbol === 'C00' ? 'C00.AX' : item.symbol, recordedAt: `${FIRST_DAY}T${time}:00Z` }));
+      made.closes.set(`C00.AX ${start}`, 50).set(`C00.AX ${end}`, 55);
+      made.closes.set(`STW.AX ${start}`, 70).set(`STW.AX ${end}`, 63);
+      const [day] = run(made, rows).tested.days;
+      expect(day.topPct).toBeCloseTo(10);
+      // Five against a fund up 4%, one against a fund down 10%.
+      expect(day.fundPct).toBeCloseTo((5 * 4 - 10) / 6);
+    }
+  });
+});
+
+describe('the verdict', () => {
+  it('is too early until six separate periods are over', () => {
+    const { tested } = run(endToEnd(STEADY.slice(0, 5)));
+    expect(tested).toMatchObject({ verdict: 'too early', readAt: null, overAverage: null, worstPct: null });
+    expect(tested.separate).toHaveLength(5);
+  });
+
+  it('is ahead only when the gap clears the line against both', () => {
+    const { tested } = run(endToEnd(STEADY));
+    expect(tested).toMatchObject({ verdict: 'ahead', readAt: 6, fundRose: { periods: 3 }, fundFell: { periods: 3 } });
+    // The gaps are 3.7, 4.1, 4.5, 3.7, 4.1, 4.5: mean 4.1, and 4.03 standard errors is 0.59.
+    expect(tested.overAverage?.meanPct).toBeCloseTo(4.1);
+    expect(tested.overAverage?.marginPct).toBeCloseTo(0.589, 2);
+    expect(tested.overAverage?.showablePct).toBeCloseTo(0.711, 2);
+  });
+
+  it('could be luck when the periods scatter', () => {
+    const { tested } = run(endToEnd([20, -10, 15, -8, 12, 1].map((top, i) => ({ top, fund: i < 3 ? 1 : -1 }))));
+    expect(tested.verdict).toBe('ahead, could be luck');
+    expect(tested.worstPct).toBeCloseTo(-8.3);
+  });
+
+  it('could be luck when the fund only ever rose, or the gap was only there when it did', () => {
+    expect(run(endToEnd(STEADY.map(({ top }) => ({ top, fund: 1 })))).tested.verdict).toBe('ahead, could be luck');
+    const oneFall = run(endToEnd(STEADY.map(({ top }, i) => ({ top, fund: i === 0 ? -1 : 1 })))).tested;
+    expect(oneFall.overAverage?.clear).toBe(true);
+    expect(oneFall.verdict).toBe('ahead, could be luck');
+  });
+
+  it('is behind when either yardstick did better', () => {
+    expect(run(endToEnd(STEADY.map(() => ({ top: -2, fund: -9 })))).tested.verdict).toBe('behind');
+    const behindFund = run(endToEnd(STEADY.map(({ top }) => ({ top, fund: 10 })))).tested;
+    expect(behindFund.overAverage?.meanPct).toBeGreaterThan(0);
+    expect(behindFund.verdict).toBe('behind');
+  });
+
+  it('keeps the reading at six until twelve are over', () => {
+    const { tested } = run(endToEnd([...STEADY, { top: -60 }]));
+    expect(tested.separate).toHaveLength(7);
+    expect(tested).toMatchObject({ verdict: 'ahead', readAt: 6 });
+  });
+
+  it('counts every day but takes only periods that do not overlap as evidence', () => {
+    const days = Array.from({ length: 60 }, (_, i) => (i === 0 ? FIRST_DAY : after(FIRST_DAY, i)));
+    const { tested } = forwardTest(days.flatMap((day) => NAMES.map((symbol) => row(day, symbol))), 'recovery', 'v1', flat);
+    expect(tested.days).toHaveLength(60);
+    expect(tested.separate.map((day) => day.day)).toEqual([days[0], days[21], days[42]]);
+    expect(tested.verdict).toBe('too early');
+  });
+});
+
+describe('only what was known on the day', () => {
+  it('a ranking written afterwards with the answers in it changes nothing', () => {
+    const made = endToEnd(STEADY.map(() => ({ top: -5 })));
+    const honest = run(made);
+    // The leak: the same days scored again once the losers were known, the six that fell put last.
+    const leaked = made.rows.map((item) => ({ ...item, score: 100 - item.score, recordedAt: '2026-12-01T22:30:00Z' }));
+    const both = run(made, [...leaked, ...made.rows]);
+    expect(both.tested).toEqual(honest.tested);
+    expect(both.leftOut.corrections).toBe(180);
+
+    const alone = run(made, leaked);
+    expect(alone.leftOut.writtenLate).toBe(180);
+    expect(alone.tested.days).toEqual([]);
+  });
+
+  it('draws the line at the next open in New York', () => {
+    const made = endToEnd([{ top: 10 }]);
+    const late = (recordedAt: string) => run(made, made.rows.map((item) => ({ ...item, recordedAt }))).leftOut.writtenLate;
+    expect(late('2026-01-06T14:29:00Z')).toBe(0);
+    expect(late('2026-01-06T14:30:00Z')).toBe(30);
+    expect(late('2026-01-04T22:30:00Z')).toBe(30);
+  });
+});
+
+describe('companies that left are counted, never dropped quietly', () => {
+  it('values one that failed at its last close, or at its final value when that is known', () => {
+    const made = endToEnd([{ top: 10 }]);
+    made.closes.delete(`C03 ${END}`);
+    made.closes.set(`C03 ${after(START, 7)}`, 40);
+    const [lastClose] = run(made).tested.days;
+    expect(lastClose.endedEarly).toEqual(['C03']);
+    expect(lastClose.topPct).toBeCloseTo((5 * 10 - 60) / 6);
+
+    made.finals.set('C03', 5);
+    expect(run(made).tested.days[0].topPct).toBeCloseTo((5 * 10 - 95) / 6);
+  });
+
+  it('never reads the new owner of a ticker as the old company', () => {
+    // Qorvo was bought on 5 October 2026. A close on that ticker afterwards is somebody else's.
+    const day = '2026-09-15';
+    const rows = NAMES.map((symbol) => (symbol === 'C03' ? { ...row(day, symbol), symbol: 'QRVO' } : row(day, symbol)));
+    const closeOn = (symbol: string, on: string) => (symbol !== 'QRVO' ? 100 : on >= '2026-10-05' ? 7 : on === '2026-10-02' ? 120 : 100);
+    const [counted] = forwardTest(rows, 'recovery', 'v1', { ...flat, closeOn }).tested.days;
+    expect(counted.endedEarly).toEqual(['QRVO']);
+    expect(counted.topPct).toBeCloseTo(20 / 6);
+  });
+
+  it('names one nobody could have bought, and leaves it out of the average', () => {
+    const made = endToEnd([{ top: 10 }]);
+    made.closes.delete(`C20 ${START}`);
+    const [day] = run(made).tested.days;
+    expect(day.noStart).toEqual(['C20']);
+    expect(day.averagePct).toBeCloseTo(60 / 29);
+  });
+
+  it('does not count a day when so many closes are missing that the prices are at fault', () => {
+    const made = endToEnd([{ top: 10 }]);
+    made.closes.delete(`C20 ${END}`);
+    made.closes.delete(`C21 ${END}`);
+    expect(run(made).tested).toMatchObject({ days: [], notCounted: { missingPrices: 1 } });
+  });
+
+  it('waits for a period that is not over, and says when the fund has no price', () => {
+    const made = endToEnd([{ top: 10 }]);
+    expect(run(made, made.rows, after(START, 19)).tested.notCounted.waiting).toBe(1);
+    expect(run(made, made.rows, END).tested.days).toHaveLength(1);
+    made.closes.delete(`QQQ ${END}`);
+    expect(run(made).tested.notCounted.noFundPrice).toBe(1);
+  });
+
+  it('leaves out a row it cannot read', () => {
+    const made = endToEnd([{ top: 10 }]);
+    const bad = [row('2026-01-04', 'C00'), row(FIRST_DAY, 'BAD', { score: Number.NaN }), row(FIRST_DAY, 'BAD', { score: 99, recordedAt: 'soon' })];
+    const result = run(made, [...made.rows, ...bad]);
+    expect(result.leftOut.unreadable).toBe(3);
+    expect(result.tested.days[0].companies).toBe(30);
+  });
+});
+
+describe('companies with too little evidence', () => {
+  it('are tested on their own', () => {
+    const made = endToEnd([{ top: 10 }]);
+    const result = run(made, made.rows.map((item, i) => ({ ...item, coverage: i < 5 ? 59 : 60 })));
+    expect(result.tested.days[0].companies).toBe(25);
+    expect(result.thinEvidence).toMatchObject({ days: [], notCounted: { tooFewCompanies: 1 } });
+  });
+
+  it('include any without financials on the two longer horizons', () => {
+    const rows = NAMES.map((symbol) => row(FIRST_DAY, symbol, { financialsRead: false }));
+    expect(forwardTest(rows, 'recovery', 'v1', flat).tested.days).toHaveLength(1);
+    const sixMonth = forwardTest(rows, 'six-month', 'v1', flat);
+    expect(sixMonth.tested.days).toEqual([]);
+    expect(sixMonth.thinEvidence.days).toHaveLength(1);
+  });
+});
+
+it('starts again when the ranking changes, and again when an old version comes back', () => {
+  const made = endToEnd(STEADY);
+  const versions = ['v1', 'v1', 'v2', 'v2', 'v1', 'v1'];
+  const rows = made.rows.map((item) => ({ ...item, version: versions[made.days.indexOf(item.assessedOn)] }));
+  const result = run(made, rows);
+  expect(result).toMatchObject({ version: 'v1', from: made.days[4], leftOut: { otherVersion: 120 } });
+  expect(result.tested.days.map((day) => day.day)).toEqual(made.days.slice(4));
+  expect(forwardTest(rows, 'recovery', 'v3', made.prices)).toMatchObject({ from: null, leftOut: { otherVersion: 180 } });
+});
+
+it('has nothing to say with no rows', () => {
+  expect(forwardTest([], 'three-year', 'v1', flat)).toMatchObject({ from: null, tested: { verdict: 'too early', days: [] } });
+});
+
+describe('the saved rows', () => {
+  const ORDER = ['technical', 'financial', 'funds', 'insiders', 'awards', 'chain', 'theme', 'news', 'downside'] as const;
+  const saved = (symbol: string, values: Partial<Record<(typeof ORDER)[number], number>>): FactorDayRow[] =>
+    ORDER.map((factor, i) => ({ day: FIRST_DAY, symbol, factor, value: values[factor] ?? null, code_version: 'v1', saved_at: `2026-01-05T22:30:0${i}+00:00` }));
+
+  it('are scored for one horizon, with the companies that could not be counted', () => {
+    const rows = [...saved('AAA', { technical: 0.5, downside: 1, news: -1 }), ...saved('BBB', { funds: 1 }), ...saved('CCC', { technical: 1 }).slice(1)];
+    // Of 100: technical 55 at a half, downside 20 and news 10 against it. News is not price.
+    expect(assessmentsFor(rows.reverse(), 'recovery')).toEqual({
+      assessments: [
+        { assessedOn: FIRST_DAY, symbol: 'AAA', score: 68.75, priceScore: 73.75, coverage: 85, financialsRead: false, recordedAt: '2026-01-05T22:30:08+00:00', version: 'v1' },
+      ],
+      noEvidence: 1,
+      incomplete: 1,
+    });
+  });
+
+  it('are under a weights name that changes when a weight does', () => {
+    const weightsOf = (horizon: RankHorizon) =>
+      ORDER.map((_, i) => rank([{ symbol: 'AAA', factors: ORDER.map((__, j) => (i === j ? 1 : null)) }], horizon)[0]?.coverage ?? 0);
+    expect({ [WEIGHTS_VERSION]: [weightsOf('recovery'), weightsOf('six-month'), weightsOf('three-year')] }).toEqual({
+      'weights-1': [
+        [55, 5, 0, 0, 0, 0, 10, 10, 20],
+        [25, 20, 8, 7, 3, 5, 10, 10, 12],
+        [10, 40, 5, 5, 3, 8, 7, 7, 15],
+      ],
+    });
+  });
+});
