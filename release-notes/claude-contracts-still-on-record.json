@@ -1,0 +1,8 @@
+{
+  "title": "Contracts that dropped off the record stop showing",
+  "highlights": [
+    "A US government contract no longer stays on a stock's page after the last search for that company stopped returning it.",
+    "The stock page, the full read and Ask now leave out the same contracts the Contracts page does."
+  ],
+  "bump": "patch"
+}
