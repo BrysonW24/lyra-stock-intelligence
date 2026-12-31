@@ -120,5 +120,16 @@
     "source": "Novonix release",
     "url": "https://www.novonixgroup.com/news/novonix-finalizes-us100-million-grant-award-from-u-s-department-of-energy/",
     "checkedOn": "2026-12-31"
+  },
+  {
+    "ticker": "AMSC",
+    "company": "American Superconductor",
+    "backer": "government",
+    "backerName": "US Navy",
+    "catalyst": "The US Navy committed $4.8M to a contract for a superconductor motor. It runs to September 2027.",
+    "date": "2025-09-24",
+    "source": "USAspending.gov",
+    "url": "https://www.usaspending.gov/award/CONT_AWD_N0002425C4113_9700_-NONE-_-NONE-",
+    "checkedOn": "2026-12-31"
   }
 ]

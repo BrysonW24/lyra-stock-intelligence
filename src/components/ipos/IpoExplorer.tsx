@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { Fragment, useEffect, useMemo, useState, type RefObject } from 'react';
+import { RetryPrices } from '@/components/radar/RetryPrices';
 import { ListingPriceCard } from '@/components/ipos/ListingPrice';
 import { LEAST_CLOSES, closesSoFar } from '@/components/ipos/listing-run';
 import { useListingRuns, type ListingRuns } from '@/components/ipos/useListingRuns';
@@ -208,7 +209,7 @@ export function IpoExplorer({ ipos: given, source, updatedAt }: IpoExplorerProps
     const from = new Date(Date.now() - (phoneAll ? 365 : RECENT_DAYS + 2) * DAY_MS).toISOString().slice(0, 10);
     return source === 'sample' ? [] : given.filter((i) => i.status === 'recent' && i.ipoDate >= from);
   }, [given, source, phoneAll]);
-  const { status: closesRead, runs } = useListingRuns(listed);
+  const { status: closesRead, runs, again: readCloses } = useListingRuns(listed);
   // The calendar holds no return, so the change since the first close stands in its place everywhere on the page.
   const all = useMemo(() => given.map((ipo) => ({ ...ipo, returnSinceIpoPct: runs[ipo.symbol]?.move ?? ipo.returnSinceIpoPct })), [given, runs]);
   const beside = useBeside();
@@ -482,7 +483,10 @@ export function IpoExplorer({ ipos: given, source, updatedAt }: IpoExplorerProps
         </div>
       )}
       {closesRead === 'failed' && Object.keys(runs).length > 0 && (
-        <p role="status" className="text-sub text-ink-2">Some daily closes could not be read.</p>
+        <div>
+          <p role="status" className="text-sub text-ink-2">Some daily closes could not be read.</p>
+          <RetryPrices again={readCloses} />
+        </div>
       )}
       {/* The pictures (explore-ipos-v3.html): how many listed and when, then a small chart each, with the one opened beside them on a laptop.
           Recent and Upcoming are the phone's: the table under this is the whole calendar, with its own filters. */}
@@ -740,6 +744,13 @@ export function IpoExplorer({ ipos: given, source, updatedAt }: IpoExplorerProps
         {withReturns.length === 0 && rows.length > 0 && !(closesRead === 'reading' && listed.length > 0) && (
           <p className="border-t border-line px-3 py-2 text-xs text-ink-3 max-md:hidden">{noReturnWords}, so the Return column is empty.</p>
         )}
+        {readCloses && Object.keys(runs).length === 0 ? (
+          <div className={`px-3 py-2 ${rows.length === 0 ? 'md:hidden' : ''}`}>
+            {/* A phone has no Return column, so the line above is not on it. */}
+            <p className="text-xs text-ink-3 md:hidden">The daily closes could not be read just now.</p>
+            <RetryPrices again={readCloses} />
+          </div>
+        ) : null}
       </section>
 
       {/* Phone foot: Sort and Show all side by side under the rows. With charts, both are rows of the charts' card. */}

@@ -16,6 +16,7 @@ import {
   type EventType,
 } from '@/lib/calendar';
 import { CalendarEventDrawer } from '@/components/calendar/CalendarEventDrawer';
+import { RetryPrices } from '@/components/radar/RetryPrices';
 import { Action, ListCard, Notice, PlainRow, SourceLine, TickerRow, kitChipClass, kitChipOnClass } from '@/components/ScreenKit';
 import { ChartKeys, SeriesDot, lineRangeWords, oneScale, percentFromStart } from '@/components/ScreenKitCharts';
 import { ChoiceList, OpeningRow, Sheet } from '@/components/ScreenKitForms';
@@ -344,7 +345,10 @@ export function CalendarView({ signals, mode = 'supabase', lines, names, events:
           ))}
           {/* Said once for every card. The words keep a row of their own while there is no line, so nothing moves when the lines arrive. */}
           {pricesFailed ? (
-            <p data-price-source className="text-small text-ink-3">The prices could not be read just now.</p>
+            <div>
+              <p data-price-source className="text-small text-ink-3">The prices could not be read just now.</p>
+              <RetryPrices again={others.again} />
+            </div>
           ) : live && tickers.length > 0 ? (
             <p data-lines-span aria-hidden={drawn.size ? undefined : true} className="text-small text-ink-3 max-[359px]:hidden">
               {drawn.size ? `Lines show 30 days${range ? `, ${lineRangeWords(range)}` : ''}` : HELD_OPEN}

@@ -98,6 +98,25 @@ describe('testScore', () => {
     expect(index!.differencePct).toBeCloseTo(1 - ROUND_TRIP_COST_PCT, 10);
   });
 
+  it('counts and names the finished setups it leaves out, and moves no figure for them', () => {
+    const measured = [setup('A', 0, 4, 1, 2), setup('B', 40, 2, 1, 2)];
+    const gone = [setup('GONE', 3, null, null, null), setup('GONE', 30, null, null, null), setup('BARE', 5, 9, null, null)];
+    // Still running: nothing newer has a result yet, or only something a few days newer.
+    const running = [setup('LATE', 38, null, null, null), setup('NEW', 60, null, null, null)];
+    const test = testScore([...measured, ...gone, ...running]);
+    expect(test.leftOut).toEqual({ setups: 3, symbols: ['BARE', 'GONE'] });
+    expect(month([...measured, ...gone, ...running]).scan).toEqual(month(measured).scan);
+    expect(month([...measured, ...gone, ...running]).index).toEqual(month(measured).index);
+    expect(testScore(measured).leftOut).toEqual({ setups: 0, symbols: [] });
+  });
+
+  it('does not call a setup left out when one yardstick still counts it', () => {
+    const rows = [setup('A', 0, 4, 1, 2), setup('HALF', 5, 9, null, 1), setup('B', 40, 2, 1, 2)];
+    expect(month(rows).index!.n).toBe(3);
+    expect(month(rows).scan!.n).toBe(2);
+    expect(testScore(rows).leftOut).toEqual({ setups: 0, symbols: [] });
+  });
+
   it('gives the gap one stretch at a time, on the setups the verdict rests on', () => {
     const rows = [
       setup('A', 0, 5), setup('B', 3, 1),

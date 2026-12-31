@@ -113,6 +113,25 @@ describe('derivePrimeSetups - fallback when nothing is officially strong', () =>
   });
 });
 
+describe('derivePrimeSetups - one order, however the scan came back', () => {
+  const symbols = (rows: SignalRow[]) => {
+    const { prime, approaching } = derivePrimeSetups(rows);
+    return { prime: prime.map((x) => x.signal.symbol), approaching: approaching.map((x) => x.signal.symbol) };
+  };
+
+  it('puts names level on the score, or on the rise, A to Z, and the same four are shown either way', () => {
+    const rows = [
+      ...['ZED', 'ANT', 'MID', 'BEE', 'COW'].map((symbol) => ({ ...PRIME, symbol })),
+      { ...PRIME, symbol: 'TOP', score: 90 },
+      ...['YAK', 'ELK', 'OWL', 'FOX', 'HEN'].map((symbol) => ({ ...WATCH, symbol })),
+      { ...WATCH, symbol: 'WIN', scoreDelta: 9 },
+    ];
+    const expected = { prime: ['TOP', 'ANT', 'BEE', 'COW'], approaching: ['WIN', 'ELK', 'FOX', 'HEN'] };
+    expect(symbols(rows)).toEqual(expected);
+    expect(symbols([...rows].reverse())).toEqual(expected);
+  });
+});
+
 describe('derivePrimeSetups - the volume reason is one figure', () => {
   it('prints the ratio to two decimals, like every other screen', () => {
     const result = derivePrimeSetups([PRIME]);

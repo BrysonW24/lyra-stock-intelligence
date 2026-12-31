@@ -1,0 +1,8 @@
+{
+  "title": "The top bar says when some prices are late",
+  "highlights": [
+    "When a few companies have no new price, the top bar on a wide screen says how many do, such as 98 of 99.",
+    "When more than one in ten are late, it turns amber, and a phone shows a line at the top of every page."
+  ],
+  "bump": "patch"
+}

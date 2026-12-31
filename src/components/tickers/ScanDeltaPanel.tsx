@@ -1,4 +1,4 @@
-import { isPreviousTradingDay } from '@/lib/score-comparison';
+import { isPreviousTradingDay, NOT_COMPARED, rulesChanged } from '@/lib/score-comparison';
 import { dayLabel } from '@/lib/local-day';
 import type { SignalRow } from '@/types/scanner';
 import { formatNumber, formatSignedNumber, relativeTime, toneClass, trendArrow } from '@/lib/format';
@@ -105,11 +105,11 @@ export function ScanDeltaPanel({ signal, solo = false }: { signal: SignalRow; so
         {/* A missing score or a first scan has no earlier figure: "-" and the words, never a made-up 0. */}
         <DeltaRow
           label="Score"
-          prev={isKnown(signal.score) && isKnown(signal.scoreDelta) ? signal.score - signal.scoreDelta : Number.NaN}
+          prev={isKnown(signal.score) && isKnown(signal.scoreDelta) && !rulesChanged(signal) ? signal.score - signal.scoreDelta : Number.NaN}
           now={signal.score ?? Number.NaN}
           delta={signal.scoreDelta ?? 0}
           digits={0}
-          {...(!isKnown(signal.score) || !isKnown(signal.scoreDelta) ? { words: changeText(signal.scoreDelta, signal.score) } : {})}
+          {...(!isKnown(signal.score) || !isKnown(signal.scoreDelta) ? { words: changeText(signal.scoreDelta, signal.score) } : rulesChanged(signal) ? { words: NOT_COMPARED } : {})}
         />
         <DeltaRow label="RSI" prev={signal.rsi - signal.rsiDelta} now={signal.rsi} delta={signal.rsiDelta} digits={1} />
         <DeltaRow label="MACD histogram" prev={signal.macdHistogram - signal.histDelta} now={signal.macdHistogram} delta={signal.histDelta} digits={2} />

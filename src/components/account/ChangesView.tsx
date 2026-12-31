@@ -47,18 +47,37 @@ async function read(accounts: boolean): Promise<Loaded> {
   }
 }
 
-/** Undo through the same endpoints Ask's own Undo uses. Says what undo left alone, or why it refused. */
-async function undoOnAccount(change: MadeChange): Promise<{ ok: boolean; error?: string; note?: string }> {
+type Undone = { ok: boolean; error?: string; note?: string; /** The answer was lost, so it may have been undone. */ unsure?: boolean };
+
+/** Undo through the same endpoints Ask's own Undo uses. Says what undo left alone, why it refused, or that no answer came. */
+async function undoOnAccount(change: MadeChange): Promise<Undone> {
   const endpoint = change.kind === 'add_watchlist' ? '/api/watchlist' : change.kind === 'add_portfolio' ? '/api/portfolio' : '/api/trades';
   const body = change.kind === 'log_trade' ? { id: change.id } : { id: change.target, source: 'chat' };
   try {
     const response = await fetch(endpoint, { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-    const data = (await response.json()) as { ok?: boolean; error?: string; data?: { note?: unknown } };
+    const data = (await response.json()) as { ok?: boolean; error?: string; unsure?: boolean; data?: { note?: unknown } };
+    if (data.unsure || response.status >= 500) return { ok: false, unsure: true };
     if (!response.ok || !data.ok) return { ok: false, error: data.error || 'That change could not be undone, try again.' };
     return { ok: true, note: typeof data.data?.note === 'string' ? data.data.note : undefined };
   } catch {
-    return { ok: false, error: 'That change could not be undone, try again.' };
+    return { ok: false, unsure: true };
   }
+}
+
+/** What an undo came to. `unsure` is the change whose answer was lost. */
+type Result = { done: boolean; lines: string[] } | { unsure: MadeChange };
+
+/** What to say of an undo. One with no answer goes by its row as the list was last read, and never by a guess. */
+function wordsFor(result: Result | null, loaded: Loaded): { done: boolean; lines: string[] } | null {
+  if (!result || !('unsure' in result)) return result;
+  const { kind, id } = result.unsure;
+  const row = loaded?.status === 'ready' ? loaded.changes.find((change) => change.kind === kind && change.id === id) : undefined;
+  if (row?.state === 'undone') return { done: true, lines: [undoneLine(row)] };
+  if (row?.state === 'gone') return { done: true, lines: [row.why ?? undoneLine(row)] };
+  return {
+    done: false,
+    lines: ['Lyra could not confirm this was undone.', ...(row ? ['The list was read again and it is not undone.', 'You can try again.'] : ['Check the list before you try again.'])],
+  };
 }
 
 const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString();
@@ -173,7 +192,7 @@ export function ChangesView({ names = {} }: { names?: Record<string, string> }) 
   const [loaded, setLoaded] = useState<Loaded>(null);
   const [asking, setAsking] = useState<MadeChange | null>(null);
   const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<{ done: boolean; lines: string[] } | null>(null);
+  const [result, setResult] = useState<Result | null>(null);
   const load = useCallback(async () => setLoaded(await read(accounts)), [accounts]);
 
   useEffect(() => {
@@ -184,9 +203,15 @@ export function ChangesView({ names = {} }: { names?: Record<string, string> }) 
     if (!asking || busy) return;
     setBusy(true);
     const change = asking;
-    const outcome = accounts ? await undoOnAccount(change) : undoSoloChange(change);
+    const outcome: Undone = accounts ? await undoOnAccount(change) : undoSoloChange(change);
+    // With no answer, the list says what happened, so it is read before a word is said.
+    if (outcome.unsure) await load();
     setBusy(false);
     setAsking(null);
+    if (outcome.unsure) {
+      setResult({ unsure: change });
+      return;
+    }
     setResult(outcome.ok
       ? { done: true, lines: [undoneLine(change), ...(outcome.note ? [outcome.note] : [])] }
       : { done: false, lines: [outcome.error ?? 'That change could not be undone, try again.'] });
@@ -201,7 +226,8 @@ export function ChangesView({ names = {} }: { names?: Record<string, string> }) 
   const leftOut = onDevice ? null : <p data-left-out className="text-xs leading-relaxed text-ink-3">{LEVELS_NOT_LISTED}</p>;
   const companyFor = (change: MadeChange) => companyOf(change.company ?? names[change.symbol]);
   // An undo that went through is shown by the row's own mark. Words are for a refusal, or for what undo left alone.
-  const said = result && (!result.done || result.lines.length > 1) ? result : null;
+  const outcome = wordsFor(result, loaded);
+  const said = outcome && (!outcome.done || outcome.lines.length > 1) ? outcome : null;
 
   return (
     <div className="mx-auto max-w-xl space-y-3 xl:max-w-[1160px]">
@@ -218,9 +244,9 @@ export function ChangesView({ names = {} }: { names?: Record<string, string> }) 
         </div>
       )}
 
-      {said && <Notice kind={said.done ? 'info' : 'trouble'} headline={said.lines[0]!} lines={said.lines.slice(1)} />}
+      {said && <Notice kind={said.done ? 'info' : result && 'unsure' in result ? 'caution' : 'trouble'} headline={said.lines[0]!} lines={said.lines.slice(1)} />}
       {/* Said aloud, since the mark on the row is silent. */}
-      <p role="status" className="sr-only">{result?.done && !said ? result.lines[0] : ''}</p>
+      <p role="status" className="sr-only">{outcome?.done && !said ? outcome.lines[0] : ''}</p>
 
       {loaded?.status === 'ready' && !loaded.signedIn && (
         <div className="space-y-2">

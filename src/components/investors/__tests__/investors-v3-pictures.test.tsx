@@ -120,6 +120,19 @@ describe('a manager opened', () => {
     expect(screen.getByText('The prices could not be read just now.')).toBeTruthy();
   });
 
+  it('says some prices could not be read when a name added later fails, beside the ones it has', async () => {
+    const { rerender } = await draw();
+    await open('Fund tallis');
+    read.closes = null;
+    rerender(<InvestorRadar investors={[{ ...TALLIS, moves: [...TALLIS.moves, move('LATE', 'new', { weightPct: 1 })] }]} themesBySlug={{}} smallCapSymbols={[]} opens={['NVDA']} />);
+    await act(async () => {});
+    expect(asked.at(-1)).toBe('LATE,SHOP');
+    expect(words(today('NVDA'))).toContain('US$51.00');
+    expect(screen.getByText('Daily closes: Yahoo Finance, to Thu 24 Dec')).toBeTruthy();
+    expect(screen.getByText('Some prices could not be read just now.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Try again to read the prices' })).toBeTruthy();
+  });
+
   it('measures from the filing it was compared with when a quarter is missing', async () => {
     await draw([{ ...TALLIS, comparedWithPeriod: '2026-03-31' }]);
     await open('Fund tallis');
@@ -217,6 +230,18 @@ describe('the names several hold', () => {
     expect(words(of('NVDA'))).toMatch(/US\$51\.00\+2\.0% Thu3 of 53 added$/);
     expect(words(of('META'))).toMatch(/2 of 51 sold$/);
     expect(of('NVDA').querySelector('[data-line]')).toBeTruthy();
+  });
+
+  it('says some prices could not be read when a name joins the shared list and fails', async () => {
+    const { rerender } = await draw(FIVE);
+    fireEvent.click(screen.getByRole('radio', { name: 'Held by several' }));
+    await act(async () => {});
+    read.closes = null;
+    rerender(<InvestorRadar investors={FIVE.map((inv, at) => (at < 2 ? { ...inv, moves: [...inv.moves, move('LATE', 'new')] } : inv))} themesBySlug={{}} smallCapSymbols={[]} opens={['NVDA']} />);
+    await act(async () => {});
+    expect(asked).toEqual(['META,NVDA', 'LATE']);
+    expect(screen.getByText('Some prices could not be read just now.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Try again to read the prices' })).toBeTruthy();
   });
 
   it('says both sides of a tie', async () => {

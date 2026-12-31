@@ -1,0 +1,1 @@
+{"title":"Try again on a report that did not load","highlights":["A report's page has a Try again button when Lyra could not read it.","Page numbers in a report are no longer counted as changed words."],"bump":"patch"}

@@ -27,7 +27,7 @@ export const opensHere = (item: FeedItem) => !item.sample && (item.kind === 'sig
  * row, then its kind's dot, where it came from and when. One tap a row: a signal change or an event opens its view, a
  * headline opens the page it was read from, and a row with nothing to open is plain. No link sits inside another.
  */
-export function WireRow({ item, price, zone, picked = false, onOpen }: { item: FeedItem; price?: WirePrice; zone?: string; picked?: boolean; onOpen: () => void }) {
+export function WireRow({ item, price, zone, picked = false, fresh = false, onOpen }: { item: FeedItem; price?: WirePrice; zone?: string; picked?: boolean; /** Read by Lyra since the reader last opened the page. */ fresh?: boolean; onOpen: () => void }) {
   const url = item.kind === 'news' && !item.sample ? safeSourceUrl(item.url) : null;
   const time = whenWords(item, zone);
   const also = alsoWords(item);
@@ -59,6 +59,7 @@ export function WireRow({ item, price, zone, picked = false, onOpen }: { item: F
       )}{' '}
       <span className="flex min-w-0 flex-wrap items-center gap-[6px]">
         <SeriesDot slot={KIND_SLOT[item.kind]} />
+        {fresh ? <><Tag>New</Tag>{' '}</> : null}
         <Tag kind="plain">{fromWords(item, Boolean(url))}</Tag>{' '}
         {time ? <Tag kind="plain">{time}</Tag> : null}
         {also ? <>{' '}<Tag kind="plain">{also}</Tag></> : null}
