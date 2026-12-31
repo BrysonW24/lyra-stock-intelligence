@@ -1,6 +1,7 @@
 import { cacheGet, cacheSet } from '@/lib/cache';
 import { keepSeconds } from '@/lib/market/daily-closes';
 import type { IndexSeries } from '@/lib/portfolio-frame';
+import { cleanBars } from '@/lib/world/compute';
 import { parseChart } from '@/lib/world/fetch';
 
 /** Five years of an index's daily closes from Yahoo Finance, on its own exchange's days, or null when it cannot be read. */
@@ -16,8 +17,9 @@ export async function indexSeries(symbol: string): Promise<IndexSeries | null> {
     });
     const bars = res.ok ? parseChart(await res.json()) : null;
     if (!bars) return null;
-    const day = new Intl.DateTimeFormat('en-CA', { timeZone: bars.timezone, year: 'numeric', month: '2-digit', day: '2-digit' });
-    const series = { dates: bars.times.map((time) => day.format(new Date(time * 1000))), closes: bars.closes };
+    // One close a day: the source can send the open day twice, and its move was then measured from itself.
+    const { days, closes } = cleanBars(bars);
+    const series = { dates: days, closes };
     await cacheSet(key, series, keepSeconds(bars, Date.now() / 1000));
     return series;
   } catch {

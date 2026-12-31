@@ -231,6 +231,8 @@ async function readOhlcv(symbol: string, caching: Pick<RequestInit, 'cache'> & {
     const low: number[] = [];
     const volume: number[] = [];
     const time: number[] = [];
+    const zoneName = result?.meta?.exchangeTimezoneName;
+    const zone = typeof zoneName === 'string' && validZone(zoneName) ? zoneName : exchangeZoneFor(symbol);
     const n = q.close?.length ?? 0;
     const lastClose = settledClose(result, q, n - 1);
     for (let i = 0; i < n; i++) {
@@ -240,24 +242,27 @@ async function readOhlcv(symbol: string, caching: Pick<RequestInit, 'cache'> & {
       const v = q.volume?.[i];
       // Yahoo includes null candles (holidays); drop any row without a close.
       if (c == null || h == null || l == null) continue;
-      close.push(c);
-      high.push(h);
-      low.push(l);
-      volume.push(v ?? 0);
-      const stamp = result?.timestamp?.[i];
-      time.push(typeof stamp === 'number' && Number.isFinite(stamp) ? stamp : Number.NaN);
+      const sent = result?.timestamp?.[i];
+      const stamp = typeof sent === 'number' && Number.isFinite(sent) ? sent : Number.NaN;
+      // Yahoo can send the open day twice: its bar, then its latest trade as a bar of its own. The later one is the
+      // day. Kept as two, the day's move was measured from itself and read 0.0%.
+      const at = sameDay(time.at(-1), stamp, zone) ? time.length - 1 : time.length;
+      close[at] = c;
+      high[at] = h;
+      low[at] = l;
+      volume[at] = v ?? 0;
+      time[at] = stamp;
     }
     const regular = result?.meta?.currentTradingPeriod?.regular;
     const period =
       typeof regular?.start === 'number' && typeof regular?.end === 'number' && regular.end > regular.start
         ? { start: regular.start, end: regular.end }
         : null;
-    const zoneName = result?.meta?.exchangeTimezoneName;
-    const zone = typeof zoneName === 'string' && validZone(zoneName) ? zoneName : exchangeZoneFor(symbol);
     const answered = Date.parse(res.headers?.get('date') ?? '');
     const readAt = new Date(Number.isFinite(answered) ? answered : Date.now()).toISOString();
     const newestStamp = result?.timestamp?.[n - 1];
-    const unreadStamp = n > 0 && lastClose == null && typeof newestStamp === 'number' && Number.isFinite(newestStamp) ? newestStamp : null;
+    const unread = n > 0 && lastClose == null && typeof newestStamp === 'number' && Number.isFinite(newestStamp);
+    const unreadStamp = unread && !sameDay(time.at(-1), newestStamp, zone) ? newestStamp : null;
     return close.length >= 35 ? { close, high, low, volume, time, period, zone, readAt, unreadStamp, currency: result?.meta?.currency } : null;
   } catch {
     return null;
@@ -703,6 +708,12 @@ export function sessionDayOf(ohlcv: Pick<Ohlcv, 'time' | 'zone'>, index: number)
   if (!Number.isFinite(stamp)) return null;
   const zone = ohlcv.zone ?? 'America/New_York';
   return new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(stamp * 1000));
+}
+
+/** Whether two bars, one straight after the other, are one day on the exchange. Bars a day or more apart never are, so the calendar is asked only of the rest. */
+function sameDay(earlier: number | undefined, later: number, zone: string): boolean {
+  if (earlier === undefined || !(Math.abs(later - earlier) < 86_400)) return false;
+  return sessionDayOf({ time: [earlier], zone }, 0) === sessionDayOf({ time: [later], zone }, 0);
 }
 
 /**

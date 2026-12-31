@@ -3,7 +3,7 @@ import { cacheGet, cacheSet } from '@/lib/cache';
 import { chartAddress } from '@/lib/market/chart-address';
 import { chartIsForAnotherCompany } from '@/lib/market/same-company';
 import { parseChart } from '@/lib/world/fetch';
-import type { DailyBars } from '@/lib/world/compute';
+import { cleanBars, type DailyBars } from '@/lib/world/compute';
 import type { IndexSeries } from '@/lib/portfolio-frame';
 
 /** A year covers the one month, six month and one year views. Five years is asked for only by the longest view. */
@@ -73,9 +73,12 @@ export async function readDailyCloses(symbol: string, range: ClosesRange, fetchI
     const day = new Intl.DateTimeFormat('en-CA', { timeZone: bars.timezone, year: 'numeric', month: '2-digit', day: '2-digit' });
     // Four decimal places is finer than any price is quoted, and keeps a book of thirty names small on a phone.
     const finished = lastDayFinished(bars, day, now() / 1000);
+    // One close a day: the source can send the open day twice, and a holding's move was then measured from itself.
+    const { days, closes } = cleanBars(bars);
+    if (closes.length < 2) return null;
     const series: DailyCloses = {
-      dates: bars.times.map((time) => day.format(new Date(time * 1000))),
-      closes: bars.closes.map((close) => Number(close.toFixed(4))),
+      dates: days,
+      closes: closes.map((close) => Number(close.toFixed(4))),
       lastDayFinished: finished,
     };
     await cacheSet(key, series, keepSeconds(bars, now() / 1000));
