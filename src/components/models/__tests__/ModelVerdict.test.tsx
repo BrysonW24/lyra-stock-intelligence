@@ -90,6 +90,12 @@ describe('ModelVerdict (post-run evidence surface)', () => {
     }
   });
 
+  it('gives each grade its reason without lab words', () => {
+    for (const d of loadModelEvidence().grades!.dimensions) {
+      expect(d.why, d.dimension).not.toMatch(/\bCI\b|CI90|\bECE\b|\bnull\b|gen-\d|holdout|paired|must-beat|incumbent|cohort|walk-forward|\bdev\b|slope|artifact/i);
+    }
+  });
+
   it('shows dead data domains as unbuilt, never a faked bar, and keeps the honesty note', () => {
     const ev = loadModelEvidence();
     render(<ModelVerdict />);
