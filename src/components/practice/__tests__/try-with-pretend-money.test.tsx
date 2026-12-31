@@ -196,6 +196,22 @@ describe('the second tap', () => {
     expect(sheet.queryByText(/Your goal card showed/)).toBeNull();
   });
 
+  it.each([
+    [{ priceAt: '2026-12-23T20:45:00Z' }, 'Your goal card showed US$84.10 (+1.1%) from the scan of Wed 23 Dec, 15:30 New York. The price here is from Wed 23 Dec, 15:45 New York.'],
+    [{ priceAt: '2026-12-23T14:30:00Z', priceFinal: true }, "Your goal card showed US$84.10 (+1.1%) from the scan of Wed 23 Dec, 15:30 New York. The price here is that day's close."],
+    [{ priceAt: '2026-12-23T20:30:00Z' }, 'Your goal card showed US$84.10 (+1.1%) from the scan of Wed 23 Dec, 15:30 New York.'],
+    [{ priceDay: '2026-12-24', priceAt: '2026-12-24T15:30:00Z' }, 'Your goal card showed US$84.10 (+1.1%) on Wed 23 Dec.'],
+  ])('tells two prices of one day apart by their times: %o', async (from, said) => {
+    const idea = { symbol: 'NWR', company: 'Northwind Robotics', price: { value: 84.1, currency: 'USD', change: 1.1, at: '2026-12-23T20:30:00.000Z' }, priced: { on: '2026-12-23', source: 'Yahoo Finance' },
+      cost: null, record: null, reasons: [], risks: [], cautions: [], sources: [] };
+    render(<GoalNextIdea read={{ state: 'idea', idea }} twoTaps trying={false} cannotTry={null} />);
+    answers.push({ body: { ...OFFER, price: 84.6, dayChangePct: 1.7, ...from } });
+    fireEvent.click(screen.getByRole('button', { name: 'Try it with pretend money' }));
+    const sheet = within(await screen.findByRole('dialog', { name: 'Try it with pretend money' }));
+    expect((await sheet.findByText(/Your goal card showed/)).textContent?.replace(/\u00a0/g, ' ')).toContain(said);
+    if (!('priceFinal' in from) && from.priceAt.includes('20:30')) expect(sheet.queryByText(/The price here is/)).toBeNull();
+  });
+
   it.each([1.1, 0.4])('keeps the goal card snapshot distinct from a practice quote moving %s percent', async (change) => {
     const price = { value: 84.1, currency: 'USD', change: 1.1 };
     const priced = { on: '2026-12-23', source: 'Yahoo Finance' };

@@ -1,0 +1,7 @@
+{
+  "title": "Which price came first",
+  "highlights": [
+    "If a share's price has changed since your goal card showed it, the practice sheet now gives the time of each price, even when both are from the same day."
+  ],
+  "bump": "patch"
+}
