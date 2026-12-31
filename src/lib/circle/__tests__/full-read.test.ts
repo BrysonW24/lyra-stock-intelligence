@@ -276,6 +276,12 @@ describe('reading the Full read', () => {
     expect(said(byId((await readMarketPart(live.client, MS, live)).sections, 'government'))).toEqual(['US$42M to Harrow Space | NASA · Thu 10 Dec']);
   });
 
+  it('leaves out a contract the last search for its company no longer returned', async () => {
+    const row = (recipient: string, id: string, read_at: string): Row => ({ ...award, kind: 'contract', recipient, tickers: ['HRW'], source_url: `https://www.usaspending.gov/award/${id}`, read_at });
+    const live = io(fakeSupabase({ gov_awards: [row('Harrow Space', 'KEPT', new Date(MS - 3_600_000).toISOString()), row('Harrow Dropped', 'GONE', new Date(MS - 9 * 86_400_000).toISOString())] }));
+    expect(said(byId((await readMarketPart(live.client, MS, live)).sections, 'government'))).toEqual(['US$42M to Harrow Space | NASA · Thu 10 Dec']);
+  });
+
   it('gives a reader their own names and nobody else’s', async () => {
     const db = fakeSupabase({
       portfolio_positions: [{ user_id: 'me', symbol: 'KSTL', is_active: true }, { user_id: 'other', symbol: 'SECRET', is_active: true }],
