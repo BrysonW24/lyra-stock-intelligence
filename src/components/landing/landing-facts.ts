@@ -258,16 +258,18 @@ const SEC: SourceMark = { name: 'SEC', tile: '#1b3a6b' };
 const logo = (file: string) => `/landing/sources/${file}.png`;
 
 export interface SourceSwitches {
-  /** Solo reads Finnhub only when its own key is set. */
+  /** Solo reads Finnhub only when its own key is set, and only its general market news. */
   finnhub: boolean;
+  /** Solo has no background jobs, so what only they read is not named: Finnhub's company figures, CoinGecko and Frankfurter. */
+  solo?: boolean;
   /** Australian share prices from EODHD, only while that feed is switched on. */
   asxFeed: boolean;
   /** World events from GDELT and Wikipedia, only while Market Story reads them. */
   worldEvents: boolean;
 }
 
-export function sourceCards({ finnhub, asxFeed, worldEvents }: SourceSwitches): SourceCard[] {
-  const finnhubMark: SourceMark[] = finnhub ? [{ name: 'Finnhub', logo: logo('finnhub') }] : [];
+export function sourceCards({ finnhub, asxFeed, worldEvents, solo = false }: SourceSwitches): SourceCard[] {
+  const finnhubMark: SourceMark[] = finnhub && !solo ? [{ name: 'Finnhub', logo: logo('finnhub') }] : [];
   return [
     {
       id: 'prices',
@@ -276,8 +278,8 @@ export function sourceCards({ finnhub, asxFeed, worldEvents }: SourceSwitches): 
       reads: [
         { source: 'Yahoo Finance', what: 'Share prices and volume for the scan, the indexes, dividends and world markets.' },
         ...(asxFeed ? [{ source: 'EODHD', what: 'Australian share prices.' }] : []),
-        { source: 'CoinGecko', what: 'The bitcoin price.' },
-        { source: 'Frankfurter', what: 'Exchange rates.' },
+        { source: 'European Central Bank', what: 'The exchange rate between US and Australian dollars.' },
+        ...(solo ? [] : [{ source: 'CoinGecko', what: 'The bitcoin price.' }, { source: 'Frankfurter', what: 'Exchange rates.' }]),
       ],
       sampleInSolo: false,
     },
@@ -286,7 +288,7 @@ export function sourceCards({ finnhub, asxFeed, worldEvents }: SourceSwitches): 
       name: 'Company results',
       marks: [...finnhubMark, SEC],
       reads: [
-        ...(finnhub ? [{ source: 'Finnhub', what: 'Company figures, company news and the calendar of new listings.' }] : []),
+        ...(finnhub && !solo ? [{ source: 'Finnhub', what: 'Company figures, company news and the calendar of new listings.' }] : []),
         { source: 'SEC EDGAR', what: 'Company filings and the figures companies report in them.' },
       ],
       // Company figures and Company filings read SEC with no key and no database.
