@@ -137,11 +137,18 @@ const SCORE_LEVEL = /\bscor(?:es|ed|ing)(?: at)? \d|\bscore(?: \([^)]*\))?(?::| 
 const CHANGE = /\b(?:rose|risen|rises|fell|fallen|falls|gained|lost|slipped|dropped|climbed|jumped|moved|changed?|unchanged|(?:up|down)(?: by)?(?= (?:about |around |almost |nearly |another |a further )?(?:US|A)?\$?\d)|higher|lower|grew|opened|restarted|reported|filed)\b/i;
 /** A question about the score itself: the score comes first in its answer. */
 const ASKS_THE_SCORE = /\bscor(?:e|es|ed|ing)\b/i;
+/**
+ * Another figure Lyra writes out of 100: a bottleneck score set by hand in one month, a conviction score, a theme's
+ * momentum. The scan's change says nothing of those, so a sentence that names one is never led by it.
+ */
+const ANOTHER_SCORE = /\b(?:bottlenecks?|choke ?points?|tightest|conviction|by hand)\b|\bmomentum(?: of| is| at)? \d+ ?(?:out of|\/) ?100\b/i;
+/** An answer that opens with a list row or a heading: a sentence put before it takes a line of its own. */
+const OPENS_A_LIST = /^(?:[-*\u2022#]+|\d{1,2}[.)]) /;
 
 /** Where the first sentence gives the score as it stands, and where it first says a change: -1 for either it does not have. */
-function opening(text: string): { level: number; change: number } {
+function opening(text: string): { level: number; change: number; another: boolean } {
   const first = splitSentences(plainHyphens(text).replace(/\u2019/g, "'").replace(/[^\S\n]/g, ' ').replace(/[*_`]/g, ''))[0] ?? '';
-  return { level: SCORE_LEVEL.exec(first)?.index ?? -1, change: CHANGE.exec(first)?.index ?? -1 };
+  return { level: SCORE_LEVEL.exec(first)?.index ?? -1, change: CHANGE.exec(first)?.index ?? -1, another: ANOTHER_SCORE.test(first) };
 }
 
 /** Whether the first sentence gives the score as it stands before it says anything changed. */
@@ -152,9 +159,10 @@ export function opensWithScore(text: string): boolean {
 
 /** The stored score change, put before an answer whose first sentence gives the score and no change at all. */
 function withChangeFirst(text: string, question: string, opens: string | null): { text: string; added: string[] } {
-  const { level, change } = opening(text);
-  if (!opens || ASKS_THE_SCORE.test(question) || level < 0 || change >= 0) return { text, added: [] };
-  return { text: `${opens} ${text.trimStart()}`, added: ['change_first'] };
+  const { level, change, another } = opening(text);
+  if (!opens || ASKS_THE_SCORE.test(question) || level < 0 || change >= 0 || another) return { text, added: [] };
+  const answer = text.trimStart();
+  return { text: `${opens}${OPENS_A_LIST.test(answer) ? '\n\n' : ' '}${answer}`, added: ['change_first'] };
 }
 
 export function withBothSides(text: string, question: string, sides: Sides | null | undefined): { text: string; added: string[] } {

@@ -109,8 +109,22 @@ describe('a read that opens with the score', () => {
     ['the question is about the score', 'HLDN scores 82.', "What is HLDN's score?"],
     ['the question asks why it scores so', 'HLDN scores 82 because its RSI is in the band.', 'Why does HLDN score 82?'],
     ['the answer refuses', 'Sorry, I cannot say whether HLDN, which scores 82, is one to buy.', 'Is HLDN oversold?'],
+    // A figure out of 100 that is not the scan's: the scan's change is never set in front of it.
+    ['the first sentence gives a bottleneck score set by hand', 'HLDN sits on the copper foil bottleneck, rated 82/100, scored by hand in June 2026.', 'Is HLDN a choke point?'],
+    ['the first sentence gives the tightest point in a chain', 'The tightest point in its chain is copper foil, at 82 out of 100.', 'Where is HLDN exposed?'],
+    ['the first sentence gives a conviction score', 'HLDN has a conviction of 71/100 from 3 independent signals.', 'Who is buying HLDN?'],
+    ["the first sentence gives a theme's momentum", "HLDN's theme has momentum of 77/100 in June 2026.", 'What theme is HLDN in?'],
   ])('is left alone when %s', (_, answer, question) => {
     expect(withBothSides(answer, question, burning)).toEqual({ text: answer, added: [] });
+  });
+
+  it('still leads an answer that names the momentum part of the score', () => {
+    expect(withBothSides('HLDN scores 82 and its momentum is recovering.', 'Is HLDN oversold?', burning).added).toEqual(['change_first']);
+  });
+
+  it('takes a line of its own before an answer that opens with a list or a heading', () => {
+    expect(withBothSides('- Score: 82\n- RSI: 41', 'Is HLDN oversold?', burning).text).toBe(`${ROSE}\n\n- Score: 82\n- RSI: 41`);
+    expect(withBothSides('## HLDN\nIt scores 82.', 'Is HLDN oversold?', burning).text).toBe(`${ROSE}\n\n## HLDN\nIt scores 82.`);
   });
 
   it('is left alone when Lyra holds no score change for the company', () => {
