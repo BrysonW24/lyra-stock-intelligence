@@ -318,7 +318,7 @@ export function PlainRow({
         </span>
       ) : (
         <>
-          <span className="flex items-baseline justify-between gap-3">
+          <span data-name-row={value ? '' : undefined} className="flex items-baseline justify-between gap-3">
             {/* 16px by pixels: on the 15px root, `text-base` paints 15px. */}
             <span className={`min-w-0 break-words font-semibold text-ink ${big ? 'text-[16px] leading-6' : 'text-sm'}`}>{name}</span>
             {value ? <span className={`shrink-0 ${figure}`}>{value}</span> : null}
@@ -783,7 +783,7 @@ export function KeyValueRow({ label, value, second }: { label: string; value: st
 /** A label and its value on one line, as in a row's opened area: "You hold" (muted) ... "20 at $120.20" (bold). */
 export function KeyValueLine({ label, value }: { label: string; value: string }) {
   return (
-    <p className="flex items-baseline justify-between gap-[12px]">
+    <p data-name-row className="flex items-baseline justify-between gap-[12px]">
       <span className="min-w-0 text-ink-3">{label}</span>
       <b className="shrink-0 text-right tabular-nums">{value}</b>
     </p>
@@ -1244,7 +1244,7 @@ export function FactLine({ facts, join = 'dot', end }: { facts: Fact[]; join?: F
         {facts.map((fact, index) => (
           <Fragment key={`${index}-${fact.text}`}>
             {index > 0 ? ' ' : null}
-            <span className={`whitespace-nowrap ${factLook(fact)}`}>{fact.text}</span>
+            <span data-whole-line className={`whitespace-nowrap ${factLook(fact)}`}>{fact.text}</span>
           </Fragment>
         ))}
         {end ? (
@@ -1259,7 +1259,7 @@ export function FactLine({ facts, join = 'dot', end }: { facts: Fact[]; join?: F
   return (
     <p className="flex flex-wrap items-baseline gap-x-1.5 font-mono text-sub tabular-nums">
       {facts.map((fact, index) => (
-        <span key={`${index}-${fact.text}`} className="inline-flex items-baseline gap-x-1.5 whitespace-nowrap">
+        <span key={`${index}-${fact.text}`} data-whole-line className="inline-flex items-baseline gap-x-1.5 whitespace-nowrap">
           {index > 0 ? <span aria-hidden className="text-ink-3">·</span> : null}
           <span className={factLook(fact)}>{fact.text}</span>
         </span>
