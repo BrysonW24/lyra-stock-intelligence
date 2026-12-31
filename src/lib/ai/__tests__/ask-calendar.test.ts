@@ -169,6 +169,9 @@ describe('the company asked about', () => {
     const block = about(['AMD'], busy);
     expect(block.split('\n')[1]).toBe('- AMD, asked about: nothing on the calendar in this window.');
     expect(calendarNothingComing("Lyra's calendar has nothing for AMD in the next 14 days.", block)).toBeNull();
+    expect(calendarNothingComing("Lyra's calendar has nothing for AMD, a US company, in the next 14 days.", block)).toBeNull();
+    // One quiet company does not clear another that has a date.
+    expect(calendarNothingComing("Lyra's calendar has nothing for AMD or AAPL in the next 14 days.", block)).toBe("Lyra's calendar does show dated events in the next 14 days.");
     expect(calendarNothingComing("Lyra's calendar has nothing for AAPL in the next 14 days.", block)).toBe("Lyra's calendar does show dated events in the next 14 days.");
   });
 
