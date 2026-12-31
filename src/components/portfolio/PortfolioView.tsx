@@ -595,7 +595,7 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
   // A button must lead somewhere. The ticker page scores only a name the scan carries (scan-coverage.ts), so
   // Open is drawn only for one. A retired name already says it is no longer covered, so it gets no second line.
   const openState = (holding: PortfolioHolding) => (holding.retired ? ('retired' as const)
-    : tickerPageState(holding.symbol, { signals: data.signals ?? [], retiredSymbols: data.retiredSymbols, unavailable: data.unavailable }));
+    : tickerPageState(holding.symbol, { signals: data.signals ?? [], late: data.late, retiredSymbols: data.retiredSymbols, unavailable: data.unavailable }));
   const noOpenWords = (holding: PortfolioHolding) => {
     const state = openState(holding);
     return state === 'scanned' || state === 'retired' ? null : noTickerPageWords(holding.symbol, state, noScoreFrom(data.latestRun, holding.symbol));

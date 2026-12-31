@@ -397,6 +397,11 @@ export interface DashboardData {
   signals: SignalRow[];
   /** Live mode: the names `latestRun.late` counts. One with a price from days ago has no row in `signals`. */
   late?: LateName[];
+  /**
+   * The row of the one name a page asked for, when its last scan is too old for `signals`: that name's own page still has
+   * its last price to show. It is in no list. Marked `late` unless the page's own daily read is up to date.
+   */
+  asked?: SignalRow;
   alerts: AlertRow[];
   tickers: TickerSetting[];
   /** Live mode: symbols Lyra has switched off. They are in no list above. */

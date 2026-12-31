@@ -88,7 +88,7 @@ export default async function TickerPage({ params, searchParams }: TickerPagePro
     // Beside the page's own reads, so whether there is a goal is known before the page is drawn and nothing moves.
     readSavedGoal(),
   ]);
-  const signal = data.signals.find((candidate) => candidate.symbol.toLowerCase() === symbol.toLowerCase());
+  const signal = data.signals.find((candidate) => candidate.symbol.toLowerCase() === symbol.toLowerCase()) ?? data.asked;
 
   // Not a bare 404: a name the user typed but Lyra has not scanned gets an honest destination -
   // "not in the current scan set", plus the names it IS covering - rather than a dead end
@@ -174,7 +174,8 @@ export default async function TickerPage({ params, searchParams }: TickerPagePro
           risks={risks}
           // A goal belongs to an account, and a made-up row means nothing for one.
           goal={
-            !account || signal.sample === true || data.unavailable ? undefined : savedGoal.state === 'saved' ? (
+            // Nor does an old price, or the band of a score that is not shown.
+            !account || signal.sample === true || signal.late || data.unavailable ? undefined : savedGoal.state === 'saved' ? (
               <Suspense fallback={<ForYourGoalLoading />}>
                 <GoalOnStock size={readGoalSize({ symbol: signal.symbol, status: String(signal.status), goal: savedGoal.goal, data, prices: history.series ?? null })} />
               </Suspense>

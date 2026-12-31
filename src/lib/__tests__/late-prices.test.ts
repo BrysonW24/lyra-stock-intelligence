@@ -1,6 +1,6 @@
 /** The names with no new price: the count in the top bar. Left behind by the scan, and not read by the page either. */
 import { describe, expect, it } from 'vitest';
-import { lateNames, latePrices as onPage } from '@/lib/scan-coverage';
+import { lateNames, latePrices as onPage, tickerPageState } from '@/lib/scan-coverage';
 import { assessScan } from '@/lib/scan-health';
 
 const now = Date.parse('2026-12-22T02:50:00Z');
@@ -102,4 +102,11 @@ describe('latePrices', () => {
     expect(latePrices(run(['NVDA']), [])).toBeNull();
     expect(latePrices(run(['NVDA']), [row('NVDA', null)])).toBeNull();
   });
+});
+
+it('opens the page of a name with no new price, though it has no row, and never of one that has gone', () => {
+  const scan = { signals: [{ symbol: 'NVDA' }], late: [{ symbol: 'WOLF' }] };
+  expect(tickerPageState('wolf', scan)).toBe('scanned');
+  expect(tickerPageState('WOLF', { ...scan, retiredSymbols: ['WOLF'] })).toBe('not-scanned');
+  expect(tickerPageState('ZZZZ', scan)).toBe('not-scanned');
 });
