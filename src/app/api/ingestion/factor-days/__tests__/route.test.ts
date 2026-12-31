@@ -50,6 +50,8 @@ describe('POST /api/ingestion/factor-days', () => {
     expect(await off.json()).toEqual({ ok: true, status: 'off' });
     job.mockResolvedValue({ status: 'not-saved', day: '2026-12-25', reason: 'not-a-trading-day' });
     expect((await call('made-up-secret')).status).toBe(200);
+    job.mockResolvedValue({ status: 'held', day: '2026-12-30', companies: 6, reason: 'scan-not-complete', detail: 'failed' });
+    expect((await call('made-up-secret')).status).toBe(200);
   });
 
   it('is red, with the reason, when a day that should have been saved was not', async () => {

@@ -20,7 +20,7 @@ function secretMatches(supplied: string | null): boolean {
  * secret the app and its jobs already share. OFF unless FACTOR_DAYS_ENABLED is exactly 1: off, it answers `off` and
  * reads nothing. The answer is counts and labels only: the job's log is public.
  *
- * 503 when a day that should have been saved was not, so the job goes red and says why. Nothing is saved from a scan
+ * 503 when a day that should have been saved was not, and no earlier run kept it, so the job goes red and says why. Nothing is saved from a scan
  * that failed or covered only some names (src/lib/research/factor-day.ts). `?last=1` marks the day's last try, when a
  * store that did not answer no longer holds the day back.
  */

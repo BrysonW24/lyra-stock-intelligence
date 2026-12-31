@@ -1155,7 +1155,8 @@ surfacing slowly and honestly. All in `workers/emerging_winner/` (stdlib, CI-por
   saved with that factor marked not read, and the answer names the store: the rest of the day is kept, not lost.
   The scores are never one of these.
 - **Run twice, nothing changes.** The first assessment of a day stands. A second run adds only the companies the
-  day lacks. The job never writes a correction: that is a new row beside the first, by hand, with its reason.
+  day lacks. A second run that cannot save (a later scan failed, say) looks whether the day is held, and is green
+  when it is. The job never writes a correction: that is a new row beside the first, by hand, with its reason.
 - **Known open half-loop:** no page and no test reads the rows back yet. `src/lib/research/read-factors.ts` is
   written for them. The job is off until the founder sets `FACTOR_DAYS_ENABLED` to 1 in both places, after
   migration 166 is applied.

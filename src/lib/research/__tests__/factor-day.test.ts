@@ -37,7 +37,7 @@ function writer() {
 const scanAt = (barAt: string | null, status = 'current') => vi.fn(async () => ({ status, barAt }));
 const reading = (answer: StoredFactors | null) => vi.fn(async () => answer);
 const run = (more: Partial<FactorDayDeps> = {}) =>
-  saveFactorDay({ now: NOW, on: true, db: DB, scan: scanAt(CLOSING_BAR), read: reading(stored()), save: writer().save, ...more });
+  saveFactorDay({ now: NOW, on: true, db: DB, scan: scanAt(CLOSING_BAR), read: reading(stored()), save: writer().save, held: async () => 0, ...more });
 const notSaved = (reason: NotSaved, detail?: string, day: string = DAY): FactorDay =>
   ({ status: 'not-saved', day, reason, ...(detail ? { detail } : {}) });
 
@@ -187,6 +187,48 @@ describe('a day that must not be saved', () => {
     expect(answer).toEqual(notSaved('before-the-close'));
     expect(isQuiet(answer)).toBe(false);
     expect(scan).not.toHaveBeenCalled();
+  });
+});
+
+describe('a run that cannot save, on a day an earlier run kept', () => {
+  const LATER = new Date('2026-12-31T00:55:00Z');
+
+  it('says the day is held and why it added nothing, and is green', async () => {
+    const kept = writer();
+    await run({ save: kept.save });
+    const held = vi.fn(async () => kept.days.get(DAY)?.size ?? 0);
+    const answer = await run({ now: LATER, lastTry: true, scan: scanAt(null, 'failed'), save: kept.save, held });
+    expect(answer).toEqual({ status: 'held', day: DAY, companies: 6, reason: 'scan-not-complete', detail: 'failed' });
+    expect(isQuiet(answer)).toBe(true);
+    expect(held).toHaveBeenCalledWith(DB, DAY);
+    expect(kept.calls).toHaveLength(1);
+  });
+
+  it('says so for an unread store, unread scores and a save that failed too', async () => {
+    const held = async () => 6;
+    expect(await run({ read: reading(stored({ news: null })), held })).toMatchObject({ status: 'held', reason: 'partial-read', detail: 'news' });
+    expect(await run({ read: reading(null), held })).toMatchObject({ status: 'held', reason: 'not-read' });
+    expect(await run({ save: async () => ({ status: 'failed', reason: 'unreachable' }), held })).toMatchObject({ status: 'held', reason: 'save-failed', detail: 'unreachable' });
+  });
+
+  it('stays red when the day is not held, or that could not be found out', async () => {
+    const scan = scanAt(null, 'failed');
+    const red = notSaved('scan-not-complete', 'failed');
+    expect(await run({ scan, held: async () => 0 })).toEqual(red);
+    expect(await run({ scan, held: async () => null })).toEqual(red);
+    expect(await run({ scan, held: async () => { throw new Error('down'); } })).toEqual(red);
+    // With nothing injected, the saved days themselves are asked. This stand-in database refuses every read.
+    expect(await saveFactorDay({ now: NOW, on: true, db: DB, scan, read: reading(stored()), save: writer().save })).toEqual(red);
+  });
+
+  it('does not ask where no earlier run can have kept the day', async () => {
+    const held = vi.fn(async () => 6);
+    expect(await run({ now: new Date('2026-12-30T20:59:00Z'), held })).toEqual(notSaved('before-the-close'));
+    expect(await run({ now: new Date('2027-01-02T22:30:00Z'), held })).toEqual(notSaved('not-a-trading-day', undefined, '2027-01-02'));
+    expect(await run({ db: null, held })).toEqual(notSaved('no-database'));
+    expect(await run({ save: async () => ({ status: 'not-applied' }), held })).toEqual(notSaved('not-applied'));
+    expect(await run({ on: false, held })).toEqual({ status: 'off' });
+    expect(held).not.toHaveBeenCalled();
   });
 });
 

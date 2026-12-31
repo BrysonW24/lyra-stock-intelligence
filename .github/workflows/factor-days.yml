@@ -9,7 +9,8 @@ name: Factor Days
 #
 # The scan failed or covered only some names, or the migration is not applied: nothing is saved, the run is red and
 # its answer says why. The second firing is the same New York day, so it saves what the first could not, and changes
-# nothing the first saved. A store that did not answer holds the first firing back. The second, and a run started by
+# nothing the first saved. A run that cannot save looks whether the day is already held, and is green when it is.
+# A store that did not answer holds the first firing back. The second, and a run started by
 # hand, save the day with that factor marked not read, and the answer names the store.
 #
 # Free runner, no AI, nothing personal. This repository is public, so its logs are: counts and labels only.

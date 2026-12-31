@@ -17,6 +17,9 @@
  * SAFE TO RUN TWICE. The writer adds only the companies the day lacks, so a second run changes no saved row. This job
  * never passes a correction: a correction is a new row beside the first, written by hand with its reason.
  *
+ * A RUN THAT COULD NOT SAVE LOOKS WHETHER THE DAY IS ALREADY HELD. When an earlier run kept it, the answer is `held`,
+ * with why this run added nothing, and the job is green: "nothing was saved for the day" would be false.
+ *
  * The three rankings are worked out to prove the day can be ranked. They are not saved: the saved factors and the
  * rules name give them back.
  */
@@ -24,6 +27,7 @@ import { closeOn, isTradingDayOn, nyParts } from '@/lib/market-calendar';
 import type { SupabaseLike } from '@/lib/subscribe-store';
 import { FACTORS, FACTORS_VERSION, companyFactors, factorCoverage, readStoredFactors, type Factor, type StoredFactors } from './factors';
 import { WEIGHTS_VERSION, rank } from './rank';
+import { readFactorDay } from './read-factors';
 import { saveFactors, type SavedFactors } from './save-factors';
 
 /** The switch. Read on the server only. */
@@ -81,6 +85,8 @@ export type FactorDay =
     /** The stores that did not answer on the day's last try. Their factors are saved as not read. Empty on a whole read. */
     unread: readonly Part[];
   }
+  /** An earlier run kept the day for `companies` of them. This run added nothing, and `reason` says why. */
+  | { status: 'held'; day: string; companies: number; reason: NotSaved; detail?: string }
   | { status: 'not-saved'; day: string; reason: NotSaved; detail?: string };
 
 export interface FactorDayDeps {
@@ -94,7 +100,17 @@ export interface FactorDayDeps {
   on?: boolean;
   read?: typeof readStoredFactors;
   save?: typeof saveFactors;
+  /** How many companies the day already holds. Null when that could not be read. */
+  held?: (db: SupabaseLike, day: string) => Promise<number | null>;
 }
+
+async function heldCompanies(db: SupabaseLike, day: string): Promise<number | null> {
+  const kept = await readFactorDay(day, { client: db });
+  return kept.status === 'read' ? kept.days.length : null;
+}
+
+/** Reasons under which no earlier run can have kept the day, or nothing can be read to find out. */
+const NEVER_HELD: ReadonlySet<NotSaved> = new Set<NotSaved>(['not-a-trading-day', 'before-the-close', 'no-database', 'not-applied']);
 
 const UNSAVED: Record<Exclude<SavedFactors['status'], 'saved' | 'failed'>, NotSaved> = {
   'nothing-to-save': 'no-companies',
@@ -107,6 +123,13 @@ export const isQuiet = (answer: FactorDay): boolean =>
   answer.status !== 'not-saved' || answer.reason === 'not-a-trading-day';
 
 export async function saveFactorDay(deps: FactorDayDeps): Promise<FactorDay> {
+  const answer = await tryToSave(deps);
+  if (answer.status !== 'not-saved' || NEVER_HELD.has(answer.reason) || !deps.db) return answer;
+  const companies = await (deps.held ?? heldCompanies)(deps.db, answer.day).catch(() => null);
+  return companies ? { ...answer, status: 'held', companies } : answer;
+}
+
+async function tryToSave(deps: FactorDayDeps): Promise<FactorDay> {
   const { now, db, scan, lastTry = false, on = factorDaysOn(), read = readStoredFactors, save = saveFactors } = deps;
   if (!on) return { status: 'off' };
 
