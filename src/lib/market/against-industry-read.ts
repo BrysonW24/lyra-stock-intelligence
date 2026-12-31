@@ -2,6 +2,7 @@ import { readIndustries } from '@/lib/ingestion/size-rank';
 import { MIN_PEERS, type FactsDb } from '@/lib/ingestion/company-facts';
 import { recentCloses, type DatedClose } from '@/lib/live-signals';
 import { lastFinishedSession } from '@/lib/price-as-of';
+import { retiredAmong } from '@/lib/retired-symbols';
 import type { SignalRow, TickerSetting } from '@/types/scanner';
 import { againstIndustry, closesByDay, industryGroup, type ClosesByDay, type IndustryView } from './against-industry';
 import { breadth } from './moves';
@@ -35,6 +36,12 @@ async function readCloses(symbols: string[], days: number, nowMs: number, askAga
   }
   return read;
 }
+/** The scan's names without a company that has left the market: it has no price to miss, so it is not one of the others. */
+async function stillListed(tickers: readonly TickerSetting[], signals: readonly SignalRow[]) {
+  const gone = await retiredAmong([...tickers, ...signals].map(({ symbol }) => symbol));
+  const here = ({ symbol }: { symbol: string }) => !gone.has(symbol.toUpperCase());
+  return { tickers: tickers.filter(here), signals: signals.filter(here) };
+}
 const byDay = (closes: Map<string, DatedClose[]>): Map<string, ClosesByDay> => new Map([...closes].map(([symbol, days]) => [symbol, closesByDay(days)]));
 
 /**
@@ -45,7 +52,8 @@ export async function readAgainstIndustry(db: FactsDb | null, symbol: string, ti
   if (symbol.endsWith('.AX')) return { state: 'asx' };
   const industries = db ? await readIndustries(db).catch(() => null) : null;
   if (!industries) return { state: 'failed' };
-  const group = industryGroup(symbol, tickers, signals, industries, now);
+  const listed = await stillListed(tickers, signals);
+  const group = industryGroup(symbol, listed.tickers, listed.signals, industries, now);
   if (!group) return { state: 'none' };
   const { industry, peers } = group;
   if (peers.length < MIN_PEERS) return { state: 'few', industry, others: peers.length };
@@ -54,7 +62,8 @@ export async function readAgainstIndustry(db: FactsDb | null, symbol: string, ti
   const views = mine ? againstIndustry(mine, peers, byDay(closes)) : null;
   const last = views?.[0];
   if (!views || !last) return { state: 'failed' };
-  if (last.middle === null) return { state: 'few', industry, others: last.others.length };
+  // Under five because prices did not come back is a read that failed, not a small industry.
+  if (last.middle === null) return last.leftOut.some(({ day }) => day === null) ? { state: 'failed' } : { state: 'few', industry, others: last.others.length };
   return { state: 'ready', industry, latest: last.to === lastFinishedSession(symbol, now), views };
 }
 
@@ -69,8 +78,9 @@ export type IndustryMoves = Record<string, { ahead: number; rose: number; of: nu
 export async function readIndustryMoves(db: FactsDb | null, tickers: readonly TickerSetting[], signals: readonly SignalRow[], now = new Date()): Promise<IndustryMoves> {
   const industries = db ? await readIndustries(db).catch(() => null) : null;
   if (!industries) return {};
-  const groups = signals.filter((signal) => !signal.sample).flatMap(({ symbol }) => {
-    const group = industryGroup(symbol, tickers, signals, industries, now);
+  const listed = await stillListed(tickers, signals);
+  const groups = listed.signals.filter((signal) => !signal.sample).flatMap(({ symbol }) => {
+    const group = industryGroup(symbol, listed.tickers, listed.signals, industries, now);
     return group && group.peers.length >= MIN_PEERS ? [{ symbol, peers: group.peers }] : [];
   });
   const closes = await readCloses([...new Set(groups.flatMap(({ symbol, peers }) => [symbol, ...peers.flat()]))], FEW_DAYS, now.getTime(), false);

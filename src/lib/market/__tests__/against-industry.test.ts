@@ -10,6 +10,8 @@ import { breadth } from '../moves';
 
 const prices = vi.hoisted(() => ({ recentCloses: vi.fn() }));
 vi.mock('@/lib/live-signals', () => prices);
+const left = vi.hoisted(() => ({ names: [] as string[] }));
+vi.mock('@/lib/retired-symbols', () => ({ retiredAmong: async (symbols: string[]) => new Set(symbols.filter((symbol) => left.names.includes(symbol))) }));
 
 /** Thu 31 Dec 2026, 8am in New York: the last session that has finished is Wed 30 Dec. */
 const NOW = new Date('2026-12-31T13:00:00Z');
@@ -136,7 +138,10 @@ describe('the read', () => {
   };
   const closes = all({ ...DRAWN, AMD: 2.4 });
   beforeEach(() => void prices.recentCloses.mockImplementation(async (symbol: string) => closes.get(symbol) ?? null));
-  afterEach(() => void prices.recentCloses.mockReset());
+  afterEach(() => {
+    prices.recentCloses.mockReset();
+    left.names = [];
+  });
 
   it('gives the comparison, and says it is the last close only when it is', async () => {
     const answer = await readAgainstIndustry(db(), 'AMD', tickers, signals, NOW);
@@ -163,6 +168,26 @@ describe('the read', () => {
     expect(await readAgainstIndustry(db(), 'AMD', tickers, signals, NOW)).toEqual({ state: 'failed' });
     prices.recentCloses.mockRejectedValue(new Error('down'));
     expect(await readAgainstIndustry(db(), 'AMD', tickers, signals, NOW)).toEqual({ state: 'failed' });
+  });
+
+  it('does not count a company that has left the market, or say its prices did not load', async () => {
+    left.names = ['MU'];
+    prices.recentCloses.mockImplementation(async (symbol: string) => (symbol === 'MU' ? null : closes.get(symbol)));
+    const answer = await readAgainstIndustry(db(), 'AMD', tickers, signals, NOW);
+    expect(answer).toMatchObject({ state: 'ready', views: [{ leftOut: [] }, {}, {}, {}] });
+    expect(answer.state === 'ready' && answer.views[0]!.others.map(({ symbol }) => symbol)).not.toContain('MU');
+    expect(prices.recentCloses).not.toHaveBeenCalledWith('MU', expect.anything(), expect.anything(), expect.anything());
+    const moves = await readIndustryMoves(db(), tickers, signals, NOW);
+    expect(moves.AMD).toMatchObject({ of: 11 });
+    expect(moves.MU).toBeUndefined();
+  });
+
+  it('has failed when one of just five did not come back, and is a small industry when one had no close', async () => {
+    const six = { data: facts.slice(0, 6), error: null };
+    prices.recentCloses.mockImplementation(async (symbol: string) => (symbol === 'MU' ? null : closes.get(symbol)));
+    expect(await readAgainstIndustry(db(six), 'AMD', tickers, signals, NOW)).toEqual({ state: 'failed' });
+    prices.recentCloses.mockImplementation(async (symbol: string) => (symbol === 'MU' ? without(moved(3.1), TO) : closes.get(symbol)));
+    expect(await readAgainstIndustry(db(six), 'AMD', tickers, signals, NOW)).toMatchObject({ state: 'few', others: 4 });
   });
 
   it('gives Radar the same figure as the stock page, reads each name once and never asks again', async () => {
