@@ -69,10 +69,13 @@ it('compares a contract with sales only where some of its work falls in that yea
   const sales = { usd: 100_000_000, yearTo: '2025-12-31' };
   const work = (date: string, endDate?: string) => award({ amountUsd: 50_000_000, date, endDate });
   expect(againstSales(work('2025-06-01', '2026-03-01'), sales)!.words).toBe('50% of US$100M');
-  for (const other of [work('2026-01-01', '2026-09-30'), work('2024-02-01', '2024-12-31'), work('2026-02-01')]) {
+  for (const other of [work('2026-01-01', '2026-09-30'), work('2024-02-01', '2024-12-31')]) {
     expect(outsideSalesYear(other, sales)).toBe(true);
     expect(againstSales(other, sales)).toBeNull();
   }
+  // With no end date the period is not known, so it is not called another year's.
+  expect(outsideSalesYear(work('2026-02-01'), sales)).toBe(false);
+  expect(againstSales(work('2026-02-01'), sales)).toBeNull();
   asked.mockResolvedValue(null);
   open(work('2026-01-01', '2026-09-30'), { sales: { LUNR: sales } });
   expect(document.body.textContent).toContain('Its work falls outside the last year of sales Lyra holds, to 31 Dec 2025, so the two are not compared.');

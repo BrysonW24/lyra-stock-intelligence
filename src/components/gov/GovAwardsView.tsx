@@ -51,7 +51,7 @@ function rowOf(id: string, winners: readonly { symbol: string }[]): HTMLElement 
 const scrollPage = (top: number) => document.documentElement.scrollTo?.({ top, behavior: 'instant' });
 
 export function GovAwardsView({
-  title = 'Government contracts', awards, companies = {}, industries = {}, themes = {}, fetchedAt = '', lastReadAt, missingRecipients, truncatedRecipients, readStatus, recipientsSucceeded = 0, recipientsQueried = 0, sourceSilent = false, stillReading = false, week, stockPages = [], sales = {}, watchThemes = [],
+  title = 'Government contracts', awards, companies = {}, industries = {}, themes = {}, fetchedAt = '', lastReadAt, missingRecipients, truncatedRecipients, foundCounts = {}, readStatus, recipientsSucceeded = 0, recipientsQueried = 0, sourceSilent = false, stillReading = false, week, stockPages = [], sales = {}, watchThemes = [],
 }: {
   /** The name the menu opens the page by. The view draws the header, since an opened award takes its place. */
   title?: string;
@@ -65,6 +65,8 @@ export function GovAwardsView({
   lastReadAt?: string;
   missingRecipients?: string[];
   truncatedRecipients?: string[];
+  /** By ticker, how many contracts a finished search found where only the largest are listed. */
+  foundCounts?: Record<string, number>;
   liveAwardCount?: number;
   readStatus?: ReadStatus;
   recipientsSucceeded?: number;
@@ -94,7 +96,7 @@ export function GovAwardsView({
   const wholeTheme = (theme: string) => themes[theme] ?? nameCase(theme.replaceAll('-', ' '));
   const names: AwardNames = { companies, industries, wholeTheme, themeName: (theme) => CHIP_NAME[wholeTheme(theme)] ?? wholeTheme(theme) };
   const live = readStatus === 'failed' ? [] : distinctAwards((awards ?? []).filter(isLiveAward));
-  const winners = winnersOf(live);
+  const winners = winnersOf(live).map((winner) => ({ ...winner, found: foundCounts[winner.symbol] }));
   // Public closes asked for by ticker once the page is up. Every company here is on a public record.
   const prices = useRowCloses(winners.map(({ symbol }) => symbol));
   const opened = openId ? live.find((award) => award.id === openId) : undefined;
