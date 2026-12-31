@@ -5,8 +5,8 @@ import { nameHref } from '@/components/intelligence/story-words';
 import { formatNumber } from '@/lib/format';
 import type { TickerHype } from '@/lib/intelligence';
 
-/** Said because the counts fell when this changed: one story used to count again for every company it was fetched for, and for every outlet that ran it. */
-const COUNTED_ONCE = ['Each story now counts once for each company it names.', 'The same headline from several outlets within 6 hours is one story.', 'Some were counted more than once before, so these counts are lower than they were.'];
+/** What a count is, so two companies can be compared. */
+const COUNTED_ONCE = ['Each story counts once for each company it names.', 'The same headline from several outlets within 6 hours is one story.'];
 
 /**
  * Who is being talked about most, as explore-intelligence-v3.html leads the page: each name with its price and the day's
