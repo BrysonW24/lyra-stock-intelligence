@@ -203,7 +203,7 @@ const SCORE_OF_NONE = new RegExp(`\\bscore (?:is |of |stands at )?${POINTS}`, 'g
 const CARRIED = new RegExp(`${OPENS}§(\\d+)§(?:(?:'s?) (?:(?:(?:is|was|were|has) )?(${VERB}) (?:by )?|(?:is |was |at )?)|(?: at| -|:)? )${PERCENT}(?=\\W*$|[;:)]|[,.](?! ?\\d)| (?:and|while|whereas|but|versus|against|compared|respectively)\\b)(?!,? and [+-]?\\d)`, 'gi');
 const TRAILING = /^ (?:at|for) §(\d+)§/;
 const NEXT_TRAILING = new RegExp(`(?:,|,? and|,? but|,? while|,? versus|,? against|,? compared (?:with|to)) (?:(?:(${VERB}) )?(?:by )?${PERCENT}|${POINTS}) (?:at|for) §(\\d+)§`, 'gi');
-const LIST = new RegExp(`(§\\d+§(?:'s?)?(?:, §\\d+§(?:'s?)?)*,? (?:and|&) §\\d+§(?:'s?)?) ${OWN}${METRIC} ${CHANGE}((?:${PERCENT}(?:,? and |, )?)+)`, 'gi');
+const LIST = new RegExp(`(§\\d+§(?:'s?)?(?:, §\\d+§(?:'s?)?)*,? (?:and|&) §\\d+§(?:'s?)?)\\s${OWN}${METRIC} ${CHANGE}((?:${PERCENT}(?:,? and |, )?)+)`, 'gi');
 const HEADING = /^\W*(?:the |Lyra )?(?:(sales|revenue|eps) growth|(scores?))(?: [^§:]{0,30})?:(?= §)/i;
 
 type Growth = 'sales' | 'eps';
