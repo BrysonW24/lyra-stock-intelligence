@@ -88,7 +88,7 @@ for (const path of ['/portfolio', '/watchlist']) {
     // Held, so the table is drawn with its names while the closes are read.
     await page.route('**/api/holdings/closes', () => new Promise<void>(() => {}));
     await page.goto(path);
-    await page.getByRole('button', { name: /^New or lasting/ }).filter({ visible: true }).first().click();
+    await page.locator('summary').filter({ hasText: 'New or lasting' }).first().click();
     await expect(page.locator('[data-span-row="NVDA"]').filter({ visible: true })).toBeVisible();
     expect(await faults(page)).toEqual([]);
   });
