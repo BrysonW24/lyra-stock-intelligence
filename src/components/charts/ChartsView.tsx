@@ -41,7 +41,7 @@ import { readBasis, sinceRead } from '@/components/tickers/ScanDeltaPanel';
 import { ScoreLabel } from '@/components/track-record/ScoreLabel';
 import type { EconomyIndicator } from '@/lib/economy/types';
 import type { ChartedRead } from '@/lib/world/charted';
-import { comparedDelta, comparedText } from '@/lib/score-comparison';
+import { comparedDelta, comparedText, rulesChanged } from '@/lib/score-comparison';
 import { FIRST_SCAN, isKnown, NO_SCORE_YET, scoreText } from '@/lib/score-words';
 
 /**
@@ -56,6 +56,7 @@ export function scoreChangeWords(signal: SignalRow, solo: boolean): string {
   if (readBasis(signal, solo) === 'sample') return 'sample figures';
   if (!isKnown(signal.score)) return NO_SCORE_YET;
   if (!isKnown(signal.scoreDelta)) return FIRST_SCAN;
+  if (rulesChanged(signal)) return 'scored by new rules, so not compared';
   if (comparedDelta(signal) === null) return 'no previous trading day to compare it with';
   const since = sinceRead(signal, solo);
   if (signal.scoreDelta === 0) return `unchanged ${since}`;

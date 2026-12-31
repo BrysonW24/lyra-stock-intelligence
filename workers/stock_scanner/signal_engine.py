@@ -227,6 +227,12 @@ SCORE_RULES_VERSION = "momentum_recovery_v1"
 """The name of the rules in calculate_score, stored on every scan as signal_type. The app holds the same
 word (src/lib/score-model.ts): change both when a rule or a weight changes, so old and new are never compared."""
 
+def rules_changed(before: Any, now: Any) -> bool:
+    """True when two scores were worked out by different rules, so the difference between them is not a
+    change in the stock. A name that was not kept is not a difference."""
+    return bool(before and now and before != now)
+
+
 _PARTS = ("rsi", "macd", "price_location", "trend", "volume")
 
 

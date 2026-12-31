@@ -32,7 +32,7 @@ from workers.stock_scanner.same_company import saved_names
 from workers.stock_scanner.small_names import is_small, own_symbols
 from workers.stock_scanner.splits import YahooSplits, adjust_positions_for_splits, adjust_watchlist_for_splits
 from workers.stock_scanner.scheduler_guard import should_run_now
-from workers.stock_scanner.signal_engine import calculate_signal
+from workers.stock_scanner.signal_engine import calculate_signal, rules_changed
 from workers.stock_scanner.supabase_repo import SupabaseRepository
 from workers.stock_scanner.message_ledger import count_send
 from workers.stock_scanner.message_log import log_send
@@ -233,11 +233,12 @@ def _send_and_log_alert(
 
 
 def _as_told(signal: SignalResult, previous_signal: dict | None) -> SignalResult:
-    """The signal as an alert may give it. When a trading day was missed since the scan before, the score's
-    change covers more than the reader would think, so it is not a jump and no change is given. The stored
-    signal keeps its own figures."""
+    """The signal as an alert may give it. When a trading day was missed since the scan before, or that
+    scan was scored by other rules, the score's change is not what the reader would think, so it is not a jump
+    and no change is given. The stored signal keeps its own figures."""
     previous_time = previous_signal_time(previous_signal)
-    if previous_time is None or not missed_a_session(previous_time, signal.candle_time, exchange_zone(signal.symbol)):
+    missed = previous_time is not None and missed_a_session(previous_time, signal.candle_time, exchange_zone(signal.symbol))
+    if not missed and not rules_changed((previous_signal or {}).get("signal_type"), signal.signal_type):
         return signal
     # The Telegram card reads the change from these figures.
     figures = {**signal.raw_payload, "score_delta": None}
