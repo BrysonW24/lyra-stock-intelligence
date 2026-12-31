@@ -9,10 +9,11 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {} }), usePathname: () => '/', useSearchParams: () => new URLSearchParams() }));
 
-import { readLine } from '@/components/HoldingsMomentumBoard';
+import { readLine, readLineFor } from '@/components/HoldingsMomentumBoard';
 import { scoreChangeWords } from '@/components/charts/ChartsView';
 import { SAMPLE_READ_NOTE, readBasis, sinceRead } from '@/components/tickers/ScanDeltaPanel';
 import { demoDashboardData } from '@/lib/demo-data';
+import { comparedText } from '@/lib/score-comparison';
 import type { SignalRow } from '@/types/scanner';
 
 const base = demoDashboardData.signals[0];
@@ -100,6 +101,24 @@ describe("the home board's line under a holding", () => {
     expect(readLine(-5, 0, DAILY)).toMatch(/^Cooling off - /);
     expect(readLine(1, 0, DAILY)).toMatch(/^Holding steady - /);
     for (const [score, hist] of cases) expect(readLine(score, hist, DAILY)).not.toContain('—');
+  });
+});
+
+describe('a score the row above calls "not compared"', () => {
+  const gapped = row({ score: 75, scoreDelta: 17, histDelta: 0.2, scoredOn: 'daily', dailyComparison: null });
+
+  it('has no rise or fall in the line under it, only why', () => {
+    expect(comparedText(gapped)).toBe('not compared');
+    expect(readLineFor(gapped, false)).toBe('Not compared - no score for the trading day before.');
+    expect(scoreChangeWords(gapped, false)).toBe('no score for the trading day before');
+  });
+
+  it('leaves every other row as it was', () => {
+    expect(readLineFor(row({ scoreDelta: 5, histDelta: 0.2, scoredOn: 'daily' }), false)).toBe(readLine(5, 0.2, DAILY));
+    expect(readLineFor(row({ scoreDelta: 5, histDelta: 0.2, scoredOn: 'hourly', dailyComparison: undefined }), false)).toBe(readLine(5, 0.2, SCAN));
+    expect(readLineFor({ ...gapped, scoreDelta: null }, false)).toMatch(/^First scan/);
+    expect(readLineFor({ ...gapped, sample: true }, false)).toBe(SAMPLE_READ_NOTE);
+    expect(scoreChangeWords({ ...gapped, sample: true }, false)).toBe('sample figures');
   });
 });
 

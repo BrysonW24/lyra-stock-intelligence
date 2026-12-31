@@ -19,6 +19,9 @@ export function isPreviousTradingDay(signal: Pick<SignalRow, 'symbol' | 'scoredD
 /** What a row says in place of its change when the earlier close is not the trading day before. */
 export const NOT_COMPARED = 'not compared';
 
+/** Why, for a line under that row. */
+export const NO_SCORE_DAY_BEFORE = 'no score for the trading day before';
+
 type Compared = Pick<SignalRow, 'score' | 'scoreDelta' | 'scoredOn' | 'dailyComparison'>;
 
 /** A row's change in score, or null when its daily score has no previous trading day to stand against. */
@@ -26,16 +29,21 @@ export function comparedDelta(signal: Compared): number | null {
   return signal.scoredOn === 'daily' && signal.dailyComparison === null ? null : signal.scoreDelta;
 }
 
+/** True when a scored name has an earlier score, but not from the trading day before. */
+export function changeLeftOut(signal: Compared): boolean {
+  return isKnown(signal.score) && isKnown(signal.scoreDelta) && comparedDelta(signal) === null;
+}
+
 /** The same in words, for a row with no room to name the two days: "+3", "no change", "first scan" or "not compared". */
 export function comparedText(signal: Compared): string {
-  if (isKnown(signal.score) && isKnown(signal.scoreDelta) && comparedDelta(signal) === null) return NOT_COMPARED;
+  if (changeLeftOut(signal)) return NOT_COMPARED;
   return changeText(signal.scoreDelta, signal.score);
 }
 
 /** The change to copy from a scan row onto a holding or a watched name, marked when it was left out. */
 export function changeFields(signal: Compared): { scoreDelta: number | null; changeLeftOut?: true } {
   const scoreDelta = comparedDelta(signal);
-  return scoreDelta === null && isKnown(signal.score) && isKnown(signal.scoreDelta) ? { scoreDelta, changeLeftOut: true } : { scoreDelta };
+  return changeLeftOut(signal) ? { scoreDelta, changeLeftOut: true } : { scoreDelta };
 }
 
 /** The change of a watched name, in the same words as a scan row's. */

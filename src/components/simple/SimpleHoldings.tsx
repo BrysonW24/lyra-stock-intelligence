@@ -14,8 +14,7 @@ import { PanelCarousel } from '@/components/PanelCarousel';
 import { TradingViewChart, DEFAULT_CHART_INDICATORS, type ChartIndicators } from '@/components/TradingViewChart';
 import { HoldingSetupSlide } from '@/components/HoldingSetupSlide';
 import { HoldingIntelSlide, type HoldingIntel } from '@/components/HoldingIntelSlide';
-import { readLine } from '@/components/HoldingsMomentumBoard';
-import { sinceRead } from '@/components/tickers/ScanDeltaPanel';
+import { readLineFor } from '@/components/HoldingsMomentumBoard';
 import { formatSharePrice, formatSignedPercent } from '@/lib/format';
 import { NO_COST, currencyOf, hasCost, onePerName, rowWeightText, splitCaveat } from '@/lib/portfolio-totals';
 import { comparedText } from '@/lib/score-comparison';
@@ -132,7 +131,7 @@ function Opened({
       <KeyValueLine label="Read" value={holding.suggestedAction} />
       {signal ? (
         <>
-          <p className="text-ink-2">{readLine(signal.scoreDelta, signal.histDelta, sinceRead(signal, pageMode === 'solo'))}</p>
+          <p className="text-ink-2">{readLineFor(signal, pageMode === 'solo')}</p>
           <WhenOpened>
             <div className="mt-1 space-y-2">
               <Indicators value={indicators} onToggle={onToggle} />

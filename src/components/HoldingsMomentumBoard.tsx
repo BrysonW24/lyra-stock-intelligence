@@ -13,7 +13,7 @@ import { HoldingIntelSlide, type HoldingIntel } from '@/components/HoldingIntelS
 import { formatCompactMoney, formatSharePrice, formatSignedPercent, toneClass } from '@/lib/format';
 import { loadLocalHoldings } from '@/lib/local-portfolio';
 import { SAMPLE_READ_NOTE, sinceRead } from '@/components/tickers/ScanDeltaPanel';
-import { comparedDelta, comparedText } from '@/lib/score-comparison';
+import { changeLeftOut, comparedDelta, comparedText, NO_SCORE_DAY_BEFORE } from '@/lib/score-comparison';
 import { byScoreDesc, isKnown } from '@/lib/score-words';
 
 interface HoldingsMomentumBoardProps {
@@ -47,6 +47,12 @@ export function readLine(scoreDelta: number | null, histDelta: number, since: st
   if (scoreDelta >= 3) return `Setup score grinding higher ${since}.`;
   if (scoreDelta <= -3) return `Cooling off - score has slipped ${since}.`;
   return `Holding steady - little change ${since}.`;
+}
+
+/** `readLine` for a scan row. Where the row above says "not compared", the line says why and describes no change. */
+export function readLineFor(signal: SignalRow, solo: boolean): string {
+  if (!signal.sample && changeLeftOut(signal)) return `Not compared - ${NO_SCORE_DAY_BEFORE}.`;
+  return readLine(signal.scoreDelta, signal.histDelta, sinceRead(signal, solo));
 }
 
 /**
@@ -383,7 +389,7 @@ export function HoldingsMomentumBoard({ holdings, signals, tickers, intel = null
               </div>
               )}
 
-              <p className="mt-1 text-xs leading-snug text-ink-2">{readLine(signal.scoreDelta, signal.histDelta, sinceRead(signal, pageMode === 'solo'))}</p>
+              <p className="mt-1 text-xs leading-snug text-ink-2">{readLineFor(signal, pageMode === 'solo')}</p>
             </div>
           );
         })}

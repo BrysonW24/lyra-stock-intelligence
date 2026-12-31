@@ -1,0 +1,8 @@
+{
+  "title": "A score that is not compared says why",
+  "highlights": [
+    "On Home and Charts, the line under a score marked not compared no longer says it rose or fell.",
+    "It says there is no score for the trading day before."
+  ],
+  "bump": "patch"
+}
