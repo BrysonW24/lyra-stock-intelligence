@@ -32,7 +32,7 @@ export interface FilingSummary {
 }
 
 const COLUMNS = 'accession,symbol,form,filed,edgar_url,lines,writer_model,judge_model,judge_independent,read_at,written_at';
-const READ_MS = 2_500;
+export const READ_MS = 2_500;
 /** The most filings one read asks about: about 2,300 letters of address. */
 const ASKED_AT_ONCE = 100;
 
@@ -89,13 +89,14 @@ export function checkWords(summary: FilingSummary): string[] {
     : [written, 'Each line was checked against its passage by the same model.', 'No second model checked it.'];
 }
 
-function client() {
+/** The database with the reader's public key, or null where this copy has none. */
+export function client() {
   const url = env.NEXT_PUBLIC_SUPABASE_URL;
   const key = env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   return url && key ? createClient(url, key, { auth: { persistSession: false } }) : null;
 }
 
-function withTimeout<T>(work: PromiseLike<T>, ms: number): Promise<T> {
+export function withTimeout<T>(work: PromiseLike<T>, ms: number): Promise<T> {
   return Promise.race([
     Promise.resolve(work),
     new Promise<T>((_, reject) => setTimeout(() => reject(new Error('timeout')), ms)),

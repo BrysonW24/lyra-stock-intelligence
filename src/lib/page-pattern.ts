@@ -12,7 +12,7 @@ const PAGES = [
   '/ai-ops', '/ai-ops/pilot-gates', '/ask', '/auth/forgot-pin', '/auth/login', '/auth/new-pin', '/auth/signup', '/awards', '/briefing', '/calculators', '/calendar', '/charts',
   '/commodities', '/commodities/[slug]', '/comparison', '/data', '/disclaimer', '/economy', '/economy/chart-pack', '/economy/how-to-read', '/economy/[figure]',
   '/education', '/education/glossary', '/education/lesson/[track]/[n]', '/education/path', '/education/practice', '/education/progress', '/education/topics',
-  '/education/topics/[id]', '/education/tracks', '/education/tracks/[track]', '/emerging-winners', '/emerging-winners/[symbol]', '/feedback', '/filings', '/filings/[accession]',
+  '/education/topics/[id]', '/education/tracks', '/education/tracks/[track]', '/emerging-winners', '/emerging-winners/[symbol]', '/feedback', '/filings', '/filings/[accession]', '/filings/[accession]/changes',
   '/findings', '/flows', '/fundamentals', '/goal', '/goal/limits', '/goal/message', '/visual-library/goal-message', '/goal/pictures', '/goal/set', '/graph', '/holdings', '/intelligence', '/intelligence/[story]', '/investors', '/ipos', '/ipos/[symbol]', '/market', '/market/[sector]', '/models', '/goal/why',
   '/onboarding', '/onboarding/activation', '/paper', '/paper-bot', '/plan', '/portfolio', '/portfolio/after-tax', '/portfolio/sold', '/privacy', '/radar', '/saved', '/settings', '/settings/rules', '/portfolio/index-or-stocks',
   '/simulation', '/small-caps', '/small-caps/[symbol]', '/smart-money', '/story', '/strategy-lab', '/subscribe', '/supply-chain', '/supply-chain/how-to-read',
