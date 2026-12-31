@@ -101,7 +101,7 @@ describe('the limit ticket', () => {
     expect(sent.map(({ action }) => action)).toEqual(['offer']);
   });
 
-  it.each([['195', 'This is above the price, so pick Market to buy now.'], ['190', 'This is the price now, so pick Market to buy now.'], ['abc', 'Enter a price.']])('does not place %s, and says why', async (typed, why) => {
+  it.each([['195', 'This is above the price, so pick Market instead.'], ['190', 'This is the price now, so pick Market instead.'], ['abc', 'Enter a price.']])('does not place %s, and says why', async (typed, why) => {
     await ticket(typed);
     expect(screen.getByText(why)).toBeTruthy();
     expect(button('Fix your price first')).toHaveProperty('disabled', true);
@@ -158,7 +158,7 @@ describe('the limit ticket', () => {
     fireEvent.click(button('Place the pretend order')!);
     expect(await screen.findByText('US$179.00')).toBeTruthy();
     expect(screen.getByText('No order was placed because the share is now at your price or under it.')).toBeTruthy();
-    expect(screen.getByText('This is above the price, so pick Market to buy now.')).toBeTruthy();
+    expect(screen.getByText('This is above the price, so pick Market instead.')).toBeTruthy();
     expect(sent.filter(({ action }) => action === 'place')).toHaveLength(1);
   });
 
