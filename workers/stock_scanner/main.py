@@ -147,6 +147,19 @@ def _added_at(alert_type: str, payload: dict) -> dict:
     return {"not_before": added} if added else {}
 
 
+def _told_since(alert_type: str, payload: dict) -> dict:
+    """What was told before the reader set this level was about another level, so it starts no cooldown
+    for this one. Only for an hour that began after the level was set: an earlier hour can hold a
+    crossing from before it."""
+    if not alert_type.startswith("reader_level_"):
+        return _added_at(alert_type, payload)
+    try:
+        set_at, began = (datetime.fromisoformat(str(payload.get(key)).replace("Z", "+00:00")) for key in ("target_price_set_at", "candle_time"))
+        return {"not_before": set_at.isoformat()} if set_at <= began else {}
+    except (TypeError, ValueError):  # no date, a bad one, or one with no zone: the plain cooldown stands
+        return {}
+
+
 def _keyed_for_this_add(repository, decision):
     """The router tells a dedupe key once, for ever. A step told before this add gets the add time
     in its key, so it can be told again; every other step keeps the key it always had."""
@@ -173,7 +186,7 @@ def _send_and_log_alert(
     chat_id: str | None = None,
     silent: bool = False,
 ) -> int:
-    if repository.recently_alerted(decision_symbol, alert_type, cooldown_hours, user_id=user_id, **_added_at(alert_type, payload)):
+    if repository.recently_alerted(decision_symbol, alert_type, cooldown_hours, user_id=user_id, **_told_since(alert_type, payload)):
         # The earlier implementation inserted a new "skipped" row every scan. That both bloated
         # stock_alerts and refreshed the cooldown timestamp indefinitely. A duplicate is already
         # evidenced by the original sent row; keep the worker log, not another DB row.
@@ -560,7 +573,7 @@ def main() -> None:
                         kind,
                         decision.cooldown_hours,
                         user_id=decision.user_id,
-                        **_added_at(decision.alert_type, decision.payload),
+                        **_told_since(decision.alert_type, decision.payload),
                     )
                     for kind in covering_alert_types(decision)
                 ):
