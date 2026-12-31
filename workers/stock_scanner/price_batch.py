@@ -20,6 +20,7 @@ from collections import Counter
 from collections.abc import Callable
 from dataclasses import replace
 from datetime import date, datetime, time, timedelta
+from math import isfinite
 
 from workers.stock_scanner.market_data import known_timezone
 from workers.stock_scanner.models import Candle
@@ -35,6 +36,7 @@ MARKET_REFERENCE = "SPY"
 HOURS_CHECKED_SESSIONS = 5
 # The bars a scan still writes or measures a move from. A fault here refuses the set.
 NEWEST = timedelta(days=7)
+REFUSED_BARS_KEPT = 24
 _HOURLY = "1h"
 # The last two hourly bars of a day that closes at 1pm.
 _EARLY_LAST, _EARLY_BEFORE = time(12, 30), time(11, 30)
@@ -84,6 +86,20 @@ def checked_bars(candles: list[Candle], now: datetime) -> tuple[list[Candle], st
         if not fault:
             fit.append(candle)
     return fit, None
+
+
+def refused_bars(candles: list[Candle], reason: str) -> list[list]:
+    """The bars of a refused set worth a look: every bar for an hour the reason names, then the newest, up to
+    REFUSED_BARS_KEPT, in the order they happened. Each is its time, open, high, low, close and volume."""
+    def named(candle: Candle) -> bool:
+        return f"{candle.candle_time:%Y-%m-%d %H:%M} UTC" in reason
+
+    kept = sorted(candles, key=lambda c: (named(c), c.candle_time), reverse=True)[:REFUSED_BARS_KEPT]
+    # Only a finite number can be saved: the source can send one that is not.
+    return [
+        [c.candle_time.isoformat(), *(value if value is not None and isfinite(value) else None for value in (c.open, c.high, c.low, c.close, c.volume))]
+        for c in sorted(kept, key=lambda c: c.candle_time)
+    ]
 
 
 def behind_reason(

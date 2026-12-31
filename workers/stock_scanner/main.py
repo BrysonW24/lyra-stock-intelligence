@@ -27,7 +27,7 @@ from workers.stock_scanner.market_data import create_provider
 from workers.stock_scanner.models import IndicatorSnapshot, SignalResult, Ticker
 from workers.stock_scanner.notification_dispatch import dispatch_notification
 from workers.stock_scanner.portfolio_engine import calculate_portfolio_overlays
-from workers.stock_scanner.price_batch import behind_reason, checked_bars, early_close_reader, market_session_reader, missing_hours, with_early_close_hour
+from workers.stock_scanner.price_batch import behind_reason, checked_bars, early_close_reader, market_session_reader, missing_hours, refused_bars, with_early_close_hour
 from workers.stock_scanner.same_company import saved_names
 from workers.stock_scanner.small_names import is_small, own_symbols
 from workers.stock_scanner.splits import YahooSplits, adjust_positions_for_splits, adjust_watchlist_for_splits
@@ -109,17 +109,21 @@ def _scan_ticker(repository: SupabaseRepository, provider, settings, ticker: Tic
     listings = getattr(provider, "listings", None)
     listing = listings.get(provider_symbol) if isinstance(listings, dict) else None
     # A recent row with no close cannot make an old price look current.
-    reason = unhealthy_reason(ticker, priced_candles or candles, listing, now) or fault
+    reason, jump = unhealthy_reason(ticker, priced_candles or candles, listing, now) or fault, None
     if not reason and market_session:
         # A name the market has traded without is not up to date, however well the read went.
         reason = behind_reason(provider_symbol, timeframe, priced_candles, now, market_session)
     if not reason and priced_candles:
         # The price must follow on from the close we already hold (splits divided out). One row read.
-        reason = price_continuity_reason(
+        jump = reason = price_continuity_reason(
             priced_candles,
             repository.latest_stored_candle(ticker.symbol, timeframe),
             (lambda: split_events(provider_symbol)) if split_events else None,
         )
+    if fault or jump:
+        # The prices themselves were wrong, whatever else is: keep them to look at.
+        kind, why = ("impossible", fault) if fault else ("jump", jump)
+        repository.keep_refusal(ticker.symbol, timeframe, kind, why, refused_bars(candles, why), now.date())
     if reason:
         # Nothing is stored: for a reused symbol these are another security's bars.
         LOGGER.warning("Not scoring %s: %s", ticker.symbol, reason)
