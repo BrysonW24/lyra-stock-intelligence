@@ -216,6 +216,7 @@ function ManagerMoves({ inv, moves, year, smallCapSet, names }: { inv: Investor;
       {newest || closes.status === 'failed' ? (
         <p data-price-source className="text-small text-ink-3">{newest ? `Daily closes: Yahoo Finance, to ${withWeekday(newest)}` : 'The prices could not be read just now.'}</p>
       ) : null}
+      {newest && closes.status === 'failed' ? <p role="status" className="text-small text-ink-3">Some prices could not be read just now.</p> : null}
       <RetryPrices again={closes.again} />
     </>
   );
@@ -528,6 +529,7 @@ export function InvestorRadar({ investors, themesBySlug, smallCapSymbols, filing
             {newest || closes.status === 'failed' ? (
               <p data-price-source className="text-small text-ink-3">{newest ? `Daily closes: Yahoo Finance, to ${withWeekday(newest)}` : 'The prices could not be read just now.'}</p>
             ) : null}
+            {newest && closes.status === 'failed' ? <p role="status" className="text-small text-ink-3">Some prices could not be read just now.</p> : null}
             <RetryPrices again={closes.again} />
           </>
         ) : withPositions < 2 ? (

@@ -196,7 +196,7 @@ export function CapitalFlowsView({ feed = { status: 'empty' }, companies = {}, i
                   );
                 })}
               </LinedList>
-              {prices.status === 'failed' ? <p role="status" className="text-xs text-ink-3">Prices could not be read just now.</p> : null}
+              {prices.status === 'failed' ? <p role="status" className="text-xs text-ink-3">{shown.some(({ symbol }) => prices.rows[symbol]) ? 'Some prices could not be read just now.' : 'Prices could not be read just now.'}</p> : null}
               <RetryPrices again={prices.again} />
               {shown.length < rows.length ? <Action quiet wide onClick={() => setLimit(shown.length + PAGE)}>Show more trades</Action> : null}
             </>

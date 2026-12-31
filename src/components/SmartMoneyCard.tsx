@@ -260,6 +260,7 @@ export function SmartMoneyCard({ items: given = EXAMPLE_ROWS, live = false, book
       {newest || (shown.some(hasPrice) && closes.status === 'failed') ? (
         <p data-price-source className="text-small text-ink-3">{newest ? `Daily closes: Yahoo Finance, to ${withWeekday(newest)}` : 'The prices could not be read just now.'}</p>
       ) : null}
+      {newest && closes.status === 'failed' ? <p role="status" className="text-small text-ink-3">Some prices could not be read just now.</p> : null}
       <RetryPrices again={closes.again} />
       {visible.length > limit && (
         <Action quiet wide onClick={() => setLimit((n) => n + PAGE)}>

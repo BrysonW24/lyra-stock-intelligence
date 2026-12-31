@@ -744,7 +744,13 @@ export function IpoExplorer({ ipos: given, source, updatedAt }: IpoExplorerProps
         {withReturns.length === 0 && rows.length > 0 && !(closesRead === 'reading' && listed.length > 0) && (
           <p className="border-t border-line px-3 py-2 text-xs text-ink-3 max-md:hidden">{noReturnWords}, so the Return column is empty.</p>
         )}
-        {Object.keys(runs).length === 0 ? <div className="px-3"><RetryPrices again={readCloses} /></div> : null}
+        {readCloses && Object.keys(runs).length === 0 ? (
+          <div className={`px-3 py-2 ${rows.length === 0 ? 'md:hidden' : ''}`}>
+            {/* A phone has no Return column, so the line above is not on it. */}
+            <p className="text-xs text-ink-3 md:hidden">The daily closes could not be read just now.</p>
+            <RetryPrices again={readCloses} />
+          </div>
+        ) : null}
       </section>
 
       {/* Phone foot: Sort and Show all side by side under the rows. With charts, both are rows of the charts' card. */}

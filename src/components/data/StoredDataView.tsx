@@ -136,7 +136,7 @@ export function StoredDataView({ tables, readAt, zone = DEFAULT_DAY_ZONE, names 
                   ))}
                 </ListCard>
               ))}
-              {prices.status === 'failed' ? <p role="status" className="text-xs text-ink-3">Prices could not be read just now.</p> : null}
+              {prices.status === 'failed' ? <p role="status" className="text-xs text-ink-3">{items.some(({ ticker }) => ticker && prices.rows[ticker]) ? 'Some prices could not be read just now.' : 'Prices could not be read just now.'}</p> : null}
               <RetryPrices again={prices.again} />
               {!all && days.length > newest ? <Action quiet wide onClick={() => setOlder(true)}>Show older</Action> : null}
             </>
