@@ -171,7 +171,8 @@ MIN_MATURED_PAIRS = 20
 # The pass line: the interim waypoint and the calibration guardrail of lyra-evals/MODEL-REGISTRY.md, written down before
 # any live result. All of them together make the model a candidate and no more: the arrived bar there is higher still.
 TOP_SHARE = 0.05        # the record's measure is the top 5%
-MIN_TOP_PICKS = 10      # with fewer, one lucky pick decides it and a range means little
+MIN_TOP_PICKS = 10      # chosen 31 December 2026: with fewer, one lucky pick decides it and a range means little
+MIN_TOP_COMPANIES = 10  # the range is drawn company by company, so picks of a few companies give it no width
 PASS_LIFT = 2.0
 PASS_LIFT_LOW = 1.5     # the low end of the 90% range
 PASS_CALIBRATION = 0.05
@@ -223,6 +224,7 @@ def model_health(predictions: list[dict], outcomes: list[dict], k_frac: float = 
             "pr_auc": round(average_precision(y, p), 4),      # PRIMARY discrimination under imbalance
             "ece": round(expected_calibration_error(y, p), 4),  # adaptive (equal-mass) ECE
             "k": k,
+            "top_companies": len({row[2] for row in sorted(pairs, key=lambda row: -row[0])[:k]}),
             "calibration": calibration_bins(y, p),  # equal-mass reliability bins
             "lift_range": _symbol_bootstrap_ci(y, p, symbols, k_frac)["lift_at_k"],  # 90%, by company
             "brier": round(sum((a - b) ** 2 for a, b in zip(p, y)) / len(y), 6),
@@ -280,6 +282,8 @@ def _read(live: dict) -> tuple[str, str]:
     short = []
     if live["k"] < MIN_TOP_PICKS:
         short.append(f"{live['k']} top picks, {MIN_TOP_PICKS} needed")
+    elif live["top_companies"] < MIN_TOP_COMPANIES:
+        short.append(f"top picks from {live['top_companies']} companies, {MIN_TOP_COMPANIES} needed")
     if lift < PASS_LIFT or low is None or low < PASS_LIFT_LOW:
         short.append(f"lift {lift}x with a low end of {low}, {PASS_LIFT}x and {PASS_LIFT_LOW} needed")
     if ece > PASS_CALIBRATION:

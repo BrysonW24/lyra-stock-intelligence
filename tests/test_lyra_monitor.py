@@ -231,8 +231,8 @@ def test_only_determined_labels_and_unambiguous_identifiers_count():
 
 
 def test_incomplete_read_cannot_earn_a_positive_recommendation():
-    preds = [{"id": i, "symbol": "SYN", "probability": int(i < 20), "volatility": 0.2 + i % 7 / 10} for i in range(200)]
-    rows = [outcome(i, "SYN", i < 20) for i in range(200)]
+    preds = [{"id": i, "symbol": f"SYN{i}", "probability": int(i < 20), "volatility": 0.2 + i % 7 / 10} for i in range(200)]
+    rows = [outcome(i, f"SYN{i}", i < 20) for i in range(200)]
     complete = monitor.model_health(preds, rows)
     assert "candidate" in complete["verdict"]
     partial = monitor.model_health(preds, rows + [outcome("lost", "SYN", False)])

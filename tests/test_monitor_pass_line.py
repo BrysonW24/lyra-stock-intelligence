@@ -7,10 +7,10 @@ from workers.emerging_winner.engine import run_engine
 from workers.emerging_winner.volatility import trailing_volatility
 
 
-def health(rows):
+def health(rows, companies=1000):
     """Each row: probability, whether it won, and the volatility kept with the pick."""
-    picks = [{"id": i, "symbol": f"S{i}", "probability": p, "volatility": v} for i, (p, _, v) in enumerate(rows)]
-    results = [{"prediction_id": i, "symbol": f"S{i}", "horizon_days": 252, "still_listed": True, "liquidity_grew": True,
+    picks = [{"id": i, "symbol": f"S{i % companies}", "probability": p, "volatility": v} for i, (p, _, v) in enumerate(rows)]
+    results = [{"prediction_id": i, "symbol": f"S{i % companies}", "horizon_days": 252, "still_listed": True, "liquidity_grew": True,
                 "barrier_hit": "up_100" if won else "neither"} for i, (_, won, _) in enumerate(rows)]
     return monitor.model_health(picks, results)
 
@@ -34,6 +34,13 @@ def test_two_top_picks_are_too_few():
     report = health([(int(i < 4), i < 4, calm(i)) for i in range(40)])
     assert report["reading"] == "not yet"
     assert "2 top picks, 10 needed" in report["verdict"]
+
+
+def test_top_picks_of_a_few_companies_are_not_enough():
+    report = health(GOOD, companies=9)
+    assert report["live"]["top_companies"] == 9
+    assert report["reading"] == "not yet"
+    assert "top picks from 9 companies, 10 needed" in report["verdict"]
 
 
 def test_the_records_calibration_line_is_used():
