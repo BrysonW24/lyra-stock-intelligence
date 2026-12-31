@@ -127,11 +127,11 @@ describe('the nine factors', () => {
     });
   });
 
-  it('news: the average of 30 days, with the newest headline\'s day', () => {
+  it('news: the average of the ten days Lyra keeps, with the newest headline\'s day', () => {
     const news = [
-      ...each([-1, -0.5, 0, 0.25, 0.5, 1], (ticker, sentiment_score) => ({ ticker, published_at: '2026-12-20T10:00:00+00:00', created_at: '2026-12-20T11:00:00+00:00', sentiment_score })),
+      ...each([-1, -0.5, 0, 0.25, 0.5, 1], (ticker, sentiment_score) => ({ ticker, published_at: '2026-12-21T10:00:00+00:00', created_at: '2026-12-21T11:00:00+00:00', sentiment_score })),
       { ticker: 'A', published_at: '2026-12-28T10:00:00+00:00', created_at: '2026-12-28T12:00:00+00:00', sentiment_score: 0.5 },
-      { ticker: 'F', published_at: '2026-11-01T10:00:00+00:00', created_at: '2026-11-01T12:00:00+00:00', sentiment_score: -1 },
+      { ticker: 'F', published_at: '2026-12-20T10:00:00+00:00', created_at: '2026-12-20T12:00:00+00:00', sentiment_score: -1 },
       { ticker: 'F', published_at: '2027-01-02T10:00:00+00:00', created_at: '2027-01-02T12:00:00+00:00', sentiment_score: -1 },
     ];
     const read = readingsOf('news', { news });
