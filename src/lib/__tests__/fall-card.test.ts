@@ -132,6 +132,15 @@ describe('a small picture a name', () => {
     expect(bottom).toBeGreaterThanOrEqual(22);
   });
 
+  it('says when the deepest fall began before the year it draws, and only then', () => {
+    // 400 days to 23 Dec 2026. The high of 150 is on 19 Nov 2025, before the year; the rest is inside it.
+    const older = [150, ...Array.from({ length: 399 }, (_, at) => (at === 298 ? 99 : 120))];
+    const inside = [...Array<number>(100).fill(100), 150, ...Array.from({ length: 299 }, (_, at) => (at === 198 ? 99 : 120))];
+    const words = (closes: number[]) => fallTiles(['NWR'], { NWR: series(closes) }, null).tiles[0]!.words;
+    expect(words(older)).toBe('20.0% below, 34% at worst, from its Nov 2025 high');
+    expect(words(inside)).toBe('20.0% below, 34% at worst');
+  });
+
   it('leaves the limit out of the words when there is none', () => {
     expect(fallTiles(['NWR'], { NWR: series([50, 51, 52]) }, null)).toMatchObject({ second: '1 year · all on one scale', tiles: [{ words: 'At its peak, no fall in a year' }] });
   });
