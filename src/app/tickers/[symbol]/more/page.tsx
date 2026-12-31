@@ -91,7 +91,7 @@ export default async function TickerMorePage({ params, searchParams }: MorePageP
     const company = known && known.toUpperCase() !== symbol ? known : null;
     return (
       <AppShell data={data}>
-        <div className="mx-auto max-w-2xl space-y-3 px-3 pb-28 pt-2">
+        <div data-follows-text className="mx-auto max-w-2xl space-y-3 px-3 pb-28 pt-2">
           <MoreHead symbol={symbol} sub={retired ? `Lyra no longer covers ${symbol}, so nothing is stored to show.` : company ?? `Lyra does not score ${symbol}, so little is stored.`} />
           {listedName && !asxClose ? <p className="text-sub leading-relaxed text-ink-2">Lyra does not know this company&apos;s size, industry or website.</p> : null}
           {basics ? (
@@ -149,6 +149,7 @@ export default async function TickerMorePage({ params, searchParams }: MorePageP
           last two rows (the last one stretches), so the source line sits right under history. */}
       <div
         className="mx-auto grid max-w-2xl gap-[12px] px-3 pb-28 pt-2 xl:pb-6 lg:max-w-none lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] lg:grid-rows-[auto_auto_1fr] lg:items-start lg:gap-x-[16px]"
+        data-follows-text
         data-testid="more-screen"
       >
         <div className="grid min-w-0 gap-[12px] lg:col-start-1 lg:row-start-1" data-testid="more-who">
