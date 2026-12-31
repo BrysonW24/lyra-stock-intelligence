@@ -121,6 +121,7 @@
       "section": "Signal + scoring libs",
       "paths": [
         "src/lib/live-signals.ts",
+        "src/lib/score-comparison.ts",
         "src/lib/day-move.ts",
         "src/lib/engine-read.ts",
         "src/lib/outcomes.ts",
@@ -996,6 +997,7 @@
         "src/lib/price-as-of.ts",
         "src/lib/quote-change.ts",
         "src/lib/date-words.ts",
+        "src/lib/chart-event-map.ts",
         "src/lib/looking-around.ts",
         "src/lib/looking-around-server.ts",
         "src/lib/price-range.ts",
