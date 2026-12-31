@@ -113,7 +113,10 @@ describe('which questions are put to the ranking', () => {
     'Rank the Australian companies',
     'Rank the ASX stocks',
     'Rank the Nasdaq companies',
+    'Rank the Tech stocks',
     'Rank the US companies',
+    // Somebody else's ranking.
+    'What is the Zacks ranking?',
     // A scanned company beside a name in no list of Lyra's: half an answer would be worse than none.
     'How do Micron and Acme rank?',
     'Where does Micron rank in AI?',

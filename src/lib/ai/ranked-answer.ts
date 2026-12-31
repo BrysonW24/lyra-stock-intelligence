@@ -182,9 +182,10 @@ export function rankingAsk(question: string, scanned: readonly Named[], known: r
   const written = unscanned.map((row) => (row.companyName && row.companyName !== row.symbol ? `${row.companyName} (${row.symbol})` : row.symbol));
   if (unknown.length === 0) return written.length > 0 ? { horizon, symbols, notScanned: written } : null;
   // A name in no list of Lyra's is taken as one only when it is all the question adds, and is written as a name.
-  // "Rank the Australian companies" asks for some of the companies, not for one called that: it goes on as it did.
+  // "Rank the Australian companies" asks for some of the companies, and "What is the Zacks ranking?" for somebody
+  // else's list. Neither is a company called that, so a question with a word for companies or "ranking" goes on as it did.
   const aName = unknown.length <= NAME_WORDS && unknown.every((word) => /^[A-Z]/.test(word) && word !== first && word !== 'AI' && word !== 'US');
-  return aName && symbols.length === 0 && unscanned.length === 0 && !COMPANIES.test(asked) ? { horizon, symbols, notScanned: [NO_SUCH_NAME] } : null;
+  return aName && symbols.length === 0 && unscanned.length === 0 && !COMPANIES.test(asked) && !THE_RANKING.test(asked) ? { horizon, symbols, notScanned: [NO_SUCH_NAME] } : null;
 }
 
 const VIEW: Record<RankHorizon, string> = { recovery: 'Recovery view', 'six-month': 'Six-month view', 'three-year': 'Three-year view' };
