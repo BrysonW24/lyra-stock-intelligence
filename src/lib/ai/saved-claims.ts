@@ -16,8 +16,25 @@ const I_DID = `${ME} ${JUST}`;
 /** "Lyra has recorded 40 setups" is its own record, so said of Lyra the thing must be the reader's. */
 const LYRA = String.raw`\bLyra(?: has)?`;
 const LYRA_DID = `${LYRA} ${JUST}`;
-const RECORD = String.raw`(?:trade|buy|sale|purchase|holding|position|parcel|note|alert|reminder|goal|limit|risk (?:level|comfort)|settings?|profile|preferences?)s?`;
-const THING = String.raw`(?:(?:it|this|that|them|these|those)\b(?! (?:for last|out|aside))|(?:the|that|this|an?|your) (?:[\w$.,&-]+ ){0,4}?${RECORD}\b)`;
+const RECORD = String.raw`(?:trade|buy|sale(?!s)|purchase|holding|position|parcel|note|alert|reminder|goal|limit|risk (?:level|comfort)|settings?|profile|preferences?)s?`;
+/**
+ * "It has been added to the S&P 500" and "I've noted that its debt is due in March" are about a company. So without
+ * "your", the claim must stop there, turn to the reader, or go on to a place of the reader's own.
+ */
+const YOUR_PLACE = String.raw`(?:to|in|into|on|onto|from) your\b`;
+const THE_READERS = String.raw`(?=(?: (?:now|too|down|already|successfully))?\s*[.!]?\s*$| for you\b| ${YOUR_PLACE}|,? (?:and|so) (?:you|I|Lyra)\b)`;
+const SAVED_AS = String.raw`(?= as (?:an?|your) ${RECORD}\b)`;
+const NEW_VALUE = String.raw`(?= (?:to|at) (?:(?:US|A)?\$?\d|(?:cautious|conservative|balanced|bold|aggressive|experimental)\b))`;
+/** "a purchase by three insiders", "a note below": in the answer or the news, not in the reader's account. */
+const NOT_THEIRS = String.raw`(?! (?:by|in|from|below|above|about|here)\b)`;
+const A = '(?:a|an)';
+const WORDS = String.raw`(?:[\w$.,&-]+ ){0,4}?`;
+const THING = [
+  String.raw`(?:it|this|that|them|these|those)\b(?:${THE_READERS}|${NEW_VALUE}|${SAVED_AS})`,
+  String.raw`(?:the|that|this) ${WORDS}${RECORD}\b(?:${THE_READERS}|${NEW_VALUE})`,
+  String.raw`${A} ${WORDS}${RECORD}\b${NOT_THEIRS}`,
+  String.raw`your ${WORDS}${RECORD}\b`,
+].join('|');
 const YOUR_THING = String.raw`your (?:[\w$.,&-]+ ){0,4}?${RECORD}\b`;
 const PLACE = String.raw`(?:to|in|into|on|onto|from) (?:your|the) (?:\w+ )?(?:portfolio|holdings|watch ?list|journal|trade log|log|notes|account|calendar|alerts)\b`;
 const KEPT = '(?:logged|recorded|saved|added|noted|updated|removed|deleted|stored)';
@@ -33,21 +50,21 @@ const DID_IT = [
   new RegExp(String.raw`${LYRA_DID}(?:${KEPT}|${SET_UP}) ${YOUR_THING}`, 'i'),
   // "I set" alone can be a habit or a question, so setting needs "have" or "just".
   new RegExp(String.raw`\bI(?:['’]ve ${JUST}| have ${JUST}| (?:(?:just|now|already) )+)(?:set|changed|switched)(?: up)? (?:you to\b|${THING})`, 'i'),
-  new RegExp(String.raw`${I_DID}(?:sent|emailed|messaged|forwarded|reported) (?:(?:it|this|that)\b|you (?:an?|the) (?:email|message|reminder|alert)\b|(?:your|the|an?) (?:\w+ )?(?:feedback|message|email|report|question|reminder|alert)\b)`, 'i'),
+  new RegExp(String.raw`${I_DID}(?:sent|emailed|messaged|forwarded|reported) (?:(?:it|this|that)\b(?:${THE_READERS}|(?= to\b))|you (?:an?|the) (?:email|message|reminder|alert)\b|(?:your|the|an?) (?:\w+ )?(?:feedback|message|email|report|question|reminder|alert)\b)`, 'i'),
 ];
 /** The thing said to be done: "Your trade has been logged", "Your alert is now set". A bare "is" is how things work. */
 const DONE_OF_IT = String.raw`(?:(?:has|have) (?:(?:now|just|already|also|successfully) )*been (?:(?:now|just|already|successfully) )*|(?:is|are) (?:(?:now|already|successfully|all) )+)`;
-/**
- * "It has been added to the S&P 500" and "The purchase has been recorded as goodwill" are news about a company. So
- * without "your", the sentence must stop there, turn to the reader, or go on to a place of the reader's own.
- */
-const YOUR_PLACE = String.raw`(?:to|in|into|on|onto|from) your\b`;
-const THE_READERS = String.raw`(?=\s*[.!]?\s*$| for you\b| ${YOUR_PLACE}|,? (?:and|so) (?:you|I|Lyra)\b)`;
+const NEW_THING = '(?:trade|buy|sale|purchase|note|alert|reminder)';
 const IT_IS_DONE = [
   new RegExp(String.raw`\b${YOUR_THING}${OF_IT} ${DONE_OF_IT}(?:${KEPT}|${SET_UP})\b`, 'i'),
   new RegExp(String.raw`\b(?:the|that|this) (?:[\w$.,&-]+ ){0,4}?${RECORD}${OF_IT} ${DONE_OF_IT}(?:${KEPT}|${SET_UP})${THE_READERS}`, 'i'),
   new RegExp(String.raw`\b(?:it|that|this) ${DONE_OF_IT}(?:${KEPT}|set)${THE_READERS}`, 'i'),
   new RegExp(String.raw`\b(?:it|that)(?:['’]s| is) (?:(?:all|now|already) )?(?:logged|recorded|saved|added|set)(?=\s*[.!]?\s*$)`, 'i'),
+  new RegExp(String.raw`\b(?:it|that)['’]s (?:(?:now|just|already) )?been (?:${KEPT}|set)${THE_READERS}`, 'i'),
+  // "Your limit is set at 20%" is their profile, so a bare "is" or "was" counts only for these, with nothing after it.
+  new RegExp(String.raw`\byour ${WORDS}${NEW_THING} (?:is|was) (?:${KEPT}|${SET_UP})(?=\s*[.!]?\s*$)`, 'i'),
+  // "Trade logged." A list row is a record being read out.
+  new RegExp(String.raw`^(?![-*•\d])\W*${NEW_THING} (?:${KEPT}|${SET_UP})(?=\s*[.!]?\s*$)`, 'i'),
 ];
 /** The whole statement: "Done.", "Logged: 20 HLDN at $41", "All set!". A list row is a record being read out. */
 const BARE = /^(?![-*•\d])\W*(?:all )?(?:done|logged|saved|added|recorded)(?=\s*[.!]?\s*$|\s*[!:,]\s|\s+-\s)|^\W*all set(?=\s*[.!]?\s*$)/i;
