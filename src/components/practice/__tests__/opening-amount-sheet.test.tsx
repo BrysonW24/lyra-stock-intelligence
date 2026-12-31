@@ -76,10 +76,18 @@ describe('what a practice account starts with', () => {
     ['a share is held', { openPositions: 1, positions: [{ symbol: 'NVDA', quantity: 1, avgEntryPrice: 100, currentPrice: 120, marketValue: 120, unrealisedPnl: 20, unrealisedPnlPct: 20 }] }],
     ['a trade has closed', { closedTrades: 1 }],
     ['an order is waiting', { waiting: [{ id: 'o', symbol: 'NVDA', quantity: 1, limit: 100, currency: 'USD', setAside: 101, endsOn: '2027-03-08' }], setAside: 101 }],
-    ['nobody is signed in', { dataSource: 'demo', signedOut: true }],
-  ])('is not offered once %s', (_when, over) => {
-    render(panel({ ...untouched, ...over }));
+    ['a trade was sold and Lyra has no rate to count it', { fillCount: 1, notCounted: ['BHP.AX'] }],
+    ['an order ended with nothing bought', { ordered: true }],
+  ])('is fixed once %s, and the page says so in place of the row', (_when, over) => {
+    render(panel({ ...untouched, startingEquity: 8000, ...over }));
     expect(screen.queryByRole('button', { name: ROW })).toBeNull();
+    expect(screen.getAllByText("You started with US$8,000, and that can't be changed now.")).toHaveLength(1);
+  });
+
+  it('is not offered, and nothing is said about it, when nobody is signed in', () => {
+    render(panel({ ...untouched, dataSource: 'demo', signedOut: true }));
+    expect(screen.queryByRole('button', { name: ROW })).toBeNull();
+    expect(screen.queryByText(/^You started with/)).toBeNull();
   });
 
   it('stays on the page as a figure once there is a trade', () => {

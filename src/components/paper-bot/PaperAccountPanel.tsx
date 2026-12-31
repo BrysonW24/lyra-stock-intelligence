@@ -89,9 +89,13 @@ export function PaperAccountPanel({ account, closing, loading, stale, onClosePos
   const won = account ? account.wins ?? Math.round((account.closedTrades * account.winRate) / 100) : 0;
   const gain = account ? account.equity - account.startingEquity : 0;
   const propose = <Action wide onClick={onPropose}><Plus aria-hidden size={ICON.small} strokeWidth={ICON.stroke} />Propose a practice trade</Action>;
-  // Fixed from the first pretend trade or waiting order, as every result is counted from it (opening-amount.ts).
-  const start = onReload && account?.dataSource === 'persisted' && account.currency && !hasTrades && waiting.length === 0
-    ? { amount: account.startingEquity, currency: account.currency, reload: onReload } : null;
+  // Fixed from the first pretend trade or order, as every result is counted from it (opening-amount.ts).
+  const saved = account?.dataSource === 'persisted' && account.currency ? { amount: account.startingEquity, currency: account.currency } : null;
+  const fixed = !!account && (hasTrades || account.fillCount > 0 || waiting.length > 0 || !!account.ordered);
+  const start = onReload && saved && !fixed ? { ...saved, reload: onReload } : null;
+  // Not the reader's own cash, so the page says why an account starts there.
+  const usual = saved?.currency === 'USD' && saved.amount === DEFAULT_PAPER_STARTING_CASH ? OPENING.usual(saved.amount, saved.currency) : null;
+  const opening = saved && fixed ? OPENING.started(saved.amount, saved.currency) : usual;
   // There is no account to show yet: saved cash can't be counted without its currency, so that is asked for first.
   if (account?.needsCurrency) return <CurrencyNotSet leftOut="Lyra needs your currency before it can open your practice account." />;
   // From 1024px the worth and its line lead the wider column, with what can be done and what is held beside them.
@@ -111,10 +115,7 @@ export function PaperAccountPanel({ account, closing, loading, stale, onClosePos
       {prices ? <p>{prices}</p> : null}
       {rateSourceWords(account?.rates).map(line => <p key={line}>{line}</p>)}
     </div> : null}
-    {/* Not the reader's own cash, so the page says why it starts there. An account opened with exactly this much of their own reads the same rule, which is still true. */}
-    {account?.dataSource === 'persisted' && account.currency === 'USD' && account.startingEquity === DEFAULT_PAPER_STARTING_CASH ? (
-      <p data-opening-cash className="px-1 text-small text-ink-3">{`A practice account starts at ${cash(DEFAULT_PAPER_STARTING_CASH)} when you have no cash saved, or less than the smallest pretend trade.`}</p>
-    ) : null}
+    {opening ? <p data-opening-cash className="px-1 text-small text-ink-3">{opening}</p> : null}
     {account && stale && <p role="status" className="px-1 text-sub text-ink-3">Lyra could not read your practice account just now, so these figures are from the last reading and a trade you just made or closed may not show yet.</p>}
     {account?.finishedNotRead && <p role="status" className="px-1 text-sub text-ink-3">Lyra could not read which pretend orders have ended just now.</p>}
     {account && hasTrades ? <AccountLineCard account={account} read={overTime.read} onAgain={() => { overTime.again(); void onReload?.(); }} /> : null}
@@ -151,6 +152,7 @@ export function PaperAccountPanel({ account, closing, loading, stale, onClosePos
         <OpeningRow name="Account over time" icon={BarChart3} group="practice">
           <p>{account.fillCount} fills · {account.dataSource === 'persisted' ? 'Saved' : 'Session only'}</p>
           {left ? null : <KeyValueLine label="Started with" value={cash(account.startingEquity)} />}
+          {usual ? <p className="text-sub text-ink-3">{usual}</p> : null}
           <KeyValueLine label="Invested" value={left ? 'No total' : cash(account.totalInvested)} />
           <KeyValueLine label="Unrealised" value={left ? 'No total' : splitsUnread ? 'Not known' : missing ? 'Price missing' : signed(account.unrealisedPnl, 2)} />
           {account.rates?.map(r => <KeyValueLine key={r.from} label={`${wholeMoneyNamed(1, r.from)} counted as`} value={`${r.rate.toFixed(4)} ${r.to}, ${dayMonth(r.session)}`} />)}

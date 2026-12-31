@@ -72,6 +72,15 @@ export const PRACTICE_TICKET_STATES = [
     },
   },
   {
+    ...at, name: 'practice-start-fixed',
+    before: (page: Page) => page.route('**/api/trading/paper-account', (route) => route.fulfill({ json: { ...UNTOUCHED, ordered: true } })),
+    open: async (page: Page) => {
+      await expect(page.getByText("You started with US$5,000, and that can't be changed now.")).toBeVisible();
+      await expect(page.getByRole('button', { name: /^Change what you start with/ })).toHaveCount(0);
+      await fits(page);
+    },
+  },
+  {
     ...at, name: 'practice-start-with',
     before: (page: Page) => page.route('**/api/trading/paper-account', (route) => route.fulfill({ json: UNTOUCHED })),
     open: async (page: Page) => {

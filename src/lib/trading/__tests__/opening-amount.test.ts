@@ -88,18 +88,15 @@ describe('changing what the account starts with', () => {
     expect(db.tables.paper_accounts![1]).toMatchObject({ starting_cash: 5000 });
   });
 
-  it('is still open after an order that ended with nothing bought', async () => {
-    db.tables.paper_orders = [{ id: 'o', paper_account_id: 'mine', order_type: 'limit', status: 'cancelled' }];
-    expect((await start({ startWith: 8000 })).ok).toBe(true);
-  });
-
   it.each<[string, string, Row]>([
     ['a pretend trade, open or closed', 'paper_trades', { id: 't', paper_account_id: 'mine' }],
     ['a share held', 'paper_positions', { paper_account_id: 'mine', quantity: 3 }],
     ['a waiting order', 'paper_orders', { id: 'o', paper_account_id: 'mine', order_type: 'limit', status: 'open', quantity: 1, limit_price: 10 }],
+    ['an order that ended with nothing bought', 'paper_orders', { id: 'o', paper_account_id: 'mine', order_type: 'limit', status: 'ended' }],
+    ['an order the reader cancelled', 'paper_orders', { id: 'o', paper_account_id: 'mine', order_type: 'limit', status: 'cancelled' }],
   ])('is refused once there is %s', async (_what, name, row) => {
     db.tables[name] = [row];
-    expect(await start({ startWith: 8000 })).toEqual({ status: 409, ok: false, reason: 'Your practice account has a pretend trade or order, so what you start with stays as it is.' });
+    expect(await start({ startWith: 8000 })).toEqual({ status: 409, ok: false, reason: 'Your practice account has had a pretend trade or order, so what you start with stays as it is.' });
     expect(mine()).toMatchObject({ starting_cash: 5000 });
   });
 

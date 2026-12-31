@@ -1,0 +1,8 @@
+{
+  "title": "Practice says when the amount you started with is fixed",
+  "highlights": [
+    "Once you have made a pretend trade or order, Practice says the amount you started with can't be changed.",
+    "An order that ended with nothing bought counts as your first one, so the amount stays fixed after it."
+  ],
+  "bump": "patch"
+}

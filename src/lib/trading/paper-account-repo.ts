@@ -410,8 +410,9 @@ export async function getOrCreateAccount(supabase: ServerClient, userId: string)
 // ---- Public API (auth-aware; safe to call from any request) ----------------
 
 /**
- * Change what the reader's practice account starts with, while nothing has been bought or ordered in it. It looks and
- * then saves, so a buy saved from another tab between the two is not seen. No step in the database holds both.
+ * Change what the reader's practice account starts with, while nothing was ever bought or ordered in it: an order that
+ * ended with nothing bought counts too (ruled 27 Dec 2026). It looks and then saves, so a buy saved from another tab
+ * between the two is not seen. No step in the database holds both.
  */
 export async function changeOpeningAmount(amount: number): Promise<OpeningChange> {
   const writer = await resolveWriter();
@@ -421,14 +422,14 @@ export async function changeOpeningAmount(amount: number): Promise<OpeningChange
   if (!account) return 'unread';
   if (account === 'no_currency') return account;
   if (!openingAllowed(amount, account.currency)) return 'not_allowed';
-  const [trades, holdings, waiting] = await Promise.all([
+  const [trades, holdings, ordered] = await Promise.all([
     supabase.from('paper_trades').select('id').eq('paper_account_id', account.id).limit(1),
     supabase.from('paper_positions').select('quantity').eq('paper_account_id', account.id),
-    readWaiting(supabase, account.id),
+    everOrdered(supabase, account.id),
   ]);
-  if (trades.error || holdings.error || !waiting) return 'unread';
+  if (trades.error || holdings.error || ordered === null) return 'unread';
   const holds = ((holdings.data ?? []) as Array<{ quantity: number }>).some((row) => Number(row.quantity) > 0);
-  if (trades.data?.length || holds || waiting.length) return 'started';
+  if (trades.data?.length || holds || ordered) return 'started';
   const { data, error } = await supabase
     .from('paper_accounts')
     .update({ starting_cash: amount, current_cash: amount, updated_at: new Date().toISOString() })
@@ -924,6 +925,12 @@ export async function readWaiting(supabase: ServerClient, accountId: string): Pr
   return error ? null : (data ?? []).filter((row) => (SELL_KINDS as readonly string[]).includes(row.order_type)).map(orderRowOf);
 }
 
+/** Whether a limit order was ever placed in the account, whatever became of it. Only a buy can come first, and one that waits is a limit order. A buy at market is counted by its trade. Null: it could not be read. */
+async function everOrdered(supabase: ServerClient, accountId: string): Promise<boolean | null> {
+  const { data, error } = await supabase.from('paper_orders').select('id').eq('paper_account_id', accountId).eq('order_type', 'limit').limit(1);
+  return error ? null : Boolean(data?.length);
+}
+
 function waitingLines(rows: OrderRow[], currency: string, rates: PaperRates): Pick<PaperAccountSummary, 'waiting' | 'setAside'> {
   if (rows.length === 0) return {};
   const waiting = rows.map((row): WaitingLine => {
@@ -1023,7 +1030,9 @@ export async function readPersistedSummary(
     rates,
     currency,
   }), data);
-  return { ...summary, ...waitingLines(waitingRows, currency, rates) };
+  // Asked only where nothing else says so: a trade or a waiting order already fixes what the account starts with.
+  const ordered = tradeRows.length === 0 && waitingRows.length === 0 && await everOrdered(supabase, account.id);
+  return { ...summary, ...waitingLines(waitingRows, currency, rates), ...(ordered ? { ordered } : {}) };
 }
 
 /**
