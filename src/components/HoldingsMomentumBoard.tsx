@@ -13,7 +13,7 @@ import { HoldingIntelSlide, type HoldingIntel } from '@/components/HoldingIntelS
 import { formatCompactMoney, formatSharePrice, formatSignedPercent, toneClass } from '@/lib/format';
 import { loadLocalHoldings } from '@/lib/local-portfolio';
 import { SAMPLE_READ_NOTE, sinceRead } from '@/components/tickers/ScanDeltaPanel';
-import { comparedDelta, comparedText } from '@/lib/score-comparison';
+import { changeFields, comparedDelta, comparedText } from '@/lib/score-comparison';
 import { byScoreDesc, isKnown } from '@/lib/score-words';
 
 interface HoldingsMomentumBoardProps {
@@ -47,6 +47,12 @@ export function readLine(scoreDelta: number | null, histDelta: number, since: st
   if (scoreDelta >= 3) return `Setup score grinding higher ${since}.`;
   if (scoreDelta <= -3) return `Cooling off - score has slipped ${since}.`;
   return `Holding steady - little change ${since}.`;
+}
+
+/** The same line for one row. Across a missing trading day it says so, as the change beside the score does, and describes no move. */
+export function rowReadLine(signal: SignalRow, solo: boolean): string {
+  if (!signal.sample && changeFields(signal).changeLeftOut) return 'Not compared - there is no previous trading day to compare it with.';
+  return readLine(signal.scoreDelta, signal.histDelta, sinceRead(signal, solo));
 }
 
 /**
@@ -383,7 +389,7 @@ export function HoldingsMomentumBoard({ holdings, signals, tickers, intel = null
               </div>
               )}
 
-              <p className="mt-1 text-xs leading-snug text-ink-2">{readLine(signal.scoreDelta, signal.histDelta, sinceRead(signal, pageMode === 'solo'))}</p>
+              <p className="mt-1 text-xs leading-snug text-ink-2">{rowReadLine(signal, pageMode === 'solo')}</p>
             </div>
           );
         })}
