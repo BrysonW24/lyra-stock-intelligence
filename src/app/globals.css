@@ -578,7 +578,7 @@ pre[class*='font-mono'] {
 [data-follows-text] { --lyra-text: var(--lyra-phone-text, 1); }
 [data-follows-text] :is(svg, [role='img'], [data-dot-plot], [data-rate-chart] > div) { --lyra-text: 1; }
 /* Most charts write their figures and days beside the drawing, each placed on it and held to one line, in a gutter made for the usual size. The day written in a date box is not one of them. A map of blocks is as tall whatever it holds. data-keeps-size is any other drawing whose words sit in boxes of a set size. */
-[data-follows-text] :is(.absolute.whitespace-nowrap:not([data-day-words]), [data-worst], [data-shaded-word], :has(> [data-shaded-word]), [data-theme-block], [data-keeps-size]) { --lyra-text: 1; }
+[data-follows-text] :is(.absolute.whitespace-nowrap:not([data-day-words]), [data-worst], [data-shaded-word], :has(> [data-shaded-word]), [data-theme-block], [data-talk-bars], [data-keeps-size]) { --lyra-text: 1; }
 /* Side by side at the usual size, one under the other at a larger one: Radar's strips, a holding's tiles, the watchlist's one-line form, and
    any pair of tiles or buttons marked data-stack. */
 html[data-larger-text] [data-follows-text] :is([data-strip], [data-one-line], [data-stack]) { grid-template-columns: minmax(0, 1fr); }
