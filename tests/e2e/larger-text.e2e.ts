@@ -3,7 +3,7 @@ import { asReturningVisitor, expect, expectNoCrash, test } from './support';
 
 /**
  * A browser whose reader set its text to twice the usual size. Home, a stock's page, Radar, Portfolio, the watchlist, Ask,
- * Saved, Updates, Account, Settings, Calculators, Guides, Goal and two of Portfolio's own pages grow their words with it, and nothing runs off the side or is cut off by its box. A page that does not follow the setting yet is as it was.
+ * Saved, Updates, Account, Settings, Calculators, Guides, Goal, New listings, Calendar, Small caps and two of Portfolio's own pages grow their words with it, and nothing runs off the side or is cut off by its box. A page that does not follow the setting yet is as it was.
  * An iPhone's own setting is read another way (text-size.test.ts), and needs a real iPhone to check.
  */
 test.use({ launchOptions: { args: ['--blink-settings=defaultFontSize=32'] } });
@@ -138,6 +138,7 @@ const GOAL = ['/goal', '/goal/pictures', '/goal/why', '/portfolio/after-tax', '/
 for (const [paths, widths] of [
   [['/ask', '/saved', '/updates', '/updates/read', '/account', '/settings', '/settings/rules'], [320, 375, 430, 1280]],
   [['/calculators', '/education', '/education/topics/rsi', '/education/lesson/reading-a-chart/4'], [320, 375, 430, 1280]],
+  [['/ipos', '/calendar', '/small-caps'], [320, 375, 430, 1280]],
   [[...ACCOUNT, ...GUIDES, ...GOAL], [320]],
 ] as const) {
   for (const path of paths) for (const width of widths) {
@@ -177,6 +178,49 @@ for (const name of ['Compound interest', 'Dividends', 'Position size', 'Growth r
     expect(await faults(page)).toEqual([]);
   });
 }
+
+for (const list of ['/ipos', '/small-caps']) {
+  test(`a company opened from ${list} holds twice the text on a narrow phone`, async ({ page }, info) => {
+    await page.setViewportSize({ width: 320, height: 844 });
+    await asReturningVisitor(page);
+    await page.addInitScript(() => localStorage.setItem('lyra.tourSeen', 'true'));
+    await page.goto(list);
+    const first = page.locator(`[data-follows-text] a[href^="${list}/"]`).filter({ visible: true }).first();
+    await expect(first).toBeVisible();
+    await page.goto((await first.getAttribute('href'))!);
+    await expect(page.locator('[data-follows-text] h1').filter({ visible: true }).first()).toBeVisible();
+    await page.waitForTimeout(1500);
+    await expectNoCrash(page);
+    await page.screenshot({ path: `import-shots/larger-text-company${list.replace(/\W+/g, '-')}-${info.project.name}.png`, fullPage: true });
+    expect(await biggest(page, 'h1')).toBe(30);
+    expect(await faults(page)).toEqual([]);
+  });
+}
+
+test('seven days of the calendar still fit a narrow phone, each number inside its round', async ({ page }, info) => {
+  await page.setViewportSize({ width: 320, height: 844 });
+  await asReturningVisitor(page);
+  await page.addInitScript(() => localStorage.setItem('lyra.tourSeen', 'true'));
+  await page.goto('/calendar');
+  const fits = async (box: string) => {
+    const days = page.locator(`${box} [data-day-number]`).filter({ visible: true });
+    await expect(days.first()).toBeVisible();
+    // The drawn number, not its box: a number wider than its round still leaves the box as it was.
+    expect(await days.evaluateAll((all) => all.filter((one) => {
+      const range = document.createRange();
+      range.selectNodeContents(one);
+      return range.getBoundingClientRect().width > one.getBoundingClientRect().width || one.getBoundingClientRect().width > one.parentElement!.getBoundingClientRect().width + 1;
+    }).length)).toBe(0);
+    expect(await faults(page)).toEqual([]);
+  };
+  await fits('[data-week-card]');
+  await page.getByRole('button', { name: 'More', exact: true }).filter({ visible: true }).first().click();
+  await page.getByRole('dialog', { name: 'Show' }).getByRole('button', { name: 'Month view' }).click();
+  await fits('table[data-day-grid]');
+  // The month is as wide as its card: no day waits off to the side.
+  expect(await page.locator('table[data-day-grid]').filter({ visible: true }).evaluate((one) => (one as HTMLElement).offsetWidth - one.parentElement!.clientWidth)).toBeLessThanOrEqual(0);
+  await page.screenshot({ path: `import-shots/larger-text-calendar-month-${info.project.name}.png`, fullPage: true });
+});
 
 test('the words beside a chart keep their size, so none is cut off or meets another', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 844 });

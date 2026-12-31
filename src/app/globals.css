@@ -571,13 +571,13 @@ pre[class*='font-mono'] {
 /*
  * Larger text (src/lib/text-size.ts). When the reader's phone or browser asks for larger text, <html> says so and how much,
  * and a page marked `data-follows-text` grows its words with it. Home, a stock's page, Radar, Portfolio, the watchlist, Ask as a page, Saved, Updates,
- * Account with every page under it, Settings, Calculators, Guides and Goal with every page under them, and Portfolio's After tax and Index fund or stocks are marked so far, and so are the shared sheet and side panel, over any page; the bars and every other page keep their size. Nothing here applies at the usual size. Big figures and titles grow less, as
+ * Account with every page under it, Settings, Calculators, Guides, Goal, New listings, Calendar and Small caps with every page under them, and Portfolio's After tax and Index fund or stocks are marked so far, and so are the shared sheet and side panel, over any page; the bars and every other page keep their size. Nothing here applies at the usual size. Big figures and titles grow less, as
  * Apple's do, so an amount still fits a phone. A drawn chart keeps its own labels: its figures are also in words.
  */
 [data-follows-text] { --lyra-text: var(--lyra-phone-text, 1); }
 [data-follows-text] :is(svg, [role='img'], [data-dot-plot], [data-rate-chart] > div) { --lyra-text: 1; }
-/* Most charts write their figures and days beside the drawing, each placed on it and held to one line, in a gutter made for the usual size. */
-[data-follows-text] :is(.absolute.whitespace-nowrap, [data-worst], [data-shaded-word], :has(> [data-shaded-word])) { --lyra-text: 1; }
+/* Most charts write their figures and days beside the drawing, each placed on it and held to one line, in a gutter made for the usual size. A map of blocks is as tall whatever it holds. */
+[data-follows-text] :is(.absolute.whitespace-nowrap, [data-worst], [data-shaded-word], :has(> [data-shaded-word]), [data-theme-block]) { --lyra-text: 1; }
 /* Side by side at the usual size, one under the other at a larger one: Radar's strips, a holding's tiles, the watchlist's one-line form, and
    any pair of tiles or buttons marked data-stack. */
 html[data-larger-text] [data-follows-text] :is([data-strip], [data-one-line], [data-stack]) { grid-template-columns: minmax(0, 1fr); }
@@ -607,6 +607,9 @@ html[data-larger-text] [role='dialog'][data-follows-text] .whitespace-nowrap:not
 }
 /* The days of a week stay seven, or four, to a row and 44px to tap, so their short names stop growing a little sooner. */
 [data-follows-text] [data-days] { --lyra-text: min(var(--lyra-phone-text, 1), 1.6); }
+/* A calendar's seven days share the width of the narrowest phone, so they grow a little, and each number's round grows with it. */
+[data-follows-text] [data-day-grid] { --lyra-text: min(var(--lyra-phone-text, 1), 1.3); }
+html[data-larger-text] [data-follows-text] [data-day-number] { width: calc(28px * var(--lyra-text)); height: calc(28px * var(--lyra-text)); line-height: calc(28px * var(--lyra-text)); }
 @layer utilities {
   :where(html[data-larger-text] [data-follows-text]) :is(.text-\[7px\], .text-\[8px\], .text-\[8\.5px\], .text-\[9px\], .text-\[9\.5px\], .text-\[10px\], .text-\[10\.5px\], .text-\[11px\], .text-\[11\.5px\]) { font-size: calc(var(--lyra-type-floor) * var(--lyra-text)); }
   :where(html[data-larger-text] [data-follows-text]) .text-xs { font-size: calc(0.8rem * var(--lyra-text)); line-height: calc(1.15rem * var(--lyra-text)); }

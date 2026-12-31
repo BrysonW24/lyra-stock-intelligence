@@ -106,7 +106,7 @@ function WeekStrip({ today, events, selected, onSelect }: {
     // One week in a card, as explore-calendar-v3.html draws it, swiped to the next: a dot a kind under each day, and what the colours mean.
     // On a very narrow screen the card gives up its sides, so seven 44px days still fit.
     <div data-week-card className="terminal-panel min-w-0 rounded-panel pb-[8px] max-[344px]:-mx-[12px] xl:hidden">
-      <div aria-label="Weeks with upcoming events" role="group"
+      <div data-day-grid aria-label="Weeks with upcoming events" role="group"
         className="no-scrollbar flex min-w-0 snap-x snap-mandatory overflow-x-auto overscroll-x-contain py-[8px]">
         {Array.from({ length: Math.ceil((30 + before) / 7) }, (_, week) => (
           <div key={week} className="grid w-full min-w-[308px] shrink-0 snap-start snap-always grid-cols-7 min-[360px]:px-[8px]">
@@ -120,7 +120,7 @@ function WeekStrip({ today, events, selected, onSelect }: {
                   onClick={() => onSelect(selected === day ? null : day)}
                   className="min-h-[58px] min-w-11 rounded-control py-[4px] text-center text-xs text-ink-3 enabled:hover:bg-panel">
                   <span className="block">{'MTWTFSS'[index]}</span>
-                  <span className={`block ${dayNumber((selected ?? today) === day)}`}>{Number(day.slice(-2))}</span>
+                  <span data-day-number className={`block ${dayNumber((selected ?? today) === day)}`}>{Number(day.slice(-2))}</span>
                   <span className="flex min-h-[12px] flex-wrap content-start justify-center gap-[2px]"><DayDots events={dayEvents} /></span>
                 </button>
               );
@@ -429,7 +429,7 @@ function MonthCalendar({
 
   return (
     <section aria-label={`${monthLabel}, by day`} className={`terminal-panel min-w-0 overflow-hidden rounded-panel ${desktopOnly ? 'hidden xl:block' : ''}`}>
-      <div className="flex items-center justify-between gap-2 px-[14px] pt-[8px]">
+      <div data-name-row className="flex items-center justify-between gap-2 px-[14px] pt-[8px]">
         <h2 className="flex min-w-0 items-center gap-2 text-body font-semibold text-ink">
           {monthLabel}
           {source === 'sample' && (
@@ -459,7 +459,7 @@ function MonthCalendar({
       </div>
 
       <div className="overflow-x-auto px-[8px]">
-        <table className="w-full table-fixed text-xs md:min-w-[560px] xl:min-w-0">
+        <table data-day-grid className="w-full table-fixed text-xs [--table-min:0px] md:min-w-[560px] xl:min-w-0">
           <thead className="text-ink-3">
             <tr>
               {WEEK_DAYS.map((day) => (
@@ -476,7 +476,7 @@ function MonthCalendar({
                   return (
                     <td key={day} aria-current={day === todayIso ? 'date' : undefined} className="p-[1px] align-top">
                       <div className="relative min-h-[52px] pb-[4px]">
-                        <div className={dayNumber((selected ?? todayIso) === day, !day.startsWith(shownMonth))}>{Number(day.slice(-2))}</div>
+                        <div data-day-number className={dayNumber((selected ?? todayIso) === day, !day.startsWith(shownMonth))}>{Number(day.slice(-2))}</div>
                         {dayEvents.length > 0 && (
                           <>
                             <span className="flex min-h-[12px] flex-wrap content-start justify-center gap-[2px] md:hidden"><DayDots events={dayEvents} /></span>
