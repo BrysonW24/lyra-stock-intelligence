@@ -147,12 +147,12 @@ function otherDetails(other: readonly Form4Other[], read: number, cik: number | 
 
 /** A question about shares an insider was given, or gave up, rather than bought or sold. */
 const ASKS_OTHER_CODES = /\b(?:grant(?:s|ed)?|(?:stock|share|equity) awards?|vest(?:s|ed|ing)?|exercis(?:e|es|ed|ing)|gift(?:s|ed)?|withheld)\b/i;
-const NOT_KEPT = 'This read keeps purchases and sales only. It does not hold grants, option exercises, gifts or shares withheld for tax, so it cannot say whether there were any.';
+const NOT_KEPT = ['This read keeps purchases and sales only.', 'It does not hold grants, option exercises, gifts or shares withheld for tax, so it cannot say whether there were any.'];
 
 /** The nightly scan keeps no other codes, so a question about a grant is told that, never that there was none. */
 function sayNotKept(lines: ResearchLine[], insiders: CompanyFacts['insiders'], question: string): ResearchLine[] {
   if (insiders?.status !== 'available' || insiders.origin !== 'scan' || !ASKS_OTHER_CODES.test(question)) return lines;
-  return lines.map((line) => (line.title.startsWith(INSIDER_TITLE) ? { ...line, more: [...(line.more ?? []), NOT_KEPT] } : line));
+  return lines.map((line) => (line.title.startsWith(INSIDER_TITLE) ? { ...line, more: [...(line.more ?? []), ...NOT_KEPT] } : line));
 }
 
 function annualMargins({ marginFiling, periodEnd, filed, grossMargin, operatingMargin }: AnnualFigures) {
