@@ -32,6 +32,16 @@
       "checked": "2026-12-25"
     },
     {
+      "symbol": "IRDM",
+      "ended": "2026-12-17",
+      "short": "Bought by Rocket Lab, 17 Dec 2026",
+      "sentence": "Rocket Lab bought Iridium on 17 Dec 2026. Each share became US$27 in cash and 0.4 of a Rocket Lab (RKLB) share.",
+      "note": null,
+      "now": null,
+      "source": { "name": "Rocket Lab", "url": "https://www.prnewswire.com/news-releases/rocket-lab-completes-iridium-acquisition-creating-an-end-to-end-space-company-that-builds-launches-and-operates-satellite-constellations-302970826.html" },
+      "checked": "2026-12-31"
+    },
+    {
       "symbol": "PSTG",
       "ended": "2026-04-17",
       "short": "Trades as P since 17 Apr 2026",
