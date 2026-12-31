@@ -42,8 +42,8 @@ it('names only the parts a company has, in the page order', () => {
 });
 
 it('has a place on the page for every jump it can offer', () => {
-  const { doc } = names({ whatItDoes: <p>Does</p>, whoRunsIt: <p>Runs</p>, money: <p>Money</p>, whatIsNew: <p>New</p>, yours: true });
-  for (const mark of ['price', 'why', 'business', 'who-runs', 'money', 'news', 'new', 'yours', 'more']) expect(doc.querySelector(`[data-jump="${mark}"]`), mark).not.toBeNull();
+  const { doc } = names({ whatItDoes: <p>Does</p>, whoRunsIt: <p>Runs</p>, money: <p>Money</p>, whatIsNew: <p>New</p>, position: <p>Yours</p>, yours: true });
+  for (const mark of ['price', 'why', 'business', 'who-runs', 'money', 'news', 'new', 'position', 'yours', 'more']) expect(doc.querySelector(`[data-jump="${mark}"]`), mark).not.toBeNull();
 });
 
 it('is under the name, in a column it can stay in view down', () => {
@@ -67,4 +67,14 @@ it('goes to the next best place when a part drew nothing', () => {
   render(<><JumpRow jumps={[{ name: 'News', to: ['news', 'new', 'more'] }]} /><div id="news" data-jump="news" data-height="0" /><div id="more" data-jump="more" data-height="60" /></>);
   fireEvent.click(screen.getByRole('button', { name: 'News' }));
   expect(landed).toEqual(['more']);
+});
+
+it('takes a phone to Your position under the price, and a laptop, where that copy is hidden, to the right column', () => {
+  const row = <JumpRow jumps={[{ name: 'Yours', to: ['position', 'yours', 'more'] }]} />;
+  const { unmount } = render(<>{row}<div id="under-price" data-jump="position" data-height="120" /><div id="book" data-jump="yours" data-height="90" /></>);
+  fireEvent.click(screen.getByRole('button', { name: 'Yours' }));
+  unmount();
+  render(<>{row}<div id="under-price" data-jump="position" data-height="0" /><div id="book" data-jump="yours" data-height="90" /></>);
+  fireEvent.click(screen.getByRole('button', { name: 'Yours' }));
+  expect(landed).toEqual(['under-price', 'book']);
 });

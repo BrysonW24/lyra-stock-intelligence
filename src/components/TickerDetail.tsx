@@ -5,6 +5,7 @@ import type { SignalRow } from '@/types/scanner';
 import type { TickerIntelProps } from '@/components/tickers/TickerInsightsPanel';
 import { TickerNews } from '@/components/tickers/TickerNews';
 import { TickerLeadChart } from '@/components/tickers/TickerLeadChart';
+import type { NextResultsRow } from '@/components/tickers/next-results';
 import type { DailyPriceSeries } from '@/lib/live-signals';
 import { SessionOpenNote } from '@/components/tickers/SessionOpenNote';
 import { JumpRow, type Jump } from '@/components/tickers/JumpRow';
@@ -34,6 +35,10 @@ interface TickerDetailProps {
   signal: SignalRow;
   /** The reader's holding or watch rule, when there is one. */
   book?: ReactNode;
+  /** "Your position" for a phone, straight under the price (v4-06). On a laptop it is the first card of `book`. */
+  position?: ReactNode;
+  /** The next results day of a name the reader holds or watches, on the price card (v4-14). */
+  results?: NextResultsRow;
   /** Whether the reader holds or watches the name, so the row of jumps has Yours. */
   yours?: boolean;
   /** Live-or-sample news + calendar context, resolved server-side by the page. */
@@ -83,7 +88,7 @@ interface TickerDetailProps {
   sourceLine?: ReactNode;
 }
 
-export function TickerDetail({ signal, intel, book, yours = false, watching = false, tradeCheck = false, now, series, chartLevel, paid, risks = [], goal, evidence, whatItDoes, whoRunsIt, whereItSits, fairValue, money, doing, newsUsual, newsTalk, whatIsNew, watchTags, lesson, ask, sourceLine }: TickerDetailProps) {
+export function TickerDetail({ signal, intel, book, position, results, yours = false, watching = false, tradeCheck = false, now, series, chartLevel, paid, risks = [], goal, evidence, whatItDoes, whoRunsIt, whereItSits, fairValue, money, doing, newsUsual, newsTalk, whatIsNew, watchTags, lesson, ask, sourceLine }: TickerDetailProps) {
   const mode = intel.pageMode;
   const unread = unreadPrice(signal, mode);
   const change = unread ? null : dayChangeLine(signal, mode);
@@ -103,14 +108,14 @@ export function TickerDetail({ signal, intel, book, yours = false, watching = fa
     ...(whatItDoes ? [{ name: 'Business', to: ['business', 'who-runs', 'more'] }] : []),
     ...(money ? [{ name: 'Money', to: ['money', 'more'] }] : []),
     { name: 'News', to: ['news', 'new', 'more'] },
-    ...(yours ? [{ name: 'Yours', to: ['yours', 'more'] }] : []),
+    ...(yours ? [{ name: 'Yours', to: ['position', 'yours', 'more'] }] : []),
   ];
   return (
     // A column and not a grid, so the row of jumps can stay in view past its own place. Every place to land stops clear of
     // the top bar (65px), that row (45px) and the 12px between cards.
     <section className="flex flex-col gap-[12px] [&_[data-jump]]:scroll-mt-[calc(122px+env(safe-area-inset-top))] [&_[data-jump]]:outline-none">
-      {/* ticker-v3.html's order on a phone: who, the row of jumps (v4-13), the price with its dated chart (v3 review), what could go wrong, the two buttons, the pretend trade, why it is one to watch with the score,
-          how much Lyra has read, what the company does, who runs it, where it sits, its fair-value estimate, how it makes money, how it is doing, news this week against usual, news, what is new, your position, More about, the source line. That is the DOM order, so
+      {/* ticker-v3.html's order on a phone: who, the row of jumps (v4-13), the price with its dated chart (v3 review) and the next results day, your position (v4-06), what could go wrong, the two buttons, the pretend trade, why it is one to watch with the score,
+          how much Lyra has read, what the company does, who runs it, where it sits, its fair-value estimate, how it makes money, how it is doing, news this week against usual, news, what is new, the rest of your book, More about, the source line. That is the DOM order, so
           the keyboard and a screen reader meet it as a phone shows it. On a laptop it is two columns under the
           name: the price and the reading on the left; the buttons, your position, who runs it, where it sits, its fair-value estimate, how it makes money, More about and the source line on
           the right. The price card spans the buttons' row and the one under it, so a tall price card grows that
@@ -140,8 +145,15 @@ export function TickerDetail({ signal, intel, book, yours = false, watching = fa
                 <Notice kind="caution" headline={unread.headline} lines={unread.lines} />
               </div>
             ) : null}
+            {results ? (
+              <div className="mt-[12px] border-t border-line" data-testid="ticker-results">
+                <ul><PlainRow tall name="Next results" value={results.value} second={results.second} /></ul>
+                {results.source ? <p className="text-small leading-[1.4] text-ink-3">{results.source}</p> : null}
+              </div>
+            ) : null}
             <SessionOpenNote open={signal.priceFinal === false} behind={signal.priceBehind === true} scoredThrough={signal.scoredThrough} />
           </section>
+          {position ? <div className="min-w-0 lg:hidden" data-testid="ticker-position-phone" data-jump="position">{position}</div> : null}
           <RiskCard risks={risks} />
         </div>
         <div className="grid min-w-0 gap-[8px] lg:col-start-2 lg:row-start-1" data-testid="ticker-buttons">
