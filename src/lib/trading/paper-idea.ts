@@ -8,6 +8,7 @@ import { z } from 'zod';
 import { getDashboardData } from '@/lib/data';
 import { tradingCurrency } from '@/lib/fx';
 import { markPrice } from '@/lib/mark-price';
+import { readDayBars } from '@/lib/market/day-bars';
 import { priceDayOf } from '@/lib/price-as-of';
 import { createSupabaseServiceClient } from '@/lib/supabase/server';
 import { cleanBars } from '@/lib/world/compute';
@@ -40,7 +41,13 @@ export function indexFor(symbol: string): 'STW.AX' | 'QQQ' | null {
  * The index fund's price on the day the share's own price is from, so both are measured over the same days: from
  * the scan where Lyra scans the fund, else that day's close. Null when neither has that day.
  */
-async function indexPriceOn(day: string, symbol: string): Promise<number | null> {
+async function indexPriceOn(day: string, symbol: string, atOpen = false): Promise<number | null> {
+  // A waiting order that traded as the day opened is set against the fund's own open. Its close would count hours the
+  // shares were not held for, or leave out hours they were, so with no open it is not known.
+  if (atOpen) {
+    const bars = await readDayBars(symbol, '1y');
+    return bars.status === 'read' ? bars.days.find((one) => one.date === day)?.range?.open ?? null : null;
+  }
   const data = await getDashboardData();
   const row = data.signals.find((signal) => signal.symbol === symbol);
   const scanned = markPrice(row);
@@ -55,12 +62,12 @@ async function indexPriceOn(day: string, symbol: string): Promise<number | null>
  * same days. `priceDay` is the day the sale's own price is from. Written the same way as the rest of Lyra's
  * part, and a failure never undoes the sale. A trade with no index price from its buy is left alone.
  */
-export async function noteIndexAtSale(input: { tradeIds: string[]; userId: string; symbol: string; priceDay: string | null }): Promise<void> {
+export async function noteIndexAtSale(input: { tradeIds: string[]; userId: string; symbol: string; priceDay: string | null; /** It sold as that day opened. */ atOpen?: boolean }): Promise<void> {
   const index = indexFor(input.symbol);
   if (!index || !input.priceDay || input.tradeIds.length === 0) return;
   try {
     const service = createSupabaseServiceClient();
-    const at = service ? await indexPriceOn(input.priceDay, index) : null;
+    const at = service ? await indexPriceOn(input.priceDay, index, input.atOpen) : null;
     if (!service || !at) return;
     const { error } = await service
       .from('paper_trade_ideas')
@@ -109,13 +116,13 @@ export async function notePartSale(input: { orderId: string; ideaTradeId: string
  * Write Lyra's part beside the reader's. The trade and the idea are already kept, so a failure here never
  * undoes them and is not told as one: the columns stay empty, which reads as "not known".
  */
-export async function noteLyrasReading(input: { tradeId: string; userId: string; fill: PaperFill; signal: Record<string, unknown> | null | undefined; /** When it was bought, for a waiting order that is saved on a later day. */ boughtAt?: string }): Promise<void> {
+export async function noteLyrasReading(input: { tradeId: string; userId: string; fill: PaperFill; signal: Record<string, unknown> | null | undefined; /** When it was bought, for a waiting order that is saved on a later day. */ boughtAt?: string; /** It was bought as that day opened. */ atOpen?: boolean }): Promise<void> {
   try {
     const service = createSupabaseServiceClient();
     if (!service) return;
     const index = indexFor(input.fill.symbol);
     const priceDay = input.signal?.priceDay;
-    const at = index && typeof priceDay === 'string' ? await indexPriceOn(priceDay, index).catch(() => null) : null;
+    const at = index && typeof priceDay === 'string' ? await indexPriceOn(priceDay, index, input.atOpen).catch(() => null) : null;
     const score = input.signal?.score;
     const status = input.signal?.status;
     const { error } = await service

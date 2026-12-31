@@ -102,6 +102,11 @@ describe('buildLiveSignal while the session is open', () => {
     expect(open!.priceFinal).toBe(false);
     expect(open!.dailyComparison).toMatchObject({ symbol: 'MSFT', from: '2026-12-08', to: '2026-12-09' });
     expect(open!.dailyComparison).toEqual(without!.dailyComparison);
+    // The pair carries its rules, its earlier readings and every rule that moved, so its change can be explained.
+    const pair = open!.dailyComparison!;
+    expect(pair.rules!.before).toBe(pair.rules!.after);
+    expect(pair.readings!.rsi).toBeCloseTo(open!.previousRsi!, 5);
+    expect(pair.moved!.reduce((sum, rule) => sum + rule.after - rule.before, 0)).toBe(open!.scoreDelta);
     for (const field of ENGINE_FIELDS) expect(open![field], field).toEqual(without![field]);
     // The volume of the five minutes never reaches the engine: not 0.05x, not "light".
     expect(open!.volumeRatio).toBeCloseTo(1, 5);

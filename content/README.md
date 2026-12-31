@@ -40,6 +40,7 @@ through `.tsx` files, no code change, no risk of breaking a component.
 |--------|------|--------------|-------------|
 | Commodities | `commodities.jsonl` | `Commodity` (`src/lib/commodities.ts`) | Commodities page |
 | IPOs | `ipos.jsonl` | `IpoCompany` (`src/lib/ipos.ts`) | IPO Radar + deep-dive |
+| Material roles | `material-roles.jsonl` | `MaterialRole` (`src/lib/world/material-roles.ts`) | Commodities pages |
 | Smart money | `smart-money.jsonl` | `SmartMoneyItem` (`src/lib/smart-money.ts`) | Smart Money page |
 | Themes | `themes.jsonl` | `Theme` (`src/lib/world-radar.ts`) | World Radar + theme dossiers |
 | Supply-chain nodes | `supply-chain-nodes.jsonl` | `SupplyChainNode` (`src/lib/world-radar.ts`) | Theme dossiers (supply-chain map) |

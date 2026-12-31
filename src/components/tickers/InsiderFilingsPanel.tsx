@@ -68,6 +68,7 @@ export function InsiderFilingsPanel({ read }: { read: InsiderFilingsRead }) {
             </summary>
             <p><Sentences plain headline="Insiders can trade privately or on an exchange." lines={['Lyra checks up to six Form 4 filings over 90 days.']} /></p>
             <p className="mt-2">The totals exclude grants, option exercises, tax withholding and gifts.</p>
+            <p className="mt-2">Lyra doesn’t read the options table, so option grants may be missing.</p>
             {read.other?.length ? (
               <>
                 <p className="mt-2">Also in these filings, not counted:</p>
@@ -75,6 +76,9 @@ export function InsiderFilingsPanel({ read }: { read: InsiderFilingsRead }) {
                   {otherForm4Lines(read.other).map((line) => <li key={line}>{line}</li>)}
                 </ul>
               </>
+            ) : null}
+            {read.otherNotKept ? (
+              <p className="mt-2">{`Lyra did not check ${read.otherNotKept} ${read.otherNotKept === 1 ? 'filing' : 'filings'} for these.`}</p>
             ) : null}
           </details>
         </>

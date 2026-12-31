@@ -207,7 +207,7 @@ export function trialReply(trial: TutorTrial | null, why: string[]): TutorReply 
   if (!trial) return plainReply([...(why.length ? why : ['Lyra has no name to try just now.']), ...HOW_TO_NAME]);
   return {
     text: `Practice trade in ${trial.symbol}`,
-    said: said([`A practice trade in ${trial.symbol} (${trial.company}), filled in and not placed: ${trial.shares} shares at about ${trial.price}, ${trial.total} of pretend money (${trial.from}).`, 'Nothing is bought.']),
+    said: said([`A practice trade in ${trial.symbol} (${trial.company}), filled in and not placed: ${trial.shares} ${trial.shares === 1 ? 'share' : 'shares'} at about ${trial.price}, ${trial.total} of pretend money (${trial.from}).`, 'Nothing is bought.']),
     tutor: { kind: 'trial', trial },
     suggestions: [],
   };

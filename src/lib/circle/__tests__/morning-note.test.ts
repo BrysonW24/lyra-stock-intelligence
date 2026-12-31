@@ -298,7 +298,15 @@ describe('the morning read in full', () => {
   it('gives the Australian figures with their month, and leaves out one that was not read', () => {
     const figure = (id: string, value: number, period: string, provenance = 'live') => ({ id, value, period, provenance }) as unknown as EconomyIndicator;
     const economy = [figure('cashRate', 3.6, '2026-11'), figure('cpi', NaN, '', 'unavailable'), figure('unemployment', 4.3, '2026-11'), figure('wages', 3.4, '2026-Q3')];
-    expect(part(words({ ...monday(), economy }), 'Australian economy')).toBe('📈 Australian economy, latest figures\nCash rate 3.60% (Nov)\nUnemployment 4.3% (Nov)\nwages 3.4% a year (Sep quarter)');
+    expect(part(words({ ...monday(), economy }), 'Australian economy')).toBe('📈 Australian economy, latest figures\nCash rate 3.60% (Nov)\nUnemployment 4.3% (Nov)\nWages 3.4% a year (Sep quarter)');
+    expect(part(words({ ...monday(), economy: [figure('cpi', 3.4, '2026-11')] }), 'Australian economy')).toBe('📈 Australian economy, latest figures\nInflation 3.4% a year (Nov)');
+  });
+
+  it('starts a line with the price of every name, however short the name is', () => {
+    const prices = new Map([share('AAAA', 10, 0.4, 1), share('NVRB', 42.72, -3.4, 1)]);
+    const own = words({ ...monday(), holdings: ['AAAA'], watched: [{ symbol: 'NVRB', target_price: null }], prices });
+    expect(part(own, 'Your names')).toContain('🟢 AAAA\nUS$10.00 · +0.4%');
+    expect(part(own, 'Names you watch')).toMatch(/\nUS\$42\.72 · -3\.4%/);
   });
 
   it('leaves out what the reader muted', () => {

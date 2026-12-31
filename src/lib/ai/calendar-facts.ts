@@ -1,8 +1,9 @@
 /**
  * What the AI may know about dated events: only the stored calendar (company_events + market_calendar_events,
  * read the way /calendar and Home read it), never the bundled sample set. The block covers the next
- * ASK_CALENDAR_DAYS days from the reader's own day: their held and watched names first, then the scanned
- * names, then market-wide dates, the soonest first within each (the order Home's events card uses).
+ * ASK_CALENDAR_DAYS days from the reader's own day: the company asked about first, then their held and watched
+ * names, then the scanned names, then market-wide dates, the soonest first within each (the order Home's events card
+ * uses). When the company asked about has nothing in those days, its next stored date after them is given instead.
  * Each line says where it came from and the day it was read. A failed read is said as a failed read, and a
  * read with nothing in the window may say exactly that - never that nothing is coming beyond the window.
  * Listings are left to the LISTINGS block (ipo-facts.ts), so a listing is never stated twice.
@@ -21,6 +22,11 @@ export const CALENDAR_HEAD = 'CALENDAR (Lyra\'s stored calendar';
 export const CALENDAR_EMPTY = 'CALENDAR: Lyra\'s stored calendar';
 export const CALENDAR_UNREAD = 'CALENDAR: Lyra could not read its stored calendar just now.';
 const MINE_EMPTY = '- Your held and watched names: nothing on the calendar in this window.';
+const askedEmpty = (symbol: string) => `- ${symbol}, asked about: nothing on the calendar in this window.`;
+/** Capitals in an answer that are not a company. */
+const NOT_A_NAME: ReadonlySet<string> = new Set(['I', 'US', 'ASX']);
+/** Marks the asked company's next date when it falls after the window. */
+const AFTER_WINDOW = ', after this window;';
 
 type Group = 'mine' | 'scanned' | 'market';
 const RANK: Record<Group, number> = { mine: 0, scanned: 1, market: 2 };
@@ -68,7 +74,7 @@ interface Placed {
  */
 export function calendarGrounding(
   data: CalendarDataset | null | undefined,
-  { now, zone, names, scanned }: { now: Date; zone?: string | null; names: string[]; scanned: string[] },
+  { now, zone, names, scanned, asked = [] }: { now: Date; zone?: string | null; names: string[]; scanned: string[]; asked?: readonly string[] },
 ): string {
   if (!data || data.source === 'sample') return '';
   if (data.unavailable) {
@@ -80,30 +86,43 @@ export function calendarGrounding(
   const through = last.slice(0, 4) === today.slice(0, 4) ? dayLabel(last) : `${dayLabel(last)} ${last.slice(0, 4)}`;
   const mine = new Set(names);
   const scan = new Set(scanned);
-  const placed = data.events
+  const about = asked.filter((symbol) => mine.has(symbol) || scan.has(symbol));
+  const isAsked = ({ event }: Placed) => event.ticker !== null && about.includes(event.ticker);
+  const coming = data.events
     .flatMap((event): Placed[] => {
       if (event.type === 'ipo') return [];
       const days = daysBetween(today, event.date);
-      if (days < 0 || days >= ASK_CALENDAR_DAYS) return [];
+      if (days < 0) return [];
       const group: Group | null = !event.ticker ? 'market' : mine.has(event.ticker) ? 'mine' : scan.has(event.ticker) ? 'scanned' : null;
       return group ? [{ event, kind: KIND[event.type], days, group }] : [];
     })
-    .sort((a, b) => RANK[a.group] - RANK[b.group] || a.days - b.days || a.event.title.localeCompare(b.event.title));
+    .sort((a, b) => Number(isAsked(b)) - Number(isAsked(a)) || RANK[a.group] - RANK[b.group] || a.days - b.days || a.event.title.localeCompare(b.event.title));
+  const placed = coming.filter(({ days }) => days < ASK_CALENDAR_DAYS);
+  // A company asked about with no date in the window: its next one after it, or that the window holds none.
+  const quiet = about.filter((symbol) => !placed.some(({ event }) => event.ticker === symbol));
+  const later = new Map(quiet.flatMap((symbol) => {
+    const next = coming.filter(({ event }) => event.ticker === symbol).sort((a, b) => a.days - b.days)[0];
+    return next ? [[symbol, `- ${symbol} ${next.kind}: ${next.event.title} on ${dayLabel(next.event.date)} ${next.event.date.slice(0, 4)} (in ${next.days} days${AFTER_WINDOW} ${GROUP_WORDS[next.group]}; source: ${sourceWords(next.event)})`] as const] : [];
+  }));
 
   if (placed.length === 0) {
     return [
       `${CALENDAR_EMPTY} was read just now and has nothing dated from today through ${through} for ${names.length > 0 ? 'your names, the scanned names' : 'the scanned names'} or the market.`,
       `You may say there is nothing on Lyra's calendar in the next ${ASK_CALENDAR_DAYS} days.`,
-      'It shows nothing later than that, so never say nothing is coming.',
+      ...(later.size > 0
+        ? ['After those days, only the next date of the company asked about is given here, so never say nothing is coming:', ...later.values()]
+        : ['It shows nothing later than that, so never say nothing is coming.']),
     ].join('\n');
   }
 
   const read = calendarReadWords(data.updatedAt, now, zone) ?? readDay(data.updatedAt);
   const shown = placed.slice(0, ASK_CALENDAR_LINES);
   const more = placed.length - shown.length;
+  const others = names.length > 0 ? 'your held and watched names first, then scanned names' : 'scanned names first';
   return [
-    `${CALENDAR_HEAD}, ${read ? `last read ${read}` : 'read time not recorded'}; the next ${ASK_CALENDAR_DAYS} days, today through ${through}, only; ${names.length > 0 ? 'your held and watched names first, then scanned names' : 'scanned names first'}, then market-wide dates; for dated events it comes before the hand-kept catalyst list, and when you use it say it is Lyra's calendar):`,
-    ...(names.length > 0 && placed[0]!.group !== 'mine' ? [MINE_EMPTY] : []),
+    `${CALENDAR_HEAD}, ${read ? `last read ${read}` : 'read time not recorded'}; the next ${ASK_CALENDAR_DAYS} days, today through ${through}, only; ${about.length > 0 ? `the company asked about first, then ${others.replace(' first', '')}` : others}, then market-wide dates; for dated events it comes before the hand-kept catalyst list, and when you use it say it is Lyra's calendar):`,
+    ...quiet.map((symbol) => later.get(symbol) ?? askedEmpty(symbol)),
+    ...(names.length > 0 && !placed.some(({ group }) => group === 'mine') ? [MINE_EMPTY] : []),
     ...shown.map(({ event, kind, days, group }) =>
       `- ${event.ticker ? `${event.ticker} ` : ''}${kind}: ${event.title} on ${dayLabel(event.date)} (${soon(days)}; ${GROUP_WORDS[group]}; source: ${sourceWords(event)})`),
     ...(more > 0 ? [`- ${more} more dated event${more === 1 ? '' : 's'} in this window ${more === 1 ? 'is' : 'are'} on the Calendar page.`] : []),
@@ -123,10 +142,16 @@ export function calendarNothingComing(sentence: string, context: string): string
   const scoped = NAMES_THE_CALENDAR.test(sentence) && NAMES_THE_WINDOW.test(sentence);
   if (context.includes(CALENDAR_UNREAD)) return 'Lyra could not read its calendar just now, so it cannot say what is coming up.';
   if (context.includes(CALENDAR_EMPTY)) {
-    return scoped ? null : `Lyra's calendar has nothing dated in the next ${ASK_CALENDAR_DAYS} days, and it cannot show what comes after that.`;
+    if (scoped) return null;
+    return `Lyra's calendar has nothing dated in the next ${ASK_CALENDAR_DAYS} days${context.includes(AFTER_WINDOW) ? '' : ', and it cannot show what comes after that'}.`;
   }
   if (context.includes(CALENDAR_HEAD)) {
     if (scoped && ABOUT_YOUR_NAMES.test(sentence) && context.includes(MINE_EMPTY)) return null;
+    // "Nothing for NVDA on Lyra's calendar in the next 14 days" is true when the block says so of NVDA, and of every other name in it.
+    const said: readonly string[] = (sentence.match(/\b[A-Z][A-Z0-9.]*\b/g) ?? []).filter((word) => !NOT_A_NAME.has(word));
+    const quiet = (symbol: string) => context.includes(askedEmpty(symbol))
+      || context.split('\n').some((line) => line.startsWith(`- ${symbol} `) && line.includes(AFTER_WINDOW));
+    if (scoped && said.length > 0 && said.every(quiet)) return null;
     return `Lyra's calendar does show dated events in the next ${ASK_CALENDAR_DAYS} days.`;
   }
   return undefined;

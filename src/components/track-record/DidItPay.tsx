@@ -17,6 +17,8 @@ import { tradeCurrency } from '@/lib/symbols';
 import { didItPay, drawnLines, type DrawnLines, type PointsAgainst } from '@/lib/trading/did-it-pay';
 import type { Level, Move, PartSold, PretendTrade, ResultStep } from '@/lib/trading/pretend-trades';
 import { PRETEND_TRADES_ID, dayOf, indexNames, moveWords } from './PretendTrades';
+import { TradeReview, type TradeReviewProps } from './TradeReview';
+import { useTradeNotes } from './useTradeNotes';
 
 /**
  * "Did it pay?": one pretend trade as its own page, as practice-track-record-did-it-pay-v3.html draws it. The
@@ -27,6 +29,9 @@ import { PRETEND_TRADES_ID, dayOf, indexNames, moveWords } from './PretendTrades
  * A loss is drawn exactly as a win is. Once sold, the reader's own result leads and what the share did after is
  * said apart from it.
  */
+
+/** What the reader wrote about this trade, and how to keep their review. Left out, the page says nothing of either. */
+export type NotesHere = Pick<TradeReviewProps, 'notes' | 'onRetry' | 'onSave'>;
 
 type Ready = Extract<PretendTradeReply, { state: 'ready' }>;
 export type DidItPayState = PretendTradeReply | { state: 'loading' };
@@ -44,8 +49,9 @@ const CAME_FROM: Record<string, string> = {
   radar: 'the radar',
   small_caps: 'small caps',
   ask: 'Ask',
-  // Only Test an idea keeps this one: its idea is the evening message's (LoopTry.tsx).
+  // The names mislead: 'message' is the Test an idea page itself, 'message_link' a link in a message (paper-idea.ts).
   message: 'Test an idea',
+  message_link: 'a message',
   plan: 'your plan',
   own_idea: 'your own idea',
   goal_card: 'your goal card',
@@ -243,7 +249,7 @@ const sharesWords = (count: number) => `${count} ${count === 1 ? 'share' : 'shar
 /** Where the price paid, the sale and the nightly checks are from, drawn or not. Said as the practice account says it (mark-price.ts). */
 const PRICES_FROM = 'Prices: Yahoo Finance';
 
-function Result({ read, prices, lessons, now }: { read: Ready; prices: PricesState; lessons: ResultLessons; now: Date }) {
+function Result({ read, prices, lessons, written, now }: { read: Ready; prices: PricesState; lessons: ResultLessons; written: NotesHere | null; now: Date }) {
   const { trade } = read;
   const pay = didItPay(trade, read.shares);
   const money = (value: number) => moneyNamed(value, trade.currency ?? tradeCurrency(trade.symbol));
@@ -322,6 +328,10 @@ function Result({ read, prices, lessons, now }: { read: Ready; prices: PricesSta
         // After a sale whose price is missing, the checks kept before it are still theirs, and nothing is called due.
         <Points points={pay.points} now={now} />
       )}
+
+      {written ? (
+        <TradeReview {...written} trade={trade} prices={prices.state === 'ready' ? prices : null} pricesWait={pay.state === 'result' && prices.state === 'loading'} now={now} />
+      ) : null}
 
       <ListCard title="The idea you tried">
         <li className="space-y-[8px] pb-[12px]">
@@ -404,7 +414,7 @@ function firstResult(trade: PretendTrade, now: Date): { label: string; value: st
   return { label: first.late ? 'First result due since' : 'First result', value: dayOf(first.dueOn, now, true), note };
 }
 
-export function DidItPayView({ read, prices, onRetry, lessons = {}, now = new Date() }: { read: DidItPayState; prices: PricesState; onRetry: () => void; /** The lesson each kind of result leads to (result-lesson.ts). With none, no row is drawn. */ lessons?: ResultLessons; now?: Date }) {
+export function DidItPayView({ read, prices, onRetry, lessons = {}, written = null, now = new Date() }: { read: DidItPayState; prices: PricesState; onRetry: () => void; /** The lesson each kind of result leads to (result-lesson.ts). With none, no row is drawn. */ lessons?: ResultLessons; written?: NotesHere | null; now?: Date }) {
   const symbol = read.state === 'ready' ? read.trade.symbol : null;
   return (
     <div className="mx-auto max-w-3xl space-y-[12px] pb-28 xl:pb-6">
@@ -420,7 +430,7 @@ export function DidItPayView({ read, prices, onRetry, lessons = {}, now = new Da
           <span aria-hidden className={`block h-[168px] w-full ${SKELETON}`} />
         </section>
       ) : read.state === 'ready' ? (
-        <Result read={read} prices={prices} lessons={lessons} now={now} />
+        <Result read={read} prices={prices} lessons={lessons} written={written} now={now} />
       ) : read.state === 'failed' ? (
         <EmptyState
           line="This trade could not be read."
@@ -447,5 +457,7 @@ export function DidItPayView({ read, prices, onRetry, lessons = {}, now = new Da
 export function DidItPay({ id, lessons }: { id: string; lessons: ResultLessons }) {
   const { read, retry } = useDidItPay(id);
   const prices = useTradePrices(id, read.state === 'ready' && didItPay(read.trade, read.shares).state === 'result');
-  return <DidItPayView read={read} prices={prices} onRetry={retry} lessons={lessons} />;
+  // A site with no accounts keeps no notes, so none are asked for there.
+  const { notes, retry: notesAgain, review } = useTradeNotes(isSupabaseConfigured());
+  return <DidItPayView read={read} prices={prices} onRetry={retry} lessons={lessons} written={{ notes, onRetry: notesAgain, onSave: (given) => review(id, given) }} />;
 }

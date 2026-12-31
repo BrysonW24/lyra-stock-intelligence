@@ -91,6 +91,49 @@ def test_a_table_of_figures_is_left_out_and_said_so():
     assert talk["state"] == "same" and talk["tables_left_out"] == {"before": 1, "after": 0}
 
 
+TALE = "We make chips in one plant and we sell them to a small number of large buyers who may stop at any time."
+
+
+def paged(*pages, footer="Made Up Co | {year} Form 10-Q | {page}", year=2026, header=""):
+    return "".join(f"{header}{page}<p>{footer.format(year=year, page=number)}</p>" for number, page in enumerate(pages, 5))
+
+
+def test_a_sentence_cut_by_a_page_break_is_one_passage():
+    half = TALE.index("and we sell")
+    old = paged(f"<p>{TALE[:half]}</p>", f"<p>{TALE[half:]}</p>", "<p>Sales rose.</p>", footer="{page}")
+    new = paged(f"<p>{TALE}</p>", "<p>Sales rose.</p>", footer="{page}")
+    assert section(both(quarter(old), quarter(new)), "Management's discussion")["state"] == "same"
+
+
+def test_the_same_words_in_other_paragraphs_are_not_a_change():
+    assert compare_passages(["Sales rose. Costs fell.", "Cash grew."], ["Sales rose.", "Costs fell.", "Cash grew."]) == ([], 0)
+
+
+@pytest.mark.parametrize("header", ["", "<p>MADE UP CO</p>"])
+def test_a_running_footer_and_header_are_not_passages(header):
+    old = paged("<p>Sales rose.</p>", "<p>Costs fell.</p>", "<p>Cash grew.</p>", year=2025, header=header)
+    new = paged("<p>Sales rose.</p><p>Costs fell.</p>", "<p>Cash grew.</p>", "<p>We hired.</p>", "<p>We moved.</p>", header=header)
+    talk = section(both(quarter(old), quarter(new)), "Management's discussion")
+    assert [(change["kind"], change["after"]) for change in talk["changes"]] == [("added", "We hired."), ("added", "We moved.")]
+
+
+def test_lines_that_only_look_alike_are_kept():
+    years = "<p>Sales in 2023</p><p>Sales in 2024</p><p>Sales in 2025</p>"
+    found, _ = sections(quarter(years), "10-Q")
+    assert found[("I", "2")].paragraphs == ["Sales in 2023", "Sales in 2024", "Sales in 2025"]
+
+
+def test_a_short_title_before_a_page_break_is_not_joined_to_what_follows():
+    found, _ = sections(quarter("<p>Competition</p><p>12</p><p>We have many rivals.</p>"), "10-Q")
+    assert found[("I", "2")].paragraphs == ["Competition", "We have many rivals."]
+
+
+def test_a_part_that_runs_on_into_an_unmatched_one_is_not_compared():
+    missing = quarter("<p>Sales rose.</p>").replace("<p>Item 1A. Risk Factors</p>", "")
+    legal = section(both(quarter("<p>Sales rose.</p>"), missing), "Legal proceedings")
+    assert (legal["state"], legal["changes"]) == ("ends_differ", [])
+
+
 def test_a_heading_that_is_missing_or_there_twice_is_never_called_a_change():
     missing = quarter("<p>Sales rose.</p>").replace("<p>Item 1A. Risk Factors</p>", "")
     result = section(both(quarter("<p>Sales rose.</p>"), missing), "Risk factors")

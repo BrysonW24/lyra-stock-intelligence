@@ -12,6 +12,7 @@
  */
 import type { Entity, EvidenceItem, Finding, Relationship } from './types';
 import { DEMO_FINDINGS } from './demo-findings';
+import { furthest, type SupplyStep } from './supply-stage';
 
 export interface GraphNode extends Entity {
   /** Number of edges touching this node - drives size + ranking. */
@@ -24,6 +25,8 @@ export interface GraphEdge {
   relationshipType: Relationship['relationshipType'];
   confidence: number;
   evidenceIds: string[];
+  /** A supply only: how far it got, by record. */
+  steps?: SupplyStep[];
 }
 
 export interface InvestigationGraph {
@@ -51,6 +54,8 @@ export function buildInvestigationGraph(findings: Finding[] = DEMO_FINDINGS): In
       if (!entityMap.has(r.fromEntityId) || !entityMap.has(r.toEntityId)) continue;
       const evidenceIds = r.evidenceIds.filter((id) => knownEvidence.has(id));
       if (r.evidenceIds.length > 0 && evidenceIds.length === 0) continue;
+      // A stage counts only while the record that says so is here.
+      const steps = (r.steps ?? []).filter((step) => evidenceIds.includes(step.evidenceId));
       // IDs may contain delimiters. Keep both endpoints and the declared relationship distinct.
       const key = JSON.stringify([r.fromEntityId, r.toEntityId, r.relationshipType]);
       const existing = edgeMap.get(key);
@@ -61,6 +66,9 @@ export function buildInvestigationGraph(findings: Finding[] = DEMO_FINDINGS): In
         if (had === has) existing.confidence = Math.max(existing.confidence, r.confidence);
         else if (has) existing.confidence = r.confidence;
         existing.evidenceIds = Array.from(new Set([...existing.evidenceIds, ...evidenceIds]));
+        const held = existing.steps ?? [];
+        const added = steps.filter((step) => !held.some((each) => each.evidenceId === step.evidenceId && each.stage === step.stage));
+        if (added.length > 0) existing.steps = [...held, ...added];
       } else {
         edgeMap.set(key, {
           from: r.fromEntityId,
@@ -68,6 +76,7 @@ export function buildInvestigationGraph(findings: Finding[] = DEMO_FINDINGS): In
           relationshipType: r.relationshipType,
           confidence: r.confidence,
           evidenceIds: [...evidenceIds],
+          ...(steps.length > 0 ? { steps } : {}),
         });
       }
     }
@@ -104,6 +113,7 @@ export function buildInvestigationGraph(findings: Finding[] = DEMO_FINDINGS): In
       relationshipType: e.relationshipType,
       confidence: e.confidence,
       evidenceIds: e.evidenceIds,
+      ...(e.steps ? { steps: e.steps } : {}),
     })),
     risks: [],
     timeline: [],
@@ -119,13 +129,16 @@ export interface SupplyLink {
   id: string;
   way: 'supplies' | 'supplied-by';
   sourced: boolean;
+  /** How far it got, by the record that shows the most. Absent when no record says. */
+  step?: SupplyStep;
 }
 export function supplyLinks(id: string, edges: GraphEdge[]): SupplyLink[] {
-  return edges.flatMap(({ from, to, relationshipType, evidenceIds }): SupplyLink[] => {
+  return edges.flatMap(({ from, to, relationshipType, evidenceIds, steps }): SupplyLink[] => {
     if (relationshipType !== 'supplies' || from === to) return [];
-    const sourced = evidenceIds.length > 0;
-    if (from === id) return [{ id: to, way: 'supplies', sourced }];
-    return to === id ? [{ id: from, way: 'supplied-by', sourced }] : [];
+    const furthestStep = furthest(steps);
+    const said = { sourced: evidenceIds.length > 0, ...(furthestStep ? { step: furthestStep } : {}) };
+    if (from === id) return [{ id: to, way: 'supplies', ...said }];
+    return to === id ? [{ id: from, way: 'supplied-by', ...said }] : [];
   });
 }
 

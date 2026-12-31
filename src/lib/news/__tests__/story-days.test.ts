@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { changeOn, changeOver, daysRead, fadeOf, loudestDay, newYorkDay, outletsOf, outletsSoFar, secondRise, storiesRead, storyDays, type StoryDay, type StoryTag } from '../story-days';
+import { changeOn, changeOver, countedOnce, daysRead, fadeOf, loudestDay, newYorkDay, outletsOf, outletsSoFar, secondRise, storiesRead, storyDays, type StoryDay, type StoryTag } from '../story-days';
 
 /** 9:40am on Wed 23 Dec 2026 in New York. */
 const READ = '2026-12-23T14:40:00Z';
@@ -45,6 +45,26 @@ describe('a count a day', () => {
     const [later] = ran('2026-12-21', 1);
     const twice = storiesRead([one!, { ...one! }, { ...one!, source: 'Ledger' }, later!], DAYS);
     expect(twice.map(({ headline, source }) => [headline, source])).toEqual([[later!.headline, 'Wire'], [one!.headline, 'Wire'], [one!.headline, 'Ledger']]);
+  });
+
+  /** The same cases, in the same order, as scripts/count-story-days-once.sql, which counts them in the database. */
+  it('counts a headline several outlets ran once that day, and still counts every outlet', () => {
+    const LONG = 'Micron raises its outlook for the year';
+    const story = (headline: string, source: string, time: string): StoryTag => ({ headline, source, published_at: `2026-12-18T${time}:00Z` });
+    const cases: Array<[number, StoryTag[]]> = [
+      [1, [story(LONG, 'Wire', '15:00'), story(`${LONG.toUpperCase()}.`, 'Ledger', '17:00'), story(`Micron  raises its outlook for the year`, 'Desk', '18:00')]],
+      [2, [story(LONG, 'Wire', '09:00'), story(LONG, 'Ledger', '15:01')]],
+      [2, [story(LONG, 'Wire', '15:00'), story(LONG, 'Wire', '16:00')]],
+      [2, [story('Micron shares rise', 'Wire', '15:00'), story('Micron shares rise', 'Ledger', '16:00')]],
+      // The middle one is a copy of the newest, so it can't stand for the oldest, 8 hours before.
+      [2, [story(LONG, 'Wire', '09:00'), story(LONG, 'Ledger', '13:00'), story(LONG, 'Desk', '17:00')]],
+    ];
+    for (const [count, tags] of cases) {
+      for (const order of [tags, [...tags].reverse()]) {
+        expect(countedOnce(order)).toHaveLength(count);
+        expect(storyDays(order, DAYS).find((one) => one.day === '2026-12-18')).toMatchObject({ stories: count, outlets: new Set(tags.map(({ source }) => source)).size });
+      }
+    }
   });
 
   it('keeps issuers, publication days and independent same-day bulletins in either input order', () => {

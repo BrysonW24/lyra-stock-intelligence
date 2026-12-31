@@ -1,7 +1,10 @@
 /** Evidence about a named business, separate from the scanner's score and the reader's book. */
 import { MAX_AGE_DAYS, type AnnualFigures } from '@/lib/sec/parse';
 import { knownGroupName } from '@/lib/group-names';
+import { partsAfter } from '@/lib/score-change';
+import { comparedDelta } from '@/lib/score-comparison';
 import { RESEARCH_AS_OF } from '@/lib/research-as-of';
+import { roleSourceWords } from '@/lib/theme-library';
 import { companyChainPosition } from '@/lib/value-chain';
 import { getTheme, THEME_COMPANIES } from '@/lib/world-radar';
 import { detectInjectionAttempt } from '@/lib/ai/guardrails/injection';
@@ -88,19 +91,22 @@ function peerLines(data: DashboardData, target: SignalRow): ResearchLine[] {
     return sector ? industry(other.industry)?.toLowerCase() === sector.toLowerCase() : group === knownGroupName(other.category);
   }).map((s) => [s.symbol, s])).values()].sort((a, b) => a.symbol.localeCompare(b.symbol));
   const date = basis(target);
-  const comparable = peers.filter((s) => date && basis(s) === date && Number.isFinite(s.score) && Number.isFinite(s.scoreDelta));
-  const movers = comparable.filter((s) => s.scoreDelta! > 0).length;
+  // A change across a missing trading day is not compared, for this name or for another.
+  const delta = comparedDelta(target);
+  const moved = (s: SignalRow) => comparedDelta(s) ?? 0;
+  const comparable = peers.filter((s) => date && basis(s) === date && Number.isFinite(s.score) && Number.isFinite(comparedDelta(s)));
+  const movers = comparable.filter((s) => moved(s) > 0).length;
   const sample = (comparable.length ? comparable : peers).slice(0, 3).map((s) => s.symbol);
   const rows: ResearchLine[] = [{ title: sector ? 'Industry' : 'Scan group', detail: label + '.', more: sample.length ? ['Others in this group include ' + sample.join(', ') + '.'] : [] }];
-  if (date && comparable.length >= 2 && Number.isFinite(target.scoreDelta) && Number.isFinite(target.score)) {
-    const down = comparable.filter((s) => s.scoreDelta! < 0).length;
+  if (date && comparable.length >= 2 && delta !== null && Number.isFinite(delta) && Number.isFinite(target.score)) {
+    const down = comparable.filter((s) => moved(s) < 0).length;
     const flat = comparable.length - movers - down;
     rows.push({
       title: 'Score changes',
-      detail: target.symbol + ' ' + signed(target.scoreDelta!) + ' points.',
+      detail: target.symbol + ' ' + signed(delta) + ' points' + partsAfter(target) + '.',
       // The comparison is of scan scores only. Neither a theme nor an editorial group identifies an industry.
       ...(sector ? { comparison: {
-        text: `${target.symbol}'s scan score ${target.scoreDelta! > 0 ? 'rose' : target.scoreDelta! < 0 ? 'fell' : 'held steady'}.`,
+        text: `${target.symbol}'s scan score ${delta > 0 ? 'rose' : delta < 0 ? 'fell' : 'held steady'}.`,
         others: `Among ${comparable.length} others in ${sector}, ${movers} rose, ${down} fell and ${flat} held steady.`,
         source: 'Lyra ' + date,
       } } : {}),
@@ -123,13 +129,13 @@ function editorialLines(symbol: string): ResearchLine[] {
   const subjects = [...new Set(nodes.map((p) => p.themeName))].slice(0, 3);
   const label = subjects.length ? subjects.join(', ') : theme?.name;
   const lines: ResearchLine[] = [];
-  if (label) lines.push({ title: 'Theme notes, ' + RESEARCH_AS_OF, detail: label + '.', more: [business.whatItDoes || business.whyItMatters] });
+  if (label) lines.push({ title: 'Theme notes, ' + RESEARCH_AS_OF, detail: label + '.', more: [business.whatItDoes || business.whyItMatters, roleSourceWords(business)] });
   const tight = nodes.slice().sort((a, b) => b.node.bottleneck - a.node.bottleneck)[0]?.node;
   if (tight) {
     const adjacent = THEME_COMPANIES.filter((c) => c.symbol !== symbol && c.nodes.includes(tight.id)).slice(0, 2).map((c) => c.symbol);
     const inputs = tight.commodities.slice(0, 3);
     lines.push({
-      title: 'Supply chain',
+      title: 'Supply chain, ' + RESEARCH_AS_OF,
       detail: tight.name + '.',
       more: [
         tight.whyItMatters,

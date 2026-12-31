@@ -123,6 +123,11 @@ export interface HeadlineLink {
   publishedAt: string;
 }
 
+/** A report left out because two versions of it carry one time, with the companies it is about. */
+export interface DisputedReport extends HeadlineLink {
+  symbols?: readonly string[];
+}
+
 interface ReportGroup<T> {
   primary: T;
   headlineLinks: HeadlineLink[];
@@ -132,7 +137,7 @@ interface ReportGroup<T> {
  * `onDisputed` hears once of each address whose newest correction has the same time as what it corrects. Neither version
  * is shown, because nothing says which is right, so the page has to say so and give the way to the publisher.
  */
-export function groupReports<T>(items: readonly T[], describe: (item: T) => Report, limit = Infinity, onDisputed?: (report: HeadlineLink) => void): ReportGroup<T>[] {
+export function groupReports<T>(items: readonly T[], describe: (item: T) => Report, limit = Infinity, onDisputed?: (report: HeadlineLink, symbols: readonly string[]) => void): ReportGroup<T>[] {
   const disputed = new Set<string>();
   const selected: ReportGroup<T>[] = [];
   const links = new Set<string>();
@@ -189,7 +194,7 @@ export function groupReports<T>(items: readonly T[], describe: (item: T) => Repo
       // A later correction settles an earlier tie, and is shown.
       if (isTied && time === correctedHere && report.url && !disputed.has(addressKey)) {
         disputed.add(addressKey);
-        onDisputed?.({ name: report.publisher.trim(), url: report.url, publishedAt: report.publishedAt });
+        onDisputed?.({ name: report.publisher.trim(), url: report.url, publishedAt: report.publishedAt }, report.symbols);
       }
       // An older copy of a tied correction must not decide the disputed amount.
       if (isTied || (correctedHere !== undefined && time < correctedHere)) continue;

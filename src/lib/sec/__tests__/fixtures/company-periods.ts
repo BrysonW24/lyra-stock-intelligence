@@ -1,6 +1,7 @@
 /**
  * Real figures for ten companies, three years each, and one that reports in euros. `company-periods.facts.json` is a cut of
  * SEC's public company facts, read on 31 Dec 2026: only the tags Lyra reads, for those years and the two before.
+ * `company-debt.facts.json` is the same for eleven more companies, with their sales, profit and debt only.
  * A row there is [start, end, value, fiscal period, index into `filings`], and a filing is [accession, filed, form].
  */
 import { readFileSync } from 'node:fs';
@@ -11,7 +12,8 @@ type Row = [start: string | null, end: string, val: number, fp: string, filing: 
 interface Cut { symbol: string; filings: [accn: string, filed: string, form: string][]; tags: Record<string, Record<string, Row[]>> }
 
 const read = (name: string): unknown => JSON.parse(readFileSync(join(process.cwd(), 'src/lib/sec/__tests__/fixtures', name), 'utf8'));
-const cut = read('company-periods.facts.json') as { companies: Cut[] };
+const cutOf = (name: string) => (read(name) as { companies: Cut[] }).companies;
+const companies = [...cutOf('company-periods.facts.json'), ...cutOf('company-debt.facts.json')];
 
 function factsOf({ filings, tags }: Cut): CompanyFacts {
   const row = ([start, end, val, fp, filing]: Row): FactRow => {
@@ -23,7 +25,7 @@ function factsOf({ filings, tags }: Cut): CompanyFacts {
   return { facts: { 'us-gaap': Object.fromEntries(concepts) } };
 }
 
-export const COMPANY_FACTS: Record<string, CompanyFacts> = Object.fromEntries(cut.companies.map((company) => [company.symbol, factsOf(company)]));
+export const COMPANY_FACTS: Record<string, CompanyFacts> = Object.fromEntries(companies.map((company) => [company.symbol, factsOf(company)]));
 
 /** US$ millions, shares in millions, as printed. Null where the statement prints no such line. */
 export interface PrintedPeriod {
@@ -53,8 +55,14 @@ export interface PrintedPeriod {
  */
 export const PRINTED = read('company-periods.printed.json') as PrintedPeriod[];
 
+/** What a balance sheet and its debt note print, in US$ millions. `leases` is what the two lines hold of finance leases. */
+export interface PrintedDebt { symbol: string; periodEnd: string; later: number; due: number; leases?: number; source: string }
+
+/** Copied from the companies' own reports and results releases by a separate agent, as `PRINTED` was. */
+export const PRINTED_DEBT = read('company-debt.printed.json') as PrintedDebt[];
+
 /** The day a period's own yearly report was filed. */
 export function reportDay(symbol: string, periodEnd: string): string {
-  const { filings } = cut.companies.find((company) => company.symbol === symbol)!;
+  const { filings } = companies.find((company) => company.symbol === symbol)!;
   return filings.filter(([, filed, form]) => /^(10-K|20-F)$/.test(form) && filed > periodEnd).map(([, filed]) => filed).sort()[0]!;
 }

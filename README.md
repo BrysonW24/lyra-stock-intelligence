@@ -139,7 +139,7 @@ What made Tallow score 78 in the sample alert? And how well does a model pick ou
 
 **Emerging Winner · Research.** The team tracked 27,420 quarterly observations of 991 US stocks from 2016 to 2025. The target was a stock that doubled within 12 months, stayed listed and gained liquidity. The data excludes delisted companies, so this test misses some failures.
 
-On the 2024–25 test data, the highest-ranked 5% met that target **1.69 times as often** as the full test set. The backtest measured how often stocks qualified. It did not measure portfolio returns. A challenger scored 2.13×, but the comparison was too uncertain to justify switching models.
+On the 2024–25 test data, the highest-ranked 5% met that target **1.69 times as often** as the full test set. The backtest measured how often stocks qualified. It did not measure portfolio returns. Picking the stocks whose prices jump about most scored 1.40×, and the model's lead over that is not clear of chance. A challenger scored 2.13×, but the comparison was too uncertain to justify switching models.
 
 [Open Model Lab](https://lyra.vivacityai.com.au/models) · [Inspect the model registry](src/lib/models/registry.ts) · [Read the backtest results](lyra-evals/generations/GENERATION-LOG.md)
 

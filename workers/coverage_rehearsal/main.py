@@ -120,7 +120,7 @@ def why_not(ticker: Ticker, seen: Recording, now: datetime, market_session: Call
         return "Yahoo has no hourly prices"
     listings = seen.listings
     listing = listings.get(ticker.provider_symbol) if isinstance(listings, dict) else None
-    unhealthy, behind = added_names.held_back(ticker, seen.candles, listing, now, market_session)
+    unhealthy, fault, behind = added_names.held_back(ticker, seen.candles, listing, now, market_session)
     reason = unhealthy or ""
     if "calls it" in reason:
         return "Yahoo's name for it differs from ours"
@@ -128,6 +128,8 @@ def why_not(ticker: Ticker, seen: Recording, now: datetime, market_session: Call
         return "the symbol is now a fund"
     if reason:
         return "no new price for over five trading days"
+    if fault:
+        return "its prices hold one that cannot be right"
     if behind:
         return "no new price since the market last traded"
     return "scoring failed" if added_names.last_skips.get("error") else "too little history"

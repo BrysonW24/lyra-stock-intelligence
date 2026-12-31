@@ -170,14 +170,14 @@ describe('US scanner coverage', () => {
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); kept.clear(); });
 
 describe('public health probe', () => {
-  function setup(record = run(), fail: false | 'list' | 'run' | 'list-timeout' = false, rows = roster()) {
+  function setup(record = run(), fail: false | 'list' | 'run' | 'list-timeout' = false, rows = roster(), total?: number) {
     vi.spyOn(Date, 'now').mockReturnValue(now);
     const refused = () => Response.json({ message: 'sensitive DB error' }, { status: 403 });
     const read = vi.fn(async (url: string) => {
       if (url.includes('stock_scanner_runs')) return fail === 'run' ? refused() : Response.json([record]);
       if (fail === 'list') return refused();
       if (fail === 'list-timeout') throw new DOMException('The operation timed out.', 'TimeoutError');
-      return Response.json(rows, { headers: { 'content-range': '0-1/2' } });
+      return Response.json(rows, { headers: { 'content-range': `0-${rows.length - 1}/${total ?? rows.length}` } });
     });
     vi.stubGlobal('fetch', read);
     return read;
@@ -194,6 +194,27 @@ describe('public health probe', () => {
     expect(query.get('scan_enabled')).toBe('eq.true');
     expect(query.get('stock_signals.timeframe')).toBe('eq.1h');
     expect(query.get('stock_signals.limit')).toBe('2');
+  });
+
+  it('a company that left the market and is still switched on does not make the scan partial', async () => {
+    const left = { ...roster()[0], symbol: 'QRVO' };
+    setup(run(), false, [...roster(), left]);
+    expect((await (await GET()).json()).scan).toMatchObject({ status: 'current', enabled: 2, verifiedScores: 2 });
+    // A name still trading that the run missed does, and so does an answer that was cut off.
+    kept.clear();
+    setup(run(), false, [...roster(), { ...left, symbol: 'AMD' }]);
+    expect((await (await GET()).json()).scan.status).toBe('partial');
+    kept.clear();
+    setup(run(), false, [...roster(), left], 4);
+    expect((await (await GET()).json()).scan.status).toBe('partial');
+  });
+
+  it('a run that still held the company back stays partial until the next one', async () => {
+    const record = run();
+    record.payload.symbols_not_scored = ['QRVO'];
+    record.payload.scan_coverage.listed_count = 3;
+    setup(record, false, [...roster(), { ...roster()[0], symbol: 'QRVO' }]);
+    expect((await (await GET()).json()).scan.status).toBe('partial');
   });
 
   it.each(['list', 'list-timeout'] as const)('keeps the run\'s finish time when the %s read fails, and says the check failed', async (fail) => {

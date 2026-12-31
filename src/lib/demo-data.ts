@@ -1,3 +1,4 @@
+import { endedListing } from '@/lib/ended-listings';
 import type { ActionState, DashboardData, ScoreBreakdown, SignalExplanation } from '@/types/scanner';
 
 function explanation(action: ActionState, triggeredBecause: string[], missingConfirmation: string[], riskNotes: string[]): SignalExplanation {
@@ -104,7 +105,8 @@ export const demoDashboardData: DashboardData = {
     { symbol: 'XYZ', category: 'fintech_tech', companyName: 'Block', sector: 'Technology', industry: 'Fintech', exchange: 'NYSE', isActive: true },
     { symbol: 'AFRM', category: 'fintech_tech', companyName: 'Affirm Holdings', sector: 'Technology', industry: 'Fintech', exchange: 'NASDAQ', isActive: true },
     { symbol: 'SOFI', category: 'fintech_tech', companyName: 'SoFi Technologies', sector: 'Technology', industry: 'Fintech', exchange: 'NASDAQ', isActive: true },
-  ],
+    // A company on the list of endings leaves the sample too, with no edit here.
+  ].filter((ticker) => !endedListing(ticker.symbol)),
   signals: [
     {
       symbol: 'AMD',

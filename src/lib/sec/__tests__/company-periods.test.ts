@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { reportedYears } from '../first-reported';
 import { MAX_AGE_DAYS, days, parseCompanyFacts } from '../parse';
-import { COMPANY_FACTS, PRINTED, reportDay, type PrintedPeriod } from './fixtures/company-periods';
+import { COMPANY_FACTS, PRINTED, PRINTED_DEBT, reportDay, type PrintedPeriod } from './fixtures/company-periods';
 
 const M = 1_000_000;
 const DAY = 86_400_000;
@@ -60,24 +60,34 @@ describe('the thirty years', () => {
 });
 
 describe('debt, which companies do not all write the same way', () => {
-  /** Lyra's long-term debt less the balance sheet's two lines, oldest year first, in US$ millions. Null: Lyra gives none. */
-  const APART: Record<string, { by: (number | null)[]; why: string }> = {
+  /** Lyra's long-term debt less the balance sheet's two lines, oldest year first, in US$ millions. */
+  const APART: Record<string, { by: number[]; why: string }> = {
     MSFT: { by: [17, -22, -40], why: 'the note it is read from is rounded to a tenth of a billion' },
     AMD: { by: [70, 136, 0], why: 'the balance sheet puts the part due in a year inside short-term debt' },
     MU: { by: [-1281, -2054, -3044], why: 'the balance sheet adds finance leases' },
     UBER: { by: [84, 354, 112], why: 'the balance sheet puts the part due in a year in other lines' },
-    ORCL: { by: [null, null, null], why: 'filed as notes payable, which Lyra does not read' },
-    SNOW: { by: [null, null, null], why: 'filed as convertible notes, which Lyra does not read' },
+    ORCL: { by: [10605, 7271, 7199], why: 'the balance sheet puts the part due in a year inside "notes payable and other borrowings"' },
   };
 
   it.each([...new Set(PRINTED.map(({ symbol }) => symbol))])('%s is the balance sheet, or apart from it by a known amount', (symbol) => {
     PRINTED.filter((period) => period.symbol === symbol).forEach((period, i) => {
       const got = own(period).longTermDebt;
-      const apart = APART[symbol]?.by[i];
-      // Not known, and never said to be nought.
-      if (apart === null) expect(got).toBeNull();
-      else expectAmount(got, period.longTermDebt! + (period.currentDebt ?? 0) + (apart ?? 0), half(period));
+      // Snowflake had none in its first year here, so there is none to read: not known, and never said to be nought.
+      if (period.longTermDebt === null) expect(got).toBeNull();
+      else expectAmount(got, period.longTermDebt + (period.currentDebt ?? 0) + (APART[symbol]?.by[i] ?? 0), half(period));
     });
+  });
+});
+
+describe('debt under the names that were not read, or were only a part', () => {
+  it.each(PRINTED_DEBT.map((printed) => [`${printed.symbol} ${printed.periodEnd}`, printed] as const))('%s is all of it, or not known', (_name, { symbol, periodEnd, later, due, leases = 0 }) => {
+    const got = readOn(symbol, reportDay(symbol, periodEnd))!;
+    expect(got.periodEnd).toBe(periodEnd);
+    // Cognizant's filing does not say its US$33m of short-term debt belongs to the US$543m, so neither is given as the whole.
+    // Ondas files four kinds of note due within a year, and which of them belong together is not said.
+    if (symbol === 'CTSH' || symbol === 'ONDS') expect(got.longTermDebt).toBeNull();
+    // PayPal's part due within a year is in its repayment table before costs, US$1m over what the note prints.
+    else expectAmount(got.longTermDebt, later + due - leases, 1.5);
   });
 });
 

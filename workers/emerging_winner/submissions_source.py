@@ -88,6 +88,7 @@ def compact_submissions(subs: Optional[dict]) -> dict:
     dates = recent.get("filingDate") or []
     accessions = recent.get("accessionNumber") or []
     docs = recent.get("primaryDocument") or []
+    periods = recent.get("reportDate") or []
     form4s: list[dict] = []
     for i, form in enumerate(forms):
         if form not in ("4", "4/A"):
@@ -100,6 +101,8 @@ def compact_submissions(subs: Optional[dict]) -> dict:
             "doc": str(docs[i]) if i < len(docs) else "",
             # A 4/A corrects an earlier Form 4 and can say its trades again. A reader that adds trades up must not count both.
             **({"amended": True} if form == "4/A" else {}),
+            # The day the form reports on: an amended form is for the same day as the one it corrects.
+            **({"period": str(periods[i])} if i < len(periods) and periods[i] else {}),
         })
     out["form4_index"] = form4s
     return out

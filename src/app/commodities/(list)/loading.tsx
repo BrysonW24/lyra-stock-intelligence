@@ -4,12 +4,13 @@ import { RailRoom } from '@/components/RailRoom';
 import { TilesOutline } from '@/components/ScreenKitCharts';
 import { PageHeader } from '@/components/ScreenKitForms';
 import { SKELETON } from '@/components/phone/Figure';
+import { COMMODITIES } from '@/lib/commodities';
 
 const CARD = 'terminal-panel rounded-panel p-[16px]';
 
 /**
  * Commodities while it loads, as explore-commodities-v3.html draws it: its name is said from the first moment,
- * over grey outlines in the page's own shape, the tiles and then the rows. The page draws the app's header, so
+ * over grey outlines in the page's own shape: the board, the tiles and then the rows. The page draws the app's header, so
  * this keeps only its height and the logo, as src/app/loading.tsx does.
  */
 export default function CommoditiesLoading() {
@@ -25,6 +26,17 @@ export default function CommoditiesLoading() {
         <div className="mx-auto max-w-3xl space-y-[12px] xl:max-w-[1160px]">
           <PageHeader title="Commodities" sub="The raw materials behind the build-out" backHref="/" />
           <p role="status" className="sr-only">Loading the page</p>
+          <div aria-hidden data-board-outline className="grid gap-[12px] xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] xl:items-start xl:gap-[16px]">
+            <div className="grid gap-[12px]">
+              <span className={`block h-[104px] w-full rounded-panel ${SKELETON}`} />
+              <div className={`${CARD} grid gap-[12px]`}>
+                {Array.from({ length: COMMODITIES.length }, (_, row) => (
+                  <span key={row} className={`block h-[46px] w-full ${SKELETON}`} />
+                ))}
+              </div>
+            </div>
+            <span className={`hidden h-[360px] w-full rounded-panel xl:block ${SKELETON}`} />
+          </div>
           <div aria-hidden className="flex gap-[8px]">
             {['w-[72px]', 'w-[112px]', 'w-[80px]', 'w-[80px]'].map((width, place) => (
               <span key={place} className={`block h-11 shrink-0 rounded-full ${width} ${SKELETON}`} />

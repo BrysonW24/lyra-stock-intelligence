@@ -63,6 +63,12 @@ One message a night, however many parts failed. The first words say which part.
 | `schedule_watch` | A timed job Lyra expects has not run, or a scheduled read was not recorded or not delivered. | Now. Open the step "Check the scheduled jobs ran". It names the job and when it last ran. |
 | `price_watch` | The check for old prices could not run. | Open the step "Check every scanned name has a recent price". |
 | `no-price-for-` | A company Lyra scans has had no new price for that many trading days. The ticker follows. | Look the ticker up. It may have stopped trading or changed its name. |
+| `leaving_watch` | The check for companies leaving the market could not run. | Open the step "Check no scanned company is leaving the market". |
+| `notice-of-leaving-the-market-` | An exchange or the company has filed with SEC to end a listing. The form and the ticker follow. | Read the notice, then follow [When a company leaves the market](#when-a-company-leaves-the-market). It can also be about a bond, or a move to another exchange: then there is nothing to do. |
+| `not-in-sec-ticker-list:` | SEC's list of tickers does not have this scanned company. It may have changed its ticker or left. | Look the company up, then follow the steps below. |
+| `now-on-` | SEC has this company on another exchange than the one on file. The exchange and the ticker follow. | Correct `exchange` on its row in `stock_tickers` when a live database change is next approved. Its scan and history carry on. |
+| `new-ticker-not-scanned:` | A company changed its ticker and Lyra does not scan the new one. | Add the new ticker. |
+| `switched-off-with-no-reason-on-the-list:` | That many companies are switched off, and their pages cannot say why. | Find them in `stock_tickers`, then follow the steps below. |
 | `events`, `fundamentals`, `intelligence`, `dividends`, `scout`, `insider_buys` or `crossover` | That job did not finish. | Open its step in the run. If only one failed, wait one night: it runs again. |
 | `emerging_winner`, `emerging_winner_outcomes` or `emerging_winner_monitor` | A step of the emerging winner record did not finish. | Open its step in the part named emerging-winner. |
 
@@ -79,6 +85,7 @@ One message a night, however many parts failed. The first words say which part.
 | `Lyra indicators FAILED` | Too few of the market charts were up to date, one publisher has been shut for three days, or a read or save failed. | Wait once. Today, if it comes two days running | Open the run. It names the charts or the publisher. | Nothing more | `.github/workflows/indicators.yml` |
 | `Lyra world sessions FAILED` | More than a quarter of the world market list was unread, or a save failed. | Wait. The next run reads the whole list again | If it comes three times in a day, open the run. | Nothing more | `.github/workflows/world-sessions.yml` |
 | `Lyra economy figures - the daily read failed` | Today's Australian economy figures were not read. The last copies stay on the page. | Wait once | If it comes two days running, follow [economy-figures.md](economy-figures.md). | The alert channel, `APP_BASE_URL` and `NOTIFICATION_DISPATCH_SECRET` | `.github/workflows/economy-figures.yml` |
+| `Lyra factor days - today's ranking factors were not kept` | The day's ranking factors were not saved: the scan of the close failed or covered only some names, the scores could not be read, or the save failed. Nothing is saved from such a scan, and a missed day is not made up later. Only sent while `FACTOR_DAYS_ENABLED` is 1. | Wait once | Open the run. Its answer names the reason. If it comes two days running, tell the lane that owns the scan or the store it names. | The alert channel, `APP_BASE_URL` and `NOTIFICATION_DISPATCH_SECRET` | `.github/workflows/factor-days.yml` |
 | `Lyra daily news FAILED` | Company news or the open feeds were not collected before a read. | Wait. It runs three times a day | If it comes twice in a day, open the run. The red step says which of the two failed. | Nothing more | `.github/workflows/daily-news.yml` |
 | `Lyra company facts FAILED` | The US regulator's site refused or stopped answering, or the job stopped. The last good facts stay. | Wait. It asks again the next day | If it comes three days running, open the run. | Nothing more | `.github/workflows/company-facts.yml` |
 | `Lyra filing summaries FAILED` | More than half the companies' filings could not be read, or the job stopped. | Wait one night | If it comes two nights running, open the run. | Nothing more | `.github/workflows/filing-summaries.yml` |
@@ -172,3 +179,14 @@ Found while writing this page. No wording was changed.
 | `Lyra nightly FAILED:` with `failed workers: none` | It says this when the step that failed was the results marking, the daily digest, the trimming of old rows or the delivery sweep. |
 | `Lyra nightly FAILED:` with `schedule_watch` | It does not name the job that did not run. The run does. |
 | `Lyra delivery watch - a message was not delivered` | It says this even when the check itself stopped and no message is known to be missing. |
+
+## When a company leaves the market
+
+It was bought, it failed, or its shares now trade under other letters.
+
+1. Read the company's own notice, or the exchange's. A news story is not enough.
+2. On or after the day it ends, add one entry to `contracts/ended-listings.json`: the ticker, the day, the short words, the sentence, the source, and the new ticker if there is one. If the notice says what each share became in cash, add it as `final`. Leave out what no source says.
+3. Release it. From then on the scan, the scores and the alerts leave the company out, its future dates go from the calendar, and its page, Portfolio, Watchlist and Practice say what happened. Anyone who holds or watches it is told once on Home. Nothing stored is deleted.
+4. Look at the next scan: the company is not in it, and the count is one lower.
+
+To stop it before a release, set `is_active` to false on its row in `stock_tickers`. That is a live database change and needs the owner's yes.

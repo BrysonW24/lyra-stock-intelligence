@@ -105,6 +105,7 @@ const reviewedHosts = new Set([
   'www.microsoft.com',
   'www.nexgenenergy.ca',
   'www.niocorp.com',
+  'www.nist.gov',
   'www.nrc.gov',
   'www.planet.com',
   'www.prnewswire.com',

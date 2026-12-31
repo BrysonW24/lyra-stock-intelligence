@@ -439,6 +439,16 @@ describe('a ticker Lyra has retired', () => {
     expect(data.retiredSymbols).toEqual(['ANSS']);
   });
 
+  it('is retired by the list of endings alone, while the database still has it switched on', async () => {
+    tables.stock_tickers = { data: [tickerRow('ANSS', true), tickerRow('NVDA', true)], error: null };
+    const data = await getDashboardData();
+    expect(data.signals.map((s) => s.symbol)).toEqual(['NVDA']);
+    expect(data.tickers.map((t) => t.symbol)).toEqual(['NVDA']);
+    expect(data.retiredSymbols).toEqual(['ANSS']);
+    expect(data.portfolio[0].currentPrice).toBeNaN();
+    expect(lookupMarketQuote).not.toHaveBeenCalled();
+  });
+
   it('gets no price on a holding or a watch row', async () => {
     const data = await getDashboardData();
     expect(data.portfolio[0].currentPrice).toBeNaN();

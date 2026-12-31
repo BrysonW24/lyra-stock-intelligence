@@ -375,6 +375,28 @@ describe('once its price is reached', () => {
     expect(rowsOf('paper_trade_ideas')[0]).toMatchObject({ bought_at: '2026-12-11T21:00:00.000Z' });
   });
 
+  it('is set against the fund at its own open when it is bought as the day opens', async () => {
+    market.days = { AAPL: [TUESDAY, day('2026-12-09', 175, 177, 172, 176)], QQQ: [day('2026-12-09', 600, 615, 598, 612)] };
+    await account();
+    expect(orderRow()).toMatchObject({ status: 'filled', filled_at: '2026-12-09T21:00:00.000Z' });
+    expect(rowsOf('paper_trade_ideas')[0]).toMatchObject({ index_symbol: 'QQQ', index_entry_price: 600 });
+  });
+
+  it.each([
+    ['the fund has no open that day', [{ ...day('2026-12-09', 600, 615, 598, 612), range: null }]],
+    ['the fund has no such day', []],
+  ])('has no fund price when %s', async (_what, fund) => {
+    market.days = { AAPL: [TUESDAY, day('2026-12-09', 175, 177, 172, 176)], QQQ: fund };
+    await account();
+    expect(rowsOf('paper_trade_ideas')[0]).toMatchObject({ index_symbol: 'QQQ', index_entry_price: null });
+  });
+
+  it('never takes the open of the fund for a price reached later in the day', async () => {
+    market.days = { ...market.days, QQQ: [day('2026-12-11', 600, 615, 598, 612)] };
+    await account();
+    expect(rowsOf('paper_trade_ideas')[0]!.index_entry_price).not.toBe(600);
+  });
+
   it('is bought once however often the account is opened, even twice at once', async () => {
     await Promise.all([account(), account(), settlePracticeOrders()]);
     await account();
@@ -1152,6 +1174,16 @@ describe('a sale that waits, once its price is reached', () => {
     await account();
     expect(sold()).toMatchObject([{ exit_price: 12.59 }]);
     expect(await sale()).toMatchObject({ split: true, quantity: 60, stop: 14, outcome: { state: 'filled', price: 12.59, made: -144.6 } });
+  });
+
+  it('is set against the fund at its own open when it sells as the day opens', async () => {
+    add('paper_trade_ideas', { user_id: reader, paper_trade_id: trades()[0]!.id, symbol: 'AAPL', index_symbol: 'QQQ', index_entry_price: 590 });
+    await wait({ sells: 'stop', stop: 140 });
+    market.days.QQQ = [day('2026-12-10', 570, 584, 566, 580)];
+    comes(GAP);
+    await account();
+    expect(sold()).toMatchObject([{ exit_price: 125.87 }]);
+    expect(rowsOf('paper_trade_ideas')).toMatchObject([{ index_entry_price: 590, index_exit_price: 570 }]);
   });
 
   it('is never a stop typed as a note when the shares were bought', async () => {

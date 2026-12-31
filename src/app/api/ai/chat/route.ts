@@ -41,6 +41,7 @@ import type { DashboardData } from '@/types/scanner';
 import { buildScoreHistory, type ScoreDay } from '@/lib/live-signals';
 import { getMarketContextLive } from '@/lib/market-context-live';
 import { currentAnnualFiling, researchFor, researchLeftOut, researchText } from '@/lib/ai/company-research';
+import { sidesOf } from '@/lib/ai/both-sides';
 import { addStoredResearch, NO_ACCOUNTS } from '@/lib/ai/company-research-live';
 import { freeDaySpent } from '@/lib/ai/free-pool';
 import { lookupPlan, LOOKUPS_UNREAD, shortlistNeeded } from '@/lib/ai/small-company-lookups';
@@ -49,7 +50,7 @@ import { companyRows } from '@/lib/ai/small-company-rows';
 import { accountsPicture, answerSources, asksAboutAccounts, asksHowBookWent, bookPicture, pulseLine, rowsPulse } from '@/lib/ai/answer-pictures';
 import { readSecCompany } from '@/lib/sec/read';
 import { priceWords, type PriceWords } from '@/lib/ai/price-words';
-import { askedNames } from '@/lib/ai/asked-names';
+import { askedNames, everyAskedName } from '@/lib/ai/asked-names';
 import { mayAskForRanking, rankedCompanies, rankedReply, rankingAsk, rankingRefusal } from '@/lib/ai/ranked-answer';
 import { readRankingFactors } from '@/lib/ai/ranked-live';
 import {
@@ -805,7 +806,8 @@ export async function POST(request: NextRequest) {
     // Prefer a typed name even when a different ticker is open. The previous question is useful for a follow-up.
     const current = askedNames(data.signals, questions.at(-1) ?? '', null);
     const entries = researchFor(data, current.length ? current : asked);
-    const leftOut = researchLeftOut(data, current.length ? current : asked);
+    // Every name, not the first few: a seventh is said to be left out, never dropped.
+    const leftOut = researchLeftOut(data, current.length ? everyAskedName(data.signals, questions.at(-1) ?? '', null) : everyAskedName(data.signals, questions.join('\n'), screen));
     // A question about small companies, contracts, raisings, past results or a goal gets what Lyra's own stores hold for it.
     const plan = lookupPlan(questions, screen);
     const calendar = readCalendarForAi();
@@ -826,6 +828,7 @@ export async function POST(request: NextRequest) {
         dashboard: buildGrounding(withoutSplitDoubt(data, card), new Date(), market, { cardOwnsBook: cardOwnsBook(card), screen, timeZone: readerZone, soloMode, closeSetups, fundMoves, fundStatus, ipoRead, calendarRead, economyRead, deviceNames: deviceBookNames(soloContext), asked, signedOut: !authenticated && !soloMode, shortlist: shortlistNeeded(questions, screen, plan), typed: questions.join('\n') }),
         research: researchText(research, leftOut),
         companies: companyEvidence(data.signals, research),
+        sides: sidesOf(research),
         ...(lookups?.text ? { lookups: lookups.text } : {}),
         card: card ? renderContextCard(card) : '',
         deviceBook: soloGrounding,

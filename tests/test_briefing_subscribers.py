@@ -254,3 +254,10 @@ def test_an_email_subscriber_is_not_sent_without_an_unsubscribe_link(monkeypatch
     outcome = bs.deliver_to_subscribers(client, [subscriber], items=_items(), day_label=DAY, desk_notes={}, today=TODAY, settings=_settings(resend_api_key="re_test"), silent=False)
     assert outcome == bs.SubscriberOutcome(attempted=1, reached=0, already=0, failed=1, unsubscribed=0)
     assert client.updates[0][2]["last_error"].startswith("APP_BASE_URL or the link secret missing")
+
+
+def test_no_telegram_copy_goes_when_the_choice_cannot_be_read():
+    subscribers = [bs.parse_subscriber(_sub()), bs.parse_subscriber(_sub(id="mail", channel="email", email="friend@example.com", telegram_chat_id=None))]
+    away = _Client(raise_on_select=RuntimeError("away"))
+    assert [s.id for s in bs.without_scheduled_chats(away, subscribers)] == ["mail"]
+    assert bs.without_scheduled_chats(away, subscribers[1:]) == subscribers[1:], "email alone asks nothing"

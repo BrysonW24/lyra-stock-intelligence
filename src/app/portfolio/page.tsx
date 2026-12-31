@@ -24,7 +24,9 @@ export default async function PortfolioPage() {
 
   return (
     <AppShell data={data}>
-      <PortfolioView data={data} calendar={lookCalendar(calendar)} limits={limits} firstView simple={simple} showDividends={!data.unavailable} sample={sample} inTheNews={inTheNews ? <HoldingsInTheNews news={inTheNews} /> : undefined} start={tourShown((await cookies()).get(TOUR_BOOK_COOKIE)?.value)} />
+      <div data-follows-text>
+        <PortfolioView data={data} calendar={lookCalendar(calendar)} limits={limits} firstView simple={simple} showDividends={!data.unavailable} sample={sample} inTheNews={inTheNews ? <HoldingsInTheNews news={inTheNews} /> : undefined} start={tourShown((await cookies()).get(TOUR_BOOK_COOKIE)?.value)} />
+      </div>
     </AppShell>
   );
 }

@@ -43,6 +43,12 @@ jobs:
       - name: Summarise new filings
         run: python -m workers.filing_summaries.filing_summary
 
+      # Each new annual and quarterly report against last year's, part by part. No model and no key: SEC's free files only.
+      # It stops itself after eight minutes. Until migration 173 is applied it prints a notice and stops green.
+      - name: Compare new reports with last year's (SEC -> filing_comparisons)
+        if: ${{ !cancelled() }}
+        run: python -m workers.filing_compare.nightly
+
       # OFF until the repository variable ENABLE_SMALL_FILINGS is 'true', which is the founder's. About half a minute, on
       # SEC's free index, with no model. It runs even when the summaries failed: the two need nothing from each other.
       - name: Save the small companies' filing lists (SEC index -> small_cap_source_events)
@@ -61,7 +67,7 @@ jobs:
       - uses: ./.github/actions/notify-failure
         with:
           title: Lyra filing summaries FAILED
-          detail: summarise=${{ needs.summarise.result }} - more than half the companies could not be read from SEC EDGAR, or the job crashed.
+          detail: summarise=${{ needs.summarise.result }} - SEC EDGAR refused or could not be read for more than half the companies, or a step crashed.
           telegram-bot-token: ${{ secrets.OPS_TELEGRAM_BOT_TOKEN }}
           telegram-chat-id: ${{ secrets.OPS_TELEGRAM_CHAT_ID }}
           slack-webhook: ${{ secrets.OPS_SLACK_WEBHOOK_URL }}

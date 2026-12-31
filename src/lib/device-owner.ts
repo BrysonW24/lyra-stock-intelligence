@@ -123,6 +123,7 @@ export function ownKey(name: OwnName): string | null {
 
 export const SAVED_QUESTIONS = 'lyra.savedPrompts.v1';
 export const SAVED_RESEARCH = 'lyra.researchQueue.v1';
+export const RESEARCH_QUESTIONS = 'lyra.researchQuestions.v1';
 
 /** Where a list of the reader's own is kept: per account, with a visitor's apart. Solo has one local profile and its plain name. */
 function listKey(name: string): string | null {
@@ -139,6 +140,9 @@ function listKey(name: string): string | null {
  * always used one local profile, so it keeps its original list.
  */
 export const savedQuestionKey = (): string | null => listKey(SAVED_QUESTIONS);
+
+/** Research questions with their evidence. There was never a list of these from before each account had its own. */
+export const researchQuestionsKey = (): string | null => listKey(RESEARCH_QUESTIONS);
 
 /**
  * Saved names and their notes. A list from before each account had its own goes to the account shown to own what was

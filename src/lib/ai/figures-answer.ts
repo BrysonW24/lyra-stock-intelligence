@@ -26,7 +26,9 @@ import { extractSymbols } from '@/lib/ai/question-signals';
 import { formatSignedPercent, formatVolumeRatio } from '@/lib/format';
 import { dayLabel } from '@/lib/local-day';
 import { exchangeDayOf } from '@/lib/price-as-of';
-import { changeText, isKnown, scoredAtWords, scoreText } from '@/lib/score-words';
+import { partsAfter } from '@/lib/score-change';
+import { comparedText } from '@/lib/score-comparison';
+import { isKnown, scoredAtWords, scoreText } from '@/lib/score-words';
 
 const STATUS_WORDS: Record<string, string> = {
   strong_setup: 'strong setup',
@@ -91,7 +93,7 @@ function signalLine(signal: SignalRow): string {
   // A row with no score has no day for one.
   const scored = !isKnown(signal.score) ? '' : at ? `, scored ${at[0]!.toLowerCase()}${at.slice(1)}` : ', the day of the score not known';
   return (
-    `- ${signal.symbol}: ${isKnown(signal.score) ? `score ${scoreText(signal.score)} (${changeText(signal.scoreDelta, signal.score)})` : 'no score yet'}, ${status}, ` +
+    `- ${signal.symbol}: ${isKnown(signal.score) ? `score ${scoreText(signal.score)} (${comparedText(signal)}${partsAfter(signal)})` : 'no score yet'}, ${status}, ` +
     `${isKnown(signal.priceChange1d) ? `${formatSignedPercent(signal.priceChange1d)} on ${moved ? dayLabel(moved) : 'a day not known'}` : "day's move not read"}, RSI ${Math.round(signal.rsi)}, volume ${formatVolumeRatio(signal.volumeRatio)}${scored}`
   );
 }

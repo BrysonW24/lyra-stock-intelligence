@@ -291,6 +291,12 @@ describe('what the scheduled run prints', () => {
     expect(run.out).toContain(field);
   });
 
+  it('reports a read that came too late as skipped, not sent, and fails', async () => {
+    const run = await fire(200, { status: 'too_late', recipients: 0, delivered: 0, failed: 0, lateBy: 635 });
+    expect(run.code).toBe(1);
+    expect(run.out).toContain('::error::circle-read: skipped, not sent: this firing came 635 minutes after');
+  });
+
   it.each(['', '--accounts'])('reports a slot that could not be reserved as skipped, not sent, and fails %s', async (flag) => {
     const run = await fire(200, { status: 'not_sent', recipients: 2, delivered: 0, failed: 0, skipped: 2, unreserved: 2 }, ...(flag ? [flag] : []));
     expect(run.code).toBe(1);

@@ -156,6 +156,15 @@ describe('MoveBars', () => {
     expect(classOf(screen.getByText('-A$100'))).toContain('text-negative');
   });
 
+  it('puts a mark before a name and tints the one row the others are set against', () => {
+    render(<MoveBars label="Moves" rows={[{ name: 'NVDA', value: 2, text: '+2%', lead: <i data-testid="mark" /> }, { name: 'AMD', value: 1, text: '+1%', picked: true }]} />);
+    const [first, second] = screen.getAllByRole('listitem');
+    expect(within(first!).getByTestId('mark')).toBeTruthy();
+    expect(first!.hasAttribute('data-picked')).toBe(false);
+    expect(second!.hasAttribute('data-picked')).toBe(true);
+    expect(classOf(second)).toContain('bg-blue-tint');
+  });
+
   it('keeps every bar on one scale, so a bar half the size is half as long', () => {
     render(<MoveBars label="Moves" rows={rows} />);
     const width = (name: string) => parseFloat((screen.getByText(name).closest('li')?.querySelector('[data-bar]') as HTMLElement).style.width);
