@@ -19,6 +19,7 @@ import {
   getTheme,
   getNode,
   CAPITAL_EVENTS,
+  isAgreed,
   quarterEnded,
   type StoredFundMove,
   type ThemeCompany,
@@ -126,8 +127,9 @@ function gatherPoints(company: ThemeCompany, momentum: number | undefined, nowMs
   }
 
   // Capital events with this symbol - classify government vs big-tech by the actor.
+  // A deal not yet agreed is no signal of money.
   for (const ev of CAPITAL_EVENTS) {
-    if (ev.symbol?.toUpperCase() !== sym) continue;
+    if (ev.symbol?.toUpperCase() !== sym || !isAgreed(ev)) continue;
     const gov = GOVERNMENT_ACTORS.test(ev.actor);
     const bigTech = HYPERSCALER_ACTORS.test(ev.actor);
     const amount = ev.amountUsdM ? (ev.amountUsdM >= 1000 ? `$${(ev.amountUsdM / 1000).toFixed(1)}B` : `$${ev.amountUsdM}M`) : '';

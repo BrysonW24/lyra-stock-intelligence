@@ -14,6 +14,7 @@ import {
   type LifecycleStage,
 } from '@/lib/small-cap-lifecycle';
 import { BACKING_CHECKS } from '@/lib/backing-checks';
+import { buildSignalIntelligence } from '@/lib/signal-intelligence';
 import { SMART_MONEY, isExampleRow } from '@/lib/smart-money';
 import { getCapitalEvents, getSmallCapCompanies, type CapitalEvent, type ThemeCompany } from '@/lib/world-radar';
 import { buildEmergenceGrounding } from '@/lib/ai/chat-context';
@@ -202,6 +203,26 @@ describe('governmentBackedCount', () => {
     const before = governmentBackedCount([]);
     expect(governmentBackedCount([event(first, 'NASA'), event(first, 'US Army'), event(second, 'Microsoft')])).toBe(before + 1);
     expect(governmentBackedCount([event('NOTSMALL', 'NASA')])).toBe(before);
+  });
+
+  it('counts an agreed deal, never a notice, preliminary terms or a loan with conditions still to meet', () => {
+    const before = governmentBackedCount([]);
+    const kind = (type: string) => [{ ...event(first, 'NASA'), type }];
+    for (const type of ['contract', 'grant', 'loan']) expect(governmentBackedCount(kind(type)), type).toBe(before + 1);
+    for (const type of ['contract-notice', 'proposed-grant', 'conditional-loan']) {
+      expect(governmentBackedCount(kind(type)), type).toBe(before);
+      expect(backingFor(first, kind(type)).sources, type).toEqual(backingFor(first, []).sources);
+    }
+    // Agreed with one body, still open with another: the agreed one counts.
+    expect(governmentBackedCount([...kind('contract-notice'), event(first, 'US Army')])).toBe(before + 1);
+  });
+
+  it('gives Energy Fuels and Novonix no government backer for loans that are still conditional', () => {
+    for (const symbol of ['UUUU', 'NVX']) {
+      expect(backingFor(symbol).government, symbol).toBe(false);
+      const signals = buildSignalIntelligence().feed.filter(({ entity }) => entity === symbol);
+      expect(signals.filter(({ kind }) => kind === 'gov-award' || kind === 'capital-event'), symbol).toEqual([]);
+    }
   });
 
   it('with no written research, counts the rows checked against a source and nothing else', () => {

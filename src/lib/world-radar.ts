@@ -571,6 +571,12 @@ const EVENT_WORDS: Record<string, [string, string?]> = {
  * in is the row's second line, so a company spending on itself is not named twice. The amount, when the
  * event has one, goes before these words.
  */
+/** Kinds that are not final: a notice, preliminary terms, or a loan with conditions still to meet. */
+const NOT_AGREED: ReadonlySet<string> = new Set(['contract-notice', 'conditional-loan', 'proposed-grant']);
+
+/** True once both sides have agreed the deal. Only then is the money behind a company. */
+export const isAgreed = ({ type }: Pick<CapitalEvent, 'type'>): boolean => !NOT_AGREED.has(type);
+
 /**
  * Crowding and News in words, as the opened theme draws them ("Low", "Rising"). The cut points are the
  * ones the company scoring already uses for crowding: 40 and under is low, 70 and over is crowded.
