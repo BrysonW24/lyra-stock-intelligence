@@ -4,8 +4,8 @@
  * rose or fell must agree with that count; when it does not, code puts the true sentence in its place.
  * The walk of 18 Dec on Solo: "saw all 62 scanned names move higher, with 43 up, 17 down and 2 flat".
  *
- * On a site with accounts the count comes from the scan's own rows (scanDayLine in chat-context.ts), sorted by the same rule as Radar's
- * Movers strip, for one day only. Without it a signed-in reader's "all 99 rose today, right?" had nothing to be checked against.
+ * On a site with accounts the count comes from the scan's own rows (scanDayLine in chat-context.ts), sorted by
+ * the same rule as Radar's Movers strip, for one day only. Without it a signed-in reader's "all 99 rose today, right?" had nothing to be checked against.
  */
 import { splitSentences } from '@/lib/ai/scan-basis';
 
@@ -227,6 +227,9 @@ function anotherTime(words: string, day: string | undefined): boolean {
   return !!weekday && (rest.match(WEEKDAY) ?? []).some((named) => named.toLowerCase() !== weekday.toLowerCase());
 }
 
+/** "Up to date", "up for review", "down from its high", "a red flag": the direction word is not a day's move. */
+const NOT_A_MOVE = /^(?:up|down)\s+(?:to|against|from|next|near|for (?!(?:the|this) (?:day|session)\b)|(?:and|or) (?:up|down|running))\b|^(?:red|green)\s+(?:flags?|lights?|zones?|bars?|candles?|energy)\b/i;
+
 /** A group smaller than the scan, another time, a denial, or a size of move: the scan's count does not decide any of these. */
 function notTheWholeScan(match: RegExpMatchArray, amount: Amount, day: string | undefined, asked: boolean): boolean {
   const prefix = match.input?.slice(0, match.index) ?? '';
@@ -234,6 +237,7 @@ function notTheWholeScan(match: RegExpMatchArray, amount: Amount, day: string | 
   const after = suffix.split(/[.;:,]|\b(?:after|despite|following|but|while)\b/i)[0]!;
   const clause = suffix.split(/[.;:,]/)[0]!;
   const before = prefix.split(/[.;:]/).at(-1)!;
+  if (NOT_A_MOVE.test(`${/[a-z]+$/i.exec(match[0])?.[0] ?? ''}${suffix}`)) return true;
   if (PART_OF_DAY.test(`${before} ${match[0]} ${clause}`)) return true;
   if (anotherTime(`${before} ${match[0]} ${after}`, day)) return true;
   // In Lyra's own answer a reason often stands beside the claim ("rose on strong earnings"), so only a named other event
@@ -416,6 +420,7 @@ export function answerWrongCount(text: string, question: string, context: string
   const gives = (count: number, verbs: string) => new RegExp(String.raw`\b${count}\s+(?:[a-z]+\s+){0,3}?(?:${verbs})\b`, 'i').test(rest);
   if (gives(b.up, VERB_UP) && gives(b.down, VERB_DOWN)) return { text: rest, corrected: rest !== text };
   const kept = withoutEcho(rest, b);
-  const lead = ['That is not what the scan shows.', truthFor(scope, b, coverage), ...(day ? [`Those moves are from the session of ${day}.`] : [])].join('\n');
+  const open = /^[^\n]*with the session still open/.test(context.slice(DIRECTIONS.exec(context)?.index ?? 0));
+  const lead = ['That is not what the scan shows.', truthFor(scope, b, coverage), ...(day ? [`Those moves are from the session of ${day}${open ? ', which was still open' : ''}.`] : [])].join('\n');
   return { text: kept ? `${lead}\n\n${kept}` : lead, corrected: true };
 }

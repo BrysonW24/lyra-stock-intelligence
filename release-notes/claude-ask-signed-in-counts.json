@@ -1,8 +1,8 @@
 {
   "title": "Ask puts a wrong count right when you are signed in",
   "highlights": [
-    "Ask now knows how many scanned companies rose and fell in the last session, the same count Radar shows.",
-    "If you say every company rose and they did not, Ask gives you the real count and its day.",
+    "Ask now knows how many scanned companies rose and fell, and on which day.",
+    "If you say every company rose and they did not, Ask gives you the real count.",
     "A question such as \"Did all 99 rise?\" is answered as a question."
   ],
   "bump": "patch"
