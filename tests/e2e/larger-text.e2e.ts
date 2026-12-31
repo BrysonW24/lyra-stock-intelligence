@@ -182,6 +182,7 @@ for (const width of [320, 375, 1280]) {
       await page.waitForTimeout(500);
       await page.screenshot({ path: `import-shots/larger-text-charts-${tab.replace(' ', '-')}-${info.project.name}-${width}.png`, fullPage: true });
       expect(await faults(page), tab).toEqual([]);
+      expect(await pastCard(page), tab).toEqual([]);
     }
   });
 
@@ -195,6 +196,7 @@ for (const width of [320, 375, 1280]) {
     await expect(page.locator('[data-sale]')).toHaveCount(2);
     await page.screenshot({ path: `import-shots/larger-text-sold-${info.project.name}-${width}.png`, fullPage: true });
     expect(await faults(page)).toEqual([]);
+    expect(await pastCard(page)).toEqual([]);
   });
 }
 
