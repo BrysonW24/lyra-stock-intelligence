@@ -286,3 +286,18 @@ describe("an order's own screen", () => {
     expect(button('Cancel the pretend order')).toBeTruthy();
   });
 });
+
+describe('the company before a kind is picked', () => {
+  it('does not say a price is missing when none was asked for, as with no accounts', async () => {
+    replies.offer = [{ body: { ok: false, wait: true, reason: 'A waiting order is kept in an account, and this copy of Lyra has none.' } }];
+    await picker();
+    expect(await screen.findByText('Price not read yet')).toBeTruthy();
+    expect(screen.queryByText('No price read')).toBeNull();
+  });
+
+  it('says so when a price was asked for and did not come', async () => {
+    replies.offer = [{ status: 500, body: { ok: false, reason: 'Lyra could not read a price just now, so try again.' } }];
+    await picker();
+    expect(await screen.findByText('No price read')).toBeTruthy();
+  });
+});
