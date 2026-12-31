@@ -35,8 +35,8 @@ afterEach(() => {
 });
 
 describe.each([['a trade', undoTrade, 'trades'], ['a watched name', removeWatched, 'watchlist']] as const)('undoing %s', (_what, route, path) => {
-  it('says it could not be confirmed when the database gave no answer', async () => {
-    db.error = { code: '', message: 'TypeError: fetch failed' };
+  it.each([['', 'TypeError: fetch failed'], ['08006', 'connection failure']])('says it could not be confirmed when the answer was lost, with the code "%s"', async (code, message) => {
+    db.error = { code, message };
     const lost = await undo(route, path);
     expect(lost).toMatchObject({ ok: false, unsure: true });
     expect(lost.error).toMatch(/could not confirm/);
