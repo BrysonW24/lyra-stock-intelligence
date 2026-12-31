@@ -44,6 +44,13 @@
  * MEANINGFUL_EDGE_PCT, so its line would read "not passed". The pass mark, the costs, the yardsticks, the counting and
  * every threshold did not change.
  *
+ * WHO THE AVERAGE SCANNED STOCK COUNTS, written down on 31 December 2026, after results had been seen and before any
+ * result it applies to. The average was taken over the names scanned on the night it was measured, so a company that is
+ * bought dropped out of days it was scanned on. For a result read to a price on or after 18 January 2027 it also counts
+ * the names that have left since, wherever their own price is stored at both ends (LEAVERS_COUNT_FROM in
+ * workers/stock_scanner/outcome_baseline.py). No earlier result is changed. Worked out before the change, counting them in every
+ * Strong 20-day result would take the gap after costs from -0.07 to -0.08 (Qorvo and Varonis), or -0.09 with Qorvo alone.
+ *
  * A TICKER THAT CHANGES HANDS, written down on 26 December 2026, before any saved row was affected. When a company is
  * bought or renamed its ticker can pass to another company (contracts/ended-listings.json holds the day). This test does
  * not look at that: it would count a setup flagged on or after the day, and a result read on or after it, as any other.

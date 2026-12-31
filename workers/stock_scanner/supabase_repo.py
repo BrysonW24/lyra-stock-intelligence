@@ -196,6 +196,15 @@ class SupabaseRepository:
             returning=_NO_ECHO,
         ).eq("id", run_id).execute()
 
+    def load_left_symbols(self) -> list[str]:
+        """Every ticker on record that is not scanned now. One that never was has no stored prices."""
+        if not self.client:
+            return []
+        rows = _every_row(
+            lambda: self.client.table("stock_tickers").select("symbol").or_("is_active.eq.false,scan_enabled.eq.false").order("symbol")
+        )
+        return [str(row["symbol"]) for row in rows]
+
     def load_active_tickers(self) -> list[Ticker]:
         universe = universe_by_symbol()
         if self.settings.ticker_symbols:
