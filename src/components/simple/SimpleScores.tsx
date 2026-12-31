@@ -66,7 +66,7 @@ export function SimpleScores({ data }: { data: DashboardData }) {
     </SimpleSection>
   );
   if (data.unavailable) return frame(<Notice kind="trouble" headline="Scores are unavailable just now." />);
-  if (data.signals.length === 0) return frame(<Notice headline="No scan yet today" />);
+  if (data.signals.length === 0 && !data.late?.length) return frame(<Notice headline="No scan yet today" />);
 
   const bands = scoreBands(data);
   const run = data.latestRun;
@@ -98,7 +98,8 @@ export function SimpleScores({ data }: { data: DashboardData }) {
       <Band band="strong" label="Strong" edge={scoreBandEdge('strong', bands.edges)} value={bands.strong} />
       <Band band="watch" label="Watch" edge={scoreBandEdge('watch', bands.edges)} value={bands.watch} />
       <Band band="below" label="Below" edge={scoreBandEdge('below', bands.edges)} value={bands.below} />
-      {data.late?.length && run.late ? <Band band="late" label="Not up to date" edge={`${data.late.length} of ${run.late.of}`} value={data.late.length} /> : null}
+      {/* On an old scan the rest are not up to date either, so nothing is said of them. */}
+      {data.late?.length && run.late ? <Band band="late" label={stale ? 'Not ranked' : 'Not up to date'} edge={stale ? 'Older prices than the rest' : `${data.late.length} of ${run.late.of}`} value={data.late.length} /> : null}
       {bands.unscored > 0 && (
         <p className="py-1.5 text-xs text-ink-3" data-unscored>
           {bands.unscored} {bands.unscored === 1 ? 'name has' : 'names have'} no score yet, so {bands.unscored === 1 ? 'it is' : 'they are'} not in a band.

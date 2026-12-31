@@ -53,8 +53,9 @@ export default async function RadarPage({ searchParams }: { searchParams: Promis
       <div data-follows-text>
         <RadarList
           signals={ranked}
-          // Said only of a scan that is itself fresh: an old or failed one has its own words in the frame.
-          late={data.mode === 'supabase' && !data.unavailable && scanAge({ ...data.latestRun, late: null }) === null ? { names: data.late ?? [], of: data.latestRun.late?.of ?? null } : undefined}
+          // Every name taken out of the ranking is listed, whatever the scan's age. The count is said only of a fresh
+          // scan: an old or failed one has its own words in the frame.
+          late={data.mode === 'supabase' && !data.unavailable ? { names: data.late ?? [], of: data.latestRun.late?.of ?? null, old: scanAge({ ...data.latestRun, late: null }) !== null } : undefined}
           dots={dots}
           topEight={topEight}
           // Not waited for: the list is drawn at once and the 30-day lines join it. It never throws.

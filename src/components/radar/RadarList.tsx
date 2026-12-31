@@ -249,8 +249,8 @@ export function RadarList({
   bandEdges,
 }: {
   signals: SignalRow[];
-  /** The names left out of `signals` for having no new price, of how many. `of` is null when that is not known; left out, nothing is said. */
-  late?: { names: readonly LateName[]; of: number | null };
+  /** The names left out of `signals` for having no new price, of how many: null when that is not known. On an `old` scan they are listed and not counted. */
+  late?: { names: readonly LateName[]; of: number | null; old?: boolean };
   /** The same names on two measures at once, still being read when the list is drawn. Leave out where Lyra's own scan is not running. */
   dots?: { scan: Promise<StockDots | null>; sub: string; source: string };
   /** The top eight over five closes, still being worked out when the list is drawn. Leave out where no name has a daily score. */
@@ -575,14 +575,12 @@ export function RadarList({
   const page = (body: ReactNode) => (
     <div className="mx-auto max-w-3xl space-y-3 pb-28 xl:max-w-none xl:pb-6">
       {header}
-      {!late ? null : late.of === null ? (
+      {!late || late.old ? null : late.of === null ? (
         <p data-up-to-date className="text-sub text-ink-2">How many are up to date is not known.</p>
       ) : (
-        <>
-          <UpToDateLine late={behind.length} of={late.of} onOpen={() => setLateOpen(true)} />
-          <LateSheet open={lateOpen && behind.length > 0} names={behind} of={late.of} onClose={closeLate} />
-        </>
+        <UpToDateLine late={behind.length} of={late.of} onOpen={() => setLateOpen(true)} />
       )}
+      <LateSheet open={lateOpen && behind.length > 0} names={behind} of={late?.old ? null : late?.of ?? null} onClose={closeLate} />
       <Beside opened={openedSignal ? openedView(`${OPENED_COLUMN} space-y-3`) : null}>{body}</Beside>
     </div>
   );

@@ -77,15 +77,18 @@ function Squares({ late, of }: { late: number; of: number }) {
   );
 }
 
-export function LateSheet({ open, names, of, onClose }: { open: boolean; names: readonly LateName[]; of: number; onClose: () => void }) {
+/** `of` is null when there is no count to give, as on an old scan: the names are listed and nothing is said of the rest. */
+export function LateSheet({ open, names, of, onClose }: { open: boolean; names: readonly LateName[]; of: number | null; onClose: () => void }) {
   const late = names.length;
   return (
-    <Sheet open={open} title={`${upToDate({ late, of })} up to date`} onClose={onClose}>
+    <Sheet open={open} title={of === null ? `Not ranked, ${formatNumber(late, 0)}` : `${upToDate({ late, of })} up to date`} onClose={onClose}>
       <div className="grid gap-[12px]">
-        <div className="flex items-center gap-[16px]">
-          <Squares late={late} of={of} />
-          <p className="min-w-0 text-body text-ink-2">Each square is a US name Lyra scores.</p>
-        </div>
+        {of === null ? null : (
+          <div className="flex items-center gap-[16px]">
+            <Squares late={late} of={of} />
+            <p className="min-w-0 text-body text-ink-2">Each square is a US name Lyra scores.</p>
+          </div>
+        )}
         <Rows names={names} />
         <p className="text-sub text-ink-3">{late === 1 ? 'It comes back by itself when its price arrives.' : 'They come back by themselves when their prices arrive.'}</p>
       </div>

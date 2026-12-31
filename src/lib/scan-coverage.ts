@@ -22,10 +22,10 @@ export function readScanCoverage(
 const HOUR = 3_600_000;
 type SavedBars = { symbol: string; stock_signals?: readonly { candle_time: string; signal_score: number | null }[] | null };
 
-/** The exchange's day of a US name's newest saved bar. */
-function barDay(row: SavedBars): string | null {
-  const at = Date.parse(row.stock_signals?.[0]?.candle_time ?? '');
-  return Number.isFinite(at) ? nyParts(new Date(at)).date : null;
+/** The exchange's day of a US name's newest saved bar, of those that had closed by `closedBy`. */
+function barDay(row: SavedBars, closedBy = Infinity): string | null {
+  const at = row.stock_signals?.map((bar) => Date.parse(bar.candle_time)).find((time) => time + HOUR <= closedBy);
+  return at === undefined ? null : nyParts(new Date(at)).date;
 }
 
 /**
@@ -72,7 +72,8 @@ export function latePrices(
   const missed = new Set([...unscored.other, ...rows.map((row) => row.symbol.trim().toUpperCase()).filter((name) => !recorded.has(name))]);
   const daily = shown.filter((row) => row.scoredOn === 'daily' && !row.sample && row.priceDay && exchangeOf(row.symbol) === 'US');
   // The scan's own newest day counts too: on the first visit after a quiet spell every daily price can still be yesterday's.
-  const newestDay = [...daily.map((row) => row.priceDay!), ...rows.flatMap((row) => barDay(row) ?? [])].sort().at(-1);
+  // A bar the next scan has begun to save is not this one's.
+  const newestDay = [...daily.map((row) => row.priceDay!), ...rows.flatMap((row) => barDay(row, finished) ?? [])].sort().at(-1);
   const read = new Set(daily.filter((row) => row.priceDay === newestDay).map((row) => row.symbol.trim().toUpperCase()));
   return { names: namesBehind(rows, missed, tooNew, finished).filter((name) => !read.has(name)), of: rows.length };
 }

@@ -50,6 +50,15 @@ describe('names with no new price', () => {
     render(<SimpleScores data={late} />);
     expect(screen.getByRole('link', { name: 'Not up to date, 1 of 2: 1 name. Open it on the radar' }).getAttribute('href')).toBe('/radar?show=behind');
     cleanup();
+    // On an old scan the rest are not up to date either.
+    render(<SimpleScores data={{ ...late, latestRun: { ...late.latestRun, finishedAt: new Date(Date.now() - 3 * 3_600_000).toISOString() } }} />);
+    expect(screen.queryByText('Not up to date')).toBeNull();
+    expect(screen.getByRole('link', { name: 'Not ranked, Older prices than the rest: 1 name. Open it on the radar' })).toBeTruthy();
+    cleanup();
+    // Every name late, and none with a row left: still not "No scan yet today".
+    render(<SimpleScores data={{ ...late, signals: [] }} />);
+    expect(screen.queryByText('No scan yet today')).toBeNull();
+    cleanup();
     render(<SimpleScores data={d} />);
     expect(screen.queryByText('Not up to date')).toBeNull();
   });

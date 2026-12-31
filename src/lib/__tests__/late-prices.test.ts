@@ -48,6 +48,12 @@ describe('latePrices', () => {
     expect(latePrices(run(['AMD'], ['DELL']), rows, shown)).toEqual({ names: ['DELL'], of: 2 });
   });
 
+  it('leaves out a bar the next scan has begun to save when it works out the newest day', () => {
+    const rows = [row('AMD', '2026-12-22T14:30:00+00:00'), row('DELL', hourBefore), row('NVDA')];
+    const shown = [drawn('AMD', '2026-12-21'), drawn('DELL', '2026-12-21'), drawn('NVDA', '2026-12-21')];
+    expect(latePrices(run(['AMD', 'DELL', 'NVDA']), rows, shown)).toEqual({ names: [], of: 3 });
+  });
+
   it('does not count a name whose daily price is a day behind when the scan has its newest hour', () => {
     expect(latePrices(run(['AMD', 'NVDA']), [row('AMD'), row('NVDA')], [drawn('AMD', '2026-12-18'), drawn('NVDA', '2026-12-21')])).toEqual({ names: [], of: 2 });
   });
