@@ -249,7 +249,7 @@ export const EDUCATION_MODULES: EducationModule[] = [
     definition: 'Cash from operations after spending on equipment and other long-lived assets.',
     whyItMatters: 'It shows how much cash remains after those necessary investments.',
     limitations: 'It can swing when spending is uneven, and one period is not a trend. A company may count its spending another way, so its own figure can differ.',
-    howConsoleUsesIt: 'Company figures works it out from the annual report: cash from operations, less payments for property and equipment. A bank has none. The score reads only price and does not use it.',
+    howConsoleUsesIt: 'Company figures works it out from the annual report: cash from operations, less payments for property and equipment, except for a bank. The score reads only price and does not use it.',
   },
   {
     id: 'market-cap',
