@@ -17,10 +17,12 @@ import type { IpoDataset } from '@/lib/ipos-live';
 import { tradingCurrency } from '@/lib/fx';
 import type { DashboardData, PortfolioHolding, SignalRow } from '@/types/scanner';
 import type { MarketContextSnapshot } from '@/lib/market-context';
+import { dayMove } from '@/lib/day-move';
+import { moveSide } from '@/lib/updates/flat-band';
 import { SAMPLE_MACRO_LINE, catalystListLines, scanBasisLine, screenLine } from '@/lib/ai/scan-basis';
 import { dataSourceWords } from '@/lib/data-source-words';
 import { isStrongSetup, strongSetups } from '@/lib/strong-setups';
-import { moveDayWords } from '@/lib/home-words';
+import { moveDayWords, moveSession } from '@/lib/home-words';
 import { watchReasons } from '@/lib/watch-reasons';
 import type { CloseSetups } from '@/lib/updates/solo-read';
 import { sessionLabel } from '@/lib/updates/view';
@@ -334,7 +336,32 @@ export function buildSoloDeviceGrounding(context: SoloDeviceContext, data: Dashb
   return lines.join('\n');
 }
 
-/** Compact, structured snapshot of the user's world for grounding. Numbers come from the scan. */
+/**
+ * The scan's own count for one session, as a line for the model and for the check in breadth.ts. Null when no scanned name has a
+ * move with a day. Names can be on different days (a company that stopped trading keeps its last one), so only the
+ * day most of them share is counted. `listed` is the finished run's own number. Without it no coverage is claimed.
+ */
+export function scanDayLine(data: Pick<DashboardData, 'signals' | 'latestRun'>): string | null {
+  const days = new Map<string, { read: number; open: boolean; up: number; down: number; flat: number }>();
+  for (const signal of data.signals) {
+    const session = signal.sample ? null : moveSession(signal);
+    if (!session) continue;
+    const day = days.get(session.day) ?? { read: 0, open: false, up: 0, down: 0, flat: 0 };
+    day.read += 1;
+    day.open ||= session.open;
+    const move = dayMove(signal.symbol, { signal });
+    if (move) day[moveSide(move.pct)] += 1;
+    days.set(session.day, day);
+  }
+  const [shared] = [...days].sort(([a, x], [b, y]) => y.read - x.read || b.localeCompare(a));
+  if (!shared) return null;
+  const [date, { read, open, up, down, flat }] = shared;
+  if (up + down + flat === 0) return null;
+  const listed = data.latestRun?.coverage?.listed;
+  const coverage = listed !== undefined && listed >= read ? `${read} of ${listed} listed names read. ` : '';
+  return `THE SCAN'S DAY (how many scanned names rose and fell in the session of ${sessionLabel(date)}, counted by code. It covers those names, not an index or the whole market. Never count them yourself): ${coverage}${up} ${open ? 'were' : 'closed'} higher, ${down} lower, ${flat} flat${open ? ', with the session still open' : ''}.`;
+}
+
 /**
  * Solo's market lines. The strip on screen is a sample; the read Updates shows is not: it is the last
  * US session of the names Lyra lists, worked out by code from public closing prices.
@@ -416,6 +443,7 @@ function askedNameLines(signals: SignalRow[], asked: string[], solo: boolean, he
   ];
 }
 
+/** Compact, structured snapshot of the user's world for grounding. Numbers come from the scan. */
 export function buildGrounding(
   data: DashboardData,
   now: Date,
@@ -537,6 +565,10 @@ export function buildGrounding(
       lines.push(`- ${w.symbol}: ${watchedPhrase(w)}, ${w.triggerState}${distance}`);
     }
   }
+
+  // How many names rose and fell. Solo has its own count, in MARKET READ above, so only one is ever given.
+  const day = soloMode ? null : scanDayLine(data);
+  if (day) lines.push(day);
 
   const topSignals = [...data.signals].sort(byScoreDesc).slice(0, 8);
   // What Lyra wants, from the same constants the scorecard uses, so the answer to "what RSI do you want?" and the

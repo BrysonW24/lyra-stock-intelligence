@@ -11,7 +11,7 @@ import { removeOrderClaims } from '@/lib/ai/order-claims';
 import { removeSavedClaims } from '@/lib/ai/saved-claims';
 import { guardWatchlistClaims, plainChips } from '@/lib/ai/watchlist-claims';
 import { guardStrongSetupClaims } from '@/lib/ai/strong-setup-claims';
-import { checkBreadth, plainHyphens } from '@/lib/ai/breadth';
+import { answerWrongCount, checkBreadth, plainHyphens } from '@/lib/ai/breadth';
 import { withBottleneckMonth } from '@/lib/ai/bottleneck-month';
 import { datedCatalystAnswer, removeSampleClaims } from '@/lib/ai/scan-basis';
 import { withSmallCompanyRisk } from '@/lib/ai/small-company-risk';
@@ -279,8 +279,11 @@ export const CHAT_ANSWER: PromptSpec<ChatInput, ChatAnswer> = {
     const dated = datedCatalystAnswer(honest.text, rendered.system);
     // "All 62 names rose" against a read of 43 up and 17 down: code puts the read's own count in its place.
     const breadth = checkBreadth(dated.text, rendered.system);
+    // "All 99 rose today, right?" is the reader's own wrong count: an answer never agrees with it.
+    const last = input.conversation.at(-1);
+    const counted = answerWrongCount(breadth.text, last?.role === 'user' ? last.content : '', rendered.system);
     // A bottleneck score is June's, beside prices that are not: an answer that quotes one says so.
-    const month = withBottleneckMonth(breadth.text, rendered.system);
+    const month = withBottleneckMonth(counted.text, rendered.system);
     // The accounts never back a score, and not while a stored check on them failed: code says which one.
     const accounts = guardAccountsClaims(month.text, rendered.system, input.conversation.at(-1)?.content ?? '');
     // Trading is off: a sentence that says an order was placed is replaced with the truth.
@@ -316,7 +319,7 @@ export const CHAT_ANSWER: PromptSpec<ChatInput, ChatAnswer> = {
         ...(honest.removed ? ['stripped:sample_claim'] : []),
         ...(dated.noted ? ['catalyst_list_dated'] : []),
         ...(dated.corrected ? ['catalyst_nothing_coming'] : []),
-        ...(breadth.corrected ? ['breadth_corrected'] : []),
+        ...(breadth.corrected || counted.corrected ? ['breadth_corrected'] : []),
         ...(month.added ? ['bottleneck_month_added'] : []),
         ...(accounts.corrected ? ['accounts_claim'] : []),
         ...(orders.removed ? ['order_claim'] : []),
