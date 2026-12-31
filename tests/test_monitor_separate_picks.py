@@ -44,7 +44,7 @@ def report_for(monkeypatch, picks, results):
             return results
 
         def fetch_predictions_by_ids(self, ids):
-            return [{"id": p["id"], "symbol": p["symbol"], "probability": p["probability"]} for p in picks if p["id"] in ids]
+            return [{k: p.get(k) for k in ("id", "symbol", "probability", "volatility")} for p in picks if p["id"] in ids]
 
         def fetch_predictions_before(self, cutoff):
             return [p for p in picks if p["predicted_at"] <= cutoff]
@@ -55,28 +55,33 @@ def report_for(monkeypatch, picks, results):
 
 
 def test_early_doublers_and_repeats_cannot_earn_a_place(monkeypatch):
-    doublers = [{**pick(f"new-{i}", 60, f"N{i}"), "probability": 1} for i in range(4)]
-    repeats = [{**pick(f"old-{i}", 700 - i, "SAME"), "probability": 0} for i in range(20)]
+    doublers = [{**pick(f"new-{i}", 60, f"N{i}"), "probability": 1, "volatility": 0.2 + i % 7 / 10} for i in range(40)]
+    repeats = [{**pick(f"old-{i}", 700 - i, "SAME"), "probability": 0, "volatility": 0.2 + i % 7 / 10} for i in range(200)]
     results = [result(p["id"], p["symbol"], True) for p in doublers] + [result(p["id"], "SAME", False) for p in repeats]
-    # Counted as they arrive, these 24 look like a model that finds every winner.
+    # Counted as they arrive, these 240 look like a model that finds every winner.
     assert "candidate" in monitor.model_health(doublers + repeats, results)["verdict"]
     report = report_for(monkeypatch, doublers + repeats, results)
     assert report["matured"] == 1
     assert "live" not in report
-    assert report["coverage"]["not_separate"] == 23
+    assert report["coverage"]["not_separate"] == 239
+
+
+def finished(n):
+    """Picks whose year is over: the first twenty are the ones the model was sure of."""
+    return [{**pick(f"p{i}", 400, f"S{i}"), "probability": int(i < 20), "volatility": 0.2 + i % 7 / 10} for i in range(n)]
 
 
 def test_separate_picks_with_every_result_can_still_earn_it(monkeypatch):
-    picks = [{**pick(f"p{i}", 400, f"S{i}"), "probability": int(i < 4)} for i in range(20)]
-    results = [result(p["id"], p["symbol"], i < 4) for i, p in enumerate(picks)]
+    picks = finished(200)
+    results = [result(p["id"], p["symbol"], i < 20) for i, p in enumerate(picks)]
     report = report_for(monkeypatch, picks, results)
-    assert report["matured"] == 20
+    assert report["matured"] == 200
     assert "candidate" in report["verdict"]
 
 
 def test_a_finished_pick_with_no_result_is_counted_and_blocks_it(monkeypatch):
-    picks = [{**pick(f"p{i}", 400, f"S{i}"), "probability": int(i < 4)} for i in range(21)]
-    results = [result(p["id"], p["symbol"], i < 4) for i, p in enumerate(picks[:20])]
+    picks = finished(201)
+    results = [result(p["id"], p["symbol"], i < 20) for i, p in enumerate(picks[:200])]
     report = report_for(monkeypatch, picks, results)
     assert report["coverage"]["no_result"] == 1
     assert "candidate" not in report["verdict"]

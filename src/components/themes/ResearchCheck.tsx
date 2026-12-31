@@ -111,13 +111,16 @@ const examples: Record<string, { source: string; supplier: string; customer: str
   },
 };
 
-/** How far the supply got when the source was written, on the closed row, so a deal and a delivery never look the same. */
-function Stage({ stage, period }: { stage?: string; period?: string }) {
+/**
+ * How far the supply got when the source was written, on the closed row, so a deal and a delivery never look the same.
+ * `noPeriod`: the source was read again for when the supply is due, and gives nothing. With neither, Lyra has not checked and says nothing.
+ */
+function Stage({ stage, period, noPeriod }: { stage?: string; period?: string; noPeriod?: boolean }) {
   if (!isSupplyStage(stage)) return null;
-  return <span className="block font-normal text-ink-2">{stageWords({ stage, period })}</span>;
+  return <span className="block font-normal text-ink-2">{stageWords({ stage, period })}{noPeriod && !period ? ' · period not stated' : ''}</span>;
 }
 
-type Report = { supplier?: string; customer?: string; kind: string; publisher: string; published: string; url: string; finding: string; limit: string; stage?: string; period?: string };
+type Report = { supplier?: string; customer?: string; kind: string; publisher: string; published: string; url: string; finding: string; limit: string; stage?: string; period?: string; noPeriod?: boolean };
 
 /** Who the record is about comes first, so two rows of one kind and day can be told apart closed. A source can name no buyer. */
 function ReportRow({ report }: { report: Report }) {
@@ -126,7 +129,7 @@ function ReportRow({ report }: { report: Report }) {
       <summary className="min-h-[44px] cursor-pointer py-3 text-sub font-semibold text-ink">
         {report.supplier ? <span className="block">{report.supplier}{report.customer ? ` for ${report.customer}` : ''}</span> : null}
         <span className={report.supplier ? 'block font-normal text-ink-2' : 'block'}>{report.kind} · {writtenDay(report.published)}</span>
-        <Stage stage={report.stage} period={report.period} />
+        <Stage stage={report.stage} period={report.period} noPeriod={report.noPeriod} />
       </summary>
       <div className="space-y-2 pb-3 text-sub text-ink-2">
         <p>{report.finding}</p>

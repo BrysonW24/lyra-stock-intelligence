@@ -110,8 +110,8 @@ describe('a score with no trading day before it', () => {
     for (const scoreDelta of [8, 0, -8]) {
       const gap = row({ score: 60, scoreDelta, scoredOn: 'daily', dailyComparison: null });
       for (const solo of [true, false]) {
-        expect(rowReadLine(gap, solo)).toBe('Not compared - there is no previous trading day to compare it with.');
-        expect(scoreChangeWords(gap, solo)).toBe('no previous trading day to compare it with');
+        expect(rowReadLine(gap, solo)).toBe('Not compared - Lyra has no score for the trading day before.');
+        expect(scoreChangeWords(gap, solo)).toBe('no score for the trading day before');
         for (const words of [rowReadLine(gap, solo), scoreChangeWords(gap, solo)]) expect(words).not.toMatch(MOVES);
       }
     }

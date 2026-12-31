@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HowItIsDoing } from '../HowItIsDoing';
 import { HowItIsDoingCard } from '../HowItIsDoingCard';
+import type { DotStory } from '../dot-story';
 import { doingViews, type Closes } from '../how-it-is-doing';
 
 const mocks = vi.hoisted(() => ({ closes: vi.fn() }));
@@ -80,15 +81,22 @@ describe('the How it is doing card', () => {
     expect(screen.getByText('Past year')).toBeTruthy();
   });
 
-  it('links an open dot to its source, and nothing when the address is not a web address', () => {
+  it('opens a dot\'s panel under the chart, with its source, and no link when the address is not a web address', () => {
     const views = doingViews('NWR', NWR, 'S&P 500', INDEX);
     const pins = (href: string) => views.map(() => [{ at: 10, number: 1, title: 'US Army contract', detail: '11 Sep', href }]);
-    render(<HowItIsDoingCard symbol="NWR" indexName="S&P 500" views={views} pins={pins('https://www.usaspending.gov/a')} />);
+    const stories = (href: string): Record<number, DotStory> => ({ 1: { number: 1, title: 'US Army contract', when: 'Signed Fri 11 Sep', unit: 'US$', days: [{ day: '2026-09-11', name: 'Fri 11 Sep', close: '122.00', move: { text: '+0.4%', tone: 'up' }, marked: true }], foot: ['Lyra does not say why a price moved.'], source: { label: 'Open the award record', href }, others: [] } });
+    const card = (href: string) => <HowItIsDoingCard symbol="NWR" indexName="S&P 500" views={views} pins={pins(href)} stories={stories(href)} />;
+    render(card('https://www.usaspending.gov/a'));
     expect(screen.queryByRole('link')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '1. US Army contract, 11 Sep' }));
-    expect(screen.getByRole('link', { name: 'Open the source for dot 1' }).getAttribute('href')).toBe('https://www.usaspending.gov/a');
+    const panel = screen.getByRole('region', { name: 'Dot 1: US Army contract' });
+    expect(within(panel).getByRole('link', { name: /Open the award record/ }).getAttribute('href')).toBe('https://www.usaspending.gov/a');
+    expect(within(panel).getAllByRole('cell').map((cell) => cell.textContent)).toEqual(['122.00', '+0.4%']);
+    // Pressed again it closes.
+    fireEvent.click(screen.getByRole('button', { name: '1. US Army contract, 11 Sep' }));
+    expect(screen.queryByRole('region', { name: /^Dot 1/ })).toBeNull();
     cleanup();
-    render(<HowItIsDoingCard symbol="NWR" indexName="S&P 500" views={views} pins={pins('javascript:alert(1)')} />);
+    render(card('javascript:alert(1)'));
     fireEvent.click(screen.getByRole('button', { name: '1. US Army contract, 11 Sep' }));
     expect(screen.queryByRole('link')).toBeNull();
   });

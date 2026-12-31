@@ -642,12 +642,19 @@ export const SIZE_WORDS: Record<SizeBucket, string> = {
   micro: 'Very small',
 };
 
-/** How a company is tied to its theme, in words. */
-export const EXPOSURE_WORDS: Record<ExposureType, string> = {
-  direct: 'Works in it directly',
-  supplier: 'Supplies the companies in it',
-  'second-order': 'Gains from it indirectly',
+const EXPOSURE_WORDS: Record<ExposureType, (theme: string) => string> = {
+  direct: (theme) => `Works in ${theme} directly`,
+  supplier: (theme) => `Supplies the companies in ${theme}`,
+  'second-order': (theme) => `Gains from ${theme} indirectly`,
 };
+
+/**
+ * How a company is tied to its theme, in the one set of words every screen and Ask use. The research's own note comes
+ * first where it has one, as it says more than the three kinds do. Away from the theme's own page, name the theme.
+ */
+export function themeTie({ exposure, themeTieNote }: { exposure: ExposureType; themeTieNote?: string }, theme = 'it'): string {
+  return themeTieNote ?? EXPOSURE_WORDS[exposure](theme);
+}
 
 /** What the research makes of a company, in words. Never a step for the reader to take. */
 export const STATE_WORDS: Record<OpportunityState, string> = {

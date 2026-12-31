@@ -35,6 +35,7 @@ import { scanReasons } from '@/components/tickers/scan-reasons';
 import { readingNudge } from '@/lib/learn-nudges';
 import { NameFallCard } from '@/components/portfolio/FallCards';
 import { YourPositionCard } from '@/components/tickers/YourPositionCard';
+import { nextResultsOnce, nextResultsRow } from '@/components/tickers/next-results';
 import { pricePaid } from '@/components/tickers/price-paid';
 import { stockRisks } from '@/components/tickers/stock-risks';
 import { closesOf, yourPosition } from '@/components/tickers/your-position';
@@ -139,7 +140,12 @@ export default async function TickerPage({ params, searchParams }: TickerPagePro
 
   // Read before the page is drawn, so nothing under the price moves. The limits are read only for a name the reader holds.
   const account = data.mode === 'supabase' && data.lookAround !== true;
-  const limits = account && held.length > 0 ? await getAccountLimits() : null;
+  // The next results day only for a name the reader holds or watches: for any other it stays in "How it makes money".
+  const mine = data.mode === 'supabase' && !data.unavailable && signal.sample !== true && (held.length > 0 || Boolean(watch));
+  const [limits, results] = await Promise.all([
+    account && held.length > 0 ? getAccountLimits() : null,
+    mine && tradingCurrency(signal.symbol) === 'USD' ? nextResultsOnce(signal.symbol) : undefined,
+  ]);
   // A browser with no account reads the same year of closes, so it gets the line on the price; a sample row has none.
   const risks = data.mode !== 'demo' && signal.sample !== true
     ? stockRisks({
@@ -180,12 +186,16 @@ export default async function TickerPage({ params, searchParams }: TickerPagePro
           }
           chartLevel={data.mode === 'supabase' && watch && !watch.levelUnchecked ? watch.targetBuyZone ?? undefined : undefined}
           paid={data.mode === 'supabase' ? pricePaid(held, signal.symbol, history.series?.currency) : null}
+          position={position ? <YourPositionCard symbol={signal.symbol} position={position} /> : undefined}
+          results={nextResultsRow(results, null)}
+          yours={data.mode === 'supabase' && (held.length > 0 || Boolean(watch))}
           // With a position the card says what is held, and the sentence under it is left to the watch rule.
           book={
             <>
               {position ? (
                 <div className="grid gap-[12px]">
-                  <YourPositionCard symbol={signal.symbol} position={position} />
+                  {/* A phone has it under the price instead: one copy is always hidden. */}
+                  <div className="min-w-0 max-lg:hidden"><YourPositionCard symbol={signal.symbol} position={position} /></div>
                   <NameFallCard symbol={signal.symbol} currency={currencyOf(held[0]!)} account />
                   {bookSentence}
                 </div>
