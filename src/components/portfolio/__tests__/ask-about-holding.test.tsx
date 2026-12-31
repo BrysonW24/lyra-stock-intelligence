@@ -54,6 +54,8 @@ describe('the question about a holding', () => {
   it('asks nothing of a name outside the scan: Ask has no row for it', () => {
     expect(askHolding(account, 'ZZZ', 'ZZZ', scan)).toBeNull();
     expect(askHolding(account, 'AAA', 'AAA', [])).toBeNull();
+    // No new price while the rest of the scan has one: its row is from an older price, so nothing is asked of it.
+    expect(askHolding(account, 'AAA', 'AAA', [{ symbol: 'AAA', late: true }])).toBeNull();
   });
 
   it('is only for a signed-in account: never a visitor, Solo or example data', () => {
