@@ -111,12 +111,6 @@ def ipo_notices(
         if not 0 <= days_out <= IPO_NOTICE_DAYS:
             continue
         when = "today" if days_out == 0 else "tomorrow" if days_out == 1 else f"in {days_out} days"
-        valuation = ipo.get("valuation_usd_m")
-        valuation_text = (
-            f" Valuation at offer: ~${float(valuation) / 1000:.1f}B USD."
-            if valuation is not None and float(valuation) > 0
-            else ""
-        )
         notices.append(
             EventNotice(
                 kind="ipo_listing",
@@ -125,7 +119,7 @@ def ipo_notices(
                 body=(
                     f"{ipo.get('company_name') or symbol} lists on "
                     f"{ipo.get('exchange') or 'a US exchange'} on {ipo_day.strftime('%d %b')}."
-                    f"{valuation_text} First prints are volatile by nature - the scanner "
+                    " First prints are volatile by nature - the scanner "
                     "needs candle history before it can score a new name."
                 ),
                 event_date=ipo_day,

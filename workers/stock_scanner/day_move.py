@@ -39,6 +39,18 @@ def read_to_the_close(stamp: datetime, zone: ZoneInfo) -> bool:
     return local.time() >= (time(12, 30) if local.date() in _us_early_closes() else time(15, 30))
 
 
+def closed_on(stamp: datetime | None, zone: ZoneInfo) -> date | None:
+    """The exchange day whose close this hourly bar holds, or None when it is not its session's last bar."""
+    if stamp is None or not read_to_the_close(stamp, zone):
+        return None
+    return (stamp.replace(tzinfo=timezone.utc) if stamp.tzinfo is None else stamp).astimezone(zone).date()
+
+
+def short_day(day: date) -> str:
+    """"24 Dec"."""
+    return f"{day.day} {day:%b}"
+
+
 def _session_missing(before: date, latest: date, zone: ZoneInfo) -> bool:
     """Was a session left out between the two days? New York is judged by its calendar. Sydney has none here,
     so a weekday with no bars counts as missing: after a holiday the figure is left off, never mislabelled."""

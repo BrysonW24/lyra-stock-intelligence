@@ -15,7 +15,7 @@ from workers.stock_scanner.alert_engine import portfolio_alert_decisions
 from workers.stock_scanner.digest_job import with_weekly_performance
 from workers.stock_scanner.goal_standing import standing
 from workers.stock_scanner.main import split_adjusted
-from workers.stock_scanner.models import PortfolioPosition
+from workers.stock_scanner.models import PortfolioPosition, StoredClose
 from workers.stock_scanner.portfolio_engine import calculate_portfolio_overlays
 from workers.stock_scanner.review_job import ReviewTarget, compose_review, portfolio_performance_for_user
 
@@ -90,7 +90,7 @@ def test_a_lot_from_before_a_split_still_gets_its_12_month_notice(monkeypatch):
     repo = SimpleNamespace(
         load_active_user_ids=lambda: ["u1"],
         load_portfolio_positions=lambda user_id: [lot(bought="2025-12-15")],
-        latest_close=lambda symbol, timeframe: 150.0,
+        latest_close_read=lambda symbol, timeframe: StoredClose(150.0, None, None),
     )
     settings = SimpleNamespace(notification_dispatch_enabled=True, default_timeframe="1h", default_user_id=None)
     cgt_radar.send_cgt_notices(repo, settings, NOW, Splits())
@@ -189,7 +189,7 @@ def test_no_12_month_notice_is_sent_on_a_gain_that_could_be_from_before_a_split(
     repo = SimpleNamespace(
         load_active_user_ids=lambda: ["u1"],
         load_portfolio_positions=lambda user_id: [lot(paid=100, bought="2025-12-15")],
-        latest_close=lambda symbol, timeframe: 150.0,
+        latest_close_read=lambda symbol, timeframe: StoredClose(150.0, None, None),
     )
     settings = SimpleNamespace(notification_dispatch_enabled=True, default_timeframe="1h", default_user_id=None)
     cgt_radar.send_cgt_notices(repo, settings, NOW, NoAnswer())

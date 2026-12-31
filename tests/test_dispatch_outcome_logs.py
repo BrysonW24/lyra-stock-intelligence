@@ -64,7 +64,7 @@ def _repo():
         load_latest_audusd=lambda: None,
         load_portfolio_positions=lambda _u: [SimpleNamespace(symbol="NVDA")],
         load_watchlist_items=lambda _u: [],
-        latest_close=lambda *_a: 1.0,
+        latest_close_read=lambda *_a: None,
         load_company_events_window=lambda *_a: [],
         load_upcoming_ipos=lambda *_a: [],
     )
@@ -85,7 +85,7 @@ def _setup_macro(monkeypatch):
 def _setup_cgt(monkeypatch):
     notice = SimpleNamespace(symbol="NVDA", band="30d", position_id="p1", anniversary=date(2027, 1, 1), days_left=30, gain_pct=12.0)
     monkeypatch.setattr(cgt_radar, "cgt_notices_for", lambda *_a: [notice])
-    monkeypatch.setattr(cgt_radar, "compose_cgt_notice", lambda _n: (SECRET_TITLE, SECRET_BODY))
+    monkeypatch.setattr(cgt_radar, "compose_cgt_notice", lambda *_a: (SECRET_TITLE, SECRET_BODY))
     return cgt_radar.send_cgt_notices, "CGT radar", "symbol=NVDA band=30d"
 
 
