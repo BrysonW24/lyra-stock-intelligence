@@ -49,7 +49,7 @@ function withDefect(file, damage, gate) {
   }
 }
 
-const GATES = ['check-onboarding-parity.mjs', 'check-onboarding-contract.mjs', 'check-skill-chains.mjs', 'check-ledgers.mjs', 'check-loops.mjs', 'check-guard-lock.mjs'];
+const GATES = ['check-onboarding-parity.mjs', 'check-onboarding-contract.mjs', 'check-skill-chains.mjs', 'check-ledgers.mjs', 'check-loops.mjs', 'check-guard-lock.mjs', 'check-ai-map.mjs'];
 
 describe('the gates pass on the repo as it is', () => {
   it.each(GATES)('%s', (gate) => {
@@ -98,10 +98,44 @@ describe('each gate goes red on the thing it exists to catch', () => {
     expect(result.output).toContain('new guard file, not in the lock: contracts/guardrails/zz-new.json');
   });
 
+  describe('AI map: the public page and the code disagree', () => {
+    it.each([
+      ['on the page, and no longer in the code', '.github/workflows/free-briefing.yml', (yml) => yml.replaceAll('- cron:', '- never:'), '"evening-news" says it is working'],
+      ['in the code, and still not built on the page', 'workers/bad_press.py', () => '# Bad press on a name you own.\n', '"bad-press" says it is planned, and the code now has it'],
+      // The words that describe a check stay behind in a comment. Only the code itself is proof.
+      ['only in a comment, with the code gone', 'workers/filing_summaries/guard.py', (py) => py.replaceAll('return "quote_not_in_filing"', 'pass  # return "quote_not_in_filing"'), '"a-filing" says it is working'],
+    ])('%s', (_name, file, damage, says) => {
+      const result = withDefect(file, damage, 'check-ai-map.mjs');
+      expect(result.status).toBe(1);
+      expect(result.output).toContain(says);
+    });
+  });
+
   it('ledgers: a line that no longer parses', () => {
     const result = withDefect('harness-incidents.jsonl', (text) => `${text}{not json\n`, 'check-ledgers.mjs');
     expect(result.status).toBe(1);
     expect(result.output).toContain('invalid JSON');
+  });
+});
+
+describe('older iPhones: what the build made for a browser', () => {
+  const built = (code) => withDefect('.next/static/chunks/zz.js', () => code, 'check-older-iphones.mjs');
+
+  it('passes a script file with none in it, a named group included', () => {
+    expect(built('const a=/(?<year>\\d+)(?=x)(?!y)/;')).toMatchObject({ status: 0 });
+  });
+
+  it.each([
+    ['written straight into the code', 'const a=/(?<![0-9])x/;'],
+    ['made from words when it runs', 'const a=new RegExp("(?<=[.!?])\\\\s+");'],
+  ])('a look-behind %s', (_name, code) => {
+    const result = built(code);
+    expect(result.status).toBe(1);
+    expect(result.output).toContain('chunks/zz.js: const a=');
+  });
+
+  it('does not pass when there is no build to read', () => {
+    expect(run('check-older-iphones.mjs').status).toBe(2);
   });
 });
 

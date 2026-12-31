@@ -1,13 +1,15 @@
 'use client';
 
 import { ChannelLogo } from '@/components/notifications/ChannelLogo';
-import { useEffect, useId, useRef, useState } from 'react';
-import { Smartphone } from 'lucide-react';
-import { Action, IconTile, PlainRow, Tag } from '@/components/ScreenKit';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { CircleAlert, Send, Smartphone } from 'lucide-react';
+import { Action, IconTile, Notice, PlainRow } from '@/components/ScreenKit';
 import { OfferCard } from '@/components/ScreenKitCards';
+import { ConnectPath, TELEGRAM_FREE, TelegramSample } from '@/components/notifications/TelegramCard';
 import { SwitchRow } from '@/components/ScreenKitForms';
 import { saveNotificationPreferences } from '@/lib/notifications/preferences';
 import { useIsNativeShell } from '@/lib/native/platform';
+import type { MovesUsed } from '@/lib/notifications/moves-used';
 import type { NotificationPreferences } from '@/lib/notifications/types';
 import { getExistingPushSubscription, getPushSupportStatus, subscribeToPush, type PushSupportStatus } from '@/lib/push/client';
 
@@ -18,7 +20,11 @@ export type NotificationApiState = {
   telegramConnect?: boolean;
   voiceFirstName?: string;
   briefingsOnly?: boolean;
+  /** The server lets this account turn Stock alerts off, which is briefs only. */
+  stockAlertsChoice?: boolean;
   marketReads?: { on: boolean } | null;
+  /** Moves that have come up already, by ticker. Null or absent when that could not be read. */
+  movesUsed?: MovesUsed | null;
   snoozedUntil?: string | null;
   channels?: Array<{ channel_type: Channel; destination: string | null; is_active?: boolean; is_verified?: boolean | null; verified_at?: string | null }>;
   push?: { activeSubscriptions: number; vapidPublicKey: string; configured: boolean };
@@ -37,12 +43,12 @@ export function verifiedDestination(data: NotificationApiState, channel: Channel
 export const focusButton = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-focus';
 
 /** A channel that cannot be enabled still explains why to a keyboard or screen reader user. */
-export function WaitingButton({ label, reason, name }: { label: string; reason: string; name?: string }) {
+export function WaitingButton({ label, reason, name, plain = false }: { label: string; reason: string; name?: string; /** Words alone, where the button it stands in for is a text one. */ plain?: boolean }) {
   const id = useId();
   return (
-    <div className="space-y-1">
+    <div className={plain ? 'text-center' : 'space-y-1'}>
       <button type="button" aria-disabled="true" aria-label={name} aria-describedby={id}
-        className={`w-full min-h-11 rounded-control border border-line-strong bg-well px-3 text-body text-ink-2 ${focusButton}`}>
+        className={`min-h-11 ${plain ? 'text-sub font-medium text-ink-3' : 'w-full rounded-control border border-line-strong bg-well px-3 text-body text-ink-2'} ${focusButton}`}>
         {label}
       </button>
       <p id={id} className="text-xs text-ink-2">{reason}</p>
@@ -50,9 +56,14 @@ export function WaitingButton({ label, reason, name }: { label: string; reason: 
   );
 }
 
+/**
+ * What the card promises (telegram-connect-v3.html, frames 1 and 2): alerts on your names, which is what reaches
+ * every connected account today. The read is named only on an account it is being sent to, and one on briefs only gets
+ * no alert on a name, so it is told of its briefs.
+ */
 export function telegramOfferLine(account: NotificationApiState) {
-  if (account.marketReads?.on) return 'A morning and evening read, and alerts on your names';
-  return account.preferences?.dailyDigest ? 'Alerts on your names, and a summary each morning' : 'Alerts on your names';
+  if (account.briefingsOnly) return 'Up to three briefs a day';
+  return account.marketReads?.on ? 'A morning and evening read, and alerts on your names' : 'Alerts on your names';
 }
 
 /** Turn the morning and evening read on or off. True only when the server saved it. */
@@ -98,6 +109,11 @@ export function TelegramConnectedControls({
 }
 
 type PairLink = { url: string; until: number };
+
+/** What the small Connect in a sheet or a row says when the link's ten minutes pass. The card draws a notice. */
+const RAN_OUT = 'That 10-minute link has run out.';
+/** The server's answer when it has no bot to pair with. */
+const NO_BOT = 'Telegram is unavailable here.';
 
 /** Pairing is scoped to this button. Poll ONLY for a newly verified chat. An unrelated edit
  * (for instance, an unsaved change to the voice) must survive the background reads. */
@@ -152,7 +168,7 @@ export function TelegramConnect({
     const expiry = window.setTimeout(() => {
       abort.abort();
       setLink(null);
-      setError('That 10-minute link has run out.');
+      setError(RAN_OUT);
     }, Math.max(0, link.until - Date.now()));
     window.addEventListener('focus', poll);
     return () => {
@@ -177,13 +193,14 @@ export function TelegramConnect({
     }
     try {
       const res = await fetch('/api/notifications/telegram/pair', { method: 'POST' });
-      const data = await res.json() as { ok?: boolean; url?: string; expiresAt?: string };
+      const data = await res.json() as { ok?: boolean; url?: string; expiresAt?: string; unavailable?: boolean };
       if (res.status === 429) {
         setError('Too many attempts - try again in a few minutes.');
         return;
       }
-      if (res.status === 503) {
-        setError('Telegram is unavailable here.');
+      // Only when this server says it cannot connect anyone. One failed check is tried again, so the button stays.
+      if (data.unavailable) {
+        setError(NO_BOT);
         return;
       }
       if (!res.ok || !data.ok || !data.url || !/^https:\/\/t\.me\/\w+\?start=[\w-]+$/.test(data.url)) throw new Error();
@@ -225,24 +242,45 @@ export function TelegramConnect({
   if (compact || reconnect) {
     return <>{content}{error && <p role="alert" className="text-sub text-negative-soft">{error}</p>}</>;
   }
-  if (!link && available && !busy && !disabled) {
+  // The card, each state as telegram-connect-v3.html draws it.
+  if (!available || error === NO_BOT) {
+    return <Notice kind="caution" headline="Telegram is unavailable here" lines={['Nothing to do on your side.']} />;
+  }
+  if (link) {
+    // Frame 12. The page is still checking for the confirm tap, every 3 seconds and on focus.
     return (
-      <OfferCard icon={<ChannelLogo channel="telegram" />} title="Get Lyra on Telegram" line={line}
-        action={{ label, onClick: connect }}
-        under={error ? <span role="alert" className="text-negative-soft">{error}</span> : 'The link lasts 10 minutes.'} />
+      <section aria-label="Connecting Telegram" className="terminal-panel grid gap-[12px] rounded-card p-[16px]">
+        <div className="flex items-center gap-[12px]">
+          <ChannelLogo channel="telegram" />
+          <h2 className="min-w-0 flex-1 text-body font-[650] text-ink">Telegram</h2>
+        </div>
+        <ConnectPath reached={2} />
+        <Notice icon={Send} headline="Open Telegram and press Start" lines={['This page updates by itself.', 'Only confirm if you started this connection.']} />
+        <a href={link.url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center justify-self-start text-body font-semibold text-blue-info hover:underline">Open Telegram</a>
+      </section>
     );
   }
-  return (
-    <section className="terminal-panel space-y-3 rounded-panel p-4">
-      <div className="flex items-center gap-3">
-        <ChannelLogo channel="telegram" />
-        <h2 className="min-w-0 flex-1 text-body font-semibold text-ink">{link ? 'Finish in Telegram' : 'Get Lyra on Telegram'}</h2>
-        {/* The page is still checking for the confirm tap, every 3 seconds and on focus. */}
-        {link && <Tag kind="caution">Waiting</Tag>}
+  const opening = busy ? 'Opening Telegram…' : label;
+  if (error === RAN_OUT) {
+    // Frame 23.
+    return (
+      <div className="grid gap-[12px]">
+        <Notice kind="trouble" icon={CircleAlert} headline="That link has run out" lines={['Links last 10 minutes.']} />
+        <Action wide disabled={disabled || busy} onClick={connect}>{opening}</Action>
       </div>
-      {content}
-      {error && <p role="alert" className="text-sub text-negative-soft">{error}</p>}
-    </section>
+    );
+  }
+  // Frame 16: the path, the message it will send, then the one button, which opens Telegram itself.
+  return (
+    <OfferCard icon={<ChannelLogo channel="telegram" />} title="Get Lyra on Telegram" line={line}
+      preview={(
+        <div className="grid gap-[12px]">
+          <ConnectPath reached={1} />
+          <TelegramSample />
+        </div>
+      )}
+      action={{ label: opening, onClick: () => void connect(), disabled: disabled || busy }}
+      under={error ? <span role="alert" className="text-negative-soft">{error}</span> : TELEGRAM_FREE} />
   );
 }
 
@@ -254,17 +292,18 @@ export function usePhonePush(account: NotificationApiState, active: boolean) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const saved = !!account.preferences?.pushEnabled && !!account.push?.activeSubscriptions;
+  // Read before the screen is first drawn with this account. Read any later, the switch was drawn for a moment as one
+  // this browser cannot use, and a tap in that moment was lost.
+  useLayoutEffect(() => {
+    if (active) setSupport(getPushSupportStatus());
+  }, [active]);
   useEffect(() => {
-    if (!active) return;
-    let live = true;
-    const status = getPushSupportStatus();
-    setSupport(status);
     // Permission can be granted without an active subscription on this device.
-    if (saved && status.permission === 'granted') {
-      getExistingPushSubscription().then((sub) => {
-        if (live) setEnabled(!!sub);
-      }).catch(() => { if (live) setError('Could not check this phone.'); });
-    }
+    if (!active || !saved || getPushSupportStatus().permission !== 'granted') return;
+    let live = true;
+    getExistingPushSubscription().then((sub) => {
+      if (live) setEnabled(!!sub);
+    }).catch(() => { if (live) setError('Could not check this phone.'); });
     return () => { live = false; };
   }, [active, saved]);
 

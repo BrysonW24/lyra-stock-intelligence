@@ -112,6 +112,15 @@ describe('/api/account/knows', () => {
     ]);
   });
 
+  it('empties what was noticed and leaves the rest of the row as it is, adding no schedule', async () => {
+    const readTune = { themes: ['cybersecurity'], other: '', detail: 'headlines', when: 'both' };
+    db.tables = { preference_profiles: { data: { profile: { readTune, noticed: [{ subject: 'ipo' }] } } } };
+    expect(await erase({ item: 'noticed' })).toBe(200);
+    const saved = db.writes.find((w) => w.table === 'preference_profiles');
+    expect(saved?.value).toMatchObject({ profile: { readTune, noticed: [] } });
+    expect((saved?.value as { profile: object }).profile).not.toHaveProperty('schedule');
+  });
+
   it('switches keeping off for that account', async () => {
     expect(await erase({ item: 'capture' })).toBe(200);
     expect(db.writes[0]).toMatchObject({ table: 'user_settings', value: { user_id: 'u1', twin_capture_enabled: false } });
@@ -153,7 +162,7 @@ describe('/api/account/knows - everything else kept', () => {
       ]),
     );
     expect(section(sections, 'records').facts).toEqual([
-      { label: 'Paper trading records', value: '4 kept, shown on Paper Bot' },
+      { label: 'Practice trades', value: '4 kept, shown on Practice account' },
       { label: 'Records of AI and app use', value: '7 kept, in the download' },
     ]);
   });

@@ -1,7 +1,7 @@
 # Lyra Design Tokens
 
 ```
-version: 1.6.0
+version: 1.7.0
 date: 2026-12-14
 mirrors: src/styles/lyra-tokens.css · tailwind.config.ts (both carry this version)
 check:   node lyra-ux/check-tokens.mjs
@@ -34,6 +34,7 @@ translucent gradients in `globals.css`) carry their own light overrides there.
 | `--lyra-panel` | `panel` | `#0d141c` | `#ffffff` | Panel card fill |
 | `--lyra-panel-deep` | `panel-deep` | `#0d1117` | `#f2f5f9` | Deep/inner panel |
 | `--lyra-well` | `well` | `#0a0e13` | `#e9eef4` | Inset wells, segments |
+| `--lyra-track` | `track` | `#263241` | `#e9eef4` | The empty part of a bar or a step strip |
 | `--lyra-line` | `line` | `#1b2530` | `#e2e8f0` | Soft divider |
 | `--lyra-line-strong` | `line-strong` | `#263241` | `#cdd7e3` | Panel border |
 | `--lyra-hairline` | `line-hair` | `#3a4754` | `#94a3b8` | Hairline emphasis |
@@ -83,6 +84,14 @@ translucent gradients in `globals.css`) carry their own light overrides there.
 | `--lyra-ease` | `cubic-bezier(0.22, 1, 0.36, 1)` | - | Standard easing |
 | `--lyra-dur-fast` / `--lyra-dur` | `120ms` / `200ms` | - | Micro / standard transitions |
 
+## Larger text
+
+A page marked `data-follows-text` grows its words with the reader's own text size, up to twice (`src/lib/text-size.ts`
+and the rules in `globals.css`). Home, a stock's page, Radar, Portfolio and the watchlist are marked so far. On a marked
+page use the named sizes, and give a box with words in it a `min-h`, not an `h`, so the words can push it taller. A new
+size needs a rule beside the others. A chart whose labels are placed by position keeps its size: give it `role="img"`, or add
+it to the rule that names `data-dot-plot`.
+
 ## Motion
 
 Motion tokens live here and in the `Motion` block of `lyra-tokens.css`, beside
@@ -109,6 +118,9 @@ chip vocabulary, ONE gradient CTA - expressed through THESE tokens.
 
 ## Changelog
 
+- **1.7.0 (2026-12-25)** - `track`, the empty part of a bar. In dark the well is all but the panel's own
+  colour, so a bar looked as if it ended where its fill did. In light it is the well's colour, so nothing
+  there changes.
 - **1.6.0 (2026-12-24)** - Eight series colours, `series-1` to `series-8`, for the pictures of visual
   standard v3 (the founder, 24 Dec: every holding "with it's own colour"). A holding takes one and keeps
   it on every chart and screen. They are taken in order and never cycled; a name past the limit folds

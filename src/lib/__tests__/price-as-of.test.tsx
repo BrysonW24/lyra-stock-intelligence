@@ -50,6 +50,28 @@ describe('barPriceAsOf: a price read on a weekend', () => {
   });
 });
 
+describe('exchange holiday and reader-date boundaries (P07/P18)', () => {
+  it('dates a US Christmas Eve close by its bar, not a later Sydney read', () => {
+    const now = new Date('2026-12-28T01:00:00Z');
+    const read = { stamp: '2026-12-27T23:15:00Z', symbol: 'NVDA', priceDay: '2026-12-24', priceFinal: true };
+    expect(barPriceAsOf(read, now)).toEqual({ label: 'close, Thu 24 Dec', stale: false });
+    expect(priceAsOf('2026-12-24T17:59:00Z', 'NVDA', new Date('2026-12-24T18:00:00Z'))?.label).toBe('12:59 New York');
+  });
+
+  it('dates an ASX early close by its session through Sydney midnight and Boxing Day', () => {
+    const now = new Date('2026-12-28T01:00:00Z');
+    expect(barPriceAsOf({ stamp: '2026-12-27T23:15:00Z', symbol: 'BHP.AX', priceDay: '2026-12-24', priceFinal: true }, now))
+      .toEqual({ label: 'close, Thu 24 Dec', stale: false });
+    expect(watchPriceAsOf('2026-12-24T03:09:00Z', 'BHP.AX', 'America/New_York', new Date('2026-12-24T03:10:00Z'))?.label)
+      .toContain('Sydney market time');
+  });
+
+  it('does not invent a close or source time when the quote is missing', () => {
+    expect(barPriceAsOf({ stamp: null, symbol: 'BHP.AX' }, new Date('2026-12-28T01:00:00Z'))).toBeNull();
+    expect(watchPriceAsOf(null, 'NVDA', 'Australia/Sydney')).toBeNull();
+  });
+});
+
 describe('watchPriceAsOf (row 643)', () => {
   it('shows the same US quote instant on both reader clocks with the New York session context', () => {
     expect(watchPriceAsOf('2026-12-10T20:42:00Z', 'NVDA', 'Australia/Sydney', NOW)?.label)

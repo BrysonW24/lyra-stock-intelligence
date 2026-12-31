@@ -2,11 +2,11 @@
  * What the AI may know about listings: only the stored `ipos` table, read the way /ipos reads it,
  * never the bundled sample file. Each fact says where it came from and the day it was read, carries
  * the offer price and date only (no current price or return: the table holds none with a date), says
- * when a listing is not confirmed, and says so when the read failed rather than "there are none".
+ * when a listing is not confirmed or has only been filed for, and says so when the read failed rather than "there are none".
  * Withdrawn and other unknown statuses never reach the dataset (mapIpoRow drops them).
  */
 import type { IpoDataset } from '@/lib/ipos-live';
-import type { IpoCompany } from '@/lib/ipos';
+import { isSpacUnit, type IpoCompany } from '@/lib/ipos';
 
 export interface IpoEvidenceItem {
   id: string;
@@ -22,7 +22,8 @@ function priceWords(i: IpoCompany): string {
 }
 
 function when(i: IpoCompany): string {
-  if (i.status === 'unconfirmed') return `expected ${i.ipoDate}, date passed and not confirmed as listed`;
+  if (i.status === 'filed') return `filed on ${i.ipoDate} to list, the calendar gives no listing day`;
+  if (i.status === 'unconfirmed') return i.dayUnnamed ? `dated ${i.ipoDate} on the calendar, not confirmed as listed` : `expected ${i.ipoDate}, date passed and not confirmed as listed`;
   if (i.status === 'upcoming') return `expected ${i.ipoDate}`;
   if (i.status === 'priced') return `priced, expected ${i.ipoDate}`;
   return `listed ${i.ipoDate}`;
@@ -36,10 +37,10 @@ function sourceWords(i: IpoCompany, data: IpoDataset): string {
 
 /** One fact per listing. */
 export function ipoFact(i: IpoCompany, data: IpoDataset): string {
-  return `${i.companyName} (${i.symbol}): ${when(i)}; ${priceWords(i)} (source: ${sourceWords(i, data)})`;
+  return `${i.companyName} (${i.symbol})${isSpacUnit(i) ? ', a blank-cheque company (SPAC)' : ''}: ${when(i)}; ${priceWords(i)} (source: ${sourceWords(i, data)})`;
 }
 
-/** The listings worth stating: nearest upcoming first, the latest listed, and the ones not confirmed. */
+/** The listings worth stating: nearest upcoming first, the latest listed, the ones not confirmed, and the latest filed. */
 function pick(data: IpoDataset): IpoCompany[] {
   const by = (keep: (i: IpoCompany) => boolean, cmp: (a: IpoCompany, b: IpoCompany) => number, n: number) =>
     data.ipos.filter(keep).sort(cmp).slice(0, n);
@@ -47,6 +48,7 @@ function pick(data: IpoDataset): IpoCompany[] {
     ...by((i) => i.status === 'upcoming' || i.status === 'priced', (a, b) => a.ipoDate.localeCompare(b.ipoDate), 8),
     ...by((i) => i.status === 'recent', (a, b) => b.ipoDate.localeCompare(a.ipoDate), 6),
     ...by((i) => i.status === 'unconfirmed', (a, b) => b.ipoDate.localeCompare(a.ipoDate), 4),
+    ...by((i) => i.status === 'filed', (a, b) => b.ipoDate.localeCompare(a.ipoDate), 4),
   ];
 }
 

@@ -6,6 +6,8 @@ Which filings: the forms the /filings page lists (8-K, 10-Q, 10-K, 20-F, 6-K, S-
 names the scanner covers (workers/stock_scanner/universe.py, the list /filings reads too). Only filings
 with no stored summary, filed in the last LOOKBACK_DAYS (FIRST_RUN_DAYS when the table is empty), newest
 first, at most MAX_PER_RUN a night. A filing past the window is never summarised: there is no backfill.
+A filing the checks refused on REFUSED_TRIES nights is left alone after that. The run's own record carries those counts to
+the next night (stock_scanner_runs.payload), and a new PROMPT_VERSION starts them again.
 
 Who writes: open models only (component `filing_summary` in src/lib/ai/ai-components.json allows only
 `open`). The chain is FILING_SUMMARY_CHAIN, else OPEN_MODEL_CHAIN (workers/stock_scanner/open_model.py).
@@ -53,6 +55,11 @@ FORMS = ("8-K", "10-Q", "10-K", "20-F", "6-K", "S-1", "S-3")  # src/lib/sec/fili
 LOOKBACK_DAYS = 7
 FIRST_RUN_DAYS = 3
 MAX_PER_RUN = 12
+REFUSED_TRIES = 2
+# The checks read an answer and said no. A night when no model answered is not one of these, so it never counts.
+REFUSALS = frozenset({"guard_too_few", "judge_too_few"})
+JOB_NAME = "filing_summaries"
+RUNS = "stock_scanner_runs"
 MAX_FILING_CHARS = 60_000
 
 DEFAULT_UA = "Lyra research audit (contact: research@vivacityai.com.au)"
@@ -130,13 +137,40 @@ def http_get(url: str, timeout: int = 60) -> bytes:
     time.sleep(PAUSE_SECONDS)
     req = urllib.request.Request(url, headers={"User-Agent": user_agent()})
     with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310 - fixed SEC hosts
+        # urllib follows redirects. Another document is not the filing that was asked for.
+        if resp.geturl() != url:
+            raise ValueError("SEC sent another address")
         return resp.read()
 
 
 def cik_map(get: Callable[[str], bytes]) -> dict[str, int]:
+    """{ticker: company number}. A ticker the SEC lists for two companies is left out, never guessed."""
     data = json.loads(get(SEC_TICKERS))
-    rows = data.values() if isinstance(data, dict) else data
-    return {str(r["ticker"]).upper(): int(r["cik_str"]) for r in rows if r.get("ticker") and r.get("cik_str")}
+    claims: dict[str, set[int]] = {}
+    for r in data.values() if isinstance(data, dict) else data:
+        if r.get("ticker") and r.get("cik_str"):
+            claims.setdefault(str(r["ticker"]).upper(), set()).add(int(r["cik_str"]))
+    return {ticker: next(iter(numbers)) for ticker, numbers in claims.items() if len(numbers) == 1}
+
+
+def another_company(symbol: str, cik: int, submissions: dict[str, Any]) -> bool:
+    """True when the SEC's reply gives another company's number or none at all, or lists tickers and not this one."""
+    if str(submissions.get("cik") or "").strip().lstrip("0") != str(cik):
+        return True
+    listed = {str(t).upper().replace(".", "-") for t in submissions.get("tickers") or [] if t}
+    return bool(listed) and symbol.upper().replace(".", "-") not in listed
+
+
+def disputed_accessions(recent: dict[str, Any]) -> set[str]:
+    """Accessions the list holds more than once with different details (src/lib/sec/filing-accession.ts)."""
+    columns = [recent.get(name) or [] for name in ("form", "filingDate", "primaryDocument", "reportDate", "acceptanceDateTime", "items")]
+    first: dict[str, tuple[Any, ...]] = {}
+    disputed: set[str] = set()
+    for i, accession in enumerate(recent.get("accessionNumber") or []):
+        said = tuple(column[i] if i < len(column) else None for column in columns)
+        if first.setdefault(accession, said) != said:
+            disputed.add(accession)
+    return disputed
 
 
 def scanned_symbols() -> list[str]:
@@ -149,15 +183,16 @@ def scanned_symbols() -> list[str]:
 
 
 def recent_filings(symbol: str, cik: int, submissions: dict[str, Any], since: date) -> list[Filing]:
-    """One company's filings of the listed forms filed on or after `since`."""
+    """One company's filings of the listed forms filed on or after `since`. One the list contradicts itself about is left out."""
     recent = (submissions.get("filings") or {}).get("recent") or {}
     forms, dates = recent.get("form") or [], recent.get("filingDate") or []
     accessions, docs = recent.get("accessionNumber") or [], recent.get("primaryDocument") or []
+    disputed = disputed_accessions(recent)
     out: list[Filing] = []
     for i, form in enumerate(forms):
         if form not in FORMS or i >= len(dates) or i >= len(accessions) or i >= len(docs):
             continue
-        if not dates[i] or not accessions[i] or not docs[i] or dates[i] < since.isoformat():
+        if not dates[i] or not accessions[i] or not docs[i] or dates[i] < since.isoformat() or accessions[i] in disputed:
             continue
         out.append(Filing(symbol, cik, form, dates[i], accessions[i], docs[i]))
     return out
@@ -276,7 +311,10 @@ def run(
     ask: Callable[..., Completion] = complete,
     now: datetime | None = None,
     symbols: list[str] | None = None,
+    refused: dict[str, int] | None = None,
 ) -> dict[str, int]:
+    """The night's counts. `refused` is {accession: nights refused}: read for what to leave alone, and brought up to date."""
+    refused = {} if refused is None else refused
     now = now or datetime.now(timezone.utc)
     stored_rows = client.table(TABLE).select("accession").gte("filed", (now.date() - timedelta(days=LOOKBACK_DAYS + 1)).isoformat()).execute().data or []
     stored = {str(r["accession"]) for r in stored_rows}
@@ -292,12 +330,19 @@ def run(
             continue
         counts["companies"] += 1
         try:
-            candidates += recent_filings(symbol, cik, json.loads(get(SUBMISSIONS.format(cik=cik))), since)
+            submissions = json.loads(get(SUBMISSIONS.format(cik=cik)))
+            if another_company(symbol, cik, submissions):
+                raise ValueError("the reply is another company's, or names none")
+            candidates += recent_filings(symbol, cik, submissions, since)
         except Exception as exc:  # noqa: BLE001 - one company failing must not stop the rest
             LOGGER.warning("filing summaries: %s submissions unread (%s)", symbol, type(exc).__name__)
             counts["unread"] += 1
     counts["candidates"] = len(candidates)
-    chosen = choose(candidates, stored)
+    found = {filing.accession for filing in candidates}
+    left_alone = {accession for accession, nights in refused.items() if nights >= REFUSED_TRIES}
+    counts["skipped_written"] = len(found & stored)
+    counts["skipped_refused"] = len((found & left_alone) - stored)
+    chosen = choose(candidates, stored | left_alone)
     counts["chosen"] = len(chosen)
 
     for filing in chosen:
@@ -307,9 +352,40 @@ def run(
             row, label = None, f"error_{type(exc).__name__}"
         if row is not None:
             client.table(TABLE).upsert(row, on_conflict="accession").execute()
+        if label in REFUSALS:
+            refused[filing.accession] = refused.get(filing.accession, 0) + 1
         counts[label] = counts.get(label, 0) + 1
         LOGGER.info("filing summary %s %s %s: %s", filing.symbol, filing.form, filing.filed, label)
+    if not counts["unread"]:  # with every company read, a filing not in the lists has left the window
+        for accession in set(refused) - found:
+            del refused[accession]
     return counts
+
+
+def refused_before(client: Any) -> dict[str, int]:
+    """{accession: nights refused} as the newest run that kept a record left it. Empty when it cannot be read: a filing
+    asked about once more costs little, and a night without summaries costs a reader something."""
+    try:
+        runs = client.table(RUNS).select("payload").eq("job_name", JOB_NAME).order("started_at", desc=True).limit(10).execute().data or []
+    except Exception as exc:  # noqa: BLE001 - see above
+        LOGGER.warning("filing summaries: last night's record unread (%s)", type(exc).__name__)
+        return {}
+    for row in runs:
+        payload = row.get("payload")
+        if isinstance(payload, dict) and isinstance(payload.get("refused"), dict):
+            if payload.get("prompt_version") != PROMPT_VERSION:
+                return {}
+            return {str(accession): nights for accession, nights in payload["refused"].items() if isinstance(nights, int)}
+    return {}
+
+
+def keep_record(repo: Any, status: str, counts: dict[str, int], refused: dict[str, int]) -> None:
+    """The night's counts and refusals, for the next night. The summaries are already stored, so a record that cannot be
+    written costs a repeated question tomorrow and never the night."""
+    try:
+        repo.finish_run(repo.create_run(JOB_NAME, "1d"), status=status, payload={**counts, "prompt_version": PROMPT_VERSION, "refused": refused})
+    except Exception as exc:  # noqa: BLE001 - see above
+        LOGGER.warning("filing summaries: tonight's record not kept (%s)", type(exc).__name__)
 
 
 def main() -> None:
@@ -327,9 +403,12 @@ def main() -> None:
     if not chain:
         print("::notice::filing summaries skipped: no open model chain is set (FILING_SUMMARY_CHAIN or OPEN_MODEL_CHAIN).")
         return
-    counts = run(repo.client, chain)
+    refused = refused_before(repo.client)
+    counts = run(repo.client, chain, refused=refused)
     LOGGER.info("Filing summaries: %s", counts)
-    if counts["companies"] and counts["unread"] > counts["companies"] // 2:
+    unread = bool(counts["companies"]) and counts["unread"] > counts["companies"] // 2
+    keep_record(repo, "failed" if unread else "success", counts, refused)
+    if unread:
         raise SystemExit(f"filing summaries: more than half the companies could not be read from SEC EDGAR ({counts})")
 
 

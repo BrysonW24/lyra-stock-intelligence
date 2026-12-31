@@ -1,0 +1,1348 @@
+/**
+ * An order that waits in the practice account, a limit buy or a sale, from the ticket to the trade it makes: through its
+ * own address and the account's, over a small database held in memory. Prices, splits and the clock are the test's own.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { demoDashboardData } from '@/lib/demo-data';
+import type { AiCreds } from '@/lib/ai/run-agent';
+import type { DayBar } from '@/lib/market/day-bars';
+
+type Row = Record<string, unknown>;
+type Split = { date: string; factor: number; label: string };
+const db = vi.hoisted(() => ({
+  user: null as string | null,
+  signInError: null as { name: string } | null,
+  tables: {} as Record<string, Array<Record<string, unknown>>>,
+  /** Refusals by "table.action", used once each. `lost`: the write lands and only its answer is lost. `after`: this many are answered first. */
+  fail: {} as Record<string, { code: string; lost?: boolean; after?: number }>,
+  /** Runs once, just before a row of this table is changed. */
+  before: null as null | { table: string; run: () => void },
+  /** The save step answers with this error in place of saving. */
+  saveFails: null as string | null,
+  /** The save lands and its answer is lost. */
+  saveLost: false,
+  /** Migration 174 is applied, so a whole sale is one save. Without it the older steps run. */
+  wholeSale: false,
+  nextId: 1,
+}));
+const market = vi.hoisted(() => ({
+  price: 190, scanned: '', days: {} as Record<string, Array<{ date: string; close: number; range: { open: number; high: number; low: number } | null; sharesTraded: number | null }>>,
+  status: 'read' as 'read' | 'none' | 'unread', lastDayFinished: true, splits: [] as Array<{ date: string; factor: number; label: string }> | null, /** What an earlier read kept: the answer unless the splits are asked for as they are this moment. */ kept: null as Array<{ date: string; factor: number; label: string }> | null, asked: 0, never: false,
+}));
+
+const rowsOf = (name: string) => (db.tables[name] ??= []);
+const add = (name: string, row: Row): Row => {
+  const kept = { id: `row-${db.nextId++}`, updated_at: new Date().toISOString(), ...(name === 'paper_orders' ? { filled_at: null } : {}), ...row };
+  rowsOf(name).push(kept);
+  return kept;
+};
+
+function table(name: string) {
+  const tests: Array<(row: Row) => boolean> = [];
+  let action = 'select';
+  let payload: Row[] = [];
+  let one = false;
+  let sort: { column: string; up: boolean } | null = null;
+  let most = Infinity;
+  const run = async () => {
+    const due = db.fail[`${name}.${action}`];
+    const failure = due?.after ? undefined : due;
+    if (due?.after) due.after -= 1;
+    else delete db.fail[`${name}.${action}`];
+    if (failure && !failure.lost) return { data: null, error: { code: failure.code } };
+    if (action === 'update' && db.before?.table === name) {
+      const { run: first } = db.before;
+      db.before = null;
+      first();
+    }
+    let result = rowsOf(name).filter((row) => tests.every((test) => test(row)));
+    if (sort) result = [...result].sort((a, b) => String(a[sort!.column] ?? '').localeCompare(String(b[sort!.column] ?? '')) * (sort!.up ? 1 : -1));
+    result = result.slice(0, most);
+    if (action === 'insert') {
+      if (payload.some((row) => row.id !== undefined && rowsOf(name).some((held) => held.id === row.id))) return { data: null, error: { code: '23505' } };
+      result = payload.map((row) => add(name, row));
+    }
+    if (action === 'update') for (const row of result) Object.assign(row, payload[0]);
+    if (action === 'delete') db.tables[name] = rowsOf(name).filter((row) => !result.includes(row));
+    if (failure) return { data: null, error: { code: failure.code } };
+    return { data: one ? (result[0] ?? null) : result.map((row) => ({ ...row, price_day: (row.signal_snapshot as { priceDay?: string } | undefined)?.priceDay ?? null })), error: null };
+  };
+  const query = {
+    select: () => query,
+    insert: (given: Row | Row[]) => ((action = 'insert'), (payload = [given].flat()), query),
+    upsert: (given: Row | Row[]) => ((action = 'insert'), (payload = [given].flat()), query),
+    update: (given: Row) => ((action = 'update'), (payload = [given]), query),
+    delete: () => ((action = 'delete'), query),
+    eq: (column: string, value: unknown) => (tests.push((row) => row[column] === value), query),
+    is: (column: string, value: unknown) => (tests.push((row) => (row[column] ?? null) === value), query),
+    in: (column: string, values: unknown[]) => (tests.push((row) => values.includes(row[column])), query),
+    gte: (column: string, value: string) => (tests.push((row) => String(row[column]) >= value), query),
+    not: (column: string, _is: string, value: null) => (tests.push((row) => (row[column] ?? null) !== value), query),
+    order: (column: string, given?: { ascending?: boolean }) => ((sort = { column, up: given?.ascending ?? true }), query),
+    limit: (count: number) => ((most = count), query),
+    maybeSingle: () => ((one = true), query),
+    single: () => ((one = true), query),
+    then: (done: (value: unknown) => unknown, failed: (reason: unknown) => unknown) => run().then(done, failed),
+  };
+  return query;
+}
+
+/** What save_paper_fill does (migration 134): one trade for an order's id, its position, and a market line beside it. */
+async function savePaperFill(args: Row) {
+  if (db.saveFails) return { data: null, error: { code: db.saveFails } };
+  const held = rowsOf('paper_trades').find((row) => row.source_order_id === args.p_order_id && row.user_id === db.user);
+  if (held) return { data: [{ saved_trade_id: held.id, already_saved: true }], error: null };
+  const now = new Date().toISOString();
+  const trade = add('paper_trades', {
+    user_id: db.user, paper_account_id: args.p_account_id, symbol: args.p_symbol, entry_time: now, entry_price: args.p_fill_price, quantity: args.p_quantity, fees: args.p_fee, slippage: args.p_slippage,
+    signal_snapshot: args.p_signal, risk_snapshot: args.p_risk, thesis_snapshot: null, source_order_id: args.p_order_id, exit_time: null, exit_price: null, realised_pnl: null,
+  });
+  const position = rowsOf('paper_positions').find((row) => row.symbol === args.p_symbol);
+  if (position) {
+    const quantity = Number(position.quantity) + Number(args.p_quantity);
+    Object.assign(position, { average_price: (Number(position.average_price) * Number(position.quantity) + Number(args.p_fill_price) * Number(args.p_quantity)) / quantity, quantity });
+  } else add('paper_positions', { user_id: db.user, paper_account_id: args.p_account_id, symbol: args.p_symbol, quantity: args.p_quantity, average_price: args.p_fill_price, opened_at: now, updated_at: now });
+  add('paper_orders', { user_id: db.user, paper_account_id: args.p_account_id, symbol: args.p_symbol, side: 'buy', order_type: 'market', quantity: args.p_quantity, status: 'filled', reason_code: args.p_reason_code, filled_at: now });
+  add('paper_trade_ideas', { paper_trade_id: trade.id, user_id: db.user, symbol: args.p_symbol });
+  if (db.saveLost) return { data: null, error: { code: '' } };
+  return { data: [{ saved_trade_id: trade.id, already_saved: false }], error: null };
+}
+
+/** What save_practice_sale does (migration 164): one order line under the request's own id, the lots it sold and the position, all at one instant. No splits here. */
+async function savePracticeSale(args: Row) {
+  if (rowsOf('paper_orders').some((row) => row.id === args.p_request)) return { data: null, error: { code: '23505' } };
+  // The real one reads its own running clock (clock_timestamp), so no two sales share an instant. The clock here is stopped.
+  const now = new Date(Date.now() + rowsOf('paper_orders').filter((row) => row.reason_code === 'manual_close').length).toISOString();
+  add('paper_orders', { id: args.p_request, user_id: db.user, paper_account_id: args.p_account, symbol: args.p_symbol, side: 'sell', order_type: 'market', quantity: args.p_quantity, status: 'filled', reason_code: 'manual_close', filled_at: now });
+  for (const piece of args.p_pieces as Array<{ id: string; sold_original: number; purchase_fee: number; pnl: number }>) {
+    const lot = rowsOf('paper_trades').find((row) => row.id === piece.id)!;
+    const closed = { exit_time: now, exit_price: args.p_price, realised_pnl: piece.pnl, exit_reason: 'manual_close' };
+    if (piece.sold_original === Number(lot.quantity)) Object.assign(lot, closed);
+    else {
+      add('paper_trades', { ...lot, id: `row-${db.nextId++}`, source_order_id: null, quantity: piece.sold_original, fees: piece.purchase_fee, ...closed });
+      Object.assign(lot, { quantity: Number(lot.quantity) - piece.sold_original, fees: Number((Number(lot.fees) - piece.purchase_fee).toFixed(2)) });
+    }
+  }
+  const position = rowsOf('paper_positions').find((row) => row.symbol === args.p_symbol)!;
+  position.quantity = Number(position.quantity) - Number(args.p_quantity);
+  if (db.saveLost) return { data: null, error: { code: '' } };
+  return { data: { saved: true, quantity: args.p_quantity, request: args.p_request }, error: null };
+}
+
+/** What save_practice_close does (migration 174): every purchase sold, the holding and the order line, or none of them. */
+async function savePracticeClose(args: Row) {
+  if (!db.wholeSale) return { data: null, error: { code: 'PGRST202' } };
+  if (db.saveFails) return { data: null, error: { code: db.saveFails } };
+  const lots = args.p_lots as Array<{ id: string; quantity: number; sold: boolean; pnl: number | null }>;
+  const open = rowsOf('paper_trades').filter((row) => row.symbol === args.p_symbol && !row.exit_time);
+  const position = rowsOf('paper_positions').find((row) => row.symbol === args.p_symbol);
+  if (!position || open.length !== lots.length || open.some((row) => !lots.some((lot) => lot.id === row.id && lot.quantity === row.quantity))) return { data: null, error: { code: '40001' } };
+  const now = (args.p_sold_at as string | undefined) ?? new Date().toISOString();
+  for (const lot of lots.filter((one) => one.sold)) {
+    Object.assign(open.find((row) => row.id === lot.id)!, { exit_time: now, exit_price: args.p_price, realised_pnl: lot.pnl, exit_reason: args.p_order ? `order:${args.p_order}` : 'manual_close' });
+  }
+  const left = open.filter((row) => !row.exit_time);
+  const quantity = left.reduce((sum, row) => sum + Number(row.quantity), 0);
+  if (left.length) Object.assign(position, { quantity, average_price: left.reduce((sum, row) => sum + Number(row.quantity) * Number(row.entry_price), 0) / quantity });
+  else db.tables.paper_positions = rowsOf('paper_positions').filter((row) => row !== position);
+  if (args.p_order) Object.assign(rowsOf('paper_orders').find((row) => row.id === args.p_order)!, { status: 'filled', filled_at: now });
+  else {
+    for (const row of rowsOf('paper_orders').filter((one) => one.symbol === args.p_symbol && one.side === 'sell' && one.status === 'open' && !one.filled_at)) row.status = 'cancelled';
+    add('paper_orders', { user_id: db.user, paper_account_id: args.p_account, symbol: args.p_symbol, side: 'sell', order_type: 'market', quantity: args.p_quantity, status: 'filled', reason_code: 'manual_close', filled_at: now });
+  }
+  if (db.saveLost) return { data: null, error: { code: '' } };
+  return { data: { saved: true, sold: lots.filter((one) => one.sold).length }, error: null };
+}
+
+vi.mock('@/lib/supabase/server', () => ({
+  getSessionUser: async () => (db.user ? { id: db.user } : null),
+  createSupabaseServiceClient: () => ({ from: table }),
+  createSupabaseServerClient: async () => ({
+    auth: { getUser: async () => ({ data: { user: db.user ? { id: db.user } : null }, error: db.signInError }) },
+    from: table,
+    rpc: (name: string, args: Row) => (name === 'save_practice_close' ? savePracticeClose(args) : name === 'save_practice_sale' ? savePracticeSale(args) : savePaperFill(args)),
+  }),
+}));
+vi.mock('@/lib/data', () => ({
+  getDashboardData: async (history?: { receive: (series: unknown) => void }) => {
+    history?.receive({ currency: 'USD', points: [{ date: '2026-06-01', value: 150 }, { date: '2026-10-09', value: 171 }, { date: '2026-12-07', value: 188 }, { date: '2026-12-08', value: 190 }] });
+    const row = { ...demoDashboardData.signals.find((signal) => signal.close > 0)!, companyName: 'Apple', close: market.price, priceChange1d: 0.8, lastUpdated: market.scanned, priceFinal: market.lastDayFinished };
+    return { ...demoDashboardData, signals: ['AAPL', 'BHP.AX'].map((symbol) => ({ ...row, symbol })) };
+  },
+}));
+vi.mock('@/lib/market/day-bars', async (original) => ({
+  ...(await original<object>()),
+  readDayBars: (symbol: string) => {
+    market.asked += 1;
+    if (market.never) return new Promise(() => {});
+    return Promise.resolve(market.status === 'read' ? { status: 'read', days: market.days[symbol] ?? [], lastDayFinished: market.lastDayFinished, currency: 'USD', firstTraded: null, from: '', daysWithoutRange: 0 } : { status: market.status });
+  },
+}));
+vi.mock('@/lib/market/corporate-actions', async (original) => ({ ...(await original<object>()), readActions: async (_symbol: string, now: number, _fetch: unknown, from: number) => {
+    const splits = market.kept && from < now ? market.kept : market.splits;
+    return splits && { splits, dividends: [], closes: {} };
+  } }));
+vi.mock('@/lib/fx', async (original) => ({ ...(await original<typeof import('@/lib/fx')>()), fxRate: async (from: string, to: string) => ({ rate: from === 'USD' ? 1.5 : 0.65, from, to, session: '2026-12-08' }) }));
+vi.mock('@/lib/cache', async (original) => ({ ...(await original<typeof import('@/lib/cache')>()), cached: (_key: string, _seconds: number, read: () => unknown) => read() }));
+vi.mock('@/lib/world/fetch', async (original) => ({ ...(await original<object>()), fetchDailyBars: async () => ({ closes: [], times: [], timezone: 'America/New_York', period: null }) }));
+
+import { NextRequest } from 'next/server';
+import { GET as readAccount } from '@/app/api/trading/paper-account/route';
+import { POST } from '@/app/api/trading/practice-orders/route';
+import type { PaperAccountSummary } from '../paper-account-store';
+import { runPaperBotCommand } from '../paper-bot-commands';
+import { settlePracticeOrders, type PracticeLimitOffer, type PracticeOrderView, type PracticeSaleView } from '../practice-orders';
+import { biggestOvernightFall, type PracticeSaleOffer, type SoldNow } from '../practice-sales';
+import { setAsideFor } from '../waiting-orders';
+
+const ID = '5e0a4e0a-1111-4222-8333-444455556666';
+const other = (n: number) => `5e0a4e0a-1111-4222-8333-4444555566${String(n).padStart(2, '0')}`;
+/** Tuesday 8 December, an hour after New York closed. The first day that can buy is Wednesday the 9th, the last is Monday 8 March. */
+const PLACED = '2026-12-08T22:00:00Z';
+const at = (when: string) => vi.setSystemTime(new Date(when));
+const day = (date: string, open: number, high: number, low: number, close = open): DayBar => ({ date, close, range: { open, high, low }, sharesTraded: 1 });
+const TUESDAY = day('2026-12-08', 189, 191, 187, 190);
+const WEDNESDAY = day('2026-12-09', 188, 190, 185, 186);
+const THURSDAY = day('2026-12-10', 184, 186, 181.2, 185.5);
+const FRIDAY = day('2026-12-11', 183, 184, 179.6, 181);
+/** Each test's own reader, so one test's tries never count towards another's limit in a minute. */
+let visit = 0;
+let reader = '';
+
+const ask = async <T = Record<string, unknown>>(body: object) => {
+  const response = await POST(new NextRequest('http://localhost/api/trading/practice-orders', { method: 'POST', body: JSON.stringify(body), headers: { 'x-forwarded-for': `203.0.113.${visit}` } }));
+  return { status: response.status, ...((await response.json()) as { ok: boolean; reason?: string } & T) };
+};
+const place = (over: object = {}) => ask<{ id?: string; checkAgain?: boolean }>({ action: 'place', id: ID, symbol: 'AAPL', shares: 5, limit: 180, ...over });
+const offer = (symbol = 'AAPL') => ask<PracticeLimitOffer>({ action: 'offer', symbol }) as Promise<PracticeLimitOffer & { status: number; reason?: string }>;
+const view = async (id = ID) => (await ask<{ order: PracticeOrderView }>({ action: 'view', id })).order;
+const account = async () => {
+  const response = await readAccount();
+  return { status: response.status, ...((await response.json()) as PaperAccountSummary) };
+};
+const free = (summary: PaperAccountSummary) => Number((summary.equity - summary.marketValue - (summary.setAside ?? 0)).toFixed(2));
+const orderRow = (id = ID) => rowsOf('paper_orders').find((row) => row.id === id)!;
+const trades = () => rowsOf('paper_trades');
+/** What five shares at US$180 keep back in a US dollar account. */
+const KEPT = setAsideFor(5, 180, { perUnit: 1, changes: false });
+
+// Fifty isolated long-only journeys through the real route and account reader. Each has a distinct
+// quantity/limit pair, an unread quote, then a later dated quote; no live market or account is used.
+describe('fifty complete paper-long journeys', () => {
+  it.each(Array.from({ length: 50 }, (_, index) => ({
+    index: index + 1, shares: 1 + (index % 10), limit: 180 + Math.floor(index / 10),
+  })))('journey $index: keeps cash and shares through a failed read and retry', async ({ shares, limit }) => {
+    const initial = await account();
+    expect(initial.positions).toEqual([]);
+    expect(free(initial)).toBe(5000);
+    expect(await place({ shares, limit })).toMatchObject({ ok: true });
+
+    market.days = { AAPL: [TUESDAY, WEDNESDAY, THURSDAY, FRIDAY] };
+    at('2026-12-13T02:00:00Z');
+    market.status = 'unread';
+    const pending = await account();
+    expect(pending.waiting).toMatchObject([{ notChecked: true }]);
+    expect(pending.positions).toEqual([]);
+    expect(trades()).toEqual([]);
+    expect(free(pending)).toBeLessThan(5000); // cash is reserved, not spent.
+
+    market.status = 'read';
+    const filled = await account();
+    expect(filled.positions).toMatchObject([{ symbol: 'AAPL', quantity: shares }]);
+    expect(trades()).toHaveLength(1);
+    expect(trades()[0]).toMatchObject({ symbol: 'AAPL', quantity: shares, source_order_id: ID });
+    expect(filled.waiting).toBeUndefined();
+    expect(free(filled)).toBeGreaterThanOrEqual(0);
+    expect(free(filled)).toBeLessThan(5000);
+    const again = await account();
+    expect(again.positions).toMatchObject([{ symbol: 'AAPL', quantity: shares }]);
+    expect(trades()).toHaveLength(1);
+    expect(free(again)).toBe(free(filled));
+  });
+});
+
+beforeEach(() => {
+  visit += 1;
+  reader = `reader-${visit}`;
+  Object.assign(db, { user: reader, signInError: null, tables: { profiles: [{ id: reader, base_currency: 'USD' }], paper_accounts: [{ id: 'acct', user_id: reader, name: 'Lyra Paper', starting_cash: 5000, currency: 'USD', created_at: '2026-12-01T00:00:00Z' }] }, fail: {}, before: null, saveFails: null, saveLost: false, wholeSale: false, nextId: 1 });
+  Object.assign(market, { price: 190, scanned: '2026-12-08T21:30:00Z', days: { AAPL: [TUESDAY] }, status: 'read', lastDayFinished: true, splits: [] as Split[], kept: null, asked: 0, never: false });
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date(PLACED) });
+  vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://accounts.example');
+  vi.stubGlobal('fetch', () => Promise.reject(new Error('the network was used')));
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
+
+describe('the ticket', () => {
+  it('is given the price, the cash, the days it could buy on and three months of closes', async () => {
+    expect(await offer()).toMatchObject({
+      ok: true, symbol: 'AAPL', company: 'Apple', price: 190, currency: 'USD', account: 'USD', cash: 5000, money: { perUnit: 1, changes: false }, firstDay: '2026-12-09', endsOn: '2027-03-08',
+      line: [{ day: '2026-10-09', close: 171 }, { day: '2026-12-07', close: 188 }, { day: '2026-12-08', close: 190 }],
+    });
+  });
+
+  it('leaves out an amount the practice cash cannot cover once an order has set some aside', async () => {
+    const before = (await offer()).amounts;
+    await place({ shares: 24, limit: 189 });
+    const after = await offer();
+    expect(after.cash).toBe(Number((5000 - setAsideFor(24, 189, { perUnit: 1, changes: false })).toFixed(2)));
+    expect(after.amounts.length).toBeLessThan(before.length);
+    expect(after.amounts.every((amount) => amount <= after.cash)).toBe(true);
+  });
+
+  it('says a copy with no accounts has nowhere to keep one', async () => {
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', '');
+    vi.stubEnv('SUPABASE_URL', '');
+    expect(await offer()).toMatchObject({ ok: false, reason: 'A waiting order is kept in an account, and this copy of Lyra has none.' });
+  });
+
+  it('asks a visitor to sign in, and says when a sign-in could not be checked', async () => {
+    db.user = null;
+    expect(await offer()).toMatchObject({ status: 401, signIn: true });
+    db.signInError = { name: 'AuthUnknownError' };
+    expect((await offer()).status).toBe(503);
+  });
+
+  it('refuses anything it was not built for', async () => {
+    for (const body of [{ action: 'place', id: ID, symbol: 'AAPL', shares: 5, limit: 180, side: 'sell' }, { action: 'place', id: 'mine', symbol: 'AAPL', shares: 5, limit: 180 }, { action: 'place', id: ID, symbol: 'AAPL', shares: 1.5, limit: 180 }, { action: 'fill', id: ID }]) {
+      expect((await ask(body)).status).toBe(400);
+    }
+    expect(rowsOf('paper_orders')).toEqual([]);
+  });
+});
+
+describe('placing one', () => {
+  it('keeps a waiting order, buys nothing, and sets its most cost aside', async () => {
+    expect(await place()).toMatchObject({ ok: true, id: ID });
+    expect(orderRow()).toMatchObject({ user_id: reader, symbol: 'AAPL', side: 'buy', order_type: 'limit', quantity: 5, limit_price: 180, status: 'open', reason_code: 'practice_limit:2026-12-08' });
+    expect(trades()).toEqual([]);
+    const summary = await account();
+    expect(summary.waiting).toEqual([{ id: ID, symbol: 'AAPL', quantity: 5, limit: 180, currency: 'USD', setAside: KEPT, endsOn: '2027-03-08' }]);
+    expect(summary).toMatchObject({ equity: 5000, setAside: KEPT });
+    expect(free(summary)).toBe(Number((5000 - KEPT).toFixed(2)));
+  });
+
+  it('places one order however many times the same one is sent', async () => {
+    // Only the answer was lost, and it is read back.
+    db.fail['paper_orders.insert'] = { code: '', lost: true };
+    expect(await place()).toMatchObject({ ok: true, id: ID });
+    expect(await place()).toMatchObject({ ok: true, id: ID });
+    await Promise.all([place(), place()]);
+    expect(rowsOf('paper_orders')).toHaveLength(1);
+  });
+
+  it('says so when it was not saved, and places it on the next press', async () => {
+    db.fail['paper_orders.insert'] = { code: '57014' };
+    expect(await place()).toMatchObject({ ok: false, reason: 'No order was placed because Lyra could not save it, so try again.' });
+    expect(rowsOf('paper_orders')).toEqual([]);
+    expect((await place()).ok).toBe(true);
+  });
+
+  it.each([[190, 'at the price'], [195, 'over the price']])('does not place a limit of %d, %s', async (limit) => {
+    expect(await place({ limit })).toMatchObject({ ok: false, checkAgain: true, reason: 'No order was placed because the share is now at your price or under it.' });
+    expect(rowsOf('paper_orders')).toEqual([]);
+  });
+
+  it('checks the price again, so one that fell under the limit since the ticket opened is not placed', async () => {
+    market.price = 179;
+    expect((await place()).ok).toBe(false);
+  });
+
+  it('does not set aside more than the practice cash', async () => {
+    expect(await place({ shares: 28 })).toMatchObject({ ok: false, checkAgain: true, reason: 'No order was placed.', lines: ['More than your practice cash.', expect.any(String)] });
+    expect((await place({ shares: 20 })).ok).toBe(true);
+    // 5,000 less 3,600 and its fee leaves room for seven more at US$180, not eight.
+    expect((await place({ id: other(1), shares: 8 })).ok).toBe(false);
+    expect((await place({ id: other(1), shares: 7 })).ok).toBe(true);
+  });
+
+  it('stops at twenty', async () => {
+    for (let n = 1; n <= 20; n += 1) add('paper_orders', { id: other(n), user_id: reader, paper_account_id: 'acct', symbol: 'AAPL', side: 'buy', order_type: 'limit', quantity: 1, limit_price: 1, status: 'open', reason_code: 'practice_limit:2026-12-08', filled_at: null, created_at: PLACED });
+    expect(await place()).toMatchObject({ ok: false, reason: 'You have 20 orders waiting, which is the most there can be.' });
+  });
+
+  it("keeps each reader's orders apart", async () => {
+    await place();
+    db.user = `another-${visit}`;
+    expect(await ask({ action: 'view', id: ID })).toMatchObject({ status: 404, ok: false });
+    expect(await ask({ action: 'cancel', id: ID })).toMatchObject({ status: 404, ok: false });
+    expect(orderRow().status).toBe('open');
+  });
+
+  it('changes the money for a share in another currency, with its cost', async () => {
+    db.tables.paper_accounts![0]!.currency = 'AUD';
+    await place({ shares: 2 });
+    const kept = setAsideFor(2, 180, { perUnit: 1.5, changes: true });
+    expect(kept).toBeGreaterThan(2 * 180 * 1.5);
+    expect((await account()).setAside).toBe(kept);
+  });
+});
+
+describe('once its price is reached', () => {
+  beforeEach(async () => {
+    await place();
+    market.days = { AAPL: [TUESDAY, WEDNESDAY, THURSDAY, FRIDAY] };
+    at('2026-12-13T02:00:00Z');
+  });
+
+  it('is bought at the limit on the day it was reached, as one trade with that day on it', async () => {
+    const summary = await account();
+    expect(trades()).toHaveLength(1);
+    expect(trades()[0]).toMatchObject({ symbol: 'AAPL', quantity: 5, entry_price: 180, source_order_id: ID, entry_time: '2026-12-11T21:00:00.000Z' });
+    expect(orderRow()).toMatchObject({ status: 'filled', filled_at: '2026-12-11T21:00:00.000Z' });
+    // Its own line stands for it, with no second one beside it.
+    expect(rowsOf('paper_orders')).toHaveLength(1);
+    expect(summary.waiting).toBeUndefined();
+    expect(summary.setAside).toBeUndefined();
+    expect(summary.positions).toMatchObject([{ symbol: 'AAPL', quantity: 5 }]);
+    expect(summary.finished).toEqual([{ id: ID, symbol: 'AAPL', end: 'filled', on: '2026-12-11' }]);
+    expect(rowsOf('paper_trade_ideas')[0]).toMatchObject({ bought_at: '2026-12-11T21:00:00.000Z' });
+  });
+
+  it('is set against the fund at its own open when it is bought as the day opens', async () => {
+    market.days = { AAPL: [TUESDAY, day('2026-12-09', 175, 177, 172, 176)], QQQ: [day('2026-12-09', 600, 615, 598, 612)] };
+    await account();
+    expect(orderRow()).toMatchObject({ status: 'filled', filled_at: '2026-12-09T21:00:00.000Z' });
+    expect(rowsOf('paper_trade_ideas')[0]).toMatchObject({ index_symbol: 'QQQ', index_entry_price: 600 });
+  });
+
+  it.each([
+    ['the fund has no open that day', [{ ...day('2026-12-09', 600, 615, 598, 612), range: null }]],
+    ['the fund has no such day', []],
+  ])('has no fund price when %s', async (_what, fund) => {
+    market.days = { AAPL: [TUESDAY, day('2026-12-09', 175, 177, 172, 176)], QQQ: fund };
+    await account();
+    expect(rowsOf('paper_trade_ideas')[0]).toMatchObject({ index_symbol: 'QQQ', index_entry_price: null });
+  });
+
+  it('never takes the open of the fund for a price reached later in the day', async () => {
+    market.days = { ...market.days, QQQ: [day('2026-12-11', 600, 615, 598, 612)] };
+    await account();
+    expect(rowsOf('paper_trade_ideas')[0]!.index_entry_price).not.toBe(600);
+  });
+
+  it('is bought once however often the account is opened, even twice at once', async () => {
+    await Promise.all([account(), account(), settlePracticeOrders()]);
+    await account();
+    expect(trades()).toHaveLength(1);
+    expect(rowsOf('paper_positions')).toMatchObject([{ quantity: 5 }]);
+    expect(orderRow().status).toBe('filled');
+  });
+
+  it('is bought at the open when the day opened under the limit', async () => {
+    market.days.AAPL = [TUESDAY, WEDNESDAY, day('2026-12-10', 176, 178, 174)];
+    await account();
+    expect(trades()[0]).toMatchObject({ entry_price: 176.18, entry_time: '2026-12-10T21:00:00.000Z' });
+    expect((await view()).outcome).toMatchObject({ state: 'filled', open: true, price: 176.18 });
+  });
+
+  it('is never refused by the cash it set aside itself', async () => {
+    db.tables.paper_accounts![0]!.starting_cash = KEPT;
+    await account();
+    expect(trades()).toHaveLength(1);
+    expect(orderRow().status).toBe('filled');
+  });
+
+  it('ends, and says why, when the practice cash no longer covers it', async () => {
+    db.tables.paper_accounts![0]!.starting_cash = 100;
+    const summary = await account();
+    expect(trades()).toEqual([]);
+    expect(orderRow().status).toBe('ended');
+    expect(summary.finished).toEqual([{ id: ID, symbol: 'AAPL', end: 'short', on: '2026-12-11' }]);
+    expect((await view()).outcome).toEqual({ state: 'short', on: '2026-12-11' });
+  });
+
+  it('cannot be cancelled: it was already bought', async () => {
+    const answer = await ask<{ order: PracticeOrderView }>({ action: 'cancel', id: ID });
+    expect(answer.order.outcome).toMatchObject({ state: 'filled', on: '2026-12-11', price: 180 });
+    expect(trades()).toHaveLength(1);
+  });
+
+  it('is not bought when it was cancelled a moment before', async () => {
+    db.before = { table: 'paper_orders', run: () => void (orderRow().status = 'cancelled') };
+    await account();
+    expect(trades()).toEqual([]);
+    expect(orderRow().status).toBe('cancelled');
+  });
+
+  it('is finished on the next visit when the save was refused, and until then cannot be cancelled', async () => {
+    db.saveFails = '57014';
+    const summary = await account();
+    expect(summary.waiting).toMatchObject([{ id: ID, notChecked: true }]);
+    expect((await view()).outcome).toEqual({ state: 'saving', on: '2026-12-11' });
+    await ask({ action: 'cancel', id: ID });
+    expect(orderRow().status).toBe('open');
+    db.saveFails = null;
+    await account();
+    expect(trades()).toHaveLength(1);
+    expect(orderRow().status).toBe('filled');
+  });
+
+  it("is not bought again when only the save's answer was lost", async () => {
+    db.saveLost = true;
+    await account();
+    db.saveLost = false;
+    await account();
+    expect(trades()).toHaveLength(1);
+    expect(orderRow().status).toBe('filled');
+  });
+
+  it('is shown with what it cost, the day it was bought and the day that did it', async () => {
+    await account();
+    const order = await view();
+    expect(order.outcome).toMatchObject({ state: 'filled', on: '2026-12-11', price: 180, open: false, low: 179.6 });
+    expect(order.outcome.state === 'filled' && order.outcome.paid).toBe(KEPT);
+    expect(order.bars.map((bar) => bar.day)).toEqual(['2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11']);
+  });
+
+  it('stays bought when the prices are later read another way', async () => {
+    await account();
+    market.days.AAPL = [TUESDAY, WEDNESDAY, THURSDAY, day('2026-12-11', 183, 184, 182)];
+    expect((await view()).outcome).toMatchObject({ state: 'filled', price: 180 });
+  });
+});
+
+describe('while it waits', () => {
+  beforeEach(() => place());
+
+  it('reads no prices before a day that could buy it', async () => {
+    at('2026-12-09T01:00:00Z');
+    await account();
+    expect(market.asked).toBe(0);
+    expect(orderRow().status).toBe('open');
+  });
+
+  it('does not count a day that is still trading', async () => {
+    market.days.AAPL = [TUESDAY, day('2026-12-09', 181, 182, 179)];
+    market.lastDayFinished = false;
+    at('2026-12-09T18:00:00Z');
+    await account();
+    expect(orderRow()).toMatchObject({ status: 'open', filled_at: null });
+    market.lastDayFinished = true;
+    at('2026-12-09T23:00:00Z');
+    await account();
+    expect(orderRow().status).toBe('filled');
+  });
+
+  it('shows the last days, its price and the cash that comes back', async () => {
+    market.days.AAPL = [TUESDAY, WEDNESDAY, THURSDAY];
+    at('2026-12-11T01:00:00Z');
+    expect(await view()).toMatchObject({ outcome: { state: 'waiting' }, limit: 180, quantity: 5, split: false, firstDay: '2026-12-09', endsOn: '2027-03-08', today: '2026-12-10', setAside: { amount: KEPT, currency: 'USD' }, bars: [{ day: '2026-12-08' }, { day: '2026-12-09' }, { day: '2026-12-10', close: 185.5 }] });
+  });
+
+  it('draws no bar for a day that is still trading', async () => {
+    market.days.AAPL = [TUESDAY, WEDNESDAY, day('2026-12-10', 184, 185, 183)];
+    market.lastDayFinished = false;
+    at('2026-12-10T18:00:00Z');
+    expect((await view()).bars.map((bar) => bar.day)).toEqual(['2026-12-08', '2026-12-09']);
+  });
+
+  it('gives the cash back when it is cancelled, once and for good', async () => {
+    const answer = await ask<{ order: PracticeOrderView }>({ action: 'cancel', id: ID });
+    expect(answer).toMatchObject({ ok: true, order: { outcome: { state: 'cancelled' } } });
+    const summary = await account();
+    expect(free(summary)).toBe(5000);
+    expect(summary.waiting).toBeUndefined();
+    expect(summary.finished).toBeUndefined();
+    market.days.AAPL = [TUESDAY, WEDNESDAY, THURSDAY, FRIDAY];
+    at('2026-12-13T02:00:00Z');
+    await account();
+    expect(trades()).toEqual([]);
+  });
+
+  it('stops at a day with no prices, says so, and can still be cancelled', async () => {
+    market.days.AAPL = [TUESDAY, WEDNESDAY, FRIDAY];
+    at('2026-12-13T02:00:00Z');
+    expect((await account()).waiting).toMatchObject([{ id: ID, notChecked: true, setAside: KEPT }]);
+    expect(trades()).toEqual([]);
+    const order = await view();
+    expect(order.outcome).toEqual({ state: 'not_checked', what: { day: '2026-12-10' } });
+    expect(order.bars.at(-1)?.day).toBe('2026-12-09');
+    expect(await ask({ action: 'cancel', id: ID })).toMatchObject({ order: { outcome: { state: 'cancelled' } } });
+  });
+
+  it('is not checked when the source or the splits do not answer, and nothing is bought on a guess', async () => {
+    market.days.AAPL = [TUESDAY, WEDNESDAY, THURSDAY, FRIDAY];
+    at('2026-12-13T02:00:00Z');
+    market.status = 'unread';
+    expect((await account()).waiting).toMatchObject([{ notChecked: true }]);
+    expect((await view()).outcome).toEqual({ state: 'not_checked', what: 'prices' });
+    Object.assign(market, { status: 'read', splits: null });
+    expect((await account()).waiting).toMatchObject([{ notChecked: true }]);
+    expect((await view()).outcome).toEqual({ state: 'not_checked', what: 'splits' });
+    expect(trades()).toEqual([]);
+  });
+
+  it('never holds the account up: one that is slow is read next time', async () => {
+    vi.useRealTimers();
+    vi.useFakeTimers({ now: new Date('2026-12-13T02:00:00Z') });
+    market.never = true;
+    const asked = account();
+    await vi.advanceTimersByTimeAsync(4_000);
+    expect(await asked).toMatchObject({ status: 200, waiting: [{ id: ID, notChecked: true }] });
+  });
+
+  it('is not left out when the orders cannot be read: the account is then not read either', async () => {
+    db.fail['paper_orders.select'] = { code: '57014' };
+    expect((await account()).status).toBe(503);
+    expect((await account()).status).toBe(200);
+  });
+
+  it('says so when only the orders that are over cannot be read, and still shows the account', async () => {
+    db.fail['paper_orders.select'] = { code: '57014', after: 1 };
+    expect(await account()).toMatchObject({ status: 200, finishedNotRead: true, waiting: [{ id: ID }] });
+    expect(await account()).not.toHaveProperty('finishedNotRead');
+  });
+});
+
+describe('when its 90 days are over', () => {
+  /** Every weekday from the 9th, none of them down to US$180. The lowest is US$181.20. */
+  const quiet = () => {
+    const days: DayBar[] = [TUESDAY];
+    for (let time = Date.parse('2026-12-09T12:00:00Z'); time <= Date.parse('2027-03-09T12:00:00Z'); time += 86_400_000) {
+      const date = new Date(time).toISOString().slice(0, 10);
+      if (![0, 6].includes(new Date(time).getUTCDay())) days.push(day(date, 188, 190, date === '2027-02-03' ? 181.2 : 184));
+    }
+    return days;
+  };
+  beforeEach(() => place());
+
+  it('still counts its last day, then ends with nothing bought', async () => {
+    market.days.AAPL = quiet();
+    at('2027-03-08T23:00:00Z');
+    await account();
+    expect(orderRow().status).toBe('open');
+    at('2027-03-09T23:00:00Z');
+    const summary = await account();
+    expect(orderRow()).toMatchObject({ status: 'ended', filled_at: null });
+    expect(trades()).toEqual([]);
+    expect(free(summary)).toBe(5000);
+    expect(summary.finished).toEqual([{ id: ID, symbol: 'AAPL', end: 'ended', on: '2027-03-08' }]);
+    const { outcome } = await view();
+    expect(outcome).toMatchObject({ state: 'ended', unreadDay: null });
+    if (outcome.state !== 'ended') throw new Error('it did not end');
+    expect(outcome.lows[0]).toEqual({ day: '2026-12-09', low: 184 });
+    expect(outcome.lows.at(-1)?.day).toBe('2027-03-08');
+    expect(Math.min(...outcome.lows.map((one) => one.low))).toBe(181.2);
+  });
+
+  it('says which day it could not read, and draws no days as if it had', async () => {
+    market.days.AAPL = quiet().filter((one) => one.date !== '2027-01-14');
+    at('2027-03-09T23:00:00Z');
+    await account();
+    expect((await view()).outcome).toEqual({ state: 'ended', unreadDay: '2027-01-14', lows: [] });
+  });
+
+  it('leaves the list a month later', async () => {
+    market.days.AAPL = quiet();
+    at('2027-03-09T23:00:00Z');
+    await account();
+    at('2027-04-20T23:00:00Z');
+    expect((await account()).finished).toBeUndefined();
+  });
+});
+
+describe('a share that split while it waited', () => {
+  const split = { date: '2026-12-10', factor: 10, label: '10-for-1' };
+  beforeEach(async () => {
+    await place();
+    // The source restates every day before the split too.
+    market.days.AAPL = [day('2026-12-08', 18.9, 19.1, 18.7, 19), day('2026-12-09', 18.8, 19, 18.5, 18.6), day('2026-12-10', 18.4, 18.6, 18.12, 18.55), day('2026-12-11', 18.3, 18.4, 17.96, 18.1)];
+    market.splits = [split];
+    at('2026-12-13T02:00:00Z');
+  });
+
+  it('buys the same money in the new shares', async () => {
+    await account();
+    expect(trades()[0]).toMatchObject({ quantity: 50, entry_price: 18 });
+    expect(await view()).toMatchObject({ quantity: 50, limit: 18, split: true, outcome: { state: 'filled', price: 18, paid: KEPT } });
+  });
+
+  it('keeps a buy from before the split in the shares of its own day', async () => {
+    market.splits = [{ ...split, date: '2026-12-14' }];
+    market.days.AAPL!.push(day('2026-12-14', 18.2, 18.4, 18.1));
+    market.scanned = '2026-12-14T21:30:00Z';
+    at('2026-12-14T23:00:00Z');
+    await account();
+    expect(trades()[0]).toMatchObject({ quantity: 5, entry_price: 180, entry_time: '2026-12-11T21:00:00.000Z' });
+    expect((await account()).positions).toMatchObject([{ quantity: 50 }]);
+    expect((await view()).outcome).toMatchObject({ state: 'filled', price: 18 });
+  });
+
+  it('asks for the splits again before it saves a buy, and saves none on a list kept from before', async () => {
+    // No split in the kept list, and the prices as they were: on that list alone it would buy.
+    market.days.AAPL = [TUESDAY, WEDNESDAY, THURSDAY, FRIDAY];
+    market.kept = [];
+    market.splits = null;
+    expect((await account()).waiting).toMatchObject([{ notChecked: true }]);
+    expect(trades()).toEqual([]);
+    market.splits = [];
+    await account();
+    expect(trades()).toHaveLength(1);
+  });
+
+  it('buys nothing when the prices were restated and the split is not listed yet', async () => {
+    market.splits = [];
+    expect((await account()).waiting).toMatchObject([{ notChecked: true }]);
+    expect(trades()).toEqual([]);
+  });
+});
+
+describe('a share on the Australian exchange', () => {
+  it('is saved on the day it was bought in Sydney', async () => {
+    db.tables.paper_accounts![0]!.currency = 'AUD';
+    market.scanned = '2026-12-08T05:30:00Z';
+    at('2026-12-08T06:00:00Z');
+    expect((await place({ symbol: 'BHP.AX' })).ok).toBe(true);
+    market.days = { 'BHP.AX': [day('2026-12-08', 189, 191, 187), day('2026-12-09', 184, 186, 179)] };
+    at('2026-12-09T07:00:00Z');
+    await account();
+    expect(trades()[0]).toMatchObject({ entry_price: 180, entry_time: '2026-12-09T05:00:00.000Z' });
+    expect((await view()).outcome).toMatchObject({ state: 'filled', on: '2026-12-09' });
+  });
+});
+
+// ---- Selling, with the figures of practice-account-orders-v3-c.html: six shares bought at US$150 each -------------
+
+const LATER = '2026-12-13T02:00:00Z';
+const TUE = day('2026-12-08', 149, 152, 147, 150);
+const WED = day('2026-12-09', 148, 151, 144, 147);
+/** It opens a long way under the stop and under the limit too. */
+const GAP = day('2026-12-10', 126, 130, 124, 128.2);
+/** It opens over the stop and falls through it. */
+const SLIDE = day('2026-12-10', 145, 146, 138, 139);
+const UP = day('2026-12-11', 130, 136, 129, 134);
+
+const buyRow = (quantity: number, price: number, when: string, priceDay: string) => {
+  add('paper_trades', { user_id: reader, paper_account_id: 'acct', symbol: 'AAPL', entry_time: when, entry_price: price, quantity, fees: 3, signal_snapshot: { priceDay }, risk_snapshot: {}, source_order_id: null, exit_time: null, exit_price: null, realised_pnl: null });
+  const held = rowsOf('paper_positions')[0];
+  if (held) Object.assign(held, { average_price: (Number(held.average_price) * Number(held.quantity) + price * quantity) / (Number(held.quantity) + quantity), quantity: Number(held.quantity) + quantity });
+  else add('paper_positions', { user_id: reader, paper_account_id: 'acct', symbol: 'AAPL', quantity, average_price: price });
+};
+const holding = () => {
+  Object.assign(market, { price: 150, days: { AAPL: [TUE] } });
+  buyRow(6, 150, '2026-12-08T21:45:00Z', '2026-12-08');
+};
+type Wait = { sells: string; stop?: number; limit?: number; id?: string };
+const wait = (over: Wait) => ask<{ checkAgain?: boolean }>({ action: 'sell', id: ID, symbol: 'AAPL', ...over });
+const sellOffer = (symbol = 'AAPL') => ask<PracticeSaleOffer>({ action: 'sell_offer', symbol });
+const sellNow = (over: object = {}) => ask({ action: 'sell_now', symbol: 'AAPL', shares: 6, price: 150, ...over }) as Promise<{ status: number } & SoldNow>;
+const sale = async (id = ID) => (await ask<{ order: PracticeSaleView }>({ action: 'view', id })).order;
+const sold = () => trades().filter((row) => row.exit_time);
+const comes = (...days: DayBar[]) => {
+  market.days.AAPL = [TUE, WED, ...days];
+  at(LATER);
+};
+
+describe('selling at the latest price', () => {
+  beforeEach(holding);
+
+  it('is offered with what is held, what it cost and what it brings in after the fee', async () => {
+    expect(await sellOffer()).toMatchObject({
+      ok: true, symbol: 'AAPL', company: 'Apple', price: 150, currency: 'USD', oldDay: null, shares: 6, paid: 150, account: 'USD', waiting: null, firstDay: '2026-12-09', endsOn: '2027-03-08',
+      now: { price: 149.85, bringsIn: 896.1, currencyCost: false },
+    });
+  });
+
+  it('sells every share once, and says what it made', async () => {
+    expect(await sellNow()).toMatchObject({ ok: true, symbol: 'AAPL', shares: 6, price: 149.85, currency: 'USD', made: -6.9 });
+    expect(rowsOf('paper_positions')).toEqual([]);
+    expect(sold()).toMatchObject([{ exit_price: 149.85, exit_reason: 'manual_close' }]);
+    expect(await sellNow()).toMatchObject({ ok: false, reason: 'Your practice account holds no AAPL shares.' });
+    expect(sold()).toHaveLength(1);
+  });
+
+  it.each([[{ price: 151 }, 'the price'], [{ shares: 5 }, 'the shares']] as Array<[object, string]>)('sells nothing when %o is not %s any more, and asks for another look', async (over) => {
+    expect(await sellNow(over)).toMatchObject({ ok: false, checkAgain: true, reason: 'Nothing was sold yet.' });
+    expect(sold()).toEqual([]);
+  });
+
+  const ledger = () => structuredClone(['paper_trades', 'paper_positions', 'paper_orders', 'paper_equity_snapshots'].map(rowsOf));
+
+  it('refuses a price before the newest buy without closing even the older lot, then accepts a later price', async () => {
+    buyRow(2, 150, '2026-12-09T21:45:00Z', '2026-12-09');
+    at('2026-12-10T22:00:00Z');
+    market.scanned = '2026-12-08T21:30:00Z';
+    const before = ledger();
+    expect(await sellNow({ shares: 8 })).toMatchObject({ ok: false, reason: expect.stringContaining('sale dates') });
+    expect(ledger()).toEqual(before);
+    market.scanned = '2026-12-10T21:30:00Z';
+    expect(await sellNow({ shares: 8 })).toMatchObject({ ok: true, shares: 8 });
+    expect(sold()).toHaveLength(2);
+  });
+
+  it('refuses a same-session sale one second before the buy and allows the exact timestamp', async () => {
+    at('2026-12-08T21:44:59Z');
+    const before = ledger();
+    expect(await sellNow()).toMatchObject({ ok: false, reason: expect.stringContaining('sale dates') });
+    expect(ledger()).toEqual(before);
+    at('2026-12-08T21:45:00Z');
+    expect((await sellNow()).ok).toBe(true);
+    expect(sold()[0]?.exit_time).toBe('2026-12-08T21:45:00.000Z');
+  });
+
+  it('uses the exchange day of a legacy buy with no recorded price day', async () => {
+    trades()[0]!.signal_snapshot = {};
+    market.scanned = '2026-12-07T21:30:00Z';
+    const before = ledger();
+    expect(await sellNow()).toMatchObject({ ok: false, reason: expect.stringContaining('sale dates') });
+    expect(ledger()).toEqual(before);
+  });
+
+  it('does not write a sale with no purchase timestamp or a future price session', async () => {
+    market.scanned = '2026-12-09T21:30:00Z';
+    const before = ledger();
+    expect((await sellNow()).ok).toBe(false);
+    expect(ledger()).toEqual(before);
+    market.scanned = '2026-12-08T21:30:00Z';
+    trades()[0]!.entry_time = null;
+    const undated = ledger();
+    expect(await sellNow()).toMatchObject({ ok: false, reason: expect.stringContaining('sale dates') });
+    expect(ledger()).toEqual(undated);
+  });
+
+  it.each(['2026-02-29', '2026-12-31'])('refuses a contradictory purchase price day %s', async (priceDay) => {
+    trades()[0]!.signal_snapshot = { priceDay };
+    const before = ledger();
+    expect(await sellNow()).toMatchObject({ ok: false, reason: expect.stringContaining('sale dates') });
+    expect(ledger()).toEqual(before);
+  });
+
+  it('allows a market sale during the next session while the last bar is still forming', async () => {
+    at('2026-12-09T16:00:00Z');
+    market.scanned = '2026-12-09T15:59:00Z';
+    market.lastDayFinished = false;
+    market.days.AAPL = [TUE, WED];
+    expect(await sellNow()).toMatchObject({ ok: true, price: 149.85 });
+  });
+
+  it('allows a disclosed old price from the purchase session even when bought on a weekend', async () => {
+    at('2026-12-16T22:00:00Z');
+    Object.assign(trades()[0]!, { entry_time: '2026-12-12T16:00:00Z', signal_snapshot: { priceDay: '2026-12-11' } });
+    market.scanned = '2026-12-11T21:30:00Z';
+    expect(await sellOffer()).toMatchObject({ ok: true, oldDay: '2026-12-11' });
+    expect((await sellNow()).ok).toBe(true);
+  });
+
+  it('cancels an order waiting on the same shares, there and at the command line', async () => {
+    await wait({ sells: 'stop', stop: 140 });
+    expect((await sellNow()).ok).toBe(true);
+    expect(orderRow().status).toBe('cancelled');
+    holding();
+    await wait({ sells: 'stop', stop: 140, id: other(2) });
+    expect(await runPaperBotCommand('close AAPL', { source: 'none' } as unknown as AiCreds, reader, reader)).toMatchObject({ ok: true, kind: 'closed' });
+    expect(orderRow(other(2)).status).toBe('cancelled');
+  });
+
+  it('is not made at today\'s price when a stop had sold them days before', async () => {
+    await wait({ sells: 'stop', stop: 140 });
+    comes(GAP);
+    expect(await runPaperBotCommand('close AAPL', { source: 'none' } as unknown as AiCreds, reader, reader)).toMatchObject({ ok: false, kind: 'no_position' });
+    expect(sold()).toMatchObject([{ exit_price: 125.87, exit_time: '2026-12-10T21:00:00.000Z' }]);
+  });
+
+  it('has nothing to offer for a share the account does not hold', async () => {
+    expect(await sellOffer('BHP.AX')).toMatchObject({ ok: false, reason: 'Your practice account holds no BHP.AX shares.' });
+    expect(await wait({ sells: 'stop', stop: 140 })).toMatchObject({ ok: true });
+    db.tables.paper_trades = [];
+    db.tables.paper_positions = [];
+    expect(await wait({ sells: 'stop', stop: 140, id: other(2) })).toMatchObject({ ok: false });
+  });
+});
+
+describe('selling some of the shares', () => {
+  beforeEach(holding);
+  const part = (over: object = {}) => sellNow({ quantity: 2, selectionId: other(1), ...over });
+
+  it('answers the same sale sent again with the sale it made, and sells nothing more', async () => {
+    const first = await part();
+    // 2 x (149.85 - 150), less a third of the US$3 paid to buy six and the US$3 to sell.
+    expect(first).toMatchObject({ ok: true, symbol: 'AAPL', shares: 2, price: 149.85, currency: 'USD', made: -4.3 });
+    // The price has moved since, and the answer is still the price it was sold at.
+    market.price = 151;
+    expect(await part()).toEqual(first);
+    expect(sold()).toHaveLength(1);
+    expect(rowsOf('paper_positions')).toMatchObject([{ quantity: 4 }]);
+  });
+
+  it('finds a sale that was saved when only its answer was lost', async () => {
+    db.saveLost = true;
+    expect(await part()).toMatchObject({ ok: true, shares: 2, price: 149.85, made: -4.3 });
+    expect(sold()).toHaveLength(1);
+  });
+
+  it('never says nothing was sold when it could not read whether the sale is saved', async () => {
+    await part();
+    for (const unread of ['paper_orders.select', 'paper_trades.select']) {
+      db.fail[unread] = { code: '57014' };
+      const again = await part();
+      expect(again).toMatchObject({ ok: false, look: true, reason: 'Lyra could not check whether this sale is saved, so look at your practice account first.' });
+      db.fail = {};
+    }
+    expect(sold()).toHaveLength(1);
+    // Read again, it is found.
+    expect(await part()).toMatchObject({ ok: true, shares: 2 });
+  });
+
+  it('never shows one reader the sale of another', async () => {
+    await part();
+    for (const row of [...rowsOf('paper_orders'), ...trades()]) row.user_id = 'someone-else';
+    expect(await part()).toMatchObject({ ok: false });
+  });
+});
+
+/**
+ * Fifty practice journeys that differ in what happens and not only in size. Every figure on the right was worked out
+ * apart from the app, in decimals: the fee is the larger of US$3 and 0.1%, a sale is 0.1% under the price, and part of
+ * a buy takes its share of the buy's fee. `sells` is each part sale: shares, what it made, shares left, cash after.
+ */
+interface Bought {
+  how: 'reached' | 'gap' | 'christmas' | 'new year';
+  shares: number; limit: number; /** Where the day opened, under the limit. */ open?: number; close: number;
+  paid: number; fee: number; each: number; sells: Array<[number, number, number, number]>;
+}
+const BOUGHT: Bought[] = [
+  { how: 'reached', shares: 2, limit: 188, close: 191.2, paid: 188, fee: 3, each: 191.01, sells: [[1, -1.49, 1, 4809.01]] },
+  { how: 'reached', shares: 3, limit: 187.5, close: 176.4, paid: 187.5, fee: 3, each: 176.22, sells: [[2, -27.56, 1, 4783.94]] },
+  { how: 'reached', shares: 4, limit: 186, close: 201.35, paid: 186, fee: 3, each: 201.15, sells: [[1, 11.4, 3, 4451.15], [2, 25.8, 1, 4850.45]] },
+  { how: 'reached', shares: 5, limit: 185.25, close: 185.3, paid: 185.25, fee: 3, each: 185.11, sells: [[4, -5.96, 1, 4808.19]] },
+  { how: 'reached', shares: 6, limit: 184, close: 160.7, paid: 184, fee: 3, each: 160.54, sells: [[5, -122.8, 1, 4692.7]] },
+  { how: 'reached', shares: 7, limit: 183.4, close: 199.9, paid: 183.4, fee: 3, each: 199.7, sells: [[3, 44.61, 4, 4309.3], [3, 44.62, 1, 4905.4]] },
+  { how: 'reached', shares: 8, limit: 182, close: 182.2, paid: 182, fee: 3, each: 182.02, sells: [[1, -3.36, 7, 3720.02]] },
+  { how: 'reached', shares: 9, limit: 181.75, close: 170.05, paid: 181.75, fee: 3, each: 169.88, sells: [[8, -100.63, 1, 4717.29]] },
+  { how: 'reached', shares: 10, limit: 180, close: 210.6, paid: 180, fee: 3, each: 210.39, sells: [[4, 117.36, 6, 4035.56], [5, 147.45, 1, 5084.51]] },
+  { how: 'reached', shares: 11, limit: 179.5, close: 179.1, paid: 179.5, fee: 3, each: 178.92, sells: [[6, -8.12, 5, 4093.02]] },
+  { how: 'reached', shares: 12, limit: 178, close: 150.8, paid: 178, fee: 3, each: 150.65, sells: [[7, -196.2, 5, 3912.55]] },
+  { how: 'reached', shares: 13, limit: 177.1, close: 188.7, paid: 177.1, fee: 3, each: 188.51, sells: [[12, 131.15, 1, 4953.82]] },
+  { how: 'reached', shares: 14, limit: 176, close: 176.3, paid: 176, fee: 3, each: 176.12, sells: [[2, -3.19, 12, 2882.24], [9, -3.85, 3, 4464.32]] },
+  { how: 'reached', shares: 15, limit: 175.6, close: 193.45, paid: 175.6, fee: 3, each: 193.26, sells: [[14, 241.44, 1, 5065.64]] },
+  { how: 'reached', shares: 16, limit: 174, close: 120.9, paid: 174, fee: 3, each: 120.78, sells: [[8, -430.26, 8, 3176.24]] },
+  { how: 'reached', shares: 17, limit: 173.2, close: 260.15, paid: 173.2, fee: 3, each: 259.89, sells: [[5, 429.57, 12, 3349.05], [11, 948.65, 1, 6204.84]] },
+  { how: 'gap', shares: 3, limit: 180, open: 171.3, close: 175.2, paid: 171.47, fee: 3, each: 175.02, sells: [[1, -0.45, 2, 4654.61]] },
+  { how: 'gap', shares: 5, limit: 179, open: 166.4, close: 150.7, paid: 166.57, fee: 3, each: 150.55, sells: [[2, -36.24, 3, 4462.25]] },
+  { how: 'gap', shares: 7, limit: 178.5, open: 170.2, close: 185.3, paid: 170.37, fee: 3, each: 185.11, sells: [[3, 39.93, 4, 4356.74], [2, 25.62, 2, 4723.96]] },
+  { how: 'gap', shares: 9, limit: 177, open: 160.9, close: 161.3, paid: 161.06, fee: 3, each: 161.14, sells: [[8, -5.03, 1, 4833.58]] },
+  { how: 'gap', shares: 12, limit: 176.4, open: 151.7, close: 140.6, paid: 151.85, fee: 3, each: 140.46, sells: [[5, -61.2, 7, 3874.1]] },
+  { how: 'gap', shares: 15, limit: 175, open: 140.4, close: 190.2, paid: 140.54, fee: 3, each: 190.01, sells: [[7, 341.89, 8, 4215.97], [7, 341.89, 1, 5543.04]] },
+  { how: 'gap', shares: 18, limit: 174.2, open: 130.8, close: 131.1, paid: 130.93, fee: 3, each: 130.97, sells: [[17, -5.15, 1, 4863.75]] },
+  { how: 'gap', shares: 20, limit: 173, open: 125.3, close: 99.8, paid: 125.43, fee: 3, each: 99.7, sells: [[9, -235.92, 11, 3382.7]] },
+  { how: 'gap', shares: 22, limit: 172.5, open: 172.45, close: 176.3, paid: 172.5, fee: 3.8, each: 176.12, sells: [[11, 34.92, 11, 3135.52]] },
+  { how: 'gap', shares: 24, limit: 171, open: 110.6, close: 115.7, paid: 110.71, fee: 3, each: 115.58, sells: [[6, 25.47, 18, 3030.44], [12, 53.94, 6, 4414.4]] },
+  { how: 'gap', shares: 26, limit: 170.3, open: 101.9, close: 88.4, paid: 102, fee: 3, each: 88.31, sells: [[25, -348.13, 1, 4549.75]] },
+  { how: 'gap', shares: 28, limit: 169, open: 168.95, close: 172.8, paid: 169, fee: 4.73, each: 172.63, sells: [[13, 41.99, 15, 2504.46]] },
+  { how: 'christmas', shares: 4, limit: 186.5, close: 190.4, paid: 186.5, fee: 3, each: 190.21, sells: [[1, -0.04, 3, 4438.21]] },
+  { how: 'christmas', shares: 6, limit: 181, close: 150.3, paid: 181, fee: 3, each: 150.15, sells: [[5, -159.75, 1, 4658.75]] },
+  { how: 'christmas', shares: 10, limit: 179.8, close: 188.2, paid: 179.8, fee: 3, each: 188.01, sells: [[3, 20.73, 7, 3760.03], [3, 20.73, 4, 4321.06]] },
+  { how: 'christmas', shares: 20, limit: 170, close: 171.4, paid: 170, fee: 3.4, each: 171.23, sells: [[19, 16.89, 1, 4846.72]] },
+  { how: 'new year', shares: 3, limit: 187.2, close: 180.7, paid: 187.2, fee: 3, each: 180.52, sells: [[2, -18.36, 1, 4793.44]] },
+  { how: 'new year', shares: 8, limit: 183, close: 199.6, paid: 183, fee: 3, each: 199.4, sells: [[1, 13.02, 7, 3729.4], [6, 93.15, 1, 4922.8]] },
+  { how: 'new year', shares: 12, limit: 175.4, close: 160.2, paid: 175.4, fee: 3, each: 160.04, sells: [[6, -96.66, 6, 3849.44]] },
+  { how: 'new year', shares: 25, limit: 165, close: 166.8, paid: 165, fee: 4.13, each: 166.63, sells: [[24, 31.16, 1, 4865.99]] },
+];
+const SHORT = [{ shares: 27, limit: 186 }, { shares: 28, limit: 179 }, { shares: 30, limit: 167 }, { shares: 40, limit: 125 }, { shares: 50, limit: 100 }, { shares: 100, limit: 49.98 }];
+const NEVER = [{ shares: 1, limit: 150, cash: 4847 }, { shares: 5, limit: 149.5, cash: 4249.5 }, { shares: 16, limit: 148, cash: 2629 }, { shares: 33, limit: 150.4, cash: 31.84 }];
+/** The day it was placed, a day that does not reach the limit, the day that does, and the day of the sale. The exchange is shut on 25 December and 1 January. */
+const WHEN: Record<Bought['how'], [string, string, string, string]> = {
+  reached: ['2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11'],
+  gap: ['2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11'],
+  christmas: ['2026-12-23', '2026-12-24', '2026-12-28', '2026-12-29'],
+  'new year': ['2026-12-30', '2026-12-31', '2027-01-04', '2027-01-05'],
+};
+const openMarket = (date: string, price: number, ...days: DayBar[]) => {
+  at(`${date}T22:00:00Z`);
+  Object.assign(market, { price, scanned: `${date}T21:30:00Z`, days: { AAPL: days } });
+};
+
+describe('fifty different practice ledgers', () => {
+  it.each(BOUGHT)('$how: $shares shares at a limit of $limit, sold in parts at $close', async ({ how, shares, limit, open, close, paid, fee, each, sells }) => {
+    const [ticketDay, quiet, hit, saleDay] = WHEN[how];
+    const ticket = day(ticketDay, 189, 191, 187, 190);
+    openMarket(ticketDay, 190, ticket);
+    expect(await place({ shares, limit })).toMatchObject({ ok: true });
+
+    const reached = open === undefined ? day(hit, limit + 3, limit + 5, limit - 2, limit + 1) : day(hit, open, open + 2, open - 3, open + 1);
+    openMarket(saleDay, close, ticket, day(quiet, limit + 8, limit + 9, limit + 3, limit + 4), reached, day(saleDay, close, close + 2, close - 2));
+    expect((await account()).positions).toMatchObject([{ symbol: 'AAPL', quantity: shares }]);
+    expect(trades()).toMatchObject([{ entry_price: paid, fees: fee, quantity: shares }]);
+
+    let held = shares;
+    for (const [index, [quantity, made, left, cash]] of sells.entries()) {
+      const request = { shares: held, quantity, price: close, selectionId: other(index + 1) };
+      const answer = await sellNow(request);
+      expect(answer).toMatchObject({ ok: true, shares: quantity, price: each, made });
+      expect(await sellNow(request)).toEqual(answer);
+      const now = await account();
+      expect(now.positions).toMatchObject([{ symbol: 'AAPL', quantity: left }]);
+      expect(free(now)).toBeCloseTo(cash, 2);
+      expect(sold()).toHaveLength(index + 1);
+      held = left;
+    }
+  });
+
+  it.each(SHORT)('short of cash: $shares shares at $limit are refused and nothing is kept', async (asked) => {
+    expect(await place(asked)).toMatchObject({ ok: false });
+    expect(rowsOf('paper_orders')).toEqual([]);
+    expect(free(await account())).toBe(5000);
+  });
+
+  it.each(NEVER)('never reached: $shares shares at $limit keep their cash back and cannot be sold', async ({ shares, limit, cash }) => {
+    expect(await place({ shares, limit })).toMatchObject({ ok: true });
+    openMarket('2026-12-11', 181, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY);
+    const now = await account();
+    expect(now.positions).toEqual([]);
+    expect(free(now)).toBeCloseTo(cash, 2);
+    expect(await sellNow({ shares, quantity: 0.5, price: 181, selectionId: other(1) })).toMatchObject({ ok: false });
+    expect(trades()).toEqual([]);
+  });
+
+  it.each([
+    ['the same request with other shares on it', { quantity: 3, selectionId: other(1) }],
+    ['a new request that still counts the shares sold', { quantity: 2, selectionId: other(2) }],
+    ['more shares than are left', { shares: 4, quantity: 5, selectionId: other(2) }],
+    ['a price that has gone', { shares: 4, quantity: 2, price: 149, selectionId: other(2) }],
+  ])('disputed: %s sells nothing more', async (_what, asked) => {
+    holding();
+    expect(await sellNow({ quantity: 2, selectionId: other(1) })).toMatchObject({ ok: true });
+    expect(await sellNow(asked)).toMatchObject({ ok: false });
+    expect(sold()).toHaveLength(1);
+    expect(rowsOf('paper_positions')).toMatchObject([{ quantity: 4 }]);
+  });
+});
+
+describe('setting a sale that waits', () => {
+  beforeEach(holding);
+
+  it.each([
+    [{ sells: 'stop', stop: 140 }, { stop_price: 140, limit_price: null }],
+    [{ sells: 'limit', limit: 160 }, { stop_price: null, limit_price: 160 }],
+    [{ sells: 'stop_limit', stop: 140, limit: 135 }, { stop_price: 140, limit_price: 135 }],
+  ] as Array<[Wait, object]>)('keeps %o as one line, and sells nothing', async (over, prices) => {
+    expect(await wait(over)).toMatchObject({ ok: true, id: ID });
+    expect(orderRow()).toMatchObject({ side: 'sell', order_type: over.sells, quantity: 6, status: 'open', reason_code: 'practice_sell:2026-12-08', ...prices });
+    expect(sold()).toEqual([]);
+    const summary = await account();
+    // It keeps no practice cash back: what it sells is in the shares already.
+    expect(summary).toMatchObject({ setAside: 0, waiting: [{ id: ID, symbol: 'AAPL', quantity: 6, sells: over.sells, limit: over.limit ?? null, setAside: 0, endsOn: '2027-03-08' }] });
+    expect(summary.waiting![0]!.stop).toBe(over.stop);
+  });
+
+  it('is placed once however many times the same one is sent', async () => {
+    db.fail['paper_orders.insert'] = { code: '', lost: true };
+    for (let press = 0; press < 3; press += 1) expect(await wait({ sells: 'stop', stop: 140 })).toMatchObject({ ok: true, id: ID });
+    expect(rowsOf('paper_orders')).toHaveLength(1);
+  });
+
+  it.each([
+    [{ sells: 'stop', stop: 150 }, 'No order was placed because the share is now at your stop or under it.'],
+    [{ sells: 'limit', limit: 149 }, 'No order was placed because the share is now at your price or over it.'],
+    [{ sells: 'stop_limit', stop: 140, limit: 141 }, 'Your limit goes at your stop or below it.'],
+    [{ sells: 'stop' }, 'Enter a price.'],
+  ] as Array<[Wait, string]>)('refuses %o and says why', async (over, reason) => {
+    expect(await wait(over)).toMatchObject({ ok: false, reason });
+    expect(rowsOf('paper_orders')).toEqual([]);
+  });
+
+  it('lets one sale wait on a share, with a limit buy beside it', async () => {
+    await wait({ sells: 'stop', stop: 140 });
+    expect(await wait({ sells: 'limit', limit: 160, id: other(2) })).toMatchObject({ ok: false, checkAgain: true, reason: 'No order was placed because one already waits on these shares.' });
+    expect((await sellOffer()).waiting).toEqual({ id: ID, sells: 'stop' });
+    expect((await place({ id: other(3), limit: 140 })).ok).toBe(true);
+    expect((await account()).waiting).toHaveLength(2);
+  });
+
+  it('refuses a kind it does not know, and a sale with nothing said about the price seen', async () => {
+    for (const body of [{ action: 'sell', id: ID, symbol: 'AAPL', sells: 'market' }, { action: 'sell', id: ID, symbol: 'AAPL', sells: 'stop', stop: 140, shares: 3 }, { action: 'sell_now', symbol: 'AAPL', shares: 6 }]) {
+      expect((await ask(body)).status).toBe(400);
+    }
+  });
+});
+
+describe('a sale that waits, once its price is reached', () => {
+  beforeEach(holding);
+
+  it('is a stop that sells where the day opened, well under it', async () => {
+    await wait({ sells: 'stop', stop: 140 });
+    comes(GAP);
+    const summary = await account();
+    expect(sold()).toMatchObject([{ exit_price: 125.87, exit_time: '2026-12-10T21:00:00.000Z', exit_reason: `order:${ID}`, realised_pnl: -150.78 }]);
+    expect(rowsOf('paper_positions')).toEqual([]);
+    expect(summary.waiting).toBeUndefined();
+    expect(summary.finished).toEqual([{ id: ID, symbol: 'AAPL', end: 'filled', on: '2026-12-10', sells: 'stop' }]);
+    // Its own line stands for it, with no second one beside it.
+    expect(rowsOf('paper_orders')).toMatchObject([{ status: 'filled', filled_at: '2026-12-10T21:00:00.000Z' }]);
+    const order = await sale();
+    expect(order).toMatchObject({ sells: 'stop', stop: 140, limit: null, quantity: 6, held: 0, outcome: { state: 'filled', on: '2026-12-10', price: 125.87, made: -144.78, day: { open: 126, high: 130, low: 124 } } });
+    expect(order.bars.map((bar) => bar.day)).toEqual(['2026-12-08', '2026-12-09', '2026-12-10']);
+  });
+
+  it('closes two pre-order fee-bearing lots once', async () => {
+    buyRow(2, 160, '2026-12-08T21:50:00Z', '2026-12-08');
+    expect(rowsOf('paper_positions')[0]).toMatchObject({ quantity: 8 });
+    await wait({ sells: 'stop', stop: 140 });
+    expect(orderRow()).toMatchObject({ quantity: 8 });
+    comes(GAP);
+    await account();
+    const closed = sold();
+    expect(closed).toHaveLength(2);
+    expect(closed.reduce((n, row) => n + Number(row.quantity), 0)).toBe(8);
+    expect(rowsOf('paper_positions')).toEqual([]);
+    const net = closed.reduce((n, row) => n + Number(row.realised_pnl), 0);
+    const order = await sale();
+    expect(order.outcome).toMatchObject({ state: 'filled', made: expect.any(Number) });
+    const gross = Number((order.outcome as { made: number }).made);
+    expect(gross).toBeGreaterThan(net);
+    await account();
+    expect(sold()).toHaveLength(2);
+    expect((await sale()).outcome).toMatchObject({ state: 'filled', made: gross });
+    expect(sold().reduce((n, row) => n + Number(row.realised_pnl), 0)).toBe(net);
+  });
+
+  it('is a stop that sells at the stop when the day falls through it', async () => {
+    await wait({ sells: 'stop', stop: 140 });
+    comes(SLIDE);
+    await account();
+    expect((await sale()).outcome).toMatchObject({ state: 'filled', price: 139.86, made: -60.84 });
+  });
+
+  it('is a stop with a limit that sells nothing on a day under both, then at the limit', async () => {
+    await wait({ sells: 'stop_limit', stop: 140, limit: 135 });
+    comes(GAP);
+    // Thursday evening in New York: Friday has no prices because it has not come, not because they were missed.
+    at('2026-12-11T02:00:00Z');
+    const summary = await account();
+    expect(sold()).toEqual([]);
+    expect(summary.waiting).toMatchObject([{ id: ID, sells: 'stop_limit', stop: 140, limit: 135 }]);
+    expect(await sale()).toMatchObject({ held: 6, paid: 150, outcome: { state: 'waiting', stopReachedOn: '2026-12-10' }, bars: [{}, {}, { close: 128.2 }] });
+    comes(GAP, UP);
+    await account();
+    expect((await sale()).outcome).toMatchObject({ state: 'filled', on: '2026-12-11', price: 135, made: -90 });
+  });
+
+  it('is a limit that sells at its price, or at a better open', async () => {
+    await wait({ sells: 'limit', limit: 160 });
+    comes(day('2026-12-10', 155, 161, 154));
+    await account();
+    expect((await sale()).outcome).toMatchObject({ state: 'filled', price: 160, made: 60 });
+  });
+
+  it('leaves the shares bought since it was set', async () => {
+    await wait({ sells: 'stop', stop: 140 });
+    at('2026-12-09T15:00:00Z');
+    buyRow(4, 146, '2026-12-09T15:00:00Z', '2026-12-09');
+    comes(GAP);
+    await account();
+    expect(sold()).toMatchObject([{ quantity: 6 }]);
+    expect(rowsOf('paper_positions')).toMatchObject([{ quantity: 4, average_price: 146 }]);
+  });
+
+  it.each(['paper_trades.update', 'paper_positions.delete'])('is finished on the next visit, and sold once, when %s was refused', async (step) => {
+    await wait({ sells: 'stop', stop: 140 });
+    comes(GAP);
+    db.fail[step] = { code: '57014' };
+    expect((await account()).waiting).toMatchObject([{ id: ID, notChecked: true }]);
+    expect((await ask<{ order: PracticeSaleView }>({ action: 'cancel', id: ID })).order.outcome).toMatchObject({ state: 'filled' });
+    await account();
+    expect(sold()).toMatchObject([{ exit_price: 125.87, realised_pnl: -150.78 }]);
+    expect(rowsOf('paper_positions')).toEqual([]);
+    expect(orderRow().status).toBe('filled');
+  });
+
+  it('is sold once however often the account is opened, even twice at once', async () => {
+    await wait({ sells: 'stop', stop: 140 });
+    comes(GAP);
+    await Promise.all([account(), account(), settlePracticeOrders()]);
+    await account();
+    expect(sold()).toHaveLength(1);
+    expect(orderRow().status).toBe('filled');
+    const first = structuredClone(sold()[0]);
+    expect(first.realised_pnl).toBe(-150.78);
+    expect((await sale(ID)).outcome).toMatchObject({ state: 'filled' });
+    await account(); // another request after the order has been read back
+    expect(sold()).toEqual([first]); // one close and one charge, no second fee
+  });
+
+  it('does nothing once it is cancelled', async () => {
+    await wait({ sells: 'stop', stop: 140 });
+    expect((await ask<{ order: PracticeSaleView }>({ action: 'cancel', id: ID })).order.outcome).toEqual({ state: 'cancelled' });
+    comes(GAP);
+    const summary = await account();
+    expect(sold()).toEqual([]);
+    expect(summary.waiting).toBeUndefined();
+  });
+
+  it('is cancelled on the next visit when the shares were sold by hand and it was not', async () => {
+    await wait({ sells: 'stop', stop: 140 });
+    db.fail['paper_orders.update'] = { code: '57014' };
+    expect((await sellNow()).ok).toBe(true);
+    expect(orderRow().status).toBe('open');
+    comes(GAP);
+    await account();
+    expect(orderRow().status).toBe('cancelled');
+    expect(sold()).toMatchObject([{ exit_price: 149.85 }]);
+  });
+
+  it('sells nothing on a guess: a day with no prices is said', async () => {
+    await wait({ sells: 'stop', stop: 140 });
+    market.days.AAPL = [TUE, WED, UP];
+    at(LATER);
+    expect((await account()).waiting).toMatchObject([{ id: ID, notChecked: true }]);
+    expect((await sale()).outcome).toEqual({ state: 'not_checked', what: { day: '2026-12-10' } });
+    expect(sold()).toEqual([]);
+  });
+
+  it('sells the same money in the new shares after a split', async () => {
+    await wait({ sells: 'stop', stop: 140 });
+    market.splits = [{ date: '2026-12-10', factor: 10, label: '10-for-1' }];
+    market.days.AAPL = [day('2026-12-08', 14.9, 15.2, 14.7, 15), day('2026-12-09', 14.8, 15.1, 14.4, 14.7), day('2026-12-10', 12.6, 13, 12.4, 12.82)];
+    at(LATER);
+    await account();
+    expect(sold()).toMatchObject([{ exit_price: 12.59 }]);
+    expect(await sale()).toMatchObject({ split: true, quantity: 60, stop: 14, outcome: { state: 'filled', price: 12.59, made: -144.6 } });
+  });
+
+  it('is set against the fund at its own open when it sells as the day opens', async () => {
+    add('paper_trade_ideas', { user_id: reader, paper_trade_id: trades()[0]!.id, symbol: 'AAPL', index_symbol: 'QQQ', index_entry_price: 590 });
+    await wait({ sells: 'stop', stop: 140 });
+    market.days.QQQ = [day('2026-12-10', 570, 584, 566, 580)];
+    comes(GAP);
+    await account();
+    expect(sold()).toMatchObject([{ exit_price: 125.87 }]);
+    expect(rowsOf('paper_trade_ideas')).toMatchObject([{ index_entry_price: 590, index_exit_price: 570 }]);
+  });
+
+  it('is never a stop typed as a note when the shares were bought', async () => {
+    add('paper_trade_ideas', { user_id: reader, paper_trade_id: trades()[0]!.id, symbol: 'AAPL', stop_price: 140 });
+    comes(GAP);
+    const summary = await account();
+    expect(sold()).toEqual([]);
+    expect(summary.waiting).toBeUndefined();
+    expect(summary.finished).toBeUndefined();
+  });
+});
+
+describe('a whole sale kept in one save (migration 174)', () => {
+  beforeEach(() => {
+    db.wholeSale = true;
+    holding();
+  });
+  /** A write to these from the app itself would be one of the older steps. */
+  const noOlderSteps = () => {
+    for (const step of ['paper_trades.update', 'paper_positions.delete', 'paper_positions.update', 'paper_orders.insert']) db.fail[step] = { code: '42501' };
+  };
+  const noStepUsed = () => expect(Object.keys(db.fail)).toHaveLength(4);
+
+  it('sells by hand as before, and cancels the order that waited on the shares', async () => {
+    buyRow(2, 160, '2026-12-08T21:50:00Z', '2026-12-08');
+    await wait({ sells: 'stop', stop: 140 });
+    noOlderSteps();
+    expect(await sellNow({ shares: 8 })).toMatchObject({ ok: true, shares: 8, price: 149.85 });
+    noStepUsed();
+    expect(rowsOf('paper_positions')).toEqual([]);
+    expect(sold()).toHaveLength(2);
+    expect(orderRow().status).toBe('cancelled');
+    expect(rowsOf('paper_orders').filter((row) => row.reason_code === 'manual_close')).toMatchObject([{ quantity: 8, status: 'filled' }]);
+  });
+
+  it('makes the same profit as the older steps', async () => {
+    expect(await sellNow()).toMatchObject({ ok: true, made: -6.9 });
+  });
+
+  it('keeps nothing when it is refused, and can be pressed again', async () => {
+    const before = structuredClone(['paper_trades', 'paper_positions', 'paper_orders'].map(rowsOf));
+    db.saveFails = '40001';
+    expect((await sellNow()).ok).toBe(false);
+    expect(['paper_trades', 'paper_positions', 'paper_orders'].map(rowsOf)).toEqual(before);
+    db.saveFails = null;
+    expect((await sellNow()).ok).toBe(true);
+    expect(sold()).toHaveLength(1);
+  });
+
+  it('completes a waiting order with its sale, and leaves shares bought since', async () => {
+    await wait({ sells: 'stop', stop: 140 });
+    buyRow(2, 160, '2026-12-09T15:00:00Z', '2026-12-09');
+    comes(GAP);
+    noOlderSteps();
+    const summary = await account();
+    noStepUsed();
+    expect(sold()).toMatchObject([{ quantity: 6, exit_price: 125.87, exit_time: '2026-12-10T21:00:00.000Z', exit_reason: `order:${ID}`, realised_pnl: -150.78 }]);
+    expect(rowsOf('paper_positions')).toMatchObject([{ quantity: 2, average_price: 160 }]);
+    expect(orderRow()).toMatchObject({ status: 'filled', filled_at: '2026-12-10T21:00:00.000Z' });
+    expect(summary.waiting).toBeUndefined();
+    expect(summary.finished).toEqual([{ id: ID, symbol: 'AAPL', end: 'filled', on: '2026-12-10', sells: 'stop' }]);
+  });
+
+  it('is sold once when the answer was lost', async () => {
+    await wait({ sells: 'stop', stop: 140 });
+    comes(GAP);
+    db.saveLost = true;
+    await account();
+    db.saveLost = false;
+    const summary = await account();
+    expect(sold()).toHaveLength(1);
+    expect(orderRow().status).toBe('filled');
+    expect(summary.waiting).toBeUndefined();
+  });
+
+  it('finishes a sale the older steps left half saved', async () => {
+    db.wholeSale = false;
+    db.fail['paper_positions.delete'] = { code: '57014' };
+    expect((await sellNow()).ok).toBe(false);
+    expect(rowsOf('paper_positions')).toHaveLength(1);
+    db.wholeSale = true;
+    expect(await runPaperBotCommand('close AAPL', { source: 'none' } as unknown as AiCreds, reader, reader)).toMatchObject({ ok: true });
+    expect(rowsOf('paper_positions')).toEqual([]);
+    expect(sold()).toHaveLength(1);
+  });
+});
+
+describe('a stop whose 90 days are over', () => {
+  const calm = (missing?: string) => {
+    const days: DayBar[] = [TUE];
+    for (let time = Date.parse('2026-12-09T12:00:00Z'); time <= Date.parse('2027-03-09T12:00:00Z'); time += 86_400_000) {
+      const date = new Date(time).toISOString().slice(0, 10);
+      if (![0, 6].includes(new Date(time).getUTCDay()) && date !== missing) days.push(day(date, 150, date === '2027-02-03' ? 158.4 : 153, 145));
+    }
+    return days;
+  };
+  beforeEach(() => {
+    holding();
+    market.days.AAPL = calm();
+  });
+
+  it('stays in the list while the shares are held, and goes when a new one is set', async () => {
+    await wait({ sells: 'stop', stop: 140 });
+    at('2027-03-09T23:00:00Z');
+    const ended = { id: ID, symbol: 'AAPL', end: 'ended', on: '2027-03-08', sells: 'stop', stays: true };
+    expect((await account()).finished).toEqual([ended]);
+    expect(sold()).toEqual([]);
+    at('2027-05-20T23:00:00Z');
+    expect((await account()).finished).toEqual([ended]);
+    add('paper_orders', { id: other(2), user_id: reader, paper_account_id: 'acct', symbol: 'AAPL', side: 'sell', order_type: 'stop', quantity: 6, stop_price: 140, limit_price: null, status: 'cancelled', reason_code: 'practice_sell:2027-05-20', created_at: '2027-05-20T23:00:00Z', updated_at: '2027-05-20T23:00:00Z' });
+    expect((await account()).finished).toBeUndefined();
+  });
+
+  it('is a limit sale that says how close it came', async () => {
+    await wait({ sells: 'limit', limit: 160 });
+    at('2027-03-09T23:00:00Z');
+    expect((await account()).finished).toEqual([{ id: ID, symbol: 'AAPL', end: 'ended', on: '2027-03-08', sells: 'limit' }]);
+    const { outcome } = await sale();
+    if (outcome.state !== 'ended') throw new Error('it did not end');
+    expect(Math.max(...outcome.highs.map((one) => one.high))).toBe(158.4);
+    market.days.AAPL = calm('2027-01-14');
+    expect((await sale()).outcome).toEqual({ state: 'ended', unreadDay: '2027-01-14', highs: [] });
+  });
+});
+
+describe('the biggest fall overnight', () => {
+  const days = [day('2026-12-07', 101, 102, 99, 100), day('2026-12-08', 98, 100, 97, 99), day('2026-12-10', 80, 86, 79, 85), day('2026-12-11', 86, 88, 85, 87)];
+  it('is from one close to the next open, and a day that is missing is not a night', () => {
+    expect(biggestOvernightFall(days, 'AAPL')).toEqual({ percent: 2, from: { day: '2026-12-07', price: 100 }, to: { day: '2026-12-08', price: 98 }, since: '2026-12-07' });
+  });
+  it('is nothing when no day opened lower, or there are too few days', () => {
+    expect(biggestOvernightFall(days.slice(2), 'AAPL')).toBeNull();
+    expect(biggestOvernightFall([], 'AAPL')).toBeNull();
+  });
+});

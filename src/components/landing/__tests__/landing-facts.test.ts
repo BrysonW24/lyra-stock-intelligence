@@ -77,6 +77,7 @@ describe('the example score and the test figures', () => {
   it("holds the winner test against the registry's own record", () => {
     const record = JSON.parse(readFileSync(join(root, 'lyra-evals/model-registry.json'), 'utf8')).north_star.current;
     expect(WINNER_TEST.lift).toBe(record.value);
+    expect(WINNER_TEST.asOf).toBe(record.as_of);
     expect([WINNER_TEST.low, WINNER_TEST.high]).toEqual(record.ci90);
     const table = readFileSync(join(root, 'lyra-evals/MODEL-REGISTRY.md'), 'utf8');
     expect(table).toContain(`${WINNER_TEST.topPct}% doublers vs ${WINNER_TEST.allPct}% random`);
@@ -143,10 +144,11 @@ describe('Ask Lyra', () => {
     for (const target of parsePool(MODEL_POOL.candidates.join(','))) expect(modelName(target.model)).toMatch(/^[A-Z][A-Za-z-]* [0-9A-Z.]+( [0-9A-Z]+)?$/);
   });
 
-  it('has a named, stored mark for every maker a reader can bring a key for', () => {
+  it('names every maker a reader can bring a key for, with a stored mark for all but xAI', () => {
     const makers = ownKeyMakers(SUPPORTED_PROVIDERS);
     expect(makers.map((maker) => maker.name)).toEqual(['Claude', 'OpenAI', 'OpenRouter', 'Gemini', 'xAI']);
-    for (const maker of makers) expect(inPublic(maker.logo!.slice(1)), maker.name).toBe(true);
+    expect(makers.filter((maker) => !maker.logo).map((maker) => maker.name)).toEqual(['xAI']);
+    for (const maker of makers) if (maker.logo) expect(inPublic(maker.logo.slice(1)), maker.name).toBe(true);
   });
 
   it('has words for every check the guard engine runs, and no check the engine does not run', () => {

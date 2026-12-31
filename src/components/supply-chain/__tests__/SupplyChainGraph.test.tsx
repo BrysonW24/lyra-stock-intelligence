@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 /** The chain shown must belong to the theme picked, and each link opens to its companies and what would break it. */
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ back: vi.fn(), push: vi.fn(), refresh: vi.fn(), replace: vi.fn() }),
@@ -11,15 +11,22 @@ vi.mock('next/navigation', () => ({
   },
 }));
 vi.mock('@/lib/data', () => ({ getDashboardData: async () => ({}) }));
+const closesRead = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/request-holding-closes', () => ({ requestHoldingCloses: closesRead }));
 vi.mock('@/components/AppShell', () => ({ AppShell: ({ children }: { children: ReactNode }) => <main>{children}</main> }));
 
 import { SupplyChainGraph, SupplyChainLink } from '@/components/supply-chain/SupplyChainGraph';
 import { SupplyChainReading } from '@/components/supply-chain/SupplyChainReading';
-import { asSentence, chainOf, companiesAt } from '@/components/supply-chain/chain';
+import { TightestCompanies } from '@/components/supply-chain/TightestCompanies';
+import { asSentence, averageOf, chainOf, companiesAt, companiesAtTightest } from '@/components/supply-chain/chain';
 import { tierWord } from '@/lib/chain-tier';
 import { plainThemeName, themeChipLabel } from '@/lib/small-caps-view';
-import { getNodesForTheme, getTheme, getThemeCompanies, getThemes, type ThemeCompany } from '@/lib/world-radar';
+import { getNodesForTheme, getTheme, getThemeCompanies, getThemes, themeTie, type ThemeCompany } from '@/lib/world-radar';
 
+beforeEach(() => {
+  closesRead.mockReset();
+  closesRead.mockResolvedValue(null);
+});
 afterEach(() => {
   cleanup();
   window.history.replaceState(null, '', '/');
@@ -27,29 +34,50 @@ afterEach(() => {
 
 const [first, second] = getThemes();
 const sub = () => screen.getByRole('heading', { level: 1 }).nextElementSibling?.textContent;
+/** The page's words: a line's last words are kept together with a no-break space. */
+const words = (node: Element | null) => (node?.textContent ?? '').replace(/\u00a0/g, ' ');
+/** A company's row, found by the stock it opens: the whole row is one link, so its name is all of its words. */
+const companyRow = (list: HTMLElement, symbol: string) => within(list).getAllByRole('link').find((link) => link.getAttribute('href') === `/tickers/${symbol}`)!;
+/** The bars drawn in ink, which mark the tightest link. */
+const inkBars = (box: ParentNode) => [...box.querySelectorAll('[data-range-fill].bg-ink-2')];
+/** Five days of closes, each a percent of 100. */
+const closesOf = (...closes: number[]) => ({ dates: ['2026-12-17', '2026-12-18', '2026-12-21', '2026-12-22', '2026-12-23'].slice(-closes.length), closes, lastDayFinished: true });
 
-describe('a theme\'s chain, as explore-supply-chain.html draws it', () => {
-  it('heads the screen with the theme, says the research is written, and puts the tightest link in its card', () => {
+describe('a theme\'s chain, as explore-supply-chain-v3.html draws it', () => {
+  it('heads the screen with the theme, names the tightest link in the first card, and says when it was written', () => {
     render(<SupplyChainGraph />);
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Who supplies whom');
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Supply chains');
     expect(sub()).toBe(plainThemeName(first.name));
-    expect(screen.getByText('Written research.')).toBeTruthy();
-    expect(screen.getByText('Written June 2026.')).toBeTruthy();
     const tightest = chainOf(first.slug).find((link) => link.tightest)!;
-    expect(screen.getByText('Tightest link')).toBeTruthy();
-    expect(screen.getByText(`${tightest.node.name} · out of 100`)).toBeTruthy();
+    const chain = screen.getByRole('region', { name: 'Links in this chain' });
+    expect(within(chain).getByRole('heading', { level: 2 }).textContent).toBe(`Tightest: ${tightest.node.name}`);
+    expect(within(chain).getByText('Scored by hand in June 2026')).toBeTruthy();
+    expect(words(document.body)).toContain('Written research, June 2026, not a live feed · Research, not advice');
   });
 
-  it('draws a bar per link from demand down, the tightest in amber, each row opening its link', () => {
-    const { container } = render(<SupplyChainGraph initialSlug={first.slug} />);
+  it('offers the themes, then the chain, then who sits at its tightest link', () => {
+    const { container } = render(<SupplyChainGraph />);
+    const after = (a: Element, b: Element) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    const themes = container.querySelector('[aria-label="Choose a theme"]')!;
+    const chain = screen.getByRole('region', { name: 'Links in this chain' });
+    expect(after(themes, chain)).toBe(true);
+    expect(after(chain, screen.getByRole('region', { name: 'Who sits at that link' }))).toBe(true);
+  });
+
+  it('draws a bar per link from demand down, each as long as its score, the tightest in ink, each opening its link', () => {
+    render(<SupplyChainGraph initialSlug={first.slug} />);
     const nodes = getNodesForTheme(first.slug);
-    const rows = within(screen.getByRole('region', { name: 'Links in this chain' })).getAllByRole('link');
-    expect(rows).toHaveLength(nodes.length);
+    const chain = screen.getByRole('region', { name: 'Links in this chain' });
+    const rows = within(chain).getAllByRole('link');
     expect(rows.map((row) => row.getAttribute('href'))).toEqual(nodes.map((node) => `/supply-chain/${node.id}`));
-    expect(rows[0].textContent).toContain('Tier 1');
-    expect(container.querySelectorAll('.bg-accent')).toHaveLength(1);
+    expect(rows.map((row) => words(row))).toEqual(nodes.map((node) => `${node.name} ${node.bottleneck}`));
+    expect(rows.map((row) => parseFloat(row.querySelector<HTMLElement>('[data-range-fill]')!.style.width))).toEqual(nodes.map((node) => node.bottleneck));
     const hot = chainOf(first.slug).find((link) => link.tightest)!;
-    expect(container.querySelector('.bg-accent')!.closest('a')!.getAttribute('href')).toBe(`/supply-chain/${hot.node.id}`);
+    expect(inkBars(chain).map((bar) => bar.closest('a')!.getAttribute('href'))).toEqual([`/supply-chain/${hot.node.id}`]);
+    // The colour is said as well as shown, and it is not the amber that means caution.
+    expect(within(chain).getByText('The tightest link')).toBeTruthy();
+    expect(within(chain).getByRole('img', { name: 'Out of 100, the tightest' }).closest('a')!.getAttribute('href')).toBe(`/supply-chain/${hot.node.id}`);
+    expect(document.querySelector('.bg-accent')).toBeNull();
   });
 
   it('keeps every theme as a chip, and a chip swaps the whole chain and moves the address with it', () => {
@@ -81,22 +109,80 @@ describe('a theme\'s chain, as explore-supply-chain.html draws it', () => {
     expect([0, 1, 5].map(tierWord)).toEqual(['Tier 1', 'Tier 2', 'Tier 6']);
   });
 
-  it('marks every link tied at the top: each bar amber, both named on the card, and each opened link says it is tied', () => {
+  it('marks every link tied at the top: each bar in ink, both named on the card, and each opened link says it is tied', () => {
     const tied = chainOf('defence-drones').filter((link) => link.tightest);
     expect(tied.map((link) => link.node.name).sort()).toEqual(['Defence critical materials', 'Munitions and solid rocket motors']);
     expect(tied.every((link) => link.tied && link.node.bottleneck === 85)).toBe(true);
     const chain = render(<SupplyChainGraph initialSlug="defence-drones" />);
-    expect(chain.container.querySelectorAll('.bg-accent')).toHaveLength(2);
-    expect(screen.getByText('Tightest links')).toBeTruthy();
-    expect(screen.getByText(`Tied: ${tied[0].node.name}, ${tied[1].node.name} · out of 100`)).toBeTruthy();
+    expect(inkBars(chain.container)).toHaveLength(2);
+    expect(screen.getByText('The tightest links')).toBeTruthy();
+    expect(screen.getByText(`Tied tightest: ${tied[0].node.name}, ${tied[1].node.name}`)).toBeTruthy();
+    // Who sits at either of them, once each.
+    const both = companiesAtTightest(chainOf('defence-drones'), 'defence-drones').map((c) => c.symbol);
+    expect(new Set(both)).toEqual(new Set(tied.flatMap((link) => companiesAt(link.node.id, 'defence-drones').map((c) => c.symbol))));
+    expect(new Set(both).size).toBe(both.length);
+    expect(screen.getByRole('region', { name: 'Who sits at those links' })).toBeTruthy();
     chain.unmount();
     for (const link of tied) {
       const opened = render(<SupplyChainLink id={link.node.id} />);
-      expect(screen.getByText('Out of 100 · tied tightest in this chain')).toBeTruthy();
+      expect(screen.getByText('Tied tightest in this chain')).toBeTruthy();
       opened.unmount();
     }
     // A chain with one tightest link still names it alone.
     expect(chainOf('agi-infrastructure').filter((link) => link.tightest).map((link) => link.tied)).toEqual([false]);
+  });
+});
+
+describe('who sits at the tightest link', () => {
+  const card = () => screen.getByRole('region', { name: 'Who sits at that link' });
+  const at = companiesAtTightest(chainOf(first.slug), first.slug).map((c) => c.symbol);
+
+  it('gives each a small chart with its price, the day\'s move and how far it moved over the line, asked for by ticker alone', async () => {
+    closesRead.mockResolvedValue(Object.fromEntries(at.map((symbol, place) => [symbol, place === 0 ? closesOf(100, 104, 108, 110, 112.2) : closesOf(100, 99, 98, 97, 95.06)])));
+    render(<SupplyChainGraph initialSlug={first.slug} />);
+    expect(card().getAttribute('aria-busy')).toBe('true');
+    expect(closesRead.mock.calls.map(([asked]) => asked)).toEqual([[...at].sort().join(',')]);
+    await waitFor(() => expect(within(card()).getAllByRole('link')).toHaveLength(at.length));
+    const tiles = within(card()).getAllByRole('link');
+    expect(tiles.map((tile) => tile.getAttribute('href'))).toEqual(at.map((symbol) => `/tickers/${symbol}`));
+    expect(words(tiles[0])).toContain(`${at[0]}+12.2%`);
+    expect(words(tiles[0])).toMatch(/\$112\.20\+2\.0% /);
+    expect(words(tiles[1])).toContain(`${at[1]}-4.9%`);
+    expect(card().querySelectorAll('svg path, svg polyline').length).toBeGreaterThan(0);
+    expect(within(card()).getByText('Lines show 30 days')).toBeTruthy();
+    expect(words(document.body)).toContain('not a live feed · Prices: Yahoo Finance · Research, not advice');
+  });
+
+  it('keeps a company with no closes as a row without a price', async () => {
+    closesRead.mockResolvedValue({ [at[0]]: closesOf(100, 101) });
+    render(<SupplyChainGraph initialSlug={first.slug} />);
+    await waitFor(() => expect(within(card()).getAllByRole('link')).toHaveLength(at.length));
+    expect(within(card()).getAllByRole('link').map((row) => row.getAttribute('href'))).toEqual(at.map((symbol) => `/tickers/${symbol}`));
+    expect(words(card())).not.toContain('could not be read');
+  });
+
+  it('still names every company when the prices cannot be read, says so, and names nobody\'s prices', async () => {
+    render(<SupplyChainGraph initialSlug={first.slug} />);
+    expect(await within(card()).findByText('Prices could not be read just now.')).toBeTruthy();
+    expect(within(card()).getAllByRole('link').map((row) => row.getAttribute('href'))).toEqual(at.map((symbol) => `/tickers/${symbol}`));
+    expect(words(document.body)).not.toContain('Yahoo Finance');
+    expect(words(card())).not.toContain('Lines show');
+  });
+
+  it('says only some prices could not be read when others are on the card', () => {
+    const companies = companiesAtTightest(chainOf(first.slug), first.slug);
+    const row = { price: { value: 'US$101.00', tone: 'up' as const }, line: [100, 101], to: '2026-12-23' };
+    render(<TightestCompanies title="Example" companies={companies} closes={{ status: 'failed', rows: { [companies[0]!.symbol]: row }, again: () => {} }} />);
+    expect(screen.getByRole('status').textContent).toBe('Some prices could not be read just now.');
+    expect(screen.getByRole('button', { name: 'Try again to read the prices' })).toBeTruthy();
+  });
+
+  it('says so where the research names no company at the tightest link, and asks for no price', () => {
+    expect(companiesAtTightest(chainOf('cybersecurity'), 'cybersecurity')).toEqual([]);
+    render(<SupplyChainGraph initialSlug="cybersecurity" />);
+    expect(within(card()).getByText('The research names no company here.')).toBeTruthy();
+    expect(card().getAttribute('aria-busy')).toBeNull();
+    expect(closesRead).not.toHaveBeenCalled();
   });
 });
 
@@ -105,12 +191,60 @@ describe('a link opened as its own screen', () => {
   const link = chainOf('agi-infrastructure').find((each) => each.node.id === id)!;
   const theme = getTheme('agi-infrastructure')!;
 
-  it('names the link, its theme and tier, and how tight it is', () => {
+  it('keeps the Bluefors partnership separate from the FORM and BRKR ticker rows', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-30T01:00:00Z'));
+    try {
+      const { container } = render(<SupplyChainLink id="q-enablers" />);
+      const rows = within(screen.getByRole('region', { name: 'Companies at this link' }));
+      const hrefs = rows.getAllByRole('link').map((a) => a.getAttribute('href'));
+      expect(hrefs).toEqual(expect.arrayContaining(['/tickers/FORM', '/tickers/BRKR']));
+      for (const href of hrefs) expect(href).toMatch(/^\/tickers\//);
+      const report = container.querySelector('details')!;
+      expect(report.textContent).toContain('Delft Circuits and Bluefors');
+      expect(report.textContent).toContain('sales to customers unconfirmed');
+      expect(report.textContent).not.toMatch(/FormFactor|SK hynix|Bruker|\b(FORM|BRKR)\b/);
+      expect(new URL(report.querySelector('a')!.href).hostname).toBe('bluefors.com');
+      await screen.findByText('Prices could not be read just now.');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('names the link, its theme and its place, and draws how tight it is beside the chain\'s average', () => {
     render(<SupplyChainLink id={id} />);
+    const chain = chainOf(theme.slug);
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(link.node.name);
-    expect(sub()).toBe(`${plainThemeName(theme.name)} · ${link.tier}`);
-    expect(screen.getByText('Tightness')).toBeTruthy();
-    expect(screen.getByText(link.tightest ? 'Out of 100 · the tightest link in this chain' : 'Out of 100')).toBeTruthy();
+    expect(link.place).toBe(chain.findIndex((each) => each.node.id === id) + 1);
+    expect(sub()).toBe(`${plainThemeName(theme.name)} · link ${link.place} of ${chain.length} · ${link.tier}`);
+    const card = screen.getByRole('region', { name: 'How tight this link is' });
+    expect(within(card).getByRole('heading', { level: 2 }).textContent).toBe(`${link.node.bottleneck} out of 100`);
+    expect(within(card).getByText('The tightest link in this chain')).toBeTruthy();
+    const scores = chain.map((each) => each.node.bottleneck);
+    const average = Math.round(scores.reduce((sum, score) => sum + score, 0) / scores.length);
+    expect(averageOf(chain)).toBe(average);
+    expect([...card.querySelectorAll('[data-range-head]')].map(words)).toEqual([`This link ${link.node.bottleneck}`, `The chain on average ${average}`]);
+    expect([...card.querySelectorAll<HTMLElement>('[data-range-fill]')].map((bar) => parseFloat(bar.style.width))).toEqual([link.node.bottleneck, average]);
+  });
+
+  it('says which link is the tightest when it is not this one', () => {
+    render(<SupplyChainLink id="agi-frontier-labs" />);
+    expect(screen.getByText(`The tightest here: ${link.node.name}, ${link.node.bottleneck}`)).toBeTruthy();
+  });
+
+  it('gives each company its last close and that day\'s move, and none when they cannot be read', async () => {
+    const [company] = companiesAt(id, theme.slug);
+    closesRead.mockResolvedValue({ [company.symbol]: closesOf(100, 99) });
+    const opened = render(<SupplyChainLink id={id} />);
+    expect(await screen.findByText('US$99.00')).toBeTruthy();
+    expect(screen.getByText(/^-1\.0% /)).toBeTruthy();
+    expect(screen.getByText("Last close, and that day's move")).toBeTruthy();
+    expect(words(document.body)).toContain('Prices: Yahoo Finance');
+    opened.unmount();
+    closesRead.mockResolvedValue(null);
+    render(<SupplyChainLink id={id} />);
+    expect(await screen.findByText('Prices could not be read just now.')).toBeTruthy();
+    expect(words(document.body)).not.toContain('Yahoo Finance');
   });
 
   it('lists the companies at the link with how each is exposed, each opening its stock', () => {
@@ -119,7 +253,13 @@ describe('a link opened as its own screen', () => {
     expect(companies.length).toBeGreaterThan(0);
     const list = screen.getByRole('region', { name: 'Companies at this link' });
     expect(within(list).getAllByRole('link').map((row) => row.getAttribute('href'))).toEqual(companies.map((c) => `/tickers/${c.symbol}`));
-    expect(within(list).getAllByText(/ · (Direct|Supplier|Second-order)$/)).toHaveLength(companies.length);
+    expect(within(list).getByText(/does not establish a contract/)).toBeTruthy();
+    expect(within(screen.getByRole('region', { name: 'How tight this link is' })).getByText(/Scored by hand in June 2026/)).toBeTruthy();
+    for (const company of companies) {
+      const row = companyRow(list, company.symbol);
+      expect(words(row), company.symbol).toContain(themeTie(company, plainThemeName(getTheme(company.theme)!.name)));
+    }
+    expect(words(list)).not.toMatch(/second-order/i);
   });
 
   it('lists every company the research puts at a link, from any theme, each once', () => {
@@ -142,9 +282,28 @@ describe('a link opened as its own screen', () => {
     const tsmc = getThemeCompanies().find((c) => c.symbol === 'TSM')!;
     const home = getTheme(tsmc.theme)!;
     expect(home.slug).not.toBe('semiconductors');
-    const word = { direct: 'Direct', supplier: 'Supplier', 'second-order': 'Second-order' }[tsmc.exposure];
     const list = screen.getByRole('region', { name: 'Companies at this link' });
-    expect(within(list).getByText(`${tsmc.name} · ${word} in ${plainThemeName(home.name)}`)).toBeTruthy();
+    expect(within(list).getByText(`${tsmc.name} · ${themeTie(tsmc, plainThemeName(home.name))}`)).toBeTruthy();
+  });
+
+  it('gives the research\'s own note on a company in place of the general words, with the theme it is about when that is another', () => {
+    let own = 0;
+    let other = 0;
+    for (const node of getThemes().flatMap((t) => getNodesForTheme(t.slug))) {
+      const noted = companiesAt(node.id, node.theme).filter((c) => c.themeTieNote);
+      if (noted.length === 0) continue;
+      render(<SupplyChainLink id={node.id} />);
+      const list = screen.getByRole('region', { name: 'Companies at this link' });
+      for (const company of noted) {
+        const away = company.theme !== node.theme;
+        const row = companyRow(list, company.symbol);
+        expect(words(row), `${company.symbol} at ${node.id}`).toContain(away ? `${plainThemeName(getTheme(company.theme)!.name)}: ${company.themeTieNote}` : company.themeTieNote);
+        if (away) other += 1; else own += 1;
+      }
+      cleanup();
+    }
+    expect(own).toBeGreaterThan(0);
+    expect(other).toBeGreaterThan(0);
   });
 
   it('keeps one row per company, its record under the link\'s own theme first', () => {
@@ -187,7 +346,11 @@ describe('How it works for the chain', () => {
     render(<SupplyChainReading theme={first} />);
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('How to read the chain');
     expect(screen.getByText('Each chain runs from demand down to the bottleneck.')).toBeTruthy();
-    expect(screen.getByText('Supplier: it supplies the direct players, one step removed.')).toBeTruthy();
+    for (const exposure of ['direct', 'supplier', 'second-order'] as const) expect(words(document.body)).toContain(`${themeTie({ exposure })}: `);
+    expect(words(document.body)).not.toMatch(/second-order/i);
+    // The order is a view of the industry, never a claim that one company here sells to the next.
+    expect(words(document.body)).toContain('It does not show that one company sells to another.');
+    expect(words(document.body)).not.toContain('feeds the one above');
     expect(screen.getByText(first.thesis)).toBeTruthy();
     expect(screen.getByRole('link', { name: `Open ${plainThemeName(first.name)}` }).getAttribute('href')).toBe(`/themes/${first.slug}`);
   });

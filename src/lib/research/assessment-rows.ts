@@ -1,0 +1,69 @@
+/**
+ * The one place that knows how a saved assessment is stored (ranking_factor_days: a row a company a day). The forward
+ * test reads `Assessment` only, so a change to the table is a change here and nowhere else.
+ */
+import { rank } from './rank';
+
+export type RankHorizon = Parameters<typeof rank>[1];
+
+/** One company on one assessment day, as the forward test reads it. */
+export interface Assessment {
+  /** The New York day the assessment is for (YYYY-MM-DD), for every company wherever it trades. */
+  assessedOn: string;
+  symbol: string;
+  score: number;
+  /** The score from its price alone (technical and downside), or null when neither was read. */
+  priceScore: number | null;
+  /** Percent of the horizon's weight that was measured, 0 to 100. */
+  coverage: number;
+  financialsRead: boolean;
+  /** When the row was written. */
+  recordedAt: string;
+  /** The weights and factor rules it was saved under. */
+  version: string;
+}
+
+/** The columns read here. The table holds each factor's reason, days and figures too. */
+export interface FactorDayRow {
+  day: string;
+  symbol: string;
+  /** 0 is the assessment of the day. A correction made afterwards is a new row with 1, 2 and so on. */
+  revision: number;
+  /** Nine, in the order rank.ts weighs them. Null when it was not measured, never nought. */
+  factor_values: readonly (number | null)[];
+  /** The name of the factor rules and weights, which changes only when they do. Never the app's release. */
+  rules_version: string;
+  saved_at: string;
+}
+
+/** Their places among the nine. */
+const FINANCIAL = 1;
+const FROM_PRICE: readonly number[] = [0, 8];
+
+/**
+ * The saved rows as one horizon scores them. Corrections are counted and never read: they were not known on the day.
+ * `noEvidence` companies had nothing measured for this horizon. A day is scored with the weights in this build, so the
+ * forward test is told which version those are and leaves every other day out.
+ */
+export function assessmentsFor(rows: readonly FactorDayRow[], horizon: RankHorizon): { assessments: Assessment[]; noEvidence: number; corrections: number } {
+  const first = rows.filter((row) => row.revision === 0);
+  const assessments = first.flatMap((row): Assessment[] => {
+    const scoreOf = (factors: FactorDayRow['factor_values']) => rank([{ symbol: row.symbol, factors }], horizon).at(0);
+    const scored = scoreOf(row.factor_values);
+    if (!scored) return [];
+    const byPrice = scoreOf(row.factor_values.map((value, place) => (FROM_PRICE.includes(place) ? value : null)));
+    return [
+      {
+        assessedOn: row.day,
+        symbol: row.symbol,
+        score: scored.score,
+        priceScore: byPrice?.score ?? null,
+        coverage: scored.coverage,
+        financialsRead: scored.factors[FINANCIAL] !== null,
+        recordedAt: row.saved_at,
+        version: row.rules_version,
+      },
+    ];
+  });
+  return { assessments, noEvidence: first.length - assessments.length, corrections: rows.length - first.length };
+}

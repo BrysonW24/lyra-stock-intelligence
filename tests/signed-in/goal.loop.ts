@@ -41,16 +41,14 @@ test('signed in: a goal, an idea, two taps and a result', async ({ page }, info)
     // What they have now is filled in from their own cash.
     await expect(goalBox(page, 'Have now')).toHaveValue('A$10,000');
     await goalBox(page, 'Target').fill('50000');
-    await goalBox(page, 'By').fill('Jun 2032');
-    await goalBox(page, 'Add each month').fill('500');
+    await goalBox(page, 'By').fill('2032-06-30');
+    await goalBox(page, 'Monthly (optional)').fill('500');
     // The growth it needs, before it is saved: A$43,000 put in by then leaves A$7,000 to grow.
     await expect(page.getByRole('region', { name: 'What it needs' }).getByText('4.5% a year', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Save goal' }).click();
     await expect(goal.getByText(/^Towards .*50,000$/)).toBeVisible();
-    // Home keeps this card under Customise until the reader adds it, and one press here does. It is pressed after the
-    // card has the goal, so the button has to outlast the page's own refresh.
-    await goal.getByRole('button', { name: 'Show it on Home' }).click();
-    await expect(goal.getByRole('status').filter({ hasText: 'On your Home' })).toBeVisible();
+    // A reader who has set a goal and never chose has this card on Home already, so there is nothing to press.
+    await expect(goal.getByRole('button', { name: 'Show it on Home' })).toHaveCount(0);
     await page.goto('/');
     await expect(page.locator('[data-home-widgets] [data-widget="goal-cockpit"]').getByText(/^Towards .*50,000$/)).toBeVisible();
   });
@@ -91,6 +89,97 @@ test('signed in: a goal, an idea, two taps and a result', async ({ page }, info)
     await expect(rows.nth(1)).toContainText('Index +3.1%');
     await expectNoCrash(page);
   });
+
+  await test.step('from Test an idea, the result opens on its own page and leads to a lesson', async () => {
+    await page.goto('/test-an-idea');
+    // The newest trade with a result is the finished one, so the card opens that trade and not the list.
+    const paid = page.locator('[data-loop-card="paid"]');
+    await expect(paid).toContainText('NVDA');
+    await paid.getByRole('link').first().click();
+    await expect(page).toHaveURL(/\/track-record\/trade\/[^/]+$/);
+    await expect(page.getByRole('region', { name: 'Did it pay?' })).toContainText('+2.0% when you sold');
+    const learn = page.getByRole('region', { name: 'What to learn from it' });
+    await expect(learn).toContainText('Judge the decision, not only the result');
+    await learn.scrollIntoViewIfNeeded();
+    await pictures(page, info, 'did-it-pay-lesson');
+    await learn.getByRole('link').click();
+    await expect(page).toHaveURL(/\/education\/lesson\/putting-it-together\/review$/);
+    await expect(page.getByText('Judge the decision, not only the result.')).toBeVisible();
+    await expectNoCrash(page);
+  });
+});
+
+/** Every pretend trade the stand-in holds, with where each was started. */
+async function tradesWithPlace(): Promise<Array<{ paper_trade_id: string; symbol: string; came_from: string | null }>> {
+  return (await (await fetch(`${STAND_IN}/rest/v1/paper_trade_ideas?select=*`)).json()) as Array<{ paper_trade_id: string; symbol: string; came_from: string | null }>;
+}
+
+/**
+ * The founder's goal 2, word for word: from Home's goal card, the idea is tried with pretend money in two taps, and
+ * "Did it pay?" says it was tried from the goal card. The walk above reaches the same sheet from the stock page; this
+ * one presses the goal card's own button, which nothing else walks.
+ */
+test('signed in: the goal card\'s own idea, bought in two taps, and Did it pay names the goal card', async ({ page }, info) => {
+  await signIn(page);
+
+  await test.step('a saved goal puts one idea at the end of Home\'s goal card', async () => {
+    await page.goto('/goal/set');
+    await started(goalBox(page, 'Target'));
+    await goalBox(page, 'Target').fill('50000');
+    await goalBox(page, 'By').fill('2032-06-30');
+    await goalBox(page, 'Monthly (optional)').fill('500');
+    await page.getByRole('button', { name: 'Save goal' }).click();
+    await expect(page.locator('#goal').getByText(/^Towards .*50,000$/)).toBeVisible();
+    await page.goto('/');
+  });
+
+  const next = page.locator('[data-home-widgets] [data-widget="goal-cockpit"]').getByRole('region', { name: 'Next for your goal' });
+  const press = next.getByRole('button', { name: 'Try it with pretend money' });
+
+  await test.step('Test an idea names the same company as the goal card, with the same risk', async () => {
+    await expect(next).toContainText(IDEA);
+    const risk = (await next.locator('[data-goal-next-risk]').innerText()).match(/Down \d+(\.\d)?% in \d+ days/)?.[0];
+    expect(risk).toBeTruthy();
+    await page.goto('/test-an-idea');
+    const idea = page.locator('[data-loop-card="idea"]');
+    // The card's head opens the company it names.
+    await expect(idea.getByRole('link').first()).toHaveAttribute('href', `/tickers/${IDEA}`);
+    await expect(idea).toContainText(risk!);
+    await expect(idea.getByRole('button', { name: /pretend money/ })).toBeVisible();
+    await page.goto('/');
+  });
+
+  await test.step('first tap, on the goal card: the sheet opens with the risk in sight', async () => {
+    await expect(next).toContainText(IDEA);
+    // The rule Test an idea uses chose it, and its risk is on the card before the button: US$97.60 on 23 Nov, US$84.10 now.
+    await expect(next.locator('[data-goal-next-risk]')).toContainText('Down 14% in 30 days');
+    // The card offers the trade itself, not a way to the stock page.
+    await expect(next.getByRole('link', { name: /to try it with pretend money$/ })).toHaveCount(0);
+    await press.scrollIntoViewIfNeeded();
+    await pictures(page, info, 'goal-card-idea');
+    await started(press);
+    await press.click();
+    await expect(page).toHaveURL(/\/$/);
+    await expect(sheet(page).getByText('What could go wrong')).toBeVisible();
+    await pictures(page, info, 'goal-card-sheet');
+  });
+
+  await test.step('second tap: bought with pretend money, and kept as started from the goal card', async () => {
+    // A$1,000 is picked already. At US$84.10 and 1.5385 it buys 7, costs included.
+    await sheet(page).getByRole('button', { name: 'Buy 7 with pretend money' }).click();
+    await expect(sheet(page).getByText(`7 ${IDEA} bought with pretend money`)).toBeVisible();
+    const kept = await tradesWithPlace();
+    expect(kept.map((row) => row.symbol)).toEqual(['NVDA', IDEA]);
+    expect(kept.find((row) => row.symbol === IDEA)?.came_from).toBe('goal_card');
+  });
+
+  await test.step('Did it pay names the goal card', async () => {
+    const bought = (await tradesWithPlace()).find((row) => row.symbol === IDEA)!;
+    await page.goto(`/track-record/trade/${bought.paper_trade_id}`);
+    await expect(page.getByRole('heading', { name: 'Did it pay?' })).toBeVisible();
+    await expect(page.getByText(/Tried from your goal card$/)).toBeVisible();
+    await expectNoCrash(page);
+  });
 });
 
 /** A slow phone: the page is there to type in while the app's own scripts are still on their way. */
@@ -103,12 +192,12 @@ async function typeEarly(page: Page, amount: string) {
   });
   await page.goto('/goal/set', { waitUntil: 'commit' });
   await goalBox(page, 'Target').fill(amount);
-  await goalBox(page, 'By').fill('Jun 2032');
+  await goalBox(page, 'By').fill('2032-06-30');
   arrive();
   await started(goalBox(page, 'Target'));
-  // Both boxes keep what was typed: one must not put the other back.
-  await expect(goalBox(page, 'Target')).toHaveValue(amount);
-  await expect(goalBox(page, 'By')).toHaveValue('Jun 2032');
+  // Both boxes keep what was typed: one must not put the other back. The amount has its commas by then.
+  await expect(goalBox(page, 'Target')).toHaveValue(Number(amount).toLocaleString('en-US'));
+  await expect(goalBox(page, 'By')).toHaveValue('2032-06-30');
   await page.getByRole('button', { name: 'Save goal' }).click();
 }
 
@@ -134,7 +223,7 @@ test('Look around: the same idea and its evidence, and a plain ask to sign in be
   expect(await tradesKept(), 'a visitor bought something').toEqual(['NVDA']);
 
   await page.goto('/track-record#pretend-trades');
-  await expect(page.getByRole('heading', { name: 'How past signals did' }).first()).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Track Record' }).first()).toBeVisible();
   await page.waitForLoadState('networkidle');
   await expect(page.getByText('Your pretend trades')).toHaveCount(0);
   await expectNoCrash(page);

@@ -26,7 +26,7 @@ const sold = { id: 's1', symbol: 'TSTB', currency: 'USD', shares: 4, price: 50, 
 beforeEach(() => {
   vi.mocked(requestPortfolioFrame).mockResolvedValue({ audPerUsd: 1.5, rateSession: '2026-12-04', indices: { USD: on([98, 100, 105, 110, 115, 118, 120]), AUD: null } });
   vi.mocked(requestHoldingCloses).mockResolvedValue({ TSTA: on([95, 100, 120, 130, 140, 146, 150]), 'TSTD.AX': on([95, 100, 120, 130, 140, 146, 150]) });
-  vi.mocked(requestHoldingActions).mockResolvedValue({ TSTA: { currency: 'USD', dividends: [], splits: [], readAt: '' } } as never);
+  vi.mocked(requestHoldingActions).mockResolvedValue({ TSTA: { currency: 'USD', dividends: [], splits: [], closes: {}, readAt: '' } } as never);
   vi.mocked(readSales).mockResolvedValue({ state: 'ready', sales: [sold] });
 });
 afterEach(() => {
@@ -41,10 +41,10 @@ describe('marks on your line', () => {
     await listed();
     expect([...container.querySelectorAll('[data-pin]')].map((mark) => mark.getAttribute('data-pin'))).toEqual(['buy', 'sell']);
     expect(within(screen.getByRole('list', { name: 'Marks on the line' })).getAllByRole('listitem').map((key) => key.textContent)).toEqual(['Bought', 'Sold']);
-    const mark = screen.getByRole('button', { name: 'Sold · 1 Sep 2026, 4 TSTB at $50.00' });
+    const mark = screen.getByRole('button', { name: 'Sold · 1 Sep 2026, 4 TSTB at US$50.00' });
     expect(container.querySelector('[data-pin-label]')).toBeNull();
     fireEvent.click(mark);
-    expect(container.querySelector('[data-pin-label]')!.textContent).toBe('Sold · 1 Sep 20264 TSTB at $50.00');
+    expect(container.querySelector('[data-pin-label]')!.textContent).toBe('Sold · 1 Sep 20264 TSTB at US$50.00');
     // Another period has marks of its own, so none of them opens already open.
     fireEvent.click(screen.getByRole('radio', { name: '1Y' }));
     expect(container.querySelector('[data-pin-label]')).toBeNull();
@@ -54,7 +54,7 @@ describe('marks on your line', () => {
     const onOpen = vi.fn();
     render(<AgainstIndexCard holdings={[held({})]} account onOpen={onOpen} />);
     const rows = within(await listed()).getAllByRole('listitem');
-    expect(rows.map((row) => row.textContent)).toEqual(['Sold 4 TSTB1 Sep 2026 · $50.00 each', 'Bought TSTA5 Jan 2026 · 10 still held, $100.00 each']);
+    expect(rows.map((row) => row.textContent)).toEqual(['Sold 4 TSTB1 Sep 2026 · US$50.00 each', 'Bought TSTA5 Jan 2026 · 10 still held, US$100.00 each']);
     expect(within(rows[0]!).getByRole('link').getAttribute('href')).toBe('/portfolio/sold');
     fireEvent.click(within(rows[1]!).getByRole('button'));
     expect(onOpen).toHaveBeenCalledWith('TSTA');
@@ -88,10 +88,25 @@ describe('marks on your line', () => {
     expect(document.activeElement).toBe(screen.getByRole('radio', { name: 'By holding' }));
     cleanup();
     vi.mocked(readSales).mockClear();
-    render(<AgainstIndexCard holdings={[held({}), held({ symbol: 'TSTD.AX', currency: 'AUD' })]} account />);
+    // Australian shares alone have no one line, so no marks and no sales read.
+    render(<AgainstIndexCard holdings={[held({ symbol: 'TSTD.AX', currency: 'AUD' })]} account />);
     await screen.findByRole('list', { name: 'Holdings in the chart' });
     expect(screen.queryByRole('region', { name: 'On your line' })).toBeNull();
     expect(readSales).not.toHaveBeenCalled();
+  });
+
+  it('marks the one line of a book with US and Australian shares too, once the daily rates are read', async () => {
+    vi.mocked(requestPortfolioFrame).mockResolvedValue({
+      audPerUsd: 1.5, rateSession: '2026-12-04', indices: { USD: on([98, 100, 105, 110, 115, 118, 120]), AUD: null },
+      rates: { dates: DAYS, audPerUsd: DAYS.map(() => 1.5), source: 'European Central Bank', readOn: '2026-12-05' },
+    });
+    const { container } = render(<AgainstIndexCard holdings={[held({}), held({ symbol: 'TSTD.AX', currency: 'AUD' })]} account />);
+    const rows = within(await listed()).getAllByRole('listitem').map((row) => row.textContent);
+    expect(readSales).toHaveBeenCalled();
+    // Each mark keeps the money it was paid in, as the reader's broker records it.
+    expect(rows).toContain('Bought TSTA5 Jan 2026 · 10 still held, US$100.00 each');
+    expect(rows).toContain('Sold 4 TSTB1 Sep 2026 · US$50.00 each');
+    expect(container.querySelector('[data-pin]')).not.toBeNull();
   });
 
   it('asks for no sales without an account', async () => {

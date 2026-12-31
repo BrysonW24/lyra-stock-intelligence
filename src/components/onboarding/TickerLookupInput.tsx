@@ -1,7 +1,5 @@
 'use client';
 
-import { localDayIso } from '@/lib/local-day';
-import { listingOf } from '@/lib/price-as-of';
 import { requestTickerLookup } from '@/lib/request-quote';
 import { useEffect, useState } from 'react';
 import { Search, Loader2, X } from 'lucide-react';
@@ -10,6 +8,8 @@ import { useUniverseSearch } from '@/lib/use-universe-search';
 import { ambiguousListings } from '@/lib/universe';
 import { isSupabaseConfigured } from '@/lib/supabase/client';
 import { TickerLogo } from '@/components/TickerLogo';
+
+export { priceAsOfLabel } from './row-price';
 
 export interface TickerLookup {
   valid: boolean;
@@ -21,18 +21,11 @@ export interface TickerLookup {
   changePercent?: number | null;
   /** When the market set that price (ISO time); the lookup sends it. */
   asOf?: string | null;
+  /** The exchange's own trading day (YYYY-MM-DD), for a close that comes with no time. */
+  sessionDate?: string;
+  /** Who set that price, as the lookup names it. */
+  source?: string;
   error?: string;
-}
-
-const DAY_MONTH = new Intl.DateTimeFormat('en-AU', { day: 'numeric', month: 'short', timeZone: 'UTC' });
-
-/**
- * "as of 9 Dec" for a looked-up price, so a price is never shown without its date. The day is its exchange's own:
- * a New York close is already the next day in Sydney. Empty when unknown.
- */
-export function priceAsOfLabel(asOf: string | null | undefined, symbol: string): string {
-  if (!asOf || Number.isNaN(Date.parse(asOf))) return '';
-  return `as of ${DAY_MONTH.format(new Date(`${localDayIso(new Date(asOf), listingOf(symbol).zone)}T12:00:00Z`))}`;
 }
 
 interface TickerLookupInputProps {
@@ -95,7 +88,7 @@ export function TickerLookupInput({
       // "bhp" is both the New York line (US dollars) and BHP.AX (Australian dollars): never pick one silently.
       const both = ambiguousListings(sym, suggestions);
       if (both.length) {
-        setError(`${sym} is listed in more than one place: pick ${both.map((t) => `${t.symbol} (${t.exchange ?? 'exchange not stated'}, ${t.currency ?? 'currency not stated'})`).join(' or ')}.`);
+        setError(`${sym} is listed in more than one place: pick ${both.map((t) => `${t.symbol} (${t.exchange || 'exchange not stated'}, ${t.currency ?? 'currency not stated'})`).join(' or ')}.`);
         setFocused(true);
         return;
       }
@@ -128,7 +121,7 @@ export function TickerLookupInput({
     <div className="space-y-1.5">
       <div className="flex gap-2">
         <div className="relative flex-1">
-          <Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-dim" />
+          <Search aria-hidden size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-dim" />
           <input
             aria-label="Ticker or company name"
             value={input}
@@ -169,6 +162,8 @@ export function TickerLookupInput({
                 <button
                   key={s.symbol}
                   type="button"
+                  // The arrow keys and Return choose. Tab goes on to the next box: this list closes as the ticker is left.
+                  tabIndex={-1}
                   onMouseDown={(e) => {
                     e.preventDefault();
                     submit(s.symbol);
@@ -193,13 +188,13 @@ export function TickerLookupInput({
           disabled={loading || !input.trim()}
           className="inline-flex min-h-11 min-w-[60px] items-center justify-center gap-1.5 rounded-cell bg-blue px-3 text-xs font-semibold text-white transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
         >
-          {loading ? <Loader2 size={13} className="animate-spin" /> : ctaLabel}
+          {loading ? <Loader2 aria-hidden size={13} className="animate-spin" /> : ctaLabel}
         </button>
       </div>
 
       {error ? (
         <p role="status" className="flex items-center gap-1 text-xs text-negative">
-          <X size={12} className="shrink-0" /> {error}
+          <X aria-hidden size={12} className="shrink-0" /> {error}
         </p>
       ) : showFetchHint ? (
         <p data-lookup-hint className="text-xs text-ink-2">Press Add to look up {query}.</p>

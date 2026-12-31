@@ -273,6 +273,26 @@ def test_app_dropping_every_item_reports_an_unpublished_evening(monkeypatch):
     assert code == 0
 
 
+def test_with_the_store_away_the_evening_is_still_written_and_the_log_says_what_was_not_checked(monkeypatch, caplog):
+    caplog.set_level(logging.INFO)
+    held = RecentBriefings(published=False, covered=("https://c.example/covered",), headlines=(), latest="2026-11-18", saved_only=True)
+    answer = {"ok": True, "date": "2026-11-19", "items": 2, "dropped": 0, "stored": True, "savedOnly": True}
+    code, _asked, published = _main(monkeypatch, env={"UPDATES_PUBLISH_SECRET": "s" * 40}, held=held, publish=Published(answer=answer))
+    ((_base_url, _secret, body),) = published.calls
+    assert len(body["items"]) == 2, "a story that cannot be checked for a repeat is still allowed"
+    assert all(i["sources"][0]["url"] != "https://c.example/covered" for i in body["items"]), "what the saved copy does hold is still left out"
+    assert "can be written again" in caplog.text and "only what the app's saved copy cites (sources: 1)" in caplog.text
+    assert code == 1, "published, and red, so the store's silence is seen"
+    assert "published, but only to the app's saved copy" in caplog.text
+    assert "https://" not in caplog.text, "the log is public: counts and reasons only"
+
+
+def test_a_normal_evening_says_nothing_about_a_saved_copy(monkeypatch, caplog):
+    caplog.set_level(logging.INFO)
+    code, _asked, _published = _main(monkeypatch, env={"UPDATES_PUBLISH_SECRET": "s" * 40})
+    assert code == 0 and "saved copy" not in caplog.text
+
+
 def test_main_does_nothing_when_tonight_has_its_briefing_unless_rehearsing_or_replacing(monkeypatch):
     done = RecentBriefings(published=True, covered=(), headlines=(), latest="2026-11-19")
     code, _asked, published = _main(monkeypatch, held=done, env={"UPDATES_PUBLISH_SECRET": "s" * 40})

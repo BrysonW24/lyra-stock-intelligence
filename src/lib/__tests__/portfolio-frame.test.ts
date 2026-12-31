@@ -1,6 +1,6 @@
 /** The whole-portfolio frame: currencies are converted before adding, and only like is compared. */
 import { describe, expect, it } from 'vitest';
-import { compareWithIndex, coverWords, gapWords, leftOutWords, notCompared, notComparedWords, sameMoneyLines, spread } from '@/lib/portfolio-frame';
+import { compareWithIndex, coverWords, gapWords, leftOutWords, notCompared, notComparedWords, sameMoneyLines, spread, themeRows } from '@/lib/portfolio-frame';
 import { parseAdjusted } from '@/lib/market/adjusted-closes';
 import type { ActionsBySymbol } from '@/lib/request-holding-actions';
 import type { PortfolioHolding } from '@/types/scanner';
@@ -20,6 +20,22 @@ describe('how the book is spread', () => {
     expect(result.leftOut).toEqual(['VOD.L']);
   });
 
+  it('says how much is counted in more than one theme, and nothing when none is', () => {
+    // NVDA is in AI and Chips, so its 75% is counted in both. BHP is in no theme.
+    expect(spread(book, 1.5).severalThemesPct).toBe(75);
+    expect(spread([book[1]!], 1.5).severalThemesPct).toBe(0);
+    expect(spread([], 1.5).severalThemesPct).toBe(0);
+  });
+
+  it('always shows the part with no theme, last, however small it is', () => {
+    const wide = ['AI', 'Chips', 'Cloud', 'Cars', 'Power', 'Space'].map((name, i) => ({ name, percent: 60 - i }));
+    const none = { name: 'No theme listed', percent: 2 };
+    expect(themeRows([...wide, none], 5)).toEqual([...wide.slice(0, 4), none]);
+    expect(themeRows([none, wide[0]!], 5)).toEqual([wide[0], none]);
+    // With nothing left over there is no such row, and its place goes to the next theme.
+    expect(themeRows(wide, 5)).toEqual(wide.slice(0, 5));
+  });
+
   it('adds no US dollar value when there is no rate', () => {
     expect(spread(book, null).totalAud).toBe(750);
     expect(spread(book, null).leftOut).toEqual(['NVDA', 'VOD.L']);
@@ -29,6 +45,19 @@ describe('how the book is spread', () => {
     const twice = [held({}), held({ purchaseDate: '2026-03-05', marketValue: 300 }), held({ symbol: 'VOD.L', currency: 'GBP' }), held({ symbol: 'VOD.L', currency: 'GBP', purchaseDate: '2026-03-05' })];
     expect(spread(twice, 1.5).leftOut).toEqual(['VOD.L']);
     expect(spread(twice, 1.5).byName).toEqual([{ name: 'NVDA', percent: 100 }]);
+  });
+
+  it('counts two share classes of one company as one part, named by both', () => {
+    // A$300 and A$300 in one company, A$400 in another: the first is the biggest, and neither class is on its own.
+    const book = [held({ symbol: 'GOOG', marketValue: 200 }), held({ symbol: 'BHP.AX', currency: 'AUD', marketValue: 400 }), held({ symbol: 'GOOGL', marketValue: 200 })];
+    expect(spread(book, 1.5).byName).toEqual([{ name: 'GOOGL and GOOG', percent: 60, symbols: ['GOOGL', 'GOOG'] }, { name: 'BHP.AX', percent: 40 }]);
+  });
+
+  it('keeps the ticker of a class held alone, and of one whose other class has no price', () => {
+    expect(spread([held({ symbol: 'GOOG' })], 1.5).byName).toEqual([{ name: 'GOOG', percent: 100 }]);
+    const half = spread([held({ symbol: 'GOOG' }), held({ symbol: 'GOOGL', marketValue: Number.NaN })], 1.5);
+    expect(half.byName).toEqual([{ name: 'GOOG', percent: 100 }]);
+    expect(half.leftOut).toEqual(['GOOGL']);
   });
 });
 

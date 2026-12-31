@@ -49,10 +49,16 @@ echo "migrate-from-zero: asserting a chat buy keeps its fee and day, and undo re
 $PSQL -f scripts/trade-fee-day.sql
 echo "migrate-from-zero: asserting a buy whose day is not known saves none, and undo restores it (scripts/trade-day-unknown.sql)"
 $PSQL -f scripts/trade-day-unknown.sql
+echo "migrate-from-zero: asserting a buy into shares with no cost saved makes none up, and undo restores it (scripts/buy-keeps-unknown-cost.sql)"
+$PSQL -f scripts/buy-keeps-unknown-cost.sql
 echo "migrate-from-zero: asserting undo keeps a lot the reader changed since the buy (scripts/undo-keeps-account-changes.sql)"
 $PSQL -f scripts/undo-keeps-account-changes.sql
 echo "migrate-from-zero: asserting a buy undone and logged again is saved, and two open holdings alike are not (scripts/log-again-after-undo.sql)"
 $PSQL -f scripts/log-again-after-undo.sql
+echo "migrate-from-zero: asserting a sale takes shares off and adds cash, never more than held, and its undo puts both back (scripts/log-a-sale.sql)"
+$PSQL -f scripts/log-a-sale.sql
+echo "migrate-from-zero: asserting trades are undone newest first, with another trade being saved at the same moment (scripts/trade-undo-order.sh)"
+bash scripts/trade-undo-order.sh
 echo "migrate-from-zero: asserting no currency is guessed: no default, a trade with none saved is refused and changes nothing (scripts/currency-not-guessed.sql)"
 $PSQL -f scripts/currency-not-guessed.sql
 echo "migrate-from-zero: asserting setup adds a ticker once under its lock and leaves lots alone (scripts/add-holdings-if-absent.sql)"
@@ -71,8 +77,31 @@ echo "migrate-from-zero: asserting a monthly history is its owner's alone (scrip
 $PSQL -f scripts/account-deposits-owner-only.sql
 echo "migrate-from-zero: asserting a reader's own limit is theirs alone (scripts/account-fall-limits-owner-only.sql)"
 $PSQL -f scripts/account-fall-limits-owner-only.sql
+echo "migrate-from-zero: asserting a reader's own check-ins are theirs alone (scripts/holding-check-ins-owner-only.sql)"
+$PSQL -f scripts/holding-check-ins-owner-only.sql
 echo "migrate-from-zero: asserting a pretend trade is saved once, whole, and only by its owner (scripts/paper-trade-ideas-owner-only.sql)"
 $PSQL -f scripts/paper-trade-ideas-owner-only.sql
+echo "migrate-from-zero: asserting a pretend trade's reason and review are kept once, as written, for their owner alone (scripts/paper-trade-reasons-owner-only.sql)"
+$PSQL -f scripts/paper-trade-reasons-owner-only.sql
+echo "migrate-from-zero: asserting stories are counted by New York day, a missing company is never a quiet one, and no reader can read or run it (scripts/count-story-days.sql)"
+$PSQL -f scripts/count-story-days.sql
+echo "migrate-from-zero: asserting one headline from several outlets counts once a day, and a short or late one still counts (scripts/count-story-days-once.sql)"
+$PSQL -f scripts/count-story-days-once.sql
+echo "migrate-from-zero: asserting a correction, an import of sales, a part sale and a whole one are saved whole or not at all, by their owner only (scripts/saves-in-one-step.sql)"
+$PSQL -f scripts/saves-in-one-step.sql
+echo "migrate-from-zero: asserting a chat's read slot is kept once, given back only by its holder, and by the server only (scripts/circle-destination-slots.sql)"
+$PSQL -f supabase/migrations/165_circle_destination_slots.sql
+$PSQL -f scripts/circle-destination-slots.sql
+echo "migrate-from-zero: asserting an assessment of the nine factors is saved whole, corrected only by a new row, and out of every reader's reach (scripts/ranking-factor-days.sql)"
+$PSQL -f scripts/ranking-factor-days.sql
+echo "migrate-from-zero: asserting a rewritten future's close keeps the first one and when it was read (scripts/world-session-versions.sql)"
+$PSQL -f scripts/world-session-versions.sql
+echo "migrate-from-zero: asserting a session's Radar scores come back in Radar's order, are never changed or deleted, and are out of every reader's reach (scripts/radar-score-days.sql)"
+$PSQL -f scripts/radar-score-days.sql
+echo "migrate-from-zero: asserting a kept close stands after ten days, a gap says why, and no reader can reach either (scripts/price-history.sql)"
+$PSQL -f scripts/price-history.sql
+echo "migrate-from-zero: asserting a purchase and every change to it are kept, before and after, for their owner alone (scripts/holding-changes.sql)"
+$PSQL -f scripts/holding-changes.sql
 
 tables=$($PSQL -t -A -c "select count(*) from information_schema.tables where table_schema = 'public'")
 echo ""

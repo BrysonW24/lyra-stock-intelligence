@@ -3,15 +3,20 @@
 import { ChartPie, Clock, Gauge, List, Percent, Ruler } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Action, EmptyState, HeadlineFigure, ListCard, Notice, PlainRow, SourceLine } from '@/components/ScreenKit';
-import { ChartOutline, MoveBars } from '@/components/ScreenKitCharts';
+import { MoveBars } from '@/components/ScreenKitCharts';
 import { OpeningRow, PageHeader } from '@/components/ScreenKitForms';
 import { DataMark } from '@/components/phone/DataLabel';
 import { ShareButton } from '@/components/native/ShareButton';
 import { howItWorks } from '@/lib/how-it-works-links';
 import { MEANINGFUL_EDGE_PCT, NEW_SETUP_AFTER_DAYS, ROUND_TRIP_COST_PCT, type ScoreTest, type ScoreTestHorizon, type YardstickComparison } from '@/lib/score-test';
 import type { FlagCalibration } from '@/lib/flag-calibration';
-import { gapShowsFrom, scoreVerdict, strongMonth } from '@/lib/score-verdict';
+import { gapShowsFrom, scoreVerdict, strongMonth, verdictProgress, type VerdictProgress } from '@/lib/score-verdict';
+import type { PicksProof } from '@/lib/picks-proof';
+import { STATUS_WORD } from '@/lib/score-words';
+import { ProofCard, ProofFailed } from './ProofCard';
+import { PROOF_SOURCE, ProofIdeas, useIdeasOpen } from './ProofIdeas';
 import { PretendTradesCard, usePretendTrades } from './PretendTrades';
+import { RecordOutline, TITLE, UNDER_TITLE } from './RecordOutline';
 import { SignalList } from './SignalList';
 import { ByHowMuchCard, HowSureIsThis, NotYetStrongCard, StrongerFlagsCard, flagsWhen } from './StrongerFlags';
 import {
@@ -22,7 +27,11 @@ import {
   dayWords,
   daysSince,
   MIN_SAMPLE_FOR_CONFIDENCE,
+  roseCount,
 } from '@/lib/track-record';
+
+/** The record with the ideas against the fund, which only this page draws, so only this page asks for them. */
+const RECORD_URL = '/api/track-record?proof=1';
 
 interface TrackRecordResponse extends TrackRecord {
   ok: boolean;
@@ -34,14 +43,15 @@ interface TrackRecordResponse extends TrackRecord {
   scoreTest?: ScoreTest | null;
   /** The flags counted by score. Left out of replies cached before it existed. */
   calibration?: FlagCalibration | null;
+  /** Signals from small companies, left out of these figures. */
+  smallLeftOut?: number;
+  /** Every Strong idea against the fund. Null when it could not be worked out; left out of replies cached before it existed. */
+  proof?: PicksProof | null;
 }
-
-/** The page's name: the one the menu opens it by (the 21 Dec titles ruling), not the drawing's "Track Record". */
-const TITLE = 'How past signals did';
 
 const STATUS_LABEL: Record<string, string> = {
   strong_setup: 'Strong setup',
-  watchlist_setup: 'Watchlist setup',
+  watchlist_setup: STATUS_WORD.watchlist_setup,
 };
 
 /** A count with thousands separators: 12688 reads as 12,688. */
@@ -51,7 +61,7 @@ export const withCommas = (n: number): string => n.toLocaleString('en-US');
 const setups = (n: number): string => `${withCommas(n)} setup${n === 1 ? '' : 's'}`;
 
 /**
- * Until the Strong tier's 20-day average leads the Watchlist tier's by a point (`MEANINGFUL_EDGE_PCT`), say
+ * Until the Strong tier's 20-day average leads the Forming tier's by a point (`MEANINGFUL_EDGE_PCT`), say
  * so in plain words: the word "Strong" is a score band, not a measured promise of better returns (row 433,
  * V4-062). Returns null when either is not measured or the lead is that clear.
  */
@@ -65,7 +75,7 @@ export function tierComparisonLines(groups: Array<{ signalStatus: string; horizo
   const lead = Number((strong.avgReturnPct - watch.avgReturnPct).toFixed(2));
   if (lead >= MEANINGFUL_EDGE_PCT) return null;
   return [
-    `So far the Strong tier ${lead > 0 ? 'is not clearly ahead of' : 'has not done better than'} the Watchlist tier over 20 days (average ${formatPct(strong.avgReturnPct)} against ${formatPct(watch.avgReturnPct)}).`,
+    `So far the Strong tier ${lead > 0 ? 'is not clearly ahead of' : 'has not done better than'} the Forming tier over 20 days (average ${formatPct(strong.avgReturnPct)} against ${formatPct(watch.avgReturnPct)}).`,
     'Strong means a higher score, not a measured edge.',
   ];
 }
@@ -89,7 +99,7 @@ function HorizonRow({ stat, full = false }: { stat: HorizonStat; full?: boolean 
   const name = `${days} day${days === 1 ? '' : 's'}`;
   if (stat.n === 0) return <PlainRow name={name} second="Not measured yet" />;
   if (stat.n < MIN_SAMPLE_FOR_CONFIDENCE || stat.winRatePct === null) {
-    return <PlainRow name={name} second={`${setups(stat.n)}, too few to read yet`} />;
+    return <PlainRow name={name} second={`${roseOf(stat)} rose above costs`} />;
   }
   const second = full
     ? `${setups(stat.n)} · average ${formatPct(stat.avgReturnPct)} · middle ${formatPct(stat.medianReturnPct)}`
@@ -99,10 +109,15 @@ function HorizonRow({ stat, full = false }: { stat: HorizonStat; full?: boolean 
   return <PlainRow name={name} value={`${stat.winRatePct.toFixed(0)}%`} second={second} progress={stat.winRatePct / 100} />;
 }
 
+/** A handful as its count, "4 of 6": how many rose above costs, of how many measured. No rate is made of it. */
+function roseOf(stat: HorizonStat): string {
+  return `${withCommas(roseCount(stat) ?? 0)} of ${withCommas(stat.n)}`;
+}
+
 /** The win rate in a line, for the closed row: the figure itself is one tap down. */
 function roseWords(month: HorizonStat | undefined): string {
   if (!month || month.n === 0) return 'Not measured yet';
-  if (month.n < MIN_SAMPLE_FOR_CONFIDENCE || month.winRatePct === null) return `${setups(month.n)}, too few to read yet`;
+  if (month.n < MIN_SAMPLE_FOR_CONFIDENCE || month.winRatePct === null) return `${roseOf(month)} after 20 days`;
   return `${month.winRatePct.toFixed(0)}% after 20 days`;
 }
 
@@ -111,15 +126,16 @@ function roseWords(month: HorizonStat | undefined): string {
  * each side returned is one tap down (`bothSides`): it is the same Strong figure in both rows, so on the first
  * view it was said twice.
  */
-function YardstickRow({ name, result }: { name: string; result: YardstickComparison | null }) {
+function YardstickRow({ name, result, note = '' }: { name: string; result: YardstickComparison | null; /** After the count, such as ", from the scanned list". */ note?: string }) {
   if (!result) return <PlainRow name={name} second="Not measured yet" />;
-  if (result.n < MIN_SAMPLE_FOR_CONFIDENCE) return <PlainRow name={name} second={`${withCommas(result.n)} setup${result.n === 1 ? '' : 's'}, too few to read yet`} />;
+  // Nothing is averaged from a handful: its count is said, and when the average starts.
+  if (result.n < MIN_SAMPLE_FOR_CONFIDENCE) return <PlainRow name={name} second={`${setups(result.n)}, no average until ${MIN_SAMPLE_FOR_CONFIDENCE}`} />;
   // No colour on the gap: whether it is more than luck is the verdict's to say.
   return (
     <PlainRow
       name={name}
       value={pct(result.differencePct)}
-      second={`${withCommas(result.n)} setups`}
+      second={`${withCommas(result.n)} setups${note}`}
     />
   );
 }
@@ -210,6 +226,26 @@ function StretchBars({ gaps }: { gaps: StretchGap[] }) {
   );
 }
 
+/** Four years of dots. A test that needs more says so in its words alone. */
+const DOTS_MOST = 52;
+
+/** When the verdict is due, as a row of dots: one for each four-week stretch the test needs, filled once measured. */
+function VerdictDots({ done, needed, about }: VerdictProgress) {
+  return (
+    <li className="border-b border-line py-[12px]">
+      {needed <= DOTS_MOST ? (
+        <span aria-hidden data-verdict-dots className="mb-[8px] flex flex-wrap gap-[6px]">
+          {Array.from({ length: needed }, (_, i) => (
+            <span key={i} className={`h-[10px] w-[10px] rounded-full ${i < done ? 'bg-blue' : 'border border-ink-3'}`} />
+          ))}
+        </span>
+      ) : null}
+      <p className="text-sub font-semibold text-ink">{`${done} of ${needed} four-week stretches measured`}</p>
+      <p className="mt-[2px] text-xs text-ink-3">{`Verdict about ${about}`}</p>
+    </li>
+  );
+}
+
 /** Two missed nights. The record is measured after each night's results, and again when someone opens the page. */
 const MEASURED_LATE_MS = 2 * DAY_MS;
 
@@ -224,22 +260,32 @@ function measuredWords(measuredAt: string | undefined, now: Date): string | null
 /**
  * The page's answer, first and largest: does the score beat simply holding? Two or three words, ONE sentence
  * on what they mean for a reader, then the picture and the two comparisons they rest on. Nothing else: the
- * founder's "why so much writing" (24 December 2026) is about this view, so every rule, gap size and date is
- * one tap down, but the day it was all measured: a kept answer can be 30 days old, and must say so here. A fail is said as plainly as a pass (src/lib/score-verdict.ts). The figure stays in ink: only
+ * founder's "why so much writing" (24 December 2026) is about this view, so every rule and gap size is one tap
+ * down. Two dates stay: the day it was all measured, since a kept answer can be 30 days old, and while it is too
+ * early, about when the verdict comes, as a row of dots (the design review he approved on 25 December 2026). A fail is said as plainly as a pass (src/lib/score-verdict.ts). The figure stays in ink: only
  * the bars are green and red.
  */
-export function ScoreVerdictCard({ test, measuredAt, now = new Date() }: { test: ScoreTest; measuredAt?: string; now?: Date }) {
+export function ScoreVerdictCard({ test, measuredAt, now = new Date(), besideProof = false }: { test: ScoreTest; measuredAt?: string; now?: Date; /** The ideas are on the page too, which count stocks that left the list: say that this average cannot. */ besideProof?: boolean }) {
   const month = strongMonth(test);
   const verdict = scoreVerdict(test);
   const measured = measuredWords(measuredAt, now);
+  const progress = verdictProgress(test, now.toISOString().slice(0, 10));
   return (
     <ListCard label="Does the score beat simply holding?">
       <li className="border-b border-line py-[12px]">
         <HeadlineFigure label="Does the score beat simply holding?" value={verdict.short} sub={verdict.say} />
         {measured ? <p className="mt-[4px] text-xs text-ink-3">{measured}</p> : null}
       </li>
+      {/* Which of the two scores was tested, beside the reading-list line: a reader's screens show the other one. */}
+      {test.basis === 'hourly' ? (
+        <li data-tested-basis className="border-b border-line py-[12px] text-xs text-ink-3">
+          <p>Tested on scores from hourly prices.</p>
+          <p>Most other screens use daily prices.</p>
+        </li>
+      ) : null}
+      {progress ? <VerdictDots {...progress} /> : null}
       {month ? <StretchBars gaps={stretchesOf(month)} /> : null}
-      <YardstickRow name="Average scanned stock" result={month?.scan ?? null} />
+      <YardstickRow name="Average scanned stock" result={month?.scan ?? null} note={besideProof ? ", from the scanned list" : ''} />
       <YardstickRow name="Nasdaq-100 fund" result={month?.index ?? null} />
     </ListCard>
   );
@@ -249,7 +295,7 @@ export function ScoreVerdictCard({ test, measuredAt, now = new Date() }: { test:
  * How the test works, one tap down: the whole verdict in sentences, the first count's gaps, and the rules.
  * The counting changed after some results had been seen, so the first count always stands beside this one.
  */
-export function HowTheTestWorks({ test, today = new Date().toISOString().slice(0, 10) }: { test: ScoreTest; today?: string }) {
+export function HowTheTestWorks({ test, today = new Date().toISOString().slice(0, 10), withProof = false }: { test: ScoreTest; today?: string; /** Adds how the ideas are set against the fund. */ withProof?: boolean }) {
   const verdict = scoreVerdict(test);
   const lines = [...verdict.detail, firstCountWords(test)].filter((line): line is string => line !== null);
   const month = strongMonth(test);
@@ -266,8 +312,11 @@ export function HowTheTestWorks({ test, today = new Date().toISOString().slice(0
           'That changed on 24 Dec 2026, after some results had been seen.',
         ]
       : [`Each setup counts once, until its stock has been out of the band for ${NEW_SETUP_AFTER_DAYS} days.`]),
-    ...(test.basis === 'hourly' ? ['The scores tested here come from hourly prices.', 'The score on your screens comes from daily prices.'] : []),
-    `${ROUND_TRIP_COST_PCT}% comes off for trading costs.`,
+    // The rows under these say it in the ideas' own words, when the ideas are on the page.
+    ...(withProof ? [] : [`${ROUND_TRIP_COST_PCT}% comes off for trading costs.`]),
+    'A rule set on 31 Dec 2026 counts a bought-out Strong setup at the buyer\'s price, or its last close, from 18 Jan 2027.',
+    ...boughtOutWords(test),
+    ...leftOutWords(test),
     'To pass, Strong setups must beat both, in rising and in falling markets.',
   ];
   // How much the result can be trusted yet, worked out from how far setups scatter. A reply cached before the
@@ -280,7 +329,47 @@ export function HowTheTestWorks({ test, today = new Date().toISOString().slice(0
       facts.push(gapShowsFrom(waiting.enoughFrom, today), 'If no clear gap shows by then, the score does not pass.');
     }
   }
-  return <Notice kind={verdict.kind} headline={verdict.headline} lines={lines} facts={facts} />;
+  const notice = <Notice kind={verdict.kind} headline={verdict.headline} lines={lines} facts={facts} />;
+  if (!withProof) return notice;
+  return (
+    <div className="grid gap-[12px]">
+      {notice}
+      <ul aria-label="How each idea is set against the fund">
+        {PROOF_RULES.map(([name, second]) => <PlainRow key={name} tall name={name} second={second} />)}
+      </ul>
+    </div>
+  );
+}
+
+/** How the ideas card counts, as track-record-proof-v3.html words it. */
+const PROOF_RULES = [
+  ['Same money, same hour', 'US$1,000 in each idea and in the fund, for 20 trading days'],
+  ['Each stock counts once', 'in each four weeks'],
+  [`${ROUND_TRIP_COST_PCT}% comes off each idea`, 'for trading costs, and nothing off the fund'],
+  ['The fund is the Nasdaq-100, QQQ', 'Home uses the S&P 500, so the two differ'],
+  ['Average scanned stock', "From the scanned list, and stocks that left it count from 18 Jan 2027"],
+  ['Scores from hourly prices', 'Most other screens use daily prices'],
+  ['Added up, not one account', 'Ideas overlap, so no portfolio made this'],
+] as const;
+
+/** More companies than this are counted and not named. */
+const MOST_NAMED = 5;
+
+/** How many setups the bought-out rule has counted. Nothing until there is one. */
+function boughtOutWords({ boughtOut }: ScoreTest): string[] {
+  if (!boughtOut?.setups) return [];
+  const { setups, symbols, atLastClose } = boughtOut;
+  const names = symbols.length <= MOST_NAMED ? `: ${symbols.join(', ')}` : '';
+  const counted = `${setups} Strong ${setups === 1 ? 'setup was' : 'setups were'} bought out and ${setups === 1 ? 'counts' : 'count'} this way${names}.`;
+  return atLastClose ? [counted, `${atLastClose} of ${setups} ${atLastClose === 1 ? 'uses' : 'use'} the last close.`] : [counted];
+}
+
+/** The finished setups with no result, so nobody has to guess what the averages leave out. Nothing when there are none. */
+function leftOutWords({ leftOut }: ScoreTest): string[] {
+  if (!leftOut?.setups) return [];
+  const { setups, symbols } = leftOut;
+  const names = symbols.length <= MOST_NAMED ? `: ${symbols.join(', ')}` : '';
+  return [`${setups} finished Strong ${setups === 1 ? 'setup has' : 'setups have'} no result to compare and ${setups === 1 ? 'is' : 'are'} left out${names}.`];
 }
 
 /** The gaps as the test first counted them; null on too few setups to read, and on a reply from before the change. */
@@ -302,10 +391,12 @@ export function TrackRecordView({ mine = false }: { mine?: boolean } = {}) {
   const [data, setData] = useState<TrackRecordResponse | null>(null);
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
   const pretend = usePretendTrades(mine);
+  const ideas = useIdeasOpen();
+  const [trying, setTrying] = useState(false);
 
   useEffect(() => {
     let alive = true;
-    fetch('/api/track-record')
+    fetch(RECORD_URL)
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`track record ${r.status}`))))
       .then((json: TrackRecordResponse) => {
         if (!alive) return;
@@ -314,7 +405,9 @@ export function TrackRecordView({ mine = false }: { mine?: boolean } = {}) {
         setData(json);
         setState('ready');
       })
-      .catch(() => alive && setState('error'));
+      // A second try that fails leaves the figures already on the page.
+      .catch(() => alive && setState((now) => (now === 'ready' ? now : 'error')))
+      .finally(() => alive && setTrying(false));
     return () => {
       alive = false;
     };
@@ -335,22 +428,19 @@ export function TrackRecordView({ mine = false }: { mine?: boolean } = {}) {
   const calibration = test && data?.calibration?.against ? data.calibration : null;
   const against = calibration?.against;
 
+  // As the test. Undefined on a reply from before the ideas were sent: then nothing is said about them.
+  const proof = test ? data?.proof : undefined;
+  const withProof = proof !== undefined;
+  if (proof && ideas.open) return <ProofIdeas proof={proof} measured={measuredWords(data?.measuredAt, new Date())} onBack={ideas.back} />;
+
   // Under whatever the record comes to: a person's own trades do not wait on the public record being readable.
-  const pretendTrades = <PretendTradesCard read={pretend.read} onRetry={pretend.retry} />;
+  const pretendTrades = <PretendTradesCard read={pretend.read} onRetry={pretend.retry} mine={mine} />;
 
   return (
-    <div className={`mx-auto max-w-3xl space-y-[12px] pb-28 xl:pb-6 ${test ? 'xl:max-w-none' : ''}`}>
-      <PageHeader title={TITLE} sub={calibration ? flagsWhen(calibration) : undefined} />
+    <div className={`mx-auto max-w-3xl space-y-[12px] pb-28 xl:pb-6 ${test || state === 'loading' ? 'xl:max-w-none' : ''}`}>
+      <PageHeader title={TITLE} sub={calibration ? flagsWhen(calibration) : UNDER_TITLE} />
 
-      {state === 'loading' && (
-        // The shape the verdict card will take, so the page does not jump when it arrives.
-        <section aria-busy="true" aria-label="Does the score beat simply holding?" className="terminal-panel rounded-panel px-4 pt-4">
-          <p role="status" className="pb-[12px] text-sub text-ink-3">
-            Measuring the record...
-          </p>
-          <ChartOutline />
-        </section>
-      )}
+      {state === 'loading' && <RecordOutline />}
 
       {state === 'error' && (
         <>
@@ -379,16 +469,23 @@ export function TrackRecordView({ mine = false }: { mine?: boolean } = {}) {
             <Notice kind="caution" headline={`The newest signal is from ${dateWithAge(data.window.to)}.`} />
           )}
 
-          <div className={test ? 'grid gap-[12px] xl:grid-cols-[3fr_2fr] xl:items-start xl:gap-[16px]' : 'grid gap-[12px]'}>
-            {test ? <ScoreVerdictCard test={test} measuredAt={data.measuredAt} /> : null}
-            {/* On a laptop the chart and its two cards are a row of their own under the verdict, side by side as drawn. */}
-            {test && calibration ? (
-              <div className="min-w-0 xl:col-start-1 xl:row-start-2">
-                <StrongerFlagsCard calibration={calibration} passed={test.passMark === 'passed'} />
-              </div>
-            ) : null}
+          <div className={!test ? 'grid gap-[12px]' : `grid gap-[12px] xl:items-start xl:gap-[16px] ${withProof ? 'xl:grid-cols-[2fr_3fr] xl:grid-rows-[auto_auto_1fr]' : 'xl:grid-cols-[3fr_2fr]'}`}>
+            {test ? <ScoreVerdictCard test={test} measuredAt={data.measuredAt} besideProof={withProof} /> : null}
+            {/* The two charts stay together on the wide side even when a row opens on the left. */}
+            <div className={withProof ? 'contents xl:col-start-2 xl:row-span-3 xl:row-start-1 xl:grid xl:min-w-0 xl:grid-cols-1 xl:gap-[16px]' : 'contents'}>
+              {withProof ? (
+                <div className="min-w-0">
+                  {proof ? <ProofCard proof={proof} test={test} onOpen={ideas.show} /> : <ProofFailed trying={trying} onRetry={() => { setTrying(true); setAttempt((value) => value + 1); }} />}
+                </div>
+              ) : null}
+              {test && calibration ? (
+                <div className={withProof ? 'min-w-0' : 'min-w-0 xl:col-start-1 xl:row-start-2'}>
+                  <StrongerFlagsCard calibration={calibration} passed={test.passMark === 'passed'} />
+                </div>
+              ) : null}
+            </div>
             {calibration ? (
-              <div className="grid gap-[12px] empty:hidden xl:col-start-2 xl:row-start-2">
+              <div className={`grid gap-[12px] empty:hidden ${withProof ? 'xl:col-start-1 xl:row-start-3' : 'xl:col-start-2 xl:row-start-2'}`}>
                 {/* On a phone it is one tap down, behind each bar. */}
                 {against && calibration.strong.againstAverage ? (
                   <div className="hidden xl:block">
@@ -399,7 +496,7 @@ export function TrackRecordView({ mine = false }: { mine?: boolean } = {}) {
               </div>
             ) : null}
 
-            <div className={`grid gap-[12px] ${test ? 'xl:col-start-2 xl:row-start-1' : ''}`}>
+            <div className={`grid gap-[12px] ${withProof ? 'xl:col-start-1 xl:row-start-2' : test ? 'xl:col-start-2 xl:row-start-1' : ''}`}>
               <ListCard>
                 {/* The win rate, one tap down: on its own at the top it read as "it works" on a day the test
                     says that is not shown. */}
@@ -432,6 +529,7 @@ export function TrackRecordView({ mine = false }: { mine?: boolean } = {}) {
                       {data.demo ? <DataMark kind="sample" /> : null}
                       <span>
                         {withCommas(data.totalOutcomes)} signals recorded{data.window ? `, ${dayWords(data.window.from)} to ${dayWords(data.window.to)}` : ''}.
+                        {data.smallLeftOut ? ` ${withCommas(data.smallLeftOut)} more, from small companies, ${data.smallLeftOut === 1 ? 'is' : 'are'} left out of these figures.` : ''}
                         {data.measuredAt ? ` Measured ${dayWords(new Date(data.measuredAt).toLocaleDateString('en-CA'))}.` : ''}
                       </span>
                     </p>
@@ -439,6 +537,7 @@ export function TrackRecordView({ mine = false }: { mine?: boolean } = {}) {
                     {data.groups.map((group) => {
                       const label = statusLabel(group.signalStatus);
                       const thin = group.totalRows < MIN_SAMPLE_FOR_CONFIDENCE;
+                      const month = group.horizons.find((row) => row.horizon === '20d');
                       return (
                         <section key={group.signalStatus} aria-label={label}>
                           <h3 className="flex items-baseline justify-between gap-3 text-sub font-semibold text-ink">
@@ -451,8 +550,8 @@ export function TrackRecordView({ mine = false }: { mine?: boolean } = {}) {
                           {group.newest ? <p className="mt-0.5 text-xs text-ink-3">Newest signal here: {dateWithAge(group.newest)}.</p> : null}
                           {thin ? (
                             <div className="mt-1 text-sub text-ink-2">
-                              <p>Below {MIN_SAMPLE_FOR_CONFIDENCE} setups, too few to read as a rate yet.</p>
-                              <p>Lyra shows the count and no rate.</p>
+                              <p>{month && month.n > 0 ? `After 20 days, ${roseOf(month)} rose above costs.` : 'None has a 20-day result yet.'}</p>
+                              <p>Under {MIN_SAMPLE_FOR_CONFIDENCE} setups, Lyra shows the count and no rate.</p>
                             </div>
                           ) : (
                             <ul aria-label={`${label} by how long you wait`}>
@@ -482,7 +581,7 @@ export function TrackRecordView({ mine = false }: { mine?: boolean } = {}) {
                 ) : null}
                 {test ? (
                   <OpeningRow name="How the test works" icon={Ruler} group="practice" chevron="right">
-                    <HowTheTestWorks test={test} />
+                    <HowTheTestWorks test={test} withProof={withProof} />
                   </OpeningRow>
                 ) : null}
               </ListCard>
@@ -500,7 +599,11 @@ export function TrackRecordView({ mine = false }: { mine?: boolean } = {}) {
                 url="/track-record"
               />
               {/* One sentence: how it is counted is behind the link and in "How the test works". */}
-              <SourceLine words={`Measured on Yahoo Finance prices${calibration ? ` after ${ROUND_TRIP_COST_PCT}% costs` : ''}, and past results do not predict the next one.`} href={howItWorks('trackRecord')} />
+              {withProof ? (
+                <SourceLine lines={PROOF_SOURCE} href={howItWorks('trackRecord')} />
+              ) : (
+                <SourceLine words={`Measured on Yahoo Finance prices${calibration ? ` after ${ROUND_TRIP_COST_PCT}% costs` : ''}, and past results do not predict the next one.`} href={howItWorks('trackRecord')} />
+              )}
             </div>
           </div>
         </>

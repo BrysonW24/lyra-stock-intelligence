@@ -39,6 +39,8 @@ const account: Account = {
   closedTrades: 2,
   winRate: 50,
   avgWin: 60,
+  wins: 1,
+  losses: 1,
   avgLoss: 20,
   expectancy: 20,
   dataSource: 'persisted',
@@ -61,15 +63,32 @@ describe('Paper Bot uplift', () => {
   it('says the account figure is practice money: the page is named Practice account', async () => {
     serve(account);
     render(<PaperBotView />);
-    await screen.findByText('$5,199');
+    await screen.findByText('$5,199.00');
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Practice account');
-    expect(screen.getByText('Paper account')).toBeTruthy();
-    expect(screen.getByText(/^Pretend money, real prices\./)).toBeTruthy();
-    // Two closed trades are too few for a rate: the count, and no win rate, averages or expectancy.
-    expect(screen.getByText('2 closed · too few to read yet')).toBeTruthy();
+    expect(screen.getByText('Worth')).toBeTruthy();
+    expect(screen.getByText('Pretend money')).toBeTruthy();
+    expect(screen.getByText(/^No real money and no real order\./)).toBeTruthy();
+    // Two closed trades are too few for a rate: how many won, and nothing averaged from them.
+    expect(screen.getByText('2 closed · 1 won')).toBeTruthy();
     expect(screen.getByText('Lyra shows a win rate, averages and expectancy after 20 closed trades.')).toBeTruthy();
     expect(screen.queryByText(/50% won/)).toBeNull();
+    expect(screen.queryByText(/^Average/)).toBeNull();
     expect(screen.queryByText('Expectancy')).toBeNull();
+  });
+
+  it('counts a trade that came out even as neither a win nor a loss', async () => {
+    serve({ ...account, closedTrades: 3, winRate: 33.33, wins: 1, losses: 1 });
+    render(<PaperBotView />);
+    expect(await screen.findByText('3 closed · 1 won')).toBeTruthy();
+    expect(screen.queryByText(/^Average/)).toBeNull();
+  });
+
+  it('still says how many won from a reply kept before the counts were, and averages nothing', async () => {
+    const { wins: _wins, losses: _losses, ...older } = account;
+    serve({ ...older, closedTrades: 3, winRate: 66.67 });
+    render(<PaperBotView />);
+    expect(await screen.findByText('3 closed · 2 won')).toBeTruthy();
+    expect(screen.queryByText(/^Average/)).toBeNull();
   });
 
   it('shows the closed-trade rate once 20 trades have closed', async () => {
@@ -77,7 +96,9 @@ describe('Paper Bot uplift', () => {
     render(<PaperBotView />);
     expect(await screen.findByText('25 closed · 56% won')).toBeTruthy();
     expect(screen.getByText('Expectancy')).toBeTruthy();
-    expect(screen.queryByText(/too few to read yet/)).toBeNull();
+    // A loss is shown as a loss.
+    expect(screen.getByText('Average loss').closest('div')?.textContent).toContain('-$20.00');
+    expect(screen.getByText('Average win').closest('div')?.textContent).toContain('+$60.00');
   });
 
   it('shows three dots, never a dash, while the account is read', () => {
@@ -91,7 +112,7 @@ describe('Paper Bot uplift', () => {
   it('draws the command line as a plain row, closed, with 44px taps inside', async () => {
     serve(account);
     render(<PaperBotView />);
-    await screen.findByText('$5,199');
+    await screen.findByText('$5,199.00');
     const row = screen.getByText('Command line').closest('details') as HTMLDetailsElement;
     expect(row.open).toBe(false);
     expect(row.closest('li')?.parentElement?.contains(screen.getByText('Position alerts'))).toBe(true);
@@ -113,7 +134,7 @@ describe('Paper Bot uplift', () => {
       return Response.json({ ok: true, lines: ['Nothing held.'] });
     }));
     render(<PaperBotView />);
-    await screen.findByText('$5,199');
+    await screen.findByText('$5,199.00');
     const inside = within(screen.getByText('Command line').closest('details') as HTMLDetailsElement);
     const run = inside.getByRole('button', { name: 'Run command' }) as HTMLButtonElement;
     const box = inside.getByRole('textbox', { name: 'Command' });
@@ -136,21 +157,22 @@ describe('Paper Bot uplift', () => {
   it('keeps every word on the page at 12px or more, and no tap that shrinks on a wide screen', async () => {
     serve(account);
     const { container } = render(<PaperBotView />);
-    await screen.findByText('$5,199');
+    await screen.findByText('$5,199.00');
     const tiny = [...container.querySelectorAll('[class]')].filter((el) => /text-\[(?:[0-9]|1[01])(?:\.\d+)?px\]|sm:min-h-0/.test(el.getAttribute('class') ?? ''));
     expect(tiny.map((el) => `${el.tagName} ${el.textContent?.slice(0, 30)}`)).toEqual([]);
   });
 });
 
 describe('Practice account, with no trades yet', () => {
-  it('is the drawn empty card: two lines and the one button, at the kit height', async () => {
+  it('is the drawn empty card: one line and the one button, at the kit height', async () => {
     serve(empty);
     render(<PaperBotView />);
-    expect(await screen.findByText('$5,000')).toBeTruthy();
-    expect(screen.getByText('Pretend money to practise with.')).toBeTruthy();
-    expect(screen.getByText('No paper trades yet.')).toBeTruthy();
-    expect(screen.getByText('Propose one and approve it yourself.')).toBeTruthy();
-    const propose = screen.getAllByRole('button', { name: 'Propose a paper trade' });
+    expect(await screen.findByText('$5,000.00')).toBeTruthy();
+    expect(screen.getByText('Nothing bought yet')).toBeTruthy();
+    expect(screen.getByText('No pretend trades yet')).toBeTruthy();
+    // Nothing is bought, so there is no split to draw.
+    expect(screen.queryByRole('region', { name: 'Where it sits' })).toBeNull();
+    const propose = screen.getAllByRole('button', { name: 'Propose a practice trade' });
     expect(propose).toHaveLength(1);
     expect(propose[0].className).toContain('min-h-11');
     expect(propose[0].className).not.toContain('min-h-[52px]');
@@ -159,7 +181,7 @@ describe('Practice account, with no trades yet', () => {
   it('draws no alerts or command line rows, no back arrow, and keeps the command line behind How it works', async () => {
     serve(empty);
     render(<PaperBotView />);
-    await screen.findByText('$5,000');
+    await screen.findByText('$5,000.00');
     expect(screen.queryByText('Position alerts')).toBeNull();
     expect(screen.queryByText('Command line')).toBeNull();
     expect(screen.queryByRole('link', { name: 'Back' })).toBeNull();
@@ -173,7 +195,7 @@ describe('Practice account, with no trades yet', () => {
   it('does not put the command line in How it works once the page draws it', async () => {
     serve(account);
     render(<PaperBotView />);
-    await screen.findByText('$5,199');
+    await screen.findByText('$5,199.00');
     fireEvent.click(screen.getByRole('button', { name: 'How it works' }));
     expect(within(screen.getByRole('dialog', { name: 'How it works' })).queryByText('Command line')).toBeNull();
   });
@@ -184,7 +206,7 @@ describe('Practice account, signed out on a site with accounts', () => {
     asked.length = 0;
     serve(empty);
     render(<PaperBotView guest />);
-    await screen.findByText('$5,000');
+    await screen.findByText('$5,000.00');
     expect(asked).toContain('/api/trading/paper-account');
     expect(asked).not.toContain('/api/trading/notifications');
   });
@@ -193,7 +215,7 @@ describe('Practice account, signed out on a site with accounts', () => {
     asked.length = 0;
     serve(empty);
     render(<PaperBotView />);
-    await screen.findByText('$5,000');
+    await screen.findByText('$5,000.00');
     expect(asked).toContain('/api/trading/notifications');
   });
 });

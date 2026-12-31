@@ -3,7 +3,7 @@ import { currencyWord } from '@/lib/money-named';
 import { TAP_INLINE } from '@/lib/tap';
 import Link from 'next/link';
 import { ArrowUpRight, Target, ShieldAlert, TrendingUp, TrendingDown, Sparkles, CheckCircle2, Wallet, type LucideIcon } from 'lucide-react';
-import { formatCurrency, formatPercent } from '@/lib/format';
+import { formatPercent, formatSharePrice } from '@/lib/format';
 import type { GoalProgress, GoalPace } from '@/lib/goal';
 import type { PortfolioAction, ActionUrgency } from '@/lib/portfolio-actions';
 import type { Orientation, OrientationItem } from '@/lib/orientation';
@@ -86,15 +86,14 @@ interface Props {
   accountCurrency?: string | null;
 }
 
-/** "US$773.00" for US dollars, the plain formatter for the rest (A$ already names itself). */
+/** An amount with its currency's own sign: "US$773.00", "A$773.00". */
 export function namedMoney(value: number, currency: string): string {
-  const text = formatCurrency(value, currency);
-  return currency === 'USD' ? text.replace('$', 'US$') : text;
+  return formatSharePrice(value, currency);
 }
 
 export function GoalCockpit({ goal, actions, orientation, orientationSample = false, baseCurrency = 'USD', totalsNote = null, currentTarget = null, canSetTarget, noTarget, isEmptyState, noHoldings = false, report = false, accountCurrency = null }: Props) {
   const otherCurrency = accountCurrency !== null && accountCurrency !== baseCurrency;
-  const cur = (n: number) => (otherCurrency ? namedMoney(n, baseCurrency) : formatCurrency(n, baseCurrency));
+  const cur = (n: number) => namedMoney(n, baseCurrency);
   const pace = PACE_META[goal.pace];
   const returnPositive = goal.totalReturnDollars >= 0;
   const lead = actions[0];
@@ -106,11 +105,11 @@ export function GoalCockpit({ goal, actions, orientation, orientationSample = fa
 
   return (
     // id="goal": where the "Behind pace" action and the /goal Telegram reply send a reader to change the goal.
-    <section id="goal" className="terminal-panel glass-hero scroll-mt-20 overflow-hidden rounded-panel">
+    <section id="goal" data-holds-place className="terminal-panel glass-hero scroll-mt-20 overflow-hidden rounded-panel">
       {/* Goal header */}
       <div className="border-b border-line px-3 py-3">
         <div className="flex flex-wrap items-center gap-2">
-          <Target size={16} className="text-accent" />
+          <Target aria-hidden size={16} className="text-accent" />
           <h2 className="text-sm font-semibold text-ink">
             {goal.targetIsMilestone ? 'Your capital' : 'Your goal'}
           </h2>
@@ -206,9 +205,9 @@ export function GoalCockpit({ goal, actions, orientation, orientationSample = fa
                 <span className={`mt-1 h-1.5 w-1.5 shrink-0 rounded-full ${u.dot}`} />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1.5">
-                    <Icon size={12} className="shrink-0 text-ink-2" />
+                    <Icon aria-hidden size={12} className="shrink-0 text-ink-2" />
                     <p className="text-[12px] font-semibold leading-snug text-ink">{a.title}</p>
-                    {a.href && <ArrowUpRight size={11} className="ml-auto shrink-0 text-ink-3" />}
+                    {a.href && <ArrowUpRight aria-hidden size={11} className="ml-auto shrink-0 text-ink-3" />}
                   </div>
                   <p className="mt-0.5 text-[11px] leading-snug text-ink-2">{a.detail}</p>
                 </div>
@@ -217,12 +216,12 @@ export function GoalCockpit({ goal, actions, orientation, orientationSample = fa
             return (
               <li key={a.id}>
                 {a.href ? <Link prefetch={false} href={a.href} className="block transition hover:brightness-125">{body}</Link> : body}
-                {/* "Has a setup open" is the score talking, so the label says what the score is worth. It is a link, so it sits under the card's own link, never inside it. */}
-                {a.kind === 'add_opportunity' ? <ScoreLabel /> : null}
               </li>
             );
           })}
         </ul>
+        {/* "Has a setup open" is the score talking. Said once under the list, never on each card, and never inside a card's link. */}
+        {actions.some((a) => a.kind === 'add_opportunity') ? <ScoreLabel /> : null}
 
         {/* Orientation - a true two-sided read across the names you hold AND watch: good and bad. */}
         {orientation && (orientation.opportunities.length > 0 || orientation.risks.length > 0) && (
@@ -237,7 +236,7 @@ export function GoalCockpit({ goal, actions, orientation, orientationSample = fa
             <div className="grid gap-2 sm:grid-cols-2">
               <div>
                 <p className="mb-1 flex items-center gap-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-positive">
-                  <TrendingUp size={11} /> Opportunities
+                  <TrendingUp aria-hidden size={11} /> Opportunities
                 </p>
                 <div className="space-y-1">
                   {orientation.opportunities.length ? (
@@ -249,7 +248,7 @@ export function GoalCockpit({ goal, actions, orientation, orientationSample = fa
               </div>
               <div>
                 <p className="mb-1 flex items-center gap-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-negative-soft">
-                  <TrendingDown size={11} /> Risks
+                  <TrendingDown aria-hidden size={11} /> Risks
                 </p>
                 <div className="space-y-1">
                   {orientation.risks.length ? (

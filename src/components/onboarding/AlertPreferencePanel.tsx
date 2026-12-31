@@ -41,7 +41,7 @@ const ALERT_TYPES: { key: AlertToggleKey; label: string; note?: string }[] = [
   { key: 'watchlistMovementAlerts', label: 'Watchlist +/- moves', note: UNSENT },
   { key: 'portfolioMovementAlerts', label: 'Portfolio +/- moves' },
   { key: 'signalInvalidationAlerts', label: 'Signal invalidations' },
-  { key: 'paperBotAlerts', label: 'Paper bot alerts' },
+  { key: 'paperBotAlerts', label: 'Practice trades' },
   { key: 'orderApprovalAlerts', label: 'Approval prompts', note: 'Not sent yet' },
   { key: 'themeAlerts', label: 'Theme alerts' },
   { key: 'macroAlerts', label: 'Macro alerts' },
@@ -157,7 +157,7 @@ export function AlertPreferencePanel({ alerts, onChange, onNext }: AlertPreferen
       <div data-setup-form className="space-y-3">
         <section className="rounded-cell border border-positive/30 bg-positive-tint p-4">
           <div className="flex items-start gap-2.5">
-            <BellRing size={18} className="mt-0.5 shrink-0 text-positive" />
+            <BellRing aria-hidden size={18} className="mt-0.5 shrink-0 text-positive" />
             <div>
               <h3 className="text-sm font-semibold text-ink">
                 Solo keeps notifications honest
@@ -193,12 +193,12 @@ export function AlertPreferencePanel({ alerts, onChange, onNext }: AlertPreferen
       <div>
         <h3 className={`mb-1.5 ${kitLabelClass}`}>How you&apos;ll be alerted</h3>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          <ChannelCard on name="In-app" status="On" logo={<BellRing size={15} className="text-positive" />} />
+          <ChannelCard on name="In-app" status="On" logo={<BellRing aria-hidden size={15} className="text-positive" />} />
           <ChannelCard
             on={alerts.pushEnabled}
             name="Push"
             status={pushBusy ? 'Enabling' : alerts.pushEnabled ? 'On' : 'Off'}
-            logo={<Smartphone size={15} className={alerts.pushEnabled ? 'text-positive' : 'text-ink-3'} />}
+            logo={<Smartphone aria-hidden size={15} className={alerts.pushEnabled ? 'text-positive' : 'text-ink-3'} />}
           />
           <ChannelCard
             name="Telegram"

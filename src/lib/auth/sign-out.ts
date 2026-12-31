@@ -78,7 +78,10 @@ const opensWelcome = (event: Event): void => {
 };
 
 /** For the Sign out buttons. The device is clear when this returns; the service is told behind it. */
-export function signOutOfThisDevice(auth: { signOut: (options: { scope: 'local' }) => Promise<unknown> }): void {
+export function signOutOfThisDevice(auth: {
+  getSession: () => Promise<{ data: { session: { access_token: string } | null } }>;
+  signOut: (options: { scope: 'local' }) => Promise<unknown>;
+}): void {
   const saved = savedSignIn(
     document.cookie.split('; ').map((part) => {
       const cut = part.indexOf('=');
@@ -93,7 +96,13 @@ export function signOutOfThisDevice(auth: { signOut: (options: { scope: 'local' 
   if (session) document.cookie = `${SIGNED_OUT}=${session}; Path=/; Max-Age=${SIGNED_OUT_SECONDS}; SameSite=Lax`;
   for (const { name } of saved) document.cookie = `${name}=; Path=/; Max-Age=0; SameSite=Lax`;
   // With nothing saved this asks the service nothing. It tells the rest of the app, and other open tabs.
-  void (async () => auth.signOut({ scope: 'local' }))().catch(() => undefined);
+  void (async () => {
+    // The library waits for a renewal still on its way, then signs out whoever is here. By then someone may have
+    // signed in again, and that sign-in stays. The renewal is waited for first, so it is known who is here.
+    const now = sessionOf((await auth.getSession()).data.session);
+    if (now && now !== session) return;
+    await auth.signOut({ scope: 'local' });
+  })().catch(() => undefined);
   void tellService(saved, alerts);
   closeForOwner();
   // The router keeps the pages already opened in this tab. Back loads the address again instead of showing one.

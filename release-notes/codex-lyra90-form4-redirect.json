@@ -1,0 +1,1 @@
+{"title":"Refuse redirected Form 4 documents","highlights":["Require the SEC response URL to match the requested document and leave legacy cache entries unavailable without automatic bulk refetch."],"bump":"patch"}

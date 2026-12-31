@@ -5,7 +5,7 @@
  * had no title of their own, and a dozen screens had no main heading. One pattern now: the page
  * sets its own words, the layout adds " · Lyra", and each screen has one h1 saying the same words.
  */
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -101,6 +101,7 @@ describe('one main heading a screen', () => {
     ['/radar', () => import('@/app/radar/page')],
     ['/settings', () => import('@/app/settings/page')],
     ['/story', () => import('@/app/story/page')],
+    ['/ask', () => import('@/app/ask/page')],
     ['/calculators', () => import('@/app/calculators/page')],
     ['/charts', () => import('@/app/charts/page')],
     ['/comparison', () => import('@/app/comparison/page')],
@@ -114,6 +115,7 @@ describe('one main heading a screen', () => {
     ['/world', () => import('@/app/world/page')],
     ['/world/changed', () => import('@/app/world/changed/page')],
     ['/world/links', () => import('@/app/world/links/page')],
+    ['/world/mood', () => import('@/app/world/mood/page')],
     ['/world/then', () => import('@/app/world/then/page')],
   ] as const)('%s has exactly one, and it says what the tab says', async (_route, load) => {
     const page = (await load()) as unknown as { metadata: Meta; default: (props: object) => ReactNode | Promise<ReactNode> };
@@ -125,7 +127,7 @@ describe('one main heading a screen', () => {
     // The walkthrough sat on Learn until Learn took learn-home.html's shape; it is on Your learning path now.
     const page = (await import('@/app/education/path/page')) as unknown as { metadata: Meta; default: (props: object) => ReactNode | Promise<ReactNode> };
     render(<>{await page.default({})}</>);
-    fireEvent.click(screen.getByRole('button', { name: /Start the beginner walkthrough/ }));
+    screen.getByText('Beginner walkthrough').closest('details')!.open = true;
     // The walkthrough's own title is a section heading under the page's.
     expect(screen.getByRole('heading', { level: 2, name: 'Learn the basics' })).toBeTruthy();
     expect(screen.getAllByRole('heading', { level: 1 }).map((h) => h.textContent)).toEqual([titleOf(page.metadata)]);
@@ -148,9 +150,8 @@ describe('rows 599, 603, 604 and 606', () => {
     expect(Object.values(SURFACE_LABELS)).not.toContain('Command');
   });
 
-  it('the privacy page and the terms show one Last updated date; support, as support.html draws it, shows none', async () => {
+  it('the privacy page and the terms each show their own Last updated date; support, as support.html draws it, shows none', async () => {
     const { LEGAL_UPDATED, POLICY } = await import('@/app/privacy/policy-date');
-    expect(POLICY.updated).toBe(LEGAL_UPDATED);
     const shown: string[] = [];
     for (const load of [() => import('@/app/privacy/page'), () => import('@/app/terms/page'), () => import('@/app/support/page')]) {
       const page = (await load()) as unknown as { default: () => ReactNode | Promise<ReactNode> };
@@ -158,6 +159,6 @@ describe('rows 599, 603, 604 and 606', () => {
       shown.push(/Last updated ([^\n]*?\d{4})/.exec(view.container.textContent ?? '')?.[1] ?? 'none');
       view.unmount();
     }
-    expect(shown).toEqual([LEGAL_UPDATED, LEGAL_UPDATED, 'none']);
+    expect(shown).toEqual([POLICY.updated, LEGAL_UPDATED, 'none']);
   });
 });

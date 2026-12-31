@@ -1,6 +1,6 @@
 import { Sentences } from '@/components/Sentences';
 
-/** The two candle pictures and the worked example on the "candle closes" topic. Unchanged from the old topic panel. */
+/** The two candle pictures and the worked example on the "candle closes" topic. Every price in it is made up, and it says so. */
 export function CandleCloseVisuals() {
   return (
       <div className="space-y-4 rounded-lg border border-line-strong bg-ground p-4">
@@ -12,7 +12,7 @@ export function CandleCloseVisuals() {
             One 5-minute candle represents five consecutive 1-minute candles stitched together.
           </p>
           <div className="mt-3 flex flex-col items-center rounded bg-panel p-3">
-            <svg viewBox="0 0 400 145" className="w-full max-w-[360px] overflow-visible">
+            <svg role="img" aria-label="Five one-minute candles from 00:20 to 00:24, and the one five-minute candle they make" viewBox="0 0 400 145" className="w-full max-w-[360px] overflow-visible">
               <line x1="10" y1="110" x2="390" y2="110" stroke="#1b2530" strokeDasharray="3" />
               <g transform="translate(10, 0)">
                 <line x1="30" y1="40" x2="30" y2="120" stroke="#43d18b" strokeWidth="1.5" />
@@ -58,7 +58,7 @@ export function CandleCloseVisuals() {
             <div className="flex flex-col items-center rounded bg-panel p-2 text-center">
               <p className="font-mono text-xs font-bold text-positive">Scenario A: Bullish Close</p>
               <p className="text-xs text-ink-3 mt-0.5">Buyers sustain control</p>
-              <svg viewBox="0 0 140 140" className="w-full max-w-[100px] mt-2 overflow-visible">
+              <svg role="img" aria-label="A candle that opens below $204 and closes above it" viewBox="0 0 140 140" className="w-full max-w-[100px] mt-2 overflow-visible">
                 <line x1="10" y1="50" x2="130" y2="50" stroke="#f3a33a" strokeDasharray="2" />
                 <text x="135" y="53" className="font-mono text-xs fill-blue-info">Reclaim ($204)</text>
                 <line x1="70" y1="15" x2="70" y2="120" stroke="#43d18b" strokeWidth="2" />
@@ -74,7 +74,7 @@ export function CandleCloseVisuals() {
             <div className="flex flex-col items-center rounded bg-panel p-2 text-center">
               <p className="font-mono text-xs font-bold text-negative">Scenario B: Fakeout Wick</p>
               <p className="text-xs text-ink-3 mt-0.5">Sellers reject the spike</p>
-              <svg viewBox="0 0 140 140" className="w-full max-w-[100px] mt-2 overflow-visible">
+              <svg role="img" aria-label="A candle that spikes above $204 and closes back below it" viewBox="0 0 140 140" className="w-full max-w-[100px] mt-2 overflow-visible">
                 <line x1="10" y1="50" x2="130" y2="50" stroke="#f3a33a" strokeDasharray="2" />
                 <text x="135" y="53" className="font-mono text-xs fill-blue-info">Reclaim ($204)</text>
                 <line x1="70" y1="15" x2="70" y2="120" stroke="#ff6b6b" strokeWidth="2" />
@@ -90,24 +90,26 @@ export function CandleCloseVisuals() {
               </p>
             </div>
           </div>
+          <p className="mt-2 text-xs text-ink-3">The $204 level is made up, to show the two shapes.</p>
         </div>
         <div className="border-t border-line pt-3">
           <p className="text-sub font-semibold text-ink">
-            Real Chart Examples & Strategy
+            A made-up example
           </p>
+          <p className="mt-1 text-xs text-ink-3">No real share, day or price: the figures are invented to show the idea.</p>
           <div className="mt-2 space-y-1.5 font-mono text-xs text-ink-2 leading-normal">
             <p>
               <Sentences
                 plain
-                headline={<>• <span className="text-ink-title font-bold">SPCX Reversal (17 Jun 2026):</span> Flush low at $195.13 was defended on a pullback at $200.50 (forming a higher low).</>}
-                lines={['Price bounced to $204.88, testing the middle Bollinger Band at $204.79.']}
+                headline={<>• <span className="text-ink-title font-bold">The reversal:</span> A share falls to $195, then holds $200 on the next dip, which makes a higher low.</>}
+                lines={['It bounces to $205, testing a level it had lost.']}
               />
             </p>
             <p>
               <Sentences
                 plain
-                headline={<>• <span className="text-ink-title font-bold">The Confirmation:</span> Chasing the immediate 1m candle spike at 00:20:14 when it was only 14s old was risky.</>}
-                lines={['The mature play was waiting for the 5m candle to close above $204.80 to confirm the higher low was actually held.']}
+                headline={<>• <span className="text-ink-title font-bold">The confirmation:</span> Chasing the first 1m candle, seconds after it starts, is a guess.</>}
+                lines={['Waiting for the 5m candle to close above $205 shows whether the higher low held.']}
               />
             </p>
           </div>

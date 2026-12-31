@@ -2,7 +2,10 @@ import { describe, it, expect } from 'vitest';
 import { computePortfolioActions, thresholdsForRisk } from '@/lib/portfolio-actions';
 import type { PortfolioHolding } from '@/types/scanner';
 
-// Minimal holding - the ranker only reads symbol, unrealisedPnlPercent, riskState, signalScore,
+/** The gain and value behind a percentage on 1,000 paid: the loss mark works its own from these. */
+const gainOf = (percent = 0) => ({ marketValue: 1000 + percent * 10, unrealisedPnl: percent * 10 });
+
+// Minimal holding - the ranker only reads symbol, value, gain, unrealisedPnlPercent, riskState, signalScore,
 // scoreDelta and portfolioWeight, so we cast a partial for the test.
 const mk = (over: Partial<PortfolioHolding>): PortfolioHolding =>
   ({
@@ -10,8 +13,6 @@ const mk = (over: Partial<PortfolioHolding>): PortfolioHolding =>
     quantity: 10,
     averagePrice: 100,
     currentPrice: 100,
-    marketValue: 1000,
-    unrealisedPnl: 0,
     unrealisedPnlPercent: 0,
     portfolioWeight: 10,
     signalScore: 60,
@@ -23,12 +24,13 @@ const mk = (over: Partial<PortfolioHolding>): PortfolioHolding =>
     riskState: 'neutral',
     suggestedAction: '',
     explanation: {} as PortfolioHolding['explanation'],
+    ...gainOf(over.unrealisedPnlPercent),
     ...over,
   }) as PortfolioHolding;
 
 describe('thresholdsForRisk', () => {
   it('widens the loss line and delays profit-taking for aggressive users', () => {
-    expect(thresholdsForRisk('conservative').cutLossPct).toBe(-6);
+    expect(thresholdsForRisk('conservative').cutLossPct).toBe(-5);
     expect(thresholdsForRisk('aggressive').cutLossPct).toBe(-12);
     expect(thresholdsForRisk('balanced').cutLossPct).toBe(-8);
     expect(thresholdsForRisk('aggressive').takeProfitPct).toBeGreaterThan(thresholdsForRisk('conservative').takeProfitPct);
@@ -36,6 +38,13 @@ describe('thresholdsForRisk', () => {
 });
 
 describe('computePortfolioActions', () => {
+  it('says the score alone when its change was on other prices, and never calls that a first scan', () => {
+    const said = (over: Partial<PortfolioHolding>) =>
+      computePortfolioActions({ holdings: [mk({ symbol: 'NVDA', riskState: 'invalidated', unrealisedPnlPercent: -4, ...over })] })[0].detail;
+    expect(said({ scoreDelta: null, changeLeftOut: true })).toContain('Score 60.');
+    expect(said({ scoreDelta: null })).toContain('Score 60 (first scan).');
+  });
+
   it('raises an exit when the thesis is invalidated, as the top item', () => {
     const actions = computePortfolioActions({
       holdings: [mk({ symbol: 'NVDA', riskState: 'invalidated', unrealisedPnlPercent: -4 })],

@@ -9,7 +9,7 @@ import { loadDemoCarryover, saveDemoCarryover } from '@/lib/demo-carryover';
 import { loadLocalHoldings, saveLocalHoldings } from '@/lib/local-portfolio';
 import { loadLocalWatchlist, saveLocalWatchlist } from '@/lib/local-watchlist';
 import type { AlertPreferences, OnboardingState } from '@/lib/onboarding';
-import { classifySaveResponse, heldOnDevice, holdingsToSave, noCountFailure, type MoneyFigure } from '@/lib/onboarding-save';
+import { capitalAnswered, classifySaveResponse, heldOnDevice, holdingsToSave, noCountFailure, profileAnswered, strategyAnswered, type MoneyFigure } from '@/lib/onboarding-save';
 import { loadOnboardingSummary, saveOnboardingSummary } from '@/lib/onboarding-summary';
 import { saveDeviceProfile } from '@/lib/preferences/device';
 import { syncOperatorProfile } from '@/lib/sync-onboarding';
@@ -19,6 +19,37 @@ import { syncOperatorProfile } from '@/lib/sync-onboarding';
  * 523, 451): each can be skipped on the first run and answered later from home or Change my setup.
  */
 export type Beat = 'profile' | 'markets' | 'watchlist' | 'holdings' | 'strategy' | 'capital' | 'alerts';
+
+/**
+ * Where setup stands, by the numbers a setup left half done has saved. What you own and the goal keep the numbers they
+ * had when setup asked nine questions; the last screen takes one past them all. The questions that had the others wait
+ * under "Finish setting up" on Home.
+ */
+export const OWN_AT = 7;
+export const GOAL_AT = 10;
+export const LAST_AT = 11;
+
+/** The place a saved setup opens on: the one it was left at, or what you own where that question is no longer asked. */
+export const placeOf = (saved: number, account: boolean): number =>
+  saved === LAST_AT || saved === OWN_AT ? saved : saved === GOAL_AT ? (account ? GOAL_AT : LAST_AT) : OWN_AT;
+
+const STEP_BEATS: Partial<Record<number, Beat>> = { 2: 'profile', 3: 'markets', 4: 'watchlist', 5: 'holdings', 6: 'strategy', 8: 'alerts' };
+
+/**
+ * The questions this run has answers to: brought from the device, or answered before setup was five screens. A part
+ * answered only in part counts, so nothing the reader said is cleared.
+ */
+export function answeredBeats(state: OnboardingState): Beat[] {
+  const beats = new Set<Beat>([...(state.have ?? []), ...state.completedSteps.flatMap((step) => STEP_BEATS[step] ?? [])]);
+  if (profileAnswered(state.profile)) beats.add('profile');
+  if (state.capTiers?.length) beats.add('markets');
+  if (state.watchlist.length) beats.add('watchlist');
+  if (state.portfolio.length) beats.add('holdings');
+  if (strategyAnswered(state.strategy)) beats.add('strategy');
+  // Not by its step: the AUD that Money opens on is no answer, and must not go over the account's own currency.
+  if (capitalAnswered(state.capital)) beats.add('capital');
+  return [...beats];
+}
 
 /** Tickers typed in the markets question, upper-cased, without ones already on the watchlist. */
 export function typedMarketTickers(state: OnboardingState): string[] {
@@ -33,6 +64,8 @@ interface SaveBeatOptions {
   demoTour: boolean;
   /** Holdings already added by an earlier attempt, so a retry does not add them twice. */
   added: Set<string>;
+  /** The id each holding was first sent with. Another try sends it again, so one whose answer was lost is not saved twice. */
+  sentAs?: Map<string, string>;
   /**
    * The Money or Alerts question was left exactly as it opened on a saved answer (or on one that
    * could not be read): nothing is written, so Continue cannot put blanks or defaults over it.
@@ -61,7 +94,7 @@ async function post(url: string, body: unknown, duplicatePattern?: RegExp): Prom
   }
 }
 
-async function saveToAccount(beat: Beat, state: OnboardingState, { added, cleared = [] }: SaveBeatOptions, onKept?: (status: string) => void): Promise<string[]> {
+async function saveToAccount(beat: Beat, state: OnboardingState, { added, sentAs = new Map(), cleared = [] }: SaveBeatOptions, onKept?: (status: string) => void): Promise<string[]> {
   if (beat === 'profile' || beat === 'capital' || beat === 'alerts' || beat === 'strategy') {
     const result = await syncOperatorProfile(beat === 'profile' ? state.profile : undefined, undefined, {
       capital: beat === 'capital' ? { ...state.capital, ...Object.fromEntries(cleared.map((figure) => [figure, null])) } : undefined,
@@ -121,7 +154,10 @@ async function saveToAccount(beat: Beat, state: OnboardingState, { added, cleare
     if (added.has(symbol)) continue;
     // No duplicate tolerance: the lot index also covers removed rows, so a refusal can mean the
     // holding is not in the book.
+    const id = sentAs.get(symbol) ?? crypto.randomUUID();
+    sentAs.set(symbol, id);
     const ok = await post('/api/portfolio', {
+      id,
       symbol,
       quantity: holding.quantity,
       // A blank price is sent as no price: the account keeps the holding with no cost saved. Left
@@ -165,12 +201,18 @@ function saveToDevice(beat: Beat, state: OnboardingState, demoTour: boolean): st
   }
   if (beat === 'markets') {
     if (state.capTiers) saveDeviceProfile({ capTiers: state.capTiers });
-    const typed = typedMarketTickers(state).map((symbol) => ({ symbol }));
-    if (typed.length > 0 && !saveLocalWatchlist(merged(loadLocalWatchlist(), typed))) return ['your watchlist on this device'];
+    // A ticker already watched here is left alone: a bare name would replace its level, score and note.
+    const kept = loadLocalWatchlist();
+    const watched = new Set(kept.map((w) => w.symbol));
+    const typed = typedMarketTickers(state).filter((symbol) => !watched.has(symbol)).map((symbol) => ({ symbol }));
+    if (typed.length > 0 && !saveLocalWatchlist(merged(kept, typed))) return ['your watchlist on this device'];
   }
   if (beat === 'watchlist' && state.watchlist.length > 0) {
-    const entered = state.watchlist.map((w) => ({ symbol: w.symbol, targetBuyPrice: w.targetBuyPrice, notes: w.notes }));
-    if (!saveLocalWatchlist(merged(loadLocalWatchlist(), entered))) return ['your watchlist on this device'];
+    // This step shows the saved level, so an emptied box clears it. It never shows the score, so that is kept.
+    const kept = loadLocalWatchlist();
+    const score = new Map(kept.map((w) => [w.symbol, w.targetSignalScore]));
+    const entered = state.watchlist.map((w) => ({ symbol: w.symbol, targetBuyPrice: w.targetBuyPrice, targetSignalScore: score.get(upper(w.symbol)), notes: w.notes }));
+    if (!saveLocalWatchlist(merged(kept, entered))) return ['your watchlist on this device'];
   }
 
   const summary = loadOnboardingSummary() ?? { onboarded: true, tradedBefore: 'yes', portfolioCount: 0, watchlistCount: 0 };
@@ -204,6 +246,10 @@ function saveToDevice(beat: Beat, state: OnboardingState, demoTour: boolean): st
     } as const)[beat];
     const update: Partial<OnboardingState> = {};
     for (const field of fields) Object.assign(update, { [field]: state[field] });
+    // Answered now, so sign-up saves it and does not ask again, even where setup skipped it.
+    const step = Object.keys(STEP_BEATS).map(Number).find((number) => STEP_BEATS[number] === beat);
+    update.skipped = carried.skipped?.filter((left) => left !== beat);
+    if (step) update.completedSteps = [...new Set([...carried.completedSteps, step])];
     saveDemoCarryover({ ...carried, ...update }, new Date().toISOString());
   }
   return saved ? refused : [...refused, 'your setup summary on this device'];
@@ -244,3 +290,6 @@ export async function saveOnboardingBeat(beat: Beat, state: OnboardingState, opt
  * saved answers and book.
  */
 export const CHANGE_SETUP_HREF = '/onboarding?replay=1';
+/** Home, at the row that lists what setup did not ask. The row opens itself for whoever comes to it this way. */
+export const FINISH_SETUP_ID = 'finish-setting-up';
+export const FINISH_SETUP_HREF = `/#${FINISH_SETUP_ID}`;

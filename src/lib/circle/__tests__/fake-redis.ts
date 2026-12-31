@@ -36,6 +36,8 @@ export function fakeRedis(): FakeRedis {
     }
     const [name, ...args] = command.map(String);
     switch (name) {
+      case 'MGET':
+        return args.map((key) => strings.get(key) ?? null);
       case 'GET':
         return strings.get(args[0]!) ?? null;
       case 'SET': {

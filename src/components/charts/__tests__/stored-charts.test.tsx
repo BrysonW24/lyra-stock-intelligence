@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
- * explore-charts.html, the Markets and Commodities tabs on Production: Lyra's recorded closes drawn in the
- * drawing's order (one chart leads, a row for each of the others), in place of "not connected".
+ * explore-charts-v3.html, the Markets and Commodities tabs on Production: Lyra's recorded closes drawn in the
+ * drawing's order (one chart leads, a tile with its own small line for each of the others), in place of "not connected".
  */
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -44,37 +44,70 @@ describe('the tab row', () => {
 });
 
 describe('Commodities, with recorded closes', () => {
-  it('leads with the first series: its close in US dollars, the move on the day and the day of the close', () => {
+  it('leads with the first series: its close in US dollars, how far it moved since the close before, and the day of the close', () => {
     tabs(ok(sp, gold, oil));
     open('Commodities');
     const lead = screen.getByRole('region', { name: 'Gold' });
-    expect(within(lead).getByText('$4,545')).toBeTruthy();
-    expect(lead.textContent).toContain('+1.0%');
-    expect(lead.textContent).toContain('on the day');
+    expect(within(lead).getByText('US$4,545')).toBeTruthy();
+    // The move is against the recorded close before, which is the day before only when no day was missed: never "today".
+    expect(lead.textContent).toContain('+US$45.00 (+1.0%)');
+    expect(lead.textContent).toContain('since the close before');
+    expect(lead.textContent).not.toMatch(/today|on the day/);
     expect(lead.textContent).toContain('Futures, US dollars per troy ounce · At the close Wed 23 Dec');
-    expect(within(lead).getByRole('img').getAttribute('aria-label')).toBe('Gold, from $4,400 on Mon 21 Dec to $4,545 on Wed 23 Dec');
+    expect(within(lead).getByRole('img').getAttribute('aria-label')).toBe('Gold, from US$4,400 on Mon 21 Dec to US$4,545 on Wed 23 Dec');
     expect(shownText()).not.toContain('not connected');
     expect(shownText()).not.toContain('S&P 500');
   });
 
-  it('lists the others under it, each leading with its close and move, and a row puts its chart in the lead', () => {
-    tabs(ok(gold, oil));
+  it.each([[3.129, '+0.1%'], [3.121, '-0.1%']])('gives the percent alone when the money moved is under a cent, at %d', (last, pct) => {
+    tabs(ok(series({ symbol: 'NG=F', name: 'Natural gas', tab: 'Commodities', kind: 'commodity', per: 'MMBtu', closes: [3.1, 3.125, last] })));
     open('Commodities');
-    const more = screen.getByRole('region', { name: 'More commodity charts' });
-    const row = within(more).getByRole('button', { name: /Crude oil/ });
-    expect(row.textContent).toContain('$57.83 -1.0%');
-    fireEvent.click(row);
-    expect(screen.getByRole('region', { name: 'Crude oil' }).textContent).toContain('$57.83');
-    expect(within(screen.getByRole('region', { name: 'More commodity charts' })).getByRole('button', { name: /Gold/ }).textContent).toContain('$4,545 +1.0%');
+    const lead = screen.getByRole('region', { name: 'Natural gas' });
+    expect(within(lead).getByText(pct)).toBeTruthy();
+    expect(lead.textContent).not.toMatch(/US\$0\.00|\(/);
   });
 
-  it('says on each row what the price buys and the day it is from, so an old price never passes for the lead\'s day', () => {
+  it('gives each other series a tile with its own line, its close and its move, and a tile puts its chart in the lead', () => {
+    tabs(ok(gold, oil));
+    open('Commodities');
+    const more = screen.getByRole('region', { name: 'One more commodity' });
+    const tile = within(more).getByRole('button', { name: /Crude oil/ });
+    // The change over the line beside the name, the line, then the close with the newest move.
+    expect(tile.querySelector('[data-tile-since]')?.textContent).toBe('-3.6%');
+    expect(tile.querySelector('[data-line]')?.getAttribute('data-line')).toBe('down');
+    expect(tile.textContent).toContain('US$57.83');
+    expect(tile.querySelector('[data-tile-day]')?.textContent).toBe('-1.0%');
+    fireEvent.click(tile);
+    expect(screen.getByRole('region', { name: 'Crude oil' }).textContent).toContain('US$57.83');
+    const back = within(screen.getByRole('region', { name: 'One more commodity' })).getByRole('button', { name: /Gold/ });
+    expect(back.textContent).toContain('US$4,545');
+    expect(back.querySelector('[data-tile-day]')?.textContent).toBe('+1.0%');
+  });
+
+  it('says once, over the tiles, the days the lines run and what the last figure is', () => {
+    const copper = series({ symbol: 'HG=F', name: 'Copper', tab: 'Commodities', kind: 'commodity', per: 'pound', closes: [4.1, 4.2, 4.25] });
+    tabs(ok(gold, oil, copper));
+    open('Commodities');
+    const more = screen.getByRole('region', { name: 'Two more commodities' });
+    expect(more.textContent).toContain('Lines run Mon 21 Dec to Wed 23 Dec.');
+    expect(more.textContent).toContain('The last figure is the move since the close before.');
+    // Lines on the same days do not each repeat them, and are drawn on one scale, named once.
+    expect(more.querySelector('[data-line-days]')).toBeNull();
+    expect(more.querySelector('[data-line-range]')?.textContent).toMatch(/^Every chart runs from -\d+% to \+\d+%\.$/);
+  });
+
+  it('says on each tile what the price buys and the day it is from, so an old price never passes for the lead\'s day', () => {
     const copper = series({ symbol: 'HG=F', name: 'Copper', tab: 'Commodities', kind: 'commodity', per: 'pound', closes: [4.1, 4.25], days: ['2026-11-30', '2026-12-01'] });
     tabs(ok(gold, oil, copper));
     open('Commodities');
-    const more = within(screen.getByRole('region', { name: 'More commodity charts' }));
-    expect(more.getByRole('button', { name: /Crude oil/ }).textContent).toContain('Per barrel · Wed 23 Dec');
-    expect(more.getByRole('button', { name: /Copper/ }).textContent).toContain('Per pound · Tue 1 Dec');
+    const more = within(screen.getByRole('region', { name: 'Two more commodities' }));
+    // A screen reader hears the unit and the day of every tile; a close from another day than the lead's is also printed.
+    expect(more.getByRole('button', { name: /Crude oil/ }).getAttribute('aria-label')).toBe('Crude oil: US$57.83 per barrel at the close Wed 23 Dec, -1.0% since the close before, -3.6% since 21 Dec');
+    expect(more.getByRole('button', { name: /Crude oil/ }).textContent).not.toContain('Close ');
+    expect(more.getByRole('button', { name: /Copper/ }).getAttribute('aria-label')).toContain('Copper: US$4.25 per pound at the close Tue 1 Dec');
+    expect(more.getByRole('button', { name: /Copper/ }).textContent).toContain('Close Tue 1 Dec');
+    // Lines that start on different days each say their own.
+    expect(more.getByRole('button', { name: /Copper/ }).querySelector('[data-line-days]')?.textContent).toMatch(/30 Nov.* to .*1 Dec/);
     // In the lead it names the same unit and its own day.
     fireEvent.click(more.getByRole('button', { name: /Copper/ }));
     expect(screen.getByRole('region', { name: 'Copper' }).textContent).toContain('Futures, US dollars per pound · At the close Tue 1 Dec');
@@ -83,8 +116,9 @@ describe('Commodities, with recorded closes', () => {
   it('names where the closes come from', () => {
     tabs(ok(gold));
     open('Commodities');
-    expect(shownText()).toContain("Closes: Lyra's own record of each session");
-    expect(screen.queryByRole('region', { name: 'More commodity charts' })).toBeNull();
+    expect(shownText()).toContain('Closes: Yahoo Finance, recorded by Lyra');
+    // One series has no tiles under it.
+    expect(screen.queryByRole('list')).toBeNull();
   });
 });
 
@@ -96,9 +130,34 @@ describe('Markets, with recorded closes', () => {
     expect(within(lead).getByText('6,846')).toBeTruthy();
     expect(lead.textContent).toContain('At the close Wed 23 Dec');
     expect(lead.textContent).not.toContain('$');
-    expect(within(screen.getByRole('region', { name: 'More market charts' })).getByRole('button', { name: /ASX 200/ }).textContent).toContain('8,850 +0.0%');
-    expect(within(screen.getByRole('region', { name: 'More market charts' })).getByText('Wed 23 Dec')).toBeTruthy();
+    const asxTile = within(screen.getByRole('region', { name: 'One more market' })).getByRole('button', { name: /ASX 200/ });
+    expect(asxTile.textContent).toContain('8,850');
+    expect(asxTile.querySelector('[data-tile-day]')?.textContent).toBe('+0.0%');
+    expect(asxTile.getAttribute('aria-label')).toContain('ASX 200: 8,850 at the close Wed 23 Dec');
     expect(shownText()).not.toContain('Gold');
+  });
+});
+
+describe('the leading chart', () => {
+  it('draws the line in percent from where the period starts, with its scale down the side and its days along the foot', () => {
+    tabs(ok(sp, asx));
+    open('Markets');
+    const lead = screen.getByRole('region', { name: 'S&P 500' });
+    const chart = lead.querySelector('[data-price-chart]')!;
+    // 6,700 to 6,845.5 is +2.2%: gridlines at whole percents from nought.
+    expect(chart.textContent).toContain('+3%');
+    expect(chart.textContent).toContain('0%');
+    expect([...chart.querySelectorAll('[data-foot-day]')].map((day) => day.textContent)).toEqual(['21 Dec', '23 Dec']);
+    // A price keeps green and red.
+    expect(chart.querySelector('[data-line]')?.getAttribute('class')).toContain('stroke-positive');
+  });
+
+  it('sits beside the tiles from 1280, and alone where there is one series', () => {
+    tabs(ok(sp, asx, gold));
+    open('Markets');
+    expect(screen.getByTestId('stored-charts').className).toContain('xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]');
+    open('Commodities');
+    expect(screen.getByTestId('stored-charts').className).not.toContain('xl:grid-cols');
   });
 });
 
@@ -113,9 +172,26 @@ describe('the period switch', () => {
     expect(periods.find((p) => p.getAttribute('aria-checked') === 'true')?.textContent).toBe('3M');
     fireEvent.click(periods[0]!);
     // One month back from Wed 23 Dec is Mon 23 Nov.
-    expect(screen.getByRole('img').getAttribute('aria-label')).toMatch(/^Gold, from \$4,0\d\d on Mon 23 Nov to \$4,089 on Wed 23 Dec$/);
+    expect(screen.getByRole('img').getAttribute('aria-label')).toMatch(/^Gold, from US\$4,0\d\d on Mon 23 Nov to US\$4,089 on Wed 23 Dec$/);
+    expect([...document.querySelectorAll('[data-foot-day]')].map((day) => day.textContent)).toEqual(['23 Nov', '8 Dec', '23 Dec']);
     fireEvent.click(periods[2]!);
-    expect(screen.getByRole('img').getAttribute('aria-label')).toMatch(/^Gold, from \$4,000 on /);
+    expect(screen.getByRole('img').getAttribute('aria-label')).toMatch(/^Gold, from US\$4,000 on /);
+  });
+
+  it('sets the tiles\' lines as well as the lead\'s: one period for the tab', () => {
+    const long = (symbol: string, name: string, start: number) => series({ symbol, name, tab: 'Commodities', kind: 'commodity', closes: Array.from({ length: 90 }, (_, i) => start + i) });
+    tabs(ok(long('GC=F', 'Gold', 4000), long('CL=F', 'Crude oil', 50)));
+    open('Commodities');
+    const more = () => screen.getByRole('region', { name: 'One more commodity' });
+    // Three months is 92 days, so back from Wed 23 Dec the lines start on Tue 22 Sep.
+    expect(more().textContent).toContain('Lines run 22 Sep to Wed 23 Dec.');
+    const before = more().querySelector('[data-tile-since]')!.textContent;
+    fireEvent.click(screen.getByRole('radio', { name: '1M' }));
+    expect(more().textContent).toContain('Lines run 23 Nov to Wed 23 Dec.');
+    expect(more().querySelector('[data-tile-since]')!.textContent).not.toBe(before);
+    // A tile put in the lead keeps the period picked.
+    fireEvent.click(within(more()).getByRole('button', { name: /Crude oil/ }));
+    expect(screen.getByRole('radio', { name: '1M' }).getAttribute('aria-checked')).toBe('true');
   });
 
   it('has no switch when the record is shorter than a month', () => {

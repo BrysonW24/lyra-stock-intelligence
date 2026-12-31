@@ -7,11 +7,13 @@ name: Nightly Maintenance
 # held events, retry-once failed sends). Every job is demo-safe: with no secrets
 # configured each step no-ops cleanly.
 #
-# Four jobs, on purpose. Each one answers a different question, and one being red must never
+# Six jobs, on purpose. Each one answers a different question, and one being red must never
 # stop another from being asked:
 #   schema-drift     does production match the migrations, and is the database inside its budgets?
 #   maintain         did tonight's data loops run (workers, outcome labels, digest, delivery sweep)?
 #   emerging-winner  did the model's shadow-live loop run (score, mature outcomes, monitor)?
+#   daily-scores     did the companies scored once a day get tonight's score? (off by default)
+#   price-history    were tonight's closes, splits and dividends kept for the test of the ranking?
 #   notify           if anything above failed, did a person hear about it?
 # Before this split one known failure (three unapplied tables) kept the whole run red for
 # 59 nights, and that single red hid a database 12 MB from its act-now line.
@@ -206,6 +208,7 @@ jobs:
       - name: Intelligence worker
         env:
           ENABLE_NEWS_TAG_SNAPSHOT: ${{ vars.ENABLE_NEWS_TAG_SNAPSHOT }}
+          ENABLE_COMPANY_STORY_DAYS: ${{ vars.ENABLE_COMPANY_STORY_DAYS }}
         run: python -m workers.intelligence_worker.main || echo "intelligence" >> "$RUNNER_TEMP/worker-failures"
       - name: Dividends worker (ex-dividend history -> dividends)
         run: python -m workers.dividends.main || echo "dividends" >> "$RUNNER_TEMP/worker-failures"
@@ -213,6 +216,14 @@ jobs:
         run: python -m workers.scout.main || echo "scout" >> "$RUNNER_TEMP/worker-failures"
       - name: Insider purchases (SEC Form 4 -> insider_buys)
         run: python -m workers.insider_buys.main || echo "insider_buys" >> "$RUNNER_TEMP/worker-failures"
+      # OFF until the repository variable ENABLE_SMALL_CONTRACTS is 'true', which is the founder's.
+      - name: Contracts small companies won (USAspending -> gov_awards)
+        if: vars.ENABLE_SMALL_CONTRACTS == 'true'
+        env:
+          ENABLE_SMALL_CONTRACTS: ${{ vars.ENABLE_SMALL_CONTRACTS }}
+          SEC_USER_AGENT: ${{ vars.SEC_USER_AGENT }}
+        # About three minutes. Stopped at seven: a slow source must not cost readers the digest below.
+        run: timeout 420 python -m workers.small_contracts.main || echo "small_contracts" >> "$RUNNER_TEMP/worker-failures"
       - name: Crossover (families unusually active on one name -> crossover_signals)
         run: python -m workers.crossover.main || echo "crossover" >> "$RUNNER_TEMP/worker-failures"
 
@@ -251,6 +262,12 @@ jobs:
       - name: Check every scanned name has a recent price
         if: ${{ !cancelled() }}
         run: python -m workers.stock_scanner.price_watch >> "$RUNNER_TEMP/worker-failures" || echo "price_watch" >> "$RUNNER_TEMP/worker-failures"
+
+      # The exchange files a notice the day a company leaves. This names it that night, from the filing lists the insider
+      # job has just read, and on Fridays any name left half switched off (workers/stock_scanner/leaving_watch.py).
+      - name: Check no scanned company is leaving the market
+        if: ${{ !cancelled() }}
+        run: python -m workers.stock_scanner.leaving_watch >> "$RUNNER_TEMP/worker-failures" || echo "leaving_watch" >> "$RUNNER_TEMP/worker-failures"
 
       # Retention, after tonight's outcomes are measured and the digest has read its week. OFF unless
       # the repository variable PRUNE_OLD_ROWS is set: 'dry-run' prints counts, 'on' deletes.
@@ -350,6 +367,10 @@ jobs:
     outputs:
       failed: ${{ steps.report.outputs.failed }}
     steps:
+      # Marking past picks runs after the scoring and stops by this job's 26th minute (outcome_job.py).
+      - name: Note when the job started
+        run: echo "EW_JOB_STARTED=$(date +%s)" >> "$GITHUB_ENV"
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - uses: ./.github/actions/setup-worker
@@ -382,10 +403,43 @@ jobs:
           fi
           echo "Emerging Winner loop completed successfully."
 
+  # One score a weekday for companies outside the half-hourly scan (workers/daily_scores, migration 154).
+  # OFF until the repository variable ENABLE_DAILY_SCORES is 'true', which is the founder's. In its own job so
+  # a slow night here can never cost readers the digest or the winner loop.
+  daily-scores:
+    if: vars.ENABLE_DAILY_SCORES == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: Production
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      ENABLE_DAILY_SCORES: ${{ vars.ENABLE_DAILY_SCORES || 'false' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup-worker
+      - name: Daily scores (one a company, written over each time)
+        run: python -m workers.daily_scores.main
+
+  # Each followed company's close, splits and dividends, kept for good (workers/price_history, migration 169). Until the
+  # migration is applied it reads nothing. In its own job so a slow night here can never cost readers the digest.
+  price-history:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: Production
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup-worker
+      - name: Price history (closes, splits and dividends -> price_closes, share_events)
+        run: python -m workers.price_history.main
+
   # One page per failed night, naming what failed. The old step lived inside `maintain` only -
   # so a schema-drift failure never paged at all - and read secrets that were never set.
   notify:
-    needs: [schema-drift, maintain, emerging-winner]
+    needs: [schema-drift, maintain, emerging-winner, daily-scores, price-history]
     if: ${{ failure() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -399,11 +453,15 @@ jobs:
           DRIFT: ${{ needs.schema-drift.result }}
           MAINTAIN: ${{ needs.maintain.result }}
           WINNER: ${{ needs.emerging-winner.result }}
+          DAILY: ${{ needs.daily-scores.result }}
+          PRICES: ${{ needs.price-history.result }}
         run: |
           bad=""
           [ "$DRIFT" != "success" ] && [ "$DRIFT" != "skipped" ] && bad="$bad schema-drift"
           [ "$MAINTAIN" != "success" ] && [ "$MAINTAIN" != "skipped" ] && bad="$bad maintain(workers/digest)"
           [ "$WINNER" != "success" ] && [ "$WINNER" != "skipped" ] && bad="$bad emerging-winner"
+          [ "$DAILY" != "success" ] && [ "$DAILY" != "skipped" ] && bad="$bad daily-scores"
+          [ "$PRICES" != "success" ] && [ "$PRICES" != "skipped" ] && bad="$bad price-history"
           bad="${bad# }"
           if [ "$bad" = "schema-drift" ]; then
             echo "title=Lyra nightly: schema-drift ONLY (workers, digest and the winner loop passed)" >> "$GITHUB_OUTPUT"
@@ -416,7 +474,9 @@ jobs:
           detail: >-
             schema-drift=${{ needs.schema-drift.result }} (${{ needs.schema-drift.outputs.summary || 'no detail' }});
             maintain=${{ needs.maintain.result }} (failed workers: ${{ needs.maintain.outputs.failed || 'none' }});
-            emerging-winner=${{ needs.emerging-winner.result }} (failed steps: ${{ needs.emerging-winner.outputs.failed || 'none' }})
+            emerging-winner=${{ needs.emerging-winner.result }} (failed steps: ${{ needs.emerging-winner.outputs.failed || 'none' }});
+            daily-scores=${{ needs.daily-scores.result }};
+            price-history=${{ needs.price-history.result }}
           telegram-bot-token: ${{ secrets.OPS_TELEGRAM_BOT_TOKEN }}
           telegram-chat-id: ${{ secrets.OPS_TELEGRAM_CHAT_ID }}
           slack-webhook: ${{ secrets.OPS_SLACK_WEBHOOK_URL }}

@@ -2,7 +2,7 @@ import { FEW, serveFlags } from '../signed-in/flags-sample';
 import type { Locator, Page } from '@playwright/test';
 import { measureMobile, CONTROL_FLOOR_PX, TAP_FLOOR_PX } from '../../lyra-ux/mobile-measure.mjs';
 import { testScore, type ScoreTestRow } from '../../src/lib/score-test';
-import { asReturningVisitor, expect, expectNoCrash, stubTickerLookup, test } from './support';
+import { asReturningVisitor, expect, expectNoCrash, started, stubTickerLookup, test } from './support';
 
 /**
  * The screens added from the rival comparison, each in a real browser with made-up data: the comparison with an
@@ -79,7 +79,7 @@ test.describe('new screens on a phone', () => {
       };
     });
     const horizons = ['1d', '5d', '20d', '60d'].map((horizon) => ({ horizon, n: 96, winRatePct: 50, avgReturnPct: 0.3, medianReturnPct: 0.2, bestPct: 9, worstPct: -8 }));
-    await page.route('**/api/track-record', (route) =>
+    await page.route(/\/api\/track-record\?proof=1$/, (route) =>
       route.fulfill({
         json: {
           ok: true, provenance: 'measured', totalOutcomes: 96, signalTypes: ['oversold_recovery'], window: { from: iso(start), to: iso(Date.now() - DAY) },
@@ -135,18 +135,27 @@ test.describe('new screens on a phone', () => {
       if (route.request().method() !== 'GET') saved.push([route.request().method(), route.request().postDataJSON()]);
       return route.fulfill({ json: { ok: true, data: { id: 'w1' } } });
     });
+    // Made-up closes for the card's chart: 22 trading days, so the level is drawn the same on every run.
+    const days = Array.from({ length: 22 }, (_, place) => `2026-12-${String(place + 1).padStart(2, '0')}`);
+    await page.route('**/api/holdings/closes', (route) =>
+      route.fulfill({ json: { closes: { NVDA: { dates: days, closes: days.map((_, place) => 164 + (place % 5) + place * 0.3), lastDayFinished: true } } } }));
     await page.goto('/');
-    await page.getByRole('button', { name: /^(Open )?Ask Lyra$/ }).filter({ visible: true }).first().click();
+    const ask = page.locator('[data-count="ask-open"]').filter({ visible: true }).first();
+    await started(ask);
+    await ask.click();
     await page.getByRole('textbox', { name: 'Message to Lyra' }).fill('Tell me if NVDA drops below $150');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     const log = page.getByRole('log', { name: 'Conversation with Lyra' });
     await expect(page.getByText('Set a price alert · US$150')).toBeVisible();
+    // The level is drawn on the last 30 days of the price, with its key under it.
+    await expect(log.getByRole('img', { name: /NVDA daily closes from Yahoo Finance, 1 Dec to 22 Dec/ })).toBeVisible();
+    await expect(log.getByText('Your level, US$150')).toBeVisible();
     await shot(page, '4-typed-alert');
     expect(saved).toEqual([]);
     await page.getByRole('button', { name: 'Confirm', exact: true }).click();
     // This build has no account behind it, so nothing is sent and the card says why. The save itself and its
     // undo are in price-alert-card.test.tsx.
-    await expect(log.getByText(/sign in to save NVDA to your real watchlist/)).toBeVisible();
+    await expect(log.getByText(/Sign in to save NVDA to your watchlist/)).toBeVisible();
     await shot(page, '5-typed-alert-needs-an-account');
     await read('typed alert', log);
     expect(saved).toEqual([]);

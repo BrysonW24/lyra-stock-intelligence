@@ -1,0 +1,7 @@
+{
+  "title": "Try again on lists whose prices did not load",
+  "highlights": [
+    "When prices do not load on Small caps or Company figures, a Try again button now asks again on the spot. Before, you had to reload the page."
+  ],
+  "bump": "patch"
+}

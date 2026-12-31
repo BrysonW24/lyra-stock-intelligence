@@ -56,7 +56,10 @@ describe('everything you hold', () => {
     const long = held({ fall: fall(700, { 400: -30, 20: -5 }) });
     expect(fallCard(long, '6M', NONE, 'AUD')).toMatchObject({ label: 'Deepest fall in six months', value: '-5.0%' });
     expect(fallCard(long, 'Held', NONE, 'AUD')).toMatchObject({ label: 'Deepest fall since you bought', value: '-30.0%' });
-    expect(fallCard({ ...long, cutShort: true }, 'Held', NONE, 'AUD')!.label).toBe('Deepest fall in five years');
+    // Prices that start after the first purchase: five years only when there are five years of them, else the day they start.
+    expect(fallCard({ ...long, cutShort: true }, 'Held', NONE, 'AUD')!.label).toBe('Deepest fall since 23 Jan 2025');
+    expect(fallCard(held({ fall: fall(75, { 20: -5 }), cutShort: true }), 'Held', NONE, 'AUD')!.label).toBe('Deepest fall since 10 Oct');
+    expect(fallCard(held({ fall: fall(1810, { 400: -30 }), cutShort: true }), 'Held', NONE, 'AUD')!.label).toBe('Deepest fall in five years');
     // Held for four months, there is no year to speak of.
     expect(fallCard(held({ fall: fall(120, { 20: -5 }) }), '1Y', NONE, 'AUD')!.label).toBe('Deepest fall since you bought');
   });
@@ -151,6 +154,15 @@ describe('a share whose prices stopped', () => {
 });
 
 describe('one name opened', () => {
+  it('names a high before the selected period and distinguishes the unfinished endpoint from a close', () => {
+    const olderHigh = { dates: ['2025-08-04', ...days(24)], closes: [150, ...Array<number>(24).fill(120)], lastDayFinished: false };
+    const read = nameFall('NVDA', olderHigh, 'USD', '1Y', null, '2026-12-23')!;
+    expect(read.basis).toBe('Price so far on 23 Dec 2026 · US$120.00');
+    expect(read.value).toBe('-20.0%');
+    expect(read.facts).toContain('The deepest fall shown starts from US$150.00 on 4 Aug 2025, before this period.');
+    expect(nameFall('NVDA', olderHigh, 'USD', '5Y', null, '2026-12-23')?.facts).toEqual(['The last point is today so far, not a close.']);
+  });
+
   const closes = Array.from({ length: 366 }, (_, at) => (at < 20 ? 270 + at : at === 246 ? 220 : at > 246 ? 241 : 260));
   it('says where it is, when it went past, its peak and the rise back', () => {
     expect(nameFall('NWR.AX', series(closes), 'AUD', '1Y', 20, '2026-12-23')).toMatchObject({

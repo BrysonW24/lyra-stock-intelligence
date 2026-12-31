@@ -2,10 +2,10 @@
  * When the words on the privacy page last changed. Change `updated` and `fingerprint` together, only
  * when the policy text changes - the page's test fails until the fingerprint matches the words.
  */
-/** The one "Last updated" date the privacy page, the terms and the support page all show. */
+/** The date the terms show: when their own words last changed. */
 export const LEGAL_UPDATED = '25 December 2026';
 
 export const POLICY = {
-  updated: LEGAL_UPDATED,
-  fingerprint: '6f98f85a76c7f0e5',
+  updated: '31 December 2026',
+  fingerprint: '2eab130603726c64',
 };

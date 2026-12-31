@@ -10,10 +10,11 @@ import { TradingViewChart, DEFAULT_CHART_INDICATORS, type ChartIndicators } from
 import { PanelCarousel } from '@/components/PanelCarousel';
 import { HoldingSetupSlide } from '@/components/HoldingSetupSlide';
 import { HoldingIntelSlide, type HoldingIntel } from '@/components/HoldingIntelSlide';
-import { formatCompactCurrency, formatCurrency, formatSignedPercent, toneClass } from '@/lib/format';
+import { formatCompactMoney, formatSharePrice, formatSignedPercent, toneClass } from '@/lib/format';
 import { loadLocalHoldings } from '@/lib/local-portfolio';
 import { SAMPLE_READ_NOTE, sinceRead } from '@/components/tickers/ScanDeltaPanel';
-import { byScoreDesc, changeText, isKnown } from '@/lib/score-words';
+import { changeFields, comparedDelta, comparedText, rulesChanged } from '@/lib/score-comparison';
+import { byScoreDesc, isKnown } from '@/lib/score-words';
 
 interface HoldingsMomentumBoardProps {
   holdings: PortfolioHolding[];
@@ -46,6 +47,13 @@ export function readLine(scoreDelta: number | null, histDelta: number, since: st
   if (scoreDelta >= 3) return `Setup score grinding higher ${since}.`;
   if (scoreDelta <= -3) return `Cooling off - score has slipped ${since}.`;
   return `Holding steady - little change ${since}.`;
+}
+
+/** The same line for one row. Across a missing trading day it says so, as the change beside the score does, and describes no move. */
+export function rowReadLine(signal: SignalRow, solo: boolean): string {
+  if (!signal.sample && isKnown(signal.score) && rulesChanged(signal)) return 'Not compared - the scoring rules changed since the score before.';
+  if (!signal.sample && changeFields(signal).changeLeftOut) return 'Not compared - Lyra has no score for the trading day before.';
+  return readLine(signal.scoreDelta, signal.histDelta, sinceRead(signal, solo));
 }
 
 /**
@@ -251,7 +259,7 @@ export function HoldingsMomentumBoard({ holdings, signals, tickers, intel = null
             href="/portfolio"
             className="inline-flex min-h-11 md:min-h-7 md:[@media(pointer:coarse)]:min-h-11 items-center gap-1 rounded-cell border border-line-strong bg-panel px-2 py-1 text-xs text-ink-2 transition hover:text-ink"
           >
-            Portfolio <ArrowUpRight size={12} />
+            Portfolio <ArrowUpRight aria-hidden size={12} />
           </Link>
         </div>
       </div>
@@ -273,7 +281,7 @@ export function HoldingsMomentumBoard({ holdings, signals, tickers, intel = null
                   <TickerLogo symbol={signal.symbol} companyName={signal.companyName} size={26} />
                   <span className="min-w-0">
                     <span className="flex items-center gap-1 font-mono text-sm font-semibold text-ink">
-                      {signal.symbol} <ArrowUpRight size={11} className="text-ink-3" />
+                      {signal.symbol} <ArrowUpRight aria-hidden size={11} className="text-ink-3" />
                     </span>
                     <span className="block max-w-[120px] truncate text-xs text-ink-3 sm:max-w-[180px]">{signal.companyName}</span>
                   </span>
@@ -302,7 +310,7 @@ export function HoldingsMomentumBoard({ holdings, signals, tickers, intel = null
                     title={isCollapsed ? `Expand ${signal.symbol}` : `Collapse ${signal.symbol}`}
                     className="grid h-11 w-11 place-items-center md:h-7 md:w-7 md:[@media(pointer:coarse)]:h-11 md:[@media(pointer:coarse)]:w-11 rounded-cell border border-line-strong bg-panel text-ink-3 transition hover:text-ink"
                   >
-                    <ChevronDown size={14} className={`transition-transform ${isCollapsed ? '' : 'rotate-180'}`} />
+                    <ChevronDown aria-hidden size={14} className={`transition-transform ${isCollapsed ? '' : 'rotate-180'}`} />
                   </button>
                 </div>
               </div>
@@ -311,13 +319,13 @@ export function HoldingsMomentumBoard({ holdings, signals, tickers, intel = null
               <div className="mt-2 flex flex-wrap items-center gap-1 font-mono text-xs">
                 {owned && holding ? (
                   <>
-                    <span className="rounded border border-line-strong bg-panel px-1.5 py-0.5 text-ink-title" title={formatCurrency(holding.marketValue, currencyOf(holding))}>
-                      {formatCompactCurrency(holding.marketValue, currencyOf(holding))}
+                    <span className="rounded border border-line-strong bg-panel px-1.5 py-0.5 text-ink-title" title={formatSharePrice(holding.marketValue, currencyOf(holding))}>
+                      {formatCompactMoney(holding.marketValue, currencyOf(holding))}
                     </span>
                     {hasCost(holding) ? (
                       <>
-                        <span className="rounded border border-line-strong bg-panel px-1.5 py-0.5 text-ink-3" title={`Spent ${formatCurrency(amountSpent(holding), currencyOf(holding))}`}>
-                          Spent {formatCompactCurrency(amountSpent(holding), currencyOf(holding))}
+                        <span className="rounded border border-line-strong bg-panel px-1.5 py-0.5 text-ink-3" title={`Spent ${formatSharePrice(amountSpent(holding), currencyOf(holding))}`}>
+                          Spent {formatCompactMoney(amountSpent(holding), currencyOf(holding))}
                         </span>
                         <span className={`rounded border border-line-strong bg-panel px-1.5 py-0.5 ${gainTone(holding)}`}>
                           {formatSignedPercent(holding.unrealisedPnlPercent)}{splitCaveat(holding)}
@@ -334,7 +342,7 @@ export function HoldingsMomentumBoard({ holdings, signals, tickers, intel = null
                 )}
                 <span className="rounded border border-line-strong bg-panel px-1.5 py-0.5 text-accent">
                   {isKnown(signal.score) ? (
-                    <>Setup {signal.score} <span className={toneClass(signal.scoreDelta)}>{changeText(signal.scoreDelta, signal.score)}</span></>
+                    <>Setup {signal.score} <span className={toneClass(comparedDelta(signal))}>{comparedText(signal)}</span></>
                   ) : (
                     'No score yet'
                   )}
@@ -382,7 +390,7 @@ export function HoldingsMomentumBoard({ holdings, signals, tickers, intel = null
               </div>
               )}
 
-              <p className="mt-1 text-xs leading-snug text-ink-2">{readLine(signal.scoreDelta, signal.histDelta, sinceRead(signal, pageMode === 'solo'))}</p>
+              <p className="mt-1 text-xs leading-snug text-ink-2">{rowReadLine(signal, pageMode === 'solo')}</p>
             </div>
           );
         })}

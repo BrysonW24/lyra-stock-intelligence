@@ -2,11 +2,13 @@ import { NextRequest, NextResponse } from 'next/server';
 import { saveRefused } from '@/lib/api/save-refused';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { validTimezone } from '@/lib/timezone';
+import { holdTimeOf } from '@/lib/hold-time';
 import { DEFAULT_ALERTS, matchesOldDefaults } from '@/lib/onboarding';
 import type { OperatorProfile, CapitalContext, AlertPreferences, StrategySelection } from '@/lib/onboarding';
 import type { CapitalToSave } from '@/lib/onboarding-save';
 import { STRONG_SCORE } from '@/lib/score-bands';
 import { alertFactsFromRow, alertStatus, type AlertStatusRow, type AlertStatusWord } from '@/lib/alert-status';
+import { BRIEFINGS_ONLY, SYDNEY } from '@/lib/notifications/briefing-mode';
 import { DEFAULT_NOTIFICATION_PREFERENCES } from '@/lib/notifications/types';
 
 /**
@@ -19,6 +21,12 @@ interface OnboardingRequest {
   /** Every section is optional: a single setup question sends only its own, and only that is written. */
   profile?: OperatorProfile;
   completionPct?: number;
+  /**
+   * "Check your setup answers" answered "Not sure yet", which names no time frame: the saved one, pre-picked for this
+   * person, is emptied in the same write as the answer. Only sent from that screen, and ignored beside any other answer
+   * or once the saved row is no longer the pre-picked set: that screen may have been open since before a real choice.
+   */
+  timeframeNotSure?: boolean;
   capital?: CapitalToSave;
   alerts?: AlertPreferences;
   /** First run asks only about name alerts and strong setups, never the detailed switches. */
@@ -75,6 +83,8 @@ export async function GET() {
   const strategy = !stratError && strat?.strategy_id ? { strategyId: String(strat.strategy_id), overrides: (strat.strategy_overrides ?? {}) as Record<string, unknown> } : undefined;
   const saved = {
     ...(strategy ? { strategy } : {}),
+    // Said, so the strategy question does not open as if none was ever chosen.
+    ...(stratError ? { strategyUnread: true } : {}),
     ...(capital !== undefined ? { capital } : {}),
     ...(alerts !== undefined ? { alerts } : {}),
     ...(baseCurrency !== undefined ? { baseCurrency } : {}),
@@ -107,6 +117,22 @@ export async function POST(request: NextRequest) {
     const answered = (fields: Record<string, unknown>) =>
       Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined));
     if (profile || capital || strategy) {
+      let emptyTimeframe = false;
+      if (body.timeframeNotSure === true && !profile?.preferredTimeframe && holdTimeOf(profile) === 'unsure') {
+        const now = await supabase
+          .from('operator_profiles')
+          .select('experience_level, investing_style, primary_goal, preferred_timeframe, risk_comfort, defaults_asked_at')
+          .eq('user_id', user.id)
+          .maybeSingle();
+        if (now.error) return NextResponse.json({ ok: false, error: 'Your saved answers could not be read, so nothing was changed.' }, { status: 500 });
+        emptyTimeframe = Boolean(now.data) && !now.data?.defaults_asked_at && matchesOldDefaults({
+          experienceLevel: now.data?.experience_level,
+          investingStyle: now.data?.investing_style,
+          primaryGoal: now.data?.primary_goal,
+          preferredTimeframe: now.data?.preferred_timeframe,
+          riskComfort: now.data?.risk_comfort,
+        });
+      }
       const { error: profileError } = await supabase.from('operator_profiles').upsert(
         {
           user_id: user.id,
@@ -115,7 +141,7 @@ export async function POST(request: NextRequest) {
           ...answered({
             experience_level: profile?.experienceLevel || undefined,
             investing_style: profile?.investingStyle || undefined,
-            preferred_timeframe: profile?.preferredTimeframe || undefined,
+            preferred_timeframe: profile?.preferredTimeframe || (emptyTimeframe ? null : undefined),
             risk_comfort: profile?.riskComfort || undefined,
             primary_goal: profile?.primaryGoal || undefined,
             // Beginner-specific fields
@@ -199,7 +225,8 @@ export async function POST(request: NextRequest) {
         .upsert(
           {
             user_id: user.id,
-            ...(timezone ? { timezone } : {}),
+            // Briefs only runs on Sydney time, so setup on a device somewhere else never moves it.
+            ...(timezone && (saved.frequency !== BRIEFINGS_ONLY || timezone === SYDNEY) ? { timezone } : {}),
             strong_setup_enabled: a.strongSetupAlerts,
             portfolio_risk_enabled: a.portfolioRiskAlerts,
             watchlist_trigger_enabled: a.watchlistTriggerAlerts,

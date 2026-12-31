@@ -20,10 +20,15 @@
  * nothing that is not already on the caller's own screen.
  */
 import type { DashboardData, SignalRow } from '@/types/scanner';
-import type { DailyBrief } from '@/lib/daily-brief';
+import { scoreSource, type DailyBrief } from '@/lib/daily-brief';
+import { askedNames } from '@/lib/ai/asked-names';
 import { extractSymbols } from '@/lib/ai/question-signals';
 import { formatSignedPercent, formatVolumeRatio } from '@/lib/format';
-import { changeText, isKnown, scoreText } from '@/lib/score-words';
+import { dayLabel } from '@/lib/local-day';
+import { exchangeDayOf } from '@/lib/price-as-of';
+import { partsAfter } from '@/lib/score-change';
+import { comparedText } from '@/lib/score-comparison';
+import { isKnown, scoredAtWords, scoreText } from '@/lib/score-words';
 
 const STATUS_WORDS: Record<string, string> = {
   strong_setup: 'strong setup',
@@ -57,12 +62,39 @@ export const FIGURES_ONLY_LEADS: Record<FiguresReason, string> = {
   unavailable: "Lyra's free model could not answer just now, so here are the engine's own figures without commentary.",
 };
 export const FIGURES_ONLY_CLOSE = 'Ask again in a few minutes for a written answer.';
+/** The last line once the whole day's count is known to be spent: minutes would not help. `backAt` is "11am Sydney time". */
+export const figuresSpentClose = (backAt: string) => `Written answers come back at ${backAt}.`;
+
+/** Capitals that are not a ticker, and words written large for weight. One the scan has is still found as a name. */
+const SHORT_FORMS = new Set(
+  ('ABS ADR AEDT AEST AGI AI API ASIC ASX ATH ATR AU AUD BOJ CAGR CEO CFO CGT CNY CPI CPU CTO DCF DIY EBIT ECB EMA EPS ESG ET ETF ETFS EU EUR EV FAQ FCF FED FOMC FX FY ' +
+    'GBP GDP GPU HK IPO IPOS IT JPY LLM LLMS LSE MACD ML NAV NFP NYSE NZ NZD OK OPEC PCE PDF PE PPI RBA REIT REITS ROE ROI ROIC RSI SEC SMA SMSF SPX TLDR TV UK US USA USD VIX VWAP YTD ' +
+    'ALL AM AND ANY BUT BUY DO HOLD HOW IF IN IS MY NEW NO NOT NOW OF ON OR PM SELL THE TO TODAY WHAT WHEN WHICH WHY YES').split(' '),
+);
+
+/** The tickers a question has in it as a reader writes them, a made-up one included: in capitals, or after a dollar sign. */
+function tickersWritten(question: string): string[] {
+  const found: string[] = [];
+  for (const line of question.split('\n')) {
+    // A line typed all in capitals says nothing about which word is a ticker.
+    const shouted = !/[a-z]/.test(line) && (line.match(/[A-Z]+/g) ?? []).length > 2;
+    for (const [, dollar, word] of line.matchAll(/(\$?)\b([A-Z]{2,5}(?:\.[A-Z]{1,3})?)\b/g)) {
+      if (dollar || (!shouted && !SHORT_FORMS.has(word!))) found.push(word!);
+    }
+  }
+  return found;
+}
 
 function signalLine(signal: SignalRow): string {
   const status = STATUS_WORDS[signal.status] ?? signal.status.replace(/_/g, ' ');
+  // Two days, since a price can be newer than the bar its score was read from.
+  const moved = exchangeDayOf(signal);
+  const at = scoredAtWords(signal.scoredDay ?? signal.scoredThrough);
+  // A row with no score has no day for one.
+  const scored = !isKnown(signal.score) ? '' : at ? `, scored ${at[0]!.toLowerCase()}${at.slice(1)}` : ', the day of the score not known';
   return (
-    `- ${signal.symbol}: ${isKnown(signal.score) ? `score ${scoreText(signal.score)} (${changeText(signal.scoreDelta, signal.score)})` : 'no score yet'}, ${status}, ` +
-    `${isKnown(signal.priceChange1d) ? `${formatSignedPercent(signal.priceChange1d)} on the day` : "day's move not read"}, RSI ${Math.round(signal.rsi)}, volume ${formatVolumeRatio(signal.volumeRatio)}`
+    `- ${signal.symbol}: ${isKnown(signal.score) ? `score ${scoreText(signal.score)} (${comparedText(signal)}${partsAfter(signal)})` : 'no score yet'}, ${status}, ` +
+    `${isKnown(signal.priceChange1d) ? `${formatSignedPercent(signal.priceChange1d)} on ${moved ? dayLabel(moved) : 'a day not known'}` : "day's move not read"}, RSI ${Math.round(signal.rsi)}, volume ${formatVolumeRatio(signal.volumeRatio)}${scored}`
   );
 }
 
@@ -89,10 +121,18 @@ export function figuresOnlyAnswer(
   brief: DailyBrief | null,
   ownSymbols: string[] = [],
   reason: FiguresReason = 'used_up',
+  /** When written answers come back, only when the day's count is known to be spent. */
+  backAt: string | null = null,
 ): string {
   const live = data.signals.filter((signal) => !signal.sample);
   const bySymbol = new Map(live.map((signal) => [signal.symbol.toUpperCase(), signal]));
-  const named = extractSymbols(question);
+  // By ticker, company or usual name, as Ask reads a question for a model. A name the scan does not have is still a
+  // name: the reader's own book or the day's brief is never shown in its place.
+  const scanned = askedNames(live.map((signal) => ({ symbol: signal.symbol, companyName: signal.companyName ?? signal.symbol })), question, null);
+  // A share on another market is scanned as "BHP.AX" and typed as "BHP": that is one name, and the scan has it.
+  const typedShort = new Set(scanned.map((symbol) => symbol.toUpperCase().split('.')[0]!));
+  const written = [...extractSymbols(question), ...tickersWritten(question)].filter((word) => bySymbol.has(word) || !typedShort.has(word));
+  const named = [...new Set([...written, ...scanned.map((symbol) => symbol.toUpperCase())])];
   const asked = named.filter((symbol) => bySymbol.has(symbol));
   const missing = named.filter((symbol) => !bySymbol.has(symbol)).slice(0, MAX_NAMES);
   // The reader's own book answers a question that named nothing - never one that named something else.
@@ -100,6 +140,24 @@ export function figuresOnlyAnswer(
   const wanted = (asked.length > 0 ? asked : own).slice(0, MAX_NAMES);
 
   const lines: string[] = [FIGURES_ONLY_LEADS[reason]];
+  const peerQuestion = /\bpeers?\b/i.test(question);
+  const activityQuestion = /\bwhat does\b[^?]{0,90}\bdo\b|\bwhat (kind|type) of business\b/i.test(question);
+  const resultQuestion = /\b(revenue|sales|earnings|profit|margin|filing|report|results?|business|fundamentals?)\b/i.test(question);
+  const companyQuestion = peerQuestion || activityQuestion || resultQuestion;
+  if (companyQuestion && wanted.length === 1) {
+    const row = bySymbol.get(wanted[0]!);
+    const name = row?.companyName?.trim();
+    if (name && name.toUpperCase() !== wanted[0]) lines.push(`${name} (${wanted[0]}):`);
+  }
+  if (companyQuestion && wanted.length > 0) {
+    if (peerQuestion) {
+      lines.push('This scan cannot rank the company against peers.', 'Use comparable, dated reports from each company.');
+    } else if (activityQuestion && !resultQuestion) {
+      lines.push('This scan cannot tell what the company does.', 'Check the company description in its latest filing.');
+    } else {
+      lines.push("This scan cannot verify the company's business results.", 'Check a dated company report for the period you asked about.');
+    }
+  }
   for (const symbol of wanted) lines.push(signalLine(bySymbol.get(symbol)!));
   if (missing.length > 0) {
     lines.push(`- ${missing.join(', ')}: no live figures on the scan right now, so there is nothing to show for ${missing.length === 1 ? 'it' : 'them'}.`);
@@ -107,13 +165,16 @@ export function figuresOnlyAnswer(
   if (wanted.length === 0 && missing.length === 0) {
     if (brief && brief.lines.length > 0) {
       lines.push(brief.headline);
+      if (brief.sources?.length) lines.push(`${brief.sources.join('. ')}.`);
       for (const line of brief.lines.slice(0, MAX_BRIEF_LINES)) lines.push(`- ${line.label}: ${line.text}`);
     } else if (live.length > 0) {
       lines.push(countsLine(live));
+      const from = data.mode === 'demo' ? null : scoreSource(live);
+      if (from) lines.push(`${from}.`);
     } else {
       lines.push('- No live figures are available right now.');
     }
   }
-  if (reason !== 'not_configured') lines.push(FIGURES_ONLY_CLOSE);
+  if (reason !== 'not_configured') lines.push(backAt ? figuresSpentClose(backAt) : FIGURES_ONLY_CLOSE);
   return lines.join('\n');
 }

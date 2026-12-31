@@ -79,7 +79,7 @@ describe('help buttons are 44px boxes', () => {
 
   it('/models: What does the ticker list do?', () => {
     const data = { signals: [], tickers: [], ew: DEMO_QUEUE, watchlist: [], portfolio: [], generatedFrom: 'demo' } as unknown as Parameters<typeof ConfigurePanel>[0]['data'];
-    render(<ConfigurePanel config={RECOMMENDED_CONFIG} data={data} onChange={() => {}} onRun={() => {}} />);
+    render(<ConfigurePanel config={RECOMMENDED_CONFIG} data={data} onChange={() => {}} onRun={() => {}} changing onChanging={() => {}} />);
     fireEvent.click(screen.getByRole('button', { name: /^Universe/ }));
     hasAll(screen.getByRole('button', { name: 'What does the ticker list do?' }), 'h-11 w-11 -m-[15.5px]');
   });
@@ -91,19 +91,16 @@ describe('the header at 768 reaches 44px on touch', () => {
     hasAll(screen.getByLabelText('Search a ticker'), TAP);
   });
 
-  // Simple and Full keep main's classes (train 45). Below 640px (where the Explore drawer carries
-  // the switch) the button itself is 44px tall; from 640px on a touch screen the coarse-pointer rule in
-  // globals.css gives it a 44px hit area, measured by tests/e2e/tablet-header-641.e2e.ts.
-  it('Simple and Full are 44px tall on a phone', () => {
+  it('Simple and Full are 44px tall at every width', () => {
     render(<ViewModeToggle mode="simple" />);
-    const pair = screen.getAllByRole('button').filter((button) => button.hasAttribute('aria-pressed'));
+    const pair = screen.getAllByRole('radio');
     expect(pair.map((button) => button.textContent?.trim())).toEqual(['Simple', 'Full']);
     for (const button of pair) expect(Array.from(button.classList)).toContain('min-h-11');
   });
 
   it('the account button', () => {
     render(<AccountMenu />);
-    hasAll(screen.getAllByRole('button')[0], TAP);
+    hasAll(screen.getAllByRole('button')[0], 'h-11 w-11');
   });
 
   it('the Lyra home link, and the skip link when it shows', () => {
@@ -112,9 +109,13 @@ describe('the header at 768 reaches 44px on touch', () => {
         <p>page</p>
       </AppShellClient>,
     );
+    // One in the bar until the side rail opens at 1280, whose own logo then takes over, by keyboard too.
     const homes = [...document.querySelectorAll('header a[aria-label="Lyra home"]')];
-    hasAll(homes.find((a) => classesOf(a).includes('lg:flex')), TAP);
-    hasAll(homes.find((a) => classesOf(a).includes('lg:hidden')), 'min-h-11 min-w-11');
+    expect(homes).toHaveLength(1);
+    hasAll(homes[0], 'min-h-11 min-w-11 xl:hidden');
+    const rail = document.querySelector('aside a[aria-label="Lyra home"]')!;
+    hasAll(rail, 'h-[60px]');
+    expect(rail.hasAttribute('tabindex')).toBe(false);
     hasAll(link('Skip to content'), 'focus:min-h-11 focus:min-w-11 focus:inline-flex');
   });
 });

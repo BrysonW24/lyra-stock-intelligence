@@ -5,6 +5,8 @@ import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { NAV_ITEMS } from '@/lib/nav-pages';
 
+const hoisted = vi.hoisted(() => ({ database: async (): Promise<unknown> => null }));
+vi.mock('@/lib/supabase/server', async (original) => ({ ...(await original<object>()), createSupabaseServerClient: () => hoisted.database() }));
 vi.mock('@/lib/data', () => ({ getDashboardData: async () => ({ signals: [], tickers: [] }) }));
 vi.mock('@/lib/ingestion/usaspending', () => ({
   resolveGovAwards: async () => ({ awards: [], source: 'live', fetchedAt: '2026-12-24T01:44:00Z', liveAwardCount: 0, readStatus: 'complete', recipientsSucceeded: 0, recipientsQueried: 0 }),
@@ -26,17 +28,28 @@ describe('/awards', () => {
     expect(screen.getByRole('link', { name: 'Back' }).getAttribute('href')).toBe('/');
     expect(screen.getByRole('status').textContent).toBe('Reading USAspending');
     expect(document.querySelectorAll('[data-skeleton]').length).toBeGreaterThan(8);
-    expect(screen.queryByText('No live awards yet')).toBeNull();
+    expect(screen.queryByText(/No live awards yet|No matching contracts for the small companies Lyra tracks/)).toBeNull();
   });
 
   it('is titled by its menu name, over what the page lists', async () => {
     render(await GovAwardsRead({ title: menuName, data: await getDashboardData() }));
     expect(menuName).toBe('Government contracts');
     expect(screen.getAllByRole('heading', { level: 1 }).map((heading) => heading.textContent)).toEqual([menuName]);
-    expect(screen.getByText('Contracts that name scanned companies')).toBeTruthy();
+    expect(screen.getByText('US contracts to companies Lyra follows')).toBeTruthy();
     // The view draws the header and the page under it; this read found nothing.
     expect(screen.getByRole('link', { name: 'Back' }).getAttribute('href')).toBe('/');
-    expect(screen.getByText('No live awards yet')).toBeTruthy();
+    expect(screen.getByText('No matching contracts for the small companies Lyra tracks.')).toBeTruthy();
+  });
+
+  it("shows no card for the week on a copy with no database, and says it did not load only where there is one", async () => {
+    const data = await getDashboardData();
+    render(await GovAwardsRead({ title: menuName, data }));
+    expect(screen.queryByRole('region', { name: 'New this week' })).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+    cleanup();
+    hoisted.database = async () => { throw new Error('no database today'); };
+    render(await GovAwardsRead({ title: menuName, data }));
+    expect(screen.getByRole('region', { name: 'New this week' }).textContent).toContain("This week's contracts did not load");
   });
 
   it('names the browser tab the same', () => {

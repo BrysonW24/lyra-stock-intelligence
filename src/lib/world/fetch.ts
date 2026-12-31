@@ -18,6 +18,7 @@
  */
 import { cacheGet, cacheSet, sharedStoreConfigured, storePrefix, upstashCommand } from '@/lib/cache';
 import { chartAddress } from '@/lib/market/chart-address';
+import { chartIsForAnotherCompany } from '@/lib/market/same-company';
 import { isRetired } from '@/lib/retired-symbols';
 import { buildWorldSnapshot, dayIn, describeMove, type DailyBars, type InstrumentMove, type WorldSnapshot } from './compute';
 import { BOARD_INSTRUMENTS, isOffBoard, WORLD_INSTRUMENTS, type WorldInstrument } from './instruments';
@@ -119,7 +120,7 @@ export function parseChart(json: unknown): DailyBars | null {
   return { closes, times, timezone, period, ...(typeof tradeTime === 'number' && Number.isFinite(tradeTime) ? { traded: tradeTime } : {}) };
 }
 
-/** About six months of daily bars for one symbol, or null when the source did not answer usefully in time. */
+/** About six months of daily bars for one symbol, or null when the source did not answer usefully in time or answered for another company. */
 export async function fetchDailyBars(symbol: string, fetchImpl: typeof fetch = fetch, timeoutMs: number = SYMBOL_TIMEOUT_MS): Promise<DailyBars | null> {
   try {
     const res = await fetchImpl(chartAddress(symbol, 'range=6mo&interval=1d'), {
@@ -128,7 +129,8 @@ export async function fetchDailyBars(symbol: string, fetchImpl: typeof fetch = f
       signal: AbortSignal.timeout(Math.max(1, Math.round(timeoutMs))),
     });
     if (!res.ok) return null;
-    return parseChart(await res.json());
+    const body: unknown = await res.json();
+    return (await chartIsForAnotherCompany(symbol, body)) ? null : parseChart(body);
   } catch {
     return null;
   }
@@ -185,14 +187,14 @@ export async function readWorldSnapshot(
 }
 
 function complete(snapshot: WorldSnapshot): boolean {
-  const board = snapshot.moves.filter((move) => !move.themeOnly).length;
+  const board = new Set(snapshot.moves.filter((move) => !move.themeOnly).map((move) => move.symbol)).size;
   return board >= Math.ceil(BOARD_INSTRUMENTS.length * COMPLETE_SHARE);
 }
 
 /** Still good to serve at `nowMs`: ten minutes for a complete board, one for a partial one. */
 function fresh(snapshot: WorldSnapshot, nowMs: number): boolean {
   const age = nowMs - Date.parse(snapshot.asOf);
-  return Number.isFinite(age) && age < (complete(snapshot) ? FRESH_SECONDS : DEGRADED_FRESH_SECONDS) * 1000;
+  return Number.isFinite(age) && age >= 0 && age < (complete(snapshot) ? FRESH_SECONDS : DEGRADED_FRESH_SECONDS) * 1000;
 }
 
 /**

@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { computeGoalProgress } from '@/lib/goal';
 import { buildLocalPortfolioHoldings } from '@/lib/local-dashboard';
 import { computePortfolioActions } from '@/lib/portfolio-actions';
-import { bookOf, bookTotals, fxFromAudUsd, rowWeightText, totalsByCurrency } from '@/lib/portfolio-totals';
+import { bookOf, bookTotals, fxFromAudUsd, rowWeightText, totalsByCurrency, NO_COST } from '@/lib/portfolio-totals';
 import { formatWholeCurrency } from '@/lib/format';
 import type { SignalRow } from '@/types/scanner';
 
@@ -52,7 +52,7 @@ describe('a book in two currencies', () => {
     expect(book.value).toBe(4500);
     expect(book.cost).toBe(4000);
     expect(book.holdings.map((h) => h.symbol)).toEqual(['BHP.AX']);
-    expect(book.note).toContain('$1,388.10 in USD');
+    expect(book.note).toContain('US$1,388.10 in USD');
     expect(book.note).toContain('no exchange rate');
   });
 
@@ -65,7 +65,28 @@ describe('a book in two currencies', () => {
     const usOnly = holdings.slice(0, 1);
     expect(bookTotals(usOnly, 'AUD', 500).currency).toBe('AUD');
     expect(bookTotals(usOnly, 'AUD', 500).value).toBe(0);
+    expect(bookTotals(usOnly, 'AUD', 500).pnl).toBeNaN();
   });
+});
+
+it('does not turn missing prices into a zero gain, but keeps true zero and empty books', () => {
+  const unpriced = buildLocalPortfolioHoldings([{ symbol: 'BHP.AX', quantity: 10, averageBuyPrice: 40 }], []);
+  expect(bookTotals(unpriced, 'AUD').pnl).toBeNaN();
+  expect(bookTotals(unpriced, 'AUD').pnlPct).toBeNaN();
+  expect(bookTotals(unpriced, 'AUD').noGain).toBe('Price unavailable');
+  expect(bookTotals([], 'AUD').pnl).toBe(0);
+  const breakEven = buildLocalPortfolioHoldings([{ symbol: 'BHP.AX', quantity: 10, averageBuyPrice: 40 }], [], { 'BHP.AX': { price: 40, currency: 'AUD' } });
+  expect(bookTotals(breakEven, 'AUD').pnl).toBe(0);
+});
+
+it('names the missing rate rather than missing cost for a priced foreign-only book', () => {
+  const foreign = buildLocalPortfolioHoldings([{ symbol: 'NVDA', quantity: 10, averageBuyPrice: 100 }], [signal('NVDA', 120)]);
+  expect(bookTotals(foreign, 'AUD', 500, null).noGain).toBe('No exchange rate available');
+  expect(bookTotals(foreign, 'AUD', 500, fxFromAudUsd(0.5, '23 Dec')).pnl).toBe(400);
+  expect(bookTotals(foreign, 'AUD', 500, fxFromAudUsd(0.5, '23 Dec')).noGain).not.toBe('No exchange rate available');
+  const noCost = [{ ...foreign[0]!, averagePrice: 0 }];
+  expect(bookTotals(noCost, 'USD').noGain).toBe(NO_COST);
+  expect(bookTotals([{ ...foreign[0]!, splitCheck: 'pending' }], 'USD').noGain).toBe('Checking splits');
 });
 
 describe('a loss in the goal subline', () => {
@@ -73,7 +94,7 @@ describe('a loss in the goal subline', () => {
   // against the amount put in (board row 566), so "Down" carries what the minus sign did.
   it('says Down, never Up, with the amount put in', () => {
     const goal = computeGoalProgress({ equity: 1388.1, investedBasis: 5000, cashAvailable: 0 , currency: 'USD' });
-    expect(goal.subline).toMatch(/^Down 72\.2% on the \$5,000\.00 you put in\. /);
+    expect(goal.subline).toMatch(/^Down 72\.2% on the US\$5,000\.00 you put in\. /);
     expect(goal.totalReturnDollars).toBe(-3611.9);
   });
 });
@@ -92,6 +113,11 @@ describe('a book in two currencies with the day\'s exchange rate', () => {
   const holdings = buildLocalPortfolioHoldings(local, signals, { 'BHP.AX': { price: 45, currency: 'AUD' } });
   const fx = fxFromAudUsd(0.65, '10 Dec');
 
+  it('names who published the rate beside its day, when the rates say', () => {
+    const book = bookTotals(holdings, 'AUD', 0, { ...fx!, source: 'European Central Bank, worked out by Lyra from euro rates' });
+    expect(book.note).toContain('converted at 1.5385 AUD per USD (10 Dec, European Central Bank, worked out by Lyra from euro rates).');
+  });
+
   it('is one total in the account currency, and says the rate and the day', () => {
     const book = bookTotals(holdings, 'AUD', 0, fx);
     expect(book.currency).toBe('AUD');
@@ -99,9 +125,25 @@ describe('a book in two currencies with the day\'s exchange rate', () => {
     expect(book.value).toBeCloseTo(4500 + 1388.1 / 0.65, 2);
     expect(book.cost).toBeCloseTo(4000 + 1000 / 0.65, 2);
     expect(book.pnl).toBeCloseTo(book.value - book.cost, 2);
-    expect(book.note).toContain('Includes $1,388.10 converted at 1.5385 AUD per USD (10 Dec)');
+    expect(book.note).toContain('Includes US$1,388.10 converted at 1.5385 AUD per USD (10 Dec)');
     expect(book.note).toContain('10 Dec');
     expect(book.note).not.toContain('Not in this total');
+    // The note only names the rate: every holding is in the total.
+    expect(book.whole).toBe(true);
+    // With no rate, the US dollar holding is named beside the total and is not in it.
+    const apart = bookTotals(holdings, 'AUD', 0, null);
+    expect(apart.note).toContain('Not in this total');
+    expect(apart.whole).toBe(false);
+  });
+
+  it('says what a gain at one day\'s rate leaves out, and only when such a gain is in it', () => {
+    // 1,000 US dollars paid is counted as 1,538.46 at today's 1.5385, whatever the rate was on the day.
+    const said = "Your gain uses today's exchange rate for what you paid as well, so it leaves out what the rate itself has done since you bought.";
+    expect(bookTotals(holdings, 'AUD', 0, fx).rateNote).toBe(said);
+    // One currency, no rate, or no cost saved for the converted holding: there is no such gain.
+    expect(bookTotals(holdings.slice(0, 1), 'USD', 0, fx).rateNote).toBeNull();
+    expect(bookTotals(holdings, 'AUD', 0, null).rateNote).toBeNull();
+    expect(bookTotals(holdings.map((h) => (h.symbol === 'NVDA' ? { ...h, averagePrice: 0 } : h)), 'AUD', 0, fx).rateNote).toBeNull();
   });
 
   it('works the other way, into US dollars', () => {

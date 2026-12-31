@@ -6,7 +6,8 @@
  */
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { PlanLine, RangeBar, SpanDashes } from '@/components/ScreenKitPlan';
+import { PlainRow, TickerRow } from '@/components/ScreenKit';
+import { BandBar, PlanLine, RangeBar, RangeKey, RowBar, SpanDashes } from '@/components/ScreenKitPlan';
 
 afterEach(cleanup);
 
@@ -81,6 +82,26 @@ describe('PlanLine', () => {
     expect(piece().querySelector('[data-plan-side="gain"]')?.textContent).toBe('+$300.00');
   });
 
+  it('draws the gain side in green only while the figure is a gain', () => {
+    const tones = () => ['[data-plan-side="gain"]', '[data-plan-dot="target"]'].map((part) => /\b(?:bg|text)-(positive|negative)/.exec(piece().querySelector(part)!.className)?.[1]);
+    render(<PlanLine buy={price(100)} stop={price(95)} target={price(107)} gain="+$60.00" label="The plan" />);
+    expect(tones()).toEqual(['positive', 'positive']);
+    cleanup();
+    render(<PlanLine buy={price(100)} stop={price(95)} target={price(107)} gain="-$4.00" gainIsLoss label="The plan" />);
+    expect(tones()).toEqual(['negative', 'negative']);
+    expect(piece().querySelector('[data-plan-side="gain"]')?.textContent).toBe('-$4.00');
+    expect(piece().innerHTML).not.toContain('positive');
+  });
+
+  it('keeps the loss colour on a gain figure printed under the picture', () => {
+    // A target that barely clears the buy: its side is too narrow, so the figure is a key.
+    render(<PlanLine buy={price(100)} stop={price(90)} target={price(100.5)} gain="-$4.00" gainIsLoss label="The plan" />);
+    const key = piece().querySelector('[data-plan-key="gain"]')!;
+    expect(key.textContent).toBe('-$4.00 at the target');
+    expect(key.querySelector('[aria-hidden]')?.className).toContain('bg-negative');
+    expect(piece().innerHTML).not.toContain('positive');
+  });
+
   it('with neither, holds the buy in the middle of a plain line with the costs tick just past it', () => {
     render(<PlanLine buy={price(100)} costs={{ price: 100.4, text: 'Costs covered: $100.40' }} label="The plan" />);
     expect(left('[data-plan-dot="buy"]')).toBe('50%');
@@ -115,9 +136,50 @@ describe('PlanLine', () => {
   });
 });
 
+describe('BandBar', () => {
+  const band = () => document.querySelector<HTMLElement>('[data-band]');
+  const marks = () => Array.from(document.querySelectorAll<HTMLElement>('[data-band-mark]'), (mark) => mark.style.left);
+
+  it('draws what the rule allows as a band on its scale, with a mark where each name sits', () => {
+    render(<BandBar from={0.35} to={0.5} marks={[0.41, 0.48]} head={{ name: 'RSI between 35 and 50', figure: '2 names' }} label="RSI between 35 and 50: 2 names" />);
+    expect([band()?.style.left, band()?.style.width]).toEqual(['35%', '15%']);
+    expect(marks()).toEqual(['41%', '48%']);
+    // One image to a screen reader, with the words over it as plain text.
+    const picture = screen.getByRole('img', { name: 'RSI between 35 and 50: 2 names' });
+    expect(picture.textContent).toBe('');
+    expect(picture.contains(screen.getByText('RSI between 35 and 50'))).toBe(false);
+    expect(document.querySelector('[data-band-figure]')?.textContent).toBe('2 names');
+  });
+
+  it('draws the band alone with no names, and no figure when it has none to say', () => {
+    render(<BandBar from={0} to={0.3} head={{ name: 'RSI below 30' }} label="RSI below 30" />);
+    expect([band()?.style.left, band()?.style.width]).toEqual(['0%', '30%']);
+    expect(marks()).toEqual([]);
+    expect(document.querySelector('[data-band-figure]')).toBeNull();
+  });
+
+  it('keeps the band on the track, and leaves out a mark that is off the scale', () => {
+    render(<BandBar from={-0.2} to={1.4} marks={[-0.1, 0.5, 1.2, Number.NaN]} head={{ name: 'Volume at least 0.9x usual', figure: 'AMD 1.2x' }} label="Volume" />);
+    expect([band()?.style.left, band()?.style.width]).toEqual(['0%', '100%']);
+    expect(marks()).toEqual(['50%']);
+  });
+
+  it('draws no band for a rule that allows nothing', () => {
+    render(<BandBar from={0.6} to={0.6} head={{ name: 'RSI between 60 and 60', figure: 'No names' }} label="RSI" />);
+    expect(band()).toBeNull();
+  });
+});
+
 describe('RangeBar', () => {
   const fills = () => Array.from(screen.getByRole('img').querySelectorAll<HTMLElement>('[data-range-fill]'), (fill) => [fill.dataset.rangeFill, fill.style.left, fill.style.width]);
-  const key = () => Array.from(screen.getByRole('img').querySelectorAll('p span.inline-flex'), (part) => part.textContent);
+  const bar = () => document.querySelector<HTMLElement>('[data-range-bar]')!;
+  const key = () => Array.from(bar().querySelectorAll('p span.inline-flex'), (part) => part.textContent);
+
+  it('is one image by its label, with the key as plain text outside it', () => {
+    render(<RangeBar fills={[{ name: 'Held', share: 0.365, tone: 'quiet' }, { name: 'This trade', share: 0.455, tone: 'accent' }]} mark={{ at: 0.5, name: 'Limit 10%' }} label="NVDA in your account" />);
+    expect(screen.getByRole('img', { name: 'NVDA in your account' }).textContent).toBe('');
+    expect(screen.getByRole('img').contains(screen.getByText('Limit 10%'))).toBe(false);
+  });
 
   it('lays the fills end to end and marks the limit', () => {
     render(<RangeBar fills={[{ name: 'Held', share: 0.365, tone: 'quiet' }, { name: 'This trade', share: 0.455, tone: 'accent' }]} mark={{ at: 0.5, name: 'Limit 10%' }} label="NVDA in your account" />);
@@ -132,6 +194,18 @@ describe('RangeBar', () => {
     expect(key()).toEqual(['Limit 10%']);
   });
 
+  it('names one fill too when it has a figure, each figure after its name', () => {
+    render(<RangeBar fills={[{ name: 'CBA.AX', share: 0.38, tone: 'accent', figure: '38%' }]} mark={{ at: 0.2, name: 'Your limit', figure: '20%' }} label="CBA.AX is 38% of your portfolio" />);
+    expect(fills()).toEqual([['CBA.AX', '0%', '38%']]);
+    expect(key()).toEqual(['CBA.AX 38%', 'Your limit 20%']);
+  });
+
+  it('leaves its key out when several bars share one, and still marks the limit', () => {
+    render(<RangeBar bare fills={[{ name: 'Busy day', share: 0.8, tone: 'positive' }]} mark={{ at: 0.5, name: 'A normal day' }} label="Busy day, 2.0x, over a normal day" />);
+    expect(bar().querySelector('p')).toBeNull();
+    expect(screen.getByRole('img', { name: 'Busy day, 2.0x, over a normal day' }).querySelector('[data-range-mark]')).toBeTruthy();
+  });
+
   it('stops at the end of the track', () => {
     render(<RangeBar fills={[{ name: 'Held', share: 0.8, tone: 'quiet' }, { name: 'This trade', share: 0.6, tone: 'accent' }]} mark={{ at: 0.5, name: 'Limit 10%' }} label="NVDA in your account" />);
     expect(fills()).toEqual([['Held', '0%', '80%'], ['This trade', '80%', '20%']]);
@@ -141,8 +215,56 @@ describe('RangeBar', () => {
     render(<RangeBar fills={[]} mark={{ at: 0.5, name: 'Limit 10%' }} label="NVDA in your account: not known" />);
     expect(fills()).toEqual([]);
     expect(screen.getByRole('img').querySelector('[data-range-mark]')).toBeNull();
-    expect(screen.getByRole('img').querySelector('p')).toBeNull();
+    expect(bar().querySelector('p')).toBeNull();
     expect(screen.getByRole('img').getAttribute('aria-label')).toBe('NVDA in your account: not known');
+  });
+
+  it('keeps a mark that is known on an empty track, with a name and figure over it', () => {
+    render(<RangeBar head={{ name: 'Since 23 Jun', figure: 'A$0' }} fills={[{ name: 'So far', share: 0, tone: 'blue' }]} mark={{ at: 0.6, name: 'Your path', known: true }} label="Your path so far" />);
+    expect(fills()).toEqual([]);
+    expect(screen.getByRole('img').querySelector<HTMLElement>('[data-range-mark]')?.style.left).toBe('60%');
+    expect(bar().querySelector('[data-range-head]')?.textContent).toBe('Since 23 Jun A$0');
+    expect(bar().textContent).toContain('Your path');
+  });
+
+  it('has one key for several bars when their marks are not named', () => {
+    render(<><RangeBar fills={[{ name: 'What happened', share: 0.4, tone: 'own' }]} mark={{ at: 0.5 }} label="You added" /><RangeKey fill={{ name: 'What happened', tone: 'own' }} mark="What the path assumed" /></>);
+    expect(bar().querySelector('p')).toBeNull();
+    expect(document.querySelector('[data-range-key]')?.textContent).toBe('What happenedWhat the path assumed');
+  });
+});
+
+describe('RowBar', () => {
+  const fill = (row: Element) => row.querySelector<HTMLElement>('[data-range-fill]');
+
+  it('is one silent fill on the kit track: its share of the longest, and a colour that says which way', () => {
+    const { container } = render(<><RowBar share={1} tone="positive" /><RowBar share={0.25} tone="negative" /><RowBar share={0.5} tone="own" /></>);
+    const bars = [...container.querySelectorAll('[data-range-bar]')];
+    expect(bars.map((bar) => fill(bar)!.style.width)).toEqual(['100%', '25%', '50%']);
+    expect(bars.map((bar) => fill(bar)!.className.match(/bg-[\w-]+/)![0])).toEqual(['bg-positive', 'bg-negative', 'bg-series-1']);
+    expect(screen.queryByRole('img')).toBeNull();
+    expect(container.textContent).toBe('');
+  });
+
+  it('draws the empty track for no change', () => {
+    const { container } = render(<RowBar share={0} tone="quiet" />);
+    expect(container.querySelector('[data-range-bar]')).toBeTruthy();
+    expect(fill(container)).toBeNull();
+  });
+
+  it('runs the whole row under a company and under a plain row alike, outside what is pressed', () => {
+    const { container } = render(
+      <ul>
+        <TickerRow symbol="EXA" onOpen={() => {}} below={<RowBar share={0.58} tone="positive" />} />
+        <PlainRow tall chevron name="Example theme" onClick={() => {}} below={<RowBar share={0.58} tone="positive" />} />
+      </ul>,
+    );
+    const rows = [...container.querySelectorAll('li')];
+    expect(rows).toHaveLength(2);
+    for (const row of rows) {
+      expect(row.querySelector('button [data-range-bar]')).toBeNull();
+      expect(fill(row)!.style.width).toBe('58%');
+    }
   });
 });
 

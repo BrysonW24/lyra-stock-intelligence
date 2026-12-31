@@ -23,7 +23,6 @@ body {
 html {
   background: var(--lyra-ground);
   letter-spacing: 0;
-  scroll-behavior: smooth;
   /* Global density baseline: shrink the rem base a touch so every rem-based size
      (text + spacing) is a couple pixels tighter across the whole app. Inputs are
      pinned to 16px in the coarse-pointer rule below so iOS never auto-zooms. */
@@ -33,6 +32,12 @@ html {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
+}
+
+/* The page slides to a place only for a reader who has not asked for less motion. A scroll in code names no
+   behaviour of its own, so it follows this; `behavior: 'smooth'` there would slide for everyone. */
+@media (prefers-reduced-motion: no-preference) {
+  html { scroll-behavior: smooth; }
 }
 
 /* Compact placeholders everywhere (match the small search field). Placeholder size does
@@ -564,6 +569,144 @@ pre[class*='font-mono'] {
 }
 
 /*
+ * Larger text (src/lib/text-size.ts). When the reader's phone or browser asks for larger text, <html> says so and how much,
+ * and a page marked `data-follows-text` grows its words with it. Home, a stock's page, Radar, Portfolio, the watchlist, Ask as a page, Saved, Updates,
+ * Account with every page under it, and Settings are marked so far, and so are the shared sheet and side panel, over any page; the bars and every other page keep their size. Nothing here applies at the usual size. Big figures and titles grow less, as
+ * Apple's do, so an amount still fits a phone. A drawn chart keeps its own labels: its figures are also in words.
+ */
+[data-follows-text] { --lyra-text: var(--lyra-phone-text, 1); }
+[data-follows-text] :is(svg, [role='img'], [data-dot-plot], [data-rate-chart] > div) { --lyra-text: 1; }
+/* Side by side at the usual size, one under the other at a larger one: Radar's strips, a holding's tiles, the watchlist's one-line form, and
+   any pair of tiles or buttons marked data-stack. */
+html[data-larger-text] [data-follows-text] :is([data-strip], [data-one-line], [data-stack]) { grid-template-columns: minmax(0, 1fr); }
+/* A figure held on one line may wrap. A table of set widths grows with its words, in a box that scrolls, so no words meet: from
+   the width it names in --table-min, or from its box's. */
+html[data-larger-text] [data-follows-text] .text-figure { white-space: normal; }
+html[data-larger-text] [data-follows-text] .overflow-x-auto > table.table-fixed { min-width: calc(var(--table-min, 100%) * var(--lyra-text)); }
+/* A row's figure goes under its name where both do not fit, and a source's line wraps: neither is cut to dots. */
+html[data-larger-text] [data-follows-text] [data-name-row] { flex-wrap: wrap; row-gap: 4px; }
+html[data-larger-text] [data-follows-text] [data-name-row] > :nth-child(2) { min-width: min-content; }
+html[data-larger-text] [data-follows-text] [data-name-row] > :last-child { margin-left: auto; max-width: 100%; }
+html[data-larger-text] [data-follows-text] [data-whole-line] { white-space: normal; }
+/* A headline held to two or three lines shows all of them, and a word longer than its row goes on to the next line. */
+html[data-larger-text] [data-follows-text] { overflow-wrap: break-word; }
+html[data-larger-text] [data-follows-text] :is(.line-clamp-2, .line-clamp-3) { display: block; overflow: visible; -webkit-line-clamp: none; }
+/* A choice of two or three goes onto another line where it does not fit. */
+html[data-larger-text] [data-follows-text] [data-segments] { display: flex; flex-wrap: wrap; }
+html[data-larger-text] [data-follows-text] [data-segments] > * { flex: 1 1 auto; }
+/* A sheet is as narrow as the phone: its pairs go one under the other, and what it holds on one line may wrap. */
+html[data-larger-text] [role='dialog'][data-follows-text] .whitespace-nowrap:not(.absolute) { white-space: normal; }
+@media (max-width: 639px) {
+  html[data-larger-text] [role='dialog'][data-follows-text] .grid-cols-2 { grid-template-columns: minmax(0, 1fr); }
+}
+/* The days of a week stay seven, or four, to a row and 44px to tap, so their short names stop growing a little sooner. */
+[data-follows-text] [data-days] { --lyra-text: min(var(--lyra-phone-text, 1), 1.6); }
+@layer utilities {
+  :where(html[data-larger-text] [data-follows-text]) :is(.text-\[7px\], .text-\[8px\], .text-\[8\.5px\], .text-\[9px\], .text-\[9\.5px\], .text-\[10px\], .text-\[10\.5px\], .text-\[11px\], .text-\[11\.5px\]) { font-size: calc(var(--lyra-type-floor) * var(--lyra-text)); }
+  :where(html[data-larger-text] [data-follows-text]) .text-xs { font-size: calc(0.8rem * var(--lyra-text)); line-height: calc(1.15rem * var(--lyra-text)); }
+  :where(html[data-larger-text] [data-follows-text]) .text-small { font-size: calc(12px * var(--lyra-text)); }
+  :where(html[data-larger-text] [data-follows-text]) .text-\[12px\] { font-size: calc(12px * var(--lyra-text)); }
+  :where(html[data-larger-text] [data-follows-text]) .text-\[12\.5px\] { font-size: calc(12.5px * var(--lyra-text)); }
+  :where(html[data-larger-text] [data-follows-text]) .text-\[13px\] { font-size: calc(13px * var(--lyra-text)); }
+  :where(html[data-larger-text] [data-follows-text]) .text-sm { font-size: calc(14px * var(--lyra-text)); line-height: calc(1.25rem * var(--lyra-text)); }
+  :where(html[data-larger-text] [data-follows-text]) .text-sub { font-size: calc(14px * var(--lyra-text)); }
+  :where(html[data-larger-text] [data-follows-text]) .text-\[14px\] { font-size: calc(14px * var(--lyra-text)); }
+  :where(html[data-larger-text] [data-follows-text]) .text-\[15px\] { font-size: calc(15px * var(--lyra-text)); }
+  :where(html[data-larger-text] [data-follows-text]) .text-base { font-size: calc(16px * var(--lyra-text)); line-height: calc(1.5rem * var(--lyra-text)); }
+  :where(html[data-larger-text] [data-follows-text]) .text-body { font-size: calc(16px * var(--lyra-text)); }
+  :where(html[data-larger-text] [data-follows-text]) .text-\[16px\] { font-size: calc(16px * var(--lyra-text)); }
+  :where(html[data-larger-text] [data-follows-text]) .text-lg { font-size: calc(1.125rem * min(var(--lyra-text), 1.5)); line-height: calc(1.75rem * min(var(--lyra-text), 1.5)); }
+  :where(html[data-larger-text] [data-follows-text]) .text-xl { font-size: calc(1.25rem * min(var(--lyra-text), 1.5)); line-height: calc(1.75rem * min(var(--lyra-text), 1.5)); }
+  :where(html[data-larger-text] [data-follows-text]) :is(.text-title, .text-\[20px\]) { font-size: calc(20px * min(var(--lyra-text), 1.5)); }
+  :where(html[data-larger-text] [data-follows-text]) .text-2xl { font-size: calc(1.5rem * min(var(--lyra-text), 1.3)); line-height: calc(2rem * min(var(--lyra-text), 1.3)); }
+  :where(html[data-larger-text] [data-follows-text]) .text-\[28px\] { font-size: calc(28px * min(var(--lyra-text), 1.3)); }
+  :where(html[data-larger-text] [data-follows-text]) .text-3xl { font-size: calc(1.875rem * min(var(--lyra-text), 1.3)); line-height: calc(2.25rem * min(var(--lyra-text), 1.3)); }
+  :where(html[data-larger-text] [data-follows-text]) .text-figure { font-size: calc(34px * min(var(--lyra-text), 1.3)); }
+  :where(html[data-larger-text] [data-follows-text]) .leading-4 { line-height: calc(1rem * var(--lyra-text)); }
+  :where(html[data-larger-text] [data-follows-text]) .leading-5 { line-height: calc(1.25rem * var(--lyra-text)); }
+  :where(html[data-larger-text] [data-follows-text]) .leading-6 { line-height: calc(1.5rem * var(--lyra-text)); }
+  :where(html[data-larger-text] [data-follows-text]) .leading-\[12px\] { line-height: calc(12px * var(--lyra-text)); }
+  :where(html[data-larger-text] [data-follows-text]) .leading-\[14px\] { line-height: calc(14px * var(--lyra-text)); }
+  :where(html[data-larger-text] [data-follows-text]) .leading-\[16px\] { line-height: calc(16px * var(--lyra-text)); }
+  :where(html[data-larger-text] [data-follows-text]) .leading-\[18px\] { line-height: calc(18px * var(--lyra-text)); }
+}
+
+/*
+ * Home's setup row as the server sends it, before the browser's own answers are read. The early script
+ * (lib/setup-first-draw) leaves words in data-setup on <html>; a part drawn for one of them shows only with it, and a
+ * part that does not suit it goes. Only the first drawing carries these marks: once the app has read the browser they are gone.
+ */
+html:not([data-setup~='holds']) [data-setup-if='holds'],
+html:not([data-setup~='holds-us']) [data-setup-if='holds-us'],
+html:not([data-setup~='holds-other']) [data-setup-if='holds-other'],
+html:not([data-setup~='holds-mixed']) [data-setup-if='holds-mixed'],
+html:not([data-setup~='row-2']) [data-setup-if='row-2'],
+html:not([data-setup~='row-3']) [data-setup-if='row-3'],
+html:not([data-setup~='row-4']) [data-setup-if='row-4'],
+html:not([data-setup~='row-5']) [data-setup-if='row-5'],
+html:not([data-setup~='set-up']) [data-setup-if='set-up'],
+html:not([data-setup~='basics']) [data-setup-if='basics'],
+html:not([data-setup~='finished']) [data-setup-if='finished'],
+html:not([data-setup~='profile']) [data-setup-if='profile'],
+html:not([data-setup~='lists']) [data-setup-if='lists'],
+html:not([data-setup~='skipped']) [data-setup-if='skipped'],
+html:not([data-setup~='skip-profile']) [data-setup-if='skip-profile'],
+html:not([data-setup~='skip-markets']) [data-setup-if='skip-markets'],
+html:not([data-setup~='skip-strategy']) [data-setup-if='skip-strategy'],
+html:not([data-setup~='skip-capital']) [data-setup-if='skip-capital'],
+html[data-setup~='holds'] [data-setup-unless~='holds'],
+html[data-setup~='away'] [data-setup-unless~='away'],
+html[data-setup~='telegram-away'] [data-setup-unless~='telegram-away'],
+html[data-setup~='set-up'] [data-setup-unless~='set-up'],
+html[data-setup~='basics'] [data-setup-unless~='basics'],
+html[data-setup~='finished'] [data-setup-unless~='finished'],
+html[data-setup~='profile'] [data-setup-unless~='profile'],
+html[data-setup~='skip-profile'] [data-setup-unless~='skip-profile'],
+html[data-setup~='skip-markets'] [data-setup-unless~='skip-markets'],
+html[data-setup~='skip-strategy'] [data-setup-unless~='skip-strategy'],
+html[data-setup~='skip-capital'] [data-setup-unless~='skip-capital'],
+html[data-setup~='names'] [data-setup-closes] > :not(summary) {
+  display: none !important;
+}
+/* A Home cell that holds only a card for someone who owns something takes no room, and no gap, for anyone else. */
+html:not([data-setup~='holds']) [data-widget]:has(> [data-setup-if='holds']:only-child) {
+  display: none !important;
+}
+/*
+ * Home's place for the Telegram card goes with it, so it leaves no gap. A rule of its own: a browser that cannot read
+ * :has (Safari before 15.4) drops the whole rule it is in, and must not lose the list above with it.
+ */
+html[data-setup~='telegram-away'] [data-widget]:has(> [data-setup-unless~='telegram-away']) {
+  display: none !important;
+}
+html[data-setup~='names'] [data-setup-closes] > summary > svg {
+  /* Tailwind's own turn for an open row is the stronger rule without this. */
+  transform: none !important;
+}
+/* The account line has no line above it when it is the only thing left. */
+html[data-setup~='away'] [data-setup-visitor] > :last-child,
+html[data-setup~='finished']:not([data-setup~='basics']) [data-setup-visitor] > :last-child {
+  border-top-width: 0;
+}
+
+/*
+ * Home on a phone, in the page as the server sends it (lib/command-layout, PHONE_HOME). The server cannot see the
+ * screen, so it sends a laptop's cards in a laptop's order. Until the app has read the width, a narrow screen leaves out
+ * the cards a phone keeps in Customise and draws the rest in the phone's order; the app then draws that same Home
+ * itself, so nothing moves. A device that keeps its own Home ("own-home") is left as sent: the app is about to draw
+ * that order, and the phone's would only be shown to be taken away. The early script's test for it is a short one, and
+ * lib/setup-first-draw says which saved Home it misses.
+ */
+@media (max-width: 1099.98px) {
+  html:not([data-setup~='own-home']) [data-phone-first='off'] {
+    display: none !important;
+  }
+  html:not([data-setup~='own-home']) [data-phone-first='on'] {
+    order: var(--phone-at);
+  }
+}
+
+/*
  * A grid with only a breakpoint template has one implicit `auto` track below it, and auto tracks
  * grow to content width - which scrolled /watchlist and /simulation sideways (convention 03).
  */
@@ -619,6 +762,7 @@ pre[class*='font-mono'] {
   /* Pages that set the small size on a wrapper (privacy, terms, the AI card). */
   main :is(.text-sm, .text-xs) :is(p, li):not([class*='text-']) {
     font-size: 14px;
+    font-size: calc(14px * var(--lyra-text, 1)); /* Larger where the page follows the reader's text size. */
   }
   /* No control is drawn under 28px. Zero specificity, so a component can still say otherwise. */
   :where(button:not([role='switch']), summary, [role='tab'], select, input:not([type='checkbox'], [type='radio'], [type='hidden'])) {

@@ -1,4 +1,5 @@
 import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { nobodySignedIn } from '@/lib/auth/sign-in-check';
 import { formatCurrency } from '@/lib/format';
 import { PRESET_STRATEGIES } from '@/lib/strategy';
 
@@ -35,7 +36,18 @@ export interface UserConstraints {
    * real gap - a setup question they skipped - that the AI may ask about (audit rows 514, 523, 451).
    */
   fromProfile?: boolean;
+  /**
+   * The saved cash or currency could not be read, so neither is known: never "none saved", and never a reason to ask
+   * for it again. Whatever was read is still here. Null is someone with nothing saved, or nobody signed in.
+   */
+  unread?: boolean;
+  /** The dollar goal kept with the settings could not be read: never "no goal". A database without the column is not this. */
+  goalUnread?: boolean;
 }
+
+const UNREAD: UserConstraints = { unread: true };
+/** Postgres and PostgREST's ways of saying a column is not there. */
+const NO_COLUMN = new Set(['42703', 'PGRST204']);
 
 // Columns present since the onboarding baseline (migrations 003 + 022). Every one is guaranteed on
 // any project that has run the base schema, so this select can never 400 on a missing column.
@@ -54,9 +66,9 @@ export async function getUserConstraints(): Promise<UserConstraints | null> {
     const supabase = await createSupabaseServerClient();
     if (!supabase) return null;
 
-    const { data: userData } = await supabase.auth.getUser();
+    const { data: userData, error: signInError } = await supabase.auth.getUser();
     const user = userData.user;
-    if (!user) return null;
+    if (!user) return nobodySignedIn(signInError) ? null : UNREAD;
 
     const { data, error } = await supabase
       .from('operator_profiles')
@@ -64,13 +76,14 @@ export async function getUserConstraints(): Promise<UserConstraints | null> {
       .eq('user_id', user.id)
       .maybeSingle();
 
-    if (error || !data) return null;
+    if (error) return UNREAD;
+    if (!data) return null;
     const row = data as Record<string, unknown>;
 
     // Best-effort optional columns (e.g. goal_target_amount from migration 037). A project that has
     // not applied the migration simply returns no value here - the rest of the profile is unaffected.
     let goalTargetAmount: number | null = null;
-    const { data: optional } = await supabase
+    const { data: optional, error: optionalError } = await supabase
       .from('operator_profiles')
       .select(OPTIONAL_PROFILE_COLUMNS.join(', '))
       .eq('user_id', user.id)
@@ -84,10 +97,12 @@ export async function getUserConstraints(): Promise<UserConstraints | null> {
     }
 
     // Base currency is owned by profiles (written by the account API), not operator_profiles.
-    const { data: profile } = await supabase.from('profiles').select('base_currency').eq('id', user.id).maybeSingle();
+    const { data: profile, error: profileError } = await supabase.from('profiles').select('base_currency').eq('id', user.id).maybeSingle();
 
     return {
       fromProfile: true,
+      ...(profileError ? { unread: true } : {}),
+      ...(optionalError && !NO_COLUMN.has(optionalError.code) ? { goalUnread: true } : {}),
       experienceLevel: (row.experience_level as string) ?? undefined,
       investingStyle: (row.investing_style as string) ?? undefined,
       preferredTimeframe: (row.preferred_timeframe as string) ?? undefined,
@@ -111,7 +126,7 @@ export async function getUserConstraints(): Promise<UserConstraints | null> {
       beginnerHorizon: (row.beginner_horizon as string) ?? null,
     };
   } catch {
-    return null;
+    return UNREAD;
   }
 }
 
@@ -165,7 +180,7 @@ export function buildConstraintsBlock(c: UserConstraints, cardStatesGoal = false
   // currency code would throw in the formatter, so it counts as a missing one: the amount is given with
   // "currency not set", never as US dollars.
   const code = (c.baseCurrency ?? '').trim().toUpperCase();
-  const money = (value: number) => (/^[A-Z]{3}$/.test(code) ? formatCurrency(value, code) : `${formatCurrency(value, '')} (currency not set)`);
+  const money = (value: number) => (/^[A-Z]{3}$/.test(code) ? formatCurrency(value, code) : `${formatCurrency(value, '')} (${c.unread ? 'currency could not be read just now' : 'currency not set'})`);
   const cash = typeof c.cashAvailable === 'number' && c.cashAvailable > 0 ? c.cashAvailable : null;
 
   // A user who answered "never traded before" is a brand-new beginner. Treat experience as
@@ -177,8 +192,8 @@ export function buildConstraintsBlock(c: UserConstraints, cardStatesGoal = false
 
   if (cash !== null) lines.push(`- Cash available to deploy: ${money(cash)}`);
   if (typeof c.maxPositionSizePct === 'number' && c.maxPositionSizePct > 0) {
-    const ceiling = cash !== null ? ` (= ${money(cash * (c.maxPositionSizePct / 100))} max per position)` : '';
-    lines.push(`- Max position size: ${c.maxPositionSizePct}% of cash${ceiling}`);
+    // As Portfolio flags it: a share of what is held. No amount is given, because the holdings are not here to take it from.
+    lines.push(`- Max position size: ${c.maxPositionSizePct}% of the value of all their holdings, with cash not counted. Lyra flags a holding that grows past it. It is not a share of their cash, so state no amount for it.`);
   }
   if (typeof c.defaultTradeAmount === 'number' && c.defaultTradeAmount > 0) lines.push(`- Typical trade size: ${money(c.defaultTradeAmount)}`);
   if (typeof c.monthlyContribution === 'number' && c.monthlyContribution > 0) lines.push(`- Monthly top-up: ${money(c.monthlyContribution)}`);
@@ -220,7 +235,8 @@ export function buildConstraintsBlock(c: UserConstraints, cardStatesGoal = false
   }
   if (c.simulationEnabled) lines.push('- Paper/simulation mode is ON - no real money is at stake.');
 
-  const missing = c.fromProfile ? missingAnswersBlock(c) : '';
+  // An answer that could not be read may well have been given: it is not listed as one to ask for.
+  const missing = c.fromProfile && !c.unread ? missingAnswersBlock(c) : '';
   if (!lines.length) return missing;
   return `${missing ? `${missing}\n\n` : ''}YOUR PROFILE & CONSTRAINTS (CHECK ideas against these and relate them to the goal - flag when something breaches the max position size or does not fit the available cash - but never prescribe a share count or dollar amount; the NOT ADVICE rule wins):\n${lines.join('\n')}`;
 }

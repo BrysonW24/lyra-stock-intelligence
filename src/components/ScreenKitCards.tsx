@@ -6,9 +6,11 @@ import { useId, type ReactNode } from 'react';
 import Link from 'next/link';
 import { ChevronRight, Sparkles, X, type LucideIcon } from 'lucide-react';
 import { GitHubMark } from '@/components/GitHubMark';
+import { JourneyPulse } from '@/components/JourneyPulse';
 import { loadsAhead } from '@/components/kitLink';
 import { LogoTile } from '@/components/LogoTile';
-import { Action, ICON, IconTile, kitLabelClass, NOTICE_LINK, ScoreChip, Tag, TextAction, type TileGroup } from '@/components/ScreenKit';
+import { SKELETON } from '@/components/phone/Figure';
+import { Action, ICON, IconTile, kitLabelClass, NOTICE_LINK, ScoreChip, Tag, TextAction, type TagKind, type TileGroup } from '@/components/ScreenKit';
 
 /** One name in the mover pair. The caller formats the move, sign included ("+8.7%", "-8.8%"). */
 export type Mover = {
@@ -117,7 +119,7 @@ export function StatTiles({ tiles }: { tiles: StatTile[] }) {
   );
 }
 
-type OfferAction = { label: string } & ({ href: string; onClick?: never } | { href?: never; onClick: () => void });
+type OfferAction = { label: string } & ({ href: string; onClick?: never; disabled?: never } | { href?: never; onClick: () => void; /** While it runs. */ disabled?: boolean });
 
 /**
  * A card that offers one thing, as home.html and updates.html draw "Get Lyra on Telegram": the brand's
@@ -180,7 +182,7 @@ export function OfferCard({
             {action.label}
           </Action>
         ) : (
-          <Action onClick={action.onClick} wide quiet={quiet}>
+          <Action onClick={action.onClick} disabled={action.disabled} wide quiet={quiet}>
             {action.label}
           </Action>
         )
@@ -194,11 +196,14 @@ export function OfferCard({
  * A sample message for an offer's preview, as telegram-connect.html draws it (`.peek` holding a
  * `.msg`): the well, 12px inside, and on it a white bubble with its tail corner at the bottom left,
  * 14px words that keep the line breaks given (pass a new line as {'\n'}; bold what the render bolds
- * with <b>). A screen reader hears it as an example, never as a real message.
+ * with <b>). "Example" is printed over it, and a screen reader hears the same, so made-up figures for a
+ * real company are never taken for a message.
  */
 export function MessagePreview({ children, label = 'Example message' }: { children: ReactNode; label?: string }) {
   return (
     <div role="group" aria-label={label} className="rounded-control bg-well p-[12px]">
+      {/* Printed for the eye: the figures are made up. A screen reader has it from the group's name. */}
+      <p aria-hidden className="mb-[4px] text-small text-ink-3">Example</p>
       <div className="w-fit max-w-full whitespace-pre-line rounded-[14px] rounded-bl-[4px] bg-panel px-[11px] py-[8px] text-sub leading-[1.35] text-ink shadow-[0_8px_22px_-18px_rgba(15,29,36,0.35)]">
         {children}
       </div>
@@ -302,101 +307,80 @@ export function IssueCard({
   );
 }
 
-type StatusLink = { label: string; row?: boolean } & ({ href: string; onClick?: never } | { href?: never; onClick: () => void });
-
-const STATUS_LINK = 'inline-flex min-h-11 items-center text-body font-semibold text-blue-info hover:underline';
-const STATUS_ROW = 'flex min-h-[52px] items-center gap-[12px] border-t border-line px-[16px] first:border-t-0';
-// Always the card's last row, so its hover is rounded to the card's foot: the 14px corner less the
-// 1px border. Rounded, not clipped, so the focus ring still shows.
-const STATUS_ROW_LINK = 'flex min-h-[52px] w-full items-center gap-[12px] rounded-b-[13px] px-[16px] text-left transition hover:bg-panel';
-
 /**
- * What is on: the brand's icon with a title and one line, then rows with their value ("On"), lines
- * between rows only, then "Manage". Two drawings, as the offer card has:
- * - By default, home.html's "Telegram, connected": the icon at the top, a 16px title at 650 and a 14px
- *   line, a line under the head, and Manage as the last row (16px at 600 and an arrow).
- * - `large` is telegram-connect.html's "Telegram is on" / "This phone is on": the icon centred, a 20px
- *   bold title, the line 2px lower, no line under the head, and Manage as a blue link at the foot.
- * `link.row` puts Manage in a row or at the foot whichever head is drawn.
+ * What is on (telegram-connect-v3.html, frames 3, 20 and 26): the brand's icon with a 16px title and one 14px
+ * line, a tag at the right, a row for each thing with its value, and a quiet Manage at the foot. A row says
+ * its setting as a word: the card is drawn from a summary, and Manage opens the page that changes it.
  */
 export function StatusCard({
   icon,
   title,
   line,
+  tag,
+  note,
   rows = [],
+  children,
   link,
-  large = false,
 }: {
   /** The brand's own mark, 36px, or an `IconTile row`. */
   icon: ReactNode;
   title: string;
   line: string;
+  /** "On", or what is wrong. Leave it out while the thing is muted: `line` says so. */
+  tag?: { label: string; kind: TagKind };
+  /** What went wrong lately, as a `Notice`, straight under the head. */
+  note?: ReactNode;
   rows?: { name: string; second?: string; value: string }[];
-  link?: StatusLink;
-  large?: boolean;
+  /** The screen's own controls, under the rows. */
+  children?: ReactNode;
+  link?: { label: string } & ({ href: string; onClick?: never } | { href?: never; onClick: () => void });
 }) {
-  const linkRow = link ? (link.row ?? !large) : false;
-  const listed = rows.length > 0 || linkRow;
   return (
     <section aria-label={title} className="terminal-panel rounded-card">
-      <div className={`flex gap-[12px] p-[16px] ${large ? 'items-center' : 'items-start'}`}>
+      <div className="flex items-center gap-[12px] px-[16px] py-[12px]">
         <span aria-hidden className="inline-flex shrink-0">
           {icon}
         </span>
         <div className="min-w-0 flex-1">
-          <p className={large ? 'text-title font-bold leading-[1.15] text-ink' : 'text-body font-[650] leading-[1.4] text-ink'}>{title}</p>
-          <p className={`text-sub text-ink-2 ${large ? 'mt-[2px]' : 'leading-[1.4]'}`}>{line}</p>
+          <p className="text-body font-[650] leading-[1.4] text-ink">{title}</p>
+          <p className="text-sub leading-[1.4] text-ink-2">{line}</p>
         </div>
+        {tag ? (
+          <span className="shrink-0 whitespace-nowrap">
+            <Tag kind={tag.kind}>{tag.label}</Tag>
+          </span>
+        ) : null}
       </div>
-      {listed ? (
-        <ul className={large ? undefined : 'border-t border-line'}>
+      {note ? <div className="px-[16px] pb-[12px]">{note}</div> : null}
+      {rows.length ? (
+        <ul>
           {rows.map((row) => (
-            <li key={row.name} className={STATUS_ROW}>
+            <li key={row.name} className="flex min-h-[52px] items-center gap-[12px] border-t border-line px-[16px] py-[8px]">
+              {/* Neither line is ever cut: on a narrow phone it takes a second line, and the row grows with it. */}
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-body font-semibold text-ink">{row.name}</span>
-                {row.second ? <span className="block truncate text-xs text-ink-3">{row.second}</span> : null}
+                <span className="block break-words text-body font-semibold text-ink">{row.name}</span>
+                {row.second ? <span className="block break-words text-xs text-ink-3">{row.second}</span> : null}
               </span>
               <span className="shrink-0 text-right text-body font-semibold text-ink">{row.value}</span>
             </li>
           ))}
-          {link && linkRow ? (
-            <li className="border-t border-line first:border-t-0">
-              {link.href ? (
-                <Link href={link.href} prefetch={loadsAhead(link.href)} className={STATUS_ROW_LINK}>
-                  <StatusRowLabel label={link.label} />
-                </Link>
-              ) : (
-                <button type="button" onClick={link.onClick} className={STATUS_ROW_LINK}>
-                  <StatusRowLabel label={link.label} />
-                </button>
-              )}
-            </li>
-          ) : null}
         </ul>
       ) : null}
-      {link && !linkRow ? (
-        <div className="p-[16px]">
+      {children ? <div className="grid gap-[12px] border-t border-line px-[16px] pb-[16px] pt-[4px]">{children}</div> : null}
+      {link ? (
+        <div className="px-[16px] pb-[16px] pt-[4px]">
           {link.href ? (
-            <Link href={link.href} prefetch={loadsAhead(link.href)} className={STATUS_LINK}>
+            <Action href={link.href} wide quiet>
               {link.label}
-            </Link>
+            </Action>
           ) : (
-            <button type="button" onClick={link.onClick} className={STATUS_LINK}>
+            <Action onClick={link.onClick} wide quiet>
               {link.label}
-            </button>
+            </Action>
           )}
         </div>
       ) : null}
     </section>
-  );
-}
-
-function StatusRowLabel({ label }: { label: string }) {
-  return (
-    <>
-      <span className="min-w-0 flex-1 truncate text-body font-semibold text-ink">{label}</span>
-      <ChevronRight aria-hidden size={ICON.small} strokeWidth={ICON.stroke} className="shrink-0 text-ink-3" />
-    </>
   );
 }
 
@@ -443,13 +427,14 @@ export function WhoCard({
  * An answer from Lyra in Ask, as ask.html draws it: one card holding the words, then the names they are
  * about as `TickerRow`s (drawn by code from the scan, never typed by the model), then the answer chart.
  * `note` is code's line on the names that got no row ("Then NVDA 41 and MU 35."), quiet, straight under them.
+ * `sources` is where it came from, last in the card (ask-v3.html, frames 4 and 5).
  * `sample` puts the Sample data tag first, for an answer read from the built-in sample scan. A plain
  * answer is the words alone. Row lines run to the card's edges, as drawn.
  */
-export function AnswerCard({ sample = false, children, rows, note, chart }: { sample?: boolean; children: ReactNode; rows?: ReactNode; note?: ReactNode; chart?: ReactNode }) {
+export function AnswerCard({ sample = false, children, rows, note, chart, sources }: { sample?: boolean; children: ReactNode; rows?: ReactNode; note?: ReactNode; chart?: ReactNode; sources?: ReactNode }) {
   return (
     <div className="terminal-panel rounded-card">
-      <div className={`grid gap-[12px] p-[16px] text-body ${rows || note || chart ? 'pb-[8px]' : ''}`}>
+      <div className={`grid gap-[12px] p-[16px] text-body ${rows || note || chart || sources ? 'pb-[8px]' : ''}`}>
         {sample ? (
           <span>
             <Tag kind="caution">Sample data</Tag>
@@ -460,6 +445,7 @@ export function AnswerCard({ sample = false, children, rows, note, chart }: { sa
       {rows ? <ul className="[&>li]:px-[16px]">{rows}</ul> : null}
       {note ? <div className={`px-[16px] text-sub text-ink-3 ${rows ? 'pt-[8px]' : ''} ${chart ? 'pb-[4px]' : 'pb-[16px]'}`}>{note}</div> : null}
       {chart ? <div className="p-[16px] pt-[8px]">{chart}</div> : null}
+      {sources ? <div className={`px-[16px] pb-[12px] ${rows && !note && !chart ? 'pt-[8px]' : ''}`}>{sources}</div> : null}
     </div>
   );
 }
@@ -563,7 +549,7 @@ export function NextSteps({ steps, label = 'Next steps' }: { steps: NextStep[]; 
   );
 }
 
-const NEXT_STEP_DOT = { setup: 'bg-blue', look: 'bg-accent', failed: 'bg-negative', down: 'bg-negative' } as const;
+const NEXT_STEP_DOT = { setup: 'bg-blue', ask: 'bg-blue', look: 'bg-accent', failed: 'bg-negative', down: 'bg-negative' } as const;
 
 /**
  * One row of "Next for you", as ask-next-steps-v3.html draws it: a dot, one line of fact, one small line with
@@ -571,7 +557,7 @@ const NEXT_STEP_DOT = { setup: 'bg-blue', look: 'bg-accent', failed: 'bg-negativ
  * holding: the fact is Lyra's ("CBA.AX is 38% of your portfolio"), the button names a place or a set-up task
  * ("Open the trade check"). Not `NextSteps`, which is the row of chips under an answer in Ask.
  *
- * `kind` colours the dot and nothing else: `setup` (blue) to finish setting up, `look` (amber) for a fact about
+ * `kind` colours the dot and nothing else: `setup` (blue) to finish setting up, `ask` (blue) for a question, `look` (amber) for a fact about
  * a name, `failed` (red) for something that did not work, `down` (red) for a holding that fell. The words must
  * say it too. Words wrap and are never cut, and at 320 "Not now" drops under a long button. Goes in a `<ul>`, at
  * most three rows, and the card's one gradient, if it has one, is somewhere else. After "Not now" the caller
@@ -801,6 +787,48 @@ export function WeekDots({ days }: { days: WeekDay[] }) {
   );
 }
 
+/** One thing that could go wrong: the fact, then where it comes from or what it is set against. */
+export type Risk = { fact: string; from: string; href?: string };
+
+/**
+ * "What could go wrong", on the first view of a screen that shows a price, a holding or an idea (the design review of
+ * 25 Dec 2026, number 1). Up to three facts, each stored and each with its source or the reader's own limit under it
+ * ("EXA reports in 5 days", "You hold it · Results calendar"). Never a guess at how far a price could move:
+ * nothing stored says so. With no facts it draws nothing, since "no risks" is never true; where the facts could not
+ * be read, pass one that says that. A fact with an `href` opens what it is about.
+ */
+export function RiskCard({ risks }: { risks: Risk[] }) {
+  if (risks.length === 0) return null;
+  return (
+    <section aria-label="What could go wrong" className="terminal-panel rounded-panel p-[16px]">
+      <h2 className={kitLabelClass}>What could go wrong</h2>
+      <ul className="mt-[8px] grid gap-[8px]">
+        {risks.slice(0, 3).map(({ fact, from, href }) => {
+          const words = (
+            <span className="min-w-0 flex-1">
+              <span className="block break-words text-sub font-semibold text-ink">{fact}</span>
+              <span className="mt-[2px] block text-xs text-ink-2">{from}</span>
+            </span>
+          );
+          const look = 'flex min-h-[44px] items-center gap-[8px] rounded-control bg-accent-tint px-[12px] py-[8px]';
+          return (
+            <li key={fact}>
+              {href ? (
+                <Link href={href} prefetch={loadsAhead(href)} className={look}>
+                  {words}
+                  <ChevronRight aria-hidden size={ICON.small} strokeWidth={ICON.stroke} className="shrink-0 text-ink-2" />
+                </Link>
+              ) : (
+                <div className={look}>{words}</div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
 /** The lesson card's head: a small label, then the one big line at 20px. */
 function LessonHead({ label, line, progress }: { label: string; line: string; progress?: number }) {
   return (
@@ -809,7 +837,7 @@ function LessonHead({ label, line, progress }: { label: string; line: string; pr
       <h2 className="mt-[4px] text-title font-bold leading-[1.15] tracking-[-0.01em] text-ink">{line}</h2>
       {progress !== undefined && Number.isFinite(progress) ? (
         // learn-home.html's track bar, 10px under the line; the label says it in words, so it is not read.
-        <div aria-hidden className="mt-[10px] h-[8px] overflow-hidden rounded-full bg-well">
+        <div aria-hidden className="mt-[10px] h-[8px] overflow-hidden rounded-full bg-track">
           <div className="h-full rounded-full bg-blue" style={{ width: `${Math.round(Math.min(1, Math.max(0, progress)) * 100)}%` }} />
         </div>
       ) : null}
@@ -934,7 +962,7 @@ export function LessonJourney({ track, lessons, current }: { track: string; less
         if (i === next) {
           return (
             <g key={i} data-node="current">
-              <circle cx={x} cy={y} r={22} className="fill-blue-tint [transform-box:fill-box] [transform-origin:center] motion-safe:animate-journey-pulse" />
+              <JourneyPulse x={x} y={y} />
               <circle cx={x} cy={y} r={17} className="fill-blue" />
               <text x={x} y={y + 5} textAnchor="middle" className={`fill-white ${JOURNEY_NUMBER}`}>
                 {i + 1}
@@ -974,8 +1002,8 @@ export function LessonJourney({ track, lessons, current }: { track: string; less
 
 /**
  * One card of a lesson, as learn-lesson.html draws it: a small label, one big line, an optional
- * picture, then up to three short lines at 16px. A question card passes its answers as `children`
- * (`LessonAnswers`) in place of the lines.
+ * picture, then up to three short lines at 16px. Anything else goes in as `children` in place of the
+ * lines. A question's answers do not: `LessonAnswers` are boxes of their own, on the page.
  */
 export function LessonCard({
   label,
@@ -1026,7 +1054,7 @@ export function WinCard({ title = 'Lesson done', line, track }: { title?: string
       <div className="px-[16px] pb-[20px] pt-[26px] text-center">
         <span aria-hidden className="mx-auto mb-[12px] grid h-[84px] w-[84px] animate-pop place-items-center rounded-full bg-positive-tint text-positive motion-reduce:animate-none">
           {/* The render's own tick, a touch narrower than lucide's. */}
-          <svg width={44} height={44} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+          <svg aria-hidden width={44} height={44} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
             <path d="M5 12l5 5 9-11" />
           </svg>
         </span>
@@ -1042,7 +1070,7 @@ export function WinCard({ title = 'Lesson done', line, track }: { title?: string
           aria-valuemax={of}
           aria-valuenow={done}
           aria-valuetext={`${done} of ${of}`}
-          className="h-[8px] overflow-hidden rounded-full bg-well"
+          className="h-[8px] overflow-hidden rounded-full bg-track"
         >
           <span className="block h-full rounded-full bg-blue" style={{ width: `${(done / of) * 100}%` }} />
         </div>
@@ -1103,7 +1131,7 @@ export function FactorMeters({ factors, label }: { factors: Factor[]; label?: st
               */}
               {shown === null ? null : <span className="sr-only">, {shown} of 100</span>}
             </span>
-            <span aria-hidden className="mt-[6px] block h-[8px] overflow-hidden rounded-full bg-well">
+            <span aria-hidden className="mt-[6px] block h-[8px] overflow-hidden rounded-full bg-track">
               {shown ? <span className="block h-full rounded-full bg-blue" style={{ width: `${shown}%` }} /> : null}
             </span>
           </li>
@@ -1140,5 +1168,39 @@ export function FactorCard({
       ) : null}
       <FactorMeters factors={factors} />
     </section>
+  );
+}
+
+/**
+ * The room of a card that waits on a read, kept from the first drawing, so nothing under it moves when the answer
+ * arrives. `shape` is the card at its fullest, the most rows and lines it can show: it is laid out but never seen,
+ * heard or pressed, and every state is drawn over it. So the room is right at every width and text size, with no
+ * height typed in by hand.
+ *
+ * While `reading` has words, they are shown on one line ("Reading the month's prices") over a grey block that fills
+ * the rest of the room: a grey block alone reads as a fault. Then `children` is the answer, whichever it is: the
+ * figures, "nothing to say", or that the read failed. An answer fuller than `shape` is never cut: the room grows,
+ * which is the jump this piece is for, so `shape` has to be the fullest one. A shape of one line grows too, while it
+ * reads: the words and the grey block need 26px.
+ *
+ * Decide before the first drawing whether the card is there at all. A card that waits and then goes away moves the
+ * page as much as one that arrives late, so with nothing to say it says that.
+ */
+export function KeptRoom({ shape, reading, children }: { shape: ReactNode; reading?: string | null; children?: ReactNode }) {
+  return (
+    <div data-kept-room={reading ? 'reading' : 'read'} aria-busy={reading ? true : undefined} className="grid grid-cols-[minmax(0,1fr)]">
+      <div aria-hidden data-room-shape className="invisible col-start-1 row-start-1">{shape}</div>
+      {/* A plain block for the answer, as the shape is: in a flex column links stack and margins add up, so one answer had two heights. */}
+      <div data-room-state className={`col-start-1 row-start-1 min-w-0 ${reading ? 'flex flex-col' : ''}`}>
+        {reading ? (
+          <>
+            <p className="text-small text-ink-2">{reading}</p>
+            <span aria-hidden data-skeleton className={`mt-[8px] block min-h-0 flex-1 ${SKELETON}`} />
+          </>
+        ) : (
+          children
+        )}
+      </div>
+    </div>
   );
 }

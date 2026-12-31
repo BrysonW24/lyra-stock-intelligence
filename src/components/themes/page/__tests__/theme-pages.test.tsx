@@ -36,6 +36,31 @@ describe('the ten tiles', () => {
     expect(screen.getByRole('link', { name: /Companies/ }).textContent).toContain(`${listed} on Lyra's list`);
   });
 
+  it.each(themesWithFacts())('%s names the source of every tile and the day they were checked, with nothing to press first', async (slug) => {
+    const { container } = render(await ThemeDetailPage({ params: Promise.resolve({ slug }) }));
+    const facts = getThemeFacts(slug)!;
+    for (const { id } of PARTS) {
+      const tile = container.querySelector(`a[href="/themes/${slug}/${id}"]`)!;
+      const { tile: line, tileCredit, credit } = facts.parts[id];
+      expect(tile.textContent).toContain(line ? tileCredit ?? credit : "on Lyra's list");
+    }
+    expect(screen.getByText('Sources checked 25 Dec 2026')).toBeTruthy();
+  });
+
+  it.each([
+    ['cybersecurity', 'market-now', 'Gartner, IDC'],
+    ['cybersecurity', 'money-going-in', 'Company releases'],
+    ['cybersecurity', 'what-could-go-wrong', 'Microsoft'],
+    ['quantum-computing', 'what-they-sell', 'Amazon, Quantinuum, McKinsey second-hand'],
+    ['quantum-computing', 'where-it-could-go', 'Makers, news'],
+    ['quantum-computing', 'money-going-in', "IonQ's accounts, news"],
+    ['quantum-computing', 'what-could-go-wrong', 'News'],
+  ])('%s, %s: the tile credits only who gave its own line', async (slug, id, credit) => {
+    const { container } = render(await ThemeDetailPage({ params: Promise.resolve({ slug }) }));
+    const tile = container.querySelector(`a[href="/themes/${slug}/${id}"]`)!;
+    expect(tile.lastElementChild!.textContent).toBe(credit);
+  });
+
   it('leaves a theme with no approved facts on its own page', async () => {
     render(await ThemeDetailPage({ params: Promise.resolve({ slug: 'robotics-automation' }) }));
     expect(screen.getByText('The idea')).toBeTruthy();
@@ -89,8 +114,8 @@ describe('one part opened', () => {
     expect(screen.getByText('Agreed, not finished').closest('[hidden]')).toBeTruthy();
     cleanup();
     await openAll('money-going-in');
-    expect(screen.getAllByText('Not finished')).toHaveLength(2);
-    expect(screen.getAllByText('Finished')).toHaveLength(5);
+    expect(screen.getAllByText('Not finished')).toHaveLength(1);
+    expect(screen.getAllByText('Finished')).toHaveLength(6);
   });
 
   it('says which way each government went in words as well as colour, under its own headline', async () => {
@@ -113,6 +138,15 @@ describe('one part opened', () => {
     const { container } = await openPart('funds');
     const hacks = [...container.querySelectorAll('li')].filter((item) => /^HACK/.test(item.textContent ?? ''));
     expect(hacks.map((item) => item.textContent)).toEqual([expect.stringMatching(/^HACKASX.*A\$6\.70/), expect.stringMatching(/^HACKUS.*US\$6\.00/)]);
+  });
+
+  it('counts only funds with data in both the link and the heading, and names the missing funds', async () => {
+    await openPart('funds');
+    expect(screen.getByRole('link', { name: '6 funds with data' }).getAttribute('href')).toBe('/themes/cybersecurity/funds/all');
+    cleanup();
+    await openAll('funds');
+    expect(screen.getByRole('heading', { level: 1, name: '6 funds with data' })).toBeTruthy();
+    expect(screen.getByText(/BUG, WCBR and PSWD also trade/)).toBeTruthy();
   });
 
   it('shows initials and no photos', async () => {

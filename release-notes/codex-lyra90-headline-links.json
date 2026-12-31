@@ -1,0 +1,9 @@
+{
+  "title": "Keep alternate news links and check practice sale dates",
+  "highlights": [
+    "On the Wire and in Market Story, open Same headline elsewhere to see up to two other links and their publication times.",
+    "Matching headlines still take one place in the story. The extra links do not count as independent confirmation.",
+    "Practice checks sale dates against every open purchase before it saves a manual sale. If the price predates a purchase, the holding stays open."
+  ],
+  "bump": "patch"
+}

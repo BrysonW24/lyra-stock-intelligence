@@ -1,10 +1,13 @@
 import { cacheGet, cacheSet } from '@/lib/cache';
 import { chartAddress } from '@/lib/market/chart-address';
+import { answersForAnotherCompany } from '@/lib/market/same-company';
 import { isTickerSymbol } from '@/lib/recent-tickers';
 import { NOT_COVERED } from '@/lib/request-quote';
 import { isRetired } from '@/lib/retired-symbols';
 import { canReadAsxFeed, isAsxSymbol, readAsxQuote } from './eodhd-asx';
 import { localDayIso } from '@/lib/local-day';
+import { lastFinishedSession, listingOf } from '@/lib/price-as-of';
+import { validTimezone } from '@/lib/timezone';
 
 export interface MarketQuote {
   valid: boolean;
@@ -62,6 +65,8 @@ interface ChartRead {
   chart: YahooChart | null;
   /** The source's own "not found" (404). False for a chart, and for a source that did not answer. */
   missing: boolean;
+  /** Set when the source answered, but for another company now trading under this ticker. */
+  another?: true;
 }
 
 /** How far ahead of this machine's clock a price may be stamped before it is not believed. */
@@ -96,7 +101,8 @@ async function yahooChart(symbol: string, range: '1d' | '5d'): Promise<ChartRead
     if (!res.ok) return { chart: null, missing: res.status === 404 };
     const json = (await res.json()) as { chart?: { result?: YahooChart[] } };
     const chart = json.chart?.result?.[0] ?? null;
-    return { chart: chart && isListingAsked(chart, symbol) ? chart : null, missing: false };
+    if (!chart || !isListingAsked(chart, symbol)) return { chart: null, missing: false };
+    return (await answersForAnotherCompany(symbol, chart.meta)) ? { chart: null, missing: false, another: true } : { chart, missing: false };
   } catch {
     // A timeout or a request that never left: no answer either.
     return { chart: null, missing: false };
@@ -106,12 +112,20 @@ async function yahooChart(symbol: string, range: '1d' | '5d'): Promise<ChartRead
 function latestDatedClose(chart: YahooChart, symbol: string): { price: number; sessionDate: string } | null {
   const closes = chart.indicators?.quote?.[0]?.close ?? [];
   const timestamps = chart.timestamp ?? [];
-  const zone = chart.meta?.exchangeTimezoneName ?? (symbol.endsWith('.AX') ? 'Australia/Sydney' : 'America/New_York');
+  const listing = listingOf(symbol);
+  // A source zone cannot move a US or ASX bar onto another exchange day. For other listings use
+  // a valid source zone, then the listing's known zone rather than Sydney's default.
+  const zone = listing.sessions ? listing.zone : validTimezone(chart.meta?.exchangeTimezoneName) ?? listing.zone;
+  const finished = listing.sessions ? lastFinishedSession(symbol, new Date()) : null;
   for (let index = Math.min(closes.length, timestamps.length) - 1; index >= 0; index--) {
     const price = closes[index];
     const stamp = timestamps[index];
     if (typeof price !== 'number' || !Number.isFinite(price) || price <= 0 || !isPastStamp(stamp)) continue;
-    return { price, sessionDate: localDayIso(new Date(stamp * 1000), zone) };
+    const sessionDate = localDayIso(new Date(stamp * 1000), zone);
+    // A daily chart can include today's still-forming bar. Without a trusted regular-market
+    // timestamp it is not an exchange close, so fall back to the last finished session.
+    if (finished && sessionDate > finished) continue;
+    return { price, sessionDate };
   }
   return null;
 }
@@ -167,13 +181,21 @@ export async function lookupMarketQuoteUncached(rawIn: string): Promise<MarketQu
     chart = read.chart;
     missing = missing && read.missing;
   }
+  const noPrice = (): MarketQuote => ({
+    valid: false, symbol: raw, name: null, price: null, currency: null, exchange: null, changePercent: null,
+    error: `No dated market price found for ${raw}.`, ...(missing ? { notFound: true } : {}),
+  });
+  // The ticker is another company's now. A longer read would only bring more of its prices, so nothing else is asked.
+  if (read.another) return noPrice();
   const regularPrice = chart?.meta?.regularMarketPrice;
   const regularTime = chart?.meta?.regularMarketTime;
   const hasDatedRegularPrice = typeof regularPrice === 'number' && Number.isFinite(regularPrice)
     && regularPrice > 0 && isPastStamp(regularTime);
   let close = hasDatedRegularPrice ? null : latestDatedClose(chart ?? {}, resolved);
   if (!hasDatedRegularPrice && !close) {
-    chart = (await yahooChart(resolved, '5d')).chart ?? chart;
+    const week = await yahooChart(resolved, '5d');
+    if (week.another) return noPrice();
+    chart = week.chart ?? chart;
     close = latestDatedClose(chart ?? {}, resolved);
   }
   if ((!hasDatedRegularPrice && !close) || !chart?.meta?.currency) {
@@ -181,10 +203,7 @@ export async function lookupMarketQuoteUncached(rawIn: string): Promise<MarketQu
       const asxClose = await readAsxQuote(resolved);
       if (asxClose) return asxClose;
     }
-    return {
-      valid: false, symbol: raw, name: null, price: null, currency: null, exchange: null, changePercent: null,
-      error: `No dated market price found for ${raw}.`, ...(missing ? { notFound: true } : {}),
-    };
+    return noPrice();
   }
 
   const meta = chart.meta;

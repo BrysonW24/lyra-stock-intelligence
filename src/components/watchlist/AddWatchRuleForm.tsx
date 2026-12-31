@@ -2,27 +2,30 @@
 
 import { WATCH_SCORE } from '@/lib/score-bands';
 import { currencyLabel } from '@/lib/money-named';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { accountSave } from '@/lib/account-save';
+import { takeHandOver } from '@/lib/hand-over';
 import { isSupabaseConfigured } from '@/lib/supabase/client';
 import { Action, TextAction } from '@/components/ScreenKit';
 import { TextField } from '@/components/ScreenKitForms';
 import { outsideScan as outsideList, SOLO_NOT_SCORED_SHORT } from '@/lib/solo-not-scored';
 import { SuggestionNote } from '@/components/SuggestionNote';
 import { useUniverseSearch } from '@/lib/use-universe-search';
-import { addLocalWatchItem, loadLocalWatchlist, WATCHLIST_EDIT_EVENT, type LocalWatchItem } from '@/lib/local-watchlist';
+import { addLocalWatchItem, editLocalWatchItem, loadLocalWatchlist, WATCHLIST_EDIT_EVENT, type LocalWatchItem } from '@/lib/local-watchlist';
 import { TickerLogo } from '@/components/TickerLogo';
 import { checkListing } from '@/lib/listing-check';
 import { watchNumber, watchPrice } from '@/lib/watchlist-rule';
 import { requestTickerLookup } from '@/lib/request-quote';
-import { formatCurrency, formatNumber } from '@/lib/format';
+import { formatSharePrice, formatNumber } from '@/lib/format';
 import { tradeCurrency } from '@/lib/symbols';
 import { quoteWhen, quotedPriceLine, type QuoteWhen } from '@/lib/price-as-of';
 import { WATCH_FORM_MORE_EVENT } from '@/components/watchlist/WatchlistIntro';
 import { useAlertSheetOpen, useLevelHeld } from '@/components/watchlist/BookAlerts';
+import { holdInView } from '@/components/hold-in-view';
 import { savedButHeld } from '@/lib/alert-status';
 import { WATCHLIST_ALERTS_SENT } from '@/lib/notifications/watchlist-sending';
+import type { WatchlistRow } from '@/types/scanner';
 
 /**
  * "NVDA is $127.53 now." only for a price from the session open now; otherwise when it is from
@@ -31,11 +34,17 @@ import { WATCHLIST_ALERTS_SENT } from '@/lib/notifications/watchlist-sending';
  */
 export function quoteLine(symbol: string, price: number, quotedCurrency: string | null | undefined, when: QuoteWhen): string {
   const currency = tradeCurrency(symbol, quotedCurrency);
-  return quotedPriceLine(symbol, currency === 'unknown' ? formatNumber(price, 2) : formatCurrency(price, currency), when);
+  return quotedPriceLine(symbol, currency === 'unknown' ? formatNumber(price, 2) : formatSharePrice(price, currency), when);
 }
 
+/** As long as the listing check waits for one price (lib/listing-check.ts). */
+const LOOKUP_WAIT_MS = 12_000;
+/** Longer than the lookup: the account's own save checks the listing before it writes. */
+const SAVE_WAIT_MS = 20_000;
+const NOT_CONFIRMED = 'Lyra could not confirm this was saved, so check your connection and your list before trying again.';
+
 /** `scored` is Solo's own list of the names its scan scores. Without one, the form says nothing about scoring. */
-export function AddWatchRuleForm({ scored, onTour = false }: { scored?: readonly string[]; /** Look around: a name is kept on this device, as a holding is, and comes along when an account is made. */ onTour?: boolean }) {
+export function AddWatchRuleForm({ scored, watched, onTour = false, onOpen, folded = false }: { scored?: readonly string[]; /** The account's own rows: a name handed over that is already watched opens as an edit of its row. */ watched?: readonly WatchlistRow[]; /** Look around: a name is kept on this device, as a holding is, and comes along when an account is made. */ onTour?: boolean; /** Called when an edit or a name handed over needs the form: it may be folded (AddName). */ onOpen?: () => void; /** The form is folded away, so its More is not on the screen. */ folded?: boolean }) {
   const router = useRouter();
   const outsideScan = (symbol: string) => scored !== undefined && outsideList(symbol, scored);
   // The alert sheet has its own gradient button, so Add goes quiet behind it: one gradient on the screen.
@@ -56,76 +65,115 @@ export function AddWatchRuleForm({ scored, onTour = false }: { scored?: readonly
   const [status, setStatus] = useState<{ type: 'idle' | 'loading' | 'success' | 'error'; message?: string }>({
     type: 'idle',
   });
-  // Edit level on an account row saves to that row; typing another ticker makes it an add again.
-  const [editing, setEditing] = useState<{ id: string; symbol: string } | null>(null);
+  // Edit level saves to the row it was asked for, on an account by its id; typing another ticker makes it an add again.
+  const [editing, setEditing] = useState<{ id: string | null; symbol: string } | null>(null);
+  // The score box opens on 60. Only a score the reader typed is saved over one a watched name already has.
+  const scoreTyped = useRef(false);
   const [focused, setFocused] = useState(false);
   const [more, setMore] = useState(false);
+  // How many edits were asked for: each one brings the form into view, the same name twice included.
+  const [edits, setEdits] = useState(0);
   const [activeIdx, setActiveIdx] = useState(-1);
   // While More is open the line under the list names the score bands (the render's "Adding" frame).
   useEffect(() => {
-    window.dispatchEvent(new CustomEvent(WATCH_FORM_MORE_EVENT, { detail: { open: more } }));
+    window.dispatchEvent(new CustomEvent(WATCH_FORM_MORE_EVENT, { detail: { open: more && !folded } }));
     return () => {
       window.dispatchEvent(new CustomEvent(WATCH_FORM_MORE_EVENT, { detail: { open: false } }));
     };
-  }, [more]);
+  }, [more, folded]);
   // A level that would be thrown away is refused in words beside its box, never saved as no level.
   const [errors, setErrors] = useState<{ symbol?: string; targetPrice?: string; targetSignalScore?: string }>({});
+
+  const openOn = useCallback((item: LocalWatchItem & { id?: string }) => {
+    setEditing({ id: item.id ?? null, symbol: item.symbol });
+    scoreTyped.current = false;
+    setFormData((current) => ({ ...current, symbol: item.symbol, targetPrice: item.targetBuyPrice?.toString() ?? '', targetSignalScore: item.targetSignalScore?.toString() ?? '60', notes: item.notes ?? '' }));
+    // A saved score or note is behind "More": open it so an edit shows everything that is saved.
+    if (item.notes || (item.targetSignalScore != null && item.targetSignalScore !== WATCH_SCORE)) setMore(true);
+    setErrors({});
+    setStatus({ type: 'idle' });
+    setEdits((count) => count + 1);
+    onOpen?.();
+  }, [onOpen]);
 
   useEffect(() => {
     const edit = (event: Event) => {
       const item = (event as CustomEvent<LocalWatchItem & { id?: string }>).detail;
-      if (!item?.symbol) return;
-      setEditing(item.id ? { id: item.id, symbol: item.symbol } : null);
-      setFormData((current) => ({ ...current, symbol: item.symbol, targetPrice: item.targetBuyPrice?.toString() ?? '', targetSignalScore: item.targetSignalScore?.toString() ?? '60', notes: item.notes ?? '' }));
-      // A saved score or note is behind "More": open it so an edit shows everything that is saved.
-      if (item.notes || (item.targetSignalScore != null && item.targetSignalScore !== WATCH_SCORE)) setMore(true);
-      setErrors({});
-      setStatus({ type: 'idle' });
-      window.requestAnimationFrame(() => document.querySelector<HTMLInputElement>('#watch-rule input[name="targetPrice"]')?.focus());
+      if (item?.symbol) openOn(item);
     };
     window.addEventListener(WATCHLIST_EDIT_EVENT, edit);
     return () => window.removeEventListener(WATCHLIST_EDIT_EVENT, edit);
-  }, []);
+  }, [openOn]);
+
+  // "Set an alert" on Home leads here with a name, once. A name already watched is an edit of its row: the server
+  // refuses to add it twice, and its saved score and note stay as they are.
+  useEffect(() => {
+    const symbol = takeHandOver('price-level');
+    if (!symbol) return;
+    const row = watched?.find((each) => each.symbol.toUpperCase() === symbol);
+    openOn(row ? { id: row.id, symbol: row.symbol, targetBuyPrice: row.targetBuyZone ?? undefined, targetSignalScore: row.targetSignalScore, notes: row.notes } : { symbol });
+  }, [watched, openOn]);
+
+  // The form is under the list. Once the edit is drawn, the price box takes focus without moving the page, then the
+  // form's top goes under the page's top bar and stays there while the rows above it are still filling in.
+  useEffect(() => {
+    const form = document.getElementById('watch-rule');
+    if (edits === 0 || !form) return;
+    form.querySelector<HTMLInputElement>('input[name="targetPrice"]')?.focus({ preventScroll: true });
+    return holdInView(form);
+  }, [edits]);
 
   const query = formData.symbol.trim().toUpperCase();
-  const editingId = editing && editing.symbol === query ? editing.id : null;
+  const isEdit = editing !== null && editing.symbol === query;
+  const editingId = isEdit ? editing.id : null;
   const suggestions = useUniverseSearch(query).slice(0, 5);
   // The price the app already reads for this name, shown beside the level field (V4-108).
-  const [quote, setQuote] = useState<{ symbol: string; price: number | null; currency: string | null; asOf?: string | null; sessionDate?: string } | null>(null);
+  const [quote, setQuote] = useState<{ symbol: string; price: number | null; currency: string | null; asOf?: string | null; sessionDate?: string; source?: string } | null>(null);
   // With no ticker typed yet the label keeps its US default; a typed name Lyra cannot place gets no code in it.
   const priceCode = query ? currencyLabel(tradeCurrency(query, quote?.symbol === query ? quote.currency : null)) : 'USD';
   const shapeOk = /^[A-Z0-9][A-Z0-9.\-]{0,9}$/.test(query);
   useEffect(() => {
     if (!shapeOk) return;
     let live = true;
+    // Typing on, or leaving, stops the lookup. One that never answers is stopped too, and reads as no price.
+    const stop = new AbortController();
+    let tooSlow: number | undefined;
     const timer = window.setTimeout(async () => {
+      tooSlow = window.setTimeout(() => stop.abort(), LOOKUP_WAIT_MS);
       let price: number | null = null;
       let currency: string | null = null;
       let asOf: string | null = null;
       let sessionDate: string | undefined;
+      let source: string | undefined;
       try {
-        const body = (await (await requestTickerLookup(query, isSupabaseConfigured())).json()) as { valid?: boolean; price?: number | null; currency?: string | null; asOf?: string | null; sessionDate?: string };
+        const body = (await (await requestTickerLookup(query, isSupabaseConfigured(), stop.signal)).json()) as { valid?: boolean; price?: number | null; currency?: string | null; asOf?: string | null; sessionDate?: string; source?: string };
         if (body.valid && typeof body.price === 'number') {
           price = body.price;
           currency = body.currency ?? null;
           asOf = body.asOf ?? null;
           sessionDate = body.sessionDate;
+          source = body.source;
         }
       } catch {
         /* no price: said in words below */
       }
-      if (live) setQuote({ symbol: query, price, currency, asOf, sessionDate });
+      window.clearTimeout(tooSlow);
+      if (live) setQuote({ symbol: query, price, currency, asOf, sessionDate, source });
     }, 450);
     return () => {
       live = false;
       window.clearTimeout(timer);
+      window.clearTimeout(tooSlow);
+      stop.abort();
     };
   }, [query, shapeOk]);
   // The render's one line under the add row: "NVDA is $127.53 now.", or when the price is from.
   const priceNote = (() => {
     if (!shapeOk || !quote || quote.symbol !== query) return null;
     if (quote.price === null) return `No price available for ${query} right now.`;
-    const price = quoteLine(query, quote.price, quote.currency, quoteWhen({ symbol: query, asOf: quote.asOf, sessionDate: quote.sessionDate }));
+    const when = quoteLine(query, quote.price, quote.currency, quoteWhen({ symbol: query, asOf: quote.asOf, sessionDate: quote.sessionDate }));
+    // Whose price it is, as the lookup says: an ASX close can be another source's than Yahoo's.
+    const price = quote.source ? `${when} Price from ${quote.source}.` : when;
     return !isSupabaseConfigured() && outsideScan(query) ? `${price} ${SOLO_NOT_SCORED_SHORT}` : price;
   })();
   const showSuggestions = focused && query.length > 0 && suggestions.length > 0;
@@ -158,14 +206,20 @@ export function AddWatchRuleForm({ scored, onTour = false }: { scored?: readonly
     setErrors(next);
     if (next.targetSignalScore) setMore(true);
     if (Object.keys(next).length > 0) return;
-    const replaced = (onTour || !isSupabaseConfigured()) && loadLocalWatchlist().some((w) => w.symbol === formData.symbol.trim().toUpperCase());
+    const replaced = (onTour || !isSupabaseConfigured()) && loadLocalWatchlist().some((w) => w.symbol === query);
+    // A watched name typed again with nothing beside it: its rule is kept, and the message says so.
+    const unchanged = replaced && !isEdit && price === '' && formData.notes === '' && !(scoreTyped.current && score !== '');
     setStatus({ type: 'loading' });
+    // A save with no answer is stopped, so the button is never left on "Adding...". What was typed stays.
+    const stop = new AbortController();
+    const tooSlow = window.setTimeout(() => stop.abort(), SAVE_WAIT_MS);
 
     try {
       const response = await accountSave('/api/watchlist', {
         method: editingId ? 'PATCH' : 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(editingId ? { id: editingId, ...formData } : formData),
+        signal: stop.signal,
       }, onTour ? 'device' : undefined);
 
       const result = (await response.json()) as {
@@ -193,12 +247,12 @@ export function AddWatchRuleForm({ scored, onTour = false }: { scored?: readonly
           setStatus({ type: 'error', message: 'This ticker was not saved.' });
           return;
         }
-        const saved = addLocalWatchItem({
+        const saved = (isEdit ? editLocalWatchItem : addLocalWatchItem)({
           symbol: formData.symbol,
           targetBuyPrice: Number(formData.targetPrice) || undefined,
           // Persist the user's threshold - dropping it made the trigger board narrate a
           // "your 70 target" the user never set (2026-08-11 audit finding).
-          targetSignalScore: Number(formData.targetSignalScore) || undefined,
+          targetSignalScore: replaced && !isEdit && !scoreTyped.current ? undefined : Number(formData.targetSignalScore) || undefined,
           notes: formData.notes || undefined,
         });
         if (!saved) {
@@ -210,7 +264,9 @@ export function AddWatchRuleForm({ scored, onTour = false }: { scored?: readonly
         }
         setStatus({
           type: 'success',
-          message: `${replaced ? `Replaced your earlier rule for ${formData.symbol.trim().toUpperCase()} - saved on this device` : `Watching ${formData.symbol} - saved on this device`}${outsideScan(formData.symbol) ? `. ${SOLO_NOT_SCORED_SHORT}` : ''}`,
+          message: unchanged
+            ? `${query} is already on your watchlist, so nothing was changed.`
+            : `${replaced ? `Replaced your earlier rule for ${query} - saved on this device` : `Watching ${formData.symbol} - saved on this device`}${outsideScan(formData.symbol) ? `. ${SOLO_NOT_SCORED_SHORT}` : ''}`,
         });
       } else if (!result.ok) {
         setStatus({
@@ -226,6 +282,7 @@ export function AddWatchRuleForm({ scored, onTour = false }: { scored?: readonly
       }
 
       setEditing(null);
+      scoreTyped.current = false;
       // Reset form (back to the same stated default the form opens with)
       setFormData({
         symbol: '',
@@ -245,11 +302,11 @@ export function AddWatchRuleForm({ scored, onTour = false }: { scored?: readonly
       setTimeout(() => {
         setStatus({ type: 'idle' });
       }, 2000);
-    } catch (err) {
-      setStatus({
-        type: 'error',
-        message: err instanceof Error ? err.message : 'Unknown error',
-      });
+    } catch {
+      // No clear answer came back, so it may or may not have been saved.
+      setStatus({ type: 'error', message: NOT_CONFIRMED });
+    } finally {
+      window.clearTimeout(tooSlow);
     }
   };
 
@@ -257,7 +314,7 @@ export function AddWatchRuleForm({ scored, onTour = false }: { scored?: readonly
     <form onSubmit={handleSubmit} noValidate className="grid gap-[8px]">
       {/* One line: the ticker, an optional price level and Add. The boxes name themselves; their labels
           are kept for screen readers. The score and the note sit behind More. */}
-      <div className="grid grid-cols-[minmax(0,1.25fr)_minmax(98px,1fr)_auto] items-start gap-[8px]">
+      <div data-one-line className="grid grid-cols-[minmax(0,1.25fr)_minmax(98px,1fr)_auto] items-start gap-[8px]">
         <TextField
           label="Ticker"
           placeholder="Ticker"
@@ -288,6 +345,8 @@ export function AddWatchRuleForm({ scored, onTour = false }: { scored?: readonly
                 <button
                   key={s.symbol}
                   type="button"
+                  // The arrow keys and Return choose. Tab goes on to the next box: this list closes as the ticker is left.
+                  tabIndex={-1}
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => pickSuggestion(s.symbol)}
                   onMouseEnter={() => setActiveIdx(i)}
@@ -336,7 +395,10 @@ export function AddWatchRuleForm({ scored, onTour = false }: { scored?: readonly
           hint={WATCHLIST_ALERTS_SENT ? undefined : 'No alert is sent for this yet.'}
           error={errors.targetSignalScore}
           value={formData.targetSignalScore}
-          onChange={(targetSignalScore) => setFormData((prev) => ({ ...prev, targetSignalScore }))}
+          onChange={(targetSignalScore) => {
+            scoreTyped.current = true;
+            setFormData((prev) => ({ ...prev, targetSignalScore }));
+          }}
         />
         <TextField
           label="Note"

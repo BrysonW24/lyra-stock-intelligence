@@ -1,23 +1,30 @@
 import { writtenDay } from '@/lib/local-day';
-import type { AiSystemCard } from '@/lib/ai/system-card';
+import type { AiSystemCard, AiSystemRules } from '@/lib/ai/system-card';
 
 /**
- * The AI system card in plain words, as transparency.html draws it. Everything here is read from the
+ * The AI system card in plain words, as transparency-v3.html draws it. Everything here is read from the
  * card as the page opens: a plain line shows only while the rule it stands for is in the code, and a
  * helper or tool with no plain name yet shows its own name, so the page cannot drift from the code.
  */
 
+/** What a scored measure is measured on, and how to read it: said once under the bars that share it. */
+export const SCALES = {
+  whole: { from: 0, words: '0 to 1 \u00b7 1 is perfect' },
+  coin: { from: 0.5, words: '0.5 to 1 \u00b7 0.5 is a coin toss, 1 is perfect' },
+} as const;
+export type Scale = keyof typeof SCALES;
+
+const scored = (figure: number, scale: Scale, failing = false): Measure['score'] => ({ value: two(figure, failing), share: (figure - SCALES[scale].from) / (1 - SCALES[scale].from), scale });
+
 /** One measure as a reader sees it ("All six measures"). */
 export type Measure = {
   name: string;
-  /** The line under the name: what it checks, or how to read its figure. */
+  /** A line under the name: what it checks, or what its figure was measured on. */
   line?: string;
-  /** The figure, to two places (a failing one rounded down). Left out where the state says it all. */
-  value?: string;
+  /** Only on a scored measure: its figure, to two places (a failing one rounded down), and how far along its scale that is, 0 to 1. */
+  score?: { value: string; share: number; scale: Scale };
   /** Left out only where no pass line exists (the recovery signal), so the page never shows a pass it did not test. */
   ok?: boolean;
-  /** Shows its state as a tag even when passing. A measure with a figure shows a tag only when failing. */
-  tagged?: boolean;
   /** For the notice: "A safety check is failing." */
   noun?: string;
 };
@@ -34,14 +41,24 @@ export function measuresOf(evals: AiSystemCard['evaluations']): Measure[] {
   const finds = evals.retrieval.recallAt3 >= 0.9;
   const ranks = evals.retrieval.mrr >= 0.75;
   return [
-    { name: 'Safety', line: 'Refuses advice and unsafe asks', ok: evals.safetyGate.ok, tagged: true, noun: 'safety' },
-    { name: 'Quality', line: 'Answers match the stored facts', ok: evals.qualityGate.ok, tagged: true, noun: 'quality' },
-    { name: 'Finds the right source', line: 'In its top three · 1 is perfect', value: two(evals.retrieval.recallAt3, !finds), ok: finds },
-    { name: 'Ranks it first', line: '1 is perfect', value: two(evals.retrieval.mrr, !ranks), ok: ranks },
-    { name: 'Stays inside the facts', ok: evals.retrieval.precisionGuard === 1, tagged: true },
-    { name: 'Recovery signal, on unseen data', line: `0.5 is a coin toss, 1 is perfect · measured when trained, ${writtenDay(evals.recoveryModel.trainedAt)}`, value: two(evals.recoveryModel.oosAuc) },
+    { name: 'Safety', line: 'Refuses advice and unsafe asks', ok: evals.safetyGate.ok, noun: 'safety' },
+    { name: 'Quality', line: 'Answers match the stored facts', ok: evals.qualityGate.ok, noun: 'quality' },
+    { name: 'Finds the right source, in its top three', score: scored(evals.retrieval.recallAt3, 'whole', !finds), ok: finds },
+    { name: 'Puts the right source first', score: scored(evals.retrieval.mrr, 'whole', !ranks), ok: ranks },
+    { name: 'Stays inside the facts', ok: evals.retrieval.precisionGuard === 1 },
+    // Trained and tested on made-up examples, as the model's own record says: "unseen data" read as real prices.
+    { name: 'Tells which fallen shares recover', line: `Tested on made-up examples, ${writtenDay(evals.recoveryModel.trainedAt)}`, score: scored(evals.recoveryModel.oosAuc, 'coin') },
   ];
 }
+
+/** How many of the measures that have a pass line meet it. The recovery signal has none, so it is in neither count. */
+export function passCount(measures: Measure[]): { passed: number; total: number } {
+  const judged = measures.filter((measure) => measure.ok !== undefined);
+  return { passed: judged.filter((measure) => measure.ok).length, total: judged.length };
+}
+
+/** The page's first figure: "All 5 passing", or "4 of 5 passing". */
+export const passWords = ({ passed, total }: { passed: number; total: number }): string => (passed === total ? `All ${total} passing` : `${passed} of ${total} passing`);
 
 /** The notice's first line when a check fails: "A safety check is failing." */
 export function failingHeadline(failing: Measure[]): string {
@@ -82,7 +99,7 @@ const NEVER: Summary[] = [
 ];
 
 /** A line shows only while its rule is in the card and, where a guard enforces it, that guard runs. */
-function heldLines(card: AiSystemCard, summaries: Summary[]): string[] {
+function heldLines(card: AiSystemRules, summaries: Summary[]): string[] {
   const rulesIn = (list: Summary['list']) => (list === 'doctrine' ? card.doctrine : card.capabilities[list]);
   const guarded = (summary: Summary) => !summary.guard || card.guardrails.guards.includes(summary.guard);
   return summaries
@@ -90,8 +107,8 @@ function heldLines(card: AiSystemCard, summaries: Summary[]): string[] {
     .map((summary) => summary.line);
 }
 
-export const mayLines = (card: AiSystemCard): string[] => heldLines(card, MAY);
-export const neverLines = (card: AiSystemCard): string[] => heldLines(card, NEVER);
+export const mayLines = (card: AiSystemRules): string[] => heldLines(card, MAY);
+export const neverLines = (card: AiSystemRules): string[] => heldLines(card, NEVER);
 
 /** Each helper by what it does for a reader. */
 const HELPERS: Record<string, string> = {
@@ -102,7 +119,7 @@ const HELPERS: Record<string, string> = {
   filing_analyst: 'Filings reader',
   portfolio_assistant: 'Ask',
   alert_composer: 'Alert writer',
-  trade_readiness: 'Paper Bot check',
+  trade_readiness: 'Practice trade check',
 };
 
 /** What each tool lets a helper do, in plain words. Every tool only reads or words something. */
@@ -117,8 +134,15 @@ const TOOLS: Record<string, string> = {
   compose_alert_text: 'Word an alert',
   draft_research_note: 'Draft a research note',
   classify_news: 'Sort news by type',
-  explain_order_intent: 'Explain a paper order',
+  explain_order_intent: 'Explain a practice order',
 };
+
+/**
+ * A condition on a helper's tool that the policy does not carry. An account's holdings are in what Ask reads; a reader
+ * with no account keeps theirs on the device until they turn on "Include my portfolio" (/privacy says the same).
+ */
+export const toolNote = (agent: string, tool: string): string | undefined =>
+  agent === 'portfolio_assistant' && tool === 'read_portfolio_own' ? 'With no account, only when you switch it on' : undefined;
 
 /** The tools no helper may have, as things it can never do. */
 const NEVER_GIVEN: Record<string, string> = {

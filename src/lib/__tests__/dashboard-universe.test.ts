@@ -43,7 +43,7 @@ const signal = (symbol: string, candle_time: string, timeframe = '1h') => ({
   rsi_summary: null, macd_summary: null, volume_summary: null, trend_summary: null, price_summary: null, raw_payload: null,
 });
 const ticker = (symbol: string, signals: unknown[], scan_timeframe: string | null = '1h') => ({
-  symbol, company_name: symbol, sector: null, industry: null, category: null, exchange: 'NASDAQ', is_active: true,
+  symbol, company_name: symbol, sector: null, industry: null, category: null, exchange: 'NASDAQ', is_active: true, scan_enabled: true,
   scan_timeframe, stock_signals: signals,
 });
 
@@ -59,6 +59,24 @@ describe('loadTickersWithLatestSignal', () => {
     expect(result.failed).toBe(false);
     expect(result.tickers).toHaveLength(140);
     expect(new Set(result.signals.map((s) => s.symbol)).size).toBe(140);
+  });
+
+  it.each([600, 1000, 2300])('loses no name when the list is %i long, however many pages that takes', async (size) => {
+    const names = Array.from({ length: size }, (_, i) => `T${String(i).padStart(4, '0')}`);
+    const universe = names.map((name) => ticker(name, [signal(name, NEWEST)]));
+    // The database's own rule: never more than 1,000 rows an answer, whatever is asked for.
+    const { client, calls } = recordingClient(({ ops }) => {
+      const range = ops.find(([name]) => name === 'range')?.[1] as [number, number] | undefined;
+      const limit = ops.find(([name, args]) => name === 'limit' && args.length === 1)?.[1][0] as number | undefined;
+      const [from, to] = range ?? [0, (limit ?? 1000) - 1];
+      return { data: universe.slice(from, Math.min(to + 1, from + 1000)) };
+    });
+
+    const result = await loadTickersWithLatestSignal(client);
+
+    expect(result.tickers.map((t) => t.symbol)).toEqual(names);
+    expect(new Set(result.signals.map((s) => s.symbol)).size).toBe(size);
+    expect(calls).toHaveLength(Math.floor(size / 1000) + 1);
   });
 
   it('asks for exactly one newest signal per ticker, on the scan timeframe (the index-backed shape)', async () => {
@@ -116,6 +134,15 @@ describe('loadTickersWithLatestSignal', () => {
     expect(calls).toHaveLength(2);
     expect(calls[1].ops).toContainEqual(['in', ['symbol', ['BHP']]]);
     expect(result.signals.map((s) => s.symbol).sort()).toEqual(['BHP', 'NVDA']);
+  });
+
+  it('reports failure when the names on another timeframe could not be read, rather than leave them with no score', async () => {
+    const { client } = recordingClient((call) =>
+      call.ops.some(([name, args]) => name === 'eq' && args[1] === '1d')
+        ? { error: { message: 'restricted' } }
+        : { data: [ticker('NVDA', [signal('NVDA', NEWEST)]), ticker('BHP', [], '1d')] },
+    );
+    expect((await loadTickersWithLatestSignal(client)).failed).toBe(true);
   });
 
   it('falls back to a universe-sized read when the embed is unavailable, never a fixed 80', async () => {

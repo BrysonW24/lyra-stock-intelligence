@@ -46,7 +46,7 @@ for (const width of [320, 375, 393, 430]) {
           row.boundingBox(),
           row.getByText(/·/).boundingBox(),
           row.getByText(/^(NWRX|HGDX\.AX|ADBX)$/).boundingBox(),
-          row.getByText(/^A?\$/).boundingBox(),
+          row.getByText(/^(US|A)\$/).boundingBox(),
         ]);
         expect(company!.width, 'the company has the row, less the small line').toBeGreaterThan(all!.width * 0.7);
         expect(company!.height, 'a long company takes three lines at most').toBeLessThan(56);
@@ -59,6 +59,28 @@ for (const width of [320, 375, 393, 430]) {
   }
 }
 
+for (const width of [360, 375, 390, 430]) {
+  test(`the row that names the lines is one line high, so the page holds still as they arrive, at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 852 });
+    await asReturningVisitor(page);
+    await page.goto(ADDRESS);
+    const row = page.locator('[data-lines-span]');
+    await expect(row).toContainText('lines show 30 days');
+    const heights = await row.evaluate((span) => {
+      const card = span.closest('section')!;
+      const tall = () => card.getBoundingClientRect().height;
+      const read = tall();
+      // Only the scale changes from day to day; the words before it are the card's own.
+      span.querySelector('[data-lines-range]')!.textContent = ', -100% to +200%';
+      const longest = tall();
+      span.textContent = '\u00a0';
+      return { read, longest, waiting: tall() };
+    });
+    expect(heights.read).toBeCloseTo(heights.waiting, 1);
+    expect(heights.longest).toBeCloseTo(heights.waiting, 1);
+  });
+}
+
 test('from 640px the row is as drawn: the company under the ticker, beside the logo', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await asReturningVisitor(page);
@@ -67,7 +89,7 @@ test('from 640px the row is as drawn: the company under the ticker, beside the l
   const [company, symbol, price] = await Promise.all([
     row.getByText(/·/).boundingBox(),
     row.getByText('HGDX.AX', { exact: true }).boundingBox(),
-    row.getByText(/^A?\$/).boundingBox(),
+    row.getByText(/^(US|A)\$/).boundingBox(),
   ]);
   expect(Math.abs(company!.x - symbol!.x)).toBeLessThanOrEqual(1);
   expect(company!.y).toBeGreaterThanOrEqual(symbol!.y + symbol!.height - 1);

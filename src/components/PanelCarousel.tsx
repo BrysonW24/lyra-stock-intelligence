@@ -85,7 +85,7 @@ export function PanelCarousel({ slides }: { slides: CarouselSlide[] }) {
             aria-label="Previous panel"
             className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-cell border border-line-strong bg-panel p-1 md:min-h-7 md:min-w-7 md:[@media(pointer:coarse)]:min-h-11 md:[@media(pointer:coarse)]:min-w-11 text-ink-2 transition enabled:hover:text-ink disabled:opacity-30"
           >
-            <ChevronLeft size={14} />
+            <ChevronLeft aria-hidden size={14} />
           </button>
           <button
             type="button"
@@ -94,7 +94,7 @@ export function PanelCarousel({ slides }: { slides: CarouselSlide[] }) {
             aria-label="Next panel"
             className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-cell border border-line-strong bg-panel p-1 md:min-h-7 md:min-w-7 md:[@media(pointer:coarse)]:min-h-11 md:[@media(pointer:coarse)]:min-w-11 text-ink-2 transition enabled:hover:text-ink disabled:opacity-30"
           >
-            <ChevronRight size={14} />
+            <ChevronRight aria-hidden size={14} />
           </button>
         </div>
       </div>

@@ -4,8 +4,8 @@ families are unusually active on, and rewrite `crossover_signals` (board row 526
 The engine (engine.py) is pure; this file only reads tables and writes the result. A family with too little
 history for a name is "not measured" (no reading), never zero. Families read here: awards (`gov_awards`),
 insider (`insider_buys`), market_events, news (`scout_items`) and tape (strong and watchlist setups in
-`stock_signals`). Filings and institutions have no per-name daily history yet and are not read, and nothing
-claims they are.
+`stock_signals`). Tape is Lyra's own scan, so it is measured and never counted as a source. Filings and
+institutions have no per-name daily history yet and are not read, and nothing claims they are.
 
 Run: python -m workers.crossover.main
 """
@@ -26,6 +26,7 @@ from workers.crossover.engine import (
     find_crossovers,
     zscore,
 )
+from workers.market_events.companies import EX_DIVIDEND, check_companies
 from workers.stock_scanner.config import load_settings
 from workers.stock_scanner.log_safety import describe_error
 from workers.stock_scanner.logger import get_logger
@@ -35,6 +36,12 @@ LOGGER = get_logger("crossover")
 
 WINDOW_DAYS = 14        # about ten trading days
 BASELINE_DAYS = 80      # trailing windows measured over this long before the window
+OWN_FAMILIES = {"tape"}  # the page says "independent sources", and Lyra's own scan is not independent of Lyra
+
+
+def independent(readings: list[Reading]) -> list[Reading]:
+    """The readings that may count towards a crossover: every family but Lyra's own."""
+    return [reading for reading in readings if reading.family not in OWN_FAMILIES]
 
 
 def daily_counts(days: list[date]) -> dict[date, int]:
@@ -42,6 +49,13 @@ def daily_counts(days: list[date]) -> dict[date, int]:
     for day in days:
         counts[day] += 1
     return counts
+
+
+def _source(name: Any, url: Any, read_at: Any) -> Source | None:
+    """An outside item as the story can show it: a link that opens and the time it was read, or nothing."""
+    if not str(url or "").startswith("https://") or not read_at:
+        return None
+    return Source(str(name), str(url), str(read_at))
 
 
 def window_reading(family: str, symbol: str, days: list[date], sources: list[Source], today: date, theme: str | None = None) -> Reading | None:
@@ -73,7 +87,7 @@ def insider_reading(symbol: str, rows: list[dict[str, Any]], today: date, theme:
     buyers = {row["owner_cik"] for row in fresh}
     if len(buyers) < INSIDER_CLUSTER:
         return None
-    sources = tuple(Source("SEC Form 4", row["source_url"], str(row.get("read_at") or "")) for row in fresh if row.get("source_url"))
+    sources = tuple(source for row in fresh if (source := _source("SEC Form 4", row.get("source_url"), row.get("read_at"))))
     return Reading(symbol, "insider", Z_UNUSUAL + len(buyers) - INSIDER_CLUSTER, f"{len(buyers)} insiders bought shares in the last {WINDOW_DAYS} days", sources, theme)
 
 
@@ -107,21 +121,29 @@ def load_readings(client: Any, today: date, theme_of: dict[str, str]) -> tuple[l
             sources[(family, symbol)].append(source)
 
     for row in read("gov_awards", "id,kind,tickers,award_date,source_name,source_url,read_at", "award_date"):
-        if row.get("kind") == "new_contract":
+        if row.get("kind") in ("new_contract", "small_contract"):
             continue  # the same contract can also be held as a named company's award: counting both doubles it
         day = _day(row.get("award_date"))
         for symbol in row.get("tickers") or []:
-            add("awards", symbol, day, Source(row.get("source_name") or "Federal award", row["source_url"], str(row.get("read_at") or "")) if row.get("source_url") else None)
+            add("awards", symbol, day, _source(row.get("source_name") or "Federal award", row.get("source_url"), row.get("read_at")))
             if day and day > window_start:
                 weights[symbol].append(Weight("government", "federal award in the window", 1.25))
-    for row in read("market_events", "id,tickers,session_date,source_name,source_url,read_at", "session_date"):
+    events = read("market_events", "id,subject,tickers,session_date,source_name,source_url,read_at", "session_date")
+    # An ex-dividend notice counts only once its ticker is known to be the same company still. Only notices recent
+    # enough to be counted or listed tonight are asked about; the rest are read as before.
+    dated = [row for row in events if str(row.get("subject") or "").startswith(EX_DIVIDEND) and (day := _day(row.get("session_date"))) and day > window_start]
+    refused, unread = check_companies(client, {symbol for row in dated for symbol in row.get("tickers") or []})
+    left_out = {row["id"] for row in dated if set(row.get("tickers") or []) & (refused | unread)}
+    for row in events:
+        if row["id"] in left_out:
+            continue
         day = _day(row.get("session_date"))
         for symbol in row.get("tickers") or []:
-            add("market_events", symbol, day, Source(row.get("source_name") or "Market move", row["source_url"], str(row.get("read_at") or "")) if row.get("source_url") else None)
+            add("market_events", symbol, day, _source(row.get("source_name") or "Market move", row.get("source_url"), row.get("read_at")))
     for row in read("scout_items", "id,symbols,published_at,url,title,created_at", "published_at"):
         day = _day(row.get("published_at"))
         for symbol in row.get("symbols") or []:
-            add("news", symbol, day, Source(str(row.get("title"))[:90], row["url"], str(row.get("created_at") or "")) if row.get("url") else None)
+            add("news", symbol, day, _source(str(row.get("title"))[:90], row.get("url"), row.get("created_at")))
     for row in read("stock_signals", "id,symbol,candle_time,signal_status", "candle_time"):
         if row.get("signal_status") in ("strong_setup", "watchlist_setup"):
             add("tape", row["symbol"], _day(row.get("candle_time")), Source("Lyra scan", f"/tickers/{row['symbol']}", str(row.get("candle_time"))))
@@ -191,7 +213,8 @@ def main() -> None:
     try:
         from workers.crossover.themes import theme_by_symbol
 
-        readings, weights = load_readings(repo.client, today, theme_by_symbol())
+        measured, weights = load_readings(repo.client, today, theme_by_symbol())
+        readings = independent(measured)
         rows = [to_row(c, today) for c in find_crossovers(readings, weights, today.isoformat())]
         written = record(repo.client, rows)
         LOGGER.info("crossover: crossovers=%s readings=%s", written, len(readings))

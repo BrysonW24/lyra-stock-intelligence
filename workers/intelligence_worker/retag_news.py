@@ -32,16 +32,20 @@ def _every(client, table: str, columns: str) -> list[dict]:
 
 def retag(client, apply: bool = False) -> dict:
     universe = _default_universe()
-    summaries = {
-        (row["headline"], row["source"]): row.get("summary") or ""
-        for row in _every(client, "news_items", "id, headline, source, summary")
-    }
+    # One outlet can run two stories under one headline, and a tag does not say which it is for. Every summary is kept,
+    # so a tag is only wrong when none of them names the company.
+    summaries: dict[tuple[str, str], list[str]] = {}
+    for row in _every(client, "news_items", "id, headline, source, summary"):
+        summaries.setdefault((row["headline"], row["source"]), []).append(row.get("summary") or "")
 
     def names(ticker: str, headline: str, source: str) -> bool:
         if ticker not in universe:
             return True  # not one the matcher knows, so not one it can judge
-        text = f"{headline} {summaries.get((headline, source), '')}"
-        return mentions_company(text, ticker, universe[ticker]["company_name"])
+        company = universe[ticker]["company_name"]
+        return any(
+            mentions_company(f"{headline} {summary}", ticker, company)
+            for summary in summaries.get((headline, source), [""])
+        )
 
     mappings = _every(client, "ticker_news_map", "id, ticker, headline, source")
     wrong = [row["id"] for row in mappings if not names(row["ticker"], row["headline"], row["source"])]

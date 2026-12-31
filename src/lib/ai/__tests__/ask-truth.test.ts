@@ -206,6 +206,18 @@ describe('a next step never asks the question just asked, in other words', () =>
     expect(asksAgain({ text: step, from: 'scan' }, question)).toBe(true);
   });
 
+  it('reads a very long run of marks once, and the marks a question ends in change nothing', () => {
+    const again = (question: string) => asksAgain({ text: 'What is new this week?', from: 'scan' }, question);
+    const marks = '.'.repeat(31_000);
+    const started = performance.now();
+    // Each question is read against several steps.
+    for (let step = 0; step < 10; step += 1) expect(again(`a${marks}a`)).toBe(false);
+    expect(again(`What is new this week${marks}`)).toBe(true);
+    expect(performance.now() - started).toBeLessThan(1_000);
+    for (const ending of ['', '?', '.', '!', '...', '?!', ' ? ', '? \n']) expect(again(`What is new this week${ending}`)).toBe(true);
+    for (const other of ['???', 'What is new this week? Now', 'What is new? This week?', 'What is new this week,']) expect(again(other)).toBe(false);
+  });
+
   it('reads a named step against the name asked about', () => {
     expect(asksAgain({ text: 'How does the scan read NVDA?', from: 'question', symbol: 'NVDA' }, "What is NVDA's setup on the scan?")).toBe(true);
     expect(asksAgain({ text: 'What does NVDA do?', from: 'question', symbol: 'NVDA' }, "What is NVDA's setup on the scan?")).toBe(false);

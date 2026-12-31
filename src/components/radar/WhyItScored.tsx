@@ -1,18 +1,26 @@
 'use client';
 
 import Link from 'next/link';
-import { Action, ListCard, PlainRow, SourceLine } from '@/components/ScreenKit';
+import type { ReactNode } from 'react';
+import { Action, ListCard, PlainRow, SourceLine, Tag } from '@/components/ScreenKit';
 import { FactorCard, ScoreHead, type Factor } from '@/components/ScreenKitCards';
 import { OpeningRow, PageHeader } from '@/components/ScreenKitForms';
 import { DataLabel } from '@/components/phone/DataLabel';
+import { hasComparableScore } from '@/components/radar/comparable-score';
+import { OpenedPrice } from '@/components/radar/OpenedPrice';
 import { scannedWords } from '@/components/radar/words';
 import { formatNumber } from '@/lib/format';
-import { DEFAULT_DAY_ZONE, dayLabel } from '@/lib/local-day';
+import { DEFAULT_DAY_ZONE, dayLabel, withWeekday } from '@/lib/local-day';
+import type { IndustryMoves } from '@/lib/market/against-industry-read';
 import { NEAR_LOW_PCT, RSI_BAND } from '@/lib/reading-words';
+import { AGAINST_TITLE, aheadWords, industryHref } from '@/components/tickers/against-industry';
+import { ScoreChanges } from '@/components/tickers/ScoreChanges';
 import { buildScoreBreakdown } from '@/lib/score-breakdown';
-import { MIN_SAMPLE_FOR_CONFIDENCE, WIN_THRESHOLD_PCT, dateWithAge, type TrackRecordGroup } from '@/lib/track-record';
+import type { TickerPageMode } from '@/lib/ticker-screen';
+import { MIN_SAMPLE_FOR_CONFIDENCE, WIN_THRESHOLD_PCT, dateWithAge, roseCount, type TrackRecordGroup } from '@/lib/track-record';
 import type { ScoreBreakdown, SignalRow, SignalStatus } from '@/types/scanner';
 import { FIRST_SCAN, isKnown, NO_CHANGE, STATUS_WORD } from '@/lib/score-words';
+import { isPreviousTradingDay, rulesChanged } from '@/lib/score-comparison';
 import { readBasis, sinceRead } from '@/components/tickers/ScanDeltaPanel';
 import { ScoreLabel } from '@/components/track-record/ScoreLabel';
 
@@ -70,14 +78,15 @@ function factorsOf(signal: SignalRow): Factor[] {
 }
 
 /**
- * The score's change against what it was read against: the previous trading day for a daily read
+ * The score's change against what it was read against: the previous available close for a daily read
  * (always on Solo, which has no scan), the last scan for a stored hourly scan. A sample row compares
  * nothing, so it gets no change words: the example label above says its figures are made up.
  */
-function changeWords(signal: SignalRow, solo: boolean): string | null {
+function changeWords(signal: SignalRow, solo: boolean, comparable: boolean): string | null {
   const since = sinceRead(signal, solo);
   if (!since) return null;
   if (!isKnown(signal.scoreDelta)) return FIRST_SCAN;
+  if (!comparable) return 'no comparable prior score';
   const step = Math.round(signal.scoreDelta);
   if (step === 0) return `${NO_CHANGE} ${since}`;
   return `${step > 0 ? 'up' : 'down'} ${Math.abs(step)} ${since}`;
@@ -100,7 +109,7 @@ function ScoreBefore({ signal, solo }: { signal: SignalRow; solo: boolean }) {
   const basis = readBasis(signal, solo);
   if (basis === 'sample' || !isKnown(signal.score) || !isKnown(signal.scoreDelta)) return null;
   // The render's "Last scan" where the score before was a scan's; a daily score is measured against a close, and says so.
-  return <PlainRow tall name={basis === 'daily' ? 'The trading day before' : 'Last scan'} value={String(Math.round(signal.score) - Math.round(signal.scoreDelta))} />;
+  return <PlainRow tall name={basis === 'daily' ? (isPreviousTradingDay(signal) ? 'The trading day before' : 'Previous available close') : 'Last scan'} value={String(Math.round(signal.score) - Math.round(signal.scoreDelta))} />;
 }
 
 /** What names with this status went on to do over 20 trading days, from the labelled outcomes, and what that counts on a tap. */
@@ -112,28 +121,36 @@ function HowItHasDone({ signal, record, solo, example }: { signal: SignalRow; re
   const counted = !solo && !example && month && month.n > 0 ? month : null;
   const count = counted ? formatNumber(counted.n, 0) : '';
   const rate = !counted || counted.n < MIN_SAMPLE_FOR_CONFIDENCE || counted.winRatePct === null ? null : Math.round(counted.winRatePct);
+  // The day the record is measured to. A figure with no day to it is not shown.
+  const to = record?.kind === 'ready' ? record.to : null;
   const said = (): { second: string; value?: string } => {
     if (solo) return { second: 'Solo keeps no results.' };
     if (example) return { second: 'Past results are not shown beside example scores.' };
     if (!record || record.kind === 'loading') return { second: 'Reading the track record.' };
     if (record.kind === 'error') return { second: 'Lyra could not read the track record.', value: 'Data unavailable' };
     if (!counted) return { second: `No ${plural} have a 20-day result yet.` };
+    if (!to) return { second: 'Lyra could not read the day the track record is measured to.', value: 'Data unavailable' };
     // The render's own words. How many results stand behind the rate is one tap deeper, under How this is counted.
-    return { second: 'Over 20 days · Track Record', value: rate === null ? 'Too few to judge' : `${rate} of 100 rose` };
+    // Under the minimum the count itself is said, "4 of 6 rose": a rate made of a handful would read as a result.
+    return { second: 'Over 20 days · Track Record', value: rate === null ? `${formatNumber(roseCount(counted) ?? 0, 0)} of ${count} rose` : `${rate} of 100 rose` };
   };
   return (
     <ListCard title={isSetup ? 'How this setup has done' : 'How names like this have done'}>
       <PlainRow tall name={isSetup ? 'Setups like this before' : 'Names like this before'} {...said()} />
+      {/* The day the figure is measured to, on the view with it. */}
+      {counted && to ? <PlainRow tall name={`Signals to ${dateWithAge(to)}`} /> : null}
       {/* A rise rate is not a pass: the label says which it is. */}
       <li>
         <ScoreLabel />
       </li>
-      <ScoreBefore signal={signal} solo={solo} />
-      {counted ? (
+      {(hasComparableScore(signal, solo) || (readBasis(signal, solo) === 'daily' && !rulesChanged(signal) && isKnown(signal.score) && isKnown(signal.scoreDelta))) ? <ScoreBefore signal={signal} solo={solo} /> : null}
+      {counted && to ? (
         <OpeningRow name="How this is counted">
           <div className="space-y-[8px]">
             {rate === null ? (
-              <p>Only {count} {counted.n === 1 ? `${plural.slice(0, -1)} has` : `${plural} have`} a 20-day result so far.</p>
+              <p>
+                {formatNumber(roseCount(counted) ?? 0, 0)} of the {count} with a 20-day result rose more than {WIN_THRESHOLD_PCT}%.
+              </p>
             ) : (
               <>
                 <p>
@@ -142,10 +159,11 @@ function HowItHasDone({ signal, record, solo, example }: { signal: SignalRow; re
                 <p>A stock counts once in four weeks.</p>
               </>
             )}
+            <p>These results are for scores from hourly prices.</p>
+            {signal.scoredOn === 'daily' ? <p>The score above is from daily prices.</p> : null}
             <p>Past results for {isSetup ? 'setups' : 'names'} like this, not a forecast for {signal.symbol}.</p>
-            {rate !== null && record?.kind === 'ready' && record.to ? <p>Signals to {dateWithAge(record.to)}.</p> : null}
             <Link href="/track-record" prefetch={false} className="inline-flex min-h-11 items-center font-medium text-blue-info hover:underline">
-              See the track record
+              See the Track Record
             </Link>
           </div>
         </OpeningRow>
@@ -154,23 +172,31 @@ function HowItHasDone({ signal, record, solo, example }: { signal: SignalRow; re
   );
 }
 
-/** When the score was read. A daily score belongs to a close, and prices may have been read long after it. */
+/**
+ * When the score was read, and the price feed where there can only have been one. A daily score is made in the app
+ * from Yahoo Finance's chart and nothing else; it belongs to a close, and prices may have been read long after it.
+ * A row kept from the stored scan names no feed: which feed that scan read is a setting the row does not carry.
+ */
 function readWords(signal: SignalRow, zone: string): string {
   const read = scannedWords(signal.lastUpdated, zone);
-  return signal.scoredOn === 'daily' && signal.scoredDay ? `Scored at the ${dayLabel(signal.scoredDay)} close, Yahoo Finance prices read ${read}` : `Scanned ${read}`;
+  if (signal.scoredOn !== 'daily') return `Scanned ${read}`;
+  return signal.scoredDay ? `Scored at the ${dayLabel(signal.scoredDay)} close, Yahoo Finance prices read ${read}` : `Prices from Yahoo Finance, read ${read}`;
 }
 
 /**
- * A name opened on Today's scan (explore-radar.html, "A name opened: why it scored"): the score and its
- * status over the engine's five parts, how names with the same status did before, and Open. Every figure
- * is the engine's own; this only lays them out.
+ * A name opened on Today's scan (explore-radar-v3.html, "One tap down"): the price over its dated chart, then
+ * the score and its status over the engine's five parts, how names with the same status did before, and Open.
+ * Every figure is the engine's own; this only lays them out.
  */
 export function WhyItScored({
   signal,
   group,
   record,
   solo = false,
+  mode = solo ? 'solo' : 'supabase',
   example = false,
+  industry,
+  about,
   zone = DEFAULT_DAY_ZONE,
   onRetry = () => {},
   onBack = () => {},
@@ -181,20 +207,29 @@ export function WhyItScored({
   record: StatusRecord | null;
   /** No account: Lyra keeps no outcomes here. */
   solo?: boolean;
+  /** The dashboard's own mode, as the list has it: an example shows its made-up price only in 'demo'. */
+  mode?: TickerPageMode;
   /** A built-in example row: its figures are made up. */
   example?: boolean;
+  /** Its last move against its industry. Leave out where there is no fair comparison. */
+  industry?: IndustryMoves[string];
+  /** What the company does, under its price. The list asks for it when the name opens. */
+  about?: ReactNode;
   /** The reader's own time zone. */
   zone?: string;
   /** Read the track record again after a failed read. */
   onRetry?: () => void;
   onBack?: () => void;
 }) {
-  const line = [STATUS_WORD[signal.status], changeWords(signal, solo)].filter(Boolean).join(' · ');
+  const comparable = hasComparableScore(signal, solo);
+  const line = [STATUS_WORD[signal.status], changeWords(signal, solo, comparable)].filter(Boolean).join(' · ');
   const scored = isKnown(signal.score);
   return (
     <>
       <PageHeader title={signal.symbol} sub={[signal.companyName, group].filter(Boolean).join(' · ')} onBack={onBack} />
       {example ? <DataLabel kind="example" phrase="Made-up figures, not today's scan." /> : null}
+      <OpenedPrice signal={signal} mode={mode} example={example} />
+      {about}
       {scored && partsAddUp(signal) ? (
         <FactorCard label="Why it scored" head={{ value: Math.round(signal.score!), line }} factors={factorsOf(signal)} />
       ) : (
@@ -203,6 +238,19 @@ export function WhyItScored({
           {scored ? <p className="text-sub text-ink-3">The breakdown of this score is not available.</p> : null}
         </section>
       )}
+      {industry ? (
+        <ListCard label={AGAINST_TITLE}>
+          <PlainRow
+            tall
+            chevron
+            name={AGAINST_TITLE}
+            second={`${aheadWords(industry.ahead)} at the ${industry.latest ? 'last close' : `close on ${withWeekday(industry.day)}`}`}
+            mark={<Tag kind="plain">{`${industry.rose} of ${industry.of} rose`}</Tag>}
+            href={industryHref(signal.symbol)}
+          />
+        </ListCard>
+      ) : null}
+      {!example ? <ScoreChanges signal={signal} /> : null}
       <HowItHasDone signal={signal} record={record} solo={solo} example={example} />
       {!solo && !example && record?.kind === 'error' ? (
         <Action quiet wide onClick={onRetry}>

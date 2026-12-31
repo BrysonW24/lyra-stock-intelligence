@@ -44,7 +44,7 @@ const size = (label: string) => [check().getByText(label).nextElementSibling?.te
 const fills = () => Object.fromEntries(Array.from(document.querySelectorAll<HTMLElement>('[data-range-fill]'), (fill) => [fill.dataset.rangeFill, fill.style.width]));
 /** The words under the size bar: the key, or why there is no bar. */
 const underBar = () => Array.from(document.querySelectorAll('[data-range-bar] p span.inline-flex, [data-range-bar] + p'), (part) => part.textContent);
-const taxLine = () => check().getByRole('img', { name: /^The 12-month tax discount/ }).getAttribute('aria-label');
+const taxLine = () => check().getByRole('img', { name: /you reach 12 months held on/ }).getAttribute('aria-label');
 const planLine = () => document.querySelector('[data-plan-line]');
 /** All a screen reader hears of the plan's picture. The keys under it are plain text. */
 const planHeard = () => planLine()?.querySelector('[role="img"]')?.getAttribute('aria-label');
@@ -67,8 +67,16 @@ describe('the check before a planned trade', () => {
     expect(document.querySelector<HTMLElement>('[data-range-mark]')?.style.left).toBe('50%');
     // One fill needs no key: only the mark is named.
     expect(underBar()).toEqual(['Limit 10%']);
-    expect(check().getByText('12-month tax discount')).toBeTruthy();
-    expect(taxLine()).toBe('The 12-month tax discount starts 24 Dec 2027');
+    expect(check().getByText('12 months held')).toBeTruthy();
+    expect(taxLine()).toBe('Bought today, you reach 12 months held on 24 Dec 2027');
+    // Bought before the rule changes on 1 July 2027: the discount is promised only for gain made before it.
+    expect(check().getByText('After 12 months, the 50% capital gains tax discount can apply to gain made before 1 July 2027.')).toBeTruthy();
+    expect(check().getByText('Gain made from 1 July 2027 gets no discount: the cost is adjusted for inflation instead.')).toBeTruthy();
+    // Where it was read and who to ask, a sentence to a line.
+    expect(check().getByText(/^Source: Australian Taxation Office.*updated 18 Dec 2026\.$/)).toBeTruthy();
+    expect(check().getByText('For Australian residents.')).toBeTruthy();
+    expect(check().getByText('Lyra is not a tax adviser.')).toBeTruthy();
+    expect(check().queryByText(/discount starts/)).toBeNull();
     expect(check().getByText('24 Dec 2027')).toBeTruthy();
     // Nothing of this name is held, so there is no sale to check and no warning about what is held.
     expect(screen.queryByRole('link', { name: /Selling instead\?/ })).toBeNull();
@@ -80,7 +88,18 @@ describe('the check before a planned trade', () => {
     at('2026-12-24T14:30:00Z');
     card();
     pick();
-    expect(taxLine()).toBe('The 12-month tax discount starts 25 Dec 2027');
+    expect(taxLine()).toBe('Bought today, you reach 12 months held on 25 Dec 2027');
+  });
+
+  it('promises no discount for a buy on or after 1 July 2027, when the rule has changed', () => {
+    // 10am on 1 July 2027 in Sydney.
+    at('2027-07-01T00:00:00Z');
+    card();
+    pick();
+    expect(taxLine()).toBe('Bought today, you reach 12 months held on 1 Jul 2028');
+    expect(check().getByText('Shares bought from 1 July 2027 get no 50% capital gains tax discount.')).toBeTruthy();
+    expect(check().getByText('After 12 months, their cost is adjusted for inflation instead.')).toBeTruthy();
+    expect(check().queryByText(/can apply/)).toBeNull();
   });
 
   it('counts shares of the name already held, and says when that takes it over the limit', () => {
@@ -215,7 +234,7 @@ describe('the plan as one price line', () => {
   const targetAt = (price: string) => fireEvent.change(screen.getByLabelText(/^Hope to sell at/), { target: { value: price } });
   const side = (name: string) => planLine()?.querySelector<HTMLElement>(`[data-plan-side="${name}"]`);
   const dots = () => Array.from(planLine()?.querySelectorAll<HTMLElement>('[data-plan-dot]') ?? [], (dot) => [dot.dataset.planDot, dot.style.left]);
-  const money = /^[-+]\$[\d,]+\.\d\d$/;
+  const money = /^[-+]US\$[\d,]+\.\d\d$/;
 
   it('puts the stop, the buy and the target in their true places, with the loss and the gain on their sides', () => {
     card();
@@ -230,8 +249,8 @@ describe('the plan as one price line', () => {
     expect(side('gain')?.textContent).toMatch(money);
     expect(side('gain')?.textContent?.startsWith('+')).toBe(true);
     expect(side('loss')?.textContent).toBe('');
-    expect(planLine()?.querySelector('[data-plan-key="loss"]')?.textContent).toMatch(/^-\$[\d,]+\.\d\d at the stop$/);
-    expect(planHeard()).toMatch(/^Stop \$95\.00, buy \$100\.00, target \$115\.00\. If the stop is hit -\$[\d,.]+\d, at the target \+\$[\d,.]+\d\.$/);
+    expect(planLine()?.querySelector('[data-plan-key="loss"]')?.textContent).toMatch(/^-US\$[\d,]+\.\d\d at the stop$/);
+    expect(planHeard()).toMatch(/^Stop US\$95\.00, buy US\$100\.00, target US\$115\.00\. If the stop is hit -US\$[\d,.]+\d, at the target \+US\$[\d,.]+\d\.$/);
   });
 
   it('prints the loss in its side when the side has room', () => {
@@ -240,8 +259,19 @@ describe('the plan as one price line', () => {
     stopAt('95');
     targetAt('110');
     // $95 to $110: the buy is a third of the way along.
-    expect(side('loss')?.textContent).toMatch(/^-\$/);
+    expect(side('loss')?.textContent).toMatch(/^-US\$/);
     expect(planLine()?.querySelector('[data-plan-key="loss"]')).toBeNull();
+  });
+
+  it('is never green at a target that costs use up', () => {
+    card();
+    pick();
+    stopAt('95');
+    targetAt('100.01');
+    // One cent a share does not cover buying and selling, so the figure at the target is a loss.
+    const target = planLine()?.querySelector('[data-plan-key="gain"]');
+    expect(target?.textContent).toMatch(/^-US\$[\d,]+\.\d\d at the target$/);
+    expect(planLine()?.innerHTML).not.toContain('positive');
   });
 
   it('marks the price that covers the cost of buying and selling, just past the buy', () => {
@@ -252,7 +282,7 @@ describe('the plan as one price line', () => {
     const tick = Number.parseFloat(planLine()?.querySelector<HTMLElement>('[data-plan-costs]')?.style.left ?? '');
     expect(tick).toBeGreaterThan(25);
     expect(tick).toBeLessThan(30);
-    expect(planLine()?.querySelector('[data-plan-key="costs"]')?.textContent).toMatch(/^Costs covered: \$100\.\d\d$/);
+    expect(planLine()?.querySelector('[data-plan-key="costs"]')?.textContent).toMatch(/^Costs covered: US\$100\.\d\d$/);
   });
 
   it('with no stop and no target, holds only the buy price and shades nothing', () => {
@@ -261,7 +291,7 @@ describe('the plan as one price line', () => {
     expect(dots()).toEqual([['buy', '50%']]);
     expect(side('loss')).toBeNull();
     expect(side('gain')).toBeNull();
-    expect(planHeard()).toBe('Buy $100.00.');
+    expect(planHeard()).toBe('Buy US$100.00.');
   });
 
   it('with a stop and no target, shades the loss and leaves the other side plain', () => {
@@ -270,7 +300,7 @@ describe('the plan as one price line', () => {
     stopAt('95');
     // The line runs as far past the buy as the stop is before it.
     expect(dots()).toEqual([['stop', '0%'], ['buy', '50%']]);
-    expect(side('loss')?.textContent).toMatch(/^-\$/);
+    expect(side('loss')?.textContent).toMatch(/^-US\$/);
     expect(side('gain')).toBeNull();
   });
 
@@ -280,8 +310,8 @@ describe('the plan as one price line', () => {
     stopAt('95');
     const more = within(screen.getByRole('region', { name: 'Plan figures' }));
     const valueOf = (label: string) => more.getByText(label).parentElement?.lastElementChild?.textContent;
-    expect(valueOf('If the stop is hit')).toMatch(/^-\$[\d,.]+\d\.\d% of the account$/);
-    for (const label of ['Cost to buy and sell', 'Brokerage', 'Currency', 'Price slip']) expect(valueOf(label)).toMatch(/^\$[\d,]+\.\d\d$/);
+    expect(valueOf('If the stop is hit')).toMatch(/^-US\$[\d,.]+\d\.\d% of the account$/);
+    for (const label of ['Cost to buy and sell', 'Brokerage', 'Currency', 'Price slip']) expect(valueOf(label)).toMatch(/^US\$[\d,]+\.\d\d$/);
     expect(more.getByRole('link', { name: /^Average result per trade/ })).toBeTruthy();
   });
 });

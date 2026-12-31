@@ -8,10 +8,12 @@
  * This is the "why" of the paper bot: practise the exact AI-explained, risk-gated, deterministic
  * pipeline with pretend money + real prices, building an auditable track record before any real money.
  */
-import { markPrice } from '@/lib/mark-price';
+import { markPrice, markSessions, oldPriceDay, type MarkSession } from '@/lib/mark-price';
+import { priceDayOf } from '@/lib/price-as-of';
 import { getDashboardData } from '@/lib/data';
 import { DEFAULT_PAPER_STARTING_CASH } from '@/lib/edge/costs';
 import { maybeFlagPositionMove, DEMO_OWNER } from './notifications-store';
+import type { FinishedLine, WaitingLine } from './waiting-orders';
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -153,6 +155,8 @@ export function recordPaperFill(fill: RecordedFill): void {
 
 export interface PaperAccountSummary {
   positions: Array<PaperPosition & { currentPrice: number; marketValue: number; unrealisedPnl: number; unrealisedPnlPct: number; priceMissing?: boolean;
+    /** Set with `priceMissing`: there is a price, and the share's splits since the buy could not be read, so it cannot be set against what was paid. */
+    splitsUnread?: boolean;
     /** The currency its two prices are in. Null when Lyra cannot name it. The value and profit are in the account's. */
     currency?: 'USD' | 'AUD' | null;
     /** No rate into the account's currency: listed, its value and profit are in its own currency, and no total holds it. */
@@ -160,7 +164,11 @@ export interface PaperAccountSummary {
     /** Bought before practice trades paid the currency cost, so that part of its profit has none in it. */
     beforeCurrencyCost?: 'all' | 'some';
     /** What selling it all would cost in changing money, in the share's own currency. Absent when nothing. */
-    saleCurrencyCost?: number }>;
+    saleCurrencyCost?: number;
+    /** The trading day its price is from, when that is more than a session behind: a sale then says the day. */
+    oldPriceDay?: string;
+    /** The trading day its price is from, when the shares held on its exchange are not all priced on one day. */
+    priceDay?: string }>;
   totalInvested: number;
   marketValue: number;
   unrealisedPnl: number;
@@ -170,9 +178,14 @@ export interface PaperAccountSummary {
   startingEquity: number;
   equity: number;
   equityCurve: number[];
+  /** When the last point of that line was saved. A point is saved only on a trade, so it can be weeks old. Absent when not known. */
+  equityTo?: string;
   // Realised performance from closed round-trip trades.
   realisedPnl: number;
   closedTrades: number;
+  /** How many of them made money, and how many lost it: a trade that came out even is neither. Absent in an older reply. */
+  wins?: number;
+  losses?: number;
   winRate: number;
   avgWin: number;
   avgLoss: number;
@@ -185,8 +198,10 @@ export interface PaperAccountSummary {
   currency?: string;
   /** The rates shares were turned into it at, each with its trading day. */
   rates?: Array<{ rate: number; from: string; to: string; session: string }>;
-  /** Shares, held or sold, that no total here holds because Lyra had no rate for them. */
+  /** Shares, held or sold, that no total here holds because Lyra had no rate for them, or does not know what a sale of them made. */
   notCounted?: string[];
+  /** Those of `notCounted` sold with share splits that could not be read, so what the sale made is not known. */
+  splitsUnread?: string[];
   /**
    * Set when a site with accounts reads the account for nobody. The empty account is then nobody's,
    * and a fill made now is saved nowhere: the page says so before the reader approves one.
@@ -194,6 +209,34 @@ export interface PaperAccountSummary {
   signedOut?: true;
   /** Signed in, with no account yet and no currency saved to open one in: the page asks for it. */
   needsCurrency?: true;
+  /** The session the positions' prices are from, one for each exchange. Absent when none is priced. */
+  priceSessions?: MarkSession[];
+  /** Limit buys still waiting, oldest first, and the practice cash they keep back. Absent when there are none. */
+  waiting?: WaitingLine[];
+  setAside?: number;
+  /** Limit buys that were bought or ended in the last month, newest first. Only the practice account's own page asks for them. */
+  finished?: FinishedLine[];
+  /** Which orders are over could not be read, so none are listed. That is not the same as none. */
+  finishedNotRead?: true;
+}
+
+/**
+ * The account with the session its priced positions were marked at, so the screen can say which close, and on each
+ * position whose price is old the day it is from, so a sale can say which day's price it would be at. Where the prices
+ * on an exchange are not all from one day, each position carries its own.
+ */
+export function withPriceSessions(summary: PaperAccountSummary, data: Parameters<typeof markSessions>[0], now?: Date): PaperAccountSummary {
+  const sessions = markSessions(data, summary.positions.filter((position) => !position.priceMissing).map((position) => position.symbol), now);
+  const positions = summary.positions.map((position) => {
+    const signal = position.priceMissing || data.unavailable ? undefined : data.signals.find((one) => one.symbol === position.symbol);
+    const day = signal ? oldPriceDay(signal, now) : null;
+    // One old price among several: without its own day, no other share on the page could say which close it is at.
+    const own = signal && sessions.some((session) => session.oldest) ? priceDayOf(signal) : null;
+    return day || own ? { ...position, ...(day ? { oldPriceDay: day } : {}), ...(own ? { priceDay: own } : {}) } : position;
+  });
+  const dated = positions.some((position, at) => position !== summary.positions[at]);
+  if (!sessions.length && !dated) return summary;
+  return { ...summary, ...(dated ? { positions } : {}), ...(sessions.length ? { priceSessions: sessions } : {}) };
 }
 
 /** Mark the open positions to the latest scan price and roll up the account analytics. */
@@ -234,7 +277,7 @@ export async function getPaperAccountSummary(): Promise<PaperAccountSummary> {
   // Equity = starting cash + locked-in realised P/L + open unrealised P/L.
   const equity = round2(STARTING_PAPER_CASH + analytics.realisedPnl + unrealisedPnl);
   snapshotEquity(equity);
-  return {
+  return withPriceSessions({
     positions: positions.sort((a, b) => b.marketValue - a.marketValue),
     totalInvested: round2(totalInvested),
     marketValue: round2(marketValue),
@@ -248,12 +291,14 @@ export async function getPaperAccountSummary(): Promise<PaperAccountSummary> {
     equityCurve: [...EQUITY_SERIES].reverse().map((p) => p.equity),
     realisedPnl: analytics.realisedPnl,
     closedTrades: analytics.closedTrades,
+    wins: analytics.wins,
+    losses: analytics.losses,
     winRate: analytics.winRate,
     avgWin: analytics.avgWin,
     avgLoss: analytics.avgLoss,
     expectancy: analytics.expectancy,
     dataSource: 'demo',
-  };
+  }, data);
 }
 
 /**

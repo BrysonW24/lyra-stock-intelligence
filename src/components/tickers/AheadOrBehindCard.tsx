@@ -7,7 +7,8 @@ import { MoveBars } from '@/components/ScreenKitCharts';
 import { Segmented, SpanSwitch } from '@/components/ScreenKitForms';
 import { LevelChart } from '@/components/ScreenKitLevel';
 import { writtenDay } from '@/lib/local-day';
-import type { LeadSide, LeadSpan, LeadView } from './ahead-or-behind';
+import { LEAD_SPANS, type LeadSide, type LeadSpan, type LeadView } from './ahead-or-behind';
+import { useKeptRange } from './chart-choice';
 
 /** Where a stock's sector came from: Wikipedia's list, the industry code in its SEC filings, or set by hand. */
 export type SectorCredit = { from: 'wikipedia'; page: string; licence: string } | { from: 'sec' | 'hand' };
@@ -17,9 +18,9 @@ export type SectorCredit = { from: 'wikipedia'; page: string; licence: string } 
  * the middle it has done better. The card is named by its result. A tap down, and always open on a laptop, are the
  * months one by one and each line on its own. Every figure arrives worked out; this holds only what is chosen.
  */
-export function AheadOrBehindCard({ sides, credit }: { sides: LeadSide[]; credit: SectorCredit | null }) {
+export function AheadOrBehindCard({ symbol, sides, credit }: { symbol: string; sides: LeadSide[]; credit: SectorCredit | null }) {
   const [chosen, setChosen] = useState<LeadSide['id']>(sides[0]?.id ?? 'index');
-  const [span, setSpan] = useState<LeadSpan>('6M');
+  const [span, setSpan] = useKeptRange<LeadSpan>(`lead-over:${symbol}`, '6M', LEAD_SPANS);
   const [open, setOpen] = useState(false);
   const side = sides.find((candidate) => candidate.id === chosen) ?? sides[0];
   if (!side) return null;

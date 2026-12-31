@@ -1,8 +1,13 @@
+import { destinationSlots } from '@/lib/circle/destination-slot';
 import { timingSafeEqual } from 'node:crypto';
+import { after } from 'next/server';
+import { firstPairingCheck, pairingMark } from '@/lib/circle/first-pairing';
 import { asxFeedPair } from '@/lib/circle/full-read-data';
 import { livePulse } from '@/lib/circle/pulse-live';
 import { sendEdition } from '@/lib/circle/send-edition';
 import { getEconomySnapshot } from '@/lib/economy/snapshot';
+import { checkNamesStillMatch } from '@/lib/notifications/names-to-check';
+import { checkScanIsCurrent } from '@/lib/notifications/scan-late';
 import { sendTelegramMessage } from '@/lib/notifications/telegram';
 import { readSecFilings } from '@/lib/sec/filings-live';
 import { createSupabaseServiceClient } from '@/lib/supabase/server';
@@ -45,11 +50,17 @@ export async function POST(req: Request) {
 
 export async function GET(req: Request) {
   if (!authorized(req)) return reply('unauthorized', 401);
+  // Run beside the briefing, whatever the briefing does. They never reject, end within seconds, and change no reply.
+  let ownerChecks: Promise<unknown> | undefined;
   try {
     const client = createSupabaseServiceClient();
+    if (client) ownerChecks = Promise.all([checkScanIsCurrent(client, Date.now()), checkNamesStillMatch(client, Date.now())]);
     if (!client || !process.env.TELEGRAM_BOT_TOKEN) return reply('unconfigured', 503);
     const result = await sendEdition({
       client,
+      destinationSlots: destinationSlots(client, after),
+      pairingMark,
+      matchesFirstPairing: firstPairingCheck(client),
       now: Date.now,
       send: sendTelegramMessage,
       headlines: marketHeadlines,
@@ -65,5 +76,7 @@ export async function GET(req: Request) {
     return reply(result, result === 'unavailable' ? 503 : 200);
   } catch {
     return reply('check_delivery', 503);
+  } finally {
+    await ownerChecks;
   }
 }

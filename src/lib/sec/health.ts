@@ -1,5 +1,5 @@
 /**
- * Five yes-or-no checks on a company's own latest annual accounts, to set beside the recovery score. The score
+ * Five yes-or-no checks (three for a bank) on a company's own latest annual accounts, to set beside the recovery score. The score
  * reads only the price, so a sound company having a bad month and a failing one can score the same.
  *
  * What the evidence says: higher-quality companies did better in the US and 24 other countries (Asness,
@@ -41,6 +41,15 @@ export const SHARES_UP_PCT = 3;
 /** With fewer answers than this, a count of passes would say more about the filing than the company. */
 export const MIN_KNOWN = 3;
 
+/** The question each check answers, as the company page and Ask both show it. */
+export const HEALTH_NAMES: Record<HealthId, string> = {
+  profit: 'Made a profit',
+  cash: 'Brought in more cash than it spent',
+  debt: 'Can cover its long-term debt',
+  sales: 'Grew its sales',
+  shares: 'Kept its share count steady',
+};
+
 const verdict = (ok: boolean | null): HealthResult => (ok === null ? 'unknown' : ok ? 'pass' : 'fail');
 const over = (value: number | null | undefined, line: number) => (value === null || value === undefined ? null : value > line);
 
@@ -51,15 +60,19 @@ function debtCovered({ longTermDebt: debt, cash, freeCashFlow: free }: AnnualFig
   return debt <= cash + Math.max(0, free) * DEBT_YEARS;
 }
 
+/** A bank borrows to lend, so its debt and spare cash say nothing about its health: those two are not asked of it. */
+const NOT_FOR_BANKS: readonly HealthId[] = ['cash', 'debt'];
+
 export function companyHealth(figures: AnnualFigures): CompanyHealth {
   const sharesUp = over(figures.sharesGrowth, SHARES_UP_PCT);
-  const checks: HealthCheck[] = [
-    { id: 'profit', name: 'Made a profit', result: verdict(over(figures.netIncome, 0)) },
-    { id: 'cash', name: 'Brought in more cash than it spent', result: verdict(over(figures.freeCashFlow, 0)) },
-    { id: 'debt', name: 'Can cover its long-term debt', result: verdict(debtCovered(figures)) },
-    { id: 'sales', name: 'Grew its sales', result: verdict(over(figures.revenueGrowth, 0)) },
-    { id: 'shares', name: 'Kept its share count steady', result: verdict(sharesUp === null ? null : !sharesUp) },
+  const every: HealthCheck[] = [
+    { id: 'profit', name: HEALTH_NAMES.profit, result: verdict(over(figures.netIncome, 0)) },
+    { id: 'cash', name: HEALTH_NAMES.cash, result: verdict(over(figures.freeCashFlow, 0)) },
+    { id: 'debt', name: HEALTH_NAMES.debt, result: verdict(debtCovered(figures)) },
+    { id: 'sales', name: HEALTH_NAMES.sales, result: verdict(over(figures.revenueGrowth, 0)) },
+    { id: 'shares', name: HEALTH_NAMES.shares, result: verdict(sharesUp === null ? null : !sharesUp) },
   ];
+  const checks = figures.bank ? every.filter(({ id }) => !NOT_FOR_BANKS.includes(id)) : every;
   return { checks, passed: checks.filter((check) => check.result === 'pass').length, known: checks.filter((check) => check.result !== 'unknown').length };
 }
 

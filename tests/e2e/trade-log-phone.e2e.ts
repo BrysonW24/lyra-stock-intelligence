@@ -2,7 +2,7 @@ import { chromium, webkit, type Page } from '@playwright/test';
 import { asReturningVisitor, expect, test } from './support';
 
 /**
- * On a phone the Trade log cut each company to a few letters, and at 320 wide it broke "-$265,437.50" before its last
+ * On a phone the Trade log cut each trade's words to a few letters, and at 320 wide it broke "-$265,437.50" before its last
  * nought, so it read as another amount. Portfolio's chart printed its first two dates over each other there.
  */
 const DAY = 86_400_000;
@@ -22,8 +22,12 @@ for (const engine of [chromium, webkit]) {
     await asReturningVisitor(page);
     await page.addInitScript((rows) => localStorage.setItem('lyra.trades.logs', JSON.stringify(rows)), TRADES);
     await page.goto('/trades');
-    const rows = page.locator('tr:has([data-cash])');
+    const rows = page.locator('li[data-trade]');
     await expect(rows).toHaveCount(TRADES.length);
+    // Undo is in an opened trade, beside the reason's own buttons.
+    await rows.first().getByRole('button', { expanded: false }).click();
+    const undo = rows.first().getByRole('button', { name: 'Undo trade' });
+    await expect(undo).toBeVisible();
     for (const width of [320, 375, 430]) {
       await page.setViewportSize({ width, height: 800 });
       const seen = await rows.evaluateAll((found) => found.map((row) => {
@@ -33,18 +37,18 @@ for (const engine of [chromium, webkit]) {
           return new Set([...words.getClientRects()].map((line) => Math.round(line.bottom))).size;
         };
         const cash = row.querySelector('[data-cash]')!;
-        const company = row.querySelector('[data-company]')!;
+        const said = row.querySelector('[data-trade-words]')!;
         // Clear of the bottom bar, as a reader brings a row before pressing it.
         row.scrollIntoView({ block: 'center', behavior: 'instant' });
         const at = cash.getBoundingClientRect();
         const edge = row.getBoundingClientRect();
         const press = [0.05, 0.5, 0.95].every((across) => document.elementFromPoint(edge.left + edge.width * across, edge.top + 14)?.closest('button')?.hasAttribute('aria-expanded'));
-        const undo = [...row.querySelectorAll('button')].find((button) => button.textContent === 'Undo')!.getBoundingClientRect();
-        return { cash: cash.textContent, cashLines: lines(cash), inRow: at.right <= edge.right, cut: company.scrollWidth > company.clientWidth, press, undo: Math.round(Math.min(undo.width, undo.height)) };
+        return { cash: cash.textContent, cashLines: lines(cash), inRow: at.right <= edge.right, cut: said.scrollWidth > said.clientWidth, press };
       }));
-      expect(seen.map((row) => row.cash).sort(), `amounts at ${width}`).toEqual(['+$33,456', '-$265,437.50', '-$3,106.50', '-A$61,905']);
+      expect(seen.map((row) => row.cash).sort(), `amounts at ${width}`).toEqual(['+US$33,456', '-A$61,905', '-US$265,437.50', '-US$3,106.50']);
       for (const row of seen) expect(row, `${row.cash} at ${width}`).toMatchObject({ cashLines: 1, inRow: true, cut: false, press: true });
-      expect(Math.min(...seen.map((row) => row.undo)), `Undo at ${width}`).toBeGreaterThanOrEqual(44);
+      const undoBox = (await undo.boundingBox())!;
+      expect(Math.round(Math.min(undoBox.width, undoBox.height)), `Undo at ${width}`).toBeGreaterThanOrEqual(44);
       expect(await sideways(page), 'the page does not scroll sideways').toBeLessThanOrEqual(0);
       await page.screenshot({ path: `import-shots/trade-log-${engine.name()}-${width}.png`, fullPage: true });
     }

@@ -1615,16 +1615,20 @@
    "id": "C17",
    "screen": "/wire",
    "component": "src/components/LiveWire.tsx via src/lib/feed.ts buildLiveWire",
-   "loader_or_api": "getIntelligenceLive, getCalendarEventsLive, data.signalChanges",
+   "loader_or_api": "getIntelligenceLive, getCalendarEventsLive, data.signalChanges, data.signals (price and move), POST /api/signals/history (an opened change)",
    "writer": "scanner signal events; intelligence worker; calendar",
-   "outside_source": "Finnhub news; calendar provider",
+   "outside_source": "Finnhub news; calendar provider; Yahoo Finance prices",
    "unit_currency": "timestamps relative to request clock",
-   "max_age_and_labelled": "Per-item \"sample\" tag; sample rows only on demo tour (wire/page.tsx:20-23)",
+   "max_age_and_labelled": "Per-item \"sample\" tag; sample rows only on demo tour (wire/page.tsx)",
    "missing_stale_failed_behaviour": "unavailable source -> DataUnavailable banner + unread kinds",
    "status": "READ-ONLY-CHECKED",
    "evidence": "Calendar items time = date at 00:00 UTC (feed.ts:108), so a US event day is placed at 10-11am Sydney the same date; not labelled as a date-only time.",
    "files": [
     "src/components/LiveWire.tsx",
+    "src/components/wire/TodayCard.tsx",
+    "src/components/wire/WireRow.tsx",
+    "src/components/wire/ScoreLine.tsx",
+    "src/app/api/signals/history/route.ts",
     "src/lib/feed.ts"
    ]
   },
@@ -1637,7 +1641,7 @@
    "outside_source": "yfinance via scanner",
    "unit_currency": "0-100 score",
    "max_age_and_labelled": "The list says \"Written research to June 2026\", \"Not a live feed.\" and \"Scores are research scores, not today's scan.\" (SmallCapsList.tsx:55)",
-   "missing_stale_failed_behaviour": "Name not scanned -> \"Not measured\", and the research score leaves momentum out (world-radar.ts:289-308). Failed read of the scan -> \"Data unavailable\".",
+   "missing_stale_failed_behaviour": "Name not scanned -> \"Not scanned yet\"; scanned with too little data -> \"Not enough data yet\", the scan and its day in the line under it. Either way the research score leaves momentum out (world-radar.ts:289-308). Failed read of the scan -> \"Data unavailable\".",
    "status": "READ-ONLY-CHECKED",
    "evidence": "15 Dec 2026 (PR #1015): the board cell that showed a silent 50 went with SmallCapDiscovery and StoryDrawer. Read: momentumMeasured gates both the figure and the total, and small-caps-screens.test.tsx checks \"Not measured\" and \"Data unavailable\". Not re-run against live data. Earlier verdict BROKEN: 0 of the 30 small/micro theme companies are in the live scan (/api/names-scored 99 symbols vs theme-companies.json small/micro set), so every small-cap Momentum shows the placeholder 50 as if measured, and the SampleNote claim that momentum comes from the scanner is false for this page.",
    "files": [
@@ -1737,24 +1741,24 @@
   {
    "id": "C24",
    "screen": "/themes",
-   "component": "src/components/themes/ThemeRadar.tsx:55 (theme Momentum)",
+   "component": "src/components/themes/ThemeScores.tsx (theme Price momentum, on an opened theme)",
    "loader_or_api": "getThemes() static src/lib/generated/themes.json",
    "writer": "hand-authored research",
    "outside_source": "none",
    "unit_currency": "0-100 analyst score",
-   "max_age_and_labelled": "\"written up to June 2026\" SampleNote (themes/page.tsx:34-37)",
+   "max_age_and_labelled": "\"written up to June 2026\"; since the version 3 list no theme score is on a tile, and How it scores on an opened theme says \"Research scores, written June 2026\" (src/components/themes/ThemeScores.tsx)",
    "missing_stale_failed_behaviour": "static, never missing",
    "status": "READ-ONLY-CHECKED",
    "evidence": "AGI Infrastructure momentum 90 is authored, not scanner. Same word \"Momentum\" as the scanner-fed company momentum on /themes/[slug]; the page note says momentum comes from the scanner.",
    "files": [
-    "src/components/themes/ThemeRadar.tsx",
+    "src/components/themes/ThemeScores.tsx",
     "src/lib/generated/themes.json"
    ]
   },
   {
    "id": "C25",
    "screen": "/themes and /themes/[slug]",
-   "component": "src/components/themes/ThemeDossier.tsx:292 (company Momentum) and themes/page.tsx:20 top-3 totals",
+   "component": "src/components/themes/ThemeDossier.tsx:292 (company Momentum) and the list page's top-3 totals (src/app/themes/(list)/page.tsx)",
    "loader_or_api": "scoreThemeCompanies(slug, momentumBySymbol)",
    "writer": "theme-companies.json + scanner",
    "outside_source": "yfinance",
@@ -2119,7 +2123,7 @@
   {
    "id": "D07",
    "screen": "/fundamentals",
-   "component": "src/components/fundamentals/SecFundamentalsView.tsx:40 (Revenue, usd()) and :41 (Growth)",
+   "component": "src/components/fundamentals/company-figures.ts (RANKS revenue and growth, usd()), drawn by SecFundamentalsView.tsx (rows) and CompanyFiguresView.tsx (Revenue)",
    "loader_or_api": "readSecFundamentals (src/lib/sec/read.ts:60) -> parseCompanyFacts (src/lib/sec/parse.ts:103); no Supabase",
    "writer": "none (server reads SEC directly; Upstash cache sec:fundamentals:v1, 24h fresh, 7d keep)",
    "outside_source": "SEC EDGAR data.sec.gov/api/xbrl/companyfacts/CIK##########.json + www.sec.gov/files/company_tickers.json",
@@ -2129,6 +2133,8 @@
    "status": "PROVEN",
    "evidence": "Ran a line-for-line Python port of parse.ts on live SEC companyfacts (fetched 2026-12-10). NVDA: revenue 215,938,000,000 -> usd() \"$216B\"; prior-year revenue 130,497,000,000 (FY2025 10-K, matches NVDA public FY2025 revenue $130.5B) -> growth +65.5%. AAPL: $478.8B, +15.1%. MU: $133.2B, +256.3%. ARM (20-F, USD US-GAAP): $4.92B, +22.8%.",
    "files": [
+    "src/components/fundamentals/company-figures.ts",
+    "src/components/fundamentals/CompanyFiguresView.tsx",
     "src/components/fundamentals/SecFundamentalsView.tsx",
     "src/lib/sec/read.ts",
     "src/lib/sec/parse.ts"
@@ -2137,7 +2143,7 @@
   {
    "id": "D08",
    "screen": "/fundamentals",
-   "component": "src/components/fundamentals/SecFundamentalsView.tsx:42-43 (Gross margin, Op margin)",
+   "component": "src/components/fundamentals/CompanyFiguresView.tsx (MarginBar) and company-figures.ts (RANKS margin)",
    "loader_or_api": "parseCompanyFacts share() (parse.ts:100,124-125)",
    "writer": "none",
    "outside_source": "SEC EDGAR companyfacts (GrossProfit or Revenue-CostOfRevenue; OperatingIncomeLoss)",
@@ -2147,13 +2153,15 @@
    "status": "READ-ONLY-CHECKED",
    "evidence": "Port values: NVDA gross 71.1%, op 60.4%; AAPL 48.8% / 33.0%; ARM 97.5% / 18.3%. Percent not fraction (share() multiplies by 100, percent() prints value.toFixed(1)%). Not compared against a second provider (Yahoo fundamentals-timeseries returned empty to an unauthenticated request).",
    "files": [
+    "src/components/fundamentals/company-figures.ts",
+    "src/components/fundamentals/CompanyFiguresView.tsx",
     "src/components/fundamentals/SecFundamentalsView.tsx"
    ]
   },
   {
    "id": "D09",
    "screen": "/fundamentals",
-   "component": "src/components/fundamentals/SecFundamentalsView.tsx:44-47 (Net income, Free cash flow, Cash, Long-term debt)",
+   "component": "src/components/fundamentals/CompanyFiguresView.tsx (Net income, Free cash flow, Cash, Long-term debt), written by usd() in company-figures.ts",
    "loader_or_api": "parseCompanyFacts (parse.ts:126-129)",
    "writer": "none",
    "outside_source": "SEC EDGAR companyfacts (NetIncomeLoss, NetCashProvidedByUsedInOperatingActivities minus PaymentsToAcquirePropertyPlantAndEquipment, CashAndCashEquivalentsAtCarryingValue, LongTermDebt)",
@@ -2163,13 +2171,15 @@
    "status": "READ-ONLY-CHECKED",
    "evidence": "Port values NVDA: net income $120.1B, FCF $96.7B, cash $10.6B, LTD $8.5B. \"Cash\" is cash and equivalents only (marketable securities excluded), so a large-treasury name reads far smaller than the cash-and-investments figure most sites quote; unlabelled.",
    "files": [
+    "src/components/fundamentals/company-figures.ts",
+    "src/components/fundamentals/CompanyFiguresView.tsx",
     "src/components/fundamentals/SecFundamentalsView.tsx"
    ]
   },
   {
    "id": "D10",
    "screen": "/fundamentals",
-   "component": "src/components/fundamentals/SecFundamentalsView.tsx:33-37,48-55 (Quality)",
+   "component": "src/components/fundamentals/company-figures.ts (quality(), RANKS quality), drawn by SecFundamentalsView.tsx and CompanyFiguresView.tsx",
    "loader_or_api": "qualityScore (src/lib/fundamentals.ts:8)",
    "writer": "none",
    "outside_source": "derived from SEC figures",
@@ -2179,6 +2189,8 @@
    "status": "READ-ONLY-CHECKED",
    "evidence": "NVDA: min(65.47,50)x0.4 = 20.0 + 71.07x0.3 = 21.3 + FCF margin 44.8%x0.3 = 13.4 -> 54.7 -> \"55\". Units consistent (all percent). Explanation line SecFundamentalsView.tsx:89 matches the formula.",
    "files": [
+    "src/components/fundamentals/company-figures.ts",
+    "src/components/fundamentals/CompanyFiguresView.tsx",
     "src/components/fundamentals/SecFundamentalsView.tsx",
     "src/lib/fundamentals.ts"
    ]
@@ -2236,18 +2248,56 @@
   {
    "id": "D14",
    "screen": "/filings",
-   "component": "src/components/filings/FilingsView.tsx:24-53 (filedAt, form, passages)",
-   "loader_or_api": "listFilings (src/lib/filings.ts:94) - static",
-   "writer": "none (hand-written FILINGS array)",
-   "outside_source": "none (EDGAR search link only)",
-   "unit_currency": "date, form type",
-   "max_age_and_labelled": "Fixed June 2026 dates; labelled \"Sample - not a real filing\" per card and in a SampleNote.",
-   "missing_stale_failed_behaviour": "Always the same five sample cards.",
+   "component": "src/components/filings/LiveFilingsSection.tsx (Filed in the last 30 days, and its split into results, quarterly, annual and other)",
+   "loader_or_api": "readSecFilings (src/lib/sec/filings-live.ts): rows, older and total; filingKind (src/lib/sec/filing-kind.ts) gives each filing one kind",
+   "writer": "none (read from SEC as the page is asked for, then cached)",
+   "outside_source": "SEC EDGAR company submissions",
+   "unit_currency": "count of filings",
+   "max_age_and_labelled": "Each company is read again after twelve hours. The source line gives the time of the oldest read.",
+   "missing_stale_failed_behaviour": "Nothing read: \"This page did not load.\" with no count. A board that counts more filings than it carries says \"Newest N shown\" and draws no split.",
    "status": "READ-ONLY-CHECKED",
-   "evidence": "Labelled sample. Content error: id fil-tsm-6k shows form \"10-Q\" for TSMC (filings.ts:84), a foreign private issuer that files 6-K, not 10-Q.",
+   "evidence": "The four kinds are counted from the same list the headline counts, and the bar is drawn only when they add up to it. Unit-tested in filings-as-drawn.test.tsx and filings-live.test.tsx.",
    "files": [
-    "src/components/filings/FilingsView.tsx",
-    "src/lib/filings.ts"
+    "src/components/filings/LiveFilingsSection.tsx",
+    "src/components/filings/filing-kinds.ts",
+    "src/lib/sec/filing-kind.ts",
+    "src/lib/sec/filings-live.ts"
+   ]
+  },
+  {
+   "id": "D45",
+   "screen": "/filings",
+   "component": "src/components/filings/FilingRow.tsx (a company's price and the day's move)",
+   "loader_or_api": "scanPrices (src/components/filings/scan-prices.ts) from getDashboardData signals; a company with no scan row: useRowCloses (src/components/radar/useRowCloses.ts), its last daily close",
+   "writer": "scanner stock_signals",
+   "outside_source": "Yahoo Finance",
+   "unit_currency": "the listing's own currency (US$); percent move",
+   "max_age_and_labelled": "The move carries its day: \"today\" while the session is open, or \"Fri\".",
+   "missing_stale_failed_behaviour": "No price read: the row shows none, and the source line names no price source. A move that was not read says \"Move not read\". A sample price is never shown beside a real filing.",
+   "status": "READ-ONLY-CHECKED",
+   "evidence": "The price and move are worded by priceText and rowMove, the same two Today's scan uses. Unit-tested in filings-as-drawn.test.tsx.",
+   "files": [
+    "src/components/filings/FilingRow.tsx",
+    "src/components/filings/scan-prices.ts",
+    "src/components/radar/useRowCloses.ts"
+   ]
+  },
+  {
+   "id": "D46",
+   "screen": "/filings and /filings/[accession]",
+   "component": "src/components/filings/OpenedFiling.tsx (Since it was filed)",
+   "loader_or_api": "filedFigure (src/components/filings/filed-figure.ts) over a year of daily closes from POST /api/holdings/closes",
+   "writer": "none (read when a filing is opened)",
+   "outside_source": "Yahoo Finance daily closes",
+   "unit_currency": "percent, from the close on the day of the filing, or the next close, to the newest close; the newest close in the listing's own currency",
+   "max_age_and_labelled": "The newest close is printed with its day. The page says which close the move is counted from.",
+   "missing_stale_failed_behaviour": "Closes still being read, not readable, starting after the filing, or none since it: the day it was filed is the figure and no move is shown.",
+   "status": "READ-ONLY-CHECKED",
+   "evidence": "The two ends of the move are the chart's mark and the end of its line. A day still trading is not a close. The time of day a filing was accepted is not used, so one filed after the close still counts from that day's close. Unit-tested in filings-as-drawn.test.tsx.",
+   "files": [
+    "src/components/filings/OpenedFiling.tsx",
+    "src/components/filings/filed-figure.ts",
+    "src/components/radar/OpenedPrice.tsx"
    ]
   },
   {
@@ -2520,7 +2570,7 @@
   {
    "id": "D30",
    "screen": "/commodities",
-   "component": "src/app/commodities/page.tsx:25,29 (Tracked, AI-buildout linked); CommoditiesCard.tsx",
+   "component": "src/app/commodities/(list)/page.tsx:25,29 (Tracked, AI-buildout linked); CommoditiesCard.tsx",
    "loader_or_api": "COMMODITIES (src/lib/commodities.ts:26) static",
    "writer": "content/commodities.jsonl (hand-written)",
    "outside_source": "none (producer countries from general knowledge, no citation)",
@@ -2530,7 +2580,7 @@
    "status": "PROVEN",
    "evidence": "content/commodities.jsonl has 10 rows, 7 with ai:true -> tiles 10 and 7. Content nit: gold producers listed \"China - Australia - Russia\"; USGS 2024 order is China, Russia, Australia.",
    "files": [
-    "src/app/commodities/page.tsx",
+    "src/app/commodities/(list)/page.tsx",
     "src/components/CommoditiesCard.tsx",
     "src/lib/commodities.ts"
    ]

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildTodayLines, reachedFacts, reportNextActions, reportPortfolioActions, type TodayInput } from '@/lib/today';
+import { buildTodayLines, largestPastLimit, reachedFacts, reportNextActions, reportPortfolioActions, type TodayInput } from '@/lib/today';
 import { computeNextBestActions } from '@/lib/next-best-actions';
 import { computePortfolioActions } from '@/lib/portfolio-actions';
 import { buildLocalPortfolioHoldings, buildLocalWatchlistRows } from '@/lib/local-dashboard';
@@ -50,8 +50,17 @@ describe('Today', () => {
     const book = bookTotals(mixed.holdings, 'USD', 0, mixed.fx);
     expect(book.value).toBe(150);
     const changed = line(mixed, 'changed');
-    expect(changed.text).toContain('$150.00 in 2 holdings');
+    expect(changed.text).toContain('US$150.00 in 2 holdings');
     expect(changed.note).toContain('10 Dec');
+  });
+
+  it("gives the largest holding's share only when it is past the one-name limit and every holding is settled", () => {
+    const { holdings } = input();
+    expect(largestPastLimit({ holdings, maxPositionPct: 60 })).toBeNull();
+    expect(largestPastLimit({ holdings, maxPositionPct: 40 })).toBeCloseTo(50, 5);
+    // No exchange rate for one of them, so no share of the whole can be said.
+    expect(largestPastLimit({ holdings: [holdings[0]!, { ...holdings[1]!, symbol: 'VOD.L', currency: undefined }], maxPositionPct: 40 })).toBeNull();
+    expect(largestPastLimit({ holdings: [], maxPositionPct: 40 })).toBeNull();
   });
 
   it('says nothing needs you when that is true', () => {
@@ -146,7 +155,7 @@ describe('Today', () => {
   it('reports the closest dated comparable gap, and never treats an old price as reached', () => {
     const own = input({ level: 95 });
     own.watchlist[0].levelUnchecked = false;
-    expect(line(own, 'levels').text).toContain('5.3% above your $95.00 level');
+    expect(line(own, 'levels').text).toContain('5.3% above your US$95.00 level');
     expect(line(own, 'levels').note).toContain('Price session');
     own.watchlist[0].currentPrice = 90;
     own.watchlist[0].priceAsOf = '2026-11-01T05:00:00Z';

@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { issueGuestTicket, validGuestTicket } from '../guest-invite';
 import { buildWorldSnapshot, type DailyBars, type InstrumentMove } from '@/lib/world/compute';
 import type { DeliveryRecord } from '@/lib/notifications/types';
-import type { SendTelegramOptions } from '@/lib/notifications/telegram';
+import { sendTelegramMessage, type SendTelegramOptions } from '@/lib/notifications/telegram';
+import { fakeTelegram, type Answer } from '@/lib/notifications/__tests__/fake-telegram';
 import { sendCircleRead, sydneyMinutes, type BroadcastIo } from '../broadcast';
 import { circleStartFlow, parseCircleMessage, parseCircleTap, parseSymbols, readIdFor } from '../commands';
 import { converse, stripFeedbackLines, tickersAsked, type ConverseDeps } from '../converse';
@@ -491,7 +492,7 @@ describe('circle on the webhook', () => {
   });
 
   it('sends the no-answer reply laid out, with Ask again under it only when the free AI was busy', async () => {
-    const busy = harness({ converseDeps: fakeDeps({ complete: async () => ({ ok: false, reason: 'timeout' }) }) });
+    const busy = harness({ converseDeps: fakeDeps({ complete: async () => ({ ok: false, reason: 'timeout', wait: 'soon' }) }) });
     await busy.store.saveMember(member());
     await handleCircleMessage(message('how is korea?'), busy.io);
     await busy.flush();
@@ -682,7 +683,7 @@ describe('circle conversation', () => {
     expect(everyone).toMatchObject({ outcome: 'figures' });
     expect(everyone.text).toContain('used up for everyone');
     expect(everyone.text).toContain('KOSPI');
-    const busy = await converse(member(), 'how is korea', [], fakeDeps({ complete: async () => ({ ok: false, reason: 'free_pool_exhausted' }) }));
+    const busy = await converse(member(), 'how is korea', [], fakeDeps({ complete: async () => ({ ok: false, reason: 'free_pool_exhausted', wait: 'soon' }) }));
     expect(busy.text).toContain("I can't write an answer just now");
     expect(busy.text).toContain('Ask again in a few minutes.');
   });
@@ -695,8 +696,25 @@ describe('circle conversation', () => {
     const off = await converse(member(), 'how is korea', [], fakeDeps({ poolReady: () => false }));
     expect(off.text).not.toContain('few minutes');
     expect(off.askAgain).toBeUndefined();
-    const busy = await converse(member(), 'how is korea', [], fakeDeps({ complete: async () => ({ ok: false, reason: 'timeout' }) }));
+    const busy = await converse(member(), 'how is korea', [], fakeDeps({ complete: async () => ({ ok: false, reason: 'free_pool_exhausted', wait: 'soon' }) }));
     expect(busy.askAgain).toBe(true);
+  });
+
+  it("goes by what the providers said when none could write: the day is gone, or it cannot tell, with the figures either way", async () => {
+    const gone = await converse(member(), 'how is korea', [], fakeDeps({ complete: async () => ({ ok: false, reason: 'free_pool_exhausted', wait: 'day' }) }));
+    expect(gone).toMatchObject({ outcome: 'figures' });
+    expect(gone.text).toContain("Today's free answers are used up for everyone");
+    expect(gone.text).toContain('They come back at 11am Sydney (10am in winter).');
+    expect(gone.text).not.toContain('few minutes');
+    expect(gone.text).toContain('KOSPI');
+    expect(gone.askAgain).toBeUndefined();
+    for (const wait of ['unsure', undefined] as const) {
+      const either = await converse(member(), 'how is korea', [], fakeDeps({ complete: async () => ({ ok: false, reason: 'free_pool_exhausted', wait }) }));
+      expect(either.text).toContain("Lyra's free answers are busy or used up for the moment");
+      expect(either.text).toContain('Try again in a few minutes - the daily allowance resets at 11am Sydney time (10am in winter).');
+      expect(either.text).toContain('KOSPI');
+      expect(either.askAgain).toBe(true);
+    }
   });
 
   it('answers with the figures for what was asked, and with their own names only when nothing was named', async () => {
@@ -874,7 +892,8 @@ describe('circle broadcast', () => {
       circleOn: true,
       groupChatId: null,
       updatesUrl: null,
-      ...extra,
+      destinationSlots: { reserve: async () => 'ticket', release: async () => {} },
+    ...extra,
     };
   }
 
@@ -906,14 +925,14 @@ describe('circle broadcast', () => {
     expect(h.sent).toHaveLength(0);
   });
 
-  it('gives a failed copy back, so the retry firing reaches exactly the member who missed it', async () => {
+  it('gives a temporarily refused copy back, so the retry reaches exactly the member who missed it', async () => {
     const h = harness();
     await h.store.saveMember(member());
     await h.store.saveMember(member({ chatId: '1002', name: 'Alex' }));
     let failAlex = true;
     const send: BroadcastIo['send'] = async (chatId, text, key, options) => {
       h.sent.push({ chatId, text, key, options });
-      if (chatId === '1002' && failAlex) return { status: 'failed', errorMessage: 'telegram sendMessage timed out after 8000ms' } as DeliveryRecord;
+      if (chatId === '1002' && failAlex) return { status: 'failed', failureKind: 'refused_retry', errorMessage: 'telegram sendMessage 429' } as DeliveryRecord;
       return { status: 'sent' } as DeliveryRecord;
     };
     expect(await sendCircleRead('morning', NOW_MS, broadcastIo(h, { send }))).toMatchObject({ status: 'sent', delivered: 1, failed: 1 });
@@ -924,8 +943,8 @@ describe('circle broadcast', () => {
     expect((await sendCircleRead('morning', NOW_MS + 60 * 60_000, broadcastIo(h, { send }))).status).toBe('already_sent');
   });
 
-  it('with delivery recovery on, never sends again a copy that timed out, and still retries one Telegram refused', async () => {
-    vi.stubEnv('DELIVERY_RECOVERY', 'on');
+  it.each(['off', 'on'])('with recovery %s, holds a timeout and still retries a temporary refusal', async (mode) => {
+    vi.stubEnv('DELIVERY_RECOVERY', mode);
     try {
       const h = harness();
       await h.store.saveMember(member());
@@ -948,10 +967,89 @@ describe('circle broadcast', () => {
     }
   });
 
+  describe('a friend whose copy did not arrive, with delivery recovery on', () => {
+    const RETRY = NOW_MS + 30 * 60_000;
+    afterEach(() => {
+      vi.unstubAllEnvs();
+      vi.unstubAllGlobals();
+    });
+    /** Two friends, the real sender, and what a made-up Telegram says to each send, in order. The chats are new each time: the sender remembers what it sent. */
+    async function friends(first: string, ...answers: Answer[]) {
+      vi.stubEnv('DELIVERY_RECOVERY', 'on');
+      vi.stubEnv('TELEGRAM_BOT_TOKEN', '123456:test-token-never-real');
+      const telegram = fakeTelegram([0], answers);
+      vi.stubGlobal('fetch', telegram.fetch);
+      const h = harness();
+      const chats = [first, `${first}9`];
+      for (const chatId of chats) await h.store.saveMember(member({ chatId }));
+      const read = (at: number) => sendCircleRead('morning', at, broadcastIo(h, { send: sendTelegramMessage }));
+      const got = () => chats.map((chatId) => telegram.delivered.filter((body) => body.chat_id === chatId).length);
+      return { h, telegram, read, got };
+    }
+
+    it('gets it at the next firing when Telegram said not now', async () => {
+      const f = await friends('2001', 'busy');
+      expect(await f.read(NOW_MS)).toMatchObject({ delivered: 1, failed: 1 });
+      expect(await f.read(RETRY)).toMatchObject({ delivered: 1, failed: 0, skipped: 1 });
+      expect(f.got()).toEqual([1, 1]);
+    });
+
+    it.each([
+      ['2002', 'timed out, arrived', [1, 1]],
+      ['2003', 'timed out, lost', [0, 1]],
+    ] as const)('is not sent a second copy after a time-out (%s: %s)', async (chat, answer, phones) => {
+      const f = await friends(chat, answer);
+      expect(await f.read(NOW_MS)).toMatchObject({ delivered: 1, failed: 1 });
+      expect(await f.read(RETRY)).toMatchObject({ delivered: 0, failed: 0, skipped: 2 });
+      expect(f.got()).toEqual([...phones]);
+    });
+
+    it('gets nothing more after sending STOP between the two firings', async () => {
+      const f = await friends('2004', 'busy');
+      await f.read(NOW_MS);
+      await handleCircleMessage(message('STOP', '2004'), f.h.io);
+      await f.read(RETRY);
+      expect(f.got()).toEqual([0, 1]);
+      expect(f.telegram.bodies).toHaveLength(2);
+    });
+
+    it('gets one copy once the shared store is back, when it was away from the start', async () => {
+      const f = await friends('2005');
+      f.h.fake.failNext(true);
+      await expect(f.read(NOW_MS)).rejects.toThrow();
+      expect(f.telegram.bodies).toHaveLength(0);
+      f.h.fake.heal();
+      await f.read(RETRY);
+      expect(f.got()).toEqual([1, 1]);
+    });
+
+    it('gets one copy each when the shared store went away part of the way down the list', async () => {
+      const f = await friends('2006');
+      const send: BroadcastIo['send'] = async (...args) => {
+        const sent = await sendTelegramMessage(...args);
+        f.h.fake.failNext(true);
+        return sent;
+      };
+      await expect(sendCircleRead('morning', NOW_MS, broadcastIo(f.h, { send }))).rejects.toThrow();
+      expect(f.got()).toEqual([1, 0]);
+      f.h.fake.heal();
+      await f.read(RETRY);
+      expect(f.got()).toEqual([1, 1]);
+    });
+  });
+
+  it('does not pause a member over a proxy 403', async () => {
+    const h = harness();
+    await h.store.saveMember(member());
+    const send: BroadcastIo['send'] = async () => ({ status: 'failed', failureKind: 'unknown', errorMessage: 'telegram sendMessage 403: Forbidden' }) as DeliveryRecord;
+    expect(await sendCircleRead('morning', NOW_MS, broadcastIo(h, { send }))).toMatchObject({ failed: 1, blocked: 0 });
+    expect((await h.store.getMember('1001'))!.paused).toBe(false);
+  });
+
   it('pauses a member who blocked the bot instead of failing them every day', async () => {
     const h = harness();
     await h.store.saveMember(member());
-    const send: BroadcastIo['send'] = async () => ({ status: 'failed', errorMessage: 'telegram sendMessage 403: Forbidden: bot was blocked by the user' }) as DeliveryRecord;
+    const send: BroadcastIo['send'] = async () => ({ status: 'failed', failureKind: 'refused_final', errorMessage: 'telegram sendMessage 403: Forbidden: bot was blocked by the user' }) as DeliveryRecord;
     expect(await sendCircleRead('morning', NOW_MS, broadcastIo(h, { send }))).toMatchObject({ delivered: 0, failed: 0, blocked: 1 });
     expect((await h.store.getMember('1001'))!.paused).toBe(true);
     expect((await h.store.getMember('1001'))!.pausedBy).toBe('blocked');

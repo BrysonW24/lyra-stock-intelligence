@@ -30,7 +30,7 @@ function board(symbols = 20) {
 function tables(people: Array<{ id: string; pref?: Row; profile?: Row | null; proven?: boolean }>): Record<string, Row[]> {
   return {
     notification_channels: people.map(({ id }) => ({ user_id: id, channel_type: 'telegram', destination: `10${id}`, is_active: true, is_verified: true })),
-    telegram_chat_proofs: people.filter((person) => person.proven !== false).map(({ id }) => ({ chat_id: `10${id}`, user_id: id })),
+    telegram_chat_proofs: people.filter((person) => person.proven !== false).map(({ id }) => ({ chat_id: `10${id}`, user_id: id, proven_at: '2026-10-30T00:00:00Z' })),
     user_alert_preferences: people.map(({ id, pref }) => ({ user_id: id, ...pref })),
     preference_profiles: people.filter((person) => person.profile !== null).map(({ id, profile }) => ({ user_id: id, profile: profile ?? TOLD })),
     portfolio_positions: people.map(({ id }) => ({ user_id: id, symbol: 'MSFT', is_active: true })),
@@ -53,6 +53,7 @@ function rig(data: Record<string, Row[]>, extra: Partial<AccountReadsIo> = {}) {
   const io: AccountReadsIo = {
     client: fakeSupabase(data) as unknown as AccountReadsIo['client'],
     store: new CircleStore(fakeRedis().redis),
+    destinationSlots: { reserve: async (chat, date, slot) => `test:${chat}:${date}:${slot}`, release: async () => {} },
     send: async (chatId, text, _key, options) => {
       sent.push({ chatId, text, options });
       return { status: 'sent' } as DeliveryRecord;
@@ -72,6 +73,63 @@ function rig(data: Record<string, Row[]>, extra: Partial<AccountReadsIo> = {}) {
 const buttons = (message: Sent) => ((message.options?.replyMarkup as { inline_keyboard: Array<Array<{ text: string }>> }).inline_keyboard.flat().map((button) => button.text));
 
 describe('the morning and evening read for connected accounts', () => {
+  it('does not claim or send when a Circle identity read fails', async () => {
+    const { io, sent } = rig(tables([{ id: '1' }]));
+    const claims = {
+      claimOnce: vi.fn(async () => true),
+      releaseOnce: vi.fn(async () => {}),
+      holdOnce: vi.fn(async () => {}),
+    };
+    io.claims = claims;
+    vi.spyOn(io.store, 'members').mockRejectedValueOnce(new Error('Circle member identity mismatch'));
+    await expect(sendAccountReads(NINE, io)).rejects.toThrow('identity mismatch');
+    expect(claims.claimOnce).not.toHaveBeenCalled();
+    expect(claims.holdOnce).not.toHaveBeenCalled();
+    expect(claims.releaseOnce).not.toHaveBeenCalled();
+    expect(sent).toHaveLength(0);
+  });
+
+  it.each(['STOP', 'transfer', 'mute', 'reproof'])('checks %s after the destination reservation', async change => {
+    const data = tables([{ id: '1' }]);
+    const { io, sent } = rig(data);
+    io.destinationSlots = {
+      reserve: async () => {
+        if (change === 'STOP') data.notification_channels![0]!.is_active = false;
+        if (change === 'transfer') data.telegram_chat_proofs![0]!.user_id = '2';
+        if (change === 'reproof') data.telegram_chat_proofs![0]!.proven_at = '2026-12-30T00:01:00Z';
+        if (change === 'mute') data.user_alert_preferences![0]!.mute_all = true;
+        return 'test-token';
+      },
+      release: vi.fn(),
+    };
+    const result = await sendAccountReads(NINE, io);
+    expect(result.skipped).toBeGreaterThan(0);
+    expect(sent).toHaveLength(0);
+  });
+
+  it.each(['null', 'error'] as const)('withholds a private read when the slot reservation is %s', async failure => {
+    const { io, sent } = rig(tables([{ id: '1' }]));
+    const release = vi.fn(async () => {});
+    io.destinationSlots = {
+      reserve: failure === 'null' ? async () => null : async () => { throw new Error('slot unavailable'); },
+      release,
+    };
+    await sendAccountReads(NINE, io);
+    expect(sent).toHaveLength(0);
+    expect(release).not.toHaveBeenCalled();
+  });
+
+  it('says not sent when no slot could be reserved, and the next firing sends it', async () => {
+    const { io, sent } = rig(tables([{ id: '1' }]));
+    const working = io.destinationSlots;
+    io.destinationSlots = { reserve: async (_chat, _day, _slot, onUnavailable) => { onUnavailable?.(); return null; }, release: async () => {} };
+    expect(await sendAccountReads(NINE, io)).toMatchObject({ status: 'not_sent', delivered: 0, skipped: 1, unreserved: 1 });
+    expect(sent).toHaveLength(0);
+    io.destinationSlots = working;
+    expect(await sendAccountReads(NINE + 30 * 60_000, io)).toMatchObject({ status: 'sent', delivered: 1 });
+    expect(sent).toHaveLength(1);
+  });
+
   it('sends nothing while it is switched off', async () => {
     vi.stubEnv('ACCOUNT_READS_ENABLED', '');
     const { io, sent } = rig(tables([{ id: '1' }]));
@@ -163,18 +221,27 @@ describe('the morning and evening read for connected accounts', () => {
     expect(sent).toHaveLength(1);
   });
 
-  it('gives a failed send back to the next firing', async () => {
+  it('holds an unclassified 500 even when recovery is off', async () => {
+    vi.stubEnv('DELIVERY_RECOVERY', 'off');
     let status = 'failed';
     const data = tables([{ id: '1' }]);
     const { io } = rig(data, { send: async () => ({ status, errorMessage: 'telegram: sendMessage 500' }) as DeliveryRecord });
     expect((await sendAccountReads(NINE, io)).failed).toBe(1);
     expect(data.notification_events).toHaveLength(0);
     status = 'sent';
-    expect((await sendAccountReads(HALF_PAST, io)).delivered).toBe(1);
+    expect(await sendAccountReads(HALF_PAST, io)).toMatchObject({ delivered: 0, skipped: 1 });
   });
 
-  it('with delivery recovery on, a read that timed out is not sent again and a refused one is', async () => {
-    vi.stubEnv('DELIVERY_RECOVERY', 'on');
+  it.each(['unknown', 'refused_final'] as const)('keeps the account claim after a 403 classified as %s', async (failureKind) => {
+    const send = vi.fn(async () => ({ status: 'failed', failureKind, errorMessage: 'telegram sendMessage 403: Forbidden' }) as DeliveryRecord);
+    const { io } = rig(tables([{ id: '1' }]), { send });
+    expect(await sendAccountReads(NINE, io)).toMatchObject({ blocked: failureKind === 'refused_final' ? 1 : 0, failed: failureKind === 'unknown' ? 1 : 0 });
+    await sendAccountReads(HALF_PAST, io);
+    expect(send).toHaveBeenCalledOnce();
+  });
+
+  it.each(['off', 'on'])('with recovery %s, holds a timeout and retries a temporary refusal', async (mode) => {
+    vi.stubEnv('DELIVERY_RECOVERY', mode);
     let result: Partial<DeliveryRecord> = { status: 'failed', failureKind: 'unknown', errorMessage: 'telegram sendMessage timed out after 20000ms' };
     const timedOut = rig(tables([{ id: '1' }]), { send: async () => result as DeliveryRecord });
     expect((await sendAccountReads(NINE, timedOut.io)).failed).toBe(1);
@@ -260,7 +327,6 @@ describe('one person\'s failing step', () => {
           return null;
         },
       }),
-      gone: async () => null,
     };
     const { io, sent } = rig(three(), { short });
     await expect(sendAccountReads(NINE, io)).rejects.toThrow('could not be made');

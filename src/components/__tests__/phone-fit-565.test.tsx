@@ -111,7 +111,9 @@ describe('44px targets on a phone', () => {
     expect(cutShort(full.container)).toEqual([]);
     full.unmount();
     const none = render(<EconomyReport read={readEconomy([])} />);
-    expect(none.container.querySelectorAll('a[href]').length).toBe(2);
+    // The way back on the page's head, an arrow named for a screen reader. Then the two agencies' own pages, and the Chart
+    // Pack card, which is links only and so still stands.
+    expect([...none.container.querySelectorAll('a[href]')].map((link) => words(link) || link.getAttribute('aria-label'))).toEqual(['Back', 'ABS economy statistics', 'RBA statistics', 'Read in Lyra', 'RBA PDF']);
     expect(smallTargets(none.container)).toEqual([]);
   });
 
@@ -120,8 +122,8 @@ describe('44px targets on a phone', () => {
     const controls = [...container.querySelectorAll('input, select, button')];
     expect(controls.length).toBeGreaterThanOrEqual(5);
     for (const control of controls) {
-      // The kit's Bought and Sold chips and its Log button (Action) use min-h-11, pinned to 44px. All other controls set the floor directly.
-      const kit = control.hasAttribute('aria-pressed') || control.getAttribute('type') === 'submit';
+      // The kit's Bought and Sold switch and its Log button (Action) use min-h-11, pinned to 44px. All other controls set the floor directly.
+      const kit = control.getAttribute('role') === 'radio' || control.getAttribute('type') === 'submit';
       expect(classesOf(control)).toContain(kit ? 'min-h-11' : 'min-h-[44px]');
       expect(classesOf(control)).not.toContain('xl:min-h-0');
       expect(classesOf(control)).not.toContain('md:min-h-0');

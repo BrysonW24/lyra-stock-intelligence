@@ -1,0 +1,9 @@
+{
+  "title": "US inflation and unemployment on Charts",
+  "highlights": [
+    "The Economy tab now draws US inflation, core inflation and unemployment, read from the US Bureau of Labor Statistics once a day.",
+    "A month the Bureau never published is left out, not estimated.",
+    "The notes under the example charts now say what each figure is, and no longer hint at what it means for shares."
+  ],
+  "bump": "minor"
+}

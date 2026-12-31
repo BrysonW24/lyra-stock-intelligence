@@ -1,26 +1,27 @@
 import type { ReactNode } from 'react';
 import { Plus } from 'lucide-react';
+import { CURRENCY_SETUP_HREF } from '@/components/CurrencyNotSet';
 import { Action, EmptyState, HeadlineFigure, ListCard, NOTICE_LINK, Notice, PlainRow, SourceLine } from '@/components/ScreenKit';
 import { RoadFan } from '@/components/goal/RoadFan';
 import { monthWords, roundly } from '@/lib/goal-chart';
-import { HISTORY_CREDIT, PRICES_CREDIT } from '@/lib/goal-range';
+import type { RoadStart } from '@/lib/goal-now';
+import { HISTORY_CREDIT, MARKETS, PRICES_CREDIT } from '@/lib/goal-range';
 import { writtenDay } from '@/lib/local-day';
-import { FIRST_YEARS, lengthWords, type GoalRoad } from '@/lib/goal-road';
-import { formatWholeCurrency } from '@/lib/format';
+import { ADD_MONTHLY, FIRST_YEARS, lengthWords, type GoalRoad } from '@/lib/goal-road';
+import { formatWholeMoney } from '@/lib/format';
 
 /** The parts of Road to your goal (chart-goal-fan-v3.html), shared by Home's card and the Your goal page. */
 
 type ReadyRoad = Extract<GoalRoad, { status: 'ready' }>;
 export type DrawnRoad = Extract<GoalRoad, { status: 'ready' | 'too_few' }>;
 
-const ADD_MONTHLY = 'Add a monthly amount';
 const count = (value: number) => value.toLocaleString('en-US');
 const some = (value: number, one: string, many: string) => `${count(value)} ${value === 1 ? one : many}`;
-const addingWords = (road: DrawnRoad) => (road.monthlyAmount > 0 ? `adding ${formatWholeCurrency(road.monthlyAmount, road.currency)} a month` : 'adding nothing more');
+const addingWords = (road: DrawnRoad) => (road.monthlyAmount > 0 ? `adding ${formatWholeMoney(road.monthlyAmount, road.currency)} a month` : 'adding nothing more');
 
 /** The count that leads, and what it is a count of. The first years of a longer goal have no count: its date is not reached. */
 export function RoadLead({ road }: { road: ReadyRoad }) {
-  const money = (value: number) => formatWholeCurrency(value, road.currency);
+  const money = (value: number) => formatWholeMoney(value, road.currency);
   const [lead, words] = road.firstYears
     ? [{ label: `The first ${FIRST_YEARS} years`, value: some(road.stretches, 'stretch', 'stretches') }, `of ${FIRST_YEARS} years, ${addingWords(road)}`]
     : [{ label: `Would have reached ${money(road.goalAmount)}`, value: `${count(road.reached)} of ${count(road.stretches)}` }, `past stretches this long, ${addingWords(road)}`];
@@ -37,26 +38,27 @@ export function RoadLead({ road }: { road: ReadyRoad }) {
 
 export const roadSource = (road: DrawnRoad): string => `US shares with dividends, ${monthWords(road.firstMonth)} to ${monthWords(road.lastMonth)}`;
 
-export function RoadSource({ road }: { road: DrawnRoad }) {
+export function RoadSource({ road, noWayOut }: { road: DrawnRoad; /** Setup says the same words with no link to another page. */ noWayOut?: boolean }) {
+  if (noWayOut) return <p className="text-xs leading-relaxed text-ink-3">{roadSource(road)} · {'Research,\u00a0not\u00a0advice'}</p>;
   return <SourceLine source={roadSource(road)} />;
 }
 
 /** The drawing's row: a name with its line under it, and a 16px figure level with the pair. */
-function FigureRow({ name, second, value }: { name: string; second?: string; value: string }) {
+export function FigureRow({ name, second, value }: { name: string; second?: ReactNode; /** Left out where the row is only words. */ value?: string }) {
   return (
     <li className="flex min-h-[52px] items-center justify-between gap-3 border-b border-line py-1.5 last:border-b-0">
       <span className="min-w-0">
         <span className="block break-words text-body font-semibold text-ink">{name}</span>
         {second ? <span className="block text-xs text-ink-3">{second}</span> : null}
       </span>
-      <span className="shrink-0 text-body font-semibold tabular-nums text-ink">{value}</span>
+      {value ? <span className="shrink-0 text-body font-semibold tabular-nums text-ink">{value}</span> : null}
     </li>
   );
 }
 
 export function EndedRows({ road }: { road: ReadyRoad }) {
   const last = road.points[road.points.length - 1]!;
-  const money = (value: number) => formatWholeCurrency(roundly(value), road.currency);
+  const money = (value: number) => formatWholeMoney(roundly(value), road.currency);
   return (
     <>
       <FigureRow name="Good run" second="1 in 10 ended above this" value={money(last.high)} />
@@ -71,13 +73,13 @@ export function AddingMore({ road }: { road: ReadyRoad }) {
   return (
     <ListCard title="Adding more each month" actions={road.monthlyAmount > 0 ? undefined : <Action quiet wide href="/goal/set">{ADD_MONTHLY}</Action>}>
       {road.adding.map(({ monthlyAmount, reached }, i) => (
-        <FigureRow key={monthlyAmount} name={monthlyAmount > 0 ? `${formatWholeCurrency(monthlyAmount, road.currency)} a month` : 'Nothing added'} second={i === 0 ? 'Now' : undefined} value={`${count(reached)} of ${count(road.stretches)}`} />
+        <FigureRow key={monthlyAmount} name={monthlyAmount > 0 ? `${formatWholeMoney(monthlyAmount, road.currency)} a month` : 'Nothing added'} second={i === 0 ? 'Now' : undefined} value={`${count(reached)} of ${count(road.stretches)}`} />
       ))}
     </ListCard>
   );
 }
 
-const Credit = ({ name, href }: { name: string; href: string }) => (
+export const Credit = ({ name, href }: { name: string; href: string }) => (
   <a href={href} target="_blank" rel="noopener noreferrer" className={NOTICE_LINK}>{name}</a>
 );
 
@@ -124,6 +126,16 @@ export function RoadCredits({ road, prices = road.status === 'ready' && Boolean(
   );
 }
 
+/** Under both views of a goal (goal-range-of-outcomes-v3.html): one shows at a time, so this says why their counts differ. */
+export function WhyTwoCounts({ separate, years, fee = false }: { separate: number; years: number; /** Whether a yearly fee is taken off the made-up markets. */ fee?: boolean }) {
+  return (
+    <ListCard title="Why the past gives another count" foot={[`Both rest on the same ${years} years.`, 'More markets is not more history.', ...(fee ? ['The past takes no fee off.'] : [])]}>
+      <FigureRow name="The past" second="Real stretches, in the order they happened" value={`${separate} separate`} />
+      <FigureRow name="Made-up" second="The same years, dealt in new orders" value={count(MARKETS)} />
+    </ListCard>
+  );
+}
+
 /** Longer than the history can say much about: how little there is, and the part that can be drawn. */
 export function TooFew({ road }: { road: Extract<GoalRoad, { status: 'too_few' }> }) {
   const years = lengthWords(road.months);
@@ -145,14 +157,18 @@ export function TooFew({ road }: { road: Extract<GoalRoad, { status: 'too_few' }
   );
 }
 
-export function RoadFailed({ headline = 'The market history did not load.', retry }: { /** What did not load, when it was not the history. */ headline?: string; retry: ReactNode }) {
+export function RoadFailed({ headline = 'The market history did not load.', then, retry }: { /** What did not load, when it was not the history. */ headline?: string; /** When to try again, where trying at once would fail too. */ then?: string; retry: ReactNode }) {
   return (
     <div data-road-failed className="grid gap-[12px] p-[16px]">
-      <Notice kind="trouble" headline={headline} lines={['Nothing is shown in its place.']} />
+      <Notice kind="trouble" headline={headline} lines={['Nothing is shown in its place.', ...(then ? [then] : [])]} />
       {retry}
     </div>
   );
 }
+
+/** The one button that would let the road be drawn. Cash is saved on the same setup step as the currency it is in. */
+export const roadFix = (fix: Extract<RoadStart, { lines: string[] }>['fix']): { button: string; href?: string } =>
+  fix === 'holdings' ? { button: 'Open your holdings', href: '/holdings' } : fix === 'cash' ? { button: 'Add your cash', href: CURRENCY_SETUP_HREF } : { button: 'Change your goal' };
 
 /** Why there is no road, with the way to change the goal. */
 export function NothingToDraw({ lines, button, href = '/goal/set' }: { lines: string[]; /** The one thing that would let it be drawn. */ button: string; href?: string }) {
@@ -163,12 +179,12 @@ export function NothingToDraw({ lines, button, href = '/goal/set' }: { lines: st
   );
 }
 
-export function RoadPicture({ road, tall }: { road: ReadyRoad; tall?: boolean }) {
+export function RoadPicture({ road, tall, noWayOut }: { road: ReadyRoad; tall?: boolean; /** Setup draws it with no button to another page. */ noWayOut?: boolean }) {
   return (
     <>
       <RoadLead road={road} />
       <RoadFan road={road} tall={tall} />
-      {road.monthlyAmount > 0 ? null : <div className="px-[16px] pb-[8px]"><Action quiet wide href="/goal/set">{ADD_MONTHLY}</Action></div>}
+      {road.monthlyAmount > 0 || noWayOut ? null : <div className="px-[16px] pb-[8px]"><Action quiet wide href="/goal/set">{ADD_MONTHLY}</Action></div>}
     </>
   );
 }

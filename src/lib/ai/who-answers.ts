@@ -3,7 +3,7 @@
  * from what GET /api/ai/status reports and the provider they have selected in settings.
  *
  * It exists so the UI can say truthfully, BEFORE anything is sent, where a question will go: the
- * chat sheet shows the free-model disclosure (and, without an account, the "Include my book"
+ * chat sheet shows the free-model disclosure (and, without an account, the "Include my portfolio"
  * choice) only when the free pool is the one that answers. It must therefore agree with the
  * resolver that actually decides (resolveAiCredentials, src/lib/ai/credentials.ts) case for case -
  * including the one a per-deployment flag gets wrong: the house holds a key for ONE provider, the
@@ -34,5 +34,26 @@ export function whoAnswers(status: AiStatusFacts | null | undefined, provider: s
   return status.freeAvailable === true ? 'free' : 'none';
 }
 
-/** The Advanced fold on /account/ai that holds the key box: /account/ai#own-key opens it. */
+/** What the reader saved on /account/ai, as far as it decides who answers them. */
+export interface SavedChoice {
+  mode?: string;
+  provider?: string;
+  apiKey?: string;
+}
+
+/** Whether Ask sends the reader's own key. In `free` mode it never does, even when a key is saved. */
+export const usesOwnKey = (choice: SavedChoice | null | undefined): boolean => choice?.mode !== 'free' && Boolean(choice?.apiKey?.trim());
+
+/**
+ * The whole rule for one reader, with their saved choice: Ask and the AI page both call this, so the page
+ * cannot say one thing while Ask does another. `own` needs no status, since the key goes with the question.
+ * In `free` mode only the free pool answers: never the reader's key, and never the house's.
+ */
+export function whoAnswersReader(status: AiStatusFacts | null | undefined, choice: SavedChoice | null | undefined): Answerer | 'own' {
+  if (usesOwnKey(choice)) return 'own';
+  if (choice?.mode === 'free') return status?.freeAvailable === true ? 'free' : 'none';
+  return whoAnswers(status, choice?.provider);
+}
+
+/** The key sheet on /account/ai: /account/ai#own-key opens it. */
 export const OWN_KEY_ID = 'own-key';

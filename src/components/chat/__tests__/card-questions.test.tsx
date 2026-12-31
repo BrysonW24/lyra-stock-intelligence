@@ -3,7 +3,7 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AskAbout } from '@/components/chat/AskAbout';
-import { askComingUp, askNamesYouWatch, askOnesToWatch, askStock, askWhatMoved, askYourDay } from '@/components/chat/card-questions';
+import { askComingUp, askNamesYouWatch, askOnesToWatch, askPastLimit, askStock, askWhatMoved, askYourDay } from '@/components/chat/card-questions';
 import { WhyOneToWatch } from '@/components/tickers/WhyOneToWatch';
 import { demoDashboardData } from '@/lib/demo-data';
 import type { CardAsk } from '@/lib/launcher-events';
@@ -28,15 +28,20 @@ describe('the question on each card', () => {
     expect(askComingUp(account)?.question).toBe('What is on the calendar this week?');
   });
 
-  it('asks about results only when dated results are held, and about the reasons only when there are some', () => {
+  it('asks about results only when dated results are held, the reasons only when there are some, and otherwise what is on record', () => {
     expect(askStock(account, 'NWR', { results: true, reasons: false })?.question).toBe('What changed since its last results?');
     expect(askStock(account, 'NWR', { results: false, reasons: true })?.question).toBe('Why is NWR one to watch?');
-    expect(askStock(account, 'NWR', { results: false, reasons: false })).toBeNull();
+    expect(askStock(account, 'NWR', { results: false, reasons: false })).toEqual({ card: 'NWR', question: 'What does Lyra have on record for NWR?', about: 'NWR' });
+    expect(askStock(demo, 'NWR', { results: false, reasons: false })).toBeNull();
   });
 
   it('asks about the holding that moved the day most, whichever way it went', () => {
     expect(askYourDay(account, 'Your day', [push('AAA', 40), push('BBB', -115)], today)?.question).toBe('Why did BBB move today?');
     expect(askYourDay(account, 'Your day', [push('AAA', 40)], () => 'on Friday')?.question).toBe('Why did AAA move on Friday?');
+  });
+
+  it('asks a holding past the limit for its two figures, and never what to do with it', () => {
+    expect(askPastLimit(account, 'AAA')).toEqual({ card: 'Past your limit', question: 'How much of my portfolio is AAA, and what limit did I set?', about: 'AAA' });
   });
 
   it('asks nothing about a flat day, or a name whose move Ask is not given', () => {
@@ -48,13 +53,14 @@ describe('the question on each card', () => {
 
 describe('who it is offered to', () => {
   it('is never offered on example data', () => {
-    const asks = [askOnesToWatch(demo, 'NWR'), askWhatMoved(demo), askNamesYouWatch(demo), askComingUp(demo), askStock(demo, 'NWR', { results: true, reasons: true }), askYourDay(demo, 'Your day', [push('AAA', 40)], today)];
+    const asks = [askOnesToWatch(demo, 'NWR'), askWhatMoved(demo), askNamesYouWatch(demo), askComingUp(demo), askStock(demo, 'NWR', { results: true, reasons: true }), askYourDay(demo, 'Your day', [push('AAA', 40)], today), askPastLimit(demo, 'AAA')];
     expect(asks).toEqual(asks.map(() => null));
   });
 
   it("asks about a reader's own names only for a signed-in account", () => {
     for (const page of [visitor, solo]) {
       expect(askNamesYouWatch(page)).toBeNull();
+      expect(askPastLimit(page, 'AAA')).toBeNull();
       expect(askYourDay(page, 'Your day', [push('AAA', 40)], today)).toBeNull();
       expect(askWhatMoved(page)).not.toBeNull();
     }

@@ -139,6 +139,11 @@ describe('the chat is given the screen it was opened from', () => {
     expect(cleanScreen('/trades')).toBe('/trades');
     expect(cleanScreen('/tickers/BRK.B')).toBe('/tickers/BRK.B');
     expect(screenLine('/tickers/BRK.B')).toContain('BRK.B');
+    for (const page of ['/tickers/BHP.AX/more', '/tickers/BHP.AX/events', '/emerging-winners/BHP.AX', '/small-caps/bhp.ax', '/ipos/BHP.AX']) {
+      expect(cleanScreen(page)).toBe(page);
+      expect(screenLine(page)).toContain('the page for BHP.AX');
+    }
+    expect(cleanScreen('/tickers/BHP.AX/other')).toBeNull();
     expect(cleanScreen('/trades.x')).toBeNull();
     for (const bad of ['https://evil.example/x', '//evil', '/a b', '/<script>', 42, null, '/' + 'x'.repeat(80)]) expect(cleanScreen(bad)).toBeNull();
     expect(screenLine(null)).toBe('');
@@ -168,7 +173,7 @@ describe('page help in the rendered Ask Lyra prompt', () => {
     ['/awards', 'Gov Awards', 'USAspending', 'failed or partial search'],
     ['/plan', 'Plan a trade', 'Your limits', 'Copying a plan never places an order'],
     ['/trading', 'Live trading', 'Safety switches are display only', 'no broker execution'],
-    ['/paper-bot', 'Paper Bot', 'A blocked order cannot be approved', 'Tour fills are examples'],
+    ['/paper-bot', 'Practice account', 'A blocked order cannot be approved', 'Tour fills are examples'],
     ['/holdings', 'Your holdings', 'CSV, Excel or PDF file on the device', 'unless replacement is explicitly chosen'],
     ['/saved', 'Saved', 'Bookmarks are saved on this device', 'A score change is not a return'],
     ['/twin', 'How you trade', 'Why Lyra says so', 'Never infer a risk preference'],
@@ -180,6 +185,12 @@ describe('page help in the rendered Ask Lyra prompt', () => {
     expect(system).toContain(detail);
     expect(system).toContain(limit);
     expect(system).toContain('Never invent visible rows, settings, figures or actions taken');
+  });
+
+  it("names Live trading's button as the page prints it, so a reader can find it", () => {
+    expect(ask('/trading')).toContain('Open your practice account leads to simulated practice only');
+    expect(ask('/trading')).not.toContain('Paper Bot');
+    expect(ask('/paper-bot')).not.toContain('Paper Bot');
   });
 
   it('distinguishes device-only help from signed-in controls', () => {
@@ -209,10 +220,10 @@ describe('page help in the rendered Ask Lyra prompt', () => {
   it('tells a signed-in reader how a trade gets into the log, and offers no form the page does not have', () => {
     const system = ask('/trades');
     expect(system).toContain('The reader is signed in. This page has no form to log a trade');
-    expect(system).toContain('They log a buy by telling Lyra in chat');
-    // Chat and /api/trades take a buy only.
-    expect(system).toContain('A sale cannot be logged yet, here or in chat');
-    expect(system).toContain('change or remove the holding in Portfolio');
+    expect(system).toContain('They log a buy or a sale they made by telling Lyra in chat');
+    // Chat and /api/trades take a sale too, with the shares and the price typed.
+    expect(system).toContain('A sale needs the shares sold and the price of each');
+    expect(system).toContain('places no order');
     expect(system).not.toContain('Log a trade opens');
   });
 

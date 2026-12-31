@@ -17,7 +17,7 @@ const EVERYDAY = new Set(
 const GENERAL = new Set('advanced american analog applied australian bank check commonwealth digital first general global international national new pacific palo southern super taiwan texas the united western'.split(' '));
 
 /** What people call a company the scan lists under another name: Google is Alphabet there, TSMC is Taiwan Semiconductor. */
-const ALSO_CALLED: Readonly<Record<string, readonly string[]>> = { GOOGL: ['google'], GOOG: ['google'], META: ['facebook'], TSM: ['tsmc'] };
+export const ALSO_CALLED: Readonly<Record<string, readonly string[]>> = { GOOGL: ['google'], GOOG: ['google'], META: ['facebook'], TSM: ['tsmc'] };
 
 const LEGAL_WORDS = /\b(?:inc|corp|corporation|ltd|limited|plc|co|holdings?|group|class [a-z])\b/gi;
 const words = (text: string) => text.match(/[A-Za-z0-9]+/g) ?? [];
@@ -53,13 +53,31 @@ function saysCompany(line: string[], company: string, shouted: boolean): boolean
   return Boolean(name[0] && name[0].length > 2 && !(name.length > 1 && GENERAL.has(name[0].toLowerCase())) && has(name.slice(0, 1)));
 }
 
+/** What people write for a company: its whole name, the name without "Inc" or "Holdings", and the short form when it can only mean the company. */
+export function writtenNames(company: string): string[] {
+  const name = company.replace(LEGAL_WORDS, ' ').replace(/[^\w\s&.'-]/g, ' ').replace(/\s+/g, ' ').trim();
+  const parts = name.split(' ');
+  const first = parts[0]!;
+  const short = parts.length > 1 && first.length > 2 && !GENERAL.has(first.toLowerCase()) && !EVERYDAY.has(first.toLowerCase());
+  return [...new Set([company, name, ...(parts.length > 2 ? [parts.slice(0, 2).join(' ')] : []), ...(short ? [first] : [])])].filter((written) => written.length > 1);
+}
+
+/** A stock's page, the pages under it, and its page in Rising names, Small Caps or New listings. */
+const STOCK_PAGE = /^\/(?:tickers\/([A-Za-z0-9.-]{1,12})(?:\/(?:more|events))?|(?:emerging-winners|small-caps|ipos)\/([A-Za-z0-9.-]{1,12}))$/;
+
+/** The stock a page is about, from its address, or null for a page about no one stock. */
+export function stockOnPage(path: string | null | undefined): string | null {
+  const [, ticker, listed] = STOCK_PAGE.exec(path ?? '') ?? [];
+  return (ticker ?? listed)?.toUpperCase() ?? null;
+}
+
 /**
  * The scanned names a question is about: the one whose page Ask was opened from, then the ones the reader wrote,
  * by ticker, company or the name most people use ("Google"). They are looked for in the scan's own rows, so any
- * name it scans can be found and none it does not scan is made up. Ask is given each one's row (buildGrounding, `asked`).
+ * name it scans can be found and none it does not scan is made up. All of them, however many.
  */
-export function askedNames(signals: readonly Pick<SignalRow, 'symbol' | 'companyName'>[], typed: string, screen: string | null): string[] {
-  const open = /^\/tickers\/([A-Za-z0-9.-]{1,12})$/.exec(screen ?? '')?.[1]?.toUpperCase();
+export function everyAskedName(signals: readonly Pick<SignalRow, 'symbol' | 'companyName'>[], typed: string, screen: string | null): string[] {
+  const open = stockOnPage(screen);
   const said = new Set<string>();
   for (const line of typed.split('\n')) {
     const inLine = words(line);
@@ -70,5 +88,31 @@ export function askedNames(signals: readonly Pick<SignalRow, 'symbol' | 'company
       if (tickers.has(symbol) || tickers.has(symbol.split('.')[0]!) || saysCompany(inLine, companyName, shouted) || ALSO_CALLED[symbol]?.some((name) => lower.has(name))) said.add(symbol);
     }
   }
-  return [...new Set([...signals.filter((s) => s.symbol === open).map((s) => s.symbol), ...said])].slice(0, ASKED_NAMES);
+  return [...new Set([...signals.filter((s) => s.symbol === open).map((s) => s.symbol), ...said])];
+}
+
+/** The first few of them, in the same order: Ask is given each one's row (buildGrounding, `asked`). */
+export function askedNames(signals: readonly Pick<SignalRow, 'symbol' | 'companyName'>[], typed: string, screen: string | null): string[] {
+  return everyAskedName(signals, typed, screen).slice(0, ASKED_NAMES);
+}
+
+/** Words that point back at a company named earlier: "its debt", "is it profitable?", "and the insiders?", "what about them?". */
+const POINTS_BACK = /\b(?:it|its|they|their|theirs|them|that (?:one|company|stock|name)|the (?:company|stock|same))\b|^\s*(?:and|also|what about|how about)\b/i;
+
+/**
+ * The questions a follow-up is read with, oldest first. Ask reads the newest question and the one before it. When
+ * neither names a company and both point back ("what about its debt?", then "and its insiders?"), it goes back
+ * through the questions that also point back, to the last one that named a company. A question on the way that
+ * points back at nothing is a change of subject: the search stops there, and no company is carried past it.
+ * `names` gives the companies one question names.
+ */
+export function followedQuestions(questions: readonly string[], names: (question: string) => readonly string[]): string[] {
+  const lastTwo = questions.slice(-2);
+  if (questions.length < 3 || lastTwo.some((question) => names(question).length > 0 || !POINTS_BACK.test(question))) return lastTwo;
+  for (let at = questions.length - 3; at >= 0; at -= 1) {
+    const question = questions[at]!;
+    if (names(question).length > 0) return questions.slice(at);
+    if (!POINTS_BACK.test(question)) break;
+  }
+  return lastTwo;
 }

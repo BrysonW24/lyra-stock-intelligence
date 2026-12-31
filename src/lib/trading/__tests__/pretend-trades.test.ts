@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { describe, expect, it } from 'vitest';
-import { countPretendTrades, pretendTrade, readPretendTrades, sideOfIndex, tradingDayAfter, type IdeaRow } from '../pretend-trades';
+import { countPretendTrades, pretendTrade, readPretendTrade, readPretendTrades, sideOfIndex, tradingDayAfter, type IdeaRow } from '../pretend-trades';
 
 // Thursday 24 December 2026, 9am in Sydney: still Wednesday 23 December in New York.
 const NOW = new Date('2026-12-23T22:00:00Z');
@@ -50,6 +50,16 @@ describe('the day a result is due', () => {
     expect(trade({ symbol: 'BHP.AX', bought_at: '2026-11-23T23:00:00Z' }).boughtOn).toBe('2026-11-24');
   });
 
+  it("says how many of the exchange's trading days the trade has run, and nought on the day of the buy", () => {
+    // Now is Wed 23 Dec in New York. Bought Mon 21 Dec: Tuesday and Wednesday have traded.
+    expect(trade({ bought_at: '2026-12-21T15:00:00Z' }).daysIn).toBe(2);
+    // Bought Fri 20 Nov: Thanksgiving, Thu 26 Nov, is shut and not counted.
+    expect(trade({ bought_at: '2026-11-20T15:00:00Z' }).daysIn).toBe(22);
+    expect(trade({ bought_at: '2026-12-23T15:00:00Z' }).daysIn).toBe(0);
+    // Past the end of the holiday list the count would be a guess.
+    expect(pretendTrade(row({ bought_at: '2026-12-21T15:00:00Z' }), new Date('2031-06-02T15:00:00Z')).daysIn).toBeNull();
+  });
+
   it('counts from the day the price is from, and from the day of the buy when that is missing or cannot be right', () => {
     // 9am on Monday 7 December in New York, before the open, at the close of Friday the 4th.
     const due = (price_day?: string | null) => {
@@ -67,17 +77,31 @@ describe('the day a result is due', () => {
     // Bought Friday 11 December: the fifth trading day is Friday 18 December, which the job saves on Monday.
     const bought = row({ bought_at: '2026-12-11T15:00:00Z' });
     const first = (at: string, over: Partial<IdeaRow> = {}) => pretendTrade({ ...bought, ...over }, new Date(at)).steps[0];
-    const due = { days: 5, dueOn: '2026-12-18', state: 'due', move: null };
+    const due = { days: 5, dueOn: '2026-12-18', state: 'due', late: false, move: null };
     expect(first('2026-12-18T22:00:00Z')).toEqual(due);
-    expect(first('2026-12-21T15:00:00Z')).toEqual(due);
+    // Its day has passed and the nightly read has not come: still due, and marked late so no page names the 18th as ahead.
+    expect(first('2026-12-21T15:00:00Z')).toEqual({ ...due, late: true });
     // The last minute of Wednesday 23 December in New York, then the first of Thursday.
-    expect(first('2026-12-24T04:59:00Z')).toEqual(due);
+    expect(first('2026-12-24T04:59:00Z')).toEqual({ ...due, late: true });
     expect(first('2026-12-24T05:01:00Z')).toEqual({ ...due, state: 'not_read' });
     expect(first('2026-12-30T15:00:00Z', { return_5d: 1.1, index_return_5d: 0.4 })).toEqual({ ...due, state: 'in', move: { pct: 1.1, indexPct: 0.4 } });
   });
 });
 
 describe('one pretend trade', () => {
+  it("gives the tags Lyra's scan showed at the buy with the day its price is from, and none for a trade kept before they were", () => {
+    const kept = (reasons: unknown, price_day = '2026-11-20') => trade({ paper_trades: { entry_price: 182, price_day, reasons, exit_time: null, exit_price: null } }).lyraReasons;
+    const shown = [{ short: 'Volume 2.4x usual', long: 'Volume 2.4 times its 20-day average' }, { short: 'Near its 60-day low', long: '3% above its 60-day low' }];
+    expect(kept(shown)).toEqual({ tags: ['Volume 2.4x usual', 'Near its 60-day low'], day: '2026-11-20' });
+    // Kept, and no tags were shown: not the same as none kept.
+    expect(kept([])).toEqual({ tags: [], day: '2026-11-20' });
+    expect(trade().lyraReasons).toBeNull();
+    expect(kept(null)).toBeNull();
+    expect(kept('Volume 2.4x usual')).toBeNull();
+    // A part that is not a tag is left out, never printed as one.
+    expect(kept([{ short: 'Above its 50-day line' }, { long: 'no short form' }, 7, null, { short: '  ' }])?.tags).toEqual(['Above its 50-day line']);
+  });
+
   it("keeps the reader's own reason, and none when they gave none", () => {
     expect(trade({ reason: 'Data centre orders are growing' }).reason).toBe('Data centre orders are growing');
     expect(trade().reason).toBeNull();
@@ -205,6 +229,52 @@ function database(rows: Array<IdeaRow & { user_id: string }>, { error, failFrom 
   return client as unknown as SupabaseClient;
 }
 
+describe('a share that split between the buy and the sale', () => {
+  // 10 at US$100 became 100 at US$10 on Monday 7 December, and sold at US$12: up 20%. Side by side unchanged it is down 88%.
+  const over: Partial<IdeaRow> = { entry_price: 100, index_exit_price: 609, paper_trades: { entry_price: 100, price_day: '2026-11-23', exit_time: '2026-12-11T18:00:00Z', exit_price: 12 } };
+  const tenForOne = { date: '2026-12-07', factor: 10, label: '10-for-1' };
+  const sold = (splitsOf: (symbol: string) => Array<typeof tenForOne> | null, more: Partial<IdeaRow> = {}) => pretendTrade(row({ ...over, ...more }), NOW, splitsOf).sold!;
+
+  it('is up 20%, beside the fund, and keeps the price it sold at', () => {
+    const after = sold((symbol) => (symbol === 'NVDA' ? [tenForOne] : []));
+    expect(after.move!.pct).toBeCloseTo(20, 6);
+    expect(after.move!.indexPct).toBeCloseTo(1.5, 6);
+    expect(after.priceAfterSplit).toBe(12);
+    expect(after.splitsUnread).toBeUndefined();
+  });
+
+  it('has no move, and says why, when the splits could not be read', () => {
+    expect(sold(() => null)).toEqual({ on: '2026-12-11', move: null, splitsUnread: true });
+  });
+
+  it('says so when they were read and the share split on the day of the sale', () => {
+    expect(sold(() => [{ ...tenForOne, date: '2026-12-11' }])).toEqual({ on: '2026-12-11', move: null, splitsUnread: true, splitThatDay: true });
+  });
+
+  it("counts the fund's own split, and gives the fund no move when its splits were not read", () => {
+    const fund = sold((symbol) => (symbol === 'NVDA' ? [tenForOne] : [{ date: '2026-12-08', factor: 2, label: '2-for-1' }]), { index_exit_price: 304.5 });
+    expect(fund.move!.indexPct).toBeCloseTo(1.5, 6);
+    const none = sold((symbol) => (symbol === 'NVDA' ? [tenForOne] : null));
+    expect(none.move!.pct).toBeCloseTo(20, 6);
+    expect(none.move!.indexPct).toBeNull();
+  });
+
+  it('asks for the splits only of trades that were sold a day or more after the price paid', async () => {
+    const asked: string[] = [];
+    const readSplits = async (symbols: readonly string[]) => (asked.push(...symbols), () => [tenForOne]);
+    const rows = [
+      { ...row({ ...over, paper_trade_id: 'sold' }), user_id: 'reader-a' },
+      { ...row({ paper_trade_id: 'held', symbol: 'TXN' }), user_id: 'reader-a' },
+      { ...row({ paper_trade_id: 'same-day', symbol: 'AMD', paper_trades: { entry_price: 100, price_day: '2026-11-23', exit_time: '2026-11-23T20:00:00Z', exit_price: 101 } }), user_id: 'reader-a' },
+    ];
+    await readPretendTrades(database(rows), 'reader-a', NOW, readSplits);
+    expect(asked).toEqual(['NVDA', 'QQQ']);
+    // With no split record handed in, the sale is not known rather than a loss.
+    const without = await readPretendTrades(database([rows[0]!]), 'reader-a', NOW);
+    expect(without.state === 'ready' && without.trades[0]!.sold).toMatchObject({ move: null, splitsUnread: true });
+  });
+});
+
 describe('reading them', () => {
   const mine = (over: Partial<IdeaRow>) => ({ ...row(over), user_id: 'reader-a' });
 
@@ -245,5 +315,39 @@ describe('reading them', () => {
     expect(all.state === 'ready' && all.counts.kept).toBe(1200);
     const cut = { error: { code: '57014', message: 'timeout' }, failFrom: 1000 };
     expect(await readPretendTrades(database(many, cut), 'reader-a', NOW)).toEqual({ state: 'failed' });
+  });
+});
+
+describe('the parts of one buy sold before the rest', () => {
+  const part = (quantity: number, exit_time: string, exit_price: number, index_exit_price: number | null) => ({ index_exit_price, paper_trades: { quantity, exit_time, exit_price } });
+  const PARTS = [part(1, '2026-12-14T18:00:00Z', 163.8, null), part(4, '2026-12-03T18:00:00Z', 200.2, 606)];
+  /** One idea and its part sales, as the two tables answer. */
+  const client = (parts: unknown[] | { code: string }) => ({
+    from: (table: string) => {
+      const answer = table === 'paper_trade_ideas' ? { data: [row({ paper_trades: { entry_price: 182, quantity: 5, exit_time: null, exit_price: null } })], error: null } : Array.isArray(parts) ? { data: parts, error: null } : { data: null, error: parts };
+      const query = { select: () => query, eq: () => query, limit: async () => answer };
+      return query;
+    },
+  }) as unknown as SupabaseClient;
+  const read = (parts: unknown[] | { code: string }) => readPretendTrade(client(parts), 'reader-a', 'any', NOW, async () => () => []);
+
+  it('sets each against the index fund over its own days, oldest first, and leaves the rest as held', async () => {
+    const one = await read(PARTS);
+    if (one.state !== 'ready') throw new Error('it was not read');
+    expect(one.trade.sold).toBeNull();
+    expect(one.shares).toBe(5);
+    expect(one.parts!.map(({ shares, sold }) => [shares, sold.on])).toEqual([[4, '2026-12-03'], [1, '2026-12-14']]);
+    // 200.20 over 182 is up 10%, and the fund went from 600 to 606. The later sale has no fund price, which is never nought.
+    expect(one.parts![0]!.sold.move!.pct).toBeCloseTo(10, 6);
+    expect(one.parts![0]!.sold.move!.indexPct).toBeCloseTo(1, 6);
+    expect(one.parts![1]!.sold.move!.pct).toBeCloseTo(-10, 6);
+    expect(one.parts![1]!.sold.move!.indexPct).toBeNull();
+  });
+
+  it('says a failed read failed, and nothing at all before the table is there', async () => {
+    expect(await read({ code: '57014' })).toMatchObject({ state: 'ready', partsUnread: true });
+    const before = await read({ code: 'PGRST205' });
+    expect(before).not.toHaveProperty('partsUnread');
+    expect(before).not.toHaveProperty('parts');
   });
 });

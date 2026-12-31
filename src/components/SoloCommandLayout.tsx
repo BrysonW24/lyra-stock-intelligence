@@ -14,7 +14,10 @@ import { SimpleHoldings } from '@/components/simple/SimpleHoldings';
 import { SimpleScores } from '@/components/simple/SimpleScores';
 import { SimpleCheckNext } from '@/components/simple/SimpleCheckNext';
 import { NextForYou } from '@/components/simple/NextForYou';
+import { useDeviceCheckIns } from '@/components/portfolio/useCheckIns';
 import { SimpleNearLevels } from '@/components/simple/SimpleNearLevels';
+import { SimpleLesson } from '@/components/simple/SimpleLesson';
+import { largestPastLimit } from '@/lib/today';
 import {
   loadLocalHoldings,
   PORTFOLIO_CHANGED_EVENT,
@@ -146,12 +149,18 @@ export function SoloCommandLayout({
   const book = bookTotals(holdings, baseCurrency, cashAvailable, sourceData.fx ?? null);
   const inBase = book.currency === baseCurrency;
   const equity = book.value + cashAvailable;
+  // As on a signed-in Home: with a holding left out of the total, cash is no known share of everything.
+  const incomplete = !(book.whole ?? !book.note);
+  // No cash balance was ever saved, which is not a saved 0.
+  const sharesOnly = bookRead && baseCurrency !== null && typeof capital?.cashAvailable !== 'number' && book.valued.length > 0;
   const goal = computeGoalProgress({
     equity,
     investedBasis: book.cost,
     uncostedValue: book.uncostedValue,
     noReturn: book.noGain,
     returnDoubted: book.doubted,
+    // This card writes its figures in whole dollars, so its sentences do.
+    wholeMoney: true,
     currency: book.currency,
     cashAvailable,
     monthlyContribution: inBase ? (capital?.monthlyContribution ?? null) : null,
@@ -160,8 +169,8 @@ export function SoloCommandLayout({
   });
   const portfolioActions = computePortfolioActions({
     holdings,
-    cashAvailable,
-    equity,
+    cashAvailable: incomplete ? null : cashAvailable,
+    equity: incomplete ? null : equity,
     riskComfort: summary?.riskComfort ?? null,
     maxPositionPct: capital?.maxPositionSizePct ?? null,
     // Solo keeps no goal, so the goal panel has nothing to change: no goal-pace action here.
@@ -174,6 +183,7 @@ export function SoloCommandLayout({
 
   // "Today" for Next for you: the clock when this layout mounted (the page is reloaded to move on a day), never read during render.
   const [nowIso] = useState(() => new Date().toISOString());
+  const checkIns = useDeviceCheckIns();
   const needsReading = !bookRead || (pricesReading && holdings.some((holding) => !isPriced(holding) && !holding.retired));
 
   const needsYou = (
@@ -192,8 +202,10 @@ export function SoloCommandLayout({
       watchedSymbols={localWatchlist.map((item) => item.symbol)}
       signals={sourceData.signals}
       fx={sourceData.fx}
+      baseCurrency={baseCurrency}
       riskComfort={summary?.riskComfort ?? null}
       maxPositionPct={capital?.maxPositionSizePct ?? null}
+      checkIns={checkIns}
       nowIso={nowIso}
     />
   );
@@ -216,7 +228,7 @@ export function SoloCommandLayout({
         currency={book.currency}
         bookValue={book.value}
         cash={cashAvailable}
-        totalsNote={[book.note, book.gainNote].filter(Boolean).join('. ') || null}
+        totalsNote={[sharesOnly && 'Shares only.', sharesOnly && 'No cash balance saved.', [book.note, book.gainNote].filter(Boolean).join('. ')].filter(Boolean).join(' ') || null}
         noTarget="solo"
         isEmptyState={holdings.length === 0 && cashAvailable <= 0}
         noHoldings={holdings.length === 0}
@@ -251,6 +263,14 @@ export function SoloCommandLayout({
         tickers={sourceData.tickers}
         intel={null}
         pageMode="solo"
+      />,
+    ],
+    [
+      'insight',
+      // While the prices are read a share would be of part of the holdings, so it waits.
+      <SimpleLesson
+        key="solo-lesson"
+        largest={needsReading ? null : largestPastLimit({ holdings, fx: sourceData.fx, riskComfort: summary?.riskComfort ?? null, maxPositionPct: capital?.maxPositionSizePct ?? null })}
       />,
     ],
     [

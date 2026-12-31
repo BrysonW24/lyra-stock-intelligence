@@ -1,7 +1,7 @@
 import type { AlertMode, AlertPrefs } from '@/lib/alert-prefs';
 
 /**
- * The Alerts control: On, Quiet hours, Muted. Notifications, the account menu and the header badge
+ * The Alerts control: On, Quiet hours, Muted. Notifications and the bell in the top bar
  * read it from here, so they never disagree (Lyra-comms' ruling N1, 15 Dec 2026).
  *
  * It shows what is actually sent: Muted when muted; otherwise Quiet hours when quiet hours are on
@@ -11,24 +11,18 @@ import type { AlertMode, AlertPrefs } from '@/lib/alert-prefs';
  *   quiet (only the important ones) shows On or Quiet hours too, and keeps its own switch;
  *   muted shows Muted; an account that never chose shows nothing chosen.
  * A running snooze is not Muted: it is shown beside the control, as before.
+ *
+ * Notifications draws two of the three, On and Muted, and says quiet hours once, on the line under
+ * them (the review of 25 Dec 2026, number 4). Quiet hours switched on under the bell presses On there.
  */
 
 export type AlertsChoice = 'on' | 'quiet-hours' | 'muted';
 
-/** Each in the colour its old mode had: On is Live's green, Quiet hours Quiet's blue, Muted red. */
-export const ALERTS_CHOICES: ReadonlyArray<{ value: AlertsChoice; label: string; dot: string; tone: string }> = [
-  { value: 'on', label: 'On', dot: '#43d18b', tone: 'border-[#1d4f3a] bg-[#0d251b] text-[#43d18b]' },
-  { value: 'quiet-hours', label: 'Quiet hours', dot: '#60a5fa', tone: 'border-[#2a4a7a] bg-[#0f1a2c] text-[#7fb0ff]' },
-  { value: 'muted', label: 'Muted', dot: '#f0758a', tone: 'border-[#7a2630] bg-[#260f12] text-[#f0758a]' },
+export const ALERTS_CHOICES: ReadonlyArray<{ value: AlertsChoice; label: string }> = [
+  { value: 'on', label: 'On' },
+  { value: 'quiet-hours', label: 'Quiet hours' },
+  { value: 'muted', label: 'Muted' },
 ];
-
-export function alertsChoiceEntry(choice: AlertsChoice) {
-  return ALERTS_CHOICES.find((entry) => entry.value === choice) ?? ALERTS_CHOICES[0];
-}
-
-export function alertsChoiceLabel(choice: AlertsChoice): string {
-  return alertsChoiceEntry(choice).label;
-}
 
 /** The only-the-important-ones switch: the stored Quiet mode, in the words its old button used. */
 export const ONLY_IMPORTANT = {
@@ -43,7 +37,7 @@ function choiceOf(chosen: boolean, muted: boolean, quietHoursEnabled: boolean): 
   return quietHoursEnabled ? 'quiet-hours' : 'on';
 }
 
-/** This device's copy: the account menu and the header badge. Null for an account that never chose. */
+/** This device's copy: the bell. Null for an account that never chose. */
 export function alertsChoice(prefs: Pick<AlertPrefs, 'mode' | 'modeChosen' | 'quietHoursEnabled'>): AlertsChoice | null {
   return choiceOf(prefs.modeChosen, prefs.mode === 'muted', prefs.quietHoursEnabled);
 }
@@ -54,7 +48,8 @@ export function onlyImportant(prefs: Pick<AlertPrefs, 'mode' | 'modeChosen'>): b
 }
 
 /**
- * What a tap in the account menu writes. On and Quiet hours unmute and turn quiet hours off or on;
+ * What each choice writes. The bell takes Muted from it whole, and On's mode alone, since quiet hours have their own
+ * switch there. On and Quiet hours unmute and turn quiet hours off or on;
  * neither touches the only-the-important-ones switch, so Quiet stays Quiet. Custom sent the same as
  * Live, so a tap writes Live for it. The patch never names a snooze, so a running one keeps running.
  */
@@ -86,15 +81,18 @@ export function accountAlertsChoice(account: AccountAlerts, snoozedUntil: string
   return choiceOf(accountChose(account), accountMuted(account, snoozedUntil), account.quietHoursEnabled);
 }
 
+/** The two buttons on Notifications. Quiet hours are set on Message times, never by a button there. */
+export type OnOrMuted = Exclude<AlertsChoice, 'quiet-hours'>;
+
 export type AccountAlertsPatch =
   | { alertMode: 'muted'; muteAll: true }
-  | { alertMode: 'live' | 'quiet'; muteAll: false; quietHoursEnabled: boolean }
+  | { alertMode: 'live' | 'quiet'; muteAll: false }
   | { alertMode: 'live' | 'quiet' };
 
-/** The menu's tap in the account's words, for the Notifications page, which writes the account itself. */
-export function accountAlertsPatch(choice: AlertsChoice, account: Pick<AccountAlerts, 'alertMode'>): AccountAlertsPatch {
+/** A tap on Notifications, which writes the account itself. Neither button names quiet hours, so they stay as saved. */
+export function accountAlertsPatch(choice: OnOrMuted, account: Pick<AccountAlerts, 'alertMode'>): AccountAlertsPatch {
   if (choice === 'muted') return { alertMode: 'muted', muteAll: true };
-  return { alertMode: account.alertMode === 'quiet' ? 'quiet' : 'live', muteAll: false, quietHoursEnabled: choice === 'quiet-hours' };
+  return { alertMode: account.alertMode === 'quiet' ? 'quiet' : 'live', muteAll: false };
 }
 
 /** The switch. It never unmutes and never touches quiet hours. */

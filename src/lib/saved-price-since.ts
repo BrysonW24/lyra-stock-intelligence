@@ -66,11 +66,13 @@ export function priceSinceSaved(
   splits: ReadonlyArray<Split> | null,
   closeAt?: string | null,
 ): number | null {
-  if (!savedPrice || !(close > 0) || splits === null) return null;
+  if (typeof savedPrice !== 'number' || !Number.isFinite(savedPrice) || savedPrice <= 0 ||
+      !Number.isFinite(close) || close <= 0 || splits === null) return null;
   const savedDay = sessionDay(savedAt, symbol);
   if (savedDay === null) return null;
   const factor = splitFactorSince(splits, savedDay, sessionDay(closeAt, symbol));
   if (!(factor > 0)) return null;
   const savedInClose = savedPrice / factor;
-  return ((close - savedInClose) / savedInClose) * 100;
+  const move = ((close - savedInClose) / savedInClose) * 100;
+  return Number.isFinite(move) ? move : null;
 }

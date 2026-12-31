@@ -1,6 +1,7 @@
 import { cacheGet, cacheSet } from '@/lib/cache';
 import type { SignalHistory } from '@/lib/outcomes';
-import { SCORE_CHANGED_ON, oncePerStretch, type ScoreTestRow } from '@/lib/score-test';
+import type { ScoreTestRow } from '@/lib/score-test';
+import { mainSetups } from '@/lib/small-names';
 import { POSTGREST_PAGE_SIZE, SIGNAL_OUTCOMES_MAX_PAGES } from '@/lib/supabase/paging';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { WIN_THRESHOLD_PCT, newestSignalDate } from '@/lib/track-record';
@@ -9,14 +10,14 @@ import { WIN_THRESHOLD_PCT, newestSignalDate } from '@/lib/track-record';
  * How past setups turned out, for the drawer, Plan a trade and Ask: one read, so the three can never disagree.
  *
  * A stock is flagged every hour it stays a setup, so counting flags could turn one stock on one day into "4 of 6".
- * Each stock counts once in a four-week stretch, at its first flag, exactly as the Track Record's score test counts
- * (src/lib/score-test.ts). The results are open to every reader, Look around included, so everyone gets the same count.
+ * Each stock counts once in a four-week stretch, at its first flag, and small companies are left out, by the one rule
+ * the Track Record's own figures use (`mainSetups` in src/lib/small-names.ts). The results are open to every reader, Look around included, so everyone gets the same count.
  *
  * Every way a read can fail (an error, no count, rows missing, a throw, no answer in time) is `unread`. It is never
  * nought, nothing ever stands in for it, and it is never kept in the cache.
  */
 const READ_MS = 5_000;
-const CACHE_KEY = 'setup-history:v1';
+const CACHE_KEY = 'setup-history:v2';
 const CACHE_TTL_SECONDS = 300;
 /** The only statuses the nightly job measures (LABELED_STATUSES in workers/stock_scanner/outcome_job.py). */
 const MEASURED_STATUSES: readonly string[] = ['strong_setup', 'watchlist_setup'];
@@ -40,12 +41,7 @@ async function readRows(supabase: Client): Promise<Row[] | null> {
 }
 
 function summarise(rows: Row[]): Record<string, SignalHistory> {
-  const timeOf = (row: Row) => Date.parse(row.signal_candle_time ?? '');
-  const since = SCORE_CHANGED_ON ? Date.parse(SCORE_CHANGED_ON) : -Infinity;
-  // The same rows and the same first day as testScore, so both count the same setups.
-  const live = rows.filter((row) => row.symbol && timeOf(row) >= since);
-  const start = live.reduce((earliest, row) => Math.min(earliest, timeOf(row)), Infinity);
-  const setups = oncePerStretch(live as ScoreTestRow[], start).filter((row) => typeof row.return_20d === 'number');
+  const setups = mainSetups(rows as ScoreTestRow[]).setups.filter((row) => typeof row.return_20d === 'number');
   return Object.fromEntries(
     MEASURED_STATUSES.map((status): [string, SignalHistory] => {
       const of = setups.filter((row) => row.signal_status === status);
@@ -59,6 +55,7 @@ function summarise(rows: Row[]): Record<string, SignalHistory> {
         median: returns.length % 2 ? returns[mid]! : (returns[mid - 1]! + returns[mid]!) / 2,
         mean: returns.reduce((sum, value) => sum + value, 0) / returns.length,
         newest: newestSignalDate(of),
+        worst: returns[0]!,
       }];
     }),
   );

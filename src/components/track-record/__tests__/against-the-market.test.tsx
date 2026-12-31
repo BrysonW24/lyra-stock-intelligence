@@ -24,7 +24,7 @@ const setups = (perSpell: number, spells: number, returnPct: number, held: numbe
 const show = (test: ScoreTest, today = '2026-12-24') =>
   render(
     <>
-      <ScoreVerdictCard test={test} />
+      <ScoreVerdictCard test={test} now={new Date(`${today}T01:00:00Z`)} />
       <HowTheTestWorks test={test} today={today} />
     </>,
   );
@@ -64,10 +64,67 @@ describe('The score verdict', () => {
     const words = plain(card());
     expect(answer()).toBe(`${QUESTION}Too early to sayUntil it passes, the Strong list is a reading list, not a reason to buy.`);
     expect(words).not.toMatch(/Not passed|Passed so far/);
-    // When it will not be too early is one tap down, never on the first view.
+    // The gap it would take is one tap down, never on the first view.
     expect(words).not.toMatch(/would show|would not show|by then/);
     expect(said()).toContain('It is too early to say whether the score passes its market test.');
     expect(said()).toMatch(/A gap of 1 point would (show from about \d+ \w{3} \d{4}|not show until about \w{3} \d{4})\./);
+  });
+
+  it('counts and names finished setups with no result, and says nothing when there are none', () => {
+    const rows = setups(5, 8, 2, 1);
+    show(testScore(rows));
+    expect(said()).not.toContain('left out');
+    cleanup();
+    show(testScore([...rows, { ...rows[0], symbol: 'GONE', return_20d: null, scan_return_20d: null, index_return_20d: null }]));
+    expect(said()).toContain('1 finished Strong setup has no result to compare and is left out: GONE.');
+  });
+
+  it('gives the bought-out rule with its date, and how many setups it has counted', () => {
+    const rows = setups(5, 8, 2, 1);
+    show(testScore(rows));
+    expect(said()).toContain('A rule set on 31 Dec 2026');
+    expect(said()).not.toContain('this way');
+    cleanup();
+    show(testScore([...rows, { ...rows[0], symbol: 'GONE', return_20d: null, scan_return_20d: null, index_return_20d: null, bought_out: { '20d': { return: 12, scan: 3, index: 6, priced: 'last_close' } } }]));
+    expect(said()).toContain('1 Strong setup was bought out and counts this way: GONE.');
+    expect(said()).toContain('1 of 1 uses the last close.');
+    expect(said()).not.toContain('left out');
+  });
+
+  describe('the row of dots while it is too early', () => {
+    const NOW = new Date('2026-12-25T01:00:00Z');
+    const waiting = (over: object = {}): ScoreTest => ({ ...testScore([]), waitingOn: { yardstick: 'scan', detectablePct: 1.4, enoughFrom: '2027-04-19', spells: 6, spellsNeeded: 16, ...over } });
+    const draw = (test: ScoreTest) => {
+      const { container } = render(<ScoreVerdictCard test={test} now={NOW} />);
+      const dots = [...(container.querySelector('[data-verdict-dots]')?.children ?? [])];
+      return { words: plain(card()), dots: dots.length, filled: dots.filter((dot) => dot.classList.contains('bg-blue')).length };
+    };
+
+    it('fills one dot for each stretch measured, of those the test needs, and says about when', () => {
+      const { words, dots, filled } = draw(waiting());
+      expect([filled, dots]).toEqual([6, 16]);
+      expect(words).toContain('6 of 16 four-week stretches measured');
+      expect(words).toContain('Verdict about 19 Apr 2027');
+    });
+
+    it('names only the month when that is more than a year off', () => {
+      expect(draw(waiting({ enoughFrom: '2028-08-02', spellsNeeded: 30 })).words).toContain('Verdict about Aug 2028');
+    });
+
+    it('says the count without dots when there would be too many to read', () => {
+      const { words, dots } = draw(waiting({ enoughFrom: '2034-08-02', spellsNeeded: 104 }));
+      expect(dots).toBe(0);
+      expect(words).toContain('6 of 104 four-week stretches measured');
+    });
+
+    it('draws none once there is a verdict, once the day has gone, or on a reply kept from before the counts', () => {
+      for (const test of [{ ...waiting(), passMark: 'passed' as const }, waiting({ enoughFrom: '2026-12-01' }), waiting({ spells: undefined, spellsNeeded: undefined }), testScore([])]) {
+        const { words, dots } = draw(test);
+        expect(dots).toBe(0);
+        expect(words).not.toMatch(/stretches measured|Verdict about/);
+        cleanup();
+      }
+    });
   });
 
   describe('the day it was measured, at the top', () => {
@@ -104,8 +161,11 @@ describe('The score verdict', () => {
 
   it('gives the date from the comparison still undecided, and says the lead over the fund is the list\'s', () => {
     show(testScore(levelWithList));
-    // The first view holds no date, no gap size and no caveat: only the verdict and the two rows.
-    expect(plain(card())).not.toMatch(/Apr 2027|could only show|comes from the list|by then/);
+    // The first view holds one date, as the design review page the founder approved on 25 December 2026 draws it: beside the
+    // row of dots. It holds that date once, and still no gap size and no caveat.
+    const first = plain(card());
+    expect(first).toContain('6 of 10 four-week stretches measuredVerdict about 19 Apr 2027');
+    expect(first.replace('Verdict about 19 Apr 2027', '')).not.toMatch(/Apr 2027|could only show|comes from the list|by then/);
     // One tap down, in whole sentences. 15 Jun 2026 plus eleven four-week stretches; the fund's own date is
     // decades on and is not shown.
     expect(said()).toContain('It is too early to say whether the score passes its market test.');
@@ -120,6 +180,7 @@ describe('The score verdict', () => {
   it('promises no date that has already gone', () => {
     show(testScore(levelWithList), '2027-06-01');
     expect(said()).not.toMatch(/would show from|would not show until|by then/);
+    expect(plain(card())).not.toMatch(/Verdict about|2027/);
     expect(said()).toContain('could only show a gap of about');
   });
 
@@ -167,8 +228,20 @@ describe('The score verdict', () => {
     expect(said()).toMatch(/As the test first counted setups, the gap was \+10\.2% against the average scanned stock and \+\d+\.\d% against the fund\./);
     expect(said()).toContain('Each stock counts once in each four-week stretch.');
     expect(said()).toContain('That changed on 24 Dec 2026, after some results had been seen.');
-    expect(said()).toContain('The scores tested here come from hourly prices.');
-    expect(said()).toContain('The score on your screens comes from daily prices.');
+    // Which score was tested is said once, on the first card, and not again one tap down.
+    expect(plain(card())).toContain('Tested on scores from hourly prices.');
+    expect(plain(card())).toContain('Most other screens use daily prices.');
+    expect(said()).not.toMatch(/hourly prices|daily prices/);
+  });
+
+  it('says on the first view, beside the reading-list line, which score was tested, and nothing when a reply does not say', () => {
+    const test = testScore(levelWithList);
+    show(test);
+    expect(plain(card())).toContain('Tested on scores from hourly prices.');
+    expect(plain(card())).toContain('Most other screens use daily prices.');
+    cleanup();
+    show({ ...test, basis: undefined } as unknown as ScoreTest);
+    expect(plain(card())).not.toMatch(/hourly|daily/);
   });
 
   // Lyra-comms, 24 Dec 2026: the first count may sit one tap down only if the first view says when its verdict differs.
@@ -190,9 +263,12 @@ describe('The score verdict', () => {
     expect(said()).not.toMatch(/first counted|four-week stretch/);
   });
 
-  it('gives no figure on a handful of setups', () => {
+  it('says a handful as its count, averages nothing from it, and gives no verdict', () => {
     show(testScore(setups(1, 3, 5, 0)));
-    expect(within(card()).getAllByText('3 setups, too few to read yet')).toHaveLength(2);
+    const few = within(card()).getAllByText('3 setups, no average until 20');
+    expect(few).toHaveLength(2);
+    // No gap is printed beside the count.
+    for (const second of few) expect(second.closest('li')?.textContent).not.toMatch(/\d%/);
     expect(answer()).toContain('Too early to say');
     // Nor in the line about the first counting, which rests on the same few.
     expect(said()).not.toContain('the gap was');

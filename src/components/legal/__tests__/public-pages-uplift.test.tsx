@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * The public pages on the kit (UI uplift, 17 Dec): the system card opens on its checks and its rules,
- * the legal pages share one frame with an "On this page" list, and Support keeps every word with its
+ * the legal pages share one frame with the full text folded by its headings, and Support keeps every word with its
  * questions opening one at a time. Behaviour only: what a reader sees and can reach.
  */
 import { cleanup, render, screen, within } from '@testing-library/react';
@@ -21,13 +21,13 @@ afterEach(() => {
   vi.resetModules();
 });
 
-const headingsOf = (container: HTMLElement) => Array.from(container.querySelectorAll('section > h2')).map((h) => h.textContent);
+const headingsOf = (container: HTMLElement) => Array.from(container.querySelectorAll('details > summary h2')).map((h) => h.textContent);
 
-describe('/transparency', () => {
+describe('/transparency/rules', () => {
   it('opens on the checks and the may and never lists, with one page heading', async () => {
-    const { default: TransparencyPage } = await import('@/app/transparency/page');
-    const { container } = render(<TransparencyPage />);
-    expect(screen.getAllByRole('heading', { level: 1 }).map((h) => h.textContent)).toEqual(["How Lyra's AI works"]);
+    const { default: RulesPage } = await import('@/app/transparency/rules/page');
+    const { container } = render(<RulesPage />);
+    expect(screen.getAllByRole('heading', { level: 1 }).map((h) => h.textContent)).toEqual(['Rules and checks']);
     const checks = screen.getByRole('region', { name: 'Checks, run as this page opened' });
     expect(within(checks).getByText('Safety')).toBeTruthy();
     expect(within(checks).getByText('Quality')).toBeTruthy();
@@ -55,32 +55,57 @@ describe('/transparency', () => {
         },
       };
     });
-    const { default: TransparencyPage } = await import('@/app/transparency/page');
-    render(<TransparencyPage />);
+    const { default: RulesPage } = await import('@/app/transparency/rules/page');
+    render(<RulesPage />);
     // The notice may join its last two words with a non-breaking space.
-    expect(screen.getByRole('alert').textContent).toMatch(/A\s+safety\s+check\s+is\s+failing\./);
+    // On amber, as transparency-v3.html draws it: red is for a price that fell, and for checks that could not run.
+    const notice = screen.getByText(/A\s+safety\s+check\s+is\s+failing\./).closest('[role="status"]');
+    expect(notice?.className).toContain('bg-accent-tint');
     const checks = screen.getByRole('region', { name: 'Checks, run as this page opened' });
     const safetyRow = within(checks).getByText('Safety').closest('li') as HTMLElement;
     expect(within(safetyRow).getByText('Failing')).toBeTruthy();
     expect(within(safetyRow).queryByText('Passing')).toBeNull();
+    expect(within(checks).getByText('4 of 5 passing')).toBeTruthy();
+    expect(checks.querySelectorAll('[data-check="not"]')).toHaveLength(1);
     // The count is in the full text, never a pass.
     expect(document.querySelector('pre')?.textContent).toContain('Safety gate: 9/10 FAIL');
   });
 });
 
 describe('the legal frame', () => {
-  it('Terms lists its real headings under "On this page", each jumping to its section', async () => {
+  /** The folds of the page, in order. */
+  const folds = (container: HTMLElement) => Array.from(container.querySelectorAll('details'));
+
+  it('Terms folds its full text under its real headings, each one closed until it is pressed', async () => {
     const { default: TermsPage } = await import('@/app/terms/page');
     const { container } = render(<TermsPage />);
-    const contents = screen.getByRole('navigation', { name: 'On this page' });
-    const links = within(contents).getAllByRole('link');
-    expect(links.map((a) => a.textContent)).toEqual(['Not financial advice', 'About the data', 'Acceptable use', 'Availability', 'Liability', 'Changes', 'Contact']);
-    expect(links.map((a) => a.textContent)).toEqual(headingsOf(container));
-    for (const link of links) {
-      const target = container.querySelector(link.getAttribute('href') as string);
-      expect(target?.querySelector('h2')?.textContent).toBe(link.textContent);
+    const text = screen.getByRole('region', { name: 'The full text' });
+    expect(headingsOf(container)).toEqual(['Not financial advice', 'About the data', 'Acceptable use', 'Availability', 'Liability', 'Changes', 'Contact']);
+    expect(folds(container)).toHaveLength(7);
+    for (const fold of folds(container)) {
+      expect(text.contains(fold)).toBe(true);
+      expect(fold.open, fold.id).toBe(false);
+      // The heading is the thing to press, and the words are in the page whether it is open or not.
+      expect(fold.querySelector('summary h2')).not.toBeNull();
+      expect((fold.textContent ?? '').length).toBeGreaterThan((fold.querySelector('summary')?.textContent ?? '').length);
     }
+    // The old list of the same headings above the text is gone: the folds do its job.
+    expect(screen.queryByRole('navigation', { name: 'On this page' })).toBeNull();
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Terms of Service');
+  });
+
+  it('each fold keeps the anchor its heading always had, so an old link still names it', async () => {
+    const { default: PrivacyPage } = await import('@/app/privacy/page');
+    const { container } = render(<PrivacyPage />);
+    expect(folds(container).map((fold) => fold.id)).toEqual([
+      'what-we-collect',
+      'what-we-do-not-collect',
+      'how-your-data-is-stored-and-protected',
+      'how-we-use-it',
+      'lyra-on-telegram-the-invite-only-circle',
+      'your-rights',
+      'changes-contact',
+    ]);
   });
 
   it('Disclaimer keeps its headings and words, and the foot card reaches the other three pages', async () => {
@@ -96,10 +121,10 @@ describe('the legal frame', () => {
     ]);
   });
 
-  it('as legal-page.html draws it: "On this page" is the card\'s own title, and both cards have 52px rows with 16px names', async () => {
+  it('as legal-page-v3.html draws it: "The full text" is the card\'s own title, and every row is 52px with a 16px name', async () => {
     const { default: PrivacyPage } = await import('@/app/privacy/page');
     const { container } = render(<PrivacyPage />);
-    // The render's real headings, in its order.
+    // The page's real headings, in its order.
     expect(headingsOf(container)).toEqual([
       'What we collect',
       'What we do not collect',
@@ -109,13 +134,12 @@ describe('the legal frame', () => {
       'Your rights',
       'Changes & contact',
     ]);
-    const contents = screen.getByRole('navigation', { name: 'On this page' });
-    const title = within(contents).getByRole('heading', { level: 2 });
-    expect(title.textContent).toBe('On this page');
+    const title = within(screen.getByRole('region', { name: 'The full text' })).getAllByRole('heading', { level: 2 })[0];
+    expect(title.textContent).toBe('The full text');
     expect(title.className).toContain('text-body');
     expect(title.className).not.toContain('uppercase');
     const others = screen.getByRole('navigation', { name: 'Other pages' });
-    const rows = [...within(contents).getAllByRole('link'), ...within(others).getAllByRole('link')];
+    const rows = [...Array.from(container.querySelectorAll('summary')), ...within(others).getAllByRole('link')];
     expect(rows).toHaveLength(10);
     for (const row of rows) {
       expect(row.className, row.textContent ?? '').toContain('min-h-[52px]');
@@ -130,7 +154,7 @@ describe('/support', () => {
     const { container } = render(<SupportPage />);
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Support');
     expect(screen.getByText('We aim to reply within two business days')).toBeTruthy();
-    // support.html's "Tell us": the report list in its short words.
+    // support-v3.html's "Tell us": the report list in its short words.
     const report = screen.getByRole('region', { name: 'Tell us' });
     expect(within(report).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
       'What you were doing',
@@ -163,7 +187,7 @@ describe('/support', () => {
     const { container } = render(<SupportPage />);
     const question = Array.from(container.querySelectorAll('details')).find((d) => d.querySelector('summary')?.textContent === 'Do I need an account?');
     expect(question).toBeTruthy();
-    const lines = Array.from(question!.querySelectorAll('p > span')).map((line) => line.textContent);
+    const lines = Array.from(question!.querySelectorAll('summary + div > span')).map((line) => line.textContent);
     // The screens that need an account say so: alerts (Watchlist, Portfolio), Telegram (Solo's
     // account offer) and the trading profile (How you trade). The answer names each one.
     expect(lines).toEqual([

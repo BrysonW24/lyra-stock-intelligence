@@ -246,6 +246,12 @@ def test_fetch_briefing_recent_asks_for_the_date_and_reads_what_recent_briefings
     assert recent.headlines == ("Lumen Foundry (2026-11-18)",)
     empty = ac.fetch_briefing_recent("https://solo.example", "2026-11-19", get=Getter(FakeResponse(payload={"ok": True, "published": True, "latest": None})))
     assert (empty.published, empty.covered, empty.headlines, empty.latest) == (True, (), (), None)
+    assert recent.saved_only is False and empty.saved_only is False
+
+
+def test_fetch_briefing_recent_says_when_the_app_answered_from_its_saved_copy_only():
+    get = Getter(FakeResponse(payload={"ok": True, "date": "2026-12-29", "published": False, "latest": None, "covered": [], "headlines": [], "savedOnly": True}))
+    assert ac.fetch_briefing_recent("https://solo.example", "2026-12-29", get=get).saved_only is True
 
 
 @pytest.mark.parametrize(

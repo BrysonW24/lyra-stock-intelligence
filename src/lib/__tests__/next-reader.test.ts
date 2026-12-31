@@ -1,7 +1,7 @@
 /** What Next for you reads for an account: a read that fails says nothing, and never "no". */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const at = vi.hoisted(() => ({ user: null as { id: string } | null, cookie: undefined as string | undefined, setup: {} as object, sent: {} as object, limits: {} as object, broken: false }));
+const at = vi.hoisted(() => ({ user: null as { id: string } | null, cookie: undefined as string | undefined, setup: {} as object, sent: {} as object, limits: {} as object, checkIns: {} as object, broken: false }));
 vi.mock('server-only', () => ({}));
 vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => (at.cookie === undefined ? undefined : { value: at.cookie }) }) }));
 vi.mock('@/lib/supabase/server', () => ({
@@ -11,7 +11,8 @@ vi.mock('@/lib/supabase/server', () => ({
       const link = { select: () => link, eq: () => link, maybeSingle: async () => answer() };
       return link;
     };
-    return { auth: { getUser: async () => ({ data: { user: at.user } }) }, from: (table: string) => chain(() => (table === 'operator_profiles' ? at.limits : at.setup)) };
+    const checkIns = { select: () => checkIns, eq: () => checkIns, order: () => checkIns, limit: async () => at.checkIns };
+    return { auth: { getUser: async () => ({ data: { user: at.user } }) }, from: (table: string) => table === 'holding_check_ins' ? checkIns : chain(() => (table === 'operator_profiles' ? at.limits : at.setup)) };
   },
 }));
 vi.mock('@/lib/messaging/centre', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/lib/messaging/centre')>()), readSentMessages: async () => at.sent }));
@@ -21,6 +22,7 @@ import { getNextReader } from '@/lib/next-reader';
 const message = (outcome: string) => ({ status: 'ok', messages: [{ id: 'm1', at: '2026-12-23T09:01:00Z', outcome, channels: ['telegram'] }] });
 
 beforeEach(() => Object.assign(at, { user: { id: 'u1' }, cookie: 'abc.def', setup: { data: { operator_profile_completed: true }, error: null }, sent: { status: 'ok', messages: [] }, limits: { data: { max_position_size_pct: 35, risk_comfort: 'low' }, error: null }, broken: false }));
+beforeEach(() => void (at.checkIns = { data: [], error: null }));
 
 describe('what Next for you reads', () => {
   it('an account with everything read', async () => {
@@ -41,7 +43,8 @@ describe('what Next for you reads', () => {
   it('a failed read is unknown, one by one or all at once', async () => {
     at.setup = { data: null, error: { code: 'x' } };
     at.sent = { status: 'unavailable' };
-    expect(await getNextReader()).toMatchObject({ setupDone: null, failedMessage: null });
+    // The pretend trades cannot be read here either: unknown, and never none.
+    expect(await getNextReader()).toMatchObject({ setupDone: null, failedMessage: null, testResults: null });
     at.broken = true;
     expect(await getNextReader()).toEqual({ reader: 'device', away: ['abc', 'def'], setupDone: null, failedMessage: null, limits: null });
   });
@@ -57,5 +60,14 @@ describe('what Next for you reads', () => {
     at.user = null;
     at.cookie = 'abc.<b>.NVDA.def';
     expect(await getNextReader()).toEqual({ reader: 'device', away: ['abc', 'def'], setupDone: null, failedMessage: null, limits: null });
+  });
+
+  it('their check-ins: the name and the day only, nowhere before the table is there, and unknown when the read failed', async () => {
+    at.checkIns = { data: [{ symbol: 'NWR', day: '2026-12-20', level: 4, reason: 'demand' }], error: null };
+    expect((await getNextReader()).checkIns).toEqual([{ symbol: 'NWR', day: '2026-12-20' }]);
+    at.checkIns = { data: null, error: { code: 'PGRST205' } };
+    expect((await getNextReader()).checkIns).toBeUndefined();
+    at.checkIns = { data: null, error: { code: '57014' } };
+    expect((await getNextReader()).checkIns).toBeNull();
   });
 });

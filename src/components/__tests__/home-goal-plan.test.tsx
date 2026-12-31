@@ -16,7 +16,10 @@ vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => undefined })
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }), usePathname: () => '/' }));
 vi.mock('@/lib/data', () => ({ getDashboardData: async () => ({ ...demoDashboardData, mode: at.mode, portfolio: at.empty ? [] : [{ ...holding, currency: at.currency, marketValue: at.price, ...(Number.isFinite(at.price) ? {} : { currentPrice: Number.NaN }) }, ...at.more] }) }));
 vi.mock('@/lib/goal-saved', () => ({ readSavedGoal: async () => at.saved }));
-vi.mock('@/lib/ai/user-context', () => ({ getUserConstraints: async () => at.money }));
+vi.mock('@/lib/ai/user-context', () => ({ getUserConstraints: async () => {
+  if (at.money instanceof Error) throw at.money;
+  return at.money;
+} }));
 vi.mock('@/lib/market-context-live', () => ({
   getMarketContextLive: async () => ({ source: 'unavailable', regime: 'neutral' }),
   getMacroContextLive: async () => null,
@@ -30,7 +33,11 @@ vi.mock('@/lib/intelligence-live', () => ({ getIntelligenceLive: async () => nul
 vi.mock('@/lib/supabase/server', () => ({ getSessionUser: async () => ({ id: 'reader' }), createSupabaseServiceClient: () => ({}) }));
 vi.mock('@/lib/home-account', () => ({ getHomeAccount: async () => ({ telegramConnected: false, telegramSummary: null, alerts: null }) }));
 vi.mock('@/lib/investor-filings', () => ({ getStoredFundMoves: async () => [] }));
+// The closes behind the goal card's colour are read from outside before Home is drawn; not read here.
+const colour = vi.hoisted(() => ({ read: null as unknown }));
+vi.mock('@/lib/goal-colour-read', () => ({ readGoalColour: async () => colour.read }));
 
+import { CommandLayout } from '@/components/CommandLayout';
 import { SimpleGoal } from '@/components/simple/SimpleGoal';
 
 function goalCard(node: unknown, seen = new Set<unknown>()): ReactElement | null {
@@ -44,6 +51,20 @@ function goalCard(node: unknown, seen = new Set<unknown>()): ReactElement | null
   return null;
 }
 
+/** What Home hands its layout: the cards that are on for this reader before they have chosen. */
+async function alsoOn(): Promise<unknown> {
+  const page = (await import('@/app/page')) as unknown as { default: (props: object) => Promise<ReactNode> };
+  const seen = new Set<unknown>();
+  const all: unknown[] = [await page.default({ searchParams: Promise.resolve({}) })];
+  for (const node of all) {
+    if (!node || typeof node !== 'object' || seen.has(node)) continue;
+    seen.add(node);
+    if (isValidElement(node) && node.type === CommandLayout) return (node.props as { alsoOn?: unknown }).alsoOn ?? null;
+    all.push(...Object.values(isValidElement(node) ? (node.props as object) : node));
+  }
+  throw new Error('no layout on Home');
+}
+
 async function cardText(): Promise<string> {
   const page = (await import('@/app/page')) as unknown as { default: (props: object) => Promise<ReactNode> };
   return render(goalCard(await page.default({ searchParams: Promise.resolve({}) }))!).container.textContent ?? '';
@@ -53,6 +74,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-25T03:00:00Z') });
   vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://example.supabase.co');
   vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', 'test-anon-key');
+  colour.read = null;
   asked.mockReset().mockReturnValue(new Promise(() => {}));
   vi.stubGlobal('fetch', asked);
   Object.assign(at, { mode: 'supabase', currency: 'AUD', empty: false, more: [], price: 5_000, saved: { state: 'saved', goal }, money: { baseCurrency: 'AUD', cashAvailable: 86_400, goalTargetAmount: 250_000 } });
@@ -64,17 +86,159 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe('the goal card on Home by default', () => {
+  it('is on for a reader with a goal, and stays off by default for a reader with none', async () => {
+    expect(await alsoOn()).toEqual(['goal-cockpit']);
+    at.saved = { state: 'none' };
+    // The older dollar figure, kept with the settings, is a goal too: its card is on, where the way to a first goal would be.
+    expect(await alsoOn()).toEqual(['goal-cockpit']);
+    at.money = { baseCurrency: 'AUD', cashAvailable: 86_400, goalTargetAmount: null };
+    expect(await alsoOn()).toBeNull();
+    // A failed read is not "no goal": the card stays, and says so.
+    at.saved = { state: 'unread' };
+    expect(await alsoOn()).toEqual(['goal-cockpit']);
+  });
+});
+
+describe("Home's goal card when a read failed", () => {
+  const settings = { fromProfile: true, baseCurrency: 'AUD', cashAvailable: 86_400, goalTargetAmount: null };
+  it.each([
+    ['the goal', { state: 'unread' }, settings],
+    ['the settings that keep an older dollar goal', { state: 'none' }, { unread: true }],
+    ['only the older dollar goal', { state: 'none' }, { ...settings, goalUnread: true }],
+  ])('says %s could not be read, with Try again, and offers no goal to set over it', async (_what, saved, money) => {
+    Object.assign(at, { saved, money });
+    const said = await cardText();
+    expect(said).toContain('Your goal could not be read just now.');
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+    expect(said).not.toMatch(/No goal set|Set a goal|Change goal|Sign in/);
+  });
+  it('draws no progress toward the older dollar figure while the goal itself is unread', async () => {
+    Object.assign(at, { saved: { state: 'none' }, money: { ...settings, goalTargetAmount: 250_000 } });
+    expect(await cardText()).toContain('Towards');
+    expect(screen.getByRole('progressbar', { name: 'Towards your goal' })).toBeTruthy();
+    cleanup();
+    Object.assign(at, { saved: { state: 'unread' } });
+    const said = await cardText();
+    expect(said).toContain('Not read just now');
+    expect(said).not.toContain('Towards');
+    expect(screen.queryByRole('progressbar')).toBeNull();
+    expect(screen.queryByText(/^\d+%$/)).toBeNull();
+  });
+  it('still says there is no goal when that is what was read', async () => {
+    Object.assign(at, { saved: { state: 'none' }, money: settings });
+    const said = await cardText();
+    expect(said).toContain('No goal set');
+    expect(said).not.toContain('could not be read');
+  });
+  it('with no holdings and cash that was not read, never says nothing is saved', async () => {
+    Object.assign(at, { empty: true, money: { unread: true } });
+    const said = await cardText();
+    expect(said).toContain('Goal saved');
+    expect(said).toContain('Your cash could not be read just now.');
+    expect(said).not.toMatch(/Nothing saved yet|Add holdings and cash|once your currency is set/);
+  });
+});
+
 describe("Home's goal card with a saved goal", () => {
+  it('says the figure covers shares alone when a reader has not saved a cash balance', async () => {
+    at.money = { baseCurrency: 'AUD', cashAvailable: null, goalTargetAmount: 250_000 };
+    const said = await cardText();
+    expect(said).toContain('A$5,000 in your book');
+    expect(said).toContain('Shares only. No cash balance saved.');
+    expect(said).not.toContain('A$0 cash free');
+    expect(said).not.toMatch(/Why you are|Since 24 Jun|To 2034|to go|goal reached/i);
+    expect(screen.queryByRole('progressbar')).toBeNull();
+    expect(screen.getByRole('link', { name: 'Open your goal' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Change goal' })).toBeTruthy();
+  });
+
+  it.each([null, 0])('withholds account-wide nudges on a partial balance (cash %s)', async (cashAvailable) => {
+    at.money = { baseCurrency: 'AUD', cashAvailable, goalTargetAmount: 250_000, monthlyContribution: 10 };
+    if (cashAvailable === 0) at.more = [{ ...holding, symbol: 'CBA.AX', currentPrice: Number.NaN, marketValue: Number.NaN }];
+    const page = await import('@/app/page');
+    const card = goalCard(await page.default({ searchParams: Promise.resolve({}) }));
+    const props = card!.props as React.ComponentProps<typeof SimpleGoal>;
+    expect(props.incomplete).toBe(true);
+    expect(props.actions.map(({ id }) => id)).not.toContain('goal-pace');
+    expect(props.actions.map(({ kind }) => kind)).not.toContain('deploy_cash');
+    expect(props.plan).toMatchObject({ state: 'saved', standing: [], path: null });
+    if (cashAvailable === null) expect(props.plan).toMatchObject({ road: null });
+  });
+
+  it('keeps full progress with a saved zero balance', async () => {
+    at.money = { baseCurrency: 'AUD', cashAvailable: 0, goalTargetAmount: 250_000 };
+    const said = await cardText();
+    expect(said).toContain('Why you are behind');
+    expect(screen.getByRole('progressbar')).toBeTruthy();
+    expect(screen.getByRole('radio', { name: 'To 2034' })).toBeTruthy();
+  });
+
+  it('does not say a target was reached with unknown cash even above the target', async () => {
+    at.price = 300_000;
+    at.money = { baseCurrency: 'AUD', cashAvailable: null, goalTargetAmount: 250_000 };
+    const said = await cardText();
+    expect(said).not.toMatch(/Why you are|Since 24 Jun|To 2034|reached/i);
+    expect(screen.queryByRole('progressbar')).toBeNull();
+  });
+
+  it('with a second holding missing its exchange rate, keeps the exclusion but makes no precise comparison', async () => {
+    at.more = [{ ...holding, symbol: 'ABC', currency: 'USD' }];
+    const said = await cardText();
+    expect(said).toContain('no exchange rate applied');
+    expect(said).not.toMatch(/Why you are|Since 24 Jun|reached/i);
+    expect(screen.queryByRole('progressbar')).toBeNull();
+  });
+
+  it.each([
+    { cashAvailable: 0 }, { cashAvailable: 100 }, { cashAvailable: null, unread: true },
+    { cashAvailable: null, baseCurrency: null },
+  ])('keeps known balances and unread settings distinct from missing cash (%j)', async (money) => {
+    at.money = { baseCurrency: 'AUD', goalTargetAmount: 250_000, ...money };
+    const said = await cardText();
+    expect(said).not.toContain('No cash balance saved');
+    if (money.cashAvailable === null) expect(said).not.toMatch(/Why you are|Since 24 Jun/);
+    if (money.cashAvailable === 100) expect(said).toContain('A$100 cash free');
+  });
+
+  it.each([[null], [new Error('cash lookup failed')], [{ baseCurrency: 'AUD' }]])('does not infer missing cash from an absent, failed or incomplete profile (%j)', async (money) => {
+    at.money = money;
+    const said = await cardText();
+    expect(said).not.toContain('No cash balance saved');
+    expect(said).not.toMatch(/Why you are|Since 24 Jun/);
+  });
+
+  it.each([{ empty: true }, { price: Number.NaN }, { mode: 'demo' }])('does not label unpriced, empty or sample holdings as a share total (%j)', async (state) => {
+    Object.assign(at, state, { money: { baseCurrency: 'AUD', cashAvailable: null, goalTargetAmount: 250_000 } });
+    expect(await cardText()).not.toContain('No cash balance saved');
+  });
+
+  it('carries the colour to the card: amber, with how far the shares fell and the share that took the most off', async () => {
+    colour.read = { state: 'amber', changePct: -3.1, reasons: [{ symbol: 'NVDA', currency: 'USD', change: -820 }] };
+    const said = await cardText();
+    expect(said).toContain('The shares you hold today have fallen 3.1% in a month');
+    expect(said).toContain('NVDA took off US$820.');
+    expect(document.querySelector('[data-goal-colour="caution"]')).toBeTruthy();
+    // With no colour read, none is drawn.
+    cleanup();
+    colour.read = null;
+    expect(await cardText()).not.toContain('have fallen');
+  });
+
   it('says how far ahead of the path they are', async () => {
     const said = await cardText();
     expect(said).toContain('Towards A$250,000');
-    expect(said).toMatch(/A\$[\d,]+ ahead/);
+    // As a bar against the path, with the sentence it replaces kept for a screen reader, and the way to why.
+    expect(screen.getByRole('img', { name: /The path says A\$[\d,]+ by now: A\$[\d,]+ ahead\./ }).querySelector('[data-range-mark]')).toBeTruthy();
+    expect(said).not.toContain('The path says');
+    expect(screen.getByRole('link', { name: /Why you are ahead/ }).getAttribute('href')).toBe('/goal/why');
   });
   it.each([[null], [{ baseCurrency: null, cashAvailable: 86_400, goalTargetAmount: 250_000 }]])('with settings that were not read (%j), draws no standing and never says there is no goal', async (money) => {
     at.money = money;
     const said = await cardText();
     expect(said).toContain('Goal saved');
     expect(said).not.toMatch(/ahead|behind|No goal set|To 2034/);
+    expect(document.querySelector('[data-goal-path]')).toBeNull();
   });
   it('starts the road from what they have now, in the goal\'s currency', async () => {
     await cardText();

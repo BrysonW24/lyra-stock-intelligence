@@ -11,3 +11,8 @@ export const isStrongSetup = (status: string | null | undefined): boolean => sta
 export function strongSetups<T>(rows: readonly T[], statusOf: (row: T) => string | null | undefined): T[] {
   return rows.filter((row) => isStrongSetup(statusOf(row)));
 }
+
+/** The strong setups Radar counts on its own page: every scored row that is not an example (RadarList). */
+export function strongOnRadar(signals: readonly { status: string | null | undefined; sample?: boolean }[]): number {
+  return strongSetups(signals.filter((signal) => !signal.sample), (signal) => signal.status).length;
+}

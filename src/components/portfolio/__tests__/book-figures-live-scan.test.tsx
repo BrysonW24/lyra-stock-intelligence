@@ -21,8 +21,8 @@ function query(table: string) {
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => {} }) }));
 vi.mock('@/lib/supabase/server', () => ({ createSupabaseServerClient: async () => ({ auth: { getUser: async () => ({ data: { user: { id: 'u1' } }, error: null }) }, from: query }) }));
 /** The history of splits and dividends, as read for a share that had none. Null is a history that could not be read. */
-const history = { answers: true };
-const none = () => (history.answers ? { currency: 'USD', dividends: [], splits: [], readAt: '2026-12-24T00:00:00Z', closes: {} } : null);
+const history: { answers: boolean; dividends: Array<{ exDate: string; amount: number }> } = { answers: true, dividends: [] };
+const none = () => (history.answers ? { currency: 'USD', dividends: history.dividends, splits: [], readAt: '2026-12-24T00:00:00Z', closes: {} } : null);
 vi.mock('@/lib/market/corporate-actions', () => ({
   readHoldingActions: async (symbols: string[]) => Object.fromEntries(symbols.map((symbol) => [symbol, none()])),
   readActions: async () => none(),
@@ -42,7 +42,7 @@ function priceSource(answers: boolean) {
 
 /** A row as the hourly scanner stores it: its payload has no day change (workers/stock_scanner). */
 const storedRow = (symbol: string) => ({
-  symbol, company_name: symbol, is_active: true, scan_timeframe: '1h',
+  symbol, company_name: symbol, is_active: true, scan_enabled: true, scan_timeframe: '1h',
   stock_signals: [{ symbol, timeframe: '1h', candle_time: new Date().toISOString(), signal_score: 61, signal_type: 'momentum_recovery_v1', signal_status: 'watchlist_setup', raw_payload: { close: 101, rsi_14: 44, volume_ratio: 1.1 } }],
 });
 const held = (symbol: string) => ({ id: symbol, symbol, quantity: 10, average_buy_price: 90, brokerage_fee: 0, purchase_date: null, notes: null, is_active: true });
@@ -50,6 +50,7 @@ const held = (symbol: string) => ({ id: symbol, symbol, quantity: 10, average_bu
 beforeEach(() => {
   installMemoryStorage();
   history.answers = true;
+  history.dividends = [];
   for (const key of Object.keys(tables)) delete tables[key];
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
@@ -78,18 +79,18 @@ describe('Portfolio’s figures, from the stored scan to the tiles', () => {
     for (const tile of tiles) {
       expect(tile.textContent).toContain('+2.0%');
       expect(tile.textContent).toContain('No daily prices read');
-      expect(tile.textContent).toMatch(/\$10[12]\.00/);
+      expect(tile.textContent).toMatch(/US\$10[12]\.00/);
     }
   });
 
-  it('says on the tile that the day is not known when no move came back, never a flat day', async () => {
+  it('gives the day of the scanned price on the tile when no move came back, never a flat day', async () => {
     priceSource(false);
     tables.stock_tickers = { data: [storedRow('MSFT')], error: null };
     tables.portfolio_positions = { data: [held('MSFT')], error: null };
     render(<PortfolioView data={await getDashboardData()} firstView />);
     const list = await screen.findByRole('list', { name: 'A small chart for each holding' });
-    // No move and no day for the price came back: the tile says the day is not known, and prints no percent for it.
-    expect(list.textContent).toContain('$101.00Day not known');
+    // No move came back. The price is the scan's, and the scan has its time: the tile gives that day, and prints no percent for it.
+    expect(list.textContent).toMatch(/US\$101\.00Price (?:today|\d{1,2} [A-Z][a-z]{2})/);
     expect(list.textContent).not.toMatch(/0\.0%/);
   });
 
@@ -102,6 +103,24 @@ describe('Portfolio’s figures, from the stored scan to the tiles', () => {
     const total = await screen.findByRole('region', { name: 'Portfolio total' });
     await waitFor(() => expect(total.textContent).toContain('Latest move not known.'));
     expect(total.textContent).not.toMatch(/2\.0%/);
+  });
+
+  it('says what the holdings are due from last year’s dividends, and names the source', async () => {
+    const day = (from: number) => new Date(Date.now() + from * 86_400_000).toISOString().slice(0, 10);
+    // Went ex-dividend 334 days ago, so 30 days from now, a year of whole weeks on.
+    history.dividends = [{ exDate: day(-334), amount: 1.5 }];
+    priceSource(true);
+    const pricesOnly = globalThis.fetch;
+    const read = Object.fromEntries(['NVDA', 'AMD'].map((symbol) => [symbol, none()]));
+    vi.stubGlobal('fetch', async (url: unknown, init?: RequestInit) => (String(url) === '/api/holdings/actions' ? Response.json({ actions: read }) : pricesOnly(url as string, init)));
+    tables.stock_tickers = { data: [storedRow('NVDA'), storedRow('AMD')], error: null };
+    tables.portfolio_positions = { data: [held('NVDA'), held('AMD')], error: null };
+    render(<PortfolioView data={await getDashboardData()} firstView showDividends />);
+    const card = await screen.findByRole('region', { name: 'Dividends coming' });
+    // 10 shares of each, at $1.50 a share.
+    await waitFor(() => expect(card.textContent).toContain("About US$30 in the next three months, from last year's dates and amounts."));
+    expect(card.querySelectorAll('[data-date-dot]')).toHaveLength(2);
+    expect(card.textContent).toContain('Yahoo Finance price history, read');
   });
 
   it('says the move is not known, never a flat day, when the live prices did not answer', async () => {

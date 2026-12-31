@@ -1,7 +1,7 @@
 /**
  * Sourced reasons for a list of US names, newest first: an insider's open-market purchase (insider_buys,
  * SEC Form 4) and a government contract award (gov_awards, USAspending). One call for several names, two
- * table reads in all, nothing written. A busy name cannot push a quiet one out: see `readTable`.
+ * table reads in all, and a third only when one of its contracts came from a company search. Nothing written. A busy name cannot push a quiet one out: see `readTable`.
  *
  * What is left out, on purpose:
  * - a name with nothing: it is absent from the answer, never an empty placeholder;
@@ -11,11 +11,14 @@
  * - an award matched to no ticker or to more than one, since the match is by company name and unsure;
  * - an award with no date, or any item whose link is not on its source's own site;
  * - the second copy of a contract that both award readers stored (the copy with its signing date is kept);
+ * - a contract its company's last search should have returned and did not (see awards-on-record.ts);
  * - what an award was for, when the record does not say.
  * Lyra stores no person's name or title for an insider, so none is returned.
  */
 
-import { NEW_CONTRACT_KIND, plainWords } from '@/lib/ingestion/new-contracts';
+import { NEW_CONTRACT_KIND, SMALL_CONTRACT_KIND, plainWords } from '@/lib/ingestion/new-contracts';
+import { searchedCompanies, SEARCHED_KIND, stillOnRecord } from '@/lib/ingestion/awards-on-record';
+import { shownContracts } from '@/lib/small-contracts';
 
 /** A purchase is filed within two business days and is "new" for about a month. */
 export const INSIDER_WINDOW_DAYS = 30;
@@ -52,7 +55,7 @@ export type SourcedReason =
       dateIs?: 'started';
       /** What was bought, in the record's own words, 140 characters at most. */
       purpose?: string;
-      /** The money committed so far, not a ceiling. */
+      /** The reported award amount at the time of the read. */
       amountUsd?: number;
       sourceUrl: string;
       readAt: string;
@@ -62,7 +65,7 @@ type Row = Record<string, unknown>;
 interface Query extends PromiseLike<{ data: unknown; error: unknown }> {
   select(columns: string): Query;
   in(column: string, values: readonly string[]): Query;
-  eq(column: string, value: boolean): Query;
+  eq(column: string, value: boolean | string): Query;
   overlaps(column: string, values: string[]): Query;
   gte(column: string, value: string): Query;
   order(column: string, options: { ascending: boolean }): Query;
@@ -137,11 +140,35 @@ function awardPurpose(row: Row, agency: string): string | undefined {
   return text === NO_PURPOSE ? undefined : text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-/** One contract can be stored by both award readers, under two ids and one record link. */
+/**
+ * One contract can be stored by both award readers, under two ids and one record link. The reader that dates a
+ * contract by the day work starts can also leave an earlier row behind when a contract's id changes, so of those
+ * only the newest read is kept. Two read together with different amounts say no amount: neither can be chosen.
+ */
 export function withoutCopies(reasons: SourcedReason[]): SourcedReason[] {
   const isRecord = (r: SourcedReason) => r.kind === 'gov_award' && new URL(r.sourceUrl).pathname.startsWith('/award/');
   const signed = new Set(reasons.filter((r) => isRecord(r) && r.kind === 'gov_award' && !r.dateIs).map((r) => `${r.symbol} ${r.sourceUrl}`));
-  return reasons.filter((r) => !(isRecord(r) && r.kind === 'gov_award' && r.dateIs && signed.has(`${r.symbol} ${r.sourceUrl}`)));
+  const newest = new Map<string, SourcedReason>();
+  const kept = reasons.filter((r) => !(isRecord(r) && r.kind === 'gov_award' && r.dateIs && signed.has(`${r.symbol} ${r.sourceUrl}`)));
+  const isStarted = (r: SourcedReason) => isRecord(r) && r.kind === 'gov_award' && r.dateIs !== undefined;
+  for (const r of kept) {
+    if (r.kind !== 'gov_award' || !isStarted(r)) continue;
+    const key = `${r.symbol} ${r.sourceUrl}`;
+    const other = newest.get(key);
+    if (!other || other.kind !== 'gov_award' || r.readAt > other.readAt) newest.set(key, r);
+    else if (r.readAt === other.readAt && r.amountUsd !== other.amountUsd) {
+      const { amountUsd: _disputed, ...unpriced } = other;
+      newest.set(key, unpriced);
+    }
+  }
+  const placed = new Set<string>();
+  return kept.flatMap((r) => {
+    if (!isStarted(r)) return [r];
+    const key = `${r.symbol} ${r.sourceUrl}`;
+    if (placed.has(key)) return [];
+    placed.add(key);
+    return [newest.get(key)!];
+  });
 }
 
 export function awardReason(row: Row, wanted: ReadonlySet<string>): SourcedReason | null {
@@ -153,7 +180,7 @@ export function awardReason(row: Row, wanted: ReadonlySet<string>): SourcedReaso
   const amountUsd = known(row.amount_usd);
   const purpose = awardPurpose(row, agency);
   return {
-    kind: 'gov_award', symbol: tickers[0], agency, date: row.award_date, ...(row.kind === NEW_CONTRACT_KIND ? {} : { dateIs: 'started' as const }),
+    kind: 'gov_award', symbol: tickers[0], agency, date: row.award_date, ...(row.kind === NEW_CONTRACT_KIND || row.kind === SMALL_CONTRACT_KIND ? {} : { dateIs: 'started' as const }),
     ...(purpose === undefined ? {} : { purpose }), ...(amountUsd === undefined ? {} : { amountUsd }), sourceUrl, readAt,
   };
 }
@@ -177,16 +204,17 @@ async function readTable(
   perName: number,
   query: (names: readonly string[], limit: number) => Query,
   toReason: (row: Row) => SourcedReason | null,
+  current: (found: Row[]) => Promise<Row[]> = async (found) => found,
 ): Promise<SourcedReason[]> {
-  const reasons = (found: Row[]) => found.map(toReason).filter((r): r is SourcedReason => r !== null);
+  const reasons = async (found: Row[]) => shownContracts(await current(found)).map(toReason).filter((r): r is SourcedReason => r !== null);
   const cap = names.length * ROWS_PER_NAME;
   const first = await rows(() => query(names, cap));
-  const found = reasons(first);
+  const found = await reasons(first);
   if (names.length === 1 || first.length < cap) return found;
   const perSymbol = names.map((name) => found.filter((r) => r.symbol === name));
   const settled = await Promise.all(perSymbol.map(async (own, index) => {
     if (own.length >= perName) return own;
-    const again = reasons(await rows(() => query([names[index]], ROWS_PER_NAME)));
+    const again = await reasons(await rows(() => query([names[index]], ROWS_PER_NAME)));
     return again.length > own.length ? again : own;
   }));
   return settled.flat();
@@ -206,6 +234,14 @@ export async function readSourcedReasons(db: ReasonsDb | null, symbols: readonly
   const [insiderFrom, awardFrom, today] = [since(INSIDER_WINDOW_DAYS), since(AWARD_WINDOW_DAYS), day(now)];
   const between = (reason: SourcedReason | null, from: string) => (reason && reason.date >= from && reason.date <= today ? reason : null);
   const table = (name: string) => db.from(name) as Query;
+  // The rows are cut by the day work starts, so a company's newest answer may not be among them: ask for it.
+  const onRecord = async (found: Row[]) => {
+    const companies = searchedCompanies(found);
+    if (!companies.length) return found;
+    const answers = await rows(() => table('gov_awards').select('kind, tickers, amount_usd, source_url, read_at').eq('kind', SEARCHED_KIND)
+      .overlaps('tickers', companies).order('read_at', { ascending: false }).limit(companies.length * ROWS_PER_NAME));
+    return stillOnRecord(found, now, answers);
+  };
   const found = withoutCopies((await Promise.all([
     readTable(names, perName, (asked, limit) => table('insider_buys')
       .select('symbol, role, traded_on, filed_on, shares, value_usd, planned, source_url, read_at')
@@ -216,7 +252,7 @@ export async function readSourcedReasons(db: ReasonsDb | null, symbols: readonly
       .select('kind, agency, recipient, tickers, amount_usd, award_date, summary, source_url, read_at')
       .overlaps('tickers', [...asked])
       .gte('award_date', awardFrom).order('award_date', { ascending: false }).limit(limit),
-    (row) => between(awardReason(row, wanted), awardFrom)),
+    (row) => between(awardReason(row, wanted), awardFrom), onRecord),
   ])).flat());
   found.sort((a, b) => b.date.localeCompare(a.date) || b.readAt.localeCompare(a.readAt));
   const out: Record<string, SourcedReason[]> = {};

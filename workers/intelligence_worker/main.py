@@ -9,18 +9,50 @@ from __future__ import annotations
 
 import logging
 import os
-from datetime import datetime, timezone
+import re
+import time
+import unicodedata
+from collections import Counter
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta, timezone
 from typing import Any
+from urllib.parse import quote, urlsplit
 
 from workers.finnhub_http import skip_without_key
+from workers.intelligence_worker.company_names import MESSAGE_NAMES, SAME_COMPANY, Names, companies_from
 from workers.intelligence_worker.hype_engine import build_hype_map, compute_hype_per_ticker
-from workers.intelligence_worker.news_provider import create_news_provider
+from workers.intelligence_worker.news_provider import NewsCutShort, create_news_provider
 from workers.intelligence_worker.relevance_engine import map_news_to_tickers
 from workers.intelligence_worker.sentiment_engine import score_sentiment
+from workers.intelligence_worker import story_days
+from workers.intelligence_worker.story_days import DAYS_BACK
 from workers.stock_scanner.config import Settings
 from workers.stock_scanner.supabase_repo import SupabaseRepository
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass
+class HeldBack:
+    """Companies with a story this read could not store as it was sent. `failures` holds those of the run's failures that
+    are only about such stories, so the other companies' reads are whole and can still be counted."""
+
+    companies: set[str] = field(default_factory=set)
+    failures: list[str] = field(default_factory=list)
+
+    def add(self, tickers: Iterable[str]) -> None:
+        self.companies.update(SAME_COMPANY.get(ticker, ticker) for ticker in tickers)
+
+    def whole(self, answered: list[str], failures: list[str]) -> list[str]:
+        """The companies whose read is stored whole. None when anything else failed: that could be any company's story."""
+        if len(failures) != len(self.failures):
+            return []
+        return [symbol for symbol in answered if SAME_COMPANY.get(symbol, symbol) not in self.companies]
+
+    def widest(self, failures: list[str]) -> str:
+        """The failure to name first: one that could touch any company, before one that is only about a single story."""
+        return next((failure for failure in failures if failure not in self.failures), failures[0])
 
 
 def run_intelligence_worker(settings: Settings, repo: SupabaseRepository) -> dict[str, Any]:
@@ -54,16 +86,25 @@ def run_intelligence_worker(settings: Settings, repo: SupabaseRepository) -> dic
 
         # Fetch news for each ticker
         all_news = []
+        answered: list[str] = []
         fetch_errors = 0
+        started = datetime.now(timezone.utc)
         for ticker in tickers:
             try:
-                news_items = provider.fetch_company_news(ticker.symbol, days=7)
+                news_items = provider.fetch_company_news(ticker.symbol, days=DAYS_BACK)
                 all_news.extend(news_items)
+                answered.append(ticker.symbol)
                 logger.info(f"Fetched {len(news_items)} news items for {ticker.symbol}")
+            except NewsCutShort as part:
+                # What came is kept. The days before it were not read, so this company is not one that answered.
+                all_news.extend(part.items)
+                logger.error(f"Only part of the news for {ticker.symbol}: {part}")
+                fetch_errors += 1
             except Exception as e:
                 logger.error(f"Failed to fetch news for {ticker.symbol}: {e}")
                 fetch_errors += 1
                 continue
+        finished = datetime.now(timezone.utc)
 
         summary["news_items_fetched"] = len(all_news)
         if not all_news:
@@ -84,7 +125,8 @@ def run_intelligence_worker(settings: Settings, repo: SupabaseRepository) -> dic
             return summary
 
         # Score sentiment and relevance
-        scored_items = _score_news_items(all_news)
+        companies = companies_from(tickers)
+        scored_items = _score_news_items(all_news, companies)
 
         # Persist to Supabase ONLY when the source is live (mirror events_worker). The demo
         # provider (used when FINNHUB_API_KEY is unset) returns FABRICATED items; persisting
@@ -94,36 +136,60 @@ def run_intelligence_worker(settings: Settings, repo: SupabaseRepository) -> dic
         persisted_count = 0
         hype_count = 0
         save_failures: list[str] = []
+        held = HeldBack()
+        whole: list[str] = []
+        # Keep this off for now: with it on, ticker_news_map gets no new tags, so stock pages get no new stories of their own.
         snapshot_enabled = os.getenv("ENABLE_NEWS_TAG_SNAPSHOT") == "true"
         if provider.is_live:
             if snapshot_enabled and fetch_errors:
                 save_failures.append("news tag snapshot kept: provider fetch incomplete")
             else:
-                persisted_count = _persist_news_to_supabase(repo, scored_items, save_failures, snapshot=snapshot_enabled)
-            hype_count = _compute_and_persist_hype(repo, all_news)
+                # The messages read the snapshot whole, so it holds the names they may take news about and no others.
+                to_save = [item for item in scored_items if item["ticker"] in MESSAGE_NAMES] if snapshot_enabled else scored_items
+                persisted_count = _persist_news_to_supabase(repo, to_save, save_failures, snapshot=snapshot_enabled, held=held)
+            # A count must not date a partial read as complete, and one company's clash must not stop the others' counts.
+            whole = held.whole(answered, save_failures)
+            if whole:
+                hype_count = _compute_and_persist_hype(repo, all_news, companies, whole)
         elif repo.enabled:
             logger.info("demo news provider (no FINNHUB_API_KEY) - fetched for shape, NOT persisted to live tables")
         summary["news_items_persisted"] = persisted_count
         summary["hype_scores_computed"] = hype_count
 
-        # A run that fetched news and stored NONE of it has failed, however cleanly the
-        # persist helper "handled" its own error. Same guard as the fundamentals worker
-        # (v0.42.0): this worker kept the pre-fix shape - persist helpers swallow, status
-        # goes success - and could report a green night while writing zero rows. Only holds
-        # for a LIVE provider: a demo run deliberately persists nothing (see above).
+        # Only for a company whose every story is saved: a count of part of them would pass for a quiet day. The snapshot
+        # path adds no tags to count.
+        days_error: Exception | None = None
+        if whole and story_days.switched_on() and repo.enabled and repo.client and not snapshot_enabled:
+            try:
+                summary["story_days_counted"] = story_days.count_story_days(repo.client, whole, started, finished, all_news)
+            except Exception as error:  # noqa: BLE001 - the stories are saved; the next read counts these days again
+                days_error = error
+                logger.error(f"Stories by day were not counted: {error}")
+
+        # Nothing added is a failure when the database refused a write, and a pass when it already has every story
+        # (_verified_articles): the 23:40 UTC read can come an hour after the nightly one, on a holiday with no news.
+        # Only holds for a LIVE provider: a demo run deliberately persists nothing (see above).
         if repo.enabled and provider.is_live and len(scored_items) > 0 and persisted_count == 0 and not snapshot_enabled:
-            summary["status"] = "failed"
-            summary["error"] = (
-                f"fetched {len(all_news)} news items but persisted 0 - every write was "
-                "rejected (see the warnings above for the database error)"
-            )
-            logger.error(summary["error"])
-            return summary
+            if save_failures:
+                summary["status"] = "failed"
+                summary["error"] = (
+                    f"fetched {len(all_news)} news items but persisted 0 - {len(save_failures)} save step(s) failed: {held.widest(save_failures)}"
+                )
+                logger.error(summary["error"])
+                return summary
+            newest = max(item["published_at"] for item in scored_items)
+            logger.info(f"Nothing new: the database already has every story in this read. The newest was published at {newest}")
 
         # Part of the night saved and part did not: stored either way, but not a success, and the count says how much.
         if save_failures:
             summary["status"] = "failed"
-            summary["error"] = f"{len(save_failures)} save step(s) failed after {persisted_count} news items were stored: {save_failures[0]}"
+            summary["error"] = f"{len(save_failures)} save step(s) failed after {persisted_count} news items were stored: {held.widest(save_failures)}"
+            logger.error(summary["error"])
+            return summary
+
+        if days_error:
+            summary["status"] = "failed"
+            summary["error"] = f"{persisted_count} news items were stored, but the stories by day were not counted: {days_error}"
             logger.error(summary["error"])
             return summary
 
@@ -152,6 +218,7 @@ def run_intelligence_worker(settings: Settings, repo: SupabaseRepository) -> dic
 
 def _score_news_items(
     news_items: list,
+    companies: dict[str, Names] | None = None,
 ) -> list[dict[str, Any]]:
     """
     Score each news item: sentiment, relevance, mapping to tickers.
@@ -162,7 +229,7 @@ def _score_news_items(
 
     for item in news_items:
         # Score sentiment
-        sentiment, sentiment_score = score_sentiment(item.headline + " " + item.summary)
+        sentiment, sentiment_score = score_sentiment(item.headline, item.summary)
 
         # Map to tickers and compute relevance
         ticker_matches = map_news_to_tickers(
@@ -170,6 +237,7 @@ def _score_news_items(
             summary=item.summary,
             source_domain=item.source_domain,
             published_at=item.published_at,
+            companies=companies,
         )
 
         # Create a record for each ticker match
@@ -196,6 +264,7 @@ def _score_news_items(
 # One upsert of thousands of rows runs past the database's statement timeout (57014) and writes none of
 # them (row 630: news_items had 5,583 rows a day, ticker_news_map had none, ever). A small chunk finishes
 # well inside it. A chunk that fails is counted, the rest still go, and the run is then marked failed.
+# Each chunk is tried twice (_twice) before it counts as failed.
 NEWS_UPSERT_CHUNK = 200
 
 
@@ -213,25 +282,276 @@ def _save_in_chunks(rows: list[dict[str, Any]], save: Any, label: str, failures:
     return saved
 
 
+RETRY_PAUSE_SECONDS = 1
+
+
+def _twice(save: Callable[[list], Any]) -> Callable[[list], Any]:
+    """`save`, tried once more when it fails. Safe to repeat: both tables ignore a row they already have."""
+
+    def attempt(chunk: list) -> Any:
+        try:
+            return save(chunk)
+        except Exception as error:  # noqa: BLE001 - the second failure is raised, and counted by _save_in_chunks
+            logger.warning(f"{len(chunk)} rows not saved, trying once more ({type(error).__name__})")
+            time.sleep(RETRY_PAUSE_SECONDS)
+            return save(chunk)
+
+    return attempt
+
+
+def _address(raw: str | None) -> str | None:
+    """Discard only unambiguous tracking parameters for comparison. Never rewrite a stored URL."""
+    if not raw:
+        return None
+    try:
+        url = urlsplit(raw)
+    except ValueError:
+        return raw
+    if not url.netloc or url.scheme not in ("https", "http") or url.path in ("", "/"):
+        return raw
+    query = "&".join(pair for pair in url.query.split("&") if not re.match(
+        r"^(?:utm_[^=]+|fbclid|gclid|msclkid|mc_cid|mc_eid)=", pair, re.I
+    ))
+    return url._replace(query=query).geturl()
+
+
+# The app's rule for the same headline from another outlet (src/lib/market-story/distinct-reports.ts): within six hours, and
+# at least six words long, as a short one ("Micron shares rise") can be about two different days' news.
+COPY_WINDOW = timedelta(hours=6)
+COPY_WORDS = 6
+
+
+def _is_copy(told: dict[tuple[str, str], list], ticker: str, item: Any) -> bool:
+    """Whether another outlet's copy of this headline already counts for this company. `item` must come newest first."""
+    title = re.sub(r"[.!]$", "", " ".join(unicodedata.normalize("NFKC", item.headline).split()).lower())
+    if len(title.split()) < COPY_WORDS:
+        return False
+    kept = told.setdefault((ticker, title), [])
+    if any(source != item.source and at - item.published_at <= COPY_WINDOW for source, at in kept):
+        return True
+    kept.append((item.source, item.published_at))
+    return False
+
+
+def _article_key(item: dict) -> tuple[str, str]:
+    return item["headline"], item["source"]
+
+
+def _reason_counts(reasons: Counter[str]) -> str:
+    """Log only aggregate counts with fixed labels. Never include article text or URLs."""
+    return ", ".join(f"{key}={count}" for key, count in sorted(reasons.items()))
+
+
+def _one_revision(scored: list[dict], failures: list[str], held: HeldBack | None = None) -> list[dict]:
+    """049 and 105 can store one article per headline and publisher. Do not mix two into one."""
+    groups: dict[tuple, list[dict]] = {}
+    for item in scored:
+        groups.setdefault(_article_key(item), []).append(item)
+    selected = []
+    conflicts: Counter[str] = Counter()
+    reports = 0
+    for group in groups.values():
+        addresses = {_address(row["url"]) for row in group}
+        # A tag belongs to a particular revision. A linkless copy from another time or two
+        # different summaries at one instant cannot be resolved by arrival order.
+        newest = max(row["published_at"] for row in group)
+        current = [row for row in group if row["published_at"] == newest]
+        # Count the first reason once per group, even if it matched several tickers.
+        if len(addresses) > 1:
+            conflicts["links"] += 1
+        elif len({row["summary"] for row in current}) > 1:
+            conflicts["summaries"] += 1
+        elif None in addresses and len(current) < len(group):
+            conflicts["linkless_revisions"] += 1
+        else:
+            selected.extend(current)
+            continue
+        if held:
+            held.add(row["ticker"] for row in group)
+        reports += len({(row["url"], row["published_at"], row["summary"]) for row in group})
+    if conflicts:
+        failures.append(f"news_items: {sum(conflicts.values())} ambiguous headline/source keys, "
+                        f"{reports} reports withheld from this write ({_reason_counts(conflicts)})")
+        logger.error(failures[-1])
+        if held:
+            held.failures.append(failures[-1])
+    return selected
+
+
+def _news_keys(query: Any, column: str, values: list[str]) -> Any:
+    # The Python client wraps commas but does not escape quotes inside the value.
+    if not any('"' in value or '\\' in value for value in values):
+        return query.in_(column, values)
+    quoted = ['"' + value.replace('\\', '\\\\').replace('"', '\\"') + '"' for value in values]
+    return query.filter(column, "in", "(" + ",".join(quoted) + ")")
+
+
+def _news_batches(keys: list[tuple], *, mismatches: dict[tuple, str] | None = None):
+    # Reserve 128 bytes for /rest/v1/news_items, select, both IN wrappers and limit.
+    # Each value allows for encoded quotes and a separator. Never shorten a key.
+    budget = 4800 - 128
+    batch: list[tuple] = []
+    size = 0
+    for key in keys:
+        # Reject obviously oversized keys before allocating their encoded form.
+        cost = sum(len(field) for field in key)
+        if cost <= budget:
+            cost = sum(len(quote(field, safe="")) + 3 * (field.count('"') + field.count('\\')) + 9 for field in key)
+        if cost > budget:
+            if mismatches is not None:
+                mismatches[key] = "key_too_long"
+            continue
+        if batch and (len(batch) >= 40 or size + cost > budget):
+            yield batch
+            batch = []
+            size = 0
+        batch.append(key)
+        size += cost
+    if batch:
+        yield batch
+
+
+def _news_key_rows(client: Any, keys: list[tuple]) -> list[dict]:
+    query = client.table("news_items").select("headline, source, published_at, url, summary")
+    query = _news_keys(query, "headline", list(dict.fromkeys(key[0] for key in keys)))
+    query = _news_keys(query, "source", list(dict.fromkeys(key[1] for key in keys)))
+    return query.limit(1000).execute().data
+
+
+def _snapshot_keys_safe(client: Any, articles: dict[tuple, dict], failures: list[str]) -> bool:
+    """105 joins by headline/source after ignoring conflicts. Keep the previous snapshot on a known collision."""
+    rejected: dict[tuple, str] = {}
+    for keys in _news_batches(list(articles), mismatches=rejected):
+        try:
+            rows = _news_key_rows(client, keys)
+            if not isinstance(rows, list) or len(rows) >= 1000:
+                rejected.update(dict.fromkeys(keys, "truncated"))
+                continue
+            wanted = set(keys)
+            for row in rows:
+                key = _article_key(row)
+                if key not in wanted:
+                    continue  # Two IN predicates can also return unrelated pairs.
+                article = articles[key]
+                if _address(row["url"]) != _address(article["url"]):
+                    rejected[key] = "links"
+                elif row["summary"] != article["summary"]:
+                    rejected[key] = "summaries"
+                elif datetime.fromisoformat(row["published_at"]) != datetime.fromisoformat(article["published_at"]):
+                    rejected[key] = "times"
+        except Exception:  # A failed lookup cannot prove that the stored row belongs to this report.
+            rejected.update(dict.fromkeys(keys, "read_failed"))
+    if rejected:
+        failures.append(f"news tag snapshot kept: {len(rejected)} unverified keys ({_reason_counts(Counter(rejected.values()))})")
+        logger.error(failures[-1])
+    return not rejected
+
+
+# What can be wrong with one stored story while the database itself is well. Anything else could be about any company.
+ONE_STORY_REASONS = {"links", "summaries", "times", "key_too_long"}
+
+
+def _verified_articles(
+    client: Any, records: list[dict], inserted: set[tuple], failures: list[str], held: HeldBack | None = None
+) -> set[tuple]:
+    """Ignore-duplicates proves only the legacy key matched, not which URL owns the tags.
+
+    Check all ignored rows, including a mixed batch. Ask by time in bounded groups (as on
+    the stock page), avoiding long URLs and commas or quotes in headlines. A short read
+    can only withhold tags and report failure, never certify another article.
+    """
+    pending = {_article_key(row): row for row in records if _article_key(row) not in inserted}
+    mismatches: dict[tuple, str] = {}
+    times = list(dict.fromkeys(row["published_at"] for row in pending.values()))
+    for start in range(0, len(times), 60):
+        try:
+            rows = client.table("news_items").select("headline, source, published_at, url, summary").in_(
+                "published_at", times[start:start + 60]
+            ).limit(1000).execute().data
+            for row in rows:
+                key = _article_key(row)
+                expected = pending.get(key)
+                if not expected:
+                    continue
+                if row.get("summary") != expected["summary"]:
+                    mismatches[key] = "summaries"
+                elif _address(row["url"]) != _address(expected["url"]):
+                    mismatches[key] = "links"
+                elif datetime.fromisoformat(row["published_at"]) != datetime.fromisoformat(expected["published_at"]):
+                    mismatches[key] = "times"
+                else:
+                    del pending[key]
+        except Exception as error:  # noqa: BLE001 - no tags for a row we could not verify
+            failures.append(f"news_items: could not check {len(pending)} existing stories ({type(error).__name__})")
+            logger.error(failures[-1])
+            break
+    else:
+        # Resolve only keys missed by the time read. Batch exact headline/source
+        # predicates; never issue one request per article or certify a truncated page.
+        unresolved = [key for key in pending if key not in mismatches]
+        for keys in _news_batches(unresolved, mismatches=mismatches):
+            try:
+                rows = _news_key_rows(client, keys)
+                if not isinstance(rows, list) or len(rows) >= 1000:
+                    for key in keys:
+                        mismatches[key] = "truncated"
+                    continue
+                by_key = {_article_key(row): row for row in rows}
+                for key in keys:
+                    row = by_key.get(key)
+                    if row is None:
+                        mismatches[key] = "not_returned"
+                    elif row.get("summary") != pending[key]["summary"]:
+                        mismatches[key] = "summaries"
+                    elif _address(row.get("url")) != _address(pending[key]["url"]):
+                        mismatches[key] = "links"
+                    elif datetime.fromisoformat(row["published_at"]) != datetime.fromisoformat(pending[key]["published_at"]):
+                        mismatches[key] = "times"
+                    else:
+                        del pending[key]
+            except Exception as error:  # noqa: BLE001 - never turn an uncertain read green
+                failures.append(f"news_items: could not check {len(keys)} existing keys ({type(error).__name__})")
+                logger.error(failures[-1])
+                for key in keys:
+                    mismatches[key] = "read_failed"
+        if pending:
+            reasons = Counter(mismatches.get(key, "not_returned") for key in pending)
+            failures.append("news_items: the database accepted the stories but does not have them "
+                            f"as submitted in this read ({len(pending)} unmatched, {_reason_counts(reasons)})")
+            logger.error(failures[-1])
+            if held and reasons.keys() <= ONE_STORY_REASONS:
+                held.failures.append(failures[-1])
+    return {_article_key(row) for row in records} - pending.keys()
+
+
 def _persist_news_to_supabase(
     repo: SupabaseRepository,
     scored_items: list[dict[str, Any]],
     failures: list[str] | None = None,
     *,
     snapshot: bool = False,
+    held: HeldBack | None = None,
 ) -> int:
     """
     Persist scored news items to Supabase.
 
-    Returns count of persisted items.
+    Returns count of persisted items. `held` gathers the companies whose stories could not be stored as sent.
     """
     if not repo.enabled or not scored_items:
         return 0
     failures = failures if failures is not None else []
+    # A snapshot is published whole or not at all, so one story held back holds every company back.
+    held = None if snapshot else held
 
     try:
         client = repo.client
         if not client:
+            failures.append("news_items: no database connection, so nothing was saved")
+            return 0
+
+        scored_items = _one_revision(scored_items, failures, held)
+        if not scored_items or (snapshot and failures):
+            # Publishing a partial generation would replace the last complete snapshot.
             return 0
 
         # Persist news_items table. scored_items has one entry per (article, matched ticker), and
@@ -251,10 +571,14 @@ def _persist_news_to_supabase(
                 "relevance": item["relevance"],
                 "url": item["url"],
             }
-            articles[(item["headline"], item["source"])] = record
+            # A story tagged to a message name keeps the relevance that name gives it, whoever else it names.
+            if (item["headline"], item["source"]) not in articles or item["ticker"] in MESSAGE_NAMES:
+                articles[(item["headline"], item["source"])] = record
         records = list(articles.values())
 
         if snapshot:
+            if not _snapshot_keys_safe(client, articles, failures):
+                return 0
             tickers_by_article: dict[tuple, set[str]] = {}
             for item in scored_items:
                 key = (item["headline"], item["source"])
@@ -267,17 +591,28 @@ def _persist_news_to_supabase(
             return result.data
 
         if records:
-            saved = _save_in_chunks(
-                records,
-                lambda chunk: client.table("news_items").upsert(chunk, on_conflict="headline,source", ignore_duplicates=True).execute(),
-                "news_items",
-                failures,
-            )
+            inserted: set[tuple] = set()
+            accepted: list[dict] = []
+
+            def save_articles(chunk):
+                result = client.table("news_items").upsert(chunk, on_conflict="headline,source", ignore_duplicates=True).execute()
+                if not isinstance(result.data, list):
+                    raise RuntimeError("invalid news write acknowledgement")
+                inserted.update(_article_key(row) for row in result.data)
+                accepted.extend(chunk)
+                return result
+
+            saved = _save_in_chunks(records, _twice(save_articles), "news_items", failures)
             logger.info(f"Persisted {saved} of {len(records)} news items to Supabase")
+            verified = _verified_articles(client, accepted, inserted, failures, held)
+            if held:
+                held.add(item["ticker"] for item in scored_items if _article_key(item) not in verified)
 
             # Build ticker_news_map
             ticker_news: dict[tuple, dict] = {}
             for item in scored_items:
+                if _article_key(item) not in verified:
+                    continue
                 ticker_news[(item["ticker"], item["headline"], item["source"])] = {
                     "ticker": item["ticker"],
                     "headline": item["headline"],
@@ -295,7 +630,7 @@ def _persist_news_to_supabase(
                 # so the other unique index, (news_id, symbol), sees only NULLs and cannot clash.
                 tagged = _save_in_chunks(
                     ticker_rows,
-                    lambda chunk: client.table("ticker_news_map").upsert(chunk, on_conflict="ticker,headline,source", ignore_duplicates=True).execute(),
+                    _twice(lambda chunk: client.table("ticker_news_map").upsert(chunk, on_conflict="ticker,headline,source", ignore_duplicates=True).execute()),
                     "ticker_news_map",
                     failures,
                 )
@@ -312,9 +647,13 @@ def _persist_news_to_supabase(
 def _compute_and_persist_hype(
     repo: SupabaseRepository,
     news_items: list,
+    companies: dict[str, Names] | None,
+    answered: list[str],
 ) -> int:
     """
     Count each ticker's relevant stories from this read and persist to Supabase (no score, trend or sentiment).
+    Only a company in `answered` is written: its row is the proof that its own days were read, and one that only another
+    company's story named was not. One with no story is written as nought, so an old count never stands for this read.
 
     Returns count of hype scores computed.
     """
@@ -322,20 +661,28 @@ def _compute_and_persist_hype(
         return 0
 
     try:
-        # Group news by ticker
-        ticker_to_items = {}
+        # Group news by ticker, for the companies read. A second share class is read as its company.
+        ticker_to_items = {SAME_COMPANY.get(symbol, symbol): [] for symbol in answered}
+        # A story Finnhub gave for several companies is one story, so it is counted once for each it names.
+        latest = {}
         for item in news_items:
+            key = (item.headline, item.source, _address(item.url))
+            if key not in latest or item.published_at > latest[key].published_at:
+                latest[key] = item
+        told: dict[tuple[str, str], list] = {}
+        for item in sorted(latest.values(), key=lambda story: story.published_at, reverse=True):
             # Map to all relevant tickers
             matches = map_news_to_tickers(
                 headline=item.headline,
                 summary=item.summary,
                 source_domain=item.source_domain,
                 published_at=item.published_at,
+                companies=companies,
             )
             for ticker, relevance, score in matches:
-                if ticker not in ticker_to_items:
-                    ticker_to_items[ticker] = []
-                ticker_to_items[ticker].append((ticker, relevance, score))
+                # Only a story that counts can stand for its copies, so the relevance is looked at first.
+                if ticker in ticker_to_items and not (relevance in ("high", "medium") and _is_copy(told, ticker, item)):
+                    ticker_to_items[ticker].append((ticker, relevance, score))
 
         # Compute hype per ticker
         hype_map = build_hype_map(ticker_to_items)

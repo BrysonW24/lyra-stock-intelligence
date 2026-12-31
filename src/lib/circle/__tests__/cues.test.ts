@@ -134,6 +134,7 @@ describe('cues on the broadcast', () => {
     const options: unknown[] = [];
     await sendCircleRead('morning', NOW, {
       store,
+      destinationSlots: { reserve: async () => 'ticket', release: async () => {} },
       send: async (_chat, text, _key, sendOptions) => {
         sent.push(text);
         options.push(sendOptions);

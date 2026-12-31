@@ -73,6 +73,9 @@ Given a 2–4% base rate, a credible strong result is **precision@20-per-quarter
 **`monitor.py::_verdict` currently gates on `lift >= 2.0 AND ece <= 0.1`. That threshold is exactly right
 and is now evidence-backed.** You picked it by taste; the literature agrees. Don't raise it.
 
+> **Changed 31 December 2026.** The lift stays at 2.0. The calibration line is now 0.05, as the model's own record says
+> (`lyra-evals/MODEL-REGISTRY.md`), and a pass also needs a range, ten top picks and a clear lead over volatility alone.
+
 Note the corollary: the bootstrap run reports **4.85× lift**. On synthetic data that's fine (it's recovering
 a known DGP). If you ever see 4.85× on *real* data, §2 says treat it as a bug until proven otherwise.
 

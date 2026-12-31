@@ -38,7 +38,7 @@ describe('holding card order', () => {
     vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ ok: true, account: false, owner: null, plans: [] })));
     const data = { portfolio: [holding], signals: [], mode: 'supabase', generatedFrom: 'supabase', latestRun: { timeframe: '1h' } } as unknown as DashboardData;
     const { container } = render(<PortfolioView data={data} />);
-    await waitFor(() => expect(screen.getAllByText(/Above your level of/).length).toBeGreaterThan(0));
+    await waitFor(() => expect(screen.getAllByText('Now, above your level by').length).toBeGreaterThan(0));
     const row = container.querySelector('[data-view="list"] > li')!;
     const opener = within(row as HTMLElement).getByRole('button', { name: 'NVDA details' });
     const opened = document.getElementById(opener.getAttribute('aria-controls')!)!;
@@ -46,7 +46,7 @@ describe('holding card order', () => {
     fireEvent.click(opener);
     expect(opened.hidden).toBe(false);
     const face = row.textContent!.replace(opened.textContent!, '');
-    const [weight, gain, tag] = ['of book', 'since bought', 'Plan: level $90'].map((words) => face.indexOf(words));
+    const [weight, gain, tag] = ['of book', 'since bought', 'Plan: level US$90'].map((words) => face.indexOf(words));
     expect(weight).toBeGreaterThan(-1);
     expect(gain).toBeGreaterThan(weight);
     expect(tag).toBeGreaterThan(gain);
@@ -54,13 +54,14 @@ describe('holding card order', () => {
     const since = within(row as HTMLElement).getByText('+30.0% since bought');
     expect(since.className).toContain('text-ink-3');
     expect(since.className).not.toContain('text-positive');
-    // The full sentence waits in the opened row, beside the button that edits the plan.
-    expect(face).not.toContain('Above your level');
-    expect(opened.textContent).toContain('Above your level of $90.00');
+    // Where the price stands waits in the opened row, as the bar to the level, said once.
+    expect(face).not.toMatch(/above your level/i);
+    expect(opened.textContent).toContain('US$90 level');
+    expect(opened.textContent).not.toContain('Above your level of');
     expect(within(opened).getByRole('button', { name: 'Edit plan for NVDA' })).toBeTruthy();
     // The ticker link is the name alone: the plan is not read with it, and tapping it does not leave the page.
     const link = row.querySelector('a')!.textContent!;
-    expect(link).not.toContain('Above your level');
+    expect(link).not.toMatch(/above your level/i);
     expect(link).not.toContain('Plan:');
   });
 });
@@ -70,7 +71,7 @@ describe('asking for a plan', () => {
     vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ ok: true, account: false, owner: null, plans: [] })));
     const data = { portfolio: [holding, { ...holding, symbol: 'MSFT' }], signals: [], mode: 'supabase', generatedFrom: 'supabase', latestRun: { timeframe: '1h' } } as unknown as DashboardData;
     const { container } = render(<PortfolioView data={data} />);
-    await waitFor(() => expect(screen.getAllByText(/Above your level of/).length).toBeGreaterThan(0));
+    await waitFor(() => expect(screen.getAllByText('Now, above your level by').length).toBeGreaterThan(0));
     const ask = (index: number) => {
       const row = within(container.querySelectorAll<HTMLElement>('[data-view="list"] > li')[index]);
       fireEvent.click(row.getByRole('button', { name: index === 0 ? 'NVDA details' : 'MSFT details' }));

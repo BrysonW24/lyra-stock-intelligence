@@ -1,3 +1,4 @@
+import type { DailyPriceSeries } from '@/lib/live-signals';
 import type { Finding } from './types';
 
 /**
@@ -45,7 +46,7 @@ export const DEMO_FINDINGS: Finding[] = [
   {
     id: 'XORB1-example',
     type: 'small_cap_discovery',
-    title: 'XORB1 entered the space-intelligence research queue',
+    title: 'XORB1 new federal contract',
     summary:
       'Small-cap space-intelligence company with government-linked demand, improving scanner momentum, and direct exposure to the defence / geospatial theme.',
     symbol: 'XORB1',
@@ -127,7 +128,7 @@ export const DEMO_FINDINGS: Finding[] = [
     ],
     relationships: [
       { fromEntityId: 'XORB1', toEntityId: 'theme:space-intelligence', relationshipType: 'exposed_to', confidence: 0.9, evidenceIds: ['ev-xorb1-theme'] },
-      { fromEntityId: 'XORB1', toEntityId: 'node:earth-observation', relationshipType: 'supplies', confidence: 0.8, evidenceIds: ['ev-xorb1-theme', 'ev-xorb1-contract'] },
+      { fromEntityId: 'XORB1', toEntityId: 'node:earth-observation', relationshipType: 'supplies', confidence: 0.8, evidenceIds: ['ev-xorb1-theme', 'ev-xorb1-contract'], steps: [{ stage: 'agreed', evidenceId: 'ev-xorb1-contract' }] },
       { fromEntityId: 'XORB1', toEntityId: 'agency:example-defence', relationshipType: 'won_contract_from', confidence: 0.95, evidenceIds: ['ev-xorb1-contract'] },
       { fromEntityId: 'XIMG1', toEntityId: 'node:earth-observation', relationshipType: 'supplies', confidence: 0.7, evidenceIds: [] },
     ],
@@ -145,19 +146,17 @@ export const DEMO_FINDINGS: Finding[] = [
       { date: '2026-06-17', label: 'Status set to Queued for practice', stateChange: 'Paper-bot research queue' },
     ],
     actions: [
-      { kind: 'research', label: 'Open research' },
-      { kind: 'watch', label: 'Add to watchlist', href: '/watchlist' },
+      { kind: 'watch', label: 'Open your watchlist', href: '/watchlist' },
       { kind: 'compare', label: 'Compare', href: '/comparison' },
       { kind: 'ask_lyra', label: 'Ask Lyra' },
-      { kind: 'paper_bot', label: 'Paper Bot review', href: '/paper-bot' },
-      { kind: 'review_risk', label: 'Review risk' },
+      { kind: 'paper_bot', label: 'Practice trade', href: '/paper-bot' },
     ],
     createdAt: '2026-06-17T22:10:00Z',
   },
   {
     id: 'XVOX1-example',
     type: 'theme_breakout',
-    title: 'XVOX1 surfaced on AI voice-infrastructure theme fit',
+    title: 'XVOX1 theme picking up',
     summary:
       'Volume surge plus defence/enterprise AI-voice theme fit and an improving technical setup pushed XVOX1 into the watchlist queue.',
     symbol: 'XVOX1',
@@ -214,15 +213,28 @@ export const DEMO_FINDINGS: Finding[] = [
       { date: '2026-06-17', label: 'Status set to Watchlist candidate', stateChange: 'Watchlist candidate' },
     ],
     actions: [
-      { kind: 'research', label: 'Open research' },
-      { kind: 'watch', label: 'Add to watchlist', href: '/watchlist' },
+      { kind: 'watch', label: 'Open your watchlist', href: '/watchlist' },
       { kind: 'ask_lyra', label: 'Ask Lyra' },
-      { kind: 'review_risk', label: 'Review risk' },
-      { kind: 'dismiss_noise', label: 'Dismiss as noise' },
     ],
     createdAt: '2026-06-17T22:05:00Z',
   },
 ];
+
+/** Weekdays from Fri 15 May 2026 to Wed 17 Jun 2026, the day both examples were found. */
+const EXAMPLE_DAYS = [
+  '2026-05-15', '2026-05-18', '2026-05-19', '2026-05-20', '2026-05-21', '2026-05-22', '2026-05-26', '2026-05-27',
+  '2026-05-28', '2026-05-29', '2026-06-01', '2026-06-02', '2026-06-03', '2026-06-04', '2026-06-05', '2026-06-08',
+  '2026-06-09', '2026-06-10', '2026-06-11', '2026-06-12', '2026-06-15', '2026-06-16', '2026-06-17',
+];
+
+const madeUp = (closes: number[]): DailyPriceSeries => ({ currency: 'USD', points: EXAMPLE_DAYS.map((date, at) => ({ date, value: closes[at]! })) });
+
+/** A month of made-up closes for each example, so its row and its chart show the shape a real finding has. Shown only beside the Example mark. */
+export const EXAMPLE_CLOSES: Record<string, DailyPriceSeries> = {
+  XORB1: madeUp([18.2, 18.05, 17.8, 17.95, 17.6, 17.42, 17.7, 17.55, 17.9, 18.1, 17.85, 18.02, 18.3, 18.12, 18.44, 18.6, 18.35, 18.72, 18.9, 18.8, 19.6, 19.7, 20.51]),
+  XIMG1: madeUp([6.4, 6.48, 6.55, 6.42, 6.5, 6.61, 6.7, 6.58, 6.66, 6.74, 6.8, 6.71, 6.62, 6.75, 6.83, 6.9, 6.78, 6.86, 6.94, 6.88, 6.97, 6.91, 6.85]),
+  XVOX1: madeUp([7.1, 7.02, 6.88, 6.95, 6.7, 6.61, 6.48, 6.52, 6.4, 6.44, 6.35, 6.5, 6.58, 6.49, 6.62, 6.7, 6.66, 6.81, 6.77, 6.9, 7.05, 7.22, 7.13]),
+};
 
 export function getDemoFinding(id: string): Finding | undefined {
   return DEMO_FINDINGS.find((f) => f.id === id);

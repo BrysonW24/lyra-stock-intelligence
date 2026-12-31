@@ -17,6 +17,7 @@ import { holdingSplit, inNewShares, knownSplits, type SplitActions } from '@/lib
 import { localDayIso } from '@/lib/local-day';
 import type { LocalHolding } from '@/lib/local-portfolio';
 import { sameHolding, type LocalTradeLog } from '@/lib/local-trades';
+import type { FeeSold } from '@/lib/true-return/account-sales';
 import type { Repeat } from '@/lib/true-return/one-sale-once';
 import { tradeCurrency } from '@/lib/symbols';
 
@@ -43,12 +44,14 @@ export interface SoldParcel extends SaleIdentity {
   soldOn: string;
   /** Brought in by them, less their part of the sale fee. */
   worth: number;
+  /** Costed at the holding's average and dated from its first purchase, not taken off the oldest purchase: a sale recorded in Ask to an account. */
+  atAverage?: boolean;
   tax: SoldTax;
 }
 
 /** Dates only: whether a gain is taxed, and how, is for the reader and their accountant. */
 export interface SoldTax {
-  /** Twelve months after the purchase. The capital gains discount asks for a sale after this day. */
+  /** Twelve months after the purchase. Capital gains tax counts 12 months held from the day after this (the discount until 30 June 2027, indexation from 1 July 2027). */
   twelveMonthsOn: string;
   /** Sold after that day. */
   heldOverTwelveMonths: boolean;
@@ -95,6 +98,8 @@ export interface SoldShares {
    * holding the log no longer describes is one lot, with no day when its saved day is known to be another purchase's.
    */
   kept: Record<string, KeptLot[]>;
+  /** For an account, by the holding's row: the part of its buying fee counted with the shares sold (account-sales.ts). */
+  feesSold?: Record<string, FeeSold>;
 }
 
 interface Lot {

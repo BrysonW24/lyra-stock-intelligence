@@ -57,12 +57,21 @@ def classify_dispatch(result: DispatchResult) -> str:
     return "reached" if result.reached_someone else "suppressed"
 
 
+#: The only labels a dispatch line carries, each one a fixed word or a period of time. A job that passes any
+#: other still sends, and the line leaves that label out.
+DISPATCH_LABELS = ("kind", "kind_of", "period")
+
+
+def _labels(extra: Mapping[str, object]) -> str:
+    return "".join(f" {key}={extra[key]}" for key in extra if key in DISPATCH_LABELS)
+
+
 def log_dispatch_outcome(logger, job: str, user_id: str, result: DispatchResult, **extra: object) -> str:
     """Log one line for one reader's dispatch and return its classification. Outcome flags only:
     never the title or body, and the reader is an opaque account id (no email). `extra` is for
-    non-sensitive labels such as a ticker or an event kind."""
+    the labels in DISPATCH_LABELS."""
     kind = classify_dispatch(result)
-    labels = "".join(f" {key}={value}" for key, value in extra.items())
+    labels = _labels(extra)
     # A dispatch that errored is a warning in the log; the rest are routine.
     response = result.response or {}
     # route_reason is the router's own fixed label for a held-back message ("daily digest disabled", "the day's
@@ -86,8 +95,9 @@ def log_dispatch_outcome(logger, job: str, user_id: str, result: DispatchResult,
 def log_dispatch_skip(logger, job: str, user_id: str, reason: str, **extra: object) -> str:
     """The line for a reader a job did NOT send to, in the same shape as log_dispatch_outcome, so one
     grep for "dispatch: user=" lists every reader with what happened to them. `reason` is a fixed label
-    (prefs_unreadable, digest_off, slot_taken, ...), never message text; the reader is the opaque id."""
-    labels = "".join(f" {key}={value}" for key, value in extra.items())
+    (prefs_unreadable, digest_off, slot_taken, ...), never message text; the reader is the opaque id.
+    `extra` is for the labels in DISPATCH_LABELS."""
+    labels = _labels(extra)
     logger.info("%s dispatch: user=%s%s outcome=skipped reason=%s", job, user_id, labels, reason)
     return f"skipped:{reason}"
 

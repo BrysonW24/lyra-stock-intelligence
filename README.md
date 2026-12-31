@@ -158,7 +158,7 @@ What made Tallow score 78 in the sample alert? And how well does a model pick ou
 
 **Emerging Winner · Research.** The team tracked 27,420 quarterly observations of 991 US stocks from 2016 to 2025. The target was a stock that doubled within 12 months, stayed listed and gained liquidity. The data excludes delisted companies, so this test misses some failures.
 
-On the 2024–25 test data, the highest-ranked 5% met that target **1.69 times as often** as the full test set. The backtest measured how often stocks qualified. It did not measure portfolio returns. A challenger scored 2.13×, but the comparison was too uncertain to justify switching models.
+On the 2024–25 test data, the highest-ranked 5% met that target **1.69 times as often** as the full test set. The backtest measured how often stocks qualified. It did not measure portfolio returns. Picking the stocks whose prices jump about most scored 1.40×, and the model's lead over that is not clear of chance. A challenger scored 2.13×, but the comparison was too uncertain to justify switching models.
 
 [Open Model Lab](https://lyra.vivacityai.com.au/models) · [Inspect the model registry](src/lib/models/registry.ts) · [Read the backtest results](lyra-evals/generations/GENERATION-LOG.md)
 
@@ -341,6 +341,532 @@ Generated from [release entries](src/lib/version.ts). See the [changelog](CHANGE
 ```text
 BUILD    DATE        FEATURE THEME
 -------  ----------  ----------------------------------------------------------------------
+0.1189.5  2026-12-28  Two easier taps in Ask and Paper Bot
+0.1189.4  2026-12-28  More room for news dates and a better fit on Home
+0.1189.3  2026-12-28  Easier access to sources under an Ask answer
+0.1189.2  2026-12-28  A clearer market read and better order on a phone
+0.1189.1  2026-12-28  Every group name on Updates is shown whole
+0.1189.0  2026-12-28  Sell what your practice account holds
+0.1188.0  2026-12-28  Who supplies whom: who sits at the tightest link, with prices
+0.1187.0  2026-12-28  Stored data says how fresh it is, at a glance
+0.1186.0  2026-12-28  What is usual for a company in the news: built, not switched on yet
+0.1185.0  2026-12-28  A short lesson beside what you are reading
+0.1184.0  2026-12-28  News that matters shows how companies in a story moved
+0.1183.0  2026-12-28  How much a company is talked about, against its own usual: built, not switched on yet
+0.1182.0  2026-12-28  An opened holding shows its own line against the price you paid
+0.1181.0  2026-12-28  How confident are you today? Check in on a holding
+0.1180.0  2026-12-28  What a share means for your goal
+0.1179.0  2026-12-28  Insiders and expansion: 30 days in one picture, and each trade on its price
+0.1178.0  2026-12-28  Company filings lead with the company and its price
+0.1177.0  2026-12-28  Australian Economy opens on a chart, with a line on every figure
+0.1176.0  2026-12-28  Connections map: every name in its own colour, with prices
+0.1175.0  2026-12-28  Company figures you can rank at a glance
+0.1174.0  2026-12-28  Charts leads with one chart and shows the rest as small ones
+0.1173.0  2026-12-28  The Chart Pack shows a figure and a line for every section
+0.1172.0  2026-12-28  AI Briefing, one item at a time
+0.1171.0  2026-12-28  Government contracts: who is winning them, with every price
+0.1170.3  2026-12-28  Ask catches one more way of picking a stock
+0.1170.2  2026-12-28  Ask counts your one-share limit as Portfolio does
+0.1170.1  2026-12-28  Messages, with your week on one line
+0.1170.0  2026-12-28  More figures say whose they are and which day they are from
+0.1169.0  2026-12-28  Themes: how each one moved today, with its last 30 days as a line
+0.1168.1  2026-12-28  Today's scan and What Lyra found mark each company's theme
+0.1168.0  2026-12-28  Smart Money: when each event surfaced on a line, with a price and a 30-day line on each name
+0.1167.0  2026-12-28  Small companies: a map of the themes, and a 30-day line on every name
+0.1166.0  2026-12-28  Rising names shows its themes, what each company does, and where every reason is from
+0.1165.2  2026-12-28  Rising names opens faster
+0.1165.1  2026-12-28  Rising names says what kind of company each name is
+0.1165.0  2026-12-28  Rising names: the run as a bar, and a 30-day line on every ranked name
+0.1164.0  2026-12-28  New listings: a small chart of each company since it listed
+0.1163.1  2026-12-28  Rising names, Small companies and New listings show their own outline while they load
+0.1163.0  2026-12-28  Latest news: what is new today, and each company's price on its row
+0.1162.0  2026-12-28  Well-known investors: each quarter as a bar, and what the names do today
+0.1161.0  2026-12-28  What Lyra found: a price and a 30-day line on every finding
+0.1160.1  2026-12-28  Explore pages keep their shape while they load
+0.1160.0  2026-12-28  Calendar: the week as dots, and each company with its price
+0.1159.4  2026-12-28  A short trade fills its row on a small phone
+0.1159.3  2026-12-28  Notifications as one plain list
+0.1159.2  2026-12-28  What's New says what you will see today
+0.1159.1  2026-12-27  Compare names shows each company whole on a small phone
+0.1159.0  2026-12-27  How loud the news on a company is: built, not switched on yet
+0.1158.0  2026-12-27  Ask's answers open with one line and end with their sources
+0.1157.1  2026-12-27  The briefing sign-up shows the price of each share you type
+0.1157.0  2026-12-27  A calmer top bar, and a bell for your alerts
+0.1156.0  2026-12-27  How you trade leads with the gap as a picture
+0.1155.0  2026-12-27  Plan a trade leads each name with its price and its last 30 days
+0.1154.2  2026-12-27  Small corrections to the desk and practice screens
+0.1154.1  2026-12-27  The quick tour points at what is on Home
+0.1154.0  2026-12-27  Lyra can keep how many stories each company gets a day
+0.1153.2  2026-12-27  Ask can teach you with what you hold
+0.1153.1  2026-12-27  Your phone can fill in your name, email and PIN
+0.1153.0  2026-12-27  What if you sold some? See it before you decide
+0.1152.2  2026-12-27  Your read: choose what a read is built around
+0.1152.1  2026-12-27  Ask keeps every line of a list
+0.1152.0  2026-12-27  A pretend sale at an old price says the day
+0.1151.0  2026-12-27  Your practice account has a line
+0.1150.1  2026-12-27  Saved shows a 30-day line by every name, and a chart with the price you saved it at
+0.1150.0  2026-12-27  Commodities shows each price as a small chart
+0.1149.5  2026-12-27  Setting a goal is easier to fill in
+0.1149.4  2026-12-27  The Telegram card shows an example alert and where connecting stands
+0.1149.3  2026-12-27  Sign in moves while you wait, and shows a sample on a laptop
+0.1149.2  2026-12-27  Pick a strategy by its shape
+0.1149.1  2026-12-27  Pages send no code older iPhones can't read
+0.1149.0  2026-12-27  Compare names shows which did better, as lines on one chart
+0.1148.0  2026-12-27  The Trade log marks your trades on your own line
+0.1147.8  2026-12-27  Small mends from an outside review
+0.1147.7  2026-12-27  Ask leaves forum posts out of the news and checks for stock picks
+0.1147.6  2026-12-27  Adding a watched stock again keeps the level you saved
+0.1147.5  2026-12-27  Your money, drawn beside what you hold
+0.1147.4  2026-12-27  Not found, error, offline and loading screens, redrawn
+0.1147.3  2026-12-27  Rules and checks for Lyra's AI, with the answer first
+0.1147.2  2026-12-27  Message times shows your day as one strip
+0.1147.1  2026-12-27  Watchlist shows a 30-day line by every name, and a chart with your level on it
+0.1147.0  2026-12-27  Each calculator draws its answer
+0.1146.0  2026-12-27  Test a rule draws its rules as bands
+0.1145.0  2026-12-27  What-if tests draw the trade as a picture
+0.1144.0  2026-12-27  Changes Lyra made opens with the month
+0.1143.0  2026-12-27  Ask's answers lead each name with its price
+0.1142.0  2026-12-27  Ask's confirm card leads with the price
+0.1141.1  2026-12-27  A small chart tile for the screen kit
+0.1141.0  2026-12-27  Today's scan: the scan as a bar, a 30-day line on every row
+0.1140.1  2026-12-27  Today in the market leads with the pulse and shows the day as pictures
+0.1140.0  2026-12-27  Explore: every page is a tile
+0.1139.0  2026-12-27  The day a company next reports, on its page
+0.1138.8  2026-12-27  Headlines that say what their figures say
+0.1138.7  2026-12-27  The stock list holds what Lyra scans and your own names
+0.1138.6  2026-12-27  Sign in shows it is working until your page opens
+0.1138.5  2026-12-27  The bottom bar stays while a page loads
+0.1138.4  2026-12-27  Routine clean-up
+0.1138.3  2026-12-27  Three small lines put right
+0.1138.2  2026-12-27  Clearer lines under prices and scores
+0.1138.1  2026-12-27  One bad link no longer hides a whole list on the market story
+0.1138.0  2026-12-27  A first goal is easy to find
+0.1137.1  2026-12-27  Models opens faster
+0.1137.0  2026-12-27  An empty Watchlist says what it is for
+0.1136.3  2026-12-27  The price beside your watch level says where it is from
+0.1136.2  2026-12-27  Charts, Simulation and How you trade say US$
+0.1136.1  2026-12-27  Home's new theme opens that theme
+0.1136.0  2026-12-27  Government contracts shows this week's
+0.1135.15  2026-12-27  The market test's rules cover a ticker that changes hands
+0.1135.14  2026-12-27  Pages stay quick when a service is down
+0.1135.13  2026-12-27  A stock's page says what day its figures are from
+0.1135.12  2026-12-27  What could go wrong, with no account too
+0.1135.11  2026-12-27  A small company's stock page opens its research
+0.1135.10  2026-12-27  A place for what small companies file with the SEC
+0.1135.9  2026-12-27  Contracts small companies win, built and switched off
+0.1135.8  2026-12-27  Clearer cards on a small company's page
+0.1135.7  2026-12-27  Small companies show their latest close
+0.1135.6  2026-12-27  The company size choices say what an uncertain size means
+0.1135.5  2026-12-27  Setup says US$
+0.1135.4  2026-12-27  Stock search puts bigger companies first
+0.1135.3  2026-12-27  A company Lyra scanned but could not score says so
+0.1135.2  2026-12-27  New listings and Portfolio say when a company was scanned but not scored
+0.1135.1  2026-12-27  Rows on Well-known investors open the stock they name
+0.1135.0  2026-12-27  A pretend trade's result leads to a lesson
+0.1134.7  2026-12-27  Track Record calls a setup on its way Forming
+0.1134.6  2026-12-27  Stocks named on Track Record open their own page
+0.1134.5  2026-12-27  A market read you have seen is not written twice
+0.1134.4  2026-12-27  Today's scan and Findings say the day behind their figures
+0.1134.3  2026-12-27  Notifications says quiet hours once, in plain times
+0.1134.2  2026-12-27  Track Record, the trade plan and a logged trade say where their figures come from
+0.1134.1  2026-12-27  A pretend trade keeps the price it was checked at
+0.1134.0  2026-12-27  Practise a limit order with pretend money
+0.1133.1  2026-12-27  Practice trades have one name
+0.1133.0  2026-12-27  Buy with pretend money in two taps from your practice account
+0.1132.3  2026-12-27  Rules for starting a practice account again
+0.1132.2  2026-12-27  Practice account rests in a hidden tab
+0.1132.1  2026-12-27  The rules for practice orders that wait for a price
+0.1132.0  2026-12-27  Practice and goal screens say what they know when an answer is missing
+0.1131.0  2026-12-27  Your practice line ends on your newest trade
+0.1130.9  2026-12-27  Practice charts name their currency
+0.1130.8  2026-12-27  The practice trade and a new idea in Ask are easier to read
+0.1130.7  2026-12-27  More figures say where they came from
+0.1130.6  2026-12-27  Your practice account, in one picture
+0.1130.5  2026-12-27  A holding's fall says where its price is from while it loads
+0.1130.4  2026-12-27  Plan a trade says US$
+0.1130.3  2026-12-27  The sums for comparing Strong setups with an index fund
+0.1130.2  2026-12-27  The card for every Strong idea against an index fund
+0.1130.1  2026-12-27  Each Strong idea is measured on its own company's price
+0.1130.0  2026-12-27  Track Record sets Strong ideas against the fund
+0.1129.0  2026-12-27  A link can open one share, ready to try
+0.1128.5  2026-12-27  One name for Track Record
+0.1128.4  2026-12-27  Past setups are counted the same way everywhere
+0.1128.3  2026-12-27  The stock page names the source of a once-a-day score
+0.1128.2  2026-12-27  A headline on Home opens its story
+0.1128.1  2026-12-27  The sums for how your holdings move together
+0.1128.0  2026-12-27  How your holdings move together
+0.1127.13  2026-12-27  More about a stock says which scan its count is from
+0.1127.12  2026-12-27  Latest market events counts only what it shows
+0.1127.11  2026-12-27  A company's details stay its own
+0.1127.10  2026-12-27  Stock search fills in the stocks Lyra follows first
+0.1127.9  2026-12-27  More companies can be found by name
+0.1127.8  2026-12-27  Saved company details are not lost
+0.1127.7  2026-12-27  Signing straight back in works on a slow connection
+0.1127.6  2026-12-27  The labs say which days their figures are from
+0.1127.5  2026-12-27  All events drops rows that are gone
+0.1127.4  2026-12-27  Joining says when it is saving
+0.1127.3  2026-12-27  Clearer words when joining cannot save
+0.1127.2  2026-12-27  Setup's last screen says whose prices it shows
+0.1127.1  2026-12-27  Joining Lyra says where a price came from
+0.1127.0  2026-12-27  Index fund or stocks
+0.1126.8  2026-12-27  Ask why a holding moved, from Home
+0.1126.7  2026-12-27  Home says where your total comes from, and the day of its prices
+0.1126.6  2026-12-27  The Australian dollar says which day it is for
+0.1126.5  2026-12-27  Home's cards are as tall as what they hold
+0.1126.4  2026-12-27  An opened holding has one main button
+0.1126.3  2026-12-27  The log of the scheduled messages says when one is tried again
+0.1126.2  2026-12-27  Your goal in setup is one card
+0.1126.1  2026-12-27  A goal in US dollars says US$
+0.1126.0  2026-12-27  A range of outcomes for your goal
+0.1125.2  2026-12-27  The sums for a range of outcomes for your goal
+0.1125.1  2026-12-27  A bad run and a good run for your goal, worked out
+0.1125.0  2026-12-27  Your goal messages, and what became of each idea
+0.1124.1  2026-12-27  A clear way on when something is missing
+0.1124.0  2026-12-27  One clear idea on your goal card
+0.1123.2  2026-12-27  Your goal's range stays the same until there is new history
+0.1123.1  2026-12-27  The Full read says the day and source of every figure
+0.1123.0  2026-12-27  Coming up leads to where you add a name
+0.1122.8  2026-12-27  More figures say the day they are from
+0.1122.7  2026-12-27  A figure stays on one line
+0.1122.6  2026-12-27  A market read that is still owed is not passed over
+0.1122.5  2026-12-27  Example scores say they are a reading list
+0.1122.4  2026-12-27  More figures say where they are from and which day
+0.1122.3  2026-12-27  The empty part of a bar shows in dark mode
+0.1122.2  2026-12-27  Economy, Themes and the market story name each figure's source and day
+0.1122.1  2026-12-27  Did it pay leads with the amount
+0.1122.0  2026-12-27  Deals and funding on a stock's page
+0.1121.20  2026-12-27  Groundwork for scoring more companies
+0.1121.19  2026-12-27  Commodity prices say US$
+0.1121.18  2026-12-27  Check your setup answers asks one picture question
+0.1121.17  2026-12-27  Charts say whose closes they draw and which day
+0.1121.16  2026-12-27  A missing market cap says why
+0.1121.15  2026-12-27  The day's story says which headlines it shows
+0.1121.14  2026-12-27  The evening briefing keeps going when Lyra's shared store is away
+0.1121.13  2026-12-27  Setup says where a holding's price came from
+0.1121.12  2026-12-27  Setup dates every price and says where it came from
+0.1121.11  2026-12-27  A price and its move are from the same moment
+0.1121.10  2026-12-27  Every picture server keeps its own prices
+0.1121.9  2026-12-27  Test an idea is easier to read at a glance
+0.1121.8  2026-12-27  How Lyra's AI works, brought up to date
+0.1121.7  2026-12-27  Ask says when the free answers are used up
+0.1121.6  2026-12-27  Five questions to start from in Ask
+0.1121.5  2026-12-27  Small companies in an answer show their risk
+0.1121.4  2026-12-27  Ask says what you can still do
+0.1121.3  2026-12-27  Ask and Home show the same idea
+0.1121.2  2026-12-27  Your goal counts the shares you sell through Ask
+0.1121.1  2026-12-27  Figures on Ask's cards say where and when they are from
+0.1121.0  2026-12-27  Ask Lyra has a page of its own
+0.1120.9  2026-12-27  Ask's other names read out clearly
+0.1120.8  2026-12-27  Ask says so when nothing is new
+0.1120.7  2026-12-27  Ask no longer calls the last scan today's
+0.1120.6  2026-12-27  Ask's figures and the daily brief say their day and source
+0.1120.5  2026-12-27  Ask fits a small phone better
+0.1120.4  2026-12-27  A chat stays with the account it was for
+0.1120.3  2026-12-27  The alerts sheet's move sizes sit in the chart's card
+0.1120.2  2026-12-27  Prices on the alerts chart say US$
+0.1120.1  2026-12-27  Set an alert opens on the right company
+0.1120.0  2026-12-27  Follow each AI job, step by step
+0.1119.0  2026-12-27  How Lyra's AI works, on one map
+0.1118.1  2026-12-27  Company logos on how Lyra's AI works
+0.1118.0  2026-12-27  Which model does which job, and what Lyra's AI may never do
+0.1117.2  2026-12-27  The sums behind what you would keep after tax
+0.1117.1  2026-12-27  What you would keep after tax
+0.1117.0  2026-12-27  Home shows what moved your portfolio
+0.1116.3  2026-12-27  Work behind the scenes
+0.1116.2  2026-12-27  New listings no longer calls a filing a listing
+0.1116.1  2026-12-27  A holiday no longer looks like a failed market read
+0.1116.0  2026-12-27  A stock's page says what could go wrong
+0.1115.15  2026-12-27  US dollars are named on Home and in your trades
+0.1115.14  2026-12-27  Undo in your trade log goes newest first
+0.1115.13  2026-12-27  Track Record opens with its last results
+0.1115.12  2026-12-27  Not scanned yet reads the same on both pages
+0.1115.11  2026-12-27  Selling on the day a share splits
+0.1115.10  2026-12-27  Small companies say when they are not scanned yet
+0.1115.9  2026-12-27  What is new on a small company's page
+0.1115.8  2026-12-27  Skip to content shows the top of the page
+0.1115.7  2026-12-27  Scores in Ask carry the reading-list line
+0.1115.6  2026-12-27  Portfolio's sample chart holds its place
+0.1115.5  2026-12-27  Prices are checked against the company's name
+0.1115.4  2026-12-27  A fee can't be more than the sale
+0.1115.3  2026-12-27  Your return stays on Portfolio after you sell
+0.1115.2  2026-12-27  The last good figures when new ones do not load
+0.1115.1  2026-12-27  The pretend-money sheet stays open when you turn a tablet
+0.1115.0  2026-12-27  See why, and what you could lose, before you approve a practice trade
+0.1114.4  2026-12-27  Dividends and splits are looked up less often
+0.1114.3  2026-12-27  One figure since you bought, on Portfolio
+0.1114.2  2026-12-27  Trades says when a currency is unknown
+0.1114.1  2026-12-27  Do more before you have an account
+0.1114.0  2026-12-27  News for more of the companies Lyra scans
+0.1113.6  2026-12-27  Ask finds news about quieter companies
+0.1113.5  2026-12-27  Names wrap between words
+0.1113.4  2026-12-27  Bars you can compare from row to row
+0.1113.3  2026-12-27  Model Lab opens on a picture
+0.1113.2  2026-12-27  Market caps are shown for US companies only
+0.1113.1  2026-12-27  Every new result has its fund beside it
+0.1113.0  2026-12-27  Joining Lyra is five short screens
+0.1112.0  2026-12-27  Your pretend trades report back on Home
+0.1111.2  2026-12-27  Ones to watch says what was checked
+0.1111.1  2026-12-27  Your US holdings say US$ too
+0.1111.0  2026-12-27  How long do you hold? One question, three pictures
+0.1110.20  2026-12-27  An easier way from a goal to a pretend trade
+0.1110.19  2026-12-27  Home's goal card says when it could not be read
+0.1110.18  2026-12-27  More figures say where they are from
+0.1110.17  2026-12-27  Rising names looks sooner at a company with news
+0.1110.16  2026-12-27  Your place stays in Ask
+0.1110.15  2026-12-27  Prices and their day agree
+0.1110.14  2026-12-27  All events keeps its rows when a read fails
+0.1110.13  2026-12-27  You can delete your account before finishing setup
+0.1110.12  2026-12-27  Buying more of a share with no cost saved
+0.1110.11  2026-12-27  Clear edges on the map, and room in every switch
+0.1110.10  2026-12-27  ASX closes count on the day
+0.1110.9  2026-12-27  Ask knows the currency and day of your logged trades
+0.1110.8  2026-12-27  Ask Lyra knows more about small companies
+0.1110.7  2026-12-27  Ask says what went wrong
+0.1110.6  2026-12-27  Ask shows both sides
+0.1110.5  2026-12-27  Ask about this, on every stock Lyra scans
+0.1110.4  2026-12-27  Ask knows which stock you are on
+0.1110.3  2026-12-27  Ask knows more of the companies Lyra covers
+0.1110.2  2026-12-27  Ask starts with your gain or loss
+0.1110.1  2026-12-27  Ask gives its figures their day
+0.1110.0  2026-12-27  See where your next alert fires
+0.1109.15  2026-12-27  The news job no longer reports a failure when there is nothing new
+0.1109.14  2026-12-27  US share prices say US$
+0.1109.13  2026-12-27  Telegram says when today's free answers are used up
+0.1109.12  2026-12-27  Lyra says its Strong list is a reading list
+0.1109.11  2026-12-27  A sale's fee comes off your cash
+0.1109.10  2026-12-27  The privacy page says more about where your data goes
+0.1109.9  2026-12-27  Share splits and sale fees are counted properly
+0.1109.8  2026-12-27  A score's change is always its own
+0.1109.7  2026-12-27  The page stays where you went while it loads
+0.1109.6  2026-12-27  Less motion now covers scrolling
+0.1109.5  2026-12-27  Could not load is never shown as empty
+0.1109.4  2026-12-27  Copy on Support, and Back from a pretend trade
+0.1109.3  2026-12-27  Ask picks a news report over a forum post
+0.1109.2  2026-12-27  World markets says which day its count is from
+0.1109.1  2026-12-27  One main button on an opened Watchlist name
+0.1109.0  2026-12-27  Updates says which day its news and moves are from
+0.1108.3  2026-12-27  Figures say where they are from, or show a dash
+0.1108.2  2026-12-27  Topic figures say where they come from
+0.1108.1  2026-12-27  Tech pulse says which days it is from
+0.1108.0  2026-12-27  The Tech pulse line in messages says which day it is from
+0.1107.6  2026-12-27  Home's Telegram card reads whole on the smallest phones
+0.1107.5  2026-12-27  Lyra says which prices a score comes from
+0.1107.4  2026-12-27  A name opened on Today's scan shows the day its past results are measured to
+0.1107.3  2026-12-27  A name opened on Today's scan names its price feed wherever Lyra can be sure of it
+0.1107.2  2026-12-27  Your whole name shows on Profile
+0.1107.1  2026-12-27  The pretend trade sheet names where its price and rate come from
+0.1107.0  2026-12-27  One return on Portfolio that counts shares you sold
+0.1106.2  2026-12-27  Portfolio names where each price came from
+0.1106.1  2026-12-27  Each Portfolio row says its price's day on a phone
+0.1106.0  2026-12-27  Plan: one stand-in for a company with no logo
+0.1105.0  2026-12-27  One loss mark on every list
+0.1104.0  2026-12-27  Model Lab's verdict says only what its chart shows
+0.1103.0  2026-12-27  Model Lab says where a run's figures are from
+0.1102.0  2026-12-27  Model Lab's map and older charts fit a phone
+0.1101.0  2026-12-27  Telegram says which prices a score is from
+0.1100.2  2026-12-27  More ways through: log a trade and check a trade from where you are
+0.1100.1  2026-12-27  Lessons call the usual chart settings usual
+0.1100.0  2026-12-27  Six new lessons on reading a chart
+0.1099.1  2026-12-27  Two lessons now say where a quote comes from
+0.1099.0  2026-12-27  Privacy, Terms and Disclaimer fold their full text by its headings
+0.1098.2  2026-12-27  The level you choose on Your learning path is kept
+0.1098.1  2026-12-27  Home says whose exchange rate your total uses
+0.1098.0  2026-12-27  Two new market charts: how many are holding up, and which themes are turning
+0.1097.1  2026-12-27  The goal card writes whole dollars throughout
+0.1097.0  2026-12-27  See where the figures on your goal come from
+0.1096.0  2026-12-27  Try the goal card's idea with pretend money in two taps
+0.1095.2  2026-12-27  What Lyra found opens on its count
+0.1095.1  2026-12-27  More figures say where they came from and which day
+0.1095.0  2026-12-27  Your feedback, redrawn: send first, and a post opens in Lyra
+0.1094.5  2026-12-27  Two Explore pages open on their finding
+0.1094.4  2026-12-27  What AI and free hosting cost you, said correctly
+0.1094.3  2026-12-27  A commodity's move says what it is against
+0.1094.2  2026-12-27  Commodities opens on its finding
+0.1094.1  2026-12-27  The 12-month tax date explains the rule change on 1 July 2027
+0.1094.0  2026-12-27  Ask checks what it says about your watchlist
+0.1093.1  2026-12-27  Ask sets a company's records side by side
+0.1093.0  2026-12-27  Ask tells you when no headline explains a fall
+0.1092.0  2026-12-27  What Lyra knows starts with how much
+0.1091.2  2026-12-27  Watchlist opens on your names
+0.1091.1  2026-12-27  See how close the score's verdict is
+0.1091.0  2026-12-27  Updates reads as one page
+0.1090.0  2026-12-27  Updates shows the newest read it can find
+0.1089.0  2026-12-27  Pages hold still on a phone when the last scan is old
+0.1088.0  2026-12-27  Updates keeps a saved copy of the market read
+0.1087.2  2026-12-27  See the practice trades behind How you trade
+0.1087.1  2026-12-27  A logged trade keeps the source of its exchange rate
+0.1087.0  2026-12-27  Topics, redrawn
+0.1086.6  2026-12-27  Appearance says when your theme was not kept
+0.1086.5  2026-12-27  The Telegram card stays put
+0.1086.4  2026-12-27  Support's Ask row says when it is opening
+0.1086.3  2026-12-27  Strategy rules shows what the score is made of
+0.1086.2  2026-12-27  A stock's page leads with a dated price chart
+0.1086.1  2026-12-27  Account says when your sign-in could not be checked
+0.1086.0  2026-12-27  Settings shows the names Lyra scans, with their prices
+0.1085.1  2026-12-27  Advanced says when the scan list could not be read
+0.1085.0  2026-12-27  Sales with no purchase in the file are now saved
+0.1084.0  2026-12-27  See what changed in the Radar's top eight
+0.1083.9  2026-12-27  The same privacy words in two places
+0.1083.8  2026-12-27  Your pretend trades are shown whole or not at all
+0.1083.7  2026-12-27  A pretend trade keeps the reasons Lyra showed
+0.1083.6  2026-12-27  Practice account and plan: say what isn't known
+0.1083.5  2026-12-27  The pretend-trade sheet shows the exchange rate and what it does to the trade
+0.1083.4  2026-12-27  Practice trading says where its prices are from
+0.1083.3  2026-12-27  Practice shows the chart before it asks
+0.1083.2  2026-12-27  Portfolio opens on what it is worth
+0.1083.1  2026-12-27  Portfolio's one line for US and Australian shares
+0.1083.0  2026-12-27  Each small chart on Portfolio names its first and last day
+0.1082.0  2026-12-27  Home shows a holding that is past the limit you set
+0.1081.1  2026-12-27  Practice trades have one name
+0.1081.0  2026-12-27  Every lesson has a picture
+0.1080.0  2026-12-27  News this week, against a company's usual week
+0.1079.0  2026-12-27  Model Lab, simpler
+0.1078.0  2026-12-27  Model Lab says where a run stopped
+0.1077.0  2026-12-27  Market mood: how nervous or confident US shares look, on one arc
+0.1076.0  2026-12-27  Test an idea: the whole loop on one page
+0.1075.0  2026-12-27  Seven new lessons: orders and instruments
+0.1074.0  2026-12-27  How markets behave: lessons 6 to 10
+0.1073.0  2026-12-27  How markets behave: five new lessons
+0.1072.0  2026-12-27  Your lessons, as pictures
+0.1071.0  2026-12-27  Five more lessons: selling an option, futures, CFDs, franking and tax on a sale
+0.1070.2  2026-12-27  Every lesson's Try it names what you will find
+0.1070.1  2026-12-27  Your finished lessons stay ticked
+0.1070.0  2026-12-27  The last eight picture lessons
+0.1069.0  2026-12-27  Nine more picture lessons
+0.1068.0  2026-12-27  Nine new lessons, each led by a picture
+0.1067.0  2026-12-27  Your learning path, redrawn
+0.1066.1  2026-12-27  Only real company logos on the welcome page
+0.1066.0  2026-12-27  Bars you can read in dark
+0.1065.2  2026-12-27  Suggestions says when a change was not kept
+0.1065.1  2026-12-27  Well-known investors opens on its finding
+0.1065.0  2026-12-27  How Lyra works is easier to take in at a glance
+0.1064.0  2026-12-27  Ones to watch moves up Home
+0.1063.2  2026-12-27  Your holdings says when they could not be read
+0.1063.1  2026-12-27  How Lyra handles your data says who else can read it
+0.1063.0  2026-12-27  Your goal in six pictures
+0.1062.0  2026-12-27  See why you are ahead of or behind your goal
+0.1061.0  2026-12-27  Your saved months stay in view after you clear a goal
+0.1060.0  2026-12-27  A skipped month starts your path again, and you can give a different amount
+0.1059.0  2026-12-27  Your goal card turns amber or red when your shares keep going backwards
+0.1058.0  2026-12-27  Your monthly amount: asked once, and kept month by month
+0.1057.0  2026-12-27  Setup asks about your goal
+0.1056.0  2026-12-27  Your goal card ends on one idea to try
+0.1055.3  2026-12-27  Forgot your PIN: a way back into your account
+0.1055.2  2026-12-27  Sample notes and lessons state facts
+0.1055.1  2026-12-27  Edit on the Watchlist brings the form into view and keeps it there
+0.1055.0  2026-12-27  Did it pay? One pretend trade as its own page
+0.1054.5  2026-12-27  Device lock no longer flashes Off
+0.1054.4  2026-12-27  The Connections map opens on its finding
+0.1054.3  2026-12-27  How Lyra checks its AI, in plain words
+0.1054.2  2026-12-27  Home holds still as it opens
+0.1054.1  2026-12-27  Ask says how each answer was made
+0.1054.0  2026-12-27  Ask uses the same exchange rate as your total
+0.1053.1  2026-12-27  Ask: log a sale you made
+0.1053.0  2026-12-27  The Learn link sits under the confirm card
+0.1052.0  2026-12-27  Ask points you to the lesson behind your question
+0.1051.2  2026-12-27  Ask shows its reasons as rows, with sources
+0.1051.1  2026-12-27  Choose more or fewer alerts
+0.1051.0  2026-12-27  Company logos on the AI settings
+0.1050.3  2026-12-27  Portfolio: clearer words when shares can't be added
+0.1050.2  2026-12-27  Your activity says when it could not be read
+0.1050.1  2026-12-27  Profile says when your account did not take a save
+0.1050.0  2026-12-27  AI says On or Off, and means it
+0.1049.0  2026-12-27  Your activity shows the days you opened Lyra
+0.1048.0  2026-12-27  What's New opens on the newest update
+0.1047.0  2026-12-27  Themes this week: a bigger block always holds more
+0.1046.0  2026-12-27  Support shows you what to send, and copies the address
+0.1045.1  2026-12-27  The strategy rules show the two score levels on one scale
+0.1045.0  2026-12-27  See what kind of names Lyra scans
+0.1044.0  2026-12-27  Your progress shows your lessons as a line
+0.1043.1  2026-12-27  Your profile shows you as Lyra does
+0.1043.0  2026-12-27  Practice opens on a real chart
+0.1042.0  2026-12-27  Dividends coming, on Portfolio
+0.1041.0  2026-12-27  Plan a trade: a loss is never drawn green
+0.1040.1  2026-12-27  US and Australian shares in one line and one total
+0.1040.0  2026-12-27  See whether a move is new or has lasted
+0.1039.0  2026-12-27  See the whole scan's day as one shape
+0.1038.0  2026-12-27  Live trading is off, and the page shows why
+0.1037.0  2026-12-27  Guides opens on today's lesson
+0.1036.0  2026-12-27  Small lines you can compare
+0.1035.1  2026-12-27  Clearer short names on Home's Markets tiles
+0.1035.0  2026-12-27  Home: Markets, a tile for each region
+0.1034.1  2026-12-27  Home and the bottom bar read whole on a small phone, and Home's columns line up on a laptop
+0.1034.0  2026-12-27  Edit on a holding opens that holding
+0.1033.2  2026-12-27  A handful of results is said as its count
+0.1033.1  2026-12-27  The glossary draws its first four words
+0.1033.0  2026-12-27  Data and privacy at a glance
+0.1032.0  2026-12-27  The position size calculator hands its figures to your trade plan
+0.1031.0  2026-12-27  Appearance shows you what each choice looks like
+0.1030.0  2026-12-27  Advanced is three settings, then help as four tiles
+0.1029.1  2026-12-27  Adding shares keeps what you saved
+0.1029.0  2026-12-27  Account shows your settings at a glance
+0.1028.0  2026-12-25  Updates keeps showing the last read
+0.1027.0  2026-12-25  Home opens on your portfolio against the S&P 500
+0.1026.2  2026-12-25  Finish setting up stays put
+0.1026.1  2026-12-25  A copied link opens at its section
+0.1026.0  2026-12-25  Small holding charts say which day their figures are from
+0.1025.0  2026-12-25  The score says what it has shown so far
+0.1024.0  2026-12-25  Messages say a setup is a reading list
+0.1023.3  2026-12-25  Home starts in two columns on a laptop
+0.1023.2  2026-12-25  Home's top row keeps still on a small phone
+0.1023.1  2026-12-25  Home's foot line says what is true
+0.1023.0  2026-12-25  A move with no day is not printed
+0.1022.0  2026-12-25  New signal results are read on the right trading day
+0.1021.1  2026-12-25  A company's first results are sourced under its page
+0.1021.0  2026-12-25  Markets, holdings and chart counts say what they mean
+0.1020.0  2026-12-25  Holdings in two currencies are sized together
+0.1019.0  2026-12-25  Where a company sits, on the stock page
+0.1018.1  2026-12-25  Two stock page rows that could go missing
+0.1018.0  2026-12-25  Everything older, on the stock page
+0.1017.0  2026-12-25  The stock page shows a company's newest dividend
+0.1016.0  2026-12-25  Big investors on the stock page
+0.1015.0  2026-12-25  Investors, Calendar, the wire and Learn say where their figures are from
+0.1014.0  2026-12-25  Practice, Charts, Compare and Track Record say whose prices they use
+0.1013.2  2026-12-25  Results show on the first visit, and contracts keep every word
+0.1013.1  2026-12-25  What moved your portfolio now says what the S&P 500 did that day
+0.1013.0  2026-12-25  Portfolio: Needs a look
+0.1012.0  2026-12-25  Portfolio shows how healthy each company is
+0.1011.1  2026-12-25  Lyra can tell when a sale was saved twice
+0.1011.0  2026-12-25  A pretend trade's result is always for the right day
+0.1010.0  2026-12-25  Portfolio: what you bought and sold, on your line
+0.1009.0  2026-12-25  Look around: a sample to explore, and one switch to your own holdings
+0.1008.1  2026-12-25  A stop or target is not called wrong while you type it
+0.1008.0  2026-12-25  Themes this week, on Home
+0.1007.1  2026-12-25  Themes this week names its source
+0.1007.0  2026-12-25  Ones to watch: contracts and company insiders
+0.1006.0  2026-12-25  Home: Next for you
+0.1005.0  2026-12-25  New this week, on Home
+0.1004.0  2026-12-25  Biggest moves in what Lyra scans, as bars
+0.1003.0  2026-12-25  Portfolio: a small chart for each holding
+0.1002.1  2026-12-25  Lyra's health page says why its shared cache is down
+0.1002.0  2026-12-25  The goal message never leaves a fall in sales unsaid
+0.1001.2  2026-12-25  The road to your goal says whose figures it is drawn from
+0.1001.1  2026-12-25  See how wide the road to your goal has spread before
+0.1001.0  2026-12-25  The goal message can say how far a company has already run
+0.1000.1  2026-12-25  Daily exchange rates from the European Central Bank
+0.1000.0  2026-12-25  Ask opens on the question you tapped
+0.999.0  2026-12-25  Ask about the card you are reading
+0.998.0  2026-12-25  Every link and button checked each night
+0.997.0  2026-12-25  Quantum computing, in ten parts you can open
+0.996.0  2026-12-25  Cybersecurity, in ten parts you can open
+0.995.0  2026-12-25  Did stronger flags pay?
+0.994.0  2026-12-25  Candles on the stock page
+0.993.0  2026-12-25  Every stock as a dot
+0.992.0  2026-12-25  The stock page names the close its score counts to
+0.991.0  2026-12-25  Home, Portfolio, Watchlist and Saved say where their figures are from
+0.990.0  2026-12-25  See what a company keeps from each $1 of sales
+0.989.1  2026-12-25  The same footnote is said once
+0.989.0  2026-12-25  Is it the stock, or is everything rising?
+0.988.1  2026-12-25  Signing in again straight after Sign out
+0.988.0  2026-12-25  How they connect
+0.987.0  2026-12-25  The market and your holdings as a map
+0.986.1  2026-12-25  Set a goal and see the growth it needs
+0.986.0  2026-12-25  Watchlist and Saved date each figure by its own day
+0.985.0  2026-12-25  Set-up, Full read and Stored data give each date its true meaning
+0.984.0  2026-12-25  Plan, Track Record, Practice and Models give each figure its own day
+0.983.0  2026-12-25  The stock page gives a price its own day
+0.982.0  2026-12-25  Awards, Small companies, Themes, Flows and Findings say what each date is
+0.981.0  2026-12-25  How far you are below your peak
 0.980.3  2026-12-25  The stock page can say who runs a company, and who is buying and selling
 0.980.2  2026-12-25  The stock page can say what a company does
 0.980.1  2026-12-25  What is new says what a contract bought, and shows results by itself
@@ -1750,7 +2276,7 @@ BUILD    DATE        FEATURE THEME
 0.2.0    2026-06-12  Thematic intelligence + research platform
 0.1.0    2026-06-08  Initial release
 
-(1408 builds - full per-build highlights in CHANGELOG.md and in-app /whats-new)
+(1934 builds - full per-build highlights in CHANGELOG.md and in-app /whats-new)
 ```
 <!-- BUILD-HISTORY:END -->
 

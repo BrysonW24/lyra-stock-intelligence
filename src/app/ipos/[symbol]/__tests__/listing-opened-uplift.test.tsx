@@ -14,7 +14,7 @@ type Held = { symbol: string; companyName: string; close: number; lastUpdated: s
 const signals: Held[] = [];
 const tickers: { symbol: string; exchange: string }[] = [];
 // What else the scan's read says: that it failed, or which names it has retired.
-const read: { unavailable?: boolean; retiredSymbols?: string[] } = {};
+const read: { unavailable?: boolean; retiredSymbols?: string[]; latestRun?: { finishedAt: string; unscored: { tooLittleData: string[]; other: string[] } } } = {};
 vi.mock('@/lib/data', () => ({ getDashboardData: async () => ({ signals, tickers, ...read }) }));
 // The names retired by hand, which the ticker page asks about too.
 const retiredByHand: string[] = [];
@@ -49,7 +49,7 @@ describe('/ipos/[symbol]', () => {
     }
   });
 
-  const SPAC = 'This is a SPAC unit, a blank-cheque shell that raised money to buy a company later.';
+  const SPAC = 'This is a SPAC, a blank-cheque shell: it raises money first and looks for a company to buy later.';
 
   it('says an opened SPAC unit is a blank-cheque shell, by its name or by its unit ticker', async () => {
     await open({ companyName: 'Helix Acquisition Corp II' });
@@ -64,6 +64,12 @@ describe('/ipos/[symbol]', () => {
     await open({});
     expect(screen.queryByText(SPAC)).toBeNull();
     expect(document.body.textContent).not.toMatch(/blank-cheque/);
+  });
+
+  it('opens a company that has only filed on its filing day, never a listing day', async () => {
+    await open({ returnSinceIpoPct: undefined, status: 'filed', ipoDate: '2026-11-25' });
+    expect(screen.getByText('Filed 25 Nov 2026')).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/Listed 25 Nov|Expected 25 Nov/);
   });
 
   it('has no empty lead figure: with no return the page does not say Since listing', async () => {
@@ -384,6 +390,7 @@ describe('/ipos/[symbol] offers the ticker page only for a name Lyra covers', ()
     retiredByHand.length = 0;
     delete read.unavailable;
     delete read.retiredSymbols;
+    delete read.latestRun;
   };
   beforeEach(reset);
   afterEach(reset);
@@ -403,6 +410,14 @@ describe('/ipos/[symbol] offers the ticker page only for a name Lyra covers', ()
     expect(way('EACU')).toBeNull();
     expect(document.body.querySelector('a[href^="/tickers/"]')).toBeNull();
     expect(screen.getByText(notCovered('EACU'))).toBeTruthy();
+  });
+
+  it('says the last scan had too little data for a score, with the day, for a new listing it read', async () => {
+    read.latestRun = { finishedAt: '2026-12-23T20:05:00Z', unscored: { tooLittleData: ['EACU'], other: [] } };
+    await open({ symbol: 'EACU', companyName: 'Example Acquisition Corp' });
+    expect(way('EACU')).toBeNull();
+    expect(screen.getByText('Lyra scanned EACU on Thu 24 Dec, but there was not enough data for a score.')).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/does not scan/);
   });
 
   it('draws no button for a ticker Lyra has retired, by the scan read or by hand', async () => {

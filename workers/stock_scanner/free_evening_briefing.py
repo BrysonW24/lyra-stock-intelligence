@@ -723,6 +723,12 @@ def main(
         LOGGER.warning("shadow: the app did not say what it holds (%s, status %s) - the repeat check runs with no recent sources", exc.reason, exc.status)
         held = RecentBriefings(published=False, covered=(), headlines=(), latest=None)
         recent_note = f"not read ({exc.reason}, status {exc.status}), so the repeat check ran with no recent sources"
+    if held.saved_only:
+        LOGGER.warning(
+            "the app's shared store did not answer: the repeat check knows only what the app's saved copy cites (sources: %d), so a story from an earlier evening this week can be written again",
+            len(held.covered),
+        )
+        recent_note = f"read from the app's saved copy only, {len(held.covered)} recent sources left out by the repeat check; earlier evenings this week could not be checked"
     needed = shadow or needs_read(held.published, rehearsal=rehearsal, replace=replace)
     LOGGER.info("briefing for %s: published already=%s, %d recent sources to avoid", today.isoformat(), held.published, len(held.covered))
     if check_only:
@@ -842,6 +848,9 @@ def main(
         LOGGER.error("the app kept no checked briefing items - no briefing was stored")
         return 1
     report(score_briefing([entry.item for entry in written], tally.outcomes, tally.writers, tally.chain), logger=LOGGER, summary_path=os.environ.get("GITHUB_STEP_SUMMARY"))
+    if answer.get("savedOnly"):
+        LOGGER.error("the briefing is published, but only to the app's saved copy: its shared store did not answer - failing the run so the fault is seen")
+        return 1
     return 0
 
 

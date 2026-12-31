@@ -1,7 +1,7 @@
 import { AppShell } from '@/components/AppShell';
 import { PaperBotView } from '@/components/paper-bot/PaperBotView';
 import { getDashboardData } from '@/lib/data';
-import { readPaperBotStart } from '@/lib/trading/paper-bot-link';
+import { practiceFormStart } from '@/lib/trading/practice-form';
 
 export const metadata = { title: 'Practice account' };
 
@@ -17,9 +17,9 @@ export default async function PaperBotPage({
 }) {
   const params = await searchParams;
   const isTour = params?.tour === 'true';
-  // A link that names a company opens the draft on it (src/lib/trading/paper-bot-link.ts). The tour keeps its own example.
-  const start = isTour ? null : readPaperBotStart(params);
   const data = await getDashboardData();
+  // A link that names a company opens the draft on it, on shares that fit (practice-form.ts). The tour keeps its own example.
+  const start = isTour ? null : await practiceFormStart(params, data.signals);
   // On a site with accounts, a reader who is not signed in has no position alerts to read. Loaded only
   // there, so a site with no accounts never touches the account client. A failed check is not a guest.
   const guest = data.mode === 'supabase'

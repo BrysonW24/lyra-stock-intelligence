@@ -2,21 +2,34 @@
 
 import { Chips } from '@/components/ScreenKitForms';
 import { Notice, SourceLine } from '@/components/ScreenKit';
+import { oneScale, percentFromStart } from '@/components/ScreenKitCharts';
+import { Beside, useBeside, useCursorBeside } from '@/components/radar/Beside';
+import { LineRoom, LinedList } from '@/components/radar/LinedList';
+import { RetryPrices } from '@/components/radar/RetryPrices';
+import { useRowCloses, type RowPrice } from '@/components/radar/useRowCloses';
+import { useScanLines } from '@/components/radar/useScanLines';
+import { rowMove } from '@/components/radar/words';
 import { FlaskConical } from 'lucide-react';
 import { useBookSymbols } from '@/components/briefing/useDeviceSymbols';
 import type { BriefingBook } from '@/lib/updates/book';
 
 import { useCallback, useMemo, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { DEMO_FINDINGS } from '@/lib/findings/demo-findings';
+import { DEMO_FINDINGS, EXAMPLE_CLOSES } from '@/lib/findings/demo-findings';
 import { FEED_SECTION_LABELS, type DrawerStackItem, type FeedSection, type Finding } from '@/lib/findings/types';
 import { openInAddress, parseStack } from '@/lib/findings/stack';
+import { priceText, type TickerPageMode } from '@/lib/ticker-screen';
+import type { ScanLines } from '@/lib/watch-lines';
+import type { EWTheme } from '@/lib/emerging-winner/types';
+import type { SignalRow } from '@/types/scanner';
+import { examplePrice } from './example-price';
 import { FindingCard } from './FindingCard';
 import { InvestigationDrawerStack } from './InvestigationDrawerStack';
+import { NewestFinding } from './NewestFinding';
 
 /**
- * The /findings feed - what Lyra found. Ranked findings in one list, in the order of their groups, each
- * a tappable row that opens the nested investigation drawer (finding -> evidence -> source record ->
+ * The /findings feed - what Lyra found, as explore-findings-v3.html draws it. Ranked findings in one list, in the order
+ * of their groups, each a stock row with its price and a 30-day line that opens the nested investigation drawer (finding -> evidence -> source record ->
  * entity -> connected pattern). The whole drawer stack is persisted in the URL (?inv=) so an
  * investigation is shareable and survives reload. Phase 1 runs on demo findings to prove the model.
  * Distinct from /intelligence (the market-news feed) - this is the causal-chain investigation surface.
@@ -54,7 +67,21 @@ function deriveTitle(finding: Finding | null, item: DrawerStackItem): string {
   return finding.risks.find((r) => r.id === item.id)?.label ?? item.id;
 }
 
-export function FindingsFeed({ findings, book, statusesUnavailable = false }: { findings?: Finding[]; book?: BriefingBook; /** Saved statuses could not be read, so dismissed findings may be back. */ statusesUnavailable?: boolean }) {
+const NO_SIGNALS: SignalRow[] = [];
+
+export function FindingsFeed({ findings, book, statusesUnavailable = false, signals = NO_SIGNALS, themes = {}, mode = 'supabase', lines }: {
+  findings?: Finding[];
+  book?: BriefingBook;
+  /** Saved statuses could not be read, so dismissed findings may be back. */
+  statusesUnavailable?: boolean;
+  /** Today's scan rows for the names in the findings: where a row's price and move come from. A name with none shows its last close. */
+  signals?: SignalRow[];
+  /** The Lyra theme of each name that is in one. */
+  themes?: Record<string, EWTheme>;
+  mode?: TickerPageMode;
+  /** Each name's last 30 days of closes, still being read when the page is drawn. */
+  lines?: Promise<ScanLines>;
+}) {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -98,54 +125,108 @@ export function FindingsFeed({ findings, book, statusesUnavailable = false }: { 
     .map(({sec, findings: rows}) => ({ sec, findings: filter === 'mine' ? rows.filter((f) => f.symbol && symbols.includes(f.symbol)) : rows }))
     .filter((section) => section.findings.length > 0);
 
+  const shown = visible.flatMap(({ findings: rows }) => rows);
+  const bySymbol = useMemo(() => new Map(signals.filter((signal) => !signal.sample).map((signal) => [signal.symbol, signal])), [signals]);
+  const closes = useScanLines(lines);
+  // An alert can be about a name today's scan does not hold: a holding, or one since taken off the list.
+  const others = useRowCloses(isLive ? all.flatMap(({ symbol }) => (symbol && !bySymbol.has(symbol) ? [symbol] : [])) : []);
+  // Percent changes on one scale for the rows on screen, as on Today's scan. An example's line is its made-up month.
+  const drawn = new Map(
+    shown.flatMap(({ symbol }) => {
+      const prices = !symbol ? undefined : isLive ? (closes[symbol]?.closes ?? others.rows[symbol]?.line) : EXAMPLE_CLOSES[symbol]?.points.map((point) => point.value);
+      return symbol && prices ? [[symbol, percentFromStart(prices)] as const] : [];
+    }),
+  );
+  const range = oneScale([...drawn.values()]);
+  const priceFor = (symbol: string | undefined): RowPrice | undefined => {
+    if (!symbol) return undefined;
+    if (!isLive) return examplePrice(symbol);
+    const signal = bySymbol.get(symbol);
+    if (!signal) return others.rows[symbol]?.price;
+    const move = rowMove(signal, mode);
+    return { value: priceText(signal, mode), sub: move?.text, tone: move?.tone ?? 'flat' };
+  };
+  const priced = isLive && shown.some(({ symbol }) => symbol && priceFor(symbol));
+
+  const beside = useBeside('sheet');
+  const { list } = useCursorBeside(beside, activeFinding?.id, shown.map(({ id }) => id));
   const titledStack = useMemo(() => stack.map((item) => ({ ...item, title: deriveTitle(activeFinding, item) })), [stack, activeFinding]);
 
-  return (
-    <div className="space-y-4 pb-28 xl:pb-6">
-      {/* Examples come first on the screen, so nothing here reads as found for this person. */}
-      {!isLive && (
-        <Notice
-          kind="caution"
-          icon={FlaskConical}
-          headline="Example findings"
-          lines={['Lyra has not written real findings for you yet.', 'These show the shape.']}
-        />
-      )}
-      {isLive && statusesUnavailable && (
-        <Notice
-          kind="caution"
-          headline="Your saved statuses could not be loaded"
-          lines={['Findings you dismissed or set a status on may show here as new.', 'Reload in a minute.']}
-        />
-      )}
-      <Chips label="Findings" value={filter} options={options} onChange={setSelection} />
-      {!visible.length && <p role="status" className="text-sub text-ink-2">No findings for your names in this read.</p>}
-      {/* One list, as the render draws it, in the groups' order: a chip above picks one group. */}
-      {visible.length ? (
-        <ul className="terminal-panel rounded-panel px-4">
-          {visible.flatMap(({ findings: rows }) => rows).map((f) => (
-            <li key={f.id} className="border-b border-line last:border-b-0">
-              <FindingCard finding={f} onOpen={openFinding} sample={!isLive} />
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      {/* The render's foot line. A reader's own findings come from their alerts, whose scores are the alert's own, not today's scan; the examples come from nowhere real. */}
-      <SourceLine words={isLive ? 'Built from your alerts' : 'Examples written by hand'} />
+  const opened = (
+    <InvestigationDrawerStack
+      finding={activeFinding}
+      stack={titledStack}
+      onPush={push}
+      onBack={back}
+      onClose={close}
+      enableLifecycle={isLive}
+      example={!isLive}
+      signal={activeFinding?.symbol ? bySymbol.get(activeFinding.symbol) : undefined}
+      mode={mode}
+      beside={beside}
+      onLifecycleChange={() => {
+        close();
+        router.refresh();
+      }}
+    />
+  );
 
-      <InvestigationDrawerStack
-        finding={activeFinding}
-        stack={titledStack}
-        onPush={push}
-        onBack={back}
-        onClose={close}
-        enableLifecycle={isLive}
-        example={!isLive}
-        onLifecycleChange={() => {
-          close();
-          router.refresh();
-        }}
-      />
+  return (
+    <div className="pb-28 xl:pb-6">
+      {/* On a laptop the opened finding is a column beside the list; on a phone it is a sheet over it. */}
+      <Beside opened={beside && activeFinding ? opened : null}>
+        <div className="space-y-4">
+          {/* Examples come first on the screen, so nothing here reads as found for this person. */}
+          {!isLive && (
+            <Notice
+              kind="caution"
+              icon={FlaskConical}
+              headline="Example findings"
+              lines={['Lyra has not written real findings for you yet.', 'These show the shape.']}
+            />
+          )}
+          {isLive && statusesUnavailable && (
+            <Notice
+              kind="caution"
+              headline="Your saved statuses could not be loaded"
+              lines={['Findings you dismissed or set a status on may show here as new.', 'Reload in a minute.']}
+            />
+          )}
+          {/* The reader's own findings lead with their count; it does not follow the chips. */}
+          {isLive ? <NewestFinding findings={all} symbols={symbols} /> : null}
+          <Chips label="Findings" value={filter} options={options} onChange={setSelection} />
+          {!visible.length && <p role="status" className="text-sub text-ink-2">No findings for your names in this read.</p>}
+          {/* One list, as the drawing has it, in the groups' order: a chip above picks one group. */}
+          {shown.length ? (
+            <div ref={list}>
+              <LinedList title={`${shown.length} ${shown.length === 1 ? 'finding' : 'findings'}`} lines={shown.some(({ symbol }) => symbol)} drawn={drawn.size > 0} range={range}>
+                {shown.map((f) => (
+                  <FindingCard
+                    key={f.id}
+                    finding={f}
+                    onOpen={openFinding}
+                    sample={!isLive}
+                    company={f.symbol ? bySymbol.get(f.symbol)?.companyName : undefined}
+                    theme={f.symbol ? themes[f.symbol] : undefined}
+                    price={priceFor(f.symbol)}
+                    picked={beside && f.id === activeFinding?.id}
+                    spark={f.symbol ? <LineRoom values={drawn.get(f.symbol)} range={range} /> : undefined}
+                  />
+                ))}
+              </LinedList>
+            </div>
+          ) : null}
+          {isLive && others.status === 'failed' ? (
+            <div>
+              <p role="status" className="text-xs text-ink-3">{priced ? 'Some prices could not be read just now.' : 'Prices could not be read just now.'}</p>
+              <RetryPrices again={others.again} />
+            </div>
+          ) : null}
+          {/* The drawing's foot line. A reader's own findings come from their alerts and the prices from Yahoo Finance; the examples come from nowhere real. */}
+          <SourceLine words={isLive ? (priced ? ['Built from your alerts.', 'Prices: Yahoo Finance.'].join(' ') : 'Built from your alerts') : 'Examples written by hand'} />
+        </div>
+      </Beside>
+      {beside ? null : opened}
     </div>
   );
 }

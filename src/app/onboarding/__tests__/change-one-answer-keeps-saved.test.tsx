@@ -113,7 +113,7 @@ describe('Money to invest, opened from "Change my setup"', () => {
     configured = true;
     account = { ok: true, profile: null, capital: { baseCurrency: 'USD', cashAvailable: 80000, maxPositionSizePct: 10, simulationEnabled: false }, alerts: null };
     open('capital');
-    expect((await cashBox()).value).toBe('$80,000');
+    expect((await cashBox()).value).toBe('US$80,000');
     expect(currency()).toBe('USD');
 
     await finishMoney();
@@ -176,7 +176,7 @@ describe('Money to invest, opened from "Change my setup"', () => {
     account = { ok: true, profile: null, capital: { baseCurrency: 'USD', cashAvailable: 80000, simulationEnabled: false }, alerts: null, baseCurrency: 'USD' };
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
-    expect((await cashBox()).value).toBe('$80,000');
+    expect((await cashBox()).value).toBe('US$80,000');
     expect(currency()).toBe('USD');
 
     await finishMoney();
@@ -286,7 +286,8 @@ describe('Money to invest, opened from "Change my setup"', () => {
     fireEvent.change(screen.getByLabelText('Added each month'), { target: { value: '500' } });
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
     fireEvent.click(screen.getByRole('button', { name: '10%' }));
-    fireEvent.click(screen.getByRole('radio', { name: 'Dividend income' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Income' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Dividends' }));
     fireEvent.click(screen.getByRole('switch', { name: 'Enable portfolio simulations' }));
     fireEvent.change(screen.getByLabelText('Default trade amount'), { target: { value: '-200' } });
     expect(screen.getByRole('button', { name: 'Done' }).hasAttribute('disabled')).toBe(true);
@@ -408,8 +409,21 @@ describe.each(['an account', 'a device'])('a saved figure blanked on %s', (where
     fails = 'currency';
     toLimits();
     done();
-    expect((await screen.findByRole('alert')).textContent).toMatch(/^We could not save your capital\./);
+    // The figures were cleared before the currency failed, so it does not say that nothing changed.
+    expect((await screen.findByRole('alert')).textContent).toMatch(/^That did not save\s*Your answers are still here\.$/);
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
     expect((await cashBox()).value).toBe('');
+  });
+
+  it.runIf(onAccount)('when only the currency does not save, new amounts are saved already, so it does not say that nothing changed', async () => {
+    open('capital');
+    fireEvent.change(await cashBox(), { target: { value: '30000' } });
+    fails = 'currency';
+    toLimits();
+    done();
+    expect((await screen.findByRole('alert')).textContent).toMatch(/^That did not save\s*Your answers are still here\.$/);
+    expect(replace).not.toHaveBeenCalled();
+    expect(savedNow()).toMatchObject({ cashAvailable: 30000 });
   });
 
   it.runIf(onAccount)('only the blanked figure is sent as cleared', async () => {
@@ -489,13 +503,15 @@ describe('Alerts on a browser that has not granted Push', () => {
   it('on the demo tour: a carried Push choice is kept when another switch is saved', async () => {
     configured = true;
     document.cookie = 'lyra_demo=1; path=/';
-    saveDemoCarryover({ ...createInitialOnboardingState('full_setup'), alerts: { ...DEFAULT_ALERTS, pushEnabled: true } }, '2026-12-11T00:00:00Z');
+    saveDemoCarryover({ ...createInitialOnboardingState('full_setup'), alerts: { ...DEFAULT_ALERTS, pushEnabled: true }, skipped: ['alerts', 'capital'] }, '2026-12-11T00:00:00Z');
     open('alerts');
     fireEvent.click(await screen.findByRole('switch', { name: /Macro/i }));
 
     await pressContinue();
     expect(setupWrites()).toEqual([]);
     expect(loadDemoCarryover()?.alerts).toMatchObject({ macroAlerts: true, pushEnabled: true });
+    // Answered here, so sign-up saves it and Home does not ask again. The other one still waits.
+    expect(loadDemoCarryover()?.skipped).toEqual(['capital']);
   });
 });
 

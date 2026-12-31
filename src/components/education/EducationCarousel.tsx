@@ -102,7 +102,7 @@ const LESSONS: Lesson[] = [
     points: [
       'Calls / puts (options): contracts to buy or sell later - powerful but can expire worthless.',
       'Margin loans: borrowing to invest more - amplifies losses as much as gains.',
-      'Learn each thoroughly (and paper-trade) long before risking real money.',
+      'Learn each thoroughly, and practise, long before risking real money.',
     ],
     takeaway: 'Master the basics first. Leverage punishes mistakes - respect it.',
     tag: 'For later',
@@ -110,6 +110,8 @@ const LESSONS: Lesson[] = [
 ];
 
 const TOTAL = LESSONS.length;
+/** How many cards the walkthrough has, for the row that opens it. */
+export const WALKTHROUGH_CARDS = TOTAL;
 
 /** A conditional lesson example for direct wording; it assesses no reader position. */
 const forReader = (point: string, direct: boolean): string =>
@@ -157,7 +159,7 @@ export function EducationCarousel() {
     <section className="space-y-3">
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-2">
-          <GraduationCap className="text-[#8aa2ff]" size={18} />
+          <GraduationCap aria-hidden className="text-[#8aa2ff]" size={18} />
           <h2 className="text-sm font-semibold uppercase tracking-[0.14em] text-[#dbe5ee]">Learn the basics</h2>
         </div>
         <span className="font-mono text-xs text-[#8190a0]">{i + 1} / {TOTAL}</span>
@@ -180,7 +182,7 @@ export function EducationCarousel() {
             atStart ? 'cursor-not-allowed border-[#1b2530] text-[#3a4754]' : 'border-[#263241] bg-[#0d141c] text-[#a8b5c2] hover:text-[#eef3f8]'
           }`}
         >
-          <ChevronLeft size={14} /> Back
+          <ChevronLeft aria-hidden size={14} /> Back
         </button>
 
         <div className="flex flex-wrap items-center justify-center max-sm:order-last max-sm:w-full">
@@ -208,7 +210,7 @@ export function EducationCarousel() {
             onClick={() => setI((v) => Math.min(TOTAL - 1, v + 1))}
             className="inline-flex min-h-11 items-center gap-1 rounded-md border border-[#f3a33a] bg-[#23180b] px-3 py-2 text-xs font-semibold uppercase tracking-[0.12em] text-[#f3a33a] transition hover:bg-[#2a1f0f]"
           >
-            Next <ChevronRight size={14} />
+            Next <ChevronRight aria-hidden size={14} />
           </button>
         )}
       </div>

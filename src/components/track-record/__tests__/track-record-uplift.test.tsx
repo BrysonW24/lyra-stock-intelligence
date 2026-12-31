@@ -16,6 +16,7 @@ vi.mock('next/link', () => ({
 import { HowLyraWorks } from '@/components/HowLyraWorks';
 import { TrackRecordView } from '@/components/track-record/TrackRecordView';
 import { aggregateTrackRecord, dayWords, type OutcomeRow } from '@/lib/track-record';
+import { NAV_ITEMS } from '@/lib/nav-pages';
 
 afterEach(() => {
   cleanup();
@@ -67,8 +68,10 @@ describe('Track record uplift', () => {
     reply({ ...aggregateTrackRecord(rows), window: { from: '2026-06-03', to: today } });
     render(<TrackRecordView />);
     const headline = await screen.findByRole('group', { name: '20-day performance' });
-    // The menu's name for the page, not the drawing's "Track Record".
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('How past signals did');
+    // One name for the page, the menu's own, with what it holds under it.
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Track Record');
+    expect(NAV_ITEMS.find((item) => item.href === '/track-record')!.label).toBe('Track Record');
+    expect(screen.getByText('How past signals did')).toBeTruthy();
     expect(headline.textContent).toContain('Strong setups above costs after 20 days');
     expect(headline.textContent).toContain('60%');
     expect(headline.textContent).toContain('of 30');
@@ -93,7 +96,7 @@ describe('Track record uplift', () => {
     expect(within(bands).getByText(`55 signals recorded, 3 Jun 2026 to ${dayWords(today)}.`)).toBeTruthy();
     const strongBand = within(bands).getByRole('list', { name: 'Strong setup by how long you wait' });
     expect(rowsOf(strongBand)[2].textContent).toContain('30 setups · average +1.0% · middle +3.0%');
-    expect(within(bands).getByRole('list', { name: 'Watchlist setup by how long you wait' })).toBeTruthy();
+    expect(within(bands).getByRole('list', { name: 'Forming by how long you wait' })).toBeTruthy();
     // One source line, linking to how a win is counted.
     const source = screen.getByText(/^Measured on Yahoo Finance prices, and past results do not predict the next one\./);
     expect(source.closest('p')?.querySelector('a')?.getAttribute('href')).toBe('/account/how-it-works#track-record');
@@ -105,7 +108,7 @@ describe('Track record uplift', () => {
     const rules = document.getElementById('track-record');
     expect(rules?.textContent).toContain('more than 0.3% above that price');
     expect(rules?.textContent).toContain('trading days');
-    expect(rules?.textContent).toContain('Under 20 results, it shows the count and no rate.');
+    expect(rules?.textContent).toContain('Under 20 results, it shows how many rose and no rate.');
     expect(rules?.textContent).toContain('"Measured since" is the day of the first strong setup it counts.');
     // The worker measures from the close of the hour the signal fired, not the day's close.
     expect(rules?.textContent).toContain('from the price at the close of the hour it fired');
@@ -148,16 +151,28 @@ describe('Track record uplift', () => {
     render(<TrackRecordView />);
     await screen.findByRole('list', { name: 'Strong setups by how long you wait' });
     const periods = rowsOf(byWaiting());
-    expect(periods[2].textContent).toContain('2 setups, too few to read yet');
+    expect(periods[2].textContent).toContain('2 of 2 rose above costs');
     expect(periods[2].textContent).not.toMatch(/%/);
     const band = rowsOf(screen.getByRole('list', { name: 'Strong setup by how long you wait' }));
-    expect(band[2].textContent).toContain('2 setups, too few to read yet');
+    expect(band[2].textContent).toContain('2 of 2 rose above costs');
     expect(band[2].textContent).not.toMatch(/%|average|middle/);
     // The well-measured rows of the same group keep their rate.
     expect(periods[0].textContent).toContain('100%');
     expect(periods[0].textContent).toContain('40 setups');
     // And the headline, which rests on the 20-day row, is not drawn from 2 results.
     expect(screen.queryByRole('group', { name: '20-day performance' })).toBeNull();
+  });
+
+  it('says a handful as its count, "4 of 6", on the closed row and in its band, and never as a rate', async () => {
+    // Six Strong setups followed for 20 days: four rose above costs, one rose by less than they cost, one fell.
+    const rows = [5, 4, 3, 2, 0.2, -6].map((r20) => row('strong_setup', r20));
+    reply({ ...aggregateTrackRecord(rows), window: { from: '2026-06-03', to: today } });
+    render(<TrackRecordView />);
+    expect((await screen.findByText('How often Strong setups rose')).closest('button, summary, li')?.textContent).toContain('4 of 6 after 20 days');
+    const band = screen.getByRole('region', { name: 'Strong setup', hidden: true });
+    expect(band.textContent).toContain('After 20 days, 4 of 6 rose above costs.');
+    expect(band.textContent).toContain('Under 20 setups, Lyra shows the count and no rate.');
+    expect(document.body.textContent).not.toMatch(/67%|66%|too few to read/);
   });
 
   it('says it could not load, and offers Try again', async () => {

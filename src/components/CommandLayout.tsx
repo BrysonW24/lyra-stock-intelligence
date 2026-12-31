@@ -1,12 +1,13 @@
 'use client';
 
 import { ChannelLogo } from '@/components/notifications/ChannelLogo';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { ArrowDown, ArrowUp, Minus, Plus, RefreshCw, SlidersHorizontal } from 'lucide-react';
 import { CardErrorBoundary } from '@/components/CardErrorBoundary';
 import { HomeGradientProvider } from '@/components/GradientTaken';
 import { HomeCardsProvider, type HomeCards } from '@/components/HomeCard';
+import { PretendTradeHost } from '@/components/practice/PretendTradeHost';
 import { gradientTaken, type GradientHolder } from '@/lib/home-gradient';
 import { HOME_WIDE_QUERY } from '@/lib/home-width';
 import { Sheet } from '@/components/ScreenKitForms';
@@ -15,16 +16,22 @@ import { HOME_WIDGET_TILES } from '@/components/home-widget-tiles';
 import {
   HOME_WIDGETS,
   HOME_WIDGET_GROUPS,
+  PHONE_HOME,
+  addUnderBook,
   addWidget,
   clearCommandLayout,
   defaultLayout,
+  heldFromFirstRow,
   inListOrder,
+  inPhoneOrder,
   isAustralianReader,
   loadCommandLayout,
   moveShown,
   removeWidget,
+  rowOverGoal,
   saveCommandLayout,
   stacksThenRest,
+  waitsOnPhone,
   widgetLabel,
   type CommandLayoutState,
 } from '@/lib/command-layout';
@@ -40,12 +47,16 @@ function Tile({ id }: { id: string }) {
   return <IconTile icon={icon} group={group} />;
 }
 
+const NONE_ALSO_ON: readonly string[] = [];
+
 interface CommandLayoutProps {
   sections: CommandSectionNode[];
+  /** Look around on a phone: show watched names before setup and discovery on the default layout. */
+  guestWatchFirst?: boolean;
   /** Rendered on the left of the top row (e.g. the local context bar). */
   leading?: ReactNode;
   afterHeader?: ReactNode;
-  /** Drawn under Your book (the setup row). With the book off Home it keeps its place under the header. */
+  /** Drawn under Your book (the way to a first goal, then the setup row). With the book off Home they keep their place under the header. */
   afterBook?: ReactNode;
   /**
    * A widget a link asked for ("/?goal=1" asks for the goal panel). Drawn first when the reader's
@@ -63,6 +74,11 @@ interface CommandLayoutProps {
    * columns and no card is rebuilt once the app starts. Only a start: the real width is still checked here.
    */
   startWide?: boolean;
+  /**
+   * Cards that are on by default for this reader: the goal card, for a reader with a goal (founder, 24 Dec 2026).
+   * A default only. A reader who has saved their own Home keeps it as they saved it.
+   */
+  alsoOn?: readonly string[];
 }
 
 /** A widget a link asked for, and what Home says when that widget has nothing to draw. */
@@ -85,22 +101,46 @@ const QUIET_ICON_BUTTON =
  * the reader's order, and opens Customise to add, remove and reorder them. The choices are saved
  * on this device. The first paint is the plain default (the same on the server), in two columns where `startWide` says so; the reader's own
  * choices, and the Australia tape for a reader in Australia, apply after mount.
+ *
+ * A phone has its own shorter default (PHONE_HOME, version 4). The server cannot see the screen, so until the width is
+ * read the laptop's cards are sent with a mark on each (`data-phone-first`), and globals.css gives a narrow screen the
+ * phone's cards in the phone's order from them. Once the width is read the app draws that same Home itself, so nothing moves.
  */
-export function CommandLayout({ sections, leading, afterHeader, afterBook, asked, gradientHolder, startWide = false }: CommandLayoutProps) {
-  const knownIds = useMemo(() => sections.map((s) => s.id), [sections]);
+export function CommandLayout({ sections, leading, afterHeader, afterBook, asked, gradientHolder, startWide = false, alsoOn = NONE_ALSO_ON, guestWatchFirst = false }: CommandLayoutProps) {
+  // A first visit has no width cookie. Keep the laptop's first pair together in the HTML
+  // and let CSS put the two sample cards ahead of setup on narrow screens until measured.
+  const [laptop, setLaptop] = useState<boolean | null>(guestWatchFirst && !startWide ? null : startWide);
+  // Whether the screen has been read as a phone's. Null until the app starts, unless the width note already says laptop.
+  const [narrow, setNarrow] = useState<boolean | null>(startWide ? false : null);
+  const measuringGuest = laptop === null;
+  const guestPhone = guestWatchFirst && laptop === false;
+  // A phone starts from its own shorter Home. A visitor's sample keeps the order Look around was given, with every card.
+  const phone = narrow === true && !guestWatchFirst;
+  const pageIds = useMemo(() => sections.map((s) => s.id), [sections]);
+  const knownIds = useMemo(() => {
+    // Change the default only. Loading a saved layout still honours its exact order and hidden cards.
+    if (phone) return inPhoneOrder(pageIds);
+    if (!guestPhone || pageIds[0] !== 'book' || !pageIds.includes('watching')) return pageIds;
+    const first = ['book', 'watching', 'moved'].filter((id) => pageIds.includes(id));
+    return [...first, ...pageIds.filter((id) => !first.includes(id))];
+  }, [pageIds, guestPhone, phone]);
   const byId = useMemo(() => new Map(sections.map((s) => [s.id, s.node])), [sections]);
   const knownKey = knownIds.join(',');
 
-  const [state, setState] = useState<CommandLayoutState>(() => defaultLayout(knownIds));
+  const alsoOnKey = alsoOn.join(',');
+  const [loaded, setState] = useState<CommandLayoutState | null>(null);
+  const state = loaded ?? defaultLayout(knownIds, false, alsoOn, phone);
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
   const router = useRouter();
   const [refreshing, setRefreshing] = useState(false);
-  const [laptop, setLaptop] = useState(startWide);
   useEffect(() => {
     const screen = window.matchMedia?.(HOME_WIDE_QUERY);
-    if (!screen) return;
-    const sync = () => setLaptop(screen.matches);
+    if (!screen) { setLaptop(false); return; }
+    const sync = () => {
+      setLaptop(screen.matches);
+      setNarrow(!screen.matches);
+    };
     sync();
     screen.addEventListener?.('change', sync);
     return () => screen.removeEventListener?.('change', sync);
@@ -116,9 +156,15 @@ export function CommandLayout({ sections, leading, afterHeader, afterBook, asked
   };
 
   useEffect(() => {
-    setState(loadCommandLayout(knownIds, isAustralianReader()));
+    if (measuringGuest) return;
+    // The width is read here as well. The first time this runs, the state above still holds what the server knew, and a
+    // phone must not be given a laptop's cards for one drawing on the way to its own.
+    const screen = window.matchMedia?.(HOME_WIDE_QUERY);
+    const phoneNow = screen ? !screen.matches && !guestWatchFirst : phone;
+    const ids = phoneNow === phone ? knownIds : phoneNow ? inPhoneOrder(pageIds) : pageIds;
+    setState(loadCommandLayout(ids, isAustralianReader(), alsoOn, phoneNow));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [knownKey]);
+  }, [knownKey, alsoOnKey, measuringGuest, phone]);
 
   const persist = (next: CommandLayoutState) => {
     setState(next);
@@ -136,7 +182,7 @@ export function CommandLayout({ sections, leading, afterHeader, afterBook, asked
   }, [focusAfter, state]);
   const reset = () => {
     clearCommandLayout();
-    setState(defaultLayout(knownIds, isAustralianReader()));
+    setState(defaultLayout(knownIds, isAustralianReader(), alsoOn, phone));
   };
 
   const hiddenSet = new Set(state.hidden);
@@ -172,31 +218,66 @@ export function CommandLayout({ sections, leading, afterHeader, afterBook, asked
     show: (id) => {
       if (!byId.has(id) || shown.includes(id)) return;
       setAddedInPlace(id);
-      persist(addWidget(state, id));
+      // The goal card, the one card that asks, belongs near the top and not at the foot.
+      persist(addUnderBook(state, id));
     },
   };
   const askedHere = asked && byId.get(asked.id) && (!shown.includes(asked.id) || addedInPlace === asked.id) ? asked.id : null;
   // Drawn once: a card held at the top is not drawn again in its own place.
-  const inPlace = shown.filter((id) => id !== askedHere);
+  // Keep a reader's news preference, but don't balance the stacks around a count that couldn't be read.
+  const inPlace = shown.filter((id) => id !== askedHere && (id !== 'talked-about' || byId.get(id) != null));
   // Asked for but unable to draw (its read failed): say so, never show nothing where the link pointed.
   const askedMissing = asked && byId.has(asked.id) && !byId.get(asked.id) ? asked.missing : null;
   const wide = laptop ? stacksThenRest(inPlace, knownIds) : null;
+  const setupAfter = guestPhone && inPlace[0] === 'book' && inPlace[1] === 'watching'
+    ? (inPlace[2] === 'moved' ? 'moved' : 'watching')
+    : 'book';
+  // Before the app starts, this one has a row of its own on a laptop, never half of Your portfolio's.
+  const overGoal = laptop ? [] : rowOverGoal(inPlace);
+  const ownRow = laptop ? null : heldFromFirstRow(overGoal.length ? inPlace.filter((id) => id !== 'goal-cockpit') : inPlace);
+  // The goal card is right under Your portfolio on a phone. In the same run of cards on a laptop, the first row comes before it.
+  const early = (id: string) => (!overGoal.length ? '' : overGoal.includes(id) ? 'min-[1100px]:order-[-2]' : id === 'goal-cockpit' ? 'min-[1100px]:order-[-1]' : '');
+  const beforeMeasure = measuringGuest && inPlace[0] === 'book' && inPlace.includes('watching');
+  const phoneOrder = (id: string) => {
+    // The sample has no movement card. Let the grid own the same single gap before
+    // setup whether that card has content or not, including after the width check.
+    if (id === setupAfter && setupAfter !== 'book') return 'max-[1100px]:contents';
+    if (!beforeMeasure) return '';
+    if (id === 'book') return 'max-[1100px]:contents max-[1100px]:[&>:not([data-after-book])]:order-[-3]';
+    if (id === 'watching') return 'max-[1100px]:order-[-2]';
+    return id === 'moved' ? 'max-[1100px]:order-[-1]' : '';
+  };
+  // Until the width is read, the laptop's cards are in the page for any screen. Each says what a phone does with it
+  // (globals.css): leave it in Customise, or draw it at its place in the phone's order. One the phone has no place for goes last.
+  const sentForAnyWidth = narrow === null && loaded === null && !guestWatchFirst;
+  const phoneFirst = (id: string): { 'data-phone-first'?: 'on' | 'off'; style?: CSSProperties } => {
+    if (!sentForAnyWidth) return {};
+    if (waitsOnPhone(id) && !alsoOn.includes(id)) return { 'data-phone-first': 'off' };
+    const at = PHONE_HOME.indexOf(id);
+    return { 'data-phone-first': 'on', style: { '--phone-at': at === -1 ? PHONE_HOME.length + 1 : at + 1 } as CSSProperties };
+  };
   const cell = (id: string) => inPlace.includes(id) ? (
     <div
       key={id}
       data-widget={id}
-      className={`min-w-0 empty:hidden min-[1100px]:grow ${HOME_WIDGETS[id] && !HOME_WIDGETS[id].wide ? 'min-[1100px]:basis-[40%]' : 'min-[1100px]:col-span-2 min-[1100px]:basis-full'}`}
+      {...phoneFirst(id)}
+      // A card still being sent holds only a <template>, which is not empty and would keep a place, and its gap, for nothing.
+      className={`min-w-0 empty:hidden [&:not(:has(>:not(template)))]:hidden min-[1100px]:grow ${HOME_WIDGETS[id] && !HOME_WIDGETS[id].wide && id !== ownRow ? 'min-[1100px]:basis-[40%]' : 'min-[1100px]:col-span-2 min-[1100px]:basis-full'} ${early(id)} ${phoneOrder(id)}`}
     >
       {/* One widget that fails to draw never takes the rest of Home with it. */}
       <CardErrorBoundary>{byId.get(id)}</CardErrorBoundary>
-      {id === 'book' && afterBook ? <div data-after-book className="mt-[12px] empty:hidden">{afterBook}</div> : null}
+      {/* The gap belongs to the row, so a row that is put away leaves none behind. */}
+      {id === setupAfter && afterBook ? <div data-after-book className={beforeMeasure || setupAfter !== 'book' ? 'empty:hidden min-[1100px]:[&>*]:mt-[12px] [&>*+*]:mt-[12px]' : 'empty:hidden [&>*]:mt-[12px]'}>{afterBook}</div> : null}
     </div>
   ) : null;
 
   return (
     <HomeGradientProvider taken={gradientTaken(gradientHolder, shown)}>
     <HomeCardsProvider value={cards}>
-      <div className="flex items-center justify-end gap-2 min-[375px]:gap-3">
+    <PretendTradeHost>
+      {/* The wider gap is for 375 and up. Safari's engine leaves a scroll bar out of that width, so it is asked for from 366:
+          else the gap would change, and Refresh move, as a panel hides the bar. */}
+      <div className="flex items-center justify-end gap-2 min-[366px]:gap-3">
         {/* Keep the page heading inside the row so it doesn't add an extra stack gap. */}
         <h1 className="sr-only">Home</h1>
         <div className="min-w-0 flex-1">{leading}</div>
@@ -208,7 +289,7 @@ export function CommandLayout({ sections, leading, afterHeader, afterBook, asked
           title="Refresh - re-pull the latest scan"
           className="grid h-11 w-11 shrink-0 place-items-center rounded-control border border-line-strong bg-panel text-ink-3 transition hover:border-line-hair hover:text-ink disabled:opacity-60"
         >
-          <RefreshCw size={ICON.small} strokeWidth={ICON.stroke} className={refreshing ? 'animate-spin' : ''} />
+          <RefreshCw aria-hidden size={ICON.small} strokeWidth={ICON.stroke} className={refreshing ? 'animate-spin' : ''} />
         </button>
         <Action quiet className="shrink-0" onClick={() => setOpen(true)}>
           <SlidersHorizontal size={ICON.small} strokeWidth={ICON.stroke} aria-hidden /> Customise
@@ -229,8 +310,11 @@ export function CommandLayout({ sections, leading, afterHeader, afterBook, asked
       ) : null}
 
       {/* One column on a phone. Two from 1100px, where a tape or a wide board takes both. home.html's gaps, in px because the root font is 15px: 12 between cards and down a stack, 16 both ways on a laptop.
-          Everything outside the stacks is in rows that wrap: two cards share a row, and one with no partner (the next is wide, or draws nothing) takes the whole row, never leaving half of it blank. */}
-      <div data-home-widgets data-home-wide={wide ? true : undefined} className="grid grid-cols-1 gap-[12px] min-[1100px]:grid-cols-2 min-[1100px]:items-start min-[1100px]:gap-[16px] min-[1100px]:flex min-[1100px]:flex-wrap">
+          Everything outside the stacks is in rows that wrap: two cards share a row, and one with no partner (the next is wide, or draws nothing) takes the whole row, never leaving half of it blank.
+          The cards settle after the first paint, and the foot of the page would ride up and down the screen with them. So they
+          are never shorter than the screen under the header (the row above and its gaps are 132px or more), and the foot
+          starts below it. In vh, which stays put as a phone's toolbar slides away. With nothing on Home there is nothing to settle. */}
+      <div data-home-widgets data-home-wide={wide ? true : undefined} className={`grid grid-cols-1 content-start gap-[12px] min-[1100px]:grid-cols-2 min-[1100px]:items-start min-[1100px]:gap-[16px] min-[1100px]:flex min-[1100px]:flex-wrap ${inPlace.length ? 'min-h-[calc(100vh-132px)]' : ''}`}>
         {wide ? (
           <>
             {wide.stacks.lead.length ? (
@@ -332,6 +416,7 @@ export function CommandLayout({ sections, leading, afterHeader, afterBook, asked
           </div>
         </div>
       </Sheet>
+    </PretendTradeHost>
     </HomeCardsProvider>
     </HomeGradientProvider>
   );

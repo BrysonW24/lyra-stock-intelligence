@@ -1,10 +1,13 @@
 import type { Fact, FactSource } from './types';
+import { groupReports, reportAddress, type HeadlineLink } from './distinct-reports';
 import { daysUntilInZone, formatCalendarDate, formatInZone } from './zone';
 import { worldEventFacts, type WorldEvent } from './world-events';
-import { dayLabel } from '@/lib/local-day';
-import { figureWhen, type StoryFigure } from './figure-day';
+import { ASX_MARKET_HALF_DAYS, closeOn, isTradingDayOn, exchangeOf } from '@/lib/market-calendar';
+import { dayLabel, localDayIso } from '@/lib/local-day';
+import { figureNewsThrough, figuresSession, figureWhen, type StoryFigure } from './figure-day';
 import type { MarketContextSnapshot } from '@/lib/market-context';
-import { changeText, isKnown, NO_SCORE_YET } from '@/lib/score-words';
+import { watchedChange } from '@/lib/score-comparison';
+import { isKnown, NO_SCORE_YET } from '@/lib/score-words';
 
 export interface StorySnapshot {
   capturedAt: string;
@@ -30,6 +33,8 @@ export interface StorySignal {
   score: number | null;
   /** null = a first scan (nothing to compare with). */
   scoreDelta: number | null;
+  /** A change was read, but it spans a missing trading day. */
+  changeLeftOut?: true;
   status: string;
   /** NaN when the day's move is not known: it is never told as 0.0% and never ranked. */
   priceChange1d: number;
@@ -160,7 +165,6 @@ const INDEX_MOVE_MIN_PCT = 0.3;
 const pct = (n: number): string => `${n > 0 ? '+' : n < 0 ? '-' : ''}${Math.abs(n).toFixed(1)}%`;
 const signed = (n: number): string => (n > 0 ? `+${Math.round(n)}` : `${Math.round(n)}`);
 const upper = (list: string[]): string[] => list.map((s) => s.toUpperCase());
-const ageHours = (iso: string, now: Date): number => (now.getTime() - new Date(iso).getTime()) / 3_600_000;
 
 /** The day of a name's move, in words that follow it. */
 function moveWhen(signal: StorySignal): string {
@@ -168,15 +172,38 @@ function moveWhen(signal: StorySignal): string {
   const day = dayLabel(signal.move.day);
   return signal.move.open ? `in the ${day} session so far` : `on ${day}`;
 }
-/** While a session is open the score still counts to the close before it, so it says which. */
-const scoreWhen = (signal: StorySignal): string =>
-  signal.scoreDay && signal.move?.open && signal.scoreDay !== signal.move.day ? ` at the ${dayLabel(signal.scoreDay)} close` : '';
+/** While a session is open the score still counts to the close before it: that close's day, or null when the score needs none. */
+const scoreCloseDay = (signal: StorySignal): string | null =>
+  signal.scoreDay && signal.move?.open && signal.scoreDay !== signal.move.day ? signal.scoreDay : null;
+/** The same, in words that follow the score. */
+const scoreWhen = (signal: StorySignal): string => {
+  const day = scoreCloseDay(signal);
+  return day ? ` at the ${dayLabel(day)} close` : '';
+};
 const readOf = (signal: StorySignal): string => (signal.readAt === undefined ? signal.lastUpdated : (signal.readAt ?? ''));
 
 const REGIME_WORDS = { risk_on: 'risk-on', neutral: 'neutral', risk_off: 'risk-off' } as const;
+/** The 10-year yield as its sentence names it, and the key of its stored change. */
+export const YIELD_FIGURE = 'The 10-year yield';
+
+type CrossAsset = [name: string, change: number, threshold: number, figure: 'vix' | 'oil' | 'yield_10y' | 'gold', subject: RegExp];
+
+/** Share the exact same asset selection between the move and its coverage. */
+function biggestCrossAsset(snapshot: StorySnapshot | null): CrossAsset | undefined {
+  if (snapshot?.source !== 'live') return;
+  const candidates: [string, number | null, number, CrossAsset[3], RegExp][] = [
+    ['VIX', snapshot.vixChangePct, 10, 'vix', /\b(vix|volatility index)\b/i],
+    ['Oil', snapshot.oilChangePct, 3, 'oil', /\b(oil|crude|brent|wti)\b/i],
+    [YIELD_FIGURE, snapshot.yield10yChangePct, 3, 'yield_10y', /\byields?\b/i],
+    ['Gold', snapshot.goldChangePct, 2, 'gold', /\bgold\b/i],
+  ];
+  return candidates
+    .filter((u): u is CrossAsset => typeof u[1] === 'number' && Math.abs(u[1]) >= u[2])
+    .sort((a, b) => Math.abs(b[1]) / b[2] - Math.abs(a[1]) / a[2])[0];
+}
 
 /** Beat 1: what moved. Index moves, the regime, and one cross-asset fact only when it is unusual. */
-function movedFacts(input: StoryInputs): Fact[] {
+function movedFacts(input: StoryInputs, biggest: CrossAsset | undefined): Fact[] {
   const { snapshot } = input;
   if (!snapshot || snapshot.source !== 'live') return [];
   const facts: Fact[] = [];
@@ -213,15 +240,6 @@ function movedFacts(input: StoryInputs): Fact[] {
     source: MARKET_SOURCE,
     symbols: [],
   });
-  const unusual: Array<[string, number | null, number, StoryFigure]> = [
-    ['VIX', snapshot.vixChangePct, 10, 'vix'],
-    ['Oil', snapshot.oilChangePct, 3, 'oil'],
-    ['The 10-year yield', snapshot.yield10yChangePct, 3, 'yield_10y'],
-    ['Gold', snapshot.goldChangePct, 2, 'gold'],
-  ];
-  const biggest = unusual
-    .filter((u): u is [string, number, number, StoryFigure] => typeof u[1] === 'number' && Math.abs(u[1]) >= u[2])
-    .sort((a, b) => Math.abs(b[1]) / b[2] - Math.abs(a[1]) / a[2])[0];
   if (biggest) {
     facts.push({
       id: `cross_asset:${biggest[0]}:${at}`,
@@ -266,32 +284,140 @@ function nameMoveFacts(input: StoryInputs): Fact[] {
   ];
 }
 
+/** A headline must predate the company's own move, even if an index has a later print. */
+function knownByMove(signal: StorySignal | undefined, published: string, session: string | undefined): boolean {
+  if (!signal?.move || signal.dataSource !== 'live') return false;
+  const { day } = signal.move;
+  const at = new Date(published);
+  const exchange = exchangeOf(signal.symbol);
+  if ((session && day !== session) || !isTradingDayOn(day, exchange)) return false;
+  if (!(at.getTime() <= Date.parse(signal.lastUpdated))) return false;
+  if (exchange === 'US') return at <= closeOn(day);
+  // Sydney's close can precede the US open by many hours. Keep the comparison in local time.
+  const zone = 'Australia/Sydney';
+  const local = localDayIso(at, zone);
+  if (local !== day) return local < day;
+  const time = at.toLocaleTimeString('en-GB', { timeZone: zone, hourCycle: 'h23', fractionalSecondDigits: 3, hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  return time <= (ASX_MARKET_HALF_DAYS.has(day) ? '14:10:00.000' : '16:00:00.000');
+}
+
+/** Stable short key for a rolling update; raw publisher text stays only in the fact body. */
+function rollingId(text: string): string {
+  let first = 2166136261;
+  let second = 0x811c9dc5;
+  for (let i = 0; i < text.length; i += 1) {
+    first = Math.imul(first ^ text.charCodeAt(i), 16777619);
+    second = Math.imul(second ^ text.charCodeAt(i), 2246822519);
+  }
+  return `${(first >>> 0).toString(16).padStart(8, '0')}${(second >>> 0).toString(16).padStart(8, '0')}`;
+}
+
+/**
+ * A publisher may omit the leading ticker when correcting a figure. Withhold
+ * the superseded quote, or both versions on a tie. Never infer a ticker.
+ */
+function supersededFigures(
+  headlines: StoryHeadline[], moved: Set<string>, inTime: (symbol: string, at: string) => boolean,
+  namesIssuer: (text: string) => boolean, onDisputed: (report: HeadlineLink) => void,
+): Set<StoryHeadline> {
+  const stale = new Set<StoryHeadline>();
+  const label = /^\s*(?:correction|corrected|corrects)\s*[:–—-]\s*/i;
+  if (!headlines.some((h) => label.test(h.headline))) return stale;
+
+  const articles = new Map<string, StoryHeadline[]>();
+  for (const h of headlines) {
+    const publisher = h.source?.trim().toLowerCase();
+    const url = reportAddress(h.url);
+    if (!publisher || !url || url.username || url.password ||
+        !/\/(?:articles?|stories|story|posts?|news)\/[^/]*\d[^/]*$/i.test(url.pathname) ||
+        /(?:^|[\W_])(?:live|liveblog|timeline|rolling)(?:$|[\W_])/i.test(url.pathname)) continue;
+    const key = JSON.stringify([publisher, url.href]);
+    const versions = articles.get(key) ?? [];
+    versions.push(h);
+    articles.set(key, versions);
+  }
+
+  for (const versions of articles.values()) {
+    // More versions could refer to different issuers at the same address.
+    if (versions.length !== 2) continue;
+    const old = versions.find((h) => !label.test(h.headline));
+    const next = versions.find((h) => label.test(h.headline));
+    if (!old || !next || Date.parse(next.at) < Date.parse(old.at)) continue;
+    const lead = old.headline.trim().match(/^([A-Z][A-Z0-9.-]*)(?:\s+|:\s*)(.+)$/);
+    if (!lead || !moved.has(lead[1]) || !inTime(lead[1], next.at)) continue;
+    const before = lead[2].trim();
+    const after = next.headline.replace(label, '').trim();
+    if (/\b[A-Z]{2,}\b/.test(after)) continue;
+    const figure = /\b\d+(?:[.,]\d+)*\b/g;
+    const a = before.match(figure);
+    const b = after.match(figure);
+    if (a?.length !== 1 || b?.length !== 1 || a[0] === b[0]) continue;
+    if (before.replace(figure, '#').toLowerCase() !== after.replace(figure, '#').toLowerCase()) continue;
+    if (namesIssuer(after)) continue;
+    stale.add(old);
+    if (Date.parse(next.at) !== Date.parse(old.at)) continue;
+    stale.add(next);
+    onDisputed({ name: next.source.trim(), url: next.url, publishedAt: next.at });
+  }
+  return stale;
+}
+
 /** Beat 2: why - only a quoted, dated, linked source. */
-function whyFacts(input: StoryInputs, moved: Fact[]): Fact[] {
+function whyFacts(input: StoryInputs, moved: Fact[], asset: CrossAsset | undefined, onDisputed: (report: HeadlineLink) => void): Fact[] {
+  // A single report window cannot explain two different dates. Keep the dated moves themselves.
+  const snapshot = input.snapshot;
+  if (snapshot?.source === 'live' && snapshot.days && moved.some((f) => f.kind === 'index_move') && !figuresSession(snapshot)) return [];
+  const session = figuresSession(snapshot)?.date;
+  const inTime = (symbol: string, at: string) => knownByMove(
+    input.signals.find((s) => s.symbol.toUpperCase() === symbol), at, session,
+  );
   const movedSymbols = new Set(moved.flatMap((f) => f.symbols));
-  const marketMoved = moved.some((f) => f.kind === 'index_move' || f.kind === 'cross_asset');
+  const indexMoved = moved.some((f) => f.kind === 'index_move');
+  // Flat indices cannot lend their date to a move in another market. For day-only
+  // observations the order of two events on that day is unknown. Keep the move itself.
+  const refersToAsset = (text: string) => asset?.[4].test(text) ?? false;
+  const supportsAsset = (iso: string): boolean => {
+    if (!asset || !snapshot || !session || snapshot.days?.[asset[3]] !== session) return false;
+    if (!(Date.parse(iso) <= Date.parse(snapshot.capturedAt))) return false;
+    const print = asset[3] === 'gold' ? snapshot.movingAt?.gold : undefined;
+    if (print) return Date.parse(iso) <= Date.parse(print);
+    return localDayIso(new Date(iso), 'America/New_York') < session;
+  };
   const escape = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   // The whole company name (less a suffix like Inc or Corp) or the ticker, each on word boundaries:
   // "Meta" never matches "metals" and "Advanced" never matches "advanced economies".
-  const nameFor = (sym: string): string =>
-    (input.signals.find((s) => s.symbol.toUpperCase() === sym)?.companyName ?? '').replace(/[,.]/g, ' ').replace(/\b(inc|corp|corporation|co|company|ltd|limited|plc|holdings|group|class [a-c])\b/gi, ' ').replace(/\s+/g, ' ').trim();
+  const names = (text: string, sym: string, companyName: string): boolean => {
+    if (new RegExp(`\\b${escape(sym)}\\b`).test(text)) return true;
+    const name = (companyName ?? '').replace(/[,.]/g, ' ').replace(/\b(inc|corp|corporation|co|company|ltd|limited|plc|holdings|group|class [a-c])\b/gi, ' ').replace(/\s+/g, ' ').trim();
+    return name.length >= 4 && name.toUpperCase() !== sym && new RegExp(`\\b${escape(name)}\\b`, 'i').test(text);
+  };
   const mentions = (text: string): string[] =>
-    [...movedSymbols].filter((sym) => {
-      if (new RegExp(`\\b${escape(sym)}\\b`).test(text)) return true;
-      const name = nameFor(sym);
-      return name.length >= 4 && name.toUpperCase() !== sym && new RegExp(`\\b${escape(name)}\\b`, 'i').test(text);
-    });
-  const closeMs = input.previousCloseAt ? new Date(input.previousCloseAt).getTime() : null;
-  // With the close before the session described, that close IS the window (a Friday headline is still
-  // fair on a Tuesday after a holiday Monday, 80 hours on). Without one, fall back to the age cap.
-  const withinWindow = (iso: string) => (closeMs === null ? ageHours(iso, input.now) <= HEADLINE_MAX_AGE_HOURS : new Date(iso).getTime() >= closeMs);
+    [...movedSymbols].filter((sym) => names(text, sym, input.signals.find((s) => s.symbol.toUpperCase() === sym)?.companyName ?? ''));
+  // Friday reports can still be relevant after a holiday Monday. Only use the age cap without a prior close.
+  const fromMs = input.previousCloseAt ? Date.parse(input.previousCloseAt) : input.now.getTime() - HEADLINE_MAX_AGE_HOURS * 3_600_000;
+  // Recheck both ends for official releases and for payloads read before the query was bounded.
+  const throughMs = (figureNewsThrough(input.now, input.snapshot) ?? input.now).getTime();
+  const withinWindow = (iso: string) => {
+    const at = Date.parse(iso);
+    return at >= fromMs && at <= throughMs;
+  };
   const out: Fact[] = [];
-  const fresh = input.headlines.filter((h) => ageHours(h.at, input.now) >= 0 && withinWindow(h.at) && /^https:\/\//.test(h.url));
+  const fresh = input.headlines.filter((h) => withinWindow(h.at) && /^https:\/\//.test(h.url));
+  const superseded = supersededFigures(fresh, movedSymbols, inTime, (text) =>
+    input.signals.some((s) => names(text, s.symbol.toUpperCase(), s.companyName)), onDisputed,
+  );
   for (const h of fresh) {
+    if (superseded.has(h)) continue;
     const syms = mentions(h.headline);
-    if (syms.length === 0 && !(marketMoved && /\b(stocks?|markets?|wall street|nasdaq|s&p|dow|fed|yields?|oil|inflation)\b/i.test(h.headline))) continue;
+    if (syms.some((s) => !inTime(s, h.at))) continue;
+    // A mention of someone's stock alone says nothing about an index move.
+    if (refersToAsset(h.headline)) {
+      if (!supportsAsset(h.at)) continue;
+    } else if (syms.length === 0 && !(indexMoved && /\b(markets?|wall street|nasdaq|s&p|dow|fed|yields?|oil|inflation)\b/i.test(h.headline))) continue;
     out.push({
-      id: `headline:${h.url}`,
+      // Rolling pages reuse one URL for distinct updates. Keep the familiar URL id
+      // for article links; only rolling reports need a compact content identity.
+      id: `headline:${h.url}${/(?:^|[\W_])(?:live|liveblog|timeline|rolling)(?:$|[\W_])/i.test(reportAddress(h.url)?.pathname ?? '') ? `:${rollingId(`${h.source}\n${h.headline}\n${h.at}`)}` : ''}`,
       kind: 'headline',
       beat: 'why',
       text: `Reported as: “${h.headline}” - ${h.source}, ${formatInZone(h.at, input.timeZone)}.`,
@@ -303,9 +429,13 @@ function whyFacts(input: StoryInputs, moved: Fact[]): Fact[] {
     });
   }
   for (const o of input.official) {
-    if (ageHours(o.at, input.now) < 0 || !withinWindow(o.at) || !/^https:\/\//.test(o.url)) continue;
+    if (!withinWindow(o.at) || !/^https:\/\//.test(o.url)) continue;
     const syms = (o.symbols ?? []).map((s) => s.toUpperCase());
-    const relevant = syms.length > 0 ? syms.some((s) => movedSymbols.has(s)) : marketMoved;
+    const named = new Set([...syms.filter((s) => movedSymbols.has(s)), ...mentions(o.title)]);
+    if ([...named].some((s) => !inTime(s, o.at))) continue;
+    const assetReport = refersToAsset(o.title);
+    if (assetReport && !supportsAsset(o.at)) continue;
+    const relevant = syms.length > 0 ? syms.some((s) => movedSymbols.has(s)) : indexMoved || assetReport;
     if (!relevant) continue;
     out.push({
       id: `macro_release:${o.id}`,
@@ -319,8 +449,23 @@ function whyFacts(input: StoryInputs, moved: Fact[]): Fact[] {
       quote: o.title,
     });
   }
-  // Newest first; two is plenty for a short story.
-  return out.sort((a, b) => (b.source.publishedAt ?? '').localeCompare(a.source.publishedAt ?? '')).slice(0, 2);
+  const groups = groupReports(out.filter((fact) => fact.quote?.trim() && fact.source.url), (fact) => ({
+    title: fact.quote!,
+    publisher: fact.source.name,
+    publishedAt: fact.source.publishedAt!,
+    url: fact.source.url,
+    symbols: fact.symbols,
+    official: fact.kind === 'macro_release',
+  }), 2, onDisputed);
+  const selected = groups.map(({ primary, headlineLinks }) => headlineLinks.length ? { ...primary, headlineLinks } : primary);
+  // Different publishers can claim one ordinary address. Keep both selected
+  // facts addressable while leaving every already-unique article id unchanged.
+  const counts = new Map<string, number>();
+  selected.forEach((fact) => counts.set(fact.id, (counts.get(fact.id) ?? 0) + 1));
+  return selected.map((fact) => counts.get(fact.id) === 1 ? fact : {
+    ...fact,
+    id: `${fact.id}:${rollingId(`${fact.source.name}\n${fact.quote ?? ''}\n${fact.source.publishedAt ?? ''}`)}`,
+  });
 }
 
 /** Beat 3: how it touches the reader's names. */
@@ -332,15 +477,18 @@ function yoursFacts(input: StoryInputs): Fact[] {
   const facts: Fact[] = rows.map((r) => {
     const sym = r.symbol.toUpperCase();
     const held = upper(input.held).includes(sym);
+    const closeDay = isKnown(r.score) ? scoreCloseDay(r) : null;
     return {
       id: `name_read:${sym}:${r.lastUpdated}`,
       kind: 'name_read' as const,
       beat: 'yours' as const,
-      text: `${sym} (${held ? 'held' : 'watched'}): ${isKnown(r.score) ? `score ${Math.round(r.score)} (${isKnown(r.scoreDelta) && Math.round(r.scoreDelta) !== 0 ? signed(r.scoreDelta) : changeText(r.scoreDelta, r.score)})${scoreWhen(r)}` : NO_SCORE_YET}, ${STATUS_WORDS[r.status] ?? r.status.replace(/_/g, ' ')}, ${isKnown(r.priceChange1d) ? `${pct(r.priceChange1d)} ${moveWhen(r)}` : "day's move not read"}.`,
+      text: `${sym} (${held ? 'held' : 'watched'}): ${isKnown(r.score) ? `score ${Math.round(r.score)} (${isKnown(r.scoreDelta) && Math.round(r.scoreDelta) !== 0 ? signed(r.scoreDelta) : watchedChange({ ...r, signalScore: r.score })})${scoreWhen(r)}` : NO_SCORE_YET}, ${STATUS_WORDS[r.status] ?? r.status.replace(/_/g, ' ')}, ${isKnown(r.priceChange1d) ? `${pct(r.priceChange1d)} ${moveWhen(r)}` : "day's move not read"}.`,
       values: {
         symbol: sym,
         score: isKnown(r.score) ? Math.round(r.score) : NO_SCORE_YET,
-        scoreDelta: isKnown(r.scoreDelta) ? Math.round(r.scoreDelta) : changeText(r.scoreDelta, r.score),
+        scoreDelta: isKnown(r.scoreDelta) ? Math.round(r.scoreDelta) : watchedChange({ ...r, signalScore: r.score }),
+        // The close the score counts to, kept only where the sentence says it.
+        ...(closeDay ? { scoreDay: closeDay } : {}),
         ...(isKnown(r.priceChange1d) ? { change: r.priceChange1d } : {}),
       },
       observedAt: readOf(r),
@@ -354,6 +502,7 @@ function yoursFacts(input: StoryInputs): Fact[] {
 /** "uranium-mining" -> "Uranium mining": a theme is shown by name, never by its slug. */
 function themeName(slug: string): string {
   const words = slug.replace(/[-_]+/g, ' ').trim();
+  if (/^agi\b/i.test(words)) return 'AGI' + words.slice(3);
   return words ? words.charAt(0).toUpperCase() + words.slice(1) : slug;
 }
 
@@ -413,11 +562,12 @@ function nextFacts(input: StoryInputs): Fact[] {
   }));
 }
 
-/** Every fact the day supports, built by code from stored data. */
-export function buildFacts(raw: StoryInputs): Fact[] {
+/** Every fact the day supports, built by code from stored data. `disputed` gathers the reports left out because two versions carry one time. */
+export function buildFacts(raw: StoryInputs, disputed: HeadlineLink[] = []): Fact[] {
   const input: StoryInputs = { ...raw, signals: raw.signals.filter((s) => s.dataSource === 'live'), catalysts: raw.catalysts.filter((c) => c.dataSource === 'live') };
-  const moved = [...movedFacts(input), ...nameMoveFacts(input)];
+  const asset = biggestCrossAsset(input.snapshot);
+  const moved = [...movedFacts(input, asset), ...nameMoveFacts(input)];
   const { symbols } = focusSymbols(input);
   const agree = [...crossoverFacts(input.crossovers, new Set(symbols)), ...worldEventFacts(input.worldEvents ?? [], input.now)];
-  return [...moved, ...whyFacts(input, moved), ...agree, ...yoursFacts(input), ...nextFacts(input)];
+  return [...moved, ...whyFacts(input, moved, asset, (report) => disputed.push(report)), ...agree, ...yoursFacts(input), ...nextFacts(input)];
 }

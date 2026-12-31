@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 /**
- * The Explore: Findings mockup: the Example notice first while nothing is the reader's own, findings as
- * compact rows with a status word from the lifecycle, and an opened finding that reads top to bottom -
- * status and score, evidence, what could be wrong (the finding's own risks), the connections map and Open.
+ * The Explore: Findings mockup (explore-findings-v3.html): the Example notice first while nothing is the reader's own,
+ * findings as stock rows with a status word from the lifecycle, and an opened finding that reads top to bottom - the
+ * price, evidence with the score, what could be wrong (the finding's own risks), the connections map and Open.
  */
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import type { AnchorHTMLAttributes } from 'react';
+import { useRef, type AnchorHTMLAttributes } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const nav = vi.hoisted(() => ({ inv: null as string | null, pushed: [] as string[] }));
@@ -19,15 +19,20 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(nav.inv ? { inv: nav.inv } : {}),
 }));
 
-import { aboutWords, FindingCard, STATE_WORD } from '@/components/findings/FindingCard';
+import { companyWords, FindingCard, foundWords, STATE_WORD, StateTag } from '@/components/findings/FindingCard';
 import { FindingsFeed } from '@/components/findings/FindingsFeed';
 import { InvestigationDrawerStack } from '@/components/findings/InvestigationDrawerStack';
 import { DEMO_FINDINGS } from '@/lib/findings/demo-findings';
 import { findingFromEvent } from '@/lib/findings/from-events';
 import type { Finding } from '@/lib/findings/types';
+import { useModalDialog } from '@/components/useModalDialog';
+import { registerDialog } from '@/lib/focus-trap';
+import { OPEN_LAUNCHER_EVENT } from '@/lib/launcher-events';
 
 afterEach(() => {
   cleanup();
+  // Set by the test that moves focus into a sheet. Taken off here, so it is gone even when that test fails.
+  delete (HTMLElement.prototype as { checkVisibility?: unknown }).checkVisibility;
   nav.inv = null;
   nav.pushed = [];
   window.history.replaceState(null, '', '/findings');
@@ -42,7 +47,7 @@ describe('Findings, as drawn', () => {
     const { container } = render(<FindingsFeed />);
     const notice = (screen.getByText('Example findings').closest('[role="status"]')!.textContent ?? '').replace(/\s+/g, ' ');
     expect(notice).toContain('Lyra has not written real findings for you yet.');
-    expect(container.textContent!.indexOf('Example findings')).toBeLessThan(container.textContent!.indexOf(DEMO_FINDINGS[0]!.title));
+    expect(container.textContent!.indexOf('Example findings')).toBeLessThan(container.textContent!.indexOf(foundWords(DEMO_FINDINGS[0]!)));
     // Every example row carries the Example mark: the findings and their companies are made up.
     const rows = container.querySelectorAll('li button');
     expect(rows.length).toBe(DEMO_FINDINGS.length);
@@ -63,36 +68,44 @@ describe('Findings, as drawn', () => {
     expect(container.textContent).toContain('Built from your alerts · How it works');
   });
 
-  it('draws a finding as a row: title, the name it is about and the status word, with the score one tap deeper', () => {
+  it('draws a finding as a stock row: the name, what was found and the status word, with the score one tap deeper', () => {
     render(<FindingCard finding={finding} onOpen={() => {}} />);
     const row = screen.getByRole('button');
-    expect(row.textContent).toContain(finding.title);
-    expect(aboutWords(finding).startsWith(`${finding.symbol} · `)).toBe(true);
-    expect(row.textContent).toContain(aboutWords(finding));
-    expect(row.textContent).toContain(STATE_WORD[finding.state]);
-    expect(row.className).toContain('min-h-[60px]');
-    // explore-findings.html ends the row on its status: the score is in the opened finding.
-    expect(row.querySelector('.numeric')).toBeNull();
+    expect(row.textContent).toContain(finding.symbol);
+    expect(row.textContent).toContain(companyWords(finding));
+    // explore-findings-v3.html ends the row on its tags, the status first: the score is in the opened finding.
+    expect([...row.querySelectorAll('[data-reasons] > *')].map((tag) => tag.textContent)).toEqual([STATE_WORD[finding.state], foundWords(finding)]);
+    expect(row.textContent).not.toContain('Score');
     cleanup();
     open(finding);
     expect(screen.getByText('Total').parentElement?.textContent).toBe(`Total${finding.scores.total}`);
   });
 
-  it('words every lifecycle status, and draws Review risk as Risk in caution', () => {
-    expect(Object.keys(STATE_WORD).sort()).toEqual(['Deep research candidate', 'Monitor', 'Paper-bot research queue', 'Review risk', 'Watchlist candidate']);
-    render(<FindingCard finding={{ ...finding, state: 'Review risk' }} onOpen={() => {}} />);
-    expect(screen.getByText('Risk').className).toContain('text-accent');
+  it('words every lifecycle status, and colours it the same on the row and in the opened finding: new blue, a risk amber, the rest grey', () => {
+    const COLOUR = { Monitor: 'text-blue-info', 'Review risk': 'text-accent', 'Watchlist candidate': 'text-ink-2', 'Deep research candidate': 'text-ink-2', 'Paper-bot research queue': 'text-ink-2' } as const;
+    expect(Object.keys(STATE_WORD).sort()).toEqual(Object.keys(COLOUR).sort());
+    for (const state of Object.keys(COLOUR) as (keyof typeof COLOUR)[]) {
+      for (const draw of [() => render(<FindingCard finding={{ ...finding, state }} onOpen={() => {}} />), () => render(<StateTag state={state} />)]) {
+        draw();
+        expect(screen.getByText(STATE_WORD[state]).className.split(' '), state).toContain(COLOUR[state]);
+        cleanup();
+      }
+    }
   });
 
-  it('opens a finding top to bottom: status and score, evidence, what could be wrong, the map and Open', () => {
+  it('says what each example found in a few words, so its tag stays on one line of a 320 phone', () => {
+    expect(DEMO_FINDINGS.map(foundWords).filter((words) => words.length > 33)).toEqual([]);
+  });
+
+  it('opens a finding top to bottom: status, price, evidence with the score, what could be wrong, the map and Open', () => {
     const { container } = open(finding);
     const text = container.textContent!;
-    const order = ['Status', 'Score', 'Evidence', 'What could be wrong'].map((h) => text.indexOf(h));
+    const order = [STATE_WORD[finding.state], 'Price range', 'Evidence', 'Score', 'What could be wrong'].map((h) => (h === 'Price range' ? text.indexOf('1M3M1Y') : text.indexOf(h)));
     expect(order.every((i) => i >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     expect(screen.getByText(`Found ${new Date(finding.createdAt).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', timeZone: 'Australia/Sydney' })}`)).toBeTruthy();
     for (const ev of finding.evidence) expect(screen.getByText(ev.summary)).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'See it on the connections map' }).getAttribute('href')).toBe('/graph');
+    expect(screen.getByRole('link', { name: 'Open the connections map' }).getAttribute('href')).toBe('/graph');
     expect(screen.getByRole('link', { name: `Open ${finding.symbol}` }).getAttribute('href')).toBe(`/tickers/${finding.symbol}`);
   });
 
@@ -108,7 +121,7 @@ describe('Findings, as drawn', () => {
 
   it('does not link the connections map to itself', () => {
     open(finding, false);
-    expect(screen.queryByText('See it on the connections map')).toBeNull();
+    expect(screen.queryByText('Open the connections map')).toBeNull();
   });
 
   it('keeps every line at 12px or more, with the rows open', () => {
@@ -132,15 +145,17 @@ describe('Findings as explore-findings.html draws it', () => {
   it('lists the findings in one card, with no group headings: a chip picks a group', () => {
     const { container } = render(<FindingsFeed findings={live} />);
     expect(container.querySelectorAll('ul').length).toBe(1);
+    expect(screen.getAllByRole('heading').map((heading) => heading.textContent)).toEqual([`${live.length} findings`]);
     expect(container.querySelectorAll('li button').length).toBe(live.length);
-    expect(screen.queryAllByRole('heading')).toEqual([]);
   });
 
   it('names each row by its ticker, company and theme, and leaves a bare theme key for the opened finding', () => {
     const voice = DEMO_FINDINGS.find((f) => f.symbol === 'XVOX1')!;
-    expect(aboutWords(voice)).toBe('XVOX1 · Example Voice Systems · AI voice infrastructure');
+    expect(companyWords(voice)).toBe('Example Voice Systems · AI voice infrastructure');
     const own = findingFromEvent({ id: 'e1', type: 'signal_alert', title: 'WDAY strong setup', body: 'b', symbol: 'WDAY', theme: 'space-economy', created_at: '2026-12-10T02:00:00Z', payload: { signal_score: 77 } });
-    expect(aboutWords(own)).toBe('WDAY');
+    expect(companyWords(own)).toBe('');
+    // The company's name comes from today's scan where the alert holds only its ticker.
+    expect(companyWords(own, 'Workday, Inc.')).toBe('Workday, Inc.');
   });
 
   it('ends on the source line: the reader own alerts, or examples written by hand', () => {
@@ -158,11 +173,14 @@ describe('An opened finding as explore-findings.html draws it', () => {
   const first = (f: Finding) => [{ type: 'finding' as const, id: f.id }];
   const row = (root: ParentNode, name: string) => [...root.querySelectorAll('details')].find((d) => d.querySelector('summary')?.textContent?.startsWith(name)) as HTMLDetailsElement;
 
-  it('heads with back, what was found and the name it is about, and Back closes it', () => {
+  it('heads with back, the name it is about and its status, and Back closes it', () => {
     const onClose = vi.fn();
     render(<InvestigationDrawerStack finding={finding} stack={first(finding)} onPush={() => {}} onBack={() => {}} onClose={onClose} />);
-    expect(screen.getByRole('heading', { level: 2, name: finding.title })).toBeTruthy();
-    expect(screen.getByText(aboutWords(finding))).toBeTruthy();
+    const head = screen.getByRole('heading', { level: 2, name: finding.symbol });
+    expect(head.parentElement!.textContent).toBe(`${finding.symbol}${STATE_WORD[finding.state]}`);
+    expect(screen.getByText(companyWords(finding))).toBeTruthy();
+    // What was found is said in full over its evidence.
+    expect(screen.getByRole('region', { name: 'Evidence' }).textContent).toContain(foundWords(finding));
     expect(screen.queryByRole('button', { name: 'Close' })).toBeNull();
     expect(screen.queryByRole('navigation')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
@@ -179,12 +197,25 @@ describe('An opened finding as explore-findings.html draws it', () => {
     expect(onBack).toHaveBeenCalledTimes(1);
   });
 
+  it("says a score is from Lyra's scan and which day, or that the day is not known", () => {
+    const own = { id: 'e1', type: 'signal_alert', title: 'WDAY strong setup', body: 'b', symbol: 'WDAY', created_at: '2026-12-10T02:00:00Z', payload: { signal_score: 77 } };
+    const card = () => screen.getByRole('region', { name: 'Evidence' }).textContent;
+    open(findingFromEvent(own));
+    expect(card()).toContain("Lyra's scan, 10 Dec");
+    cleanup();
+    open(findingFromEvent({ ...own, created_at: '' }));
+    expect(card()).toContain("Lyra's scan, day not known");
+    cleanup();
+    // Not rated: there is no score to say the day of.
+    open(findingFromEvent({ ...own, payload: {} }));
+    expect(card()).not.toContain("Lyra's scan");
+  });
+
   it('gives the status and one score, with the six-part score one tap deeper', () => {
     render(<InvestigationDrawerStack finding={finding} stack={first(finding)} onPush={() => {}} onBack={() => {}} onClose={() => {}} />);
-    const card = screen.getByRole('region', { name: 'Status and score' });
-    expect(card.textContent).toContain(STATE_WORD[finding.state]);
-    expect(within(card).getByText(`Found ${day(finding.createdAt)}`)).toBeTruthy();
-    expect(within(card).getByText(String(finding.scores.total))).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 2, name: finding.symbol }).parentElement!.textContent).toContain(STATE_WORD[finding.state]);
+    expect(screen.getByText(`Found ${day(finding.createdAt)}`)).toBeTruthy();
+    expect(within(screen.getByRole('region', { name: 'Evidence' })).getByText(String(finding.scores.total))).toBeTruthy();
     expect(screen.getByText('Total').closest('details')).toBe(row(document.body, 'The scores'));
     expect(screen.queryByText('Why surfaced')).toBeNull();
   });
@@ -225,6 +256,19 @@ describe('An opened finding as explore-findings.html draws it', () => {
     expect(timeline.textContent).toContain(day(finding.timeline[0]!.date));
   });
 
+  it('heads its shortcuts only where one opens a page', () => {
+    const event = { id: 'e1', type: 'signal_alert', title: 'A setup', body: 'b', created_at: '2026-12-10T02:00:00Z' };
+    const shown = (f: Finding) => {
+      render(<InvestigationDrawerStack finding={f} stack={first(f)} onPush={() => {}} onBack={() => {}} onClose={() => {}} />);
+      return row(document.body, 'Actions');
+    };
+    const named = shown(findingFromEvent({ ...event, symbol: 'XAAA1' }));
+    expect(named.textContent).toContain('Research shortcuts');
+    expect(within(named).getByText('Open your watchlist').getAttribute('href')).toBe('/watchlist');
+    cleanup();
+    expect(shown(findingFromEvent({ ...event, symbol: null })).textContent).not.toContain('Research shortcuts');
+  });
+
   it('keeps Generate a view under Actions, where it opens the generated view', () => {
     const pushed: unknown[] = [];
     render(<InvestigationDrawerStack finding={finding} stack={first(finding)} onPush={(i) => pushed.push(i)} onBack={() => {}} onClose={() => {}} />);
@@ -232,5 +276,72 @@ describe('An opened finding as explore-findings.html draws it', () => {
     actions.open = true;
     fireEvent.click(within(actions).getByRole('button', { name: 'Generate a view' }));
     expect(pushed).toEqual([{ type: 'genui', id: finding.id, title: 'Generated view' }]);
+  });
+
+  describe('Ask Lyra, under Actions', () => {
+    const alert = { id: 'e1', type: 'signal_alert', title: 'XQTM strong setup', body: 'b', created_at: '2026-12-10T02:00:00Z', payload: { signal_score: 77 } };
+    const actionsOf = (f: Finding, example = false) => {
+      render(<InvestigationDrawerStack finding={f} stack={first(f)} onPush={() => {}} onBack={() => {}} onClose={() => {}} example={example} />);
+      const actions = row(document.body, 'Actions');
+      actions.open = true;
+      return within(actions);
+    };
+
+    it('opens Ask with a question about the name', () => {
+      const asked: unknown[] = [];
+      const heard = (event: Event) => asked.push((event as CustomEvent).detail);
+      window.addEventListener(OPEN_LAUNCHER_EVENT, heard);
+      fireEvent.click(actionsOf(findingFromEvent({ ...alert, symbol: 'XQTM' })).getByRole('button', { name: 'Ask Lyra' }));
+      window.removeEventListener(OPEN_LAUNCHER_EVENT, heard);
+      expect(asked).toEqual([{ slot: 'chat', ask: { card: 'Findings', question: 'What does Lyra have on record for XQTM?', about: 'XQTM' } }]);
+    });
+
+    it('is not there on a made-up example, or on a finding about no one name', () => {
+      expect(actionsOf(finding, true).queryByText('Ask Lyra')).toBeNull();
+      cleanup();
+      expect(actionsOf(findingFromEvent({ ...alert, theme: 'space-economy' })).queryByText('Ask Lyra')).toBeNull();
+    });
+  });
+
+  it('lets the page scroll again, and keeps focus in the sheet, when Back shuts it under one', () => {
+    // jsdom lays nothing out, so the sheet would find no visible control to move focus to.
+    Object.defineProperty(HTMLElement.prototype, 'checkVisibility', { value: () => true, configurable: true });
+    const Sheet = ({ up }: { up: boolean }) => {
+      const panel = useRef<HTMLDivElement>(null);
+      useModalDialog({ open: up, container: panel, onEscape: () => {} });
+      return up ? <div ref={panel} role="dialog" aria-label="Ask Lyra"><button type="button">Close</button></div> : null;
+    };
+    const page = (drawer: boolean, sheet: boolean) => (
+      <>
+        <button type="button">The row behind</button>
+        <InvestigationDrawerStack finding={finding} stack={drawer ? first(finding) : []} onPush={() => {}} onBack={() => {}} onClose={() => {}} />
+        <Sheet up={sheet} />
+      </>
+    );
+    const { rerender } = render(page(false, false));
+    screen.getByRole('button', { name: 'The row behind' }).focus();
+    rerender(page(true, false));
+    rerender(page(true, true));
+    expect(document.activeElement?.textContent).toBe('Close');
+    rerender(page(false, true));
+    expect(document.activeElement?.textContent, 'focus stays in the sheet').toBe('Close');
+    expect(document.body.style.overflow, 'still held under the sheet').toBe('hidden');
+    rerender(page(false, false));
+    expect(document.body.style.overflow).toBe('');
+    // What opened the sheet went with the finding, so focus goes to what opened the finding.
+    expect(document.activeElement?.textContent).toBe('The row behind');
+  });
+
+  it('leaves Escape to a sheet open over it', () => {
+    const onClose = vi.fn();
+    render(<InvestigationDrawerStack finding={finding} stack={first(finding)} onPush={() => {}} onBack={() => {}} onClose={onClose} />);
+    const sheet = document.body.appendChild(document.createElement('div'));
+    const shut = registerDialog(sheet);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(onClose).not.toHaveBeenCalled();
+    shut();
+    sheet.remove();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });

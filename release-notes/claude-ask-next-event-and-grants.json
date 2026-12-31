@@ -1,0 +1,8 @@
+{
+  "title": "Ask starts with the company you asked about",
+  "highlights": [
+    "Ask when a company next reports and its own date comes first, up to five weeks ahead.",
+    "Ask names a share grant or an option exercise as that, never as a purchase."
+  ],
+  "bump": "patch"
+}

@@ -8,7 +8,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { yearlyDividendWords } from '@/components/portfolio/DividendsPanel';
 import { PortfolioView } from '@/components/portfolio/PortfolioView';
-import { planRowWords } from '@/lib/holding-plans';
+import { planLevelGap, planRowWords } from '@/lib/holding-plans';
 import { addLocalHolding } from '@/lib/local-portfolio';
 import type { DashboardData } from '@/types/scanner';
 
@@ -78,10 +78,10 @@ describe('a holding opened on a phone', () => {
     const name = within(opened).getByRole('heading', { level: 1, name: 'NVIDIA' });
     expect(document.activeElement).toBe(name);
 
-    await waitFor(() => expect(opened.textContent).toContain('$0.80 a year'));
+    await waitFor(() => expect(opened.textContent).toContain('US$0.80 a year'));
     const words = opened.textContent!;
     // This holding's 2% move came with no day, so the opened page prints no move for the day.
-    const order = ['Portfolio', 'NVIDIA', 'Worth', '$2,400', 'Day not known', '+$400 (+20.0%) since you bought', 'You hold20 shares', 'Average price$100.00', 'Paid$2,000', 'Share of your book25%', 'Your plan', 'Dividends', 'Trades', 'Open NVDA', 'Edit', 'Remove'];
+    const order = ['Portfolio', 'NVIDIA', 'Worth', 'US$2,400', 'Day not known', '+US$400 (+20.0%) since you bought', 'You hold20 shares', 'Average priceUS$100.00', 'PaidUS$2,000', 'Share of your book25%', 'Your plan', 'Dividends', 'Trades', 'Open NVDA', 'Edit', 'Remove'];
     const places = order.map((part) => words.indexOf(part));
     expect(words).not.toContain('(+2.0%)');
     expect(places).not.toContain(-1);
@@ -91,6 +91,30 @@ describe('a holding opened on a phone', () => {
     // No address of its own.
     expect(window.location.pathname + window.location.hash).toBe('/portfolio');
     expect(document.querySelector('[data-portfolio-source]')!.textContent).toBe('Gain is before tax. How it works');
+  });
+
+  it('on the list, gives each row its own day when the prices do not share one close, and none when they do', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-12T03:00:00Z') });
+    const rowDays = () => [...document.querySelectorAll('[data-view="list"] > li')].map((row) => row.querySelector('[data-testid="price-as-of"]')?.textContent ?? null);
+    const friday = { priceBarDay: '2026-12-11', priceFinal: true, priceAsOf: '2026-12-11T21:00:00Z' };
+    try {
+      // NVDA closed on Friday and AMD on Thursday: no one day fits under the list, so each row says its own.
+      const mixed = book(friday);
+      mixed.portfolio[1] = { ...mixed.portfolio[1]!, priceBarDay: '2026-12-10', priceFinal: true, priceAsOf: '2026-12-10T21:00:00Z' };
+      render(<PortfolioView data={mixed} />);
+      // An older close may also be marked stale, so only the day is checked.
+      expect(rowDays()).toEqual([expect.stringMatching(/^as of close, Fri 11 Dec/), expect.stringMatching(/^as of close, Thu 10 Dec/)]);
+      expect(document.querySelector('[data-portfolio-source]')!.textContent).not.toMatch(/last close/);
+      cleanup();
+      // Both from Friday's close: the day is said once, under the list, and no row repeats it.
+      const same = book(friday);
+      same.portfolio[1] = { ...same.portfolio[1]!, ...friday };
+      render(<PortfolioView data={same} />);
+      expect(rowDays()).toEqual([null, null]);
+      expect(document.querySelector('[data-portfolio-source]')!.textContent).toContain('Prices at the last close, Fri 11 Dec');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('dates its price in the last line', () => {
@@ -181,6 +205,20 @@ describe('a holding opened on a phone', () => {
     expect(words).not.toMatch(/\$0(?!\.80)|NaN/);
   });
 
+  it('has one main button, with Log a trade, Edit and Remove one tap down in a closed More row', () => {
+    const named = (el: Element) => el.getAttribute('aria-label') ?? el.textContent;
+    render(<PortfolioView data={book()} />);
+    const opened = tapRow();
+    const more = opened.querySelector('[data-row-more] details')!;
+    expect(more.hasAttribute('open')).toBe(false);
+    expect(more.querySelector('summary')!.textContent).toBe('MoreLog a trade, Edit, Remove');
+    expect([...more.querySelectorAll('a, button')].map(named)).toEqual(['Log a trade in NVDA', 'Edit NVDA', 'Remove NVDA']);
+    // Outside it, nothing changes the holding: only the way back, the bell, the plan and Open.
+    const outside = [...opened.querySelectorAll('a, button')].filter((el) => !more.contains(el)).map(named);
+    expect(outside).toContain('Open NVDA');
+    expect(outside.filter((name) => /^(Log a trade|Edit NVDA|Remove)/.test(name ?? ''))).toEqual([]);
+  });
+
   it('goes back to the list on Remove, with Undo', async () => {
     render(<PortfolioView data={book()} />);
     fireEvent.click(within(tapRow()).getByRole('button', { name: 'Remove NVDA' }));
@@ -230,6 +268,15 @@ describe('the way on from an opened holding to its ticker page', () => {
     expect(within(opened).getByRole('button', { name: 'Remove NVDA' })).toBeTruthy();
   });
 
+  it('says a name the last scan read had too little data for a score, with the day, and not that it is not scanned', () => {
+    const latestRun = { timeframe: '1h', finishedAt: '2026-12-23T20:05:00Z', unscored: { tooLittleData: ['NVDA'], other: [] } };
+    render(<PortfolioView data={outside({ latestRun })} />);
+    const opened = tapRow();
+    expect(within(opened).queryByRole('link', { name: 'Open NVDA' })).toBeNull();
+    expect(within(opened).getByText('Lyra scanned NVDA on Thu 24 Dec, but there was not enough data for a score.')).toBeTruthy();
+    expect(plain(opened)).not.toMatch(/does not scan/);
+  });
+
   it('is not offered for a name Lyra no longer covers, with no second line about the scan', () => {
     render(<PortfolioView data={book({ retired: true })} />);
     const opened = tapRow();
@@ -271,7 +318,9 @@ describe('the plan of an opened holding', () => {
     fireEvent.click(within(sheet).getByRole('button', { name: 'Save plan' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(window.localStorage.getItem('lyra.holding.plans')).toContain('"level":110');
-    expect(within(page()).getByText('Above your level of $110.00')).toBeTruthy();
+    // The bar says where the price stands, so the row's words do not say it a second time.
+    expect(within(page()).getByText('Now, above your level by')).toBeTruthy();
+    expect(page().textContent).not.toContain('Above your level of');
     expect(within(page()).getByRole('button', { name: 'Edit plan for NVDA' })).toBeTruthy();
     expect(screen.getByText('Plan saved on this device.')).toBeTruthy();
     expect(gradients()).toEqual(['Open NVDA']);
@@ -285,11 +334,11 @@ describe('the plan of an opened holding', () => {
     const late: string[] = [];
     const watch = new MutationObserver(() => {
       const words = plain(page());
-      if (!screen.queryByRole('dialog') && !words.includes('Above your level of $110.00')) late.push(words);
+      if (!screen.queryByRole('dialog') && !words.includes('Now, above your level by')) late.push(words);
     });
     watch.observe(document.body, { childList: true, subtree: true, characterData: true });
     fireEvent.click(within(sheet).getByRole('button', { name: 'Save plan' }));
-    await within(page()).findByText('Above your level of $110.00');
+    await within(page()).findByText('Now, above your level by');
     watch.disconnect();
     expect(late).toEqual([]);
   });
@@ -306,20 +355,30 @@ describe('the plan of an opened holding', () => {
 
   it('gives the review date while it is ahead, then where the price stands', () => {
     const plan = { symbol: 'NVDA', reason: '', level: 110, reviewDate: '2027-01-15' };
-    const above = { text: 'Above your level of $110.00', due: false };
-    expect(planRowWords(plan, above)).toBe('Review 15 Jan · Above your level of $110.00');
+    const above = { text: 'Above your level of US$110.00', due: false };
+    expect(planRowWords(plan, above)).toBe('Review 15 Jan · Above your level of US$110.00');
     expect(planRowWords({ ...plan, level: null }, { text: 'Review date 2027-01-15', due: false })).toBe('Review 15 Jan');
-    expect(planRowWords(plan, { text: 'Review due · Above your level of $110.00', due: true })).toBe('Review due · Above your level of $110.00');
+    expect(planRowWords(plan, { text: 'Review due · Above your level of US$110.00', due: true })).toBe('Review due · Above your level of US$110.00');
     expect(planRowWords({ ...plan, level: null, reviewDate: null }, { text: 'Plan has no level or review date', due: false })).toBe('Plan saved');
+  });
+
+  it('gives the review alone where the bar to the level is drawn, and still says a level changed for a split', () => {
+    const plan = { symbol: 'NVDA', reason: '', level: 110, reviewDate: '2027-01-15' };
+    const above = { text: 'Above your level of US$110.00', due: false };
+    const gap = planLevelGap(plan, 130, 'USD', '2026-12-23', { splits: [] })!;
+    expect(planRowWords(plan, above, gap)).toBe('Review 15 Jan');
+    expect(planRowWords(plan, { text: 'Review due · Above your level of US$110.00', due: true }, gap)).toBe('Review due');
+    expect(planRowWords({ ...plan, reviewDate: null }, above, gap)).toBeNull();
+    expect(planRowWords(plan, above, { ...gap, adjusted: true })).toBe('Review 15 Jan · Level adjusted for a share split');
   });
 });
 
 describe('what a holding pays in a year', () => {
   const held = { symbol: 'NVDA', quantity: 20 };
   it('is the last 12 months of dividends on the shares held now', () => {
-    expect(yearlyDividendWords(held, { NVDA: nvdaActions })).toEqual({ text: '$0.80 a year', counted: true });
+    expect(yearlyDividendWords(held, { NVDA: nvdaActions })).toEqual({ text: 'US$0.80 a year', counted: true });
     // One older than a year, and one still to come, are left out.
-    expect(yearlyDividendWords(held, { NVDA: { ...nvdaActions, dividends: paid(400, 60, -30) } }).text).toBe('$0.20 a year');
+    expect(yearlyDividendWords(held, { NVDA: { ...nvdaActions, dividends: paid(400, 60, -30) } }).text).toBe('US$0.20 a year');
   });
 
   it('is words, never a figure, when Lyra cannot be sure of it', () => {

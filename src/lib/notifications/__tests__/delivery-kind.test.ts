@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { kindFromStored, kindOfError, kindOfReply, mayHaveArrived, reasonText, recoveryOn, taggedKind, tagReason } from '../delivery-kind';
+import { canRetryScheduledRead, kindFromStored, kindOfError, kindOfReply, reasonText, recoveryOn, taggedKind, tagReason } from '../delivery-kind';
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -48,13 +48,12 @@ describe('the switch', () => {
     expect(recoveryOn()).toBe(true);
   });
 
-  it('keeps a claim only with the switch on, and only when the outcome is not a clear refusal', () => {
-    const timeout = { status: 'failed', failureKind: 'unknown' as const };
-    expect(mayHaveArrived(timeout)).toBe(false);
-    vi.stubEnv('DELIVERY_RECOVERY', 'on');
-    expect(mayHaveArrived(timeout)).toBe(true);
-    expect(mayHaveArrived({ status: 'failed' })).toBe(true);
-    expect(mayHaveArrived({ status: 'failed', failureKind: 'refused_retry' })).toBe(false);
-    expect(mayHaveArrived({ status: 'sent' })).toBe(false);
+  it.each(['off', 'on'])('allows a scheduled retry only for a proven temporary refusal with recovery %s', (mode) => {
+    vi.stubEnv('DELIVERY_RECOVERY', mode);
+    expect(canRetryScheduledRead({ status: 'failed', failureKind: 'unknown' })).toBe(false);
+    expect(canRetryScheduledRead({ status: 'failed' })).toBe(false);
+    expect(canRetryScheduledRead({ status: 'failed', failureKind: 'refused_final' })).toBe(false);
+    expect(canRetryScheduledRead({ status: 'failed', failureKind: 'refused_retry' })).toBe(true);
+    expect(canRetryScheduledRead({ status: 'sent' })).toBe(false);
   });
 });

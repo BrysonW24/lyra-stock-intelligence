@@ -4,6 +4,8 @@ Reads each active ticker's dividend history (yfinance, no key) and upserts one r
 date into `dividends`, with source name, URL and the time it was read (row 525). Safe to re-run: the
 primary key is (symbol, ex_date), so a repeat rewrites the same row.
 
+Then, in the same step, the day each US company next reports (next_results.py).
+
 Run: python -m workers.dividends.main
 """
 
@@ -12,9 +14,11 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Callable
 
+from workers.dividends import next_results
 from workers.stock_scanner.config import load_settings
 from workers.stock_scanner.log_safety import describe_error
 from workers.stock_scanner.logger import get_logger
+from workers.stock_scanner.same_company import AnotherCompany, CompanyCheck
 from workers.stock_scanner.supabase_repo import SupabaseRepository
 
 LOGGER = get_logger("dividends")
@@ -26,12 +30,14 @@ def source_url(symbol: str) -> str:
     return f"https://finance.yahoo.com/quote/{symbol}/history/?filter=div"
 
 
-def fetch_dividends(symbol: str) -> tuple[list[tuple[date, float]], str | None]:
-    """(ex-date, amount) pairs and the listing currency. Raises on a failed call."""
+def fetch_dividends(symbol: str, company: str = "") -> tuple[list[tuple[date, float]], str | None]:
+    """(ex-date, amount) pairs and the listing currency. Raises on a failed call, and AnotherCompany when the source
+    now gives this ticker a company other than `company`, the name Lyra saved for it."""
     import yfinance as yf
 
     ticker = yf.Ticker(symbol)
     series = ticker.dividends
+    CompanyCheck({symbol.upper(): company}).after_read(symbol, ticker)
     currency = None
     try:
         currency = ticker.fast_info.get("currency")
@@ -66,15 +72,19 @@ def record(
     *,
     fetch: Callable[[str], tuple[list[tuple[date, float]], str | None]] = fetch_dividends,
     now: datetime | None = None,
-) -> tuple[int, list[str]]:
-    """Returns (rows written, symbols whose read failed). A name with no dividends is not a failure."""
+) -> tuple[int, list[str], int]:
+    """Returns (rows written, symbols whose read failed, names refused as another company's). A name with no dividends
+    is not a failure. For a refused name nothing is written, and the rows kept before stay as they are."""
     read_at = now or datetime.now(timezone.utc)
     since = read_at.date() - timedelta(days=LOOKBACK_DAYS)
-    written = 0
+    written = another = 0
     failed: list[str] = []
     for symbol in symbols:
         try:
             pairs, currency = fetch(symbol)
+        except AnotherCompany:
+            another += 1  # counted, not named: this log is public
+            continue
         except Exception as exc:  # noqa: BLE001 - one bad name must not stop the rest
             LOGGER.warning("dividends %s: %s", symbol, describe_error(exc))
             failed.append(symbol)
@@ -83,7 +93,7 @@ def record(
         if rows:
             client.table("dividends").upsert(rows, on_conflict="symbol,ex_date").execute()
             written += len(rows)
-    return written, failed
+    return written, failed, another
 
 
 def table_missing(client: Any) -> bool:
@@ -104,17 +114,18 @@ def main() -> None:
     if table_missing(repo.client):
         print("::notice::dividends does not exist yet (migration 094 not applied), so nothing was recorded.")
         return
-    symbols = [ticker.symbol for ticker in repo.load_active_tickers()]
+    companies = {ticker.symbol: ticker.company_name or "" for ticker in repo.load_active_tickers()}
+    symbols = list(companies)
     if not symbols:
         LOGGER.info("No active tickers")
         return
     run_id = repo.create_run("dividends", "1d")
     try:
-        written, failed = record(repo.client, symbols, fetch=fetch_dividends)
+        written, failed, another = record(repo.client, symbols, fetch=lambda symbol: fetch_dividends(symbol, companies[symbol]))
         # Most reads failing is the provider being down; a few is a delisted or odd symbol.
         broken = len(failed) * 2 > len(symbols)
-        LOGGER.info("dividends: written=%s names=%s failed=%s", written, len(symbols), len(failed))
-        repo.finish_run(run_id, status="failed" if broken else "success", tickers_scanned=len(symbols) - len(failed), payload={"rows": written, "failed": failed[:50]})
+        LOGGER.info("dividends: written=%s names=%s failed=%s another_company=%s", written, len(symbols), len(failed), another)
+        repo.finish_run(run_id, status="failed" if broken else "success", tickers_scanned=len(symbols) - len(failed) - another, payload={"rows": written, "failed": failed[:50], "another_company": another})
     except Exception as exc:
         repo.finish_run(run_id, status="failed", error_message=describe_error(exc))
         LOGGER.error("Dividends failed: %s", describe_error(exc))
@@ -123,5 +134,20 @@ def main() -> None:
         raise SystemExit(1)
 
 
+def both(jobs: tuple[Callable[[], None], ...] = (main, next_results.main)) -> None:
+    """Every job runs, whatever became of the one before it, and any that failed fails the step."""
+    broken = False
+    for job in jobs:
+        try:
+            job()
+        except SystemExit as stopped:
+            broken = broken or bool(stopped.code)
+        except Exception as exc:  # noqa: BLE001 - told apart by its own line, and the next job still runs
+            LOGGER.error("%s stopped: %s", job.__module__, describe_error(exc))
+            broken = True
+    if broken:
+        raise SystemExit(1)
+
+
 if __name__ == "__main__":
-    main()
+    both()

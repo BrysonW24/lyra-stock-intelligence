@@ -25,6 +25,19 @@ import type { DashboardData, WatchlistRow } from '@/types/scanner';
 import { installMemoryStorage } from '../../../tests/setup/memory-storage';
 
 const nav = vi.hoisted(() => ({ path: '/', params: {} as Record<string, string> }));
+/**
+ * Nothing in a report is left to chance. A random number once held 43210, the made-up amount, and an id or a time could too.
+ * Set before Sentry loads and kept for the whole file, as Sentry reads when the page began only once.
+ */
+vi.hoisted(() => {
+  const now = Date.parse('2026-12-27T00:00:00Z');
+  vi.setSystemTime(now);
+  Object.defineProperty(performance, 'timeOrigin', { value: now, configurable: true });
+  vi.spyOn(performance, 'now').mockReturnValue(0);
+  vi.spyOn(Math, 'random').mockReturnValue(0.5);
+  let ids = 0;
+  vi.spyOn(crypto, 'randomUUID').mockImplementation(() => `00000000-0000-4000-8000-${String((ids += 1)).padStart(12, '0')}`);
+});
 vi.mock('next/navigation', async (importOriginal) => ({
   ...(await importOriginal<typeof import('next/navigation')>()),
   usePathname: () => nav.path,
@@ -95,10 +108,16 @@ beforeAll(() => {
       return { statusCode: 200 };
     }),
   });
+  // Left alone, Sentry ends its page load after a second of real time and stamps it a second late, inside whichever test
+  // is running by then. Ended here, a slow run and a quick one send the same reports.
+  Sentry.getActiveSpan()!.end();
 });
 afterAll(async () => {
   await Sentry.close();
   globalThis.fetch = realFetch;
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+  Reflect.deleteProperty(performance, 'timeOrigin');
 });
 
 function visit(address: string, page: string, params: Record<string, string> = {}) {
@@ -216,6 +235,10 @@ async function breakAndReport(pressed: HTMLElement) {
   expect(all).toContain(broke);
   expect(all).toContain('"type":"transaction"');
   expect(all).toContain('ui.interaction.click');
+  // The numbers, ids and times are the ones set here, so an amount found below was really sent.
+  const drawn = [...all.matchAll(/"(sample_rand|sent_at|(?:start_)?timestamp|performance\.timeOrigin|(?:event|trace|segment|(?:parent_)?span)_id)":"?([^",}]+)/g)];
+  expect(drawn.map(([, name]) => name)).toEqual(expect.arrayContaining(['sample_rand', 'event_id', 'timestamp']));
+  expect(drawn.filter(([, , value]) => !/^(?:0\.5|1798329600|2026-12-27T00:00:00\.000Z|(?:0{12}4000)?8000\d{12})$/.test(value!)).map(([pair]) => pair)).toEqual([]);
   expect(all).not.toMatch(PRIVATE);
   expect(all).not.toContain('"category":"ui.');
   expect(all).toContain('"infer_ip":"never"');
@@ -296,7 +319,7 @@ describe('a press', () => {
   it.each<[string, string, ReactElement, RegExp[]]>([
     ['a card\'s question, asked by the tap, then saved', '/ask', <ChatWidget key="a" open ask={{ question: QUESTION, card: 'QZXW', about: 'QZXW' }} onClose={() => {}} />, [/You asked: Should I trim QZXW/, /Save question/]],
     ['a saved question', '/ask', <ChatWidget key="s" open onClose={() => {}} />, [/^\s*Should I trim QZXW/]],
-    ['Plan, on the stock chosen and the limits', '/plan', PLAN, [/QZXW/, /Change ticker, currently QZXW/, /QZXW/, /Your limits, \$43,210 account/]],
+    ['Plan, on the stock chosen and the limits', '/plan', PLAN, [/QZXW/, /Change ticker, currently QZXW/, /QZXW/, /Your limits, US\$43,210 account/]],
     ['Practice, on a trade, its plan and its mood', '/education/practice', <PracticeView key="r" read={{ state: 'none' }} solo={false} />, [/Your QZXW trade/, /Yes, but I changed it/, /Rushed/, /^\s*Save\s*$/]],
     ['a watchlist row, then Edit level', '/watchlist', <WatchTriggers key="e" rows={[watched]} signals={[]} soloMode={false} />, [/^Show .*Edit level/, /Edit watch rule for QZXW/]],
   ])('on %s sends nothing', async (name, page, screenShown, steps) => {
@@ -370,6 +393,7 @@ describe('a press', () => {
   });
 });
 
+// Keep this one last: it puts the real clock back, so a test under it would not have the day set at the top.
 describe('time on a page', () => {
   it('is sent with the kind of page', () => {
     vi.useFakeTimers();

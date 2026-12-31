@@ -2,48 +2,46 @@
 import { Sentences } from '@/components/Sentences';
 import { TAP } from '@/lib/tap';
 
-import { ACCOUNT_BARS_NOTE } from '@/lib/format';
-
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
+import { AskTab } from '@/components/AskTab';
+import { exploreIsLit, isOnPage, PhoneBar } from '@/components/PhoneBar';
+import { barIsUp, leaveBar, type PhoneBarContents } from '@/components/between-pages';
+import { ASK_PATH, rememberPage } from '@/components/chat/ask-from';
 import { DualLauncher } from '@/components/DualLauncher';
 import { RatingPrompt } from '@/components/RatingPrompt';
 import { DemoConversionCta } from '@/components/DemoConversionCta';
 import { SetupReconfirm } from '@/components/onboarding/SetupReconfirm';
 import {
-  Bell,
   House,
-  Megaphone,
   Pin,
-  Sparkles,
-  Wand2,
   LayoutGrid,
   X,
   TrendingUp,
 } from 'lucide-react';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { DashboardData } from '@/types/scanner';
 import { LegalLinks } from '@/components/LegalLinks';
-import { useRelativeTime } from '@/lib/use-relative-time';
-import { scanFreshness, STALE_AFTER_HOURS } from '@/lib/scan-freshness';
+import type { ScanAge } from '@/lib/scan-freshness';
+import { FreshScan } from '@/components/FreshScan';
 import { ScanAgeStrip } from '@/components/ScanAgeStrip';
+import { ScanWords } from '@/components/ScanWords';
 import { APP_VERSION } from '@/lib/version';
-import { DataMark } from '@/components/phone/DataLabel';
 import { BrandLogo } from '@/components/BrandLogo';
+import { BAR_ROW } from '@/components/bar-row';
 import { DataUnavailable, needsLiveData } from '@/components/DataUnavailable';
-import { AlertStatusBadge } from '@/components/AlertStatusBadge';
+import { AlertsBell } from '@/components/AlertsBell';
 import { OfflineBanner } from '@/components/OfflineBanner';
 import { AccountMenu } from '@/components/AccountMenu';
 import { useModalDialog } from '@/components/useModalDialog';
-import { CHANGE_SETUP_HREF } from '@/lib/onboarding-beat';
 import { TickerQuickSearch } from '@/components/TickerQuickSearch';
 import { captureInteraction } from '@/lib/twin/capture';
+import { SIGN_IN, keepSignInReturn } from '@/lib/auth/sign-in-return';
 import { NavCustomizer } from '@/components/NavCustomizer';
 import { getPrimaryHrefs, setPrimaryHrefs, clearPrimaryHrefs, sanitizePrimaries } from '@/lib/nav-prefs';
 import { ExploreMenu } from '@/components/ExploreMenu';
-import { menuPages, NAV_BUCKETS, NAV_ITEMS, type NavItem } from '@/lib/nav-pages';
-import { ViewModeToggle } from '@/components/simple/ViewModeToggle';
-import { DEFAULT_VIEW_MODE, SHORT_NAV_HREFS, VIEW_HINT_SLOT_ID, SHORT_NAV_NAMES, SIMPLE_NAV_HREFS, SIMPLE_NAV_NAMES, type ViewMode } from '@/lib/view-mode';
+import { GOAL_PAGE, menuPages, NAV_BUCKETS, NAV_ITEMS, type NavItem } from '@/lib/nav-pages';
+import { DEFAULT_VIEW_MODE, SHORT_NAV_HREFS, SHORT_NAV_NAMES, SIMPLE_NAV_HREFS, SIMPLE_NAV_NAMES, type ViewMode } from '@/lib/view-mode';
 import type { LookingAround } from '@/lib/looking-around';
 import { isSupabaseConfigured } from '@/lib/supabase/client';
 import { openLauncher } from '@/lib/launcher-events';
@@ -53,12 +51,19 @@ import { dataSourceWords } from '@/lib/data-source-words';
 
 // The daily destinations on the phone bar and the standard Simple desktop header.
 function desktopTab(current: boolean) {
-  return `inline-flex min-h-11 min-w-11 items-center justify-center rounded-control px-[12px] text-sub ${current ? 'font-semibold text-blue-info' : 'text-ink-2 hover:bg-well hover:text-ink'}`;
+  // Closer together under 1180px, so the search keeps room to type in beside them.
+  return `inline-flex min-h-11 min-w-11 items-center justify-center rounded-control px-[12px] text-sub max-[1179px]:px-[8px] ${current ? 'font-semibold text-blue-info' : 'text-ink-2 hover:bg-well hover:text-ink'}`;
 }
 
 const PHONE_NAV_HREFS = ['/', '/watchlist', '/portfolio', '/updates'];
 
 const NAV_BY_HREF = new Map(NAV_ITEMS.map((item) => [item.href, item]));
+
+/**
+ * The room Skip to content leaves above the page: the top bar at its tallest (64px and its line), which stays over the
+ * page and grows by the phone's safe area. Without it the page's first row stops under the bar.
+ */
+const MAIN_TOP_ROOM = 'scroll-mt-[calc(65px+env(safe-area-inset-top))]';
 
 // The bottom bar / rail defaults, and how far the user may customise it. Home stays optional now -
 // the user owns the bar - but we keep at least one primary so the bar is never empty, and cap the
@@ -88,11 +93,14 @@ function rampColor(index: number): string {
   return LYRA_RAMP[pos < LYRA_RAMP.length ? pos : period - pos];
 }
 
+/** All the frame says about the page's data. It is sent to the browser with every page, so the scan's rows are not in it. */
+export type ShellData = Pick<DashboardData, 'generatedFrom' | 'latestRun' | 'unavailable'>;
+
 export interface AppShellProps {
   showBriefingInExplore?: boolean;
   /** Feedback becomes a GitHub issue here, so Explore has "Your feedback" beside Send feedback. */
   showYourFeedback?: boolean;
-  data: DashboardData;
+  data: ShellData;
   children: ReactNode;
   /**
    * Which shell to draw. Pages do not pass this - the server `AppShell` wrapper reads the
@@ -101,25 +109,34 @@ export interface AppShellProps {
   viewMode?: ViewMode;
   /** The reader's "Short navigation" setting. Off unless they turned it on; Simple view only. */
   shortNav?: boolean;
-  /** A visitor with no account on a public page (/updates, /whats-new): no Live chip, alert badge, bell or avatar - a Sign in link instead. */
+  /** A visitor with no account on a public page (/updates, /whats-new): no scan line, bell or account picture - a Sign in link instead. */
   signedOut?: boolean;
   /** This page's own figures are among what Ask answers from (the economy pages), so Ask's source line names them. */
   pageFigures?: boolean;
   /** Whether this request is a visitor looking around, from the server, so the note is in the first HTML. */
   lookingAround?: LookingAround;
+  /** What to say about the scan behind the page, from the server, so a phone's strip is in the first HTML. */
+  scanAgeAtStart?: ScanAge | null;
 }
 
 /**
  * The interactive shell. Render it through `AppShell` (the server wrapper in ./AppShell), which
  * resolves the view mode; import this directly only where there is no request to read (tests).
  */
-export function AppShellClient({ data, children, viewMode = DEFAULT_VIEW_MODE, shortNav = false, signedOut = false, showBriefingInExplore = true, showYourFeedback = false, pageFigures = false, lookingAround = null }: AppShellProps) {
-  const ago = useRelativeTime();
+export function AppShellClient({ data, children, viewMode = DEFAULT_VIEW_MODE, shortNav = false, signedOut = false, showBriefingInExplore = true, showYourFeedback = false, pageFigures = false, lookingAround = null, scanAgeAtStart = null }: AppShellProps) {
   const pathname = usePathname();
+  const router = useRouter();
+  // Any Sign in link in the app, wherever it is drawn: the page it was pressed on is kept, to come back to.
+  useEffect(() => {
+    const pressed = (event: MouseEvent) => {
+      if (event.target instanceof Element && event.target.closest('a')?.getAttribute('href') === SIGN_IN) keepSignInReturn();
+    };
+    document.addEventListener('click', pressed, true);
+    return () => document.removeEventListener('click', pressed, true);
+  }, []);
   const isSimple = viewMode === 'simple';
   const soloMode = !isSupabaseConfigured();
-  // Boundary-aware: /paper-bot must not also light up /paper (startsWith without the '/' boundary).
-  const isActive = (href: string) => (href === '/' ? pathname === '/' : pathname === href || pathname.startsWith(href + '/'));
+  const isActive = (href: string) => isOnPage(pathname, href);
   const navScrollRef = useRef<HTMLDivElement>(null);
 
   // Explore drawer: the ~30 non-daily surfaces live here, grouped by job. Close on navigation and on
@@ -161,9 +178,9 @@ export function AppShellClient({ data, children, viewMode = DEFAULT_VIEW_MODE, s
     return item.href === '/briefing' ? { ...item, label: briefingNavLabel(showBriefingInExplore) } : item;
   };
   const exploreName = short ? 'Research' : 'Explore';
-  const exploreItems = showBriefingInExplore ? NAV_ITEMS : NAV_ITEMS.filter(({ href }) => href !== '/briefing');
+  const exploreItems = NAV_ITEMS.filter(({ href }) => (showBriefingInExplore || href !== '/briefing') && !(soloMode && href === GOAL_PAGE));
   // The menu is the same in Simple and Full view: every page, under its plain name.
-  const menuItems = menuPages(showBriefingInExplore).map(named);
+  const menuItems = menuPages(showBriefingInExplore, soloMode).map(named);
   const primaryItems = primaryHrefs.map((href) => NAV_BY_HREF.get(href)).filter((i): i is NavItem => Boolean(i)).map(named);
 
   const phoneHrefs = short ? primaryHrefs : !isSimple && customPrimaries ? customPrimaries : PHONE_NAV_HREFS;
@@ -197,7 +214,12 @@ export function AppShellClient({ data, children, viewMode = DEFAULT_VIEW_MODE, s
   // (walk 20 Dec: Explore was lit on every /account page).
   const onMenuPage = menuItems.some((item) => isActive(item.href));
   const exploreActive = onMenuPage && !primaryItems.some((item) => isActive(item.href));
-  const phoneExploreActive = onMenuPage && !phoneItems.some((item) => isActive(item.href));
+  const bar: PhoneBarContents = { items: phoneItems.map(({ href, short: name, icon }) => ({ href, short: name, icon })), exploreName, explorePages: menuItems.map((item) => item.href), daily };
+  // Before paint, so there is never a frame with two bars or with none.
+  useLayoutEffect(() => (signedOut ? undefined : barIsUp()), [signedOut]);
+  useEffect(() => {
+    if (!signedOut) leaveBar(bar);
+  });
   useEffect(() => {
     closeExplore();
   }, [pathname]);
@@ -218,8 +240,8 @@ export function AppShellClient({ data, children, viewMode = DEFAULT_VIEW_MODE, s
     captureInteraction({ eventType: 'session_open' });
   }, []);
 
-  // What's New dot: only when THIS version has not been seen. A hardcoded always-on badge
-  // trains users to ignore it - the whole point of the megaphone. Visiting /whats-new
+  // What's New dot: only when THIS version has not been seen. A dot that is always on
+  // teaches people to ignore it. Visiting /whats-new
   // stamps the version; state starts false so SSR and first client paint agree.
   const [hasUnseenRelease, setHasUnseenRelease] = useState(false);
   useEffect(() => {
@@ -273,7 +295,7 @@ export function AppShellClient({ data, children, viewMode = DEFAULT_VIEW_MODE, s
             </Link>
           </div>
         </header>
-        <main id="main" tabIndex={-1} className="mx-auto max-w-5xl px-3 py-2.5 outline-none md:px-5 md:py-4">
+        <main id="main" tabIndex={-1} className={`${MAIN_TOP_ROOM} mx-auto max-w-5xl px-3 py-2.5 outline-none md:px-5 md:py-4`}>
           {children}
         </main>
         <footer className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-2 border-t border-line px-3 py-2 text-xs text-ink-dim md:px-5">
@@ -295,7 +317,7 @@ export function AppShellClient({ data, children, viewMode = DEFAULT_VIEW_MODE, s
       </a>
       {!daily && (
         <aside className="glass-chrome fixed bottom-0 left-0 top-0 z-30 hidden w-[72px] flex-col border-r border-line xl:flex">
-          <Link href="/" aria-label="Lyra home" tabIndex={-1} className="grid h-14 shrink-0 place-items-center border-b border-line">
+          <Link href="/" aria-label="Lyra home" className="grid h-[60px] shrink-0 place-items-center border-b border-line">
             <BrandLogo size={30} />
           </Link>
           {/* Slim rail: the daily-drivers, then one Explore door to everything else. The 30 research
@@ -315,23 +337,17 @@ export function AppShellClient({ data, children, viewMode = DEFAULT_VIEW_MODE, s
                   isActive(item.href) ? 'bg-accent-tint text-accent ring-1 ring-accent/40' : 'hover:bg-panel'
                 }`}
               >
-                <item.icon size={18} style={isActive(item.href) ? undefined : { color: rampColor(i) }} className={isActive(item.href) ? undefined : 'opacity-75 transition group-hover:opacity-100'} />
+                <item.icon aria-hidden size={18} style={isActive(item.href) ? undefined : { color: rampColor(i) }} className={isActive(item.href) ? undefined : 'opacity-75 transition group-hover:opacity-100'} />
                 <span data-rail-label className="max-w-full truncate text-xs leading-none">{item.short}</span>
               </Link>
             ))}
-            {short && (
-              <button
-                type="button"
-                data-count="ask-open"
-                onClick={() => openLauncher('chat')}
-                aria-label="Ask Lyra"
-                aria-haspopup="dialog"
-                className="group relative flex min-h-11 w-16 shrink-0 flex-col items-center justify-center gap-0.5 rounded-cell py-1 text-ink-2 transition hover:bg-panel"
-              >
-                <Sparkles size={18} className="text-pending opacity-75 transition group-hover:opacity-100" />
-                <span data-rail-label className="max-w-full truncate text-xs leading-none">Ask</span>
-              </button>
-            )}
+            <AskTab
+              place="rail"
+              pathname={pathname}
+              pageFigures={pageFigures}
+              look="flex min-h-11 w-16 shrink-0 flex-col items-center justify-center gap-[4px] rounded-cell py-1 transition hover:bg-panel"
+              word="max-w-full truncate text-xs leading-none"
+            />
             <span aria-hidden className="mb-1 mt-1 h-px w-7 shrink-0 bg-line" />
             <button
               type="button"
@@ -345,7 +361,7 @@ export function AppShellClient({ data, children, viewMode = DEFAULT_VIEW_MODE, s
                 exploreActive ? 'bg-accent-tint text-accent ring-1 ring-accent/40' : 'text-ink-2 hover:bg-panel'
               }`}
             >
-              <LayoutGrid size={18} className={exploreActive ? undefined : 'opacity-75 transition group-hover:opacity-100'} />
+              <LayoutGrid aria-hidden size={18} className={exploreActive ? undefined : 'opacity-75 transition group-hover:opacity-100'} />
               <span data-rail-label className="max-w-full truncate text-xs leading-none">{short ? exploreName : 'Explore'}</span>
             </button>
           </nav>
@@ -357,175 +373,48 @@ export function AppShellClient({ data, children, viewMode = DEFAULT_VIEW_MODE, s
           Room under the page for the fixed tab bar, so the footer's Disclaimer and Support can be
           reached at full scroll (walk 20 Dec: footer 718-812, bar from 740). The bar is its line (1)
           + 6 above + the 51px tab + max(safe area, 14) below; from there on it is gone. */}
-      <div className={`pb-[calc(58px+max(env(safe-area-inset-bottom),14px))] ${daily ? 'lg:pb-0' : 'xl:pb-0 xl:pl-[72px]'}`}>
+      <div className={`pb-[var(--lyra-bar)] [--lyra-bar:calc(58px+max(env(safe-area-inset-bottom),14px))] ${daily ? 'lg:[--lyra-bar:0px]' : 'xl:pl-[72px] xl:[--lyra-bar:0px]'}`}>
         <header
-          className="glass-chrome sticky top-0 z-20 border-b border-line"
+          // It steps aside while a phone's keyboard is up on the Ask page (ask-page-v3.html, 24): the chat sets the mark.
+          className="glass-chrome sticky top-0 z-20 border-b border-line [html[data-asking]_&]:hidden"
           style={{ paddingTop: 'env(safe-area-inset-top)' }}
         >
-          {/* Up to 1024px the header is tight: a tablet (768) left the search 1px wide (row 641), so the
-                compact logo, a smaller gap and the time alone in the scan chip make room for it. The
-                smaller gap starts at 640: signed in with touch, 640-767 had no room to spare. */}
-          <div className={`flex h-[64px] items-center gap-[12px] px-[16px] sm:h-14 sm:gap-3 sm:px-3 md:px-5 sm:max-lg:gap-2 ${daily ? 'lg:h-[64px] lg:gap-[12px] lg:px-[16px]' : ''}`}>
-            <Link href="/" aria-label="Lyra home" className={`hidden min-w-[150px] items-center ${daily ? '' : 'lg:flex'} ${TAP}`}>
-              <BrandLogo size={26} showWordmark />
-            </Link>
-            <Link href="/" aria-label="Lyra home" className={`flex min-h-11 min-w-11 shrink-0 items-center justify-center max-sm:-mx-[6px] ${daily ? 'lg:-mx-[6px]' : 'lg:hidden'}`}>
-              <BrandLogo size={32} className="sm:max-lg:[&_svg]:size-[24px]" />
+          {/* Four things and one line of text (mockups/top-bar-v3.html): logo, search, how fresh the data is, the bell and
+              the account's picture. What is set once, or read once, is behind the picture. */}
+          <div className={BAR_ROW}>
+            {/* From 1280 Full view and the short menu have the logo at the top of the side rail, so the bar does not repeat it. */}
+            <Link href="/" aria-label="Lyra home" className={`-mx-[6px] flex min-h-11 min-w-11 shrink-0 items-center justify-center ${daily ? '' : 'xl:hidden'}`}>
+              <BrandLogo size={32} />
             </Link>
             <TickerQuickSearch daily={daily} />
             {daily && (
-              <nav aria-label="Sections" className="mx-[4px] hidden flex-1 items-center lg:flex">
+              <nav aria-label="Sections" className="hidden flex-1 items-center lg:flex min-[1180px]:mx-[4px]">
                 {phoneItems.map((item) => (
                   <Link key={item.href} href={item.href} aria-current={isActive(item.href) ? 'page' : undefined} className={desktopTab(isActive(item.href))}>
                     {item.short}
                   </Link>
                 ))}
-                <button type="button" aria-haspopup="dialog" aria-label="Ask Lyra" data-count="ask-open" onClick={() => openLauncher('chat')} className={desktopTab(false)}>
-                  Ask
-                </button>
-                <button type="button" aria-haspopup="dialog" aria-expanded={exploreOpen} data-tour="explore" data-count="explore-open" onClick={() => setExploreOpen(true)} className={desktopTab(phoneExploreActive)}>
+                <AskTab place="menu" pathname={pathname} pageFigures={pageFigures} />
+                <button type="button" aria-haspopup="dialog" aria-expanded={exploreOpen} data-tour="explore" data-count="explore-open" onClick={() => setExploreOpen(true)} className={desktopTab(exploreIsLit(bar, pathname))}>
                   Explore
                 </button>
               </nav>
             )}
 
-            {/* Market status: honest about demo vs live vs stale. Green pulse when the scan is
-                live and fresh; amber static DEMO chip on sample data; amber/red "Stale" chip
-                when the last scan failed/skipped or is older than ~2x the scan cadence, so a
-                dead cron never keeps a confident green badge. */}
-            {signedOut ? null : data.generatedFrom === 'demo' && soloMode ? null : data.generatedFrom === 'demo' ? (
-              <span
-                title="Demo data - illustrative sample signals, not a live market scan"
-                className="hidden items-center gap-1.5 rounded-cell border border-accent-border/60 bg-accent-tint px-2 py-1.5 text-xs font-medium text-accent sm:flex"
-              >
-                <span className="inline-flex h-2 w-2 rounded-full bg-accent" />
-                DEMO <DataMark kind="sample" />
-              </span>
-            ) : data.unavailable ? (
-              <span
-                title="Live data could not be loaded"
-                className="hidden items-center gap-1.5 rounded-cell border border-negative/40 bg-negative/10 px-2 py-1.5 text-xs font-medium text-negative sm:flex"
-              >
-                <span className="inline-flex h-2 w-2 rounded-full bg-negative" />
-                Unavailable
-              </span>
-            ) : (() => {
-              const runFailed = data.latestRun.status === 'failed' || data.latestRun.status === 'skipped';
-              const { stale, hoursAgo } = scanFreshness(data.latestRun.finishedAt);
-              if (runFailed || stale) {
-                const failed = runFailed;
-                return (
-                  <span
-                    title={
-                      failed
-                        ? `Last scan ${data.latestRun.status} - data may be incomplete (${ago(data.latestRun.finishedAt)})`
-                        : `Stale - last scan ${ago(data.latestRun.finishedAt)}, older than the ${STALE_AFTER_HOURS}h freshness window`
-                    }
-                    className={`hidden items-center gap-1.5 rounded-cell border px-2 py-1.5 text-xs font-medium sm:flex ${
-                      failed
-                        ? 'border-negative/40 bg-negative/10 text-negative'
-                        : 'border-accent-border/60 bg-accent-tint text-accent'
-                    }`}
-                  >
-                    <span className={`inline-flex h-2 w-2 rounded-full ${failed ? 'bg-negative' : 'bg-accent'}`} />
-                    {!failed && data.latestRun.finishedAt ? <DataMark kind="stale" /> : null}
-                    {!data.latestRun.finishedAt
-                      ? 'No scan yet'
-                      : failed
-                      ? `Scan ${data.latestRun.status.toUpperCase()}`
-                      : `${hoursAgo >= 24 ? `${Math.round(hoursAgo / 24)}d` : `${Math.round(hoursAgo)}h`} ago`}
-                  </span>
-                );
-              }
-              return (
-                <span
-                  title={`Alert scan finished ${ago(data.latestRun.finishedAt)}. Prices show their own source read times. ${ACCOUNT_BARS_NOTE} Scans about every 30 minutes.`}
-                  className="hidden items-center gap-1.5 rounded-cell border border-positive/40 bg-positive-tint px-2 py-1.5 text-xs font-medium text-positive sm:flex"
-                >
-                  <span className="inline-flex h-2 w-2 rounded-full bg-positive" />
-                  <span className="sm:max-lg:hidden">Scanned</span>
-                  {/* Held width: the time arrives after load and must not push the header along. */}
-                  <span className="inline-block min-w-[5.25rem] whitespace-nowrap">{ago(data.latestRun.finishedAt)}</span>
-                </span>
-              );
-            })()}
-
-            {/* The one switch between the calm front door and the full desk. Hidden on the
-                narrowest screens where the header has no room - Settings carries it there. */}
-            <span className={`hidden sm:inline-flex ${daily ? 'lg:hidden' : ''}`}>
-              <ViewModeToggle mode={viewMode} />
-            </span>
-
-            {/* Row 520, A8: a phone bar is logo, search and account. Below 640px the alert pill and the
-                Live Wire bell step out of the bar; the account menu carries both (its button opens on
-                the alert mode, and it lists Live Wire). */}
-            {!signedOut && (
-              <span className={`hidden sm:contents ${daily ? 'lg:hidden' : ''}`}>
-            <AlertStatusBadge />
-
-            {/* Live Wire shortcut - the feed is one tap from anywhere. The icon has no
-                status dot: a green dot looked like another unread notice on a phone. From 640 to
-                767 it stays in the account menu instead: signed in, with the scan pill at its
-                longest and touch-sized buttons, the bar ran 31px past the screen there. */}
-            <Link
-              href="/wire"
-              title="Latest news - the live signal feed"
-              aria-label="Latest news"
-              className={`relative hidden h-11 w-11 shrink-0 place-items-center rounded-cell border border-line-strong bg-panel text-ink-2 transition hover:border-positive/40 md:grid hover:text-positive sm:h-9 sm:w-9 ${TAP}`}
-            >
-              <Bell size={16} />
-            </Link>
-              </span>
-            )}
-
-            {/* Megaphone -> in-product changelog (Wiz pattern). Amber dot = an UNSEEN release.
-                Not on a phone: the bar has no room for it there (it cut the search box to
-                "Search a"), and the account menu already carries "What's new" - with this dot on
-                its button there, so an unseen release is still signalled. Shown from 1024, but not in
-                the daily view, whose bar has no room for it at any width: at 768
-                to 1023 with touch it and Change my setup pushed the bar past the screen, and the
-                account menu carries both. */}
-            <Link
-              href="/whats-new"
-              title="What's new"
-              aria-label="What's new"
-              className={`relative hidden h-9 w-9 shrink-0 place-items-center rounded-cell border border-line-strong bg-panel text-ink-2 transition hover:text-ink ${daily ? '' : 'lg:grid'} ${TAP}`}
-            >
-              <Megaphone size={16} />
-              {hasUnseenRelease && (
-                <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-accent ring-2 ring-panel" />
+            {/* One group at the right edge: how fresh the data is, then the two buttons. */}
+            <div data-bar-end className="ml-auto flex shrink-0 items-center gap-[12px]">
+              {/* On demo data Solo says nothing here: the strip under the bar does. */}
+              {soloMode && data.generatedFrom === 'demo' ? null : (
+                <ScanWords run={data.latestRun} start={scanAgeAtStart} demo={data.generatedFrom === 'demo'} unavailable={Boolean(data.unavailable)} />
               )}
-            </Link>
-
-            {signedOut ? (
-              <Link
-                href="/auth/login"
-                className={`inline-flex min-h-[44px] items-center rounded-cell border border-line-strong bg-panel px-3 text-sm font-medium text-ink transition hover:text-accent sm:min-h-9 ${TAP}`}
-              >
-                Sign in
-              </Link>
-            ) : (
-              <>
-            {/* Plain /onboarding sends a visitor who has finished setup straight back home, so
-                this button did nothing. The replay address opens it on their own answers. */}
-            <Link
-              href={CHANGE_SETUP_HREF}
-              title="Change my setup"
-              aria-label="Change my setup"
-              className={`hidden h-9 w-9 shrink-0 place-items-center rounded-cell border border-line-strong bg-panel text-ink-2 transition hover:text-ink ${daily ? '' : 'lg:grid'} ${TAP}`}
-            >
-              <Wand2 size={16} />
-            </Link>
-
-            <AccountMenu unseenRelease={hasUnseenRelease} daily={daily} />
-              </>
-            )}
+              <div className="flex items-center gap-[4px]">
+                {/* A phone's bar is logo, search and account: there the menu carries Alerts and Latest news. */}
+                <span className="hidden sm:contents"><AlertsBell /></span>
+                <AccountMenu unseenRelease={hasUnseenRelease} viewMode={viewMode} />
+              </div>
+            </div>
           </div>
         </header>
-
-        {/* The Simple / Full note opens here, in the page's flow, so it never covers the page.
-            Hidden below 640 with the switch itself. */}
-        <div id={VIEW_HINT_SLOT_ID} className={`hidden px-3 sm:block md:px-5 ${daily ? 'lg:hidden' : ''}`} />
 
         {data.generatedFrom === 'demo' && (
           <div className="flex items-center justify-center gap-1.5 border-b border-accent-border/50 bg-accent-tint/60 px-3 py-1.5 text-center text-xs text-accent md:px-5">
@@ -546,13 +435,13 @@ export function AppShellClient({ data, children, viewMode = DEFAULT_VIEW_MODE, s
         )}
 
         {/* The header's scan mark is hidden under 640px: there the same thing is said in words. */}
-        {!signedOut && data.generatedFrom !== 'demo' && !data.unavailable ? <ScanAgeStrip run={data.latestRun} /> : null}
+        {!signedOut && data.generatedFrom !== 'demo' && !data.unavailable ? <><FreshScan run={data.latestRun} /><ScanAgeStrip run={data.latestRun} start={scanAgeAtStart} /></> : null}
 
         <OfflineBanner />
 
         {/* One page width for every page (walk 20 Dec: at 1280 the column sat at x 19, 58, 276, 366...):
             the laptop frames' column, 1120px centred with 24px inside, so pages start where Home does. */}
-        <main id="main" tabIndex={-1} className="mx-auto min-h-[calc(100dvh-64px)] w-full max-w-[1120px] px-[16px] py-[12px] outline-none md:px-[24px] md:py-4">
+        <main id="main" tabIndex={-1} className={`${MAIN_TOP_ROOM} mx-auto min-h-[calc(100dvh-64px)] w-full max-w-[1120px] px-[16px] py-[12px] outline-none md:px-[24px] md:py-4`}>
           <DemoConversionCta start={lookingAround} />
           {data.unavailable && needsLiveData(pathname) ? <DataUnavailable what="your book and the latest scan" /> : children}
         </main>
@@ -563,56 +452,7 @@ export function AppShellClient({ data, children, viewMode = DEFAULT_VIEW_MODE, s
         </footer>
       </div>
 
-      <nav
-        className={`glass-chrome fixed bottom-0 left-0 right-0 z-30 border-t border-line ${daily ? 'lg:hidden' : 'xl:hidden'}`}
-        style={{
-          paddingBottom: 'max(env(safe-area-inset-bottom), 14px)',
-          paddingLeft: 'env(safe-area-inset-left)',
-          paddingRight: 'env(safe-area-inset-right)',
-        }}
-        aria-label="Primary"
-      >
-        <div ref={navScrollRef} className="flex items-stretch px-[2px] pt-[6px]">
-          {phoneItems.map((item) => (
-            <Link
-              href={item.href}
-              key={item.href}
-              aria-current={isActive(item.href) ? 'page' : undefined}
-              className={`flex min-h-11 min-w-11 flex-1 flex-col items-center justify-center gap-[2px] py-[7px] text-[12px] transition ${
-                isActive(item.href) ? 'font-semibold text-blue-info' : 'text-ink-3 active:bg-panel'
-              }`}
-            >
-              <item.icon size={18} strokeWidth={1.75} />
-              <span className="whitespace-nowrap leading-[17px] tracking-tight">{item.short}</span>
-            </Link>
-          ))}
-          <button
-            type="button"
-            data-count="ask-open"
-            onClick={() => openLauncher('chat')}
-            aria-label="Ask Lyra"
-            aria-haspopup="dialog"
-            className="flex min-h-11 min-w-11 flex-1 flex-col items-center justify-center gap-[2px] py-[7px] text-[12px] text-ink-3 transition active:bg-panel"
-          >
-            <Sparkles size={18} strokeWidth={1.75} />
-            <span className="whitespace-nowrap leading-[17px] tracking-tight">Ask</span>
-          </button>
-          <button
-            type="button"
-            data-tour="explore"
-            data-count="explore-open"
-            onClick={() => setExploreOpen(true)}
-            aria-haspopup="dialog"
-            aria-expanded={exploreOpen}
-            className={`flex min-h-11 min-w-11 flex-1 flex-col items-center justify-center gap-[2px] py-[7px] text-[12px] transition ${
-              phoneExploreActive ? 'font-semibold text-blue-info' : 'text-ink-3 active:bg-panel'
-            }`}
-          >
-            <LayoutGrid size={18} strokeWidth={1.75} />
-            <span className="whitespace-nowrap leading-[17px] tracking-tight">{exploreName}</span>
-          </button>
-        </div>
-      </nav>
+      <PhoneBar bar={bar} pathname={pathname} pageFigures={pageFigures} scrollRef={navScrollRef} exploreOpen={exploreOpen} onExplore={() => setExploreOpen(true)} />
 
       {/* Explore drawer - every surface behind the daily-drivers, grouped by the job it does. Opens
           from the rail/bottom-bar Explore control; closes on backdrop, X, Escape, or navigation. */}
@@ -622,14 +462,14 @@ export function AppShellClient({ data, children, viewMode = DEFAULT_VIEW_MODE, s
           <button type="button" tabIndex={-1} aria-label={`Close ${exploreName}`} className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={closeExplore} />
           <div
             ref={explorePanelRef}
-            className="relative ml-auto flex h-full w-full max-w-[440px] flex-col border-l border-line-strong bg-ground shadow-2xl"
+            // A laptop has every group open in two columns (explore-v3.html), so there the menu is as wide as they need.
+            className={`relative ml-auto flex h-full w-full max-w-[440px] flex-col border-l border-line-strong bg-ground shadow-2xl ${customizing ? '' : 'lg:mr-auto lg:max-w-[1192px] lg:border-r'}`}
             style={{ paddingBottom: 'env(safe-area-inset-bottom)', paddingRight: 'env(safe-area-inset-right)' }}
           >
             <div
               className="flex items-center gap-[12px] px-[16px] py-[12px]"
               style={{ paddingTop: 'max(12px, env(safe-area-inset-top))' }}
             >
-              {!customizing && <BrandLogo size={32} />}
               <h2 className="text-title font-bold tracking-tight text-ink-title">{customizing ? 'Customise your bar' : exploreName}</h2>
               {customizing && <span className="hidden text-xs text-ink-3 sm:inline">Drag to reorder, add or remove</span>}
               <div className="ml-auto flex items-center gap-2">
@@ -645,7 +485,7 @@ export function AppShellClient({ data, children, viewMode = DEFAULT_VIEW_MODE, s
                       : 'border-line-strong bg-panel text-ink-2 hover:text-ink'
                   }`}
                 >
-                  <Pin size={12} />
+                  <Pin aria-hidden size={12} />
                   {customizing ? 'Done' : 'Customise'}
                 </button>
                 )}
@@ -656,7 +496,7 @@ export function AppShellClient({ data, children, viewMode = DEFAULT_VIEW_MODE, s
                   aria-label="Close"
                   className="grid h-11 w-11 place-items-center rounded-full border border-line-strong bg-panel text-ink-2 transition hover:text-ink"
                 >
-                  <X size={ICON.body} />
+                  <X aria-hidden size={ICON.body} />
                 </button>
               </div>
             </div>
@@ -684,6 +524,13 @@ export function AppShellClient({ data, children, viewMode = DEFAULT_VIEW_MODE, s
                     closeExplore();
                     openLauncher('feedback');
                   }}
+                  onAsk={() => {
+                    closeExplore();
+                    // As the bars do: the page on a phone, and beside this page where there is room for both.
+                    if (pathname !== ASK_PATH && !window.matchMedia(daily ? '(max-width: 1023px)' : '(max-width: 1279px)').matches) return openLauncher('chat');
+                    rememberPage(pathname, pageFigures);
+                    router.push(ASK_PATH);
+                  }}
                 />
               )}
             </div>
@@ -691,7 +538,8 @@ export function AppShellClient({ data, children, viewMode = DEFAULT_VIEW_MODE, s
         </div>
       )}
 
-      <DualLauncher floating={!daily} pageFigures={pageFigures} />
+      {/* No floating button: Ask is in every bar, and Feedback is in Explore, Account and Ask (ask-way-in-v3.html). */}
+      <DualLauncher floating={false} pageFigures={pageFigures} />
       <RatingPrompt />
       <SetupReconfirm />
     </div>

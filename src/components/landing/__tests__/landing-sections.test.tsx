@@ -174,6 +174,21 @@ describe('Ask Lyra', () => {
     expect(text()).toContain('Never places a trade.');
   });
 
+  it('prints the name of a maker it holds no logo for, in place of a picture', () => {
+    render(ask());
+    expect(screen.getByTitle('Claude').querySelector('img')).not.toBeNull();
+    expect(screen.getByTitle('xAI').querySelector('img')).toBeNull();
+    expect(screen.getByTitle('xAI').textContent).toBe('xAI');
+  });
+
+  it('keeps that name dark on its white tile, whichever theme the page is in', () => {
+    render(ask());
+    const tile = screen.getByTitle('xAI');
+    expect(tile.style.background).toMatch(/^(#fff|rgb\(255, 255, 255\)|white)$/);
+    // The theme's rules recolour the page's ink classes. Ink set on the element itself is out of their reach.
+    expect(screen.getByText('xAI').style.color).toBe('rgb(14, 30, 58)');
+  });
+
   it('marks the chat as an example and reads it out as one picture', () => {
     render(ask());
     expect(screen.getByRole('img', { name: /^An example chat\./ })).toBeTruthy();
@@ -189,7 +204,7 @@ describe('Ask Lyra', () => {
   it('leaves memory out of Solo and says the book stays on the device', () => {
     render(ask({ soloMode: true }));
     expect(text()).not.toContain('What you ask it to remember');
-    expect(text()).toContain('Your book stays on this device unless you tick Include my book.');
+    expect(text()).toContain('Your book stays on this device unless you tick Include my portfolio.');
   });
 });
 

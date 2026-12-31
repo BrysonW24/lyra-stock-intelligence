@@ -1,5 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { readOwnNames } from '@/lib/added-names';
 import { companyLine, knownGroupName } from '@/lib/group-names';
+import { accountTradeCurrency } from '@/lib/symbols';
 import { buildChanges, type AddRecord, type MadeChange, type TargetNow, type TradeRecord } from './made';
 
 /**
@@ -74,7 +76,7 @@ export async function readMadeChanges(supabase: SupabaseClient, userId: string):
       id: row.id, kind: row.kind, symbol: row.symbol, quantity: row.quantity, price: row.price,
       target: row.target_id, at: row.created_at, undoneAt: row.undone_at,
     })),
-    trades: (trades.data ?? []) as TradeRecord[],
+    trades: ((trades.data ?? []) as TradeRecord[]).map((trade) => ({ ...trade, currency: accountTradeCurrency(trade.symbol, trade.currency) })),
     targets,
   });
   const companies = await companyLines(supabase, changes.map((change) => change.symbol));
@@ -88,7 +90,10 @@ async function companyLines(supabase: SupabaseClient, symbols: string[]): Promis
   if (!unique.length) return lines;
   try {
     const { data } = await supabase.from('stock_tickers').select('symbol, company_name, category').in('symbol', unique);
-    for (const row of (data ?? []) as Array<{ symbol: string; company_name: string | null; category: string | null }>) {
+    const listed = (data ?? []) as Array<{ symbol: string; company_name: string | null; category: string | null }>;
+    // These are the reader's own changes, so a company they added themselves is named too.
+    const known = new Set(listed.map((row) => row.symbol));
+    for (const row of [...listed, ...(await readOwnNames(unique.filter((symbol) => !known.has(symbol))))]) {
       const line = companyLine(row.company_name && row.company_name !== row.symbol ? row.company_name : null, knownGroupName(row.category));
       if (line) lines.set(row.symbol, line);
     }

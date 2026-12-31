@@ -65,6 +65,20 @@ afterEach(() => {
   world.calls = [];
 });
 
+describe('the practice trades behind the comparison', () => {
+  it('come largest first in the one currency, with one that has no rate last and in its own', async () => {
+    account(10_000, 'AUD');
+    world.rates = { USDAUD: 1.5 };
+    // BHP.AX looks larger than NVDA until US dollars are turned into Australian ones.
+    world.tables.paper_trades = [trade('VOD.L', 90, 100), trade('BHP.AX', 50, 24), { ...trade('NVDA', 100, 10), signal_snapshot: { stage: 'crowded' } }];
+    expect((await loadTwinReflection(NOW))?.practiceTrades).toEqual([
+      { symbol: 'NVDA', day: '2026-12-01', size: 1500, currency: 'AUD', sizePct: 15, late: true },
+      { symbol: 'BHP.AX', day: '2026-12-01', size: 1200, currency: 'AUD', sizePct: 12, late: false },
+      { symbol: 'VOD.L', day: '2026-12-01', size: 9000, currency: null, sizePct: null, late: false },
+    ]);
+  });
+});
+
 describe('average position, in the currency the cash is in', () => {
   it('turns US shares into Australian dollars before dividing by Australian cash', async () => {
     account(10_000, 'AUD');
@@ -137,6 +151,23 @@ describe('a practice account that could not be read', () => {
     world.tables.paper_trades = trades;
     account(10_000, 'AUD');
     expect(await factors()).toEqual(['Average position ~15% of capital vs your 10% stated cap.']);
+  });
+
+  it('names the cash saved in setup when that is what was not read, and never says no risk was set', async () => {
+    world.constraints = { unread: true };
+    world.tables.paper_trades = trades;
+    const twin = await loadTwinReflection(NOW);
+    const line = "Lyra could not read the cash you saved in setup just now, so your average position isn't counted here.";
+    expect(twin?.reconciliation.factors).toEqual([line]);
+    expect(twin?.observations).toContain(line);
+    expect(twin?.reconciliation.summary).toContain('could not be read just now');
+    expect(twin?.reconciliation.summary).not.toContain('not set');
+  });
+
+  it('still says no risk was set for a reader whose settings were read and hold none', async () => {
+    world.constraints = { cashAvailable: 50_000, baseCurrency: 'AUD' };
+    world.tables.paper_trades = trades;
+    expect((await loadTwinReflection(NOW))?.reconciliation.summary).toContain('is not set');
   });
 
   it('says nothing about it when there is no practice trade to measure', async () => {

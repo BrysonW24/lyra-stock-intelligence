@@ -1,0 +1,7 @@
+{
+  "title": "Fewer Circle member reads",
+  "highlights": [
+    "Reading multiple Circle member records now uses one ordered Redis batch while preserving missing-record and database-copy handling. Incomplete or refused batches fail explicitly."
+  ],
+  "bump": "patch"
+}

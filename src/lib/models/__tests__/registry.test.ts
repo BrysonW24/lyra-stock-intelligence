@@ -1,8 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
 import { MODEL_GROUPS, ROADMAP, STAGE_LABEL } from '../registry';
 import { SURFACE_LABELS } from '../../surfaces';
+import { appRoutes } from '../../../../tests/e2e/routes';
 
 /**
  * The /models registry is the app's public claim about what its models are and how far they have
@@ -12,6 +11,7 @@ import { SURFACE_LABELS } from '../../surfaces';
  */
 
 const ALL_ENTRIES = MODEL_GROUPS.flatMap((g) => g.entries);
+const pages = appRoutes();
 
 describe('models registry integrity', () => {
   it('has unique keys and complete fields on every entry', () => {
@@ -39,8 +39,8 @@ describe('models registry integrity', () => {
     for (const e of ALL_ENTRIES) {
       if (!e.surface) continue;
       expect(SURFACE_LABELS[e.surface.href], `${e.key} links unregistered ${e.surface.href}`).toBeTruthy();
-      const page = join(process.cwd(), 'src', 'app', e.surface.href.slice(1), 'page.tsx');
-      expect(existsSync(page), `${e.key} links ${e.surface.href} but ${page} does not exist`).toBe(true);
+      // The app's own page list: it knows a page kept in a folder of its own, such as emerging-winners/(list)/page.tsx.
+      expect(pages, `${e.key} links ${e.surface.href}, which is not a page`).toContain(e.surface.href);
     }
   });
 

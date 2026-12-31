@@ -65,10 +65,22 @@ export type ParseResult =
   /** `explains` is the notes that only say how the files were read; the others are about a row to check. `traded` is every share in the files, held or not. `unplaced` is the shares whose exchange no file gives. */
   | {
       ok: true; broker: Broker; rows: ImportRow[]; issues: ImportIssue[]; notes: string[]; explains: string[]; traded: string[]; unplaced?: string[];
+      /**
+       * How many buys and sells were read, one listed twice counted once. Shares from a reinvestment or an opening balance
+       * count as a buy, as they are read as one. The rows of a list of what is held do not count. Left out when that
+       * is all there is, and for a statement's trades chosen with other trades, as the two are read apart and may list
+       * the same one.
+       */
+      tradeCount?: number;
       /** What was sold, with the purchases each sale used. A share sold out of has sales and no row. */
       sales: FileSale[];
       /** Shares the files sell more of than they show bought, so none of their sales is in `sales`. */
       unmatchedSales: string[];
+      /**
+       * Every sale of those shares, with no purchase: the purchases a sale used depend on the ones before the files
+       * start, so none of the ones the files do show is put against it. `pieces` is empty.
+       */
+      salesWithNoPurchase: FileSale[];
       /** Shares whose sales cannot be told for another reason: no day, no exchange, a trade or its splits not read. */
       unkeptSales: string[];
     }
@@ -672,6 +684,8 @@ export function parseBrokerFiles(files: BrokerFile[], { matches = [], market, sp
   const result = count(read.filter((table) => !table.statement || table === newest.held), several, market, splits, dated);
   if (!result.ok) return result;
   if (traded?.ok) {
+    if (result.tradeCount === undefined) result.tradeCount = traded.tradeCount;
+    else delete result.tradeCount;
     // The statement's sales are in its trades, not in its list. They count only where the trades come to what is held.
     const holds = byName(traded.rows);
     const agrees = (symbol: string) => (names.has(symbol) ? dated.has(symbol) : !holds.has(symbol));
@@ -679,6 +693,8 @@ export function parseBrokerFiles(files: BrokerFile[], { matches = [], market, sp
     result.sales.push(...traded.sales.filter(({ symbol }) => agrees(symbol)));
     result.unmatchedSales = [...new Set([...result.unmatchedSales, ...traded.unmatchedSales])];
     result.unkeptSales = [...new Set([...result.unkeptSales, ...traded.unkeptSales, ...apart])];
+    // A sale with no purchase rests on nothing the statement's list could disagree with.
+    result.salesWithNoPurchase = [...result.salesWithNoPurchase, ...traded.salesWithNoPurchase].filter(({ symbol }) => !result.unkeptSales.includes(symbol));
   }
   const undated = [...names.keys()].filter((symbol) => !dated.has(symbol));
   if (dated.size) {
@@ -997,7 +1013,9 @@ function count(tables: Table[], several: boolean, market?: Market, splits?: Spli
   // For a share left out, or one whose splits could not be read, the purchases matched may not be the ones sold.
   const sure = ({ symbol }: FileSale) => !broken.has(symbol) && splits?.[symbol] !== null;
   for (const sale of sales) if (!sure(sale) && !unmatchedSales.has(sale.symbol)) unkeptSales.add(sale.symbol);
-  return { ok: true, broker, rows, issues, notes, explains, traded: [...lots.keys()], sales: sales.filter(sure), unmatchedSales: [...unmatchedSales], unkeptSales: [...unkeptSales], ...(unplaced.length ? { unplaced } : {}) };
+  // A share of which another sale could not be kept is left whole: one of its sales saved and one not would read as all of them.
+  const salesWithNoPurchase = sales.filter(({ symbol }) => unmatchedSales.has(symbol) && !unkeptSales.has(symbol)).map((sale) => ({ ...sale, pieces: [] }));
+  return { ok: true, broker, rows, issues, notes, explains, traded: [...lots.keys()], sales: sales.filter(sure), unmatchedSales: [...unmatchedSales], salesWithNoPurchase, unkeptSales: [...unkeptSales], ...(isHistory ? { tradeCount: once.filter(({ table }) => isTrades(table)).length } : {}), ...(unplaced.length ? { unplaced } : {}) };
 }
 
 export type IfHeld = 'skip' | 'replace';

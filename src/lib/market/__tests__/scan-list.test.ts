@@ -41,6 +41,8 @@ beforeEach(() => {
       { symbol: 'TSM', newest: [{ close: 300 }], older: [{ close: 300 }] },
       { symbol: 'EMPTY', newest: [], older: [] },
     ],
+    // Some company always has a row once the nightly job has run; these tests' names have none unless one is given.
+    company_values: [{ symbol: 'OTHER', read_at: '2026-12-23T22:30:00+00:00' }],
   };
 });
 
@@ -92,6 +94,15 @@ describe('the whole scan in one list', () => {
     expect([query.get('older.order'), query.get('older.limit'), query.get('newest.order'), query.get('newest.limit')]).toEqual(['candle_time.desc', '1', 'candle_time.desc', '1']);
     expect([query.get('older.timeframe'), query.get('newest.timeframe'), query.get('is_active')]).toEqual(['eq.1h', 'eq.1h', 'eq.true']);
     expect(store.asked.filter((url) => url.pathname.endsWith('/stock_tickers'))).toHaveLength(1);
+  });
+
+  it('answers null when the company figures could not be read, except for the map, and reads them again for the next reader', async () => {
+    const figures = store.tables.company_values;
+    store.tables.company_values = [];
+    expect(await readScanList([signal('NVDA', 192)], now)).toBeNull();
+    expect((await readScanList([signal('NVDA', 192)], now, false))!.rows[0]!.companyValue).toMatchObject({ value: null, reason: 'not_read_yet' });
+    store.tables.company_values = figures;
+    expect((await readScanList([signal('NVDA', 192)], now))!.rows).toHaveLength(1);
   });
 
   it('keeps a good read for the next reader, and never a failed or empty one', async () => {

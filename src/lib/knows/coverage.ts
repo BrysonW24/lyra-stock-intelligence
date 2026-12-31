@@ -25,16 +25,18 @@ export const KEPT_GROUPS: readonly KeptGroup[] = [
   { label: 'Findings made for you', tables: ['findings'], page: { href: '/findings', label: 'Findings' } },
   { label: 'Changes you confirmed in Ask', tables: ['confirmed_changes'], page: { href: '/account/changes', label: 'Changes Lyra made' } },
   { label: 'Records of shares you sold, with any you removed', tables: ['sold_lots'], page: { href: '/portfolio/sold', label: 'Shares you sold' } },
+  { label: 'Every purchase you saved, and each change to it', tables: ['holding_changes'] },
   { label: 'Your goal as a plan', tables: ['account_goals'], page: { href: '/goal', label: 'Your goal' } },
   { label: 'What you said about your monthly amount', tables: ['account_deposits'] },
   { label: 'How far a fall you would sit through', tables: ['account_fall_limits'] },
+  { label: 'How confident you were in a holding, and why', tables: ['holding_check_ins'], page: { href: '/portfolio', label: 'Portfolio' } },
   {
-    label: 'Paper trading records',
-    tables: ['paper_accounts', 'paper_equity_snapshots', 'paper_positions', 'paper_trades', 'paper_trade_ideas'],
-    page: { href: '/paper-bot', label: 'Paper Bot' },
+    label: 'Practice trades',
+    tables: ['paper_accounts', 'paper_equity_snapshots', 'paper_positions', 'paper_trades', 'paper_trade_ideas', 'paper_trade_reasons', 'paper_trade_reviews', 'paper_part_sales'],
+    page: { href: '/paper-bot', label: 'Practice account' },
   },
   {
-    label: 'Paper orders, trading settings, checks and notes',
+    label: 'Practice orders, trading settings, checks and notes',
     tables: [
       'paper_bot_research_candidates', 'paper_orders', 'paper_trade_journal', 'trading_settings', 'order_intents', 'order_approvals',
       'execution_audit_logs',

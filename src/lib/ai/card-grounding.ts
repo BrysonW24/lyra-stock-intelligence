@@ -10,9 +10,12 @@
  * SERVER ONLY.
  */
 import { createSupabaseServerClient } from '@/lib/supabase/server';
-import { buildContextCard, type CardHolding, type CardRule, type ContextCard } from '@/lib/ai/context-card';
+import { buildContextCard, defaultDeps, type CardHolding, type CardRule, type ContextCard } from '@/lib/ai/context-card';
 import { formatCurrency } from '@/lib/format';
+import { askRateWords, rateForAsk, type AskRate } from '@/lib/ai/total-rate';
 import { tradingCurrency } from '@/lib/fx';
+import { exchangeDayOf } from '@/lib/price-as-of';
+import type { FxRates } from '@/lib/portfolio-totals';
 import type { DashboardData } from '@/types/scanner';
 
 /** A card slower than this is left out rather than eating the model's share of the route. */
@@ -44,14 +47,20 @@ export function dayInZone(iso: string, timeZone: string): string {
   return new Intl.DateTimeFormat('en-AU', { timeZone, weekday: 'short', day: 'numeric', month: 'short' }).format(d);
 }
 
-function holdingLine(holding: CardHolding, currency: string, owns: boolean, timeZone: string): string {
+/** The day a holding's price is from, on its own exchange: a Thursday price from New York is Thursday's to a reader in Sydney. */
+function priceDayWords({ symbol, priceAsOf }: CardHolding): string {
+  const day = exchangeDayOf({ symbol, lastUpdated: priceAsOf });
+  return day ? `on ${dayInZone(`${day}T12:00:00Z`, 'UTC')}` : '(day not known)';
+}
+
+function holdingLine(holding: CardHolding, currency: string, owns: boolean): string {
   if (holding.split === 'unchecked' || holding.split === 'unclear') {
     return `- ${holding.symbol}: ${holding.quantity} shares as recorded. Its value may not account for a share split, so give no value, weight, gain, stop or target for it.`;
   }
   const parts = [`${holding.quantity} shares`];
   if (owns) {
     parts.push(`worth ${formatCurrency(holding.value as number, currency)}`, `${holding.weightPct}% of the book`);
-    if (holding.price !== null) parts.push(`last close ${level(holding.symbol, holding.price)} on ${dayInZone(String(holding.priceAsOf), timeZone)}`);
+    if (holding.price !== null) parts.push(`last close ${level(holding.symbol, holding.price)} ${priceDayWords(holding)}`);
   }
   if (holding.stop !== null) parts.push(`their stop ${level(holding.symbol, holding.stop)}`);
   if (holding.target !== null) parts.push(`their target ${level(holding.symbol, holding.target)}`);
@@ -97,13 +106,15 @@ export function withoutSplitDoubt(data: DashboardData, card: ContextCard | null)
 export const DEFAULT_ZONE = 'Australia/Sydney';
 
 /** The block for the prompt, or '' when the card has nothing to say. */
-export function renderContextCard(card: ContextCard, timeZone: string = DEFAULT_ZONE): string {
+export function renderContextCard(card: ContextCard): string {
   const owns = cardOwnsBook(card);
   const lines: string[] = [];
 
   if (card.holdings === null) lines.push('Holdings: could not be read just now. Do not say they have none.');
   else if (card.holdings.length) {
-    lines.push(`Holdings (values in ${card.currency || 'a currency that is not set'}):`, ...card.holdings.slice(0, MAX_LINES).map((holding) => holdingLine(holding, card.currency, owns, timeZone)));
+    lines.push(`Holdings (values in ${card.currency || 'a currency that is not set'}):`, ...card.holdings.slice(0, MAX_LINES).map((holding) => holdingLine(holding, card.currency, owns)));
+    // Only where a value is given: with none, nothing on the card was converted.
+    if (owns && card.rates?.length) lines.push(`Converted at ${card.rates.map(askRateWords).join(' and ')}. Give the rate's day and source when you state a converted value.`);
   }
 
   const rules = (card.openRules ?? []).map(ruleLine).filter((line): line is string => line !== null);
@@ -124,15 +135,28 @@ export function renderContextCard(card: ContextCard, timeZone: string = DEFAULT_
   ].join('\n');
 }
 
-/** The signed-in reader's card, read under their own session. Null when there is none to give. */
-export async function loadReaderCard(): Promise<ContextCard | null> {
+/**
+ * The signed-in reader's card, read under their own session. Null when there is none to give.
+ * `fx` is the rate of the total on their pages (`data.fx`). Without it a holding in the other currency has no value here.
+ */
+export async function loadReaderCard(fx: FxRates | null = null): Promise<ContextCard | null> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const build = async () => {
       const client = await createSupabaseServerClient();
       if (!client) return null;
       const { data } = await client.auth.getUser();
-      return data.user ? buildContextCard(client, data.user.id) : null;
+      if (!data.user) return null;
+      const rates: AskRate[] = [];
+      const card = await buildContextCard(client, data.user.id, {
+        ...defaultDeps,
+        rate: async (from, to) => {
+          const found = await rateForAsk(from, to, fx);
+          if (found) rates.push(found);
+          return found?.rate ?? null;
+        },
+      });
+      return rates.length ? { ...card, rates } : card;
     };
     const late = new Promise<null>((resolve) => {
       timer = setTimeout(() => resolve(null), CARD_TIMEOUT_MS);

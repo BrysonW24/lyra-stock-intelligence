@@ -8,8 +8,8 @@ import { SimpleSection } from '@/components/simple/SimpleSection';
 import { TryAgain } from '@/components/TryAgain';
 import { dayLabel, sessionDayWords, withinTheWeek } from '@/lib/local-day';
 import { formatMove } from '@/lib/updates/flat-band';
-import { WORLD_INSTRUMENTS } from '@/lib/world/instruments';
-import { readThemeRanks, type ThemeRanks } from '@/lib/world/theme-ranks';
+import { WORLD_INSTRUMENTS, WORLD_THEMES } from '@/lib/world/instruments';
+import { readThemeRanksOrLast, type ThemeRanks } from '@/lib/world/theme-ranks';
 
 /**
  * The themes on the map: each one Lyra keeps closes for, under a name that fits its block on a 320 phone, and the
@@ -22,6 +22,13 @@ const THEMES = [
   { id: 'cybersecurity', name: 'Cyber', slug: 'cybersecurity' },
   { id: 'quantum', name: 'Quantum', slug: 'quantum-computing' },
 ] as const;
+
+/** The page that holds a theme, by the label the ranks give it. A step of the AI chain is part of AI's page. */
+export function themePage(label: string): string {
+  const id = Object.keys(WORLD_THEMES).find((theme) => WORLD_THEMES[theme] === label);
+  const theme = THEMES.find((each) => each.id === id || (each.id === 'ai' && id?.startsWith('ai-')));
+  return theme ? `/themes/${theme.slug}` : '/themes';
+}
 
 /**
  * Where the card's figures are from, said on the card: the closes Lyra's own job records each market day from Yahoo
@@ -56,14 +63,22 @@ export function weekWords({ asOf, usAsOf }: Extract<ThemeRanks, { status: 'ok' }
 }
 
 /** The card is one height in every state, so nothing under it on Home moves when the figures arrive. */
-function Frame({ sub, children, foot = true }: { sub: string; children: ReactNode; foot?: boolean }) {
+function Frame({ sub, children, foot = true, old = false }: { sub: string; children: ReactNode; foot?: boolean; old?: boolean }) {
   return (
     <SimpleSection title="Themes this week" icon={Layers} group="discover" sub={sub} href="/themes" linkLabel="All themes" bare>
       <div className="border-t border-line px-[16px] py-[12px]">
         <div className="h-[288px]">{children}</div>
-        <p aria-hidden={foot ? undefined : true} className={`mt-[8px] text-small text-ink-2 ${foot ? '' : 'invisible'}`}>
-          <Sentences plain headline="The average move over five sessions of the companies Lyra follows in each theme." lines={['A bigger block holds more of them.']} facts={[THEME_SOURCE]} />
-        </p>
+        <div className="relative mt-[8px]">
+          <p aria-hidden={foot && !old ? undefined : true} className={`text-small text-ink-2 ${foot && !old ? '' : 'invisible'}`}>
+            <Sentences plain headline="The average move over five sessions of the companies Lyra follows in each theme." lines={['A bigger block holds more of them.']} facts={[THEME_SOURCE]} />
+          </p>
+          {/* In the room of the longer words above, so the card stays one height. */}
+          {old ? (
+            <p role="status" className="absolute inset-0 text-small text-ink-2">
+              <Sentences plain headline="The newest closes did not load." lines={['These are the last ones read.']} facts={[THEME_SOURCE]} />
+            </p>
+          ) : null}
+        </div>
       </div>
     </SimpleSection>
   );
@@ -83,7 +98,7 @@ export function SimpleThemes({ ranks, now }: { ranks: ThemeRanks; now?: Date }) 
     );
   }
   return (
-    <Frame sub={weekWords(ranks, now)}>
+    <Frame sub={weekWords(ranks, now)} old={ranks.old}>
       <ThemeMap label="Themes this week" blocks={blocks} tall />
     </Frame>
   );
@@ -91,7 +106,7 @@ export function SimpleThemes({ ranks, now }: { ranks: ThemeRanks; now?: Date }) 
 
 /** A server piece inside Suspense, so Home never waits on its read. */
 export async function SimpleThemesLoader() {
-  return <SimpleThemes ranks={await readThemeRanks()} />;
+  return <SimpleThemes ranks={await readThemeRanksOrLast()} />;
 }
 
 export function SimpleThemesPending() {

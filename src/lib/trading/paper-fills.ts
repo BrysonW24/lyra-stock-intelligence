@@ -6,22 +6,24 @@
  */
 import type { PaperIdea } from './paper-idea';
 import { tradingCurrency } from '@/lib/fx';
-import { moneyNamed, signedMoneyNamed } from '@/lib/money-named';
+import { moneyNamed } from '@/lib/money-named';
 import { buildPaperOrderIntent } from './order-intent-builder';
 import { runPreTradeChecks } from './risk-engine';
 import { DEFAULT_TRADING_SETTINGS } from './types';
 import type { OrderIntent, PreTradeCheck, PreTradeContext, PreTradeReport, TradingSettings } from './types';
 import { commissionFor, PAPER_SLIPPAGE_RATE } from '@/lib/edge/costs';
 import { getDashboardData } from '@/lib/data';
-import { markPrice } from '@/lib/mark-price';
+import { markPrice, oldPriceDay, orderPriceFrom, type OrderPriceFrom } from '@/lib/mark-price';
 import { priceDayOf } from '@/lib/price-as-of';
-import { changeText, isKnown, NO_SCORE_YET } from '@/lib/score-words';
+import { comparedText } from '@/lib/score-comparison';
+import { isKnown, NO_SCORE_YET } from '@/lib/score-words';
 import type { SignalRow } from '@/types/scanner';
 import { recordPaperFill, closePaperPosition } from './paper-account-store';
 import { recordFlag } from './notifications-store';
-import { persistFillIfAuthed, persistCloseIfAuthed, getPaperAccountSummaryAuthAware, type FillRefused, type SaveOutcome } from './paper-account-repo';
+import { persistFillIfAuthed, persistCloseIfAuthed, getPaperAccountSummaryAuthAware, type CloseNotKept, type FillRefused, type SaveOutcome } from './paper-account-repo';
 import { costIn, currencyCostOn, isOverCash, practiceRoom, type BeforeCurrencyCost, type PracticeRoom } from './paper-money';
 import { siteHasAccounts } from './site-accounts';
+import { realisedWords } from './no-total-words';
 
 export type BotRunStatus =
   | 'research_only'
@@ -56,6 +58,14 @@ export interface BotRun {
   fill?: PaperFill;
   /** What a proposed order would cost on top of the shares, in the share's own currency. Shown before it is approved. */
   costs?: Pick<PaperFill, 'simulatedFee' | 'currencyCost' | 'currency'>;
+  /** What one share costs on the scan, which the order was worked out from. */
+  each?: { price: number; currency: 'USD' | 'AUD' | null };
+  /** Where the price the order or the fill was worked out from came from. Absent when the scan no longer has the name. */
+  price?: OrderPriceFrom;
+  /** The reader's own stop, and shares times the gap down to it, in the share's own currency. Absent when they set none. */
+  ifWrong?: { stopPrice: number; perShare: number; loss: number; currency: 'USD' | 'AUD' | null };
+  /** How much of the practice account the share would be after the order, and the limit for one share, in percent. */
+  accountShare?: { percent: number; limit: number };
   requiresApproval?: boolean;
   error?: string;
   /** Set when a signed-in reader's account did not keep the fill. */
@@ -70,7 +80,7 @@ export function snapshotOf(signal: SignalRow) {
   return {
     symbol: signal.symbol,
     score: isKnown(signal.score) ? signal.score : NO_SCORE_YET,
-    scoreChange: changeText(signal.scoreDelta, signal.score),
+    scoreChange: comparedText(signal),
     rsi: Math.round(signal.rsi),
     macdState: signal.macdState,
     status: signal.status,
@@ -126,7 +136,8 @@ const FILL_NOT_KEPT: Record<Exclude<SaveOutcome, 'saved'> | 'already_filled' | F
   not_saved: 'Nothing was bought because Lyra could not save it, so try again.',
   unsure: 'Check your practice account before you try again, because Lyra cannot tell if this trade was saved.',
 };
-const CLOSE_NOT_KEPT: Record<Exclude<SaveOutcome, 'saved'>, string> = {
+const CLOSE_NOT_KEPT: Record<CloseNotKept, string> = {
+  sale_dates: 'Nothing was sold because Lyra could not verify the purchase, price and sale dates.',
   not_saved: 'Nothing was sold because Lyra could not save it, so try again.',
   unsure: 'Check your practice account before you try again, because Lyra cannot tell if this sale was saved in full.',
 };
@@ -162,29 +173,60 @@ export function requiresApproval(intent: OrderIntent, settings: TradingSettings 
   return intent.notionalValue > settings.maxOrderNotional * 0.5;
 }
 
+/**
+ * No rate Lyra can use: none from the last week (an older one is refused, src/lib/fx.ts), or the read of it failed just
+ * now. The words are true of both, so one bad moment at the source is never told as a week without a rate.
+ */
+export const NO_RATE = 'Lyra has no exchange rate it can use right now, so try again.';
+
+/** Their practice account waits for a currency. The sheet knows these words, and links to where it is set. */
+export const NO_CURRENCY = "Your currency isn't set, so set it in Your money first.";
+
 /** What the reader's practice account has for this share, or why it cannot be told. */
 export async function readRoom(symbol: string): Promise<PracticeRoom | string> {
   const account = await getPaperAccountSummaryAuthAware();
   if (!account) return 'Lyra could not read your practice account, so try again.';
-  if (account.needsCurrency) return "Your currency isn't set, so set it in Your money first.";
-  return (await practiceRoom(account, symbol)) ?? `Lyra has no exchange rate for ${symbol} right now, so try again.`;
+  if (account.needsCurrency) return NO_CURRENCY;
+  return (await practiceRoom(account, symbol)) ?? NO_RATE;
 }
 
-const recount = (report: PreTradeReport, checks: PreTradeCheck[]): PreTradeReport => {
+/**
+ * The engine asks these for an order with real money behind it. The practice account reads none of them, so the context
+ * above only lets them pass, and a report that listed them would say a price was seconds old when nobody measured it.
+ * What practice does check, the day of its price among them, is said on the ticket.
+ */
+const NOT_MEASURED: ReadonlySet<string> = new Set([
+  'kill_switches', 'theme_not_blocked', 'market_open', 'symbol_tradable', 'broker_connected', 'quote_fresh', 'max_daily_loss', 'max_drawdown',
+  'liquidity', 'spread', 'earnings_blackout', 'news_blackout', 'duplicate',
+]);
+
+/** The report with these checks in it, less any that passed on a figure nobody measured. One that failed always stays. */
+const recount = (report: PreTradeReport, given: PreTradeCheck[]): PreTradeReport => {
+  const checks = given.filter((check) => !check.passed || !NOT_MEASURED.has(check.id));
   const failed = (severity: PreTradeCheck['severity']) => checks.filter((check) => !check.passed && check.severity === severity);
   return { ...report, checks, blocking: failed('blocking'), warnings: failed('warning'), passed: failed('blocking').length === 0 };
 };
+
+/**
+ * The engine names each check by its passing words, so an order over the limit for one would be stopped with "within
+ * limit". Here it says what is wrong, with both amounts in the order's own currency.
+ */
+function sayOverLimit(check: PreTradeCheck, intent: OrderIntent): PreTradeCheck {
+  if (check.id !== 'max_order_notional' || !(intent.notionalValue > PAPER_SETTINGS.maxOrderNotional)) return check;
+  const currency = tradingCurrency(intent.symbol);
+  return { ...check, label: 'More than one practice order can be', detail: `It comes to ${moneyNamed(intent.notionalValue, currency)}, and the limit for one order is ${moneyNamed(PAPER_SETTINGS.maxOrderNotional, currency)}.` };
+}
 
 /**
  * The checks on a pretend buy. The risk engine runs unchanged, over the practice account and never the
  * reader's real holdings. Two things differ from an order with real money behind it: a large position is a
  * warning, and a buy the account has no cash for is refused.
  */
-export function checkPracticeBuy(intent: OrderIntent, fill: PaperFill, room: PracticeRoom): PreTradeReport {
+export function checkPracticeBuy(intent: OrderIntent, fill: Pick<PaperFill, 'notional' | 'simulatedFee' | 'currencyCost'>, room: PracticeRoom): PreTradeReport {
   const report = runPreTradeChecks(intent, buildPaperContext(PAPER_SETTINGS, room.equity / room.perUnit, room.held / room.perUnit));
   const share = room.equity > 0 ? ((room.held + intent.notionalValue * room.perUnit) / room.equity) * 100 : 100;
   const checks = report.checks.map((check): PreTradeCheck =>
-    check.id !== 'max_position_pct' ? check
+    check.id !== 'max_position_pct' ? sayOverLimit(check, intent)
     : check.passed ? { ...check, severity: 'warning' }
     : { ...check, severity: 'warning', label: 'Large for your practice account', detail: `at ${Math.round(share)}% of it, above the ${PAPER_SETTINGS.maxPositionPct}% limit for one share.` });
   const over = isOverCash(room, fill);
@@ -210,17 +252,20 @@ function checkSale(intent: OrderIntent, portfolioValue: number): PreTradeReport 
 /** The order was checked against the practice account when it was proposed, and its cash is checked again at the save. */
 function checkAtFill(intent: OrderIntent): PreTradeReport {
   const report = runPreTradeChecks(intent, buildPaperContext(PAPER_SETTINGS, intent.notionalValue));
-  return recount(report, report.checks.filter((check) => check.id !== 'max_position_pct'));
+  return recount(report, report.checks.filter((check) => check.id !== 'max_position_pct').map((check) => sayOverLimit(check, intent)));
 }
 
 /**
  * EXECUTE: re-run the risk gate at execution time (a passed proposal can be blocked if conditions
  * changed), then simulate the paper fill. Only an already-approved intent should reach here.
+ *
+ * `checkedPrice` is the scan's price the order was just built from. The fill is then at that price, and the scan is not
+ * read again: a second reading can hold a newer price than the day, the score and the checks kept with the trade.
  */
-export async function executeBotRun(intent: OrderIntent, owner: string | null, idea?: PaperIdea): Promise<BotRun> {
-  const data = await getDashboardData();
-  const signal = data.signals.find((s) => s.symbol === intent.symbol);
-  const referencePrice = signal?.close ?? intent.notionalValue / Math.max(1, intent.quantity);
+export async function executeBotRun(intent: OrderIntent, owner: string | null, idea?: PaperIdea, checkedPrice?: number): Promise<BotRun> {
+  const data = checkedPrice === undefined ? await getDashboardData() : null;
+  const signal = data?.signals.find((s) => s.symbol === intent.symbol);
+  const referencePrice = checkedPrice ?? signal?.close ?? intent.notionalValue / Math.max(1, intent.quantity);
 
   const report = checkAtFill(intent);
   if (!report.passed) return { status: 'blocked_by_risk', intent: { ...intent, status: 'blocked' }, report };
@@ -238,17 +283,20 @@ export async function executeBotRun(intent: OrderIntent, owner: string | null, i
   // The session store is shared by everyone on this server, so it is only for a site with no accounts.
   if (!kept && !siteHasAccounts()) recordPaperFill({ symbol: fill.symbol, side: fill.side, quantity: fill.quantity, fillPrice: fill.fillPrice, simulatedFee: fill.simulatedFee });
   recordFlag(owner, { kind: 'fill', symbol: fill.symbol, message: `Paper filled ${fill.side.toUpperCase()} ${fill.quantity} ${fill.symbol} @ ${moneyNamed(fill.fillPrice, fill.currency)} (notional ${moneyNamed(fill.notional, fill.currency)})` });
-  return { status: 'paper_executed', intent: { ...intent, status: 'paper_executed' }, report, fill };
+  return { status: 'paper_executed', intent: { ...intent, status: 'paper_executed' }, report, fill, ...(data && signal ? { price: orderPriceFrom(data, intent.symbol) } : {}) };
 }
 
 export interface CloseRun {
   status: 'closed' | 'no_position' | 'blocked_by_risk' | 'error';
   symbol?: string;
   fill?: PaperFill;
-  realisedPnl?: number;
+  /** Null: the sale is kept, and what it made is not known, as the share's splits could not be read. */
+  realisedPnl?: number | null;
   /** Set when shares in this sale were bought before practice trades paid the currency cost: they add none. */
   beforeCurrencyCost?: BeforeCurrencyCost;
   report?: PreTradeReport;
+  /** The trading day the sale's price is from, when that price was old. Absent for a price from the last session. */
+  oldPriceDay?: string;
   /** Each sentence is on its own line. */
   error?: string;
 }
@@ -257,25 +305,36 @@ export interface CloseRun {
  * CLOSE a full position at the market (a risk-reducing sell). One step: the explicit command/click IS
  * the approval. Re-runs the risk gate, simulates the sell fill, books realised P/L (in-memory + durable),
  * and removes the position. Returns no_position when there is nothing to close.
+ *
+ * `settle` brings the waiting orders up to date. It is called only when one waits to sell these shares: a stop or a
+ * limit already reached sold them on its own day, so that is saved before a sale at today's price.
  */
-export async function runClose(symbol: string, owner: string | null): Promise<CloseRun> {
+export async function runClose(symbol: string, owner: string | null, settle?: () => Promise<unknown>, request?: { quantity: number; expectedShares: number; selectionId?: string; expectedPrice?: number }): Promise<CloseRun> {
   const sym = symbol.toUpperCase();
   const data = await getDashboardData();
-  const summary = await getPaperAccountSummaryAuthAware();
+  let summary = await getPaperAccountSummaryAuthAware(sym);
+  if (settle && summary?.waiting?.some((order) => order.sells && order.symbol === sym)) {
+    summary = (await settle()) ? await getPaperAccountSummaryAuthAware(sym) : null;
+  }
   // Signed in when the request began and not now: their account was not read, which is not "no position".
   if (!summary || (summary.signedOut && owner !== null)) return { status: 'error', symbol: sym, error: 'Nothing was sold because Lyra could not read your practice account, so try again.' };
   const pos = summary.positions.find((p) => p.symbol === sym);
   if (!pos || pos.quantity <= 0) return { status: 'no_position', symbol: sym };
 
+  if (request && (!Number.isFinite(request.quantity) || request.quantity <= 0 || request.quantity > request.expectedShares || request.expectedShares !== pos.quantity)) return { status: 'error', symbol: sym, error: 'Your practice shares changed, so read your holding again before selling.' };
+  const soldQuantity = request?.quantity ?? pos.quantity;
   const signal = data.signals.find((s) => s.symbol === sym);
   // A sale at the price paid would be kept as a trade that broke even, which nobody measured. A sample price is not a price.
   const referencePrice = markPrice(signal);
   if (!signal || !referencePrice) return { status: 'error', symbol: sym, error: "Lyra has no price for this share right now, so it can't be sold yet.\nYour holding is unchanged." };
+  if (request?.expectedPrice !== undefined && referencePrice !== request.expectedPrice) {
+    return { status: 'error', symbol: sym, error: 'No shares were sold because the price changed, so open the sale again to check it.' };
+  }
   const intent = buildPaperOrderIntent({
     userId: 'local',
     symbol: sym,
     side: 'sell',
-    quantity: pos.quantity,
+    quantity: soldQuantity,
     referencePrice,
     signalSnapshot: snapshotOf(signal),
     evidenceRefs: [],
@@ -287,17 +346,23 @@ export async function runClose(symbol: string, owner: string | null): Promise<Cl
   if (!report.passed) return { status: 'blocked_by_risk', symbol: sym, report };
 
   const simulated = simulatePaperFill(intent, referencePrice, summary.currency ?? null);
-  const kept = await persistCloseIfAuthed(sym, simulated.fillPrice, simulated.simulatedFee, priceDayOf(signal)); // durable if authed
+  const closeArgs = [sym, simulated.fillPrice, simulated.simulatedFee, priceDayOf(signal)] as const;
+  const kept = request
+    ? await persistCloseIfAuthed(...closeArgs, { quantity: request.quantity, expectedShares: request.expectedShares, selectionId: request.selectionId })
+    : await persistCloseIfAuthed(...closeArgs);
   if (typeof kept === 'string') return { status: 'error', symbol: sym, error: CLOSE_NOT_KEPT[kept] };
-  if (!kept && siteHasAccounts()) return { status: 'error', symbol: sym, error: CLOSE_NOT_KEPT.not_saved };
+  if (!kept && (siteHasAccounts() || request)) return { status: 'error', symbol: sym, error: CLOSE_NOT_KEPT.not_saved };
+  const actualQuantity = (kept && kept.soldQuantity) || soldQuantity;
   // The price the account kept, which is an earlier one when this finished an earlier close.
-  const fill = kept ? { ...simulated, fillPrice: kept.exitPrice, notional: round2(kept.exitPrice * simulated.quantity), currencyCost: kept.currencyCost } : simulated;
+  const fill = kept ? { ...simulated, fillPrice: kept.exitPrice, quantity: actualQuantity, notional: round2(kept.exitPrice * actualQuantity), currencyCost: kept.currencyCost } : simulated;
   // The figure comes from the reader's own saved trades; the session store only on a site with no accounts.
   const realisedPnl = kept ? kept.realisedPnl : closePaperPosition(sym, fill.fillPrice, fill.simulatedFee)?.realisedPnl;
   recordFlag(owner, {
     kind: 'fill',
     symbol: sym,
-    message: `Paper closed ${pos.quantity} ${sym} @ ${moneyNamed(fill.fillPrice, fill.currency)} · realised ${realisedPnl !== undefined ? signedMoneyNamed(realisedPnl, fill.currency) : 'n/a'}`,
+    message: `Paper closed ${actualQuantity} ${sym} @ ${moneyNamed(fill.fillPrice, fill.currency)} · realised ${realisedWords(realisedPnl, fill.currency)}`,
   });
-  return { status: 'closed', symbol: sym, fill, realisedPnl, report, ...(kept && kept.beforeCurrencyCost ? { beforeCurrencyCost: kept.beforeCurrencyCost } : {}) };
+  // Said only for the price this sale was made at: a close that finished an earlier one kept that one's price.
+  const oldDay = fill.fillPrice === simulated.fillPrice ? oldPriceDay(signal) : null;
+  return { status: 'closed', symbol: sym, fill, realisedPnl, report, ...(kept && kept.beforeCurrencyCost ? { beforeCurrencyCost: kept.beforeCurrencyCost } : {}), ...(oldDay ? { oldPriceDay: oldDay } : {}) };
 }

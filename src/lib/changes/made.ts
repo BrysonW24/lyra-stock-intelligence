@@ -8,7 +8,7 @@
  * longer be undone stays too, with one line saying why.
  */
 
-import { formatCurrency, formatShares } from '@/lib/format';
+import { formatNumber, formatSharePrice, formatShares } from '@/lib/format';
 import { tradeCurrency } from '@/lib/symbols';
 
 export type ChangeKind = 'add_watchlist' | 'add_portfolio' | 'log_trade';
@@ -24,6 +24,8 @@ export interface MadeChange {
   /** Shares and price the reader typed (a portfolio add or a trade). */
   shares: number | null;
   price: number | null;
+  /** A logged trade that was a sale. Absent for a buy and for an add. */
+  sold?: boolean;
   currency: string | null;
   state: ChangeState;
   /** Why Undo is not offered, for a change that can no longer be undone. */
@@ -119,6 +121,7 @@ export function buildChanges({ adds, trades, targets }: {
       symbol: trade.symbol,
       at: trade.created_at,
       shares: Math.abs(Number(trade.quantity_delta)),
+      ...(Number(trade.quantity_delta) < 0 ? { sold: true } : {}),
       price: Number(trade.fill_price),
       currency: trade.currency ?? null,
       state: trade.status === 'undone' ? 'undone' : 'done',
@@ -131,8 +134,11 @@ export function buildChanges({ adds, trades, targets }: {
 
 export const MADE_CHANGES_LIMIT = 100;
 
-/** A price in its listing's currency, written the way the trade log writes it. */
-const money = (change: MadeChange, price: number) => formatCurrency(price, tradeCurrency(change.symbol, change.currency));
+/** A price in its own currency, or a plain number that says it is not known, as the trade log writes it. */
+function money(change: MadeChange, price: number): string {
+  const currency = tradeCurrency(change.symbol, change.currency);
+  return currency === 'unknown' ? `${formatNumber(price, 2)} (currency unknown)` : formatSharePrice(price, currency);
+}
 const shareCount = (shares: number) => formatShares(shares);
 
 /** The row's first line: what changed. */
@@ -140,8 +146,8 @@ export function changeTitle(change: MadeChange): string {
   if (change.kind === 'add_watchlist') return `Added ${change.symbol} to your watchlist`;
   if (change.kind === 'add_portfolio') return `Added ${change.symbol} to your portfolio`;
   return change.shares != null && change.price != null
-    ? `Logged: bought ${shareCount(change.shares)} ${change.symbol} at ${money(change, change.price)}`
-    : `Logged: bought ${change.symbol}`;
+    ? `Logged: ${change.sold ? 'sold' : 'bought'} ${shareCount(change.shares)} ${change.symbol} at ${money(change, change.price)}`
+    : `Logged: ${change.sold ? 'sold' : 'bought'} ${change.symbol}`;
 }
 
 /** The figures the reader typed, for a portfolio add ("10 at $400.00"). */
@@ -169,4 +175,48 @@ export function undoneLine(change: MadeChange): string {
   if (change.kind === 'add_watchlist') return `${change.symbol} is off your watchlist.`;
   if (change.kind === 'add_portfolio') return `${change.symbol} is off your portfolio.`;
   return `The ${change.symbol} trade is reversed.`;
+}
+
+/** The most dots one day gets on the month line. More would stand taller than the card has room for. */
+const DOTS_A_DAY = 3;
+/** A day's name sits under the line only this far from the last one drawn, and from both ends: a name is about 40px wide. */
+const NAMES_APART = 0.22;
+/** Nearer the end than this, a name has room only from 375px across: at 320 it would touch the last day's. */
+const END_ROOM_AT_320 = 0.27;
+
+export interface MonthOfChanges {
+  /** Changes confirmed this month, undone ones included: each was confirmed. */
+  count: number;
+  /** A dot for each change, at most three a day, 0 at the first of the month to 1 at its last day. */
+  dots: Array<{ name: string; at: number }>;
+  /** Day names under the line: the month's two ends, and each day with a change that has room. `wide` is one with room only from 375px across. */
+  ticks: Array<{ text: string; at: number; wide?: boolean }>;
+  /** What a screen reader hears in place of the picture. */
+  label: string;
+}
+
+/** This month's changes as a line of dots, as ai-changes-v3.html opens the page. Days are the reader's own, as the day headings are. */
+export function monthOfChanges(changes: readonly MadeChange[], now: Date = new Date()): MonthOfChanges {
+  const year = now.getFullYear();
+  const month = now.getMonth();
+  const last = new Date(year, month + 1, 0).getDate();
+  const name = (day: number) => new Date(year, month, day).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' });
+  const along = (day: number) => (last > 1 ? (day - 1) / (last - 1) : 0);
+  const days = new Map<number, number>();
+  for (const change of changes) {
+    const when = new Date(change.at);
+    if (when.getFullYear() === year && when.getMonth() === month) days.set(when.getDate(), (days.get(when.getDate()) ?? 0) + 1);
+  }
+  const inOrder = [...days].sort(([a], [b]) => a - b);
+  const count = inOrder.reduce((sum, [, made]) => sum + made, 0);
+  const dots = inOrder.flatMap(([day, made]) => Array.from({ length: Math.min(made, DOTS_A_DAY) }, () => ({ name: name(day), at: along(day) })));
+  const ticks: MonthOfChanges['ticks'] = [{ text: name(1), at: 0 }];
+  for (const [day] of inOrder) {
+    const at = along(day);
+    if (at - ticks[ticks.length - 1]!.at >= NAMES_APART && 1 - at >= NAMES_APART) ticks.push({ text: name(day), at, ...(1 - at < END_ROOM_AT_320 ? { wide: true } : {}) });
+  }
+  ticks.push({ text: name(last), at: 1 });
+  const on = inOrder.map(([day]) => name(day));
+  const daysSaid = on.length <= 1 ? on.join('') : `${on.slice(0, -1).join(', ')} and ${on[on.length - 1]}`;
+  return { count, dots, ticks, label: count === 0 ? 'No changes this month' : `${count} ${count === 1 ? 'change' : 'changes'} this month, on ${daysSaid}` };
 }

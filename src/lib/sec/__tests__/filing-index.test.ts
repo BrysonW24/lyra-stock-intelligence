@@ -7,8 +7,8 @@ vi.mock('@/lib/cache', () => ({
 }));
 
 import type { Submissions } from '../client';
-import { filingIndex, filingUrl, reachedIndex, yearEarlierReport } from '../filing-index';
-import { keptFilingIndex, readSecFilings, recentFilings } from '../filings-live';
+import { acceptedInstant, filingIndex, filingUrl, reachedIndex, yearEarlierReport } from '../filing-index';
+import { keptFilingIndex, keptFilingsOf, keptRecentFilings, readSecFilings, recentFilings } from '../filings-live';
 import { SCANNED_NAMES } from '../names';
 
 /**
@@ -226,6 +226,104 @@ describe('how far back the index reached', () => {
 });
 
 describe('the filings list', () => {
+  it('gives equal acceptance times a stable display order without changing either SEC link', async () => {
+    const readAt = new Date(NOW).toISOString();
+    const symbol = SCANNED_NAMES[0]![0];
+    const report: Row = ['10-Q', '2026-12-08', '2026-09-30', '2026-12-08T13:00:00Z'];
+    for (const order of [[1, 1, 2], [2, 1, 1]]) {
+      const reports = list([report, report, report]);
+      const recent = reports.filings!.recent!;
+      recent.accessionNumber = order.map(id);
+      recent.primaryDocument = order.map((n) => `report-${n}.htm`);
+      const rows = recentFilings(symbol, 77, reports, NOW, readAt);
+      const indexed = filingIndex(reports, NOW);
+      expect(indexed.map((f) => f.accession)).toEqual([id(2), id(1)]);
+      expect(rows.map((r) => r.url)).toEqual(indexed.map((f) => filingUrl(77, f)));
+      const saved = [...rows].reverse();
+      store.set('sec:filings:v1', Object.fromEntries(SCANNED_NAMES.map(([ticker]) =>
+        [ticker, { readAt, filings: ticker === symbol ? [...saved, saved[0]!] : [] }])));
+      const board = await readSecFilings({ nowMs: NOW, spacingMs: 0, fetchImpl: async () => new Response(null, { status: 429 }) });
+      expect(board.rows.map((r) => r.url)).toEqual(rows.map((r) => r.url));
+      expect((await keptFilingsOf(symbol, NOW))?.filings).toEqual(rows);
+      expect((await keptRecentFilings(NOW))?.rows).toEqual(rows);
+    }
+  });
+
+  it('requires a strictly later instant to link an amendment on the same filing day', () => {
+    const reports = (time: string) => filingIndex(list([
+      ['10-Q', '2026-12-08', '2026-09-30', '2026-12-08T13:00:00Z'],
+      ['10-Q/A', '2026-12-08', '2026-09-30', time],
+    ]), NOW);
+    const tied = reports('2026-12-08T18:30:00.000+05:30');
+    expect(tied.map((f) => f.accession)).toEqual([id(2), id(1)]);
+    expect(tied.every((f) => !f.amends && !f.amendedBy)).toBe(true);
+    expect(tied[0]?.acceptedAt).toBe('2026-12-08T18:30:00.000+05:30');
+    const later = reports('2026-12-08T09:00:00-05:00');
+    expect(later[0]?.amends).toBe(id(1));
+    expect(later[1]?.amendedBy).toEqual([id(2)]);
+  });
+
+  it('treats an impossible clock as missing and preserves the filing day across offsets', () => {
+    const readAt = new Date(NOW).toISOString();
+    const invalid = ['2026-12-09T24:00:00Z', '2026-11-31T18:00:00Z', '2026-12-09T12:00:00+02:60', '2026-12-09T00:30:00Zextra'];
+    const offset = '2026-11-14T00:30:00.123+11:00';
+    const reports = list([
+      ...invalid.map((time): Row => ['10-Q', '2026-12-09', '2026-09-30', time]),
+      ['10-Q', '2026-11-14', '2026-09-30', offset],
+      ['10-Q', '2026-11-13', '2026-09-30', '2026-11-13T23:30:00-05:00'],
+      ['10-Q', '2026-11-31', '2026-09-30', ''],
+    ]);
+    const rows = recentFilings('ZZ', 77, reports, NOW, readAt);
+    expect(rows.map((row) => row.accession)).toEqual([1, 2, 3, 4, 5].map(id));
+    expect(rows.slice(0, 4).every((row) => !('acceptedAt' in row))).toBe(true);
+    expect(rows[4]).toMatchObject({ filed: '2026-11-14', acceptedAt: offset });
+    expect(filingIndex(reports, NOW).find((row) => row.accession === id(1))?.acceptedAt).toBeNull();
+  });
+
+  it('checks old cached clocks in all recent readers without discarding the source row', async () => {
+    const readAt = new Date(NOW).toISOString();
+    const symbol = SCANNED_NAMES[0]![0];
+    const [row] = recentFilings(symbol, 77, list([['10-Q', '2026-12-09', '2026-09-30', '']]), NOW, readAt);
+    const bad = '2026-12-09T25:30:00Z';
+    const filings = [{ ...row, acceptedAt: bad }, { ...row, filed: '2026-12-15' }];
+    store.set('sec:filings:v1', Object.fromEntries(SCANNED_NAMES.map(([ticker]) =>
+      [ticker, { readAt, filings: ticker === symbol ? filings : [] }])));
+    store.set(`sec:filing-index:v1:${symbol}`, { readAt, cik: 77, filings: [{ ...row, acceptedAt: bad }] });
+    const board = await readSecFilings({ nowMs: NOW, spacingMs: 0, fetchImpl: async () => new Response(null, { status: 429 }) });
+    expect(board.rows).toEqual([{ ...row, name: SCANNED_NAMES[0]![1] }]);
+    expect((await keptRecentFilings(NOW))?.rows).toEqual([row]);
+    expect((await keptFilingsOf(symbol, NOW))?.filings).toEqual([row]);
+    expect(await keptFilingIndex(symbol)).toBeNull();
+  });
+
+  it('keeps the original and its source while rejecting impossible and far-future filing or acceptance days', () => {
+    const reports = list([
+      ['10-Q/A', '2026-12-09', '2026-10-25', '2026-12-09T11:00:00Z'],
+      YEARS[1]!,
+      ['10-Q', '2026-11-31', '2026-10-25', ''],
+      ['10-K', '2026-12-15', '2026-10-25', ''],
+      ['10-Q', '2026-12-10', '2026-10-25', '2026-12-15T10:00:00Z'],
+      ['8-K', '2026-12-14', '2026-12-13', '2026-12-13T17:50:00Z', '2.02'],
+    ]);
+    const rows = recentFilings('ZZ', 77, reports, NOW, new Date(NOW).toISOString());
+    expect(rows.map((row) => row.accession)).toEqual([id(6), id(2)]);
+    expect(rows[1]?.url).toBe('https://www.sec.gov/Archives/edgar/data/77/000000007726000002/report-2.htm');
+    expect(filingIndex(reports, NOW).find((row) => row.accession === id(1))?.amends).toBe(id(2));
+  });
+
+  it('rechecks dates on older cache entries for the board and both saved readers', async () => {
+    const readAt = new Date(NOW).toISOString();
+    const symbol = SCANNED_NAMES[0]![0];
+    const [valid] = recentFilings(symbol, 77, list([YEARS[1]!]), NOW, readAt);
+    const filings = [valid, { ...valid, filed: '2026-12-15' }, { ...valid, acceptedAt: '2026-12-15T10:00:00Z' }];
+    store.set('sec:filings:v1', Object.fromEntries(SCANNED_NAMES.map(([ticker]) =>
+      [ticker, { readAt, filings: ticker === symbol ? filings : [] }])));
+    const board = await readSecFilings({ nowMs: NOW, spacingMs: 0, fetchImpl: async () => new Response(null, { status: 429 }) });
+    expect(board.total).toBe(1);
+    expect((await keptRecentFilings(NOW))?.rows).toEqual([valid]);
+    expect((await keptFilingsOf(symbol, NOW))?.filings).toEqual([valid]);
+  });
+
   it('gives each row its accession number, period and acceptance time', () => {
     const [row] = recentFilings('ZZ', 77, list(YEARS), NOW, '2026-12-13T00:00:00Z');
     expect(row).toMatchObject({ form: '10-Q', accession: id(2), period: '2026-10-25', acceptedAt: '2026-11-20T16:31:00.000Z' });
@@ -259,5 +357,23 @@ describe('keeping the index', () => {
     await readSecFilings({ nowMs: NOW, fetchImpl: sec(() => list(YEARS)), spacingMs: 0 });
     expect(store.has('sec:filings:v1')).toBe(true);
     expect([...store.keys()].filter((key) => key.startsWith('sec:tickers'))).toEqual(['sec:tickers:all:v2']);
+  });
+});
+
+describe('the moment SEC accepted a filing', () => {
+  const at = (acceptedAt: string | null, filed = '2026-11-12') => acceptedInstant({ filed, acceptedAt });
+
+  it('is known when it fits the filing day: the same day up to 5:30pm New York, a later one after it', () => {
+    for (const time of ['2026-11-12T11:01:32.000Z', '2026-11-12T22:30:00.000Z', '2026-11-12T16:30:33-05:00']) expect(at(time)).toBe(time);
+    expect(at('2026-11-11T22:31:00.000Z')).toBe('2026-11-11T22:31:00.000Z'); // 5:31pm the evening before.
+    expect(at('2026-07-14T21:30:00.000Z', '2026-07-14')).toBe('2026-07-14T21:30:00.000Z'); // 5:30pm in summer time.
+    expect(at('2026-11-13T23:00:00.000Z', '2026-11-16')).toBe('2026-11-13T23:00:00.000Z'); // Friday evening, dated Monday.
+  });
+
+  it('is not known without a time or a zone, or when it does not fit the filing day', () => {
+    for (const time of [null, '', '2026-11-12', '2026-11-12T16:30:33', '2026-02-30T16:30:33Z']) expect(at(time)).toBeNull();
+    expect(at('2026-11-12T22:31:00.000Z')).toBeNull(); // After 5:30pm, yet dated the same day.
+    expect(at('2026-11-11T15:00:00.000Z')).toBeNull(); // In the morning, yet dated a day later.
+    expect(at('2026-11-13T15:00:00.000Z')).toBeNull(); // Dated before it was accepted.
   });
 });

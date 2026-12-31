@@ -6,9 +6,15 @@
  * A copy with no database (Solo, or no keys) has a null client: it gets the board, the news and the
  * filings, and nothing else.
  */
+import { hasEndedBy } from '@/lib/ended-listings';
+import { storedIpoStatus } from '@/lib/ipos';
+import { adjacentSessions, closeOn, nyParts, US_MARKET_CALENDAR_END, US_MARKET_CALENDAR_START } from '@/lib/market-calendar';
+import { previousUsClose, storySession } from '@/lib/market-story/load';
 import { SYDNEY } from '@/lib/notifications/briefing-mode';
+import { MESSAGE_NEWS_NAMES, storedForMessages } from '@/lib/news/message-news';
 import type { LiveFiling } from '@/lib/sec/filings-live';
 import type { SupabaseLike } from '@/lib/subscribe-store';
+import { fetchAllRows } from '@/lib/supabase/paging';
 import type { WorldSnapshot } from '@/lib/world/compute';
 import type { Headline } from '@/lib/world/news';
 import type { Inputs, Scan } from './briefing-edition';
@@ -29,6 +35,15 @@ export async function rows<T>(query: Answer<T>): Promise<T[]> {
   const { data, error } = await query;
   if (error || !Array.isArray(data)) throw new Error('unreadable');
   return data;
+}
+
+type Page = { order: (column: string, options?: { ascending: boolean }) => Page; range: (from: number, to: number) => PromiseLike<{ data: never[] | null; error: unknown }> };
+
+/** Every row of a query, or a throw: a list cut short must not pass for the whole one. `query` puts it in a fixed order. */
+export async function every<T>(query: () => Page, maxPages?: number): Promise<T[]> {
+  const read = await fetchAllRows<T>((from, to) => query().range(from, to) as PromiseLike<{ data: T[] | null; error: unknown }>, maxPages ? { maxPages } : {});
+  if (!read.complete) throw new Error('unreadable');
+  return read.rows;
 }
 
 /** The rows, and whether the read failed: for a list whose being empty is told to the reader. */
@@ -58,13 +73,14 @@ export async function scanAt(client: SupabaseLike, before: number): Promise<Scan
       .limit(1),
   );
   if (!bar) return [];
-  return rows<Scan>(
+  return every<Scan>(() =>
     client
       .from('stock_signals')
-      .select('symbol,candle_time,signal_status,signal_score,raw_payload')
+      .select('symbol,candle_time,signal_type,signal_status,signal_score,raw_payload')
       .eq('timeframe', '1h')
       .eq('candle_time', bar.candle_time)
-      .limit(500),
+      .order('symbol')
+      .order('id'),
   );
 }
 
@@ -79,28 +95,64 @@ export async function recentScan(client: SupabaseLike, ms: number): Promise<{ sc
   return { scans, prior };
 }
 
-export const scanInputs = (client: SupabaseLike, ms: number) => recentScan(client, ms).catch(() => ({ scans: [] as Scan[], prior: [] as Scan[] }));
+/** Whether a bar is the last of a session that closed at `close`. */
+const endsAt = (bar: Scan | undefined, close: number) => !!bar && Date.parse(bar.candle_time) === close - 30 * 60_000;
 
-/** The companies' names and when they report. */
+/**
+ * The Sydney brief and goal describe US closing prices. The hourly scanner timestamps the
+ * final bar at its open, 30 minutes before the bell, even on a short session. A missed run
+ * cannot turn an earlier hour into a close or a multi-session move into one day's change.
+ */
+export async function closingScan(client: SupabaseLike, ms: number) {
+  const now = new Date(ms);
+  const session = storySession(now);
+  const empty = { scans: [] as Scan[], prior: [] as Scan[] };
+  if (!session.closed || session.date < US_MARKET_CALENDAR_START || session.date > US_MARKET_CALENDAR_END) return empty;
+  const { scans, prior } = await recentScan(client, ms);
+  if (!endsAt(scans[0], closeOn(session.date).getTime())) return empty;
+  return { scans, prior: endsAt(prior[0], Date.parse(previousUsClose(now))) ? prior : [] };
+}
+
+/** The latest scan, open session or not, with the one before it only when that is the close of the trading day before. */
+export async function scanInputs(client: SupabaseLike, ms: number): Promise<{ scans: Scan[]; prior: Scan[] }> {
+  try {
+    const { scans, prior } = await recentScan(client, ms);
+    if (!scans[0] || !prior[0]) return { scans, prior: [] };
+    const [from, to] = [prior[0], scans[0]].map((bar) => nyParts(new Date(bar.candle_time)).date) as [string, string];
+    return { scans, prior: adjacentSessions(from, to, 'US') && endsAt(prior[0], closeOn(from).getTime()) ? prior : [] };
+  } catch {
+    return { scans: [], prior: [] };
+  }
+}
+
+type Reporting = { symbol: string | null; ticker: string | null; event_date: string | null; source_name: string | null };
+
+/** The companies' names and when they report: every one of them, or none and said to be unread. */
 export async function companyInputs(client: SupabaseLike | null, ms: number): Promise<Required<Pick<Inputs, 'companies' | 'earnings' | 'earningsUnread'>>> {
   const [companies, earnings] = await Promise.all([
-    optional<NonNullable<Inputs['companies']>[number]>(client, (db) => db.from('stock_tickers').select('symbol,company_name,industry').eq('is_active', true).limit(500)),
-    listed<{ symbol: string | null; ticker: string | null; event_date: string | null; source_name: string | null }>(client, (db) =>
-      db
-        .from('company_events')
-        .select('symbol,ticker,event_date,source_name')
-        .eq('event_type', 'earnings')
-        .gte('event_date', sydneyDate(ms))
-        .lte('event_date', plusDays(ms, 14))
-        .limit(500),
-    ),
+    client
+      ? every<NonNullable<Inputs['companies']>[number]>(() => client.from('stock_tickers').select('symbol,company_name,industry').eq('is_active', true).order('symbol')).catch(() => [])
+      : [],
+    // Furthest first: a read that keeps one date a company keeps the last it sees, which is then the soonest.
+    client
+      ? every<Reporting>(() =>
+          client
+            .from('company_events')
+            .select('symbol,ticker,event_date,source_name')
+            .eq('event_type', 'earnings')
+            .gte('event_date', sydneyDate(ms))
+            .lte('event_date', plusDays(ms, 14))
+            .order('event_date', { ascending: false })
+            .order('event_id'),
+        ).catch(() => null)
+      : null,
   ]);
   return {
     companies,
-    earningsUnread: earnings.unread,
-    earnings: earnings.list.flatMap((r) => {
+    earningsUnread: earnings === null,
+    earnings: (earnings ?? []).flatMap((r) => {
       const symbol = (r.symbol || r.ticker || '').toUpperCase();
-      return symbol && r.event_date ? [{ symbol, date: r.event_date.slice(0, 10), source: r.source_name }] : [];
+      return symbol && r.event_date && !hasEndedBy(symbol, r.event_date) ? [{ symbol, date: r.event_date.slice(0, 10), source: r.source_name }] : [];
     }),
   };
 }
@@ -138,6 +190,14 @@ export function freshRanks(pulse: PulseInputs, world: WorldSnapshot | null, ms: 
   return asOf < floor ? { ...pulse, themeRanks: null } : pulse;
 }
 
+/** The newest stored stories of the last 30 hours that name one of the messages' own companies. */
+async function storedNews(client: SupabaseLike | null, ms: number) {
+  type Row = { title: string; source: string; url: string; published_at: string; created_at: string | null };
+  const since = new Date(ms - 30 * 3_600_000).toISOString();
+  const found = client ? await storedForMessages<Row>(client, 'title,headline,source,url,published_at,created_at', since).catch(() => null) : null;
+  return (found ?? []).slice(0, 100);
+}
+
 /** The board, the news and the calendars: the same for every reader. */
 export async function marketInputs(io: LiveSources, ms: number): Promise<Omit<Inputs, 'previous' | 'scans'>> {
   const { client } = io;
@@ -145,14 +205,7 @@ export async function marketInputs(io: LiveSources, ms: number): Promise<Omit<In
     io.pulse ? io.pulse(ms).catch((): PulseInputs => ({})) : ({} as PulseInputs),
     io.world(ms).catch(() => null),
     io.headlines(ms).catch(() => []),
-    optional<{ title: string; source: string; url: string; published_at: string; created_at: string | null }>(client, (db) =>
-      db
-        .from('news_items')
-        .select('title,source,url,published_at,created_at')
-        .gte('published_at', new Date(ms - 30 * 3_600_000).toISOString())
-        .order('published_at', { ascending: false })
-        .limit(100),
-    ),
+    storedNews(client, ms),
     // The same stories with the companies named in them, as the news worker tagged them.
     optional<{ articles: Array<{ headline?: string; source?: string; url?: string; published_at?: string; tickers?: string[] }> | null }>(client, (db) =>
       db.from('news_tag_snapshot').select('articles').limit(1),
@@ -173,10 +226,10 @@ export async function marketInputs(io: LiveSources, ms: number): Promise<Omit<In
         .lte('event_date', plusDays(ms, 15))
         .limit(100),
     ),
-    optional<NonNullable<Inputs['ipos']>[number]>(client, (db) =>
+    optional<NonNullable<Inputs['ipos']>[number] & { provider_status?: string | null }>(client, (db) =>
       db
         .from('ipos')
-        .select('symbol,company_name,ipo_date,exchange,status,offer_price')
+        .select('symbol,company_name,ipo_date,exchange,status,provider_status,offer_price,source_name,read_at')
         .gte('ipo_date', plusDays(ms, -7))
         .lte('ipo_date', plusDays(ms, 14))
         .limit(40),
@@ -193,12 +246,17 @@ export async function marketInputs(io: LiveSources, ms: number): Promise<Omit<In
     events,
     calendar: calendar.list,
     calendarUnread: calendar.unread,
-    ipos,
+    // The status every screen gives it. A company that has only filed, or withdrew, has no listing to tell of.
+    ipos: ipos.flatMap(({ provider_status, ...row }) => {
+      const status = storedIpoStatus({ status: row.status, provider_status });
+      return status && status !== 'filed' ? [{ ...row, status }] : [];
+    }),
     ...pulse,
-    // A story seen twice keeps its first copy, so the tagged ones come first.
+    // A story seen twice keeps its first copy, so the tagged ones come first. Like the stored ones, only those naming one
+    // of the messages' 15 companies.
     headlines: [
       ...(tagged[0]?.articles ?? []).flatMap((a) =>
-        a.headline && a.source && a.url && a.published_at ? [{ headline: a.headline, source: a.source, url: a.url, at: a.published_at, symbols: a.tickers ?? [], storedAt: storedAt(a.url, a.headline) }] : [],
+        a.headline && a.source && a.url && a.published_at && a.tickers?.some((ticker) => MESSAGE_NEWS_NAMES.has(ticker)) ? [{ headline: a.headline, source: a.source, url: a.url, at: a.published_at, symbols: a.tickers, storedAt: storedAt(a.url, a.headline) }] : [],
       ),
       ...headlines.map((h) => ({ ...h, storedAt: storedAt(h.url, h.headline) })),
       ...stored.map((r) => ({ headline: r.title, source: r.source, url: r.url, at: r.published_at, storedAt: r.created_at })),

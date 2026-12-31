@@ -58,3 +58,14 @@ it('labels the last shared bar separately from the failed run', () => {
   expect(saved.querySelector('time')?.dateTime).toBe('2026-12-21T19:30:00Z');
   expect(screen.queryByText(/current|scores checked/i)).toBeNull();
 });
+
+it('says how many names are not up to date, and only on a partial scan', () => {
+  render(<ScanHealthPanel scan={{ ...unknown, status: 'partial', enabled: 99, notUpToDate: 1 }} />);
+  expect(screen.getByText('In the last scan, 1 of 99 names had no new price.')).toBeTruthy();
+  cleanup();
+  render(<ScanHealthPanel scan={{ ...unknown, status: 'partial', enabled: 99, notUpToDate: 3 }} />);
+  expect(screen.getByText('In the last scan, 3 of 99 names had no new price.')).toBeTruthy();
+  cleanup();
+  render(<ScanHealthPanel scan={{ ...unknown, status: 'partial', enabled: 99 }} />);
+  expect(screen.queryByText(/had no new price/)).toBeNull();
+});

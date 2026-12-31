@@ -20,10 +20,12 @@ export const PRICE_HISTORY_DAYS = PRICE_RANGES[PRICE_RANGES.length - 1].days;
 
 /** The closes dated on or after `days` calendar days before the newest one, oldest first. */
 export function pointsWithin(points: DailyPriceSeries['points'], days: number): DailyPriceSeries['points'] {
-  const newest = points.at(-1);
+  // Upstream closes can arrive out of order. Derive the range and drawing order from dates.
+  const ordered = [...points].sort((a, b) => a.date.localeCompare(b.date));
+  const newest = ordered.at(-1);
   if (!newest) return [];
   const cutoff = new Date(Date.parse(newest.date) - days * 86_400_000).toISOString().slice(0, 10);
-  return points.filter((point) => point.date >= cutoff);
+  return ordered.filter((point) => point.date >= cutoff);
 }
 
 /**

@@ -13,14 +13,17 @@ scannable: it is retried every run and reported, with its reason, on the run rec
 
 from __future__ import annotations
 
+import json
 import math
 import re
 from collections.abc import Callable
 from datetime import date, datetime, timedelta
+from pathlib import Path
 
 from workers.stock_scanner.models import Candle, Ticker
 
-# Trading days without a new bar. Five tolerates a holiday week; a dead listing passes it quickly.
+# Trading days without a new bar: the outer limit, for every market. A US name is held back sooner, after the first
+# session the market traded without it (price_batch.behind_reason).
 STALE_AFTER_WEEKDAYS = 5
 
 _FUND_TYPES = {"ETF", "MUTUALFUND"}
@@ -28,12 +31,10 @@ _FUND_TYPES = {"ETF", "MUTUALFUND"}
 # held back. A bad tick or a gap-down stays well inside it; a different security does not.
 CONTINUITY_RATIO = 3.0
 
+# The rule's words, and the cases it is held to. The app's own price read (src/lib/market/same-company.ts) shares them.
+CONTRACT = Path(__file__).resolve().parents[2] / "contracts" / "same-company.json"
 # Words that say nothing about which company this is.
-_GENERIC = {
-    "the", "inc", "corp", "corporation", "company", "ltd", "limited", "plc", "group", "holding", "holdings",
-    "class", "adr", "com", "technology", "technologies", "systems", "solutions", "platforms", "global",
-    "international", "industries", "energy", "digital", "data",
-}
+_GENERIC = frozenset(json.loads(CONTRACT.read_text(encoding="utf-8"))["generic_words"])
 
 
 def _words(name: str) -> list[str]:

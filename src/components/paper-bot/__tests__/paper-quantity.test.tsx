@@ -20,10 +20,9 @@ it('keeps invalid share text, blocks proposals, and sends the corrected whole qu
     return Response.json({ ok: false, reason: 'test fixture' });
   });
   vi.stubGlobal('fetch', fetchStub);
-  render(<PaperBotView />);
-  fireEvent.click(screen.getByRole('button', { name: 'Propose a paper trade' }));
+  render(<PaperBotView start={{ symbol: 'NVDA', quantity: 10 }} />);
   const shares = screen.getByRole<HTMLInputElement>('textbox', { name: 'Shares' });
-  const propose = screen.getByRole<HTMLButtonElement>('button', { name: 'Review paper trade' });
+  const propose = screen.getByRole<HTMLButtonElement>('button', { name: 'Review practice trade' });
   const proposals = () => fetchStub.mock.calls.filter(([url]) => url === '/api/trading/paper-bot');
 
   for (const input of ['', '0', '-1', '1.5', '2.', '1e', '9007199254740992']) {
@@ -48,8 +47,7 @@ it('dates the looked-up price in the order preview, never a bare price', async (
   vi.setSystemTime(new Date('2026-12-21T02:50:00Z'));
   lookup.mockResolvedValue({ json: async () => ({ valid: true, symbol: 'NVDA', name: 'NVIDIA', price: 141.22, currency: 'USD', changePercent: null, asOf: '2026-12-18T21:00:00Z' }) });
   vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 404 })));
-  render(<PaperBotView />);
-  fireEvent.click(screen.getByRole('button', { name: 'Propose a paper trade' }));
+  render(<PaperBotView start={{ symbol: 'NVDA', quantity: 10 }} />);
   await waitFor(() => expect(screen.getByText(/NVDA · NVIDIA · USD 141\.22/).textContent).toContain("at Friday's close"), { timeout: 3000 });
 });
 
@@ -59,7 +57,6 @@ it.each([[0.72, '(+0.72%)'], [-0.72, '(-0.72%)']])('names the day of a half-day 
   vi.setSystemTime(new Date('2026-12-24T22:30:00Z'));
   lookup.mockResolvedValue({ json: async () => ({ valid: true, symbol: 'NVDA', name: 'NVIDIA', price: 141.83, currency: 'USD', changePercent, asOf: '2026-12-24T18:00:00Z' }) });
   vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 404 })));
-  render(<PaperBotView />);
-  fireEvent.click(screen.getByRole('button', { name: 'Propose a paper trade' }));
+  render(<PaperBotView start={{ symbol: 'NVDA', quantity: 10 }} />);
   await waitFor(() => expect(screen.getByText(/NVDA · NVIDIA · USD 141\.83/).textContent).toContain(`${words} at Thursday's close`), { timeout: 3000 });
 });

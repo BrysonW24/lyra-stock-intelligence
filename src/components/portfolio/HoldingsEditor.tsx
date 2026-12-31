@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, startTransition } from 'react';
 import { currencyLabel } from '@/lib/money-named';
 import { useRouter } from 'next/navigation';
 import { Action, EmptyState, ListCard, RowActions, SourceLine, TextAction, TickerRow } from '@/components/ScreenKit';
@@ -13,7 +13,7 @@ import { deviceTimezone } from '@/lib/timezone';
 import { accountSave } from '@/lib/account-save';
 import { ImportHoldings } from '@/components/portfolio/ImportHoldings';
 import { TickerLogo } from '@/components/TickerLogo';
-import { formatCurrency, formatShares } from '@/lib/format';
+import { formatSharePrice, formatShares } from '@/lib/format';
 import { addLocalHolding, loadLocalHoldings, removeLocalHolding, PORTFOLIO_CHANGED_EVENT } from '@/lib/local-portfolio';
 import { tradeCurrency, normaliseSymbol } from '@/lib/symbols';
 import { isSupabaseConfigured } from '@/lib/supabase/client';
@@ -52,10 +52,13 @@ function toNumber(text: string) {
   return Number.isFinite(n) ? n : NaN;
 }
 const shares = formatShares;
-const money = (value: number, symbol: string) => formatCurrency(value, tradeCurrency(symbol));
+const money = (value: number, symbol: string) => formatSharePrice(value, tradeCurrency(symbol));
 
 export function HoldingsEditor({ data }: { data: DashboardData }) {
   const router = useRouter();
+  const [retrying, setRetrying] = useState(false);
+  const [readFeedback, setReadFeedback] = useState('');
+  const readAttempt = useRef<{ before: DashboardData; opener: HTMLElement | null; timer: ReturnType<typeof setTimeout> } | null>(null);
   const soloMode = data.mode === 'solo' ? true : data.mode === 'supabase' ? false : !isSupabaseConfigured();
   // A visitor on Look around reads the real market with no account: what they hold is on this device.
   const fromAccount = data.generatedFrom === 'supabase' && !data.lookAround;
@@ -101,6 +104,43 @@ export function HoldingsEditor({ data }: { data: DashboardData }) {
     return () => window.removeEventListener(PORTFOLIO_CHANGED_EVENT, sync);
   }, [data.portfolio, fromAccount, soloMode]);
 
+  useEffect(() => {
+    const attempt = readAttempt.current;
+    if (!attempt || data === attempt.before) return;
+    clearTimeout(attempt.timer);
+    readAttempt.current = null;
+    setRetrying(false);
+    setReadFeedback(data.unavailable ? 'Could not read your holdings again, but your edits are still here.' : 'Holdings read again.');
+    if (document.activeElement === attempt.opener || document.activeElement === document.body) {
+      window.requestAnimationFrame(() => {
+        if (document.activeElement === attempt.opener || document.activeElement === document.body) top.current?.focus();
+      });
+    }
+  }, [data]);
+  useEffect(() => () => { if (readAttempt.current) clearTimeout(readAttempt.current.timer); }, []);
+
+  const retryRead = () => {
+    if (readAttempt.current || retrying) return;
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setRetrying(true);
+    setReadFeedback('Reading your holdings again…');
+    const before = data;
+    const timer = setTimeout(() => {
+      if (readAttempt.current?.before !== before) return;
+      readAttempt.current = null;
+      setRetrying(false);
+      setReadFeedback('Could not confirm a new read, so try again: your edits are still here.');
+    }, 8000);
+    readAttempt.current = { before, opener, timer };
+    try { startTransition(() => router.refresh()); }
+    catch {
+      clearTimeout(timer);
+      readAttempt.current = null;
+      setRetrying(false);
+      setReadFeedback('Could not start a new read, so try again: your edits are still here.');
+    }
+  };
+
   const symbol = normaliseSymbol(form.symbol);
   const quantity = toNumber(form.quantity);
   const price = toNumber(form.price);
@@ -112,8 +152,12 @@ export function HoldingsEditor({ data }: { data: DashboardData }) {
     setDone('');
     setMore(false);
     setSuggesting(false);
+    const opener = document.activeElement;
     setScreen(next);
-    window.requestAnimationFrame(() => top.current?.focus());
+    window.requestAnimationFrame(() => {
+      // If the reader has moved into the new form, leave their focus there.
+      if (document.activeElement === opener || document.activeElement === document.body) top.current?.focus();
+    });
   };
 
   const startAdd = () => {
@@ -121,24 +165,28 @@ export function HoldingsEditor({ data }: { data: DashboardData }) {
     open({ name: 'form', editing: null });
   };
 
-  // Portfolio, Home and the trade log hand over a holding whose purchase date is missing (hand-over.ts):
-  // open its form with the date box showing. Once, when the rows are read.
-  const askedDate = useRef(false);
+  // Another page hands over one holding (hand-over.ts), and its form opens instead of the list. Edit on an opened
+  // holding hands over that holding. Portfolio, Home and the trade log hand over one whose purchase date is
+  // missing, and the date box shows. Once, when the rows are read.
+  const askedFor = useRef(false);
   useEffect(() => {
-    if (!ready || askedDate.current) return;
-    askedDate.current = true;
-    const wanted = normaliseSymbol(takeHandOver('purchase-date') ?? '');
+    if (!ready || askedFor.current) return;
+    askedFor.current = true;
+    // Both are read, so neither is left behind for a later visit.
+    const dateFor = normaliseSymbol(takeHandOver('purchase-date') ?? '');
+    const editFor = normaliseSymbol(takeHandOver('edit-holding') ?? '');
+    const wanted = dateFor || editFor;
     // Only a name held as one row. A name bought more than once has no Edit in the list, because its
     // form saves one row in place of the name's whole record: the link must not go around that.
     const held = wanted ? rows.filter((candidate) => candidate.symbol === wanted) : [];
-    const row = held.length === 1 && !held[0].date ? held[0] : undefined;
+    const row = held.length === 1 && !(dateFor && held[0].date) ? held[0] : undefined;
     if (!row) return;
-    setForm({ symbol: row.symbol, quantity: String(row.quantity), price: row.price > 0 ? String(row.price) : '', fee: row.fee ? String(row.fee) : '', date: '', notes: row.notes, noCost: !(row.price > 0) });
+    setForm({ symbol: row.symbol, quantity: String(row.quantity), price: row.price > 0 ? String(row.price) : '', fee: row.fee ? String(row.fee) : '', date: row.date.slice(0, 10), notes: row.notes, noCost: !(row.price > 0) });
     setError('');
     setDone('');
     setSuggesting(false);
     setScreen({ name: 'form', editing: row });
-    setMore(true);
+    setMore(Boolean(dateFor));
   }, [ready, rows]);
 
   const startEdit = (row: Row) => {
@@ -148,7 +196,7 @@ export function HoldingsEditor({ data }: { data: DashboardData }) {
 
   const send = async (url: string, method: string, body: unknown) => {
     const response = await accountSave(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }, 'device');
-    return (await response.json()) as { ok: boolean; demo?: boolean; error?: string; failed?: { reason: string }[] };
+    return (await response.json()) as { ok: boolean; demo?: boolean; error?: string; failed?: { reason: string }[]; unsure?: boolean; checkHoldings?: string[] };
   };
 
   const finish = (message: string) => {
@@ -188,6 +236,8 @@ export function HoldingsEditor({ data }: { data: DashboardData }) {
       if (!result.ok) {
         if (!result.demo) {
           setError(result.failed?.[0]?.reason || result.error || 'Could not save. Try again.');
+          // It may have been saved: the holdings are read again, and a new one that is there now can't be added twice.
+          if (result.unsure || result.checkHoldings?.length) router.refresh();
           return;
         }
         if (!addLocalHolding(holding)) {
@@ -197,7 +247,9 @@ export function HoldingsEditor({ data }: { data: DashboardData }) {
       }
       finish(`Saved ${symbol}.`);
     } catch {
-      setError('Could not save. Check your connection and try again.');
+      // No answer came, which is not the same as not saved.
+      setError('Could not reach Lyra, so check your holdings before you try again.');
+      router.refresh();
     } finally {
       setBusy(false);
     }
@@ -211,6 +263,7 @@ export function HoldingsEditor({ data }: { data: DashboardData }) {
         const result = await send('/api/portfolio', 'DELETE', { id: row.id });
         if (!result.ok) {
           setError(result.error || `Could not remove ${row.symbol}. Try again.`);
+          if (result.unsure) router.refresh();
           return;
         }
         setRows((prev) => prev.filter((r) => r.id !== row.id));
@@ -220,7 +273,8 @@ export function HoldingsEditor({ data }: { data: DashboardData }) {
       }
       finish(`Removed ${row.symbol}.`);
     } catch {
-      setError('Could not remove it. Check your connection and try again.');
+      setError(`Could not reach Lyra, so check whether ${row.symbol} is still in your holdings.`);
+      router.refresh();
     } finally {
       setBusy(false);
     }
@@ -356,9 +410,12 @@ export function HoldingsEditor({ data }: { data: DashboardData }) {
 
   const groups = groupsBySymbol(data.tickers ?? []);
   const companies = new Map([...(data.signals ?? []), ...(data.tickers ?? [])].filter((item) => item.companyName && item.companyName !== item.symbol).map((item) => [item.symbol, item.companyName]));
+  const readSucceeded = !data.unavailable && (fromAccount || soloMode || data.lookAround);
+  // After a failed read, Try again is the one blue button.
+  const readAgain = rows.length === 0 && !readSucceeded;
   const actions = (
     <div className="w-full text-center">
-      <Action wide onClick={startAdd}>Add holding</Action>
+      <Action wide quiet={readAgain} onClick={startAdd}>Add holding</Action>
       {importLink}
     </div>
   );
@@ -366,13 +423,18 @@ export function HoldingsEditor({ data }: { data: DashboardData }) {
     <div ref={top} tabIndex={-1} className={frame}>
       <PageHeader title="Your holdings" backHref="/portfolio" />
       {done && <p role="status" className="text-sub text-positive">{done}</p>}
+      {readFeedback && <p role="status" className="text-sub text-ink-2">{readFeedback}</p>}
       {!ready ? <p role="status" className="text-sub text-ink-3">Reading your holdings…</p> : rows.length === 0 ? (
         <div className="terminal-panel rounded-card">
-          {fromAccount || soloMode || data.lookAround ? (
-            <EmptyState line="No holdings yet." second="Add one to see what it is worth." action={actions} />
-          ) : (
-            <EmptyState line="Could not read your holdings." second="Try again shortly." action={actions} />
-          )}
+          {/* A read that failed comes back with no rows too: it is said as a failed read, never as an empty book. */}
+          <EmptyState
+            line={readSucceeded ? 'No holdings yet.' : 'Could not read your holdings.'}
+            second={readSucceeded ? 'Add one to see what it is worth.' : 'Check your connection and try again.'}
+            action={<>
+              {readAgain && <Action wide className="mb-[8px]" disabled={retrying} onClick={retryRead}>{retrying ? 'Reading…' : 'Try again'}</Action>}
+              {actions}
+            </>}
+          />
         </div>
       ) : (
         <>

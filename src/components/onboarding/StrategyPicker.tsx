@@ -1,18 +1,18 @@
 'use client';
 
-import { useState, useEffect, useId } from 'react';
+import { useState, useEffect, useId, type ReactNode } from 'react';
 import {
   getStrategyById,
   getStrategyList,
   type Strategy,
   type StrategyRule,
 } from '@/lib/strategy';
-import {
-  TrendingUp, ChevronDown, Sparkles, Calendar, ChevronRight, Clock, FlaskConical, Gauge, Hourglass, Shield, Sprout, Target, Waves, Zap,
-  createLucideIcon, type IconNode, type LucideIcon,
-} from 'lucide-react';
-import { Action, SourceLine, Tag, kitLabelClass } from '@/components/ScreenKit';
-import { AnswerRow, SetupAnswerFrame } from './SetupAnswerFrame';
+import { ChevronDown, Sparkles, ChevronRight, CircleAlert, RefreshCw, Scale, Shield, TrendingUp, Zap, type LucideIcon } from 'lucide-react';
+import { Action, IconTile, Notice, SourceLine, Tag, kitLabelClass } from '@/components/ScreenKit';
+import { SetupCard, SetupScreen, SetupTitle, useLaptop, useTitleFocus } from './SetupScreen';
+import { HoldPicture } from './HoldPicture';
+import { SampleShapeChart, StrategyShape, SwingPicture } from './StrategyPictures';
+import { HOLD_APPROACH, HOLD_QUESTION, HOLD_TIMES, HOLD_WORDS, type HoldTime } from '@/lib/hold-time';
 import type { RiskComfort } from '@/lib/onboarding';
 import { formatNumber } from '@/lib/format';
 import { gradientSelectedStyle } from '@/lib/gradient';
@@ -45,7 +45,11 @@ interface StrategyPickerProps {
   onClose?: () => void;
   saving?: boolean;
   riskComfort?: RiskComfort;
+  /** "How long do you hold?" as the first run has it. Not asked again here; null asks it. */
+  hold?: HoldTime | null;
   hasSavedStrategy?: boolean;
+  /** The save that failed, said over the match. */
+  failed?: { headline: string; lines?: string[]; again?: boolean };
 }
 
 // Keyed by the strategy's actual display NAME (strat.name). 'Oversold Recovery' is the flagship
@@ -147,7 +151,7 @@ export function StrategyPicker(props: StrategyPickerProps) {
   const hasMatch = answeredProfile >= 2;
 
   if (props.onClose && onNext) {
-    return <StrategyQuestions {...props} onClose={props.onClose} onNext={onNext} selected={selectedStrategy} questions={questions} />;
+    return <StrategyQuestions {...props} onClose={props.onClose} onNext={onNext} selected={selectedStrategy} />;
   }
 
   // Gradient throughline: sample the Lyra brand gradient across every option pill
@@ -180,7 +184,7 @@ export function StrategyPicker(props: StrategyPickerProps) {
   return (
     <div data-setup-form className="space-y-3">
       <p className="flex items-start gap-1.5 text-xs leading-snug text-ink-2">
-        <TrendingUp className="mt-px shrink-0 text-blue-focus" size={14} />
+        <TrendingUp aria-hidden className="mt-px shrink-0 text-blue-focus" size={14} />
         <span>Tell us how you operate and Lyra tunes what it watches for - plain questions, no jargon. Change it anytime. (Research software, not advice.)</span>
       </p>
 
@@ -228,7 +232,7 @@ export function StrategyPicker(props: StrategyPickerProps) {
       <section className={`rounded-cell border p-3 ${profileComplete ? 'border-accent/60 bg-accent-tint/60' : 'border-line bg-chrome'}`}>
         <div className="flex items-center justify-between gap-2">
           <span className="flex items-center gap-1.5">
-            <Sparkles size={13} className="text-accent" />
+            <Sparkles aria-hidden size={13} className="text-accent" />
             <span className={kitLabelClass}>
               {profileComplete ? 'Recommended for you' : 'Your match so far'}
             </span>
@@ -255,7 +259,7 @@ export function StrategyPicker(props: StrategyPickerProps) {
           <span className={kitLabelClass}>
             Advanced - pick a specific strategy &amp; fine-tune (optional)
           </span>
-          <ChevronDown size={14} className={`text-ink-3 transition-transform ${showAdvanced ? 'rotate-180' : ''}`} />
+          <ChevronDown aria-hidden size={14} className={`text-ink-3 transition-transform ${showAdvanced ? 'rotate-180' : ''}`} />
         </button>
 
         {showAdvanced && (
@@ -508,61 +512,95 @@ export type { StrategyRule };
 
 const REPLAY_RISK = { conservative: 'cautious', balanced: 'balanced', aggressive: 'aggressive', experimental: 'aggressive' };
 
-/** A ring of radius r: how much up-and-down, as onboarding-strategy.html draws it, small to large. */
-const ring = (r: number) => createLucideIcon(`Ring${r}`, [['circle', { cx: '12', cy: '12', r: String(r), key: 'ring' }]] as IconNode);
+const SWING_ICON: Record<string, LucideIcon> = { steady: Shield, moderate: Scale, high: Zap };
 
-const REPLAY_ICON: Record<string, LucideIcon> = {
-  weekly: Zap, monthly: Calendar, few: Hourglass,
-  compound: Sprout, waves: Waves, day: Clock,
-  steady: ring(2), moderate: ring(6), high: ring(10),
+/** Risk and how long the reader holds are asked once, in the first run, and read here. How long is asked only of a reader who has not said. */
+type AskedKey = 'hold' | 'growth';
+const VOLATILITY = PROFILE_QUESTIONS.find((question) => question.key === 'growth')!.options;
+
+/** What each of the seven looks for, in one short line. Keyed by id: names are copy. */
+const SET_LINE: Record<string, string> = {
+  'momentum-recovery': 'Beaten down, starting to turn',
+  'oversold-bounce': 'Sold off hard, may snap back',
+  'trend-continuation': 'Climbing steadily',
+  'breakout-watch': 'Coiling near a key level',
+  'overextended-risk': 'Run too hot: a caution flag',
+  // The drawing has "Earnings Caution, strong but earnings are near". Lyra has no earnings dates for these names
+  // (renamed 17 Dec), so the line says what the rules check.
+  'earnings-caution': 'Scores well, but momentum is flat',
+  'high-hype-low-confirmation': 'High score, but trend and volume do not back it yet',
 };
 
-/** The muted line under an answer. "Cost-average & compound" is two ideas: the name keeps one, this line the other. */
-const SECOND_LINE: Record<string, string> = { compound: 'Add a little, often' };
+const TITLE = 'How you pick a name';
+const FACT = 'flex min-h-[52px] items-center justify-between gap-[12px] border-t border-line px-[16px] text-body';
+const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-focus';
 
-/** Risk is asked once, in the first run ("How much risk?"), and read here. */
-type AskedKey = Exclude<ProfileQuestion['key'], 'risk'>;
-const ASKED_TITLE: Record<AskedKey, string> = {
-  activity: 'How often will you trade?',
-  approach: 'What’s your approach?',
-  growth: 'How much volatility?',
-};
+/** One answer on a card of its own. A tap goes straight on, so it is a button: arrowing through radio options would answer. */
+function AnswerCard({ name, second, picture, line, picked, onClick }: { name: string; second?: string; picture: ReactNode; /** A small line at the end. */ line?: ReactNode; picked: boolean; onClick: () => void }) {
+  return (
+    <li>
+      <button type="button" aria-pressed={picked} onClick={onClick}
+        className={`flex min-h-[60px] w-full items-center gap-[12px] rounded-panel border px-[16px] py-[8px] text-left ${FOCUS} ${picked ? 'border-blue bg-blue-tint' : 'border-line-strong bg-panel hover:bg-well'}`}>
+        {picture}
+        <span className="min-w-0 flex-1">
+          <span className="block text-body font-semibold text-ink">{name}</span>
+          {second ? <span className="block text-small text-ink-3">{second}</span> : null}
+        </span>
+        {line}
+      </button>
+    </li>
+  );
+}
 
-const MATCH_LINES: Record<string, string> = {
-  'Oversold Recovery': 'A beaten-down share that is starting to turn back up.',
-  'Oversold Bounce': 'A share that sold off hard and could bounce back.',
-  'Trend Continuation': 'A share that has been climbing steadily.',
-  'Breakout Watch': 'A share moving in a narrow range near a key level.',
-  'Overextended Risk': 'A caution flag for a share that rose unusually fast.',
-  'High score, flat momentum': 'Scores well, but momentum is flat.',
-  'High Hype, Low Confirmation': 'High score, but trend and volume do not back it yet.',
-};
+/** All seven, each with its shape. A tap uses it: there is no second screen to confirm it. */
+function AllSeven({ inUse, tagged, tag, onUse }: { inUse: string; tagged: string; tag: string; onUse: (id: string) => void }) {
+  return (
+    <ul aria-label="All seven" className="terminal-panel overflow-hidden rounded-panel">
+      {getStrategyList().map(({ id, name, description }) => (
+        <li key={id} className="border-t border-line first:border-t-0">
+          <button type="button" aria-pressed={id === inUse} onClick={() => onUse(id)}
+            className="flex min-h-[52px] w-full items-center gap-[12px] px-[16px] py-[8px] text-left hover:bg-well focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue">
+            <StrategyShape id={id} />
+            <span className="min-w-0 flex-1">
+              <span className="block text-body font-semibold text-ink">{name}</span>
+              <span className="block text-small text-ink-3">{SET_LINE[id] ?? description}</span>
+            </span>
+            {id === tagged ? <Tag kind="good">{tag}</Tag> : <ChevronRight size={16} aria-hidden className="shrink-0 text-ink-3" />}
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
-/** All seven as the render's list draws them: an icon and a short line. Keyed by id: names are copy. */
-const SET_ROW: Record<string, { line: string; icon: LucideIcon }> = {
-  'momentum-recovery': { line: 'Beaten down, starting to turn', icon: TrendingUp },
-  'oversold-bounce': { line: 'Sold off hard, may snap back', icon: Zap },
-  'trend-continuation': { line: 'Climbing steadily', icon: Waves },
-  'breakout-watch': { line: 'Coiling near a key level', icon: Target },
-  'overextended-risk': { line: 'Run too hot: a caution flag', icon: Shield },
-  // The render draws "Earnings Caution, strong but earnings are near" with a calendar. Lyra has no
-  // earnings dates for these names (renamed 17 Dec), so the line and icon say what the rules check.
-  'earnings-caution': { line: 'Scores well, but momentum is flat', icon: Gauge },
-  'high-hype-low-confirmation': { line: 'High score, but trend and volume do not back it yet', icon: FlaskConical },
-};
+/** While the saved answers are read. Which questions are left is not known yet, so none is named and none is counted. */
+export function StrategyReading({ onClose }: { onClose: () => void }) {
+  return (
+    <SetupScreen label={TITLE} reading close={onClose}>
+      <SetupTitle title={TITLE} />
+      <p role="status" className="sr-only">Reading your saved answers</p>
+      {[1, 2, 3].map((box) => <div key={box} aria-hidden className="h-[60px] rounded-control bg-well" />)}
+    </SetupScreen>
+  );
+}
 
-const ROW = 'flex min-h-[56px] items-center gap-[12px] px-[16px]';
-
-function StrategyQuestions({ value, onChange, onClose, onNext, selected, questions, riskComfort, saving, hasSavedStrategy }: StrategyPickerProps & {
-  questions: ProfileQuestion[];
+/**
+ * "How you pick a name", as onboarding-strategy-v3.html draws it: one question a screen with a picture on each answer,
+ * then the match as the shape it looks for. All seven is a screen of its own on a phone and beside the match on a laptop.
+ */
+function StrategyQuestions({ value, onChange, onClose, onNext, selected, riskComfort, hold = null, beginner = false, saving, hasSavedStrategy, failed }: StrategyPickerProps & {
   selected: Strategy;
   onClose: () => void;
   onNext: () => void;
 }) {
-  const asked = questions.filter((q): q is ProfileQuestion & { key: AskedKey } => q.key !== 'risk');
+  const asked: AskedKey[] = hold ? ['growth'] : ['hold', 'growth'];
+  const laptop = useLaptop();
   const [index, setIndex] = useState(0);
-  const [all, setAll] = useState(false);
-  const [specific, setSpecific] = useState(false);
+  const [listOpen, setListOpen] = useState(false);
+  /** The one the answers led to, or null for a reader who opened the one already saved. */
+  const [matched, setMatched] = useState<string | null>(null);
+  /** The hold answer tapped here. An approach saved in the old words is none of the pictures, so it marks none. */
+  const [said, setSaid] = useState<HoldTime | null>(null);
   /** A set tapped in All seven. It is saved once the page holds it, as the save reads the page's answers. */
   const [using, setUsing] = useState<string | null>(null);
   const [initial] = useState(value);
@@ -571,78 +609,105 @@ function StrategyQuestions({ value, onChange, onClose, onNext, selected, questio
     setUsing(null);
     onNext();
   }, [using, value.strategyId, onNext]);
-  const existing = hasSavedStrategy ?? (initial.strategyId !== 'momentum-recovery' || Object.keys(initial.overrides).length > 0);
   const current = asked[index];
+  const all = listOpen && !laptop && !current;
+  const title = useTitleFocus(current ?? (all ? 'all' : selected.id));
+  const existing = hasSavedStrategy ?? (initial.strategyId !== 'momentum-recovery' || Object.keys(initial.overrides).length > 0);
   const fromFirstRun = riskComfort ? REPLAY_RISK[riskComfort] : undefined;
-  const presets = getStrategyList();
-  const common = { label: 'How you pick a name', total: asked.length, saving };
+  const frame = { label: TITLE, of: asked.length, saving };
 
   if (current) {
-    const short: Record<string, string> = { compound: 'Slow and steady', waves: 'Ride momentum' };
-    function answer(choice: string) {
-      // Only what the reader taps is saved. The first-run risk answer feeds the match and is never
-      // written for them; a risk saved here before is read only when the first run has none.
-      const overrides = { ...value.overrides, [current.key]: choice };
-      onChange({ strategyId: recommendStrategyId({ ...overrides, risk: fromFirstRun ?? overrides.risk }), overrides });
-      setSpecific(false);
+    function answer(taken: StrategyOverrides) {
+      // Only what the reader taps is saved. The first-run answers feed the match and are never
+      // written for them; one saved here before is read only when the first run has none.
+      const approach = hold ? HOLD_APPROACH[hold] : taken.approach;
+      const match = recommendStrategyId({ ...taken, risk: fromFirstRun ?? taken.risk, approach: beginner && approach === 'day' ? 'waves' : approach });
+      onChange({ strategyId: match, overrides: taken });
+      setMatched(match);
       setIndex(index + 1);
     }
+    function answerHold(choice: HoldTime) {
+      const { approach: _before, ...rest } = value.overrides;
+      const kept = HOLD_APPROACH[choice];
+      setSaid(choice);
+      answer(kept ? { ...rest, approach: kept } : rest);
+    }
     return (
-      <SetupAnswerFrame {...common} close={onClose} title={ASKED_TITLE[current.key]} step={index + 1} back={index === 0 ? onClose : () => setIndex(index - 1)}>
-        <ul className="terminal-panel overflow-hidden rounded-card">
-          {current.options.map(({ value: key, label: name }) => (
-            <AnswerRow key={key} name={short[key] ?? name} second={SECOND_LINE[key]} icon={REPLAY_ICON[key]}
-              picked={value.overrides[current.key] === key} onClick={() => answer(key)} />
-          ))}
+      <SetupScreen {...frame} step={index + 1} close={onClose} back={index === 0 ? undefined : () => setIndex(index - 1)}>
+        <SetupTitle title={current === 'hold' ? HOLD_QUESTION : 'How much volatility?'} titleRef={title}>{TITLE}</SetupTitle>
+        <ul className="grid gap-[12px]">
+          {current === 'hold'
+            ? HOLD_TIMES.map((time) => (
+              <AnswerCard key={time} name={HOLD_WORDS[time].label} second={HOLD_WORDS[time].line} picture={<HoldPicture hold={time} />}
+                picked={said === time} onClick={() => answerHold(time)} />
+            ))
+            : VOLATILITY.map(({ value: key, label: name }) => (
+              <AnswerCard key={key} name={name} picture={<IconTile icon={SWING_ICON[key]!} row />} line={<SwingPicture swing={key} />}
+                picked={value.overrides.growth === key} onClick={() => answer({ ...value.overrides, growth: key })} />
+            ))}
         </ul>
         {existing && index === 0 && (
-          <button type="button" className="inline-flex min-h-11 items-center justify-between gap-2 text-left text-sub text-blue-info"
-            onClick={() => { onChange(initial); setSpecific(true); setIndex(asked.length); }}>
+          <button type="button" className={`inline-flex min-h-11 items-center justify-between gap-2 text-left text-sub text-blue-info ${FOCUS}`}
+            onClick={() => { onChange(initial); setMatched(null); setIndex(asked.length); }}>
             Current choice · {getStrategyById(initial.strategyId)?.name} <ChevronRight aria-hidden size={16} />
           </button>
         )}
-      </SetupAnswerFrame>
+        <p className="text-small text-ink-3">Lines are sample shapes, not real shares</p>
+      </SetupScreen>
     );
   }
+
+  const list = (
+    <AllSeven inUse={value.strategyId} tagged={matched ?? initial.strategyId} tag={matched ? 'Match' : 'Yours'}
+      onUse={(id) => {
+        // The one tapped takes the match's place while it saves, and stays there to be tried again.
+        onChange({ ...value, strategyId: id });
+        setListOpen(false);
+        setUsing(id);
+      }} />
+  );
   if (all) {
-    // A tap uses the set, as the render says: no second screen to confirm it.
     return (
-      <SetupAnswerFrame {...common} title="All seven" sub="Tap one to use it" step={asked.length} done back={() => setAll(false)}>
-        <ul className="terminal-panel overflow-hidden rounded-card">
-          {presets.map((preset) => (
-            <AnswerRow key={preset.id} name={preset.name} second={SET_ROW[preset.id]?.line ?? preset.description} icon={SET_ROW[preset.id]?.icon}
-              picked={preset.id === value.strategyId} onClick={() => {
-                onChange({ ...value, strategyId: preset.id });
-                setUsing(preset.id);
-              }} />
-          ))}
-        </ul>
-        <SourceLine />
-      </SetupAnswerFrame>
+      <SetupScreen {...frame}>
+        <SetupTitle title="All seven" titleRef={title} back={() => setListOpen(false)}>Tap one to use it</SetupTitle>
+        {list}
+        <SourceLine words="Sample shapes · Research, not advice" />
+      </SetupScreen>
     );
   }
+  const mainButton = (
+    <Action wide disabled={saving} onClick={onNext}>
+      {failed?.again && !saving ? <RefreshCw aria-hidden size={16} /> : null}
+      {saving ? 'Saving…' : failed?.again ? 'Try again' : 'Use this'}
+    </Action>
+  );
   return (
-    <SetupAnswerFrame {...common} title={selected.name} eyebrow={specific ? 'Your choice' : 'Your match'}
-      step={asked.length} done back={() => setIndex(specific ? 0 : asked.length - 1)}
-      note="Research, not advice · Change it any time" action={<Action block disabled={saving} onClick={onNext}>{saving ? 'Saving…' : 'Use this'}</Action>}>
-      <p className="text-body text-ink-2">{MATCH_LINES[selected.name] ?? selected.description}</p>
-      <ul className="terminal-panel overflow-hidden rounded-card">
-        <li className={`${ROW} border-b border-line`}>
-          <span className="min-w-0 flex-1 text-body font-semibold">Fits</span>
-          <Tag>{SUITABILITY[selected.riskLevel].label}</Tag>
-        </li>
-        <li className={`${ROW} border-b border-line`}>
-          <span className="min-w-0 flex-1 text-body font-semibold">Track record</span>
-          <span className="text-body text-ink-3">Not measured yet</span>
-        </li>
-        <li>
-          <button type="button" onClick={() => setAll(true)}
-            className={`${ROW} w-full text-left text-body font-semibold hover:bg-well focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue`}>
-            <span className="min-w-0 flex-1">See all seven</span>
-            <ChevronRight size={16} aria-hidden className="shrink-0 text-ink-3" />
-          </button>
-        </li>
-      </ul>
-    </SetupAnswerFrame>
+    <SetupScreen {...frame} step={asked.length} done wide={laptop ? 'list' : false} back={() => setIndex(matched ? asked.length - 1 : 0)}>
+      <div className="grid min-w-0 gap-[12px] xl:grid-cols-2 xl:items-start xl:gap-[16px]">
+        <div className="grid min-w-0 gap-[12px]">
+          <SetupTitle title={selected.name} titleRef={title}>{matched === selected.id ? 'Your match' : 'Your choice'}</SetupTitle>
+          {failed ? <Notice kind="trouble" icon={CircleAlert} headline={failed.headline} lines={failed.lines} /> : (
+            <SetupCard title={SET_LINE[selected.id] ?? selected.description}>
+              <SampleShapeChart id={selected.id} />
+              <dl>
+                <div className={FACT}><dt className="font-semibold text-ink">Fits</dt><dd className="text-right text-ink-2">{SUITABILITY[selected.riskLevel].label}</dd></div>
+                <div className={FACT}><dt className="font-semibold text-ink">Track record</dt><dd className="text-right text-ink-2">Not measured yet</dd></div>
+              </dl>
+            </SetupCard>
+          )}
+          <div className="grid gap-[12px] xl:grid-cols-2 xl:gap-[8px]">
+            {mainButton}
+            {laptop ? <Action quiet wide onClick={onClose}>Close</Action> : <Action quiet wide onClick={() => setListOpen(true)}>See all seven</Action>}
+          </div>
+          <SourceLine words={`${laptop ? 'Sample shapes · ' : ''}Research, not advice · Change it any time`} />
+        </div>
+        {laptop ? (
+          <div className="grid min-w-0 gap-[12px]">
+            <SetupTitle second title="All seven">Tap one to use it</SetupTitle>
+            {list}
+          </div>
+        ) : null}
+      </div>
+    </SetupScreen>
   );
 }

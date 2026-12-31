@@ -59,7 +59,8 @@ describe('/investors', () => {
     render(<InvestorRadar investors={[...rest, manager('burry', '2025-09-30')]} themesBySlug={{}} smallCapSymbols={[]} />);
     const old = screen.getAllByTestId('old-filing');
     expect(old).toHaveLength(1);
-    expect(old[0].textContent).toMatch(/Old filing: the others are for 30 Sep 2026, this one is for 30 Sep 2025/);
+    expect(old[0].textContent).toContain('Earlier than the comparison quarter ending 30 Sep 2026');
+    expect(old[0].closest('button')?.textContent).toContain('to 30 Sep 2025');
   });
 });
 

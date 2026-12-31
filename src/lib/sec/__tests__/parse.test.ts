@@ -49,6 +49,16 @@ describe('parseCompanyFacts', () => {
     });
   });
 
+  it('knows a bank by the deposits it pays interest on, and gives it no spare cash', () => {
+    const holding = (deposits: number, interest: Record<string, FactRow[]> = { InterestExpenseDeposits: [year('2025-12-31', 20, '2026-02-03')] }) =>
+      parseCompanyFacts({ facts: { 'us-gaap': { ...FULL.facts!['us-gaap'], ...facts({ Deposits: [at('2025-12-31', deposits, '2026-02-03')], ...interest }).facts!['us-gaap'] } } }, NOW)!;
+    expect(holding(20_000)).toMatchObject({ bank: true, freeCashFlow: null, longTermDebt: 100 });
+    // Less than its sales, or a deposit it paid someone else: not a bank.
+    expect('bank' in holding(900)).toBe(false);
+    expect('bank' in holding(20_000, {})).toBe(false);
+    expect(holding(20_000, {}).freeCashFlow).toBe(200);
+  });
+
   it('reads the change in the share count from one report only, so a split is not new shares', () => {
     const withShares = (...rows: FactRow[]): CompanyFacts => ({ facts: { 'us-gaap': { ...FULL.facts!['us-gaap'], WeightedAverageNumberOfDilutedSharesOutstanding: { units: { shares: rows } } } } });
     // The newest report restates 2024 for a 10-for-1 split; the older one counted a tenth of the shares.
@@ -140,5 +150,39 @@ describe('parseCompanyFacts', () => {
     expect(parseCompanyFacts(facts({ Revenues: [year('2026-09-30', 1000, '2026-11-01', { form: '10-Q', fp: 'Q3' })] }), NOW)).toBeNull();
     expect(parseCompanyFacts({ facts: { 'us-gaap': { Revenues: { units: { EUR: [year('2025-12-31', 1000, '2026-02-03')] } } } } }, NOW)).toBeNull();
     expect(parseCompanyFacts({}, NOW)).toBeNull();
+  });
+});
+
+describe('margins traceable to one annual filing', () => {
+  const accn = '0001234567-26-000002';
+  const point = (amount: number, extra: Partial<FactRow> = {}) => year('2025-12-31', amount, '2026-02-03', { accn, ...extra });
+  const read = (rows: FactRow[]) => parseCompanyFacts(facts({ Revenues: [point(200)], OperatingIncomeLoss: rows }), NOW);
+
+  it('keeps measured zero and losses with the exact filing date', () => {
+    expect(read([point(0)])?.marginFiling).toEqual({ accession: accn, periodEnd: '2025-12-31', filed: '2026-02-03', operating: 0 });
+    expect(read([point(-25)])?.marginFiling?.operating).toBe(-12.5);
+  });
+
+  it('withholds filing attribution for competing sales totals and cost-derived gross profit', () => {
+    const ambiguous = { Revenues: [point(200)], SalesRevenueNet: [point(100)], GrossProfit: [point(50)] };
+    expect(parseCompanyFacts(facts(ambiguous), NOW)?.marginFiling).toBeUndefined();
+    const derived = { Revenues: [point(200)], CostOfRevenue: [point(100)] };
+    expect(parseCompanyFacts(facts(derived), NOW)?.marginFiling).toBeUndefined();
+  });
+
+  it('checks calendar days even when both amounts have the same invalid dates', () => {
+    for (const extra of [{ start: '2025-02-29', end: '2026-02-01' }, { filed: '2026-02-29' },
+      { filed: '2026-12-08' }, { filed: '2025-12-30' }]) {
+      const rows = { Revenues: [point(200, extra)], GrossProfit: [point(50, extra)] };
+      expect(parseCompanyFacts(facts(rows), NOW)?.marginFiling).toBeUndefined();
+    }
+  });
+
+  it('refuses near dates, different filings and conflicting duplicate amounts', () => {
+    for (const extra of [{ accn: '' }, { accn: '0001234567-26-000001' }, { start: '2025-01-02' },
+      { filed: '2026-02-02' }, { end: '2025-12-30' }, { form: '10-K/A' }]) {
+      expect(read([point(10, extra)])?.marginFiling).toBeUndefined();
+    }
+    expect(read([point(10), point(12)])?.marginFiling).toBeUndefined();
   });
 });

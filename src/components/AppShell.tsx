@@ -1,12 +1,13 @@
 import { briefingIsOn } from '@/lib/briefing-schedule';
 import { issuesAreOn } from '@/lib/feedback';
 import { cookies } from 'next/headers';
-import { AppShellClient, type AppShellProps } from '@/components/AppShellClient';
+import { AppShellClient, type AppShellProps, type ShellData } from '@/components/AppShellClient';
 import { parseShortNav, parseViewMode, SHORT_NAV_COOKIE, VIEW_MODE_COOKIE } from '@/lib/view-mode';
 import { DirectCallsProvider } from '@/components/DirectCalls';
 import { HomeWidthNote } from '@/components/HomeWidthNote';
 import { directCallsAllowed } from '@/lib/ai/recommend/levels';
 import { lookingAroundNow } from '@/lib/looking-around-server';
+import { scanAge } from '@/lib/scan-freshness';
 import { getSessionUser } from '@/lib/supabase/server';
 
 /**
@@ -21,7 +22,7 @@ import { getSessionUser } from '@/lib/supabase/server';
  * call on every request. Only pages that actually draw the shell need the cookie, so only they pay
  * for it. `npm run check:static-routes` (CI) fails the build if a public page stops being static.
  */
-export async function AppShell({ viewMode, publicPage = false, ...props }: AppShellProps & { publicPage?: boolean }) {
+export async function AppShell({ viewMode, publicPage = false, data, ...props }: AppShellProps & { publicPage?: boolean }) {
   const jar = await cookies();
   const resolved = viewMode ?? parseViewMode(jar.get(VIEW_MODE_COOKIE)?.value);
   const shortNav = props.shortNav ?? parseShortNav(jar.get(SHORT_NAV_COOKIE)?.value);
@@ -33,10 +34,12 @@ export async function AppShell({ viewMode, publicPage = false, ...props }: AppSh
   // Someone on the read-only demo is inside the app: taking the frame away on Updates lost their tab bar.
   const demo = jar.get('lyra_demo')?.value === '1';
   const signedOut = publicPage && !solo && !demo && !(await getSessionUser().catch(() => null));
+  // Only these three. A page gives its whole scan here, 186 KB of it, and the browser was sent all of that for the frame.
+  const shellData: ShellData = { generatedFrom: data.generatedFrom, latestRun: data.latestRun, unavailable: data.unavailable };
   return (
     <DirectCallsProvider value={directCallsAllowed({ email: user?.email, solo })}>
       <HomeWidthNote />
-      <AppShellClient {...props} viewMode={resolved} shortNav={shortNav} signedOut={signedOut} lookingAround={await lookingAroundNow()} showBriefingInExplore={briefingIsOn()} showYourFeedback={issuesAreOn()} />
+      <AppShellClient {...props} data={shellData} viewMode={resolved} shortNav={shortNav} signedOut={signedOut} lookingAround={await lookingAroundNow()} scanAgeAtStart={data.latestRun ? scanAge(data.latestRun) : null} showBriefingInExplore={briefingIsOn()} showYourFeedback={issuesAreOn()} />
     </DirectCallsProvider>
   );
 }

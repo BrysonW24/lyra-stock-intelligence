@@ -96,6 +96,15 @@ describe('OfferCard', () => {
     expect(run).toHaveBeenCalledOnce();
   });
 
+  it('holds its button while the action runs', () => {
+    const run = vi.fn();
+    render(<OfferCard title="Get Lyra on Telegram" line="Alerts" action={{ label: 'Opening Telegram…', onClick: run, disabled: true }} />);
+    const go = screen.getByRole('button', { name: 'Opening Telegram…' }) as HTMLButtonElement;
+    expect(go.disabled).toBe(true);
+    fireEvent.click(go);
+    expect(run).not.toHaveBeenCalled();
+  });
+
   it('as home.html rev 3 draws it, in pixels: 16px inside, 12px between, a 16px title at 650 and a 14px line on 1.4, the X in ink-2', () => {
     render(<OfferCard icon={<span>T</span>} title="Get Lyra on Telegram" line="Alerts" action={{ label: 'Connect Telegram', href: '/settings' }} under="Free. Two taps in Telegram." onDismiss={vi.fn()} />);
     const card = screen.getByRole('region', { name: 'Get Lyra on Telegram' });
@@ -138,7 +147,10 @@ describe('OfferCard', () => {
     );
     const peek = screen.getByRole('group', { name: 'Example message' });
     expect(peek.className).toBe('rounded-control bg-well p-[12px]');
-    const bubble = peek.firstElementChild as HTMLElement;
+    // The figures are made up, so the word is there to be seen, not only heard.
+    expect(peek.firstElementChild?.textContent).toBe('Example');
+    expect(peek.firstElementChild?.className).toContain('text-small text-ink-3');
+    const bubble = peek.lastElementChild as HTMLElement;
     expect(bubble.className).toContain('w-fit max-w-full whitespace-pre-line rounded-[14px] rounded-bl-[4px] bg-panel px-[11px] py-[8px] text-sub leading-[1.35]');
     expect(peek.parentElement?.nextElementSibling?.textContent).toBe('Connect Telegram');
   });
@@ -157,41 +169,49 @@ describe('OfferCard', () => {
   });
 });
 
-describe('StatusCard, what is on (13)', () => {
-  it('large draws telegram-connect.html: the icon, a 20px title and a line, rows with their value, lines between rows only, and Manage at the foot', () => {
-    render(
-      <StatusCard
-        large
-        icon={<span>T</span>}
-        title="Telegram is on"
-        line="This is what reaches you."
-        rows={[
-          { name: 'Alerts on your names', second: 'Your levels and holdings', value: 'On' },
-          { name: 'Daily summary', value: 'On' },
-        ]}
-        link={{ label: 'Manage', href: '/account/notifications' }}
-      />,
-    );
+describe('StatusCard, what is on (telegram-connect-v3.html, frames 3, 20 and 26)', () => {
+  const rows = [
+    { name: 'Alerts on your names', second: 'Your levels and holdings', value: 'On' },
+    { name: 'Daily summary', value: 'Off' },
+  ];
+
+  it('draws the head with its tag, a row for each thing with its value, and a quiet Manage at the foot', () => {
+    render(<StatusCard icon={<span>T</span>} title="Telegram is on" line="This is what reaches you" tag={{ label: 'On', kind: 'good' }} rows={rows} link={{ label: 'Manage', href: '/account/notifications' }} />);
     const card = screen.getByRole('region', { name: 'Telegram is on' });
     expect(card.className).toBe('terminal-panel rounded-card');
-    expect(screen.getByText('Telegram is on').className).toBe('text-title font-bold leading-[1.15] text-ink');
-    expect(screen.getByText('This is what reaches you.').className).toBe('text-sub text-ink-2 mt-[2px]');
-    expect(screen.getByRole('list').className).toBe('');
-    const rows = screen.getAllByRole('listitem');
-    expect(rows[0].className).toBe('flex min-h-[52px] items-center gap-[12px] border-t border-line px-[16px] first:border-t-0');
-    expect(screen.getByText('Your levels and holdings').className).toBe('block truncate text-xs text-ink-3');
-    expect(screen.getAllByText('On')[0].className).toBe('shrink-0 text-right text-body font-semibold text-ink');
+    expect(card.firstElementChild?.textContent).toBe('TTelegram is onThis is what reaches youOn');
+    expect(screen.getByText('Telegram is on').className).toContain('text-body font-[650]');
+    expect(screen.getAllByRole('listitem').map((row) => [row.firstElementChild?.textContent, row.lastElementChild?.textContent])).toEqual([
+      ['Alerts on your namesYour levels and holdings', 'On'],
+      ['Daily summary', 'Off'],
+    ]);
+    // Neither line of a row is ever cut: at 320 it takes a second line beside a long value.
+    for (const words of ['Alerts on your names', 'Your levels and holdings']) {
+      expect(screen.getByText(words).className).not.toContain('truncate');
+      expect(screen.getByText(words).className).toContain('break-words');
+    }
     const manage = screen.getByRole('link', { name: 'Manage' });
-    expect(manage.className).toBe('inline-flex min-h-11 items-center text-body font-semibold text-blue-info hover:underline');
-    expect(manage.parentElement?.className).toBe('p-[16px]');
+    expect(manage.getAttribute('href')).toBe('/account/notifications');
+    expect(manage.className).toContain('w-full');
+    expect(manage.className).not.toContain('lyra-brand-gradient');
+    expect(card.lastElementChild?.contains(manage)).toBe(true);
   });
 
-  it('draws no list when nothing is listed, and a button when Manage opens a sheet', () => {
+  it('draws no list and no tag when it is given none, and a button when Manage opens a sheet', () => {
     const open = vi.fn();
-    render(<StatusCard large icon={<span>P</span>} title="This phone is on" line="Alerts and summaries arrive here." link={{ label: 'Manage', onClick: open }} />);
+    render(<StatusCard icon={<span>P</span>} title="This phone is on" line="Alerts arrive here" link={{ label: 'Manage', onClick: open }} />);
     expect(screen.queryByRole('list')).toBeNull();
+    expect(screen.getByRole('region', { name: 'This phone is on' }).firstElementChild?.textContent).toBe('PThis phone is onAlerts arrive here');
     fireEvent.click(screen.getByRole('button', { name: 'Manage' }));
     expect(open).toHaveBeenCalledOnce();
+  });
+
+  it('says what went wrong straight under the head, and keeps the screen\'s own controls under the rows', () => {
+    render(<StatusCard icon={<span>T</span>} title="Telegram is on" line="This is what reaches you" note={<p>went wrong</p>} rows={rows}><button type="button">Reconnect</button></StatusCard>);
+    const order = [screen.getByText('This is what reaches you'), screen.getByText('went wrong'), screen.getByRole('list'), screen.getByRole('button', { name: 'Reconnect' })];
+    for (const [place, part] of order.slice(1).entries()) {
+      expect(order[place].compareDocumentPosition(part) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
   });
 });
 
@@ -360,42 +380,6 @@ describe('the beginner walkthrough pieces (7, 8, 10), as learn-lesson.html draws
     const bar = screen.getByRole('progressbar', { name: 'Managing emotions' });
     expect(bar.getAttribute('aria-valuetext')).toBe('3 of 5');
     expect((bar.firstElementChild as HTMLElement).style.width).toBe('60%');
-  });
-  it("by default draws home.html's Telegram, connected: icon at the top, 16px title at 650, a line under the head, Manage as the last row", () => {
-    render(
-      <StatusCard
-        icon={<span>T</span>}
-        title="Telegram is on"
-        line="Next summary Tue, 8:30am"
-        rows={[{ name: 'Alerts on your names', second: 'Your levels and holdings', value: 'On' }]}
-        link={{ label: 'Manage', href: '/account/notifications' }}
-      />,
-    );
-    const card = screen.getByRole('region', { name: 'Telegram is on' });
-    expect(card.firstElementChild?.className).toBe('flex gap-[12px] p-[16px] items-start');
-    expect(screen.getByText('Telegram is on').className).toBe('text-body font-[650] leading-[1.4] text-ink');
-    expect(screen.getByText('Next summary Tue, 8:30am').className).toBe('text-sub text-ink-2 leading-[1.4]');
-    expect(screen.getByRole('list').className).toBe('border-t border-line');
-    const manage = screen.getByRole('link', { name: 'Manage' });
-    // The kit rows' hover (panel), rounded to the card's foot (14px less its 1px border), not clipped,
-    // so the hover keeps the round corners and the focus ring still shows.
-    expect(manage.className).toBe('flex min-h-[52px] w-full items-center gap-[12px] rounded-b-[13px] px-[16px] text-left transition hover:bg-panel');
-    expect(manage.closest('section')?.className).not.toContain('overflow-hidden');
-    expect(manage.firstElementChild?.className).toBe('min-w-0 flex-1 truncate text-body font-semibold text-ink');
-    expect(manage.querySelector('svg')?.getAttribute('class')).toContain('text-ink-3');
-    expect(manage.closest('li')?.previousElementSibling?.textContent).toContain('Alerts on your names');
-    expect(card.lastElementChild?.tagName).toBe('UL');
-  });
-
-  it('keeps Manage as a row, opening a sheet, when there are no rows; link.row moves it either way', () => {
-    const open = vi.fn();
-    const { unmount } = render(<StatusCard icon={<span>P</span>} title="This phone is on" line="Alerts arrive here." link={{ label: 'Manage', onClick: open }} />);
-    expect(screen.getAllByRole('listitem')).toHaveLength(1);
-    fireEvent.click(screen.getByRole('button', { name: 'Manage' }));
-    expect(open).toHaveBeenCalledOnce();
-    unmount();
-    render(<StatusCard large icon={<span>T</span>} title="Telegram is on" line="Alerts" link={{ label: 'Manage', href: '/account/notifications', row: true }} />);
-    expect(screen.getByRole('link', { name: 'Manage' }).closest('li')).toBeTruthy();
   });
 });
 

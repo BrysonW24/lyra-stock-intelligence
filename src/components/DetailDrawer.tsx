@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { SheetHead } from '@/components/ScreenKitForms';
-import { containFocus, registerDialog } from '@/lib/focus-trap';
+import { containFocus, giveFocusBack, holdPageStill, registerDialog } from '@/lib/focus-trap';
 
 type DetailDrawerProps = {
   open: boolean;
@@ -58,18 +58,18 @@ export function DetailDrawer({ open, onClose, title, subtitle, badge, back = fal
     document.addEventListener('keydown', onKey);
     // Lock the page behind the drawer: without this, reaching the end of the drawer's
     // scroll chains into scrolling the page underneath (worst on mobile touch).
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    const letGo = holdPageStill();
     // Move focus in so Esc/tab act on the dialog, and return it on close.
     const previousFocus = document.activeElement as HTMLElement | null;
     closeRef.current?.focus();
-    const unregister = asideRef.current ? registerDialog(asideRef.current) : undefined;
+    const panel = asideRef.current;
+    const unregister = panel ? registerDialog(panel) : undefined;
     return () => {
       cancelAnimationFrame(id);
       document.removeEventListener('keydown', onKey);
-      document.body.style.overflow = previousOverflow;
+      letGo();
+      giveFocusBack(panel, previousFocus);
       unregister?.();
-      previousFocus?.focus?.();
     };
   }, [open, onClose, mounted]);
 
@@ -86,19 +86,19 @@ export function DetailDrawer({ open, onClose, title, subtitle, badge, back = fal
         role="dialog"
         aria-modal="true"
         aria-label={title}
+        data-follows-text
         className={`absolute right-0 top-0 flex h-full w-full max-w-[440px] flex-col overflow-y-auto border-l border-line ${back ? 'bg-ground' : 'bg-chrome'} shadow-2xl transition-transform duration-300 ${
           shown ? 'translate-x-0' : 'translate-x-full'
         }`}
         style={{ paddingRight: 'env(safe-area-inset-right)' }}
       >
         {back ? (
-          <div className="sticky top-0 z-10 bg-ground px-[16px] py-[12px]" style={{ paddingTop: 'max(12px, env(safe-area-inset-top))' }}>
+          <div className="sticky top-0 z-10 bg-ground px-[16px] pb-[12px] pt-[max(12px,env(safe-area-inset-top))]">
             <SheetHead title={title} sub={subtitle} onBack={onClose} backRef={closeRef} />
           </div>
         ) : (
           <div
-            className="sticky top-0 z-10 flex items-start justify-between gap-2 border-b border-line bg-chrome/95 px-4 py-3 backdrop-blur"
-            style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}
+            className="sticky top-0 z-10 flex items-start justify-between gap-2 border-b border-line bg-chrome/95 px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] backdrop-blur"
           >
             <div className="min-w-0">
               {badge}
@@ -115,12 +115,12 @@ export function DetailDrawer({ open, onClose, title, subtitle, badge, back = fal
               // with the old 32px button; a phone already had 44px and is unchanged.
               className="grid md:-my-1.5 h-11 w-11 shrink-0 place-items-center rounded border border-line-strong text-ink-3 transition hover:text-ink"
             >
-              <X size={15} />
+              <X aria-hidden size={15} />
             </button>
           </div>
         )}
         {/* Bottom padding clears the iOS home indicator (same pattern as AppShell). */}
-        <div className={back ? 'space-y-[12px] px-[16px]' : 'space-y-4 px-4 py-4'} style={{ paddingBottom: 'max(1rem, env(safe-area-inset-bottom))' }}>
+        <div className={back ? 'space-y-[12px] px-[16px] pb-[max(1rem,env(safe-area-inset-bottom))]' : 'space-y-4 px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]'}>
           {children}
         </div>
       </aside>

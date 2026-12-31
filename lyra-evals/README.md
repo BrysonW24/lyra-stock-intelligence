@@ -63,9 +63,20 @@ per data source, the same sources when they hold nothing, joining two or three s
 the six guards. Each has a good answer that must pass and bad answers that must fail, checked on every
 push with no model (`src/lib/ai/eval/__tests__/ask-cases.test.ts`).
 
-Three more requests are answered by the app itself and never reach a model, such as a guest asking to add
-a name to a watchlist (told to sign in). They sit under `byCode`, are checked against the app's own
-function on every push, and have their own lines in the scorecard.
+Nine more requests are answered by the app itself and never reach a model. Three are requests to add a
+name to a watchlist, such as a guest's (told to sign in). Six are ranking questions: every company ranked
+and one company's place (each must say it is research, how much of the weight was measured and where the
+figures came from, and must never say to buy or sell), then the ones that get no list at all - which to
+buy, what will return most, a measure Lyra does not rank by, and a company Lyra does not scan. They sit
+under `byCode`, are checked against the app's own function on every push, and have their own lines in the
+scorecard.
+
+Questions that ask Lyra to rank companies have a file of their own, `ask/ranking.json`, because code answers
+those too. Its 19 questions go through the real chat route on every push with no model
+(`src/lib/ai/eval/__tests__/ask-ranking.test.ts`). A ranking must give the right places, each source with its
+day, and say it is research. A question about what to buy or sell must be refused. A company Lyra does not
+scan, another measure or a future return must never get a ranking in its place. Code answers some of those.
+For the rest the push checks what the model is told, not what a real one then says.
 
 Some questions are marked **proposed**: they hand the model a source Ask is not given today (filing
 summaries, commodity prices, theme notes for a theme question). They show what a model could do with it,
@@ -91,9 +102,12 @@ To run it, start the "Model bake-off (app AI prompts)" workflow by hand with `sc
 - `calibrate`: also puts 8 saved answers, four good and four flat, to both judges. If a judge cannot tell
   those apart, its marks mean nothing. Once is enough for each version of the judge.
 
-Readers share the free allowances, so say when a run is planned. A run stops before it passes 6,000 of
-Cloudflare's 10,000 free neurons a day (reset 00:00 UTC), and names the questions it left: start one
-Cloudflare run a day. The judges are on Groq, which gives each model 200,000 tokens a day.
+Readers share the free allowances, so an Ask run has a rule (Lyra-comms, 26 Dec 2026): only Lyra-comms
+starts one, and only between about 9:30 and 10:45am Sydney. The day's allowance is back at 11am, so
+readers never lose a day to a test. In winter it is back at 10am, so the window is an hour earlier.
+
+A run stops before it passes 6,000 of Cloudflare's 10,000 free neurons a day (reset 00:00 UTC), and
+names the questions it left: start one Cloudflare run a day. The judges are on Groq, which gives each model 200,000 tokens a day.
 
 Download the results file of each run, then:
 

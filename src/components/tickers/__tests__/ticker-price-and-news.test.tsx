@@ -25,11 +25,11 @@ describe('the price card chart', () => {
     const range = screen.getByRole('radiogroup', { name: 'Price range' });
     expect(within(range).getAllByRole('radio').map((option) => option.textContent)).toEqual(['1W', '1M', '3M', '1Y']);
     expect(within(range).getByRole('radio', { name: '1M' }).getAttribute('aria-checked')).toBe('true');
-    expect(screen.getByRole('img').getAttribute('aria-label')).toBe('NVDA daily closes over a month, from $435.00 to $465.00');
+    expect(screen.getByRole('img').getAttribute('aria-label')).toBe('NVDA daily closes over a month, from US$435.00 to US$465.00');
     fireEvent.click(within(range).getByRole('radio', { name: '1Y' }));
-    expect(screen.getByRole('img').getAttribute('aria-label')).toBe('NVDA daily closes over a year, from $100.00 to $465.00');
+    expect(screen.getByRole('img').getAttribute('aria-label')).toBe('NVDA daily closes over a year, from US$100.00 to US$465.00');
     fireEvent.click(within(range).getByRole('radio', { name: '1W' }));
-    expect(screen.getByRole('img').getAttribute('aria-label')).toBe('NVDA daily closes over a week, from $458.00 to $465.00');
+    expect(screen.getByRole('img').getAttribute('aria-label')).toBe('NVDA daily closes over a week, from US$458.00 to US$465.00');
   });
 
   it('is green over a range that ended up, red over one that ended down, with no axes or labels', () => {
@@ -81,7 +81,7 @@ describe('the price card chart', () => {
     for (const name of ['3M', '1Y']) {
       fireEvent.click(within(range).getByRole('radio', { name }));
       expect(screen.getByText('Since 14 Oct')).toBeTruthy();
-      expect(screen.getByRole('img').getAttribute('aria-label')).toBe('NVDA daily closes since 14 Oct, from $407.00 to $465.00');
+      expect(screen.getByRole('img').getAttribute('aria-label')).toBe('NVDA daily closes since 14 Oct, from US$407.00 to US$465.00');
     }
   });
 
@@ -110,6 +110,20 @@ const story = (id: string, at: string, extra: Partial<IntelligenceItem> = {}): I
 });
 
 describe('the In the news card', () => {
+  it('has a last row to the page that counts its stories by day, for a US company, only while that page is switched on', () => {
+    const way = () => screen.queryByRole('link', { name: 'How loud it is, day by day' });
+    const show = (symbol: string) => { cleanup(); render(<TickerNews signal={{ ...signal, symbol }} news={[story('a', '2026-12-23T19:20:00Z', { tickers: [symbol] })]} newsSource="live" pageMode="supabase" />); };
+    show('NVDA');
+    expect(way()).toBeNull();
+    vi.stubEnv('NEWS_COUNTS_ENABLED', '1');
+    show('NVDA');
+    expect(way()!.getAttribute('href')).toBe('/tickers/NVDA/news');
+    show('CBA.AX');
+    expect(screen.getByText('Headline a')).toBeTruthy();
+    expect(way()).toBeNull();
+    vi.unstubAllEnvs();
+  });
+
   it('lists the name\'s three newest stories, each with its outlet and New York time, and opens each at the outlet', () => {
     const news = [
       story('a', '2026-12-23T19:20:00Z'),
@@ -179,6 +193,20 @@ describe('the In the news card', () => {
     expect(container.innerHTML).toBe('');
     const { container: borrowed } = render(<TickerNews signal={signal} news={[story('a', '2026-12-14T08:41:00Z')]} newsSource="sample" pageMode="supabase" />);
     expect(borrowed.innerHTML).toBe('');
+  });
+
+  it('says it found no story it was sure of, with the days read, once its news has been read', () => {
+    // 23:40 UTC on 25 Dec is 6:40pm in New York.
+    render(<TickerNews signal={signal} news={[story('other', '2026-12-14T09:00:00Z', { tickers: ['AMD'] })]} newsSource="live" newsReadAt="2026-12-25T23:40:00Z" pageMode="supabase" />);
+    expect(screen.getByRole('listitem').textContent).toBe(`Lyra found no story it could be sure is about ${signal.symbol} in the 7 days to 25 Dec, 6:40pm, New York time.`);
+    cleanup();
+    // "Snap" alone is never taken as the company, so a page may not say that no story named it.
+    render(<TickerNews signal={{ ...signal, symbol: 'SNAP' }} news={[story('Snap Shares Slide 12%', '2026-12-25T09:00:00Z', { tickers: [] })]} newsSource="live" newsReadAt="2026-12-25T23:40:00Z" pageMode="supabase" />);
+    expect(screen.getByRole('listitem').textContent).toContain('no story it could be sure is about SNAP');
+    cleanup();
+    // A read time that cannot be read gives no days to name, so nothing is claimed.
+    const { container } = render(<TickerNews signal={signal} news={[]} newsSource="live" newsReadAt="not a time" pageMode="supabase" />);
+    expect(container.innerHTML).toBe('');
   });
 
   it('marks each sample story on the demo tour', () => {

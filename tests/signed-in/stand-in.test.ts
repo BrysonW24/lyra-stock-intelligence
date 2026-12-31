@@ -9,8 +9,13 @@ import { standingOn } from '@/lib/goal';
 import { GOAL_COLUMNS, planFromRow } from '@/lib/goal-input';
 import { readWorldToday, resetWorldTodayForTests } from '@/lib/world-today/read';
 import { readStoredSessions } from '@/lib/world/stored';
+import { readMarketMood, readMoodPast } from '@/lib/market-mood/read';
 import { rankThemes } from '@/lib/world/theme-ranks';
 import { daysOf, worldOf } from '@/lib/world-today/world';
+import { newsAgainstUsual } from '@/lib/news/against-usual';
+import { daysRead, LOUD_FROM, loudestDay, storyDays, type StoryTag } from '@/lib/news/story-days';
+import { countsBySymbol, lastFullDay, risesOf, shownDays, usualBefore, withKept, type SavedDay } from '@/lib/news/usual-days';
+import { readWeekContracts } from '@/lib/new-this-week';
 // @ts-expect-error a plain Node module, run as it is by the picture job
 import { STAND_IN_PORT, holds, read, startStandIn, tokenFor } from './stand-in.mjs';
 
@@ -34,11 +39,66 @@ beforeAll(async () => {
 afterAll(() => new Promise((done) => server.close(done)));
 
 describe('the stand-in for Supabase', () => {
+  it("gives this week's contract with its amount in words, as every stored one has, so Government contracts can draw it", async () => {
+    const week = await readWeekContracts(as(ALERTS) as unknown as Parameters<typeof readWeekContracts>[0]);
+    expect(week?.contracts.map(({ tickers, amountText }) => [tickers, amountText])).toEqual([[['PLTR'], '$29M']]);
+  });
+
   it('says who the reader is from the made-up session, and nobody without one', async () => {
     const known = await as(ALERTS).auth.getUser(tokenFor(ALERTS));
     expect(known.data.user).toMatchObject({ id: ALERTS, user_metadata: { onboarded: true } });
     const unknown = await as(ALERTS).auth.getUser('not-a-session');
     expect(unknown.data.user).toBeNull();
+  });
+
+  it('joins and signs in as the form does: the emailed link works once, its code only for the browser that asked, and the PIN only once confirmed', async () => {
+    const kept = new Map<string, string>();
+    const browser = createClient(addressOf(server), 'sample-anon-key', {
+      auth: {
+        flowType: 'pkce',
+        autoRefreshToken: false,
+        detectSessionInUrl: false,
+        storage: { getItem: (key) => kept.get(key) ?? null, setItem: (key, value) => { kept.set(key, value); }, removeItem: (key) => { kept.delete(key); } },
+      },
+    });
+    const email = 'joining-reader@example.test';
+    const pin = '246813';
+    const token = (grant: string, body: unknown) =>
+      fetch(`${addressOf(server)}/auth/v1/token?grant_type=${grant}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+
+    const joinedUp = await browser.auth.signUp({ email, password: pin, options: { emailRedirectTo: 'http://localhost:3045/auth/callback', data: { first_name: 'Sam' } } });
+    expect(joinedUp.error).toBeNull();
+    expect(joinedUp.data.user?.email).toBe(email);
+    expect(joinedUp.data.session).toBeNull();
+    // Not before the email is confirmed.
+    expect((await token('password', { email, password: pin })).status).toBe(400);
+
+    const { link } = (await (await fetch(`${addressOf(server)}/sent-link?email=${encodeURIComponent(email)}`)).json()) as { link: string };
+    const opened = await fetch(link, { redirect: 'manual' });
+    expect(opened.status).toBe(303);
+    const back = new URL(opened.headers.get('location')!);
+    expect(`${back.origin}${back.pathname}`).toBe('http://localhost:3045/auth/callback');
+    const code = back.searchParams.get('code')!;
+    expect(code).toBeTruthy();
+
+    // Another browser, which did not ask, cannot use the code.
+    expect((await token('pkce', { auth_code: code, code_verifier: 'not-the-one-it-was-asked-with' })).status).toBe(400);
+    const swapped = await browser.auth.exchangeCodeForSession(code);
+    expect(swapped.error).toBeNull();
+    expect(swapped.data.user?.email).toBe(email);
+    expect((await browser.auth.getUser()).data.user).toMatchObject({ email, user_metadata: { first_name: 'Sam' } });
+    // The code is spent, and so is the link.
+    expect((await token('pkce', { auth_code: code, code_verifier: 'anything' })).status).toBe(404);
+    const again = await fetch(link, { redirect: 'manual' });
+    expect(new URL(again.headers.get('location')!).searchParams.get('error_code')).toBe('otp_expired');
+
+    expect((await browser.auth.signInWithPassword({ email, password: '111111' })).error?.message).toBe('Invalid login credentials');
+    const signedIn = await browser.auth.signInWithPassword({ email, password: pin });
+    expect(signedIn.error).toBeNull();
+    expect(signedIn.data.user?.email).toBe(email);
+    // A sample reader has no PIN, so nothing typed signs in as one.
+    expect((await token('password', { email: 'loop-reader@example.test', password: pin })).status).toBe(400);
+    expect((await fetch(`${addressOf(server)}/sent-link?email=nobody@example.test`)).status).toBe(404);
   });
 
   it('gives Themes this week a figure for each of its five themes', async () => {
@@ -108,6 +168,14 @@ describe('the stand-in for Supabase', () => {
     expect([moves.length > 0, pair !== null]).toEqual([true, true]);
   });
 
+  it('holds a Market mood the app reads, and the same day in its past', async () => {
+    const mood = await readMarketMood(Date.now(), fetch, addressOf(server), 'sample-anon-key');
+    if (mood.status !== 'ok') throw new Error(`the mood read as ${mood.status}`);
+    expect([mood.latest.reading, mood.latest.parts.filter(({ score }) => score !== null).length]).toEqual([44, 5]);
+    const past = await readMoodPast(Date.now(), fetch, addressOf(server), 'sample-anon-key', async () => null);
+    expect(past).toEqual({ days: [mood.latest.as_of], readings: [44], index: null });
+  });
+
   it('keeps a pretend buy once, with its idea, and shows one reader the scan only they have', async () => {
     const TRYING = '00000000-0000-4000-8000-0000000771e5';
     const buy = { p_account_id: '80000000-0000-4000-8000-0000000771e5', p_order_id: 'intent_KO_1', p_symbol: 'KO', p_quantity: 7, p_fill_price: 70.04, p_fee: 3, p_idea: { came_from: 'plan', reason: null, stop_price: 65, target_price: null } };
@@ -166,6 +234,60 @@ describe('the stand-in for Supabase', () => {
     expect(ask('at=is.null')).toEqual([1]);
     expect(ask('at=not.is.null&order=at.asc')).toEqual([2, 3]);
     expect(ask('missing_column=eq.x&order=n.asc')).toEqual([1, 2, 3]);
+  });
+
+  it('holds a counted week of news for the stock page the pictures draw, and finds a story by the company it names', async () => {
+    const { data: days } = await as(ALERTS).from('scout_company_days').select('day, source_id, companies, lists').order('day', { ascending: true }).limit(1000);
+    const counted = (days ?? []).map((row) => ({ day: row.day as string, source: row.source_id as string, companies: row.companies as Record<string, number>, lists: row.lists as string }));
+    expect(newsAgainstUsual('NVDA', counted, new Date().toISOString().slice(0, 10))).toMatchObject({ state: 'counted', count: 9, usual: 3, weeksCounted: 12, feeds: ['CISA'] });
+    const named = (symbol: string) => as(ALERTS).from('scout_story_companies').select('story_id').contains('symbols', [symbol]);
+    expect((await named('NVDA')).data).toHaveLength(9);
+    expect((await named('MSFT')).data).toHaveLength(0);
+  });
+
+  it('holds eight days of stories about one company for its news page: a rise, a fall and a second rise', async () => {
+    const { data: read } = await as(ALERTS).from('hype_scores').select('computed_at').eq('ticker', 'AMD').limit(1);
+    const { data: tags } = await as(ALERTS).from('ticker_news_map').select('headline, source, published_at').eq('ticker', 'AMD').limit(1000);
+    const readAt = read![0]!.computed_at as string;
+    const days = storyDays(tags as StoryTag[], daysRead(readAt, new Date()));
+    // Late in New York's evening it is already tomorrow in UTC, so the read was asked from a day later and the first day's two are out.
+    expect([68, 69, 70]).toContain(days.reduce((sum, day) => sum + day.stories, 0));
+    const peak = loudestDay(days)!;
+    expect(peak.stories).toBeGreaterThanOrEqual(LOUD_FROM);
+    // The page finds each story's link by when it ran, so every tag has its story.
+    const { data: stories } = await as(ALERTS).from('news_items').select('headline, source, url').in('published_at', (tags as StoryTag[]).slice(0, 60).map((tag) => tag.published_at));
+    expect(stories).toHaveLength(60);
+  });
+
+  it('gives the reader of both news pages one count a company, AMD with its stories, and one holding never counted', async () => {
+    const CHARTS = '00000000-0000-4000-8000-00000000c4a7';
+    const { data: counts } = await as(CHARTS).from('hype_scores').select('ticker, recent_count');
+    const named = (counts ?? []).map((row) => row.ticker as string);
+    expect(new Set(named).size).toBe(named.length);
+    expect(named).toEqual(expect.arrayContaining(['NVDA', 'AMD']));
+    expect(named).not.toContain('XOM');
+    const { data: tags } = await as(CHARTS).from('ticker_news_map').select('headline').eq('ticker', 'AMD').limit(1000);
+    expect(tags).toHaveLength(counts!.find((row) => row.ticker === 'AMD')!.recent_count as number);
+  });
+
+  it('holds a year of saved counts for one company, with a rise on the chart and two before it, and an ordinary month for another', async () => {
+    const PRESS = '00000000-0000-4000-8000-00000000be55';
+    const { data: rows } = await as(PRESS).from('company_story_days').select('symbol, day, stories, outlets').order('symbol').order('day').limit(2000);
+    const counts = countsBySymbol(rows as SavedDay[]);
+    const monthOf = async (symbol: string) => {
+      const { data: read } = await as(PRESS).from('hype_scores').select('computed_at').eq('ticker', symbol).limit(1);
+      const { data: tags } = await as(PRESS).from('ticker_news_map').select('headline, source, published_at').eq('ticker', symbol).limit(1000);
+      const kept = storyDays(tags as StoryTag[], daysRead(read![0]!.computed_at as string, new Date()));
+      const saved = withKept(counts.get(symbol)!, kept);
+      const shown = shownDays(kept, counts.get(symbol)!);
+      const usual = usualBefore(lastFullDay(shown)!.day, saved);
+      return { usual, drawn: shown.length, ...risesOf(shown, saved, usual) };
+    };
+    const loud = await monthOf('SWKS');
+    expect([loud.usual, loud.drawn, loud.now !== null, loud.before.length]).toEqual([3, 30, true, 2]);
+    expect(await monthOf('ENTG')).toMatchObject({ usual: 3, drawn: 30, now: null, before: [] });
+    // Nobody else is shown their stories.
+    expect((await as(ALERTS).from('ticker_news_map').select('id').eq('ticker', 'SWKS')).data).toHaveLength(0);
   });
 
   it("reads the nightly job's own question: the pretend buys still short of a result", () => {
@@ -230,5 +352,85 @@ describe('the stand-in, with the loop test\'s rows', () => {
     await again();
     // An account kept in Australian dollars is refused, as the database refuses it.
     expect((await reader().rpc('log_buy_trade', buy)).error?.message).toContain('Cross-currency trade not supported yet');
+  });
+
+  it("keeps the mark setup leaves on the reader's own account, until the rows start again", async () => {
+    const DOLLARS = '00000000-0000-4000-8000-0000000100d5';
+    const as = (id: string) => ({ authorization: `Bearer ${tokenFor(id)}`, 'content-type': 'application/json' });
+    const marks = async (id: string) => ((await (await fetch(`${addressOf(loop)}/auth/v1/user`, { headers: as(id) })).json()) as { user_metadata?: { setup_seen?: boolean } }).user_metadata?.setup_seen;
+    const mark = (id: string) => fetch(`${addressOf(loop)}/auth/v1/user`, { method: 'PUT', headers: as(id), body: JSON.stringify({ data: { setup_seen: true } }) });
+    await fetch(`${addressOf(loop)}/start-again`, { method: 'POST' });
+
+    expect(await (await mark(DOLLARS)).json()).toMatchObject({ id: DOLLARS, user_metadata: { setup_seen: true } });
+    expect(await marks(DOLLARS)).toBe(true);
+    expect(await marks(READER)).toBeUndefined();
+    expect((await mark('00000000-0000-4000-8000-00000000dead')).status).toBe(401);
+    await fetch(`${addressOf(loop)}/start-again`, { method: 'POST' });
+    expect(await marks(DOLLARS)).toBeUndefined();
+  });
+
+  it('saves holdings by the two functions the app calls, as migration 164 has them', async () => {
+    const DOLLARS = '00000000-0000-4000-8000-0000000100d5';
+    const dollars = reader(DOLLARS);
+    const again = () => fetch(`${addressOf(loop)}/start-again`, { method: 'POST' });
+    const lots = async () => (await dollars.from('portfolio_positions').select('*').eq('user_id', DOLLARS)).data ?? [];
+    const lot = { symbol: 'NWRB', quantity: 12, average_buy_price: 75, brokerage_fee: 0, purchase_date: null };
+    const add = (...sent: object[]) => dollars.rpc('add_holdings_if_absent', { p_holdings: sent });
+    await again();
+
+    expect((await add(lot)).data).toEqual({ added: ['NWRB'], already_held: [], inserted: 1 });
+    expect(await lots()).toMatchObject([{ symbol: 'NWRB', quantity: 12, purchase_date: null, currency: 'USD', is_active: true }]);
+    // The same name again is left as it is, and two lots with one undated are not saved at all.
+    expect((await add({ ...lot, quantity: 99 })).data).toEqual({ added: [], already_held: ['NWRB'], inserted: 0 });
+    expect((await add({ ...lot, symbol: 'KO' }, { ...lot, symbol: 'KO', purchase_date: '2026-12-01' })).error?.code).toBe('P0001');
+    expect(await lots()).toMatchObject([{ symbol: 'NWRB', quantity: 12 }]);
+
+    const seen = await lots();
+    const change = (rows: object[], shown = seen) => dollars.rpc('replace_imported_holding', { p_symbol: 'NWRB', p_seen: shown, p_rows: rows });
+    const kept = { id: seen[0].id, quantity: 7, average_buy_price: 75, brokerage_fee: 0, purchase_date: null };
+    expect((await change([kept])).data).toBe(1);
+    expect(await lots()).toMatchObject([{ id: seen[0].id, quantity: 7, is_active: true }]);
+    // What the page was shown has changed since, so nothing is written.
+    expect((await change([{ ...kept, quantity: 1 }])).error?.code).toBe('40001');
+    expect(await lots()).toMatchObject([{ quantity: 7 }]);
+    // A lot is known by its price and day: the same one sent with another price is refused, and nothing is written.
+    expect((await change([{ ...kept, average_buy_price: 60 }], await lots())).error?.code).toBe('40001');
+    expect(await lots()).toMatchObject([{ quantity: 7, average_buy_price: 75 }]);
+    // At another price it is another lot, and the first is switched off.
+    expect((await change([{ ...kept, id: null, average_buy_price: 60 }], await lots())).data).toBe(1);
+    expect((await lots()).map((row) => [row.average_buy_price, row.is_active])).toEqual([[75, false], [60, true]]);
+
+    await again();
+  });
+
+  it("keeps a holding added, changed and removed, and only in the reader's own book", async () => {
+    const DOLLARS = '00000000-0000-4000-8000-0000000100d5';
+    const dollars = reader(DOLLARS);
+    const book = async (userId: string) =>
+      (await reader(userId).from('portfolio_positions').select('*').eq('is_active', true).eq('user_id', userId)).data?.map((row) => `${row.quantity} ${row.symbol}`);
+    await fetch(`${addressOf(loop)}/start-again`, { method: 'POST' });
+
+    const added = await dollars
+      .from('portfolio_positions')
+      .insert([{ user_id: DOLLARS, symbol: 'NWRB', quantity: 5, average_buy_price: 80, brokerage_fee: 0, purchase_date: null, notes: null, is_active: true }])
+      .select()
+      .single();
+    expect(added.error).toBeNull();
+    expect(added.data).toMatchObject({ user_id: DOLLARS, symbol: 'NWRB', quantity: 5 });
+    expect(await book(DOLLARS)).toEqual(['5 NWRB']);
+    expect(await book(READER)).toEqual([]);
+
+    const id = added.data!.id as string;
+    expect((await dollars.from('portfolio_positions').update({ quantity: 7 }).eq('id', id).eq('user_id', DOLLARS)).error).toBeNull();
+    expect(await book(DOLLARS)).toEqual(['7 NWRB']);
+
+    // Another reader can neither change it nor add one under this reader's name.
+    await reader().from('portfolio_positions').update({ quantity: 1 }).eq('id', id);
+    expect((await reader().from('portfolio_positions').insert({ user_id: DOLLARS, symbol: 'KO', quantity: 1, average_buy_price: 60 }).select().single()).error?.code).toBe('42501');
+    expect(await book(DOLLARS)).toEqual(['7 NWRB']);
+
+    expect((await dollars.from('portfolio_positions').update({ is_active: false }).eq('id', id).eq('user_id', DOLLARS)).error).toBeNull();
+    expect(await book(DOLLARS)).toEqual([]);
+    await fetch(`${addressOf(loop)}/start-again`, { method: 'POST' });
   });
 });

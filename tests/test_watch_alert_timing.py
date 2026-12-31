@@ -10,6 +10,7 @@ from types import SimpleNamespace
 import pytest
 
 from workers.stock_scanner.alert_engine import reader_level_decisions, watchlist_alert_decisions
+from workers.stock_scanner.main import _overlay_relevance
 from workers.stock_scanner.market_hours import follows
 from workers.stock_scanner.supabase_repo import SupabaseRepository
 
@@ -93,7 +94,7 @@ BAR = at("2026-12-22T15:30Z")
 def watched(price: float, *, state: str = "not_ready", bar: datetime = BAR, item: str = "w1", symbol: str = "NVDA", level: float | None = 120.0):
     return SimpleNamespace(
         watchlist_item_id=item, symbol=symbol, candle_time=bar, current_price=price, watchlist_trigger_state=state,
-        explanation={"target_price": level}, user_id="u1",
+        explanation={"target_price": level}, user_id="u1", signal_score=78.4,
     )
 
 
@@ -286,6 +287,12 @@ def test_one_key_per_rule_alert_type_and_bar() -> None:
     assert key("w1", BAR) == f"watchlist_upgrade:NVDA:w1:{int(BAR.timestamp())}"
     assert key("w1", BAR) != key("w1", BAR + timedelta(hours=1))
     assert key("w1", BAR) != key("w2", BAR)
+
+
+def test_a_met_rule_carries_the_scans_score_and_is_still_ranked_as_before() -> None:
+    [decision] = [d for d in watchlist_alert_decisions([watched(110.0, state="triggered")], SETTINGS) if d.alert_type == "watchlist_upgrade"]
+    assert decision.payload["scan_score"] == 78.4
+    assert _overlay_relevance(decision) == 70.0
 
 
 def test_a_rule_that_is_not_met_sends_nothing_whatever_the_record_says() -> None:

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { renderToString } from 'react-dom/server';
 /**
  * "Every signal and what happened" on the track record: a row that reads the list only when it is opened,
  * shows each signal with what each holding period returned, says when the list is shorter than the count of
@@ -45,7 +46,7 @@ function serve(pages: Record<string, object | number>, recordExtra: object = {})
   vi.stubGlobal('fetch', vi.fn(async (input: string | URL | Request) => {
     const url = String(input);
     asked.push(url);
-    if (url === '/api/track-record') return Response.json({ ok: true, ...record, window: { from: '2026-06-03', to: today }, ...recordExtra });
+    if (url === '/api/track-record?proof=1') return Response.json({ ok: true, ...record, window: { from: '2026-06-03', to: today }, ...recordExtra });
     const reply = pages[url];
     if (reply === undefined) return new Response('{}', { status: 404 });
     return typeof reply === 'number' ? new Response('{}', { status: reply }) : Response.json(reply);
@@ -93,11 +94,20 @@ describe('Every signal and what happened', () => {
     for (const figure of ['1 day +0.4%', '5 days -1.2%', '20 days not yet', '60 days not yet']) expect(row.getByText(figure)).toBeTruthy();
   });
 
+  it('opens the stock a row names', async () => {
+    serve({ [FIRST]: page([signal('a', 'NVDA'), signal('b', 'BHP.AX')], 40) });
+    await shown();
+    open();
+    await screen.findByText('NVDA');
+    const links = within(screen.getByRole('list', { name: 'Every signal' })).getAllByRole('link');
+    expect(links.map((link) => link.getAttribute('href'))).toEqual(['/tickers/NVDA', '/tickers/BHP.AX']);
+  });
+
   it('writes the year for a signal from another year, and leaves out a score it does not have', async () => {
     serve({ [FIRST]: page([signal('old', 'AMD', { time: '2024-03-05T15:00:00Z', timeLocal: 'Tue 5 Mar 10:00 New York', band: 'watchlist_setup', score: null })], 40) });
     await shown();
     open();
-    expect(await screen.findByText('Watchlist setup · Tue 5 Mar 10:00 New York, 2024')).toBeTruthy();
+    expect(await screen.findByText('Forming · Tue 5 Mar 10:00 New York, 2024')).toBeTruthy();
   });
 
   it('says the list is shorter than the count of every signal recorded', async () => {
@@ -149,4 +159,12 @@ describe('Every signal and what happened', () => {
     await screen.findByText('By score band');
     expect(screen.queryByText('Every signal and what happened')).toBeNull();
   });
+});
+
+it('keeps the full laptop header width while the verdict is loading', () => {
+  const host = document.createElement('div');
+  host.innerHTML = renderToString(<TrackRecordView />);
+  const waiting = host.querySelector('section[aria-busy="true"]');
+  expect(waiting?.textContent).toContain('Measuring the record');
+  expect(waiting?.parentElement?.parentElement?.classList.contains('xl:max-w-none')).toBe(true);
 });

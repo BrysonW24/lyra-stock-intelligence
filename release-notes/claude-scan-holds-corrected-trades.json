@@ -1,0 +1,7 @@
+{
+  "title": "Corrected insider trades",
+  "highlights": [
+    "When an insider files a correction, the nightly scan no longer keeps the trade as it was first filed. It counts that filing as not checked."
+  ],
+  "bump": "patch"
+}

@@ -5,19 +5,30 @@
  * under the row. Kept apart from ScreenKit.tsx, which also renders on the server, because it keeps
  * state. Anything in the row that is itself a link or a button sits above the button (`relative z-10`).
  */
-import { useId, useState, type ReactNode } from 'react';
+import { createContext, useContext, useId, useState, type ReactNode } from 'react';
+
+const RowOpen = createContext(true);
+
+/**
+ * Whether the row this sits in is open. True outside a row that opens. For a part that reads something only once
+ * it is seen: a chart under a row in a list of thirty asks for its prices when its own row is opened, not before.
+ */
+export const useRowOpen = (): boolean => useContext(RowOpen);
 
 /** The button over a whole row: it shows nothing itself, and a screen reader hears `label`. */
-export function RowButton({ label, onClick, expanded, controls }: {
+export function RowButton({ label, onClick, expanded, controls, current = false }: {
   label: string;
   onClick: () => void;
   /** Only for a row that opens in place: whether it is open, and the id of what it opens. */
   expanded?: boolean;
   controls?: string;
+  /** What the row opens is showing beside the list. */
+  current?: boolean;
 }) {
   return (
     <button
       type="button"
+      aria-current={current || undefined}
       aria-expanded={expanded}
       aria-controls={controls}
       onClick={onClick}
@@ -49,7 +60,7 @@ export function RowOpener({
       <RowButton label={label} expanded={open} controls={id} onClick={() => setOpen((was) => !was)} />
       {/* As the renders' .open: 10px under the row, 12px in, the ground colour, 14px words, 6px apart. */}
       <div id={id} hidden={!open} className={`relative z-10 mt-[10px] ${open ? 'grid' : 'hidden'} gap-[6px] rounded-control bg-ground p-[12px] text-sub text-ink ${className}`}>
-        {children}
+        <RowOpen.Provider value={open}>{children}</RowOpen.Provider>
       </div>
     </>
   );
