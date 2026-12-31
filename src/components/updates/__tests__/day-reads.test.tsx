@@ -58,7 +58,7 @@ describe('the three reads of the day', () => {
     const lines = (Object.keys(DAY_READS) as DayRead[]).map((page) => DAY_READS[page].is);
     expect(lines).toEqual(['The last US session in figures', 'What moved and why, each line with its source', 'The day in full: news, themes, big moves and what is coming up']);
     expect(new Set(lines).size).toBe(3);
-    // One sentence each, and short enough to stay one line on a phone under the page's name.
+    // One sentence each, and short: two lines at most under the page's name on a phone.
     for (const line of lines) expect(line.length).toBeLessThanOrEqual(64);
   });
 
