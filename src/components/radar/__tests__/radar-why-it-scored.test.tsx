@@ -5,6 +5,7 @@
  * 20 trading days (from the track record, read once on the first opening and never on load), and Open,
  * which goes to the ticker page. Back returns to the list as it was.
  */
+import { SCORE_RULES_VERSION } from '@/lib/score-model';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { AnchorHTMLAttributes } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -106,7 +107,8 @@ describe('a name opened on the radar', () => {
     const daily = {
       ...signal, sample: false, scoredOn: 'daily' as const, scoredDay: '2026-12-11',
       dailyComparison: { symbol: signal.symbol, from: '2026-12-10', to: '2026-12-11',
-        before: { ...signal.scoreBreakdown, macdScore: 19, volumeScore: 15 } },
+        before: { ...signal.scoreBreakdown, macdScore: 19, volumeScore: 15 },
+        rules: { before: SCORE_RULES_VERSION, after: SCORE_RULES_VERSION } },
     };
     const { rerender } = render(<WhyItScored signal={daily} record={null} />);
     const open = screen.getByText('What changed in the score');

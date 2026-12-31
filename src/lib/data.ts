@@ -5,6 +5,7 @@ import { cookies } from 'next/headers';
 import { isListed, readOwnNames } from '@/lib/added-names';
 import { demoDashboardData } from '@/lib/demo-data';
 import { isStoredRead } from '@/lib/bar-basis';
+import { changeFields, comparedDelta } from '@/lib/score-comparison';
 import { byScoreDesc, isKnown } from '@/lib/score-words';
 import type { FxRates } from '@/lib/portfolio-totals';
 import { applyLiveSignals, type DashboardPriceHistory } from '@/lib/live-signals';
@@ -236,6 +237,22 @@ export function withListings(rows: SignalRow[], tickers: readonly TickerSetting[
   return rows.map((row) => ({ ...row, ...listingOf(row.symbol, tickers) }));
 }
 
+/** The earlier scan the worker compared this one with (signal_engine.py, compared_with). Null when it kept none. */
+function scanComparisonOf(record: SignalRecord): SignalRow['scanComparison'] {
+  const kept = record.raw_payload?.compared_with as { at?: unknown; rules?: unknown; parts?: Record<string, unknown> | null } | null | undefined;
+  if (typeof kept?.at !== 'string' || typeof kept.rules !== 'string' || !kept.parts || typeof kept.parts !== 'object') return null;
+  const part = (key: string) => nullableNumberFromPayload(kept.parts ?? null, key);
+  return {
+    from: kept.at,
+    to: record.candle_time,
+    rules: { before: kept.rules, after: record.signal_type },
+    before: {
+      rsiScore: part('rsi'), macdScore: part('macd'), priceLocationScore: part('price_location'),
+      trendScore: part('trend'), volumeScore: part('volume'),
+    },
+  };
+}
+
 export function latestSignals(records: SignalRecord[], tickers: TickerSetting[]): SignalRow[] {
   const companies = new Map(tickers.map((ticker) => [ticker.symbol, ticker.companyName]));
   const seen = new Set<string>();
@@ -275,6 +292,7 @@ export function latestSignals(records: SignalRecord[], tickers: TickerSetting[])
       lifecycleState: record.lifecycle_state ?? 'unchanged',
       signalType: record.signal_type,
       scoreBreakdown: parts,
+      scanComparison: scanComparisonOf(record),
       close: numberFromPayload(record.raw_payload, 'close'),
       // Unmeasured stays NaN (renders '-'); a 0 here read as a flat hour that was never measured.
       priceChange1h: nullableNumberFromPayload(record.raw_payload, 'price_change_1h') ?? Number.NaN,
@@ -537,8 +555,7 @@ function mapPortfolio(
         portfolioWeight: lotOverlay?.portfolio_weight_pct ?? 0,
         signalScore: roundOrNull(overlay?.signal_score ?? signal?.score),
         ...(overlay?.signal_score != null || (signal && isKnown(signal.score) && isStoredRead(signal)) ? { hourlyScore: true as const } : {}),
-        scoreDelta: otherPrices ? null : signal ? signal.scoreDelta : (readings?.scoreDelta ?? null),
-        ...(otherPrices ? { changeLeftOut: true as const } : {}),
+        ...(otherPrices ? { scoreDelta: null, changeLeftOut: true as const } : signal ? changeFields(signal) : { scoreDelta: readings?.scoreDelta ?? null }),
         signalStatus: (overlay?.signal_status ?? signal?.status ?? 'no_signal') as SignalStatus,
         actionState: action,
         rsi: signal?.rsi ?? readings?.rsi ?? 0,
@@ -634,7 +651,7 @@ function mapWatchlist(
         ...(signal && isKnown(signal.score) && overlay?.signal_score != null && Math.round(overlay.signal_score) !== Math.round(signal.score)
           ? { alertScanScore: Math.round(overlay.signal_score) } : {}),
         ...(!signal && overlay?.signal_score != null ? { scanScoreOnly: true } : {}),
-        scoreDelta: signal ? signal.scoreDelta : (readings?.scoreDelta ?? null),
+        ...(signal ? changeFields(signal) : { scoreDelta: readings?.scoreDelta ?? null }),
         ...(signal?.priceFinal === false ? { scoreOpen: true, scoredThrough: signal.scoredThrough ?? null } : {}),
         signalStatus: (overlay?.signal_status ?? signal?.status ?? 'watchlist_setup') as SignalStatus,
         triggerState,
@@ -662,7 +679,11 @@ function mapWatchlist(
 function deriveSignalChanges(signals: SignalRow[]): SignalChange[] {
   return signals
     .map((signal) => ({ signal, label: signalChangeLabel(signal) }))
-    .flatMap(({ signal, label }) => (label !== null && isKnown(signal.scoreDelta) && Math.abs(signal.scoreDelta) >= 1 ? [{ signal, label, delta: signal.scoreDelta }] : []))
+    .flatMap(({ signal, label }) => {
+      // A change across a missing trading day is no change since the read before, so it is not told as one.
+      const delta = comparedDelta(signal);
+      return label !== null && isKnown(delta) && Math.abs(delta) >= 1 ? [{ signal, label, delta }] : [];
+    })
     .sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta))
     .slice(0, 6)
     .map(({ signal, label, delta }) => ({

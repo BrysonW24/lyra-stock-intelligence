@@ -6,7 +6,8 @@ import { ASX_MARKET_HALF_DAYS, closeOn, isTradingDayOn, exchangeOf } from '@/lib
 import { dayLabel, localDayIso } from '@/lib/local-day';
 import { figureNewsThrough, figuresSession, figureWhen, type StoryFigure } from './figure-day';
 import type { MarketContextSnapshot } from '@/lib/market-context';
-import { changeText, isKnown, NO_SCORE_YET } from '@/lib/score-words';
+import { watchedChange } from '@/lib/score-comparison';
+import { isKnown, NO_SCORE_YET } from '@/lib/score-words';
 
 export interface StorySnapshot {
   capturedAt: string;
@@ -32,6 +33,8 @@ export interface StorySignal {
   score: number | null;
   /** null = a first scan (nothing to compare with). */
   scoreDelta: number | null;
+  /** A change was read, but it spans a missing trading day. */
+  changeLeftOut?: true;
   status: string;
   /** NaN when the day's move is not known: it is never told as 0.0% and never ranked. */
   priceChange1d: number;
@@ -477,11 +480,11 @@ function yoursFacts(input: StoryInputs): Fact[] {
       id: `name_read:${sym}:${r.lastUpdated}`,
       kind: 'name_read' as const,
       beat: 'yours' as const,
-      text: `${sym} (${held ? 'held' : 'watched'}): ${isKnown(r.score) ? `score ${Math.round(r.score)} (${isKnown(r.scoreDelta) && Math.round(r.scoreDelta) !== 0 ? signed(r.scoreDelta) : changeText(r.scoreDelta, r.score)})${scoreWhen(r)}` : NO_SCORE_YET}, ${STATUS_WORDS[r.status] ?? r.status.replace(/_/g, ' ')}, ${isKnown(r.priceChange1d) ? `${pct(r.priceChange1d)} ${moveWhen(r)}` : "day's move not read"}.`,
+      text: `${sym} (${held ? 'held' : 'watched'}): ${isKnown(r.score) ? `score ${Math.round(r.score)} (${isKnown(r.scoreDelta) && Math.round(r.scoreDelta) !== 0 ? signed(r.scoreDelta) : watchedChange({ ...r, signalScore: r.score })})${scoreWhen(r)}` : NO_SCORE_YET}, ${STATUS_WORDS[r.status] ?? r.status.replace(/_/g, ' ')}, ${isKnown(r.priceChange1d) ? `${pct(r.priceChange1d)} ${moveWhen(r)}` : "day's move not read"}.`,
       values: {
         symbol: sym,
         score: isKnown(r.score) ? Math.round(r.score) : NO_SCORE_YET,
-        scoreDelta: isKnown(r.scoreDelta) ? Math.round(r.scoreDelta) : changeText(r.scoreDelta, r.score),
+        scoreDelta: isKnown(r.scoreDelta) ? Math.round(r.scoreDelta) : watchedChange({ ...r, signalScore: r.score }),
         // The close the score counts to, kept only where the sentence says it.
         ...(closeDay ? { scoreDay: closeDay } : {}),
         ...(isKnown(r.priceChange1d) ? { change: r.priceChange1d } : {}),

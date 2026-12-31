@@ -20,7 +20,7 @@ import type {
   SignalRow,
   SignalStatus,
 } from '@/types/scanner';
-import { computeLyraScore } from '@/lib/score-model';
+import { computeLyraScore, SCORE_RULES, SCORE_RULES_VERSION, scoreRules, type ScoreInputs } from '@/lib/score-model';
 import { chartAddress } from '@/lib/market/chart-address';
 import { answersForAnotherCompany } from '@/lib/market/same-company';
 import { isRetired } from '@/lib/retired-symbols';
@@ -323,11 +323,8 @@ function buildSnap(ohlcv: Ohlcv, rsi: number[], macdLine: number[], signal: numb
 
 // ---- Scoring + states (ports of signal_engine.py) --------------------------
 
-function scoreSnap(s: Snap, prev: Snap | null): ScoreBreakdown & { final: number } {
-  // One canonical TS scorer now lives in src/lib/score-model.ts (guarded against Python drift
-  // by contracts/score-golden-vectors.json). This used to be a hand-inlined third copy of the
-  // weights; it delegates so a weight can only be edited in one place.
-  const c = computeLyraScore({
+function scoreInputs(s: Snap, prev: Snap | null): ScoreInputs {
+  return {
     rsi14: s.rsi14,
     rsiD1: s.rsiD1,
     rsiD2: s.rsiD2,
@@ -344,7 +341,14 @@ function scoreSnap(s: Snap, prev: Snap | null): ScoreBreakdown & { final: number
     volumeRatio: s.volumeRatio,
     volume: s.volume,
     prevVolume: prev ? prev.volume : null,
-  });
+  };
+}
+
+function scoreSnap(s: Snap, prev: Snap | null): ScoreBreakdown & { final: number } {
+  // One canonical TS scorer now lives in src/lib/score-model.ts (guarded against Python drift
+  // by contracts/score-golden-vectors.json). This used to be a hand-inlined third copy of the
+  // weights; it delegates so a weight can only be edited in one place.
+  const c = computeLyraScore(scoreInputs(s, prev));
   return {
     final: c.final,
     rsiScore: c.rsiScore,
@@ -353,6 +357,13 @@ function scoreSnap(s: Snap, prev: Snap | null): ScoreBreakdown & { final: number
     trendScore: c.trendScore,
     volumeScore: c.volumeScore,
   };
+}
+
+/** The rules whose points differ between two bars, worked out by the same scorer as both scores. */
+function movedRules(snap: Snap, prev: Snap, prevPrev: Snap | null) {
+  const before = scoreRules(scoreInputs(prev, prevPrev));
+  const after = scoreRules(scoreInputs(snap, prev));
+  return SCORE_RULES.flatMap(({ key }) => (before[key] === after[key] ? [] : [{ rule: key, before: before[key], after: after[key] }]));
 }
 
 export function statusFor(score: number, prev: number | null): SignalStatus {
@@ -480,8 +491,16 @@ export async function buildLiveSignal(symbol: string, receiveHistory?: Dashboard
   const to = sessionDayOf(ohlcv, i);
   const exchange = exchangeOf(symbol);
   // Two finished bars scored by this call only. Never mix a stored hourly scan or an older set of rules.
-  const dailyComparison = prevScore && from && to && adjacentSessions(from, to, exchange)
-    ? { symbol, from, to, before: prevScore } : null;
+  const dailyComparison = prevSnap && prevScore && from && to && adjacentSessions(from, to, exchange)
+    ? {
+        symbol, from, to, before: prevScore,
+        rules: { before: SCORE_RULES_VERSION, after: SCORE_RULES_VERSION },
+        moved: movedRules(snap, prevSnap, prevPrevSnap),
+        readings: {
+          rsi: prevSnap.rsi14, macdHistogram: prevSnap.hist, distanceFromLow: prevSnap.distFrom60Low,
+          priceVsSma200: prevSnap.priceVsSma200, volumeRatio: prevSnap.volumeRatio,
+        },
+      } : null;
   const status = statusFor(score.final, prevScore ? prevScore.final : null);
   const prevStatus = prevScore ? statusFor(prevScore.final, prevPrevScore ? prevPrevScore.final : null) : null;
   const action = actionFor(status);
