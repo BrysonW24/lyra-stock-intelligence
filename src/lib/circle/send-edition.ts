@@ -12,6 +12,7 @@ import { currentEdition } from './briefing-edition';
 import { visibleLength } from './daily-read';
 import { composeDay } from './day-note';
 import { composeMorning, NOTE_CHARS } from './morning-note';
+import { claimRow } from './read-claims';
 import { morningFunds } from './fund-source';
 import { closingScan, companyInputs, marketInputs, ownNames, rows, type LiveSources } from './read-sources';
 
@@ -84,7 +85,33 @@ interface Reader {
   muted_symbols: string[] | null;
   muted_themes: string[] | null;
 }
-async function optedIn(client: SupabaseLike, ms: number) {
+/** Why a read that was due was not sent. The nightly watch knows the first five (HELD_ON_PURPOSE, schedule_watch.py). */
+export type NotSent = 'off' | 'muted' | 'telegram_off' | 'quiet_hours' | 'no_chat' | 'changed' | 'not_ready';
+
+/**
+ * Keep why a due read was not sent, so a read held on purpose is told from one that was missed: a missed one leaves no
+ * mark at all. It is a row in `read_claims`, a hash only the service can read, because "muted" is the reader's own
+ * business. Its key is not the read's own claim, so a later firing in the same slot can still send. It never throws
+ * and changes no reply.
+ */
+async function noteNotSent(client: SupabaseLike, window: { date: string; slot: string }, why: NotSent): Promise<void> {
+  await claimRow(client, `sydney-read/${window.date}/${window.slot}/not-sent/${why}`);
+}
+
+interface OptedIn {
+  pref: Reader;
+  chat: string;
+  provenAt: string;
+}
+
+/** The one reader of these reads, or null when nobody is owed one now. */
+async function optedIn(client: SupabaseLike, ms: number): Promise<OptedIn | null> {
+  const found = await readerNow(client, ms);
+  return typeof found === 'string' ? null : found;
+}
+
+/** The one reader of these reads, or why nobody is owed one now. */
+async function readerNow(client: SupabaseLike, ms: number): Promise<OptedIn | NotSent> {
   const prefs = await rows<Reader>(
     client
       .from('user_alert_preferences')
@@ -98,16 +125,10 @@ async function optedIn(client: SupabaseLike, ms: number) {
   // Single-account rollout. Never expand the audience through an ambiguous match.
   if (prefs.length > 1) throw new Error('ambiguous');
   const pref = prefs[0];
-  if (
-    !pref ||
-    pref.mute_all !== false ||
-    pref.alert_mode === 'muted' ||
-    pref.telegram_enabled !== true ||
-    (pref.muted_until && !(Date.parse(pref.muted_until) <= ms)) ||
-    (pref.quiet_hours_enabled &&
-      isWithinQuietHours(new Date(ms), pref.quiet_start.slice(0, 5), pref.quiet_end.slice(0, 5), SYDNEY))
-  )
-    return null;
+  if (!pref) return 'off';
+  if (pref.mute_all !== false || pref.alert_mode === 'muted' || (pref.muted_until && !(Date.parse(pref.muted_until) <= ms))) return 'muted';
+  if (pref.telegram_enabled !== true) return 'telegram_off';
+  if (pref.quiet_hours_enabled && isWithinQuietHours(new Date(ms), pref.quiet_start.slice(0, 5), pref.quiet_end.slice(0, 5), SYDNEY)) return 'quiet_hours';
   const channels = await rows<{ channel_type: string; destination: string }>(
     client
       .from('notification_channels')
@@ -124,10 +145,10 @@ async function optedIn(client: SupabaseLike, ms: number) {
   ).catch(() => []);
   const proven = channels.filter((c) => c.channel_type === 'telegram' && proofs.some((p) => p.chat_id === c.destination));
   const chat = proven[0]?.destination;
-  if (proven.length !== 1 || !chat || !/^[1-9]\d+$/.test(chat)) return null;
+  if (proven.length !== 1 || !chat || !/^[1-9]\d+$/.test(chat)) return 'no_chat';
   const matching = proofs.filter((p) => p.chat_id === chat);
   const provenAt = matching[0]?.proven_at;
-  if (matching.length !== 1 || typeof provenAt !== 'string' || !Number.isFinite(Date.parse(provenAt))) return null;
+  if (matching.length !== 1 || typeof provenAt !== 'string' || !Number.isFinite(Date.parse(provenAt))) return 'no_chat';
   return { pref, chat, provenAt };
 }
 
@@ -317,8 +338,11 @@ export async function sendEdition(io: IO) {
   const window = currentEdition(ms);
   if (!window) return 'outside_window';
   const { client } = io;
-  const reader = await optedIn(client, ms);
-  if (!reader) return 'paused';
+  const reader = await readerNow(client, ms);
+  if (typeof reader === 'string') {
+    await noteNotSent(client, window, reader);
+    return 'paused';
+  }
   const user = reader.pref.user_id;
   const key = `sydney-read/${window.date}/${window.slot}`;
   const recent = await recentReads(client, user, ms);
@@ -345,23 +369,28 @@ export async function sendEdition(io: IO) {
     morning && io.economy ? within(io.economy(), []) : [],
   ]);
   const prices = new Map(priced.flatMap((move, i) => (move && symbols[i] ? [[symbols[i], move] as const] : [])));
-  const confirmed = await optedIn(client, io.now());
+  const confirmed = await readerNow(client, io.now());
   const ready = currentEdition(io.now());
   if (
-    !confirmed ||
+    typeof confirmed === 'string' ||
     confirmed.pref.user_id !== user ||
     confirmed.chat !== reader.chat ||
     confirmed.provenAt !== reader.provenAt ||
     ready?.slot !== window.slot ||
     ready.date !== window.date
-  )
+  ) {
+    await noteNotSent(client, window, typeof confirmed === 'string' ? confirmed : 'changed');
     return 'paused';
+  }
   // Shown to them once today already. A name they have since bought or started to watch is theirs, and stays.
   const shownToday = goalCompany.filter((symbol) => !symbols.includes(symbol));
   const personal = { ...data, previous, mutedSymbols: [...(confirmed.pref.muted_symbols ?? []), ...shownToday], mutedThemes: confirmed.pref.muted_themes ?? [] };
   const edition: Edition | null =
     window.slot === 'morning' ? composeMorning(window.date, ms, { ...personal, prices, economy }, io.app) : composeDay(window.slot, window.date, ms, { ...personal, prices }, io.app);
-  if (readWait(io.now() - ms) < TOO_LATE_MS || !edition || edition.messages.some((html) => visibleLength(html) > NOTE_CHARS)) return 'unavailable';
+  if (readWait(io.now() - ms) < TOO_LATE_MS || !edition || edition.messages.some((html) => visibleLength(html) > NOTE_CHARS)) {
+    await noteNotSent(client, window, 'not_ready');
+    return 'unavailable';
+  }
 
   // The unique (user_id, dedupe_key) index is the cross-instance claim. Never
   // release it on a timeout: Telegram may already have delivered the message.
