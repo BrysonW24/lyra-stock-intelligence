@@ -603,6 +603,8 @@ html[data-larger-text] [data-follows-text] [data-setup-title] { font-size: calc(
 html[data-larger-text] [data-follows-text] [data-pair-row] { display: flex; flex-wrap: wrap; }
 html[data-larger-text] [data-follows-text] [data-pair-row] > :nth-child(2) { order: 1; flex-basis: 100%; }
 html[data-larger-text] [data-follows-text] [data-pair-row] > :last-child { margin-left: auto; }
+/* These bars have an upright line 6px taller than they are at each end, so it needs more room than that from the words above and below. */
+html[data-larger-text] [data-follows-text] [data-pair-row].grid-cols-subgrid { gap: 8px; padding-bottom: 8px; }
 /* A headline held to two or three lines shows all of them, and a word longer than its row goes on to the next line. */
 html[data-larger-text] [data-follows-text] { overflow-wrap: break-word; }
 html[data-larger-text] [data-follows-text] :is(.line-clamp-2, .line-clamp-3) { display: block; overflow: visible; -webkit-line-clamp: none; }
