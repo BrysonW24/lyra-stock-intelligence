@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { File as FileIcon } from 'lucide-react';
 import { buildInvestigationGraph, supplyLinks, UNVERIFIED, type GraphEdge, type GraphNode } from '@/lib/findings/graph';
@@ -15,6 +15,7 @@ import { Chips, OpeningRow, PageHeader } from '@/components/ScreenKitForms';
 import { LogoTile } from '@/components/LogoTile';
 import { ClosesPrice, lastCloseFigure, PriceCard } from '@/components/radar/OpenedPrice';
 import { useRowCloses } from '@/components/radar/useRowCloses';
+import { useKeptChoice } from '@/components/use-kept-choice';
 import { examplePrice } from './example-price';
 import { InvestigationDrawerStack } from './InvestigationDrawerStack';
 import { KIND, KIND_ORDER, KindDot, NameMap } from './NameMap';
@@ -124,8 +125,11 @@ export function InvestigationGraph({ findings, industries = {} }: {
     };
     return { ...result, nodes, merged };
   }, [findings, isLive]);
-  const [kind, setKind] = useState('all');
-  const [picked, setPicked] = useState<string | null>(null);
+  // Kept with the page's place in history, so Back from a company's page finds the kind chosen and the name tapped as
+  // they were left. An opened name is an entry of its own: the choices are put on it on the next draw. A kept kind or
+  // name counts only while it is on the map.
+  const [kind, setKind] = useKeptChoice<string>('graph.kind', 'all', (kept) => (kept === 'all' ? 'all' : graph.nodes.find((node) => node.type === kept)?.type));
+  const [picked, setPicked] = useKeptChoice<string | null>('graph.picked', null, (kept) => (kept === null ? null : graph.nodes.find((node) => node.id === kept)?.id));
 
   const inv = params.get('inv');
   const stack = useMemo(() => parseStack(inv), [inv]);
