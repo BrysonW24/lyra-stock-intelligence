@@ -53,7 +53,7 @@ describe('the real list', () => {
   it('has a quiet week to 31 December, and says what was last and what turns a year old next', () => {
     const week = evidenceWeek(TODAY);
     expect(week.cameOut).toEqual([]);
-    expect([week.newest?.symbol, week.newest?.published]).toEqual(['S', '2026-12-03']);
+    expect([week.newest?.symbol, week.newest?.published]).toEqual(['SNPS', '2026-12-08']);
     expect(week.dueNext).toHaveLength(6);
     expect(week.dueNext.map(({ due }) => due)).toEqual([...week.dueNext.map(({ due }) => due)].sort());
     for (const { due } of week.dueNext) expect(due >= TODAY).toBe(true);
