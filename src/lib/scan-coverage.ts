@@ -1,7 +1,7 @@
 import { demoDashboardData } from '@/lib/demo-data';
-import { exchangeOf } from '@/lib/market-calendar';
+import { exchangeOf, nyParts } from '@/lib/market-calendar';
 import { noScoreSentence, readUnscored, type NoScore } from '@/lib/no-score';
-import type { ScannerRun, ScannerRunStatus, SignalRow } from '@/types/scanner';
+import type { LateName, ScannerRun, ScannerRunStatus, SignalRow } from '@/types/scanner';
 
 /** The worker's v1 public-universe counts are one indivisible completed-run record. */
 export function readScanCoverage(
@@ -21,6 +21,12 @@ export function readScanCoverage(
 
 const HOUR = 3_600_000;
 type SavedBars = { symbol: string; stock_signals?: readonly { candle_time: string; signal_score: number | null }[] | null };
+
+/** The exchange's day of a US name's newest saved bar, of those that had closed by `closedBy`. */
+function barDay(row: SavedBars, closedBy = Infinity): string | null {
+  const at = row.stock_signals?.map((bar) => Date.parse(bar.candle_time)).find((time) => time + HOUR <= closedBy);
+  return at === undefined ? null : nyParts(new Date(at)).date;
+}
 
 /**
  * Listed names the run held back or missed, and names whose newest scored bar is behind the rest: each once.
@@ -65,9 +71,28 @@ export function latePrices(
   const recorded = new Set([...scored.map((name) => String(name).trim().toUpperCase()), ...tooNew]);
   const missed = new Set([...unscored.other, ...rows.map((row) => row.symbol.trim().toUpperCase()).filter((name) => !recorded.has(name))]);
   const daily = shown.filter((row) => row.scoredOn === 'daily' && !row.sample && row.priceDay && exchangeOf(row.symbol) === 'US');
-  const newestDay = daily.map((row) => row.priceDay!).sort().at(-1);
+  // The scan's own newest day counts too: on the first visit after a quiet spell every daily price can still be yesterday's.
+  // A bar the next scan has begun to save is not this one's.
+  const newestDay = [...daily.map((row) => row.priceDay!), ...rows.flatMap((row) => barDay(row, finished) ?? [])].sort().at(-1);
   const read = new Set(daily.filter((row) => row.priceDay === newestDay).map((row) => row.symbol.trim().toUpperCase()));
   return { names: namesBehind(rows, missed, tooNew, finished).filter((name) => !read.has(name)), of: rows.length };
+}
+
+/** The names `latePrices` counted, each with the day of its last price: the page's own where it read one, else the scan's. */
+export function lateNames(
+  late: ScannerRun['late'],
+  tickers: readonly (SavedBars & { company_name?: string | null })[],
+  shown: readonly Pick<SignalRow, 'symbol' | 'scoredOn' | 'priceDay'>[],
+): LateName[] {
+  if (!late?.names.length) return [];
+  const key = (symbol: string) => symbol.trim().toUpperCase();
+  const rows = new Map(tickers.map((row) => [key(row.symbol), row]));
+  const read = new Map(shown.map((row) => [key(row.symbol), row]));
+  return late.names.map((symbol) => {
+    const row = rows.get(symbol);
+    const drawn = read.get(symbol);
+    return { symbol, companyName: row?.company_name ?? symbol, priceDay: (drawn?.scoredOn === 'daily' ? drawn.priceDay : null) ?? (row ? barDay(row) : null) };
+  });
 }
 
 /**
