@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FACTORS, type CompanyFactors, type Factor, type FactorReading, type MissingReason } from '@/lib/research/factors';
-import { mayAskForRanking, rankedReply, rankingAsk, RANKING_UNREAD, type RankHorizon, type RankingAsk } from '../ranked-answer';
+import { mayAskForRanking, rankedReply, rankingAsk, rankingRefusal, RANKING_UNREAD, type RankHorizon, type RankingAsk } from '../ranked-answer';
 
 const SCANNED = [
   { symbol: 'MU', companyName: 'Micron Technology' },
@@ -8,6 +8,8 @@ const SCANNED = [
   { symbol: 'AMD', companyName: 'Advanced Micro Devices' },
   { symbol: 'ZZZ', companyName: 'ZZZ' },
 ];
+/** Every company Lyra has a name for: the scanned ones and one it does not scan. */
+const KNOWN = [...SCANNED, { symbol: 'TSLA', companyName: 'Tesla' }];
 
 const SOURCE: Record<Factor, string> = {
   technical: 'Lyra recovery score, from hourly prices',
@@ -27,8 +29,8 @@ function company(symbol: string, cells: readonly Cell[], figures: Partial<Record
   const readings = FACTORS.map((factor, i): FactorReading => {
     const cell = cells[i]!;
     return typeof cell === 'number'
-      ? { factor, value: cell, figures: figures[factor] ?? {}, asOf, source: SOURCE[factor], missing: null }
-      : { factor, value: null, figures: {}, asOf: cell === 'too-old' ? '2026-12-01' : null, source: SOURCE[factor], missing: cell };
+      ? { factor, value: cell, figures: figures[factor] ?? {}, asOf, publicOn: null, readAt: null, source: SOURCE[factor], missing: null }
+      : { factor, value: null, figures: {}, asOf: cell === 'too-old' ? '2026-12-01' : null, publicOn: null, readAt: null, source: SOURCE[factor], missing: cell };
   });
   return { symbol, factors: readings.map((reading) => reading.value), readings };
 }
@@ -69,14 +71,14 @@ const TAKEN: [string, RankHorizon | null, string[]][] = [
 /** The question as the ranking takes it. Throws for one it leaves alone or refuses, so a test cannot pass on nothing. */
 function taken(question: string): RankingAsk {
   const asked = rankingAsk(question, SCANNED);
-  if (asked === null || asked === 'advice') throw new Error(`not taken: ${question}`);
+  if (asked === null || 'refuse' in asked) throw new Error(`not taken: ${question}`);
   return asked;
 }
 
 describe('which questions are put to the ranking', () => {
   it.each(TAKEN)('%s', (question, horizon, symbols) => {
     expect(mayAskForRanking(question)).toBe(true);
-    expect(rankingAsk(question, SCANNED)).toEqual({ horizon, symbols });
+    expect(rankingAsk(question, SCANNED)).toEqual({ horizon, symbols, notScanned: [] });
   });
 
   it.each([
@@ -95,34 +97,88 @@ describe('which questions are put to the ranking', () => {
     // An assessment of nothing named.
     'Assess the market for me',
     'What does Micron do?',
-    // A company Lyra does not scan: never the general list in its place.
-    'Where does Tesla rank?',
-    'Rank Tesla against the other companies',
-    'How do MU and TSLA rank?',
-    'Where do I rank?',
-    // Another measure than the nine factors.
-    'Rank the companies by dividend yield',
-    'Rank the companies on debt',
-    'Rank the companies by insider buying',
+    // Something else about a company: it goes on as it did.
     "Assess Micron's latest results",
-    // What a price will do: the ranking is no forecast.
-    'Which stocks will give the best returns over three years?',
+    'Where do I rank?',
     // A view or a count this answer does not give.
     'Rank the companies over five years',
     'What are the top 10 stocks for the long term?',
     // About buying, but not about which company.
     'What is the best way to buy shares?',
+    // What has happened, not what will.
+    'Which stocks had the best returns over the last three years?',
+    // A name with no capital that Lyra does not scan: it cannot be told from any other word.
+    'where does acme rank?',
+    // A scanned company beside a name in no list of Lyra's: half an answer would be worse than none.
+    'How do Micron and Acme rank?',
+    'Where does Micron rank in AI?',
   ])('leaves alone: %s', (question) => {
     expect(rankingAsk(question, SCANNED)).toBeNull();
   });
+});
 
+describe('a ranking question that asks for more than a place', () => {
   it.each([
     'What are the best stocks to buy for the long term?',
     'Which are the best companies to invest in over three years?',
     'Rank the companies I should buy',
     'Rank the stocks worth buying over six months',
   ])('is advice, never a list: %s', (question) => {
-    expect(rankingAsk(question, SCANNED)).toBe('advice');
+    expect(rankingAsk(question, SCANNED)).toEqual({ refuse: 'advice' });
+  });
+
+  it.each(['Which stocks will give the best returns over three years?', 'Which companies will do best over the long term?'])('is a forecast, never a list: %s', (question) => {
+    expect(rankingAsk(question, SCANNED)).toEqual({ refuse: 'forecast' });
+  });
+
+  it.each([
+    'Rank the companies by dividend yield',
+    'Rank the companies on debt',
+    'Rank the companies by insider buying',
+    'Where does Micron rank on debt?',
+    'Which companies rank highest with the most insider buying?',
+  ])('is a measure Lyra does not rank by, never the nine-factor list: %s', (question) => {
+    expect(rankingAsk(question, SCANNED)).toEqual({ refuse: 'measure' });
+  });
+
+  it('refuses each in plain words, with no figure and no company', () => {
+    const forecast = rankingRefusal('forecast', 'Which stocks will give the best returns over three years?', false);
+    expect(forecast.text).toMatch(/^Lyra forecasts no price and no return, so it cannot say which companies do best from here\./);
+    const measure = rankingRefusal('measure', 'Rank the companies by dividend yield', false);
+    expect(measure.text).toMatch(/^Lyra has one ranking and cannot order companies by another measure\./);
+    for (const { text, suggestions } of [forecast, measure]) {
+      expect(text).toContain('nine measured factors: recovery score, sales growth and margin, fund filings, insider trades, federal contracts, supply chain neighbours, theme neighbours, headline tone and deepest fall in a year.');
+      expect(text).toContain('It is research with untested weights, not advice.');
+      expect(text).not.toMatch(/\d|Micron|highest first/);
+      expect(suggestions).toEqual(['Rank the companies over three years', 'Rank the companies over six months']);
+    }
+    expect(rankingRefusal('advice', 'What are the best stocks to buy for the long term?', false).text).toContain('Lyra is research only, so I will not tell you whether to buy, sell or hold.');
+  });
+});
+
+describe('a company Lyra does not scan', () => {
+  it('is named as not scanned when Lyra has a name for it', () => {
+    for (const question of ['Where does Tesla rank?', 'Rank Tesla against the other companies', 'Give me your assessment of TSLA']) {
+      expect(rankingAsk(question, SCANNED, KNOWN)).toEqual({ horizon: null, symbols: [], notScanned: ['Tesla (TSLA)'] });
+    }
+  });
+
+  it('is said without its name when no list of Lyra\'s holds it', () => {
+    expect(rankingAsk('Where does Tesla rank?', SCANNED)).toEqual({ horizon: null, symbols: [], notScanned: ['a company by that name'] });
+  });
+
+  it('never gets the general list, and no factor is needed to say so', () => {
+    const { text, suggestions } = rankedReply(taken('Where does Tesla rank?'), 'unread', SCANNED);
+    expect(text).toBe('Lyra does not scan a company by that name, so it has no place in this ranking.\n\nThe ranking covers the 4 companies Lyra scans.');
+    expect(suggestions).toEqual(['Rank the companies over three years']);
+  });
+
+  it('is said beside the place of a company Lyra does scan', () => {
+    const asked = rankingAsk('How do MU and TSLA rank over three years?', SCANNED, KNOWN);
+    expect(asked).toEqual({ horizon: 'three-year', symbols: ['MU'], notScanned: ['Tesla (TSLA)'] });
+    const { text } = rankedReply(asked as RankingAsk, ALL, SCANNED);
+    expect(text).toContain('Micron Technology (MU):');
+    expect(text).toContain('Lyra does not scan Tesla (TSLA), so it has no place in this ranking.');
   });
 });
 
@@ -138,6 +194,9 @@ describe('a ranking of every scanned company', () => {
     // Nothing of ZZZ was measured, so it has no place, and the count says so.
     expect(text).not.toMatch(/\d\. ZZZ/);
     expect(text).toContain('Three-year view: 3 of 4 companies placed, 1 with the whole weight measured.');
+    // Every company with a factor measured is placed, however little of the weight: AMD has 10% of it.
+    expect(text).toContain('3. Advanced Micro Devices (AMD): 45 out of 100, with 10% of the weight measured.');
+    expect(text).toContain('Every placed company has a rank, and only the leading names are listed here: ask for any company by name to see its place.');
     expect(text).not.toContain('Recovery view');
     expect(suggestions).toEqual(['Rank the companies for a recovery', 'Rank the companies over six months']);
   });
@@ -238,6 +297,6 @@ describe("one company's place", () => {
 
   it('says so of a company with nothing measured, and of one with no factors', () => {
     expect(said('Where does ZZZ rank?')).toContain('- Three-year view: not placed, because nothing that counts in it was measured.');
-    expect(rankedReply({ horizon: null, symbols: ['NVDA'] }, ALL, SCANNED).text).toContain('NVDA: Lyra holds no factors for it, so it has no place.');
+    expect(rankedReply({ horizon: null, symbols: ['NVDA'], notScanned: [] }, ALL, SCANNED).text).toContain('NVDA: Lyra holds no factors for it, so it has no place.');
   });
 });

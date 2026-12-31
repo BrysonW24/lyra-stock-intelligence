@@ -33,7 +33,7 @@ const ask = async (question: string) => {
 
 /** A company with every factor at one place, each read on the same day. */
 function company(symbol: string, place: number): CompanyFactors {
-  const readings = FACTORS.map((factor): FactorReading => ({ factor, value: place, figures: {}, asOf: '2026-12-30', source: 'A stored source', missing: null }));
+  const readings = FACTORS.map((factor): FactorReading => ({ factor, value: place, figures: {}, asOf: '2026-12-30', publicOn: null, readAt: null, source: 'A stored source', missing: null }));
   return { symbol, factors: readings.map((reading) => reading.value), readings };
 }
 
@@ -98,13 +98,23 @@ describe('a question put to every scanned company', () => {
   });
 
   it.each([
-    // A future return, another measure, and a company Lyra does not scan: each goes on as it did before this answer.
-    'Which stocks will give the best returns over three years?',
-    'Rank the companies by dividend yield',
-    'Where does Tesla rank?',
-  ])('gives no ranking for: %s', async (question) => {
-    mocks.answerWith.mockResolvedValue({ ok: true, text: 'Lyra holds nothing on that.', provider: 'groq', model: 'openai/gpt-oss-120b', usage: null, costUsd: 0, via: 'free_pool' });
+    // A future return, a measure Lyra does not rank by, and a company it does not scan: each is said plainly.
+    ['Which stocks will give the best returns over three years?', 'Lyra forecasts no price and no return'],
+    ['Rank the companies by dividend yield', 'Lyra has one ranking and cannot order companies by another measure'],
+    ['Where does Tesla rank?', 'Lyra does not scan'],
+  ])('answers "%s" plainly: no list, no factor read, no model', async (question, says) => {
     const reply = await ask(question);
+    expect(reply.ok).toBe(true);
+    expect(reply.text).toContain(says);
+    expect(reply.text).not.toContain('highest first');
+    expect(reply.text).not.toContain('Micron');
+    expect(mocks.ranking).not.toHaveBeenCalled();
+    expect(mocks.answerWith).not.toHaveBeenCalled();
+  });
+
+  it('leaves a question about something else to go on as it did', async () => {
+    mocks.answerWith.mockResolvedValue({ ok: true, text: 'Lyra holds nothing on that.', provider: 'groq', model: 'openai/gpt-oss-120b', usage: null, costUsd: 0, via: 'free_pool' });
+    const reply = await ask("Assess Micron's latest results");
     expect(mocks.ranking).not.toHaveBeenCalled();
     expect(JSON.stringify(reply)).not.toContain('highest first');
   });

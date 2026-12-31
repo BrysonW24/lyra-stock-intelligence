@@ -50,7 +50,7 @@ import { accountsPicture, answerSources, asksAboutAccounts, asksHowBookWent, boo
 import { readSecCompany } from '@/lib/sec/read';
 import { priceWords, type PriceWords } from '@/lib/ai/price-words';
 import { askedNames } from '@/lib/ai/asked-names';
-import { mayAskForRanking, rankedReply, rankingAsk } from '@/lib/ai/ranked-answer';
+import { mayAskForRanking, rankedReply, rankingAsk, rankingRefusal } from '@/lib/ai/ranked-answer';
 import { readRankingFactors } from '@/lib/ai/ranked-live';
 import {
   buildGrounding,
@@ -456,15 +456,19 @@ export async function POST(request: NextRequest) {
     }
 
     // "Rank the companies over three years" and "Where does Micron rank?": every scanned company on the nine stored
-    // factors, written by code with how much was measured. No model is asked. A ranking question that asks which to
-    // buy ("the best stocks to buy for the long term") gets the same refusal as the advice above, never a list.
-    // With no stored figures on this deploy a ranking question goes on as it did before.
+    // factors, written by code with how much was measured. No model is asked. A ranking question that asks for more
+    // than a place gets a plain answer to that and never the list: which to buy, what will return most, a measure
+    // Lyra does not rank by, a company it does not scan. With no stored figures on this deploy a ranking question
+    // goes on as it did before.
     if (last?.role === 'user' && mayAskForRanking(last.content)) {
       const data = await getDashboardData().catch(() => null);
-      const asked = data ? rankingAsk(last.content, data.signals) : null;
-      if (asked === 'advice') return NextResponse.json({ ok: true, ...adviceRefusal(last.content, Boolean(soloContext?.withheld)) });
+      const known = [...(data?.tickers ?? []), ...[...UNIVERSE_TICKERS, ...SEED_ASX_TICKERS].map((row) => ({ symbol: row.symbol, companyName: row.name }))];
+      const asked = data ? rankingAsk(last.content, data.signals, known) : null;
+      if (asked && 'refuse' in asked) return NextResponse.json({ ok: true, ...rankingRefusal(asked.refuse, last.content, Boolean(soloContext?.withheld)) });
       if (asked && data && data.mode === 'supabase' && !data.unavailable) {
-        const factors = await readRankingFactors(new Date(), authenticated).catch(() => 'unread' as const);
+        // "Where does Tesla rank?" is answered from the scan's own list: no factor is read for it.
+        const onlyUnscanned = asked.symbols.length === 0 && asked.notScanned.length > 0;
+        const factors = onlyUnscanned ? ('unread' as const) : await readRankingFactors(new Date(), authenticated).catch(() => 'unread' as const);
         if (factors) return NextResponse.json({ ok: true, ...rankedReply(asked, factors, data.signals), action: null });
       }
     }

@@ -9,10 +9,13 @@
  * each figure with its source and its source's own day.
  *
  * Narrow on purpose: a question missed goes where it went before. One taken by mistake would answer something else.
- * So a question is taken only when it asks nothing more than the ranking: every word in it is a ranking word, a view
- * or a scanned company. A company Lyra does not scan, another measure ("by dividend yield") or a future return
- * ("the best returns") is a word more, and the question goes on. One that asks which to buy is refused as advice.
+ * So a question is ranked only when it asks nothing more than the ranking: every word in it is a ranking word, a view
+ * or a scanned company. A ranking question with something more gets a plain answer to that, never the list:
+ * which to buy is refused as advice, what will return most is refused as a forecast, another measure ("by dividend
+ * yield") is refused as one Lyra does not rank by, and a company Lyra does not scan is said to be that. Anything else
+ * goes on as it did.
  */
+import { adviceRefusal } from '@/lib/ai/advice-question';
 import { askedNames, writtenNames } from '@/lib/ai/asked-names';
 import { writtenDay } from '@/lib/local-day';
 import { FACTORS, type CompanyFactors, type Factor, type FactorReading, type MissingReason } from '@/lib/research/factors';
@@ -27,10 +30,13 @@ export interface RankingAsk {
   horizon: RankHorizon | null;
   /** The scanned companies the question names, all of them. Empty for a question about all companies. */
   symbols: string[];
+  /** The companies it names that Lyra does not scan, as the answer will write them. */
+  notScanned: string[];
 }
 
-/** `'advice'` is a ranking question that asks which to buy or sell: it gets the refusal, never a list. */
-export type RankingQuestion = RankingAsk | 'advice' | null;
+/** Why a ranking question gets no list: it asks which to trade, what will return most, or for a measure Lyra does not rank by. */
+export type RankingRefusal = 'advice' | 'forecast' | 'measure';
+export type RankingQuestion = RankingAsk | { refuse: RankingRefusal } | null;
 
 export interface RankedReply {
   text: string;
@@ -77,11 +83,21 @@ export function mayAskForRanking(question: string): boolean {
 /** Buying and selling words. A ranking question with one of these asks which to trade. "Short term" is a view. */
 const TRADES = /\b(?:buy|buying|purchase|purchasing|sell|selling|invest|investing|short(?![\s-]?term)|shorting)\b/i;
 /** The words that come with them: "worth buying", "should buy", "to put money into". */
-const WITH_A_TRADE = /\b(?:worth|good|should|right|time|put|money|into)\b/gi;
+const WITH_A_TRADE = /\b(?:worth|good|should|right|time|put|money|into)\b/i;
+/** What a price or a holding will do. The ranking is where a company sits today, so it is no answer to these. */
+const THE_FUTURE = /\b(?:will|going to|returns?|upside|outperform(?:s|ed|ing)?|winners?|rise|go(?:ing)? up|double|make (?:me |us )?money|beat the market|forecasts?|predict(?:s|ed|ing|ions?)?)\b/i;
+/** How a question names a measure: "by dividend yield", "on debt", "with the highest margins". */
+const BY_A_MEASURE = /\b(?:by|on|in terms of|according to|based on|using|with the (?:most|best|highest|lowest|biggest|largest|least))\b/i;
 /** Where the figures are kept, as a reader may put it: it asks nothing more. */
 const WHERE_IT_IS_KEPT = /\bdatabase\b/i;
 /** "What is the ranking?" speaks of every company without a word for them. */
 const THE_RANKING = /\brankings?\b/i;
+/** A count or a span the ranking does not have: "the top 10", "over five years". A company named with one goes on as it did. */
+const A_NUMBER = /\b(?:\d+|two|three|four|five|six|seven|eight|nine|ten|twenty|dozen|hundred)\b/i;
+/** Said of a name in no list Lyra has: its words are not given back. */
+const NO_SUCH_NAME = 'a company by that name';
+/** The most words a company's name is taken to be when Lyra has no record of it. */
+const NAME_WORDS = 3;
 
 /**
  * Every word a ranking question may hold besides its view and its scanned companies. One word more and it asks something
@@ -90,32 +106,51 @@ const THE_RANKING = /\brankings?\b/i;
 const PLAIN = new Set(
   ('a against all among amongst an and are as assess assessed assesses assessment assessments at best between business businesses by can come comes ' +
     'companies company compare compared could do does each entire every first for from full get give has have highest horizon how i in ' +
-    'is it its leading list lyra me most name names next now of on one order ordered out over overall place placed places please rank ranked ranking ' +
-    'rankings ranks scan scanned scans see share shares show sit sits stand stands stock stocks strongest tell that the them these they this those ' +
-    'to today top universe us versus view views vs was we what where which whole who with would you your').split(' '),
+    'is it its leading list lyra me most name names next now of on one order ordered other others out over overall place placed places please rank ' +
+    'ranked ranking rankings ranks rest scan scanned scans see share shares show sit sits stand stands stock stocks strongest tell that the them ' +
+    'these they this those to today top universe us versus view views vs was we what where which whole who with would you your').split(' '),
 );
-const wordsOf = (text: string): string[] => text.toLowerCase().replace(/['\u2019]s\b/g, '').replace(/['\u2019]/g, '').match(/[a-z0-9]+/g) ?? [];
+const without = (text: string, taken: readonly RegExp[]): string => taken.reduce((left, said) => left.replace(new RegExp(said.source, 'gi'), ' '), text);
+const wordsOf = (text: string): string[] => text.replace(/['\u2019]s\b/g, '').replace(/['\u2019]/g, '').match(/[A-Za-z0-9]+/g) ?? [];
 
-/** True when the question holds nothing but ranking words, a view and the scanned companies it names. */
-function asksOnlyTheRanking(asked: string, named: readonly Named[]): boolean {
-  const withoutView = [ALL_OF_THEM, WHERE_IT_IS_KEPT, ...VIEW_SAID.map(([, said]) => said)].reduce((text, said) => text.replace(new RegExp(said.source, 'gi'), ' '), asked);
-  const names = new Set(named.flatMap(({ symbol, companyName }) => [...wordsOf(symbol), ...writtenNames(companyName).flatMap(wordsOf)]));
-  return wordsOf(withoutView).every((word) => PLAIN.has(word) || names.has(word));
+/** The words left, as written, once the view, the ranking's own words and these companies are taken out. None left: it asks only the ranking. */
+function wordsBeside(asked: string, named: readonly Named[]): string[] {
+  const names = new Set(named.flatMap(({ symbol, companyName }) => [...wordsOf(symbol), ...writtenNames(companyName).flatMap(wordsOf)]).map((word) => word.toLowerCase()));
+  return wordsOf(without(asked, [ALL_OF_THEM, WHERE_IT_IS_KEPT, ...VIEW_SAID.map(([, said]) => said)])).filter((word) => !PLAIN.has(word.toLowerCase()) && !names.has(word.toLowerCase()));
 }
 
 /**
- * What the question asks of the ranking: null when it asks something else, `'advice'` when it asks which to trade.
- * `scanned` is the scan's own rows.
+ * The companies among these that the words name: a ticker in capitals, or a name with its capital. Lower case is
+ * not enough here, because these are words the ranking has no use for, and most such words are not names. The
+ * question's first word has a capital whatever it is, and "AI" is the subject, never C3.ai.
  */
-export function rankingAsk(question: string, scanned: readonly Named[]): RankingQuestion {
+function namedIn(words: readonly string[], first: string | undefined, companies: readonly Named[]): Named[] {
+  const proper = words.filter((word) => /^[A-Z]/.test(word) && word !== first && word !== 'AI');
+  const said = new Set(proper.map((word) => word.toLowerCase()));
+  return companies.filter(
+    ({ symbol, companyName }) =>
+      proper.includes(symbol) ||
+      writtenNames(companyName).some((written) => {
+        const parts = wordsOf(written);
+        return parts.length > 0 && parts.every((part) => said.has(part.toLowerCase()));
+      }),
+  );
+}
+
+/**
+ * What the question asks of the ranking: null when it asks something else, a refusal when it is a ranking question
+ * that asks for more than a place. `scanned` is the scan's own rows. `known` is every company Lyra has a name for,
+ * scanned or not, so one it does not scan can be said to be that.
+ */
+export function rankingAsk(question: string, scanned: readonly Named[], known: readonly Named[] = scanned): RankingQuestion {
   const asked = question.replace(/\s+/g, ' ').trim();
   if (!mayAskForRanking(asked)) return null;
+  if (A_NUMBER.test(without(asked, VIEW_SAID.map(([, said]) => said)))) return null;
   const horizon = VIEW_SAID.find(([, said]) => said.test(asked))?.[0] ?? null;
   const symbols = askedNames(scanned, asked, null);
-  const trades = TRADES.test(asked);
-  const besidesTheTrade = trades ? asked.replace(new RegExp(TRADES.source, 'gi'), ' ').replace(WITH_A_TRADE, ' ') : asked;
-  if (!asksOnlyTheRanking(besidesTheTrade, scanned.filter((row) => symbols.includes(row.symbol)))) return null;
-  const taken = RANKS.test(asked)
+  const named = scanned.filter((row) => symbols.includes(row.symbol));
+  const ranks = RANKS.test(asked);
+  const aboutCompanies = ranks
     ? // "Where do I rank?" names no company and speaks of none.
       symbols.length > 0 || COMPANIES.test(asked) || THE_RANKING.test(asked)
     : ASSESSES.test(asked)
@@ -123,8 +158,31 @@ export function rankingAsk(question: string, scanned: readonly Named[]): Ranking
         symbols.length > 0
       : // "The strongest companies for the long term": a list, and only when it says how long or says all of them.
         symbols.length === 0 && COMPANIES.test(asked) && (horizon !== null || ALL_OF_THEM.test(asked));
-  if (!taken) return null;
-  return trades ? 'advice' : { horizon, symbols };
+
+  const beside = wordsBeside(asked, named);
+  if (beside.length === 0) return aboutCompanies ? { horizon, symbols, notScanned: [] } : null;
+
+  // "Rank the companies by dividend yield": a ranking question up to the measure, and a measure that is not the ranking's.
+  const measureAt = asked.search(BY_A_MEASURE);
+  if (measureAt > 0 && aboutCompanies && wordsBeside(asked.slice(0, measureAt), named).length === 0 && wordsBeside(asked.slice(measureAt), named).length > 0) return { refuse: 'measure' };
+
+  // "The best stocks to buy", "the best returns over three years": a ranking question but for those words.
+  const [trades, future] = [TRADES.test(asked), THE_FUTURE.test(asked)];
+  if (trades || future) {
+    const asksOnlyThat = aboutCompanies && wordsBeside(without(asked, [TRADES, WITH_A_TRADE, THE_FUTURE]), named).length === 0;
+    return asksOnlyThat ? { refuse: trades ? 'advice' : 'forecast' } : null;
+  }
+
+  // "Where does Tesla rank?": a company Lyra has a name for and does not scan, or a name it has no record of at all.
+  if (!ranks && !ASSESSES.test(asked)) return null;
+  const first = wordsOf(asked)[0];
+  const unscanned = namedIn(beside, first, known.filter((row) => !scanned.some((own) => own.symbol === row.symbol)));
+  const unknown = wordsBeside(asked, [...named, ...unscanned]);
+  const written = unscanned.map((row) => (row.companyName && row.companyName !== row.symbol ? `${row.companyName} (${row.symbol})` : row.symbol));
+  if (unknown.length === 0) return written.length > 0 ? { horizon, symbols, notScanned: written } : null;
+  // A name in no list of Lyra's is taken as one only when it is all the question adds, and is written as a name.
+  const aName = unknown.length <= NAME_WORDS && unknown.every((word) => /^[A-Z]/.test(word) && word !== first && word !== 'AI');
+  return aName && symbols.length === 0 && unscanned.length === 0 ? { horizon, symbols, notScanned: [NO_SUCH_NAME] } : null;
 }
 
 const VIEW: Record<RankHorizon, string> = { recovery: 'Recovery view', 'six-month': 'Six-month view', 'three-year': 'Three-year view' };
@@ -258,6 +316,24 @@ function companyBlock(company: CompanyFactors, horizons: readonly RankHorizon[],
   ].join('\n');
 }
 
+const notScannedLine = (name: string): string => `Lyra does not scan ${name}, so it has no place in this ranking.`;
+
+/** What the ranking is, said in each refusal so the reader knows what they can ask for. */
+const WHAT_IT_IS = `Its ranking is where each scanned company sits today on nine measured factors: ${list(FACTORS.map((factor) => lower(FACTOR_WORDS[factor])))}.`;
+
+/** The plain answer to a ranking question that asks for more than a place. No figure is in it, so none can be wrong. */
+export function rankingRefusal(why: RankingRefusal, question: string, withheldBook: boolean): RankedReply {
+  if (why === 'advice') return adviceRefusal(question, withheldBook);
+  const first =
+    why === 'forecast'
+      ? 'Lyra forecasts no price and no return, so it cannot say which companies do best from here.'
+      : 'Lyra has one ranking and cannot order companies by another measure.';
+  return {
+    text: [first, WHAT_IT_IS, 'It is research with untested weights, not advice.'].join(' '),
+    suggestions: ['Rank the companies over three years', 'Rank the companies over six months'],
+  };
+}
+
 export const RANKING_UNREAD: RankedReply = {
   text: ['Lyra could not read its stored figures just now, so it has no ranking to give.', 'Nothing was worked out another way.'].join('\n\n'),
   suggestions: [],
@@ -268,6 +344,13 @@ export const RANKING_UNREAD: RankedReply = {
  * never as an empty ranking. `scanned` gives each symbol its company name.
  */
 export function rankedReply(asked: RankingAsk, companies: readonly CompanyFactors[] | 'unread', scanned: readonly Named[]): RankedReply {
+  // Only companies Lyra does not scan: that is the whole answer, whatever the read gave.
+  if (asked.symbols.length === 0 && asked.notScanned.length > 0) {
+    return {
+      text: [...asked.notScanned.map(notScannedLine), `The ranking covers the ${scanned.length} companies Lyra scans.`].join('\n\n'),
+      suggestions: [`Rank the companies ${VIEW_ASKED[asked.horizon ?? 'three-year']}`],
+    };
+  }
   if (companies === 'unread' || companies.length === 0) return RANKING_UNREAD;
   const rows: readonly CompanyFactors[] = companies;
   const nameOf = (symbol: string): string => {
@@ -296,6 +379,7 @@ export function rankedReply(asked: RankingAsk, companies: readonly CompanyFactor
         opening(rows.length),
         ...blocks,
         ...(leftOut.length > 0 ? [`Not shown here, to keep the answer short: ${list(leftOut.map(nameOf))}.`] : []),
+        ...asked.notScanned.map(notScannedLine),
         coverage(rows, horizons, ranked),
       ].join('\n\n'),
       suggestions: leftOut.length > 0
@@ -306,7 +390,13 @@ export function rankedReply(asked: RankingAsk, companies: readonly CompanyFactor
 
   const most = asked.horizon ? MOST_LISTED : MOST_LISTED_EACH;
   return {
-    text: [opening(rows.length), ...horizons.filter((horizon) => ranked[horizon].length > 0).map((horizon) => listed(ranked[horizon], horizon, most, nameOf)), coverage(rows, horizons, ranked)].join('\n\n'),
+    text: [
+      opening(rows.length),
+      ...horizons.filter((horizon) => ranked[horizon].length > 0).map((horizon) => listed(ranked[horizon], horizon, most, nameOf)),
+      // Every company with a factor measured has a place, however little of the weight that is. Only the list is short.
+      'Every placed company has a rank, and only the leading names are listed here: ask for any company by name to see its place.',
+      coverage(rows, horizons, ranked),
+    ].join('\n\n'),
     suggestions: others,
   };
 }
