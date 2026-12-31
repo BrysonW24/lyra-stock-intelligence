@@ -76,7 +76,7 @@ describe('The score verdict', () => {
     expect(said()).not.toContain('left out');
     cleanup();
     show(testScore([...rows, { ...rows[0], symbol: 'GONE', return_20d: null, scan_return_20d: null, index_return_20d: null }]));
-    expect(said()).toContain('1 finished Strong setup has no full result and is left out: GONE.');
+    expect(said()).toContain('1 finished Strong setup has no result to compare and is left out: GONE.');
   });
 
   describe('the row of dots while it is too early', () => {

@@ -191,7 +191,10 @@ export interface FirstCounting {
   passMark?: PassMark;
 }
 
-/** Strong setups whose 20 days are over and that still have no result, or nothing to set it against. */
+/**
+ * Strong setups whose 20 days are over and that are in neither comparison: no result, or neither yardstick to set it
+ * against. One with a single yardstick is counted against that one, so it is not left out.
+ */
 export interface LeftOut {
   setups: number;
   /** Each company once, A to Z. */
@@ -313,7 +316,7 @@ const RESULT_LAG_DAYS = 7;
 function leftOutOf(live: readonly ScoreTestRow[], strong: readonly ScoreTestRow[]): LeftOut {
   const newest = live.reduce((latest, row) => (isNumber(row.return_20d) ? Math.max(latest, timeOf(row)) : latest), -Infinity);
   const missing = strong.filter(
-    (row) => timeOf(row) < newest - RESULT_LAG_DAYS * DAY_MS && !(isNumber(row.return_20d) && isNumber(row.scan_return_20d) && isNumber(row.index_return_20d)),
+    (row) => timeOf(row) < newest - RESULT_LAG_DAYS * DAY_MS && !(isNumber(row.return_20d) && (isNumber(row.scan_return_20d) || isNumber(row.index_return_20d))),
   );
   return { setups: missing.length, symbols: [...new Set(missing.map((row) => String(row.symbol)))].sort() };
 }

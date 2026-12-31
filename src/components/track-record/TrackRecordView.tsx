@@ -358,7 +358,7 @@ function leftOutWords({ leftOut }: ScoreTest): string[] {
   if (!leftOut?.setups) return [];
   const { setups, symbols } = leftOut;
   const names = symbols.length <= MOST_NAMED ? `: ${symbols.join(', ')}` : '';
-  return [`${setups} finished Strong ${setups === 1 ? 'setup has' : 'setups have'} no full result and ${setups === 1 ? 'is' : 'are'} left out${names}.`];
+  return [`${setups} finished Strong ${setups === 1 ? 'setup has' : 'setups have'} no result to compare and ${setups === 1 ? 'is' : 'are'} left out${names}.`];
 }
 
 /** The gaps as the test first counted them; null on too few setups to read, and on a reply from before the change. */
