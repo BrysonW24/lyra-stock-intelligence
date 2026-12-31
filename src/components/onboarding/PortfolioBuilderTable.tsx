@@ -83,10 +83,10 @@ export function PortfolioBuilderTable({ portfolio, onChange, onNext, hideContinu
               const pnlPct = pnl != null && cost ? (pnl / cost) * 100 : null;
               return (
               <div key={idx} className="rounded-cell border border-line-strong bg-panel px-2.5 py-2">
-                <div className="flex items-center justify-between gap-2">
+                <div data-name-row className="flex items-center justify-between gap-2">
                   <div className="flex min-w-0 items-center gap-2">
                     <TickerLogo symbol={h.symbol} size={18} />
-                    <p className="truncate font-mono text-[13px] font-semibold text-ink">
+                    <p data-whole-line className="truncate font-mono text-[13px] font-semibold text-ink">
                       {h.symbol}
                       {h.name && <span className="ml-1.5 font-sans text-xs font-normal text-ink-3">{h.name}</span>}
                     </p>

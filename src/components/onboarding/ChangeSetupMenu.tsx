@@ -34,7 +34,7 @@ export function ChangeSetupMenu({ soloMode }: { soloMode: boolean }) {
   // Solo delivers no background alerts, so there is no alert answer to change there.
   const choices = soloMode ? CHOICES.filter((choice) => choice.beat !== 'alerts') : CHOICES;
   return (
-    <main className="mx-auto min-h-dvh w-full max-w-lg px-4 py-6">
+    <main data-follows-text className="mx-auto min-h-dvh w-full max-w-lg px-4 py-6">
       <Link href="/" className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-ink-2 transition hover:text-accent">
         <ArrowLeft size={16} aria-hidden /> Back to Lyra
       </Link>
