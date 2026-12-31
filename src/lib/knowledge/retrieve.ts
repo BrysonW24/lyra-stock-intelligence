@@ -81,7 +81,7 @@ function tokenize(text: string): string[] {
     .replace(/\bset(?:[\s-]|\s+\w+\s+)?up\b/g, 'setup')
     .replace(/[^a-z0-9.$]+/g, ' ')
     .split(/\s+/)
-    .map((t) => t.replace(/^[.$]+|[.$]+$/g, ''))
+    .map((t) => t.replace(/^[.$]+|(?<![.$])[.$]+$/g, ''))
     .filter((t) => t.length >= 2 && !STOPWORDS.has(t))
     .map(stem)
     .filter((t) => !STOPWORDS.has(t)); // catch stems of stopwords too ("works" -> "work")

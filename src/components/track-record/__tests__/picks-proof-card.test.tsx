@@ -110,6 +110,20 @@ describe('The card', () => {
     expect(words()).toContain('Latest 400 of 412 ideas');
   });
 
+  it('labels the plotted subset separately when the older results change the totals', () => {
+    const older = Array.from({ length: 169 }, (_, i) => flagged(`OLD${i}`, '2026-08-24', -3, 1));
+    const latest = Array.from({ length: 400 }, (_, i) => flagged(`NEW${i}`, '2026-09-08', 4, 1));
+    card(sums([...older, ...latest]));
+    const chart = screen.getByRole('img', { name: 'Latest 400 of 569 ideas in date order.' });
+    expect(chart.querySelectorAll('[data-idea]')).toHaveLength(400);
+    expect(chart.querySelectorAll('[data-idea="ahead"]')).toHaveLength(400);
+    const label = 'Totals for 569 finished ideas';
+    expect(screen.getByText(label)).toBeTruthy();
+    const totals = screen.getByRole('list', { name: label });
+    expect(totals.textContent).toContain('Ahead of the fund 400');
+    expect(totals.textContent).toContain('Behind it 169');
+  });
+
   it('gives bars and counts and no money on too few ideas', () => {
     const { container } = card(sums(HAND.slice(0, 9)));
     expect(container.querySelectorAll('[data-idea]')).toHaveLength(9);
@@ -171,7 +185,7 @@ describe('What it may claim', () => {
 });
 
 describe('Every idea', () => {
-  const list = (proof: PicksProof) => render(<ProofIdeas proof={proof} now={NOW} onBack={() => {}} />);
+  const list = (proof: PicksProof) => render(<ProofIdeas proof={proof} now={NOW} measured={null} onBack={() => {}} />);
 
   it('puts the waiting ones first, with the day each ends or that its result is due', () => {
     list({ ...PROOF, running: [{ symbol: 'NODAY', day: '2026-12-23', endsOn: null }, { symbol: 'RUNS', day: '2026-12-14', endsOn: '2027-01-13' }, { symbol: 'LAST', day: '2026-11-25', endsOn: '2026-12-24' }, { symbol: 'DUES', day: '2026-11-24', endsOn: '2026-12-25' }] });
@@ -181,6 +195,11 @@ describe('Every idea', () => {
     expect(first[2]).toContain('Result dueEnded 24 Dec');
     // It is still 25 Dec in New York, so that idea's last day is not over.
     expect(first[3]).toContain('RunningEnds 25 Dec');
+  });
+
+  it('says the day it was measured is not known when the reply gave none', () => {
+    list(PROOF);
+    expect(document.querySelector('[data-source-line]')?.textContent).toBe('The day this was measured is not known');
   });
 
   it('shows only one side when asked, and its heading counts that side', () => {
@@ -277,6 +296,10 @@ describe('On the page', () => {
     expect(proofCard()).not.toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /All 28 ideas/ }));
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('All 28 ideas');
+    // Each idea against the fund says whose prices, and when it was measured.
+    const said = [...document.querySelectorAll('[data-source-line]')].map((line) => line.textContent);
+    expect(said[0]).toMatch(/^Measured \d+ [A-Z][a-z]{2}/);
+    expect(said).toContain('Yahoo Finance prices, after costs');
     act(() => { window.dispatchEvent(new PopStateEvent('popstate', { state: null })); });
     expect(proofCard()).not.toBeNull();
   });

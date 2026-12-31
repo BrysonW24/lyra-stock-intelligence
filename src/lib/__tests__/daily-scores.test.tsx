@@ -68,7 +68,7 @@ describe('Small companies', () => {
   });
 
   it('names both reads when some companies are in the scan and some are not', () => {
-    expect(buildSmallCapsView(withDailyScores([scanned('POWL', 62)], [daily('LUNR')])).scan).toBe('the latest scan and once-a-day read');
+    expect(buildSmallCapsView(withDailyScores([scanned('POWL', 62)], [daily('LUNR')])).scan).toMatch(/^scans and once-a-day reads to .*24 Dec$/);
   });
 
   it('is unchanged while there are no daily scores', () => {

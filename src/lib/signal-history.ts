@@ -17,7 +17,7 @@ import { WIN_THRESHOLD_PCT, newestSignalDate } from '@/lib/track-record';
  * nought, nothing ever stands in for it, and it is never kept in the cache.
  */
 const READ_MS = 5_000;
-const CACHE_KEY = 'setup-history:v1';
+const CACHE_KEY = 'setup-history:v2';
 const CACHE_TTL_SECONDS = 300;
 /** The only statuses the nightly job measures (LABELED_STATUSES in workers/stock_scanner/outcome_job.py). */
 const MEASURED_STATUSES: readonly string[] = ['strong_setup', 'watchlist_setup'];
@@ -55,6 +55,7 @@ function summarise(rows: Row[]): Record<string, SignalHistory> {
         median: returns.length % 2 ? returns[mid]! : (returns[mid - 1]! + returns[mid]!) / 2,
         mean: returns.reduce((sum, value) => sum + value, 0) / returns.length,
         newest: newestSignalDate(of),
+        worst: returns[0]!,
       }];
     }),
   );

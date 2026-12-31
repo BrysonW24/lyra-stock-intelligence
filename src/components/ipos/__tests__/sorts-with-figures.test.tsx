@@ -3,6 +3,9 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+// No daily close can be read here, so a listing is a row. With closes: new-listings-v3-pictures.test.tsx.
+vi.mock('@/components/ipos/useListingRuns', () => ({ useListingRuns: () => ({ status: 'failed', runs: {} }) }));
+
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }), usePathname: () => '/ipos' }));
 vi.mock('@/components/SourceFavicon', () => ({ SourceFavicon: () => null }));
 
@@ -41,15 +44,15 @@ describe('sorting new listings', () => {
     expect(screen.queryByRole('button', { name: /Sort by (Valuation|Raised|Return|Growth)/ })).toBeNull();
     expect(phoneOrder()).toEqual(['NEW', 'MID', 'OLD']);
     openSort();
-    expect(phoneSorts()).toEqual(['Date']);
+    expect(phoneSorts()).toEqual(['Newest first']);
   });
 
   it('offers a figure once one listing holds it, puts the empty ones last and keeps them in date order', () => {
     view([...three, bare('BIG', '2026-10-15', { valuationUsdM: 900 })]);
     expect(tableSorts()).toEqual(['Sort: Date', 'Sort: Valuation']);
     openSort();
-    expect(phoneSorts()).toEqual(['Date', 'Valuation']);
-    fireEvent.click(screen.getByRole('radio', { name: 'Valuation' }));
+    expect(phoneSorts()).toEqual(['Newest first', 'Value at listing']);
+    fireEvent.click(screen.getByRole('radio', { name: 'Value at listing' }));
     expect(phoneOrder()).toEqual(['BIG', 'NEW', 'MID', 'OLD']);
     expect(tableOrder()).toEqual(['BIG', 'NEW', 'MID', 'OLD']);
   });

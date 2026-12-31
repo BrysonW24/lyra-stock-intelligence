@@ -1,9 +1,11 @@
 import { AppShell } from '@/components/AppShell';
 import { RadarList } from '@/components/radar/RadarList';
 import { getDashboardData } from '@/lib/data';
-import { groupName } from '@/lib/group-names';
+import { themesOf } from '@/lib/emerging-winner/themes';
+import { groupsBySymbol } from '@/lib/group-names';
 import { readScanList } from '@/lib/market/scan-list';
 import { readUpTheList } from '@/lib/market/up-the-list-read';
+import { readScanLines } from '@/lib/watch-lines';
 import { scanWords, stockDots } from '@/lib/market/stock-dots';
 import { parseScoreBand } from '@/lib/score-bands';
 
@@ -17,9 +19,7 @@ export default async function RadarPage({ searchParams }: { searchParams: Promis
   const data = await getDashboardData();
   const scanned = new Set(data.signals.map((signal) => signal.symbol));
   // The scan's own group names (the same as Updates); a name with no group shows its company alone.
-  const groups = Object.fromEntries(
-    data.tickers.filter((ticker) => scanned.has(ticker.symbol) && ticker.category).map((ticker) => [ticker.symbol, groupName(ticker.category)]),
-  );
+  const groups = groupsBySymbol(data.tickers.filter((ticker) => scanned.has(ticker.symbol)));
   // The time the list can vouch for: the newest figure it actually read, never an example's.
   const readAt = data.signals.filter((signal) => !signal.sample).map((signal) => signal.lastUpdated).sort().at(-1) ?? null;
   const readToday = readAt !== null && !Number.isNaN(new Date(readAt).getTime()) && sydneyDay(new Date(readAt)) === sydneyDay(new Date());
@@ -42,7 +42,10 @@ export default async function RadarPage({ searchParams }: { searchParams: Promis
         signals={data.signals}
         dots={dots}
         topEight={topEight}
+        // Not waited for: the list is drawn at once and the 30-day lines join it. It never throws.
+        lines={data.unavailable ? undefined : readScanLines(data)}
         groups={groups}
+        themes={themesOf([...scanned])}
         portfolioSymbols={data.portfolio.map((holding) => holding.symbol)}
         watchlistSymbols={data.watchlist.map((item) => item.symbol)}
         solo={data.mode !== 'supabase'}

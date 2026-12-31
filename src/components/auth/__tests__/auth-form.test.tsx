@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 const signUp = vi.fn();
 const signInWithPassword = vi.fn();
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
+vi.mock('@/lib/auth/sign-in-return', async (original) => ({ ...(await original<typeof import('@/lib/auth/sign-in-return')>()), openSignedIn: vi.fn() }));
 vi.mock('@/lib/supabase/client', () => ({
   isSupabaseConfigured: () => true,
   createSupabaseBrowserClient: () => ({ auth: { signUp, signInWithPassword, getSession: async () => ({ data: { session: null } }) } }),
@@ -111,7 +112,11 @@ describe('sign in', () => {
     expect(forgot.getAttribute('href')).toBe('/auth/forgot-pin');
     fireEvent.click(forgot);
     expect(takeForgotEmail()).toBe('ana@example.com');
-    expect(screen.getByRole('link', { name: 'How it works' }).getAttribute('href')).toBe('/support');
+    const how = screen.getByRole('link', { name: 'How it works' });
+    expect(how.getAttribute('href')).toBe('/support');
+    // On a line of its own under the sentence, at every width: beside it, the link broke in two.
+    expect(how.previousElementSibling?.tagName).toBe('BR');
+    expect(how.closest('p')!.textContent).toBe('Your names and holdings are kept with your accountHow it works');
     cleanup();
     render(<SupportPage />);
     const support = document.body.textContent?.replace(/\s+/g, ' ') ?? '';
@@ -139,7 +144,8 @@ describe('sign in', () => {
     type('Email', 'ana@example.com');
     type(/PIN/, '123456');
     submit();
-    const line = await screen.findByText('That email and PIN do not match.');
+    // The waiting screen stays for 0.7 seconds before the form is back, so this waits longer than the usual second.
+    const line = await screen.findByText('That email and PIN do not match.', {}, { timeout: 4000 });
     expect(screen.getByLabelText(/PIN/).getAttribute('aria-describedby')).toBe(line.id);
     expect(signInWithPassword).toHaveBeenCalledWith({ email: 'ana@example.com', password: '123456' });
   });
@@ -182,6 +188,20 @@ describe('as the renders draw it (auth-sign-in.html; join-in-five-v3.html, frame
     const main = document.querySelector('button[type="submit"]')!;
     expect(main.className).toContain('min-h-[52px]');
     expect(screen.getByRole('link', { name: 'Create an account' }).className).toContain('min-h-[52px]');
+  });
+
+  it('login: a labelled sample beside the form, for a laptop only, with every figure from the one made-up line', () => {
+    render(<AuthForm mode="login" />);
+    const sample = screen.getByRole('region', { name: 'A sample, until you sign in', hidden: true });
+    // A phone has no room for it.
+    expect(sample.parentElement!.className.split(' ')).toEqual(expect.arrayContaining(['hidden', 'lg:block']));
+    const said = sample.textContent ?? '';
+    expect(said).toContain('A sample portfolio against the S&P 500');
+    expect(said).toContain('+2.1 points');
+    expect(said).toContain('+18.4% against +16.3%');
+    // The same example the joining screens show: its line ends on the figures beside it.
+    expect(screen.getByRole('list', { name: 'Lines in the sample', hidden: true }).textContent).toBe('Sample+18.4%S&P 500+16.3%');
+    expect(document.querySelectorAll('h1')).toHaveLength(1);
   });
 
   it('signup: the first of five, with a way back, a way to sign in and a labelled example', () => {

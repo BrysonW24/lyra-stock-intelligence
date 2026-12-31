@@ -170,14 +170,14 @@ describe('US scanner coverage', () => {
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); kept.clear(); });
 
 describe('public health probe', () => {
-  function setup(record = run(), fail: false | 'list' | 'run' | 'list-timeout' = false) {
+  function setup(record = run(), fail: false | 'list' | 'run' | 'list-timeout' = false, rows = roster()) {
     vi.spyOn(Date, 'now').mockReturnValue(now);
     const refused = () => Response.json({ message: 'sensitive DB error' }, { status: 403 });
     const read = vi.fn(async (url: string) => {
       if (url.includes('stock_scanner_runs')) return fail === 'run' ? refused() : Response.json([record]);
       if (fail === 'list') return refused();
       if (fail === 'list-timeout') throw new DOMException('The operation timed out.', 'TimeoutError');
-      return Response.json(roster(), { headers: { 'content-range': '0-1/2' } });
+      return Response.json(rows, { headers: { 'content-range': '0-1/2' } });
     });
     vi.stubGlobal('fetch', read);
     return read;
@@ -222,6 +222,28 @@ describe('public health probe', () => {
     const second = await (await GET()).json();
     expect(second.scan).toEqual(first.scan);
     expect(read.mock.calls.filter(([url]) => url.includes('stock_tickers'))).toHaveLength(1);
+  });
+
+  it.each([
+    ['2026-12-22T14:30:00Z', '15:31:00', '16:30:00.000', 'current', 'delayed'],
+    [close, '02:27:58', '03:27:58.001', 'current', 'delayed'],
+    [close, '02:27:58', '04:27:58.001', 'delayed', 'stale'],
+    // At the close the expected bar stays put, but the previous bar loses its grace hour.
+    ['2026-12-22T19:30:00Z', '21:15:00', '22:30:00.000', 'delayed', 'stale'],
+  ])('reassesses cached bar %s finished at %s across %s without rereading', async (bar, finish, cutoff, from, to) => {
+    const at = Date.parse(`2026-12-22T${cutoff}Z`);
+    const record = { ...run(), finished_at: `2026-12-22T${finish}Z` };
+    const rows = roster();
+    for (const row of rows) row.stock_signals[0].candle_time = bar;
+    const read = setup(record, false, rows);
+    vi.mocked(Date.now).mockReturnValue(at - 1);
+    expect((await (await GET()).json()).scan.status).toBe(from);
+    vi.mocked(Date.now).mockReturnValue(at);
+    const body = await (await GET()).json();
+    expect(body.lastScanAt).toBe(record.finished_at);
+    expect(body.scan.status).toBe(to);
+    expect(body.scan).toEqual(assessScan(record, rows, rows.length, at));
+    expect(read).toHaveBeenCalledTimes(2);
   });
 
   it('never keeps a failed check: the next call reads again', async () => {

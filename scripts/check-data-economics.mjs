@@ -78,6 +78,12 @@ const MONITORED = [
   // Market moves worth a look, a few hundred rows a year. Migration 080 is applied by hand.
   // Nightly dividend history (migration 094, applied by hand): a few rows per name per year.
   { table: 'dividends', ageColumn: 'ex_date', horizonDays: null, budgetMb: 5, prunedBy: 'keep', awaitingApply: true, feeds: 'dividend dates and amounts, each with its source and time read' },
+  // The day each US company next reports (migration 160, applied by hand): one ~200-byte row a company, written over each night.
+  { table: 'next_results', ageColumn: 'read_at', horizonDays: null, budgetMb: 1, prunedBy: 'keep (replaced in place)', awaitingApply: true, feeds: 'the Next results row on the stock page (src/components/tickers/next-results.ts)' },
+  // Stories that name each scanned US company, by day (migration 162, applied by hand): one ~90-byte row a company a day,
+  // about 36,000 a year for 99 companies (3 MB). Kept: what is usual for a company, and what followed an earlier rise, are
+  // worked from it. At 600 companies it is about 20 MB a year, so set a horizon before the list grows to that.
+  { table: 'company_story_days', ageColumn: 'day', horizonDays: null, budgetMb: 10, prunedBy: 'keep', awaitingApply: true, feeds: 'nothing yet - the usual day on a stock news page, once that page is switched on' },
   // Tonight's crossovers, rewritten each night (migration 101, applied by hand): a few dozen rows.
   { table: 'crossover_signals', ageColumn: 'read_at', horizonDays: null, budgetMb: 2, prunedBy: 'rewritten nightly (departed rows deleted)', awaitingApply: true, feeds: 'nothing yet - a ranked crossover view, once built' },
   // Insiders' open-market purchases (migration 125, applied by hand): one ~250-byte row a filing, a few hundred a year.
@@ -122,6 +128,9 @@ const MONITORED = [
   // How deep a fall a reader said they would sit through (migration 143, applied by hand): one ~60-byte row an
   // account, and it goes with the account.
   { table: 'account_fall_limits', ageColumn: 'updated_at', horizonDays: null, budgetMb: 2, prunedBy: 'keep', feeds: 'the reader\'s own limit, drawn on Portfolio and the stock page (/api/account/fall-limit)' },
+  // How confident a reader was in a holding on a day, and why (migration 161, applied by hand): one ~120-byte row a
+  // holding a day they answer, and it goes with the account.
+  { table: 'holding_check_ins', ageColumn: 'updated_at', horizonDays: null, budgetMb: 5, prunedBy: 'keep', awaitingApply: true, feeds: 'the reader\'s own check-ins, drawn on Portfolio (/api/account/check-ins)' },
   // Why a pretend buy was made and whether it paid (migration 134, applied by hand): one ~300-byte row
   // a pretend buy, and it goes with the trade or the account.
   { table: 'paper_trade_ideas', ageColumn: 'bought_at', horizonDays: null, budgetMb: 5, prunedBy: 'keep', awaitingApply: true, feeds: 'whether pretend trades paid, in Track Record; no screen reads it yet' },

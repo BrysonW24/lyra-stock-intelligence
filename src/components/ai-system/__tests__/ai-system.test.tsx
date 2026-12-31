@@ -58,11 +58,16 @@ describe('the map', () => {
     const { container } = await map();
     expect(container.querySelector('[data-public="true"]')).not.toBeNull();
     expect(screen.getAllByRole('heading', { level: 1 }).map((h) => h.textContent)).toEqual(["How Lyra's AI works"]);
-    const { partsNow } = await import('@/lib/ai/system-map/now');
+    const { partsNow, canDoNow } = await import('@/lib/ai/system-map/now');
     const count = countOf(allItems(partsNow()));
+    const tasks = allItems(canDoNow());
+    expect(container.textContent).toContain(`${allItems(partsNow()).length} AI components`);
+    expect(container.textContent?.replace(/\s/g, ' ')).toContain(`${countOf(tasks).working} of ${tasks.length} tasks work today`);
     const key = screen.getByRole('list', { name: 'Key' });
+    const components = (n: number) => `${n} component${n === 1 ? '' : 's'}`;
     expect(within(key).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
-      `Working ${count.working}`, `Not built yet ${count.planned}`, `Partly there ${count.partly}`, `Built, switched off ${count.off}`,
+      `Working ${components(count.working)}`, `Not built yet ${components(count.planned)}`,
+      `Partly there ${components(count.partly)}`, `Built, switched off ${components(count.off)}`,
     ]);
     // The free models are in it, four of them ahead of Lyra's own small one and the reader's key.
     expect(partsNow().find((group) => group.id === 'models')!.items.map((item) => item.name)).toEqual(['Gemma 4', 'Qwen 3.8', 'gpt-oss 120B', 'gpt-oss 20B', 'Small Gemma', 'Your key']);
@@ -159,7 +164,7 @@ describe('what it can do, and what comes first', () => {
     const { container } = await draw((await import('@/app/transparency/can-do/page')).default());
     const { canDoNow } = await import('@/lib/ai/system-map/now');
     const items = allItems(canDoNow());
-    expect(screen.getByRole('region', { name: 'Working today' }).textContent).toContain(`${countOf(items).working} of ${items.length}`);
+    expect(screen.getByRole('region', { name: 'Working today' }).textContent).toContain(`${countOf(items).working} of ${items.length} tasks`);
     const wide = Array.from(container.querySelectorAll('[data-can-do="wide"] a')).map((a) => a.getAttribute('href'));
     expect(wide.sort()).toEqual(CAN_DO.flatMap((group) => group.items.map((item) => `/transparency/can-do/${group.id}/${item.id}`)).sort());
     expect(container.querySelectorAll('[data-can-do="phone"] a')).toHaveLength(CAN_DO.length);

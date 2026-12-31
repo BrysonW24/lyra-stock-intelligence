@@ -1016,7 +1016,7 @@ describe('sent through the dispatcher', () => {
       url: '/watchlist',
       created_at: made,
     });
-    data.notification_deliveries.push({ event_id: 'evt-late-1', user_id: 'u1', channel: 'telegram', status: 'failed', error_message: '[refused_retry] telegram 429', idempotency_key: 'evt-late-1:telegram:ch-1', created_at: made });
+    data.notification_deliveries.push({ event_id: 'evt-late-1', user_id: 'u1', channel: 'telegram', destination: '4242', status: 'failed', error_message: '[refused_retry] telegram 429', idempotency_key: 'evt-late-1:telegram:ch-1', created_at: made });
 
     expect((await sweepNotifications(fakeSupabase(data), now)).retried).toBe(1);
     const [message] = sent();

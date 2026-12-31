@@ -19,6 +19,9 @@ import sessions from '../../contracts/us-market-days.json';
 /** Early closes (13:00 New York), same source and coverage as the holidays. */
 export const US_MARKET_HALF_DAYS: ReadonlySet<string> = new Set(sessions.shortSessions);
 
+/** Normal trading ends at 14:10 Sydney on these days (ASX calendar above, checked 28 Dec 2026). */
+export const ASX_MARKET_HALF_DAYS: ReadonlySet<string> = new Set(asxSessions.shortSessions);
+
 const NY = 'America/New_York';
 const nyFormatter = new Intl.DateTimeFormat('en-US', { timeZone: NY, hour12: false, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', weekday: 'short' });
 
@@ -58,7 +61,10 @@ const HOLIDAYS: Record<Exchange, ReadonlySet<string>> = { US: US_MARKET_HOLIDAYS
 /** YYYY-MM-DD is a day the exchange trades: not a weekend, not on its holiday list. */
 export function isTradingDayOn(date: string, exchange: Exchange): boolean {
   const [y, m, d] = date.split('-').map(Number);
-  const dow = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+  const day = new Date(Date.UTC(y, m - 1, d));
+  // Date.UTC rolls impossible dates into another month. Never call those sessions.
+  if (!Number.isFinite(day.getTime()) || day.toISOString().slice(0, 10) !== date) return false;
+  const dow = day.getUTCDay();
   return dow !== 0 && dow !== 6 && !HOLIDAYS[exchange].has(date);
 }
 
@@ -84,4 +90,11 @@ const CALENDAR_END: Record<Exchange, string> = { US: US_MARKET_CALENDAR_END, ASX
 export function tradingDaysSkipped(from: string, to: string, exchange: Exchange): number | null {
   if (to > CALENDAR_END[exchange]) return null;
   return Math.max(0, tradingDaysBetween(from, to, exchange) - (isTradingDayOn(to, exchange) ? 1 : 0));
+}
+
+/** No assumption about holidays outside the dated exchange calendars. */
+export function adjacentSessions(from: string, to: string, exchange: Exchange): boolean {
+  const start = exchange === 'ASX' ? asxSessions.start : sessions.start;
+  return from >= start && from < to && isTradingDayOn(from, exchange) && isTradingDayOn(to, exchange)
+    && tradingDaysSkipped(from, to, exchange) === 0;
 }

@@ -53,6 +53,11 @@ export function summaryFailureText(code: string | undefined): string {
  * asks - never on page load - and shows the sources it used. Research only: the engine decides, the agent explains.
  */
 export function ResearchSummary({ symbol }: { symbol: string }) {
+  // A new symbol starts with its own state, even when the previous request is still pending.
+  return <SymbolSummary key={symbol} symbol={symbol} />;
+}
+
+function SymbolSummary({ symbol }: { symbol: string }) {
   const [phase, setPhase] = useState<'idle' | 'loading' | 'done' | 'failed'>('idle');
   const [summary, setSummary] = useState<Summary | null>(null);
   const [writtenAt, setWrittenAt] = useState<string | null>(null);

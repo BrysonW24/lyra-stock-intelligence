@@ -26,8 +26,10 @@ export function WatchTags({ scan, sourced = [] }: { scan: readonly WatchReason[]
  * the row "Lyra's score" with the number. The row opens to the band, the line it is judged against, the read in
  * sentences and "What moves the score". A name that is not one to watch has no reasons, so its card is the score
  * row alone. `ask` is the card's last row, "Ask about this". `tags` takes the place of the scan's own tags, for a page that also reads contracts and purchases.
+ * `nudges` are the two rows learn-nudges-v3.html puts right under the tags: the lesson on the first reason, then the
+ * trial with pretend money. They show only with reasons above them.
  */
-export function WhyOneToWatch({ signal, mode, tags, ask }: { signal: SignalRow; mode: TickerPageMode; tags?: ReactNode; ask?: ReactNode }) {
+export function WhyOneToWatch({ signal, mode, tags, ask, nudges }: { signal: SignalRow; mode: TickerPageMode; tags?: ReactNode; ask?: ReactNode; nudges?: ReactNode }) {
   const solo = mode === 'solo';
   const shown = figuresShown(signal, mode);
   const scan = scanReasons(signal, solo);
@@ -36,6 +38,7 @@ export function WhyOneToWatch({ signal, mode, tags, ask }: { signal: SignalRow; 
   return (
     <ListCard title={scan.length > 0 ? TITLE : undefined} label={scan.length > 0 ? undefined : SCORE}>
       {scan.length > 0 ? <li className="pb-[8px] pt-[4px]">{tags ?? <WatchTags scan={scan} />}</li> : null}
+      {scan.length > 0 ? nudges : null}
       <OpeningRow name={SCORE} second="What the model reads" secondStays icon={Gauge} group="research" chevron="right" score={shown && isKnown(signal.score) ? signal.score : null}>
         <div className="grid gap-[8px]">
           <p className="flex flex-wrap items-center gap-[8px] text-sub text-ink-2">

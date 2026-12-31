@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /** The fold under an answer the AI wrote: one "Not checked" line, three numbered steps, and the whole list. */
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { AnswerMade } from '@/components/chat/AnswerMade';
 import { answerMade } from '@/lib/ai/answer-made';
@@ -37,5 +37,10 @@ describe('how an answer was made', () => {
     const { container } = render(<AnswerMade made={made} />);
     expect((container.querySelector('details') as HTMLDetailsElement).open).toBe(false);
     expect(container.querySelector('summary')?.textContent).toBe('How this answer was made');
+    fireEvent.click(container.querySelector('summary')!);
+    expect(container.querySelector('details')?.open).toBe(true);
+    expect(screen.getByText('Fund filings, which did not load')).toBeTruthy();
+    fireEvent.click(container.querySelector('summary')!);
+    expect(container.querySelector('details')?.open).toBe(false);
   });
 });

@@ -51,6 +51,7 @@ const TWO_SALES: InsiderFilingsRead = {
   status: 'available',
   predictedAt: '2026-12-12T02:00:00Z',
   origin: 'scan',
+  notRead: 0,
   filings: [{ filed: '2026-12-05', url: 'https://www.sec.gov/a', read_at: null, transactions: [
     { date: '2026-12-01', side: 'sell', shares: 100, price_usd: 120, value_usd: 12000 },
     { date: '2026-12-02', side: 'sell', shares: 50, price_usd: 121, value_usd: 6050 },
@@ -102,11 +103,24 @@ describe('More about a name', () => {
   it('says more were not read when the scan cut its insider read short, shut and open', async () => {
     mocks.insiderKept.mockResolvedValue({ ...TWO_SALES, notRead: 3 });
     await open();
-    expect(row('insider').textContent).toContain('2 sales in the 90 days to 12 Dec 2026, more not read');
+    expect(row('insider').textContent).toContain('2 sales found in the 90 days to 12 Dec 2026. Lyra did not check 3 Form 4 filings');
     cleanup();
     mocks.insider.mockResolvedValue({ ...TWO_SALES, notRead: 3 });
     await open({ open: 'insider' });
-    expect(row('insider').textContent).toContain('3 more Form 4 filings in the window were not read.');
+    expect(row('insider').textContent).toContain('3 Form 4 filings were not checked. Other trades may be missing.');
+  });
+
+  it('does not rule out insider trades when the filings checked show none', async () => {
+    const partial = { ...TWO_SALES, filings: [], notRead: 1 };
+    mocks.insiderKept.mockResolvedValue(partial);
+    await open();
+    expect(row('insider').textContent).toContain('Incomplete history for the 90 days to 12 Dec 2026. Lyra did not check 1 Form 4 filing');
+    expect(row('insider').textContent).not.toContain('No purchases or sales found');
+    cleanup();
+    mocks.insider.mockResolvedValue(partial);
+    await open({ open: 'insider' });
+    expect(within(row('insider')).getByText('No purchases or sales in the filings checked.')).toBeTruthy();
+    expect(row('insider').textContent).not.toContain('No purchases or sales in 90 days');
   });
 
   it('draws the head row: the name once, the company under it, and Back to the ticker page', async () => {
@@ -120,7 +134,7 @@ describe('More about a name', () => {
   it('keeps the plain line when the trades are not known yet', async () => {
     mocks.insiderKept.mockResolvedValue(null);
     await open();
-    expect(row('insider').textContent).toContain('Open-market trades in the last 90 days');
+    expect(row('insider').textContent).toContain('Insider purchases and sales in the last 90 days');
   });
 
   it('says a failed figures read failed, on its row and at the top, without the row being open', async () => {
@@ -167,7 +181,7 @@ describe('More about a name', () => {
     await open();
     for (const [id, name, line] of [
       ['read', 'The setup read', 'What triggered it, what is missing and the risks'],
-      ['metrics', 'The figures behind the score', 'RSI, MACD, moving averages and the change since yesterday'],
+      ['metrics', 'The figures behind the score', 'RSI, MACD, moving averages and any score change'],
     ] as const) {
       const link = within(row(id)).getByRole('link');
       expect(link.textContent).toContain(name);

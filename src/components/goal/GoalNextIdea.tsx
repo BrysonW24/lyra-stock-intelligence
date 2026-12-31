@@ -8,9 +8,10 @@ import { Sentences } from '@/components/Sentences';
 import { ScoreLabel } from '@/components/track-record/ScoreLabel';
 import { TryAgain } from '@/components/TryAgain';
 import { displaySymbol } from '@/lib/format';
-import { LIMIT_WORDS, ideaSource, shortDay, signedPct, type LoopIdea } from '@/lib/loop/idea';
+import { LIMIT_WORDS, ideaSource, shortDay, type LoopIdea } from '@/lib/loop/idea';
 import type { CardIdea } from '@/lib/loop/read-idea';
 import { moneyNamed } from '@/lib/money-named';
+import { quoteChange } from '@/lib/quote-change';
 import type { NotTried } from '@/lib/trading/can-try';
 import type { PaperIdea } from '@/lib/trading/paper-idea';
 
@@ -40,6 +41,7 @@ interface TryProps {
 
 function TheIdea({ idea, twoTaps, trying, cannotTry }: { idea: LoopIdea } & TryProps) {
   const { symbol, record, price, priced } = idea;
+  const move = quoteChange(price?.change);
   return (
     <>
       <ul>
@@ -48,8 +50,8 @@ function TheIdea({ idea, twoTaps, trying, cannotTry }: { idea: LoopIdea } & TryP
           company={idea.company}
           value={price ? moneyNamed(price.value, price.currency) : undefined}
           // The move is the last session's, so it is said with its day, never as today.
-          sub={price?.change != null && priced ? `${signedPct(price.change)} on ${shortDay(priced.on)}` : undefined}
-          subTone={price?.change == null || price.change === 0 ? 'flat' : price.change > 0 ? 'up' : 'down'}
+          sub={move && priced ? `${move.text} on ${shortDay(priced.on)}` : undefined}
+          subTone={move?.tone ?? 'flat'}
           href={`/tickers/${symbol}`}
           prefetch={false}
           reasons={idea.reasons.map((reason) => ({ short: reason, long: reason }))}
@@ -84,7 +86,7 @@ function TheIdea({ idea, twoTaps, trying, cannotTry }: { idea: LoopIdea } & TryP
       ) : cannotTry ? (
         <CannotTry why={cannotTry} />
       ) : twoTaps ? (
-        <TryWithPretendMoney symbol={symbol} cameFrom={CAME_FROM} />
+        <TryWithPretendMoney symbol={symbol} cameFrom={CAME_FROM} goalQuote={price && priced ? { ...price, day: priced.on } : undefined} />
       ) : (
         <Action quiet wide href={`/tickers/${symbol}`}>{`Open ${displaySymbol(symbol)} to try it with pretend money`}</Action>
       )}

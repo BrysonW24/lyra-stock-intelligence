@@ -21,6 +21,16 @@ describe('PageHeader', () => {
     render(<PageHeader title="Home" />);
     expect(screen.queryByRole('link')).toBeNull();
   });
+
+  it('puts one caution word beside the name, outside its heading, and Sample wins over it', () => {
+    const { rerender } = render(<PageHeader title="What-if tests" tag="Example" />);
+    const title = screen.getByRole('heading', { level: 1 });
+    expect(title.textContent).toBe('What-if tests');
+    expect(title.nextElementSibling?.textContent).toBe('Example');
+    rerender(<PageHeader title="What-if tests" tag="Example" sample />);
+    expect(screen.queryByText('Example')).toBeNull();
+    expect(screen.getByText('Sample')).toBeTruthy();
+  });
 });
 
 describe('SwitchRow', () => {

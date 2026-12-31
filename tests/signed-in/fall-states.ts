@@ -44,14 +44,14 @@ interface Scene {
 }
 const TWENTY = { ok: true, limitPct: 20 };
 
-const answers = ({ shape = GENTLE, days = 1825, limit = TWENTY, unread = false }: Scene) => async (page: Page) => {
+export const answers = ({ shape = GENTLE, days = 1825, limit = TWENTY, unread = false }: Scene) => async (page: Page) => {
   const index = closes(GENTLE, 600, 0.5, days);
   await page.route('**/api/portfolio/frame', (route) =>
     route.fulfill({ json: { audPerUsd: 1.5, rateSession: iso(Date.now() - DAY), indices: { USD: index, AUD: index } } }));
   await page.route('**/api/holdings/closes', (route) =>
     unread
       ? route.fulfill({ status: 503, json: {} })
-      : route.fulfill({ json: { closes: { NVDA: closes(shape, 190, 1.25, days), MSFT: closes(shape, 480, 0.6, days), 'CBA.AX': closes(shape, 170, 0.95, days) } } }));
+      : route.fulfill({ json: { closes: { NVDA: closes(shape, 190, 1.25, days), MSFT: closes(shape, 480, 0.6, days), AAPL: closes(shape, 246, 0.7, days), 'CBA.AX': closes(shape, 170, 0.95, days) } } }));
   await page.route('**/api/account/fall-limit', (route) => route.fulfill({ json: limit }));
 };
 
@@ -97,7 +97,15 @@ export const FALL_STATES = [
     open: async (page: Page) => {
       await page.getByRole('list', { name: 'Your names' }).getByRole('button').first().click({ timeout: 45_000 });
       await expect(page.getByRole('button', { name: 'Back to Portfolio' })).toBeVisible();
-      await phoneFit(page, page.locator('main').first());
+      // Back is already visible while NameFallCard reads the closes. Its temporary price source can
+      // be replaced under WebKit's size check. Require the finished chart and its own link first.
+      const main = page.locator('main').first();
+      const detail = main.locator('[data-name-fall]');
+      await expect(detail.locator('[data-fall-chart]').getByRole('img')).toBeVisible({ timeout: 45_000 });
+      const how = detail.getByRole('link', { name: 'How it works', exact: true });
+      await expect(how).toBeVisible();
+      await expect(how).toHaveAttribute('href', '/account/how-it-works#watchlist-portfolio');
+      await phoneFit(page, main);
     },
   },
   {

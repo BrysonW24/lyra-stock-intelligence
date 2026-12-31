@@ -275,12 +275,15 @@ describe('/goal/set', () => {
     expect((screen.getByLabelText('Have now') as HTMLInputElement).value).toBe('A$91,400');
     expect(screen.getByRole('button', { name: 'Clear goal' })).toBeTruthy();
   });
-  it('asks for a currency first, and for an account', async () => {
+  it('asks for a currency first, on the page itself, and for an account', async () => {
     at.saved = { state: 'none' };
     at.money = { baseCurrency: null };
     render(await SetGoalPage());
-    expect(screen.queryByLabelText('Target')).toBeNull();
-    expect(text()).toContain('Choose it first, so your goal has one.');
+    // The currency is asked for here and not on another page (first-goal-v3.html): the boxes wait until one is pressed.
+    expect(screen.getByLabelText('Target').closest('fieldset')!.disabled).toBe(true);
+    expect(text()).toContain('Your goal needs a currency, and Lyra does not guess one.');
+    expect(text()).toContain('Choose your currency to start');
+    expect(text()).not.toContain('Choose it first');
     cleanup();
     at.data = { mode: 'solo', portfolio: [] };
     render(await SetGoalPage());

@@ -82,22 +82,24 @@ export type GoalCardPlan =
     };
 
 /** `live` is the reader's own data, not the sample or Solo; `equity` is null when there is no book to compare; `uncounted` is `noneCounted`. */
-export function goalCardPlan({ saved, live, baseCurrency, bookCurrency, equity, note, whole = !note, uncounted, today, months, colour }: { /** Nothing is left out of the total (`Book.whole`): a note that only names a rate does not stop the path starting again. */ whole?: boolean; /** Whether their shares have been going backwards (goal-colour-read). Null or left out: not read, so no colour. */ colour?: GoalColour | null; /** Their months as kept (account_deposits). Null or left out: not read, so nothing is asked. */ months?: GoalMonths | null; saved: SavedGoalRead; live: boolean; baseCurrency: string | null; bookCurrency: string; equity: number | null; note: string | null; uncounted: boolean; today: string }): GoalCardPlan | undefined {
+export function goalCardPlan({ saved, live, cashUnknown = false, baseCurrency, bookCurrency, equity, note, whole = !note, uncounted, today, months, colour }: { cashUnknown?: boolean; /** Nothing is left out of the total (`Book.whole`): a note that only names a rate does not stop the path starting again. */ whole?: boolean; /** Whether their shares have been going backwards (goal-colour-read). Null or left out: not read, so no colour. */ colour?: GoalColour | null; /** Their months as kept (account_deposits). Null or left out: not read, so nothing is asked. */ months?: GoalMonths | null; saved: SavedGoalRead; live: boolean; baseCurrency: string | null; bookCurrency: string; equity: number | null; note: string | null; uncounted: boolean; today: string }): GoalCardPlan | undefined {
   if (!live) return undefined;
   if (saved.state !== 'saved') return saved.state === 'none' ? { state: 'none' } : undefined;
   const { goal } = saved;
   const read = !moneyUnread(saved, baseCurrency);
-  const known = read && !uncounted && equity !== null && goal.currency === bookCurrency;
+  // A reader can explore a projection with named holdings left out. That subtotal cannot establish a shortfall.
+  const hasAmount = read && !cashUnknown && !uncounted && equity !== null && goal.currency === bookCurrency;
+  const known = hasAmount && whole;
   // Nothing saved in Lyra: the road starts from the amount they gave with the goal, as `roadStart` has it.
-  const amountNow = known ? equity : read && !uncounted && equity === null ? goal.startAmount : null;
+  const amountNow = hasAmount ? equity : read && !cashUnknown && !uncounted && equity === null ? goal.startAmount : null;
   return {
     state: 'saved',
     noDate: goal.targetDate === null,
     rate: goal.kind === 'yearly_rate' ? `${formatRate(goal.targetValue)} a year` : null,
     standing: known ? pathLines(standingOn(goal, today, equity)) : read && uncounted ? [NONE_COUNTED, ...(goal.targetDate ? [NO_ROAD] : [])] : [],
     path: known ? pathNow(goal, today, equity) : null,
-    road: amountNow !== null && goal.targetDate !== null ? { year: goal.targetDate.slice(0, 4), amountNow, currency: goal.currency, note: known ? note : null } : null,
+    road: amountNow !== null && goal.targetDate !== null ? { year: goal.targetDate.slice(0, 4), amountNow, currency: goal.currency, note: hasAmount ? note : null } : null,
     ...(colour ? { colour: colourNote(colour) } : {}),
-    ...(months ? { monthly: monthlyNow(goal, months.months, today, { differs: months.differs, keeps: months.keeps, amountNow: known && whole ? equity : null }) } : {}),
+    ...(months ? { monthly: monthlyNow(goal, months.months, today, { differs: months.differs, keeps: months.keeps, amountNow: known ? equity : null }) } : {}),
   };
 }

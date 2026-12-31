@@ -1,5 +1,6 @@
 'use client';
 
+import { Sentences } from '@/components/Sentences';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { FileUp } from 'lucide-react';
 import { Action, EmptyState, ListCard, Notice, TextAction } from '@/components/ScreenKit';
@@ -24,6 +25,13 @@ function savedWhen(at: string): string {
   const time = when.toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit', hour12: true }).replace(/\s/g, '').toLowerCase();
   return `${writtenDay(localDayIso(when, deviceTimezone()))}, ${time}`;
 }
+
+const purchaseNote = {
+  both: ['No purchase record.', 'Excluded from gains and tax estimates.'],
+  cost: ['Cost not known.', 'Excluded from gains and tax estimates.'],
+  date: ['Purchase date missing.', 'Excluded from gains and tax estimates.'],
+  partial: ['Some purchase details are missing.', 'Only shares with a known cost and purchase date can count towards gains and tax estimates.'],
+};
 
 /** What was sold, at what price, and when. No figure is cut or broken over two lines. */
 function SaleWords({ sale }: { sale: SavedSale }) {
@@ -170,7 +178,10 @@ export function SoldSharesView() {
           <ListCard title="Newest first">
             {sales.map((sale) => (
               <li key={sale.id} data-sale className={ROW}>
-                <SaleWords sale={sale} />
+                <div className="min-w-0 flex-1">
+                  <SaleWords sale={sale} />
+                  {sale.missingPurchase && <p className="mt-1 text-small text-ink-2"><Sentences plain headline={purchaseNote[sale.missingPurchase][0]} lines={purchaseNote[sale.missingPurchase].slice(1)} /></p>}
+                </div>
                 <TextAction label="Remove" ariaLabel={`Remove ${shares(sale.shares)} ${sale.symbol} sold ${writtenDay(sale.soldOn)}`} disabled={busy} onClick={() => ask([sale], null)} />
               </li>
             ))}
@@ -204,7 +215,7 @@ export function SoldSharesView() {
               {asking.sales.slice(0, NAMED).map((sale) => <li key={sale.id} className={ROW}><SaleWords sale={sale} /></li>)}
             </ul>
             {asking.sales.length > NAMED && <p className="text-sub text-ink-2">And {asking.sales.length - NAMED} more from this import.</p>}
-            <p className="text-sub text-ink-2">Your return on Portfolio stops counting {them}.</p>
+            <p className="text-sub text-ink-2">{asking.sales.every((sale) => sale.missingPurchase && sale.missingPurchase !== 'partial') ? `Gains and tax estimates are already excluded for these sales because purchase details are missing.` : `Your return on Portfolio stops counting ${them}.`}</p>
             <p className="text-sub text-ink-2">Your holdings do not change.</p>
             <p className="text-sub text-ink-2">To get {them} back later, import the file again.</p>
             <p className="text-small text-ink-3">Lyra keeps a record marked as removed until you delete your account.</p>

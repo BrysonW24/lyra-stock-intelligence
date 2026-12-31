@@ -19,12 +19,14 @@ vi.mock('next/navigation', () => ({
 }));
 
 beforeEach(() => {
+  vi.useFakeTimers({ now: new Date('2026-12-10T20:00:00Z'), toFake: ['Date'] });
   installMemoryStorage();
   window.history.replaceState(null, '', '/radar');
   vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new Error('no network in this test'))));
 });
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -80,7 +82,7 @@ describe("a row on Today's scan", () => {
     draw();
     const unread = rowOf('QTMX');
     expect(within(unread).getByText('US$84.10')).toBeTruthy();
-    expect(within(unread).getByText(MOVE_NOT_READ)).toBeTruthy();
+    expect(within(unread).getByText(`${MOVE_NOT_READ} Price Thu`)).toBeTruthy();
     expect(unread.textContent).not.toMatch(/0\.0%/);
     // A day that really was flat says so.
     expect(within(rowOf('FLTX')).getByText('+0.0% Thu')).toBeTruthy();
@@ -117,7 +119,16 @@ describe('rowMove', () => {
     expect(rowMove({ ...row, sample: true }, 'demo')).toEqual({ text: '+1.8%', tone: 'up' });
     expect(rowMove({ ...row, sample: true }, 'supabase')).toBeNull();
   });
+  it('keeps an older date and leaves an undated move uncoloured and unquoted', () => {
+    const old = { ...row, priceDay: '2026-12-03' };
+    expect(rowMove(old, 'supabase')).toEqual({ text: '+1.8% Thu 3 Dec', tone: 'up' });
+    expect(rowMove({ ...old, priceFinal: false }, 'supabase')?.text).toBe('+1.8% Thu 3 Dec');
+    expect(rowMove({ ...old, priceChange1d: Number.NaN }, 'supabase')?.text).toBe('Move not read\nPrice Thu 3 Dec');
+    const unknown = { ...row, priceDay: null, lastUpdated: '' };
+    expect(rowMove(unknown, 'supabase')).toEqual({ text: 'Day not known', tone: 'flat' });
+    expect(rowMove({ ...unknown, priceChange1d: Number.NaN }, 'supabase')?.text).toBe('Move not read\nPrice day unknown');
+  });
   it('never turns a missing move into a figure', () => {
-    for (const priceChange1d of [Number.NaN, Number.POSITIVE_INFINITY, -100]) expect(rowMove({ ...row, priceChange1d }, 'supabase')).toEqual({ text: MOVE_NOT_READ, tone: 'flat' });
+    for (const priceChange1d of [Number.NaN, Number.POSITIVE_INFINITY, -100]) expect(rowMove({ ...row, priceChange1d }, 'supabase')).toEqual({ text: `${MOVE_NOT_READ}\nPrice Thu`, tone: 'flat' });
   });
 });

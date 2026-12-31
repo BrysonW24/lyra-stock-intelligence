@@ -43,15 +43,21 @@ export function cutAddress(address: string): string {
   }
 }
 
-/** The marks that end a sentence or a bracket, not the address in it. */
-const bare = (address: string) => address.replace(address.includes('[') ? /[),.;:!}]+$/ : /[)\],.;:!}]+$/, '');
+/** An address without the marks that end the sentence or bracket around it. No look-behind: every page loads this, and an older phone can't read one. */
+function bare(address: string): string {
+  const marks = address.includes('[') ? '),.;:!}' : ')],.;:!}';
+  let end = address.length;
+  while (end > 0 && marks.includes(address[end - 1]!)) end -= 1;
+  return address.slice(0, end);
+}
 
 /** Words with every address in them cut: 'GET /api/signals/NVDA' is 'GET /api/signals/[symbol]'. */
 export const cutWords = (words: string) =>
   words
     .replace(/https?:\/\/[^\s"'`<>]+/gi, (address) => cutAddress(bare(address)))
     // One with no https:// in front, or only the page. 'and/or' and a file's 'src/lib' are not addresses.
-    .replace(/(^|[^\w/.])((?:localhost|[\w-]+(?:\.[a-z][\w-]*)+)?(?::\d+)?)(\/[\w%[(][^\s"'`<>]*)/gi, (_all, before: string, site: string, page: string) => `${before}${site}${cutAddress(bare(page))}`);
+    // Only the page is cut, so a site may be read from its last dash on: read from every dash, a long row of them took a second.
+    .replace(/(^|[^\w/.])((?:localhost|(?:\w+-?|-)(?:\.[a-z]\w*-?)*\.[a-z][\w-]*)?(?::\d+)?)(\/[\w%[(][^\s"'`<>]*)/gi, (_all, before: string, site: string, page: string) => `${before}${site}${cutAddress(bare(page))}`);
 
 const SAFE_WORDS = new Set([
   'sentry.op', 'sentry.origin', 'sentry.source', 'sentry.transaction', 'transaction', 'http.request.method', 'http.method', 'method', 'http.route', 'type', 'next.route', 'next.span_type',

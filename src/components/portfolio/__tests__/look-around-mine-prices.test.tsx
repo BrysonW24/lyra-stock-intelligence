@@ -34,6 +34,8 @@ vi.mock('@/components/portfolio/AddHoldingForm', () => ({ AddHoldingForm: () => 
 vi.mock('@/components/portfolio/FallCards', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/components/portfolio/FallCards')>()), FallCards: () => null }));
 // The same for the cards under it, which read the same closes.
 vi.mock('@/components/portfolio/TogetherCards', () => ({ TogetherCards: () => null }));
+// And for the first card, which reads the index and the same closes.
+vi.mock('@/components/portfolio/AgainstIndexCard', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/components/portfolio/AgainstIndexCard')>()), AgainstIndexCard: () => null }));
 vi.mock('@/components/portfolio/PortfolioFrame', () => ({ PortfolioFrame: () => null }));
 vi.mock('@/components/portfolio/ImportHoldings', () => ({ ImportHoldings: () => null }));
 vi.mock('@/lib/request-quote', () => ({
@@ -99,6 +101,20 @@ describe('Mine while its prices are read (frame 5)', () => {
 });
 
 describe('Mine when the prices could not be read (frame 6)', () => {
+  it('updates the held share count after a local edit even while the price source is down', async () => {
+    lookup = async () => down();
+    saveLocalHoldings([held('QEA.AX', 2)]);
+    render(<PortfolioView data={visitor} sample={SAMPLE} />);
+    expect(await screen.findByText('Prices could not be read just now')).toBeTruthy();
+    const rows = () => within(screen.getByRole('region', { name: 'Your holdings' })).getAllByRole('listitem');
+    expect(rows()[0].textContent).toMatch(/QEA\.AX.*2 shares.*No price right now/);
+
+    saveLocalHoldings([held('QEA.AX', 7)]);
+    await waitFor(() => expect(rows()[0].textContent).toMatch(/QEA\.AX.*7 shares.*No price right now/));
+    expect(loadLocalHoldings()[0].quantity).toBe(7);
+    expect(total()).toBeNull();
+  });
+
   it('says so, counts the holdings, lists each with its shares and no price, and draws no total', async () => {
     lookup = async () => down();
     saveLocalHoldings([held('QBA.AX', 60), held('QBB.AX', 150), held('QBC.AX', 2400), held('QBD.AX', 1)]);

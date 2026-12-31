@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { noteText } from '../compose';
-import { NEWS_PER_DAY_LIMIT, fetchNewsByDay, headlinesForStory, newsDayWindows, newsSince, payloadForStory, previousUsClose, US_MARKET_CALENDAR_END } from '@/lib/market-story/load';
+import { NEWS_PER_DAY_LIMIT, fetchNewsByDay, headlinesForStory, newsDayWindows, newsSince, previousUsClose, US_MARKET_CALENDAR_END } from '@/lib/market-story/load';
+import { payloadForStory } from '@/lib/market-story/payload';
 
 describe('previousUsClose: the close BEFORE the session being described', () => {
   const cut = (iso: string) => previousUsClose(new Date(iso));
@@ -72,6 +73,28 @@ describe('news is fetched a day at a time', () => {
   });
 });
 
+describe('news permalink versions', () => {
+  it('keeps changed titles for correction review but drops exact copies', async () => {
+    const url = 'https://north.example/articles/11';
+    const rows = [
+      { title: 'Correction: AZZ shipment was 8 units', source: 'North', url, published_at: '2026-12-29T12:10:00Z' },
+      { title: 'AZZ shipment was 80 units', source: 'North', url, published_at: '2026-12-29T12:00:00Z' },
+      { title: 'AZZ shipment was 80 units', source: 'North', url, published_at: '2026-12-29T11:59:00Z' },
+      { title: 'AZZ shipment was 80 units', source: 'South', url, published_at: '2026-12-29T11:58:00Z' },
+    ];
+    for (const input of [rows, [...rows].reverse()]) {
+      const query = async (from: string, to: string, limit: number) => input.filter(r => r.published_at >= from && r.published_at < to)
+        .sort((a, b) => b.published_at.localeCompare(a.published_at)).slice(0, limit);
+      const result = await fetchNewsByDay(query, '2026-12-29T11:00:00Z', new Date('2026-12-29T13:00:00Z'));
+      expect(result.rows.map(r => [r.source, r.title])).toEqual([
+        ['North', 'Correction: AZZ shipment was 8 units'],
+        ['North', 'AZZ shipment was 80 units'],
+        ['South', 'AZZ shipment was 80 units'],
+      ]);
+    }
+  });
+});
+
 describe('headlinesForStory', () => {
   const row = { title: 'NVIDIA beats', source: 'Reuters', url: 'https://example.com/a', published_at: '2026-12-10T01:00:00Z' };
   it('keeps a headline with an https link', () => {
@@ -89,6 +112,17 @@ describe('payloadForStory always sets the previous close', () => {
     expect(typeof p.previousCloseAt).toBe('string');
     expect(Number.isNaN(Date.parse(p.previousCloseAt as string))).toBe(false);
   });
+  it('keeps two events from one rolling publisher address before composing the story', async () => {
+    const live = 'https://press.example/live';
+    const reports = [
+      { title: 'FGH opens West plant', source: 'Local Press', url: live, published_at: '2027-01-18T20:00:00Z' },
+      { title: 'FGH names new finance chief', source: 'Local Press', url: live, published_at: '2027-01-18T19:00:00Z' },
+    ];
+    const query = async (from: string, to: string) => reports.filter((row) => row.published_at >= from && row.published_at < to);
+    const out = await fetchNewsByDay(query, '2027-01-18T00:00:00Z', new Date('2027-01-18T21:00:00Z'));
+    expect(out.rows.map((row) => row.title)).toEqual(reports.map((row) => row.title));
+  });
+
   it('an early-session row survives a 150-row day, and nothing is claimed cut', async () => {
     const day = Array.from({ length: 150 }, (_, i) => ({ title: `H${i}`, source: 'R', url: `https://e.com/h${i}`, published_at: new Date(Date.parse('2027-01-18T20:00:00Z') - i * 3_600_00).toISOString() }));
     const query = async (from: string, to: string, limit: number) => day.filter((r) => r.published_at >= from && r.published_at < to).sort((a, b) => b.published_at.localeCompare(a.published_at)).slice(0, limit);
@@ -106,7 +140,7 @@ describe('payloadForStory always sets the previous close', () => {
     expect(out.notes).toEqual([{ kind: 'unread', at: '2027-01-17T12:00:00.000Z' }]);
     expect(noteText(out.notes[0]!, 'Pacific/Auckland')).toBe('News could not be read for Mon 18 Jan.'); // the day in the reader's zone, no UTC label
     expect(noteText(out.notes[0]!, 'America/New_York')).toBe('News could not be read for Sun 17 Jan.');
-    expect(noteText({ kind: 'cut', at: '2027-01-17T12:00:00.000Z', limit: 200 }, 'America/New_York')).toBe('Showing the latest 200 headlines for Sun 17 Jan, and any earlier ones about the companies Lyra follows most closely.');
+    expect(noteText({ kind: 'cut', at: '2027-01-17T12:00:00.000Z', limit: 200 }, 'America/New_York')).toBe('For Sun 17 Jan, Lyra checked the latest 200 headlines and looked for earlier reports on companies it follows closely.');
     expect(logged).toEqual(['market-story: news query failed for 2027-01-17: timeout']);
     expect(out.rows.length).toBeGreaterThan(0);
   });

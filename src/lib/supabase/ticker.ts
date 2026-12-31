@@ -65,7 +65,8 @@ export async function ensureTickerExists(
       scan_enabled: false, // Don't scan hourly by default to conserve backend resources
       updated_at: new Date().toISOString(),
     },
-    { onConflict: 'symbol' }
+    // Two people can add one company at the same moment: the row that is on file is left as it is.
+    { onConflict: 'symbol', ignoreDuplicates: true }
   );
 
   if (insertError) {

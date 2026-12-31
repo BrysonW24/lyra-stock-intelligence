@@ -3,11 +3,13 @@ import { TAP } from '@/lib/tap';
 
 import { useRef, useState, useSyncExternalStore } from 'react';
 import { useRouter } from 'next/navigation';
-import { Search } from 'lucide-react';
+import { Flag, Search } from 'lucide-react';
 import { SuggestionNote } from '@/components/SuggestionNote';
 import { useUniverseSearch } from '@/lib/use-universe-search';
 import { captureInteraction } from '@/lib/twin/capture';
 import { TickerLogo } from '@/components/TickerLogo';
+import { GOAL_PAGE } from '@/lib/nav-pages';
+import { isSupabaseConfigured } from '@/lib/supabase/client';
 
 /**
  * The hint has to fit the box (audit V4-012: it was cut to "Search a" at 375). Below Tailwind's
@@ -17,6 +19,8 @@ const PHONE = '(max-width: 639px)';
 const NARROW = '(max-width: 359px)';
 const LAPTOP = '(min-width: 1024px)';
 type Room = 'narrow' | 'phone' | 'wide' | 'laptop';
+/** "goal", "my goal", "set a goal": someone looking for where a goal is set, not for a share called GOAL. */
+const GOAL_WORDS = /^(?:SET\s+)?(?:(?:A|MY|YOUR)\s+)?GOALS?$/;
 const HINT = { narrow: 'Search', phone: 'Search ticker', wide: 'Search a ticker - e.g. NVDA' };
 function onRoomChange(notify: () => void) {
   const queries = [PHONE, NARROW, LAPTOP].map((query) => window.matchMedia?.(query));
@@ -46,6 +50,19 @@ export function TickerQuickSearch({ daily = false }: { daily?: boolean } = {}) {
   const query = value.trim();
   const suggestions = useUniverseSearch(query, 6);
   const showSuggestions = focused && query.length > 0 && suggestions.length > 0;
+  // Solo keeps no goal, so it has no page to offer.
+  const goalPage = GOAL_WORDS.test(query) && isSupabaseConfigured();
+  const showList = showSuggestions || (focused && goalPage);
+  // Return opens Set a goal, unless what was typed is exactly a listed share's own symbol.
+  const goalOnReturn = goalPage && !suggestions.some((stock) => stock.symbol === query);
+
+  function openGoal() {
+    setValue('');
+    setFocused(false);
+    setActiveIdx(-1);
+    inputRef.current?.blur();
+    router.push(GOAL_PAGE);
+  }
 
   /** Return on "PALO" means Palo Alto Networks, not a ticker called PALO. */
   function typedPick(text: string): string {
@@ -73,10 +90,10 @@ export function TickerQuickSearch({ daily = false }: { daily?: boolean } = {}) {
 
   // Never squeezed to nothing: at 768 the header left this 1px wide (row 641).
   return (
-    <div className={`relative flex min-w-0 flex-1 items-center sm:min-w-[8rem] md:min-w-[10rem] ${daily ? 'lg:max-w-[420px]' : 'lg:max-w-[380px]'}`}>
+    <div className={`relative flex min-w-0 flex-1 items-center sm:min-w-[8rem] md:min-w-[10rem] ${daily ? 'lg:max-w-[380px]' : 'lg:max-w-[560px]'}`}>
       {/* A label, so a press on the icon or the padding lands in the field: the whole box is the target. */}
-      <label className={`flex w-full cursor-text items-center gap-1.5 rounded-cell border border-line-strong bg-panel px-2.5 py-1.5 max-sm:h-11 max-sm:gap-[8px] max-sm:rounded-control max-sm:border-0 max-sm:px-[12px] max-sm:py-0 max-sm:ring-1 max-sm:ring-inset max-sm:ring-line-strong max-sm:focus-within:ring-blue-focus [@media(pointer:coarse)]:py-0 focus-within:border-blue-focus focus-within:ring-1 focus-within:ring-blue-focus transition-all ${daily ? 'lg:h-11 lg:gap-[8px] lg:rounded-control lg:px-[12px]' : ''}`}>
-        <Search size={16} strokeWidth={1.75} className={`shrink-0 text-ink-3 sm:size-[14px] ${daily ? 'lg:size-4' : ''}`} />
+      <label className="flex h-11 w-full cursor-text items-center gap-[8px] rounded-control border border-line-strong bg-panel px-[12px] transition-all focus-within:border-blue-focus focus-within:ring-1 focus-within:ring-blue-focus">
+        <Search size={16} strokeWidth={1.75} className="shrink-0 text-ink-3" />
         <input
           ref={inputRef}
           type="text"
@@ -106,18 +123,37 @@ export function TickerQuickSearch({ daily = false }: { daily?: boolean } = {}) {
             } else if (e.key === 'Enter') {
               e.preventDefault();
               if (showSuggestions && activeIdx >= 0) go(suggestions[activeIdx].symbol);
+              else if (goalOnReturn) openGoal();
               else if (query.length > 0) go(typedPick(query));
             } else if (e.key === 'Escape') {
               setFocused(false);
               inputRef.current?.blur();
             }
           }}
-          className={`min-w-0 flex-1 bg-transparent text-xs text-ink-title placeholder:text-ink-3 ${daily ? 'lg:text-body lg:placeholder:text-body' : ''} max-sm:text-body max-sm:placeholder:text-body outline-none ${TAP}`}
+          className={`min-w-0 flex-1 bg-transparent text-body text-ink-title outline-none placeholder:text-ink-3 ${TAP}`}
         />
       </label>
 
-      {showSuggestions && (
+      {showList && (
         <div className="absolute left-0 right-0 top-full z-30 mt-1 overflow-hidden rounded-panel border border-line-strong bg-well shadow-[0_10px_30px_rgba(0,0,0,0.8)]">
+          {goalPage ? (
+            <button
+              type="button"
+              data-goal-page
+              onMouseDown={(e) => {
+                e.preventDefault();
+                openGoal();
+              }}
+              className="flex min-h-[44px] w-full items-center gap-2 px-2.5 py-1.5 text-left transition-colors hover:bg-panel"
+            >
+              <Flag aria-hidden size={16} strokeWidth={1.75} className="shrink-0 text-ink-3" />
+              {/* The words under the name, whole: beside it they were cut on every phone. */}
+              <span className="grid min-w-0 flex-1 gap-[2px]">
+                <span className="text-[12px] font-bold text-ink">Set a goal</span>
+                <span data-goal-page-words className="text-xs text-ink-3">An amount to reach, and by when</span>
+              </span>
+            </button>
+          ) : null}
           {suggestions.map((s, i) => (
             <button
               key={s.symbol}

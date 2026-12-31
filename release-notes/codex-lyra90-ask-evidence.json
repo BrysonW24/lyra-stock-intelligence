@@ -1,0 +1,7 @@
+{
+  "title": "Verify Ask company evidence at the request boundary",
+  "highlights": [
+    "A fictional company fixture checks that the named scan and dated stored news reach Ask while another reader's private holding stays out."
+  ],
+  "bump": "patch"
+}

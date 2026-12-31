@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { retrieveKnowledge, buildKnowledgeBlock, guideLabel } from '@/lib/knowledge/retrieve';
+import { buildVectorIndex, vectorizeQuery } from '@/lib/knowledge/vectorize';
 
 /**
  * Golden retrieval tests: the questions a friend actually asks must surface the right doc.
@@ -90,5 +91,14 @@ describe('buildKnowledgeBlock', () => {
   it('never contains an em dash', () => {
     const block = buildKnowledgeBlock('deploy on vercel costs');
     expect(block.includes('—')).toBe(false);
+  });
+
+  it('reads a very long run of marks once, and finds the same pages with one after the question', () => {
+    const marks = '.$'.repeat(60_000);
+    const started = performance.now();
+    expect(retrieveKnowledge(`a${marks}a`)).toEqual([]);
+    expect(retrieveKnowledge(`how do I deploy on vercel${marks}`)).toEqual(retrieveKnowledge('how do I deploy on vercel'));
+    vectorizeQuery(`a${marks}a`, buildVectorIndex([]));
+    expect(performance.now() - started).toBeLessThan(1_000);
   });
 });

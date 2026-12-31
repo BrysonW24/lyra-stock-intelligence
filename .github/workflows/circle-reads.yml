@@ -73,6 +73,7 @@ jobs:
           node-version: '24'
 
       - name: Send the read
+        id: send_read
         env:
           UPDATES_PUBLISH_SECRET: ${{ secrets.UPDATES_PUBLISH_SECRET }}
           LYRA_CIRCLE_URL: ${{ vars.LYRA_CIRCLE_URL || 'https://lyra.vivacityai.com.au' }}
@@ -97,3 +98,7 @@ jobs:
           telegram-bot-token: ${{ secrets.OPS_TELEGRAM_BOT_TOKEN }}
           telegram-chat-id: ${{ secrets.OPS_TELEGRAM_CHAT_ID }}
           slack-webhook: ${{ secrets.OPS_SLACK_WEBHOOK_URL }}
+
+      - name: Mark repeated store outage failed
+        if: ${{ steps.send_read.outputs.repeated_outage == 'true' }}
+        run: exit 1

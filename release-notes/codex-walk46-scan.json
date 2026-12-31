@@ -1,0 +1,8 @@
+{
+  "title": "Check the price date when the scan time is missing",
+  "highlights": [
+    "If Lyra cannot confirm the time of a scan, it asks you to check each price date. A missing time can happen even when prices are available.",
+    "Company links in the watchlist table are easier to press."
+  ],
+  "bump": "patch"
+}

@@ -144,7 +144,7 @@ describe('the reader’s part of the Full read', () => {
     const world = board('2026-12-18');
     world.moves.push({ ...world.moves[0]!, symbol: 'ZZZZ', kind: 'stock', session: '2026-12-17', change1d: 1.5 });
     const section = byId(own({ world, holdings: ['KSTL', 'ZZZZ'] }), 'your-names')!;
-    expect(said(section)[1]).toBe('ZZZZ +1.5% | Not in the scan · Thu 17 Dec');
+    expect(said(section)[1]).toBe('ZZZZ +1.5% | Thu 17 Dec · Not in the scan');
     expect(section.foot![0]).toMatch(/^From Lyra's scan at the Fri,? 18 Dec close, unless a row says otherwise\.$/);
   });
 

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { render, cleanup, screen, fireEvent } from '@testing-library/react';
+import { render, cleanup, screen, fireEvent, within } from '@testing-library/react';
 import { CalculatorsView } from '../CalculatorsView';
 
 /**
@@ -60,12 +60,13 @@ describe('CalculatorsView', () => {
   it('shows an answer and every result on each calculator before anything is touched', () => {
     render(<CalculatorsView />);
     const results: Array<[string, RegExp, string[]]> = [
-      ['Compound interest', /^Final balance\$106,639You put in \$70,000\. Interest \$36,639\.$/, []],
-      ['Dividends', /^Income in year 1\$350\$3,500 over 10 years\.$/, ['Yield on cost', 'Value after 10 years', 'Shares at the end']],
+      // As practice-calculators-b-v3.html leads each: the answer, what it moved by, then what it rests on.
+      ['Compound interest', /^Final balance\$106,639\+\$36,639 interestYou put in \$70,000$/, []],
+      ['Dividends', /^Income in year 10\$350\$3,500 over the 10 years$/, ['Final value', 'Yield on cost', 'Shares at the end', 'Income in year 1']],
       ['Position size', /^Position size87shares/, ['Risk a trade', 'Cost to buy and sell', 'Most you could hold']],
-      ['Growth rate and Rule of 72', /^Growth rate \(CAGR\)14\.9%a year$/, ['Doubling time']],
-      ['Dollar-cost averaging', /^Worth now\$12,\d{3}\.\d\d\+\$\d+\.\d\d \(\+\d\.\d%\)You put in \$12,000\.$/, ['Units bought', 'Average cost']],
-      ['Profit target', /^Target price\$110\.00\$928 profit at the target after costs\.$/, ['Risk to reward', 'Cost to buy and sell', 'Win rate to break even']],
+      ['Growth rate and Rule of 72', /^Growth a year14\.9%Doubles every \d+(\.\d)? years at this rate \(Rule of 72\)$/, []],
+      ['Dollar-cost averaging', /^Average cost\$\d+\.\d\d\+\$\d+\.\d\d \(\+\d\.\d%\) at the last price[\d,.]+ units for \$12,000$/, ['Worth now']],
+      ['Profit target', /^Reward to risk\d+(\.\d+)? to 1Win \d+\.\d% of the time to break even$/, ['Cost to buy and sell']],
     ];
     for (const [tab, figure, rows] of results) {
       open(tab);
@@ -81,7 +82,7 @@ describe('CalculatorsView', () => {
     expect(screen.getByRole('button', { name: 'Monthly' }).getAttribute('aria-pressed')).toBe('true');
     fireEvent.click(screen.getByRole('button', { name: 'Yearly' }));
     expect(answer()).not.toBe(monthly);
-    expect(answer()).toContain('You put in $70,000.');
+    expect(answer()).toContain('You put in $70,000');
   });
 
   it('adds reinvested dividends to the shares held', () => {
@@ -288,7 +289,7 @@ describe('CalculatorsView, what a wrong figure gets', () => {
 
     fireEvent.change(months, { target: { value: '3' } });
     expect(errorOf(months)).toBeNull();
-    expect(answer()).toContain('You put in $3,000.');
+    expect(answer()).toContain('units for $3,000');
   });
 
   it('refuses part of a year where the sums run a whole year at a time', () => {
@@ -302,5 +303,141 @@ describe('CalculatorsView, what a wrong figure gets', () => {
     open('Growth rate and Rule of 72');
     expect(errorOf(type('Years', '2.5'))).toBeNull();
     expect(answer()).toContain('a year');
+  });
+});
+
+describe('CalculatorsView, each answer as a picture (practice-calculators-b-v3.html)', () => {
+  const picture = (name: RegExp) => screen.getByRole('img', { name });
+  const set = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+
+  it('compound interest draws the balance against what was put in, with the space between them shaded', () => {
+    render(<CalculatorsView />);
+    open('Compound interest');
+    const chart = picture(/^The balance over 10 years: \$106,639 from \$70,000 put in$/);
+    expect(chart.querySelector('[data-line="own"]')).toBeTruthy();
+    expect(chart.querySelector('[data-line="index"]')).toBeTruthy();
+    // The space between the lines is the interest.
+    expect(chart.querySelector('[data-wash="ahead"]')).toBeTruthy();
+    const plot = chart.parentElement!;
+    expect(plot.textContent).toContain('$100k');
+    expect(plot.textContent).toContain('$50k');
+    expect(plot.textContent).toContain('$0');
+    expect(Array.from(plot.querySelectorAll('[data-foot-day]'), (day) => day.textContent)).toEqual(['Now', 'Year 5', 'Year 10']);
+    expect(within(screen.getByRole('list', { name: 'Lines in the chart' })).getAllByRole('listitem').map((key) => key.textContent)).toEqual(['Balance', 'What you put in']);
+  });
+
+  it('position size draws the account as one bar: the position, and the end of it lost at the stop', () => {
+    render(<CalculatorsView />);
+    open('Position size');
+    for (const [label, value] of [['Account', '10000'], ['Entry price', '127.50'], ['Stop price', '117.50']]) set(label, value);
+    const bar = picture(/^\$1,020 of the \$10,000 account is in the position, and \$91\.30 is lost at the stop$/);
+    const fills = Array.from(bar.querySelectorAll<HTMLElement>('[data-range-fill]'), (fill) => [fill.dataset.rangeFill, fill.style.left, fill.style.width]);
+    // The two together are the position's share of the account, 10.2%; the amber end is the 0.9% lost at the stop.
+    expect(fills).toEqual([['In the position:', '0%', '9.3%'], ['Lost at the stop:', '9.3%', '0.9%']]);
+    expect(bar.querySelector('[data-range-fill="Lost at the stop:"]')!.className).toContain('bg-accent');
+    const drawn = bar.closest('[data-range-bar]')!;
+    expect(drawn.querySelector('[data-range-head]')!.textContent).toBe('Your account $10,000');
+    expect(drawn.textContent).toContain('In the position: $1,020');
+    expect(drawn.textContent).toContain('Lost at the stop: $91.30');
+  });
+
+  it('draws no account bar when no share fits', () => {
+    render(<CalculatorsView />);
+    open('Position size');
+    for (const [label, value] of [['Account', '1000'], ['Risk % a trade', '0.1'], ['Entry price', '300'], ['Stop price', '299']]) set(label, value);
+    expect(answer()).toContain('Position size0shares');
+    expect(document.querySelector('[data-range-bar]')).toBeNull();
+  });
+
+  it('dividends leads with the last year, and draws income for each year as a line', () => {
+    render(<CalculatorsView />);
+    open('Dividends');
+    set('Dividend growth %', '5');
+    expect(answer()).toMatch(/^Income in year 10\$\d+(\.\d\d)?\+\$\d+(\.\d\d)? on year 1\$[\d,]+ over the 10 years$/);
+    const chart = picture(/^Income each year: \$350 in year 1, \$\d+(\.\d\d)? in year 10$/);
+    expect(chart.querySelector('[data-line]')!.getAttribute('class')).toContain('stroke-positive');
+    expect(Array.from(chart.parentElement!.querySelectorAll('[data-foot-day]'), (day) => day.textContent)).toEqual(['Year 1', 'Year 10']);
+    // Reinvesting is a row of the answer's card now, with the results the face does not show one tap down.
+    expect(screen.getByRole('switch', { name: 'Reinvest dividends' }).closest('ul')!.contains(screen.getByText('Final value'))).toBe(true);
+    expect((screen.getByText('More results').closest('details') as HTMLDetailsElement).open).toBe(false);
+  });
+
+  it('growth rate draws the line from the start value to the end value', () => {
+    render(<CalculatorsView />);
+    open('Growth rate and Rule of 72');
+    const chart = picture(/^\$10,000 to \$20,000 over 5 years, at 14\.9% a year$/);
+    const points = chart.querySelector('[data-line]')!.getAttribute('d')!.slice(1).split(' L');
+    expect(points).toHaveLength(25);
+    expect(Array.from(chart.parentElement!.querySelectorAll('[data-foot-day]'), (day) => day.textContent)).toEqual(['Now', 'Year 5']);
+    set('End value', '5000');
+    expect(answer()).toContain('Doubling time: never at this rate (Rule of 72)');
+    expect(picture(/^\$10,000 to \$5,000/).querySelector('[data-line]')!.getAttribute('class')).toContain('stroke-negative');
+  });
+
+  it('dollar-cost averaging marks each purchase on the price line, with the average cost dashed across it', () => {
+    render(<CalculatorsView />);
+    open('Dollar-cost averaging');
+    set('Months', '6');
+    const chart = picture(/^The price over 6 months, \$48\.00 to \$50\.00, with \$1,000 bought each month at an average cost of \$\d+\.\d\d$/);
+    const plot = chart.parentElement!;
+    expect(Array.from(plot.querySelectorAll<HTMLElement>('[data-buy]'), (mark) => mark.dataset.buy)).toEqual(['0', '1', '2', '3', '4', '5']);
+    expect(chart.querySelectorAll('[data-level]')).toHaveLength(1);
+    expect(Array.from(plot.querySelectorAll('[data-foot-day]'), (day) => day.textContent)).toEqual(['Month 1', 'Month 6']);
+    expect(within(screen.getByRole('list', { name: 'Marks on the chart' })).getAllByRole('listitem').map((key) => key.textContent)).toEqual(['Bought $1,000', 'Average cost']);
+    // One month is one purchase: there is no line to draw.
+    set('Months', '1');
+    expect(screen.queryByRole('list', { name: 'Marks on the chart' })).toBeNull();
+  });
+
+  it('dollar-cost averaging gives each line its own price for a share under ten cents', () => {
+    render(<CalculatorsView />);
+    open('Dollar-cost averaging');
+    set('Price at the start', '0.02');
+    set('Price now', '0.03');
+    const plot = picture(/^The price over 12 months/).parentElement!;
+    const marks = (plot.textContent!.match(/\$[\d.]+/g) ?? []);
+    expect(marks).toEqual(['$0.03', '$0.0275', '$0.025', '$0.0225', '$0.02']);
+  });
+
+  it('profit target puts the stop, the entry and the target on one price line', () => {
+    render(<CalculatorsView />);
+    open('Profit target');
+    const line = picture(/^Entry \$100\.00 and target \$110\.00: \$928 profit at the target after costs, \$\d+(\.\d\d)? lost at the stop$/);
+    const card = line.closest('.terminal-panel')!;
+    for (const price of ['$95.00', '$100.00', '$110.00', '+$928']) expect(card.textContent).toContain(price);
+    // A target the costs use up: the answer keeps its words, and green never sits on a minus.
+    set('Target %', '0.1');
+    expect(answer()).toBe('Reward to riskCosts use up the target');
+    expect(screen.getByRole('img', { name: /loss at the target after costs/ })).toBeTruthy();
+  });
+
+  it('holds the answer back in an amber notice while a box is wrong', () => {
+    render(<CalculatorsView />);
+    open('Position size');
+    set('Stop price', '100');
+    const notice = screen.getByRole('status');
+    expect(notice.textContent).toBe('Fix the marked box to see the answer.');
+    expect(notice.className).toContain('bg-accent-tint');
+    expect(screen.queryByRole('img')).toBeNull();
+  });
+});
+
+describe('CalculatorsView on a laptop', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('keeps the list on the left with a calculator open beside it, the first until one is picked', () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(min-width: 1024px)', addEventListener: () => {}, removeEventListener: () => {} }));
+    render(<CalculatorsView />);
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Calculators');
+    expect(screen.getByRole('list', { name: 'The six calculators' })).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Compound interest');
+    expect(screen.getByRole('region', { name: 'Answer' }).textContent).toContain('Final balance');
+    open('Profit target');
+    expect(screen.getByRole('list', { name: 'The six calculators' })).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Calculators');
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Profit target');
+    expect(screen.queryByRole('button', { name: 'Back to Calculators' })).toBeNull();
+    // One source line: the open calculator's.
+    expect(screen.getAllByRole('link', { name: 'How it works' })).toHaveLength(1);
   });
 });

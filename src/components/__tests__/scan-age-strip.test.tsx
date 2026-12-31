@@ -14,7 +14,7 @@ vi.mock('@/lib/supabase/client', () => ({ isSupabaseConfigured: () => true, crea
 vi.mock('@/components/DualLauncher', () => ({ DualLauncher: () => null }));
 vi.mock('@/components/RatingPrompt', () => ({ RatingPrompt: () => null }));
 vi.mock('@/components/DemoConversionCta', () => ({ DemoConversionCta: () => null }));
-vi.mock('@/components/AlertStatusBadge', () => ({ AlertStatusBadge: () => null, OPEN_ACCOUNT_MENU_EVENT: 'lyra:account-menu-open' }));
+vi.mock('@/components/AlertsBell', () => ({ AlertsBell: () => null }));
 vi.mock('@/components/TickerQuickSearch', () => ({ TickerQuickSearch: () => null }));
 vi.mock('@/components/simple/ViewModeToggle', () => ({ ViewModeToggle: () => null }));
 
@@ -88,6 +88,17 @@ describe('the strip', () => {
     expect(words(strip)).toContain('It stopped at');
     expect(words(strip)).toContain('Scores may be from an earlier scan.');
     expect(strip.querySelector('time')?.getAttribute('datetime')).toBe(before(0.5));
+  });
+
+  it.each([
+    { status: 'skipped', finishedAt: '' },
+    { status: 'success', finishedAt: before(-1) },
+  ])('does not imply an empty scan when the run time is unusable ($status)', (run) => {
+    render(<ScanAgeStrip run={run} />);
+    const strip = screen.getByTestId('scan-age');
+    expect(words(strip)).toContain('Scan time unknown.');
+    expect(words(strip)).toContain('Check the date beside each price.');
+    expect(strip.querySelector('time')).toBeNull();
   });
 
   it('draws nothing while the scan is fresh', () => {

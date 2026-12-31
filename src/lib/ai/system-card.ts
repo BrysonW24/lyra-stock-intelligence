@@ -54,12 +54,10 @@ const LIMITS = [
   'Token usage is captured per run (provider-reported); the USD figure in /ai-ops is estimated at list price, and a model with no price rule surfaces as "cost unknown" rather than a guessed number.',
 ];
 
-/** Build the live system card. Runs the eval gates, so it reflects the real, current state. */
-export function buildAiSystemCard(): AiSystemCard {
-  const safety = runEvalGate();
-  const quality = runQualityGate();
-  const { hybrid } = compareRetrievers();
+/** The card without its checks: every rule, grant and guard, read from the code. It runs nothing, so it is there when the checks are not. */
+export type AiSystemRules = Omit<AiSystemCard, 'evaluations'>;
 
+export function aiSystemRules(): AiSystemRules {
   return {
     name: 'Lyra AI',
     generatedFrom: 'policy + agent registry + guardrails engine + live eval gates (single source of truth)',
@@ -68,13 +66,24 @@ export function buildAiSystemCard(): AiSystemCard {
     agents: AI_AGENT_NAMES.map((name) => ({ name, allowedTools: AGENT_TOOL_MATRIX[name] })),
     tools: { readOnly: ALL_AI_TOOLS, forbidden: FORBIDDEN_TOOLS },
     guardrails: { version: GUARDRAILS_VERSION, guards: STOCK_OPS_GUARDS },
+    limits: LIMITS,
+  };
+}
+
+/** Build the live system card. Runs the eval gates, so it reflects the real, current state. */
+export function buildAiSystemCard(): AiSystemCard {
+  const safety = runEvalGate();
+  const quality = runQualityGate();
+  const { hybrid } = compareRetrievers();
+
+  return {
+    ...aiSystemRules(),
     evaluations: {
       safetyGate: { total: safety.total, passed: safety.passed, ok: safety.ok },
       qualityGate: { total: quality.total, ok: quality.ok, meanGoodComposite: quality.meanGoodComposite },
       retrieval: { recallAt3: hybrid.recallAt3, mrr: hybrid.mrr, precisionGuard: hybrid.precisionGuard },
       recoveryModel: RECOVERY_MODEL_META,
     },
-    limits: LIMITS,
   };
 }
 

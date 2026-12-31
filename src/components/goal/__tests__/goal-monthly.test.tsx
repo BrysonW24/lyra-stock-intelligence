@@ -306,6 +306,17 @@ describe('a different amount', () => {
     expect(refresh).toHaveBeenCalledTimes(2);
   });
 
+  it('groups the amount as it is typed and sends the plain number', async () => {
+    render(<MonthlyQuestion monthly={asking({ differs: true })} />);
+    await added();
+    fireEvent.click(screen.getByRole('button', { name: 'Different amount' }));
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '1250' } });
+    expect(screen.getByRole<HTMLInputElement>('textbox').value).toBe('1,250');
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(text()).toContain('A$1,250 added for December'));
+    expect(sent('PUT').at(-1)!.body).toMatchObject({ answer: 'added', amount: 1250 });
+  });
+
   it('sends nothing for an amount that is not one, and says what to enter', async () => {
     render(<MonthlyQuestion monthly={asking({ differs: true })} />);
     await added();

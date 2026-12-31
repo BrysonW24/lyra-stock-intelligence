@@ -1,0 +1,1 @@
+{"title":"Keep Form 4 identity fixtures and roles honest","highlights":["Update offline positive fixtures with issuer and cache identity, and leave the role unassigned when a filing has multiple reporting owners."],"bump":"patch"}

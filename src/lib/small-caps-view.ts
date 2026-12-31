@@ -56,6 +56,8 @@ export type SmallCapDetail = {
   why: string;
   evidence: SmallCapLine[];
   sources: SmallCapSource[];
+  /** Its step in its theme's value chain. Missing when the chain does not place it. */
+  place?: { theme: string; step: string; at: number; of: number };
   /** Set when the last scan covered it and could not score it. */
   noScore?: NoScore;
 };
@@ -96,18 +98,22 @@ export function marketMomentum(signals: MomentumRow[]): Record<string, number> {
 }
 
 /**
- * The scan behind the price part of some research scores: "the Thu 24 Dec scan", or "the latest scan" when the rows
- * carry no shared day. Undefined when none of them has a price part, so the scores are the written research alone.
+ * The scan behind the price part of some research scores: "the Thu 24 Dec scan", or "scans to Thu 24 Dec" when the rows
+ * are from different days. A day that was not recorded is said. Undefined when none of them has a price part, so the
+ * scores are the written research alone.
  */
 export function scanBehind(companies: ScoredCompany[], signals: MomentumRow[]): string | undefined {
   const measured = new Set(companies.filter((company) => company.score.momentumMeasured).map((company) => company.symbol));
   if (!measured.size) return undefined;
   const behind = signals.filter((signal) => !signal.sample && measured.has(signal.symbol));
-  const days = new Set(behind.map((signal) => signal.scoredDay ?? null));
-  const [day] = days;
-  if (behind.length > 0 && behind.every((signal) => signal.onceADay)) return days.size === 1 && day ? `the once-a-day read of hourly prices, ${dayLabel(day)}` : 'the latest once-a-day read of hourly prices';
-  if (behind.some((signal) => signal.onceADay)) return 'the latest scan and once-a-day read';
-  return days.size === 1 && day ? `the ${dayLabel(day)} scan` : 'the latest scan';
+  const days = behind.map((signal) => signal.scoredDay ?? '').sort();
+  const [oldest, newest] = [days[0], days[days.length - 1]];
+  const once = behind.filter((signal) => signal.onceADay).length;
+  const mixed = once > 0 && once < behind.length;
+  if (newest && oldest === newest && !mixed) return once ? `the once-a-day read of hourly prices, ${dayLabel(newest)}` : `the ${dayLabel(newest)} scan`;
+  const reads = mixed ? 'scans and once-a-day reads' : once ? 'once-a-day reads of hourly prices' : 'scans';
+  if (!newest) return `${reads} with no day recorded`;
+  return `${reads} to ${dayLabel(newest)}${oldest ? '' : ', some with no day recorded'}`;
 }
 
 function smallCompanies(momentum: Record<string, number>): ScoredCompany[] {
@@ -182,8 +188,12 @@ function stepWords(company: ScoredCompany): string {
 const part = (name: string, score: number, words?: string): SmallCapPart => ({ name, reading: words ?? crowdingWord(score), share: score / 100 });
 
 /** Price momentum is the scan's, not the June research's, so it gives the scan's own day where the row carries one. */
-const momentumWords = (score: number, row: MomentumRow | undefined): string =>
-  row?.scoredDay ? `${crowdingWord(score)}, ${row.onceADay ? 'once-a-day read' : 'scan'} of ${dayLabel(row.scoredDay)}` : crowdingWord(score);
+function momentumWords(score: number, row: MomentumRow | undefined): string {
+  const source = row?.onceADay ? 'once-a-day read' : 'scan';
+  const day = row?.scoredDay ? dayLabel(row.scoredDay) : null;
+  const when = day && day !== row?.scoredDay ? `of ${day}` : 'date unavailable';
+  return `${crowdingWord(score)}, ${source} ${when}`;
+}
 
 /**
  * The opened name. `scanFailed` is a failed read of today's scan: the price momentum part then says
@@ -229,9 +239,6 @@ export function buildSmallCapDetail(symbol: string, signals: MomentumRow[], scan
     }
     evidence.push({ name: 'Stage', value: LIFECYCLE_LABEL[life.stage] });
   }
-  if (position && step >= 0) {
-    evidence.push({ name: 'Value chain', second: `${position.node.name} · step ${step + 1} of ${tiers.length}` });
-  }
   // The penalty is taken off the total; it is listed only when it takes something off.
   if (score.riskPenalty >= 1) {
     evidence.push({ name: 'Risk taken off', second: company.risks[0], value: `-${score.riskPenalty}` });
@@ -254,6 +261,7 @@ export function buildSmallCapDetail(symbol: string, signals: MomentumRow[], scan
     why: company.whyItMatters,
     evidence,
     sources,
+    place: position && step >= 0 ? { theme: themeName, step: position.node.name, at: step + 1, of: tiers.length } : undefined,
     noScore,
   };
 }

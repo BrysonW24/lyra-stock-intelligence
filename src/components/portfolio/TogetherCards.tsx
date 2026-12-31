@@ -8,7 +8,8 @@
  * What is open here is never in the page's address: a day or a fall is about the names someone holds.
  */
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useRetryFocus } from './useRetryFocus';
+import { useEffect, useMemo, useState, type ReactNode, type Ref } from 'react';
 import { FallRow } from '@/components/FallPictures';
 import { LogoTile } from '@/components/LogoTile';
 import { SectorCredit } from '@/components/market/SectorCredit';
@@ -85,19 +86,20 @@ export function TogetherCards({ holdings, account }: { holdings: PortfolioHoldin
 /** The cards for what was read. `read` is undefined while it is on its way and null when it failed. */
 export function TogetherView({ holdings, read, limitPct, onAgain }: { holdings: PortfolioHolding[]; read: TogetherRead | null | undefined; limitPct: number | null; onAgain: () => void }) {
   const [open, setOpen] = useState<Open | null>(null);
+  const retry = useRetryFocus(read === undefined, holdingsKey(holdings));
   const card = useMemo(
     () => (read?.market.indices.USD ? togetherCard(holdings, read.closes, read.market.audPerUsd, { USD: read.market.indices.USD, AUD: read.market.indices.AUD }) : null),
     [holdings, read],
   );
   const single = new Set(holdings.map(({ symbol }) => symbol)).size === 1;
   const title = single ? 'How your holding moves' : 'How your holdings move together';
-  if (read === undefined) return <Section title={title} busy><Reading /></Section>;
+  if (read === undefined) return <Section panel={retry.section} title={title} busy><Reading /></Section>;
   if (!read) {
     return (
-      <Section title={title}>
-        <div className={`${CARD} grid gap-[12px]`}>
+      <Section panel={retry.section} title={title}>
+        <div data-price-retry className={`${CARD} grid gap-[12px]`}>
           <Notice kind="caution" headline="Prices could not be read just now" lines={['So no picture is drawn, and nothing here is a sample.']} />
-          <Action quiet wide onClick={onAgain}>Try again</Action>
+          <Action quiet wide onClick={() => { retry.begin(); onAgain(); }}>Try again</Action>
         </div>
       </Section>
     );
@@ -108,7 +110,7 @@ export function TogetherView({ holdings, read, limitPct, onAgain }: { holdings: 
   const shared = card.first.kind === 'one' ? null : card.shared;
   const foot = <SourceLine source={card.source} linkLabel="How it is counted" onOpen={() => setOpen({ kind: 'how' })} />;
   return (
-    <Section title={card.title}>
+    <Section panel={retry.section} title={card.title}>
       <div className="grid items-start gap-[12px] xl:grid-cols-3 xl:gap-[16px]">
         <div className="grid min-w-0 gap-[12px]">
           <First first={card.first} ofWhat={card.ofWhat} names={card.names} onOpen={setOpen} />
@@ -126,9 +128,9 @@ export function TogetherView({ holdings, read, limitPct, onAgain }: { holdings: 
   );
 }
 
-function Section({ title, busy = false, children }: { title: string; busy?: boolean; children: ReactNode }) {
+function Section({ panel, title, busy = false, children }: { panel: Ref<HTMLElement>; title: string; busy?: boolean; children: ReactNode }) {
   return (
-    <section aria-label={title} aria-busy={busy || undefined} className="grid min-w-0 gap-[12px]" data-together>
+    <section ref={panel} tabIndex={-1} aria-label={title} aria-busy={busy || undefined} className="grid min-w-0 gap-[12px]" data-together>
       <h2 className="text-title font-bold leading-[1.2] tracking-[-0.01em] text-ink">{title}</h2>
       {children}
     </section>

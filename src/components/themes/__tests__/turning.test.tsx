@@ -25,7 +25,7 @@ describe('the Turning view on Themes', () => {
     expect(screen.getByText('Lyra research')).toBeTruthy();
     press();
     expect(screen.getByText('Behind but turning up: Cyber.')).toBeTruthy();
-    expect(screen.queryByText('Newest capital news')).toBeNull();
+    expect(screen.queryByText('Capital archive · June 2026')).toBeNull();
     expect(screen.queryByText('Lyra research')).toBeNull(); // the chart's own source line speaks for it
     expect(document.querySelectorAll('[data-theme-dot]')).toHaveLength(1);
   });

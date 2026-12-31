@@ -45,3 +45,14 @@ export function placeSteps(rows: StepRow[]): { nought: number; bars: Array<{ fro
   const place = (value: number) => (high > low ? ((value - low) / (high - low)) * 98 : 0);
   return { nought: place(0), bars: ends.map(({ from, to }) => ({ from: place(from), to: place(to) })) };
 }
+
+/**
+ * The bars a card of `room` rows draws: every name when they fit, else the largest moves and one bar for the rest, so
+ * the bars still add up. `rest.symbols` are the names in that one bar, so it can be drawn as carefully as theirs would be.
+ */
+export function barsThatFit(moves: Array<{ symbol: string; money: number }>, room: number): { own: Array<{ symbol: string; money: number }>; rest: { count: number; money: number; symbols: string[] } | null } {
+  if (moves.length <= room) return { own: moves, rest: null };
+  const largest = [...moves].sort((a, b) => Math.abs(b.money) - Math.abs(a.money) || a.symbol.localeCompare(b.symbol)).slice(0, room - 1);
+  const others = moves.filter((move) => !largest.includes(move));
+  return { own: moves.filter((move) => largest.includes(move)), rest: { count: others.length, money: others.reduce((sum, move) => sum + move.money, 0), symbols: others.map((move) => move.symbol) } };
+}

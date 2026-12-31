@@ -90,7 +90,7 @@ def load_real_candidates(*, limit: int) -> list[tuple[str, dict]]:
     from .feature_source import assemble_features
     from .form4_source import sponsorship_features
     from .fresh_events import fresh_names
-    from .submissions_source import load_submissions_bundle, theme_context_from_sic
+    from .submissions_source import company_identity, load_submissions_bundle, theme_context_from_sic
     from .universe_source import (
         FIRST_PLACES,
         cik_by_symbol,
@@ -194,6 +194,10 @@ def load_real_candidates(*, limit: int) -> list[tuple[str, dict]]:
                 government=government,
             )
             if feats:
+                # The same file the industry is scored from, so nothing more is asked of the SEC.
+                company = company_identity(sym, bundle)
+                if company:
+                    feats["company"] = company
                 themed += 1 if "theme_context" in feats else 0
                 with_sponsorship += 1 if "sponsorship" in feats else 0
                 with_government += 1 if "government" in feats else 0

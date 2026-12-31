@@ -3,10 +3,11 @@
 import { List } from 'lucide-react';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { LogoTile } from '@/components/LogoTile';
-import { Action, ListCard, PlainRow } from '@/components/ScreenKit';
+import { Action, ListCard, PlainRow, SourceLine } from '@/components/ScreenKit';
 import { PageHeader, Segmented } from '@/components/ScreenKitForms';
 import { endedListing, type EndedListing } from '@/lib/ended-listings';
 import { roundsToNothing } from '@/lib/format';
+import { howItWorks } from '@/lib/how-it-works-links';
 import { exchangeOf } from '@/lib/market-calendar';
 import type { FinishedIdea, PicksProof, ProofIdea, RunningIdea } from '@/lib/picks-proof';
 import { dayWords, formatPct } from '@/lib/track-record';
@@ -17,6 +18,13 @@ import { ideasWords, resultDue, shortDay, withCommas } from './ProofCard';
  * Every idea behind the card's bars, one by one, winner or loser: track-record-proof-v3.html, one tap down. The ones
  * still waiting come first, then the finished ones newest first, then the ones with nothing to compare and why.
  */
+
+/** Under the ideas, here and on the page they open from: where the prices are from and what they leave out. */
+export const PROOF_SOURCE = [
+  { text: 'Yahoo Finance prices, after costs' },
+  { text: 'Dividends left out of ideas and fund' },
+  { text: 'Past results do not predict the next one' },
+];
 
 const PAGE = 20;
 type Side = 'all' | 'ahead' | 'behind';
@@ -104,7 +112,7 @@ function NotComparable({ proof, year }: { proof: PicksProof; year: string }) {
   );
 }
 
-export function ProofIdeas({ proof, onBack, now = new Date() }: { proof: PicksProof; onBack: () => void; now?: Date }) {
+export function ProofIdeas({ proof, measured, onBack, now = new Date() }: { proof: PicksProof; /** "Measured 25 Dec". Null when the reply gave no time. */ measured: string | null; onBack: () => void; now?: Date }) {
   const [side, setSide] = useState<Side>('all');
   const [shown, setShown] = useState(PAGE);
   const year = String(now.getFullYear());
@@ -135,6 +143,7 @@ export function ProofIdeas({ proof, onBack, now = new Date() }: { proof: PicksPr
       )}
       {rows.length > shown ? <Action quiet wide onClick={() => setShown((count) => count + PAGE)}>Show more</Action> : null}
       {side === 'all' ? <NotComparable proof={proof} year={year} /> : null}
+      <SourceLine lines={[{ text: measured ?? 'The day this was measured is not known' }, ...PROOF_SOURCE]} href={howItWorks('trackRecord')} />
     </div>
   );
 }

@@ -411,6 +411,7 @@ class SupabaseRepository:
             .select("signal_score, signal_status, action_state, lifecycle_state, candle_time")
             .eq("symbol", symbol)
             .eq("timeframe", timeframe)
+            .eq("signal_type", "momentum_recovery_v1")
             .lt("candle_time", candle_time.isoformat())
             .order("candle_time", desc=True)
             .limit(1)
@@ -504,8 +505,54 @@ class SupabaseRepository:
         elif unowned_only:
             query = query.is_("user_id", "null")
         result = query.execute()
-        return [
-            WatchlistItem(
+
+        def valid_step(value: object) -> bool:
+            # Stored integer percentages follow the watchlist API. Never truncate a bad value.
+            return type(value) is int and 0 < abs(value) <= 100
+
+        def remaining_steps(row: dict[str, Any]) -> tuple[int, ...]:
+            saved = row.get("movement_alert_pcts")
+            if saved is not None and not isinstance(saved, (list, tuple)):
+                return ()
+            past = row.get("move_steps_already_past")
+            if past is None:
+                past = ()
+            uncertain = not isinstance(past, (list, tuple))
+            if uncertain:
+                past = (past,)
+            excluded: set[int] = set()
+            for value in past:
+                if valid_step(value):
+                    excluded.add(value)
+                    continue
+                uncertain = True
+                # A damaged prior value may still identify a crossing. Only use it to
+                # exclude a step, never to create one or truncate a fractional value.
+                if isinstance(value, str):
+                    try:
+                        value = float(value)
+                    except ValueError:
+                        if any(char.isdigit() for char in value):
+                            return ()  # An unreadable group of possible crossings.
+                        continue
+                if type(value) is float and value.is_integer():
+                    excluded.add(int(value))
+                elif isinstance(value, (list, tuple, dict)):
+                    return ()
+
+            if uncertain:
+                if saved is None:
+                    return ()
+                # Only these steps could have been marked already past by migration 113.
+                # Keep explicit, unrelated steps such as +7 even if that history is damaged.
+                excluded.update((-20, -15, 15, 20))
+            values = DEFAULT_MOVE_STEPS if saved is None else saved
+            return tuple(dict.fromkeys(value for value in values if valid_step(value) and value not in excluded))
+
+        def load_item(row: dict[str, Any]) -> WatchlistItem:
+            steps = remaining_steps(row)
+
+            return WatchlistItem(
                 id=row.get("id"),
                 symbol=row["symbol"],
                 target_price=float(row["target_price"]) if row.get("target_price") is not None else None,
@@ -514,21 +561,17 @@ class SupabaseRepository:
                 rsi_max=float(row.get("rsi_max") if row.get("rsi_max") is not None else 100.0),
                 require_macd_histogram_rising=bool(row.get("require_macd_histogram_rising") if row.get("require_macd_histogram_rising") is not None else False),
                 require_volume_ratio=float(row.get("require_volume_ratio") if row.get("require_volume_ratio") is not None else 0.0),
-                reference_price=float(row["reference_price"]) if row.get("reference_price") is not None else None,
-                # Without the steps the name was already past when migration 113 widened its list.
-                movement_alert_pcts=tuple(
-                    int(value)
-                    for value in (row.get("movement_alert_pcts") if row.get("movement_alert_pcts") is not None else DEFAULT_MOVE_STEPS)
-                    if int(value) not in (row.get("move_steps_already_past") or [])
-                ),
+                # No usable move step still leaves the independent price level active.
+                reference_price=float(row["reference_price"]) if steps and row.get("reference_price") is not None else None,
+                movement_alert_pcts=steps,
                 notes=row.get("notes"),
                 user_id=row.get("user_id"),
                 target_price_set_at=row.get("target_price_set_at"),
                 created_at=row.get("created_at"),
                 updated_at=row.get("updated_at"),
             )
-            for row in result.data or []
-        ]
+
+        return [load_item(row) for row in result.data or []]
 
     def save_portfolio_overlays(self, overlays: list[PortfolioOverlay]) -> int:
         if not self.client or not overlays:

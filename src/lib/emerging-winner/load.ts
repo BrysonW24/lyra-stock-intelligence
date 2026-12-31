@@ -11,7 +11,7 @@
 import { cacheGet, cacheSet } from '@/lib/cache';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { DEMO_QUEUE } from './demo';
-import type { EmergingWinnerQueue, EmergingWinnerResult } from './types';
+import type { EmergingWinnerQueue, EmergingWinnerResult, EWCompanyFacts } from './types';
 
 const SHADOW_NOTE =
   'Beta: predictions are computed and logged to an immutable ledger. The classifier now carries real ' +
@@ -103,17 +103,60 @@ export async function loadEmergingWinnerQueue(): Promise<EmergingWinnerQueue> {
     if (found.status === 'unavailable') return UNAVAILABLE;
     if (found.status === 'none') return nothingToShow(found.empty);
     const { run, count, newest } = found;
-    const queue = await readRun(supabase, run.id);
+    const rows = await readRun<{ payload: EmergingWinnerResult }>(supabase, run.id, 'payload');
     // One failed page, or a count that moved under the read, fails the whole read: a part of a run is never shown.
-    if (!queue || queue.length !== count) return UNAVAILABLE;
-    return {
-      queue,
-      generated_at: run.started_at,
-      engine_version: run.engine_version,
-      demo: false,
-      note: SHADOW_NOTE,
-      ...(run.id !== newest.id ? { passedOver: { runAt: newest.started_at } } : {}),
-    };
+    if (!rows || rows.length !== count) return UNAVAILABLE;
+    return { queue: rows.map((row) => row.payload), ...aboutRun(run, newest) };
+  } catch {
+    return UNAVAILABLE;
+  }
+}
+
+/**
+ * The same run with one company in its queue, for a name opened: the whole run comes to over 2 MB. The queue is empty
+ * when the run does not hold the name. `symbol` is a ticker in capitals, as the worker stores it.
+ */
+export async function loadEmergingWinnerName(symbol: string): Promise<EmergingWinnerQueue> {
+  const supabase = await createSupabaseServerClient();
+  if (!supabase) return { ...DEMO_QUEUE, queue: DEMO_QUEUE.queue.filter((company) => company.symbol === symbol) };
+  try {
+    const found = await newestFinishedRun(supabase);
+    if (found.status === 'unavailable') return UNAVAILABLE;
+    if (found.status === 'none') return nothingToShow(found.empty);
+    const { data, error } = await supabase.from('emerging_winner_predictions').select('payload').eq('run_id', found.run.id).eq('symbol', symbol).limit(1);
+    if (error || !data) return UNAVAILABLE;
+    return { queue: (data as { payload: EmergingWinnerResult }[]).map((row) => row.payload), ...aboutRun(found.run, found.newest) };
+  } catch {
+    return UNAVAILABLE;
+  }
+}
+
+const aboutRun = (run: RunRow, newest: RunRow) => ({
+  generated_at: run.started_at,
+  engine_version: run.engine_version,
+  demo: false,
+  note: SHADOW_NOTE,
+  ...(run.id !== newest.id ? { passedOver: { runAt: newest.started_at } } : {}),
+});
+
+const FACTS = 'symbol:payload->>symbol,archetype:payload->>archetype,market_cap:payload->market_cap,blocked:payload->risk->blocked';
+
+/**
+ * The same run for the Model Lab's page. Its companies come to over 2 MB, and until a run starts the page only counts
+ * them, so it is sent what it counts by (`waiting`) and the rest stays here. With no finished run, the illustrative set.
+ */
+export async function loadLabQueue(): Promise<EmergingWinnerQueue> {
+  const supabase = await createSupabaseServerClient();
+  if (!supabase) return DEMO_QUEUE;
+  try {
+    const found = await newestFinishedRun(supabase);
+    if (found.status === 'unavailable') return UNAVAILABLE;
+    if (found.status === 'none') return queueForLab(nothingToShow(found.empty));
+    const { run, count, newest } = found;
+    const rows = await readRun<{ [Fact in keyof EWCompanyFacts]: EWCompanyFacts[Fact] | null }>(supabase, run.id, FACTS);
+    if (!rows || rows.length !== count) return UNAVAILABLE;
+    const companies = rows.map(({ symbol, archetype, market_cap, blocked }) => ({ symbol: symbol ?? '', archetype: archetype ?? '', market_cap, blocked }));
+    return { queue: [], ...aboutRun(run, newest), waiting: { companies } };
   } catch {
     return UNAVAILABLE;
   }
@@ -154,23 +197,20 @@ export async function engineRunState(): Promise<EngineRunState> {
 }
 
 /** Every row of one run, page by page, or null if any page fails or the read never ends. */
-async function readRun(
-  supabase: Client,
-  runId: string,
-): Promise<EmergingWinnerResult[] | null> {
-  const queue: EmergingWinnerResult[] = [];
+async function readRun<Row>(supabase: Client, runId: string, columns: string): Promise<Row[] | null> {
+  const rows: Row[] = [];
   for (let page = 0; page < MAX_PAGES; page += 1) {
     const { data: preds, error: predErr } = await supabase
       .from('emerging_winner_predictions')
-      .select('payload')
+      .select(columns)
       .eq('run_id', runId)
       .order('surfaced', { ascending: false })
       .order('priority_score', { ascending: false })
       .order('id', { ascending: true })
       .range(page * PAGE, page * PAGE + PAGE - 1);
     if (predErr || !preds) return null;
-    for (const p of preds) queue.push((p as { payload: EmergingWinnerResult }).payload);
-    if (preds.length < PAGE) return queue;
+    rows.push(...(preds as unknown as Row[]));
+    if (preds.length < PAGE) return rows;
   }
   return null;
 }

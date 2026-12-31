@@ -115,7 +115,8 @@ def test_tag_rows_never_carry_the_other_unique_key(monkeypatch) -> None:
     assert seen and all("news_id" not in row and "symbol" not in row for row in seen)
 
 
-def test_snapshot_mode_sends_one_atomic_publish_without_map_append() -> None:
+def test_snapshot_mode_sends_one_atomic_publish_without_map_append(monkeypatch) -> None:
+    monkeypatch.setattr(intelligence_main, "_news_key_rows", lambda _client, _keys: [])
     calls = []
 
     class Client:

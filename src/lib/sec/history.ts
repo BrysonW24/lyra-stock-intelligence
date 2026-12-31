@@ -5,7 +5,7 @@
  * the same rules: US dollars under US accounting rules, periods keyed by their last day, the latest filing of a period
  * wins, and a figure the filings do not carry is null, never zero and never carried over from another year.
  */
-import { CAPEX, CASH, COST, NET_INCOME, OPERATING_CASH, REVENUE, SHARES, annual, days, isPart, type CompanyFacts, type Point } from './parse';
+import { CAPEX, CASH, COST, NET_INCOME, OPERATING_CASH, REVENUE, SHARES, annual, days, isPart, latestSalesRows, type CompanyFacts, type Point } from './parse';
 
 export interface YearFigures {
   /** The fiscal year's last day, YYYY-MM-DD. */
@@ -63,8 +63,7 @@ function salesByYear(facts: CompanyFacts, ends: string[]): Array<Point | null> {
   const series = REVENUE.map((concept) => annual(facts, concept));
   const found = ends.map((end) => {
     const points = series.map((tag) => tag.find((entry) => near(entry.end, end)));
-    const latest = points.reduce((filed, point) => (point && point.filed > filed ? point.filed : filed), '');
-    return points.map((point) => (point && point.filed === latest ? point : null));
+    return latestSalesRows(points);
   });
   const byTag = found.map((points) => points.map((point) => point?.val ?? null));
   const largest = (values: Array<number | null>) => values.reduce<number | null>((most, value) => (value === null ? most : most === null ? value : Math.max(most, value)), null);

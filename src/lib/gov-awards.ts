@@ -20,6 +20,10 @@ export interface GovAward {
   kind: AwardKind;
   agency: string;
   recipient: string;
+  /** USAspending recipient, agency and award ID, independent of the ticker used to search. */
+  recipientAwardKey?: string;
+  /** Original local ID when Lyra issued a separate detail ID for each provider record. */
+  splitFromId?: string;
   /** Public tickers with exposure (may be empty for private recipients). */
   tickers: string[];
   /** World Radar theme this feeds. */
@@ -28,6 +32,8 @@ export interface GovAward {
   amount: string;
   /** Unrounded USAspending amount for ordering. Absent on older cache entries. */
   amountUsd?: number | null;
+  /** A disputed value or an unidentifiable contract cannot contribute to totals. */
+  amountIssue?: 'conflict' | 'unverified';
   /** ISO date the award was announced. */
   date: string;
   summary: string;
@@ -38,6 +44,9 @@ export interface GovAward {
 }
 
 export const GOV_AWARDS_SAMPLE = true;
+
+/** How many of each company's contracts are kept, its largest (lib/ingestion/usaspending.ts). A total of them says so. */
+export const AWARDS_KEPT_EACH = 3;
 
 const AUSTENDER: AwardSource = { name: 'AusTender', domain: 'tenders.gov.au', url: 'https://www.tenders.gov.au/' };
 const GRANTCONNECT: AwardSource = { name: 'GrantConnect', domain: 'grants.gov.au', url: 'https://www.grants.gov.au/' };

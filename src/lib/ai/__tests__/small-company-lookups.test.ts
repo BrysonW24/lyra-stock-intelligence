@@ -52,6 +52,16 @@ describe('which questions are looked up', () => {
     (question) => expect(plan(question)).toBeNull(),
   );
 
+  it('reads a very long gap once, and how a question about a meaning ends changes nothing', () => {
+    const gap = ' '.repeat(31_000);
+    const started = performance.now();
+    for (let time = 0; time < 10; time += 1) expect(plan(`What is a contract${gap}x`)?.topics).toEqual(['contracts']);
+    expect(plan(`What is a contract${gap}?${gap}`)).toBeNull();
+    expect(performance.now() - started).toBeLessThan(1_000);
+    for (const ending of ['', '?', ' ?', '? ', ' ? \n']) expect(plan(`What is a contract${ending}`)).toBeNull();
+    for (const more of ['??', '.', '? Any new?']) expect(plan(`What is a contract${more}`)?.topics).toEqual(['contracts']);
+  });
+
   it('takes "it" and "this penny stock" from the open page or the question before', () => {
     expect(plan('What news moved this penny stock?', '/tickers/RDW')).toMatchObject({ named: ['RDW'], penny: true });
     expect(plan('What could go wrong with it?', null, 'How is Redwire read?')).toMatchObject({ named: ['RDW'] });
@@ -66,9 +76,23 @@ describe('which questions are looked up', () => {
 });
 
 describe('what the lookups say', () => {
+  it('keeps future and stale annual figures out of the separate small-company risk notes', () => {
+    const risk = (periodEnd: string, filed: string) => {
+      const figures = { periodEnd, filed, form: '10-K', revenue: 100, revenueGrowth: -12, grossMargin: null,
+        operatingMargin: null, netIncome: -5, freeCashFlow: -10, cash: 25, longTermDebt: 20, sharesGrowth: 17 };
+      return look('What could go wrong with Redwire?', { reads: { ...full, accounts: { RDW: { readAt, figures } } } }).text;
+    };
+    expect(risk('2026-06-30', '2026-08-20')).toContain('its share count rose 17.0%');
+    for (const text of [risk('2026-06-30', '2026-12-27'), risk('2023-06-30', '2023-08-20')]) {
+      expect(text).not.toMatch(/it fails the check|its share count rose/);
+      expect(text).toContain('Lyra could not verify a current reporting period and filing date');
+      expect(text).toMatch(/^RISK RDW /m);
+    }
+  });
+
   it('gives a small company its evidence, each with source and day, and its risk', () => {
     const { text } = look('What small caps stand out today and why?');
-    expect(text).toContain('US$12,500,000 (US$12.5 million) committed so far, signed 2026-12-01');
+    expect(text).toContain('US$12,500,000 (US$12.5 million) reported, signed 2026-12-01');
     expect(text).toContain('(USAspending)');
     expect(text).toContain('headline of 2026-12-25, Example Wire: Redwire opens a plant');
     expect(text).toMatch(/^RISK RDW \(Redwire\), Lyra's notes of June 2026: .+/m);
@@ -77,7 +101,7 @@ describe('what the lookups say', () => {
 
   it('lists the week\'s contracts with what the source leaves out', () => {
     const { text } = look('Any government contracts this week?');
-    expect(text).toContain('2026-12-22: Example Agency to Halden Works, US$38,000,000 (US$38 million) committed so far');
+    expect(text).toContain('2026-12-22: Example Agency to Halden Works, US$38,000,000 (US$38 million) reported');
     expect(text).toContain('Defense contracts come late.');
     expect(text).toContain('Lyra reads no Australian contracts');
   });
@@ -163,11 +187,17 @@ describe('what the lookups say', () => {
       expect(text).not.toContain('Buy RDW now');
     });
 
-    it('puts a report before a newer forum post', () => {
+    it.each(['What is the news on Redwire?', 'What small caps stand out today and why?'])('gives the report and leaves a newer forum post out: %s', (question) => {
       const post = { headline: 'Redwire chat for the week', sourceName: 'Reddit', publishedAt: '2026-12-25T03:00:00Z' };
-      const { text } = look('What is the news on Redwire?', { reads: withNews(post, {}) });
-      expect(text.indexOf('Redwire opens a plant')).toBeGreaterThan(-1);
-      expect(text.indexOf('Redwire opens a plant')).toBeLessThan(text.indexOf('Redwire chat for the week'));
+      const { text } = look(question, { reads: withNews(post, {}) });
+      expect(text).toContain('Redwire opens a plant');
+      expect(text).not.toContain('Redwire chat for the week');
+    });
+
+    it('says it has no report to give, not that there is none, when a forum post is all it holds', () => {
+      const { text } = look('What is the news on Redwire?', { reads: withNews({ headline: 'Redwire chat for the week', sourceName: 'Reddit' }) });
+      expect(text).toContain('no news report on it that it can give');
+      expect(text).not.toContain('Redwire chat for the week');
     });
 
     it('does not say Lyra holds nothing when a line was left out', () => {

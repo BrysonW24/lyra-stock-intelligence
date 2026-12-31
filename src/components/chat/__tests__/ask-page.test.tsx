@@ -78,6 +78,16 @@ async function chatted(question: string, text: string) {
 }
 
 describe('opening it', () => {
+  it('answers a guest lesson question on the Ask page without crediting the scan or consulting a model', async () => {
+    status = signedIn(false);
+    render(<AskPage />);
+    await starters();
+    type('What should I learn next?');
+    expect(await screen.findByText('Based on lessons on this device')).toBeTruthy();
+    expect(screen.queryByText(/Lyra's last scan/)).toBeNull();
+    expect(sent).toEqual([]);
+  });
+
   it('is a page with its name as the heading, not a panel over one', async () => {
     render(<AskPage />);
     await starters();

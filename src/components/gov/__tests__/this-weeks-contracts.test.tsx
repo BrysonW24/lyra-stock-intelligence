@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
 /** The contracts Home counted this week, shown and marked on the page its tile opens (marks-from-home-v3.html, frames 1 to 5). */
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GovAwardsView } from '@/components/gov/GovAwardsView';
 import type { GovAward } from '@/lib/gov-awards';
 import type { WeekContract, WeekContracts } from '@/lib/new-this-week';
+
+vi.mock('@/lib/request-holding-closes', () => ({ requestHoldingCloses: () => Promise.resolve(null) }));
 
 afterEach(() => {
   cleanup();
@@ -61,12 +63,12 @@ describe("this week's contracts", () => {
   it('marks the same contract in the older list, by its record and never by the front page', () => {
     const front = 'https://www.usaspending.gov/';
     render(<GovAwardsView awards={[award('A', record('A')), award('2', front)]} readStatus="complete" week={week([contract('A', 'AAA', '2026-12-22'), contract('F', 'BBB', '2026-12-21', { sourceUrl: front })])} />);
-    const list = within(screen.getByRole('region', { name: 'US government awards' })).getAllByRole('button');
+    const list = within(screen.getByRole('region', { name: 'Every contract' })).getAllByRole('button');
     const marked = list.filter((row) => row.querySelector('[data-day-mark]'));
     expect(marked.map((row) => row.dataset.award)).toEqual(['usa-A']);
     expect(marked[0]!.textContent).toContain('New · 22 Dec');
     // It is still one of the older list's count.
-    expect(screen.getByText('On record, small companies').parentElement!.textContent).toContain('2');
+    expect(screen.getByText('2 contracts · 1 company')).toBeTruthy();
   });
 
   it('says none only when it looked, and marks nothing', () => {
@@ -90,7 +92,7 @@ describe("this week's contracts", () => {
   it("keeps the week when USAspending does not answer for the older list, and says only that list did not load", () => {
     render(<GovAwardsView readStatus="failed" week={week([contract('A', 'AAA', '2026-12-22')])} />);
     expect(marks()).toEqual(['New · 22 Dec']);
-    expect(screen.getByRole('alert').textContent).toContain('The small companies did not load.');
+    expect(screen.getByRole('alert').textContent).toContain('Small company contract search did not load.');
     expect(screen.queryByText('Could not load')).toBeNull();
     expect(document.body.textContent).not.toContain('This page did not load.');
     cleanup();
@@ -106,7 +108,7 @@ describe("this week's contracts", () => {
     fireEvent.click(row());
     const view = screen.getByRole('group', { name: 'Claims records' });
     expect(view.textContent).toContain('AAA · Alder');
-    expect(view.textContent).toContain('Committed so far · signed Tue 22 Dec 2026');
+    expect(view.textContent).toContain('Reported award amount · signed Tue 22 Dec 2026');
     expect(view.textContent).toContain('Department of Veterans Affairs');
     expect(marks()).toEqual(['New · 22 Dec']);
     expect(view.querySelector('a[href="/tickers/AAA"]')?.textContent).toContain('Open the stock');

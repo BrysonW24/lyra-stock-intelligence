@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronRight, CircleAlert } from 'lucide-react';
 import { Action, ICON, ListCard, Notice } from '@/components/ScreenKit';
 import { PageHeader, Sheet } from '@/components/ScreenKitForms';
-import { AboutModel, ConfigurePanel } from '@/components/models/lab/ConfigurePanel';
+import { AboutModel, ConfigurePanel, GETTING_RUN } from '@/components/models/lab/ConfigurePanel';
 import { RunTimeline } from '@/components/models/lab/RunTimeline';
 import { StoppedRun } from '@/components/models/lab/StoppedRun';
 import { ResultsView } from '@/components/models/lab/ResultsView';
@@ -50,6 +50,17 @@ function toTop() {
 }
 type Phase = 'running' | 'results';
 
+/** The latest finished run with its companies, or null when it could not be read. */
+async function latestRun(signal: AbortSignal): Promise<EmergingWinnerQueue | null> {
+  try {
+    const answer = await fetch('/api/emerging-winners', { signal });
+    const run = answer.ok ? ((await answer.json()) as EmergingWinnerQueue) : null;
+    return run?.queue?.length ? run : null;
+  } catch {
+    return null;
+  }
+}
+
 /** A row that opens a page or a sheet: its name and the arrow. 52px, as the kit's menu rows. */
 function MenuRow({ name, onOpen, dialog = false }: { name: string; onOpen: () => void; dialog?: boolean }) {
   return (
@@ -67,7 +78,7 @@ function MenuRow({ name, onOpen, dialog = false }: { name: string; onOpen: () =>
   );
 }
 
-export function ModelLab({ data, ew, readAt }: { data: DashboardData; ew: EmergingWinnerQueue; /** When the server read the page's data, for the line under a failed read. */ readAt?: string }) {
+export function ModelLab({ data, ew: sent, readAt }: { data: DashboardData; ew: EmergingWinnerQueue; /** When the server read the page's data, for the line under a failed read. */ readAt?: string }) {
   // A run, Previous runs and Models and methods open at the same address as history entries, so Back (the
   // button or the phone's own gesture) returns to the question instead of leaving /models.
   const [view, setView] = useState<View>('lab');
@@ -95,6 +106,7 @@ export function ModelLab({ data, ew, readAt }: { data: DashboardData; ew: Emergi
     };
   }, []);
   const openView = (next: Exclude<View, 'lab'>) => {
+    if (next !== 'run') dropRequest();
     const state = window.history.state as Record<string, unknown> | null;
     const entry = { ...(state ?? {}), modelLabView: next };
     // From one sub-page to another (a run started from Previous runs), so one Back still returns to the question.
@@ -110,6 +122,25 @@ export function ModelLab({ data, ew, readAt }: { data: DashboardData; ew: Emergi
       toTop();
     }
   };
+  // The page comes with the run's day and what it counts companies by. The rest is asked for by the first run that needs it, then kept.
+  const [fetched, setFetched] = useState<EmergingWinnerQueue | null>(null);
+  const ew = fetched ?? sent;
+  const [asking, setAsking] = useState<'no' | 'yes' | 'failed'>('no');
+  const request = useRef<AbortController | null>(null);
+  // A run opens a page of its own, so one still on its way must not open it over wherever the reader has gone since,
+  // nor for a question that has been changed since.
+  const dropRequest = () => {
+    request.current?.abort();
+    request.current = null;
+    setAsking('no');
+  };
+  useEffect(() => {
+    window.addEventListener('popstate', dropRequest);
+    return () => {
+      window.removeEventListener('popstate', dropRequest);
+      request.current?.abort();
+    };
+  }, []);
   const [changing, setChanging] = useState(false);
   const [whyOpen, setWhyOpen] = useState(false);
   const [howOpen, setHowOpen] = useState(false);
@@ -154,6 +185,7 @@ export function ModelLab({ data, ew, readAt }: { data: DashboardData; ew: Emergi
   const outcome = model.outcomes.find((o) => o.key === config.outcomeKey);
 
   function onChange(patch: Partial<LabConfig>) {
+    dropRequest();
     setConfig((prev) => {
       const next = { ...prev, ...patch };
       if (patch.modelKey && patch.modelKey !== prev.modelKey) {
@@ -167,6 +199,21 @@ export function ModelLab({ data, ew, readAt }: { data: DashboardData; ew: Emergi
   }
 
   function onRun() {
+    if (model.family !== 'ew' || !ew.waiting) return startRun(runData);
+    if (asking === 'yes') return;
+    const asked = new AbortController();
+    request.current = asked;
+    setAsking('yes');
+    void latestRun(asked.signal).then((run) => {
+      if (asked.signal.aborted) return;
+      setAsking(run ? 'no' : 'failed');
+      if (!run) return;
+      setFetched(run);
+      startRun({ ...runData, ew: run });
+    });
+  }
+
+  function startRun(over: RunData) {
     setSelectedSymbol(null);
     setNonce((n) => n + 1);
     const id = newRunId();
@@ -175,7 +222,7 @@ export function ModelLab({ data, ew, readAt }: { data: DashboardData; ew: Emergi
     // to have stopped there: no name is shown from it, and Previous runs keeps only that it stopped.
     let result: RunResult | null = null;
     try {
-      result = buildRun(config, runData);
+      result = buildRun(config, over);
       setStopped(null);
     } catch (error) {
       if (!(error instanceof RunStopped)) throw error;
@@ -233,6 +280,7 @@ export function ModelLab({ data, ew, readAt }: { data: DashboardData; ew: Emergi
   }
 
   function onReplay(cfg: LabConfig) {
+    dropRequest();
     setConfig(cfg);
     // The settings brought back are what the reader came to see.
     setChanging(true);
@@ -301,6 +349,10 @@ export function ModelLab({ data, ew, readAt }: { data: DashboardData; ew: Emergi
     </p>
   );
 
+  const runFailed = asking === 'failed' ? (
+    <Notice kind="trouble" icon={CircleAlert} headline="The latest run could not be loaded." lines={['Nothing has been run or changed.', 'Try again in a minute.']} />
+  ) : null;
+
   if (view === 'previous' || view === 'methods') {
     return (
       <div className={`mx-auto w-full max-w-3xl pt-1 ${bottom}`}>
@@ -312,8 +364,9 @@ export function ModelLab({ data, ew, readAt }: { data: DashboardData; ew: Emergi
             <PreviousRuns
               onReplay={onReplay}
               onSetUp={backToLab}
-              run={outcome?.runnable && !ew.unavailable ? { label: model.cta, start: onRun } : undefined}
+              run={outcome?.runnable && !ew.unavailable ? { label: asking === 'yes' ? GETTING_RUN : model.cta, start: onRun } : undefined}
             />
+            {runFailed ? <div className="mt-3">{runFailed}</div> : null}
             <div className="mt-3">{foot('A half run surfaces nothing · Research only ·')}</div>
             {engineSheet}
           </>
@@ -420,8 +473,9 @@ export function ModelLab({ data, ew, readAt }: { data: DashboardData; ew: Emergi
       ) : (
         <div className="grid gap-3">
           {notice}
+          {runFailed}
           <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 lg:items-start">
-            <ConfigurePanel config={config} data={runData} onChange={onChange} onRun={onRun} changing={changing} onChanging={setChanging} engineRan={engineRan} />
+            <ConfigurePanel config={config} data={runData} onChange={onChange} onRun={onRun} asking={asking === 'yes'} changing={changing} onChanging={setChanging} engineRan={engineRan} />
             <div className="grid min-w-0 gap-3">
               {more}
               {foot('Research only. Models inform; the fixed rules decide.')}

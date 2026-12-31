@@ -28,6 +28,7 @@ import { themeRows } from './theme-rows.mjs';
 import { worldRows } from './world-rows.mjs';
 import { companyRows } from './company-rows.mjs';
 import { newsRows } from './news-rows.mjs';
+import { talkRows } from './talk-rows.mjs';
 import { makeStore } from './store-stand-in.mjs';
 import { updatesStore } from './updates-rows.mjs';
 
@@ -293,7 +294,7 @@ export function openScan(tables, scan, now) {
   for (const only_for of scan.only_for) {
     for (const [symbol, company, price, move, threeMonths] of scan.names) {
       tables.stock_tickers.push({
-        only_for, symbol, company_name: company, name: company, is_active: true, exchange: 'NYSE', currency: 'USD',
+        only_for, symbol, company_name: company, name: company, is_active: true, scan_enabled: true, exchange: 'NYSE', currency: 'USD',
         newest: [{ close: price }], older: threeMonths === null ? [] : [{ close: price / (1 + threeMonths / 100) }],
         stock_signals: [{
           symbol, timeframe: '1h', candle_time: ago(1 / 24), signal_score: 60, signal_type: 'Hourly scan', signal_status: 'watchlist', previous_signal_score: 58,
@@ -365,7 +366,7 @@ export function startStandIn({ port = STAND_IN_PORT, rowsFile = join(HERE, 'rows
     if (rows.scan) openScan(rows.tables, rows.scan, started);
     Object.assign(rows.tables, worldRows(started), themeRows(started));
     for (const [table, more] of [goalRows(started), practiceRows(started)].flatMap((made) => Object.entries(made))) rows.tables[table] = [...(rows.tables[table] ?? []), ...more];
-    for (const [table, more] of Object.entries(newsRows(started))) rows.tables[table] = [...(rows.tables[table] ?? []), ...more];
+    for (const [table, more] of [newsRows(started), talkRows(started)].flatMap((made) => Object.entries(made))) rows.tables[table] = [...(rows.tables[table] ?? []), ...more];
     // The loop's rows also hold the readers of the monthly goal check-in (goal-monthly.loop.ts), on the loop's fixed day.
     if (rowsFile.endsWith('loop-rows.json')) {
       const monthly = JSON.parse(readFileSync(join(HERE, 'goal-monthly-rows.json'), 'utf8'));

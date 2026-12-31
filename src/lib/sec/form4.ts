@@ -4,16 +4,18 @@
  * The emerging-winners scan stores Form 4 trades only for the names it scores, so most ticker pages had
  * nothing to show. This reads the same record the worker reads (workers/emerging_winner/form4_source.py):
  * the company's filing index, then up to six Form 4 documents filed in the last 90 days, keeping only
- * open-market purchases (P) and sales (S). Free, no key, no database. Each company is read at most every
+ * private or open-market purchases (P) and sales (S). Free, no key, no database. Each company is read at most every
  * six hours (shared cache). SEC asks for a declared User-Agent and at most ten requests a second:
  * requests start at least 150ms apart and a refusal (403 or 429) ends the read. Nothing is guessed: a
  * document that cannot be read is left out and the read says so.
  */
 import { cacheGet, cacheSet } from '@/lib/cache';
 import { archiveUrl, secCikMap, secGetter, SecRefused, submissionsUrl, SPACING_MS, type Submissions } from './client';
+import { reconcileAccessions } from './filing-accession';
+import { isFilingDay } from './filing-index';
 import { companyNumber, sameCompany, secTicker } from './identity';
 
-const READ_KEY = (symbol: string) => `sec:form4:v1:${symbol}`;
+const READ_KEY = (symbol: string) => `sec:form4:v3:${symbol}`;
 const READ_KEEP_SECONDS = 6 * 3_600;
 const WINDOW_DAYS = 90;
 const MAX_DOCS = 6;
@@ -38,9 +40,9 @@ export type Form4Read =
       status: 'available';
       readAt: string;
       filings: Form4Filing[];
-      /** Form 4 filings in the 90-day window, including ones with no open-market trade. */
+      /** Form 4 filings in the 90-day window, including ones with no qualifying trade. */
       filingsInWindow: number;
-      /** Filings in the window that were not read (beyond the six most recent, or not answered). */
+      /** Filings not fully checked, including contradictory records, unanswered reads and those beyond the cap. */
       notRead: number;
     }
   | { status: 'not-us' }
@@ -72,7 +74,7 @@ function textIn(block: string, tag: string): string | null {
 }
 
 /**
- * Pure: the open-market purchases and sales in one Form 4 document, the same rule as the worker's
+ * Pure: the private or open-market purchases and sales in one Form 4 document, the same rule as the worker's
  * parse_form4_xml. Grants, option exercises, tax withholding and gifts are left out; a row with no
  * share count, no price or no acquired/disposed code is left out rather than guessed.
  */
@@ -85,13 +87,16 @@ export function parseForm4Trades(xml: string): Form4Trade[] {
     const shares = numberIn(block, 'transactionShares');
     const price = numberIn(block, 'transactionPricePerShare');
     const acquired = (textIn(block, 'transactionAcquiredDisposedCode') ?? '').toUpperCase();
-    if (shares == null || price == null || (acquired !== 'A' && acquired !== 'D')) continue;
+    if (shares == null || shares <= 0 || price == null || price < 0 ||
+        !((code === 'P' && acquired === 'A') || (code === 'S' && acquired === 'D'))) continue;
+    const value = Math.round(shares * price * 100) / 100;
+    if (!Number.isFinite(value)) continue;
     trades.push({
       date: textIn(block, 'transactionDate'),
-      side: acquired === 'A' ? 'buy' : 'sell',
+      side: code === 'P' ? 'buy' : 'sell',
       shares,
       price_usd: price,
-      value_usd: Math.round(shares * price * 100) / 100,
+      value_usd: value,
     });
   }
   return trades;
@@ -99,17 +104,55 @@ export function parseForm4Trades(xml: string): Form4Trade[] {
 
 /** Pure: the Form 4 filings in the window, newest first. */
 export function form4InWindow(submissions: Submissions, nowMs: number, windowDays = WINDOW_DAYS) {
+  return form4Window(submissions, nowMs, windowDays).entries;
+}
+
+function form4Window(submissions: Submissions, nowMs: number, windowDays: number) {
   const recent = submissions.filings?.recent;
+  const { first, disputed } = reconcileAccessions(submissions);
+  const withheld = new Set<string>();
+  const end = new Date(nowMs).toISOString().slice(0, 10);
   const start = new Date(nowMs - windowDays * 86_400_000).toISOString().slice(0, 10);
   const out: { accession: string; filed: string; doc: string }[] = [];
   (recent?.form ?? []).forEach((form, index) => {
     const filed = recent?.filingDate?.[index];
     const accession = recent?.accessionNumber?.[index];
     const doc = recent?.primaryDocument?.[index];
-    if (form !== '4' || !filed || !accession || !doc || filed <= start) return;
+    if (form !== '4' || !isFilingDay(filed) || filed <= start || filed > end || !accession) return;
+    // Count a disputed accession once as unchecked, without spending a document slot on it.
+    if (disputed.has(accession) || !doc) {
+      withheld.add(accession);
+      return;
+    }
+    if (first.get(accession) !== index) return;
     out.push({ accession, filed, doc });
   });
-  return out.sort((a, b) => b.filed.localeCompare(a.filed));
+  const entries = out.sort((a, b) => b.filed.localeCompare(a.filed));
+  return { entries, total: entries.length + withheld.size, first };
+}
+
+/** An archive response must not contradict its submissions row. Reporting owners have their own
+ * CIKs. Only the issuer identifies the company. Older documents may omit optional metadata. */
+function agreesWithIndex(xml: string, cik: number, period: string | undefined): boolean {
+  const issuer = [...xml.matchAll(/<issuerCik\b[^>]*>([^<]*)<\/issuerCik>/g)];
+  if (/<issuer(?:Cik)?\b/.test(xml)) {
+    const id = issuer[0]?.[1]?.trim() ?? '';
+    if (issuer.length !== 1 || !/^\d{1,10}$/.test(id) || Number(id) !== cik) return false;
+  }
+  const type = textIn(xml, 'documentType');
+  const reported = textIn(xml, 'periodOfReport');
+  return (!type || type === '4') && (!period || !reported || period === reported);
+}
+
+/** The file with every comment taken out. Taking one out can bring the halves of another together, so it repeats. */
+function withoutComments(file: string): string {
+  let text = file;
+  let before: string;
+  do {
+    before = text;
+    text = text.replace(/<!--[\s\S]*?-->/g, '');
+  } while (text !== before);
+  return text;
 }
 
 /**
@@ -150,29 +193,36 @@ export async function readForm4FromSec(symbol: string, options: Form4Options = {
       await cacheSet(READ_KEY(ticker), unclear, READ_KEEP_SECONDS);
       return unclear;
     }
-    const window = form4InWindow(submissions, nowMs);
+    const { entries, total, first } = form4Window(submissions, nowMs, WINDOW_DAYS);
 
     const filings: Form4Filing[] = [];
     let read = 0;
-    for (const entry of window.slice(0, MAX_DOCS)) {
+    for (const entry of entries.slice(0, MAX_DOCS)) {
       const url = archiveUrl(cik, entry.accession, entry.doc);
       try {
         const res = await get(url, 'application/xml,text/xml');
         if (!res.ok) continue;
-        const transactions = parseForm4Trades(await res.text());
-        read += 1;
+        const xml = withoutComments(await res.text());
+        // A comment that never closes leaves the rest of the file in doubt, so it counts as not read.
+        if (xml.includes('<!--')) continue;
+        const period = submissions.filings?.recent?.reportDate?.[first.get(entry.accession)!];
+        if (!agreesWithIndex(xml, cik, period)) continue;
+        const parsed = parseForm4Trades(xml);
+        // Filing day sets the window. A delayed trade can predate it, but cannot follow the filing.
+        const transactions = parsed.filter(({ date }) => date === null || (isFilingDay(date) && date <= entry.filed));
+        if (transactions.length === parsed.length) read += 1;
         if (transactions.length) filings.push({ filed: entry.filed, url, read_at: new Date().toISOString(), transactions });
       } catch (error) {
         if (error instanceof SecRefused || budget.aborted) break;
       }
     }
-    if (window.length && read === 0) return { status: 'unavailable' };
+    if (total && read === 0 && !filings.length) return { status: 'unavailable' };
     const result: Form4Read = {
       status: 'available',
       readAt: new Date(nowMs).toISOString(),
       filings,
-      filingsInWindow: window.length,
-      notRead: window.length - read,
+      filingsInWindow: total,
+      notRead: total - read,
     };
     await cacheSet(READ_KEY(ticker), result, READ_KEEP_SECONDS);
     return result;

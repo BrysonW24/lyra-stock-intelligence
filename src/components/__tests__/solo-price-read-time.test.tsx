@@ -15,6 +15,11 @@ import { buildSoloMarketDashboard } from '@/lib/local-dashboard';
 
 const sample = demoDashboardData.signals[0];
 const read = { ...sample, lastUpdated: new Date(Date.now() - 4 * 60_000).toISOString(), priceFinal: true };
+/** A daily read, with the two closes it compares, as live-signals writes them. */
+const daily: typeof sample = {
+  ...read, scoredOn: 'daily', scoredDay: '2026-12-11',
+  dailyComparison: { symbol: read.symbol, from: '2026-12-10', to: '2026-12-11', before: read.scoreBreakdown },
+};
 const intel = { news: [], newsSource: 'sample' as const, pageMode: 'solo' as const };
 /**
  * The stock page and, one tap down on More about, the setup read and the figures behind the score: every
@@ -55,7 +60,7 @@ describe('Solo ticker page', () => {
 
   it('on an account, a score read from daily prices says price read and previous day, not scan', () => {
     // The normal account row: data.ts overlays the daily recompute on every database row (scoredOn: 'daily').
-    const html = whole({ ...read, scoredOn: 'daily', priceDay: '2026-12-11' }, 'supabase');
+    const html = whole({ ...daily, priceDay: '2026-12-11' }, 'supabase');
     expect(html).toContain('At the close, Fri 11 Dec');
     expect(html).toContain('Since the previous day');
     expect(html).not.toMatch(/last scan|previous hourly scan|two scans/i);
@@ -110,8 +115,8 @@ describe('source to screen: ticker freshness and outcome wording', () => {
   it('the since panel says daily reads when the score was read from daily bars (account or Solo)', async () => {
     const { ScanDeltaPanel } = await import('@/components/tickers/ScanDeltaPanel');
     for (const html of [
-      renderToStaticMarkup(<ScanDeltaPanel signal={{ ...read, scoredOn: 'daily' }} />),
-      renderToStaticMarkup(<ScanDeltaPanel signal={read} solo />),
+      renderToStaticMarkup(<ScanDeltaPanel signal={daily} />),
+      renderToStaticMarkup(<ScanDeltaPanel signal={{ ...daily, scoredOn: undefined }} solo />),
     ]) {
       expect(html).toContain('Since the previous day');
       expect(html).not.toMatch(/last scan|previous hourly scan|two scans/i);

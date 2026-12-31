@@ -39,6 +39,8 @@ export interface Fact {
   quote?: string;
   /** Further links behind this fact beyond `source` (a crossover has one per source). */
   moreSources?: FactSource[];
+  /** Other publication links for a matching headline. Never count these as corroboration. */
+  headlineLinks?: import('./distinct-reports').HeadlineLink[];
 }
 
 export interface StoryBeat {

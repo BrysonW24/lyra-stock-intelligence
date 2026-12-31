@@ -3,9 +3,10 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const push = vi.hoisted(() => vi.fn());
+const opened = vi.hoisted(() => vi.fn());
 const signInWithPassword = vi.hoisted(() => vi.fn());
-vi.mock('next/navigation', () => ({ usePathname: () => '/track-record', useRouter: () => ({ push, refresh: vi.fn() }) }));
+vi.mock('next/navigation', () => ({ usePathname: () => '/track-record', useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
+vi.mock('@/lib/auth/sign-in-return', async (original) => ({ ...(await original<typeof import('@/lib/auth/sign-in-return')>()), openSignedIn: opened }));
 vi.mock('@/lib/supabase/client', () => ({
   isSupabaseConfigured: () => true,
   createSupabaseBrowserClient: () => ({ auth: { signInWithPassword, getSession: async () => ({ data: { session: null } }) } }),
@@ -13,7 +14,7 @@ vi.mock('@/lib/supabase/client', () => ({
 vi.mock('@/components/DualLauncher', () => ({ DualLauncher: () => null }));
 vi.mock('@/components/RatingPrompt', () => ({ RatingPrompt: () => null }));
 vi.mock('@/components/DemoConversionCta', () => ({ DemoConversionCta: () => null }));
-vi.mock('@/components/AlertStatusBadge', () => ({ AlertStatusBadge: () => null }));
+vi.mock('@/components/AlertsBell', () => ({ AlertsBell: () => null }));
 vi.mock('@/components/AccountMenu', () => ({ AccountMenu: () => null }));
 vi.mock('@/components/TickerQuickSearch', () => ({ TickerQuickSearch: () => null }));
 vi.mock('@/components/simple/ViewModeToggle', () => ({ ViewModeToggle: () => null }));
@@ -31,7 +32,7 @@ const at = (pathname: string, search = '', hash = '') => ({ pathname, search, ha
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
   window.sessionStorage.clear();
-  push.mockReset();
+  opened.mockReset();
   signInWithPassword.mockReset().mockResolvedValue({ error: null });
 });
 afterEach(() => {
@@ -45,8 +46,8 @@ const signIn = async () => {
   fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'ana@example.com' } });
   fireEvent.change(screen.getByLabelText(/PIN/), { target: { value: '123456' } });
   fireEvent.submit(document.querySelector('form')!);
-  await waitFor(() => expect(push).toHaveBeenCalledTimes(1));
-  return push.mock.calls[0]![0];
+  await waitFor(() => expect(opened).toHaveBeenCalledTimes(1));
+  return opened.mock.calls[0]![0];
 };
 
 describe('signing in from a page', () => {

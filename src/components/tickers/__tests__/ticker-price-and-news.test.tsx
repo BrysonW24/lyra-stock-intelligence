@@ -110,6 +110,20 @@ const story = (id: string, at: string, extra: Partial<IntelligenceItem> = {}): I
 });
 
 describe('the In the news card', () => {
+  it('has a last row to the page that counts its stories by day, for a US company, only while that page is switched on', () => {
+    const way = () => screen.queryByRole('link', { name: 'How loud it is, day by day' });
+    const show = (symbol: string) => { cleanup(); render(<TickerNews signal={{ ...signal, symbol }} news={[story('a', '2026-12-23T19:20:00Z', { tickers: [symbol] })]} newsSource="live" pageMode="supabase" />); };
+    show('NVDA');
+    expect(way()).toBeNull();
+    vi.stubEnv('NEWS_COUNTS_ENABLED', '1');
+    show('NVDA');
+    expect(way()!.getAttribute('href')).toBe('/tickers/NVDA/news');
+    show('CBA.AX');
+    expect(screen.getByText('Headline a')).toBeTruthy();
+    expect(way()).toBeNull();
+    vi.unstubAllEnvs();
+  });
+
   it('lists the name\'s three newest stories, each with its outlet and New York time, and opens each at the outlet', () => {
     const news = [
       story('a', '2026-12-23T19:20:00Z'),

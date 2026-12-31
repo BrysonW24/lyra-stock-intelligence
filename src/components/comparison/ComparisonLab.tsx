@@ -1,32 +1,44 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
-import { Action, CompareTable, HeadlineFigure, ListCard, Notice, SourceLine } from '@/components/ScreenKit';
-import { TextField } from '@/components/ScreenKitForms';
+import { ChevronDown, X } from 'lucide-react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { Action, CompareTable, HeadlineFigure, ICON, ListCard, Notice, SourceLine } from '@/components/ScreenKit';
+import { ChartOutline, LinesChart, seriesLook, type SeriesSlot } from '@/components/ScreenKitCharts';
+import { SpanSwitch, TextField } from '@/components/ScreenKitForms';
+import { Sentences } from '@/components/Sentences';
 import { TickerLogo } from '@/components/TickerLogo';
 import { hourlyMark } from '@/components/HourlyBarsMark';
 import { AsOfMark } from '@/components/tickers/AsOfMark';
 import { DataMark } from '@/components/phone/DataLabel';
+import { SKELETON } from '@/components/phone/Figure';
 import { ScoreLabel } from '@/components/track-record/ScoreLabel';
 import { TAP } from '@/lib/tap';
 import type { DashboardData, SignalRow } from '@/types/scanner';
+import { COMPARE_SPANS, SPAN_WORDS, compareFootDays, compareLines, type CompareSpan } from '@/lib/comparison-lines';
 import { loadLocalHoldings } from '@/lib/local-portfolio';
-import { moveSession } from '@/lib/home-words';
-import { dayLabel, localDayIso } from '@/lib/local-day';
-import { listingOf, sharedCloseDay } from '@/lib/price-as-of';
+import { besideAName, moveSession, moveWithDay } from '@/lib/home-words';
+import { dayLabel, localDayIso, noYear, sessionDayWords, withWeekday } from '@/lib/local-day';
+import type { ClosesBySymbol } from '@/lib/portfolio-lines';
+import { scoreDayWords } from '@/lib/mark-price';
+import { listingOf, priceDaysWords, sharedCloseDay } from '@/lib/price-as-of';
 import { formatListingPrice, formatNumber, formatSignedNumber, formatSignedPercent } from '@/lib/format';
+import { holdingsKey } from '@/lib/request-holding-actions';
+import { requestHoldingCloses } from '@/lib/request-holding-closes';
 
 /**
- * Compare names, as explore-comparison.html draws it: the chosen names as rows under the field, the
- * higher score, then one table with the names across and the figures down. A tap on a figure's name
- * sorts the names by it, so the old metric buttons and ranked bars are rows of the table now.
+ * Compare names, as explore-comparison-v3.html draws it: the chosen names as rows under the field, each leading
+ * with its price and the day's move; then which name did better, as one line a name on one chart, each a percent
+ * from the same day; then the figures side by side. The score and what it is made of are one tap down, behind
+ * "Scores and signals". A tap on a figure's name sorts the names by it.
  *
- * Every figure is the latest scan's, as the engine computed it. Lyra keeps no history per name yet, so
- * nothing here is drawn over time (the 2026-08-11 honesty audit removed an invented history).
+ * The lines are each name's daily closes, the record the stock page draws. Every other figure is the latest
+ * scan's, as the engine computed it. A line is a company and not a gain or a loss, so it takes a series colour,
+ * never green or red; the dashed line is the start, 0%.
  */
 
 type Tone = 'up' | 'down' | 'flat';
 const signedTone = (value: number): Tone => (value > 0 ? 'up' : value < 0 ? 'down' : 'flat');
+const TONE_TEXT: Record<Tone, string> = { up: 'text-positive', down: 'text-negative-soft', flat: 'text-ink-2' };
 
 /** A figure the engine has not given (missing, NaN or infinite) prints as "-" and sorts last. */
 const known = (value: number | null | undefined): value is number => typeof value === 'number' && Number.isFinite(value);
@@ -42,6 +54,8 @@ const price = (s: SignalRow) => (known(s.close) && s.close > 0 ? s.close : null)
 
 /** The move's own name for sorting; the row is headed by its session (moveHeading). */
 const MOVE = 'Day move';
+/** The period's own name for sorting; the row is headed by the period picked ("3 months"). */
+const OVER = 'Over the period';
 /** The session a name's move is from: "Today" only while that day's own session is open, else its date. Null when none is stored. */
 function sessionOf(s: SignalRow, now: Date): string | null {
   const session = s.sample ? null : moveSession(s);
@@ -56,19 +70,19 @@ function moveHeading(names: SignalRow[], now: Date): { heading: string; each: bo
   return { heading: !only ? 'Last session' : only === 'Today' ? only : `Move on ${only}`, each: false };
 }
 
-/** The table leads with the price and its move; the score and what it is made of follow. */
-const MEASURES: Measure[] = [
-  { name: 'Price', read: price, format: (v, s) => formatListingPrice(v, s.symbol) },
-  { name: MOVE, read: dayChange, format: (v) => formatSignedPercent(v), signed: true },
+const DAY_MOVE: Measure = { name: MOVE, read: dayChange, format: (v) => formatSignedPercent(v), signed: true };
+/** The table on the page: what the price did and where it sits. */
+const FIGURES: Measure[] = [
+  { name: 'Above 60-day low', read: (s) => s.distanceFromLow, format: (v) => `${formatNumber(v, 1)}%` },
+  { name: 'Volume vs usual', read: (s) => s.volumeRatio, format: (v) => `${formatNumber(v, 2)}x` },
+];
+/** One tap down: the score and what it is made of. */
+const SCORES: Measure[] = [
   { name: 'Score', read: shownScore, format: (v) => `${v}` },
   { name: 'Change in score', read: (s) => s.scoreDelta, format: (v) => formatSignedNumber(v, 0), signed: true },
   { name: 'Momentum (RSI)', read: (s) => s.rsi, format: (v) => formatNumber(v, 1) },
   { name: 'Trend (MACD)', read: (s) => s.macdHistogram, format: (v) => formatSignedNumber(v, 2), signed: true },
-  { name: 'Volume vs usual', read: (s) => s.volumeRatio, format: (v) => `${formatNumber(v, 2)}x` },
-  { name: 'Above 60-day low', read: (s) => s.distanceFromLow, format: (v) => `${formatNumber(v, 1)}%` },
 ];
-
-const SCORE = MEASURES.find((m) => m.name === 'Score') as Measure;
 
 const cell = (m: Measure, s: SignalRow): { text: string; tone?: Tone } => {
   const value = m.read(s);
@@ -88,8 +102,20 @@ function orderNames(names: SignalRow[], m: Measure, direction: 'ascending' | 'de
 }
 
 const MOST = 6;
+const CARD = 'terminal-panel min-w-0 rounded-panel';
 
 type Sort = { measure: string; direction: 'ascending' | 'descending' };
+/** A chosen name and the series colour it keeps for as long as it is chosen. */
+type Chosen = { symbol: string; slot: number };
+/** The first series colour no chosen name has: a name added after one is removed takes the colour left free. */
+function freeSlot(picks: Chosen[]): number {
+  const used = new Set(picks.map((pick) => pick.slot));
+  let slot = 0;
+  while (used.has(slot)) slot += 1;
+  return slot;
+}
+const inOrder = (symbols: string[]): Chosen[] => symbols.map((symbol, slot) => ({ symbol, slot }));
+const list = (names: string[]) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0] ?? '');
 
 export function ComparisonLab({ data }: { data: DashboardData }) {
   const scanned = data.signals;
@@ -103,30 +129,92 @@ export function ComparisonLab({ data }: { data: DashboardData }) {
   };
   const [portfolioMissing, setPortfolioMissing] = useState(false);
   // Nothing is chosen for the reader: their own names, or the render's "Pick two names to compare".
-  const [selected, setSelected] = useState<string[]>([]);
+  const [picks, setPicks] = useState<Chosen[]>([]);
+  const selected = picks.map((pick) => pick.symbol);
   const [search, setSearch] = useState('');
-  const [sort, setSort] = useState<Sort>({ measure: 'Score', direction: 'descending' });
+  // The names stay in the order they were chosen, which is the order of the rows above, until a figure is tapped.
+  const [sort, setSort] = useState<Sort | null>(null);
   const [full, setFull] = useState(false);
+  const [span, setSpan] = useState<CompareSpan>('3M');
+  const [scoresOpen, setScoresOpen] = useState(false);
+  const scoresId = useId();
+  const [read, setRead] = useState<{ key: string; closes: ClosesBySymbol | null } | null>(null);
+  const [retry, setRetry] = useState(0);
+  const retryFocus = useRef<string | null>(null);
+  const retryBox = useRef<HTMLDivElement>(null);
+  const resultRef = useRef<HTMLElement>(null);
 
   // Start from the reader's own names when Lyra scans any of them.
   useEffect(() => {
     const owned = portfolioNames();
-    if (owned.length > 0) setSelected(owned);
+    if (owned.length > 0) setPicks(inOrder(owned));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const chosen = selected.map((t) => bySymbol.get(t)).filter((s): s is SignalRow => Boolean(s));
-  const measure = MEASURES.find((m) => m.name === sort.measure) ?? SCORE;
-  const ordered = orderNames(chosen, measure, sort.direction);
+  // A sample row's figures are made up, so real closes are never drawn beside them.
+  const charted = chosen.length >= 2 && !chosen.some((s) => s.sample);
+  const key = charted ? holdingsKey(chosen) : '';
+  useEffect(() => {
+    if (!key) return undefined;
+    let live = true;
+    // A year of daily closes covers the three periods, and is read once for them all.
+    requestHoldingCloses(key, '1y').then((closes) => {
+      if (live) setRead({ key, closes });
+    });
+    return () => {
+      live = false;
+    };
+  }, [key, retry]);
+  const ready = key && read?.key === key ? read : null;
+  const drawn = ready ? compareLines(chosen.map((s) => s.symbol), ready.closes, span) : null;
+  useEffect(() => {
+    if (retryFocus.current !== key) {
+      retryFocus.current = null;
+      return;
+    }
+    const panel = resultRef.current;
+    if (!panel) return;
+    // Keep a keyboard user's place as the focused retry button disappears.
+    if (!ready) {
+      if (document.activeElement === document.body) panel.focus({ preventScroll: true });
+      return;
+    }
+    retryFocus.current = null;
+    if (document.activeElement !== panel && document.activeElement !== document.body) return;
+    const target = retryBox.current?.querySelector('button') ?? panel;
+    target.focus({ preventScroll: true });
+  }, [key, ready]);
+  const over = new Map((drawn?.lines ?? []).map((line) => [line.symbol, line]));
+  // One colour a name, on its row and on its line.
+  const slotOf = (symbol: string): SeriesSlot => picks.find((pick) => pick.symbol === symbol)?.slot ?? 'other';
+
+  const OVER_PERIOD: Measure = { name: OVER, read: (s) => over.get(s.symbol)?.changePct ?? null, format: (v) => formatSignedPercent(v), signed: true };
+  const figures = [DAY_MOVE, ...(charted ? [OVER_PERIOD] : []), ...FIGURES];
+  const measure = sort ? [...figures, ...SCORES].find((m) => m.name === sort.measure) : undefined;
+  const ordered = sort && measure ? orderNames(chosen, measure, sort.direction) : chosen;
   // The table is only drawn once names are chosen in the browser, so reading the clock here never differs from the server.
   const now = new Date();
   const move = moveHeading(chosen, now);
-  const headed = (name: string) => (name === MOVE ? move.heading : name);
+  const headed = (name: string) => (name === MOVE ? move.heading : name === OVER ? SPAN_WORDS[span] : name);
+  const named = (heading: string) => (heading === move.heading ? MOVE : heading === SPAN_WORDS[span] ? OVER : heading);
   const figure = (m: Measure, s: SignalRow) => {
     const shown = cell(m, s);
     const session = m.name === MOVE && move.each && known(m.read(s)) ? sessionOf(s, now) : null;
-    return session ? { ...shown, text: `${shown.text} ${session}` } : shown;
+    // A change from part-way through the period says where it starts, so it is not read beside a full one.
+    const line = m.name === OVER ? over.get(s.symbol) : undefined;
+    const when = session ?? (line?.late ? `from ${noYear(line.from)}` : null);
+    return when ? { ...shown, text: `${shown.text} ${when}` } : shown;
   };
+  const table = (measures: Measure[], what: string) => ({
+    caption: `${ordered.map((s) => s.symbol).join(', ')}: ${what}${sort && measure ? `, ordered by ${headed(sort.measure).toLowerCase()}` : ''}`,
+    names: ordered.map((s) => s.symbol),
+    rows: measures.map((m) => ({ measure: headed(m.name), values: ordered.map((s) => figure(m, s)) })),
+    sorted: sort && measures.some((m) => m.name === sort.measure) ? { ...sort, measure: headed(sort.measure) } : undefined,
+    // First tap on a figure sorts high to low; a second tap on the same one turns it round.
+    onSort: (heading: string) =>
+      setSort((prev) => ({ measure: named(heading), direction: prev?.measure === named(heading) && prev.direction === 'descending' ? 'ascending' : 'descending' })),
+  });
 
   // At six, a seventh name is refused out loud; the list is left as the reader made it.
   const add = (symbol: string) => {
@@ -135,33 +223,53 @@ export function ComparisonLab({ data }: { data: DashboardData }) {
       setFull(true);
       return;
     }
-    setSelected([...selected, symbol]);
+    // The reader has now made a choice of their own, so "your choice is unchanged" no longer describes it.
+    setPortfolioMissing(false);
+    setPicks([...picks, { symbol, slot: freeSlot(picks) }]);
     setSearch('');
   };
   const remove = (symbol: string) => {
     setFull(false);
-    setSelected((prev) => prev.filter((t) => t !== symbol));
+    setPortfolioMissing(false);
+    setPicks((prev) => prev.filter((pick) => pick.symbol !== symbol));
   };
   const usePortfolio = () => {
     const owned = portfolioNames();
     setPortfolioMissing(!owned.length);
     if (owned.length > 0) {
       setFull(false);
-      setSelected(owned);
+      setPicks(inOrder(owned));
     }
   };
-  // First tap on a figure sorts high to low; a second tap on the same one turns it round.
-  const sortBy = (name: string) =>
-    setSort((prev) => ({ measure: name, direction: prev.measure === name && prev.direction === 'descending' ? 'ascending' : 'descending' }));
 
   const query = search.trim().toLowerCase();
   const matches = query
     ? scanned.filter((s) => !selected.includes(s.symbol) && (s.symbol.toLowerCase().includes(query) || s.companyName.toLowerCase().includes(query))).slice(0, 8)
     : [];
-  // Every figure is the scan's, so one line covers them: whose prices, and the close when all of them share it.
-  const closeDay = sharedCloseDay(chosen.map((s) => ({ symbol: s.symbol, stamp: s.lastUpdated, priceDay: s.priceDay, priceFinal: s.priceFinal })));
-  const from = chosen.some((s) => s.sample) ? '' : `, on Yahoo Finance prices${closeDay ? ` to ${closeDay}` : ''}`;
+  // Every figure is the scan's, so one line covers them: whose prices, and the close they share or the days they are from.
+  const stamps = chosen.map((s) => ({ symbol: s.symbol, stamp: s.lastUpdated, priceDay: s.priceDay, priceFinal: s.priceFinal }));
+  const closeDay = sharedCloseDay(stamps);
+  // A sample row's figures are made up, so no day is claimed for them.
+  const priced = chosen.length > 0 && !chosen.some((s) => s.sample) ? `Prices: Yahoo Finance, ${closeDay ? `to ${closeDay}` : priceDaysWords(stamps)}` : null;
   const about = (s: SignalRow) => [s.companyName, industry.get(s.symbol)].filter(Boolean).join(' · ');
+  /**
+   * A chosen row's move with the day it is from, short enough to leave the company room: "+1.2% today", "+1.2% Fri".
+   * "today" only while that day's own session is open, as the table's heading has it. No day stored: "Day not known".
+   */
+  const moved = (s: SignalRow): { text: string; tone: Tone } | null => {
+    const change = dayChange(s);
+    if (!known(change)) return null;
+    const figure = formatSignedPercent(change);
+    // A sample row's figure is made up, so no day is claimed for it.
+    if (s.sample) return { text: figure, tone: signedTone(change) };
+    const session = moveSession(s);
+    const when = !session ? null : session.open && session.day === localDayIso(now, listingOf(s.symbol).zone) ? 'today' : `on ${sessionDayWords(session.day, now)}`;
+    const said = moveWithDay(figure, when);
+    return { text: besideAName(said.text), tone: said.known ? signedTone(change) : 'flat' };
+  };
+  const unscored = chosen.filter((s) => shownScore(s) === null).map((s) => s.symbol);
+  // A score counts to a close of its own, which can be the one before the price: it says which, or that it was not kept.
+  const scored = unscored.length < chosen.length ? scoreDayWords(chosen) ?? 'Scores: Lyra, not every close was recorded' : null;
 
   return (
     <div className="space-y-[12px]">
@@ -171,7 +279,7 @@ export function ComparisonLab({ data }: { data: DashboardData }) {
         matches.length ? (
           <ListCard label="Names to add">
             {matches.map((s) => (
-              <NameRow key={s.symbol} signal={s} about={about(s)} action="Add" onAction={() => add(s.symbol)} />
+              <NameRow key={s.symbol} signal={s} about={about(s)} onAdd={() => add(s.symbol)} />
             ))}
           </ListCard>
         ) : (
@@ -185,89 +293,203 @@ export function ComparisonLab({ data }: { data: DashboardData }) {
 
       {portfolioMissing ? <Notice headline="No holdings match the latest scan." lines={['Your choice is unchanged.']} /> : null}
 
-      {chosen.length ? (
-        <ListCard label="Chosen names">
-          {chosen.map((s) => (
-            <NameRow key={s.symbol} signal={s} about={about(s)} action="Remove" onAction={() => remove(s.symbol)} asOf />
-          ))}
-        </ListCard>
-      ) : null}
+      {/* From 1280 the names and the chart are on the left, with both tables beside them. */}
+      <div className={`grid min-w-0 gap-[12px] ${chosen.length >= 2 ? 'xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] xl:items-start xl:gap-[16px]' : ''}`} data-compare>
+        <div className="grid min-w-0 gap-[12px]">
+          {chosen.length ? (
+            <ListCard label="Chosen names">
+              {chosen.map((s) => (
+                <NameRow key={s.symbol} signal={s} about={s.companyName} slot={charted ? slotOf(s.symbol) : undefined} price={price(s)} move={moved(s)} onRemove={() => remove(s.symbol)} asOf />
+              ))}
+            </ListCard>
+          ) : null}
 
-      {chosen.length < 2 ? (
-        <Notice headline={chosen.length ? 'Pick one more name to compare.' : 'Pick two names to compare.'} lines={['Or start from your portfolio.']} />
-      ) : (
-        <>
-          <section aria-label="Score" className="terminal-panel rounded-panel p-[16px]">
-            <TopScore names={chosen} />
-          </section>
-          <section aria-label="Side by side" className="terminal-panel rounded-panel px-4">
-            <CompareTable
-              caption={`${ordered.map((s) => s.symbol).join(', ')} side by side, ordered by ${sort.measure.toLowerCase()}`}
-              names={ordered.map((s) => s.symbol)}
-              rows={MEASURES.map((m) => ({ measure: headed(m.name), values: ordered.map((s) => figure(m, s)) }))}
-              sorted={{ ...sort, measure: headed(sort.measure) }}
-              onSort={(heading) => sortBy(heading === move.heading ? MOVE : heading)}
-            />
-          </section>
-        </>
-      )}
+          {chosen.length < 2 ? (
+            <Notice headline={chosen.length ? 'Add one more name to compare.' : 'Pick two names to compare.'} lines={chosen.length ? undefined : ['Or start from your portfolio.']} />
+          ) : null}
+
+          {charted ? (
+            <section ref={resultRef} tabIndex={-1} aria-label="Over time" aria-busy={ready ? undefined : true} className={`${CARD} p-[16px]`}>
+              <OverTime span={span} lines={drawn} read={Boolean(ready)} chosen={chosen.map((s) => s.symbol)} />
+              {ready && !drawn ? (
+                <div ref={retryBox} className="mt-[8px]">
+                  <Action quiet onClick={() => {
+                    retryFocus.current = retryBox.current?.contains(document.activeElement) ? key : null;
+                    setRead(null);
+                    setRetry((n) => n + 1);
+                  }}>Try again</Action>
+                </div>
+              ) : null}
+              {!ready || drawn ? (
+                <div className="mt-[8px]">
+                  <SpanSwitch label="Period" value={span} onChange={setSpan} options={COMPARE_SPANS.map((value) => ({ value, label: value }))} />
+                </div>
+              ) : null}
+              {!ready ? (
+                <div className="mt-[8px]">
+                  <ChartOutline tall={176} />
+                  <span className="sr-only">Reading the daily prices</span>
+                </div>
+              ) : drawn ? (
+                <div className="mt-[8px]">
+                  <LinesChart
+                    lines={drawn.lines.map((line) => ({ name: line.symbol, points: line.points, slot: slotOf(line.symbol) }))}
+                    days={compareFootDays(drawn.days)}
+                    label={`${list(drawn.lines.map((line) => line.symbol))} over ${SPAN_WORDS[span]}, each from its close on ${withWeekday(drawn.days[0]!)}${drawn.lines.some((line) => line.late) ? ' or its first stored day after it' : ''}: ${drawn.lines.map((line) => `${line.symbol} ${formatSignedPercent(line.changePct)}${line.late ? ` from ${noYear(line.from)}` : ''}`).join(', ')}`}
+                  />
+                </div>
+              ) : null}
+            </section>
+          ) : null}
+        </div>
+
+        {chosen.length >= 2 ? (
+          <div className="grid min-w-0 gap-[12px]">
+            <section aria-label="Side by side" className={`${CARD} px-4`}>
+              <CompareTable {...table(figures, 'side by side')} />
+            </section>
+            <section aria-label="Scores and signals" className={`${CARD} px-4`}>
+              {/* On a phone the scores are one tap down. From 1280 both tables are open, under a plain heading. */}
+              <button
+                type="button"
+                aria-expanded={scoresOpen}
+                aria-controls={scoresId}
+                onClick={() => setScoresOpen((was) => !was)}
+                className="flex h-[52px] min-h-11 w-full items-center justify-between gap-[12px] text-left text-body font-semibold text-ink xl:hidden"
+              >
+                Scores and signals
+                <ChevronDown aria-hidden size={ICON.small} strokeWidth={ICON.stroke} className={`shrink-0 text-ink-3 transition-transform ${scoresOpen ? 'rotate-180' : ''}`} />
+              </button>
+              <h2 className="hidden pt-[16px] text-body font-[650] text-ink xl:block">Scores and signals</h2>
+              <div id={scoresId} data-scores className={`pb-[12px] ${scoresOpen ? '' : 'hidden xl:block'}`}>
+                <CompareTable {...table(SCORES, 'scores and signals')} />
+                {unscored.length ? (
+                  <p className="mt-[8px] text-xs text-ink-2">
+                    {unscored.length === chosen.length ? 'Not scored yet.' : `${list(unscored)} ${unscored.length > 1 ? 'are' : 'is'} not scored yet.`}
+                  </p>
+                ) : null}
+                <ScoreLabel />
+              </div>
+            </section>
+          </div>
+        ) : null}
+      </div>
 
       <Action quiet={chosen.length > 0} wide onClick={usePortfolio}>
         Use my portfolio
       </Action>
-      <SourceLine words={chosen.length ? `From the latest scan only${from}. No history is kept per name yet` : 'From the latest scan only'} />
+      {priced ? <SourceLine lines={[{ text: priced }, ...(scored ? [{ text: scored }] : [])]} /> : <SourceLine source="Scores: the latest scan" />}
     </div>
   );
 }
 
 /**
- * The higher score among the chosen names, as the render's .fig. Scores compare as printed (rounded), a
- * tie names every name that holds it, and a name with no score is left out and said to be.
+ * Which name did better over the period, as the drawing's lead figure: the one ahead with its change, the others in
+ * the small line. Changes are compared as printed, so two names that both read +8.9% are level. A name whose record
+ * starts part-way through the period says the day its line starts; one with no daily prices says it has no line.
  */
-function TopScore({ names }: { names: SignalRow[] }) {
-  const scored = names.filter((s) => shownScore(s) !== null);
-  const unscored = names.filter((s) => shownScore(s) === null).map((s) => s.symbol);
-  if (!scored.length) return <p className="text-body font-semibold text-ink">Not scored yet.</p>;
-  const best = Math.max(...scored.map((s) => shownScore(s) as number));
-  const leaders = scored.filter((s) => shownScore(s) === best);
-  const label = leaders.length > 1 ? 'Same score' : scored.length === 2 ? 'Higher score' : scored.length === 1 ? 'Score' : 'Highest score';
-  const note = leaders.length > 1 ? leaders.map((s) => s.symbol).join(' and ') : `${leaders[0].symbol} · ${leaders[0].companyName}`;
+function OverTime({ span, lines, read, chosen }: { span: CompareSpan; lines: ReturnType<typeof compareLines>; read: boolean; chosen: string[] }) {
+  const words = SPAN_WORDS[span];
+  // The headline's room while the prices are read, so the chart under it does not move when they arrive.
+  if (!read) {
+    return (
+      <div aria-hidden className="grid gap-[8px] pb-[4px]">
+        <span data-skeleton className={`block h-[16px] w-1/2 ${SKELETON}`} />
+        <span data-skeleton className={`block h-[34px] w-3/5 ${SKELETON}`} />
+        <span data-skeleton className={`block h-[16px] w-2/5 ${SKELETON}`} />
+      </div>
+    );
+  }
+  if (!lines) {
+    return (
+      <p className="text-sub text-ink-2">
+        <Sentences plain headline="The daily prices could not be read just now." lines={['No chart is drawn.']} />
+      </p>
+    );
+  }
+  const shown = (pct: number) => formatSignedPercent(pct);
+  // Only names with the whole period can be ahead or level: a change over four weeks is not a better year.
+  const whole = lines.lines.filter((line) => !line.late);
+  const ranked = [...(whole.length ? whole : lines.lines)].sort((a, b) => b.changePct - a.changePct || a.symbol.localeCompare(b.symbol));
+  const top = ranked[0]!;
+  const level = ranked.filter((line) => shown(line.changePct) === shown(top.changePct));
+  // The others follow in the order they were chosen, the order of the rows above.
+  const others = lines.lines.filter((line) => !level.includes(line)).map((line) => `${line.symbol} ${shown(line.changePct)}`).join(' · ');
+  const late = lines.lines.filter((line) => line.late).map((line) => `${line.symbol} starts ${noYear(line.from)}, its first stored day.`);
+  const missing = chosen.filter((symbol) => !lines.lines.some((line) => line.symbol === symbol));
+  const facts = [...late, ...(missing.length ? [`${list(missing)} ${missing.length > 1 ? 'have' : 'has'} no daily prices, so no line.`] : [])];
   return (
     <>
-      <HeadlineFigure label={label} value={`${best}`} note={note} />
-      {unscored.length ? (
-        <p className="mt-[8px] text-xs text-ink-2">
-          {unscored.join(' and ')} {unscored.length > 1 ? 'are' : 'is'} not scored yet, so {unscored.length > 1 ? 'they are' : 'it is'} left out.
+      {ranked.length === 1 ? (
+        <HeadlineFigure label={`Over ${words}`} value={`${top.symbol} ${shown(top.changePct)}`} note={others || undefined} />
+      ) : level.length > 1 ? (
+        <HeadlineFigure label={`Level over ${words}`} value={shown(top.changePct)} note={[list(lines.lines.filter((line) => level.includes(line)).map((line) => line.symbol)), others].filter(Boolean).join(' · ')} />
+      ) : (
+        <HeadlineFigure label={`Ahead over ${words}`} value={`${top.symbol} ${shown(top.changePct)}`} note={others} />
+      )}
+      {facts.length ? (
+        <p className="mt-[2px] text-xs text-ink-3">
+          <Sentences plain headline={facts[0]!} lines={facts.slice(1)} />
         </p>
       ) : null}
-      <ScoreLabel />
     </>
   );
 }
 
-/** A name in a list: logo, ticker, company and industry, and one word that acts (Add or Remove). */
-function NameRow({ signal, about, action, onAction, asOf = false }: { signal: SignalRow; about: string; action: 'Add' | 'Remove'; onAction: () => void; asOf?: boolean }) {
+/**
+ * A name in a list: logo, ticker, company and industry. A name to add ends in the word Add. A chosen name carries
+ * the colour of its line, leads with its price and the day's move, and ends in a cross that removes it.
+ */
+function NameRow({ signal, about, onAdd, onRemove, slot, price: close, move, asOf = false }: {
+  signal: SignalRow;
+  about: string;
+  onAdd?: () => void;
+  onRemove?: () => void;
+  /** The colour of this name's line, where a chart is drawn. */
+  slot?: SeriesSlot;
+  price?: number | null;
+  move?: { text: string; tone: Tone } | null;
+  asOf?: boolean;
+}) {
+  // A name you add from has only "Add" beside it, so its company stays under its ticker. A chosen one has a price and a
+  // cross beside it: under 375px its company takes a line of its own, the row's whole width, so no word is ever broken.
+  const chosen = Boolean(onRemove);
+  const named = Boolean(about) || (asOf && signal.priceFinal === false);
+  const both = !named ? '' : chosen ? 'min-[375px]:row-span-2' : 'row-span-2';
   return (
-    <li className="flex min-h-[52px] items-center gap-[12px] border-b border-line py-[8px] last:border-b-0">
-      <TickerLogo symbol={signal.symbol} companyName={signal.companyName} size={36} drawn />
-      <span className="min-w-0 flex-1">
-        <span className="flex items-center gap-[8px] text-body font-semibold text-ink">
-          {signal.symbol}
-          {signal.sample === true ? <DataMark kind="sample" /> : hourlyMark(signal)}
-        </span>
-        {about ? <span className="block break-words text-xs text-ink-3">{about}</span> : null}
-        {/* Each chosen name whose session is still open says its figures are a finished day's. */}
-        {asOf ? <AsOfMark open={signal.priceFinal === false} scoredThrough={signal.scoredThrough} className="block" /> : null}
+    <li className="grid min-h-[52px] grid-cols-[auto_minmax(min-content,1fr)_minmax(0,auto)_auto] items-center gap-x-[8px] border-b border-line py-[8px] last:border-b-0">
+      <span className={`col-start-1 row-start-1 flex items-center gap-[8px] ${both}`}>
+        {slot !== undefined ? <span aria-hidden data-line-dot className={`h-[8px] w-[8px] shrink-0 rounded-full ${seriesLook(slot).bg}`} /> : null}
+        <TickerLogo symbol={signal.symbol} companyName={signal.companyName} size={36} drawn />
       </span>
-      <button
-        type="button"
-        title={action}
-        aria-label={`${action} ${signal.symbol}`}
-        onClick={onAction}
-        className={`inline-flex min-h-11 min-w-11 shrink-0 items-center justify-end text-sub font-medium hover:underline ${action === 'Remove' ? 'text-ink-3' : 'text-blue-info'} ${TAP}`}
-      >
-        {action}
-      </button>
+      {/* The ticker keeps its whole width: a mark beside it, or the day of the move, goes to a second line first. */}
+      <span className={`col-start-2 row-start-1 flex min-w-0 flex-wrap items-center gap-x-[8px] text-body font-semibold text-ink ${!named ? '' : chosen ? 'min-[375px]:self-end' : 'self-end'}`}>
+        {signal.symbol}
+        {signal.sample === true ? <DataMark kind="sample" /> : hourlyMark(signal)}
+      </span>
+      {named ? (
+        <span data-row-company className={`row-start-2 ${chosen ? 'col-span-full mt-[4px] w-0 min-w-full min-[375px]:col-span-1 min-[375px]:col-start-2 min-[375px]:mt-0 min-[375px]:w-auto min-[375px]:min-w-0 min-[375px]:self-start' : 'col-start-2 min-w-0 self-start'}`}>
+          {about ? <span className="block break-words text-xs text-ink-3">{about}</span> : null}
+          {/* Each chosen name whose session is still open says its figures are a finished day's. */}
+          {asOf ? <AsOfMark open={signal.priceFinal === false} scoredThrough={signal.scoredThrough} className="block" /> : null}
+        </span>
+      ) : null}
+      {onRemove ? (
+        <span className={`col-start-3 row-start-1 min-w-0 text-right ${both}`} data-row-price>
+          <span className="block text-body font-semibold tabular-nums text-ink">{close == null ? '-' : formatListingPrice(close, signal.symbol)}</span>
+          {move ? <span className={`block text-xs tabular-nums ${TONE_TEXT[move.tone]}`}>{move.text}</span> : null}
+        </span>
+      ) : null}
+      {onRemove ? (
+        // The cross stands on the card's own edge: the room round it is for the finger, inside the card's margin.
+        <button type="button" title="Remove" aria-label={`Remove ${signal.symbol}`} onClick={onRemove} className={`col-start-4 row-start-1 -ml-[8px] -mr-[14px] inline-flex min-h-11 min-w-11 items-center justify-center text-ink-3 hover:text-ink ${both} ${TAP}`}>
+          <X aria-hidden size={ICON.small} strokeWidth={ICON.stroke} />
+        </button>
+      ) : (
+        <button type="button" title="Add" aria-label={`Add ${signal.symbol}`} onClick={onAdd} className={`col-start-4 row-start-1 inline-flex min-h-11 min-w-11 items-center justify-end text-sub font-medium text-blue-info hover:underline ${both} ${TAP}`}>
+          Add
+        </button>
+      )}
     </li>
   );
 }

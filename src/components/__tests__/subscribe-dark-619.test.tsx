@@ -32,14 +32,17 @@ describe('/subscribe follows the theme (row 619)', () => {
     expect(container.querySelector('main style')).toBeNull();
   });
 
+  // Not the picture in a logo tile (circle-subscribe-v3.html draws NVIDIA's in the sample): a company's logo keeps its own
+  // white ground in both themes, on every screen. The tile around it is checked like everything else.
   it('draws no light colour literal on the sign-up or any link result', async () => {
     for (const params of [{}, { confirmed: '0' }, { confirmed: '1' }, { unsubscribed: '1' }, { unsubscribed: '0' }] as Record<string, string>[]) {
       const container = await renderSubscribe(params);
-      const uses = [...container.querySelectorAll('*')].flatMap((el) => [...el.classList].filter((cls) => LIGHT.test(cls)).map((cls) => `${el.tagName} ${cls}`));
+      const uses = [...container.querySelectorAll('*')].filter((el) => !el.matches('[data-logo] > img')).flatMap((el) => [...el.classList].filter((cls) => LIGHT.test(cls)).map((cls) => `${el.tagName} ${cls}`));
       expect(uses, JSON.stringify(params)).toEqual([]);
       cleanup();
     }
-    // The check is not empty: the old ground would be caught.
+    // The check is not empty: the old ground would be caught, and so would white anywhere but in a logo.
+    expect(LIGHT.test('bg-white')).toBe(true);
     expect(LIGHT.test('bg-[#F7F6F2]')).toBe(true);
   });
 });

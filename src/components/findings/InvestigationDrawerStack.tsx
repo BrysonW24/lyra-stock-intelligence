@@ -4,7 +4,9 @@ import { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Globe, Landmark, Newspaper, ScrollText, TrendingUp, type LucideIcon } from 'lucide-react';
 import { OpeningRow } from '@/components/ScreenKitForms';
 import { Action, ICON, IconTile, ListCard, PlainRow, type TileGroup } from '@/components/ScreenKit';
-import { aboutWords } from './FindingCard';
+import { OPENED_COLUMN } from '@/components/radar/Beside';
+import { ClosesPrice, lastCloseFigure, OpenedPrice, PriceCard } from '@/components/radar/OpenedPrice';
+import { companyWords, findingDay, foundWords, markedDay, StateTag } from './FindingCard';
 import { ScoreLabel } from '@/components/track-record/ScoreLabel';
 import { DataLabel } from '@/components/phone/DataLabel';
 import { isSupabaseConfigured } from '@/lib/supabase/client';
@@ -13,7 +15,10 @@ import { openLauncher } from '@/lib/launcher-events';
 import { askOnRecord } from '@/components/chat/card-questions';
 import { STATE_WORD, type DrawerStackItem, type EvidenceSourceType, type Finding, type FindingState } from '@/lib/findings/types';
 import { loadAi } from '@/lib/account';
-import { buildAllowedMetrics, buildDefaultGenUIView, type GenUIView } from '@/lib/findings/genui';
+import { EXAMPLE_CLOSES } from '@/lib/findings/demo-findings';
+import type { TickerPageMode } from '@/lib/ticker-screen';
+import type { SignalRow } from '@/types/scanner';
+import { buildAllowedMetrics, buildDefaultGenUIView, type GenUIView } from '@/lib/findings/default-view';
 
 /**
  * The nested investigation drawer. Renders the TOP item of the stack as a right-side panel
@@ -41,11 +46,16 @@ interface Props {
    * link opens a layer with no list (and no list notice) behind it.
    */
   example?: boolean;
+  /** Today's scan row for the finding's name, for its price and move. Without one the newest close leads. */
+  signal?: SignalRow;
+  mode?: TickerPageMode;
+  /** On a laptop the finding is a column beside the list, not a sheet over it: the list stays in use, so nothing is held or trapped. */
+  beside?: boolean;
 }
 
 const confidenceTone: Record<string, string> = { high: 'text-positive', medium: 'text-accent', low: 'text-ink-3' };
 
-export function InvestigationDrawerStack({ finding, stack, onPush, onBack, onClose, enableLifecycle, onLifecycleChange, mapLink = true, example = false }: Props) {
+export function InvestigationDrawerStack({ finding, stack, onPush, onBack, onClose, enableLifecycle, onLifecycleChange, mapLink = true, example = false, signal, mode = 'supabase', beside = false }: Props) {
   const isOpen = stack.length > 0 && Boolean(finding);
   const asideRef = useRef<HTMLElement>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
@@ -56,7 +66,7 @@ export function InvestigationDrawerStack({ finding, stack, onPush, onBack, onClo
   // register in the dialog stack, lock the page scroll behind. Keyed on [isOpen] only
   // so pushing deeper into the stack cannot re-capture the restore target.
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || beside) return;
     const previousFocus = document.activeElement as HTMLElement | null;
     closeBtnRef.current?.focus();
     const panel = asideRef.current;
@@ -67,7 +77,16 @@ export function InvestigationDrawerStack({ finding, stack, onPush, onBack, onClo
       unregister?.();
       letGo();
     };
-  }, [isOpen]);
+  }, [isOpen, beside]);
+
+  // Beside the list each finding, and each layer of one, starts at its top with the cursor on its way back. The list
+  // takes the cursor again when the finding closes (FindingsFeed).
+  const layer = stack.map((item) => `${item.type}:${item.id}`).join('~');
+  useEffect(() => {
+    if (!isOpen || !beside) return;
+    if (asideRef.current) asideRef.current.scrollTop = 0;
+    closeBtnRef.current?.focus({ preventScroll: true });
+  }, [isOpen, beside, layer]);
 
   // Esc mirrors the on-screen Back affordance: pop one level while deep in an
   // investigation, close only from the top level. Tab stays contained.
@@ -75,78 +94,96 @@ export function InvestigationDrawerStack({ finding, stack, onPush, onBack, onClo
     if (!isOpen) return;
     const onKey = (e: KeyboardEvent) => {
       // Ask or Feedback can be open over this drawer: Escape is theirs then.
-      if (e.key === 'Escape' && (!asideRef.current || isTopDialog(asideRef.current))) {
+      // Beside the list it is no dialog, so Escape is any open one's first.
+      if (e.key === 'Escape' && (beside ? !document.querySelector('[aria-modal="true"]') : !asideRef.current || isTopDialog(asideRef.current))) {
         if (depthRef.current > 1) onBack();
         else onClose();
       }
-      containFocus(asideRef.current, e);
+      if (!beside) containFocus(asideRef.current, e);
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [isOpen, onBack, onClose]);
+  }, [isOpen, beside, onBack, onClose]);
 
   if (stack.length === 0 || !finding) return null;
   const top = stack[stack.length - 1];
+  // An example's day is made up, so only a reader's own finding says when it was found.
+  const about = companyWords(finding, signal?.companyName);
+  const found = !example && finding.createdAt ? `Found ${findingDay(finding.createdAt)}` : null;
 
+  const panel = (
+    <aside
+      ref={asideRef}
+      role={beside ? 'region' : 'dialog'}
+      aria-modal={beside ? undefined : true}
+      aria-label="Investigation detail"
+      className={beside ? OPENED_COLUMN : 'flex h-full w-full max-w-xl flex-col border-l border-line bg-ground shadow-2xl md:w-[34rem]'}
+      style={beside ? undefined : { paddingBottom: 'env(safe-area-inset-bottom)', paddingRight: 'env(safe-area-inset-right)' }}
+    >
+      {/* An opened finding heads as explore-findings-v3.html draws it: back to the list, the name it is about and
+          its status. One about no one company leads with what was found. A layer deeper keeps the breadcrumb, with
+          Back one layer and Close. */}
+      {stack.length === 1 && top.type === 'finding' ? (
+        <div className="flex items-center gap-2 border-b border-line px-3 py-2 pt-[max(0.5rem,env(safe-area-inset-top))]">
+          <button ref={closeBtnRef} type="button" onClick={onClose} aria-label="Back" className="grid h-11 w-11 shrink-0 place-items-center text-ink-2 hover:text-ink">
+            <ChevronLeft aria-hidden size={ICON.body} strokeWidth={ICON.stroke} />
+          </button>
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 pr-1">
+              <h2 className="min-w-0 break-words text-title font-bold leading-tight tracking-[-0.01em] text-ink">{finding.symbol ?? finding.title}</h2>
+              <StateTag state={finding.state} />
+            </div>
+            {about || found ? (
+              <p className="break-words text-sm text-ink-3">
+                {about ? <span>{about}</span> : null}
+                {about && found ? ' · ' : null}
+                {found ? <span className="whitespace-nowrap">{found}</span> : null}
+              </p>
+            ) : null}
+          </div>
+        </div>
+      ) : (
+        <div className="flex items-center gap-2 border-b border-line px-3 py-2 pt-[max(0.5rem,env(safe-area-inset-top))]">
+          {stack.length > 1 && (
+            <button type="button" onClick={onBack} className="inline-flex min-h-11 items-center gap-0.5 rounded-cell px-2 text-xs text-ink-2 hover:text-ink">
+              <ChevronLeft aria-hidden size={16} /> Back
+            </button>
+          )}
+          <nav className="min-w-0 flex-1 truncate text-xs text-ink-3">
+            {stack.map((item, i) => (
+              <span key={`${item.type}:${item.id}:${i}`}>
+                {i > 0 && <span className="px-1 text-line-hair">/</span>}
+                <span className={i === stack.length - 1 ? 'text-ink-2' : ''}>{item.title || item.id}</span>
+              </span>
+            ))}
+          </nav>
+          <button ref={closeBtnRef} type="button" onClick={onClose} className="inline-flex min-h-11 items-center rounded-cell px-2 text-xs text-ink-2 hover:text-ink">
+            Close
+          </button>
+        </div>
+      )}
+
+      <div className="min-h-0 flex-1 overflow-y-auto p-3">
+        {example && <DataLabel kind="example" phrase="A made-up example, not a finding for you." />}
+        {top.type === 'finding' && (
+          <FindingBody finding={finding} onPush={onPush} enableLifecycle={enableLifecycle} onLifecycleChange={onLifecycleChange} mapLink={mapLink} example={example} signal={signal} mode={mode} />
+        )}
+        {top.type === 'evidence' && <EvidenceBody finding={finding} evidenceId={top.id} onPush={onPush} />}
+        {top.type === 'source_record' && <SourceRecordBody finding={finding} evidenceId={top.id} />}
+        {(top.type === 'company' || top.type === 'theme' || top.type === 'supply_chain_node' || top.type === 'investor') && (
+          <EntityBody finding={finding} entityId={top.id} onPush={onPush} />
+        )}
+        {top.type === 'risk' && <RiskBody finding={finding} riskId={top.id} />}
+        {top.type === 'genui' && <GenUIBody finding={finding} example={example} onPush={onPush} />}
+      </div>
+    </aside>
+  );
+  if (beside) return panel;
   return (
     // !m-0: a spaced column around the drawer (space-y) would give it a top margin, and the page would show above its head.
     <div className="fixed inset-0 z-50 !m-0 flex">
       <div className="flex-1 bg-black/50 backdrop-blur-sm" onClick={onClose} aria-hidden />
-      <aside
-        ref={asideRef}
-        role="dialog"
-        aria-modal="true"
-        aria-label="Investigation detail"
-        className="flex h-full w-full max-w-xl flex-col border-l border-line bg-ground shadow-2xl md:w-[34rem]"
-        style={{ paddingBottom: 'env(safe-area-inset-bottom)', paddingRight: 'env(safe-area-inset-right)' }}
-      >
-        {/* An opened finding heads as explore-findings.html draws it: back to the list, what was found and the
-            name it is about. A layer deeper keeps the breadcrumb, with Back one layer and Close. */}
-        {stack.length === 1 && top.type === 'finding' ? (
-          <div className="flex items-center gap-2 border-b border-line px-3 py-2 pt-[max(0.5rem,env(safe-area-inset-top))]">
-            <button ref={closeBtnRef} type="button" onClick={onClose} aria-label="Back" className="grid h-11 w-11 shrink-0 place-items-center text-ink-2 hover:text-ink">
-              <ChevronLeft aria-hidden size={ICON.body} strokeWidth={ICON.stroke} />
-            </button>
-            <div className="min-w-0">
-              <h2 className="break-words text-title font-bold leading-tight tracking-[-0.01em] text-ink">{finding.title}</h2>
-              {aboutWords(finding) ? <p className="break-words text-sm text-ink-3">{aboutWords(finding)}</p> : null}
-            </div>
-          </div>
-        ) : (
-          <div className="flex items-center gap-2 border-b border-line px-3 py-2 pt-[max(0.5rem,env(safe-area-inset-top))]">
-            {stack.length > 1 && (
-              <button type="button" onClick={onBack} className="inline-flex min-h-11 items-center gap-0.5 rounded-cell px-2 text-xs text-ink-2 hover:text-ink">
-                <ChevronLeft aria-hidden size={16} /> Back
-              </button>
-            )}
-            <nav className="min-w-0 flex-1 truncate text-xs text-ink-3">
-              {stack.map((item, i) => (
-                <span key={`${item.type}:${item.id}:${i}`}>
-                  {i > 0 && <span className="px-1 text-line-hair">/</span>}
-                  <span className={i === stack.length - 1 ? 'text-ink-2' : ''}>{item.title || item.id}</span>
-                </span>
-              ))}
-            </nav>
-            <button ref={closeBtnRef} type="button" onClick={onClose} className="inline-flex min-h-11 items-center rounded-cell px-2 text-xs text-ink-2 hover:text-ink">
-              Close
-            </button>
-          </div>
-        )}
-
-        <div className="min-h-0 flex-1 overflow-y-auto p-3">
-          {example && <DataLabel kind="example" phrase="A made-up example, not a finding for you." />}
-          {top.type === 'finding' && (
-            <FindingBody finding={finding} onPush={onPush} enableLifecycle={enableLifecycle} onLifecycleChange={onLifecycleChange} mapLink={mapLink} example={example} />
-          )}
-          {top.type === 'evidence' && <EvidenceBody finding={finding} evidenceId={top.id} onPush={onPush} />}
-          {top.type === 'source_record' && <SourceRecordBody finding={finding} evidenceId={top.id} />}
-          {(top.type === 'company' || top.type === 'theme' || top.type === 'supply_chain_node' || top.type === 'investor') && (
-            <EntityBody finding={finding} entityId={top.id} onPush={onPush} />
-          )}
-          {top.type === 'risk' && <RiskBody finding={finding} riskId={top.id} />}
-          {top.type === 'genui' && <GenUIBody finding={finding} onPush={onPush} />}
-        </div>
-      </aside>
+      {panel}
     </div>
   );
 }
@@ -156,12 +193,10 @@ export function InvestigationDrawerStack({ finding, stack, onPush, onBack, onClo
 const DATE_NOT_KNOWN = 'Date not known';
 
 /** "11 Dec" from an ISO date, or the text as given when it is not one. */
-function shortDay(iso: string): string {
-  if (!iso) return DATE_NOT_KNOWN;
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleDateString('en-AU', { day: 'numeric', month: 'short', timeZone: 'Australia/Sydney' });
-}
+const shortDay = (iso: string): string => (iso ? findingDay(iso) : DATE_NOT_KNOWN);
+
+/** The same credit follows the saved score into the generated view, even when opened by a direct link. */
+const scoreCredit = (finding: Finding) => `${finding.type === 'scanner_signal' ? "Lyra's scan" : 'Lyra'}, ${finding.createdAt ? shortDay(finding.createdAt) : 'day not known'}`;
 
 /** Each kind of evidence as a tile, as explore-findings.html draws them: a record in Research's colour, a reading of the market in Discover's. */
 const EVIDENCE_TILE: Record<EvidenceSourceType, { icon: LucideIcon; group: TileGroup }> = {
@@ -175,9 +210,9 @@ const EVIDENCE_TILE: Record<EvidenceSourceType, { icon: LucideIcon; group: TileG
 };
 
 /**
- * An opened finding, top to bottom as explore-findings.html draws it: its status and score, the evidence
- * (each opens its own layer), what could be wrong (the finding's own risks, each opening its layer), the
- * connections map and Open. The summary, why it surfaced, the six-part score, the timeline and the actions
+ * An opened finding, top to bottom as explore-findings-v3.html draws it: its price over daily closes with a dot on the
+ * day of the evidence, the evidence with the score as its last row (each piece opens its own layer), what could be
+ * wrong (the finding's own risks, each opening its layer), the connections map and Open. The summary, why it surfaced, the six-part score, the timeline and the actions
  * wait one tap deeper, a closed row each.
  */
 function FindingBody({
@@ -187,6 +222,8 @@ function FindingBody({
   onLifecycleChange,
   mapLink = true,
   example = false,
+  signal,
+  mode,
 }: {
   finding: Finding;
   onPush: (i: DrawerStackItem) => void;
@@ -194,25 +231,26 @@ function FindingBody({
   onLifecycleChange?: () => void;
   mapLink?: boolean;
   example?: boolean;
+  signal?: SignalRow;
+  mode: TickerPageMode;
 }) {
   const s = finding.scores;
+  const day = markedDay(finding);
+  const madeUp = example && finding.symbol ? EXAMPLE_CLOSES[finding.symbol] : undefined;
 
   return (
     <div className="space-y-[16px]">
-      {/* An example's day is made up, so only a reader's own finding says when it was found. */}
-      <ListCard label="Status and score">
-        <PlainRow
-          name="Status"
-          second={example ? undefined : finding.createdAt ? `Found ${shortDay(finding.createdAt)}` : DATE_NOT_KNOWN}
-          tag={{ label: STATE_WORD[finding.state], kind: finding.state === 'Review risk' ? 'caution' : 'info' }}
-        />
-        <PlainRow name="Score" value={s.total === 0 ? 'NR' : String(s.total)} />
-      </ListCard>
-      {/* A reader's own finding carries the scan's score; an example's is made up, of no name. */}
-      {!example && s.total !== 0 && <ScoreLabel />}
+      {madeUp ? (
+        <PriceCard symbol={finding.symbol!} figure={{ ...lastCloseFigure(madeUp)!, label: 'Price' }} closes={{ kind: 'read', series: madeUp }} day={day} source="Made-up closes, for the example" />
+      ) : example || !finding.symbol ? null : signal ? (
+        <OpenedPrice signal={signal} mode={mode} example={false} day={day} />
+      ) : (
+        <ClosesPrice symbol={finding.symbol} day={day} />
+      )}
 
-      {finding.evidence.length > 0 && (
-        <ListCard title="Evidence">
+      {(finding.evidence.length > 0 || s.total !== 0) && (
+        // What was found, in full, since the page's own title is the name it is about.
+        <ListCard title="Evidence" sub={finding.symbol ? foundWords(finding) : undefined}>
           {finding.evidence.map((ev) => {
             const tile = EVIDENCE_TILE[ev.sourceType] ?? EVIDENCE_TILE.filing;
             return (
@@ -232,8 +270,18 @@ function FindingBody({
               </li>
             );
           })}
+          {/* A finding that was not rated has no score to show here; The scores, below, says NR. */}
+          {s.total !== 0 ? (
+            <PlainRow
+              name="Score"
+              second={example ? undefined : scoreCredit(finding)}
+              value={String(s.total)}
+            />
+          ) : null}
         </ListCard>
       )}
+      {/* A reader's own finding carries the scan's score; an example's is made up, of no name. */}
+      {!example && s.total !== 0 && <ScoreLabel />}
 
       {finding.risks.length > 0 && (
         <ListCard title="What could be wrong">
@@ -430,13 +478,31 @@ function SourceRecordBody({ finding, evidenceId }: { finding: Finding; evidenceI
 function EntityBody({ finding, entityId, onPush }: { finding: Finding; entityId: string; onPush: (i: DrawerStackItem) => void }) {
   const entity = finding.entities.find((e) => e.id === entityId);
   if (!entity) return <Missing />;
+  // Same-name companies still need distinct destinations when read out of context.
+  const connectionName = (item: Finding['entities'][number]) => {
+    if (item.type !== 'company') return item.name;
+    const peers = finding.entities.filter((e) => e.type === 'company' && e.name === item.name);
+    if (peers.length < 2) return item.name;
+    const codes = peers.map((e) => e.ref?.trim() || e.id);
+    const code = new Set(codes).size === peers.length ? item.ref?.trim() || item.id : item.id;
+    return `${item.name} (${code})`;
+  };
+  const focusName = connectionName(entity);
   // Connected entities via relationships (either direction).
   const connections = finding.relationships
     .filter((r) => r.fromEntityId === entityId || r.toEntityId === entityId)
     .map((r) => {
       const otherId = r.fromEntityId === entityId ? r.toEntityId : r.fromEntityId;
       const other = finding.entities.find((e) => e.id === otherId);
-      return other ? { other, rel: r.relationshipType } : null;
+      if (!other) return null;
+      // A connection may be announced without the drawer heading. Keep both ends in the sentence.
+      const peerName = connectionName(other);
+      const supply = r.relationshipType === 'supplies'
+        ? r.fromEntityId === entityId
+          ? `${focusName} supplies ${peerName}`
+          : `${focusName} is supplied by ${peerName}`
+        : undefined;
+      return { other, rel: r.relationshipType, supply, peerName };
     })
     .filter((c): c is NonNullable<typeof c> => Boolean(c));
   // Evidence that touches this entity - the proof attached to the node, walkable from the graph too.
@@ -480,9 +546,15 @@ function EntityBody({ finding, entityId, onPush }: { finding: Finding; entityId:
         <Section title="Connected">
           <div className="space-y-1">
             {connections.map((c, i) => (
-              <button key={i} type="button" onClick={() => onPush({ type: drawerTypeForEntity(c.other.type), id: c.other.id, title: c.other.name })} className="flex min-h-11 md:min-h-7 md:[@media(pointer:coarse)]:min-h-11 w-full items-center justify-between rounded-cell border border-line px-2 py-1 text-left transition hover:border-line-strong">
-                <span className="text-xs text-ink-title">{c.other.name}</span>
-                <span className="text-xs uppercase tracking-[0.08em] text-ink-3">{c.rel.replace(/_/g, ' ')} -&gt;</span>
+              <button
+                key={i}
+                type="button"
+                aria-label={c.supply ? `Open ${c.peerName}. ${c.supply}` : undefined}
+                onClick={() => onPush({ type: drawerTypeForEntity(c.other.type), id: c.other.id, title: c.other.name })}
+                className="flex min-h-11 md:min-h-7 md:[@media(pointer:coarse)]:min-h-11 w-full items-center justify-between gap-2 rounded-cell border border-line px-2 py-1 text-left transition hover:border-line-strong"
+              >
+                <span className="min-w-0 break-words text-xs text-ink-title">{c.supply ?? c.other.name}</span>
+                <span className="text-xs uppercase tracking-[0.08em] text-ink-3">{!c.supply && c.rel.replace(/_/g, ' ')} -&gt;</span>
               </button>
             ))}
           </div>
@@ -579,7 +651,7 @@ function LifecycleControls({ finding, onChange }: { finding: Finding; onChange?:
 
 // ---- GenUI (AI-composed view, deterministic numbers) ----------------------------------------
 
-function GenUIBody({ finding, onPush }: { finding: Finding; onPush: (i: DrawerStackItem) => void }) {
+function GenUIBody({ finding, example, onPush }: { finding: Finding; example: boolean; onPush: (i: DrawerStackItem) => void }) {
   const [view, setView] = useState<GenUIView | null>(null);
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
 
@@ -628,6 +700,7 @@ function GenUIBody({ finding, onPush }: { finding: Finding; onPush: (i: DrawerSt
           if (!cells.length) return null;
           return (
             <Section key={i} title={b.title || 'Metrics'}>
+              {!example ? <p className="mb-1 text-xs text-ink-3">{scoreCredit(finding)}</p> : null}
               <div className="grid grid-cols-3 gap-1.5">
                 {cells.map((m) => (
                   <div key={m.key} className="rounded-cell bg-well p-1.5">

@@ -224,10 +224,11 @@ def test_model_health_reports_calibration_once_matured():
     for i in range(60):
         prob = (i % 10) / 10.0
         pid = f"p{i}"
-        preds.append({"id": pid, "probability": prob, "winner_similarity": prob * 100,
+        preds.append({"id": pid, "symbol": "SYN", "probability": prob, "winner_similarity": prob * 100,
                       "stage_label": "strong candidate", "completeness": 0.8, "payload": {"confidence": "high"}})
         barrier = "up_100" if (i % 10) >= 7 else "neither"  # top-prob rows win
-        outcomes.append({"prediction_id": pid, "barrier_hit": barrier})
+        outcomes.append({"prediction_id": pid, "symbol": "SYN", "barrier_hit": barrier, "horizon_days": 252,
+                         "still_listed": True, "liquidity_grew": True})
     report = M.model_health(preds, outcomes, k_frac=0.3)
     assert report["summary"]["n"] == 60
     assert "live" in report

@@ -18,15 +18,20 @@ import { isSoldLot, MAX_SOLD_LOTS, type SoldLot } from '@/lib/true-return/sold-l
  * them the holdings stand: `sales.lost` names the shares whose sales were not kept.
  */
 
-/** No code: the answer was lost on the way back, so the holding may be saved. */
+/** A transport failure can lose the answer after a committed write. */
 const NOT_CONFIRMED = 'Lyra could not confirm this holding was saved, so check your portfolio before you try again.';
 const notSaved = (error: { code?: string | null }) =>
-  error.code ? 'Lyra could not save this holding, so it was left as it was.' : NOT_CONFIRMED;
+  !error.code || ['ECONNRESET', 'ETIMEDOUT', 'ECONNABORTED', 'EPIPE'].includes(error.code)
+    ? NOT_CONFIRMED
+    : 'Lyra could not save this holding, so it was left as it was.';
 
 interface StoredLot {
   id: string;
   symbol: string;
-  average_buy_price: number | string;
+  quantity: number | string;
+  currency?: string | null;
+  brokerage_fee: number | string | null;
+  average_buy_price: number | string | null;
   purchase_date: string | null;
   is_active: boolean;
   target_allocation_pct?: number | string | null;
@@ -90,13 +95,10 @@ export async function POST(request: NextRequest) {
 
     const { data: stored, error: readError } = await supabase
       .from('portfolio_positions')
-      .select('id, symbol, average_buy_price, purchase_date, is_active, target_allocation_pct, stop_loss_price, take_profit_price, notes')
+      .select('id, symbol, quantity, currency, brokerage_fee, average_buy_price, purchase_date, is_active, target_allocation_pct, stop_loss_price, take_profit_price, notes')
       .eq('user_id', user.id);
     if (readError) return NextResponse.json({ ok: false, error: 'Could not read your portfolio. Nothing was changed.' }, { status: 500 });
     const book = [...((stored ?? []) as StoredLot[])];
-
-    const setActive = (id: string, patch: Record<string, unknown>) =>
-      supabase.from('portfolio_positions').update(patch).eq('id', id).eq('user_id', user.id);
 
     let added = 0;
     const held: string[] = [];
@@ -115,6 +117,10 @@ export async function POST(request: NextRequest) {
       if (symbol !== typed) renamed.add(typed);
       const lots = book.filter((lot) => lot.symbol === symbol);
       const active = lots.filter((lot) => lot.is_active);
+      if (active.some(lot => lot.currency !== undefined && lot.currency !== (symbol.endsWith('.AX') ? 'AUD' : 'USD'))) {
+        failed.push({ symbol, reason: 'Your saved holding is unchanged, so check the currency on your original statement.' });
+        continue;
+      }
       if (active.length) {
         held.push(symbol);
         if (!replace && !replaceNames.has(typed) && !replaceNames.has(symbol)) continue;
@@ -122,6 +128,43 @@ export async function POST(request: NextRequest) {
       // Never a way to add a holding without a cost, or to wipe one that is saved.
       if (rows.some((row) => row.averageBuyPrice === null) && (!active.length || active.some((lot) => Number(lot.average_buy_price) > 0))) {
         failed.push({ symbol, reason: 'The buy price must be more than zero.' });
+        continue;
+      }
+
+      // NULL dates don't conflict in the open-lot index. When the symbol is new,
+      // let the existing account lock recheck it and save all its lots together.
+      if (!lots.length || (!active.length && rows.some((row) => !row.purchaseDate))) {
+        let result;
+        try {
+          result = await supabase.rpc('add_holdings_if_absent', {
+            p_holdings: rows.map((row) => ({
+              symbol,
+              quantity: row.quantity,
+              average_buy_price: row.averageBuyPrice,
+              brokerage_fee: row.brokerageFee,
+              purchase_date: row.purchaseDate ?? null,
+            })),
+          });
+        } catch {
+          // The write may have committed before its acknowledgement was lost.
+          failed.push({ symbol, reason: NOT_CONFIRMED });
+          checkHoldings.push(symbol);
+          continue;
+        }
+        const { data, error } = result;
+        if (!error && Array.isArray(data?.added) && Array.isArray(data?.already_held)) {
+          if (data.inserted === rows.length && data.added.length === 1 && data.added[0] === symbol && !data.already_held.length) {
+            added += rows.length;
+            continue;
+          }
+          if (data.inserted === 0 && !data.added.length && data.already_held.length === 1 && data.already_held[0] === symbol) {
+            held.push(symbol);
+            continue;
+          }
+        }
+        const reason = error ? saveRefused(error, 'portfolio.import', notSaved(error)) : NOT_CONFIRMED;
+        failed.push({ symbol, reason });
+        if (reason === NOT_CONFIRMED) checkHoldings.push(symbol);
         continue;
       }
 
@@ -144,49 +187,45 @@ export async function POST(request: NextRequest) {
         first = false;
         return extra;
       };
-      const written: string[] = [];
-      const inPlace: { id: string; row: ImportRow }[] = [];
-      let error: string | null = null;
-
-      // New and previously removed lots first; if one fails, put things back as they were.
-      for (const row of rows) {
-        const match = byKey.get(lotKey(symbol, row.purchaseDate, row.averageBuyPrice));
-        if (match?.is_active) {
-          inPlace.push({ id: match.id, row });
-        } else if (match) {
-          const result = await setActive(match.id, { ...values(row), ...carried() });
-          if (result.error) error = saveRefused(result.error, 'portfolio.import', notSaved(result.error));
-          else written.push(match.id);
-        } else {
-          const result = await supabase
-            .from('portfolio_positions')
-            .insert({ user_id: user.id, symbol, ...values(row), ...carried() })
-            .select()
-            .single();
-          if (result.error) error = saveRefused(result.error, 'portfolio.import', notSaved(result.error));
-          else written.push((result.data as StoredLot).id);
+      // Match the rows that were read, then replace this name in one transaction.
+      let ambiguous = false;
+      let newLots = false;
+      const changes = rows.map((row) => {
+        const key = lotKey(symbol, row.purchaseDate, row.averageBuyPrice);
+        const match = byKey.get(key);
+        if (match && !match.is_active &&
+            lots.filter((lot) => lotKey(symbol, lot.purchase_date, Number(lot.average_buy_price)) === key).length !== 1) {
+          ambiguous = true;
         }
-        if (error) break;
-      }
-      if (error) {
-        for (const id of written) await setActive(id, { is_active: false });
-        failed.push({ symbol, reason: error });
-        if (error === NOT_CONFIRMED) checkHoldings.push(symbol);
+        if (!match?.is_active) newLots = true;
+        return { id: match?.id ?? null, ...values(row), ...(match?.is_active ? {} : carried()) };
+      });
+      if (ambiguous) {
+        failed.push({ symbol, reason: 'More than one past purchase matches, so check the dates and prices in your portfolio.' });
         continue;
       }
-
-      const keep = new Set([...written, ...inPlace.map((lot) => lot.id)]);
-      const rest = [
-        ...inPlace.map(({ id, row }) => setActive(id, values(row))),
-        ...active.filter((lot) => !keep.has(lot.id)).map((lot) => setActive(lot.id, { is_active: false })),
-      ];
-      if ((await Promise.all(rest)).some((result) => result.error)) {
-        failed.push({ symbol, reason: 'Only part of this holding was replaced. Check it on your portfolio page.' });
+      let result;
+      try {
+        result = await supabase.rpc('replace_imported_holding', {
+          p_symbol: symbol, p_seen: lots, p_rows: changes,
+        });
+      } catch {
+        // A thrown transport failure does not prove the transaction was rolled back.
+        failed.push({ symbol, reason: NOT_CONFIRMED });
         checkHoldings.push(symbol);
         continue;
       }
-      if (written.length && levels.unclear) checkLevels.push(symbol);
+      if (result.error || result.data !== rows.length) {
+        const reason = result.error?.code === '40001'
+          ? 'Your portfolio changed during this save, so check the latest holdings before importing again.'
+          : result.error ? saveRefused(result.error, 'portfolio.import', notSaved(result.error)) : NOT_CONFIRMED;
+        failed.push({ symbol, reason });
+        if (reason === NOT_CONFIRMED) checkHoldings.push(symbol);
+        continue;
+      }
+      if (newLots && levels.unclear) checkLevels.push(symbol);
       added += rows.length;
+
     }
 
     const sent = Array.isArray(body.sales) ? body.sales : [];
@@ -196,7 +235,7 @@ export async function POST(request: NextRequest) {
     const bad = new Set(sent.filter((lot) => !isSoldLot(lot) || renamed.has(lot.symbol)).map((lot) => String(lot?.symbol ?? '').slice(0, 12)));
     const good = sent.filter((lot) => isSoldLot(lot) && !bad.has(lot.symbol));
     const kept = sent.length > MAX_SOLD_LOTS ? null : good.length ? await saveSales(supabase, user.id, good) : { added: 0, already: 0 };
-    const lost = [...new Set([...bad, ...(kept ? [] : good.map(({ symbol }) => symbol))])].filter(Boolean);
+    const lost = [...new Set([...bad, ...(kept ? ('uncertain' in kept ? kept.uncertain ?? [] : []) : good.map(({ symbol }) => symbol))])].filter(Boolean);
     return NextResponse.json({ ok: failed.length === 0, added, held, failed, checkLevels, ...look, sales: { added: 0, already: 0, ...kept, lost } });
   } catch (err) {
     return NextResponse.json({ ok: false, error: err instanceof Error ? err.message : 'Unknown error' }, { status: 500 });

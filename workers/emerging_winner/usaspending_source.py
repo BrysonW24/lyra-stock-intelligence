@@ -29,14 +29,12 @@ Why the shape is what it is:
      which recovers part of the subsidiary-booking undercount.
 
 Honesty notes (house rules):
-  * Totals are a FLOOR, not the truth. Subsidiaries outside the SAM parent-child link (the KTOS
-    pattern: awards under "KRATOS ANTENNA SOLUTIONS CORPORATION" while the parent shows ~$0) are
-    NOT captured by v1. Ship labelled; widen via hierarchy walking in v2.
+  * Coverage follows the matched recipient and linked children. Omitted subsidiaries and
+    transactions may add funding or reverse it. A partial signed sum has no guaranteed direction.
   * Point-in-time by Action Date: aggregates only ever count transactions with
     action_date <= as_of, so a backtest can never see an award before it happened.
   * The raw transaction list is disk-cached immutably per recipient (bounded pages, truncation
-    LABELLED), and every aggregate is computed from that cache - so any as_of can be answered
-    offline later, identically.
+    LABELLED). A read can only support dates through its recorded coverage day.
   * cached_only=True never touches the network and is all-or-nothing per query: a partial answer
     is None, never a fake partial. Transient fetch failures return None and are NEVER cached;
     genuinely-empty answers (a real no-match, a real zero-transaction recipient) ARE cached.
@@ -49,6 +47,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import os
 import re
 import time
@@ -320,6 +319,7 @@ def _fetch_transactions(recipient_id: str, *, timeout: int = 30,
     with truncation labelled. All-or-nothing across pages: any page failure returns None so a
     rate-limited night can never produce a silently short list."""
     transactions: list[dict] = []
+    seen_rows: set[str] = set()
     truncated = False
     today = datetime.now(timezone.utc).date().isoformat()
     for page in range(1, MAX_PAGES + 1):
@@ -339,17 +339,44 @@ def _fetch_transactions(recipient_id: str, *, timeout: int = 30,
             logger.warning("usaspending transaction fetch failed for %s page %d - left uncached",
                            recipient_id, page)
             return None
-        rows = resp.get("results", []) or []
+        rows = resp.get("results") if isinstance(resp, dict) else None
+        if not isinstance(rows, list):
+            return None
         for row in rows:
+            if not isinstance(row, dict) or not row.get("Action Date"):
+                return None
+            # Do not cache a partial net when a signed change has no usable USD amount.
+            if any(str(row.get(field, "USD")).strip().upper() != "USD" for field in ("Currency", "Currency Code")):
+                return None
+            try:
+                amount = float(row.get("Transaction Amount"))
+            except (TypeError, ValueError, OverflowError):
+                return None
+            if not math.isfinite(amount):
+                return None
+            # Compare the complete response row within this recipient fetch, across pages.
+            # Projection loses fields such as action IDs that can distinguish equal amounts.
+            identified = all(
+                isinstance(row.get(k), str) and row[k].strip()
+                for k in ("Award ID", "Action Date", "Recipient Name", "Awarding Agency")
+            )
+            if identified:
+                key = json.dumps(row, sort_keys=True, separators=(",", ":"))
+                if key in seen_rows:
+                    continue
+                seen_rows.add(key)
             transactions.append({
+                "replay_checked": identified,
                 "action_date": str(row.get("Action Date") or ""),
-                "amount_usd": float(row.get("Transaction Amount") or 0.0),
+                "amount_usd": amount,
                 "recipient_name": row.get("Recipient Name"),
                 "award_id": row.get("Award ID"),
                 "awarding_agency": row.get("Awarding Agency"),
             })
-        has_next = bool((resp.get("page_metadata") or {}).get("hasNext"))
-        if not has_next:
+        has_next = (resp.get("page_metadata") or {}).get("hasNext")
+        if has_next is not True:
+            # A full page without a terminal flag cannot establish a complete net.
+            truncated = has_next is not False and len(rows) >= PAGE_LIMIT
             break
         if page == MAX_PAGES:
             truncated = True
@@ -384,21 +411,43 @@ def aggregates_from_transactions(blob: dict, as_of: str, *, window_days: int = 7
     (as_of - window_days, as_of] on Action Date, matching the form4 window convention.
     award_count_2y counts DISTINCT Award IDs in the window (one award accrues many transaction
     modifications; counting rows would inflate it). first_award_date is the earliest KNOWN
-    action_date <= as_of - under labelled truncation it is a latest-bound, and counts/sums are
-    floors."""
+    action_date <= as_of. A truncated list can omit reversals as well as funding."""
     try:
         end = date.fromisoformat(str(as_of)[:10])
+        # An immutable cache can answer earlier dates, never extend its own coverage.
+        if date.fromisoformat(str(blob.get("fetched_through"))) < end:
+            return None
+        rows = blob.get("transactions")
+        if not isinstance(rows, list):
+            return None
+        for row in rows:
+            if not isinstance(row, dict):
+                return None
+            day = row.get("action_date")
+            if not isinstance(day, str) or date.fromisoformat(day).isoformat() != day:
+                return None
     except ValueError:
         return None
     start_iso = (end - timedelta(days=window_days)).isoformat()
     end_iso = end.isoformat()
-    visible = [t for t in blob.get("transactions", [])
-               if t.get("action_date") and t["action_date"] <= end_iso]
+    visible = [t for t in rows if t["action_date"] <= end_iso]
     in_window = [t for t in visible if t["action_date"] > start_iso]
+    # Repeated projections from old caches or incomplete identities may hide distinct
+    # actions. The number of signed changes in this window is unknown.
+    unchecked = [t for t in in_window if t.get("replay_checked") is not True]
+    if len({json.dumps(t, sort_keys=True) for t in unchecked}) != len(unchecked):
+        return None
+    # Pages are newest first. A cut at or before the excluded boundary cannot hide
+    # an in-window change. Otherwise the missing actions may reverse the sign.
+    cut_inside = blob.get("truncated") and not any(t["action_date"] <= start_iso for t in visible)
     award_ids = {t.get("award_id") or f"row:{i}" for i, t in enumerate(in_window)}
+    # A capped page entirely after a historical cutoff gives no evidence of zero awards.
+    # Keep a positive observed count even if a cached change lacks its signed amount.
+    amounts = [t.get("amount_usd") for t in in_window]
+    known = not cut_inside and all(type(v) in (int, float) and math.isfinite(v) for v in amounts)
     return {
-        "award_count_2y": len(award_ids),
-        "obligations_2y_usd": round(sum(t.get("amount_usd") or 0.0 for t in in_window), 2),
+        "award_count_2y": None if cut_inside and not award_ids else len(award_ids),
+        "obligations_2y_usd": round(sum(amounts, 0.0), 2) if known else None,
         "first_award_date": min((t["action_date"] for t in visible), default=None),
         "as_of": end_iso,
         "truncated": bool(blob.get("truncated")),
@@ -430,7 +479,8 @@ def government_features(cik: int, company_name: str, cache_dir: str, as_of: str,
                         a guard - the domain reports unavailable-with-reason, it never guesses).
     Matched          -> {"available": True, "recipient_id", "uei", "matched_name",
                          "award_count_2y", "obligations_2y_usd", "first_award_date", "as_of",
-                         "truncated"} - totals are a floor (subsidiary booking, labelled caps).
+                         "truncated"} - only observed award IDs count when a cap cuts the window.
+                         Missing changes leave net obligations unknown.
     None             -> transient: some needed piece could not be resolved THIS RUN (or, under
                         cached_only, is absent from the cache). All-or-nothing: a matched bridge
                         with unavailable awards is None, never a fake partial."""
@@ -442,7 +492,7 @@ def government_features(cik: int, company_name: str, cache_dir: str, as_of: str,
         return {"available": False, "reason": "no_recipient_match"}
     aggregates = awards_asof(bridge["recipient_id"], cache_dir, as_of, window_days=window_days,
                              cached_only=cached_only, timeout=timeout, ua=ua)
-    if aggregates is None:
+    if aggregates is None or aggregates["award_count_2y"] is None:
         return None
     return {
         "available": True,

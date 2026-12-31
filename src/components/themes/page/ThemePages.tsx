@@ -10,6 +10,7 @@ import { ArrowUpRight, ChevronDown, ChevronRight } from 'lucide-react';
 import { ICON, IconTile } from '@/components/ScreenKit';
 import { LogoTile } from '@/components/LogoTile';
 import { PageHeader } from '@/components/ScreenKitForms';
+import { ResearchCheck } from '@/components/themes/ResearchCheck';
 import { writtenDay } from '@/lib/local-day';
 import { fundCount, linesOf, PARTS, sourcesOf, tileBlock, type PartId, type Source, type ThemeFacts } from '@/lib/theme-facts';
 import { FACT_ICONS } from './fact-icons';
@@ -136,6 +137,7 @@ export function ThemePart({ facts, name, companies, opens, part: id }: ThemePage
       <FactBlocks blocks={part.blocks} context={{ slug: facts.slug, all, companies, opens }} />
       <Notes notes={part.notes} />
       <CameFrom credit={part.credit} checked={facts.checked} sources={sourcesOf(facts, part.blocks)} />
+      {id === 'what-could-go-wrong' && <ResearchCheck slug={facts.slug} />}
       {next ? (
         <Link href={`/themes/${facts.slug}/${next.id}`} className="flex min-h-[48px] items-center justify-between gap-[12px] rounded-control border border-line-strong bg-panel px-[16px] text-body font-medium text-ink hover:bg-well lg:hidden">
           {`Next: ${next.name}`}

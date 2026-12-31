@@ -29,6 +29,45 @@ const BRIEF: DailyBrief = {
 };
 
 describe('figuresOnlyAnswer', () => {
+  it('keeps technical scan questions out of the company-evidence disclaimer', () => {
+    const rsi = figuresOnlyAnswer('What does NVDA\'s RSI mean?', DATA, null);
+    const rank = figuresOnlyAnswer('Rank NVDA on this scan', DATA, null);
+    expect(rsi).not.toContain('company report');
+    expect(rsi).not.toContain('company description');
+    expect(rank).not.toContain('peers');
+    expect(rank).not.toContain('company report');
+  });
+
+  it('does not add a company-evidence disclaimer for an unknown or sample-only name', () => {
+    const unknown = figuresOnlyAnswer('What does PLTR do?', DATA, null);
+    const sample = { ...DATA, signals: [signal('NWRX', 71, { companyName: 'Northwander', sample: true })] } as DashboardData;
+    const sampleAnswer = figuresOnlyAnswer('What does Northwander do?', sample, null);
+    expect(unknown).not.toContain('company description');
+    expect(sampleAnswer).not.toContain('company description');
+    expect(sampleAnswer).not.toContain('score 71');
+  });
+
+  it('answers a peer-ranking request with the specific evidence limit before the score', () => {
+    const data = { ...DATA, signals: [signal('NWRX', 71, { companyName: 'Northwander' })] } as DashboardData;
+    const answer = figuresOnlyAnswer('Can I rank Northwander against peers?', data, null);
+    expect(answer).toContain('This scan cannot rank the company against peers');
+    expect(answer).toContain('comparable, dated reports');
+    expect(answer.indexOf('cannot rank')).toBeLessThan(answer.indexOf('- NWRX: score'));
+    expect(answer).not.toContain('business results');
+  });
+
+  it('names the company and limits business claims when only scan figures can answer', () => {
+    const data = { ...DATA, signals: [signal('NWRX', 71, { companyName: 'Northwander' })] } as DashboardData;
+    const answer = figuresOnlyAnswer('What does Northwander do and did revenue improve?', data, null);
+    expect(answer).toContain('Northwander (NWRX):');
+    expect(answer).toContain('- NWRX: score 71');
+    expect(answer).toContain('cannot verify the company\'s business results');
+    expect(answer).toContain('Check a dated company report');
+    expect(answer.indexOf('cannot verify')).toBeLessThan(answer.indexOf('- NWRX: score'));
+    expect(answer).not.toContain('peer ranking');
+    expect(answer).not.toMatch(/revenue (rose|grew|fell)/i);
+  });
+
   it('prints the engine figures for the tickers the question named', () => {
     const answer = figuresOnlyAnswer('How are NVDA and AMD looking after that fall?', DATA, BRIEF);
     expect(answer.split('\n')).toEqual([

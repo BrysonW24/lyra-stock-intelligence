@@ -35,6 +35,16 @@ describe('price against the other scanned names', () => {
     expect(priceContext('ZZZZ', rows)).toBeNull();
   });
 
+  it('excludes zero baselines and keeps the median finite for large valid multiples', () => {
+    const own = { symbol: 'OWN', pe: -1, priceToSales: 5 };
+    const zeros = others(MIN_OTHERS).map(row => ({ ...row, priceToSales: 0 }));
+    expect(priceContext(own.symbol, [own, ...zeros])).toBeNull();
+    const high = others(MIN_OTHERS).map(row => ({ ...row, priceToSales: 1e308 }));
+    const ctx = priceContext(own.symbol, [own, { ...own, symbol: 'ZERO', priceToSales: 0 }, ...high]);
+    expect(ctx).toMatchObject({ others: MIN_OTHERS, middle: 1e308 });
+    expect(priceLines(ctx!).join(' ')).not.toMatch(/Infinity|NaN/);
+  });
+
   it('never calls a price right or wrong, or tells anyone to act', () => {
     for (const place of ['dearer', 'middle', 'cheaper'] as const) {
       const words = priceLines({ measure: 'profit', value: 145.2, middle: 28, others: 80, place }).join(' ');

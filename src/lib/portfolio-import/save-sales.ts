@@ -1,11 +1,11 @@
 /**
- * Saves the sales of a broker file in the reader's own `sold_lots`. It never stops an import: anything that goes wrong
- * here, the table not being there yet included, comes back as null and the holdings stay as they were saved.
+ * Saves the sales of a broker file in the reader's own `sold_lots`. A read failure or a confirmed rejection returns null.
+ * A lost write receipt returns uncertain symbols so the reader can check before retrying.
  * Reads and writes go through the RLS client. A row is only ever added or marked undone.
  */
 import type { createSupabaseServerClient } from '@/lib/supabase/server';
 import { fetchAllRows } from '@/lib/supabase/paging';
-import { planSales, type SalesPlan, type SoldLot, type StoredLot } from '@/lib/true-return/sold-lots';
+import { planBrokerImport, type SalesPlan, type SoldLot, type StoredLot } from '@/lib/true-return/sold-lots';
 
 type Client = NonNullable<Awaited<ReturnType<typeof createSupabaseServerClient>>>;
 
@@ -55,16 +55,8 @@ const toRow = (lot: SoldLot, userId: string) => ({
 /** Ids go in the address of the request, which has a length limit. */
 export const IDS_AT_ONCE = 100;
 
-async function markUndone(supabase: Client, userId: string, ids: string[], at: string | null): Promise<boolean> {
-  for (let from = 0; from < ids.length; from += IDS_AT_ONCE) {
-    const { error } = await supabase.from('sold_lots').update({ undone_at: at }).eq('user_id', userId).in('id', ids.slice(from, from + IDS_AT_ONCE));
-    if (error) return false;
-  }
-  return true;
-}
-
 /** Null when they could not be saved. */
-export async function saveSales(supabase: Client, userId: string, lots: SoldLot[]): Promise<Pick<SalesPlan, 'added' | 'already' | 'noPurchase'> | null> {
+export async function saveSales(supabase: Client, userId: string, lots: SoldLot[]): Promise<Pick<SalesPlan, 'added' | 'already' | 'noPurchase' | 'review'> & { uncertain?: string[] } | null> {
   try {
     // Every kept row is read and the names picked out here: a name in the request would be in its address.
     const symbols = new Set(lots.map(({ symbol }) => symbol));
@@ -77,18 +69,30 @@ export async function saveSales(supabase: Client, userId: string, lots: SoldLot[
         .order('id')
         .range(from, to));
     if (!complete) return null;
-    const { insert, undo, added, already, noPurchase } = planSales(lots, rows.filter(({ symbol }) => symbols.has(symbol)).map(fromRow));
+    const { insert, undo, added, already, noPurchase, review } = planBrokerImport(lots, rows.filter(({ symbol }) => symbols.has(symbol)).map(fromRow));
     if (insert.length) {
-      // The database refuses a second row for a sale, so the rows a fuller file replaces are undone first, and put
-      // back if the new ones do not save. All the new rows go in one request, so a sale is never kept in part.
-      const saved = (await markUndone(supabase, userId, undo, new Date().toISOString()))
-        && !(await supabase.from('sold_lots').insert(insert.map((lot) => toRow(lot, userId)))).error;
-      if (!saved) {
-        await markUndone(supabase, userId, undo, null);
-        return null;
+      // The save and any superseded rows commit together. Reject plans made
+      // against an older set of sales, including changes from another tab.
+      let result;
+      try {
+        result = await supabase.rpc('save_imported_sales', {
+          p_seen: rows.map(row => row.id),
+          p_undo: undo,
+          p_rows: insert.map((lot) => toRow(lot, userId)),
+        });
+      } catch {
+        // The write may have committed before the reply was interrupted.
+        return { added: 0, already: 0, uncertain: [...symbols] };
+      }
+      if (result.error || result.data !== insert.length) {
+        const code = result.error?.code ?? '';
+        // Only a recognised rejection is proof of a failed write. Transport
+        // errors can carry codes too, even when the transaction committed.
+        if (/^(?:(?:22|23|42)[0-9A-Z]{3}|40001|40P01|57014|PGRST202)$/.test(code)) return null;
+        return { added: 0, already: 0, uncertain: [...symbols] };
       }
     }
-    return { added, already, ...(noPurchase ? { noPurchase } : {}) };
+    return { added, already, ...(review ? { review } : {}), ...(noPurchase ? { noPurchase } : {}) };
   } catch {
     return null;
   }

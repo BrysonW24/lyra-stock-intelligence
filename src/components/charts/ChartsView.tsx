@@ -4,9 +4,11 @@ import { DataLabel } from '@/components/phone/DataLabel';
 import { Action, GroupLabel, HeadlineFigure, kitLabelClass, ListCard, Notice, PlainRow, SourceLine } from '@/components/ScreenKit';
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
-import type { DashboardData, SignalRow } from '@/types/scanner';
+import type { DashboardData, PortfolioHolding, SignalRow } from '@/types/scanner';
 import { TickerLogo } from '@/components/TickerLogo';
 import { PortfolioDonut } from '@/components/charts/PortfolioDonut';
+import { AgainstIndexCard } from '@/components/portfolio/AgainstIndexCard';
+import { HoldingTilesCard } from '@/components/portfolio/HoldingTilesCard';
 import { ChartsTabs } from '@/components/charts/ChartsTabs';
 import { buildScoreBreakdown } from '@/lib/score-breakdown';
 import { formatSharePrice, formatSignedPercent, toneClass } from '@/lib/format';
@@ -27,9 +29,14 @@ import {
 import { useSoloQuotes } from '@/lib/use-solo-quotes';
 import { useSplitHistory } from '@/lib/use-split-history';
 import { howItWorks } from '@/lib/how-it-works-links';
-import { heldPriceWords, heldSessions, scoreDayWords } from '@/lib/mark-price';
-import { lastCloseWords, priceSources, sharedCloseDay } from '@/lib/price-as-of';
-import { bookOf, uniqueNames } from '@/lib/portfolio-totals';
+import { heldPriceWords, heldSession, heldSessions, scoreDayWords } from '@/lib/mark-price';
+import { lastCloseWords, priceSources, priceStampOf, sharedCloseDay } from '@/lib/price-as-of';
+import { bookOf, isPriced, uniqueNames } from '@/lib/portfolio-totals';
+import { firstSpan, SAMPLE_LABELS } from '@/lib/portfolio-first-card';
+import type { LineSpan } from '@/lib/portfolio-lines';
+import { dayMove } from '@/lib/day-move';
+import { dayOfMove } from '@/lib/home-words';
+import { tickerPageState } from '@/lib/scan-coverage';
 import { readBasis, sinceRead } from '@/components/tickers/ScanDeltaPanel';
 import { ScoreLabel } from '@/components/track-record/ScoreLabel';
 import type { EconomyIndicator } from '@/lib/economy/types';
@@ -98,6 +105,8 @@ export function ChartsView({ data, economy, stored }: { data: DashboardData; eco
   const soloMode = !isSupabaseConfigured();
   const [personalData, setPersonalData] = useState(data);
   const [localWatchlist, setLocalWatchlist] = useState<LocalWatchItem[]>([]);
+  // One period for the tab: the first chart's switch sets its own line and every holding's tile.
+  const [period, setPeriod] = useState<LineSpan | null>(null);
 
   const quotes = useSoloQuotes(data.signals, soloMode);
   const splitHistory = useSplitHistory(localWatchlist.filter((item) => item.targetBuyPrice).map((item) => item.symbol));
@@ -181,19 +190,53 @@ export function ChartsView({ data, economy, stored }: { data: DashboardData; eco
   const from = priceSources(pricedHere);
   // Prices from different closes name each exchange's own, as Portfolio does. Null when none came with a day.
   const eachDay = heldSessions(pricedHere).some((session) => session.day) ? heldPriceWords(pricedHere, undefined, 'Prices') : null;
-  const closeDay = sharedCloseDay(pricedHere.map((h) => ({ stamp: h.priceAsOf, symbol: h.symbol, sessionDate: h.priceSessionDate, priceDay: h.priceBarDay, priceFinal: h.priceFinal })));
+  const closeDay = sharedCloseDay(pricedHere.map(priceStampOf));
 
   // With no holdings the page draws watched names' scores, so the close those count to is the day to name.
   const scoredDay = sharedCloseDay(watchSignals.map((s) => ({ symbol: s.symbol, stamp: s.lastUpdated, priceDay: s.scoredDay ?? s.priceDay, priceFinal: s.scoredDay ? true : s.priceFinal })));
 
   // The scores drawn under the book can count to an earlier close than its prices, so they name their own.
   const scoresHere = [...holdingSignals, ...watchSignals].filter((s) => !s.sample && isKnown(s.score));
-  const scoredTo = scoresHere.length > 0 ? ` ${scoreDayWords(scoresHere) ?? 'Scores: Lyra, not every close was recorded'}.` : '';
+  const scoredTo = scoresHere.length > 0 ? scoreDayWords(scoresHere) ?? 'Scores: Lyra, not every close was recorded' : null;
+  // The day's move of a holding, by the one rule Portfolio uses: a figure with its day, or not known. Never a zero in its place.
+  const scanned = new Map(activeData.signals.filter((signal) => !signal.sample).map((signal) => [signal.symbol, signal]));
+  const moveOf = (holding: PortfolioHolding) => dayMove(holding.symbol, { signal: scanned.get(holding.symbol), quote: soloMode ? quotes[holding.symbol] : undefined, holding });
+  const companies = new Map<string, string>();
+  for (const row of [...activeData.signals, ...activeData.tickers]) {
+    if (row.companyName && row.companyName !== row.symbol && !companies.has(row.symbol)) companies.set(row.symbol, row.companyName);
+  }
+  // A tile opens a name's page only where the scan carries it, as Portfolio's rows do.
+  const pageOf = (symbol: string) => (tickerPageState(symbol, { signals: activeData.signals, retiredSymbols: activeData.retiredSymbols, unavailable: activeData.unavailable }) === 'scanned' ? `/tickers/${symbol}` : undefined);
+  const span = period ?? firstSpan(activeData.portfolio);
+
   const priceWords = closeDay ? `${lastCloseWords(closeDay, from)}. Gain is before tax.` : eachDay ? `${eachDay}. Gain is before tax.` : from ? `Gain is before tax, on prices from ${from}.` : 'Gain is before tax.';
 
   const portfolio = (
     <div className="space-y-[12px]">
       {noBook && emptyBook}
+      {/* explore-charts-v3.html, frame 2: the holdings against the S&P 500, then a small chart for each in its own colour.
+          They are Portfolio's own two cards, so one book is one picture on both pages. From 1280 the chart sits beside
+          the tiles. */}
+      {!noBook && data.mode !== 'demo' && (
+        <div className="grid min-w-0 gap-[12px] xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] xl:items-start xl:gap-[16px]" data-book-charts>
+          <AgainstIndexCard
+            holdings={activeData.portfolio}
+            account={data.mode === 'supabase'}
+            period={span}
+            onPeriod={setPeriod}
+            hrefOf={pageOf}
+          />
+          <HoldingTilesCard
+            holdings={activeData.portfolio}
+            span={span}
+            moveOf={(holding) => (holding.retired || holding.splitCheck || holding.splitUnclear || !isPriced(holding) ? null : moveOf(holding)?.pct ?? null)}
+            whenOf={(holding) => dayOfMove(moveOf(holding)?.day ?? { symbol: holding.symbol })}
+            pricedOn={(holding) => heldSession(holding)}
+            companyOf={(symbol) => companies.get(symbol)}
+            hrefOf={(holding) => (holding.retired ? undefined : pageOf(holding.symbol))}
+          />
+        </div>
+      )}
       {!noBook && (
         <>
           <section className="terminal-panel space-y-[16px] rounded-panel p-[16px]" aria-label="Your book">
@@ -216,6 +259,9 @@ export function ChartsView({ data, economy, stored }: { data: DashboardData; eco
               <PortfolioDonut slices={donutSlices} />
             </div>
           </section>
+
+          {/* The made-up book is marked Example at its top, so its chart sits under that mark. */}
+          {data.mode === 'demo' && <AgainstIndexCard holdings={activeData.portfolio} labels={SAMPLE_LABELS} />}
 
           {sectors.length > 0 && (
             <>
@@ -241,13 +287,15 @@ export function ChartsView({ data, economy, stored }: { data: DashboardData; eco
         </section>
       ))}
 
+      {data.mode !== 'demo' && !noBook && scoredTo && <p className="text-xs text-ink-3" data-score-day>{scoredTo}.</p>}
+
       {/* Each card is a name's score. Said once for the tab, under the last of them. */}
       {[...holdingSignals, ...watchSignals].some((s) => isKnown(s.score)) && <ScoreLabel />}
 
       {/* The demo tour's book is marked as an example at its top. */}
       {data.mode !== 'demo' && (noBook
         ? watchSignals.length > 0 ? <SourceLine source={watchSignals.some((s) => s.sample) ? undefined : `Scores: Lyra, on Yahoo Finance prices${scoredDay ? ` to the ${scoredDay} close` : ''}`} /> : <SourceLine words="Nothing is drawn here until it is real data" />
-        : <SourceLine words={`${priceWords}${scoredTo}`} href={howItWorks('watchlistPortfolio')} />)}
+        : <SourceLine words={priceWords} href={howItWorks('watchlistPortfolio')} />)}
     </div>
   );
 
