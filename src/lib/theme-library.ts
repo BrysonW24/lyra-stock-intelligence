@@ -5,6 +5,7 @@
 import libraryData from '@/lib/generated/theme-library.json';
 import { localDayIso, writtenDay } from '@/lib/local-day';
 import { RESEARCH_AS_OF, RESEARCH_MONTH } from '@/lib/research-as-of';
+import { withFilingQuestion, type FilingQuestion } from '@/lib/theme-filings';
 import { getThemeCompanies, type ThemeCompany } from '@/lib/world-radar';
 
 /*
@@ -117,8 +118,9 @@ export interface ThemeEvidence {
   queue: RoleReview[];
 }
 
-export function themeEvidence(slug: string, today: string): ThemeEvidence {
-  const companies = getThemeCompanies(slug);
+/** `asked` is what new SEC filings put in question, by ticker (theme-filings.ts). */
+export function themeEvidence(slug: string, today: string, asked: Record<string, FilingQuestion> = {}): ThemeEvidence {
+  const companies = getThemeCompanies(slug).map((company) => withFilingQuestion(company, asked[company.symbol]));
   const published = companies
     .filter((company) => roleBasis(company, today).kind === 'published')
     .sort((a, b) => b.sourceDate!.localeCompare(a.sourceDate!) || a.symbol.localeCompare(b.symbol));

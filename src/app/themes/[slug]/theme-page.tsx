@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation';
 import { AppShell } from '@/components/AppShell';
 import { ThemePart, ThemePartAll } from '@/components/themes/page/ThemePages';
+import { readFilingQuestions } from '@/components/themes/evidence-filings';
 import { getDashboardData } from '@/lib/data';
 import { getThemeFacts, isPart, PARTS, symbolsIn, themesWithFacts } from '@/lib/theme-facts';
 import { getNodesForTheme, getTheme, getThemeCompanies } from '@/lib/world-radar';
@@ -34,7 +35,8 @@ export async function PartPage({ params, all }: PartParams & { all: boolean }) {
   if (!theme || !facts || !isPart(part) || (all && !facts.parts[part].all)) {
     notFound();
   }
-  const data = await getDashboardData();
+  // Only the part that lists the open questions needs the filings.
+  const [data, filings] = await Promise.all([getDashboardData(), part === 'what-could-go-wrong' && !all ? readFilingQuestions(getThemeCompanies(slug)) : undefined]);
   const companies = appList(slug);
   const longer = facts.parts[part].all;
   const blocks = all && longer ? longer.blocks : facts.parts[part].blocks;
@@ -44,7 +46,7 @@ export async function PartPage({ params, all }: PartParams & { all: boolean }) {
   return (
     <AppShell data={data}>
       <div className="pb-28 xl:pb-6">
-        <Page facts={facts} name={theme.name} companies={companies} opens={new Set(named.filter((symbol) => pages[symbol] === 'scanned'))} part={part} />
+        <Page facts={facts} name={theme.name} companies={companies} opens={new Set(named.filter((symbol) => pages[symbol] === 'scanned'))} part={part} filings={filings} />
       </div>
     </AppShell>
   );

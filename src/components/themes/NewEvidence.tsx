@@ -11,7 +11,7 @@ import { EvidenceBadge, EvidenceKeys, EvidenceLogo, EvidenceStrip } from '@/comp
 import { themePublication } from '@/components/themes/ThemeDossier';
 import { noYear, sevenDaysTo, withWeekday, writtenDay } from '@/lib/local-day';
 import { evidenceByIndustry, evidenceWeek, type EvidenceCompany, type EvidenceTheme, type EvidenceWeek } from '@/lib/new-evidence';
-import type { FilingQuestions } from '@/lib/theme-filings';
+import { filingsWatched, type FilingQuestions } from '@/lib/theme-filings';
 import { roleReviewDue } from '@/lib/theme-library';
 import { getThemes, type ThemeCompany } from '@/lib/world-radar';
 
@@ -329,8 +329,7 @@ export function NewEvidence({ today, industries, filings, companies: given }: {
       <ul>{day.companies.map((out) => <CameOutRow key={out.symbol} one={out} onOpen={openCompany} />)}</ul>
     </Sheet>
   ) : null;
-  const watched = filings ? `${filings.read} of ${week.counts.total}, read ${noYear(filings.readOn)}` : 'not read';
-  const source = filings === undefined ? <SourceLine source="Company filings and releases" /> : <SourceLine lines={[{ text: 'Company filings and releases' }, { text: `New SEC filings: ${watched}` }]} />;
+  const source = filings === undefined ? <SourceLine source="Company filings and releases" /> : <SourceLine lines={[{ text: 'Company filings and releases' }, { text: filingsWatched(filings, week.counts.total) }]} />;
 
   const theme = view?.startsWith('theme:') ? week.themes.find(({ slug }) => view === `theme:${slug}`) : undefined;
   if (theme) {

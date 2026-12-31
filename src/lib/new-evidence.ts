@@ -2,7 +2,7 @@
  * New evidence this week, across every theme: what came out, which companies are due a check, and what is still open.
  * One read for the whole list, by the same rules each theme's own page uses (theme-library.ts). Nothing is fetched.
  */
-import type { FilingQuestion } from '@/lib/theme-filings';
+import { withFilingQuestion, type FilingQuestion } from '@/lib/theme-filings';
 import { roleBasis, roleReviewDue } from '@/lib/theme-library';
 import { getThemeCompanies, getThemes, type ThemeCompany } from '@/lib/world-radar';
 
@@ -58,10 +58,9 @@ const DUE_SHOWN = 6;
 const dayBefore = (today: string, days: number) => new Date(Date.parse(`${today}T00:00:00Z`) - days * DAY_MS).toISOString().slice(0, 10);
 const bySymbol = (a: EvidenceCompany, b: EvidenceCompany) => a.symbol.localeCompare(b.symbol);
 
-/** A question from Lyra's own check stands before one from a filing: it was asked with the source read. */
 function read(given: ThemeCompany, today: string, weekStart: string, asked: FilingQuestion | undefined): EvidenceCompany {
   const filing = given.openQuestion ? undefined : asked;
-  const company = filing ? { ...given, openQuestion: filing.question } : given;
+  const company = withFilingQuestion(given, filing);
   const basis = roleBasis(company, today);
   const published = basis.kind === 'published' ? basis.date : null;
   const state: EvidenceState = company.openQuestion

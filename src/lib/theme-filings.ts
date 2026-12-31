@@ -5,7 +5,7 @@
  *
  * Only an 8-K has items. A company outside the US files a 6-K, which has none, so it can never raise a question here.
  */
-import { writtenDay } from '@/lib/local-day';
+import { noYear, writtenDay } from '@/lib/local-day';
 import type { LiveFiling } from '@/lib/sec/filings-live';
 import type { ThemeCompany } from '@/lib/world-radar';
 
@@ -71,6 +71,15 @@ export function filingQuestion(
     url: found.url,
   };
 }
+
+/** The company with its filing's question. One Lyra's own check asked stands: it was asked with the source read. */
+export function withFilingQuestion<T extends Pick<ThemeCompany, 'openQuestion'>>(company: T, asked: FilingQuestion | undefined): T {
+  return company.openQuestion || !asked ? company : { ...company, openQuestion: asked.question };
+}
+
+/** How much was watched, for a page's last line: "New SEC filings: 28 of 121, read 30 Dec". */
+export const filingsWatched = (filings: FilingQuestions | null, of: number): string =>
+  `New SEC filings: ${filings ? `${filings.read} of ${of}, read ${noYear(filings.readOn)}` : 'not read'}`;
 
 export function filingQuestions(
   companies: readonly ThemeCompany[],
