@@ -115,8 +115,8 @@ export function causeClaims(text: string, pair: { effect: string[]; of: string[]
 
 /** The score as it stands: "scores 64", "a score of 64", "its score is 64", "64 out of 100". "Its score rose 9 to 64" is a change. */
 const SCORE_LEVEL = /\bscor(?:es|ed|ing)(?: at)? \d|\bscore(?: \([^)]*\))?(?::| (?:is|was|of|at|sits at|stands at))? ?\d|\b\d+ ?(?:out of|\/) ?100\b/i;
-const CHANGE = /\b(?:rose|risen|rises|fell|fallen|falls|gained|lost|slipped|dropped|climbed|jumped|moved|changed?|unchanged|(?:up|down)(?: by)?(?= [\d$])|higher|lower|grew|opened|restarted|reported|filed)\b/i;
-/** Whether the first sentence gives the score as it stands before it says anything changed. "Up" counts only with a figure: "looking up HRWU" is no change. */
+const CHANGE = /\b(?:rose|risen|rises|fell|fallen|falls|gained|lost|slipped|dropped|climbed|jumped|moved|changed?|unchanged|(?:up|down)(?: by)?(?= (?:about |around |almost |nearly |another |a further )?(?:US|A)?\$?\d)|higher|lower|grew|opened|restarted|reported|filed)\b/i;
+/** Whether the first sentence gives the score as it stands before it says anything changed. "Up" counts only with a figure after it ("up US$1.20", "up about 4%"): "looking up HRWU" is no change. */
 export function leadsWithScore(text: string): boolean {
   const first = splitSentences(unmarked(text))[0] ?? '';
   const level = SCORE_LEVEL.exec(first);
