@@ -10,6 +10,7 @@ import type { TryAsked } from '@/components/practice/PretendTradeHost';
 import { forgetBuy, keepBuy, unansweredBuy, untilSettled, type SentBuy } from '@/components/practice/unanswered-buy';
 import { dayInWords } from '@/lib/local-day';
 import { moneyNamed, wholeMoneyNamed } from '@/lib/money-named';
+import { scanTimeWords } from '@/lib/price-as-of';
 import type { DollarLine } from '@/lib/trading/paper-dollar';
 import { PAPER_BOT_MAX_SHARES } from '@/lib/trading/paper-bot-link';
 import { quoteChange } from '@/lib/quote-change';
@@ -346,7 +347,13 @@ function changedQuote(offer: PaperTryOffer, card: TryAsked['goalQuote']): string
   const sameMove = offer.dayChangePct === undefined || move === quoteChange(offer.dayChangePct)?.text;
   const price = moneyNamed(card.value, card.currency);
   if (card.day === offer.priceDay && card.currency === offer.currency && price === moneyNamed(offer.price, offer.currency) && sameMove) return null;
-  return `Your goal card showed ${price}${move ? ` (${move})` : ''} on ${dayInWords(card.day)}.`;
+  const shown = `Your goal card showed ${price}${move ? ` (${move})` : ''}`;
+  // The card's price is always a close (closingScan). Its stamp is when the day's last bar began, so the time is compared and never shown.
+  const cardTime = card.day === offer.priceDay ? scanTimeWords(card.at, offer.symbol) : null;
+  if (!cardTime) return `${shown} on ${dayInWords(card.day)}.`;
+  const offerTime = scanTimeWords(offer.priceAt, offer.symbol);
+  const here = offer.priceFinal || offerTime === cardTime ? " The price here is another read of the same close." : offerTime ? ` The price here is from ${offerTime}.` : '';
+  return `${shown} as the close of ${dayInWords(card.day)}.${here}`;
 }
 
 function Ready({ offer, goalQuote, picked, onPick, shares, levels, buying, trouble, troubleRef, onBuy, onDollar, cameBack }: {

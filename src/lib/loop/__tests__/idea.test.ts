@@ -63,6 +63,9 @@ describe('the idea card', () => {
   it('gives the company, its price in its own currency, and where the price is from', () => {
     const shown = loopIdea(pick());
     expect(shown).toMatchObject({ symbol: 'HLDN', company: 'Holden Power', price: { value: 118.4, change: 1.8, currency: 'USD' }, priced: dated });
+    // The scan's time goes with the price when it was kept, and nothing stands in for it when it was not.
+    expect(shown.price).not.toHaveProperty('at');
+    expect(loopIdea({ ...pick(), idea: { ...idea, price: { ...idea.price!, at: '2026-12-22T20:30:00.000Z' } } }).price!.at).toBe('2026-12-22T20:30:00.000Z');
   });
 
   it('says a missing price is missing', () => {
