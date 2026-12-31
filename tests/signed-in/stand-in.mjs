@@ -310,14 +310,16 @@ function replaceHolding(rows, reader, { p_symbol: symbol, p_seen: seen, p_rows: 
   if (sent.length > 1 && sent.some((lot) => !lot.purchase_date)) return refused('22023', 'Check purchase dates');
   if (sent.some((lot) => !(lot.quantity > 0) || lot.average_buy_price < 0 || (lot.brokerage_fee ?? 0) < 0)) return refused('22023', 'Check quantity, cost and fees');
   const ids = sent.map((lot) => lot.id).filter(Boolean);
-  if (new Set(ids).size !== ids.length || ids.some((id) => !stored.some((row) => row.id === id))) return refused('P0001', 'Repeated or unknown lot');
+  if (new Set(ids).size !== ids.length) return refused('P0001', 'Repeated lot');
+  // A lot is known by its price and its day, so one sent with another of either is not that lot.
+  const same = (row, lot) => row.id === lot.id && row.average_buy_price === lot.average_buy_price && (row.purchase_date ?? null) === (lot.purchase_date ?? null);
+  if (sent.some((lot) => lot.id && !stored.some((row) => same(row, lot)))) return refused('40001', 'Lot identity changed');
 
   const at = new Date().toISOString();
   for (const row of stored) if (row.is_active && !ids.includes(row.id)) Object.assign(row, { is_active: false, updated_at: at });
   for (const lot of sent) {
     const levels = Object.fromEntries(LEVELS.filter((key) => lot[key] != null).map((key) => [key, lot[key]]));
     const row = stored.find((one) => one.id === lot.id);
-    // A lot that stays keeps the price and day it was found by.
     if (row) Object.assign(row, levels, { quantity: lot.quantity, brokerage_fee: lot.brokerage_fee, is_active: true, updated_at: at });
     else {
       keepHoldings(rows, reader, 'POST', { user_id: reader, symbol, quantity: lot.quantity, average_buy_price: lot.average_buy_price,
@@ -478,6 +480,14 @@ export function startStandIn({ port = STAND_IN_PORT, rowsFile = join(HERE, 'rows
       if (url.pathname === '/auth/v1/user' && request.method === 'GET') {
         note(`auth user ${user ? user.id : 'nobody'}`);
         return user ? send(200, user) : send(401, { code: 401, error_code: 'bad_jwt', msg: 'no sample reader has this session' });
+      }
+      // Setup marks its own account as done here, and Home asks for that mark (join-with-a-file.loop.ts). The loop's rows only.
+      const change = url.pathname === '/auth/v1/user' && request.method === 'PUT' && data.tables.user_trade_logs ? JSON.parse(body || '{}').data : null;
+      if (change) {
+        note(`auth user ${user ? 'marks kept' : 'nobody'}`);
+        if (!user) return send(401, { code: 401, error_code: 'bad_jwt', msg: 'no sample reader has this session' });
+        user.user_metadata = { ...user.user_metadata, ...change };
+        return send(200, user);
       }
       note(`auth ${request.method} ${url.pathname} (answered empty)`);
       return send(200, {});

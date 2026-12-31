@@ -354,6 +354,21 @@ describe('the stand-in, with the loop test\'s rows', () => {
     expect((await reader().rpc('log_buy_trade', buy)).error?.message).toContain('Cross-currency trade not supported yet');
   });
 
+  it("keeps the mark setup leaves on the reader's own account, until the rows start again", async () => {
+    const DOLLARS = '00000000-0000-4000-8000-0000000100d5';
+    const as = (id: string) => ({ authorization: `Bearer ${tokenFor(id)}`, 'content-type': 'application/json' });
+    const marks = async (id: string) => ((await (await fetch(`${addressOf(loop)}/auth/v1/user`, { headers: as(id) })).json()) as { user_metadata?: { setup_seen?: boolean } }).user_metadata?.setup_seen;
+    const mark = (id: string) => fetch(`${addressOf(loop)}/auth/v1/user`, { method: 'PUT', headers: as(id), body: JSON.stringify({ data: { setup_seen: true } }) });
+    await fetch(`${addressOf(loop)}/start-again`, { method: 'POST' });
+
+    expect(await (await mark(DOLLARS)).json()).toMatchObject({ id: DOLLARS, user_metadata: { setup_seen: true } });
+    expect(await marks(DOLLARS)).toBe(true);
+    expect(await marks(READER)).toBeUndefined();
+    expect((await mark('00000000-0000-4000-8000-00000000dead')).status).toBe(401);
+    await fetch(`${addressOf(loop)}/start-again`, { method: 'POST' });
+    expect(await marks(DOLLARS)).toBeUndefined();
+  });
+
   it('saves holdings by the two functions the app calls, as migration 164 has them', async () => {
     const DOLLARS = '00000000-0000-4000-8000-0000000100d5';
     const dollars = reader(DOLLARS);
@@ -378,6 +393,9 @@ describe('the stand-in, with the loop test\'s rows', () => {
     // What the page was shown has changed since, so nothing is written.
     expect((await change([{ ...kept, quantity: 1 }])).error?.code).toBe('40001');
     expect(await lots()).toMatchObject([{ quantity: 7 }]);
+    // A lot is known by its price and day: the same one sent with another price is refused, and nothing is written.
+    expect((await change([{ ...kept, average_buy_price: 60 }], await lots())).error?.code).toBe('40001');
+    expect(await lots()).toMatchObject([{ quantity: 7, average_buy_price: 75 }]);
     // At another price it is another lot, and the first is switched off.
     expect((await change([{ ...kept, id: null, average_buy_price: 60 }], await lots())).data).toBe(1);
     expect((await lots()).map((row) => [row.average_buy_price, row.is_active])).toEqual([[75, false], [60, true]]);
