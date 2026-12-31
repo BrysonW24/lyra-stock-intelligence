@@ -71,7 +71,7 @@ export async function getPriceContext(symbol: string, now = new Date()): Promise
     const { data, error } = await db
       .from('fundamental_snapshots')
       .select('symbol,pe,price_to_sales,snapshot_date,source_name')
-      .gte('snapshot_date', since)
+      .gte('snapshot_date', range.since)
       .order('snapshot_date', { ascending: false })
       .limit(1000);
     if (error || !data) return null;
