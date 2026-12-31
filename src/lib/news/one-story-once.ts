@@ -14,11 +14,14 @@ export function companyStoriesOnce(symbol: string, stories: readonly Intelligenc
   return { groups, disputed };
 }
 
-/** The stories Latest news leaves off because a correction and what it corrects carry one time. */
-export function disputedStories(stories: readonly IntelligenceItem[]): DisputedReport[] {
+/** Stories on many companies, each headline once. Copies join only where they name the same companies. */
+export function storiesOnce(stories: readonly IntelligenceItem[]) {
   const disputed: DisputedReport[] = [];
-  groupReports(stories, (item) => ({
+  const groups = groupReports(stories, (item) => ({
     title: item.headline, publisher: item.sourceName, url: item.sourceUrl, publishedAt: item.publishedAt, symbols: item.tickers,
   }), Infinity, (report, symbols) => disputed.push({ ...report, symbols }));
-  return disputed;
+  return { groups, disputed };
 }
+
+/** The stories Latest news leaves off because a correction and what it corrects carry one time. */
+export const disputedStories = (stories: readonly IntelligenceItem[]): DisputedReport[] => storiesOnce(stories).disputed;
