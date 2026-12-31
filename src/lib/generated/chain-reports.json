@@ -21,7 +21,8 @@
     "url": "https://investor.marvell.com/sec-filings/all-sec-filings/content/0001835632-24-000193/final2024_12x02xmarvell-.htm",
     "finding": "Marvell agreed to supply custom chips and networking components to Amazon Web Services. The agreement also covered AWS cloud infrastructure for Marvell to design chips.",
     "limit": "The announcement gives no figures for sales under the five-year agreement.",
-    "stage": "agreed"
+    "stage": "agreed",
+    "period": "over five years"
   },
   {
     "id": "agi-gpu-accelerators",
@@ -129,7 +130,8 @@
     "url": "https://www.baesystems.com/en/article/manufacturing-advanced-block-4-f-35-electronic-warfare-systems-to-defeat-evolving-threats",
     "finding": "BAE Systems announced contracts to supply Lockheed Martin with electronic warfare systems for Lot 17 F-35 aircraft.",
     "limit": "The earlier deliveries mentioned in the announcement do not establish delivery for Lot 17.",
-    "stage": "agreed"
+    "stage": "agreed",
+    "noPeriod": true
   },
   {
     "id": "rob-surgical-medical",
@@ -178,6 +180,7 @@
     "url": "https://www.gevernova.com/news/press-releases/ge-hitachi-signs-contract-for-the-first-north-american-small-modular-reactor",
     "finding": "GE Hitachi Nuclear Energy signed a contract with Ontario Power Generation to deploy a BWRX-300 reactor at Darlington.",
     "limit": "SNC-Lavalin and Aecon signed the same contract. It does not show a finished reactor.",
-    "stage": "agreed"
+    "stage": "agreed",
+    "noPeriod": true
   }
 ]
