@@ -59,3 +59,14 @@ it('never says none when the read failed, and reads again when asked', async () 
   fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
   await waitFor(() => expect(screen.getByText('Alert 1')).toBeTruthy());
 });
+
+it('gives a signed-out reader the way in, and claims no alerts either way', async () => {
+  open(answer({ ok: false, error: 'Sign in first.' }, 401));
+  expect((await screen.findByRole('link', { name: 'Sign in' })).getAttribute('href')).toBe('/auth/login');
+  expect(screen.queryByText(/None on/)).toBeNull();
+});
+
+it('holds the room of the three alerts it may show while they are read', () => {
+  open(vi.fn(() => new Promise<Response>(() => undefined)) as unknown as ReturnType<typeof answer>);
+  expect(screen.getByRole('status', { name: 'Loading past alerts' }).children).toHaveLength(3);
+});

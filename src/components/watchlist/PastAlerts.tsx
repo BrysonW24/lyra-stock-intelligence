@@ -33,15 +33,15 @@ export function PastAlerts({ symbol }: { symbol: string }) {
       </summary>
       <div className="pb-3">
         {read === 'reading' && (
-          <div role="status" aria-label="Loading past alerts" className="space-y-2">
-            <span aria-hidden className="block h-9 rounded-control bg-well" />
-            <span aria-hidden className="block h-9 rounded-control bg-well" />
+          <div role="status" aria-label="Loading past alerts" className="space-y-3 pb-11 pt-1.5">
+            {/* The room of a full answer: SHOWN rows, and the link under them. */}
+            {Array.from({ length: SHOWN }, (_, row) => <span key={row} aria-hidden className="block h-9 rounded-control bg-well" />)}
           </div>
         )}
         {read !== null && read !== 'reading' && read.status === 'unavailable' && (
           <p className="text-sm text-ink-2">Past alerts could not be read. <TextAction label="Try again" onClick={() => void load()} /></p>
         )}
-        {ready?.signedOut && <p className="text-sm text-ink-2">Sign in to see past alerts.</p>}
+        {ready?.signedOut && <p className="text-sm text-ink-2">You are signed out, so past alerts are not shown. <TextAction href="/auth/login" label="Sign in" /></p>}
         {ready && !ready.signedOut && alerts.length === 0 && (
           // A list cut short speaks only from its oldest record on. It counts records, and one that sent nothing is no message.
           <p className="text-sm text-ink-2">{ready.oldest ? <>None on {symbol} since <LocalTime iso={ready.oldest} /></> : `None on ${symbol} yet`}</p>
