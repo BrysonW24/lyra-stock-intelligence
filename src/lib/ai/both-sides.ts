@@ -118,8 +118,11 @@ const COMPARES = /\bcompar(?:e|es|ed|ing|ison)\b|\bvs\b|\bversus\b|\bside by sid
 /** Said of a compared company with nothing held against it, so its silence is not read as a pass. */
 const NOTHING_HELD = ['Lyra holds nothing that goes the other way.', 'That is a gap in what it holds, not a good sign.'];
 
-/** A sentence said of every compared company at once. */
-const OF_EVERY_ONE = /\b(?:both|each|neither|all (?:two|three|of them)|every one of them)\b/i;
+/**
+ * A sentence said of every compared company at once. Never "neither": it denies, so "neither faces a real risk"
+ * would read as each company's risk having been given, and its stored line would be left out.
+ */
+const OF_EVERY_ONE = /\b(?:both|each|all (?:two|three|of them)|every one of them)\b/i;
 
 /** True when the sentence has the company in it: its ticker, or a name people write for it. A one-word name counts only with its capital, so "apple" the fruit and a price "target" are not companies. */
 function names(sentence: string, { symbol, names: written = [] }: ComparedSides['compared'][number]): boolean {

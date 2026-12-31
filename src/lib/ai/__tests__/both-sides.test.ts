@@ -229,6 +229,14 @@ describe('two or three companies read together', () => {
       expect(text).toContain(OTHR_LINE);
     });
 
+    it.each(['Neither company faces a real risk right now.', 'Neither grew its sales last year.'])('leaves a denial of both as nobody\'s: %s', (denial) => {
+      const fell: CompanyResearch = { symbol: 'HLDN', companyName: 'Halden Holdings Inc', lines: [scan('-9'), ...linesOf('HLDN', sound)] };
+      const themed: CompanyResearch = { symbol: 'THRD', companyName: 'Third Systems Inc', lines: [...linesOf('THRD', sound), ...theme] };
+      const { text } = withBothSides(`HLDN scores 82 and THRD scores 61. ${denial}`, 'Compare HLDN and THRD', sidesOf([fell, themed]));
+      expect(text).toContain('- HLDN: Sales rose 8%');
+      expect(text).toContain("- THRD: Lyra's theme notes of June 2026 say what could weaken it: Orders for new sites slow.");
+    });
+
     it('never takes an everyday word for a company with that name', () => {
       const target = sidesOf([{ ...burnt, companyName: 'Target Corporation' }, otherwise]);
       const answer = 'HLDN scores 82. OTHR scores 61, is the target of the question, and spent more cash than it brought in.';
