@@ -16,6 +16,7 @@ import { SCANNED_NAMES } from './names';
 import { salesYears, type SalesYear } from './history';
 import { nineMonthReports, profitAShare, QUARTER_MAX_AGE_DAYS, quarterMoney, type Filing, type PerShare, type QuarterMoney } from './money';
 import { profitYears, type ProfitYear } from './profit-steps';
+import { reportedYears, type ReportedYear } from './first-reported';
 import { newestPeriodEnd, quarterlyFigures, type Quarter } from './quarters';
 import { MAX_AGE_DAYS, parseCompanyFacts, type AnnualFigures, type CompanyFacts } from './parse';
 
@@ -77,6 +78,8 @@ export interface CompanyQuarters {
   years?: SalesYear[];
   /** Where the last years' sales went, newest first. Missing as `years` is. */
   profit?: ProfitYear[];
+  /** Each of the last years as first reported, beside the newest report's figures, newest first. Kept for a screen that is not drawn yet. Missing on a reading kept from before 31 Dec 2026. */
+  reported?: ReportedYear[];
   /** Profit a share against a year earlier, or null when no one filing gives both. Missing as `years` is. */
   perShare?: PerShare | null;
   /** The nine-month reports the last quarters were worked out from, by accession. Missing as `years` is. */
@@ -95,7 +98,7 @@ async function keepQuarters(symbol: string, cik: number, readAt: string, facts: 
     const accepted = Object.fromEntries((index?.filings ?? []).flatMap((filing) => (filing.acceptedAt ? [[filing.accession, filing.acceptedAt]] : [])));
     quarters = quarterlyFigures(facts, accepted);
   }
-  const kept: CompanyQuarters = { readAt, cik, quarters, newestEnd: facts && newestPeriodEnd(facts), years: facts ? salesYears(facts) : [], profit: facts ? profitYears(facts) : [], perShare: facts && profitAShare(facts), nineMonths: facts ? nineMonthReports(facts, quarters) : {} };
+  const kept: CompanyQuarters = { readAt, cik, quarters, newestEnd: facts && newestPeriodEnd(facts), years: facts ? salesYears(facts) : [], profit: facts ? profitYears(facts) : [], reported: facts ? reportedYears(facts) : [], perShare: facts && profitAShare(facts), nineMonths: facts ? nineMonthReports(facts, quarters) : {} };
   await keep(QUARTERS_KEY(symbol), kept, KEEP_SECONDS);
   return kept;
 }
