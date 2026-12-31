@@ -379,6 +379,10 @@ export function WatchTriggers(props: Props) {
     const words = read ? readingsFrom(signalOf.get(item.symbol)) : null;
     return words ? <p className={`text-xs text-ink-3 ${className}`.trim()} data-readings-from>{words}</p> : null;
   };
+  /** An opened name's "Ask about this", last in it. None for a list kept on this device: its names stay there. */
+  const askRow = (item: Row) => (
+    <AskAbout ask={props.page && !props.soloMode ? askWatched(props.page, item.symbol, props.signals, !item.noScore && Number.isFinite(item.currentPrice) && !endedListing(item.symbol)) : null} />
+  );
   /** The row's Open button, and Edit level and Remove behind More: a device name in Solo, an account row with an id. */
   function actionsFor(item: Row) {
     const local = items.find((saved) => saved.symbol === item.symbol);
@@ -388,10 +392,6 @@ export function WatchTriggers(props: Props) {
     const rule = { id, symbol: item.symbol, targetBuyPrice: item.targetBuyZone ?? undefined, targetSignalScore: item.targetSignalScore, notes: item.notes };
     return <AccountRowActions id={id} item={rule} />;
   }
-  /** An opened name's "Ask about this", last in it. None for a list kept on this device: its names stay there. */
-  const askRow = (item: Row) => (
-    <AskAbout ask={props.page && !props.soloMode ? askWatched(props.page, item.symbol, props.signals, !item.noScore && Number.isFinite(item.currentPrice) && !endedListing(item.symbol)) : null} />
-  );
   const { sort: tableSort, toggle: toggleTableSort } = useTableSort<'ticker' | 'day' | 'gap'>();
   const tableRows = sortedTableRows(watchlist, tableSort, (item, key) => {
     switch (key) {
