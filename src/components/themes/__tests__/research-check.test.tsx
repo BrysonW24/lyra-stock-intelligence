@@ -112,7 +112,7 @@ describe('dated evidence, separately from the research scores', () => {
   it('says a period is not stated only where the source was read for one, and only of a supply still to come', () => {
     const all = [...chainReports, ...moreReports];
     const said = all.filter((report) => 'noPeriod' in report && report.noPeriod);
-    expect(said.map(({ supplier }) => supplier).sort()).toEqual(['Apptronik', 'BAE Systems', 'Boeing', 'GE Hitachi', 'Pratt & Whitney', 'United Launch Alliance']);
+    expect(said.map(({ supplier }) => supplier).sort()).toEqual(['Apptronik', 'BAE Systems', 'Boeing', 'GE Hitachi', 'Pratt & Whitney']);
     for (const report of said) {
       expect(report.stage).toBe('agreed');
       expect(report.period).toBeUndefined();
@@ -140,7 +140,7 @@ describe('dated evidence, separately from the research scores', () => {
     }
     const view = render(<MoreRelationships id="space-launch-providers" />);
     expect([...view.container.querySelectorAll('summary')].map((row) => row.textContent)).toEqual([
-      'United Launch Alliance for AmazonLaunch agreement · 5 Apr 2022Agreed, delivery not shown · period not stated',
+      'United Launch Alliance for AmazonLaunch agreement · 5 Apr 2022Agreed, delivery not shown · due over five years',
       'Blue Origin for AmazonLaunch agreement · 5 Apr 2022Agreed, delivery not shown · due over five years',
       'SpaceX for PlanetLaunch · 13 Jan 2022Delivered',
     ]);
