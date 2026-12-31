@@ -1,0 +1,7 @@
+{
+  "title": "Setup alerts no longer compare scores across a missed day",
+  "highlights": [
+    "If Lyra missed a trading day, a setup alert no longer gives the score's change, and no jump alert is sent.",
+    "A new strong setup is still told."
+  ]
+}
