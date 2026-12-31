@@ -5,7 +5,7 @@ import { buildGrounding } from '@/lib/ai/chat-context';
 import { searchEvidence, readThemes } from '@/lib/ai/tools';
 import { demoDashboardData } from '@/lib/demo-data';
 import { buildSignalIntelligence } from '@/lib/signal-intelligence';
-import { SUPPLY_CHAIN_NODES, THEME_COMPANIES, getNodesForTheme } from '@/lib/world-radar';
+import { SUPPLY_CHAIN_NODES, THEMES, THEME_COMPANIES, getNodesForTheme } from '@/lib/world-radar';
 
 const GIVEN = `Key bottleneck - Laser glass (${handScored(82)}): few makers.`;
 
@@ -22,10 +22,19 @@ describe('what the model is given', () => {
   it('says it in the evidence, the themes and the converging signals an agent reads', () => {
     const node = SUPPLY_CHAIN_NODES[0]!;
     expect(searchEvidence(node.name, 500).find((item) => item.id === `node:${node.id}`)?.text).toContain(`bottleneck ${node.bottleneck}/100, scored by hand in June 2026`);
+    const theme = THEMES[0]!;
+    expect(searchEvidence(theme.name, 500).find((item) => item.id === `theme:${theme.slug}`)?.text).toContain('/100, written in June 2026)');
     expect(readThemes().every((theme) => theme.writtenIn === 'June 2026')).toBe(true);
     const points = buildSignalIntelligence().feed.filter((point) => point.kind === 'bottleneck');
     expect(points.length).toBeGreaterThan(0);
     for (const point of points) expect(point.source).toBe('supply-chain map, scored by hand in June 2026');
+  });
+
+  it.each([
+    ['how is RSI scored', ['fact:fact-008', 'fact:fact-096']],
+    ['earnings 2026', ['fact:fact-003', 'fact:fact-004']],
+  ])('never lets the month decide what a search finds: %s', (question, facts) => {
+    expect(searchEvidence(question).map(({ id }) => id)).toEqual(expect.arrayContaining(facts));
   });
 });
 
