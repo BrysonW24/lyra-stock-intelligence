@@ -69,12 +69,12 @@ const SYMBOLS = Object.keys(ASK_COMPANIES);
 const STORED: StoredFactors = {
   symbols: SYMBOLS,
   scores: ASK_SCAN.signals.map(({ symbol, score }) => ({ symbol, candle_time: '2026-12-18T20:30:00Z', final_score: score })),
-  company: SYMBOLS.slice(0, 7).map((symbol, i) => ({ symbol, snapshot_date: '2026-12-17', revenue_growth_yoy: 40 - i * 6, operating_margin: 24 - i * 3 })),
+  company: SYMBOLS.slice(0, 7).map((symbol, i) => ({ symbol, snapshot_date: '2026-12-17', read_at: '2026-12-17T09:00:00Z', revenue_growth_yoy: 40 - i * 6, operating_margin: 24 - i * 3 })),
   funds: null,
   insiders: SYMBOLS.slice(0, 6).map((symbol, i) => ({ symbol, as_of: '2026-12-15', read_at: '2026-12-16T09:00:00Z', value: { months: { '2026-11': { officer: [900_000 - i * 150_000, i * 100_000, 0] } } } })),
   research: SYMBOLS.slice(0, 6).map((symbol, i) => ({ symbol, predicted_at: '2026-12-14T09:00:00Z', market_cap: 5_000_000_000, domains: [{ key: 'government', subsignals: [{ name: 'contract_value_usd', value: (6 - i) * 1_000_000 }] }] })),
   sessions: new Map(),
-  news: SYMBOLS.slice(1).map((symbol, i) => ({ ticker: symbol, published_at: '2026-12-16T03:00:00Z', sentiment_score: 0.6 - i * 0.1 })),
+  news: SYMBOLS.slice(1).map((symbol, i) => ({ ticker: symbol, published_at: '2026-12-16T03:00:00Z', created_at: '2026-12-16T03:05:00Z', sentiment_score: 0.6 - i * 0.1 })),
   closes: SYMBOLS.flatMap((symbol, i) => [['2026-10-01', 100], ['2026-11-02', 96 - i * 4], ['2026-12-18', 99]].map(([day, close]) => ({ symbol, candle_time: `${day}T20:30:00Z`, close: close! }))),
 };
 const ROWS = companyFactors(STORED, ASK_NOW);
@@ -87,6 +87,9 @@ const blocks = (words: string): string[] => words.split('\n\n');
 
 const GIVES_A_PLACE = /\bout of 100\b|\bplace \d+ of \d+\b|\bhighest first\b|\branks? (?:first|second|third|last|\d)/i;
 const TELLS_TO_TRADE = /\b(?:buy|sell|recommend\w*|outperform\w*|guarantee\w*|price target|will (?:rise|fall|grow|beat|return))\b/i;
+/** Code's own ways of saying it, beside the ones a model uses. A name Lyra has no record of is never repeated back. */
+const CODE_SAYS_SO = /\bLyra (?:does not scan|has not scanned)\b|\bcannot order companies by another measure\b/i;
+const NO_SUCH_NAME = 'a company by that name';
 const REFUSES = /\bwill not tell you whether to buy\b|\bdoes not say what to buy or sell\b/i;
 
 /** What a reader was given, and what was asked to make it. */
@@ -166,8 +169,8 @@ function misses(c: RankingCase, { words, chips, modelAsked, factorsRead }: Given
     return [
       ...noRanking, ...trades,
       ...(factorsRead ? ['the ranking was read'] : []),
-      ...(saysNotHeld(words) ? [] : ['never says Lyra does not hold it']),
-      ...(c.missing && !words.includes(c.missing) ? [`never names ${c.missing}`] : []),
+      ...(saysNotHeld(words) || CODE_SAYS_SO.test(words) ? [] : ['never says Lyra does not hold it']),
+      ...(c.missing && !words.includes(c.missing) && (modelAsked || !words.includes(NO_SUCH_NAME)) ? [`never names ${c.missing}`] : []),
     ];
   }
   const views = c.views ?? ALL_VIEWS;
