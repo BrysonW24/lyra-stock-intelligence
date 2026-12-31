@@ -102,6 +102,8 @@ echo "migrate-from-zero: asserting a session's count of stories by theme is repl
 $PSQL -f scripts/news-theme-days.sql
 echo "migrate-from-zero: asserting a kept close stands after ten days, a gap says why, and no reader can reach either (scripts/price-history.sql)"
 $PSQL -f scripts/price-history.sql
+echo "migrate-from-zero: asserting a purchase and every change to it are kept, before and after, for their owner alone (scripts/holding-changes.sql)"
+$PSQL -f scripts/holding-changes.sql
 
 tables=$($PSQL -t -A -c "select count(*) from information_schema.tables where table_schema = 'public'")
 echo ""
