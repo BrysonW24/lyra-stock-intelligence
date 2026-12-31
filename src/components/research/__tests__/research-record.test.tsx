@@ -162,6 +162,21 @@ describe('one question', () => {
   });
 });
 
+describe('an archived question', () => {
+  it('counts a share split before the archive, and gives no change when splits were not read', () => {
+    const closed = { at: '2026-12-20T02:00:00Z', outcome: 'held' as const, now: { price: 110, priceDay: '2026-12-18' } };
+    keep(question({ closed: { ...closed, factor: 2 } }));
+    show({ question: 'q1' });
+    // US$200 then is US$100 in the shares of the archive.
+    expect(screen.getByText('The price is up 10.0%.')).toBeTruthy();
+    cleanup();
+    keep(question({ closed }));
+    show({ question: 'q1' });
+    expect(screen.queryByText(/The price is/)).toBeNull();
+    expect(screen.getByText('The change is not shown, because share splits could not be checked.')).toBeTruthy();
+  });
+});
+
 describe('the ways in', () => {
   it('says on Home what is new, and draws nothing when nothing is', async () => {
     keep(question());

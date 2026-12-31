@@ -96,7 +96,7 @@ describe('the record', () => {
 
   it('is frozen by the archive, looks again once brought back, and keeps the words it was archived with', () => {
     const id = save();
-    expect(archiveQuestion(id, 'held', ' It settled. ', { price: 221.3 }, later('2026-12-20'))).toBe(true);
+    expect(archiveQuestion(id, 'held', ' It settled. ', { price: 221.3 }, 1, later('2026-12-20'))).toBe(true);
     const frozen = JSON.stringify(only());
     storeFound({ AMD: look([piece('b', '2026-12-24')]) }, later('2026-12-31'));
     expect(sortEvidence(id, 'b', 'backs')).toBe(false);

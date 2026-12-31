@@ -54,7 +54,7 @@ export interface ResearchQuestion {
   /** What the answer it was saved from was read from. */
   sources?: { name: string; detail?: string; href?: string }[];
   /** With it the record is archived and nothing changes in it. */
-  closed?: { at: string; outcome: Outcome; why?: string; now: Figures };
+  closed?: { at: string; outcome: Outcome; why?: string; now: Figures; /** New shares for each old one from the save to the archive. Absent when the splits were not read. */ factor?: number };
   /** How it was archived before it was brought back, so those words are not lost. */
   before?: { outcome: Outcome; why?: string };
 }
@@ -172,10 +172,10 @@ export const sortEvidence = (id: string, evidenceId: string, side: Side | null):
     }),
   }));
 
-export const archiveQuestion = (id: string, outcome: Outcome, why: string, now: Figures, at = new Date()): boolean =>
+export const archiveQuestion = (id: string, outcome: Outcome, why: string, now: Figures, factor: number | null, at = new Date()): boolean =>
   changeOne(id, (item) => {
     const { before: _before, ...rest } = item;
-    return item.closed ? null : { ...rest, closed: { at: at.toISOString(), outcome, ...(why.trim() ? { why: why.trim() } : {}), now } };
+    return item.closed ? null : { ...rest, closed: { at: at.toISOString(), outcome, ...(why.trim() ? { why: why.trim() } : {}), now, ...(factor === null ? {} : { factor }) } };
   });
 
 export const bringBack = (id: string): boolean =>

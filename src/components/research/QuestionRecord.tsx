@@ -163,7 +163,7 @@ function Opened({ item, state, current, unavailable }: { item: ResearchQuestion;
 
   const savedDay = item.atSave.priceDay ?? localDayIso(new Date(item.savedAt));
   const factorSince = useMemo(() => (day: string) => (splits ? splitFactorSince(splits, day, null) : null), [splits]);
-  const factor = factorSince(savedDay);
+  const factor = closed ? closed.factor ?? null : factorSince(savedDay);
   // The scan's figures, or the last finished close for a company outside the scan.
   const now: Figures = useMemo(() => {
     if (closed) return closed.now;
@@ -193,8 +193,8 @@ function Opened({ item, state, current, unavailable }: { item: ResearchQuestion;
     limits.some(({ kind }) => kind === 'score') && now.score !== undefined ? String(now.score) : null,
   ].filter((part) => part !== null);
 
-  const change = item.atSave.price !== undefined && now.price !== undefined && (closed ? true : factor !== null)
-    ? (now.price / (item.atSave.price / (closed ? 1 : factor!)) - 1) * 100 : null;
+  const change = item.atSave.price !== undefined && now.price !== undefined && factor !== null
+    ? (now.price / (item.atSave.price / factor) - 1) * 100 : null;
   const closeDays = [...new Set([item.atSave.priceDay, now.priceDay].filter((day): day is string => Boolean(day)))];
   const nowLabel = closed ? noYear(localDayIso(new Date(closed.at))) : 'Now';
   const savedLabel = noYear(localDayIso(new Date(item.savedAt)));
@@ -214,8 +214,8 @@ function Opened({ item, state, current, unavailable }: { item: ResearchQuestion;
       <div className="grid gap-[4px] pt-[8px] text-small text-ink-3">
         {closeDays.length > 0 ? <p>{`Prices of ${listed(closeDays.map(dayLabel))}.`}</p> : null}
         {change === null ? null : <p>{Math.abs(change) < 0.05 ? 'The price is about the same.' : `The price is ${change > 0 ? 'up' : 'down'} ${formatSignedPercent(Math.abs(change)).replace(/^[+-]/, '')}.`}</p>}
-        {!closed && !reading && symbol && splits === null && item.atSave.price !== undefined ? <p>The change is not shown, because share splits could not be checked.</p> : null}
-        {!closed && factor !== null && factor !== 1 ? <p>A share split since then is counted in the change, not in these two prices.</p> : null}
+        {(closed ? factor === null : !reading && symbol && splits === null) && item.atSave.price !== undefined ? <p>The change is not shown, because share splits could not be checked.</p> : null}
+        {factor !== null && factor !== 1 ? <p>A share split after the save is counted in the change, not in these two prices.</p> : null}
       </div>
     </section>
   );
@@ -344,7 +344,7 @@ function Opened({ item, state, current, unavailable }: { item: ResearchQuestion;
       ) : (
         <>
           <EditQuestionSheet item={item} symbol={shown} open={sheet === 'edit'} onClose={() => setSheet(null)} />
-          <ArchiveQuestionSheet item={item} now={now} open={sheet === 'archive'} onClose={() => setSheet(null)} />
+          <ArchiveQuestionSheet item={item} now={now} factor={factor} open={sheet === 'archive'} onClose={() => setSheet(null)} />
         </>
       )}
     </>

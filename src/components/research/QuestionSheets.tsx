@@ -178,7 +178,7 @@ export function EditQuestionSheet({ item, symbol, open, onClose }: { item: Resea
 }
 
 /** Frame 4b. The outcome is the reader's own word, so none is chosen for them. */
-export function ArchiveQuestionSheet({ item, now, open, onClose }: { item: ResearchQuestion; now: Figures; open: boolean; onClose: () => void }) {
+export function ArchiveQuestionSheet({ item, now, factor, open, onClose }: { item: ResearchQuestion; now: Figures; factor: number | null; open: boolean; onClose: () => void }) {
   const [outcome, setOutcome] = useState<Outcome | ''>(item.before?.outcome ?? '');
   const [why, setWhy] = useState(item.before?.why ?? '');
   const [failed, setFailed] = useState(false);
@@ -189,7 +189,7 @@ export function ArchiveQuestionSheet({ item, now, open, onClose }: { item: Resea
         onSubmit={(event) => {
           event.preventDefault();
           if (!outcome) return;
-          if (archiveQuestion(item.id, outcome, why, now)) onClose();
+          if (archiveQuestion(item.id, outcome, why, now, factor)) onClose();
           else setFailed(true);
         }}
       >
