@@ -37,7 +37,7 @@ async function readCloses(symbols: string[], days: number, nowMs: number, askAga
   return read;
 }
 /** The scan's names without a company that has left the market: it has no price to miss, so it is not one of the others. */
-async function stillListed(tickers: readonly TickerSetting[], signals: readonly SignalRow[]) {
+export async function stillListed(tickers: readonly TickerSetting[], signals: readonly SignalRow[]) {
   const gone = await retiredAmong([...tickers, ...signals].map(({ symbol }) => symbol));
   const here = ({ symbol }: { symbol: string }) => !gone.has(symbol.toUpperCase());
   return { tickers: tickers.filter(here), signals: signals.filter(here) };

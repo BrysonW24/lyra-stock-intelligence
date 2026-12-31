@@ -205,6 +205,8 @@ export default async function TickerMorePage({ params, searchParams }: MorePageP
                       symbol={signal.symbol}
                       price={signal.close}
                       priceDay={priceDayOf(signal)}
+                      tickers={data.tickers}
+                      signals={data.signals}
                       supplier={figures.status === 'ok' && figures.fundamentals.pe !== null ? sourceName(figures.fundamentals.source?.name) ?? 'a data supplier' : null}
                     />
                   </Suspense>
