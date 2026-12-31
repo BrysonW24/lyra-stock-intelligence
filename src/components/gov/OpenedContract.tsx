@@ -175,7 +175,7 @@ function NotCounted({ company, left }: { company: string; left: AwardSubsidiary[
   return (
     <ListCard title="Not counted here" sub="Contracts won under these names are left out of the figures above.">
       {left.map((one) => (
-        <PlainRow key={one.uei} tall external name={one.name} second={`USAspending names ${company} as its parent. Checked ${writtenDay(one.checkedOn)}.`} href={one.record} />
+        <PlainRow key={one.uei} tall external name={one.name} second={`USAspending names ${company} as its parent, checked ${writtenDay(one.checkedOn)}`} href={one.record} />
       ))}
     </ListCard>
   );

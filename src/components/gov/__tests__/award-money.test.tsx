@@ -102,7 +102,7 @@ it('names the businesses whose contracts are not counted, with the record that s
   expect(within(left).getByText('Contracts won under these names are left out of the figures above.')).toBeTruthy();
   expect(left.textContent).toContain('Space Network Solutions LLC');
   expect(within(left).getByRole('link', { name: /opens in a new tab/ })).toBeTruthy();
-  expect(left.textContent).toContain('USAspending names Intuitive Machines as its parent. Checked 31 Dec 2026.');
+  expect(left.textContent).toContain('USAspending names Intuitive Machines as its parent, checked 31 Dec 2026');
   expect(left.querySelector('a')!.getAttribute('href')).toContain('/award/CONT_AWD_80GSFC23CA051');
   cleanup();
   window.history.replaceState(null, '');
