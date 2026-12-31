@@ -1,5 +1,7 @@
 import json
 
+import pytest
+
 from workers.investor_filings.main import build_row, figi_symbols, info_table_xml, latest_13f, run
 from workers.investor_filings.parse import aggregate, build_positions, parse_info_table, tidy_name
 
@@ -391,18 +393,87 @@ def _amended_current_quarter(*rows):
     return subs
 
 
-def test_a_later_filing_that_only_adds_holdings_is_named_once_and_never_used(monkeypatch):
+def test_a_later_filing_that_repeats_a_holding_is_named_once_and_never_used(monkeypatch):
     _, before = _import(monkeypatch)
     assert "added_later" not in before[0]["positions"][0]
     subs = _amended_current_quarter(("13F-HR/A", "0000000001-26-000003", "2026-11-20", "2026-09-30"))
     doc = b"<amendmentType>NEW HOLDINGS</amendmentType>"
     _, rows = _import(monkeypatch, stored=before, subs=subs, previous_cover=doc)
     assert rows[0]["accession"] == "0000000001-26-000002"
-    assert rows[0]["positions"][0]["added_later"] == [{"accession": "0000000001-26-000003", "filing_date": "2026-11-20"}]
+    assert rows[0]["positions"][0]["added_later"] == [{"accession": "0000000001-26-000003", "filing_date": "2026-11-20", "counted": False}]
     assert sum("added_later" in p for p in rows[0]["positions"]) == 1
     assert {p["cusip"] for p in rows[0]["positions"]} <= {p["cusip"] for p in before[0]["positions"]}
     # Stored once: the same filings the next night write nothing.
     assert _import(monkeypatch, stored=rows, subs=subs, previous_cover=doc)[0]["current"] == 1
+
+
+def _add_later(monkeypatch, tables, *, stored=(), down=False):
+    """One import where each later filing (accession ending) of the current quarter has its own table."""
+    subs = _amended_current_quarter(*[("13F-HR/A", f"0000000001-26-00000{n}", f"2026-11-2{n}", "2026-09-30") for n in tables])
+    monkeypatch.setattr("workers.investor_filings.main.roster", lambda: [{"id": "m1", "cik": 1}])
+
+    def get(url):
+        if "submissions" in url:
+            return json.dumps(subs).encode()
+        n = next((n for n in tables if f"00000000012600000{n}" in url), None)
+        if n and url.endswith("primary_doc.xml"):
+            return b"<amendmentType>NEW HOLDINGS</amendmentType>"
+        if n and not url.endswith("index.json"):
+            if down:
+                raise OSError("down")
+            return tables[n].encode()
+        return b"{}" if url.endswith("company_tickers.json") else fake_get(url)
+
+    client = Client(stored)
+    return run(client, get, lambda jobs: [{"data": [{"ticker": "T", "securityType": "Common Stock"}]} for _ in jobs]), client.written
+
+
+INTEL = line("INTEL CORP", "458140100", 696_000, 10_000)
+
+
+def test_holdings_a_later_filing_adds_join_the_book_with_their_own_day(monkeypatch):
+    _, before = _import(monkeypatch)
+    _, rows = _add_later(monkeypatch, {3: table(INTEL)}, stored=before)
+    row, book = rows[0], {p["cusip"]: p for p in rows[0]["positions"]}
+    assert row["accession"] == "0000000001-26-000002" and row["filing_date"] == "2026-11-16"
+    assert row["shares_value_usd"] == before[0]["shares_value_usd"] + 696_000 == 2_000_000
+    assert book["458140100"]["weight_pct"] == 34.8 and book["11135F101"]["weight_pct"] == 50
+    assert book["458140100"]["filed_later"] == "2026-11-23"
+    assert [c for c, p in book.items() if "filed_later" in p] == ["458140100"]
+    assert row["positions"][0]["added_later"] == [{"accession": "0000000001-26-000003", "filing_date": "2026-11-23", "counted": True}]
+    # A book with a part filed later is never called a change on the quarter before.
+    assert all(p["action"] == "unknown" and not p["comparison_verified"] for p in row["positions"])
+    assert _add_later(monkeypatch, {3: table(INTEL)}, stored=rows)[0]["current"] == 1
+
+
+@pytest.mark.parametrize("bad", [
+    table(INTEL, line("BROADCOM INC", "11135F101", 100_000, 500)), table(INTEL).replace("696000", "NaN"), "<not xml",
+], ids=["one security is already in the book", "a line cannot be read", "the table cannot be read"])
+def test_a_later_filing_is_added_whole_or_not_at_all(monkeypatch, bad):
+    _, before = _import(monkeypatch)
+    _, rows = _add_later(monkeypatch, {3: bad})
+    assert rows[0]["shares_value_usd"] == before[0]["shares_value_usd"]
+    assert "458140100" not in {p["cusip"] for p in rows[0]["positions"]}
+    assert rows[0]["positions"][0]["added_later"][0]["counted"] is False
+
+
+def test_the_same_holding_in_two_later_filings_is_counted_once_from_the_first(monkeypatch):
+    _, rows = _add_later(monkeypatch, {3: table(INTEL), 4: table(INTEL)})
+    assert rows[0]["shares_value_usd"] == 2_000_000
+    assert [(f["accession"][-1], f["counted"]) for f in rows[0]["positions"][0]["added_later"]] == [("4", False), ("3", True)]
+
+
+def test_a_later_filing_that_cannot_be_fetched_leaves_the_stored_row_alone(monkeypatch):
+    _, before = _import(monkeypatch)
+    counts, rows = _add_later(monkeypatch, {3: table(INTEL)}, stored=before, down=True)
+    assert rows == [] and counts["failed"] == 0
+
+
+def test_a_row_stored_before_later_holdings_were_counted_is_read_once_more(monkeypatch):
+    _, rows = _add_later(monkeypatch, {3: table(INTEL)})
+    old = json.loads(json.dumps(rows))
+    del old[0]["positions"][0]["added_later"][0]["counted"]
+    assert _add_later(monkeypatch, {3: table(INTEL)}, stored=old)[0]["written"] == 1
 
 
 def test_an_addition_to_the_quarter_before_is_not_named_on_this_one(monkeypatch):

@@ -1,0 +1,7 @@
+{
+  "title": "Holdings a fund reports later are counted",
+  "highlights": [
+    "When a fund adds holdings to a quarter in a later SEC filing, they now join its list and its weights, named and dated by the filing they came from. A filing that repeats a holding is linked, not counted twice."
+  ],
+  "bump": "patch"
+}
