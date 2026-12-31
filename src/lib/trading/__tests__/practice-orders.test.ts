@@ -109,7 +109,8 @@ async function savePaperFill(args: Row) {
 /** What save_practice_sale does (migration 164): one order line under the request's own id, the lots it sold and the position, all at one instant. No splits here. */
 async function savePracticeSale(args: Row) {
   if (rowsOf('paper_orders').some((row) => row.id === args.p_request)) return { data: null, error: { code: '23505' } };
-  const now = new Date().toISOString();
+  // The real one reads its own running clock (clock_timestamp), so no two sales share an instant. The clock here is stopped.
+  const now = new Date(Date.now() + rowsOf('paper_orders').filter((row) => row.reason_code === 'manual_close').length).toISOString();
   add('paper_orders', { id: args.p_request, user_id: db.user, paper_account_id: args.p_account, symbol: args.p_symbol, side: 'sell', order_type: 'market', quantity: args.p_quantity, status: 'filled', reason_code: 'manual_close', filled_at: now });
   for (const piece of args.p_pieces as Array<{ id: string; sold_original: number; purchase_fee: number; pnl: number }>) {
     const lot = rowsOf('paper_trades').find((row) => row.id === piece.id)!;
