@@ -128,7 +128,7 @@ async function quartersOf(symbol: string, read: typeof cacheGet): Promise<Compan
 const ASKED_KEY = (symbol: string) => `sec:quarters:asked:v1:${symbol}`;
 const ASK_AGAIN_SECONDS = 3_600;
 
-/** SEC refused a company's read a moment ago, so a list of holdings asks it nothing until this lapses. */
+/** SEC refused a read a moment ago, here or in ./client.ts, so nothing is asked of it until this lapses. */
 const REFUSED_KEY = 'sec:refused:v1';
 const REFUSED_SECONDS = 600;
 
@@ -224,7 +224,10 @@ async function pass({ budgetMs = 8_000, nowMs = Date.now(), fetchImpl = fetch, s
     const timer = budgetMs > 0 ? setTimeout(() => budget.abort(), budgetMs) : undefined;
     if (!timer) budget.abort();
     let nextStart = 0;
+    let resting: Promise<string | null> | null = null;
     const get = async (url: string): Promise<Response> => {
+      // Looked up once a pass. SEC refused something of Lyra's in the last ten minutes, so this asks for nothing.
+      if (await (resting ??= take<string>(REFUSED_KEY))) throw new Refused('SEC refused in the last ten minutes');
       const start = Math.max(Date.now(), nextStart);
       nextStart = start + spacingMs;
       if (start > Date.now()) await new Promise((resolve) => setTimeout(resolve, start - Date.now()));
@@ -234,7 +237,12 @@ async function pass({ budgetMs = 8_000, nowMs = Date.now(), fetchImpl = fetch, s
         cache: 'no-store',
         signal: AbortSignal.any([budget.signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]),
       });
-      if (res.status === 403 || res.status === 429) throw new Refused(`SEC ${res.status}`);
+      if (res.status === 403 || res.status === 429) {
+        const now = new Date().toISOString();
+        resting = Promise.resolve(now);
+        await keep(REFUSED_KEY, now, REFUSED_SECONDS);
+        throw new Refused(`SEC ${res.status}`);
+      }
       return res;
     };
 
