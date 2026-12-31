@@ -32,7 +32,7 @@ export function fundamentalsLines(f: Figures): Line[] {
     f.pe !== null ? { label: 'P/E', hint: 'Share price divided by the last 12 months of earnings per share.', value: earningsMultiple(f.pe) } : null,
     f.forwardPe !== null ? { label: 'Forward P/E', hint: 'Share price divided by the earnings expected over the next 12 months.', value: earningsMultiple(f.forwardPe) } : null,
     f.priceToSales !== null ? { label: 'Price / sales', hint: 'Market cap divided by the last 12 months of sales.', value: salesMultiple(f.priceToSales) } : null,
-    f.evToEbitda !== null ? { label: 'EV / EBITDA', hint: 'Company value including debt, divided by operating earnings before non-cash costs.', value: times(f.evToEbitda) } : null,
+    f.evToEbitda !== null ? { label: 'EV / EBITDA', hint: 'Company value including debt, divided by operating earnings before non-cash costs.', value: f.evToEbitda > 0 ? times(f.evToEbitda) : 'Not meaningful' } : null,
   ];
   return lines.filter((line): line is Line => line !== null);
 }
