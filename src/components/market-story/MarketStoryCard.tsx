@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { CircleAlert, Newspaper, RotateCw, Sparkles } from 'lucide-react';
 import { AgreeCard, FactsCard, MovedCard, NextCard, StoryOutline, YoursCard, sourceNames, sourceWords } from '@/components/market-story/StoryCards';
+import { DisputedReports } from '@/components/market-story/HeadlineLinks';
 import { ScoreLabel } from '@/components/track-record/ScoreLabel';
 import { localDayIso } from '@/lib/local-day';
 import { composeStory, noteText } from '@/lib/market-story/compose';
@@ -174,6 +175,7 @@ export function MarketStoryCard({ full = false }: { full?: boolean }) {
                 {story.notes.map((note) => (
                   <p key={note} className="text-xs text-ink-2">{note}</p>
                 ))}
+                <DisputedReports reports={story.disputed} zone={story.timeZone} />
                 {story.enough && !explained && (
                   // After the facts, so the facts read first. Said before the tap: the reader's book is never sent.
                   <div className="space-y-1">

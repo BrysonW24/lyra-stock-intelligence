@@ -8,8 +8,8 @@ import { distinctStories, storyItem, type NewsRow } from '@/lib/intelligence-liv
 import type { IntelligenceItem } from '@/lib/intelligence';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 
-/** Enough for the card's three, with room for a story listed twice. */
-const TAKEN = 6;
+/** Enough for the card's three, with room for the same headline from several outlets, which the card shows once. */
+const TAKEN = 12;
 
 export type CompanyNews =
   /** `readAt`: when Finnhub last answered for this company, null when it never has. That read covers seven days. */

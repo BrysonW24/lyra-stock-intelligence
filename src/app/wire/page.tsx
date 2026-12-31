@@ -5,6 +5,7 @@ import { LiveWire } from '@/components/LiveWire';
 import { getDashboardData } from '@/lib/data';
 import { buildLiveWire, type FeedKind } from '@/lib/feed';
 import { getIntelligenceLive } from '@/lib/intelligence-live';
+import { disputedStories } from '@/lib/news/one-story-once';
 import { getCalendarEventsLive } from '@/lib/calendar-live';
 import { MarketEvents } from './MarketEvents';
 import { readMarketEvents } from './market-events';
@@ -113,6 +114,8 @@ export default async function WirePage() {
           todayIso={today}
           marketToday={marketDays(now)}
           newsReadAt={intel.updatedAt}
+          newestOnly={intel.newestOnly}
+          disputed={intel.source === 'live' ? disputedStories(intel.feed) : undefined}
         >
           <MarketEvents read={marketEvents} />
         </LiveWire>
