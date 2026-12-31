@@ -5,6 +5,14 @@ export type Seen = {
   id: number;
   name: string;
   role: string;
+  /** Identifies the open detail column, and prevents a repaint from redirecting a press to a different row. */
+  beside?: string;
+  /** A holding in the phone list. Two holdings may have the same ticker but different IDs. */
+  holding?: string;
+  /** Failure context only. Never use this to identify or redirect a press. */
+  detailSurface?: 'sheet' | 'holding opener' | 'list row' | 'outside list';
+  /** A browser can scroll overflow:hidden to click a moving item that a reader could never reach. */
+  clippedMotion?: boolean;
   href?: string;
   newTab: boolean;
   disabled: boolean;
@@ -16,12 +24,29 @@ export type Seen = {
   row: string;
   /** Closes the sheet or dialog it is in. */
   closes: boolean;
+  /** A point a reader can press outside a sheet whose middle covers the backdrop button. */
+  backdrop?: { x: number; y: number };
 };
 
 export type Reading = { controls: Seen[]; dialog: string | null };
 
 /** Every control a reader can see and press now. With a dialog open, only the ones in the dialog. */
-export function readControls(): Reading {
+export function readControls(phone = false): Reading | null {
+  // The list may first appear between two Playwright calls. Check its readiness in the very
+  // same DOM snapshot we mark. An empty Portfolio or a different view needs no list.
+  if (phone && location.pathname === '/portfolio') {
+    for (const list of document.querySelectorAll('[data-holdings-list] [data-view="list"]')) {
+      if (!list.getClientRects().length) continue;
+      for (const row of list.querySelectorAll(':scope > li')) {
+        // The wide RowOpener has its own check-in and sale controls inside it.
+        // Those carry holding keys even while hidden. Wait for the phone row,
+        // including when the old inline detail was expanded before the redraw.
+        if (row.querySelector(':scope > button[aria-expanded][aria-controls]')) return null;
+        const opener = row.querySelector('button[data-open-holding]');
+        if (!opener?.getAttribute('data-open-holding') || !opener.getClientRects().length) return null;
+      }
+    }
+  }
   const PRESSABLE =
     'a[href],button,summary,select,[role=button],[role=tab],[role=switch],[role=menuitem],[role=menuitemradio],[role=link],[role=option],[role=radio],[role=checkbox],input[type=checkbox],input[type=radio],input[type=button],input[type=submit]';
   const shown = (element: Element) => {
@@ -49,34 +74,67 @@ export function readControls(): Reading {
   const dialog = dialogs.at(-1) ?? null;
   // Pressing outside a sheet is often a button the size of the screen, behind it. On a phone the sheet can cover the whole
   // screen, and then there is no outside: nobody can see that button or touch it. One spot of it showing is enough to count.
-  const behindItsSheet = (element: Element) => {
+  // null only when the sheet covers the whole control. Undefined takes the normal press, including any obstruction.
+  const exposed = (element: Element): Seen['backdrop'] | null => {
     const box = element.getBoundingClientRect();
-    if (!dialog || box.left > 1 || box.top > 1 || box.right < window.innerWidth - 1 || box.bottom < window.innerHeight - 1) return false;
+    if (!dialog || box.left > 1 || box.top > 1 || box.right < window.innerWidth - 1 || box.bottom < window.innerHeight - 1) return undefined;
     const spots = Array.from({ length: 20 }, (_, i) => (i + 0.5) / 20);
-    return spots.every((x) => spots.every((y) => {
-      const top = document.elementFromPoint(x * window.innerWidth, y * window.innerHeight);
-      return top !== null && top !== element && !element.contains(top) && dialog.contains(top);
-    }));
+    let covered = true;
+    for (const across of spots) {
+      for (const down of spots) {
+        const x = across * window.innerWidth;
+        const y = down * window.innerHeight;
+        const top = document.elementFromPoint(x, y);
+        if (top === element || element.contains(top)) {
+          // Only a full-screen click-away button gets an edge press. Playwright still checks the hit target.
+          if (!(element instanceof HTMLButtonElement) || element.tabIndex !== -1) return undefined;
+          return { x: x - box.left - element.clientLeft, y: y - box.top - element.clientTop };
+        }
+        if (!top || !dialog.contains(top)) covered = false;
+      }
+    }
+    return covered ? null : undefined;
+  };
+  const motions = document.getAnimations().map((a) => (a.effect as KeyframeEffect | null)?.target).filter(Boolean);
+  const clippedMotion = (element: Element) => {
+    if (!motions.some((moving) => moving?.contains(element))) return false;
+    const rect = element.getBoundingClientRect();
+    for (let at = element.parentElement; at && at !== document.body; at = at.parentElement) {
+      if (!/^(hidden|clip)$/.test(getComputedStyle(at).overflowX)) continue;
+      const clip = at.getBoundingClientRect();
+      if (rect.right <= clip.left || rect.left >= clip.right || at.scrollLeft !== 0) return true;
+    }
+    return false;
   };
   const controls: Seen[] = [];
   for (const element of (dialog ?? document).querySelectorAll(PRESSABLE)) {
-    if (!shown(element) || behindItsSheet(element)) continue;
+    if (!shown(element)) continue;
+    const backdrop = exposed(element);
+    if (backdrop === null) continue;
     // A control inside another (an icon button in a row link) is its own control; a wrapper's label is not.
     const tag = element.tagName.toLowerCase();
     const role = element.getAttribute('role') ?? (tag === 'a' ? 'link' : tag === 'input' ? (element as HTMLInputElement).type : tag === 'select' ? 'combobox' : tag === 'summary' ? 'summary' : 'button');
     const name = nameOf(element);
+    const column = !dialog && element.closest('[data-beside] > :last-child');
     const row = element.closest('li,tr,[role=row],[role=listitem],article');
     const id = controls.length + 1;
     element.setAttribute('data-walk', String(id));
     const href = tag === 'a' ? element.getAttribute('href')! : undefined;
     controls.push({
-      id, name, role, href,
+      id, name, role, href, backdrop, clippedMotion: clippedMotion(element),
       newTab: element.getAttribute('target') === '_blank',
       disabled: element.matches(':disabled') || element.getAttribute('aria-disabled') === 'true',
       chosen:
         ['aria-selected', 'aria-checked', 'aria-pressed'].some((state) => element.getAttribute(state) === 'true') && role !== 'switch' && role !== 'checkbox' ||
         Boolean(element.getAttribute('aria-current') && element.getAttribute('aria-current') !== 'false') ||
         (element instanceof HTMLInputElement && element.type === 'radio' && element.checked),
+      holding: !dialog && element.matches('[data-holdings-list] [data-view="list"] button[data-open-holding]')
+        ? JSON.stringify([location.href, element.getAttribute('data-open-holding')]) : undefined,
+      detailSurface: location.pathname === '/portfolio' && role === 'button' && / details$/i.test(name)
+        ? dialog ? 'sheet' : element.hasAttribute('data-open-holding') ? 'holding opener'
+          : element.closest('[data-holdings-list]') ? 'list row' : 'outside list'
+        : undefined,
+      beside: column ? JSON.stringify([location.href, column.getAttribute('aria-label'), [...column.querySelectorAll(PRESSABLE)].indexOf(element)]) : undefined,
       shared: !dialog && !element.closest('main') && Boolean(element.closest('header,nav,footer,aside')),
       row: row ? `${row.parentElement?.className ?? ''}|${String(element.className)}` : '',
       closes: Boolean(dialog) && /^(close|back|go back|done|cancel|not now|dismiss|skip|got it|maybe later|no thanks|x)\b/i.test(name),
@@ -87,9 +145,10 @@ export function readControls(): Reading {
 
 /**
  * Starts watching for anything a press could do on the page itself. What moves with nobody touching it (a tape, a
- * clock) is learned first, for `learnMs`, and does not count.
+ * clock) is learned first, for `learnMs`, and does not count. With null it learns until stopLearning is called: whatever
+ * happens before that, however late, is not the press.
  */
-export async function startWatching(learnMs: number): Promise<void> {
+export async function startWatching(learnMs: number | null): Promise<void> {
   const w = window as unknown as { walk?: { stop: () => void; seen: string[] } };
   w.walk?.stop();
   const restless = new Set<Node>();
@@ -110,10 +169,9 @@ export async function startWatching(learnMs: number): Promise<void> {
     }
   });
   observer.observe(document.documentElement, { attributes: true, childList: true, characterData: true, subtree: true });
-  const focused = document.activeElement;
-  const [x, y] = [window.scrollX, window.scrollY];
-  const stores = () => JSON.stringify([{ ...localStorage }, { ...sessionStorage }, document.cookie]);
-  const stored = stores();
+  const stores = (): Record<string, string | undefined> => Object.fromEntries([
+    ...Object.entries(localStorage).map(([key, value]) => [`local ${key}`, value]), ...Object.entries(sessionStorage).map(([key, value]) => [`session ${key}`, value]), ['cookie', document.cookie],
+  ]);
   type Field = HTMLInputElement;
   // A tick box or a list changes its own value when it is pressed, whether or not anything listens to it. That counts
   // only when something does: a handler on it or around it (React keeps them on the element), or a form that sends it.
@@ -130,29 +188,78 @@ export async function startWatching(learnMs: number): Promise<void> {
     [...document.querySelectorAll<Field>('input,textarea,select')]
       .filter((field) => field !== pressed || listens(field))
       .map((field) => `${field.value}${field.checked ?? ''}`).join('|');
-  const values = new Map([...document.querySelectorAll<Field>('input,textarea,select')].map((field) => [field as Element, typed(field)]));
-  const all = typed(null);
   const open = () => document.querySelectorAll('details[open]').length;
-  const opened = open();
+  const reading = () => ({
+    focused: document.activeElement, x: window.scrollX, y: window.scrollY, stored: stores(), all: typed(null), opened: open(),
+    values: new Map([...document.querySelectorAll<Field>('input,textarea,select')].map((field) => [field as Element, typed(field)])),
+  });
+  // Before a touch, and with stopLearning during it. A thing counts when it is unlike both: a touch can change it, and
+  // letting go can change it back, and neither is the press.
+  const before = [reading()];
   Object.assign(window, {
     walk: {
       seen,
       stop: () => observer.disconnect(),
+      learned: () => {
+        before.push(reading());
+        learning = false;
+      },
       also: (pressed: Element | null) => {
         const more: string[] = [];
         const now = document.activeElement;
         // Pressing a button gives it the focus. That is the browser, not the button, doing something.
-        if (now !== focused && now !== document.body && now !== pressed && !pressed?.contains(now)) more.push('focus moved');
-        if (Math.abs(window.scrollX - x) + Math.abs(window.scrollY - y) > 4) more.push('scrolled');
-        if (stores() !== stored) more.push('stored something');
-        if (typed(pressed) !== ((pressed && values.get(pressed)) ?? all)) more.push('a field changed');
-        if (open() !== opened) more.push('opened or closed');
+        if (before.every(({ focused }) => now !== focused) && now !== document.body && now !== pressed && !pressed?.contains(now)) more.push('focus moved');
+        if (before.every(({ x, y }) => Math.abs(window.scrollX - x) + Math.abs(window.scrollY - y) > 4)) more.push('scrolled');
+        const kept = stores();
+        const keys = new Set([kept, ...before.map(({ stored }) => stored)].flatMap(Object.keys));
+        if ([...keys].some((key) => before.every(({ stored }) => kept[key] !== stored[key]))) more.push('stored something');
+        if (before.every(({ values, all }) => typed(pressed) !== ((pressed && values.get(pressed)) ?? all))) more.push('a field changed');
+        if (before.every(({ opened }) => open() !== opened)) more.push('opened or closed');
         return more;
       },
     },
   });
+  if (learnMs === null) return;
   await new Promise((resolve) => setTimeout(resolve, learnMs));
   learning = false;
+}
+
+/** Ends the learning that startWatching(null) began. From here on, what happens is the press. */
+export function stopLearning(): void {
+  (window as unknown as { walk?: { learned: () => void } }).walk?.learned();
+}
+
+/**
+ * For a control that moves: the first spot of it that a person could touch, with nothing over it, and with `finger` the
+ * touch itself. Null when no such moment comes. Waiting for a tape to come round takes minutes, so its own clock is moved
+ * on instead, a quarter of a second at a time and for one lap at most.
+ */
+export function touchAsItPasses({ id, finger }: { id: number; finger: boolean }): { x: number; y: number; left: number; top: number } | null {
+  const element = document.querySelector<HTMLElement>(`[data-walk="${id}"]`);
+  if (!element) return null;
+  element.scrollIntoView({ block: 'center', behavior: 'instant' });
+  // A browser can be told to scroll a row that is cut off at its edges, and has been by now. A person cannot, so it goes back.
+  for (let at = element.parentElement; at && at !== document.body; at = at.parentElement) if (/hidden|clip/.test(getComputedStyle(at).overflowX)) at.scrollLeft = 0;
+  const spot = () => {
+    const box = element.getBoundingClientRect();
+    for (const across of [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8, 0.1, 0.9]) {
+      const [left, top] = [box.left + box.width * across, box.top + box.height / 2];
+      const there = document.elementFromPoint(left, top);
+      if (there && element.contains(there)) return { there, left, top, x: left - box.left - element.clientLeft, y: top - box.top - element.clientTop };
+    }
+    return null;
+  };
+  const clocks = document.getAnimations().filter((one) => typeof one.currentTime === 'number' && (one.effect as KeyframeEffect | null)?.target?.contains(element));
+  const lap = Math.max(0, ...clocks.map((one) => Number(one.effect?.getComputedTiming().duration)).filter(Number.isFinite));
+  let found = spot();
+  for (let gone = 0; !found && gone < lap; gone += 250) {
+    for (const clock of clocks) clock.currentTime = Number(clock.currentTime) + 250;
+    found = spot();
+  }
+  if (!found) return null;
+  const { there, left, top, x, y } = found;
+  if (finger) there.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, composed: true, pointerType: 'touch', isPrimary: true, clientX: left, clientY: top }));
+  return { x, y, left, top };
 }
 
 /** What has happened on the page since startWatching. */

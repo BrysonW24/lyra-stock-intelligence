@@ -28,6 +28,8 @@ export function makeStore(seed = new Map()) {
     switch (String(name).toUpperCase()) {
       case 'PING':
         return 'PONG';
+      case 'MGET':
+        return args.map((item) => run(['GET', item]));
       case 'GET': {
         const entry = live(key);
         return entry === undefined || typeof entry.value === 'object' ? null : String(entry.value);

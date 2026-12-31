@@ -119,7 +119,7 @@ describe('the AI Ops dashboard', () => {
     fireEvent.click(row);
     const figure = screen.getByText('Tells which fallen shares recover').closest('li')!;
     expect(figure.textContent).toContain('0.61');
-    expect(figure.textContent).toContain('made-up examples');
+    expect(figure.textContent?.replace(/\s/g, ' ')).toContain('made-up examples, 1 Dec 2026');
     // Real prices the model had not seen is what these words claimed, and it never saw any.
     expect(document.body.textContent).not.toMatch(/unseen/i);
   });

@@ -1,0 +1,11 @@
+{
+  "title": "A fair-value estimate on US stock pages, built and switched off",
+  "highlights": [
+    "It is switched off, so no page looks different yet.",
+    "It sets today's price beside up to seven price ranges and says how many it is below, inside or above.",
+    "There is no single answer and no target, and a price below a range is not a reason to buy.",
+    "Its own page shows how each range was worked out, with the date and source of every figure.",
+    "Where Lyra has not kept the figures a range needs, it says No range and why."
+  ],
+  "bump": "minor"
+}

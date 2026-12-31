@@ -6,7 +6,8 @@
  */
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { PlanLine, RangeBar, RangeKey, SpanDashes } from '@/components/ScreenKitPlan';
+import { PlainRow, TickerRow } from '@/components/ScreenKit';
+import { BandBar, PlanLine, RangeBar, RangeKey, RowBar, SpanDashes } from '@/components/ScreenKitPlan';
 
 afterEach(cleanup);
 
@@ -135,6 +136,40 @@ describe('PlanLine', () => {
   });
 });
 
+describe('BandBar', () => {
+  const band = () => document.querySelector<HTMLElement>('[data-band]');
+  const marks = () => Array.from(document.querySelectorAll<HTMLElement>('[data-band-mark]'), (mark) => mark.style.left);
+
+  it('draws what the rule allows as a band on its scale, with a mark where each name sits', () => {
+    render(<BandBar from={0.35} to={0.5} marks={[0.41, 0.48]} head={{ name: 'RSI between 35 and 50', figure: '2 names' }} label="RSI between 35 and 50: 2 names" />);
+    expect([band()?.style.left, band()?.style.width]).toEqual(['35%', '15%']);
+    expect(marks()).toEqual(['41%', '48%']);
+    // One image to a screen reader, with the words over it as plain text.
+    const picture = screen.getByRole('img', { name: 'RSI between 35 and 50: 2 names' });
+    expect(picture.textContent).toBe('');
+    expect(picture.contains(screen.getByText('RSI between 35 and 50'))).toBe(false);
+    expect(document.querySelector('[data-band-figure]')?.textContent).toBe('2 names');
+  });
+
+  it('draws the band alone with no names, and no figure when it has none to say', () => {
+    render(<BandBar from={0} to={0.3} head={{ name: 'RSI below 30' }} label="RSI below 30" />);
+    expect([band()?.style.left, band()?.style.width]).toEqual(['0%', '30%']);
+    expect(marks()).toEqual([]);
+    expect(document.querySelector('[data-band-figure]')).toBeNull();
+  });
+
+  it('keeps the band on the track, and leaves out a mark that is off the scale', () => {
+    render(<BandBar from={-0.2} to={1.4} marks={[-0.1, 0.5, 1.2, Number.NaN]} head={{ name: 'Volume at least 0.9x usual', figure: 'AMD 1.2x' }} label="Volume" />);
+    expect([band()?.style.left, band()?.style.width]).toEqual(['0%', '100%']);
+    expect(marks()).toEqual(['50%']);
+  });
+
+  it('draws no band for a rule that allows nothing', () => {
+    render(<BandBar from={0.6} to={0.6} head={{ name: 'RSI between 60 and 60', figure: 'No names' }} label="RSI" />);
+    expect(band()).toBeNull();
+  });
+});
+
 describe('RangeBar', () => {
   const fills = () => Array.from(screen.getByRole('img').querySelectorAll<HTMLElement>('[data-range-fill]'), (fill) => [fill.dataset.rangeFill, fill.style.left, fill.style.width]);
   const bar = () => document.querySelector<HTMLElement>('[data-range-bar]')!;
@@ -196,6 +231,40 @@ describe('RangeBar', () => {
     render(<><RangeBar fills={[{ name: 'What happened', share: 0.4, tone: 'own' }]} mark={{ at: 0.5 }} label="You added" /><RangeKey fill={{ name: 'What happened', tone: 'own' }} mark="What the path assumed" /></>);
     expect(bar().querySelector('p')).toBeNull();
     expect(document.querySelector('[data-range-key]')?.textContent).toBe('What happenedWhat the path assumed');
+  });
+});
+
+describe('RowBar', () => {
+  const fill = (row: Element) => row.querySelector<HTMLElement>('[data-range-fill]');
+
+  it('is one silent fill on the kit track: its share of the longest, and a colour that says which way', () => {
+    const { container } = render(<><RowBar share={1} tone="positive" /><RowBar share={0.25} tone="negative" /><RowBar share={0.5} tone="own" /></>);
+    const bars = [...container.querySelectorAll('[data-range-bar]')];
+    expect(bars.map((bar) => fill(bar)!.style.width)).toEqual(['100%', '25%', '50%']);
+    expect(bars.map((bar) => fill(bar)!.className.match(/bg-[\w-]+/)![0])).toEqual(['bg-positive', 'bg-negative', 'bg-series-1']);
+    expect(screen.queryByRole('img')).toBeNull();
+    expect(container.textContent).toBe('');
+  });
+
+  it('draws the empty track for no change', () => {
+    const { container } = render(<RowBar share={0} tone="quiet" />);
+    expect(container.querySelector('[data-range-bar]')).toBeTruthy();
+    expect(fill(container)).toBeNull();
+  });
+
+  it('runs the whole row under a company and under a plain row alike, outside what is pressed', () => {
+    const { container } = render(
+      <ul>
+        <TickerRow symbol="EXA" onOpen={() => {}} below={<RowBar share={0.58} tone="positive" />} />
+        <PlainRow tall chevron name="Example theme" onClick={() => {}} below={<RowBar share={0.58} tone="positive" />} />
+      </ul>,
+    );
+    const rows = [...container.querySelectorAll('li')];
+    expect(rows).toHaveLength(2);
+    for (const row of rows) {
+      expect(row.querySelector('button [data-range-bar]')).toBeNull();
+      expect(fill(row)!.style.width).toBe('58%');
+    }
   });
 });
 

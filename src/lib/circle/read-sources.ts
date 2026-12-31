@@ -7,6 +7,8 @@
  * filings, and nothing else.
  */
 import { storedIpoStatus } from '@/lib/ipos';
+import { closeOn, US_MARKET_CALENDAR_END, US_MARKET_CALENDAR_START } from '@/lib/market-calendar';
+import { previousUsClose, storySession } from '@/lib/market-story/load';
 import { SYDNEY } from '@/lib/notifications/briefing-mode';
 import { MESSAGE_NEWS_NAMES, storedForMessages } from '@/lib/news/message-news';
 import type { LiveFiling } from '@/lib/sec/filings-live';
@@ -90,6 +92,22 @@ export async function recentScan(client: SupabaseLike, ms: number): Promise<{ sc
   const last = scans[0]?.candle_time;
   const prior = last ? await scanAt(client, Date.parse(last) - 12 * 3_600_000) : [];
   return { scans, prior };
+}
+
+/**
+ * The Sydney brief and goal describe US closing prices. The hourly scanner timestamps the
+ * final bar at its open, 30 minutes before the bell, even on a short session. A missed run
+ * cannot turn an earlier hour into a close or a multi-session move into one day's change.
+ */
+export async function closingScan(client: SupabaseLike, ms: number) {
+  const now = new Date(ms);
+  const session = storySession(now);
+  const empty = { scans: [] as Scan[], prior: [] as Scan[] };
+  if (!session.closed || session.date < US_MARKET_CALENDAR_START || session.date > US_MARKET_CALENDAR_END) return empty;
+  const { scans, prior } = await recentScan(client, ms);
+  const endsAt = (bar: Scan | undefined, close: number) => bar && Date.parse(bar.candle_time) === close - 30 * 60_000;
+  if (!endsAt(scans[0], closeOn(session.date).getTime())) return empty;
+  return { scans, prior: endsAt(prior[0], Date.parse(previousUsClose(now))) ? prior : [] };
 }
 
 export const scanInputs = (client: SupabaseLike, ms: number) => recentScan(client, ms).catch(() => ({ scans: [] as Scan[], prior: [] as Scan[] }));

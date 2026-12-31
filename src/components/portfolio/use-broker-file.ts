@@ -60,6 +60,8 @@ export interface KeptSales {
   already: number;
   /** Names whose sales were not saved. */
   lost: string[];
+  review?: string[];
+  uncertain?: string[];
   /** Names that have a sale kept with no purchase, now that this file is saved. */
   noPurchase?: string[];
 }
@@ -280,9 +282,11 @@ export function useBrokerFile({ held, onSaving, onSaved }: {
         return;
       }
       const skipped = inBook.filter((symbol) => !replacing.includes(symbol));
-      // An answer that says nothing of the sales it was sent did not save them.
-      const got = result.sales ?? { added: 0, already: 0, lost: sales.map(({ symbol }) => symbol) };
-      const keptSales = { ...got, lost: [...new Set([...got.lost, ...unsent])], unmatched: unmatched.filter((symbol) => got.noPurchase?.includes(symbol)) };
+      // A lost reply can follow a committed save. Keep it separate from a refusal.
+      const got: KeptSales = result.sales && Array.isArray(result.sales.lost) &&
+        Number.isInteger(result.sales.added) && Number.isInteger(result.sales.already)
+        ? result.sales : { added: 0, already: 0, lost: [], uncertain: [...new Set(sales.map(({ symbol }) => symbol))] };
+      const keptSales = { ...got, lost: [...new Set([...got.lost.filter(s => !got.uncertain?.includes(s)), ...unsent])], unmatched: unmatched.filter((symbol) => got.noPurchase?.includes(symbol)) };
       const missed = new Set([...skipped, ...failed.map((f) => f.symbol)]);
       setOutcome({ holdings: chosenNames.length, withSold: ticked.length > chosenNames.length, stillHeld: ticked.filter((symbol) => soldOut.has(symbol) && heldNow.has(symbol)), saved: chosenNames.filter((symbol) => !missed.has(symbol)).length, skipped, failed, checkLevels: result.checkLevels ?? [], checkHoldings: result.checkHoldings ?? [], undated: undated.filter((symbol) => !missed.has(symbol)), sales: result.demo ? null : keptSales, salesNeedAccount: Boolean(result.demo) && inFile.length + (parsed?.unmatchedSales ?? []).filter(wanted).length + unsent.length > 0 });
       setParsed(null);

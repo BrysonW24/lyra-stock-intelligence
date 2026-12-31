@@ -105,7 +105,17 @@ describe('the looking-around note, from the first paint', () => {
     expect(await open()).toEqual({ first: '', after: '', wrong: [] });
   });
 
-  it.each(['/', '/onboarding'])('%s never has it', async (path) => {
+  it('keeps setup on Solo Account, which has no sign-up invitation of its own', async () => {
+    pathname = '/account';
+    deployment(false);
+    visit('lyra_explore');
+    const { first, after } = await open();
+    expect(first).toContain('/onboarding');
+    expect(first).not.toContain('/auth/signup');
+    expect(after).toBe(first);
+  });
+
+  it.each(['/', '/onboarding', '/account', '/portfolio'])('%s never has it on the demo tour', async (path) => {
     pathname = path;
     visit('lyra_demo');
     expect(await open()).toEqual({ first: '', after: '', wrong: [] });

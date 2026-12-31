@@ -76,9 +76,23 @@ describe('which questions are looked up', () => {
 });
 
 describe('what the lookups say', () => {
+  it('keeps future and stale annual figures out of the separate small-company risk notes', () => {
+    const risk = (periodEnd: string, filed: string) => {
+      const figures = { periodEnd, filed, form: '10-K', revenue: 100, revenueGrowth: -12, grossMargin: null,
+        operatingMargin: null, netIncome: -5, freeCashFlow: -10, cash: 25, longTermDebt: 20, sharesGrowth: 17 };
+      return look('What could go wrong with Redwire?', { reads: { ...full, accounts: { RDW: { readAt, figures } } } }).text;
+    };
+    expect(risk('2026-06-30', '2026-08-20')).toContain('its share count rose 17.0%');
+    for (const text of [risk('2026-06-30', '2026-12-27'), risk('2023-06-30', '2023-08-20')]) {
+      expect(text).not.toMatch(/it fails the check|its share count rose/);
+      expect(text).toContain('Lyra could not verify a current reporting period and filing date');
+      expect(text).toMatch(/^RISK RDW /m);
+    }
+  });
+
   it('gives a small company its evidence, each with source and day, and its risk', () => {
     const { text } = look('What small caps stand out today and why?');
-    expect(text).toContain('US$12,500,000 (US$12.5 million) committed so far, signed 2026-12-01');
+    expect(text).toContain('US$12,500,000 (US$12.5 million) reported, signed 2026-12-01');
     expect(text).toContain('(USAspending)');
     expect(text).toContain('headline of 2026-12-25, Example Wire: Redwire opens a plant');
     expect(text).toMatch(/^RISK RDW \(Redwire\), Lyra's notes of June 2026: .+/m);
@@ -87,7 +101,7 @@ describe('what the lookups say', () => {
 
   it('lists the week\'s contracts with what the source leaves out', () => {
     const { text } = look('Any government contracts this week?');
-    expect(text).toContain('2026-12-22: Example Agency to Halden Works, US$38,000,000 (US$38 million) committed so far');
+    expect(text).toContain('2026-12-22: Example Agency to Halden Works, US$38,000,000 (US$38 million) reported');
     expect(text).toContain('Defense contracts come late.');
     expect(text).toContain('Lyra reads no Australian contracts');
   });

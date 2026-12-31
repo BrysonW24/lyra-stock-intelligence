@@ -42,7 +42,10 @@ export const DYNAMIC: Record<string, string> = {
   '/track-record/trade/[id]': '/track-record/trade/3f6f2a51-6a0e-4a4f-9f6d-0d1c6c1f0a01',
   '/tickers/[symbol]': '/tickers/NVDA',
   '/tickers/[symbol]/events': '/tickers/NVDA/events',
+  '/tickers/[symbol]/fair-value': '/tickers/NVDA/fair-value',
   '/tickers/[symbol]/more': '/tickers/NVDA/more',
+  '/tickers/[symbol]/news': '/tickers/NVDA/news',
+  '/tickers/[symbol]/coverage': '/tickers/NVDA/coverage',
 };
 
 /** Read the page list from the app itself, so a new page is covered the day it lands. */

@@ -52,7 +52,7 @@ function reasonFact(reason: SourcedReason): SourcedFact {
   }
   const amount = usdShort(reason.amountUsd);
   return {
-    fact: `${sourceText(reason.agency, 110) ?? 'A US federal agency'}: ${amount ? `${amount} committed so far` : 'a contract, amount not on the record'}`,
+    fact: `${sourceText(reason.agency, 110) ?? 'A US federal agency'}: ${amount ? `${amount} reported` : 'a contract, amount not on the record'}`,
     source: `${reason.dateIs === 'started' ? 'Contract work from' : 'Contract signed'} ${dayWords(reason.date)}, USAspending`,
   };
 }

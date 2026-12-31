@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { NOTIFICATION_TYPES } from '@/lib/notifications/types';
-import { SENT_BY, doubtLine, lastTelegramFailure, readSentMessages, toMessages, type MessageReader } from '../centre';
+import { MESSAGE_LIMIT, SENT_BY, doubtLine, lastTelegramFailure, readSentMessages, toMessages, type MessageReader } from '../centre';
 
 const event = (id: string, extra: Partial<{ type: string; body: string; trigger_reason: string | null }> = {}) => ({
   id,
@@ -90,6 +90,23 @@ describe('message centre', () => {
     expect(read(first, claim, { ...second(blocked), channel: 'slack' })).toMatchObject({ outcome: 'unconfirmed', channels: ['telegram'] });
   });
 
+  it('says when a held message went, from its own first accepted send, and only once it was let go', () => {
+    const at = (row: ReturnType<typeof delivery>, created_at: string) => ({ ...row, created_at });
+    const read = (...rows: Parameters<typeof toMessages>[1]) => toMessages([event('a')], rows, new Set())[0];
+    const sent = [at(delivery('a', 'slack', 'sent'), '2026-12-07T20:00:09Z'), at(delivery('a', 'telegram', 'sent'), '2026-12-07T20:00:04Z')];
+    expect(read(delivery('a', 'held', 'released'), ...sent)).toMatchObject({ outcome: 'sent', heldTo: '2026-12-07T20:00:04Z' });
+    // Sent at once, or still waiting, or refused after the wait: there is no hour it was held to.
+    expect(read(...sent)).not.toHaveProperty('heldTo');
+    expect(read(delivery('a', 'held', 'held'))).not.toHaveProperty('heldTo');
+    expect(read(delivery('a', 'held', 'released'), at(delivery('a', 'slack', 'failed', 'slack webhook 404: no_service'), '2026-12-07T20:00:04Z'))).not.toHaveProperty('heldTo');
+  });
+
+  it('names the company the record names, and none where it names none', () => {
+    const rows = [delivery('a', 'telegram', 'sent')];
+    expect(toMessages([{ ...event('a'), symbol: 'NVDA' }], rows, new Set())[0]).toMatchObject({ symbol: 'NVDA' });
+    expect(toMessages([{ ...event('a'), symbol: null }], rows, new Set())[0]).not.toHaveProperty('symbol');
+  });
+
   const reader = (tables: Record<string, { data?: unknown[]; error?: { code: string } }>): MessageReader => ({
     from: (table) => {
       const query: Record<string, unknown> = {};
@@ -97,6 +114,13 @@ describe('message centre', () => {
       query.then = (resolve: (value: unknown) => unknown) => resolve({ data: null, error: null, ...tables[table] });
       return query;
     },
+  });
+
+  it('says how far back the list goes only when it stopped at its limit', async () => {
+    const list = (count: number) => Array.from({ length: count }, (_, place) => ({ ...event(`e${place}`), created_at: new Date(Date.UTC(2026, 11, 7) - place * 60_000).toISOString() }));
+    const read = (count: number) => readSentMessages(reader({ notification_events: { data: list(count) }, notification_deliveries: { data: [] }, notification_engagements: { data: [] } }), 'u1');
+    expect(await read(MESSAGE_LIMIT)).toMatchObject({ status: 'ok', oldest: list(MESSAGE_LIMIT).at(-1)!.created_at });
+    expect(await read(MESSAGE_LIMIT - 1)).not.toHaveProperty('oldest');
   });
 
   it('keeps a failed read apart from no record', async () => {

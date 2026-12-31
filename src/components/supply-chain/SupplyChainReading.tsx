@@ -14,21 +14,24 @@ const READING: { lead: string; lines: string[] }[] = [
     lead: 'Each chain runs from demand down to the bottleneck.',
     lines: [
       'Demand is the end market that pulls the whole chain.',
-      'Tier 1 is the end of the chain nearest demand.',
+      'Link 1 is the end nearest demand, and so is Tier 1.',
+      'Links that do their work side by side share a tier.',
       'Each tier below it feeds the one above.',
       'The deepest tiers are the inputs that are hardest to replace.',
     ],
   },
   {
     lead: 'Tightness is how hard a link is to replace or to grow, out of 100.',
-    lines: [`Each was set by hand in ${RESEARCH_AS_OF}, from written research.`, 'The tightest link in a chain has its bar in amber, and so does any link tied with it.'],
+    lines: [`Each was set by hand in ${RESEARCH_AS_OF}, from written research.`, 'The tightest link in a chain has a bar in its own colour, and so does any link tied with it.'],
   },
   {
     lead: 'Each company is marked by how it is exposed.',
     lines: [
+      'These roles are research judgements.',
+      'Check a filing or announcement for a named customer or contract.',
       'Direct: the theme is its core business.',
-      'Supplier: it supplies the direct players, one step removed.',
-      'Second-order: it gains indirectly, the loosest tie to the theme.',
+      'Supplier: its products are inputs to the industry.',
+      'Second-order: changes in this industry could affect it indirectly.',
       "A company from another theme's research is marked for that theme, and the theme is named.",
     ],
   },

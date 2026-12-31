@@ -10,16 +10,19 @@ import { SessionOpenNote } from '@/components/tickers/SessionOpenNote';
 import { TickerActions } from '@/components/tickers/TickerActions';
 import { RiskCard, type Risk } from '@/components/ScreenKitCards';
 import { TryWithPretendMoney } from '@/components/practice/TryWithPretendMoney';
+import { TryRow } from '@/components/practice/TryRow';
 import { PriceSourceLine } from '@/components/tickers/PriceSourceLine';
 import { TickerLogo } from '@/components/TickerLogo';
 import { CannotTry } from '@/components/practice/CannotTry';
 import { WhyOneToWatch } from '@/components/tickers/WhyOneToWatch';
+import { scanReasons } from '@/components/tickers/scan-reasons';
 import { HeadlineFigure, ICON, ListCard, Notice, PlainRow } from '@/components/ScreenKit';
 import { dayChangeLine, priceNote, priceText, readNotice, unreadPrice, priceTime } from '@/lib/ticker-screen';
 import { whyNotTry } from '@/lib/trading/can-try';
 
 /**
- * The ticker page: who, the price, the two buttons with the pretend trade under them, why it is one to watch with
+ * The ticker page: who, the price, the two buttons with the pretend trade under them (or, for a name with reasons, as a
+ * row under those, beside the lesson on the first), why it is one to watch with
  * Lyra's score (its row opens to the band, the read and what moves it), how it is doing, news, what is new, the reader's book,
  * a row to More about and one source line. What the page leaves off is one tap deeper, on More
  * about (the who row and the last row open it): the setup read with what triggered it, what is missing and the risks, and the
@@ -42,21 +45,29 @@ interface TickerDetailProps {
   series?: DailyPriceSeries;
   /** "What could go wrong", under the price (v3 review, money screens, 1); absent for a sample row, which has no real closes. */
   risks?: Risk[];
+  /** "For your goal" (goal-everything-v3.html), after the reasons on phones and under the buttons on laptops: what this share would mean for a signed-in reader's goal. */
+  goal?: ReactNode;
   /** What the company does (ticker-v3.html), read by the page; absent for a sample row. */
   whatItDoes?: ReactNode;
   /** The "Who runs it" and "How it makes money" cards. On a phone they follow what the company does; on a laptop they are in the right column. */
   whoRunsIt?: ReactNode;
   /** "Where it sits", drawn between those two. */
   whereItSits?: ReactNode;
+  /** "Fair-value estimate" (stock-fair-value-marks-v3.html), drawn after it; absent while its switch is off. */
+  fairValue?: ReactNode;
   money?: ReactNode;
   /** The "How it is doing" card (ticker-v3.html), read by the page; absent for a sample row, which has no real closes. */
   doing?: ReactNode;
   /** "News this week" (news-against-usual-v3.html): this week's stories against the name's usual week. It draws nothing for a name that is not counted. */
   newsUsual?: ReactNode;
+  /** "In the news" with its count (news-coverage-v3.html). It takes the place of `newsUsual` and the headlines' own card. */
+  newsTalk?: ReactNode;
   /** The "What is new" card (ticker-v3.html), read by the page; it draws nothing when the name has no dated item. */
   whatIsNew?: ReactNode;
   /** The tags of "Why it is one to watch" with a contract and an insider's purchase put first; without it the scan's own show. */
   watchTags?: ReactNode;
+  /** The lesson on the first reason (learn-nudges-v3.html), under the tags of Why it is one to watch. */
+  lesson?: ReactNode;
   /** "Ask about this", the last row of Why it is one to watch; left out, the card has none. */
   ask?: ReactNode;
   /** An account's own checked price level for this name, for the chart; on Solo the chart reads the device's. */
@@ -67,7 +78,7 @@ interface TickerDetailProps {
   sourceLine?: ReactNode;
 }
 
-export function TickerDetail({ signal, intel, book, watching = false, tradeCheck = false, now, series, chartLevel, paid, risks = [], whatItDoes, whoRunsIt, whereItSits, money, doing, newsUsual, whatIsNew, watchTags, ask, sourceLine }: TickerDetailProps) {
+export function TickerDetail({ signal, intel, book, watching = false, tradeCheck = false, now, series, chartLevel, paid, risks = [], goal, whatItDoes, whoRunsIt, whereItSits, fairValue, money, doing, newsUsual, newsTalk, whatIsNew, watchTags, lesson, ask, sourceLine }: TickerDetailProps) {
   const mode = intel.pageMode;
   const unread = unreadPrice(signal, mode);
   const change = unread ? null : dayChangeLine(signal, mode);
@@ -77,12 +88,14 @@ export function TickerDetail({ signal, intel, book, watching = false, tradeCheck
   // made up, so they are not held against it: its button opens on Sign in.
   const why = whyNotTry(signal, signal.symbol, now ?? new Date());
   const notTried = mode === 'demo' && (why?.kind === 'late' || why?.kind === 'no_day') ? null : why;
+  // Offered once: a name with reasons has the trial as a row under them, any other keeps the button under the two buttons.
+  const tryInCard = !notTried && scanReasons(signal, mode === 'solo').length > 0;
   return (
     <section className="grid gap-[12px]">
       {/* ticker-v3.html's order on a phone: who, the price with its dated chart (v3 review), what could go wrong, the two buttons, the pretend trade, why it is one to watch with the score,
-          what the company does, who runs it, where it sits, how it makes money, how it is doing, news this week against usual, news, what is new, your position, More about, the source line. That is the DOM order, so
+          what the company does, who runs it, where it sits, its fair-value estimate, how it makes money, how it is doing, news this week against usual, news, what is new, your position, More about, the source line. That is the DOM order, so
           the keyboard and a screen reader meet it as a phone shows it. On a laptop it is two columns under the
-          name: the price and the reading on the left; the buttons, your position, who runs it, where it sits, how it makes money, More about and the source line on
+          name: the price and the reading on the left; the buttons, your position, who runs it, where it sits, its fair-value estimate, how it makes money, More about and the source line on
           the right. The price card spans the buttons' row and the one under it, so a tall price card grows that
           row and never the buttons', and each column's cards stay 12px apart. */}
       <div
@@ -103,7 +116,7 @@ export function TickerDetail({ signal, intel, book, watching = false, tradeCheck
           <section aria-label="Price" data-testid="ticker-price" className="terminal-panel rounded-panel p-[16px]">
             <HeadlineFigure label="Price" value={priceText(signal, mode)} change={change?.text} tone={change?.tone} note={(unread ? unread.note : priceNote(signal, mode, now)) ?? undefined} />
             {/* The dated chart leads the page (v3 review, money screens, 2); an unread price draws no chart under it. */}
-            {unread ? null : <TickerLeadChart symbol={signal.symbol} series={series} solo={mode === 'solo'} accountLevel={chartLevel} paid={paid} />}
+            {unread ? null : <TickerLeadChart symbol={signal.symbol} series={series} solo={mode === 'solo'} accountLevel={chartLevel} paid={paid} dayChangePct={change && change.text !== '-' ? signal.priceChange1d : undefined} />}
             {unread ? (
               <div className="mt-[16px]">
                 <Notice kind="caution" headline={unread.headline} lines={unread.lines} />
@@ -115,26 +128,45 @@ export function TickerDetail({ signal, intel, book, watching = false, tradeCheck
         </div>
         <div className="grid min-w-0 gap-[8px] lg:col-start-2 lg:row-start-2" data-testid="ticker-buttons">
           <TickerActions symbol={signal.symbol} watching={watching} mode={mode} check={tradeCheck} />
-          {!notTried ? <TryWithPretendMoney key={signal.symbol} symbol={signal.symbol} cameFrom="stock_page" /> : signal.sample ? null : <CannotTry why={notTried} />}
+          {tryInCard ? null : !notTried ? <TryWithPretendMoney key={signal.symbol} symbol={signal.symbol} cameFrom="stock_page" /> : signal.sample ? null : <CannotTry why={notTried} />}
         </div>
         <div className="grid min-w-0 gap-[12px] lg:col-start-1 lg:row-start-4" data-testid="ticker-reading">
           <div data-testid="ticker-score" className="min-w-0">
-            <WhyOneToWatch signal={signal} mode={mode} tags={watchTags} ask={ask} />
+            <WhyOneToWatch
+              signal={signal}
+              mode={mode}
+              tags={watchTags}
+              ask={ask}
+              nudges={
+                <>
+                  {lesson}
+                  {tryInCard ? <TryRow key={signal.symbol} symbol={signal.symbol} cameFrom="stock_page" /> : null}
+                </>
+              }
+            />
           </div>
+          {goal ? <div className="min-w-0 lg:hidden" data-testid="ticker-goal-phone">{goal}</div> : null}
           {whatItDoes}
           {/* The drawing puts these two in the left order on a phone and in the right column on a laptop: one copy is always hidden. */}
           {whoRunsIt ? <div className="min-w-0 empty:hidden lg:hidden" data-testid="ticker-who-runs-phone">{whoRunsIt}</div> : null}
           {whereItSits ? <div className="min-w-0 empty:hidden lg:hidden" data-testid="ticker-where-phone">{whereItSits}</div> : null}
+          {fairValue ? <div className="min-w-0 empty:hidden lg:hidden" data-testid="ticker-fair-value-phone">{fairValue}</div> : null}
           {money ? <div className="min-w-0 empty:hidden lg:hidden" data-testid="ticker-money-phone">{money}</div> : null}
           {doing}
-          {newsUsual}
-          <TickerNews signal={signal} {...intel} />
+          {newsTalk ?? (
+            <>
+              {newsUsual}
+              <TickerNews signal={signal} {...intel} />
+            </>
+          )}
           {whatIsNew}
         </div>
         <div className="grid min-w-0 gap-[12px] lg:col-start-2 lg:row-span-2 lg:row-start-3" data-testid="ticker-yours">
+          {goal ? <div className="min-w-0 max-lg:hidden" data-testid="ticker-goal-laptop">{goal}</div> : null}
           <div data-book className="min-w-0 empty:hidden">{book}</div>
           {whoRunsIt ? <div className="min-w-0 empty:hidden max-lg:hidden" data-testid="ticker-who-runs-laptop">{whoRunsIt}</div> : null}
           {whereItSits ? <div className="min-w-0 empty:hidden max-lg:hidden" data-testid="ticker-where-laptop">{whereItSits}</div> : null}
+          {fairValue ? <div className="min-w-0 empty:hidden max-lg:hidden" data-testid="ticker-fair-value-laptop">{fairValue}</div> : null}
           {money ? <div className="min-w-0 empty:hidden max-lg:hidden" data-testid="ticker-money-laptop">{money}</div> : null}
           <div data-testid="ticker-about-row">
             <ListCard label={`More about ${signal.symbol}`}>

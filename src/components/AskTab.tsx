@@ -28,7 +28,7 @@ export function AskTab({ place, pathname, pageFigures = false, look = '', word }
   const icon = <Sparkles aria-hidden size={18} strokeWidth={1.75} />;
   const dot = ready ? <span aria-hidden data-answer-ready className="absolute -right-[4px] -top-[4px] h-[14px] w-[14px] rounded-full border-2 border-panel bg-blue-info" /> : null;
   const className = place === 'menu'
-    ? `relative inline-flex min-h-11 shrink-0 items-center gap-[6px] rounded-control px-[14px] text-sub font-semibold ${BRAND}`
+    ? `relative inline-flex min-h-11 shrink-0 items-center gap-[6px] rounded-control px-[14px] text-sub font-semibold max-[1179px]:px-[10px] ${BRAND}`
     : `${look} ${current ? 'font-semibold text-blue-info' : 'text-ink-3'}`;
   const inside = place === 'menu' ? (
     <>

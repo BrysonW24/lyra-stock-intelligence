@@ -6,6 +6,7 @@ import { SourceFavicon } from '@/components/SourceFavicon';
 import { FILINGS_SAMPLE, listFilings } from '@/lib/filings';
 import { TRANSCRIPTS_SAMPLE, listTranscripts, type PassageSentiment } from '@/lib/transcripts';
 import { LiveFilingsSection } from './LiveFilingsSection';
+import type { RowPrice } from '@/components/radar/useRowCloses';
 import type { LiveFilingsBoard } from '@/lib/sec/filings-live';
 
 const SENTIMENT_DOT: Record<PassageSentiment, string> = {
@@ -103,7 +104,7 @@ function TranscriptSection() {
  * Filings - the primary-source layer: "what changed" in recent filings with the exact passages,
  * plus earnings-transcript evidence stacks, all sourced + dated. The trust spine the grounded
  * copilot reads from. Research only. With a live SEC read (row 524) the filings are real and linked,
- * as explore-filings.html draws them; earnings-call passages stay withheld until a verified feed
+ * as explore-filings-v3.html draws them; earnings-call passages stay withheld until a verified feed
  * exists, and the page no longer says so under the list, because its name no longer promises them.
  */
 export function FilingsView({
@@ -112,11 +113,12 @@ export function FilingsView({
   summarised,
   groups,
   read,
-}: { live?: LiveFilingsBoard; book?: BriefingBook; summarised?: string[]; groups?: Record<string, string>; read?: string } = {}) {
+  prices,
+}: { live?: LiveFilingsBoard; book?: BriefingBook; summarised?: string[]; groups?: Record<string, string>; read?: string; prices?: Record<string, RowPrice> } = {}) {
   if (live) {
     return (
       <div className="space-y-[12px]">
-        <LiveFilingsSection board={live} book={book} summarised={summarised} groups={groups} read={read} />
+        <LiveFilingsSection board={live} book={book} summarised={summarised} groups={groups} read={read} prices={prices} />
         {TRANSCRIPTS_SAMPLE ? null : <TranscriptSection />}
       </div>
     );

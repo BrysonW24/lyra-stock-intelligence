@@ -16,11 +16,11 @@ function CountCard({ groups }: { groups: Group[] }) {
   return (
     <section aria-label="Working today" className="terminal-panel grid gap-[8px] rounded-panel p-[16px]">
       <h2 className={kitLabelClass}>Working today</h2>
-      <p className="text-title text-ink-2"><b className="text-figure font-bold leading-none tracking-[-0.02em] tabular-nums text-ink">{count.working}</b> of {items.length}</p>
+      <p className="text-title text-ink-2"><b className="text-figure font-bold leading-none tracking-[-0.02em] tabular-nums text-ink">{count.working}</b> of {items.length} tasks</p>
       <div aria-hidden className="flex h-[12px] gap-[2px] overflow-hidden rounded-full">
         {STATES.filter((state) => count[state]).map((state) => <span key={state} className={BAR[state]} style={{ flexGrow: count[state], flexBasis: 0 }} />)}
       </div>
-      <StateKey items={items} />
+      <StateKey items={items} unit="task" />
     </section>
   );
 }

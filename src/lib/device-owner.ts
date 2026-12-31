@@ -118,6 +118,21 @@ export function ownKey(name: OwnName): string | null {
   return who ? `${name}:${who}` : name;
 }
 
+export const SAVED_QUESTIONS = 'lyra.savedPrompts.v1';
+
+/**
+ * Questions can contain private details. Older lists on a shared browser have no owner,
+ * even if a profile was saved alongside them. Leave those lists untouched. Solo has
+ * always used one local profile, so it keeps its original list.
+ */
+export function savedQuestionKey(): string | null {
+  if (!process.env.NEXT_PUBLIC_SUPABASE_URL) return SAVED_QUESTIONS;
+  const who = owner();
+  const current = savedAccount();
+  if (who === 'unknown' || current === 'unknown' || (current?.id ?? null) !== who) return null;
+  return who ? `${SAVED_QUESTIONS}:account:${who}` : `${SAVED_QUESTIONS}:visitor`;
+}
+
 export function readOwn(name: OwnName): string | null {
   if (typeof window === 'undefined') return null;
   try {

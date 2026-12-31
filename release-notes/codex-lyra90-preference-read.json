@@ -1,0 +1,8 @@
+{
+  "title": "Keep market times and price alerts accurate",
+  "highlights": [
+    "Leave Home open and the Markets card now tells you when its trading update is out of date. Returning to the tab also checks the time.",
+    "Lyra waits for readable alert settings before sending ordinary notifications. A stricter score filter can no longer hide a saved mute and bring back an old price alert."
+  ],
+  "bump": "patch"
+}

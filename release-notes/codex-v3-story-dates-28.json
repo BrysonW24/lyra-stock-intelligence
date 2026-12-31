@@ -1,0 +1,7 @@
+{
+  "title": "Market Story keeps later headlines out of an earlier close",
+  "highlights": [
+    "When the indices share a session, the news beside the move stops at the close or the earlier trading time shown. A busy day’s note says how many headlines Lyra checked."
+  ],
+  "bump": "patch"
+}

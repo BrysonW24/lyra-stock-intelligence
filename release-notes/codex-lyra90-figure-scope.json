@@ -1,0 +1,5 @@
+{
+  "title": "What the Radar chart and Portfolio totals include",
+  "highlights": ["Radar explains why a stock can lead the latest list but miss the five-close chart. The chart also names stocks missing scores for screen readers.", "If you have cash saved, Portfolio makes clear that the share values exclude it."],
+  "bump": "patch"
+}

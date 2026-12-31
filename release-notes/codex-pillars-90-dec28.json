@@ -1,0 +1,12 @@
+{
+  "title": "Clearer briefings, company research and daily moves",
+  "highlights": [
+    "Scheduled messages pause when Telegram may already have accepted a copy. The delivery report separates incomplete company data from sending errors.",
+    "Updates keeps newer saved editions during a slow recovery. Market Story checks reports against the time of the move. An unavailable briefing links to Updates.",
+    "Ask shows evidence from company results and dates its comparisons. You can see which sources a lesson answer used.",
+    "Radar and stock pages can now explain which parts of a daily score changed between comparable closes. Price charts distinguish the day from the selected period.",
+    "Market maps, filings, government contracts and economic readings identify gaps. Themes and supply chains date the research behind the figures.",
+    "On phones, guest Home puts watched companies ahead of setup. Practice shows when a quote has changed since the first tap."
+  ],
+  "bump": "patch"
+}

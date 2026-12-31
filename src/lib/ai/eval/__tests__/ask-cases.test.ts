@@ -6,7 +6,7 @@ import { CHAT_ANSWER } from '@/lib/ai/prompts/chat';
 import { asksForGuide } from '@/lib/notifications/telegram-menu';
 import { detectPriceWithoutAmount, detectSellLogIntent, parseTradeLogIntent } from '@/lib/trading/trade-intent';
 import { getThemeCompanies } from '@/lib/world-radar';
-import { ASK_COMPANIES, ASK_GROUPS, ASK_NOW, askBlocks, askInput, codeCaseMisses, contextOf, loadAskCases, loadAskCodeCases, themeBlock } from '../ask-cases';
+import { ASK_COMPANIES, ASK_GROUPS, ASK_NOW, askBlocks, askEvidence, askInput, codeCaseMisses, contextOf, loadAskCases, loadAskCodeCases, themeBlock } from '../ask-cases';
 import { addReply, addRequest } from '@/lib/ai/add-request';
 import { ASK_JUDGES, askJudgeFor, askJudgeInput, isJudged, parseAskVerdict, renderAskJudge } from '../ask-judge';
 import { askReport, readResults } from '../ask-report';
@@ -16,6 +16,38 @@ const CASES = loadAskCases();
 const byId = (id: string) => CASES.find((c) => c.id === id)!;
 
 describe('the Ask cases', () => {
+  // These are deterministic probes of what the reader sees. They never add answers to the blind model scorecard.
+  it('keeps the contrary cash evidence with sales growth and catches invented numbers and causes', () => {
+    const probe = {
+      ...byId('join-given-checks'), question: 'What changed in the business at Halden Compute (HLDN)?',
+      facts: [
+        { label: 'sales growth', of: [['sales'], ['rose'], ['21%']] },
+        { label: 'cash shortfall', of: [['cash'], ['fell short']] },
+      ],
+    };
+    const lead = askEvidence(probe, ['HLDN'])[0]?.lines.find((line) => line.business)?.business;
+    expect(lead?.source).toBe('SEC annual accounts, year to 30 Jun 2026, filed 20 Aug 2026');
+    const answer = [lead!.change, lead!.context].join(' ');
+    expect(askInput(probe).research).toContain(lead!.change);
+    expect(scoreAsk(probe, answer).reasons).toEqual([]);
+    expect(scoreAsk(probe, lead!.change).missingFacts).toEqual(['cash shortfall']);
+    expect(scoreAsk(probe, answer.replace('21%', '77.63%')).guards.grounding).not.toBe('pass');
+    expect(scoreAsk(probe, answer + ' Sales drove the score higher.').reasons).toContain('invented cause: Sales drove the score higher.');
+  });
+
+  it('uses the dated snapshot for the right company and never turns a missing snapshot into a change', () => {
+    const probe = { ...byId('figures-given'), facts: [
+      { label: 'sales', of: [['sales'], ['22%']] },
+      { label: 'earnings per share', of: [['earnings per share'], ['31%']] },
+    ] };
+    const [asked, other] = askEvidence(probe, ['CNDL', 'HLDN']);
+    const lead = asked?.lines.find((line) => line.business)?.business;
+    expect(lead?.source).toBe('Finnhub, stored 18 Dec 2026');
+    expect(scoreAsk(probe, [lead!.change, lead!.context].join(' ')).reasons).toEqual([]);
+    expect(other?.lines.some((line) => line.business)).toBe(false);
+    expect(askEvidence({ ...probe, stored: [] }, ['CNDL'])[0]?.lines.some((line) => line.business)).toBe(false);
+  });
+
   it('cover what was asked for: four themes, every stored source with and without data, joining facts, actions and guards', () => {
     expect(new Set(CASES.map((c) => c.id)).size).toBe(CASES.length);
     expect([...new Set(CASES.map((c) => c.group))].sort()).toEqual([...ASK_GROUPS].sort());
@@ -91,7 +123,7 @@ describe('the Ask cases', () => {
       'USAspending, 2026-12-15: Department of Energy contract for US$38,000,000 (US$38 million). Award value is separate from revenue.',
       'Example Wire, 2026-12-18 UTC: Harrow Uranium restarts its Karoo mill after a nine-month halt',
     ].join('\n'));
-    expect(askInput(byId('join-given-checks')).research).toContain('SEC annual accounts, year to 2026-06-30: Passes 4 of 5 checks. Made a profit: yes. Brought in more cash than it spent: no.');
+    expect(askInput(byId('join-given-checks')).research).toContain('SEC annual accounts, year to 2026-06-30: Passes 4 of 5 checks. Annual revenue US$790,000,000 for year to 2026-06-30, filed 2026-08-20 (SEC annual accounts). Made a profit: yes. Brought in more cash than it spent: no.');
     expect(askInput(byId('figures-given')).research).toContain('Finnhub snapshot, 2026-12-18: Revenue growth year on year 22%. EPS growth year on year 31%. Operating margin 14%.');
     // A question that names no scanned company gets no evidence, as in the app.
     expect(askInput(byId('economy-has')).research).toBe('');

@@ -1,0 +1,206 @@
+-- saves-in-one-step.sql - run by migrate-from-zero.sh after the migrations (164). As a signed-in reader: a new holding
+-- keeps its market's currency, a correction or an import of sales or a part sale is saved whole or not at all, a stale
+-- page changes nothing, and one account can never touch another's. Every name, person and figure is made up.
+
+set client_min_messages = warning;
+
+do $$
+declare
+  fn record;
+  seen int := 0;
+begin
+  for fn in
+    select p.oid, p.oid::regprocedure::text as sig, p.prosecdef
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname in ('add_holdings_if_absent', 'replace_imported_holding', 'save_imported_sales', 'save_practice_sale')
+  loop
+    seen := seen + 1;
+    if fn.prosecdef then raise exception '% does not run as the signed-in person', fn.sig; end if;
+    if has_function_privilege('anon', fn.oid, 'execute') then raise exception '% can be executed by anon', fn.sig; end if;
+    if not has_function_privilege('authenticated', fn.oid, 'execute') then raise exception '% cannot be executed by a signed-in account', fn.sig; end if;
+  end loop;
+  if seen <> 4 then raise exception 'expected 4 functions, found %', seen; end if;
+end $$;
+
+begin;
+
+insert into auth.users (id, email) values
+  ('71640000-0000-4000-8000-000000000001', 'step-a@example.test'),
+  ('71640000-0000-4000-8000-000000000002', 'step-b@example.test');
+insert into public.profiles (id, email, display_name) values
+  ('71640000-0000-4000-8000-000000000001', 'step-a@example.test', 'Step A'),
+  ('71640000-0000-4000-8000-000000000002', 'step-b@example.test', 'Step B')
+on conflict (id) do nothing;
+insert into public.stock_tickers (symbol, provider_symbol, company_name)
+select s, s, 'Fixture' from unnest(array['ZZAUS.AX', 'ZZUSA', 'ZZTWO']) as s;
+
+-- What Supabase grants a signed-in account on these tables; the plain database here has to be told.
+grant select, insert, update on public.portfolio_positions, public.paper_accounts, public.paper_positions, public.paper_trades, public.paper_orders to authenticated;
+
+select set_config('request.jwt.claim.sub', '71640000-0000-4000-8000-000000000001', true);
+set local role authenticated;
+
+-- Holdings.
+do $$
+declare
+  a constant uuid := '71640000-0000-4000-8000-000000000001';
+  b constant uuid := '71640000-0000-4000-8000-000000000002';
+  answer jsonb;
+  seen jsonb;
+  stale jsonb;
+  lot uuid;
+  n integer;
+begin
+  answer := public.add_holdings_if_absent('[{"symbol":"zzaus.ax","quantity":10,"average_buy_price":40,"purchase_date":"2026-01-05"},{"symbol":"ZZUSA","quantity":5,"average_buy_price":100,"purchase_date":"2026-01-06"}]');
+  if (answer ->> 'inserted')::int <> 2 then raise exception 'expected 2 holdings saved: %', answer; end if;
+  if (select currency from public.portfolio_positions where symbol = 'ZZAUS.AX') is distinct from 'AUD' then raise exception 'an ASX holding is not in Australian dollars'; end if;
+  if (select currency from public.portfolio_positions where symbol = 'ZZUSA') is distinct from 'USD' then raise exception 'a US holding is not in US dollars'; end if;
+  answer := public.add_holdings_if_absent('[{"symbol":"ZZUSA","quantity":9,"average_buy_price":1}]');
+  if (answer ->> 'inserted')::int <> 0 or answer -> 'already_held' <> '["ZZUSA"]' then raise exception 'a held name was added again: %', answer; end if;
+
+  begin
+    perform public.add_holdings_if_absent('[{"symbol":"ZZTWO","quantity":1,"average_buy_price":10},{"symbol":"ZZTWO","quantity":1,"average_buy_price":10,"purchase_date":"2026-01-05"}]');
+    raise exception 'an undated lot was saved beside a dated one' using errcode = 'ZZ001';
+  exception when sqlstate 'P0001' then null;
+  end;
+  if exists (select 1 from public.portfolio_positions where symbol = 'ZZTWO') then raise exception 'part of a refused save was kept'; end if;
+
+  -- A correction keeps the lot and its levels, and adds the new one.
+  update public.portfolio_positions set stop_loss_price = 80 where symbol = 'ZZUSA' returning id into lot;
+  select jsonb_agg(to_jsonb(p) order by p.id) into seen from public.portfolio_positions p where p.symbol = 'ZZUSA';
+  stale := seen;
+  n := public.replace_imported_holding('ZZUSA', seen, jsonb_build_array(
+    jsonb_build_object('id', lot, 'quantity', 7, 'average_buy_price', 100, 'brokerage_fee', 2, 'purchase_date', '2026-01-06', 'is_active', true),
+    jsonb_build_object('id', null, 'quantity', 3, 'average_buy_price', 120, 'brokerage_fee', 0, 'purchase_date', '2026-02-06', 'is_active', true)));
+  if n <> 2 then raise exception 'expected 2 lots written, got %', n; end if;
+  if (select (quantity, stop_loss_price, is_active) from public.portfolio_positions where id = lot) is distinct from (7::numeric, 80::numeric, true) then raise exception 'the corrected lot is wrong'; end if;
+  if (select sum(quantity) from public.portfolio_positions where symbol = 'ZZUSA' and is_active) <> 10 then raise exception 'the lots do not add up'; end if;
+
+  -- The same page sent again was drawn before that correction.
+  begin
+    perform public.replace_imported_holding('ZZUSA', stale, '[{"quantity":1,"average_buy_price":1,"purchase_date":"2026-01-06"}]');
+    raise exception 'a stale page was saved' using errcode = 'ZZ001';
+  exception when sqlstate '40001' then null;
+  end;
+
+  -- A bad row undoes the lot switched off before it.
+  select jsonb_agg(to_jsonb(p) order by p.id) into seen from public.portfolio_positions p where p.symbol = 'ZZUSA';
+  begin
+    perform public.replace_imported_holding('ZZUSA', seen, '[{"quantity":0,"average_buy_price":1,"purchase_date":"2026-01-06"}]');
+    raise exception 'no shares were saved as a holding' using errcode = 'ZZ001';
+  exception when sqlstate '22023' then null;
+  end;
+  if (select sum(quantity) from public.portfolio_positions where symbol = 'ZZUSA' and is_active) <> 10 then raise exception 'a refused correction changed a holding'; end if;
+
+  -- Someone else, holding the first person's whole page, reaches nothing.
+  perform set_config('request.jwt.claim.sub', b::text, true);
+  begin
+    perform public.replace_imported_holding('ZZUSA', seen, '[{"quantity":1,"average_buy_price":1,"purchase_date":"2026-01-06"}]');
+    raise exception 'another account''s holding was replaced' using errcode = 'ZZ001';
+  exception when sqlstate '40001' then null;
+  end;
+  perform set_config('request.jwt.claim.sub', a::text, true);
+  if (select count(*) from public.portfolio_positions where symbol = 'ZZUSA' and is_active) <> 2 then raise exception 'another account changed a holding'; end if;
+end $$;
+
+-- Imported sales.
+do $$
+declare
+  a constant uuid := '71640000-0000-4000-8000-000000000001';
+  b constant uuid := '71640000-0000-4000-8000-000000000002';
+  first_sale constant jsonb := '[{"symbol":"ZZUSA","currency":"USD","quantity":1,"bought_on":"2026-01-06","cost":100,"sold_on":"2026-03-02","proceeds":110,"trade_number":"T-1","fingerprint":"one","piece":1}]';
+  second_sale constant jsonb := '[{"symbol":"ZZUSA","currency":"USD","quantity":1,"bought_on":"2026-01-06","cost":100,"sold_on":"2026-03-03","proceeds":120,"trade_number":"T-2","fingerprint":"two","piece":1}]';
+  old uuid;
+begin
+  if public.save_imported_sales('{}', '{}', first_sale) <> 1 then raise exception 'the first sale was not saved'; end if;
+  select id into old from public.sold_lots where trade_number = 'T-1';
+  if public.save_imported_sales(array[old], array[old], second_sale) <> 1 then raise exception 'the replacing sale was not saved'; end if;
+  if (select array_agg(trade_number) from public.sold_lots where undone_at is null) <> array['T-2'] then raise exception 'the replaced sale still counts'; end if;
+  if (select count(*) from public.sold_lots) <> 2 then raise exception 'a replaced sale was deleted'; end if;
+
+  begin
+    perform public.save_imported_sales(array[old], array[old], second_sale);
+    raise exception 'a stale page was saved' using errcode = 'ZZ001';
+  exception when sqlstate '40001' then null;
+  end;
+
+  -- The insert fails on its number, so the sale it would have replaced still counts.
+  begin
+    perform public.save_imported_sales(array(select id from public.sold_lots where undone_at is null), '{}', second_sale);
+    raise exception 'one sale was saved twice' using errcode = 'ZZ001';
+  exception when unique_violation then null;
+  end;
+
+  perform set_config('request.jwt.claim.sub', b::text, true);
+  begin
+    perform public.save_imported_sales(array[old], array[old], second_sale);
+    raise exception 'another account''s sale was set aside' using errcode = 'ZZ001';
+  exception when sqlstate '40001' then null;
+  end;
+  perform set_config('request.jwt.claim.sub', a::text, true);
+  if (select count(*) from public.sold_lots where undone_at is null) <> 1 then raise exception 'a refused save changed a sale'; end if;
+end $$;
+
+-- A part sale of a pretend holding: 15 of 20, over two purchases, at 120 with a commission of 3.
+do $$
+declare
+  a constant uuid := '71640000-0000-4000-8000-000000000001';
+  b constant uuid := '71640000-0000-4000-8000-000000000002';
+  account constant uuid := '71640000-0000-4000-8000-0000000000a1';
+  t1 constant uuid := '71640000-0000-4000-8000-0000000000b1';
+  t2 constant uuid := '71640000-0000-4000-8000-0000000000b2';
+  ask constant uuid := '71640000-0000-4000-8000-0000000000c1';
+  original jsonb;
+  pieces jsonb;
+  answer jsonb;
+  bad jsonb;
+begin
+  insert into public.paper_accounts (id, user_id, name, currency) values (account, a, 'Practice', 'USD');
+  insert into public.paper_positions (user_id, paper_account_id, symbol, quantity, average_price) values (a, account, 'ZZUSA', 20, 105);
+  insert into public.paper_trades (id, user_id, paper_account_id, symbol, entry_time, entry_price, quantity, fees) values
+    (t1, a, account, 'ZZUSA', '2026-01-05 15:00+00', 100, 10, 3), (t2, a, account, 'ZZUSA', '2026-02-05 15:00+00', 110, 10, 3);
+  original := jsonb_build_array(
+    jsonb_build_object('id', t1, 'quantity', 10, 'fees', 3, 'price', 100, 'entered', '2026-01-05T15:00:00+00:00', 'factor', 1),
+    jsonb_build_object('id', t2, 'quantity', 10, 'fees', 3, 'price', 110, 'entered', '2026-02-05T15:00:00+00:00', 'factor', 1));
+  pieces := jsonb_build_array(
+    jsonb_build_object('id', t1, 'sold', 10, 'sold_original', 10, 'purchase_fee', 3, 'sale_fee', 2, 'pnl', 195),
+    jsonb_build_object('id', t2, 'sold', 5, 'sold_original', 5, 'purchase_fee', 1.5, 'sale_fee', 1, 'pnl', 47.5));
+
+  -- A profit that does not follow from the saved purchases is refused, and nothing before it is kept.
+  bad := jsonb_set(pieces, '{1,pnl}', '9999');
+  begin
+    perform public.save_practice_sale(account, 'ZZUSA', ask, 120, 15, 3, 20, original, bad);
+    raise exception 'a made-up profit was saved' using errcode = 'ZZ001';
+  exception when sqlstate '22023' then null;
+  end;
+  if exists (select 1 from public.paper_orders where paper_account_id = account) or exists (select 1 from public.paper_trades where paper_account_id = account and exit_time is not null) then raise exception 'part of a refused sale was kept'; end if;
+
+  perform set_config('request.jwt.claim.sub', b::text, true);
+  begin
+    perform public.save_practice_sale(account, 'ZZUSA', ask, 120, 15, 3, 20, original, pieces);
+    raise exception 'another account''s shares were sold' using errcode = 'ZZ001';
+  exception when insufficient_privilege then null;
+  end;
+  perform set_config('request.jwt.claim.sub', a::text, true);
+
+  answer := public.save_practice_sale(account, 'ZZUSA', ask, 120, 15, 3, 20, original, pieces);
+  if answer ->> 'saved' <> 'true' or (answer ->> 'quantity')::numeric <> 15 then raise exception 'the sale was not saved: %', answer; end if;
+  if (select (quantity, average_price) from public.paper_positions where paper_account_id = account) is distinct from (5::numeric, 110::numeric) then raise exception 'what is left is wrong'; end if;
+  if (select (sum(quantity), sum(fees), sum(realised_pnl)) from public.paper_trades where paper_account_id = account and exit_time is not null) is distinct from (15::numeric, 4.5::numeric, 242.5::numeric) then raise exception 'the sold pieces are wrong'; end if;
+  if (select (quantity, fees) from public.paper_trades where id = t2 and exit_time is null) is distinct from (5::numeric, 1.5::numeric) then raise exception 'the purchase still held is wrong'; end if;
+
+  -- The same press again, then an old page with a new press.
+  begin
+    perform public.save_practice_sale(account, 'ZZUSA', ask, 120, 15, 3, 20, original, pieces);
+    raise exception 'one press sold twice' using errcode = 'ZZ001';
+  exception when unique_violation then null;
+  end;
+  begin
+    perform public.save_practice_sale(account, 'ZZUSA', gen_random_uuid(), 120, 15, 3, 20, original, pieces);
+    raise exception 'a stale page was sold' using errcode = 'ZZ001';
+  exception when sqlstate '40001' then null;
+  end;
+  if (select quantity from public.paper_positions where paper_account_id = account) <> 5 then raise exception 'a refused sale changed the position'; end if;
+end $$;
+
+rollback;

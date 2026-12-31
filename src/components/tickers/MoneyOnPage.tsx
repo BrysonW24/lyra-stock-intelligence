@@ -4,6 +4,7 @@ import { readCompanyMoney, type CompanyMoney } from '@/lib/sec/read';
 import { CompanyCard } from './CompanyCard';
 import { CompanyMoneyCard } from './CompanyMoney';
 import { readDividendRow, type PagePrice } from './dividend-row';
+import { nextResultsRow, readNextResults } from './next-results';
 import { SalesStepsCard } from './SalesSteps';
 
 /**
@@ -33,11 +34,13 @@ export function MoneyLoading() {
 
 /** "How it makes money" on the stock page, and under it what the company keeps from each $1 of sales, from the same accounts. */
 export async function MoneyOnPage({ symbol, price }: { symbol: string; /** The page's own price, for the dividend row. */ price?: PagePrice }) {
-  const [read, dividend] = await Promise.all([readMoneyOnce(symbol), price && tradingCurrency(symbol) === 'USD' ? readDividendRow(price) : undefined]);
+  const us = tradingCurrency(symbol) === 'USD';
+  const [read, dividend, results] = await Promise.all([readMoneyOnce(symbol), price && us ? readDividendRow(price) : undefined, us ? readNextResults(symbol) : undefined]);
   if (!read) return null;
+  const quarter = read.state === 'ok' ? (read.money?.quarter ?? null) : null;
   return (
     <div className="grid min-w-0 gap-[12px]">
-      <CompanyMoneyCard read={read} dividend={dividend} />
+      <CompanyMoneyCard read={read} dividend={dividend} results={nextResultsRow(results, quarter)} />
       <SalesStepsCard read={read} />
     </div>
   );

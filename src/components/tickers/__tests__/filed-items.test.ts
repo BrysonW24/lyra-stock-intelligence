@@ -77,7 +77,11 @@ describe('what is said under the rows', () => {
 
 describe('the kept list of one company', () => {
   const NOW = Date.parse('2026-12-26T00:00:00Z');
-  const keep = (company: object) => store.set('sec:filings:v1', { NVDA: { readAt: '2026-12-25T00:00:00Z', filings: [], ...company } });
+  const keep = ({ filings = [], ...company }: { filings?: KeptFiling[]; unclear?: boolean }) => store.set('sec:filings:v1', { NVDA: {
+    readAt: '2026-12-25T00:00:00Z', ...company,
+    // As the reader keeps them: each row names its company and has its own page at the SEC.
+    filings: filings.map((row, n) => ({ ...row, symbol: 'NVDA', url: `https://www.sec.gov/Archives/edgar/data/1/filing-${n}.htm` })),
+  } });
 
   it('gives the last 30 days, counted from now, for a list that was read', async () => {
     keep({ filings: [filing('8-K', '2.01'), filing('S-3', undefined, '2026-11-26')] });

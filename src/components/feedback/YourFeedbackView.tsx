@@ -71,6 +71,7 @@ export function YourFeedbackView({ issuesOn }: { /** Feedback becomes a GitHub i
   const settled = Boolean(answer) || failed;
   const open = rows.filter((row) => row.state === 'open').length;
   const closed = rows.filter((row) => row.state === 'closed' || row.state === 'not_planned').length;
+  const missing = rows.filter((row) => row.state === 'missing').length;
   // A state that is not known is never counted as open or closed, so the count and its bar are not drawn then.
   const allRead = rows.length > 0 && rows.every((row) => row.state !== 'unread');
   // What is here, not what was sent: once a row is removed Lyra no longer knows.
@@ -84,20 +85,22 @@ export function YourFeedbackView({ issuesOn }: { /** Feedback becomes a GitHub i
   const count = allRead ? (
     <section aria-label="What you have sent" data-feedback-count className="terminal-panel grid gap-[12px] rounded-card p-[16px] lg:order-2">
       <HeadlineFigure label="What you have sent" value={String(open)} unit="open" />
-      {open + closed > 0 ? (
+      {open + closed + missing > 0 ? (
         <div className="grid gap-[8px]">
           <SplitBar
-            label={`${open} open, ${closed} closed`}
+            label={`${open} open, ${closed} closed${missing ? `, ${missing} not found` : ''}`}
             parts={[
               { name: 'Open', share: open, tone: 0 },
               { name: 'Closed', share: closed, tone: 'other' },
+              ...(missing ? [{ name: 'Not found', share: missing, tone: 1 as const }] : []),
             ]}
           />
           <ChartKeys
-            label="Open and closed"
+            label="Feedback by status"
             keys={[
               { name: 'Open', value: String(open), slot: 0 },
               { name: 'Closed', value: String(closed), slot: 'other' },
+              ...(missing ? [{ name: 'Not found', value: String(missing), slot: 1 as const }] : []),
             ]}
           />
         </div>

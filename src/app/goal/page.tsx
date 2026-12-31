@@ -118,6 +118,7 @@ export default async function GoalPage({ searchParams }: { searchParams?: Promis
           // One tap down: the goal explained in pictures, and what each of the reader's two limits means.
           <ListCard label="Your goal explained">
             <PlainRow name="See it in six pictures" second={PICTURES_ROW_LINE} href={pictureHref(1)} chevron />
+            <PlainRow name="Your limits" second="See and change both" href="/goal/limits" chevron />
             <PlainRow name="Most in one share" second="What this limit means" href={limitHref('one-share')} chevron />
             <PlainRow name="Deepest fall you would sit through" second="What this limit means" href={limitHref('fall')} chevron />
           </ListCard>

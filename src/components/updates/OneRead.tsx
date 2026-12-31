@@ -3,7 +3,7 @@ import { kitLabelClass, ListCard, PlainRow, TickerRow } from '@/components/Scree
 import { MoveBars, Spark, SplitBar } from '@/components/ScreenKitCharts';
 import type { DatedClose } from '@/lib/live-signals';
 import { formatMove } from '@/lib/updates/flat-band';
-import { pulseLines, setupRisk, shortGroup } from '@/lib/updates/pulse';
+import { barGroup, pulseLines, setupRisk } from '@/lib/updates/pulse';
 import type { SessionView } from '@/lib/updates/session-view';
 import { sideOf, type NameQuote } from '@/lib/updates/your-names';
 import { panelClass } from '@/lib/ui';
@@ -23,6 +23,13 @@ export function Outline({ className = '' }: { className?: string }) {
 export function PulseCard({ view }: { view: SessionView }) {
   const lines = pulseLines(view);
   if (view.middle === null || lines.length === 0) return null;
+  // Names with no comparable close must never look like a flat move.
+  const missing = view.names - view.up - view.down - view.flat;
+  const summary = [
+    `${view.names} ${view.names === 1 ? 'name' : 'names'} read`,
+    view.flat > 0 && `${view.flat} flat`,
+    missing > 0 && `${missing} without a move reading`,
+  ].filter(Boolean).join(' · ');
   const keys = [
     { figure: String(view.up), label: 'higher' },
     { figure: String(view.down), label: 'lower' },
@@ -38,10 +45,11 @@ export function PulseCard({ view }: { view: SessionView }) {
       </p>
       <div className="mt-[12px]">
         <SplitBar
-          label={`${view.up} higher, ${view.down} lower`}
+          label={`${view.up} higher, ${view.down} lower, ${view.flat} flat`}
           parts={[
             { name: 'Higher', share: view.up, tone: 'positive' },
             { name: 'Lower', share: view.down, tone: 'off' },
+            { name: 'Flat', share: view.flat, tone: 'rest' },
           ]}
         />
       </div>
@@ -53,7 +61,7 @@ export function PulseCard({ view }: { view: SessionView }) {
           </div>
         ))}
       </dl>
-      <p className="mt-[8px] text-xs text-ink-3">{`${view.names} ${view.names === 1 ? 'name' : 'names'} read`}</p>
+      <p className="mt-[8px] text-xs text-ink-3">{summary}</p>
     </section>
   );
 }
@@ -65,7 +73,7 @@ export function GroupBars({ view }: { view: SessionView }) {
     <section aria-label="By group" className={`${panelClass} px-[16px] pb-[12px]`}>
       <h2 className="pb-[2px] pt-[12px] text-body font-[650] text-ink">By group</h2>
       <p className="pb-[8px] text-xs text-ink-3">Average move</p>
-      <MoveBars words label="Average move by group" rows={view.groups.map((group) => ({ name: shortGroup(group.name), value: group.mean, text: formatMove(group.mean) }))} />
+      <MoveBars words label="Average move by group" rows={view.groups.map((group) => ({ name: barGroup(group.name), value: group.mean, text: formatMove(group.mean) }))} />
     </section>
   );
 }
@@ -98,6 +106,7 @@ export function WorthALook({ view, quote, closes, label }: WorthALookProps) {
       {label ? <li className="pb-[6px]">{label}</li> : null}
       {pick ? (
         <TickerRow
+          companyBelow={Boolean(quote)}
           symbol={pick.symbol}
           company={[pick.company, pick.group].filter(Boolean).join(' · ')}
           value={quote?.price}
@@ -127,7 +136,7 @@ export function WorthALook({ view, quote, closes, label }: WorthALookProps) {
           )}
         </li>
       ) : null}
-      <PlainRow tall chevron name="Open radar" second={`All ${view.strong.length} strong ${view.strong.length === 1 ? 'setup' : 'setups'}`} href="/radar" />
+      <PlainRow tall chevron name="Open radar" second={view.strong.length === 1 ? '1 strong setup' : `All ${view.strong.length} strong setups`} href="/radar" />
     </ListCard>
   );
 }

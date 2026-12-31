@@ -2,6 +2,7 @@
 /** Two accounts and a visitor on one browser: each keeps their own values, through the functions the screens call. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildLocalCopy, loadAgent, loadAi, loadProfile, removeAiKey, saveAgent, saveAi, saveProfile, DEFAULT_AI, DEFAULT_PROFILE } from '@/lib/account';
+import { loadSavedPrompts, tryToggleSavedPrompt } from '@/lib/saved-prompts';
 import { forgetOwner, openedForAnother, ownerHasLeft } from '@/lib/device-owner';
 import { broughtByVisitor, clearOnboardingProgress, loadOnboardingProgress, saveOnboardingProgress } from '@/lib/onboarding-progress';
 import { createInitialOnboardingState, SETUP_PATHS } from '@/lib/onboarding';
@@ -375,5 +376,56 @@ describe('a setup a visitor began and did not finish', () => {
     earlier();
     open(FIRST);
     expect(waits()).toEqual([false, null]);
+  });
+});
+
+describe('questions pinned on a shared browser', () => {
+  const key = 'lyra.savedPrompts.v1';
+  const copy = () => buildLocalCopy(window.localStorage).data[key];
+
+  it('keeps each list and export with the reader who saved it, including a return visit', () => {
+    const old = JSON.stringify(['Earlier question']);
+    window.localStorage.setItem(key, old);
+    for (const user of [FIRST, SECOND, null]) {
+      open(user);
+      expect(loadSavedPrompts()).toEqual([]);
+      expect(copy()).toBeUndefined();
+      const question = user ? `Question from ${user.id}` : 'Visitor question';
+      expect(tryToggleSavedPrompt(question, []).persisted).toBe(true);
+      expect(copy()).toEqual([question]);
+    }
+    open(FIRST, 3);
+    expect(loadSavedPrompts()).toEqual(['Question from first']);
+    expect(copy()).toEqual(['Question from first']);
+    open(null);
+    expect(loadSavedPrompts()).toEqual(['Visitor question']);
+    expect(window.localStorage.getItem(key)).toBe(old);
+  });
+
+  it('blocks a stale tab after a change of account, sign-out or unreadable sign-in', () => {
+    open(FIRST);
+    tryToggleSavedPrompt('First question');
+    for (const user of [SECOND, null, FIRST]) {
+      signIn(user);
+      if (user === FIRST) document.cookie = `${NAME}=base64-invalid; path=/`;
+      expect(loadSavedPrompts()).toEqual([]);
+      expect(copy()).toBeUndefined();
+      expect(tryToggleSavedPrompt('From stale tab').persisted).toBe(false);
+    }
+    open(FIRST);
+    expect(loadSavedPrompts()).toEqual(['First question']);
+  });
+
+  it('keeps Solo questions and makes a second Save or Remove from another tab safe', () => {
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', '');
+    window.localStorage.setItem(key, JSON.stringify(['Already here']));
+    const before = loadSavedPrompts();
+    expect(before).toEqual(['Already here']);
+    tryToggleSavedPrompt('Later', before);
+    const after = tryToggleSavedPrompt('Later', before).list;
+    expect(after).toEqual(['Later', 'Already here']);
+    tryToggleSavedPrompt('Later', after);
+    expect(tryToggleSavedPrompt('Later', after).list).toEqual(before);
+    expect(copy()).toEqual(before);
   });
 });

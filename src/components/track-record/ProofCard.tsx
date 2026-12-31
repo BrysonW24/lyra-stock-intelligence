@@ -77,6 +77,9 @@ const SCALE = [[20, '+20 pts'], [0, 'The fund'], [-20, '-20 pts']] as const;
 function IdeaBars({ proof }: { proof: PicksProof }) {
   const [picked, setPicked] = useState<number | null>(null);
   const bars: FinishedIdea[] = proof.finished.slice(0, BARS_SHOWN).reverse();
+  const cropped = proof.compared > bars.length;
+  const plotted = cropped ? `Latest ${withCommas(bars.length)} of ${ideasWords(proof.compared)}` : ideasWords(proof.compared);
+  const totals = `Totals for ${withCommas(proof.compared)} finished ideas`;
   const slot = 100 / Math.max(bars.length, FEWEST_SLOTS);
   const width = slot * (bars.length < 200 ? 0.72 : 1);
   const [first, middle, last] = [bars[0], bars[Math.floor(bars.length / 2)], bars[bars.length - 1]].map((idea) => idea.day);
@@ -92,11 +95,12 @@ function IdeaBars({ proof }: { proof: PicksProof }) {
   const down = open ? downAt(open.pickPct - open.fundPct) : 50;
   return (
     <>
-      <div className="mt-[16px] pb-[24px] pr-[64px]">
+      {cropped ? <p className="mt-[12px] text-xs text-ink-3">{plotted}</p> : null}
+      <div className={`pb-[24px] pr-[64px] ${cropped ? 'mt-[8px]' : 'mt-[16px]'}`}>
         {/* No bar is a stop for the keyboard: the list one tap down says every idea in words. */}
         <div
           role="img"
-          aria-label={`${ideasWords(proof.compared)} in date order. ${withCommas(proof.beatFund)} finished ahead of the fund, ${withCommas(proof.compared - proof.beatFund)} behind.`}
+          aria-label={cropped ? `${plotted} in date order.` : `${plotted} in date order. ${withCommas(proof.beatFund)} finished ahead of the fund, ${withCommas(proof.compared - proof.beatFund)} behind.`}
           onClick={pick}
           onPointerMove={(event) => { if (event.pointerType === 'mouse') pick(event); }}
           onPointerLeave={(event) => { if (event.pointerType === 'mouse') setPicked(null); }}
@@ -138,8 +142,8 @@ function IdeaBars({ proof }: { proof: PicksProof }) {
           ) : null}
         </div>
       </div>
-      {proof.compared > bars.length ? <p className="pb-[4px] text-xs text-ink-3">{`Latest ${withCommas(bars.length)} of ${ideasWords(proof.compared)}`}</p> : null}
-      <ul aria-label="What the bars show" className="flex flex-wrap gap-x-[12px] gap-y-[4px] pb-[12px] text-small text-ink-2">
+      {cropped ? <p className="pb-[4px] text-xs text-ink-3">{totals}</p> : null}
+      <ul aria-label={cropped ? totals : 'What the bars show'} className="flex flex-wrap gap-x-[12px] gap-y-[4px] pb-[12px] text-small text-ink-2">
         {([['Ahead of the fund', proof.beatFund, 'bg-positive'], ['Behind it', proof.compared - proof.beatFund, 'bg-negative']] as const).map(([name, count, colour]) => (
           <li key={name} className="inline-flex min-h-[24px] items-center gap-[6px]">
             <span aria-hidden className={`h-[10px] w-[10px] shrink-0 rounded-full ${colour}`} />

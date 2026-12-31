@@ -9,6 +9,7 @@ import { loadLocalWatchlist } from '@/lib/local-watchlist';
 import { loadDeviceReasons } from '@/lib/trade-journal';
 import { loadOnboardingSummary, saveOnboardingSummary } from '@/lib/onboarding-summary';
 import { loadDeviceProfile, saveDeviceProfile } from '@/lib/preferences/device';
+import { readTuneWords } from '@/lib/preferences/read-tune';
 import { clearLocalRecent, loadLocalRecent } from '@/lib/recent-tickers';
 import { aiSection, bookSection, messageSection, noticedSection, setupSection, type ClearItem, type KnowsSection } from './sections';
 
@@ -39,6 +40,7 @@ export function deviceSections(): KnowsSection[] {
       quietEnd: alerts.quietEnd,
       schedule: preference?.schedule ?? null,
       timezone: preference?.schedule.timezone,
+      readTune: preference?.readTune ? readTuneWords(preference.readTune) : undefined,
     },
     'device',
   );

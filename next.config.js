@@ -44,10 +44,14 @@ const nextConfig = {
   // Allow an isolated build output dir (e.g. CI / verification builds) so a
   // running `next dev` server's .next folder is never touched. Unset in normal use.
   ...(process.env.NEXT_DIST_DIR ? { distDir: process.env.NEXT_DIST_DIR } : {}),
+  // Private fixture builds only: one worker and lower-memory webpack compilation.
+  ...(process.env.LYRA_FIXTURE_NO_CACHE === '1' ? { experimental: { cpus: 1, webpackMemoryOptimizations: true, staticGenerationMaxConcurrency: 1, staticGenerationMinPagesPerWorker: 1000 } } : {}),
   async headers() {
     return [{ source: '/:path*', headers: securityHeaders }];
   },
   webpack: (config) => {
+    // The isolated walkthrough can skip webpack's large local disk cache.
+    if (process.env.LYRA_FIXTURE_NO_CACHE === '1') config.cache = false;
     config.resolve.alias['@'] = path.resolve(__dirname, 'src');
     return config;
   },
@@ -61,6 +65,7 @@ module.exports = nextConfig;
 const { withSentryConfig } = require("@sentry/nextjs");
 
 module.exports = withSentryConfig(module.exports, {
+  ...(process.env.LYRA_FIXTURE_NO_CACHE === '1' ? { telemetry: false } : {}),
   // For all available options, see:
   // https://www.npmjs.com/package/@sentry/webpack-plugin#options
 

@@ -120,3 +120,9 @@ describe('readNewThisWeek', () => {
     expect(await readNewThisWeek(db({ ...good, gov_awards: never }), account(SIGNALS), { now: NOW, strongDays: days(), ranks: ranks(), waitMs: 20 })).toMatchObject({ smallCaps: ['RGTI'], contracts: null, themes: ['Quantum'] });
   });
 });
+
+it('leaves saved multi-ticker matches out of the weekly company list', async () => {
+  const replies = { gov_awards: { data: [contract('A', ['ONE', 'TWO']), contract('B', ['THREE'])], error: null } };
+  const week = await readWeekContracts(db(replies), { now: NOW });
+  expect(week?.contracts.map((c) => c.id)).toEqual(['B']);
+});

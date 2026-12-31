@@ -1,0 +1,10 @@
+{
+  "title": "Shorter briefings and clearer market comparisons",
+  "highlights": [
+    "Holdings share a date when their prices come from the same day. Benchmarks appear on separate lines.",
+    "You can retry a failed holdings read without saving your edits.",
+    "Radar explains which stocks it can compare across five closes. Partial insider filings no longer imply a complete total.",
+    "News checks distinguish missing articles from changed publication dates and retry incomplete reads."
+  ],
+  "bump": "patch"
+}

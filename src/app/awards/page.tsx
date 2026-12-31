@@ -4,7 +4,7 @@ import { GovAwardsLoading } from '@/components/gov/GovAwardsLoading';
 import { GovAwardsRead } from '@/components/gov/GovAwardsRead';
 import { getDashboardData } from '@/lib/data';
 
-/** The page carries the name the menu opens it by (nav-pages.ts). explore-awards.html heads it Gov Awards, the name it had before. */
+/** The page carries the name the menu opens it by (nav-pages.ts), as explore-awards-v3.html heads it. */
 const TITLE = 'Government contracts';
 
 export const metadata = { title: TITLE };
@@ -18,7 +18,7 @@ export default async function AwardsPage() {
   const data = await getDashboardData();
   return (
     <AppShell data={data}>
-      <div className="mx-auto max-w-3xl space-y-[12px] pb-28 xl:pb-6">
+      <div className="pb-28 xl:pb-6">
         <Suspense fallback={<GovAwardsLoading title={TITLE} />}>
           <GovAwardsRead title={TITLE} data={data} />
         </Suspense>

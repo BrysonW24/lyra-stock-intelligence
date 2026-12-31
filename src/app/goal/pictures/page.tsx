@@ -21,9 +21,8 @@ export const dynamic = 'force-dynamic';
 
 /** The currency the example is written in when the reader's own is not known. */
 const EXAMPLE_CURRENCY = 'AUD';
-/** Where each limit is changed today: the money step of setup, and the fall card on Portfolio. */
-const ONE_SHARE_HREF = '/onboarding?beat=capital&only=1';
-const FALL_HREF = '/portfolio';
+/** Where both limits are changed. */
+const LIMITS_HREF = '/goal/limits';
 const NOT_SHOWN = 'No figure is shown in its place.';
 
 const one = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value);
@@ -66,7 +65,7 @@ async function FallLimit() {
   }
   return (
     <GoalPictureCard card={fallLimitCard(limit.state === 'set' ? limit.pct : null)}>
-      <Action quiet wide href={FALL_HREF}>{limit.state === 'set' ? 'Change my limit' : 'Set my limit'}</Action>
+      <Action quiet wide href={LIMITS_HREF}>{limit.state === 'set' ? 'Change my limit' : 'Set my limit'}</Action>
     </GoalPictureCard>
   );
 }
@@ -126,7 +125,7 @@ export default async function GoalPicturesPage({ searchParams }: { searchParams?
                 <GoalPictureFailed title={title} lines={[constraints === null || (constraints.unread && !constraints.fromProfile) ? 'Your limit could not be read.' : constraints.unread ? 'Your currency could not be read.' : 'Your holdings could not be read.', NOT_SHOWN]}><TryAgain /></GoalPictureFailed>
               ) : (
                 <GoalPictureCard card={oneShareCard(oneNameLimit(constraints.maxPositionSizePct), shares, leftOut, priced)}>
-                  <Action quiet wide href={ONE_SHARE_HREF}>Change my limit</Action>
+                  <Action quiet wide href={LIMITS_HREF}>Change my limit</Action>
                 </GoalPictureCard>
               )
             ) : whichLimit === 'fall' ? (

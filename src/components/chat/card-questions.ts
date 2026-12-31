@@ -44,6 +44,13 @@ export function askStock(page: Pick<Page, 'mode'>, symbol: string, { results, re
   return { card: symbol, question: results ? 'What changed since its last results?' : `Why is ${symbol} one to watch?`, about: symbol };
 }
 
+/**
+ * In the news, on one company's page: Ask is given the name's own row and a recent headline on it, so it can say what
+ * its price did and what was written. It is not given the page's counts, so the question names none.
+ */
+export const askHappening = (page: Pick<Page, 'mode'>, symbol: string): CardAsk | null =>
+  answers(page) ? { card: 'In the news', question: `What is happening with ${symbol}?`, about: symbol } : null;
+
 /** One name in Model Lab's list, the name a finding is about, or a stock with nothing newer to ask: what Lyra holds on it. Never on an example. */
 export const askOnRecord = (card: string, symbol: string): CardAsk => ({ card, question: `What does Lyra have on record for ${symbol}?`, about: symbol });
 

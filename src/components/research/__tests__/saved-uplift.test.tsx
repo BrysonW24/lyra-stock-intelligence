@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * The Saved mockup: "Since you saved it" reads score then price, the opened row links to the name and
+ * The Saved mockup: a row says the price change since the save with its day, the opened row links to the name and
  * adds it to the Watchlist, and the source line names the close the scores are from (through the shared
  * close-day rule) or says the latest scan when the names do not share one.
  */
@@ -12,7 +12,8 @@ vi.mock('next/link', () => ({
   default: ({ href, children }: { href: string; children: ReactNode }) => <a href={href}>{children}</a>,
 }));
 const closeDay = vi.hoisted(() => ({ value: 'Fri 11 Dec' as string | null, shared: true, calls: [] as unknown[] }));
-vi.mock('@/lib/price-as-of', () => ({
+vi.mock('@/lib/price-as-of', async (actual) => ({
+  ...(await actual<typeof import('@/lib/price-as-of')>()),
   sourceTimeWords: () => null,
   sharedCloseDay: (prices: unknown[]) => {
     closeDay.calls.push(prices);
@@ -48,19 +49,19 @@ const open = (symbol: string) => fireEvent.click(screen.getByRole('button', { na
 const answer = (body: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(body), { status }));
 
 describe('Saved uplift', () => {
-  it('names the close the scores are from, read from the shown names', async () => {
+  it('names the close the prices are from, and says when no score day was recorded', async () => {
     keep('AAA');
     render(<ResearchQueueView current={now} watchlist={[]} mode="solo" />);
-    await waitFor(() => expect(screen.getByText(/Since you saved it:/).textContent).toContain('price +10.0%'));
-    expect(screen.getByText(/Saved on this device\. Scores at the last close, Fri 11 Dec, from Yahoo Finance prices\./)).toBeTruthy();
+    expect(await screen.findByText(/^\+10\.0% since saved, /)).toBeTruthy();
+    expect(screen.getByText(/Saved on this device\. Prices: Yahoo Finance, Fri 11 Dec close\. Scores: Lyra, not every close was recorded\./)).toBeTruthy();
     expect(closeDay.calls.at(-1)).toEqual([{ stamp: '2026-12-11T21:00:00Z', symbol: 'AAA' }]);
   });
 
-  it('says the latest scan when the names share no close', () => {
+  it('says the days of the prices and of the scores when the names share no close', () => {
     closeDay.value = null;
     keep('AAA');
-    render(<ResearchQueueView current={now} watchlist={[]} mode="solo" />);
-    expect(screen.getByText(/Saved on this device\. Scores from the latest available scan of Yahoo Finance prices\./)).toBeTruthy();
+    render(<ResearchQueueView current={{ AAA: { ...now.AAA!, scoreDay: '2026-12-11' } }} watchlist={[]} mode="solo" />);
+    expect(screen.getByText(/Saved on this device\. Prices: Yahoo Finance, Fri 11 Dec's close\. Scores: Lyra, Fri 11 Dec's close\./)).toBeTruthy();
     closeDay.value = 'Fri 11 Dec';
   });
 
@@ -125,7 +126,7 @@ describe('Saved uplift', () => {
     closeDay.shared = false;
     render(<ResearchQueueView current={two} watchlist={[]} mode="solo" />);
     expect(screen.getAllByText('Now, Fri 11 Dec')).toHaveLength(2);
-    expect(screen.getByText(/Scores from the latest available scan of Yahoo Finance prices\./)).toBeTruthy();
+    expect(screen.getByText(/Prices: Yahoo Finance, closes from Thu 10 Dec to Fri 11 Dec\./)).toBeTruthy();
   });
 
   it('mentions a share split only when one happened after the save', async () => {
@@ -133,7 +134,7 @@ describe('Saved uplift', () => {
     keep('AAA', '2026-12-10T16:00:00Z');
     const { unmount } = render(<ResearchQueueView current={now} watchlist={[]} mode="solo" />);
     open('AAA');
-    await waitFor(() => expect(screen.getByText(/Since you saved it:/).textContent).toContain('price +10.0%'));
+    expect(await screen.findByText('+10.0% since saved, 10 Dec')).toBeTruthy();
     expect(screen.queryByText(/share split/)).toBeNull();
     unmount();
     toggleSave({ symbol: 'AAA', kind: 'ticker', savedAt: '' });

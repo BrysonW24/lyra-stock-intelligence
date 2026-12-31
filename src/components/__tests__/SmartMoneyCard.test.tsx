@@ -2,7 +2,7 @@
 /** The card must say whether its rows are examples or extracted from news. */
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SmartMoneyCard } from '@/components/SmartMoneyCard';
 import { SMART_MONEY as ALL_ROWS, isExampleRow } from '@/lib/smart-money';
 
@@ -13,6 +13,10 @@ vi.mock('next/link', () => ({
   default: ({ href, children }: { href: string; children: ReactNode }) => <a href={href}>{children}</a>,
 }));
 
+// No price can be read here. With prices: smart-money-v3-pictures.test.tsx.
+vi.mock('@/lib/request-holding-closes', () => ({ requestHoldingCloses: async () => null }));
+
+beforeEach(() => window.history.replaceState(null, '', '/smart-money'));
 afterEach(cleanup);
 
 describe('SmartMoneyCard', () => {
@@ -58,7 +62,7 @@ describe('SmartMoneyCard', () => {
     // Newest first can put this row past the first ten: Show older brings it.
     const older = screen.queryByRole('button', { name: 'Show older' });
     if (older) fireEvent.click(older);
-    fireEvent.click(screen.getByRole('button', { name: new RegExp(item.company) }));
+    fireEvent.click(within(document.querySelector('ul[aria-label="Backing events"]') as HTMLElement).getByText(item.catalyst));
     // Text queries: jsdom throws computing styles for a role query once the drawer is open.
     expect((await screen.findByText('Source')).closest('li')!.textContent).toBe('SourceExample');
     expect(screen.getByText(`Open ${item.ticker}`).closest('a')?.getAttribute('href')).toBe(`/tickers/${item.ticker}`);
@@ -115,7 +119,7 @@ describe('SmartMoneyCard - page length and the empty read', () => {
     const old = { ...base, catalyst: 'Older deal', date: '2026-11-01T00:00:00Z' };
     const fresh = { ...base, ticker: 'NEWW', company: 'New Co', catalyst: 'Fresh deal', date: '2026-12-10T00:00:00Z' };
     const { container } = render(<SmartMoneyCard items={[old, fresh, { ...old }, { ...fresh }]} live />);
-    expect(screen.getByText('2')).toBeTruthy();
+    expect(screen.getByText('Backing events').parentElement!.textContent).toMatch(/^Backing events2/);
     const order = [...container.querySelectorAll('button')].map((b) => b.textContent ?? '').filter((t) => /deal/.test(t));
     expect(order[0]).toContain('Fresh deal');
     expect(order[1]).toContain('Older deal');
@@ -136,23 +140,26 @@ describe('SmartMoneyCard as explore-smart-money.html draws it', () => {
     return document.querySelector('[role="dialog"]') as HTMLElement;
   };
 
-  it('ends each live row on its backer and the day in Sydney, with the company and its group under the event', () => {
+  it('puts who backed it under the ticker, then what happened and its day in Sydney as tags', () => {
     render(<SmartMoneyCard items={[event]} live groups={{ RKLB: 'Semiconductors' }} />);
     const row = document.querySelector('ul[aria-label="Backing events"] > li')!;
-    expect(row.textContent).toContain('RKLB · Rocket Lab · Semiconductors');
+    expect(row.textContent).toContain('RKLBNASA');
     // 8pm on 10 Dec in UTC is 7am on 11 Dec in Sydney.
-    expect(row.textContent).toMatch(/NASA11 Dec$/);
+    expect([...row.querySelectorAll('[data-reasons] > *')].map((tag) => tag.textContent)).toEqual(['Launch contract, 10 missions', '11 Dec']);
+    // The company and its group are one tap down, over the opened event.
+    fireEvent.click(screen.getByText(event.catalyst));
+    expect(document.querySelector('[role="dialog"]')!.textContent).toContain('Rocket Lab · Semiconductors');
   });
 
   it('opens an event on the event itself, then its backer, day, score and the headline it came from', () => {
     const sheet = openEvent({ scores: { RKLB: 82.4 } });
     const text = wordsOf(sheet);
-    const order = [event.catalyst, 'RKLB · Rocket Lab', 'Backer', 'Surfaced', 'Score at last scan', 'Source headline', event.headline, 'Open the headline', 'Open RKLB'].map((part) => text.indexOf(part));
+    const order = ['RKLB', 'Rocket Lab', event.catalyst, 'Backer', 'Surfaced', 'Score at last scan', 'Source headline', event.headline, 'Open the headline', 'Open RKLB'].map((part) => text.indexOf(part));
     expect(order).not.toContain(-1);
     expect(order).toEqual([...order].sort((a, b) => a - b));
     expect(text).toContain('NASA');
     expect(text).toContain('Score at last scan82');
-    expect(text).toContain('The title above is an AI summary of this headline.');
+    expect(text).toContain('The event above is an AI summary of this headline.');
   });
 
   it('puts no ticker address on the page until an event is opened, so none is sent ahead of a tap', () => {

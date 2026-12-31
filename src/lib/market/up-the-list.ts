@@ -56,6 +56,12 @@ export function spanWords(days: string[], named = false): string {
 /** The day of the month, for the head of each column. */
 export const dayNumber = (day: string) => String(Number(day.slice(8)));
 
+export function missingScores(symbols: readonly string[]): string {
+  const shown = symbols.slice(0, 4).join(', ');
+  const extra = symbols.length > 4 ? ` and ${symbols.length - 4} more` : '';
+  return `${symbols.length} ${symbols.length === 1 ? 'name' : 'names'} left out for missing scores: ${shown}${extra}.`;
+}
+
 /** Null when there are not five closes, or too few of the names have a score on all of them. */
 export function upTheList(scores: ReadonlyArray<{ symbol: string; days: readonly DayScore[] }>): UpTheList | null {
   const held = new Map<string, number>();
@@ -116,7 +122,10 @@ export function upTheList(scores: ReadonlyArray<{ symbol: string; days: readonly
     climbed: climbed && `${nth(place(climbed, 0)!)} to ${nth(place(climbed, last)!)}`,
     joined: joined && `new on ${parts(since(joined)).weekday}`,
     label: [
-      `The Radar's top eight at the ${dayLabel(days[last]!)} close, with each score: ${now.map((symbol, i) => `${i + 1} ${symbol} ${names.find((one) => one.symbol === symbol)!.score}`).join(', ')}.`,
+      'Top eight among stocks scored at all five closes.',
+      'List filters don’t change this chart.',
+      `Scores at the ${dayLabel(days[last]!)} close: ${now.map((symbol, i) => `${i + 1} ${symbol} ${names.find((one) => one.symbol === symbol)!.score}`).join(', ')}.`,
+      ...(leftOut.length ? [missingScores(leftOut)] : []),
       ...answer, ...others, ...gone,
     ].join(' '),
     leftOut,

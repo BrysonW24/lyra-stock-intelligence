@@ -52,7 +52,11 @@ describe('the portfolio first view', () => {
     rerender(<PortfolioView data={{ ...data, signals: signals.map((row) => ({ ...row, sample: true })) }} firstView />);
     expect(total.textContent).not.toMatch(/today|last session/i);
     expect(total.textContent).toContain('Latest move not known.');
-    expect(container.querySelector('[data-view="list"]')?.textContent).not.toMatch(/today|last session/);
+    // The check-in's own question asks about today. No move may.
+    const rows = container.querySelector('[data-view="list"]')!.cloneNode(true) as HTMLElement;
+    rows.querySelectorAll('[data-check-in-row]').forEach((row) => row.remove());
+    expect(rows.textContent).toContain('NVDA');
+    expect(rows.textContent).not.toMatch(/today|last session/);
   });
 
   it('sorts raw gain percentages, leaves unknown cost last and describes each heading', () => {
@@ -189,4 +193,14 @@ describe('the capital gains date in words', () => {
     // No tax rule in these words: a rule is said only where its source is shown with it.
     expect(`${cgtWords({ state: 'eligible', daysToAnniversary: -3 })} ${cgtWords({ state: 'approaching', daysToAnniversary: 9 })}`).not.toMatch(/discount|tax|2027/);
   });
+});
+
+it('explains that cash is separate without adding it to share prices', () => {
+  const { rerender } = render(<PortfolioView data={{ ...data, baseCurrency: 'USD', cashAvailable: 200 }} firstView />);
+  const total = () => screen.getByRole('region', { name: 'Portfolio total' }).textContent;
+  expect(total()).toContain('WorthUS$1,200');
+  expect(total()).toContain('Share values exclude cash.');
+  rerender(<PortfolioView data={{ ...data, baseCurrency: 'USD', cashAvailable: 0 }} firstView />);
+  expect(total()).toContain('WorthUS$1,200');
+  expect(total()).not.toContain('Share values exclude cash.');
 });

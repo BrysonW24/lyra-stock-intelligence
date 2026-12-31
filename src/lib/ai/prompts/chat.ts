@@ -1,4 +1,5 @@
 /** Chat answer: the reader's question over the deterministic dashboard. */
+import { companyContradiction, type companyEvidence } from '@/lib/ai/guardrails/company-claims';
 import { guardAccountsClaims } from '@/lib/ai/accounts-claims';
 import { isolateExternalContent } from '@/lib/ai/guardrails/injection';
 import { UNIVERSE_TICKERS } from '@/lib/universe';
@@ -21,6 +22,8 @@ export interface ChatTurn {
 }
 
 export interface ChatInput {
+  /** Local verification only, excluded from the prompt. */
+  companies?: ReturnType<typeof companyEvidence>;
   /** Screened turns, oldest first, ending with the question being answered. */
   conversation: ChatTurn[];
   /** The reader switched on proposed actions (they still confirm each one). */
@@ -200,6 +203,7 @@ export const CHAT_ANSWER: PromptSpec<ChatInput, ChatAnswer> = {
     limits: 'reader',
     dashboard: 'engine',
     research: 'outlet',
+    companies: 'outlet',
     lookups: 'outlet',
     card: 'reader',
     deviceBook: 'reader',
@@ -282,6 +286,8 @@ export const CHAT_ANSWER: PromptSpec<ChatInput, ChatAnswer> = {
     const risk = withSmallCompanyRisk(orders.text, rendered.system);
     // A stock picked for the reader stops the whole answer, as a trade told to them does.
     const blocked = [...guarded.verdict.blockedReasons, ...(picksAStock(answer) ? ['picks a stock for the reader'] : [])];
+    const mismatch = companyContradiction(answer, input.companies);
+    if (mismatch) blocked.push(mismatch);
     if (!guarded.ok || blocked.length > 0) {
       return {
         status: 'refused',

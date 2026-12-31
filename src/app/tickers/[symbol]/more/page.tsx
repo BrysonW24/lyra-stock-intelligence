@@ -217,7 +217,7 @@ export default async function TickerMorePage({ params, searchParams }: MorePageP
               <MoreRow id="read" name="The setup read" line="What triggered it, what is missing and the risks" symbol={signal.symbol} open={open} view={view}>
                 <SetupReadPanel signal={signal} solo={solo} />
               </MoreRow>
-              <MoreRow id="metrics" name="The figures behind the score" line="RSI, MACD, moving averages and the change since yesterday" symbol={signal.symbol} open={open} view={view}>
+              <MoreRow id="metrics" name="The figures behind the score" line="RSI, MACD, moving averages and any score change" symbol={signal.symbol} open={open} view={view}>
                 <ScoreFiguresPanel signal={signal} mode={data.mode} />
               </MoreRow>
             </ul>

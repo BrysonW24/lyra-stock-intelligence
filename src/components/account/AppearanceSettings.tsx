@@ -34,7 +34,7 @@ export function AppearanceSettings({
           <h2 id="appearance-view" className={cardTitle}>
             View
           </h2>
-          <ViewModeToggle mode={viewMode} hint={false} pictures />
+          <ViewModeToggle mode={viewMode} pictures />
         </section>
         <section
           aria-label="Short menu"

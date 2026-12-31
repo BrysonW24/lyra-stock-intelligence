@@ -5,8 +5,10 @@ import { CURRENCY_SETUP_HREF, CurrencyNotSet } from '@/components/CurrencyNotSet
 import { LoadingBar } from '@/components/LoadingBars';
 import { ANSWER_LIMIT_MS, Bought, breakBeforeDay, NAME_WHOLE, percentWords, post, rateWords, sharesWords, TooDear, saysHowItEnded, whatBecameOf, WhatCouldGoWrong, type Refused } from '@/components/practice/PretendTradeSheet';
 import { forgetBuy, keepBuy, unansweredBuy, untilSettled } from '@/components/practice/unanswered-buy';
-import { LimitTicket, useLimitOffer } from '@/components/practice/LimitTicket';
+import { LimitTicket } from '@/components/practice/LimitTicket';
 import { KindRow, type OrderKind } from '@/components/practice/OrderPictures';
+import { Selling, type HeldShares, type SaleStart } from '@/components/practice/SellTicket';
+import { useOffer } from '@/components/practice/waiting-ticket';
 import { Action, KeyValueRow, ListCard, Notice, PlainRow, Tag, TextAction, TickerRow } from '@/components/ScreenKit';
 import { PageHeader, Segmented, TextField } from '@/components/ScreenKitForms';
 import { TickerLogo } from '@/components/TickerLogo';
@@ -15,6 +17,7 @@ import { orderPriceWords } from '@/lib/mark-price';
 import { moneyNamed, wholeMoneyNamed } from '@/lib/money-named';
 import { PAPER_BOT_MAX_SHARES } from '@/lib/trading/paper-bot-link';
 import type { PaperTryChecks, PaperTryFill, PaperTryOffer, PaperTrySize } from '@/lib/trading/paper-try';
+import type { PracticeLimitOffer } from '@/lib/trading/practice-orders';
 import type { UniverseTicker } from '@/lib/universe';
 import { useUniverseSearch } from '@/lib/use-universe-search';
 
@@ -22,8 +25,8 @@ import { useUniverseSearch } from '@/lib/use-universe-search';
  * "Practice trade", opened by "Propose a practice trade" on the practice account (practice-account-orders-v3.html,
  * frames 2, 4, 17 and 18): pick a company, pick how it should buy, pick an amount. Market buys at the latest price,
  * through the same address as "Try it with pretend money"; Limit waits for the reader's own price (LimitTicket). No
- * model is asked and no real order can be placed, and the trade is kept as the reader's own idea. Selling, shorting
- * and the other order types are not here until they work.
+ * model is asked and no real order can be placed, and the trade is kept as the reader's own idea. Selling is the other
+ * side of the switch (SellTicket). A short is not here until it works.
  *
  * Every figure is the server's. The browser sends back the order it was given and the most it may cost, so a price
  * that has gone up since is asked about again and never spent.
@@ -46,21 +49,28 @@ type Step =
 
 const NoRealMoney = () => <p className="text-center text-xs text-ink-3">No real money and no real order.</p>;
 
-export function PracticeTicket({ onClose, onExample, onPlaced, start, signedOut = false, needsCurrency = false }: {
+/** An order placed again: a limit buy, or a sale. */
+export type TicketStart = { symbol: string; limit: number; sells?: undefined } | SaleStart;
+
+export function PracticeTicket({ onClose, onExample, onPlaced, start, held, signedOut = false, needsCurrency = false }: {
   /** Back to the practice account, which reads itself again: a trade may have been bought. */
   onClose: () => void;
   /** The tour's example trade, for someone with no account to keep one in. */
   onExample: () => void;
   /** An order was placed and waits: its own screen is next. */
   onPlaced: (id: string) => void;
-  /** A limit order placed again: its company and price are typed in, and nothing is placed until it is pressed. */
-  start?: { symbol: string; limit: number };
+  /** An order placed again: its company and prices are typed in, and nothing is placed until it is pressed. */
+  start?: TicketStart;
+  /** The pretend shares that can be sold. Undefined while the account is read. */
+  held?: readonly HeldShares[];
   /** A pretend trade is kept in an account, so without one there is nothing to buy into. */
   signedOut?: boolean;
   /** The practice account is kept in the reader's own currency, and they have not saved one. */
   needsCurrency?: boolean;
 }) {
-  const [company, setCompany] = useState<{ symbol: string; name?: string } | null>(start ? { symbol: start.symbol } : null);
+  const [side, setSide] = useState<'buy' | 'sell'>(start?.sells ? 'sell' : 'buy');
+  const again = start && !start.sells ? start : undefined;
+  const [company, setCompany] = useState<{ symbol: string; name?: string } | null>(again ? { symbol: again.symbol } : null);
   const [buying, setBuying] = useState(false);
   const body = useRef<HTMLDivElement>(null);
   // What was pressed has gone from the screen, so a keyboard and a screen reader go to what took its place.
@@ -75,6 +85,9 @@ export function PracticeTicket({ onClose, onExample, onPlaced, start, signedOut 
       {/* Leaving while it buys would hide whether it did. */}
       <PageHeader title="Practice trade" onBack={() => { if (!buying) onClose(); }} />
       <div><Tag>Pretend money</Tag></div>
+      {signedOut || needsCurrency ? null : (
+        <Segmented label="Buying or selling" value={side} onChange={(to) => { if (!buying) setSide(to); }} options={[{ value: 'buy', label: 'Buying' }, { value: 'sell', label: 'Selling' }]} />
+      )}
       <div ref={body} tabIndex={-1} className="space-y-3 outline-none">
         {signedOut ? (
           <>
@@ -84,8 +97,10 @@ export function PracticeTicket({ onClose, onExample, onPlaced, start, signedOut 
           </>
         ) : needsCurrency ? (
           <CurrencyNotSet leftOut="Your practice account is kept in your own currency, so set it first." />
+        ) : side === 'sell' ? (
+          <Selling held={held} start={start?.sells ? start : undefined} busy={buying} setBusy={setBuying} onBuy={() => { setSide('buy'); go(null); }} onMoved={focus} onPlaced={onPlaced} onClose={onClose} />
         ) : company ? (
-          <Chosen key={company.symbol} {...company} start={start?.symbol === company.symbol ? start.limit : undefined} buying={buying} setBuying={setBuying} onChange={() => go(null)} onKindPicked={focus} onPlaced={onPlaced} onClose={onClose} />
+          <Chosen key={company.symbol} {...company} start={again?.symbol === company.symbol ? again.limit : undefined} buying={buying} setBuying={setBuying} onChange={() => go(null)} onKindPicked={focus} onPlaced={onPlaced} onClose={onClose} />
         ) : (
           <PickCompany onPick={go} />
         )}
@@ -141,7 +156,7 @@ function Chosen({ symbol, name, start, buying, setBuying, onChange, onKindPicked
   symbol: string; name?: string; start?: number; buying: boolean; setBuying: (on: boolean) => void; onChange: () => void; onKindPicked: () => void; onPlaced: (id: string) => void; onClose: () => void;
 }) {
   const [kind, setKind] = useState<OrderKind | null>(start === undefined ? null : 'limit');
-  const { read, again } = useLimitOffer(symbol);
+  const { read, again } = useOffer<PracticeLimitOffer>('offer', symbol);
   const pick = (to: OrderKind | null) => {
     setKind(to);
     onKindPicked();

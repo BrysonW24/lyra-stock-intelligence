@@ -131,3 +131,20 @@ describe('after the exchange has shut for the day', () => {
     expect(quoteWhen({ symbol: 'BHP.AX', asOf: '2026-12-24T02:00:00Z' }, new Date('2026-12-24T02:10:00Z'))).toEqual({ live: true });
   });
 });
+
+describe('ASX early trading finish, Sydney time', () => {
+  it.each(['2026-12-24', '2026-12-31', '2027-12-24', '2027-12-31'])('closes at 14:10 on %s', (day) => {
+    const before = new Date(`${day}T03:09:59Z`);
+    const bell = new Date(`${day}T03:10:00Z`);
+    const point = { symbol: 'BHP.AX', asOf: before.toISOString() };
+    expect(lastFinishedSession(point.symbol, before)).not.toBe(day);
+    expect(lastFinishedSession(point.symbol, bell)).toBe(day);
+    expect(quoteWhen(point, before)).toEqual({ live: true });
+    expect(quoteWhen(point, bell)).toEqual({ live: false, at: '14:09 Sydney' });
+  });
+
+  it('still uses 16:00 on a regular Sydney trading day', () => {
+    expect(lastFinishedSession('BHP.AX', new Date('2026-12-23T04:59:59Z'))).toBe('2026-12-22');
+    expect(lastFinishedSession('BHP.AX', new Date('2026-12-23T05:00:00Z'))).toBe('2026-12-23');
+  });
+});

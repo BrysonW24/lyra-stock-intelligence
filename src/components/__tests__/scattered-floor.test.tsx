@@ -100,7 +100,7 @@ describe('the small labels', () => {
 });
 
 describe('the controls', () => {
-  it('Simple and Full are 44px at every width, in the header and on Appearance', () => {
+  it('Simple and Full are 44px at every width, in the account menu and on Appearance', () => {
     for (const pictures of [false, true]) {
       const { container } = render(<ViewModeToggle mode="simple" pictures={pictures} />);
       expect(container.querySelectorAll('button, a[href]').length).toBeGreaterThan(0);

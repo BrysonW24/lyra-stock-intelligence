@@ -892,7 +892,8 @@ describe('circle broadcast', () => {
       circleOn: true,
       groupChatId: null,
       updatesUrl: null,
-      ...extra,
+      destinationSlots: { reserve: async () => 'ticket', release: async () => {} },
+    ...extra,
     };
   }
 
@@ -924,14 +925,14 @@ describe('circle broadcast', () => {
     expect(h.sent).toHaveLength(0);
   });
 
-  it('gives a failed copy back, so the retry firing reaches exactly the member who missed it', async () => {
+  it('gives a temporarily refused copy back, so the retry reaches exactly the member who missed it', async () => {
     const h = harness();
     await h.store.saveMember(member());
     await h.store.saveMember(member({ chatId: '1002', name: 'Alex' }));
     let failAlex = true;
     const send: BroadcastIo['send'] = async (chatId, text, key, options) => {
       h.sent.push({ chatId, text, key, options });
-      if (chatId === '1002' && failAlex) return { status: 'failed', errorMessage: 'telegram sendMessage timed out after 8000ms' } as DeliveryRecord;
+      if (chatId === '1002' && failAlex) return { status: 'failed', failureKind: 'refused_retry', errorMessage: 'telegram sendMessage 429' } as DeliveryRecord;
       return { status: 'sent' } as DeliveryRecord;
     };
     expect(await sendCircleRead('morning', NOW_MS, broadcastIo(h, { send }))).toMatchObject({ status: 'sent', delivered: 1, failed: 1 });
@@ -942,8 +943,8 @@ describe('circle broadcast', () => {
     expect((await sendCircleRead('morning', NOW_MS + 60 * 60_000, broadcastIo(h, { send }))).status).toBe('already_sent');
   });
 
-  it('with delivery recovery on, never sends again a copy that timed out, and still retries one Telegram refused', async () => {
-    vi.stubEnv('DELIVERY_RECOVERY', 'on');
+  it.each(['off', 'on'])('with recovery %s, holds a timeout and still retries a temporary refusal', async (mode) => {
+    vi.stubEnv('DELIVERY_RECOVERY', mode);
     try {
       const h = harness();
       await h.store.saveMember(member());
@@ -1037,10 +1038,18 @@ describe('circle broadcast', () => {
     });
   });
 
+  it('does not pause a member over a proxy 403', async () => {
+    const h = harness();
+    await h.store.saveMember(member());
+    const send: BroadcastIo['send'] = async () => ({ status: 'failed', failureKind: 'unknown', errorMessage: 'telegram sendMessage 403: Forbidden' }) as DeliveryRecord;
+    expect(await sendCircleRead('morning', NOW_MS, broadcastIo(h, { send }))).toMatchObject({ failed: 1, blocked: 0 });
+    expect((await h.store.getMember('1001'))!.paused).toBe(false);
+  });
+
   it('pauses a member who blocked the bot instead of failing them every day', async () => {
     const h = harness();
     await h.store.saveMember(member());
-    const send: BroadcastIo['send'] = async () => ({ status: 'failed', errorMessage: 'telegram sendMessage 403: Forbidden: bot was blocked by the user' }) as DeliveryRecord;
+    const send: BroadcastIo['send'] = async () => ({ status: 'failed', failureKind: 'refused_final', errorMessage: 'telegram sendMessage 403: Forbidden: bot was blocked by the user' }) as DeliveryRecord;
     expect(await sendCircleRead('morning', NOW_MS, broadcastIo(h, { send }))).toMatchObject({ delivered: 0, failed: 0, blocked: 1 });
     expect((await h.store.getMember('1001'))!.paused).toBe(true);
     expect((await h.store.getMember('1001'))!.pausedBy).toBe('blocked');

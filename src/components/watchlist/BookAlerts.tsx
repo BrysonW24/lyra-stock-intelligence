@@ -171,8 +171,7 @@ export function useBookAlerts({ kind, names, solo }: Book) {
     : setup === 'Connect alerts' ? 'No place is connected, so none are sent.'
     : levelsOnly ? 'For now, only a price level you set sends an alert.'
     : 'You have not chosen your alerts, so none are sent.';
-  // Settings has no way off briefs only, so that line offers no link.
-  const everyLevel: LevelHeld = setup === 'Briefs only' ? { line: LEVEL_HELD.briefs, settings: false }
+  const everyLevel: LevelHeld = setup === 'Briefs only' ? { line: LEVEL_HELD.briefs, settings: true }
     : setup === 'Alerts paused' ? { line: LEVEL_HELD.paused, settings: true }
     : setup === 'Connect alerts' ? { line: LEVEL_HELD.nowhere, settings: true }
     : prefs.levelAlerts === false ? { line: LEVEL_HELD.off, settings: true } : null;
@@ -293,7 +292,7 @@ export function useBookAlerts({ kind, names, solo }: Book) {
                     </span>
                   </button>
                   <Toggle label={name.symbol} largeTarget checked={!muted.has(name.symbol)}
-                    onClassName={!setup || (levelsOnly && levelOf(name)) ? 'bg-blue' : 'bg-ink-3'} offClassName="bg-line-strong"
+                    onClassName={!setup || (levelsOnly && levelOf(name)) ? 'bg-blue' : 'bg-ink-3/75'} offClassName="bg-line-strong"
                     disabled={busy} onChange={(on) => setEnabled([name.symbol], on)} />
                 </li>
               ))}

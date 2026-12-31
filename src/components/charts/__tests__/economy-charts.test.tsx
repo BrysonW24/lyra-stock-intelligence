@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
- * The Economy tab of /charts as explore-charts.html frame 1 draws it: one stored series leads with its figure
- * and a period switch, and each other chart is a row that opens its own page.
+ * The Economy tab of /charts as explore-charts-v3.html frame 1 draws it: one stored series leads with its figure,
+ * a period switch and an ink line with its scale, and each other chart is a tile with its own small line.
  */
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -16,6 +16,8 @@ const ind = (id: string, over: Partial<EconomyIndicator> = {}): EconomyIndicator
   id, label: id, value: 0.4, previous: 0.3, unit: 'percentChange', period: '2026-Q3', provenance: 'live', measures: '', agency: 'ABS',
   seriesKey: 'X', sourceUrl: 'https://abs.gov.au', history: quarters(15), annual: 1.9, annualSpan: '2025-Q3 to 2026-Q3', ...over,
 });
+/** Six years of quarters, ending in the September quarter 2026. */
+const longQuarters = Array.from({ length: 25 }, (_, k) => ({ period: `${2020 + Math.floor((k + 2) / 4)}-Q${((k + 2) % 4) + 1}`, value: 0.3 + (k % 3) * 0.1 }));
 const monthly = (id: string, value: number) => ind(id, { label: id, value, unit: 'percent', period: '2026-10', annual: Number.NaN, annualSpan: '' });
 const missing = (id: string) => ind(id, { provenance: 'unavailable', value: Number.NaN });
 const economy = (indicators: EconomyIndicator[]) => render(<ChartsTabs portfolio={null} pageMode="supabase" defaultTab="Economy" economy={indicators} />);
@@ -33,23 +35,73 @@ describe('the Economy tab on Production and Solo', () => {
     expect(document.body.textContent).not.toContain('Nothing is drawn here');
   });
 
-  it('offers only the periods the series covers, opens on 2 years, and redraws for another', () => {
+  it('offers only the periods the series covers, opens on all of a series shorter than 5 years, and redraws for another', () => {
     economy([ind('gdp')]);
     expect(screen.getAllByRole('radio').map((r) => r.textContent)).toEqual(['1Y', '2Y', 'Max']);
-    expect(screen.getByRole('radio', { name: '2Y' }).getAttribute('aria-checked')).toBe('true');
-    expect(screen.getByRole('img').getAttribute('aria-label')).toMatch(/^Growth each quarter, from .* in September quarter 2024 to .* in September quarter 2026$/);
-    fireEvent.click(screen.getByRole('radio', { name: 'Max' }));
+    // The drawing opens on 5 years. Three and a half years are stored, so all of them are drawn.
+    expect(screen.getByRole('radio', { name: 'Max' }).getAttribute('aria-checked')).toBe('true');
     expect(screen.getByRole('img').getAttribute('aria-label')).toContain('in March quarter 2023 to');
+    fireEvent.click(screen.getByRole('radio', { name: '2Y' }));
+    expect(screen.getByRole('img').getAttribute('aria-label')).toMatch(/^Growth each quarter, from .* in September quarter 2024 to .* in September quarter 2026$/);
   });
 
-  it('gives each other chart a row with its figure and period, opening its own page', () => {
+  it('opens on 5 years where the series reaches that far, and says so once over the tiles', () => {
+    economy([ind('gdp', { history: longQuarters }), ind('gdpPerCapita', { annual: 0.5 })]);
+    expect(screen.getAllByRole('radio').map((r) => r.textContent)).toEqual(['1Y', '2Y', '5Y', 'Max']);
+    expect(screen.getByRole('radio', { name: '5Y' }).getAttribute('aria-checked')).toBe('true');
+    expect(screen.getByRole('img').getAttribute('aria-label')).toContain('in September quarter 2021 to');
+    const more = screen.getByRole('region', { name: 'More economy charts' });
+    expect(more.textContent).toContain('Lines show 5 years');
+    // GDP per person has three and a half years stored, so its tile says where its own line starts.
+    expect(within(more).getByRole('button').textContent).toContain('From Mar qtr 2023');
+    fireEvent.click(screen.getByRole('radio', { name: '1Y' }));
+    expect(more.textContent).toContain('Lines show 1 year');
+    expect(within(more).getByRole('button').textContent).not.toContain('From ');
+  });
+
+  it('draws the lead as an ink line with its scale in the figure\u2019s own unit and its periods along the foot', () => {
+    economy([monthly('unemployment', 4.3)]);
+    const chart = screen.getByRole('region', { name: 'unemployment' }).querySelector('[data-price-chart]')!;
+    // Ink, not green or red: a rise in unemployment is not good news.
+    expect(chart.querySelector('[data-line]')?.getAttribute('class')).toContain('stroke-ink');
+    expect(chart.querySelector('[data-wash]')?.getAttribute('class')).toContain('fill-ink-3');
+    // Readings of 0.3 to 0.5 as a rate: gridlines in percent, with no plus sign.
+    expect(chart.textContent).toContain('0.50%');
+    expect(chart.textContent).not.toContain('+');
+    expect([...chart.querySelectorAll('[data-foot-day]')].map((day) => day.textContent)).toEqual(['Mar qtr 2023', 'Dec qtr 2024', 'Sep qtr 2026']);
+  });
+
+  it('gives each other chart a tile with its line, figure and period, and a tile puts its chart in the lead', () => {
     economy([monthly('cashRate', 3.6), monthly('unemployment', 4.3), ind('gdp'), ind('gdpPerCapita', { annual: 0.5 })]);
-    const rows = within(screen.getByRole('region', { name: 'More economy charts' })).getAllByRole('link');
-    expect(rows.map((row) => row.getAttribute('href'))).toEqual(['/economy/gdpPerCapita', '/economy/unemployment', '/economy/cashRate']);
-    expect(rows[0].textContent).toBe('GDP per person+0.5% \u00b7 Year to Sep qtr 2026');
-    expect(rows[1].textContent).toContain('4.3% \u00b7 Oct 2026');
-    // The RBA's monthly figure is the month's average, not its target.
-    expect(rows[2].textContent).toContain('Oct 2026 average');
+    const more = () => within(screen.getByRole('region', { name: 'More economy charts' }));
+    const tiles = more().getAllByRole('button');
+    // A screen reader hears the whole figure; the tile prints it short, as drawn.
+    expect(tiles.map((tile) => tile.getAttribute('aria-label'))).toEqual([
+      'GDP per person: +0.5%, Year to Sep qtr 2026, line is quarterly growth',
+      'unemployment: 4.3%, Oct 2026',
+      // The RBA's monthly figure is the month's average, not its target.
+      'Cash rate: 3.60%, Oct 2026 average',
+    ]);
+    expect(tiles[0]!.textContent).toBe('GDP per person+0.5%Sep qtr');
+    expect(tiles[1]!.textContent).toBe('unemployment4.3%Oct');
+    // Each line is grey and on its own scale: a rate and a growth figure cannot share one.
+    for (const tile of tiles) expect(tile.querySelector('[data-line]')?.getAttribute('data-line')).toBe('plain');
+    expect(document.querySelector('[data-line-range]')).toBeNull();
+
+    fireEvent.click(tiles[1]!);
+    const lead = screen.getByRole('region', { name: 'unemployment' });
+    expect(lead.textContent).toContain('4.3%');
+    // The lead's figure still opens its own page, where each reading is.
+    expect(within(lead).getByRole('link').getAttribute('href')).toBe('/economy/unemployment');
+    expect(more().getAllByRole('button').map((tile) => tile.getAttribute('aria-label'))).toContain('GDP growth: +1.9%, Year to Sep qtr 2026, line is quarterly growth');
+  });
+
+  it('sits beside the tiles from 1280, and alone where there is one chart', () => {
+    economy([ind('gdp'), ind('gdpPerCapita', { annual: 0.5 })]);
+    expect(screen.getByTestId('economy-charts').className).toContain('xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]');
+    cleanup();
+    economy([ind('gdp')]);
+    expect(screen.getByTestId('economy-charts').className).not.toContain('xl:grid-cols');
   });
 
   it('does not call a quarter\u2019s growth a year\u2019s when the yearly figure is not for the same quarter', () => {
@@ -62,7 +114,7 @@ describe('the Economy tab on Production and Solo', () => {
   it('leads with the next chart when growth could not be read, and says there are none when nothing could', () => {
     economy([missing('gdp'), monthly('unemployment', 4.3), monthly('cashRate', 3.6)]);
     expect(screen.getByRole('region', { name: 'unemployment' }).textContent).toContain('4.3%');
-    expect(within(screen.getByRole('region', { name: 'More economy charts' })).getAllByRole('link')).toHaveLength(1);
+    expect(within(screen.getByRole('region', { name: 'More economy charts' })).getAllByRole('button')).toHaveLength(1);
     cleanup();
     economy([missing('gdp')]);
     expect(screen.queryByTestId('economy-charts')).toBeNull();

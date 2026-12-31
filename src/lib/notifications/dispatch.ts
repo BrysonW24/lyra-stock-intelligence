@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { countSend, typeForNotification } from '@/lib/messaging/ledger';
 import { logSend } from '@/lib/messaging/log';
 import { sendWebPush, type StoredPushSubscription } from '@/lib/push/server';
-import { buildIdempotencyKey, routeNotification, PERIODIC_REPORT_TYPES, SAFETY_CRITICAL_TYPES } from './router';
+import { buildIdempotencyKey, isReaderLevel, routeNotification, readerLevelMuteReason, retryMuteReason, PERIODIC_REPORT_TYPES, SAFETY_CRITICAL_TYPES } from './router';
 import { ALERT_RETRY_WINDOW_MS, recoveryOn, taggedKind, tagReason, type FailureKind } from './delivery-kind';
 import { renderNotificationText, renderNotificationPushBody } from './templates';
 import { buildTelegramTextForEvent } from './telegram-templates';
@@ -137,15 +137,21 @@ async function loadActiveChannels(supabase: SupabaseLike, userId: string): Promi
 async function loadPreferences(
   supabase: SupabaseLike,
   userId: string,
-  now: Date = new Date(),
-): Promise<{ prefs: NotificationPreferences; channels: ChannelRow[]; displayName?: string }> {
-  const [{ data: row }, channels, { data: profileRow }] = await Promise.all([
+  now: Date,
+  type?: NotificationType,
+): Promise<{ prefs: NotificationPreferences; channels: ChannelRow[]; displayName?: string; telegramSwitchOff: boolean }> {
+  const [{ data: row, error: preferenceError }, channels, { data: profileRow }] = await Promise.all([
     supabase.from('user_alert_preferences').select('*').eq('user_id', userId).maybeSingle(),
     loadActiveChannels(supabase, userId),
     // First name feeds voice templates ({name}); absence degrades gracefully in fillVoiceTemplate.
     supabase.from('profiles').select('display_name').eq('id', userId).maybeSingle(),
   ]);
 
+  // A successful lookup with no row uses defaults. A failed read cannot tell
+  // a saved mute from a new user. Safety events retain their immediate route.
+  if (preferenceError && !(type && SAFETY_CRITICAL_TYPES.has(type))) {
+    throw new Error('Notification preferences read unavailable');
+  }
   const prefsRow = (row || {}) as PreferenceRow;
   const displayName = voiceFirstName(profileRow);
   const hasTelegram = channels.some((channel) => channel.channel_type === 'telegram');
@@ -159,6 +165,7 @@ async function loadPreferences(
   return {
     channels,
     displayName,
+    telegramSwitchOff: prefsRow.telegram_enabled === false,
     prefs: {
       ...DEFAULT_NOTIFICATION_PREFERENCES,
       // alert_mode 'muted' folds into muteAll - one enforcement point for both mute surfaces.
@@ -213,11 +220,15 @@ async function insertDelivery(
     errorMessage?: string;
     idempotencyKey?: string;
     failureKind?: FailureKind;
+    eventType?: NotificationEvent['type'];
   },
 ): Promise<void> {
-  // With recovery on, a failed chat send stores what kind of failure it was. A sender that does not
-  // say (Slack, WhatsApp) is unknown: it cannot be proven never to have left.
-  const reason = recoveryOn() && params.status === 'failed' ? tagReason(params.failureKind ?? 'unknown', params.errorMessage) : (params.errorMessage ?? null);
+  // Immediate chat alerts can be retried by the ordinary sweep even when recovery is off.
+  // Keep the sender's verdict across restarts. An unclassified failure may have arrived.
+  const classify = recoveryOn() || (params.eventType !== undefined && ordinaryChatAlert(params.eventType));
+  const reason = classify && params.status === 'failed'
+    ? tagReason(params.failureKind ?? 'unknown', params.errorMessage)
+    : (params.errorMessage ?? null);
   await supabase.from('notification_deliveries').insert({
     event_id: params.eventId,
     user_id: params.userId,
@@ -426,6 +437,7 @@ async function deliverChat(
       errorMessage: result.errorMessage,
       idempotencyKey,
       failureKind: result.failureKind,
+      eventType: event.type,
     });
 
     // demo_logged = nothing actually sent; do not report it as delivered (false green / bad audit).
@@ -550,7 +562,19 @@ export async function releaseHeldEvents(supabase: SupabaseLike, userId: string, 
     const storedRow = row as StoredEventRow;
     const event = eventFromRow(storedRow);
     const decision = routeNotification(event, prefs, { now });
-    if (!decision.deliver || decision.deferredToDigest) continue; // still inside quiet hours - keep holding
+    if (!decision.deliver) {
+      // Once a sweep observes the reader silencing a level, unmuting must not replay
+      // that crossing. Only retire our still-held copy. A competing release owns its claim.
+      const silence = readerLevelMuteReason(event, prefs);
+      if (silence) {
+        const { error } = await supabase.from('notification_deliveries')
+          .update({ status: 'suppressed', error_message: silence })
+          .eq('event_id', eventId).eq('user_id', userId).eq('channel', 'held').eq('status', 'held');
+        if (error) throw new Error('Could not retire a muted price alert');
+      }
+      continue;
+    }
+    if (decision.deferredToDigest) continue; // still inside quiet hours - keep holding
     if (rateCapApplies(event.type) && budget <= 0) continue; // window exhausted - keep holding for the next tick
     // CLAIM before sending. Release runs from two overlapping schedulers (the top of every
     // dispatchNotificationEvent for this user AND the nightly/on-demand sweep), and the old
@@ -629,9 +653,60 @@ function rateCapApplies(type: NotificationType): boolean {
   return !SAFETY_CRITICAL_TYPES.has(type) && type !== 'daily_digest' && type !== 'ai_briefing' && !PERIODIC_REPORT_TYPES.has(type);
 }
 
+// Personal reads and goals have their own schedule and delivery claims.
+// A requested test message uses immediate dispatch and the same retry ledger.
+function ordinaryChatAlert(type: NotificationType): boolean {
+  return !SAFETY_CRITICAL_TYPES.has(type) && !SCHEDULED_TYPES.includes(type)
+    && type !== 'market_read' && type !== 'goal_message';
+}
+
 const RETRYABLE_CHAT_CHANNELS = ['telegram', 'whatsapp', 'slack'] as const;
 const RETRY_SUFFIX = ':retry1';
 const RETRY_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+type RetryHistory = {
+  event_id: string;
+  user_id: string;
+  channel: string;
+  status: string;
+  destination: string | null;
+  idempotency_key: string | null;
+  error_message: string | null;
+  created_at: string;
+};
+
+// A sent result can close just its own chat only when every attempt is attributable.
+// Legacy claims, ambiguous outcomes and changed addresses still close the whole channel.
+function pendingTelegramSiblings(
+  event: NotificationEvent,
+  attempts: RetryHistory[],
+  channels: ChannelRow[],
+  eligible: ChannelRow[],
+  now: Date,
+): ChannelRow[] {
+  const prefix = buildIdempotencyKey(event.id, 'telegram');
+  const proven = new Map(channels.filter(row => row.channel_type === 'telegram')
+    .map(row => [`${prefix}:${row.id}`, row.destination]));
+  const sent = new Set<string>();
+  const refused = new Set<string>();
+  for (const row of attempts) {
+    const key = row.idempotency_key;
+    if (!key || !row.destination || row.user_id !== event.userId || key === `${prefix}:claim${RETRY_SUFFIX}`) return [];
+    const original = key.endsWith(RETRY_SUFFIX) ? key.slice(0, -RETRY_SUFFIX.length) : key;
+    if (proven.get(original) !== row.destination) return [];
+    // The same event already counts once in the rolling quota. Trust only recent attempts.
+    const age = now.getTime() - Date.parse(row.created_at);
+    if (!Number.isFinite(age) || age < 0 || age > RATE_WINDOW_MS) return [];
+    if (row.status === 'sent') {
+      sent.add(row.destination);
+    } else if (row.status === 'failed' && key === original && taggedKind(row.error_message) === 'refused_retry') {
+      refused.add(key);
+    } else {
+      return [];
+    }
+  }
+  return eligible.filter(row => row.destination && !sent.has(row.destination) && refused.has(`${prefix}:${row.id}`));
+}
 
 export interface SweepResult {
   usersSwept: number;
@@ -649,18 +724,80 @@ const MAX_PAGES = 200;
  * each page; the order is stable (created_at, then id) so no row is skipped or read twice.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-async function readAllRows<T>(build: () => any): Promise<T[]> {
+async function readAllRows<T>(build: () => any, onIncomplete?: () => void): Promise<T[]> {
   const rows: T[] = [];
   for (let page = 0; page < MAX_PAGES; page += 1) {
-    const { data } = await build()
+    const { data, error } = await build()
       .order('created_at', { ascending: true })
       .order('id', { ascending: true })
       .range(page * READ_PAGE, page * READ_PAGE + READ_PAGE - 1);
-    const batch = (data as T[] | null) || [];
+    if (error || !Array.isArray(data)) onIncomplete?.();
+    const batch: T[] = Array.isArray(data) ? data : [];
     rows.push(...batch);
-    if (batch.length < READ_PAGE) break;
+    if (batch.length < READ_PAGE) return rows;
   }
+  onIncomplete?.();
   return rows;
+}
+
+const retryClaimKey = (event: string, channel: string) => event + ':' + channel + ':claim' + RETRY_SUFFIX;
+
+/** Retire an outstanding level refusal when a mute is saved, even if the next
+ * sweep sees restored preferences. Only a suppression competes with the retry. */
+export async function retireMutedLevelRetries(
+  client: SupabaseLike, userId: string, saved: Record<string, unknown>, now: Date,
+): Promise<boolean> {
+  const muteAll = saved.mute_all === true || saved.alert_mode === 'muted' || saved.frequency === BRIEFINGS_ONLY ||
+    (typeof saved.muted_until === 'string' && Date.parse(saved.muted_until) > now.getTime());
+  const mutedSymbols = Array.isArray(saved.muted_symbols) ? saved.muted_symbols : [];
+  const mutedThemes = Array.isArray(saved.muted_themes) ? saved.muted_themes : [];
+  const levelAlerts = saved.level_alerts !== false;
+  if (!muteAll && levelAlerts && !mutedSymbols.length && !mutedThemes.length) return true;
+  const prefs = { ...DEFAULT_NOTIFICATION_PREFERENCES, muteAll, mutedSymbols, mutedThemes, levelAlerts };
+  try {
+    const since = new Date(now.getTime() - ALERT_RETRY_WINDOW_MS).toISOString();
+    const incomplete = () => { throw new Error('Incomplete level history'); };
+    const failed = await readAllRows<Pick<RetryHistory, 'event_id' | 'user_id' | 'channel' | 'idempotency_key' | 'error_message'>>(
+      () => client.from('notification_deliveries')
+        .select('id,event_id,user_id,channel,idempotency_key,error_message,created_at')
+        .eq('user_id', userId).eq('status', 'failed').in('channel', [...RETRYABLE_CHAT_CHANNELS]).gte('created_at', since),
+      incomplete,
+    );
+    const claims = new Map<string, Set<string>>();
+    for (const row of failed) {
+      const key = row.idempotency_key;
+      if (!row.event_id || row.user_id !== userId || !key || key.endsWith(RETRY_SUFFIX) ||
+        taggedKind(row.error_message) !== 'refused_retry' || !key.startsWith(row.event_id + ':' + row.channel + ':')) continue;
+      const channels = claims.get(row.event_id) ?? new Set<string>();
+      channels.add(row.channel);
+      claims.set(row.event_id, channels);
+    }
+    const ids = [...claims.keys()];
+    for (let offset = 0; offset < ids.length; offset += 100) {
+      const events = await readAllRows<Pick<StoredEventRow, 'id' | 'user_id' | 'type' | 'dedupe_key' | 'related_entity_id' | 'related_entity_type' | 'created_at'>>(
+        () => client.from('notification_events')
+          .select('id,user_id,type,dedupe_key,related_entity_id,related_entity_type,created_at')
+          .eq('user_id', userId).eq('type', 'watchlist_price_move').in('id', ids.slice(offset, offset + 100))
+          .gte('created_at', since).lte('created_at', now.toISOString()),
+        incomplete,
+      );
+      for (const row of events) {
+        if (row.user_id !== userId || row.type !== 'watchlist_price_move' || !row.dedupe_key) continue;
+        const reason = readerLevelMuteReason(eventFromRow({ ...row, title: '', body: '' }), prefs);
+        if (!reason) continue;
+        for (const channel of claims.get(row.id) ?? []) {
+          const { error } = await client.from('notification_deliveries').insert({
+            event_id: row.id, user_id: userId, channel, status: 'suppressed', error_message: reason,
+            idempotency_key: retryClaimKey(row.id, channel),
+          });
+          if (error && error.code !== '23505') return false;
+        }
+      }
+    }
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -717,12 +854,12 @@ export async function sweepNotifications(supabase: SupabaseLike, now: Date = new
 
   // 2. Retry-once for failed chat deliveries inside the retry window.
   const since = new Date(now.getTime() - RETRY_WINDOW_MS).toISOString();
-  type FailedRow = { event_id: string; user_id: string; channel: string; idempotency_key: string | null; error_message?: string | null; created_at?: string | null };
+  type FailedRow = { event_id: string; user_id: string; channel: string; destination: string | null; idempotency_key: string | null; error_message?: string | null; created_at?: string | null };
   const recovery = recoveryOn();
   const failedRows = await readAllRows<FailedRow>(() =>
     supabase
       .from('notification_deliveries')
-      .select(recovery ? 'event_id, user_id, channel, idempotency_key, error_message, created_at' : 'event_id, user_id, channel, idempotency_key')
+      .select('event_id, user_id, channel, destination, idempotency_key, error_message, created_at')
       .eq('status', 'failed')
       .in('channel', [...RETRYABLE_CHAT_CHANNELS])
       .gte('created_at', since),
@@ -733,19 +870,28 @@ export async function sweepNotifications(supabase: SupabaseLike, now: Date = new
     (row) => row.event_id && !row.idempotency_key?.startsWith('sydney-read/') && !(row.idempotency_key || '').endsWith(RETRY_SUFFIX),
   );
   const candidates = new Map<string, FailedRow>();
-  for (const row of failures) candidates.set(`${row.event_id}:${row.channel}`, row);
+  const refusedByKey = new Map<string, FailedRow>();
+  for (const row of failures) {
+    candidates.set(JSON.stringify([row.event_id, row.channel, row.user_id]), row);
+    if (row.idempotency_key && taggedKind(row.error_message) === 'refused_retry') {
+      refusedByKey.set(`${row.user_id}:${row.idempotency_key}`, row);
+    }
+  }
 
   let retried = 0;
   if (candidates.size > 0) {
     const eventIds = Array.from(new Set(Array.from(candidates.values()).map((row) => row.event_id)));
-    type HistoryRow = { event_id: string; channel: string; status: string; idempotency_key: string | null };
-    const history: HistoryRow[] = [];
+    const history: RetryHistory[] = [];
+    const incompleteHistory = new Set<string>();
     // In chunks, so the request address stays short however many events failed.
     for (let at = 0; at < eventIds.length; at += 100) {
       const chunk = eventIds.slice(at, at + 100);
       history.push(
-        ...(await readAllRows<HistoryRow>(() =>
-          supabase.from('notification_deliveries').select('event_id, channel, status, idempotency_key').in('event_id', chunk),
+        ...(await readAllRows<RetryHistory>(() =>
+          supabase.from('notification_deliveries')
+            .select('event_id, user_id, channel, status, destination, idempotency_key, error_message, created_at')
+            .in('event_id', chunk),
+          () => chunk.forEach(id => incompleteHistory.add(id)),
         )),
       );
     }
@@ -755,12 +901,9 @@ export async function sweepNotifications(supabase: SupabaseLike, now: Date = new
         (row) => row.event_id === candidate.event_id && row.channel === candidate.channel,
       );
       const alreadyDelivered = attempts.some((row) => row.status === 'sent');
-      const alreadyRetried = attempts.some((row) => (row.idempotency_key || '').endsWith(RETRY_SUFFIX));
-      if (alreadyDelivered || alreadyRetried) continue;
-      // With recovery on only a refusal written as safe to retry is sent again. A timeout, a 5xx or a
-      // row from before the switch may have arrived, and a second copy is worse than a late one.
-      if (recovery && taggedKind(candidate.error_message) !== 'refused_retry') continue;
-
+      // A completed, destination-specific send is distinct from an outstanding or retired claim.
+      if (attempts.some(row => row.status !== 'sent' && row.idempotency_key?.endsWith(RETRY_SUFFIX))) continue;
+      if (alreadyDelivered && candidate.channel !== 'telegram') continue;
       try {
         const { data: eventRow } = await supabase
           .from('notification_events')
@@ -769,37 +912,83 @@ export async function sweepNotifications(supabase: SupabaseLike, now: Date = new
           .maybeSingle();
         if (!eventRow) continue;
         const stored = eventFromRow(eventRow as StoredEventRow);
+        if (stored.userId !== candidate.user_id) continue;
         // An alert is news for an hour. After that it stays "not delivered" and shows on Messages;
         // a digest keeps the day. The clock starts when the alert was made, not when it failed.
         const alert = !SCHEDULED_TYPES.includes(stored.type);
-        if (recovery && alert && now.getTime() - Date.parse(stored.createdAt) > ALERT_RETRY_WINDOW_MS) continue;
+        const ordinary = ordinaryChatAlert(stored.type);
+        if (alreadyDelivered && !ordinary) continue;
+        if (ordinary) {
+          // A missing history page can hide a successful Telegram send or its retry claim.
+          if (candidate.channel === 'telegram' && (!attempts.length || incompleteHistory.has(candidate.event_id))) continue;
+          // Only an explicit temporary refusal is safe. Never infer it from legacy text.
+          const age = now.getTime() - Date.parse((eventRow as StoredEventRow).created_at ?? '');
+          if (stored.userId !== candidate.user_id || !Number.isFinite(age) || age < 0 || age > ALERT_RETRY_WINDOW_MS) continue;
+        } else if (recovery) {
+          if (taggedKind(candidate.error_message) !== 'refused_retry') continue;
+          if (alert && now.getTime() - Date.parse(stored.createdAt) > ALERT_RETRY_WINDOW_MS) continue;
+        }
         const event = recovery && alert ? withDelayNote(stored) : stored;
-        const { prefs, channels, displayName } = await loadPreferences(supabase, candidate.user_id, now);
+        const { prefs, channels, displayName, telegramSwitchOff } = await loadPreferences(supabase, candidate.user_id, now, event.type);
         const decision = routeNotification(event, prefs, { now });
-        // Prefs may have changed since the failure; a retry must still obey the router.
-        // Deferred means inside quiet hours right now - leave it for a later sweep.
-        if (!decision.deliver || decision.deferredToDigest) continue;
+        // Do not open a sibling retry when an active chat conflicts with a saved off switch.
+        if (alreadyDelivered && decision.deliver && telegramSwitchOff) continue;
         const channelType = candidate.channel as Extract<ChannelType, 'telegram' | 'whatsapp' | 'slack'>;
-        if (!decision.channels.includes(channelType)) continue;
+        // The claim is per channel. A refusal belongs only to the original destination.
+        // A second destination may have received its copy or been linked since then.
+        const eligible = ordinary
+          ? channels.filter((row) => {
+              if (row.channel_type !== channelType) return false;
+              const key = `${stored.userId}:${buildIdempotencyKey(stored.id, channelType)}:${row.id}`;
+              const refused = refusedByKey.get(key);
+              if (!refused || refused.event_id !== stored.id || refused.channel !== channelType) return false;
+              // The refusal must belong to the event's lifetime, even for a single destination.
+              if (stored.type === 'watchlist_price_move' && isReaderLevel(stored)) {
+                const refusedAt = Date.parse(refused.created_at ?? '');
+                if (!Number.isFinite(refusedAt) || refusedAt < Date.parse(stored.createdAt) || refusedAt > now.getTime()) return false;
+              }
+              // A proven Telegram chat can replace the old one under the same channel ID.
+              return channelType !== 'telegram' || (!!refused.destination && row.destination === refused.destination);
+            })
+          : channels;
+        const targets = alreadyDelivered ? pendingTelegramSiblings(event, attempts, channels, eligible, now) : eligible;
+        if (ordinary && targets.length === 0) {
+          // A saved level mute still retires a refused crossing while its channel is
+          // unavailable. No target can ever acquire a send claim through this path.
+          if (decision.deliver || !readerLevelMuteReason(event, prefs)) continue;
+          const prefix = buildIdempotencyKey(stored.id, channelType) + ':';
+          const refused = attempts.some(row => row.user_id === stored.userId && row.status === 'failed' &&
+            row.idempotency_key?.startsWith(prefix) && taggedKind(row.error_message) === 'refused_retry');
+          if (!refused) continue;
+        }
+        // A mute and a send compete for the same retry slot. Keep the failed attempt for the
+        // reader's history. Restoring alerts must not revive a failed send after a saved mute.
+        const silence = ordinary ? retryMuteReason(event, prefs) : readerLevelMuteReason(event, prefs);
+        if (!decision.deliver && !silence) continue;
+        if (decision.deliver && (decision.deferredToDigest || !decision.channels.includes(channelType))) continue;
         // CLAIM before sending. Two overlapping sweeps both pass the alreadyRetried check above
         // (each read history before either wrote), so the old code sent the retry twice. The claim
         // is an INSERT whose idempotency_key is unique per event+channel retry; under the DB's
         // uq_notification_deliveries_idem index the second runner's identical insert fails 23505
         // and skips. The key ends with RETRY_SUFFIX so future sweeps' alreadyRetried guard sees it.
-        const claimKey = `${candidate.event_id}:${candidate.channel}:claim${RETRY_SUFFIX}`;
+        const claimKey = retryClaimKey(candidate.event_id, candidate.channel);
         const { error: claimError } = await supabase.from('notification_deliveries').insert({
           event_id: candidate.event_id,
           user_id: candidate.user_id,
           channel: candidate.channel,
-          status: 'retrying',
+          status: decision.deliver ? 'retrying' : 'suppressed',
           idempotency_key: claimKey,
-          error_message: 'retry claim - the sweep that wrote this row owns the retry attempt',
+          error_message: decision.deliver ? 'retry claim - the sweep that wrote this row owns the retry attempt' : silence,
         });
+        if (!decision.deliver) {
+          if (claimError && claimError.code !== '23505') throw new Error('Could not retire a muted alert');
+          continue;
+        }
         if (claimError) continue; // 23505 = another sweep owns this retry; any other error: do not send unclaimed
         const result = await deliverChat(
           supabase,
           event,
-          channels,
+          targets,
           channelType,
           { voice: prefs.voice, name: displayName, timezone: prefs.timezone },
           RETRY_SUFFIX,
@@ -883,6 +1072,14 @@ export async function dispatchNotificationEvent(
       : {}),
   };
 
+  // Check before taking the event key so a read outage cannot consume a new alert.
+  let settings;
+  try {
+    settings = await loadPreferences(supabase, input.userId, now, input.type);
+  } catch {
+    return { ok: false, deliveredChannels, suppressedChannels, errors: ['Notification preferences read unavailable'] };
+  }
+  const { prefs, channels, displayName } = settings;
   const { data: inserted, error: insertError } = await supabase
     .from('notification_events')
     .insert({
@@ -936,7 +1133,6 @@ export async function dispatchNotificationEvent(
     createdAt: inserted.created_at ?? now.toISOString(),
   };
 
-  const { prefs, channels, displayName } = await loadPreferences(supabase, input.userId, now);
   const decision = routeNotification(event, prefs, { now, forceInstant: input.forceInstant });
   if (!decision.deliver) {
     await insertDelivery(supabase, {

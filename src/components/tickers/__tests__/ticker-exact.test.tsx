@@ -220,7 +220,9 @@ describe('the ticker page, as its render draws it', () => {
   });
 
   it('gives the score its own close beside a price that is still moving', () => {
-    const open = { ...read, priceFinal: false, priceDay: '2026-12-11', scoredDay: '2026-12-10' };
+    const open = { ...read, priceFinal: false, priceDay: '2026-12-11', scoredDay: '2026-12-10',
+      dailyComparison: { symbol: read.symbol, from: '2026-12-09', to: '2026-12-10', before: read.scoreBreakdown },
+    };
     const line = (signal: typeof open) => renderToStaticMarkup(<PriceSourceLine {...priceTime(signal, 'supabase', NOW)} now={NOW} />).replace(/\u00a0/g, ' ');
     expect(line(open)).toMatch(/Prices: Yahoo Finance, read [^·]+ · Score: Lyra, Thu 10 Dec close · Research, not advice/);
     // No score, or no day kept for it: none is claimed.
@@ -311,6 +313,24 @@ describe('trying it with pretend money', () => {
     const sheet = await screen.findByRole('dialog', { name: TRY });
     expect((await within(sheet).findByRole('link', { name: 'Sign in' })).getAttribute('href')).toBe('/auth/login');
     expect(tries()).toEqual([{ action: 'offer', symbol: 'NVDA' }]);
+  });
+
+  it('sits in the card under the reasons for a name with some, once, with the lesson on them above it', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => answer({ ok: false, reason: 'Sign in to keep a pretend trade.', signIn: true }, 401)));
+    const strong: SignalRow = { ...read, score: 82, status: 'strong_setup', priceVsSma50: 4 };
+    expect(shown(strong, { lesson: <li>Moving averages</li> })).toBeNull();
+    const card = screen.getByRole('region', { name: 'Why it is one to watch' });
+    const row = within(card).getByRole('button', { name: /^Try it with pretend money/ });
+    expect(row.textContent).toContain('A practice trade in NVDA, nothing bought');
+    expect(within(card).getByText('Moving averages').compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getAllByText(TRY)).toHaveLength(1);
+    fireEvent.click(row);
+    expect(await screen.findByRole('dialog', { name: TRY })).toBeTruthy();
+  });
+
+  it('gives no lesson to a name with no reasons', () => {
+    expect(shown(read, { lesson: <li>Moving averages</li> })).toBeTruthy();
+    expect(screen.queryByText('Moving averages')).toBeNull();
   });
 
   it('says a buy came from the stock page', async () => {

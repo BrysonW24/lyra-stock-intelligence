@@ -1,4 +1,4 @@
-import { TRACKS, getLesson, type Track } from '@/lib/lessons';
+import { TRACKS, getLesson, type Lesson, type Track } from '@/lib/lessons';
 
 /**
  * Lesson progress (learn-progress.html), kept on this device only, for everyone: one versioned key
@@ -146,6 +146,28 @@ export function nextLesson(progress: LearnProgress): { track: Track; n: number }
     if (index >= 0) return { track, n: index + 1 };
   }
   return null;
+}
+
+/** The day's one lesson, with how far its track has come. `first` is a reader who has finished none. */
+export interface TodaysLesson {
+  track: Track;
+  n: number;
+  lesson: Lesson;
+  done: number;
+  of: number;
+  first: boolean;
+}
+
+/**
+ * The lesson of the day (learn-nudges-v3.html): the one Learn's Today card opens, until a lesson is finished on
+ * this device today. Null then, and when none is left: the card shows the day's fact in its place.
+ */
+export function todaysLesson(progress: LearnProgress, now: Date = new Date()): TodaysLesson | null {
+  if (Object.values(progress.done).includes(localDay(now))) return null;
+  const next = nextLesson(progress);
+  const lesson = next?.track.lessons[next.n - 1];
+  if (!next || !lesson) return null;
+  return { ...next, lesson, done: doneInTrack(progress, next.track), of: next.track.lessons.length, first: lessonsLearned(progress) === 0 };
 }
 
 /** Monday to Sunday of the week holding `now`, in this device's time zone, and whether a lesson was finished each day. */

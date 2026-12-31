@@ -1,0 +1,7 @@
+{
+  "title": "Keep details open on a laptop",
+  "highlights": [
+    "At 1280 pixels, changing the scroll bar no longer switches Findings and Investors between a sheet and a side panel."
+  ],
+  "bump": "patch"
+}

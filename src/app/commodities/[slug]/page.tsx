@@ -2,12 +2,14 @@ import { notFound } from 'next/navigation';
 import { PageHeader } from '@/components/ScreenKitForms';
 import { AppShell } from '@/components/AppShell';
 import { CommoditiesFailed, CommodityOpened, type ExposedRow } from '@/components/CommoditiesCard';
+import { SentencesText } from '@/components/Sentences';
 import { commodityBySlug, MONTHLY_SERIES } from '@/lib/commodities';
 import { getDashboardData } from '@/lib/data';
 import { formatListingPrice, formatSignedPercent } from '@/lib/format';
-import { DAY_NOT_KNOWN, moveDayWords, moveSession } from '@/lib/home-words';
+import { besideAName, DAY_NOT_KNOWN, moveDayWords, moveSession } from '@/lib/home-words';
 import { dayLabel } from '@/lib/local-day';
 import { scannedCompaniesExposedTo } from '@/lib/value-chain';
+import { readCommodityLines } from '@/lib/world/commodity-lines';
 import { readCommodityPrices } from '@/lib/world/commodity-prices';
 import { readMonthlyPrices } from '@/lib/world/monthly-prices';
 import type { SignalRow } from '@/types/scanner';
@@ -26,7 +28,7 @@ function moveLine(signal: SignalRow, movePct: number | null): Pick<ExposedRow, '
   const session = moveSession(signal);
   if (!signal.sample && !session) return { move: DAY_NOT_KNOWN, tone: 'flat' };
   if (movePct === null) return { move: signal.sample || !session ? undefined : dayLabel(session.day), tone: 'flat' };
-  return { move: `${formatSignedPercent(movePct)} ${moveDayWords([signal])}`, tone: movePct === 0 ? 'flat' : movePct > 0 ? 'up' : 'down' };
+  return { move: besideAName(`${formatSignedPercent(movePct)} ${moveDayWords([signal])}`), tone: movePct === 0 ? 'flat' : movePct > 0 ? 'up' : 'down' };
 }
 
 /**
@@ -53,20 +55,23 @@ export default async function CommodityPage({ params }: { params: Promise<{ slug
   const { slug } = await params;
   const commodity = commodityBySlug(decodeURIComponent(slug));
   if (!commodity) notFound();
-  const [data, read, monthly] = await Promise.all([getDashboardData(), readCommodityPrices(), readMonthlyPrices()]);
+  const [data, read, monthly, lines] = await Promise.all([getDashboardData(), readCommodityPrices(), readMonthlyPrices(), readCommodityLines()]);
   // A material priced by the month does not wait on the recorded closes.
   const failed = read.status === 'failed' && !(commodity.name in MONTHLY_SERIES);
 
   return (
     <AppShell data={data}>
       <div className="mx-auto max-w-3xl space-y-[12px] pb-28 xl:pb-6">
-        <PageHeader title={commodity.name} sub={failed ? 'Could not load' : commodity.from} backHref="/commodities" />
+        {/* The line under the name is the material's commentary, one sentence to a line. */}
+        <PageHeader title={commodity.name} sub={failed ? 'Could not load' : <SentencesText text={commodity.note} />} backHref="/commodities" />
         {failed ? (
           <CommoditiesFailed />
         ) : (
           <CommodityOpened
             commodity={commodity}
             price={read.status === 'ok' ? read.prices[commodity.name] : undefined}
+            line={lines[commodity.name]}
+            daily={read.status === 'ok' ? Object.keys(read.prices).length : 0}
             monthly={monthly}
             {...exposed(commodity.name, data.signals)}
             scanUnread={data.unavailable === true}

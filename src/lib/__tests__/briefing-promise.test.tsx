@@ -22,7 +22,7 @@ describe('what is promised about the free evening briefing', () => {
       expect(text).not.toMatch(/8pm|next weekday/);
     }
     render(<SubscribeForm telegram email />);
-    expect(screen.getByText(new RegExp('not being sent yet'))).toBeTruthy();
+    expect(screen.getByText('The briefing has not started yet')).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/8pm/);
   });
 
@@ -42,7 +42,7 @@ describe('what is promised about the free evening briefing', () => {
     expect(email().html).toContain(BRIEFING_WHEN);
     render(<SubscribeForm telegram email live />);
     expect(document.body.textContent).toContain(BRIEFING_WHEN);
-    expect(document.body.textContent).not.toContain('not being sent yet');
+    expect(document.body.textContent).not.toMatch(/not being sent yet|not started yet/);
   });
 });
 
@@ -50,10 +50,9 @@ it('uses the existing email confirmation with all topics for launch signup', asy
   const fetchStub = vi.fn(async (..._args: [string, RequestInit]) => Response.json({ ok: true, channel: 'email' }));
   vi.stubGlobal('fetch', fetchStub);
   render(<SubscribeForm telegram email />);
-  fireEvent.click(screen.getByRole('button', { name: 'Tell me when it starts' }));
   expect(screen.queryByRole('group', { name: 'Topics' })).toBeNull();
-  fireEvent.change(screen.getByRole('textbox', { name: 'Email address' }), { target: { value: 'reader@example.test' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Confirm by email' }));
+  fireEvent.change(screen.getByRole('textbox', { name: 'Email' }), { target: { value: 'reader@example.test' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Tell me when it starts' }));
   await waitFor(() => expect(fetchStub).toHaveBeenCalledTimes(1));
   expect(JSON.parse(String(fetchStub.mock.calls[0]?.[1].body))).toMatchObject({
     channel: 'email', email: 'reader@example.test', topics: [], holdings: [],

@@ -68,6 +68,11 @@ export function fakeSupabase(answer: (call: Call) => Answer) {
         call.filters.push(['in', column, value]);
         return builder;
       },
+      gte: (column: string, value: unknown) => {
+        call.filters.push(['gte', column, value]);
+        return builder;
+      },
+      range: () => builder,
       order: () => builder,
       limit: () => builder,
       maybeSingle: () => resolve(),

@@ -33,14 +33,16 @@ describe('/calendar', () => {
     expect(chips.map((chip) => chip.getAttribute('aria-pressed'))).toEqual(['true', 'false', 'false', 'false', 'false', 'false']);
   });
 
-  it('draws a company date as ticker, company and kind, and an economy date with who announces it and the reader\'s time', () => {
+  it('draws a company date as ticker, kind and company, and an economy date with who announces it and the reader\'s time', () => {
     view();
     const monday = screen.getByRole('region', { name: 'Mon 21 Dec' });
-    expect(words(within(monday).getByRole('button', { name: /^ADBE/ }))).toContain('ADBEAdobe · SoftwareEarnings');
+    expect(words(within(monday).getByRole('button', { name: /^ADBE/ }))).toContain('ADBEEarnings · Adobe');
     const tuesday = screen.getByRole('region', { name: 'Tue 22 Dec' });
     expect(words(tuesday)).toContain('RBA Board Minutes');
     expect(words(tuesday)).toContain('Economy · Reserve Bank');
-    expect(words(tuesday)).toContain('11:30am Sydney');
+    // The time over its place, as explore-calendar-v3.html draws them.
+    expect(within(tuesday).getByText('11:30am')).toBeTruthy();
+    expect(within(tuesday).getByText('Sydney')).toBeTruthy();
     // Importance waits in the opened event.
     for (const day of [monday, tuesday]) expect(words(day)).not.toMatch(/\b(high|medium|low)\b/i);
   });
@@ -68,12 +70,12 @@ describe('/calendar', () => {
     expect(text.indexOf('Tue 22 Dec')).toBeLessThan(text.indexOf('Event Risk Alert'));
   });
 
-  it('names each day above its card, not inside it', () => {
+  it('names each day once, at the top of its card', () => {
     view();
     const monday = screen.getByRole('region', { name: 'Mon 21 Dec' });
     const label = screen.getByRole('heading', { name: 'Mon 21 Dec' });
-    expect(monday.contains(label)).toBe(false);
-    expect(label.compareDocumentPosition(monday) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(monday.contains(label)).toBe(true);
+    expect(label.compareDocumentPosition(within(monday).getByText('ADBE')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('lists the kinds in the Show sheet in the render\'s order, with Listings last', () => {
@@ -106,12 +108,15 @@ describe('an event opened', () => {
     return document.querySelector<HTMLElement>('[role="dialog"]')!;
   };
 
-  it('titles a report by its company, with When, the score and the reader\'s book, and one gradient Open', () => {
+  it('titles a report by its company, with how near it is, the reader\'s book and the score, and one gradient Open', () => {
     const dialog = opened(/^ADBE/);
     expect(dialog.getAttribute('aria-label')).toBe('Adobe earnings');
     const text = words(dialog);
     expect(text).toContain('ADBE · Adobe · Software');
-    expect(text).toContain('WhenMon 21 DecIn 2 days · Time not supplied');
+    expect(text).toMatch(/Adobe reports ?In 2 days ?Mon 21 Dec/);
+    // A date with no time says its day alone.
+    expect(text).not.toContain('Time not supplied');
+    expect(text.indexOf('In your book')).toBeLessThan(text.indexOf('Score at last scan'));
     expect(text).toContain('Score at last scan81At the Fri 18 Dec close');
     expect(text).toContain('In your bookOn your watchlist');
     // The stored row has no quarter, so none is shown.

@@ -13,7 +13,7 @@ tests/__pycache__
 # proper environment variable. The build reads the env var; the file stays on this machine.
 .env.sentry-build-plugin
 node_modules
-coverage
+/coverage
 playwright-report
 test-results
 # Build output + local caches - Vercel rebuilds .next itself; the backtest cache is local-only.

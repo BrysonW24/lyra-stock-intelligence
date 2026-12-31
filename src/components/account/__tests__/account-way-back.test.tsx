@@ -16,6 +16,7 @@ import { AppearanceSettings } from '../AppearanceSettings';
 import { ChangesView } from '../ChangesView';
 import { KnowsView } from '../KnowsView';
 import { MessageCentre } from '../MessageCentre';
+import { ReadTuner } from '../ReadTuner';
 import { SchedulePicker } from '../SchedulePicker';
 
 vi.mock('next/link', () => ({ default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => <a href={href} {...rest}>{children}</a> }));
@@ -40,6 +41,7 @@ const screens: [string, () => ReactElement][] = [
   ['/account/data', () => <AccountSettings section="data" />],
   ['/account/schedule', () => <SchedulePicker />],
   ['/account/knows', () => <KnowsView />],
+  ['/account/read', () => <ReadTuner />],
   ['/account/changes', () => <ChangesView />],
   ['/account/messages', () => <MessageCentre />],
   ['/account/appearance', () => <AppearanceSettings viewMode="simple" shortNav={false} />],

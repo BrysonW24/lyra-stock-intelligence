@@ -87,7 +87,7 @@ export function AccountSettings({ section, scanCount }: { section: SettingsSecti
   if (section !== 'notifications') return <PersonalSettings section={section} />;
   const solo = !isSupabaseConfigured();
   return (
-    <div id="notifications" className="mx-auto max-w-xl space-y-3">
+    <div id="notifications" className="mx-auto max-w-xl space-y-3 xl:has-[[data-columns]]:max-w-[960px]">
       <PageHeader backHref="/account" title="Notifications" />
       {solo ? <SoloNotificationLimits /> : <NotificationsSetup />}
     </div>

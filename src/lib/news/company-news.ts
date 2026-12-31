@@ -2,7 +2,9 @@
  * One company's own stored stories for its page, and when its news was last read. The shared feed holds only the
  * newest stories across every company, so a quieter name would look as if nothing had been written about it.
  */
-import { storyItem, type NewsRow } from '@/lib/intelligence-live';
+import { indexStoredArticles, storedArticleKey } from './stored-article';
+import { reportAddress } from '@/lib/market-story/distinct-reports';
+import { distinctStories, storyItem, type NewsRow } from '@/lib/intelligence-live';
 import type { IntelligenceItem } from '@/lib/intelligence';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 
@@ -24,16 +26,16 @@ export async function readCompanyNews(symbol: string): Promise<CompanyNews | nul
       db.from('hype_scores').select('computed_at').eq('ticker', symbol).limit(1),
     ]);
     if (tags.error || count.error) return { status: 'unavailable' };
-    const wanted = new Set((tags.data ?? []).map((tag) => JSON.stringify([tag.headline, tag.source])));
+    const wanted = new Set((tags.data ?? []).map(storedArticleKey));
     const readAt = (count.data?.[0]?.computed_at as string | undefined) ?? null;
     if (wanted.size === 0) return { status: 'read', stories: [], readAt };
     // Asked for by time and matched by headline below: a headline with a quote and a comma in it breaks a request.
     const found = await db.from('news_items').select('*').in('published_at', [...new Set((tags.data ?? []).map((tag) => tag.published_at))]).limit(200);
     if (found.error) return { status: 'unavailable' };
-    const stories = ((found.data ?? []) as NewsRow[])
-      .filter((row) => wanted.has(JSON.stringify([row.headline, row.source])))
+    const rows = indexStoredArticles((found.data ?? []) as NewsRow[]);
+    const stories = [...rows.values()].filter((row) => wanted.has(storedArticleKey(row)))
       .flatMap((row) => storyItem(row, [symbol]) ?? []);
-    return { status: 'read', stories, readAt };
+    return { status: 'read', stories: distinctStories(stories), readAt };
   } catch {
     return { status: 'unavailable' };
   }
@@ -46,6 +48,12 @@ export function withCompanyNews(symbol: string, feed: { feed: IntelligenceItem[]
   const shared: PageNews = { news: feed?.feed ?? [], newsSource: feed?.source ?? 'unavailable' };
   if (!own) return shared;
   if (own.status === 'unavailable') return shared.news.some((item) => item.tickers.includes(symbol)) ? shared : { news: [], newsSource: 'unavailable' };
-  const held = new Set(own.stories.map((item) => item.id));
-  return { news: [...own.stories, ...shared.news.filter((item) => !held.has(item.id))], newsSource: 'live', newsReadAt: own.readAt };
+  // The two reads may each have just one bulletin, with the same short id but different destinations.
+  const address = (item: IntelligenceItem) => JSON.stringify([
+    item.sourceName, item.headline, reportAddress(item.sourceUrl)?.href ?? item.sourceUrl ?? item.id,
+  ]);
+  const held = new Set(own.stories.map(address));
+  const news = [...own.stories, ...shared.news.filter((item) => !held.has(address(item)))];
+  const collision = new Set(news.map((item) => item.id)).size < news.length;
+  return { news: collision ? distinctStories(news) : news, newsSource: 'live', newsReadAt: own.readAt };
 }

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildLiveSignal, type DailyPriceSeries } from '@/lib/live-signals';
 import { onesToWatch } from '@/lib/watch-reasons';
 import { fxRate } from '@/lib/fx';
+import { readTradeSplits } from '@/lib/trading/trade-splits-read';
 import type { SignalRow } from '@/types/scanner';
 // @ts-expect-error a plain Node file, loaded as it is before the app's server starts
 import day from './fixed-day.cjs';
@@ -37,6 +38,13 @@ describe('the fixed day', () => {
     expect(await fxRate('USD', 'AUD', NOW)).toMatchObject({ rate: 1.5385, session: '2026-12-23' });
     expect(day.outsideAnswer(new URL('https://data.sec.gov/submissions/x.json'), NOW).status).toBe(503);
     expect(day.outsideAnswer(new URL('https://query1.finance.yahoo.com/v8/finance/chart/NVDA?range=1y'), NOW).status).toBe(503);
+  });
+
+  it('knows the finished trade has had no split, so what it paid can be said, and still no price for it', async () => {
+    const splitsOf = await readTradeSplits(['NVDA', 'MSFT']);
+    expect(splitsOf('NVDA')).toEqual([]);
+    // Any other share's splits are still not known, which is never "none".
+    expect(splitsOf('MSFT')).toBeNull();
   });
 
   it("keeps the whole of Date once the app's server has wrapped it", () => {

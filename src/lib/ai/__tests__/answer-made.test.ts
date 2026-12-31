@@ -11,6 +11,14 @@ const base: AnswerMadeInput = {
 const made = (over: Partial<AnswerMadeInput> = {}) => answerMade({ ...base, ...over });
 const SCAN = 'The scan of 61 names, 3 hours ago';
 
+it('never cites an empty scan or its age, even if other evidence was read', () => {
+  const empty = made({ scanned: 0 });
+  expect(empty.read).toEqual(['Your question']);
+  expect(empty.notChecked[0]).toBe('The scan, which was unavailable for this answer');
+  expect(JSON.stringify(empty)).not.toContain('3 hours ago');
+  expect(made({ scanned: 0, research: ['NVDA'] }).read).toEqual(["Lyra's research notes on NVDA"]);
+});
+
 describe('the reader\'s own book', () => {
   const signedIn = { device: null, signedIn: true };
 

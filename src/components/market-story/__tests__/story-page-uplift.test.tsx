@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 /**
- * /story as market-story.html draws it: one card per part, one row per fact with "source · read time"
- * as its second line, the whole row a link, and "Explain these facts" after the facts.
+ * /story's stored facts, as market-story-v3.html keeps them: one card per part, one row per fact with
+ * "source · read time" as its second line, the whole row a link, and "Explain these facts" after the facts.
+ * The pictures drawn beside them are in story-pictures.test.tsx.
  */
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -58,7 +59,7 @@ describe('the /story page', () => {
   it('on a thin day says so first and still shows what there is', async () => {
     serve({ ...base, snapshot: null, headlines: [] } as unknown as StoryPayload);
     render(<MarketStoryCard full />);
-    expect(await screen.findByText('Not enough is stored yet to tell the day.')).toBeTruthy();
+    expect(await screen.findByText('Not enough is stored yet to tell the day')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Explain these facts' })).toBeNull();
   });
 });

@@ -7,9 +7,10 @@ import { LocalTime } from '@/components/LocalTime';
 import { Action, EmptyState, HeadlineFigure, ListCard, Notice, PlainRow, SourceLine, TickerRow } from '@/components/ScreenKit';
 import { Spark, SplitBar, lineRangeWords, oneScale, percentFromStart } from '@/components/ScreenKitCharts';
 import { TryAgain } from '@/components/TryAgain';
+import { useScanLines } from '@/components/radar/useScanLines';
 import { known, useScanSort } from '@/components/settings/ScanSort';
 import { formatSessionDay, formatSignedPercent } from '@/lib/format';
-import { sharedSession } from '@/lib/home-words';
+import { besideAName, dayOfMove, moveWithDay, sharedSession } from '@/lib/home-words';
 import { howItWorks } from '@/lib/how-it-works-links';
 import { scanCoverageLine } from '@/lib/scan-coverage';
 import { markSessions, markSourceWords } from '@/lib/mark-price';
@@ -29,17 +30,6 @@ function Key({ filled, words }: { filled: boolean; words: string }) {
       {words}
     </li>
   );
-}
-
-/** The lines once they are read. Until then, and when they cannot be, there are none and the rows stand without. */
-function useLines(lines: Promise<ScanLines>): ScanLines {
-  const [read, setRead] = useState<ScanLines>({});
-  useEffect(() => {
-    let here = true;
-    lines.then((arrived) => { if (here) setRead(arrived); }, () => undefined);
-    return () => { here = false; };
-  }, [lines]);
-  return read;
 }
 
 /** What day the moves are from, said once for the list: a closed market's move is not today's. */
@@ -141,7 +131,7 @@ function Names({ data, lines }: { data: DashboardData; lines: Promise<ScanLines>
   const [openAll, setOpenAll] = useState(false);
   const { tickers } = data;
   const { sorted, button, sheet, manySectors } = useScanSort(tickers);
-  const closes = useLines(lines);
+  const closes = useScanLines(lines);
   const signals = new Map(data.signals.filter((signal) => !signal.sample).map((signal) => [signal.symbol, signal]));
 
   const needle = query.trim().toLowerCase();
@@ -157,6 +147,8 @@ function Names({ data, lines }: { data: DashboardData; lines: Promise<ScanLines>
   const range = oneScale([...drawn.values()]);
   // Named from the names on screen: New York and Sydney can close on different days, and a search keeps its day.
   const priced = markSourceWords(markSessions(data, shown.filter(isScanned).map(({ symbol }) => symbol)));
+  // The line over the list names the day only when every name shares it. When they do not, each row says its own.
+  const oneDay = sharedSession([...signals.values()]) !== null;
   const outside = outsideWords(tickers);
   const more = !openAll && !needle && tickers.length > shown.length;
 
@@ -208,6 +200,7 @@ function Names({ data, lines }: { data: DashboardData; lines: Promise<ScanLines>
             const line = drawn.get(ticker.symbol);
             const signal = isScanned(ticker) ? signals.get(ticker.symbol) : undefined;
             const move = signal && Number.isFinite(signal.priceChange1d) ? signal.priceChange1d : null;
+            const placed = signal && move !== null && !oneDay ? moveWithDay(formatSignedPercent(move), dayOfMove(signal)) : null;
             // What kind of name it is: on the row on a laptop, and on a phone once the whole list is open.
             const kind = [manySectors ? known(ticker.sector) : null, known(ticker.industry), known(ticker.exchange)].filter(Boolean).join(' · ');
             const note = kind ? <span data-kind className={`text-xs text-ink-3 [overflow-wrap:anywhere] ${openAll ? 'block' : 'hidden xl:block'}`}>{kind}</span> : undefined;
@@ -220,8 +213,8 @@ function Names({ data, lines }: { data: DashboardData; lines: Promise<ScanLines>
                 href={`/tickers/${ticker.symbol}`}
                 prefetch={false}
                 value={priceText(signal, data.mode)}
-                sub={move === null ? 'Move not read' : formatSignedPercent(move)}
-                subTone={move === null || move === 0 ? 'flat' : move > 0 ? 'up' : 'down'}
+                sub={placed ? besideAName(placed.text) : move === null ? 'Move not read' : formatSignedPercent(move)}
+                subTone={move === null || move === 0 || placed?.known === false ? 'flat' : move > 0 ? 'up' : 'down'}
                 spark={
                   <span data-line-room className="flex h-[24px] w-[44px] shrink-0 max-[359px]:hidden">
                     {line ? <Spark values={line} range={range} /> : null}

@@ -52,8 +52,8 @@ export function BrandHeroGlass() {
           ))}
         </svg>
 
-        {/* Left module rail (floating glass chips) */}
-        <div className="absolute left-0 top-1/2 flex -translate-y-1/2 flex-col gap-2.5" style={{ transform: 'translateZ(30px)' }}>
+        {/* Left module rail (floating glass chips). An inline transform replaces a class's, so both moves are in it. */}
+        <div className="absolute left-0 top-1/2 flex flex-col gap-2.5" style={{ transform: 'translateY(-50%) translateZ(30px)' }}>
           {MODULES.map((m) => (
             <div
               key={m.label}

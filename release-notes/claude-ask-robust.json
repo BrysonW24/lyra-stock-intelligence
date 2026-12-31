@@ -1,9 +1,0 @@
-{
-  "title": "Ask says what went wrong",
-  "highlights": [
-    "If an answer does not arrive in about a minute, Ask says so and offers Try again.",
-    "It also says when your device is offline, when a question is too long, and when to wait a minute.",
-    "A long chat no longer stops working after many questions."
-  ],
-  "bump": "patch"
-}

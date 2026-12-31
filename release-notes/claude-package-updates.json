@@ -1,0 +1,5 @@
+{
+  "title": "Routine package updates",
+  "highlights": ["Lyra now runs on newer versions of some of the software it is built with. Nothing on your screens changes."],
+  "bump": "patch"
+}

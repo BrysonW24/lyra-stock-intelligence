@@ -6,6 +6,8 @@ import { NOT_COVERED } from '@/lib/request-quote';
 import { isRetired } from '@/lib/retired-symbols';
 import { canReadAsxFeed, isAsxSymbol, readAsxQuote } from './eodhd-asx';
 import { localDayIso } from '@/lib/local-day';
+import { lastFinishedSession, listingOf } from '@/lib/price-as-of';
+import { validTimezone } from '@/lib/timezone';
 
 export interface MarketQuote {
   valid: boolean;
@@ -110,12 +112,20 @@ async function yahooChart(symbol: string, range: '1d' | '5d'): Promise<ChartRead
 function latestDatedClose(chart: YahooChart, symbol: string): { price: number; sessionDate: string } | null {
   const closes = chart.indicators?.quote?.[0]?.close ?? [];
   const timestamps = chart.timestamp ?? [];
-  const zone = chart.meta?.exchangeTimezoneName ?? (symbol.endsWith('.AX') ? 'Australia/Sydney' : 'America/New_York');
+  const listing = listingOf(symbol);
+  // A source zone cannot move a US or ASX bar onto another exchange day. For other listings use
+  // a valid source zone, then the listing's known zone rather than Sydney's default.
+  const zone = listing.sessions ? listing.zone : validTimezone(chart.meta?.exchangeTimezoneName) ?? listing.zone;
+  const finished = listing.sessions ? lastFinishedSession(symbol, new Date()) : null;
   for (let index = Math.min(closes.length, timestamps.length) - 1; index >= 0; index--) {
     const price = closes[index];
     const stamp = timestamps[index];
     if (typeof price !== 'number' || !Number.isFinite(price) || price <= 0 || !isPastStamp(stamp)) continue;
-    return { price, sessionDate: localDayIso(new Date(stamp * 1000), zone) };
+    const sessionDate = localDayIso(new Date(stamp * 1000), zone);
+    // A daily chart can include today's still-forming bar. Without a trusted regular-market
+    // timestamp it is not an exchange close, so fall back to the last finished session.
+    if (finished && sessionDate > finished) continue;
+    return { price, sessionDate };
   }
   return null;
 }
