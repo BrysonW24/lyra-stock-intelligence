@@ -179,11 +179,15 @@ describe('the numbered dots on the line and at the start of the rows', () => {
     expect(within(doing).getByRole('list', { name: 'Lines in the chart' }).textContent).toContain('1Its row under What is new');
 
     fireEvent.click(within(doing).getByRole('button', { name: /^1\./ }));
-    expect(doing.querySelector('[data-pin-label]')!.textContent).toBe('Department of Defense contract11 Sep · US$48m reported, read 11 Dec');
+    // Its words are in the panel under the chart, with the closes around the day.
+    expect(doing.querySelector('[data-pin-label]')).toBeNull();
+    const panel = screen.getByRole('region', { name: 'Dot 1: Department of Defense contract' });
+    expect(within(panel).getByText('Signed Fri 11 Sep · US$48m reported, read 11 Dec')).toBeTruthy();
+    expect(panel.querySelector('[data-marked]')!.textContent).toContain('Fri 11 Sep');
     // A month back the contract is off the line: its dot goes, its words go with it, and the other keeps its number.
     fireEvent.click(within(doing).getByRole('radio', { name: '1M' }));
     expect(within(doing).getAllByRole('button').map((dot) => dot.getAttribute('data-pin-press'))).toEqual(['2']);
-    expect(doing.querySelector('[data-pin-label]')).toBeNull();
+    expect(screen.queryByRole('region', { name: /^Dot/ })).toBeNull();
     expect(within(doing).getByRole('list', { name: 'Lines in the chart' }).textContent).toContain('2Its row under What is new');
   });
 

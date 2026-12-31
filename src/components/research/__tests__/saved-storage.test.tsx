@@ -133,6 +133,68 @@ describe('the Saved page', () => {
     expect(screen.getByRole('button', { name: 'AAA details' })).toBeTruthy();
   });
 
+  describe('Remove, where there is a note', () => {
+    const remove = () => fireEvent.click(screen.getByRole('button', { name: 'Remove AAA' }));
+    const sheet = () => screen.queryByRole('dialog', { name: 'Remove AAA from Saved?' });
+
+    it('asks first, and keeps the name and the note when the reader closes it', () => {
+      save('AAA', 'my words');
+      saved();
+      openRow('AAA');
+      remove();
+      expect(screen.getByText('Your note on AAA is deleted from this device.')).toBeTruthy();
+      // Not inside the row: an opened row is a layer of its own, under the bottom bar.
+      expect(sheet()!.closest('li')).toBeNull();
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(sheet()).toBeNull();
+      expect(loadQueue()).toMatchObject([{ symbol: 'AAA', note: 'my words' }]);
+    });
+
+    it('removes that name only, once it is confirmed', () => {
+      save('AAA', 'my words');
+      save('BBB', 'other words');
+      saved();
+      openRow('AAA');
+      remove();
+      fireEvent.click(screen.getByRole('button', { name: 'Remove AAA and its note' }));
+      expect(sheet()).toBeNull();
+      expect(loadQueue()).toMatchObject([{ symbol: 'BBB', note: 'other words' }]);
+    });
+
+    it('acts at once where there is no note', () => {
+      save('AAA');
+      saved();
+      openRow('AAA');
+      remove();
+      expect(sheet()).toBeNull();
+      expect(loadQueue()).toEqual([]);
+    });
+
+    it('asks for words that were typed and could not be stored', () => {
+      save('AAA');
+      saved();
+      openRow('AAA');
+      const full = refuse();
+      fireEvent.blur(note(), { target: { value: 'typed words' } });
+      full.mockRestore();
+      remove();
+      expect(sheet()).toBeTruthy();
+      expect(loadQueue()).toHaveLength(1);
+      expect(note().value).toBe('typed words');
+    });
+
+    it('says it is still saved when the confirmed removal was not stored', () => {
+      save('AAA', 'my words');
+      saved();
+      openRow('AAA');
+      remove();
+      refuse();
+      fireEvent.click(screen.getByRole('button', { name: 'Remove AAA and its note' }));
+      expect(screen.getByRole('alert').textContent).toBe('This is still saved, so try again.');
+      expect(loadQueue()).toMatchObject([{ symbol: 'AAA', note: 'my words' }]);
+    });
+  });
+
   it('says some earlier names are not shown when nobody can tell whose they are, and names none of them', () => {
     save('AAA', 'old words');
     vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://x.supabase.co');

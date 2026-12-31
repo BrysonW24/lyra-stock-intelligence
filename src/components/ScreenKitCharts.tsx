@@ -645,6 +645,7 @@ export function AgainstIndexChart({
   pins = [],
   openPin = null,
   onPin,
+  pinWords = true,
   wash = true,
 }: {
   own: Array<number | null>;
@@ -655,6 +656,8 @@ export function AgainstIndexChart({
   pins?: ChartPin[];
   openPin?: number | null;
   onPin?: (pin: number | null) => void;
+  /** `false` draws no words beside the open mark, where the page opens a panel with them under the chart. */
+  pinWords?: boolean;
   /** `false` leaves the space between the lines bare, on a page that takes neither side (`MoneyPairChart`). */
   wash?: boolean;
 }) {
@@ -757,7 +760,7 @@ export function AgainstIndexChart({
           const open = openPin === place;
           const words = pin.detail ? `${pin.title}, ${pin.detail}` : pin.title;
           const target = 'grid h-[44px] w-[44px] place-items-center';
-          const shape = pin.number !== undefined ? <NumberDot number={pin.number} /> : pin.kind ? <PinShape kind={pin.kind} /> : null;
+          const shape = pin.number !== undefined ? <NumberDot number={pin.number} on={open} /> : pin.kind ? <PinShape kind={pin.kind} /> : null;
           return (
             <Fragment key={`${pin.kind ?? pin.number}-${pin.at}-${place}`}>
               {onPin && pin.number !== undefined ? (
@@ -783,7 +786,7 @@ export function AgainstIndexChart({
                   <span className={target}>{shape}</span>
                 )}
               </span>
-              {open ? <MarkWords left={left} down={down} title={pin.title} detail={pin.detail} /> : null}
+              {open && pinWords ? <MarkWords left={left} down={down} title={pin.title} detail={pin.detail} /> : null}
             </Fragment>
           );
         })}
@@ -1025,10 +1028,11 @@ export type ChartPin = { at: number; title: string; detail?: string; href?: stri
 /**
  * A number on an ink dot, 20px: the mark on the line and the same mark at the start of its row, so a reader
  * can match the two. One or two digits. It is silent: the row's words, or the mark's button, say the number.
+ * `on` rings the one that is open, on the line and at the top of its panel (mockups/company-page-dots-v3.html).
  */
-export function NumberDot({ number }: { number: number }) {
+export function NumberDot({ number, on = false }: { number: number; on?: boolean }) {
   return (
-    <span aria-hidden data-number-dot={number} className="grid h-[20px] min-w-[20px] shrink-0 place-items-center rounded-full border-2 border-panel bg-ink px-[2px] text-small font-semibold leading-none tabular-nums text-panel">
+    <span aria-hidden data-number-dot={number} className={`grid h-[20px] min-w-[20px] shrink-0 place-items-center rounded-full border-2 border-panel bg-ink px-[2px] text-small font-semibold leading-none tabular-nums text-panel ${on ? 'ring-[3px] ring-blue' : ''}`}>
       {number}
     </span>
   );

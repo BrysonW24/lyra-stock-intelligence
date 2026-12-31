@@ -118,7 +118,9 @@ describe('ResearchQueueView', () => {
     fireEvent.blur(screen.getByPlaceholderText('Add a note...'), { target: { value: 'wait for earnings' } });
     expect(loadQueue()[0].note).toBe('wait for earnings');
 
+    // There are words to lose, so it asks first.
     fireEvent.click(screen.getByRole('button', { name: 'Remove AAA' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove AAA and its note' }));
     expect(loadQueue()).toEqual([]);
     expect(screen.getByText('Nothing saved yet.')).toBeTruthy();
   });

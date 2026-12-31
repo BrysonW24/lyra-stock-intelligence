@@ -281,7 +281,7 @@ describe('On the page', () => {
     await page(reply({}));
     expect(proofCard()).toBeNull();
     expect(words()).not.toContain('Could not load the ideas');
-    expect(words()).not.toContain("from today's list");
+    expect(words()).not.toContain('from the scanned list');
   });
 
   it('says on the page that they are behind the average scanned stock, by the gap its own row prints', async () => {

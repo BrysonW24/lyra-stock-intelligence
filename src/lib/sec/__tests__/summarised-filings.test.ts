@@ -20,16 +20,24 @@ beforeEach(() => {
 
 it('asks about every filing once, at most a hundred at a time, and joins the answers', async () => {
   asked.mockImplementation(async (group: string[]) => ({ data: [{ accession: group[0] }], error: null }));
-  const found = await readSummarisedAccessions([...month, month[0]!, 'not a number']);
+  const { found, unread } = await readSummarisedAccessions([...month, month[0]!, 'not a number']);
   expect(asked.mock.calls.map(([group]) => group.length)).toEqual([100, 100, 30]);
   expect(asked.mock.calls.flatMap(([group]) => group)).toEqual(month);
   expect([...found]).toEqual([accession(0), accession(100), accession(200)]);
+  expect(unread).toBe(false);
 });
 
-it('reads a group that failed as having none, and keeps the others', async () => {
+it('says so when a group failed, and keeps the others', async () => {
   asked
     .mockImplementationOnce(async () => ({ data: null, error: { message: 'no answer' } }))
     .mockImplementationOnce(async () => { throw new Error('no answer'); })
     .mockImplementationOnce(async (group: string[]) => ({ data: [{ accession: group[0] }], error: null }));
-  expect([...(await readSummarisedAccessions(month))]).toEqual([accession(200)]);
+  const { found, unread } = await readSummarisedAccessions(month);
+  expect([...found]).toEqual([accession(200)]);
+  expect(unread).toBe(true);
+});
+
+it('is not a failed read when every group answered with none', async () => {
+  asked.mockImplementation(async () => ({ data: [], error: null }));
+  expect(await readSummarisedAccessions(month)).toEqual({ found: new Set(), unread: false });
 });

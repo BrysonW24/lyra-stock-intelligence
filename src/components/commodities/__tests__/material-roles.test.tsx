@@ -73,7 +73,7 @@ describe('MaterialSides', () => {
     expect(lane('Makes it').getAllByRole('button')).toHaveLength(1);
     expect(lane('Buys it').getAllByRole('button')).toHaveLength(3);
     // The linked companies nobody has read are on neither side: some of them may make it.
-    expect(screen.getByText('2 linked companies not checked yet')).toBeTruthy();
+    expect(screen.getByText('2 linked companies not checked twice yet')).toBeTruthy();
     expect(lane('Buys it').queryByText('Not checked yet')).toBeNull();
     const locks = container.querySelectorAll('[data-padlock]');
     expect(locks).toHaveLength(1);
