@@ -35,6 +35,8 @@ const [first, second] = getThemes();
 const sub = () => screen.getByRole('heading', { level: 1 }).nextElementSibling?.textContent;
 /** The page's words: a line's last words are kept together with a no-break space. */
 const words = (node: Element | null) => (node?.textContent ?? '').replace(/\u00a0/g, ' ');
+/** A company's row, found by the stock it opens: the whole row is one link, so its name is all of its words. */
+const companyRow = (list: HTMLElement, symbol: string) => within(list).getAllByRole('link').find((link) => link.getAttribute('href') === `/tickers/${symbol}`)!;
 /** The bars drawn in ink, which mark the tightest link. */
 const inkBars = (box: ParentNode) => [...box.querySelectorAll('[data-range-fill].bg-ink-2')];
 /** Five days of closes, each a percent of 100. */
@@ -245,8 +247,8 @@ describe('a link opened as its own screen', () => {
     expect(within(list).getByText(/does not establish a contract/)).toBeTruthy();
     expect(within(screen.getByRole('region', { name: 'How tight this link is' })).getByText(/Scored by hand in June 2026/)).toBeTruthy();
     for (const company of companies) {
-      const row = within(list).getByRole('link', { name: company.symbol }).closest('li')!;
-      expect(row.textContent, company.symbol).toContain(themeTie(company, plainThemeName(getTheme(company.theme)!.name)));
+      const row = companyRow(list, company.symbol);
+      expect(words(row), company.symbol).toContain(themeTie(company, plainThemeName(getTheme(company.theme)!.name)));
     }
     expect(words(list)).not.toMatch(/second-order/i);
   });
@@ -285,8 +287,8 @@ describe('a link opened as its own screen', () => {
       const list = screen.getByRole('region', { name: 'Companies at this link' });
       for (const company of noted) {
         const away = company.theme !== node.theme;
-        const row = within(list).getByRole('link', { name: company.symbol }).closest('li')!;
-        expect(row.textContent, `${company.symbol} at ${node.id}`).toContain(away ? `${plainThemeName(getTheme(company.theme)!.name)}: ${company.themeTieNote}` : company.themeTieNote);
+        const row = companyRow(list, company.symbol);
+        expect(words(row), `${company.symbol} at ${node.id}`).toContain(away ? `${plainThemeName(getTheme(company.theme)!.name)}: ${company.themeTieNote}` : company.themeTieNote);
         if (away) other += 1; else own += 1;
       }
       cleanup();
