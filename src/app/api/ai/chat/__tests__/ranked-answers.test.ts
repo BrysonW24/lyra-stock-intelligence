@@ -101,7 +101,7 @@ describe('a question put to every scanned company', () => {
     // A future return, a measure Lyra does not rank by, and a company it does not scan: each is said plainly.
     ['Which stocks will give the best returns over three years?', 'Lyra forecasts no price and no return'],
     ['Rank the companies by dividend yield', 'Lyra has one ranking and cannot order companies by another measure'],
-    ['Where does Tesla rank?', 'Lyra does not scan'],
+    ['Where does Tesla rank?', 'Lyra has not scanned'],
   ])('answers "%s" plainly: no list, no factor read, no model', async (question, says) => {
     const reply = await ask(question);
     expect(reply.ok).toBe(true);

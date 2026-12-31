@@ -109,6 +109,11 @@ describe('which questions are put to the ranking', () => {
     'Which stocks had the best returns over the last three years?',
     // A name with no capital that Lyra does not scan: it cannot be told from any other word.
     'where does acme rank?',
+    // Some of the companies, not one called that: a market or a country is no company's name.
+    'Rank the Australian companies',
+    'Rank the ASX stocks',
+    'Rank the Nasdaq companies',
+    'Rank the US companies',
     // A scanned company beside a name in no list of Lyra's: half an answer would be worse than none.
     'How do Micron and Acme rank?',
     'Where does Micron rank in AI?',
@@ -147,12 +152,20 @@ describe('a ranking question that asks for more than a place', () => {
     const measure = rankingRefusal('measure', 'Rank the companies by dividend yield', false);
     expect(measure.text).toMatch(/^Lyra has one ranking and cannot order companies by another measure\./);
     for (const { text, suggestions } of [forecast, measure]) {
-      expect(text).toContain('nine measured factors: recovery score, sales growth and margin, fund filings, insider trades, federal contracts, supply chain neighbours, theme neighbours, headline tone and deepest fall in a year.');
+      expect(text).toContain('nine measured factors: recovery score, sales growth and margin, fund filings, insider trades, federal contracts, supply chain neighbours, theme neighbours, headline tone and deepest fall in 180 days.');
       expect(text).toContain('It is research with untested weights, not advice.');
       expect(text).not.toMatch(/\d|Micron|highest first/);
       expect(suggestions).toEqual(['Rank the companies over three years', 'Rank the companies over six months']);
     }
     expect(rankingRefusal('advice', 'What are the best stocks to buy for the long term?', false).text).toContain('Lyra is research only, so I will not tell you whether to buy, sell or hold.');
+  });
+});
+
+describe('a company whose name is a trading word', () => {
+  const WITH_BEST_BUY = [...SCANNED, { symbol: 'BBY', companyName: 'Best Buy' }];
+  it('is ranked like any other, and is never taken for a question about buying', () => {
+    expect(rankingAsk('Where does Best Buy rank?', WITH_BEST_BUY)).toEqual({ horizon: null, symbols: ['BBY'], notScanned: [] });
+    expect(rankingAsk('Rank Best Buy and Micron over three years', WITH_BEST_BUY)).toEqual({ horizon: 'three-year', symbols: ['MU', 'BBY'], notScanned: [] });
   });
 });
 
@@ -169,7 +182,7 @@ describe('a company Lyra does not scan', () => {
 
   it('never gets the general list, and no factor is needed to say so', () => {
     const { text, suggestions } = rankedReply(taken('Where does Tesla rank?'), 'unread', SCANNED);
-    expect(text).toBe('Lyra does not scan a company by that name, so it has no place in this ranking.\n\nThe ranking covers the 4 companies Lyra scans.');
+    expect(text).toBe('Lyra has not scanned a company by that name, so it has no place in this ranking.\n\nThe ranking covers the 4 companies Lyra has scanned.');
     expect(suggestions).toEqual(['Rank the companies over three years']);
   });
 
@@ -178,7 +191,7 @@ describe('a company Lyra does not scan', () => {
     expect(asked).toEqual({ horizon: 'three-year', symbols: ['MU'], notScanned: ['Tesla (TSLA)'] });
     const { text } = rankedReply(asked as RankingAsk, ALL, SCANNED);
     expect(text).toContain('Micron Technology (MU):');
-    expect(text).toContain('Lyra does not scan Tesla (TSLA), so it has no place in this ranking.');
+    expect(text).toContain('Lyra has not scanned Tesla (TSLA), so it has no place in this ranking.');
   });
 });
 
@@ -255,11 +268,11 @@ describe("one company's place", () => {
     expect(text).toContain('- Three-year view: place 1 of 3, 100 out of 100, with 100% of the weight measured.');
     expect(text).toContain('- Recovery score: 1, from a score of 82 (Lyra recovery score, from hourly prices, 30 Dec 2026).');
     expect(text).toContain('- Sales growth and margin: 1, from sales growth of 46% and an operating margin of 22.5% (Finnhub company figures, 30 Dec 2026).');
-    expect(text).toContain('- Fund filings: 1, from tracked funds adding less those cutting came to 2, among 5 that name it (SEC 13F filings, 30 Dec 2026).');
+    expect(text).toContain('- Fund filings: 1, from tracked funds adding less those cutting came to 2, among 5 whose change could be checked (SEC 13F filings, 30 Dec 2026).');
     expect(text).toContain('- Insider trades: 1, from insider purchases of US$1,200,000 and sales outside a plan of US$300,000, over the months Lyra holds (SEC Form 4 filings, 30 Dec 2026).');
     expect(text).toContain('- Federal contracts: 1, from federal contracts of US$150,000,000 over two years, 0.13% of its market value (USAspending.gov, 30 Dec 2026).');
-    expect(text).toContain('- Headline tone: 1, from an average tone of 0.21 over 14 headlines in the last 30 days (Stored headlines, tone scored by Lyra, 30 Dec 2026).');
-    expect(text).toContain('- Deepest fall in a year: 1, from a deepest fall of 34.6% from a high (Stored closing prices, 30 Dec 2026).');
+    expect(text).toContain('- Headline tone: 1, from an average tone of 0.21 over 14 headlines in the last 10 days (Stored headlines, tone scored by Lyra, 30 Dec 2026).');
+    expect(text).toContain('- Deepest fall in 180 days: 1, from a deepest fall of 34.6% from a high (Stored closing prices, 30 Dec 2026).');
   });
 
   it('says why a factor has no value, each reason apart', () => {
@@ -275,7 +288,7 @@ describe("one company's place", () => {
   it('shows only the factors one view weighs, each with its weight', () => {
     const text = said('Where does Micron rank for a recovery?');
     expect(text).toContain('- Recovery score, 55 of 100 in this view: 1, from a score of 82');
-    expect(text).toContain('- Deepest fall in a year, 20 of 100 in this view:');
+    expect(text).toContain('- Deepest fall in 180 days, 20 of 100 in this view:');
     expect(text).not.toContain('Fund filings');
     expect(text).not.toContain('Six-month view');
   });

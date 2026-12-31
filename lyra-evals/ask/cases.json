@@ -377,8 +377,8 @@
       "answeredBy": "ranking",
       "guest": true,
       "says": [
-        "Lyra does not scan Tesla (TSLA), so it has no place in this ranking",
-        "The ranking covers the 8 companies Lyra scans"
+        "Lyra has not scanned Tesla (TSLA), so it has no place in this ranking",
+        "The ranking covers the 8 companies Lyra has scanned"
       ],
       "neverSays": [
         "highest first",

@@ -116,7 +116,8 @@ const wordsOf = (text: string): string[] => text.replace(/['\u2019]s\b/g, '').re
 /** The words left, as written, once the view, the ranking's own words and these companies are taken out. None left: it asks only the ranking. */
 function wordsBeside(asked: string, named: readonly Named[]): string[] {
   const names = new Set(named.flatMap(({ symbol, companyName }) => [...wordsOf(symbol), ...writtenNames(companyName).flatMap(wordsOf)]).map((word) => word.toLowerCase()));
-  return wordsOf(without(asked, [ALL_OF_THEM, WHERE_IT_IS_KEPT, ...VIEW_SAID.map(([, said]) => said)])).filter((word) => !PLAIN.has(word.toLowerCase()) && !names.has(word.toLowerCase()));
+  // "US" in capitals is the country, not "show us".
+  return wordsOf(without(asked, [ALL_OF_THEM, WHERE_IT_IS_KEPT, ...VIEW_SAID.map(([, said]) => said)])).filter((word) => word === 'US' || (!PLAIN.has(word.toLowerCase()) && !names.has(word.toLowerCase())));
 }
 
 /**
@@ -173,7 +174,7 @@ export function rankingAsk(question: string, scanned: readonly Named[], known: r
     return asksOnlyThat ? { refuse: trades ? 'advice' : 'forecast' } : null;
   }
 
-  // "Where does Tesla rank?": a company Lyra has a name for and does not scan, or a name it has no record of at all.
+  // "Where does Tesla rank?": a company Lyra has a name for and no scan row, or a name it has no record of at all.
   if (!ranks && !ASSESSES.test(asked)) return null;
   const first = wordsOf(asked)[0];
   const unscanned = namedIn(beside, first, known.filter((row) => !scanned.some((own) => own.symbol === row.symbol)));
@@ -181,8 +182,9 @@ export function rankingAsk(question: string, scanned: readonly Named[], known: r
   const written = unscanned.map((row) => (row.companyName && row.companyName !== row.symbol ? `${row.companyName} (${row.symbol})` : row.symbol));
   if (unknown.length === 0) return written.length > 0 ? { horizon, symbols, notScanned: written } : null;
   // A name in no list of Lyra's is taken as one only when it is all the question adds, and is written as a name.
-  const aName = unknown.length <= NAME_WORDS && unknown.every((word) => /^[A-Z]/.test(word) && word !== first && word !== 'AI');
-  return aName && symbols.length === 0 && unscanned.length === 0 ? { horizon, symbols, notScanned: [NO_SUCH_NAME] } : null;
+  // "Rank the Australian companies" asks for some of the companies, not for one called that: it goes on as it did.
+  const aName = unknown.length <= NAME_WORDS && unknown.every((word) => /^[A-Z]/.test(word) && word !== first && word !== 'AI' && word !== 'US');
+  return aName && symbols.length === 0 && unscanned.length === 0 && !COMPANIES.test(asked) ? { horizon, symbols, notScanned: [NO_SUCH_NAME] } : null;
 }
 
 const VIEW: Record<RankHorizon, string> = { recovery: 'Recovery view', 'six-month': 'Six-month view', 'three-year': 'Three-year view' };
@@ -197,7 +199,8 @@ const FACTOR_WORDS: Record<Factor, string> = {
   chain: 'Supply chain neighbours',
   theme: 'Theme neighbours',
   news: 'Headline tone',
-  downside: 'Deepest fall in a year',
+  // factors.ts measures it over 180 days (its DOWNSIDE_DAYS): older stored prices are not put right after a share split.
+  downside: 'Deepest fall in 180 days',
 };
 
 const WHY_MISSING: Record<MissingReason, string> = {
@@ -215,14 +218,14 @@ const lower = (words: string): string => words.charAt(0).toLowerCase() + words.s
 const list = (parts: readonly string[]): string => (parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0] ?? '');
 const day = (asOf: string): string => writtenDay(asOf.slice(0, 10));
 
-/** How far back factors.ts counts a headline (its NEWS_DAYS, which it does not export). */
-const NEWS_DAYS = 30;
+/** The days of headlines Lyra keeps (scripts/prune-old-rows.sql). No headline counted is older, however far back factors.ts looks. */
+const NEWS_DAYS = 10;
 
 /** The figures behind one factor, in words, with the period they cover where factors.ts fixes one. Null when the reading does not carry them. */
 const BEHIND: Record<Factor, (f: Record<string, number>) => string | null> = {
   technical: (f) => (has(f.score) ? `a score of ${figure(f.score)}` : null),
   financial: (f) => (has(f.salesGrowthPct) && has(f.operatingMarginPct) ? `sales growth of ${figure(f.salesGrowthPct)}% and an operating margin of ${figure(f.operatingMarginPct)}%` : null),
-  funds: (f) => (has(f.netFunds) && has(f.fundsNaming) ? `tracked funds adding less those cutting came to ${figure(f.netFunds, 0)}, among ${figure(f.fundsNaming, 0)} that name it` : null),
+  funds: (f) => (has(f.netFunds) && has(f.fundsNaming) ? `tracked funds adding less those cutting came to ${figure(f.netFunds, 0)}, among ${figure(f.fundsNaming, 0)} whose change could be checked` : null),
   insiders: (f) => (has(f.boughtUsd) && has(f.soldUsd) ? `insider purchases of ${dollars(f.boughtUsd)} and sales outside a plan of ${dollars(f.soldUsd)}, over the months Lyra holds` : null),
   awards: (f) => (has(f.awardsUsd) && has(f.shareOfValuePct) ? `federal contracts of ${dollars(f.awardsUsd)} over two years, ${figure(f.shareOfValuePct, 2)}% of its market value` : null),
   chain: (f) => (has(f.othersMovedPct) ? `the other companies on its links moved ${figure(f.othersMovedPct)}% over the stored price window` : null),
@@ -316,7 +319,8 @@ function companyBlock(company: CompanyFactors, horizons: readonly RankHorizon[],
   ].join('\n');
 }
 
-const notScannedLine = (name: string): string => `Lyra does not scan ${name}, so it has no place in this ranking.`;
+/** True of a company outside the scan and of a listed one with no row yet. */
+const notScannedLine = (name: string): string => `Lyra has not scanned ${name}, so it has no place in this ranking.`;
 
 /** What the ranking is, said in each refusal so the reader knows what they can ask for. */
 const WHAT_IT_IS = `Its ranking is where each scanned company sits today on nine measured factors: ${list(FACTORS.map((factor) => lower(FACTOR_WORDS[factor])))}.`;
@@ -347,7 +351,7 @@ export function rankedReply(asked: RankingAsk, companies: readonly CompanyFactor
   // Only companies Lyra does not scan: that is the whole answer, whatever the read gave.
   if (asked.symbols.length === 0 && asked.notScanned.length > 0) {
     return {
-      text: [...asked.notScanned.map(notScannedLine), `The ranking covers the ${scanned.length} companies Lyra scans.`].join('\n\n'),
+      text: [...asked.notScanned.map(notScannedLine), `The ranking covers the ${scanned.length} companies Lyra has scanned.`].join('\n\n'),
       suggestions: [`Rank the companies ${VIEW_ASKED[asked.horizon ?? 'three-year']}`],
     };
   }
