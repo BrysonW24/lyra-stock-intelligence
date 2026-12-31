@@ -91,6 +91,13 @@ describe('HoldingsEditor', () => {
     render(<HoldingsEditor data={{ ...account([]), unavailable: true } as unknown as DashboardData} />);
     expect(await screen.findByText('Could not read your holdings.')).toBeTruthy();
     expect(screen.queryByText('No holdings yet.')).toBeNull();
+    // One blue button on a screen: Try again. Add holding is quiet until the read works.
+    const blue = () => screen.getAllByRole('button').filter((button) => button.className.includes('--lyra-brand-gradient')).map((button) => button.textContent);
+    expect(blue()).toEqual(['Try again']);
+    cleanup();
+    render(<HoldingsEditor data={account([])} />);
+    await screen.findByText('No holdings yet.');
+    expect(blue()).toEqual(['Add holding']);
   });
 
   it('retries a failed holdings read, reports another failed snapshot, and writes nothing', async () => {
