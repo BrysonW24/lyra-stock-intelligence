@@ -51,6 +51,9 @@ it.each([
   'QZX closed at US$180.10 on Monday.', 'QZX closed at US$180.10 on Friday 4 Dec.', 'QZX rose 3% on Monday.',
   'QZX fell 8% in five days.', 'QZX fell 8% over the last 5 sessions.', 'QZX rose 4% in December.', 'QZX rose 40% in 2025.',
   'QZX fell 12% from its high.', 'QZX rose 20% above its low.', 'If QZX fell 10%, your holding would be worth less.',
+  'The Nasdaq fell 0.8%, and QZX rose 1.2%.', 'QZX closed at US$187.54 while the S&P 500 fell 0.8%.', 'Micron fell 3%, while QZX rose 1.2%.',
+  'QZX closed at US$187.54 and the Nasdaq fell 0.8%.', 'QZX rose 1.2% and closed at US$187.54.', 'Rivals of QZX fell 3%.',
+  'QZX rose 12% in three months.', 'QZX rose 40% YTD.', 'QZX rose 9% in two weeks.', 'QZX rose 60% in three years.', 'QZX rose 2% more than the Nasdaq.',
 ])('does not hold back %s', (claim) => {
   expect(companyContradiction(claim, stored)).toBeUndefined();
 });
@@ -64,6 +67,13 @@ it.each([
   ['QZX rose 1.8% on Friday 11 December.', 'move contradicts this company’s daily change'],
   ['QZX rose 1.8% on 2026-12-11.', 'move contradicts this company’s daily change'],
   ['Quartz Ridge rose 1.8%.', 'move contradicts this company’s daily change'],
+  ['The Nasdaq fell 0.8%, and QZX rose 1.8%.', 'move contradicts this company’s daily change'],
+  ['The Nasdaq fell 0.8% and QZX rose 1.8%.', 'move contradicts this company’s daily change'],
+  ['Micron fell 3%, while Quartz Bay (QZX) fell 1.2%.', 'move contradicts this company’s daily change'],
+  ['QZX closed at US$187.54 and rose 1.8%.', 'move contradicts this company’s daily change'],
+  ['QZX closed at US$187.54 on Fri 11 Dec, and rose 1.8%.', 'move contradicts this company’s daily change'],
+  ['QZX rose 1.2% and closed at US$87.50.', 'close belongs to another company'],
+  ['On Friday QZX shares closed at US$87.50 while the S&P 500 fell 0.8%.', 'close belongs to another company'],
 ])('holds back %s', (claim, reason) => {
   expect(companyContradiction(claim, stored)).toBe(reason);
 });

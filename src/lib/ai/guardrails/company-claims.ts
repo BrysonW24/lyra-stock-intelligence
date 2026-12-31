@@ -86,9 +86,26 @@ function reportsFor(line: string, reports: GrowthReport[]) {
 
 const MONTHS = 'Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sept?(?:ember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?';
 /** Another day, a longer stretch, or something that has not happened: the day's own figures cannot judge it. */
-const OTHER_TIME = new RegExp(`\\b(?:if|would|could|last|past|after|before|until|ago|days|sessions|hours?|(?:Mon|Tues?|Wed(?:nes)?|Thu(?:rs)?|Fri|Sat(?:ur)?|Sun)(?:day)?|${MONTHS}|(?:in|during|for|of) (?:19|20)\\d\\d)\\b`, 'i');
+const OTHER_TIME = new RegExp(`\\b(?:if|would|could|might|last|past|after|before|until|ago|early|intraday|briefly|overnight|hours?|days|sessions|weeks|months|quarters|years|decades?|YTD|to date|so far|weekly|monthly|yearly|Q[1-4]|(?:Mon|Tues?|Wed(?:nes)?|Thu(?:rs)?|Fri|Sat(?:ur)?|Sun)(?:day)?|${MONTHS}|(?:in|during|for|of) (?:19|20)\\d\\d)\\b`, 'i');
 /** A percentage that is not the day's move: a distance from a level, or another reading. */
-const OTHER_MEASURE = /\b(?:from|over|above|below|high|low|average|RSI|MACD|histogram)\b/i;
+const OTHER_MEASURE = /\b(?:from|over|above|below|than|high|low|average|RSI|MACD|histogram)\b/i;
+
+const CLOSED = 'closed at (?:USD|US\\$|AUD|A\\$|\\$)\\s*([\\d,]+(?:\\.\\d+)?)\\b';
+const MOVED = '(rose|fell) (?:by )?(\\d+(?:\\.\\d+)?)\\s*%';
+/**
+ * The company, written as § by `asSubject`, opening a clause and followed at once by its close, its move or both.
+ * Anything else that rose or fell in the sentence, such as an index or a second company, is not the company's own.
+ */
+const OWN_FIGURES = new RegExp(
+  "(?:^\\W*(?:(?:and|but|as|while|today),? )?|[,;:] (?:(?:and|but|as|while|whereas|yet) )?| (?:while|whereas|but) |[%\\d] and )(?:(?:the )?shares (?:of|in) )?§(?: \\(§\\))?(?:'s)?(?: (?:shares?|stock|(?:share )?price))?(?: (?:also|only|just))? "
+  + `(?:${CLOSED}|${MOVED})(?:,? and (?:it )?(?:${CLOSED}|${MOVED}))?`, 'gi');
+
+/** The sentence with the company's symbol and name both written as §. */
+function asSubject(line: string, company: Company): string {
+  const symbol = company.symbol.replace(/[^A-Za-z0-9]/g, '\\$&');
+  const named = company.name.length >= 5 ? line.replace(new RegExp(`(^|[^\\p{L}\\p{N}])${company.name.split(' ').join('[^\\p{L}\\p{N}]+')}(?![\\p{L}\\p{N}])`, 'giu'), '$1§') : line;
+  return named.replace(new RegExp(`(^|[^A-Za-z0-9.-])${symbol}(?![A-Za-z0-9-]|\\.[A-Za-z0-9])`, 'g'), '$1§');
+}
 
 /** The sentence without the price's own day, so any day left in it is another one. */
 function withoutDay(line: string, day: string): string {
@@ -98,7 +115,7 @@ function withoutDay(line: string, day: string): string {
     return `${name.slice(0, 3)}(?:${name.slice(3)})?`;
   };
   const [weekday, month, number] = [either('weekday'), either('month'), date.getUTCDate()];
-  return line.replace(new RegExp(`\\b(?:(?:${weekday},? )?(?:${number} ${month}|${month} ${number}|${day})(?:,? ${day.slice(0, 4)})?|${weekday})\\b`, 'gi'), '');
+  return line.replace(new RegExp(`\\b(?:on )?(?:(?:${weekday},? )?(?:${number} ${month}|${month} ${number}|${day})(?:,? ${day.slice(0, 4)})?|${weekday})\\b`, 'gi'), '').replace(/\s+/g, ' ').replace(/ (?=[,.;:])/g, '');
 }
 
 /** True when a figure in an answer is the known one, rounded to the places the answer gives. */
@@ -129,12 +146,15 @@ export function companyContradiction(text: string, records: Company[] = []): str
     // close or a multi-day move can legitimately differ from that observation.
     const said = issuer.day ? withoutDay(line, issuer.day) : '';
     if (said && named.length === 1 && !OTHER_TIME.test(said) && !/\b(?:previous|prior|earlier|yesterday|week|month|year|quarter|since|sales|revenue|margin|earnings|profit|EPS|dividend|volume|score|index|sector|forecast|target)\b/i.test(said)) {
-      const close = /\bclosed at (?:USD|US\$|AUD|A\$|\$)\s*([\d,]+(?:\.\d+)?)\b/i.exec(said)?.[1]?.replace(/,/g, '');
-      if (close && issuer.close !== null && !roundsTo(close, issuer.close)) return 'close belongs to another company';
-      const move = OTHER_MEASURE.test(said) ? null : /\b(rose|fell)\s+(?:by\s+)?(\d+(?:\.\d+)?)\s*%/i.exec(said);
-      const signed = move && issuer.move !== null ? issuer.move * (move[1]!.toLowerCase() === 'fell' ? -1 : 1) : null;
-      if (signed !== null && (Math.sign(signed) !== Math.sign(Number(move![2])) || !roundsTo(move![2]!, signed)))
-        return 'move contradicts this company’s daily change';
+      for (const [, close, way, size, thenClose, thenWay, thenSize] of asSubject(said, issuer).matchAll(OWN_FIGURES)) {
+        const price = (close ?? thenClose)?.replace(/,/g, '');
+        if (price && issuer.close !== null && !roundsTo(price, issuer.close)) return 'close belongs to another company';
+        const moved = way ?? thenWay;
+        const percent = size ?? thenSize;
+        if (!moved || !percent || issuer.move === null || OTHER_MEASURE.test(said)) continue;
+        const known = moved.toLowerCase() === 'fell' ? -issuer.move : issuer.move;
+        if (Math.sign(known) !== Math.sign(Number(percent)) || !roundsTo(percent, known)) return 'move contradicts this company’s daily change';
+      }
     }
     if (!issuer.reports.length) continue;
     // A second attribution starts a new group. Unlabelled metrics stay with the
