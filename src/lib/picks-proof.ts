@@ -20,6 +20,7 @@
  * (contracts/ended-listings.json holds the day). A flag raised from that day on is `notItsOwn`. One raised before it whose
  * result would be read on or after it has no price of its own, so a figure saved for it is not used. From 18 January 2027
  * a bought-out idea is compared at what its shares became, by the market test's own rule and figures (`boughtOutAt`).
+ * Until that result is due and saved, the idea is still waiting.
  * The market test (score-test.ts) does not leave these out: it and this count the same ideas while the record holds none.
  *
  * WHAT THE FIGURES ARE. Prices only: dividends are left out of both sides, never one. The fund is the Nasdaq-100
@@ -31,7 +32,7 @@ import { MARKET_DAY_ZONE } from '@/lib/calendar';
 import { endedListing } from '@/lib/ended-listings';
 import { localDayIso } from '@/lib/local-day';
 import { exchangeOf } from '@/lib/market-calendar';
-import { ROUND_TRIP_COST_PCT, SCORE_CHANGED_ON, STRETCH_DAYS, boughtOutAt, countedOnce, oncePerStretch, testScore, type PassMark, type ScoreTestRow } from '@/lib/score-test';
+import { BOUGHT_OUT_COUNT_FROM, ROUND_TRIP_COST_PCT, SCORE_CHANGED_ON, STRETCH_DAYS, boughtOutAt, countedOnce, oncePerStretch, testScore, type PassMark, type ScoreTestRow } from '@/lib/score-test';
 import { firstCountMark } from '@/lib/score-verdict';
 import { MIN_SAMPLE_FOR_CONFIDENCE, type Horizon } from '@/lib/track-record';
 import { tradingDayAfter } from '@/lib/trading/pretend-trades';
@@ -155,25 +156,33 @@ export function picksProof(
   const noFund: ProofIdea[] = [];
   const notItsOwn: ProofIdea[] = [];
 
+  /** Its days are up, and so are the nights the job has to save its result. */
+  const pastSaving = (idea: ProofIdea): boolean => {
+    const lastSave = tradingDayAfter(idea.day, DAYS[horizon] + DAYS_TO_SAVE, exchangeOf(idea.symbol));
+    return lastSave !== null && dayOn(now, idea.symbol) > lastSave;
+  };
+
   /** Puts aside an idea whose letters stopped standing for its company before its result could be read. */
   const endedFirst = (row: RaisedFlag, over: ProofIdea[]): boolean => {
     const idea = ideaOf(row);
-    const ended = endedListing(idea.symbol)?.ended;
-    if (!ended) return false;
+    const listing = endedListing(idea.symbol);
+    if (!listing) return false;
+    const { ended } = listing;
     if (ended <= idea.day) {
       notItsOwn.push(idea);
       return true;
     }
     const last = tradingDayAfter(idea.day, DAYS[horizon], exchangeOf(idea.symbol));
     if (last === null || ended > last) return false;
-    over.push(idea);
+    // Bought, not renamed, and due once the bought-out rule counts: its saved row is still to get a result.
+    if (over === noPrice && listing.now === null && last >= BOUGHT_OUT_COUNT_FROM && !pastSaving(idea)) running.push({ ...idea, endsOn: last });
+    else over.push(idea);
     return true;
   };
 
   const unmeasured = (row: RaisedFlag, over: ProofIdea[]) => {
     const idea = ideaOf(row);
-    const lastSave = tradingDayAfter(idea.day, DAYS[horizon] + DAYS_TO_SAVE, exchangeOf(idea.symbol));
-    if (lastSave === null || dayOn(now, idea.symbol) <= lastSave) running.push({ ...idea, endsOn: tradingDayAfter(idea.day, DAYS[horizon], exchangeOf(idea.symbol)) });
+    if (!pastSaving(idea)) running.push({ ...idea, endsOn: tradingDayAfter(idea.day, DAYS[horizon], exchangeOf(idea.symbol)) });
     else over.push(idea);
   };
 
