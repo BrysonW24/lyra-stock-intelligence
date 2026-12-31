@@ -85,6 +85,8 @@ echo "migrate-from-zero: asserting stories are counted by New York day, a missin
 $PSQL -f scripts/count-story-days.sql
 echo "migrate-from-zero: asserting a correction, an import of sales and a part sale are saved whole or not at all, by their owner only (scripts/saves-in-one-step.sql)"
 $PSQL -f scripts/saves-in-one-step.sql
+echo "migrate-from-zero: asserting a kept close stands after ten days, a gap says why, and no reader can reach either (scripts/price-history.sql)"
+$PSQL -f scripts/price-history.sql
 
 tables=$($PSQL -t -A -c "select count(*) from information_schema.tables where table_schema = 'public'")
 echo ""

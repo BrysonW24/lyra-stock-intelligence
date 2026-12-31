@@ -680,6 +680,8 @@
         "workers/intelligence_worker/",
         "workers/dividends/",
         "supabase/migrations/094_dividends.sql",
+        "workers/price_history/",
+        "supabase/migrations/169_price_history.sql",
         "supabase/migrations/160_next_results.sql",
         "supabase/migrations/162_company_story_days.sql",
         "workers/crossover/",
