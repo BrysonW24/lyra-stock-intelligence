@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { amountSays, endWords } from '@/components/gov/award-figures';
 import { GovAwardsView } from '@/components/gov/GovAwardsView';
+import { subsignalWords } from '@/lib/emerging-winner/words';
 import type { GovAward } from '@/lib/gov-awards';
 import { normaliseAward } from '@/lib/ingestion/usaspending';
 
@@ -27,6 +28,8 @@ it('says it for the list, for each company and on an opened contract', () => {
   const { open } = show(award());
   expect(screen.getByRole('region', { name: 'Every contract' }).textContent).toContain('Reported award amount for each: money committed so far');
   expect(screen.getByRole('region', { name: 'Who is winning them' }).textContent).toContain('Each total adds up reported award amounts.');
+  expect(screen.getByRole('region', { name: 'Who is winning them' }).textContent).toContain('It covers only the contracts listed here, over their whole life.');
+  expect(screen.getByRole('region', { name: 'Who is winning them' }).textContent).toContain('A contract won by a subsidiary under another name is not counted.');
   open();
   expect(screen.getByRole('group', { name: 'Power works' }).textContent).toContain('Reported award amount: money committed so far');
   expect(screen.getByRole('region', { name: "AMSC's contracts" }).textContent).toContain('US$5.0M in reported award amounts');
@@ -64,4 +67,8 @@ it('says what the amount means for US awards only', () => {
   expect(amountSays([{ region: 'US' }], ' for each')).toBe('Reported award amount for each: money committed so far');
   expect(amountSays([{ region: 'US' }, { region: 'AU' }], ' for each')).toBe('Reported award amount for each');
   expect(amountSays([])).toBe('Reported award amount');
+});
+
+it("names the model's own total with its period, so the two are not read as one", () => {
+  expect(subsignalWords('contract_value_usd')).toBe('Net obligations over 2 years (USD)');
 });

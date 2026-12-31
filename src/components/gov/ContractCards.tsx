@@ -45,8 +45,15 @@ export function OnRecordCard({ awards, readAt, className = '' }: { awards: GovAw
 const lineOf = (row: RowCloses | undefined) => (row && row.line.length > 1 ? <Spark values={row.line} /> : undefined);
 /** Under a card with prices: what its lines cover, or that the prices were not read. */
 const NOT_READ = 'Prices could not be read just now.';
-/** What a company's total adds up, said once under its card. */
-const TOTALS_ARE = 'Each total adds up reported award amounts.';
+/**
+ * What a company's total adds up and leaves out, said once under its card. The ranking model's own figure is another
+ * thing: the net of every contract change in two years, so it is named with its period (emerging-winner/words.ts).
+ */
+const TOTALS_ARE = [
+  'Each total adds up reported award amounts.',
+  'It covers only the contracts listed here, over their whole life.',
+  'A contract won by a subsidiary under another name is not counted.',
+];
 
 /** Companies shown before "Show all". */
 const FIRST_COMPANIES = 3;
@@ -59,7 +66,7 @@ export function WinnersCard({ winners, names, prices, all, onAll, onOpen }: { wi
       <ListCard
         title="Who is winning them"
         sub={shown.some(({ symbol }) => lineOf(prices.rows[symbol])) ? 'Lines show 30 days' : undefined}
-        foot={[TOTALS_ARE, ...(prices.status === 'failed' ? [NOT_READ] : [])]}
+        foot={[...TOTALS_ARE, ...(prices.status === 'failed' ? [NOT_READ] : [])]}
         actions={winners.length > FIRST_COMPANIES ? <Action quiet wide onClick={() => onAll(!all)}>{all ? 'Show fewer' : `Show all ${winners.length} companies`}</Action> : undefined}
       >
         {shown.map((winner) => {
