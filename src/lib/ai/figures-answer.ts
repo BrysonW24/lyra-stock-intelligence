@@ -64,7 +64,7 @@ export const FIGURES_ONLY_LEADS: Record<FiguresReason, string> = {
 };
 /** The same, over an answer that is not the scan's figures: the calendar, a lesson, a page to open. */
 export const TOPIC_LEADS: Record<FiguresReason, string> = {
-  not_configured: "A model is unavailable here. This comes from Lyra's own pages.",
+  not_configured: "A model is unavailable here, so this comes from Lyra's own pages.",
   used_up: "Lyra's free answers are used up for the moment, so this comes from Lyra's own pages.",
   unavailable: "Lyra's free model could not answer just now, so this comes from Lyra's own pages.",
 };
