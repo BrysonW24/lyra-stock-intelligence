@@ -20,7 +20,8 @@ const LATER = [
 /** All the debt in one figure. Some are before issue costs, so they run a little above the balance sheet. */
 const EVERYTHING = ['DebtLongtermAndShorttermCombinedAmount', 'DebtInstrumentCarryingAmount', 'DebtInstrumentFaceAmount', 'NotesPayable'];
 /** The balance sheet's own total, with finance leases on top. Long-term debt that comes to about this much is the whole. */
-const WITH_LEASES = 'LongTermDebtAndCapitalLeaseObligationsIncludingCurrentMaturities';
+const WITH_LEASES = ['LongTermDebtAndCapitalLeaseObligationsIncludingCurrentMaturities', 'DebtAndCapitalLeaseObligations'];
+const LEASES = 'FinanceLeaseLiability';
 const DUE_NEXT_YEAR = 'LongTermDebtMaturitiesRepaymentsOfPrincipalInNextTwelveMonths';
 /** Other names for what is due within a year. They can hold commercial paper too. */
 const SHORT = ['DebtCurrent', 'ShortTermBorrowings'];
@@ -53,11 +54,35 @@ function parts(held: Held): { later: number | null; due: number | null; paper: b
   const owing = given.filter((pair) => pair.later! > 0 || (pair.due ?? 0) > 0);
   if (owing.length > 1) return { later: null, due: plainDue, paper: false };
   const pair = owing[0] ?? given[0];
+  // Notes of another kind due within a year, for a different amount: a second debt, or the same one again. It does not say.
+  const otherDue = others.some((other) => other !== pair && (other.due ?? 0) > 0 && other.due !== pair?.due);
+  if (pair && otherDue) return { later: null, due: plainDue, paper: false };
   return pair ? { ...pair, due: pair.due ?? plainDue } : { later: null, due: plainDue, paper: false };
+}
+
+/**
+ * Marriott files all its debt only together with its leases, and US$23m of it as `LongTermDebt`. Where the leases are 1% of
+ * that total or less, the rest is the debt to within 1%, whether or not they were in it. Null when they are larger.
+ */
+function lessLeases(held: Held): LongTermDebt | null {
+  const total = first(held, WITH_LEASES);
+  const leases = held(LEASES);
+  if (total === null || leases === null || leases > total * (1 - SAME)) return null;
+  const due = held('LongTermDebtAndCapitalLeaseObligationsCurrent') ?? 0;
+  // The name without `LongTerm` is every debt, commercial paper with it.
+  return { amount: total - leases, due, dueHoldsPaper: held(WITH_LEASES[0]!) === null };
 }
 
 /** Null when the filings give no long-term debt, or only a part of it. */
 export function longTermDebt(held: Held): LongTermDebt | null {
+  const named = byName(held);
+  const total = first(held, WITH_LEASES);
+  // Far less than the total with leases, by more than the leases: a part, whatever its name says.
+  if (named && (total === null || named.amount >= (total - (held(LEASES) ?? 0)) * COULD_BE_WHOLE)) return named;
+  return lessLeases(held);
+}
+
+function byName(held: Held): LongTermDebt | null {
   const whole = held('LongTermDebt');
   const { later, due, paper } = parts(held);
   if (later !== null && due !== null) {
@@ -66,6 +91,8 @@ export function longTermDebt(held: Held): LongTermDebt | null {
   }
   const found = Math.max(whole ?? 0, later ?? 0);
   if (whole === null && later === null) return null;
+  // Ondas filed US$0.3m as `LongTermDebt` beside US$15.6m of convertible notes: less than one part is not the whole.
+  if (later === null && LATER.some(([after]) => (held(after) ?? 0) * SAME > found)) return null;
 
   const all = everything(held);
   const short = first(held, SHORT);
@@ -75,7 +102,7 @@ export function longTermDebt(held: Held): LongTermDebt | null {
   const holdsBoth = whole !== null && later !== null && later < whole * SAME;
   const noneDue = !someDue && (short !== null || next !== null);
   // Otherwise it must be about all the debt there is. `LongTermDebt` by itself is then taken at its name.
-  const leases = held(WITH_LEASES);
+  const leases = first(held, WITH_LEASES);
   const isTotal = later === null && leases !== null && found >= leases * NEARLY_ALL;
   if (holdsBoth || noneDue || isTotal || (found >= all * NEARLY_ALL && (later === null || !someDue))) {
     return { amount: found, due: due ?? (holdsBoth ? whole! - later! : 0), dueHoldsPaper: false };

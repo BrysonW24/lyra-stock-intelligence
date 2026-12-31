@@ -84,7 +84,8 @@ describe('debt under the names that were not read, or were only a part', () => {
     const got = readOn(symbol, reportDay(symbol, periodEnd))!;
     expect(got.periodEnd).toBe(periodEnd);
     // Cognizant's filing does not say its US$33m of short-term debt belongs to the US$543m, so neither is given as the whole.
-    if (symbol === 'CTSH') expect(got.longTermDebt).toBeNull();
+    // Ondas files four kinds of note due within a year, and which of them belong together is not said.
+    if (symbol === 'CTSH' || symbol === 'ONDS') expect(got.longTermDebt).toBeNull();
     // PayPal's part due within a year is in its repayment table before costs, US$1m over what the note prints.
     else expectAmount(got.longTermDebt, later + due - leases, 1.5);
   });

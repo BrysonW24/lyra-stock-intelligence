@@ -25,6 +25,25 @@ describe('long-term debt', () => {
     expect(owed({ LongTermDebt: 0, LongTermNotesPayable: 80, NotesPayableCurrent: 10 })).toBe(90);
   });
 
+  it('takes a total filed with leases, less the leases, over a small part under the plain name', () => {
+    // Marriott, 2025.
+    const marriott = { LongTermDebt: 23, DebtAndCapitalLeaseObligations: 16204, LongTermDebtAndCapitalLeaseObligationsCurrent: 1209 };
+    expect(longTermDebt(filed({ ...marriott, FinanceLeaseLiability: 120 }))).toEqual({ amount: 16084, due: 1209, dueHoldsPaper: true });
+    // Leases not filed, or large enough to matter if they were never in it: not known, and never the 23.
+    expect(owed(marriott)).toBeNull();
+    expect(owed({ ...marriott, FinanceLeaseLiability: 900 })).toBeNull();
+    // Leases are the only thing between the two figures, so the plain name is the whole.
+    expect(owed({ LongTermDebt: 60, DebtAndCapitalLeaseObligations: 100, FinanceLeaseLiability: 40 })).toBe(60);
+  });
+
+  it('does not leave out notes of another kind', () => {
+    // Ondas, 2025 and 2024.
+    expect(owed({ ConvertibleDebtNoncurrent: 3.8, ConvertibleDebtCurrent: 3, NotesPayableCurrent: 1.5 })).toBeNull();
+    expect(owed({ LongTermDebt: 0.3, ConvertibleLongTermNotesPayable: 15.6, ConvertibleDebtNoncurrent: 15.9 })).toBeNull();
+    // The same amount under two names is one debt.
+    expect(owed({ ConvertibleLongTermNotesPayable: 2.8, ConvertibleNotesPayableCurrent: 25.7, ConvertibleDebtCurrent: 25.7 })).toBe(28.5);
+  });
+
   it('keeps the whole when it is one, a rounding apart or well below the amount borrowed', () => {
     expect(owed({ LongTermDebt: 77100, LongTermDebtNoncurrent: 76073, LongTermDebtCurrent: 1049 })).toBe(77100);
     expect(owed({ LongTermDebt: 90 })).toBe(90);
