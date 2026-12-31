@@ -33,6 +33,30 @@ describe("Lyra's own P/E, with what makes it", () => {
     expect(said()).toContain('read Tue 29 Dec');
   });
 
+  it('prints figures close enough that the sum on them gives the printed answer', () => {
+    // 14.68bn shares at US$50.00 on US$10.44bn is 70.3; on "15bn" and "US$10bn" a reader would get 75.
+    draw({ ...ROW, diluted_shares: '14680000000', profit_usd: '10440000000' });
+    expect(said()).toContain('the price is 70.3 times');
+    expect(said()).toContain('times 14.7bn shares, divided by US$10.4bn of profit.');
+    cleanup();
+    draw({ ...ROW, diluted_shares: '1044000000', profit_usd: '999600000' });
+    expect(said()).toContain('times 1.04bn shares, divided by US$1bn of profit.');
+  });
+
+  it.each(['not_with_sec', 'unclear_company'])('links no reports when SEC has no one company for the name: %s', (reason) => {
+    draw({ ...ROW, profit_usd: null, profit_from: null, profit_to: null, no_profit_reason: reason });
+    expect(said()).toContain('Lyra has no P/E of its own from the SEC filings.');
+    expect(screen.queryByRole('link')).toBeNull();
+    expect(said()).not.toContain('Its reports');
+  });
+
+  it('opens every form for a company that reports from abroad, whose reports are not 10-K or 10-Q', () => {
+    draw({ ...ROW, profit_usd: null, profit_from: null, profit_to: null, no_profit_reason: 'foreign_accounts' });
+    const href = screen.getByRole('link', { name: 'Its reports at SEC' }).getAttribute('href');
+    expect(href).toContain('CIK=XYZ');
+    expect(href).not.toContain('type=');
+  });
+
   it("says why it can differ from the supplier's, only when the supplier's is printed", () => {
     draw(ROW);
     expect(said()).toContain('The P/E above is from Finnhub, which gives no price day or profit period, so the two can differ.');
