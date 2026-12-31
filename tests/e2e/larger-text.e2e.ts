@@ -155,7 +155,7 @@ for (const width of [320, 375, 1280]) {
     await page.addInitScript(() => localStorage.setItem('lyra.tourSeen', 'true'));
     await page.goto('/plan');
     await page.getByRole('textbox', { name: 'Ticker or company' }).fill('NVDA');
-    await page.getByRole('button', { name: 'Plan it' }).click();
+    await page.getByRole('textbox', { name: 'Ticker or company' }).press('Enter');
     await page.getByRole('textbox', { name: 'Price you would buy at' }).fill('100');
     await page.getByRole('textbox', { name: 'Get out at (stop)' }).fill('90');
     await page.getByRole('textbox', { name: 'Hope to sell at' }).fill('125');
