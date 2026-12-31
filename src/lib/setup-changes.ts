@@ -1,6 +1,7 @@
 import { exchangeOf, isTradingDayOn } from '@/lib/market-calendar';
 import { shiftDay } from '@/lib/market-story/load';
 import { sessionDayWords } from '@/lib/local-day';
+import { comparedDelta } from '@/lib/score-comparison';
 import { byScoreDesc, isKnown } from '@/lib/score-words';
 import type { SignalRow } from '@/types/scanner';
 
@@ -11,18 +12,20 @@ export interface SetupChange {
   kind: 'New' | 'Left';
 }
 
-type Row = Pick<SignalRow, 'symbol' | 'score' | 'scoreDelta' | 'sample'>;
+type Row = Pick<SignalRow, 'symbol' | 'score' | 'scoreDelta' | 'scoredOn' | 'dailyComparison' | 'sample'>;
 
 /**
  * The names whose score crossed the engine's strong line since the read before, new ones first, highest
- * score first in each. A first scan has no earlier score, so it crosses nothing. A sample row is left out
+ * score first in each. A first scan has no earlier score, so it crosses nothing,
+ * and nor does a change that spans a missing trading day. A sample row is left out
  * unless the whole screen is the marked demo.
  */
 export function setupChanges(signals: readonly Row[], strongLine: number, samples = false): SetupChange[] {
   const rows = signals.flatMap((signal): SetupChange[] => {
-    if ((signal.sample && !samples) || !isKnown(signal.score) || !isKnown(signal.scoreDelta)) return [];
+    const delta = comparedDelta(signal);
+    if ((signal.sample && !samples) || !isKnown(signal.score) || !isKnown(delta)) return [];
     const now = signal.score >= strongLine;
-    const before = signal.score - signal.scoreDelta >= strongLine;
+    const before = signal.score - delta >= strongLine;
     return now === before ? [] : [{ symbol: signal.symbol, score: signal.score, kind: now ? 'New' : 'Left' }];
   });
   const of = (kind: SetupChange['kind']) => rows.filter((row) => row.kind === kind).sort(byScoreDesc);

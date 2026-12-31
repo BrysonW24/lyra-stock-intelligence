@@ -1,10 +1,10 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { HeadlineFigure, Notice } from '@/components/ScreenKit';
+import { HeadlineFigure } from '@/components/ScreenKit';
 import { Spark } from '@/components/ScreenKitCharts';
 import { SKELETON } from '@/components/phone/Figure';
-import { useCloses } from '@/components/radar/OpenedPrice';
+import { ClosesNotRead, useCloses } from '@/components/radar/OpenedPrice';
 import { previousSessionClose } from '@/components/radar/finished-closes';
 import { PRICE_RISK } from '@/components/smallcaps/price-risk';
 import { formatSharePrice } from '@/lib/format';
@@ -33,7 +33,7 @@ export function SmallCapPrice({ symbol, stored }: { symbol: string; stored?: Sto
     // A change that prints as nought has no sign, as its percent has none.
     const sign = change === null || money(Math.abs(change)) === money(0) ? '' : change < 0 ? '-' : '+';
     return (
-      <PriceBox source="Daily closes: Yahoo Finance">
+      priceBox(<>
         <HeadlineFigure
           label="Last close"
           value={money(last.value)}
@@ -41,14 +41,14 @@ export function SmallCapPrice({ symbol, stored }: { symbol: string; stored?: Sto
           note={`${withWeekday(last.date)}${month.length > 1 ? ' · 30-day line' : ''}`}
         />
         <Spark card values={month} />
-      </PriceBox>
+      </>, 'Daily closes: Yahoo Finance')
     );
   }
   if (stored) {
     return (
-      <PriceBox>
-        <HeadlineFigure label="Last close" value={formatSharePrice(stored.close, stored.currency)} note={withWeekday(stored.day)} />
-      </PriceBox>
+      priceBox(
+        <HeadlineFigure label="Last close" value={formatSharePrice(stored.close, stored.currency)} note={withWeekday(stored.day)} />,
+      )
     );
   }
   if (closes.kind === 'reading') {
@@ -59,10 +59,11 @@ export function SmallCapPrice({ symbol, stored }: { symbol: string; stored?: Sto
       </section>
     );
   }
-  return <Notice kind="trouble" headline="Data unavailable" lines={['The price could not be read just now.']} />;
+  return <section aria-label="Price"><ClosesNotRead again={closes.kind === 'failed' ? closes.again : undefined} line="The price could not be read just now." /></section>;
 }
 
-function PriceBox({ source, children }: { source?: string; children: ReactNode }) {
+/** Called, not mounted: the card is then the same element in every state, and keeps focus when a reader tries again. */
+function priceBox(children: ReactNode, source?: string) {
   return (
     <section aria-label="Price" className="terminal-panel grid gap-[12px] rounded-panel p-[16px]">
       <div className="flex items-end justify-between gap-[12px]">{children}</div>

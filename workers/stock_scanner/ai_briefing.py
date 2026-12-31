@@ -41,7 +41,7 @@ from workers.stock_scanner.briefing_guard import (
     parse_desk_notes,
     parse_items,
 )
-from workers.stock_scanner.briefing_subscribers import SubscriberOutcome, deliver_to_subscribers, load_subscribers
+from workers.stock_scanner.briefing_subscribers import SubscriberOutcome, deliver_to_subscribers, load_subscribers, without_scheduled_chats
 from workers.stock_scanner.briefing_text import (
     TELEGRAM_LIMIT,
     THEME_STYLE,
@@ -78,6 +78,7 @@ from workers.stock_scanner.daily_read import (
     month_spend,
     parse_clock,
     quiet_now,
+    scheduled_chat,
 )
 from workers.stock_scanner.ended_listings import still_listed
 from workers.stock_scanner.feedback import last_part_markup, taps_reach_the_webhook, webhook_takes_taps
@@ -649,7 +650,7 @@ def load_universe_symbols(client: Any) -> list[str]:
     return sorted({str(row.get("symbol") or "").upper() for row in still_listed(result.data) if row.get("symbol")})
 
 
-def load_user_ids(client: Any, repository: SupabaseRepository, default_user_id: str) -> list[str]:
+def load_user_ids(client: Any, repository: SupabaseRepository, default_user_id: str, unread: list[str] | None = None) -> list[str]:
     """Everyone with an account - the briefing is for people who have the app, not only those with
     a position on file. Falls back to the digest's active-user list if profiles cannot be read."""
     ids: list[str] = []
@@ -659,6 +660,8 @@ def load_user_ids(client: Any, repository: SupabaseRepository, default_user_id: 
         ids = [str(row.get("id")) for row in every_row(lambda: client.table("profiles").select("id").order("id")) if row.get("id")]
     except Exception as exc:  # noqa: BLE001 - a profiles read failure must not stop the briefing
         LOGGER.warning("could not list profiles (%s) - using the active-user list", type(exc).__name__)
+        if unread is not None:
+            unread.append("profiles")
     if not ids:
         try:
             ids = list(repository.load_active_user_ids())
@@ -674,10 +677,35 @@ def load_user_ids(client: Any, repository: SupabaseRepository, default_user_id: 
 
 
 def already_sent_today(*, users_attempted: int, users_deduped: int, subscribers_attempted: int, operator_error: str | None) -> bool:
-    """True when the only thing tried was account readers and every one was deduped - the briefing
-    reached them on an earlier run today. Any other channel tried, or any failed/suppressed reader,
-    keeps the exit red."""
+    """True when the only thing tried was account readers and every one was deduped - an earlier run
+    today already asked for their copy; unreached_before says whether any arrived. Any other channel
+    tried, or any failed/suppressed reader, keeps the exit red."""
     return users_attempted > 0 and users_deduped == users_attempted and subscribers_attempted == 0 and not operator_error
+
+
+def unreached_before(runs: list[dict[str, Any]], today: date) -> int:
+    """How many accounts today's earlier tries left without a copy, when none of those tries reached anyone.
+
+    The router refuses a second copy to every account it was asked about before, a muted one and one whose send
+    failed included, so a refusal alone does not say the briefing arrived. 0 when an earlier try reached somebody,
+    when one never finished (it may have sent before it stopped), and when there was none."""
+    unreached = 0
+    for run_row in runs:
+        payload = _payload(run_row)
+        if payload.get("rehearsal") or not payload.get("items") or payload.get("date_attempted") != today.isoformat():
+            continue
+        if run_row.get("status") == "running" or payload.get("operator_delivered") or payload.get("users_reached") or payload.get("subscribers_reached"):
+            return 0
+        held = int(payload.get("users_not_due") or 0) + int(payload.get("users_deduped") or 0)
+        unreached = max(unreached, int(payload.get("users_attempted") or 0) - held)
+    return unreached
+
+
+# What the run row says when the second try finds that the first reached nobody.
+NOBODY_GOT_A_COPY = "no account is known to have got a copy: today's earlier try reached nobody, and the app does not take the same briefing twice"
+
+# The router's words for an account with nothing connected (src/lib/notifications/router.ts): it was never due a copy.
+NO_CHANNELS = "no channels"
 
 
 def day_outcome(
@@ -693,7 +721,9 @@ def day_outcome(
     exists but reached nobody also stays open (resent, not re-researched).
 
     A rerun where every account reader was deduped (`already_sent`) is recorded for what it is: the
-    briefing reached them earlier today, so it is a success and the day is closed, matching the exit code."""
+    briefing reached them earlier today, so it is a success and the day is closed, matching the exit code.
+    `run` passes the same flag when the earlier try reached nobody: the day closes so /briefing keeps the
+    edition, but it puts the reason on the row and exits red."""
     external_failure = reason in ("billing", "no_key", "no_library", "connection", "rate_limit") or reason.startswith("api_")
     day_done = not external_failure and (briefing_delivered or already_sent or not briefing_exists)
     if briefing_delivered or already_sent or (researched and not briefing_exists):
@@ -725,6 +755,12 @@ def run(now: datetime | None = None) -> int:
         LOGGER.info("Supabase is not configured - demo mode, no briefing.")
         return 0
     client = repository.client
+    operator_opted_out = operator_chat and not rehearsal and scheduled_chat(client, settings.default_user_id, chat_id)
+    if operator_opted_out:
+        LOGGER.info("The operator's chat receives scheduled briefings only - no copy for it.")
+        operator_chat = False
+        if not settings.notification_dispatch_enabled and not subscriber_channels:
+            return 0
     force = rehearsal or _truthy("BRIEFING_FORCE")
     reader_zone = ZoneInfo(os.getenv("SUMMARY_TIMEZONE", "").strip() or DEFAULT_TIMEZONE)
     local_now = now.astimezone(reader_zone)
@@ -732,6 +768,10 @@ def run(now: datetime | None = None) -> int:
 
     if not force and not due(local_now, parse_clock(os.getenv("BRIEFING_SEND_AT", ""), parse_clock(DEFAULT_SEND_AT, clock_time(20, 0)))):
         LOGGER.info("Not yet the reader's send time (%s local) - nothing sent.", local_now.strftime("%H:%M"))
+        return 0
+
+    if not force and quiet_now(os.getenv("SUMMARY_QUIET_HOURS", DEFAULT_QUIET_HOURS), local_now):
+        LOGGER.info("Quiet hours (%s local) - nothing researched or sent.", local_now.strftime("%H:%M"))
         return 0
 
     month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
@@ -764,6 +804,7 @@ def run(now: datetime | None = None) -> int:
         research_result = Research(kept, desk_notes=desk_notes, model=str(pending.get("model") or model), effort=str(pending.get("effort") or configured_effort), searches=int(pending.get("searches") or 0), fetches=int(pending.get("fetches") or 0), reason="resend")
         removed = int(pending.get("removed") or 0)
         removed_categories = [str(c) for c in (pending.get("removed_categories") or [])]
+        researched_at = pending.get("researched_at")
         LOGGER.info("Resending today's stored briefing (%d items) - the research is not repeated.", len(kept))
     else:
         covered_urls, covered_lines = covered_from_runs(runs, today - timedelta(days=COVERED_DAYS))
@@ -782,6 +823,7 @@ def run(now: datetime | None = None) -> int:
                 effort = DEFAULT_EFFORT
             brief = research_brief(now, reader_zone, covered_lines, universe, max_searches=max_searches, max_fetches=max_fetches)
             research_result = research(brief, model=model, effort=effort, max_searches=max_searches, max_fetches=max_fetches)
+        researched_at = datetime.now(timezone.utc).isoformat() if research_result.reason == "ok" else None
         outcome: GuardOutcome = guard_briefing(research_result.items, seen=research_result.seen, fetched=research_result.fetched, covered=covered_urls, universe=set(universe))
         kept, removed, removed_categories = outcome.kept, len(outcome.removed), outcome.categories
         removed_detail = [{"headline": item.headline, "theme": item.theme, "reasons": reasons} for item, reasons in outcome.removed]
@@ -793,6 +835,7 @@ def run(now: datetime | None = None) -> int:
     ledger: dict[str, Any] = {
         "date": None,  # set only once something was delivered; a stored, undelivered briefing is resent
         "date_attempted": today.isoformat(),
+        "researched_at": researched_at,  # kept through a resend, so /briefing never shows the resend's time
         "items": [item.to_dict() for item in kept],
         "desk_notes": desk_notes,
         "searched": research_result.searched,
@@ -900,12 +943,13 @@ def run(now: datetime | None = None) -> int:
         elif not operator_delivered:
             operator_error = delivery.error_message
 
-    users_attempted = users_reached = users_deduped = 0
+    users_attempted = users_reached = users_deduped = users_not_due = 0
+    unread: list[str] = []  # the reader lists that could not be read: an unread list is never an empty one
     if kept and settings.notification_dispatch_enabled:
         title = router_title(kept, day_label)
         body = router_body(kept)
         event_payload = {"date": today.isoformat(), "items": ledger["items"], "desk_notes": desk_notes}
-        for user_id in load_user_ids(client, repository, settings.default_user_id):
+        for user_id in load_user_ids(client, repository, settings.default_user_id, unread):
             users_attempted += 1
             result = dispatch_notification(
                 settings,
@@ -925,6 +969,8 @@ def run(now: datetime | None = None) -> int:
                 users_reached += 1
             elif outcome == "deduped":
                 users_deduped += 1
+            elif outcome == "suppressed" and operator_opted_out and (user_id == settings.default_user_id or (result.response or {}).get("routeReason") == NO_CHANNELS):
+                users_not_due += 1
 
     # The subscribe-by-link audience (no account): the same checked items, reordered per person -
     # their holdings first, then their topics - on Telegram through the app's bot or by email. Each
@@ -932,7 +978,7 @@ def run(now: datetime | None = None) -> int:
     subscribers = SubscriberOutcome()
     if kept:
         subscribers = deliver_to_subscribers(
-            client, load_subscribers(client), items=kept, day_label=day_label, desk_notes=desk_notes, today=today, settings=settings, silent=silent,
+            client, without_scheduled_chats(client, load_subscribers(client, unread), unread), items=kept, day_label=day_label, desk_notes=desk_notes, today=today, settings=settings, silent=silent,
             generation_id=keyboard_id, fun_fact=fun_fact,
         )
 
@@ -945,13 +991,27 @@ def run(now: datetime | None = None) -> int:
     # stays open so the later firing tries again: the first forced run (2026-10-08) claimed the
     # day on a billing failure, which would have silenced that evening's real attempt after the
     # top-up. A briefing that exists but reached nobody also stays open (resent, not re-researched).
-    already_sent = briefing_exists and not briefing_delivered and already_sent_today(
+    all_refused = briefing_exists and not briefing_delivered and already_sent_today(
         users_attempted=users_attempted, users_deduped=users_deduped, subscribers_attempted=subscribers.attempted, operator_error=operator_error
+    )
+    # Every copy refused as a repeat is good news only when an earlier try got one through.
+    unreached = unreached_before(runs, today)
+    already_sent = all_refused and not unreached
+    nobody_got_it = all_refused and unreached > 0
+    # The operator chose scheduled briefings only and nobody else was due a copy. Nothing failed, so the day closes
+    # and /briefing shows the edition. An account with nothing connected was not due one either. Any other reader who
+    # got nothing, a muted one included, still keeps the run red.
+    nobody_due = (
+        briefing_exists and not briefing_delivered and operator_opted_out and not unread and subscribers.attempted == 0 and users_not_due + users_deduped == users_attempted
+        and not (users_deduped and unreached)
     )
     status, error, day_done = day_outcome(
         reason=research_result.reason, note=research_result.note, briefing_exists=briefing_exists, briefing_delivered=briefing_delivered,
-        already_sent=already_sent, researched=researched, operator_error=operator_error,
+        already_sent=already_sent or nobody_due or nobody_got_it, researched=researched, operator_error=operator_error,
     )
+    if nobody_got_it:
+        # Another try would be refused too, so the day closes and /briefing keeps the edition. The run still ends red.
+        error = NOBODY_GOT_A_COPY
     record_run(
         client,
         run_id,
@@ -963,6 +1023,8 @@ def run(now: datetime | None = None) -> int:
             "operator_delivered": operator_delivered,
             "users_attempted": users_attempted,
             "users_reached": users_reached,
+            "users_deduped": users_deduped,
+            "users_not_due": users_not_due,
             "subscribers_attempted": subscribers.attempted,
             "subscribers_reached": subscribers.reached,
             "subscribers_already": subscribers.already,
@@ -983,6 +1045,12 @@ def run(now: datetime | None = None) -> int:
         # A rerun after the briefing already went out: the router refused every copy as a duplicate.
         # That is success, not a failure to deliver (same rule as the RBA job).
         LOGGER.info("The briefing was already sent earlier today (%d account readers, all deduped).", users_deduped)
+        return 0
+    if nobody_got_it:
+        LOGGER.error("Nobody got tonight's briefing: %s. The edition is on /briefing.", NOBODY_GOT_A_COPY)
+        return 1
+    if nobody_due:
+        LOGGER.info("Nobody was due a copy: the operator's chat takes scheduled briefings only. The edition is on /briefing.")
         return 0
     if briefing_exists and not briefing_delivered:
         LOGGER.error("The briefing was NOT delivered anywhere: %s", operator_error or "no channel reached anyone")

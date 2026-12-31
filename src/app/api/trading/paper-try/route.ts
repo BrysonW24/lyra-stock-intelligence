@@ -1,10 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { guardAiRoute } from '@/lib/api/ai-guard';
+import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { alertOwner, SIGN_IN_UNREAD } from '@/lib/trading/paper-account-repo';
 import { PaperIdeaInput } from '@/lib/trading/paper-idea';
 import { PAPER_BOT_MAX_SHARES } from '@/lib/trading/paper-bot-link';
 import { dollarLine } from '@/lib/trading/paper-dollar';
+import { reasonDays } from '@/lib/trading/paper-reasons-repo';
 import { fillPaperTry, offerPaperTry, wasBought } from '@/lib/trading/paper-try';
 
 export const dynamic = 'force-dynamic';
@@ -53,7 +55,13 @@ export async function POST(request: NextRequest) {
     if (reader.owner === null) return NextResponse.json({ ok: false, signIn: true, reason: 'Sign in to keep a pretend trade.' }, { status: 401 });
 
     const { data } = asked;
-    if (data.action === 'offer') return NextResponse.json(await offerPaperTry({ symbol: data.symbol, shares: data.shares, caller: guard.identity }));
+    if (data.action === 'offer') {
+      const offer = await offerPaperTry({ symbol: data.symbol, shares: data.shares, caller: guard.identity });
+      if (!offer.ok) return NextResponse.json(offer);
+      // The three questions are shown only where their answers can be kept (migration 172).
+      const days = await createSupabaseServerClient().then((client) => reasonDays(client, offer.symbol, offer.priceDay)).catch(() => null);
+      return NextResponse.json(days?.length ? { ...offer, reasonDays: days } : offer);
+    }
     // What became of a buy the sheet has no answer for. It reads, and buys nothing.
     if (data.action === 'bought') return NextResponse.json(await wasBought({ ...data, caller: guard.identity }));
     // The line on "The dollar and this trade": public daily rates, the same for every reader.

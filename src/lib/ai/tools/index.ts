@@ -6,6 +6,7 @@
  * ./runtime so an agent can never call a tool it was not granted.
  */
 import { THEMES, THEME_COMPANIES, SUPPLY_CHAIN_NODES, getThemeCompanies } from '@/lib/world-radar';
+import { roleSourceWords } from '@/lib/theme-library';
 import { FINANCE_FACTS } from '@/lib/finance-facts';
 import { EDUCATION_MODULES, getModuleCorpusText, getModuleHref } from '@/lib/education';
 import { getDashboardData } from '@/lib/data';
@@ -21,7 +22,9 @@ import { buildTradePlan, renderTradePlanText, withMeasuredExpectancyOnly } from 
 import { askRateWords, rateForAsk, type AskRate } from '@/lib/ai/total-rate';
 import { tradingCurrency } from '@/lib/fx';
 import { onePerName } from '@/lib/portfolio-totals';
-import { byScoreDesc, changeText, isKnown, knownScores, NO_SCORE_YET } from '@/lib/score-words';
+import { changeFacts } from '@/lib/score-change';
+import { comparedText } from '@/lib/score-comparison';
+import { byScoreDesc, isKnown, knownScores, NO_SCORE_YET } from '@/lib/score-words';
 import { oneNameLimit } from '@/lib/size-limit';
 import { changesMoney } from '@/lib/symbols';
 import { RESEARCH_AS_OF } from '@/lib/research-as-of';
@@ -65,6 +68,14 @@ function withResearchMonth(item: EvidenceItem): EvidenceItem {
   return item;
 }
 
+const COMPANY_BY_ID = new Map(THEME_COMPANIES.map((c) => [`company:${c.symbol}`, c]));
+
+/** A company's role goes out with its source and day. Added after the search, so the words never decide what is found. */
+function withRoleSource(item: EvidenceItem): EvidenceItem {
+  const company = COMPANY_BY_ID.get(item.id);
+  return company ? { ...item, text: `${item.text} ${roleSourceWords(company)}` } : item;
+}
+
 /** Keyword search over the content layer. Deterministic, no embeddings. Symbol/id hits are boosted. */
 export function searchEvidence(query: string, limit = 6): EvidenceItem[] {
   const terms = query.toLowerCase().split(/[^a-z0-9]+/).filter((t) => t.length > 2);
@@ -83,7 +94,7 @@ export function searchEvidence(query: string, limit = 6): EvidenceItem[] {
     .filter((s) => s.score > 0)
     .sort((a, b) => b.score - a.score)
     .slice(0, limit)
-    .map((s) => withResearchMonth(s.item));
+    .map((s) => withRoleSource(withResearchMonth(s.item)));
 }
 
 /** Deterministic signal snapshot for a symbol (or the top signals when no symbol given). */
@@ -97,7 +108,9 @@ export async function readSignals(symbol?: string) {
   return signals.map((s) => ({
     symbol: s.symbol,
     score: isKnown(s.score) ? s.score : NO_SCORE_YET,
-    scoreChange: changeText(s.scoreDelta, s.score),
+    scoreChange: comparedText(s),
+    // The stock page's own account of the change, or why it gives none.
+    whyScoreChanged: changeFacts(s) ?? undefined,
     rsi: Math.round(s.rsi),
     macdState: s.macdState,
     volumeRatio: Number(s.volumeRatio.toFixed(2)),

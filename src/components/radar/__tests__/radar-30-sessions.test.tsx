@@ -5,16 +5,14 @@
  *
  * The places are checked against the scores by counting, never by calling the app's own sort a second time.
  */
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SignalTable } from '@/components/SignalTable';
-import { RadarList } from '@/components/radar/RadarList';
 import { UpTheListBody } from '@/components/radar/UpTheList';
-import { demoDashboardData } from '@/lib/demo-data';
 import { CLOSES, COVER, MOVED, TOP, upTheList } from '@/lib/market/up-the-list';
 import saved from '@/lib/market/__tests__/fixtures/radar-30-sessions.json';
-import type { SignalRow } from '@/types/scanner';
 import { installMemoryStorage } from '../../../../tests/setup/memory-storage';
+import { expected, radar, replayOf, type Saved } from './replay';
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: () => {}, refresh: () => {}, replace: () => {} }),
@@ -29,33 +27,8 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-const { symbols, sessions } = saved as { symbols: string[]; sessions: Array<{ day: string; scores: Array<number | null> }> };
-type Session = (typeof sessions)[number];
-type Scored = { symbol: string; score: number };
-const scoredIn = ({ scores }: Session): Scored[] => symbols.flatMap((symbol, i) => (scores[i] === null ? [] : [{ symbol, score: scores[i]! }]));
-
-/** A name's place: one more than the names that beat it, or are level with it and earlier in the alphabet. */
-const placeOf = (one: Scored, among: readonly Scored[]) =>
-  1 + among.filter((other) => other.score > one.score || (other.score === one.score && other.symbol < one.symbol)).length;
-const expected = (among: readonly Scored[]) => {
-  const at: string[] = [];
-  for (const one of among) at[placeOf(one, among) - 1] = one.symbol;
-  return at;
-};
-
-const base = demoDashboardData.signals[0]!;
-const rowsOf = (session: Session): SignalRow[] =>
-  scoredIn(session).map(({ symbol, score }) => ({ ...base, symbol, companyName: symbol, score, scoreDelta: null, sample: false, scoredOn: undefined, lastUpdated: `${session.day}T21:00:00Z` }));
-const listed = (container: HTMLElement) => [...container.querySelectorAll('li > button')].map((button) => button.querySelector('.truncate')!.textContent);
-
-function radar(signals: SignalRow[]) {
-  window.history.replaceState(null, '', '/radar');
-  const { container } = render(<RadarList signals={signals} groups={{}} portfolioSymbols={[]} watchlistSymbols={[]} solo={false} readAt={null} readToday={false} />);
-  fireEvent.click(screen.getByRole('button', { name: `Show all ${signals.length}` }));
-  const order = listed(container);
-  cleanup();
-  return order;
-}
+const { symbols, sessions } = saved as Saved;
+const { scoredIn, rowsOf, windows, historyOf } = replayOf(symbols, sessions);
 
 describe('the list, over 30 saved sessions', () => {
   it('covers level scores at the top, thin scans and changed names', () => {
@@ -94,18 +67,6 @@ describe('the list, over 30 saved sessions', () => {
 });
 
 describe('the top eight, over every five saved sessions in a row', () => {
-  const windows = sessions.slice(CLOSES - 1).map((_, i) => sessions.slice(i, i + CLOSES));
-  const historyOf = (window: Session[]) => {
-    const seen = symbols.filter((_, i) => window.some(({ scores }) => scores[i] !== null));
-    return seen.map((symbol) => ({
-      symbol,
-      days: window.flatMap(({ day, scores }) => {
-        const score = scores[symbols.indexOf(symbol)] ?? null;
-        return score === null ? [] : [{ day, score }];
-      }),
-    }));
-  };
-
   it('is drawn only where enough of the names have all five scores', () => {
     const drawn = windows.filter((window) => upTheList(historyOf(window)));
     expect(windows).toHaveLength(26);

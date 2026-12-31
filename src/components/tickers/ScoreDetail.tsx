@@ -14,7 +14,8 @@ import { MacdFigureSource } from '@/components/MacdFigureSource';
 import { formatNumber, formatPercent, formatSignedNumber, formatSignedPercent, toneClass, trendArrow } from '@/lib/format';
 import { isStoredRead, STORED_BARS_LINE } from '@/lib/bar-basis';
 import { figuresShown, macdWord, priceNote, priceText, scoreText, priceTime } from '@/lib/ticker-screen';
-import { changeText, isKnown } from '@/lib/score-words';
+import { comparedDelta, comparedText } from '@/lib/score-comparison';
+import { isKnown } from '@/lib/score-words';
 import { Sentences } from '@/components/Sentences';
 
 /**
@@ -142,7 +143,7 @@ export function ScoreFiguresPanel({ signal, mode }: { signal: SignalRow; mode: T
                     <span className="inline-flex items-center gap-1 text-ink-3">Score <FigureSource id="A04" label="the score" asOf={signal.lastUpdated} sample={signal.sample === true} /></span>
                     <span className="inline-flex items-center justify-end gap-1 text-right text-ink-title">
                       {score === '-' ? '-' : `${score}/100`}
-                      {score === '-' ? null : <span className={toneClass(signal.scoreDelta)}>{changeText(signal.scoreDelta, signal.score)}</span>}
+                      {score === '-' ? null : <span className={toneClass(comparedDelta(signal))}>{comparedText(signal)}</span>}
                       <SignalFigureSource id="A25" signal={signal} solo={solo} />
                     </span>
                     <span className="inline-flex items-center gap-1 text-ink-3">RSI <MetricHelp moduleId="rsi" /></span>

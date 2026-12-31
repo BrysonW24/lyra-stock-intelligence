@@ -128,7 +128,7 @@ export const DEMO_FINDINGS: Finding[] = [
     ],
     relationships: [
       { fromEntityId: 'XORB1', toEntityId: 'theme:space-intelligence', relationshipType: 'exposed_to', confidence: 0.9, evidenceIds: ['ev-xorb1-theme'] },
-      { fromEntityId: 'XORB1', toEntityId: 'node:earth-observation', relationshipType: 'supplies', confidence: 0.8, evidenceIds: ['ev-xorb1-theme', 'ev-xorb1-contract'] },
+      { fromEntityId: 'XORB1', toEntityId: 'node:earth-observation', relationshipType: 'supplies', confidence: 0.8, evidenceIds: ['ev-xorb1-theme', 'ev-xorb1-contract'], steps: [{ stage: 'agreed', evidenceId: 'ev-xorb1-contract' }] },
       { fromEntityId: 'XORB1', toEntityId: 'agency:example-defence', relationshipType: 'won_contract_from', confidence: 0.95, evidenceIds: ['ev-xorb1-contract'] },
       { fromEntityId: 'XIMG1', toEntityId: 'node:earth-observation', relationshipType: 'supplies', confidence: 0.7, evidenceIds: [] },
     ],

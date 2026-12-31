@@ -5,10 +5,12 @@ import { LogoTile } from '@/components/LogoTile';
 import { Action, ICON, ListCard, Notice, SourceLine } from '@/components/ScreenKit';
 import { PageHeader } from '@/components/ScreenKitForms';
 import { FiledPrice } from '@/components/filings/OpenedFiling';
+import { ChangedCard } from '@/components/filings/ChangedCard';
 import { COUNTED_FROM } from '@/components/filings/filed-figure';
 import { filingTitle } from '@/components/filings/filings-words';
 import { getDashboardData } from '@/lib/data';
 import { companyLine, groupsBySymbol } from '@/lib/group-names';
+import { readFilingComparison } from '@/lib/sec/filing-comparison';
 import { filingUrl } from '@/lib/sec/filing-index';
 import { FORM_WORDS, keptFilingIndex, keptFilingsOf } from '@/lib/sec/filings-live';
 import { SCANNED_NAMES } from '@/lib/sec/names';
@@ -23,7 +25,7 @@ const day = new Intl.DateTimeFormat('en-AU', { day: 'numeric', month: 'short', y
 export default async function FilingSummaryPage({ params }: { params: Promise<{ accession: string }> }) {
   const { accession } = await params;
   if (!isAccession(accession)) notFound();
-  const [data, summary] = await Promise.all([getDashboardData(), readFilingSummary(accession)]);
+  const [data, summary, comparison] = await Promise.all([getDashboardData(), readFilingSummary(accession), readFilingComparison(accession)]);
 
   if (!summary || summary === 'unread') {
     return (
@@ -33,6 +35,7 @@ export default async function FilingSummaryPage({ params }: { params: Promise<{ 
           {summary === 'unread' ? (
             <Notice kind="trouble" headline="Lyra could not check for a summary." lines={['Try again later.', 'The filing itself is on SEC EDGAR.']} />
           ) : <Notice headline="Lyra has not summarised this filing." lines={['Only new filings from the companies Lyra scans are summarised, and only when every line can be checked against the filing.', 'The filing itself is on SEC EDGAR.']} />}
+          {comparison && comparison !== 'unread' ? <ChangedCard comparison={comparison} /> : null}
           <Action wide external href={`https://www.sec.gov/edgar/search/#/q=%22${accession}%22`}>Find it on SEC EDGAR</Action>
         </div>
       </AppShell>
@@ -65,6 +68,8 @@ export default async function FilingSummaryPage({ params }: { params: Promise<{ 
           />
         ) : null}
         <FiledPrice symbol={summary.symbol} form={summary.form} filed={summary.filed} covers={covers} />
+        {comparison === 'unread' && ['10-K', '10-Q'].includes(summary.form) ? <Notice headline="Lyra could not check what changed." lines={['Try again later.']} /> : null}
+        {comparison && comparison !== 'unread' ? <ChangedCard comparison={comparison} /> : null}
         <ListCard title="What the filing says" sub={`AI summary · ${readMinutes(summary)} min read`} foot={['Each line opens the passage it came from.']}>
           {summary.lines.map((line) => (
             <li key={line.quote} className="border-b border-line last:border-b-0">

@@ -24,6 +24,7 @@ import { readinessWords } from './readiness-words';
 import { FlagsPanel } from './FlagsPanel';
 import { CliPanel } from './CliPanel';
 import type { PaperBotStart } from '@/lib/trading/paper-bot-link';
+import type { PracticeFormStart } from '@/lib/trading/practice-form';
 import { runErrorText, type Account, type Action as PaperAction, type BotRun, type CliEntry, type Flag, type Intent, type MarketQuote } from './paper-bot-types';
 
 /**
@@ -96,7 +97,7 @@ export function PaperBotView({ isTour, guest = false, start }: {
    * The company and shares the page's address named (src/lib/trading/paper-bot-link.ts). The draft opens on them and
    * that is all: nothing is proposed until the person presses it. Read once, when the page opens.
    */
-  start?: PaperBotStart;
+  start?: PaperBotStart & Partial<Pick<PracticeFormStart, 'cameFrom' | 'noneFit'>>;
   /** Nobody is signed in on a site with accounts: position alerts are kept per account, so they are not asked for. */
   guest?: boolean;
 }) {
@@ -347,7 +348,9 @@ export function PaperBotView({ isTour, guest = false, start }: {
       setRun({ ok: false, reason: approved.reason ?? 'The proposal could not be approved. Review it again.' });
       return;
     }
-    const filled = await call('execute', { intent: approved.intent, token: approved.token });
+    // The idea is the link's only while the order is for the company the link named.
+    const cameFrom = (approved.intent.symbol === start?.symbol && start.cameFrom) || 'own_idea';
+    const filled = await call('execute', { intent: approved.intent, token: approved.token, ...(tour ? {} : { idea: { cameFrom } }) });
     setRun(filled);
     setToken(null);
     if (!tour) {
@@ -361,6 +364,8 @@ export function PaperBotView({ isTour, guest = false, start }: {
   const ended = signedOut && !guest;
   // The starting money of an account nobody is signed in to is not this reader's, so it is not drawn.
   const notTheirs = ended && account?.signedOut === true;
+  /** Not even one share of the company the link named fits. It says nothing of another one typed over it. */
+  const noneFit = !tour && symbol === start?.symbol ? start.noneFit : undefined;
   const estimate = liveQuote?.price && quantity ? liveQuote.price * quantity : null;
   // With a share in no total, or a sale whose result is not known, what is free is not known.
   const free = account && !account.notCounted ? freeCash(account) : null;
@@ -426,7 +431,8 @@ export function PaperBotView({ isTour, guest = false, start }: {
           {liveQuote.price != null && ` ${quoteWhenWords(quoteWhen({ symbol: liveQuote.symbol, asOf: liveQuote.asOf, sessionDate: liveQuote.sessionDate }))}${liveQuote.source ? `, ${liveQuote.source}` : ''}`}</p>}
         {!tour && estimate !== null && <p className="text-sub">About {quoted(estimate)}. {free !== null && sameCurrency &&
           (estimate > free ? 'More than your cash.' : `Cash after: ${cashText(free - estimate, account?.currency)} before fees.`)}</p>}
-        <Action block disabled={!!busy || !quantity || !symbol.trim() || !!stopWrong} onClick={propose}>{busy ? 'Checking…' : 'Review practice trade'}</Action>
+        {noneFit && <Notice kind="caution" headline={`Not even one share of ${symbol} fits.`} lines={[noneFit, 'Type another ticker to try a different company.']} />}
+        <Action block disabled={!!busy || !quantity || !symbol.trim() || !!stopWrong || !!noneFit} onClick={propose}>{busy ? 'Checking…' : 'Review practice trade'}</Action>
       </section>}
       <div role="status" aria-live="polite" className="space-y-3">
         {error && (run.reason === 'fill_unconfirmed'

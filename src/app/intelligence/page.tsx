@@ -42,7 +42,7 @@ export default async function IntelligencePage({ searchParams }: { searchParams?
         ) : intel.feed.length === 0 ? (
           <NothingSyncedYet what="news" />
         ) : (
-          <IntelligenceFeed book={bookFor(data)} feed={intel.feed} hypeMap={intel.hypeMap} source={intel.source} updatedAt={intel.updatedAt}
+          <IntelligenceFeed book={bookFor(data)} feed={intel.feed} hypeMap={intel.hypeMap} source={intel.source} updatedAt={intel.updatedAt} newestOnly={intel.newestOnly}
             zone={zone} names={companyNames(demoDashboardData.tickers, data.tickers)} prices={namePrices(signals, data.mode, printed)}
             priceFrom={priceCredit(signals, data.mode, printed)} leftOut={leftOutOfRead(intel.hypeMap, bySymbol.keys())}
             moves={Object.fromEntries(intel.feed.map((item) => [item.id, storyMoves(item.tickers, bySymbol, data.mode)]))} />

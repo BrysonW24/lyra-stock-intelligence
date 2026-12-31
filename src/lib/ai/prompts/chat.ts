@@ -1,6 +1,7 @@
 /** Chat answer: the reader's question over the deterministic dashboard. */
 import { companyContradiction, type companyEvidence } from '@/lib/ai/guardrails/company-claims';
 import { guardAccountsClaims } from '@/lib/ai/accounts-claims';
+import { withBothSides, type Sides } from '@/lib/ai/both-sides';
 import { isolateExternalContent } from '@/lib/ai/guardrails/injection';
 import { UNIVERSE_TICKERS } from '@/lib/universe';
 import { guardProse } from '@/lib/ai/guardrails/prose';
@@ -10,7 +11,7 @@ import { removeOrderClaims } from '@/lib/ai/order-claims';
 import { removeSavedClaims } from '@/lib/ai/saved-claims';
 import { guardWatchlistClaims, plainChips } from '@/lib/ai/watchlist-claims';
 import { guardStrongSetupClaims } from '@/lib/ai/strong-setup-claims';
-import { checkBreadth, plainHyphens } from '@/lib/ai/breadth';
+import { answerWrongCount, checkBreadth, plainHyphens } from '@/lib/ai/breadth';
 import { withBottleneckMonth } from '@/lib/ai/bottleneck-month';
 import { datedCatalystAnswer, removeSampleClaims } from '@/lib/ai/scan-basis';
 import { withSmallCompanyRisk } from '@/lib/ai/small-company-risk';
@@ -25,6 +26,8 @@ export interface ChatTurn {
 export interface ChatInput {
   /** Local verification only, excluded from the prompt. */
   companies?: ReturnType<typeof companyEvidence>;
+  /** One company's stored facts for and against, added by code when an answer leaves them out. Never in the prompt. */
+  sides?: Sides | null;
   /** Screened turns, oldest first, ending with the question being answered. */
   conversation: ChatTurn[];
   /** The reader switched on proposed actions (they still confirm each one). */
@@ -205,6 +208,7 @@ export const CHAT_ANSWER: PromptSpec<ChatInput, ChatAnswer> = {
     dashboard: 'engine',
     research: 'outlet',
     companies: 'outlet',
+    sides: 'engine',
     lookups: 'outlet',
     card: 'reader',
     deviceBook: 'reader',
@@ -275,8 +279,11 @@ export const CHAT_ANSWER: PromptSpec<ChatInput, ChatAnswer> = {
     const dated = datedCatalystAnswer(honest.text, rendered.system);
     // "All 62 names rose" against a read of 43 up and 17 down: code puts the read's own count in its place.
     const breadth = checkBreadth(dated.text, rendered.system);
+    // "All 99 rose today, right?" is the reader's own wrong count: an answer never agrees with it.
+    const last = input.conversation.at(-1);
+    const counted = answerWrongCount(breadth.text, last?.role === 'user' ? last.content : '', rendered.system);
     // A bottleneck score is June's, beside prices that are not: an answer that quotes one says so.
-    const month = withBottleneckMonth(breadth.text, rendered.system);
+    const month = withBottleneckMonth(counted.text, rendered.system);
     // The accounts never back a score, and not while a stored check on them failed: code says which one.
     const accounts = guardAccountsClaims(month.text, rendered.system, input.conversation.at(-1)?.content ?? '');
     // Trading is off: a sentence that says an order was placed is replaced with the truth.
@@ -285,6 +292,8 @@ export const CHAT_ANSWER: PromptSpec<ChatInput, ChatAnswer> = {
     const saved = removeSavedClaims(orders.text, { card: action !== null, records: / \(newest \d/.test(input.history) });
     // A small company is never named without what could go wrong with it: code adds the risk an answer left out.
     const risk = withSmallCompanyRisk(saved.text, rendered.system);
+    // A read of one company says what goes the other way and what to check next: code adds what the answer left out.
+    const both = action ? { text: risk.text, added: [] } : withBothSides(risk.text, input.conversation.at(-1)?.content ?? '', input.sides);
     // A stock picked for the reader stops the whole answer, as a trade told to them does.
     const blocked = [...guarded.verdict.blockedReasons, ...(picksAStock(answer) ? ['picks a stock for the reader'] : [])];
     const mismatch = companyContradiction(answer, input.companies);
@@ -300,8 +309,8 @@ export const CHAT_ANSWER: PromptSpec<ChatInput, ChatAnswer> = {
     }
     return {
       status: 'ok',
-      value: { text: risk.text, suggestions: plainChips(suggestions), action },
-      audited: risk.text,
+      value: { text: both.text, suggestions: plainChips(suggestions), action },
+      audited: both.text,
       flags: [
         ...guarded.verdict.warnings,
         ...(listed?.wrong ?? []).map((s) => `watchlist_claim:${s}`),
@@ -310,12 +319,13 @@ export const CHAT_ANSWER: PromptSpec<ChatInput, ChatAnswer> = {
         ...(honest.removed ? ['stripped:sample_claim'] : []),
         ...(dated.noted ? ['catalyst_list_dated'] : []),
         ...(dated.corrected ? ['catalyst_nothing_coming'] : []),
-        ...(breadth.corrected ? ['breadth_corrected'] : []),
+        ...(breadth.corrected || counted.corrected ? ['breadth_corrected'] : []),
         ...(month.added ? ['bottleneck_month_added'] : []),
         ...(accounts.corrected ? ['accounts_claim'] : []),
         ...(orders.removed ? ['order_claim'] : []),
         ...(saved.removed ? ['saved_claim'] : []),
         ...(risk.added.length ? ['small_company_risk_added'] : []),
+        ...both.added.map((what) => `both_sides:${what}`),
         ...guarded.strippedFigures.map(() => 'stripped:figure'),
         ...guarded.removedPredictions.map((why) => `prediction:${why}`),
       ],

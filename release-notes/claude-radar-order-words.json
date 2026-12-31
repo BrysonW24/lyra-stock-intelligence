@@ -1,0 +1,8 @@
+{
+  "title": "Radar sorts the whole list by company size",
+  "highlights": [
+    "Company size and My sizes first now know the size of every name on Radar. On a long list, only the first 40 by ticker had one.",
+    "Both now say that level names go by the score, then A to Z."
+  ],
+  "bump": "patch"
+}

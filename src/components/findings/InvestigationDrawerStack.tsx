@@ -17,6 +17,7 @@ import { STATE_WORD, type DrawerStackItem, type EvidenceSourceType, type Finding
 import { loadAi } from '@/lib/account';
 import { EXAMPLE_CLOSES } from '@/lib/findings/demo-findings';
 import { UNVERIFIED } from '@/lib/findings/graph';
+import { furthest, stageWords, supplyVerb } from '@/lib/findings/supply-stage';
 import { writtenDay } from '@/lib/local-day';
 import type { TickerPageMode } from '@/lib/ticker-screen';
 import type { SignalRow } from '@/types/scanner';
@@ -499,15 +500,15 @@ function EntityBody({ finding, entityId, onPush }: { finding: Finding; entityId:
       if (!other) return null;
       // A connection may be announced without the drawer heading. Keep both ends in the sentence.
       const peerName = connectionName(other);
+      const step = furthest(r.steps?.filter((each) => r.evidenceIds.includes(each.evidenceId) && finding.evidence.some((e) => e.id === each.evidenceId)));
       const supply = r.relationshipType === 'supplies'
-        ? r.fromEntityId === entityId
-          ? `${focusName} supplies ${peerName}`
-          : `${focusName} is supplied by ${peerName}`
+        ? `${focusName} ${supplyVerb(r.fromEntityId === entityId ? 'supplies' : 'supplied-by', step?.stage)} ${peerName}`
         : undefined;
       // What stands behind a supply link: the newest record's day, never a claim that it still runs today.
       const records = finding.evidence.filter((e) => r.evidenceIds.includes(e.id));
       const newest = records.map((e) => e.eventDate).filter(Boolean).sort().at(-1);
-      const basis = !supply ? undefined : records.length === 0 ? UNVERIFIED : newest ? `Newest record ${writtenDay(newest)}` : 'Record has no date';
+      const dated = newest ? `Newest record ${writtenDay(newest)}` : 'Record has no date';
+      const basis = !supply ? undefined : records.length === 0 ? UNVERIFIED : `${step ? stageWords(step) : 'Planned or delivered: not recorded'} · ${dated}`;
       return { other, rel: r.relationshipType, supply, basis, peerName };
     })
     .filter((c): c is NonNullable<typeof c> => Boolean(c));

@@ -153,7 +153,7 @@ async function buy(writer: PaperWriter, row: LimitRow, fill: OrderFill, splitsOf
     ...buildPaperOrderIntent({ userId: 'local', symbol: row.symbol, side: 'buy', quantity: bought.quantity, referencePrice: bought.price, signalSnapshot: { symbol: row.symbol, priceDay: fill.on }, evidenceRefs: [], now }),
     id: row.id, orderType: 'limit' as const, limitPrice: row.limit_price, quantity: bought.quantity, reasonCode: `order:${row.id}`,
   };
-  const outcome = await saveFill(writer, simulated, intent, { cameFrom: 'own_idea' }, filledAt);
+  const outcome = await saveFill(writer, simulated, intent, { cameFrom: 'own_idea' }, filledAt, fill.at === 'open');
   if (outcome === 'over_cash') return outcome;
   return typeof outcome === 'object' || outcome === 'already_filled';
 }
@@ -180,7 +180,7 @@ async function soldBy({ supabase, userId }: PaperWriter, id: string): Promise<Ar
 async function sell(writer: PaperWriter, row: SaleRow, fill: OrderFill, splitsOf: SplitsOf, now: Date): Promise<boolean | 'gone'> {
   const price = pricedThatDay(row, fill, splitsOf, now);
   if (price === null) return false;
-  const kept = await saveClose(writer, { symbol: row.symbol, exitPrice: price, exitFee: null, priceDay: fill.on, order: { id: row.id, placedAt: row.created_at, soldAt: closingOf(fill.on, row.symbol) } });
+  const kept = await saveClose(writer, { symbol: row.symbol, exitPrice: price, exitFee: null, priceDay: fill.on, order: { id: row.id, placedAt: row.created_at, soldAt: closingOf(fill.on, row.symbol), atOpen: fill.at === 'open' } });
   if (kept !== 'nothing_held') return typeof kept === 'object';
   // Sold in full on an earlier visit that stopped before the order's own line was written, or sold by hand.
   const sold = await soldBy(writer, row.id);

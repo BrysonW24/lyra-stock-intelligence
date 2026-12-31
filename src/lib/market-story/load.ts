@@ -7,6 +7,7 @@ import type { CalendarDataset } from '@/lib/calendar-live';
 import type { NewsNote, StoryCatalyst, StoryHeadline, StoryInputs, StorySignal, StorySnapshot } from './build-facts';
 import type { StoryPictures } from './pictures';
 import { closeOn, nyParts, US_MARKET_CALENDAR_END, US_MARKET_HOLIDAYS } from '@/lib/market-calendar';
+import { changeFields } from '@/lib/score-comparison';
 
 /**
  * What the server sends: StoryInputs with plain-JSON values. The reader's browser adds the zone and composes.
@@ -158,7 +159,7 @@ export function signalsForStory(data: DashboardData): StorySignal[] {
     symbol: s.symbol,
     companyName: s.companyName,
     score: s.score,
-    scoreDelta: s.scoreDelta,
+    ...changeFields(s),
     status: String(s.status),
     priceChange1d: s.priceChange1d,
     move: moveSession(s),

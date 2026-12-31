@@ -79,7 +79,9 @@ describe('/commodities', () => {
     const { container } = render(await CommoditiesPage());
     expect(screen.getByRole('heading', { name: 'No price yet' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Back' }).getAttribute('href')).toBe('/');
-    expect(screen.getByText('Copper')).toBeTruthy();
+    expect(within(screen.getByRole('region', { name: 'No price yet' })).getByText('Copper')).toBeTruthy();
+    // The board of who makes, buys and hedges each is Lyra's own list, so it needs no prices.
+    expect(within(screen.getByRole('list', { name: 'Materials, maker to buyer' })).getAllByRole('listitem')).toHaveLength(COMMODITIES.length);
     expect(container.textContent).not.toMatch(FIGURE);
   });
 
@@ -223,6 +225,14 @@ describe('/commodities/[slug]', () => {
     serve(visitor([]), { status: 'failed' });
     render(await open('copper'));
     expect(within(screen.getByRole('alert')).getByText('This page did not load.')).toBeTruthy();
+  });
+
+  it('draws who is on each side over the price, and keeps it when the prices did not load', async () => {
+    serve(visitor([]), { status: 'failed' });
+    render(await open('copper'));
+    const makers = within(screen.getByRole('region', { name: 'Makes it' }));
+    expect(makers.getByRole('button', { name: /Freeport/ })).toBeTruthy();
+    expect(within(screen.getByRole('region', { name: 'Buys it' })).getByText('Not checked yet')).toBeTruthy();
   });
 
   it('is not found for a material Lyra does not track', async () => {

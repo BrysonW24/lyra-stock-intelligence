@@ -122,7 +122,9 @@
       "paths": [
         "src/lib/live-signals.ts",
         "src/lib/score-comparison.ts",
+        "src/lib/score-change.ts",
         "src/lib/research/",
+        "supabase/migrations/166_ranking_factor_days.sql",
         "src/lib/day-move.ts",
         "src/lib/engine-read.ts",
         "src/lib/outcomes.ts",
@@ -459,6 +461,7 @@
         "src/lib/supabase/",
         "src/lib/merge-lots.ts",
         "src/lib/cache.ts",
+        "src/lib/store-use.ts",
         "src/lib/server-hold.ts",
         "src/lib/done-within.ts",
         "src/lib/today-here.ts",
@@ -713,7 +716,10 @@
         "workers/investor_filings/",
         ".github/workflows/investor-filings.yml",
         "supabase/migrations/091_investor_filings.sql",
-        "src/lib/investor-filings.ts"
+        "src/lib/investor-filings.ts",
+        "src/lib/research-evidence.ts",
+        "src/lib/research-evidence-types.ts",
+        "src/app/api/research"
       ],
       "chains": [
         "data-integrity"
@@ -727,6 +733,8 @@
         "workers/filing_compare/",
         ".github/workflows/fifty-filings.yml",
         "supabase/migrations/117_filing_summaries.sql",
+        "supabase/migrations/173_filing_comparisons.sql",
+        "src/lib/sec/filing-comparison.ts",
         "src/lib/sec/filing-summaries.ts",
         "src/lib/sec/filing-accession.ts",
         "src/app/filings/[accession]/"
@@ -1058,11 +1066,14 @@
         "src/lib/nav-prefs.ts",
         "src/lib/nav-pages.ts",
         "src/lib/research-queue.ts",
+        "src/lib/research-questions.ts",
+        "src/lib/use-research-questions.ts",
         "src/lib/saved-price-since.ts",
         "src/lib/scan-freshness.ts",
         "src/lib/scan-health.ts",
         "src/lib/surfaces.ts",
         "src/lib/theme.ts",
+        "src/lib/text-size.ts",
         "src/lib/ticker-logos.ts",
         "src/lib/use-relative-time.ts",
         "src/lib/use-minute.ts",

@@ -3,7 +3,7 @@
  * POST { ask: 'book' } - each name's share of the caller's own portfolio, and which lessons fit it. Read under their own
  *   session, for them alone: it is in no shared copy. `book` is null for a caller with no account.
  * POST { ask: 'trial', name?, sent? } - a pretend trade in the company named, or in today's idea when none is, at the
- *   scan's price. It is filled in and never placed. `sent` is what someone with no account holds and watches.
+ *   scan's price, for as many shares as the practice form would open on. It is filled in and never placed. `sent` is what someone with no account holds and watches.
  */
 import { NextResponse, type NextRequest } from 'next/server';
 import { z } from 'zod';
@@ -20,6 +20,7 @@ import { markPrice } from '@/lib/mark-price';
 import { wholeMoneyNamed } from '@/lib/money-named';
 import { whyNotTry } from '@/lib/trading/can-try';
 import { PAPER_BOT_DEFAULT_SHARES } from '@/lib/trading/paper-bot-link';
+import { practiceShares } from '@/lib/trading/practice-form';
 import type { DashboardData } from '@/types/scanner';
 
 export const dynamic = 'force-dynamic';
@@ -40,12 +41,16 @@ function nameIn(data: DashboardData, words: string): string | null {
   return names[0]!;
 }
 
-function trialOf(data: DashboardData, symbol: string, now: Date): { trial: TutorTrial | null; why: string[] } {
+async function trialOf(data: DashboardData, symbol: string, now: Date): Promise<{ trial: TutorTrial | null; why: string[] }> {
   const signal = data.signals.find((row) => row.symbol === symbol);
   const refused = whyNotTry(signal, symbol, now);
   if (refused || !signal) return { trial: null, why: refused ? [refused.reason] : [] };
   const words = priceWords(signal, now);
-  const shares = PAPER_BOT_DEFAULT_SHARES;
+  const fit = await practiceShares(symbol, data.signals);
+  // Their practice balance is left out: what Ask says can be sent on with the next question.
+  if (fit?.noneFit) return { trial: null, why: [`One ${symbol} share, at about ${words.price}, is more than your practice account can buy in one order right now.`] };
+  // Not worked out: the usual number, and the form's own check says if it doesn't fit.
+  const shares = fit?.quantity ?? PAPER_BOT_DEFAULT_SHARES;
   return {
     trial: { symbol, company: signal.companyName, shares, price: words.price, total: wholeMoneyNamed(markPrice(signal) * shares, tradingCurrency(symbol)), from: words.from ?? 'its day was not read' },
     why: [],
@@ -71,13 +76,13 @@ export async function POST(request: NextRequest) {
   const { name = '', sent = [] } = body.data;
   if (name.trim()) {
     const symbol = nameIn(data, name);
-    return NextResponse.json({ ok: true, ...(symbol ? trialOf(data, symbol, now) : { trial: null, why: ['Lyra could not match that to one company it scans.'] }) });
+    return NextResponse.json({ ok: true, ...(symbol ? await trialOf(data, symbol, now) : { trial: null, why: ['Lyra could not match that to one company it scans.'] }) });
   }
   // The rule Home's goal card and "Any ideas?" use, so no two screens name a different company on the same day.
   const mine = account ? [...data.portfolio, ...data.watchlist].map((row) => row.symbol) : sent.length ? sent : null;
   const chosen = data.mode === 'supabase' ? await readAskIdeas(guard.authenticated, mine ?? [], now) : null;
   const idea = await newIdeaReply(data, mine, chosen, now);
-  if (idea) return NextResponse.json({ ok: true, ...trialOf(data, idea.idea.symbol, now) });
+  if (idea) return NextResponse.json({ ok: true, ...(await trialOf(data, idea.idea.symbol, now)) });
   const none = nothingNewReply(data, mine, chosen);
   return NextResponse.json({ ok: true, trial: null, why: none ? none.text.split('\n') : ["Lyra could not read today's idea just now."] });
 }

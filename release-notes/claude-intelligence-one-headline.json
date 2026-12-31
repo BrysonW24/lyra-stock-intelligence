@@ -1,0 +1,8 @@
+{
+  "title": "One headline, one row in News that matters",
+  "highlights": [
+    "News that matters shows a headline several outlets ran once, with the other outlets one tap down.",
+    "It says when it holds only the newest stories, and names any report it leaves out."
+  ],
+  "bump": "patch"
+}

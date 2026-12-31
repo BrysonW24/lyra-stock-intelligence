@@ -15,6 +15,7 @@ import { getDashboardData } from '@/lib/data';
 import { orderPriceFrom } from '@/lib/mark-price';
 import { moneyNamed } from '@/lib/money-named';
 import { isKnown } from '@/lib/score-words';
+import { whyNotTry } from './can-try';
 import { recordFlag } from './notifications-store';
 import { buildPaperOrderIntent } from './order-intent-builder';
 import { shareOfAccount } from './paper-money';
@@ -27,7 +28,7 @@ export * from './paper-fills';
  * Returns research_only / blocked_missing_evidence when the agent declines, blocked_by_risk when the
  * risk engine blocks, or proposed (with requiresApproval) when it is a valid paper candidate.
  */
-export async function proposeBotRun(params: { symbol: string; quantity: number; creds: AiCreds; owner: string | null; identity?: string; /** The reader's own stop, for the loss shown before they approve. It is not part of the order. */ stopPrice?: number }): Promise<BotRun> {
+export async function proposeBotRun(params: { symbol: string; quantity: number; creds: AiCreds; owner: string | null; identity?: string; /** The reader's own stop, for the loss shown before they approve. It is not part of the order. */ stopPrice?: number; /** The order would be kept in a signed-in reader's account, so it meets that account's rule for a price here, before the review, and not only at the buy. */ kept?: boolean }): Promise<BotRun> {
   const data = await getDashboardData();
   const signal = data.signals.find((s) => s.symbol === params.symbol.toUpperCase());
   if (!signal) return { status: 'error', error: 'unknown_symbol' };
@@ -46,6 +47,9 @@ export async function proposeBotRun(params: { symbol: string; quantity: number; 
       verdict: { readiness: 'blocked_missing_evidence', reasons: [`${signal.symbol} trades in a currency Lyra can't name yet, so it can't go in the practice account.`], citations: [] },
     };
   }
+  // The buy refuses a price that is too old (practice-form.ts), so a reader is told before they review and approve.
+  const refused = params.kept ? whyNotTry(signal, signal.symbol, new Date()) : null;
+  if (refused) return { status: 'blocked_missing_evidence', verdict: { readiness: 'blocked_missing_evidence', reasons: [refused.reason], citations: [] } };
   // The practice account is read before a model is asked: an order that cannot be checked is not worth its cost.
   const room = await readRoom(signal.symbol);
   if (typeof room === 'string') return { status: 'blocked_missing_evidence', verdict: { readiness: 'blocked_missing_evidence', reasons: [room], citations: [] } };

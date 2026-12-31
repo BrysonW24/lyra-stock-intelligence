@@ -10,7 +10,7 @@ import type { Evidence, EvidencePart } from '@/lib/research/evidence';
 import { HORIZONS, type Horizon } from '@/lib/research/horizons';
 import { CompanyCard } from './CompanyCard';
 import { PointsRead } from './EvidenceSquares';
-import { FIRST_CHECK, HORIZON, NOTHING_READ, TOO_EARLY, kindName, missingWords, placeWords, readWords } from './evidence-words';
+import { FIRST_CHECK, HORIZON, NOTHING_READ, TOO_EARLY, kindName, missingWords, placeNote, placeWords, readWords } from './evidence-words';
 
 const CHOICES = HORIZONS.map((value) => ({ value, label: HORIZON[value].choice }));
 const LONGEST = Math.max(...HORIZONS.map((horizon) => FIRST_CHECK[horizon].days));
@@ -124,7 +124,7 @@ export function EvidenceScreen({ evidence }: { evidence: Evidence | null }) {
           <PointsRead label="Based on" points={now.points} />
           <p className="-mx-[16px] border-t border-line px-[16px] pt-[12px]">
             <span className="block text-body font-semibold text-ink">{now.place ? placeWords(now.place.at, now.place.of, horizon) : `No place ${HORIZON[horizon].under}`}</span>{' '}
-            <span className="block text-sub text-ink-3">{now.place ? 'Every company with evidence is ranked' : 'Nothing it counts was read'}</span>
+            <span className="block text-sub text-ink-3">{placeNote(now)}</span>
           </p>
           <p><Tag kind="caution">{TOO_EARLY}</Tag></p>
         </CompanyCard>
