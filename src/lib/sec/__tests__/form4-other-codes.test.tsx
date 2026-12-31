@@ -76,6 +76,8 @@ it('says how many filings the scan read before it kept these lines', () => {
   expect(screen.getByText('Lyra did not check 1 filing for these.').closest('details')).toBeTruthy();
   rerender(<InsiderFilingsPanel read={read} />);
   expect(screen.queryByText(/did not check/)).toBeNull();
+  // With or without a list, the page never lets an unread options table pass for no option grants.
+  expect(screen.getByText('Lyra doesn’t read the options table, so option grants may be missing.').closest('details')).toBeTruthy();
 });
 
 it('has no such list when the filings hold only trades', async () => {
