@@ -65,8 +65,11 @@ export function watchlistSource({ closeDay, from, formMore, soloMode, news, behi
   // While More is open the score bands are added; where the prices are from, and their day, stays.
   const late = behind ? noNewPriceWords(behind.names) : null;
   const source = from ? [`Prices from ${from}.`] : [];
+  // A name with no price at all did not move either, and its own row says so: here it is only counted.
+  const unpriced = behind ? behind.of - behind.moved - behind.names.length : 0;
+  const rest = unpriced > 0 ? [`${unpriced} ${unpriced === 1 ? 'other has' : 'others have'} no price.`] : [];
   // With a name left behind, one day is not every price's: the line says how many moved to it, and who did not.
-  const prices = late ? [...(closeDay && behind ? [`${behind.moved} of your ${behind.of} moved to ${closeDay}.`] : []), late, ...source]
+  const prices = late ? [...(closeDay && behind ? [`${behind.moved} of your ${behind.of} moved to ${closeDay}.`] : []), late, ...rest, ...source]
     : closeDay ? [`${lastCloseWords(closeDay, from)}.`] : source;
   if (formMore) return { lines: [...prices, ...SCORE_BANDS_LINES], href: howItWorks('score') };
   const counted = news ? [`${news}.`] : [];

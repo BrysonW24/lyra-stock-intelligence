@@ -286,8 +286,9 @@ function mobileTriggerText(item: Row, soloMode: boolean): string | null {
   return where ? `${where} · ${status}` : status.charAt(0).toUpperCase() + status.slice(1);
 }
 
-function levelGapText(item: WatchlistRow): string {
+function levelGapText(item: Row): string {
   if (item.targetBuyZone === null) return 'Score-only rule';
+  if (item.behind) return '-';
   if (item.levelUnchecked) return 'Level not checked';
   const gap = item.distanceToTarget;
   if (!Number.isFinite(gap)) return 'Gap unavailable';
@@ -501,7 +502,7 @@ export function WatchTriggers(props: Props) {
                   </tr>
                   <tr id={detailId} hidden={!isOpen} className="bg-panel-deep/40" data-watch-detail>
                     <td colSpan={9} className="px-3 py-2.5">
-                      {isOpen ? <div className="mb-3 max-w-[560px] whitespace-normal font-sans">{chart(item)}</div> : null}
+                      {isOpen && !item.behind ? <div className="mb-3 max-w-[560px] whitespace-normal font-sans">{chart(item)}</div> : null}
                       <dl className="grid grid-cols-2 gap-x-6 gap-y-1.5 font-mono lg:grid-cols-4">
                         <Detail label="Category">{item.category}</Detail>
                         <Detail label="RSI (0-100)" title="Relative strength index. Under 30 is oversold, over 70 is overbought.">{formatNumber(item.rsi)}</Detail>
@@ -578,7 +579,8 @@ export function WatchTriggers(props: Props) {
                   {ended && <p className="text-small text-ink-2">{ended.sentence}</p>}
                   {closeDay && asOf(item, 'block')}
                   {item.behind && !ended && <LastPrice symbol={item.symbol} behind={item.behind} source={item.priceSource} readerZone={readerZone} />}
-                  {!ended && chart(item)}
+                  {/* No chart of old prices, as on the name's own page. */}
+                  {!ended && !item.behind && chart(item)}
                   {score === null ? hourly(item) : (
                     <p data-row-score className="flex flex-wrap items-center gap-[8px] text-small text-ink-3">
                       <ScoreChip score={score} word="inside" />

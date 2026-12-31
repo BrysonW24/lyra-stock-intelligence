@@ -59,6 +59,7 @@ it('keeps the last price with its own day in the opened row, with no score, read
   expect(last.textContent).toMatch(/Last price .*102\.00.*24 Dec/);
   expect(last.textContent).toContain('No score for now.');
   expect(wolf.textContent).toContain('My note');
+  expect(wolf.querySelector('[data-watch-chart]')).toBeNull();
   expect(wolf.textContent).not.toMatch(/RSI|Score change|Level gap|Old reason|Alert rule met|81/);
 });
 
@@ -67,6 +68,7 @@ it('says the same in the wide table', () => {
   const wolf = [...container.querySelectorAll('[data-watch-table] tbody tr')].find((line) => line.textContent?.includes('WOLF'))!;
   expect(wolf.textContent).toContain('Price from 24 Dec');
   expect(wolf.textContent).toContain('No score for now');
+  expect(wolf.querySelector('[data-level-gap]')?.textContent).toBe('-');
   expect(wolf.textContent).not.toMatch(/81|\+1\.2%|102\.00|triggered/);
 });
 
@@ -91,4 +93,7 @@ it('names two, counts more, and keeps the source and the score bands', () => {
   expect(watchlistSource({ closeDay: null, formMore: false, soloMode: false, behind }).lines[0]).toBe('WOLF has no new price.');
   expect(watchlistSource({ closeDay: 'Wed 30 Dec', from: 'Yahoo Finance', formMore: true, soloMode: false, behind: { moved: 3, of: 4, names: ['WOLF'] } }).lines.slice(0, 3))
     .toEqual(['3 of your 4 moved to Wed 30 Dec.', 'WOLF has no new price.', 'Prices from Yahoo Finance.']);
+  // Every name in the count is told: a departed or unread one has no price at all.
+  expect(watchlistSource({ closeDay: 'Wed 30 Dec', from: 'Yahoo Finance', formMore: false, soloMode: false, behind: { moved: 2, of: 4, names: ['WOLF'] } }).lines)
+    .toEqual(['2 of your 4 moved to Wed 30 Dec.', 'WOLF has no new price.', '1 other has no price.', 'Prices from Yahoo Finance.']);
 });
