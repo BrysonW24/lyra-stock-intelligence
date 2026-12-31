@@ -6,7 +6,7 @@
  * heading was not found once in both reports, or that stops at different headings, is "not matched": never new, taken
  * out or the same.
  */
-import { READ_MS, client, withTimeout } from './filing-summaries';
+import { READ_MS, accessionsFound, client, withTimeout } from './filing-summaries';
 import { isAccession } from './filing-accession';
 import { isFilingDay } from './filing-index';
 
@@ -175,4 +175,12 @@ export async function readFilingComparison(accession: string): Promise<FilingCom
   } catch {
     return 'unread';
   }
+}
+
+/**
+ * Which of these reports were set against an earlier one. A row that says there was nothing to compare, or that a report
+ * did not load, is not one: its page would only send the reader on to EDGAR. An empty set on any failure.
+ */
+export function readComparedAccessions(accessions: string[]): Promise<Set<string>> {
+  return accessionsFound(accessions, (supabase, group) => supabase.from('filing_comparisons').select('accession').in('accession', group).eq('state', 'compared'));
 }
