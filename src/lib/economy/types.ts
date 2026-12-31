@@ -74,8 +74,8 @@ export interface EconomyIndicator {
   /** What this measures - one sentence, read once, no jargon. */
   measures: string;
   /** Publishing agency. */
-  agency: 'ABS' | 'RBA';
-  /** The exact dataflow + series key (ABS) or table + series id (RBA) behind `value`. */
+  agency: 'ABS' | 'RBA' | 'BLS';
+  /** The exact dataflow + series key (ABS), table + series id (RBA) or series id (BLS) behind `value`. */
   seriesKey: string;
   /** The agency's own release page for this series. */
   sourceUrl: string;
