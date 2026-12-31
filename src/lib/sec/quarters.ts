@@ -65,6 +65,9 @@ const TAGS: Record<QuarterMeasure, string[]> = {
   netIncome: ['NetIncomeLoss', 'ProfitLoss'],
 };
 
+/** Every tag a quarter's figures are read from. */
+export const REPORTED_TAGS = Object.values(TAGS).flat();
+
 export const MAX_QUARTERS = 8;
 const DAY_MS = 86_400_000;
 export const QUARTER_DAYS = [80, 100] as const;
@@ -128,7 +131,7 @@ function acceptanceInstant(text: string | undefined): string | null {
  * figure is not known: an amendment came first, one filing gives two figures, or two filings of one
  * day disagree and SEC's acceptance times (`accepted`, by accession) do not say which came first.
  */
-function firstReported(rows: Seen[], accepted: Record<string, string>): Reported | null {
+function firstReported(rows: Seen[], accepted: Record<string, string>, changed: Changed): Reported | null {
   const byFiling = new Map<string, Seen>();
   for (const row of rows) {
     const seen = byFiling.get(row.accession);
@@ -156,14 +159,39 @@ function firstReported(rows: Seen[], accepted: Record<string, string>): Reported
     }
   }
   const ordered = timed.map(({ row }) => row);
+  return { first, filings: ordered, revisions: revisionsOf(ordered, changed) };
+}
+
+/** Whether a later filing's figure for a period counts as another figure. */
+export type Changed = (before: number, after: number) => boolean;
+const differs: Changed = (before, after) => before !== after;
+
+/** Each filing that gave another figure than the one standing before it, from filings in order. */
+function revisionsOf(ordered: Seen[], changed: Changed): Revision[] {
   const revisions: Revision[] = [];
-  let last = first.val;
+  let last = ordered[0]!.val;
   for (const row of ordered.slice(1)) {
-    if (row.val === last) continue;
+    if (!changed(last, row.val)) continue;
     revisions.push({ value: row.val, accession: row.accession, filed: row.filed, form: row.form });
     last = row.val;
   }
-  return { first, filings: ordered, revisions };
+  return revisions;
+}
+
+/**
+ * The filings that give one period, for its newest figure alone: which came first need not be known. Null when the newest
+ * day's filings disagree, unless a corrected report among them settles it. An older filing that gives two figures is left out.
+ */
+function lastReported(rows: Seen[], changed: Changed): Reported | null {
+  const twice = new Set(rows.filter((row) => rows.some((other) => other.accession === row.accession && other.val !== row.val)).map((row) => row.accession));
+  const newest = rows.reduce((day, row) => (row.filed > day ? row.filed : day), '');
+  const onDay = rows.filter((row) => row.filed === newest);
+  const amended = onDay.filter((row) => !ORIGINAL_FORMS.has(row.form));
+  const settled = amended.length ? amended : onDay;
+  if (new Set(settled.map((row) => row.val)).size !== 1) return null;
+  const older = rows.filter((row) => row.filed < newest && !twice.has(row.accession)).sort((a, b) => a.filed.localeCompare(b.filed) || a.accession.localeCompare(b.accession));
+  const filings = [...older, settled[0]!];
+  return { first: filings[0]!, filings, revisions: revisionsOf(filings, changed) };
 }
 
 interface Found {
@@ -183,16 +211,16 @@ const figureOf = ({ first, revisions }: Reported): QuarterFigure => ({
  * again at or after the nine months' own restatement; a year on one footing less nine months on another is no quarter.
  * So when the year is restated once more after that, the quarter is not known until the nine months are given again too.
  */
-function fourthQuarterRevisions(year: Reported, months: Reported): Revision[] {
-  const changed = [...year.revisions, ...months.revisions].sort((a, b) => a.filed.localeCompare(b.filed)).at(-1);
-  if (!changed) return [];
+function fourthQuarterRevisions(year: Reported, months: Reported, changed: Changed): Revision[] {
+  const newest = [...year.revisions, ...months.revisions].sort((a, b) => a.filed.localeCompare(b.filed)).at(-1);
+  if (!newest) return [];
   const monthsChanged = months.revisions.at(-1);
   const joined = monthsChanged ? year.filings.findIndex((filing) => filing.filed >= monthsChanged.filed) : -1;
-  if (joined < 0) return [{ ...changed, value: null }];
+  if (joined < 0) return [{ ...newest, value: null }];
   const lastYear = year.filings.at(-1)!;
   const lastMonths = months.filings.at(-1)!;
-  const restatedAgain = year.filings.slice(joined + 1).filter((filing, i) => filing.val !== year.filings[joined + i]!.val).at(-1);
-  if (restatedAgain && lastMonths.filed < restatedAgain.filed) return [{ ...changed, value: null }];
+  const restatedAgain = year.filings.slice(joined + 1).filter((filing, i) => changed(year.filings[joined + i]!.val, filing.val)).at(-1);
+  if (restatedAgain && lastMonths.filed < restatedAgain.filed) return [{ ...newest, value: null }];
   const value = lastYear.val - lastMonths.val;
   if (value === year.first.val - months.first.val) return [];
   return [{
@@ -201,15 +229,28 @@ function fourthQuarterRevisions(year: Reported, months: Reported): Revision[] {
   }];
 }
 
+/** The newest figure of a worked-out fourth quarter, or null when its year and its nine months are not on one footing. */
+function newestFourth(year: Reported, months: Reported, changed: Changed): QuarterFigure | null {
+  if (fourthQuarterRevisions(year, months, changed).at(-1)?.value === null) return null;
+  const [lastYear, lastMonths] = [year.filings.at(-1)!, months.filings.at(-1)!];
+  return {
+    value: lastYear.val - lastMonths.val, accession: lastYear.accession, filed: lastYear.filed, form: lastYear.form,
+    derivedFrom: { yearAccession: lastYear.accession, nineMonthsAccession: lastMonths.accession },
+  };
+}
+
+/** `first`: each figure as first reported, with what later filings said. `newest`: as the newest filing that gives it has it. */
+type Reading = 'first' | 'newest';
+
 /** Every quarter one tag gives, by period end: filed quarters, and fourth quarters worked out from the year. */
-function quartersOf(facts: CompanyFacts, tag: string, accepted: Record<string, string>): Map<string, Found> {
+function quartersOf(facts: CompanyFacts, tag: string, accepted: Record<string, string>, reading: Reading, changed: Changed): Map<string, Found> {
   const periods = new Map<string, Seen[]>();
   for (const row of rowsOf(facts, tag)) {
     const id = `${row.start}|${row.end}`;
     periods.set(id, [...(periods.get(id) ?? []), row]);
   }
   const reported = [...periods.values()].flatMap((rows) => {
-    const found = firstReported(rows, accepted);
+    const found = reading === 'first' ? firstReported(rows, accepted, changed) : lastReported(rows, changed);
     return found ? [{ ...found, start: rows[0]!.start, end: rows[0]!.end, length: days(rows[0]!.start, rows[0]!.end) }] : [];
   });
 
@@ -217,7 +258,8 @@ function quartersOf(facts: CompanyFacts, tag: string, accepted: Record<string, s
   // Two periods of quarter length ending on one day: which is the quarter is not known.
   const put = (found: Found) => void byEnd.set(found.end, byEnd.has(found.end) ? null : found);
   for (const period of reported.filter((entry) => within(entry.length, QUARTER_DAYS))) {
-    put({ start: period.start, end: period.end, figure: figureOf(period), fy: period.first.fy, fp: period.first.fp });
+    const { val, accession, filed, form } = period.filings.at(-1)!;
+    put({ start: period.start, end: period.end, figure: reading === 'first' ? figureOf(period) : { value: val, accession, filed, form }, fy: period.first.fy, fp: period.first.fp });
   }
   for (const year of reported.filter((entry) => within(entry.length, YEAR_DAYS))) {
     if (byEnd.has(year.end)) continue;
@@ -225,10 +267,15 @@ function quartersOf(facts: CompanyFacts, tag: string, accepted: Record<string, s
     const nine = reported.filter((entry) => entry.start === year.start && within(entry.length, NINE_MONTH_DAYS) && within(days(entry.end, year.end), QUARTER_DAYS));
     if (nine.length !== 1) continue;
     const [months] = nine;
+    const start = new Date(Date.parse(months!.end) + DAY_MS).toISOString().slice(0, 10);
+    if (reading === 'newest') {
+      const figure = newestFourth(year, months!, changed);
+      if (figure) put({ start, end: year.end, fy: year.first.fy, fp: '', figure });
+      continue;
+    }
     // Nine months restated before the year was filed: the year is on the new footing and the first figure is not.
     if (months!.revisions.some((revision) => revision.filed <= year.first.filed)) continue;
-    const revisions = fourthQuarterRevisions(year, months!);
-    const start = new Date(Date.parse(months!.end) + DAY_MS).toISOString().slice(0, 10);
+    const revisions = fourthQuarterRevisions(year, months!, changed);
     put({
       start, end: year.end, fy: year.first.fy, fp: year.first.fp === 'FY' ? 'Q4' : '',
       figure: {
@@ -266,12 +313,24 @@ function mayBePart(hit: Found, own: Seen[], other: Seen[]): boolean {
  * The company's last quarters, oldest first, at most eight. `accepted` is SEC's acceptance time by
  * accession (./filing-index.ts), used only to order two filings of one day.
  */
-export function quarterlyFigures(facts: CompanyFacts, accepted: Record<string, string> = {}): Quarter[] {
-  const found = Object.fromEntries(QUARTER_MEASURES.map((measure) => [measure, TAGS[measure].map((tag) => quartersOf(facts, tag, accepted))])) as Record<QuarterMeasure, Map<string, Found>[]>;
+export function quarterlyFigures(facts: CompanyFacts, accepted: Record<string, string> = {}, changed: Changed = differs): Quarter[] {
+  return readQuarters(facts, accepted, 'first', changed);
+}
+
+/** The same quarters, each figure as the newest filing that gives it has it, even where the first one is not known (./first-newest.ts). */
+export function newestQuarters(facts: CompanyFacts, changed: Changed = differs): Quarter[] {
+  return readQuarters(facts, {}, 'newest', changed);
+}
+
+function readQuarters(facts: CompanyFacts, accepted: Record<string, string>, reading: Reading, changed: Changed): Quarter[] {
+  const found = Object.fromEntries(QUARTER_MEASURES.map((measure) => [measure, TAGS[measure].map((tag) => quartersOf(facts, tag, accepted, reading, changed))])) as Record<QuarterMeasure, Map<string, Found>[]>;
   const salesRows = TAGS.sales.map((tag) => rowsOf(facts, tag));
   /** The tag may change between periods: of the tags that have the period, the first in the list gives it. */
   const pick = (measure: QuarterMeasure, end: string): Found | null => {
-    const hits = found[measure].flatMap((byEnd, tag) => (byEnd.has(end) ? [{ hit: byEnd.get(end)!, tag }] : []));
+    const given = found[measure].flatMap((byEnd, tag) => (byEnd.has(end) ? [{ hit: byEnd.get(end)!, tag }] : []));
+    // A company can move its total to another tag. The newest figure is the newest report's, never a larger one it has since dropped.
+    const newestDay = given.map(({ hit }) => hit.figure.filed).sort().at(-1);
+    const hits = reading === 'newest' && measure === 'sales' ? given.filter(({ hit }) => hit.figure.filed === newestDay) : given;
     if (measure !== 'sales' || !hits.length) return hits[0]?.hit ?? null;
     // Two tags that start the quarter on different days: which span is the quarter is not known.
     if (hits.some(({ hit }) => hit.start !== hits[0]!.hit.start)) return null;
