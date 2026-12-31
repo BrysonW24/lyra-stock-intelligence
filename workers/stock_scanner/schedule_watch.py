@@ -23,13 +23,16 @@ When the morning guide's chat is on scheduled briefings it stops early on purpos
 then the thing to watch: a Vercel cron sends one edition at 08:00, 12:00 and 18:00 Sydney every day and records
 each as a notification_events row (type market_read, dedupe_key sydney-read/<Sydney date>/<morning|noon|evening>).
 While any reader is on briefings_only, each of the last three slots that are past their grace must have its row;
-a missing one is a real stop and fails the run.
+a missing one is a real stop and fails the run. A slot the sender held on purpose (muted, quiet hours, switched off,
+no chat) is not missing: the sender leaves a mark for it in read_claims (send-edition.ts, noteNotSent). Why a slot was
+held is the reader's own business and these logs are public, so it is never printed.
 
 Run: python -m workers.stock_scanner.schedule_watch   (.github/workflows/nightly-maintenance.yml)
 """
 
 from __future__ import annotations
 
+import hashlib
 import os
 import sys
 from zoneinfo import ZoneInfo
@@ -57,6 +60,8 @@ BRIEFING_SLOTS = ((8, "morning"), (12, "noon"), (18, "evening"))
 BRIEFING_GRACE = timedelta(hours=1)  # the cron tries at :00 and :10; the row lands within the first minute
 BRIEFING_WATCHED = 3  # one day of editions
 BRIEFING_PREFIX = "sydney-read/"
+# src/lib/circle/send-edition.ts, NotSent: the ones that are the reader's own choice. "proof_unread", "changed" and "not_ready" are not here.
+HELD_ON_PURPOSE = ("off", "muted", "telegram_off", "quiet_hours", "no_chat")
 
 
 def guide_slots(now: datetime, count: int = 2) -> list[datetime]:
@@ -97,6 +102,22 @@ def missing_briefings(sent_keys: set[str], now: datetime) -> list[str]:
         for key, slot in briefing_slots(now)
         if key not in sent_keys
     ]
+
+
+def held_mark(key: str, why: str) -> str:
+    """The claim_hash the sender writes when it holds a due slot."""
+    return hashlib.sha256(f"{key}/not-sent/{why}".encode()).hexdigest()
+
+
+def held_slots(client: Any, now: datetime) -> set[str]:
+    """The watched slots the sender held on purpose. A read that fails counts as none: the slot is then reported."""
+    marks = {held_mark(key, why): key for key, _ in briefing_slots(now) for why in HELD_ON_PURPOSE}
+    try:
+        rows = client.table("read_claims").select("claim_hash").in_("claim_hash", list(marks)).execute().data or []
+    except Exception as exc:
+        LOGGER.warning("schedule watch: held briefing slots could not be read (%s)", type(exc).__name__)
+        return set()
+    return {marks[str(row.get("claim_hash"))] for row in rows if str(row.get("claim_hash")) in marks}
 
 
 def _sydney(moment: datetime) -> str:
@@ -193,7 +214,10 @@ def run(now: datetime | None = None) -> int:
             .data
             or []
         )
-        problems += missing_briefings({str(row.get("dedupe_key")) for row in events}, now)
+        recorded = {str(row.get("dedupe_key")) for row in events}
+        if missing_briefings(recorded, now):
+            recorded |= held_slots(client, now)
+        problems += missing_briefings(recorded, now)
         if recovery_on() and events:
             # A slot's row exists even when its send failed. With recovery on the slot must be delivered.
             tries = (
