@@ -5,6 +5,7 @@ import { Bookmark } from 'lucide-react';
 import { hasEarlierList, loadQueue, QUEUE_EVENT, queueState, removeSaved, updateNote, type SavedItem } from '@/lib/research-queue';
 import { Action, IconTile, ListCard, Notice, RowActions, SourceLine, TextAction, TickerRow, kitChipClass, kitChipOnClass, type Reason } from '@/components/ScreenKit';
 import { compactFieldClass, fieldLabelClass } from '@/components/ScreenKitForms';
+import { TryAgain } from '@/components/TryAgain';
 import { RowLine, SavedChart, savedLines, useSavedCloses } from '@/components/research/SavedLines';
 import { companyLine } from '@/lib/group-names';
 import { tradeCurrency } from '@/lib/symbols';
@@ -152,7 +153,7 @@ export function ResearchQueueView({ current, watchlist, mode, unavailable = fals
 
   const listNotices = (
     <>
-      {unread ? <Notice kind="trouble" headline="Your saved names could not be read." lines={['Nothing saved was changed.', 'Reload the page to try again.']} /> : null}
+      {unread ? <div className="grid gap-[8px]"><Notice kind="trouble" headline="Your saved names could not be read." lines={['Nothing saved was changed.']} /><TryAgain /></div> : null}
       {earlier ? <Notice headline="Some names saved here earlier are not shown." lines={['Lyra cannot tell who saved them.', 'They are still on this device.']} /> : null}
     </>
   );
