@@ -1,7 +1,7 @@
 {
   "title": "Ask gives the other side",
   "highlights": [
-    "Ask about one company and the answer always says what goes the other way, when Lyra holds a record of it, and what to check next",
+    "Ask how one company is doing and, when Lyra holds a record of what goes the other way, the answer says so and what to check next",
     "Both come from stored records with their dates. A quick question still gets a quick answer"
   ],
   "bump": "patch"
