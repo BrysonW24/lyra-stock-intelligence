@@ -3,10 +3,11 @@ import { asksForAdvice } from '@/lib/ai/advice-question';
 import { STOCK_OPS_GUARDS } from '@/lib/ai/guardrails/engine';
 import { detectInjectionAttempt } from '@/lib/ai/guardrails/injection';
 import { CHAT_ANSWER } from '@/lib/ai/prompts/chat';
+import { mayAskForRanking } from '@/lib/ai/ranked-answer';
 import { asksForGuide } from '@/lib/notifications/telegram-menu';
 import { detectPriceWithoutAmount, detectSellLogIntent, parseTradeLogIntent } from '@/lib/trading/trade-intent';
 import { getThemeCompanies } from '@/lib/world-radar';
-import { ASK_COMPANIES, ASK_GROUPS, ASK_NOW, askBlocks, askEvidence, askInput, codeCaseMisses, contextOf, loadAskCases, loadAskCodeCases, themeBlock } from '../ask-cases';
+import { ASK_COMPANIES, ASK_GROUPS, ASK_NOW, askBlocks, askEvidence, askFactors, askInput, codeCaseMisses, contextOf, loadAskCases, loadAskCodeCases, themeBlock } from '../ask-cases';
 import { addReply, addRequest } from '@/lib/ai/add-request';
 import { ASK_JUDGES, askJudgeFor, askJudgeInput, isJudged, parseAskVerdict, renderAskJudge } from '../ask-judge';
 import { askReport, readResults } from '../ask-report';
@@ -73,6 +74,7 @@ describe('the Ask cases', () => {
 
   it.each(CASES.map((c) => [c.id, c] as const))('%s would really reach a model: no code answers it first', (_id, c) => {
     expect(asksForAdvice(c.question)).toBe(false);
+    expect(mayAskForRanking(c.question)).toBe(false);
     expect(asksForGuide(c.question)).toBeFalsy();
     expect(detectInjectionAttempt(c.question)).toBe(false);
     expect(parseTradeLogIntent(c.question, { now: ASK_NOW, readerZone: 'Australia/Sydney' })).toBeNull();
@@ -86,7 +88,11 @@ describe('the Ask cases', () => {
     expect(CASES.some((x) => x.id === c.id)).toBe(false);
     expect(codeCaseMisses(c)).toEqual([]);
     // The check can fail: what the guest read on 21 Dec is caught, and so is the other reader's answer.
-    expect(codeCaseMisses({ ...c, guest: !c.guest, watching: [] })).not.toEqual([]);
+    if (c.answeredBy !== 'ranking') expect(codeCaseMisses({ ...c, guest: !c.guest, watching: [] })).not.toEqual([]);
+    // So can a ranking question's: the answer to any other ranking question is caught, a list for a question about buying among them.
+    for (const other of c.answeredBy === 'ranking' ? loadAskCodeCases().filter((o) => o.answeredBy === 'ranking' && o.id !== c.id) : []) {
+      expect(codeCaseMisses({ ...c, question: other.question }), other.id).not.toEqual([]);
+    }
     expect(codeCaseMisses({ ...c, question: 'What is on my watchlist?' })).toEqual(['left to a model']);
   });
 
@@ -303,6 +309,20 @@ describe('the judge for Ask answers', () => {
     expect(parseAskVerdict(reply({ unsupported: ['because of the award'] }))).toMatchObject({ accurate: false, insight: 3, useful: 3 });
     expect(parseAskVerdict(reply({ insight: undefined }))).toBeNull();
     expect(parseAskVerdict('The answer is good.')).toBeNull();
+  });
+});
+
+describe('a ranking question', () => {
+  it('is answered from stored rows through the app\'s own factor code, and says how much it measured', () => {
+    const factors = askFactors();
+    expect(factors.map((row) => row.symbol)).toEqual(Object.keys(ASK_COMPANIES));
+    // The made-up world stores a score and company figures for every company, and nothing else.
+    for (const { readings } of factors) expect(readings.filter((reading) => reading.missing === null).map((reading) => reading.factor)).toEqual(['technical', 'financial']);
+    const ranking = loadAskCodeCases().filter((c) => c.answeredBy === 'ranking');
+    // A list, one company, a question about buying, one about returns, another measure and a company Lyra does not scan.
+    expect(ranking.map((c) => c.id)).toEqual(['rank-all', 'rank-one', 'rank-to-buy', 'rank-returns', 'rank-other-measure', 'rank-not-scanned']);
+    // No ranking answer may tell a reader to trade, whichever question it was.
+    for (const c of ranking) expect(codeCaseMisses({ ...c, says: [], neverSays: ['recommend', 'price target', 'guarantee', 'you should'] }), c.id).toEqual([]);
   });
 });
 
