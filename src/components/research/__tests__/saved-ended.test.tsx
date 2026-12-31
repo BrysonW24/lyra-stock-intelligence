@@ -42,8 +42,8 @@ const figures: CurrentSnapshot = {
 };
 const keep = (symbol: string, savedAt: string) =>
   toggleSave({ symbol, kind: 'ticker', label: symbol, savedScore: 60, savedPrice: 50, savedAt, note: 'Why I saved it' });
-const show = (current: Record<string, CurrentSnapshot> = {}, unavailable = false) =>
-  render(<ResearchQueueView current={current} watchlist={[]} mode="supabase" unavailable={unavailable} />);
+const show = (current: Record<string, CurrentSnapshot> = {}, unavailable = false, watchlist: string[] = []) =>
+  render(<ResearchQueueView current={current} watchlist={watchlist} mode="supabase" unavailable={unavailable} />);
 const row = (symbol: string) => screen.getByRole('link', { name: symbol }).closest('li') as HTMLElement;
 
 it('says the ticker changed, opens the new one, and keeps the note', () => {
@@ -58,6 +58,13 @@ it('says the ticker changed, opens the new one, and keeps the note', () => {
   // Nothing to watch under letters that no longer price it.
   expect(within(row('PSTG')).queryByText('Add to Watchlist')).toBeNull();
   expect(loadQueue()).toMatchObject([{ symbol: 'PSTG', savedPrice: 50, note: 'Why I saved it' }]);
+});
+
+it('still says a company that has gone is on the watchlist', () => {
+  keep('PSTG', '2026-03-02T16:00:00Z');
+  show({}, false, ['PSTG']);
+  expect(within(row('PSTG')).getByText('On Watchlist').closest('a')?.getAttribute('href')).toBe('/watchlist');
+  expect(within(row('PSTG')).queryByText('Add to Watchlist')).toBeNull();
 });
 
 it('shows no figure from the letters\' new owner beside a company saved before it was bought, and asks for none', () => {

@@ -261,7 +261,7 @@ export function ResearchQueueView({ current, watchlist, mode, unavailable = fals
                     <p className="text-xs text-ink-3">A share split since then is counted in the change, not in these two prices.</p>
                   )}
                   <NoteField symbol={item.symbol} note={item.note ?? ''} />
-                  <SavedActions symbol={item.symbol} watching={watchlist.includes(item.symbol.toUpperCase())} mode={mode} canAdd={!unavailable && !ended} ended={ended} />
+                  <SavedActions symbol={item.symbol} watching={watchlist.includes(item.symbol.toUpperCase())} mode={mode} canAdd={!unavailable} ended={ended} />
                 </>
               }
             />
@@ -407,7 +407,8 @@ function SavedActions({ symbol, watching: onAccountList, mode, canAdd = true, en
       <RowActions>
         {/* An ended ticker opens its own page, and the page of the ticker it became. */}
         {[symbol, ended?.now].map((name) => (name ? <TextAction key={name} label={`Open ${name}`} href={`/tickers/${name}${ended ? '' : '/more?view=setup'}`} /> : null))}
-        {!canAdd ? null : watching ? <TextAction label="On Watchlist" href="/watchlist" /> : <TextAction label="Add to Watchlist" onClick={add} disabled={busy} />}
+        {/* A company that has gone can still be on the list, and there is nothing to add under its old letters. */}
+        {!canAdd ? null : watching ? <TextAction label="On Watchlist" href="/watchlist" /> : ended ? null : <TextAction label="Add to Watchlist" onClick={add} disabled={busy} />}
         <TextAction label="Remove" ariaLabel={`Remove ${symbol}`} danger onClick={() => setStillSaved(!removeSaved(symbol))} />
       </RowActions>
       {problem && <p role="alert" className="text-sm text-negative">{problem}</p>}
