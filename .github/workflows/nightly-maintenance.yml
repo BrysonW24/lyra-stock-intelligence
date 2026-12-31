@@ -263,6 +263,12 @@ jobs:
         if: ${{ !cancelled() }}
         run: python -m workers.stock_scanner.price_watch >> "$RUNNER_TEMP/worker-failures" || echo "price_watch" >> "$RUNNER_TEMP/worker-failures"
 
+      # The exchange files a notice the day a company leaves. This names it that night, from the filing lists the insider
+      # job has just read, and on Fridays any name left half switched off (workers/stock_scanner/leaving_watch.py).
+      - name: Check no scanned company is leaving the market
+        if: ${{ !cancelled() }}
+        run: python -m workers.stock_scanner.leaving_watch >> "$RUNNER_TEMP/worker-failures" || echo "leaving_watch" >> "$RUNNER_TEMP/worker-failures"
+
       # Retention, after tonight's outcomes are measured and the digest has read its week. OFF unless
       # the repository variable PRUNE_OLD_ROWS is set: 'dry-run' prints counts, 'on' deletes.
       # PRUNE_SCORES_NEWS is the separate switch for the two rules audited on 18 Dec (stock_signal_scores

@@ -1142,7 +1142,7 @@ means no code reads it back. A pull request opened before this check is covered 
 | --- | --- | --- |
 | `free-briefing.yml` | 3h | scheduled runs are off until the variable FREE_BRIEFING_ENABLED is 1; with FREE_BRIEFING_SHADOW at 1 the 09:20 UTC firing runs a shadow instead (nothing published or sent, the guard's counts in the run summary) |
 | `hourly-stock-scanner.yml` | 1 |  |
-| `nightly-maintenance.yml` | 2, 3, 5, 7, 10, 13 | also names a scanned stock with no price on its fifth trading day without one, and every fifth after, in the failure message (`price_watch.py`); reads only, changes nothing |
+| `nightly-maintenance.yml` | 2, 3, 5, 7, 10, 13 | also names a scanned stock with no price on its fifth trading day without one, and every fifth after, in the failure message (`price_watch.py`), and a company whose exchange has filed to end its listing, the night the notice is first read (`leaving_watch.py`); both read only and change nothing |
 | `daily-news.yml` | 5b | every day; free feeds and Finnhub's free tier only, no model call |
 | `outcome-backfill.yml` | 2 | hand-started; labels setups older than the nightly window, sends nothing |
 | `outcome-day-fix.yml` | 2 | hand-started by the owner, one-off; reports, then corrects, saved results read a trading day late; shares' prices from stored ones, the index from the nightly job's one request; sends nothing |

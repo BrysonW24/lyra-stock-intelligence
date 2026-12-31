@@ -29,6 +29,7 @@ from workers.emerging_winner.form4_source import FORM4_DOC_URL, form4_issuer_mat
 from workers.emerging_winner.submissions_source import compact_submissions, fetch_submissions
 from workers.emerging_winner.universe_source import DEFAULT_UA, cik_by_symbol
 from workers.stock_scanner.config import load_settings
+from workers.stock_scanner.leaving_watch import leaving_notice, moved_exchange
 from workers.stock_scanner.log_safety import describe_error
 from workers.stock_scanner.logger import get_logger
 from workers.stock_scanner.supabase_repo import SupabaseRepository
@@ -252,7 +253,11 @@ def main() -> None:
     try:
         last = last_good_run(repo.client)
         ciks = cik_by_symbol()
-        names = [ticker.symbol for ticker in repo.load_active_tickers() if ciks.get(ticker.symbol)]
+        followed = repo.load_active_tickers()
+        names = [ticker.symbol for ticker in followed if ciks.get(ticker.symbol)]
+        on_file = {ticker.symbol: getattr(ticker, "exchange", "") or "" for ticker in followed}
+        # A company that changed its ticker or left drops out of SEC's list. ASX names were never in it.
+        not_listed = sorted(ticker.symbol for ticker in followed if not ciks.get(ticker.symbol) and not ticker.symbol.endswith(".AX"))
         if not names:
             raise RuntimeError("SEC gave no company numbers")
         rows: list[dict[str, Any]] = []
@@ -262,8 +267,21 @@ def main() -> None:
         def pause() -> None:
             time.sleep(SPACING_SECONDS)
 
+        leaving: dict[str, dict[str, str]] = {}
+        moved: dict[str, str] = {}
         for symbol in names:
-            found, unread = purchases_for(symbol, ciks[symbol], since, fetch_submissions, fetch_text, pause)
+            def filings(cik: int, symbol: str = symbol) -> dict[str, Any] | None:
+                # The same answer says when a listing ends or moves (leaving_watch.py names it later tonight).
+                submissions = fetch_submissions(cik)
+                notice = leaving_notice(submissions, datetime.now(timezone.utc))
+                if notice:
+                    leaving[symbol] = notice
+                place = moved_exchange(submissions, symbol, on_file[symbol])
+                if place:
+                    moved[symbol] = place
+                return submissions
+
+            found, unread = purchases_for(symbol, ciks[symbol], since, filings, fetch_text, pause)
             rows += found
             failed += unread
             if unread:
@@ -276,6 +294,7 @@ def main() -> None:
         # A night when SEC refused most reads must not look like a night when nobody bought.
         status = "failed" if failed > len(names) / 2 else "success"
         payload: dict[str, Any] = {"names": len(names), "purchases": len(unique), "reads_failed": failed}
+        payload |= {kind: found for kind, found in (("leaving", leaving), ("moved", moved), ("not_in_sec_list", not_listed)) if found}
         if unread_names:
             payload["incomplete"] = {"since": since, "left": unread_names}
         missed = missed_after_a_stop(last, since, today, names) if status == "success" else None

@@ -6,6 +6,7 @@
  * A copy with no database (Solo, or no keys) has a null client: it gets the board, the news and the
  * filings, and nothing else.
  */
+import { hasEndedBy } from '@/lib/ended-listings';
 import { storedIpoStatus } from '@/lib/ipos';
 import { closeOn, US_MARKET_CALENDAR_END, US_MARKET_CALENDAR_START } from '@/lib/market-calendar';
 import { previousUsClose, storySession } from '@/lib/market-story/load';
@@ -139,7 +140,7 @@ export async function companyInputs(client: SupabaseLike | null, ms: number): Pr
     earningsUnread: earnings === null,
     earnings: (earnings ?? []).flatMap((r) => {
       const symbol = (r.symbol || r.ticker || '').toUpperCase();
-      return symbol && r.event_date ? [{ symbol, date: r.event_date.slice(0, 10), source: r.source_name }] : [];
+      return symbol && r.event_date && !hasEndedBy(symbol, r.event_date) ? [{ symbol, date: r.event_date.slice(0, 10), source: r.source_name }] : [];
     }),
   };
 }

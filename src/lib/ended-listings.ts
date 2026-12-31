@@ -30,6 +30,12 @@ export function endedListing(symbol: string): EndedListing | null {
   return LISTINGS.find((listing) => listing.symbol === upper) ?? null;
 }
 
+/** Whether the letters had stopped standing for the company by `day`: a results day or a dividend from then on is not coming. */
+export function hasEndedBy(symbol: string | null | undefined, day: string): boolean {
+  const listing = symbol ? endedListing(symbol) : null;
+  return listing !== null && listing.ended <= day.slice(0, 10);
+}
+
 /** What to do about a saved holding of it. Lyra never swaps the shares or moves the holding itself. */
 export function holdingAdvice(listing: EndedListing): string[] {
   return [

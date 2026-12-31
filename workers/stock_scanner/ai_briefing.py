@@ -80,6 +80,7 @@ from workers.stock_scanner.daily_read import (
     quiet_now,
     scheduled_chat,
 )
+from workers.stock_scanner.ended_listings import still_listed
 from workers.stock_scanner.feedback import last_part_markup, taps_reach_the_webhook, webhook_takes_taps
 from workers.stock_scanner.fun_facts import FunFact, fact_for, fact_html
 from workers.stock_scanner.generation_record import PRODUCTION, REHEARSAL, Generation, prompt_version, record_generation
@@ -646,7 +647,7 @@ def covered_from_runs(runs: list[dict[str, Any]], since_day: date) -> tuple[set[
 
 def load_universe_symbols(client: Any) -> list[str]:
     result = client.table("stock_tickers").select("symbol").eq("is_active", True).eq("scan_enabled", True).execute()
-    return sorted({str(row.get("symbol") or "").upper() for row in (result.data or []) if row.get("symbol")})
+    return sorted({str(row.get("symbol") or "").upper() for row in still_listed(result.data) if row.get("symbol")})
 
 
 def load_user_ids(client: Any, repository: SupabaseRepository, default_user_id: str) -> list[str]:

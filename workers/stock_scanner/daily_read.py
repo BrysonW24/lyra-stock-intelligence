@@ -46,6 +46,7 @@ from zoneinfo import ZoneInfo
 
 from workers.stock_scanner.ai_read_guard import FactSheet, guard_ai_read
 from workers.stock_scanner.config import Settings, load_settings
+from workers.stock_scanner.ended_listings import still_listed
 from workers.stock_scanner.feedback import buttons_live, message_keyboard
 from workers.stock_scanner.generation_record import PRODUCTION, REHEARSAL, Generation, prompt_version, record_generation
 from workers.stock_scanner.logger import get_logger
@@ -1155,10 +1156,10 @@ def newest_session(client: Any, timeframe: str) -> date | None:
 def load_universe(client: Any, timeframe: str) -> list[dict[str, Any]]:
     """Every ticker with its newest session of signals and candles - one index-backed request."""
     try:
-        return _universe_query(client, timeframe, _SIGNAL_SELECT_LEAN, SIGNALS_PER_TICKER, CANDLES_PER_TICKER).execute().data or []
+        return still_listed(_universe_query(client, timeframe, _SIGNAL_SELECT_LEAN, SIGNALS_PER_TICKER, CANDLES_PER_TICKER).execute().data)
     except Exception as exc:  # noqa: BLE001 - the lean projection is an optimisation, not a requirement
         LOGGER.warning("lean signal read was refused (%s) - falling back to the full payload", type(exc).__name__)
-        return _universe_query(client, timeframe, _SIGNAL_SELECT_FULL, SIGNALS_PER_TICKER, CANDLES_PER_TICKER).execute().data or []
+        return still_listed(_universe_query(client, timeframe, _SIGNAL_SELECT_FULL, SIGNALS_PER_TICKER, CANDLES_PER_TICKER).execute().data)
 
 
 def load_read_runs(client: Any, since: datetime) -> list[dict[str, Any]]:

@@ -14,6 +14,8 @@ import { getCalendarEventsLive } from '@/lib/calendar-live';
 import { SimpleNearLevels } from '@/components/simple/SimpleNearLevels';
 import { SimpleHoldings } from '@/components/simple/SimpleHoldings';
 import { AlertsMutedNotice } from '@/components/simple/AlertsMutedNotice';
+import { GoneNotice } from '@/components/simple/GoneNotice';
+import { goneToTell } from '@/lib/gone-told';
 import { GettingStartedBanner, WhenNoTopRow } from '@/components/GettingStartedBanner';
 import { ProductTour } from '@/components/ProductTour';
 import { FeedbackCard } from '@/components/feedback/FeedbackCard';
@@ -391,6 +393,10 @@ export default async function OverviewPage({ searchParams }: { searchParams?: Pr
     afterHeader: (
       <>
         <AlertsMutedNotice alerts={setupStatus.alerts} />
+        {/* An account's own lists only: a visitor's are the sample, and a device's lists never reach the server. */}
+        {user && data.mode === 'supabase' && !data.lookAround && !data.unavailable
+          ? <GoneNotice gone={goneToTell(data, next.reader, next.away)} reader={next.reader} />
+          : null}
         {sampleBook ? <TourHomeSwitch start={tour} /> : null}
       </>
     ),
