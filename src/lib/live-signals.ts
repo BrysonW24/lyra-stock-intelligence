@@ -138,8 +138,16 @@ const SECOND_ASK_MISSES = 3;
 /** The longest one list waits on second asks in all, from its first. A source that answers slowly never fails, so misses alone cannot stop it. */
 const SECOND_ASK_MS = 8_000;
 
-/** Shared by the names of one list, so a price source that hangs costs the page one timeout and not one per name. */
-interface SecondAsks {
+/** How long one list of names may wait on the price source in all. A healthy list of about 80 is read well inside it. */
+const LIST_MS = 12_000;
+
+/** What each name still to come gets after that: long enough for an answer already kept here, too short for a source that hangs. */
+const KEPT_ANSWER_MS = 250;
+
+/** Shared by the names of one list, so a price source that hangs costs the page one wait and not one per name. */
+interface ListAsks {
+  /** When the whole list stops waiting on the source. */
+  listUntil: number;
   missed: number;
   /** When the list stops asking again. Set by its first second ask. */
   until?: number;
@@ -175,15 +183,17 @@ function sessionFinishedSince(symbol: string, readAtMs: number, nowMs: number): 
  * stock's own page (`recentCloses` with `askAgain`).
  *
  * If the second ask fails, the old answer stands, dated by its own `readAt`. A list passes `asks`: after a few
- * failures, or `SECOND_ASK_MS` after its first second ask, the rest of its names are not asked for again.
+ * failures, or `SECOND_ASK_MS` after its first second ask, the rest of its names are not asked for again. Nor is any name once the
+ * list's own `LIST_MS` is spent: from then on a name has only its kept answer, or none.
  */
-async function fetchOhlcv(symbol: string, { askAgain = false, asks }: { askAgain?: boolean; asks?: SecondAsks } = {}): Promise<Ohlcv | null> {
-  const cached = await readOhlcv(symbol, { next: { revalidate: 600 } });
+async function fetchOhlcv(symbol: string, { askAgain = false, asks }: { askAgain?: boolean; asks?: ListAsks } = {}): Promise<Ohlcv | null> {
+  const first = asks ? Math.min(YAHOO_TIMEOUT_MS, Math.max(KEPT_ANSWER_MS, asks.listUntil - Date.now())) : YAHOO_TIMEOUT_MS;
+  const cached = await readOhlcv(symbol, { next: { revalidate: 600 } }, first);
   if (!cached || (asks && asks.missed >= SECOND_ASK_MISSES)) return cached;
   const now = Date.now();
   const readAt = Date.parse(cached.readAt);
   if (now - readAt <= CACHE_STALE_MS || !(askAgain || sessionFinishedSince(symbol, readAt, now))) return cached;
-  const until = asks ? (asks.until ??= now + SECOND_ASK_MS) : now + YAHOO_TIMEOUT_MS;
+  const until = asks ? Math.min((asks.until ??= now + SECOND_ASK_MS), asks.listUntil) : now + YAHOO_TIMEOUT_MS;
   if (now >= until) return cached;
   const fresh = await readOhlcv(symbol, { cache: 'no-store' }, Math.min(YAHOO_TIMEOUT_MS, until - now));
   if (!fresh && asks) asks.missed += 1;
@@ -475,7 +485,7 @@ function summaryFor(s: Snap): SignalRow['summary'] {
 
 // Exported for the per-symbol refresh route (/api/signals/[symbol]) so an open
 // drawer can pull current engine numbers instead of the page-load snapshot.
-export async function buildLiveSignal(symbol: string, receiveHistory?: DashboardPriceHistory['receive'], asks?: SecondAsks): Promise<Partial<SignalRow> | null> {
+export async function buildLiveSignal(symbol: string, receiveHistory?: DashboardPriceHistory['receive'], asks?: ListAsks): Promise<Partial<SignalRow> | null> {
   if (await isRetired(symbol)) return null;
   const ohlcv = await fetchOhlcv(symbol, { asks });
   if (!ohlcv) return null;
@@ -902,12 +912,18 @@ export async function applyLiveSignals(
   // Bounded worker pool: at most LIVE_FETCH_CONCURRENCY Yahoo requests in flight regardless of how
   // many signals render. Each fetch is still cached 10 min (see fetchOhlcv), so a warm page pays
   // nothing; this only caps the cold-cache burst that used to block the render with ~80 parallel calls.
+  // The names share one time limit (LIST_MS). Without it a source that hangs costs eight seconds for every
+  // eight names, 80 seconds for 80. A name the limit leaves out is treated like any other failed read, below.
   const out = new Array<SignalRow>(signals.length);
+  // The name whose own page asked is read first, so the limit never leaves that one out for the rest of the list.
+  const asked = history?.symbol;
+  const isAsked = (index: number) => signals[index]!.symbol.toUpperCase() === asked;
+  const order = signals.map((_, index) => index).sort((a, b) => Number(isAsked(b)) - Number(isAsked(a)));
   let cursor = 0;
-  const asks: SecondAsks = { missed: 0 };
+  const asks: ListAsks = { missed: 0, listUntil: Date.now() + LIST_MS };
   async function worker(): Promise<void> {
     while (cursor < signals.length) {
-      const index = cursor++;
+      const index = order[cursor++]!;
       const signal = signals[index];
       const computed = await buildLiveSignal(signal.symbol, history?.symbol === signal.symbol.toUpperCase() ? history?.receive : undefined, asks);
       out[index] = computed

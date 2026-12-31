@@ -1,0 +1,7 @@
+{
+  "title": "Pages no longer wait on slow prices",
+  "highlights": [
+    "When the price source is slow or not answering, a page waits about 15 seconds for it at most, then shows the last prices Lyra has. Before, it could wait more than a minute."
+  ],
+  "bump": "patch"
+}
