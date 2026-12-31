@@ -3,6 +3,7 @@
 import { Sentences } from '@/components/Sentences';
 import { useState } from 'react';
 import { File } from 'lucide-react';
+import { RetryPrices } from '@/components/radar/RetryPrices';
 import { Action, EmptyState, Notice, SourceLine, TickerRow } from '@/components/ScreenKit';
 import { ChartKeys, DatesLine, oneScale, percentFromStart, PinKeys, SplitBar } from '@/components/ScreenKitCharts';
 import { Chips, PageHeader } from '@/components/ScreenKitForms';
@@ -195,7 +196,8 @@ export function CapitalFlowsView({ feed = { status: 'empty' }, companies = {}, i
                   );
                 })}
               </LinedList>
-              {prices.status === 'failed' ? <p role="status" className="text-xs text-ink-3">Prices could not be read just now.</p> : null}
+              {prices.status === 'failed' ? <p role="status" className="text-xs text-ink-3">{shown.some(({ symbol }) => prices.rows[symbol]) ? 'Some prices could not be read just now.' : 'Prices could not be read just now.'}</p> : null}
+              <RetryPrices again={prices.again} />
               {shown.length < rows.length ? <Action quiet wide onClick={() => setLimit(shown.length + PAGE)}>Show more trades</Action> : null}
             </>
           )}

@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import { RetryPrices } from '@/components/radar/RetryPrices';
 import { ListCard, SourceLine, TickerRow } from '@/components/ScreenKit';
 import { ChartKeys } from '@/components/ScreenKitCharts';
 import { Chips, PageHeader } from '@/components/ScreenKitForms';
@@ -13,7 +14,7 @@ import { RESEARCH_AS_OF } from '@/lib/research-as-of';
 import { plainThemeName, themeChipLabel } from '@/lib/small-caps-view';
 import { getTheme, getThemes, type ExposureType, type ThemeCompany } from '@/lib/world-radar';
 import { asSentence, averageOf, chainHref, chainOf, companiesAtTightest, linkHref, linkPage, readingHref, type ChainLink } from './chain';
-import { PRICES_NOT_READ, TightestCompanies } from './TightestCompanies';
+import { pricesNotRead, TightestCompanies } from './TightestCompanies';
 
 const EXPOSURE_WORD: Record<ExposureType, string> = { direct: 'Direct', supplier: 'Supplier', 'second-order': 'Second-order' };
 
@@ -167,7 +168,8 @@ export function SupplyChainLink({ id }: { id: string }) {
           })}
         </ListCard>
       ) : null}
-      {closes.status === 'failed' ? <p role="status" className={CARD_LINE}>{PRICES_NOT_READ}</p> : null}
+      {closes.status === 'failed' ? <p role="status" className={CARD_LINE}>{pricesNotRead(priced)}</p> : null}
+      <RetryPrices again={closes.again} />
       <RelationshipCheck id={id} inputs={link.node.commodities} />
       <MoreRelationships id={id} />
       <section aria-label="What would break this" className={CARD}>

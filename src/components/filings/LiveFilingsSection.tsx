@@ -7,6 +7,7 @@ import { SCANNED_NAMES } from '@/lib/sec/names';
 import { useBookSymbols } from '@/components/briefing/useDeviceSymbols';
 import { useOpenedRow } from '@/components/data/useOpenedRow';
 import { Beside, OPENED_COLUMN, useBeside } from '@/components/radar/Beside';
+import { RetryPrices } from '@/components/radar/RetryPrices';
 import { useRowCloses, type RowPrice } from '@/components/radar/useRowCloses';
 import type { BriefingBook } from '@/lib/updates/book';
 import { useState } from 'react';
@@ -201,6 +202,12 @@ export function LiveFilingsSection({
           ) : null}
           {board.notListed?.length ? (
             <p className="text-small text-ink-3">No SEC ticker match for {board.notListed.join(', ')}.</p>
+          ) : null}
+          {closes.status === 'failed' ? (
+            <div>
+              <p role="status" className="text-xs text-ink-3">{listed.some(({ symbol }) => priceOf(symbol)) ? 'Some prices could not be read just now.' : 'Prices could not be read just now.'}</p>
+              <RetryPrices again={closes.again} />
+            </div>
           ) : null}
           <SourceLine source={source} />
         </Beside>
