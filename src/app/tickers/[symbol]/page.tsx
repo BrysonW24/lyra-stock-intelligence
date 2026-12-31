@@ -106,18 +106,20 @@ export default async function TickerPage({ params, searchParams }: TickerPagePro
         : { valid: false };
     return (
       <AppShell data={data}>
-        <TickerNotScanned
-          symbol={symbol}
-          retired={retired}
-          asxClose={asxClose}
-          daily={daily}
-          // An ASX close comes with company basics on More about, so nothing is said to be unknown here.
-          listedName={asxClose ? null : listedName}
-          accountLots={(data.portfolio ?? []).filter((row) => row.symbol.toUpperCase() === symbol.toUpperCase()).map((row) => ({ quantity: row.quantity, averagePrice: row.averagePrice }))}
-          priceRead={priceRead}
-          examples={data.signals.slice(0, 6).map((s) => ({ symbol: s.symbol, companyName: s.companyName }))}
-          coverage={<ScanCoverageLine data={data} />}
-        />
+        <div data-follows-text>
+          <TickerNotScanned
+            symbol={symbol}
+            retired={retired}
+            asxClose={asxClose}
+            daily={daily}
+            // An ASX close comes with company basics on More about, so nothing is said to be unknown here.
+            listedName={asxClose ? null : listedName}
+            accountLots={(data.portfolio ?? []).filter((row) => row.symbol.toUpperCase() === symbol.toUpperCase()).map((row) => ({ quantity: row.quantity, averagePrice: row.averagePrice }))}
+            priceRead={priceRead}
+            examples={data.signals.slice(0, 6).map((s) => ({ symbol: s.symbol, companyName: s.companyName }))}
+            coverage={<ScanCoverageLine data={data} />}
+          />
+        </div>
       </AppShell>
     );
   }
@@ -151,7 +153,7 @@ export default async function TickerPage({ params, searchParams }: TickerPagePro
 
   return (
     <AppShell data={data}>
-      <div className="space-y-3 pb-28 xl:pb-6">
+      <div data-follows-text className="space-y-3 pb-28 xl:pb-6">
         <TwinCaptureBeacon eventType="ticker_open" entityType="ticker" entityId={signal.symbol} meta={{ stage: signal.status }} />
         <TickerDetail
           signal={signal}

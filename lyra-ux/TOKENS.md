@@ -84,6 +84,12 @@ translucent gradients in `globals.css`) carry their own light overrides there.
 | `--lyra-ease` | `cubic-bezier(0.22, 1, 0.36, 1)` | - | Standard easing |
 | `--lyra-dur-fast` / `--lyra-dur` | `120ms` / `200ms` | - | Micro / standard transitions |
 
+## Larger text
+
+A page marked `data-follows-text` grows its words with the reader's own text size, up to twice (`src/lib/text-size.ts`
+and the rules in `globals.css`). Home and a stock's page are marked so far. On a marked page use the named sizes, and give
+a box with words in it a `min-h`, not an `h`, so the words can push it taller. A new size needs a rule beside the others.
+
 ## Motion
 
 Motion tokens live here and in the `Motion` block of `lyra-tokens.css`, beside
