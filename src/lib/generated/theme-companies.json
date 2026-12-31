@@ -1526,7 +1526,7 @@
     "exposure": "direct",
     "whyItMatters": "Power networks need contractors to build and maintain the lines.",
     "evidence": 78,
-    "evidenceSummary": "MYR Group described its electricity infrastructure contracting business in its 2024 results.",
+    "evidenceSummary": "At the end of September 2026, MYR Group had US$1.29 billion of power line work still to do. Power lines brought in US$554.5 million over those three months, US$51.1 million more than a year earlier.",
     "financialQuality": 72,
     "liquidity": 65,
     "crowding": 50,
@@ -1537,8 +1537,9 @@
       "Skilled labour constraints",
       "Customer concentration among large utilities"
     ],
-    "sourceDate": "2025-02-26",
-    "sourceUrl": "https://investor.myrgroup.com/news-releases/news-release-details/myr-group-inc-announces-fourth-quarter-and-full-year-2024-0"
+    "sourceDate": "2026-10-28",
+    "sourceUrl": "https://www.globenewswire.com/news-release/2026/10/28/3390752/10748/en/myr-group-inc-announces-third-quarter-and-first-nine-months-2026-results-board-approves-new-100-million-share-repurchase-program.html",
+    "roleChecked": "2027-01-01"
   },
   {
     "symbol": "EOSE",
@@ -3077,16 +3078,16 @@
     "exposure": "supplier",
     "whyItMatters": "Some quantum computers must run close to absolute zero. Linde builds the plants that cool them.",
     "evidence": 30,
-    "evidenceSummary": "Linde Engineering signed an agreement to supply a cooling plant for PsiQuantum’s planned computer in Brisbane.",
+    "evidenceSummary": "PsiQuantum broke ground near Brisbane in June 2026 for a planned quantum computer. The cooling plant Linde is making for it is due in the second half of 2027.",
     "financialQuality": 92,
     "liquidity": 96,
     "crowding": 50,
     "hypeRisk": 10,
     "dilutionRisk": 3,
     "risks": [],
-    "sourceDate": "2025-05-08",
-    "sourceUrl": "https://www.linde-engineering.com/news-and-events/press-releases/2025/linde-engineering-to-deliver-large-cryogenic-plant-to-psiquantum-in-australia",
-    "roleChecked": "2026-12-31"
+    "sourceDate": "2026-06-18",
+    "sourceUrl": "https://www.psiquantum.com/news-import/psiquantum-breaks-ground-in-australia-on-site-of-worlds-first-utility-scale-quantum-computer",
+    "roleChecked": "2027-01-01"
   },
   {
     "symbol": "GOOGL",
