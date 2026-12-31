@@ -52,7 +52,7 @@ export default async function GoalMessagePage({ searchParams }: { searchParams?:
       <div className="mx-auto max-w-3xl space-y-[16px] pb-28 text-ink lg:max-w-[1160px] xl:pb-6">
         <PageHeader title="Goal message" sub={day ? dayLabel(day) : undefined} backHref="/goal" />
         {solo() ? (
-          <Notice headline="Solo does not send goal messages." lines={['Your goal and everything on its page work as before.']} link={{ label: 'Your goal', href: '/goal' }} />
+          <Notice headline="Solo does not send goal messages." link={{ label: 'Back to Home', href: '/' }} />
         ) : !mine ? (
           <Notice headline="Sign in to see your goal messages." link={{ label: 'Sign in', href: '/auth/login' }} />
         ) : open === false ? (

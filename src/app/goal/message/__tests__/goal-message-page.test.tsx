@@ -92,7 +92,9 @@ describe('/goal/message', () => {
     expect(words()).toContain('Solo does not send goal messages.');
     expect(words()).not.toContain('Sign in');
     const ways = screen.getAllByRole('link').map((link) => link.getAttribute('href'));
-    expect(ways).toContain('/goal');
+    // Solo keeps no goal, so the notice leads Home.
+    expect(ways).toContain('/');
+    expect(words()).not.toContain('Your goal and everything on its page');
     expect(ways).not.toContain('/auth/login');
     expect(at.asked).toEqual([]);
   });
