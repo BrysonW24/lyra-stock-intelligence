@@ -1,6 +1,6 @@
-import type { Locator, Page, Request } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { expect, expectNoCrash, test } from '../e2e/support';
-import { DOLLARS, IDEA, signIn, startAgain, started } from './loop-page';
+import { DOLLARS, IDEA, pressAndSettle, signIn, startAgain, started } from './loop-page';
 
 /**
  * A signed-in reader's holdings, kept: add one, change it, remove it and import one. After each step the page is opened
@@ -16,23 +16,6 @@ async function openAgain(page: Page) {
   await page.goto('/holdings');
   await expect(page.getByRole('heading', { name: 'Your holdings' })).toBeVisible();
   await expect(page.getByText('Reading your holdings…')).toHaveCount(0);
-}
-
-/**
- * Presses a button that saves, and waits for what the page asks for next: itself again, with the change in it. Leaving
- * before that answer is in makes Safari's engine call it failed, and Next.js then opens the page a second time by itself.
- * The page can stop reading an answer once it has what it needs. Playwright calls that failed and its `finished()` never
- * returns, so either end will do, and the answer must have been a good one.
- */
-async function pressAndSettle(page: Page, button: Locator, said: string) {
-  const readAgain = (request: Request) => {
-    const url = new URL(request.url());
-    return url.pathname === '/holdings' && url.searchParams.has('_rsc') && !request.headers()['next-router-prefetch'];
-  };
-  const ended = Promise.race([page.waitForEvent('requestfinished', readAgain), page.waitForEvent('requestfailed', readAgain)]);
-  await button.click();
-  await expect(page.getByText(said)).toBeVisible();
-  expect((await (await ended).response())?.status(), 'the holdings were not read again').toBe(200);
 }
 
 /** The one holding with its Edit and Remove showing. */
