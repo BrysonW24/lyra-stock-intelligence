@@ -24,6 +24,7 @@ import json
 import logging
 import math
 import os
+from datetime import date, timedelta
 from typing import Optional
 
 from .dataset import FEATURE_ORDER, HORIZON_TRADING_DAYS, label_from_outcome
@@ -156,12 +157,42 @@ def matured_pairs(predictions: list[dict], outcomes: list[dict]) -> list[tuple[f
     return _matched(predictions, outcomes)[0]
 
 
+MIN_MATURED_PAIRS = 20
+# 252 trading days is about 366 calendar days. A few more, so a window is never called over before it is.
+WINDOW_CALENDAR_DAYS = 370
+
+
+def separate_picks(dated: list[dict], today: date) -> set[str]:
+    """The predictions that are separate evidence: their year is over, and no company counts twice in one year.
+
+    A pick that doubles is marked the day it does, while one that goes nowhere waits the full year. Counting
+    results as they arrive would fill the first months with big movers, so a pick counts only once its year is
+    over, whatever it did. The same company picked night after night is one result, not many: its first pick
+    counts, then the next one made after that year."""
+    window = timedelta(days=WINDOW_CALENDAR_DAYS)
+    counted: dict[str, date] = {}
+    ids: set[str] = set()
+    for row in sorted(dated, key=lambda r: (str(r.get("predicted_at")), _identity(r.get("id")))):
+        pid, symbol = _identity(row.get("id")), row.get("symbol")
+        try:
+            made = date.fromisoformat(str(row.get("predicted_at"))[:10])
+        except ValueError:
+            continue
+        if not pid or not isinstance(symbol, str) or not symbol.strip() or made + window > today:
+            continue
+        if symbol in counted and made < counted[symbol] + window:
+            continue
+        counted[symbol] = made
+        ids.add(pid)
+    return ids
+
+
 def model_health(predictions: list[dict], outcomes: list[dict], k_frac: float = 0.1,
                  *, older_predictions: Optional[list[dict]] = None) -> dict:
     """Report recent volume separately from all matched, matured outcomes."""
     pairs, coverage = _matched(predictions + (older_predictions or []), outcomes)
     report: dict = {"summary": summarize_predictions(predictions), "matured": len(pairs), "coverage": coverage}
-    if len(pairs) >= 20:  # need a minimum before calibration means anything
+    if len(pairs) >= MIN_MATURED_PAIRS:  # need a minimum before calibration means anything
         p = [pr for pr, _ in pairs]
         y = [lb for _, lb in pairs]
         base = sum(y) / len(y)
@@ -203,10 +234,12 @@ def _verdict(live: dict) -> str:
 
 # --- worker (demo-safe) ---------------------------------------------------------------------------
 
-def run_monitor() -> dict:
+def run_monitor(today: Optional[date] = None) -> dict:
     """Read the ledger and produce the health report. Demo-safe: no Supabase -> reports drift-guard only."""
+    today = today or date.today()
     drift = verify_drift_guard()
     older = []
+    separate: Optional[set[str]] = None
     ledger = "unavailable"
     try:
         from .repo import EmergingWinnerRepo
@@ -219,12 +252,23 @@ def run_monitor() -> dict:
         missing = sorted(needed - recent - {""})
         if missing:
             older = repo.fetch_predictions_by_ids(missing)
+        # Enough results to be scored: from here only separate evidence may be.
+        if len(matured_pairs(predictions + older, outcomes)) >= MIN_MATURED_PAIRS:
+            cutoff = (today - timedelta(days=WINDOW_CALENDAR_DAYS)).isoformat() + "T23:59:59Z"
+            separate = separate_picks(repo.fetch_predictions_before(cutoff), today)
         if repo.enabled:
             ledger = "read"
     except Exception as exc:  # pragma: no cover - env/dependency degrades to drift-only
         logger.warning("ledger read unavailable: %s", exc)
-        predictions, outcomes = [], []
-    report = model_health(predictions, outcomes, older_predictions=older)
+        predictions, outcomes, older, separate = [], [], [], None
+    results = outcomes if separate is None else [o for o in outcomes if _identity(o.get("prediction_id")) in separate]
+    report = model_health(predictions, results, older_predictions=older)
+    if separate is not None:
+        # A pick whose year is over with no result may be a company that failed, so it is never dropped quietly.
+        no_result = len(separate - {_identity(o.get("prediction_id")) for o in _eligible_outcomes(results)})
+        report["coverage"].update(separate_picks=len(separate), no_result=no_result, not_separate=len(outcomes) - len(results))
+        if no_result and "live" in report:
+            report["verdict"] = "Incomplete outcome coverage. Stay shadow-live."
     report["coverage"].update(ledger=ledger, recent_prediction_limit=1000)
     if ledger == "unavailable":
         report["verdict"] = "Ledger unavailable. Stay shadow-live."
