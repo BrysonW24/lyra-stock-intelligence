@@ -88,7 +88,7 @@ export function TalkBars({ bars, stops, at, onChoose, usual, label, tall = false
   };
   return (
     <div className={`pb-[24px] pr-[44px] ${whole ? 'pt-[24px]' : 'pt-[8px]'}`}>
-      <div className={`relative ${tall ? 'h-[96px] lg:h-[130px]' : 'h-[72px] lg:h-[110px]'}`} data-talk-bars={bars.length} data-keeps-size>
+      <div className={`relative ${tall ? 'h-[96px] lg:h-[130px]' : 'h-[72px] lg:h-[110px]'}`} data-talk-bars={bars.length}>
         <svg role="img" aria-label={label} viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 h-full w-full overflow-visible">
           {gapsOf(bars).map(({ from, count }) => (
             <rect key={from} data-not-read={count} x={((from / bars.length) * 100).toFixed(2)} y="0" width={((count / bars.length) * 100).toFixed(2)} height="100" className="fill-well" />
