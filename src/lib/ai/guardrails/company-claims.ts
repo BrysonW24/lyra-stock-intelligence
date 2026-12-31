@@ -169,7 +169,9 @@ function withPlaces(line: string, records: Company[]): { text: string; places: S
   const words = ` ${normal(text)} `;
   const names = records.flatMap((r, at) => [...new Set([r.name.length >= 5 ? r.name : '', ...r.names])].filter((name) => name && words.includes(` ${name} `)).map((name) => ({ name, at })));
   for (const { name, at } of names.sort((a, b) => b.name.length - a.name.length)) {
-    text = text.replace(new RegExp(`(^|[^\\p{L}\\p{N}§])${name.split(' ').join('[^\\p{L}\\p{N}§]+')}(?![\\p{L}\\p{N}§])`, 'giu'), `$1§${at}§`);
+    text = text.replace(new RegExp(`(^|[^\\p{L}\\p{N}§])${name.split(' ').join('[^\\p{L}\\p{N}§]+')}(?![\\p{L}\\p{N}§])`, 'giu'),
+      // One word in lower case is the word: "its cloud arm" is not Arm Holdings.
+      (whole: string, before: string) => (!name.includes(' ') && /^\p{Ll}/u.test(whole.slice(before.length)) ? whole : `${before}§${at}§`));
   }
   // "AI" is the subject, not C3.ai; one letter alone is no company either.
   records.forEach(({ symbol }, at) => {
@@ -189,21 +191,23 @@ const CHANGE = `(?:(?:growth )?(?:(?:is|was|were|has|have) )?(${VERB}) (?:by )?|
 /** A percentage that is the change itself: "5% more than" and "5% of" are not. */
 const PERCENT = '([+-]?\\d+(?:\\.\\d+)?) ?(?:%|per cent\\b|percent\\b)(?! (?:more|less|faster|slower|higher|lower|below|above|of)\\b)';
 /** A score ends its clause: "48 checks" and "48 of 60" are something else. */
-const POINTS = '(\\d{1,3})(?=\\W*$|[;:)]|[,.](?!\\d)| (?:and|while|whereas|but|for|at|on|versus|against|with|out of 100)\\b)';
+const POINTS = '(\\d{1,3})(?=\\W*$|[;:)]|[,.](?!\\d)| (?:is|sits|stands|and|while|whereas|but|for|at|on|versus|vs|against|compared|with|above|below|beats?|trails?|leads|tops|exceeds|out of 100)\\b| \\()';
 /** Where a clause about one company can open. A company named anywhere else is not the one the figure is for. */
-const OPENS = "(?:^\\W*(?:(?:and|but|as|while|today|overall|yes|meanwhile|however|still|also),? )?|[,;:] (?:(?:and|but|as|while|whereas|yet|versus|against|compared (?:with|to)|than|more than|less than) )?| (?:while|whereas|but|versus|vs\\.?|against|compared (?:with|to)|shows?|says?|that) |(?<=[%\\d)]) and )(?:the )?";
+const OPENS = "(?:^\\W*(?:(?:and|but|as|while|today|overall|yes|meanwhile|however|still|also),? )?|[,;:] (?:(?:and|but|as|while|whereas|yet|versus|against|compared (?:with|to)|than|more than|less than|above|below) )?| \\(| (?:while|whereas|but|versus|vs\\.?|against|than|above|below|beats?|trails?|leads|tops|exceeds|compared (?:with|to)|shows?|says?|that) |(?<=[%\\d)]) and )(?:the )?";
 const SOURCE = '(?:(?:the |its )?(?:[A-Z][\\w&.-]* ){0,4}(?:annual accounts|snapshot)(?:,? (?:(?:for the )?year to |dated |as of |on )?(?:\\d{4}-\\d\\d-\\d\\d|\\d{1,2} [A-Z][a-z]{2} \\d{4}),?)? (?:shows?|says?|puts?|reports?)(?: that)? )';
 const OWN = '(?:(?:its|the|annual|yearly|full-year|total|latest|reported|own|posted|saw|had|has) ){0,3}';
 
 const OF_ONE = new RegExp(`${OPENS}${WHO} (${SOURCE})?${OWN}${METRIC} ${CHANGE}${PERCENT}`, 'gi');
 const OF_NONE = new RegExp(`\\b${METRIC} ${CHANGE}${PERCENT}`, 'gi');
-const SCORE_OF_ONE = new RegExp(`${OPENS}${WHO} (?:has |scored |scores |is |was |at )?(?:(?:a |its |the )?(?:Lyra |setup |current )?score (?:is |of |at |stands at )?)?${POINTS}`, 'gi');
+const SCORE_OF_ONE = new RegExp(`${OPENS}${WHO} \\(?(?:has |scored |scores |is |was |at )?(?:(?:a |its |the )?(?:Lyra |setup |current )?score (?:is |of |at |stands at )?)?${POINTS}`, 'gi');
 const SCORE_OF_NONE = new RegExp(`\\bscore (?:is |of |stands at )?${POINTS}`, 'gi');
 /** "AMD's rose 22%" and "AMD 22%" carry on the figure before. "AMD rose 22%" may be its price, so it does not. */
 const CARRIED = new RegExp(`${OPENS}§(\\d+)§(?:(?:'s?) (?:(?:(?:is|was|were|has) )?(${VERB}) (?:by )?|(?:is |was |at )?)|(?: at| -|:)? )${PERCENT}(?=\\W*$|[;:)]|[,.](?! ?\\d)| (?:and|while|whereas|but|versus|against|compared|respectively)\\b)(?!,? and [+-]?\\d)`, 'gi');
 const TRAILING = /^ (?:at|for) §(\d+)§/;
 const NEXT_TRAILING = new RegExp(`(?:,|,? and|,? but|,? while|,? versus|,? against|,? compared (?:with|to)) (?:(?:(${VERB}) )?(?:by )?${PERCENT}|${POINTS}) (?:at|for) §(\\d+)§`, 'gi');
 const LIST = new RegExp(`(§\\d+§(?:'s?)?(?:, §\\d+§(?:'s?)?)*,? (?:and|&) §\\d+§(?:'s?)?)\\s${OWN}${METRIC} ${CHANGE}((?:${PERCENT}(?:,? and |, )?)+)`, 'gi');
+/** The companies a sentence says something about, not the ones it only mentions, as in "led by its Micron deal". */
+const SUBJECT = new RegExp(`${OPENS}§(\\d+)§|[%\\d] (?:at|for) §(\\d+)§`, 'gi');
 const HEADING = /^\W*(?:the |Lyra )?(?:(sales|revenue|eps) growth|(scores?))(?: [^§:]{0,30})?:(?= §)/i;
 
 type Growth = 'sales' | 'eps';
@@ -212,12 +216,12 @@ type Growth = 'sales' | 'eps';
  * A sentence naming several companies: each growth figure and score is held against the company it is written for, so
  * two companies' figures cannot change places. A figure whose company is not plain is left alone.
  */
-function swappedFigure(line: string, records: Company[]): string | undefined {
-  const marked = withPlaces(line, records).text;
+function swappedFigure(marked: string, records: Company[]): string | undefined {
   const kind = (word: string): Growth => (/^(?:sales|revenue)/i.test(word) ? 'sales' : 'eps');
   const falls = (verb?: string) => Boolean(verb) && !new RegExp(`^(?:${GROWING})$`, 'i').test(verb!);
-  const guessed = /\b(?:if|would|could|might)\b/i.test(line);
-  const otherScore = /\b(?:previous|prior|earlier|last|was|from|threshold|below|above)\b/i.test(line);
+  const guessed = /\b(?:if|would|could|might)\b/i.test(marked);
+  // "Above 60" is a level; "above AMD's 73" is the other company's score.
+  const otherScore = /\b(?:previous|prior|earlier|last|was|from|threshold|(?:below|above)(?! (?:the )?§))\b/i.test(marked);
 
   const growth = (at: number, metric: Growth, falling: boolean, written: string, source?: string): string | undefined => {
     const company = records[at];
@@ -331,19 +335,20 @@ export function companyContradiction(text: string, records: Company[] = []): str
       const wrong = wrongOwnFigure(line, company);
       if (wrong) return wrong;
     }
-    const named = records.filter((r) => (r.name.length >= 5 && words.includes(' ' + r.name + ' '))
+    const { text: marked, places } = withPlaces(line, records);
+    const named = records.filter((r, at) => (r.name.length >= 5 && places.has(at) && words.includes(' ' + r.name + ' '))
       || (r.symbol.length >= 2 && tokens.has(r.symbol)));
-    const places = [...withPlaces(line, records).places];
-    if (places.length > 1) {
-      const swapped = swappedFigure(line, records);
+    const target = named.length ? named : researched;
+    if (places.size > 1 || (places.size === 1 && !named.length)) {
+      const swapped = swappedFigure(marked, records);
       if (swapped) return swapped;
-      continue;
+      // The rest of the sentence is still the one company's, unless another is a subject of it too.
+      if ([...marked.matchAll(SUBJECT)].some((m) => records[Number(m[1] ?? m[2])] !== target[0])) continue;
     }
-    const target = named.length ? named : places.length ? [records[places[0]!]!] : researched;
     if (target.length !== 1) continue;
     const issuer = target[0]!;
     const score = /\bscore (?:is |of |was |stands at )?(\d{1,3})\b(?!\s*%)/i.exec(line);
-    if (score && (named.length || places.length) && issuer.score !== null && issuer.score !== Number(score[1]) && !/\b(?:previous|prior|earlier|last|was|from|threshold|below|above)\b/i.test(line)) return 'score belongs to another company';
+    if (score && named.length && issuer.score !== null && issuer.score !== Number(score[1]) && !/\b(?:previous|prior|earlier|last|was|from|threshold|below|above)\b/i.test(line)) return 'score belongs to another company';
     if (!issuer.reports.length) continue;
     // A second attribution starts a new group. Unlabelled metrics stay with the
     // current source, including “sales rose … and EPS grew …”.

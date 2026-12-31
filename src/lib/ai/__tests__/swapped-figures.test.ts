@@ -11,6 +11,8 @@ const companies = companyEvidence([
   { ...base, symbol: 'AMD', companyName: 'Advanced Micro Devices', score: 73 },
   { ...base, symbol: 'MU', companyName: 'Micron Technology, Inc.', score: 61 },
   { ...base, symbol: 'DELL', companyName: 'Dell Technologies', score: 55 },
+  { ...base, symbol: 'ARM', companyName: 'Arm Holdings', score: 66 },
+  { ...base, symbol: 'WDAY', companyName: 'Workday', score: 44 },
 ], [
   { symbol: 'NVDA', lines: [snapshot(5.2, 12)] },
   { symbol: 'AMD', lines: [snapshot(22, 31), sec('Sales rose 14% year on year.')] },
@@ -48,6 +50,14 @@ it.each([
   ['The score is 73 for NVDA and 48 for AMD.', SCORE],
   ['Scores: NVDA 73, AMD 48.', SCORE],
   ['NVDA scores 48, while DELL scores 73.', SCORE],
+  ['NVDA\u2019s score of 73 is higher than AMD\u2019s score of 48.', SCORE],
+  ['NVDA\u2019s score of 48 is lower than AMD\u2019s 48.', SCORE],
+  ['NVDA\u2019s score of 73 is higher than Micron\u2019s.', SCORE],
+  ['NVDA\u2019s score of 73 is above AMD\u2019s 48.', SCORE],
+  ['AMD\u2019s score is 48, 25 points above NVDA\u2019s 73.', SCORE],
+  ['NVDA scores 73 compared with 48 for AMD.', SCORE],
+  ['NVDA scores 73 (AMD: 48).', SCORE],
+  ['NVDA\u2019s sales growth of 5.2% is lower than AMD\u2019s 5.2%.', GROWTH],
 ])('stops %s', (claim, reason) => {
   expect(companyContradiction(claim, companies)).toBe(reason);
 });
@@ -71,6 +81,11 @@ it.each([
   'NVDA\u2019s score is 48 and AMD\u2019s is 73.',
   'The score is 48 for NVDA and 73 for AMD.',
   'Scores: NVDA 48, AMD 73.',
+  'NVDA\u2019s score of 48 is lower than AMD\u2019s score of 73.',
+  'AMD\u2019s score is 73, 25 points above NVDA\u2019s 48.',
+  'NVDA\u2019s score of 48 is lower than Micron\u2019s.',
+  'NVDA scores 48 (AMD: 73).',
+  'NVDA\u2019s sales growth of 5.2% is lower than AMD\u2019s 22%.',
 ])('keeps the true %s', (claim) => {
   expect(companyContradiction(claim, companies)).toBeUndefined();
 });
@@ -104,6 +119,8 @@ it.each([
   'NVDA score: 48. AMD closed higher.',
   'Did NVDA sales rise 22% and AMD sales rise 5%?',
   'AI sales rose 40% across the industry, NVDA and AMD say.',
+  'NVDA\u2019s score of 48 is lower than AMD\u2019s 20-day average of 60.',
+  'NVDA\u2019s score of 48 is below 50, and AMD\u2019s of 73 is above it.',
 ])('leaves alone %s', (claim) => {
   expect(companyContradiction(claim, companies)).toBeUndefined();
 });
@@ -116,4 +133,23 @@ it('judges one company by its short name on its own figures, not on another comp
   expect(companyContradiction('Micron sales fell 9%.', only)).toBeUndefined();
   expect(companyContradiction('Micron\u2019s score is 48.', only)).toBe(SCORE);
   expect(companyContradiction('Nvidia sales rose 9%.', only)).toBe(GROWTH);
+});
+
+// With one company's accounts read, a sentence that only mentions another is still about the first.
+const one = companyEvidence([
+  { ...base, symbol: 'NVDA', companyName: 'NVIDIA Corporation', score: 48 },
+  { ...base, symbol: 'MU', companyName: 'Micron Technology, Inc.', score: 61 },
+  { ...base, symbol: 'ARM', companyName: 'Arm Holdings', score: 66 },
+  { ...base, symbol: 'WDAY', companyName: 'Workday', score: 44 },
+], [{ symbol: 'NVDA', lines: [snapshot(5.2, 12)] }]);
+
+it.each([
+  'Sales rose 22%, led by its cloud arm.', 'Sales rose 22%, led by its Micron deal.', 'NVDA: over the year, sales rose 22%, helped by Micron.',
+  'Sales rose 22% on the last workday of the year.',
+])('still stops %s', (claim) => {
+  expect(companyContradiction(claim, one)).toBe(GROWTH);
+});
+
+it.each(['The score is 48, led by its cloud arm.', 'Micron sales fell 9%.', 'Arm sales rose 22%.'])('still keeps %s', (claim) => {
+  expect(companyContradiction(claim, one)).toBeUndefined();
 });
