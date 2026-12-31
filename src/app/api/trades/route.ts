@@ -320,7 +320,7 @@ export async function DELETE(request: NextRequest) {
       const words = error.code
         ? 'Lyra could not undo this trade, so nothing was changed.'
         : 'Lyra could not confirm this was undone, so check your trade log before you try again.';
-      return NextResponse.json({ ok: false, error: saveRefused(error, 'trades.undo', words) }, { status: 400 });
+      return NextResponse.json({ ok: false, ...(error.code ? {} : { unsure: true }), error: saveRefused(error, 'trades.undo', words) }, { status: 400 });
     }
 
     return NextResponse.json({ ok: true, data });
