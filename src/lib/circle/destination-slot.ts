@@ -1,9 +1,13 @@
-/** One durable copy per destination and Sydney day across Circle senders. Server only. */
+/** One durable copy per destination and Sydney day across Circle senders (migration 165). Server only. */
 import { createHmac, randomUUID } from 'node:crypto';
 import type { SupabaseLike } from '@/lib/subscribe-store';
 
 export interface DestinationSlots {
-  reserve(chatId: string, sydneyDate: string, slot: string): Promise<string | null>;
+  /**
+   * The token of a slot kept for this caller, or null: send nothing. `onUnavailable` is called when that null means
+   * nobody could say (no key, no function, an error or no answer), and never when another sender has the slot.
+   */
+  reserve(chatId: string, sydneyDate: string, slot: string, onUnavailable?: () => void): Promise<string | null>;
   release(token: string): Promise<void>;
 }
 
@@ -25,17 +29,21 @@ const TOKEN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a
 export function destinationSlots(client: SupabaseLike | null): DestinationSlots {
   const rpc = (client as SlotClient | null)?.rpc?.bind(client);
   return {
-    async reserve(chatId, sydneyDate, slot) {
+    async reserve(chatId, sydneyDate, slot, onUnavailable) {
+      const unavailable = () => { onUnavailable?.(); return null; };
       const key = process.env.CIRCLE_DESTINATION_SLOT_KEY;
-      if (!rpc || !key || key.length < 32 || !CHAT.test(chatId.trim()) || !DAY.test(sydneyDate) || !SLOTS.has(slot)) return null;
+      if (!rpc || !key || key.length < 32 || !CHAT.test(chatId.trim()) || !DAY.test(sydneyDate) || !SLOTS.has(slot)) return unavailable();
       const parsed = Date.parse(`${sydneyDate}T00:00:00Z`);
-      if (!Number.isFinite(parsed) || new Date(parsed).toISOString().slice(0, 10) !== sydneyDate) return null;
+      if (!Number.isFinite(parsed) || new Date(parsed).toISOString().slice(0, 10) !== sydneyDate) return unavailable();
       const hash = createHmac('sha256', key).update(chatId.trim()).digest('hex');
       const token = randomUUID();
       const result = await bounded(() => rpc('reserve_circle_destination_slot', {
         p_destination_hash: hash, p_day: sydneyDate, p_slot: slot, p_token: token,
       }));
-      return result && !result.error && result.data === token ? token : null;
+      if (result && !result.error && result.data === token) return token;
+      // No row, or the key already there: another sender has this slot. Anything else is not an answer.
+      const taken = result && (result.error ? (result.error as { code?: string }).code === '23505' : result.data === null);
+      return taken ? null : unavailable();
     },
     async release(token) {
       if (!rpc || !TOKEN.test(token)) return;
