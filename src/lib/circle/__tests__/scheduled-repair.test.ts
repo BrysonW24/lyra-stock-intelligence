@@ -102,7 +102,9 @@ it('only the exact current token can release a destination, day and edition', as
 });
 
 async function setup(next: Sender, outcome: Outcome = 'accepted', real = false) {
-  let { destinationSlots, held, requests, releases } = ledger();
+  const book = ledger();
+  const { held, requests, releases } = book;
+  let { destinationSlots } = book;
   const pref = { frequency: 'briefings_only', timezone: 'Australia/Sydney', user_id: 'A',
     mute_all: false, telegram_enabled: true, quiet_hours_enabled: false, alert_mode: 'custom' };
   const channel = { user_id: 'A', channel_type: 'telegram', destination: chat, is_active: true, is_verified: true };
