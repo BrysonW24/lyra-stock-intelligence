@@ -1,23 +1,23 @@
 import { DEFAULT_DAY_ZONE } from '@/lib/local-day';
-import type { HeadlineLink } from '@/lib/market-story/distinct-reports';
+import type { DisputedReport, HeadlineLink } from '@/lib/market-story/distinct-reports';
 import { formatInZone } from '@/lib/market-story/zone';
 import { validTimezone } from '@/lib/timezone';
 import { safeSourceUrl } from '@/components/SourceLink';
 
 /** The links that can be opened: a real web address with no sign-in in it, a named outlet and a readable time. */
-const openable = (links: HeadlineLink[] | undefined) => (links ?? []).filter(({ name, url, publishedAt }) => {
+const openable = <T extends HeadlineLink>(links: readonly T[] | undefined): T[] => (links ?? []).filter(({ name, url, publishedAt }) => {
   const href = safeSourceUrl(url);
   if (!href || !name.trim() || !Number.isFinite(Date.parse(publishedAt))) return false;
   const target = new URL(href);
   return !target.username && !target.password;
 });
 
-function OutletLinks({ links, zone }: { links: HeadlineLink[]; zone?: string }) {
+function OutletLinks({ links, zone }: { links: DisputedReport[]; zone?: string }) {
   return (
     <>
-      {links.map(({ name, url, publishedAt }) => (
+      {links.map(({ name, url, publishedAt, symbols }) => (
         <a key={url} href={url} target="_blank" rel="noopener noreferrer" className="flex min-h-[44px] items-center break-words text-blue-info underline underline-offset-2">
-          <span className="min-w-0">{name} · {formatInZone(publishedAt, validTimezone(zone) ?? DEFAULT_DAY_ZONE)}</span>
+          <span className="min-w-0">{symbols?.length ? `${symbols.join(', ')} · ` : ''}{name} · {formatInZone(publishedAt, validTimezone(zone) ?? DEFAULT_DAY_ZONE)}</span>
         </a>
       ))}
     </>
@@ -39,7 +39,7 @@ export function HeadlineLinks({ links, zone }: { links?: HeadlineLink[]; zone?: 
 }
 
 /** Two versions of a report with one time, one of them marked as a correction. Neither is shown, so the page says so. */
-export function DisputedReports({ reports = [], zone }: { reports?: HeadlineLink[]; zone?: string }) {
+export function DisputedReports({ reports = [], zone }: { reports?: DisputedReport[]; zone?: string }) {
   const each = reports.filter((report, place) => reports.findIndex((other) => other.url === report.url) === place);
   if (!each.length) return null;
   return (

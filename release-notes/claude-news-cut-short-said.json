@@ -1,0 +1,8 @@
+{
+  "title": "When a company's news is behind",
+  "highlights": [
+    "If Lyra could not read all of a company's latest news, In the news on its page says when it last read all of it.",
+    "When Latest news leaves a report out, it names the company, and My names shows only yours."
+  ],
+  "bump": "patch"
+}
