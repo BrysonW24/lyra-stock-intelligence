@@ -20,6 +20,10 @@ const faults = (page: Page) => page.evaluate(() => {
     const { overflowY } = getComputedStyle(one);
     if ((overflowY === 'hidden' || overflowY === 'clip') && one.clientHeight > 1 && one.scrollHeight > one.clientHeight + 2) found.push(`cut off below: ${one.outerHTML.slice(0, 160)}`);
   }
+  for (const table of document.querySelectorAll<HTMLElement>('[data-follows-text] table')) {
+    const box = table.parentElement!;
+    if (table.offsetWidth > box.clientWidth + 1 && getComputedStyle(box).overflowX === 'visible') found.push(`runs off its box: ${table.outerHTML.slice(0, 160)}`);
+  }
   return found;
 });
 const biggest = (page: Page, look: string) => page.locator(`[data-follows-text] ${look}`).filter({ visible: true }).first().evaluate((one) => parseFloat(getComputedStyle(one).fontSize));
@@ -67,6 +71,41 @@ for (const width of [320, 375, 430, 1280]) {
     });
   }
 }
+
+/** A reader who holds and watches the same three names. */
+const withNames = (page: Page) => page.addInitScript(() => {
+  const names = ['NVDA', 'AMD', 'MSFT'];
+  localStorage.setItem('lyra.tourSeen', 'true');
+  localStorage.setItem('lyra.portfolio.holdings', JSON.stringify(names.map((symbol) => ({ symbol, quantity: 10, averageBuyPrice: 100, purchaseDate: '2026-01-05' }))));
+  localStorage.setItem('lyra.watchlist.items', JSON.stringify(names.map((symbol) => ({ symbol, targetBuyPrice: 100 }))));
+});
+
+for (const path of ['/portfolio', '/watchlist']) {
+  test(`New or lasting keeps its table in its card on ${path}`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await asReturningVisitor(page);
+    await withNames(page);
+    // Held, so the table is drawn with its names while the closes are read.
+    await page.route('**/api/holdings/closes', () => new Promise<void>(() => {}));
+    await page.goto(path);
+    await page.getByRole('button', { name: /^New or lasting/ }).filter({ visible: true }).first().click();
+    await expect(page.locator('[data-span-row="NVDA"]').filter({ visible: true })).toBeVisible();
+    expect(await faults(page)).toEqual([]);
+  });
+}
+
+test('every column of the holdings table grows with its words', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await asReturningVisitor(page);
+  await withNames(page);
+  await page.context().addCookies([{ name: 'lyra_view', value: 'full', domain: 'localhost', path: '/' }]);
+  await page.goto('/portfolio');
+  await page.getByRole('button', { name: /^Show \d+ more columns?$|^Show all columns$/ }).filter({ visible: true }).first().click();
+  const table = page.locator('[data-view="table"] > table').filter({ visible: true });
+  // 108rem is the width every column has at the usual size.
+  await expect.poll(() => table.evaluate((one) => one.offsetWidth / parseFloat(getComputedStyle(document.documentElement).fontSize))).toBeGreaterThanOrEqual(215.9);
+  expect(await faults(page)).toEqual([]);
+});
 
 test('a page that does not follow the setting yet keeps its size', async ({ page }) => {
   await asReturningVisitor(page);
