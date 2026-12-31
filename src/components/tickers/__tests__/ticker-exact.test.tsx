@@ -102,6 +102,23 @@ describe('the ticker page, as its render draws it', () => {
     expect(page(read)).not.toContain('What could go wrong');
   });
 
+  it('puts your position straight under the price on a phone only, ahead of what could go wrong', () => {
+    const doc = new DOMParser().parseFromString(page(read, { position: <div data-testid="position-slot" />, risks: [{ fact: 'NVDA is 26% of your portfolio', from: 'Above your limit of 20% in one name' }] }), 'text/html');
+    const phone = doc.querySelector('[data-testid="ticker-position-phone"]')!;
+    expect(phone.className.split(' ')).toContain('lg:hidden');
+    expect(phone.previousElementSibling!.getAttribute('data-testid')).toBe('ticker-price');
+    expect(phone.nextElementSibling!.getAttribute('aria-label')).toBe('What could go wrong');
+    expect(page(read)).not.toContain('ticker-position-phone');
+  });
+
+  it('says the next results day on the price card with where it is from, says when it was not read, and draws no row without one', () => {
+    const card = (results?: React.ComponentProps<typeof TickerDetail>['results']) => section(page(read, { results }), 'ticker-price');
+    const known = card({ value: 'About 25 Feb', second: "Yahoo's estimate", source: 'Next results: Yahoo Finance, read Sun 13 Dec, by the day in New York.' });
+    for (const words of ['Next results', 'About 25 Feb', 'Yahoo Finance, read Sun 13 Dec']) expect(known).toContain(words);
+    expect(card({ second: 'Not read just now' })).toContain('Not read just now');
+    expect(card()).not.toContain('Next results');
+  });
+
   it('is two columns under the name on a laptop: the price and the reading left; the buttons, your book, More about and the source right', () => {
     const html = page(read, { intel: { news: [newsFor('NVDA')], newsSource: 'live', pageMode: 'supabase' } });
     const doc = new DOMParser().parseFromString(html, 'text/html');
