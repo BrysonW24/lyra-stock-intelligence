@@ -41,7 +41,7 @@ it('sets a contract against a year of sales only when its work is not longer tha
   expect(year.container.textContent).toContain('Against a year of its sales');
   expect(year.container.textContent).toContain('An award can cover several years, so this is not the share of sales it brings in a year.');
   cleanup();
-  // An opened contract stays open over a reload, so the next page starts from a clean history.
+  // The page opens a contract named in the browser's history, so the first page's entry would open this one already.
   window.history.replaceState(null, '');
   const longer = show(award({ endDate: '2030-09-23' }));
   longer.open();
