@@ -1,13 +1,14 @@
 'use client';
 
 import { DataMark } from '@/components/phone/DataLabel';
-import { useEffect, useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { MiniSparkline } from '@/components/ChartPrimitives';
 import { SourceFavicon } from '@/components/SourceFavicon';
 import { CHART_PACK_SAMPLE, COMMODITIES_EXTRA, ECONOMY, MARKETS, type MacroIndicator } from '@/lib/chart-pack';
 import { COMMODITIES_BOARD, EXCHANGES_BOARD, MARKET_BOARD_SAMPLE, RATES_BOARD, type BoardItem } from '@/lib/market-board';
 import { LocalTime } from '@/components/LocalTime';
 import { Action, Notice, PlainRow, SourceLine } from '@/components/ScreenKit';
+import { oneOf, useKeptChoice, type Fit } from '@/components/use-kept-choice';
 import { Chips } from '@/components/ScreenKitForms';
 import type { SignalRow, SignalStatus } from '@/types/scanner';
 import type { EconomyIndicator } from '@/lib/economy/types';
@@ -62,6 +63,7 @@ const TABS = ['Economy', 'Portfolio', 'Markets', 'Commodities'] as const;
 /** The tab for your own holdings is called "Your book" on screen. */
 const TAB_LABEL: Record<(typeof TABS)[number], string> = { Economy: 'Economy', Portfolio: 'Your book', Markets: 'Markets', Commodities: 'Commodities' };
 export type Tab = (typeof TABS)[number];
+const keptTab: Fit<Tab | null> = (kept) => (kept === null ? null : oneOf(TABS)(kept));
 
 /** Per-tile provenance chip - these boards are authored sample sets (demo tour only). */
 function SampleChip() {
@@ -174,13 +176,10 @@ function StoredTab({ tab, stored, kind, after, source }: { tab: 'Markets' | 'Com
  * volatility, indices, policy rates), and Commodities. Mobile-first: swipe the tab row.
  */
 export function ChartsTabs({ portfolio, signals = [], pageMode = 'demo', defaultTab = 'Portfolio', economy, usReadOn, stored }: { portfolio: ReactNode; signals?: SignalRow[]; pageMode?: 'demo' | 'solo' | 'supabase'; defaultTab?: Tab; economy?: EconomyIndicator[]; usReadOn?: string; stored?: ChartedRead }) {
-  const [tab, setTab] = useState<Tab>(defaultTab);
-  const [chosenTab, setChosenTab] = useState(false);
-  // Solo's device book arrives after the first render. Follow its real empty/full
-  // state until the reader has chosen a tab, then respect that choice.
-  useEffect(() => {
-    if (!chosenTab) setTab(defaultTab);
-  }, [chosenTab, defaultTab]);
+  // Solo's device book arrives after the first render. The tab follows its real empty/full state until the reader
+  // has chosen one, then it is theirs: kept with the page's place in history, so Back from a stock's page finds it.
+  const [chosen, setChosen] = useKeptChoice<Tab | null>('charts.tab', null, keptTab);
+  const tab = chosen ?? defaultTab;
   // The macro tabs are authored sample boards - they render only on the demo tour,
   // chipped per tile; live/solo pages state the missing feeds honestly (2026-08-14).
   const showSampleBoards = pageMode === 'demo';
@@ -189,7 +188,7 @@ export function ChartsTabs({ portfolio, signals = [], pageMode = 'demo', default
   return (
     <div className="space-y-[12px]">
       {/* explore-charts.html: the four tabs on one row that scrolls sideways, never two lines. */}
-      <Chips oneRow label="Charts" value={tab} onChange={(t) => { setChosenTab(true); setTab(t); }}
+      <Chips oneRow label="Charts" value={tab} onChange={setChosen}
         options={TABS.map((t) => ({ value: t, label: TAB_LABEL[t] }))} />
 
       {tab === 'Portfolio' && portfolio}
