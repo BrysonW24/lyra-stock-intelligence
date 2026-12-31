@@ -259,6 +259,14 @@ describe('a new strong setup', () => {
     ]);
   });
 
+  it('says which parts moved the score, only with a change and only in the scanner’s own form', () => {
+    const line = (figures: Record<string, unknown>) => buildTelegramTextForEvent(setup(figures)).split('\n').find((said) => said.startsWith('Points gained or lost'));
+    expect(line({ score_moved: 'Momentum +8, Trading volume +5, Trend -4' })).toBe('Points gained or lost: Momentum +8, Trading volume +5, Trend -4.');
+    expect(line({})).toBeUndefined();
+    expect(line({ score_moved: 'Momentum +8', score_delta: null })).toBeUndefined();
+    for (const odd of ['', '<b>Momentum</b> +8', 'Momentum', 8, null]) expect(line({ score_moved: odd })).toBeUndefined();
+  });
+
   it('names a company Lyra has no words for by the name on the alert, and dates the reading by the exchange’s own day', () => {
     // 11:30pm UTC on the 14th is the 15th in Sydney, where this share trades.
     const text = buildTelegramTextForEvent(setup({ company_name: 'Zeta Minerals', close: 2.15, candle_time: '2026-12-14T23:30:00+00:00' }, { relatedEntityId: 'ZZM.AX', dedupeKey: 'signal_alert:ZZM.AX:strong_setup:2026-12-15' }));

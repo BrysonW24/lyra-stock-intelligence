@@ -204,6 +204,10 @@ function followupCard(event: NotificationEvent, symbol: string, figures: Figures
   );
 }
 
+/** The parts behind the score's change, as the scanner wrote them: "Momentum +8, Trading volume -2". Anything else is left out. */
+const MOVED = /^[A-Z][a-z ]+ [+-]\d{1,3}(, [A-Z][a-z ]+ [+-]\d{1,3}){0,4}$/;
+const movedParts = (value: unknown): string | null => (typeof value === 'string' && MOVED.test(value) ? value : null);
+
 /**
  * A name the scan newly reads as a strong setup. It says what was read and the figures: the price at
  * that reading with its move on the day, and the score with its change. It never says what to do about
@@ -215,6 +219,7 @@ function setupCard(event: NotificationEvent, symbol: string, figures: Figures): 
   const price = number(figures.close);
   const change = number(figures.score_delta);
   const by = change === null ? 0 : Math.round(Math.abs(change));
+  const moved = by === 0 ? null : movedParts(figures.score_moved);
   const read = marketDay(figures.candle_time, event, symbol);
   const pct = number(figures.day_change_pct);
   const move = pct === null ? null : Number(pct.toFixed(1));
@@ -225,6 +230,7 @@ function setupCard(event: NotificationEvent, symbol: string, figures: Figures): 
     [
       ...(price === null || price <= 0 ? [] : [`${move === null || move === 0 ? '' : `${arrow(move > 0)} `}<b>${escape(money(price, symbol))}${move === null ? '' : `, ${signed(move)} on the day`}</b>`]),
       `Setup score ${Math.round(score)} out of 100${by === 0 ? '' : `, ${change! > 0 ? 'up' : 'down'} ${by}`}.`,
+      ...(moved ? [`Points gained or lost: ${moved}.`] : []),
       escape(SCORE_FROM_HOURLY),
       UNTESTED,
     ],

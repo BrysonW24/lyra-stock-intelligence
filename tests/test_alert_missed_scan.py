@@ -1,7 +1,9 @@
 """No message gives a score's change across a trading day that was not scanned, or between two sets of scoring rules."""
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import datetime, timezone
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -13,7 +15,7 @@ from workers.stock_scanner.day_move import missed_a_session
 from workers.stock_scanner.digest_job import compose_digest
 from workers.stock_scanner.main import _as_told, _message_for_signal, _signal_dispatch_body
 from workers.stock_scanner.models import Ticker
-from workers.stock_scanner.signal_engine import SCORE_RULES_VERSION, calculate_signal
+from workers.stock_scanner.signal_engine import PART_NAMES, SCORE_RULES_VERSION, calculate_signal, score_moved
 from workers.stock_scanner.supabase_repo import SupabaseRepository
 
 NEW_YORK = ZoneInfo("America/New_York")
@@ -146,3 +148,51 @@ def test_the_scan_before_is_read_whatever_rules_scored_it() -> None:
     found = repo.get_previous_signal("AMD", "1h", datetime(2026, 6, 2, 19, 30, tzinfo=timezone.utc))
     assert found == {"signal_type": "older_rules"}
     assert asked.filters == ["symbol", "timeframe", "candle_time"]
+
+
+PARTS_BEFORE = {"rsi_score": 0, "macd_score": 25, "price_location_score": 5, "trend_score": 15, "volume_score": 0}
+
+
+def _with_parts(**changes) -> dict:
+    return {**earlier("2026-06-01T19:30:00+00:00", score=sum(PARTS_BEFORE.values())), "signal_type": SCORE_RULES_VERSION, **PARTS_BEFORE, **changes}
+
+
+def test_an_alert_says_which_parts_moved_the_score_and_they_add_up() -> None:
+    before = _with_parts()
+    signal = scanned(before)
+    moved = _as_told(signal, before).raw_payload["score_moved"]
+    points = [int(part.rsplit(" ", 1)[1]) for part in moved.split(", ")]
+    assert sum(points) == signal.signal_score_delta
+    assert [abs(point) for point in points] == sorted((abs(point) for point in points), reverse=True)
+    told = _as_told(signal, before)
+    assert _signal_dispatch_body(told).endswith(f". Points gained or lost: {moved}")
+    assert f"/100\nPoints gained or lost: {moved}\n" in _message_for_signal(told, AMD, told.previous_signal_score, "score_jump")
+    assert "score_moved" not in signal.raw_payload  # what is stored is the scan's own
+
+
+@pytest.mark.parametrize("changes", [
+    {"signal_type": "older_rules"},
+    {"signal_type": None},  # not known to be the same rules
+    {"candle_time": "2026-05-28T19:30:00+00:00"},  # trading days were missed
+    {"candle_time": "not a time"},
+    {"volume_score": None},  # a part was not kept
+    {"signal_score": 44},  # the parts do not add up to the change
+])
+def test_an_alert_gives_no_reason_it_cannot_stand_behind(changes: dict) -> None:
+    before = _with_parts(**changes)
+    told = _as_told(scanned(before), before)
+    assert "Points gained or lost" not in _signal_dispatch_body(told)
+    assert "Points gained or lost" not in _message_for_signal(told, AMD, told.previous_signal_score, "score_jump")
+
+
+def test_no_reason_for_a_score_its_own_parts_do_not_make() -> None:
+    signal = scanned(_with_parts())
+    assert score_moved(signal)
+    assert score_moved(replace(signal, signal_score=signal.signal_score - 1)) is None
+    assert score_moved(replace(signal, signal_score_delta=0)) is None
+
+
+def test_the_parts_are_named_as_the_app_names_them() -> None:
+    app = (Path(__file__).parents[1] / "src/lib/score-change.ts").read_text()
+    names = app.split("FACTOR_NAMES", 1)[1].split("};", 1)[0]
+    assert [line.split("'")[1] for line in names.splitlines() if "'" in line] == list(PART_NAMES)
