@@ -105,9 +105,9 @@ function Cases({ name, cases }: Pick<Route['long'], 'name' | 'cases'>) {
   return (
     <section aria-label={`${name}, each past case`} className="terminal-panel rounded-card px-[16px] pb-[12px] xl:max-w-[640px]">
       <h2 className="pb-[4px] pt-[12px] text-body font-[650] text-ink">{`${name}, each past case`}</h2>
-      <ul data-keeps-size>
+      <ul>
         {cases.map((one) => (
-          <li key={one.from} aria-label={`From ${monthLabel(one.from)}: ended ${signed(one.end)}, between ${signed(one.low)} and ${signed(one.high)}`} className="flex h-[34px] items-center gap-[12px]">
+          <li key={one.from} aria-label={`From ${monthLabel(one.from)}: ended ${signed(one.end)}, between ${signed(one.low)} and ${signed(one.high)}`} data-pair-row data-case className="flex h-[34px] items-center gap-[12px]">
             <span aria-hidden className="w-[60px] shrink-0 text-small text-ink-3">{monthLabel(one.from)}</span>
             <span aria-hidden className="relative h-full min-w-0 flex-1">
               <span className="absolute inset-y-0 w-px bg-line-strong" style={{ left: `${at(0)}%` }} />

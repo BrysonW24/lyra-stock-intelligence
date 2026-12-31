@@ -4,7 +4,7 @@ import { asReturningVisitor, expect, expectNoCrash, test } from './support';
 
 /**
  * A browser whose reader set its text to twice the usual size. Home, a stock's page, Radar, Portfolio, the watchlist, Ask,
- * Saved, Updates, Account, Settings, Calculators, Guides, Goal, New listings, Calendar, Small caps, World and two of Portfolio's own pages grow their words with it, and nothing runs off the side or is cut off by its box. A page that does not follow the setting yet is as it was.
+ * Saved, Updates, Account, Settings, Calculators, Guides, Goal, New listings, Calendar, Small caps, World, Economy, Commodities and two of Portfolio's own pages grow their words with it, and nothing runs off the side or is cut off by its box. A page that does not follow the setting yet is as it was.
  * An iPhone's own setting is read another way (text-size.test.ts), and needs a real iPhone to check.
  */
 test.use({ launchOptions: { args: ['--blink-settings=defaultFontSize=32'] } });
@@ -116,6 +116,7 @@ for (const [paths, widths] of [
   [['/ask', '/saved', '/updates', '/updates/read', '/account', '/settings', '/settings/rules'], [320, 375, 430, 1280]],
   [['/calculators', '/education', '/education/topics/rsi', '/education/lesson/reading-a-chart/4'], [320, 375, 430, 1280]],
   [['/ipos', '/calendar', '/small-caps'], [320, 375, 430, 1280]],
+  [['/economy', '/economy/cpi', '/economy/chart-pack', '/economy/how-to-read', '/commodities', '/commodities/copper'], [320, 375, 430, 1280]],
   // What a visitor sees of World is its empty pages. The full ones are in tests/signed-in/larger-text.shots.ts.
   [['/world', '/world/links', '/world/then', '/world/mood'], [320]],
   [[...ACCOUNT, ...GUIDES, ...GOAL], [320]],
