@@ -495,7 +495,9 @@ def build_facts(rows: list[dict[str, Any]], settings: Settings, *, daily: bool =
         return t.prior_score is not None and t.prior_score >= watch
 
     by_score = sorted(tickers, key=lambda t: t.score, reverse=True)
-    with_prior = [t for t in tickers if t.prior_score is not None]
+    # What changed is only listed when the session before was scanned: a few names of many would read as all of them.
+    can_change = [t for t in by_score if compared and t.symbol not in not_compared]
+    with_prior = [t for t in tickers if compared and t.prior_score is not None]
     risers = sorted(with_prior, key=lambda t: t.score - t.prior_score, reverse=True)
     fallers = sorted(with_prior, key=lambda t: t.score - t.prior_score)
 
@@ -525,9 +527,9 @@ def build_facts(rows: list[dict[str, Any]], settings: Settings, *, daily: bool =
         status_counts=dict(Counter(t.status for t in tickers)),
         prior_strong=sum(1 for t in tickers if was_strong(t)),
         prior_watch=sum(1 for t in tickers if was_watch_or_better(t) and not was_strong(t)),
-        newly_strong=[transition(t) for t in by_score if t.status == "strong_setup" and not was_strong(t) and t.symbol not in not_compared],
-        lost_strong=[transition(t) for t in by_score if was_strong(t) and t.status != "strong_setup"],
-        newly_watch=[transition(t) for t in by_score if t.status == "watchlist_setup" and not was_watch_or_better(t) and t.symbol not in not_compared],
+        newly_strong=[transition(t) for t in can_change if t.status == "strong_setup" and not was_strong(t)],
+        lost_strong=[transition(t) for t in can_change if was_strong(t) and t.status != "strong_setup"],
+        newly_watch=[transition(t) for t in can_change if t.status == "watchlist_setup" and not was_watch_or_better(t)],
         invalidated=[
             transition(t) for t in by_score if "invalidated" in t.bar_statuses and t.status not in ("strong_setup", "watchlist_setup")
         ],

@@ -66,6 +66,20 @@ def _none_failed(*missed: str) -> dr.SessionFacts:
     "No setups changed status over the session.",
     "Strong setups rose to 2 from 1.",
     "Strong setups fell to 2.",
+    "No names became strong setups.",
+    "No names became strong.",
+    "No new names joined the strong setups.",
+    "No new names on the watchlist.",
+    "No stocks moved onto the watchlist.",
+    "None of the strong setups dropped out.",
+    "No names changed status.",
+    "Strong setups held at 2.",
+    "Strong setups held steady at two.",
+    "Strong setups were unchanged.",
+    "2 strong setups, up from 0.",
+    "Two strong setups, up from zero.",
+    "There are 2 strong setups now, unchanged from the previous close.",
+    "2 strong setups, the same as before.",
 ])
 def test_the_written_read_cannot_say_what_was_not_scanned(sentence: str) -> None:
     assert count_problems(sentence, dr.build_meaning(_none_failed(*NONE_FAILED)))
@@ -75,9 +89,25 @@ def test_the_written_read_cannot_say_what_was_not_scanned(sentence: str) -> None
     "There are now 2 strong setups.",
     "2 strong setups at the close.",
     "Two names are strong setups.",
+    "Strong setups stood at 2.",
+    "The 2 strong setups held up well as prices fell.",
+    "2 strong setups, NVDA up from its low.",
+    "No names on your watchlist became strong setups.",
+    "No names were invalidated.",
+    "No names rose more than 5%.",
 ])
 def test_the_written_read_may_still_say_how_setups_stand(sentence: str) -> None:
     assert count_problems(sentence, dr.build_meaning(_none_failed(*NONE_FAILED))) == []
+
+
+def test_a_few_names_scanned_among_many_missed_are_not_listed_as_what_changed() -> None:
+    usual = _facts()
+    assert [t.symbol for t in usual.newly_strong] == ["NVDA"] and usual.score_risers
+    facts = _facts("AMD", "SNOW", "GAPPY")  # NVDA alone was scanned the session before
+    assert not facts.compared
+    assert facts.newly_strong == facts.lost_strong == facts.newly_watch == facts.score_risers == facts.score_fallers == []
+    assert "Became strong" not in dr.build_sheet(facts).text and "New strong" not in "\n".join(dr.figure_sections(facts))
+    assert count_problems("1 name became a strong setup.", dr.build_meaning(facts))
 
 
 def test_a_setup_that_failed_in_the_session_may_still_be_counted() -> None:
@@ -87,7 +117,7 @@ def test_a_setup_that_failed_in_the_session_may_still_be_counted() -> None:
 def test_a_session_that_was_scanned_is_checked_as_before() -> None:
     meaning = dr.build_meaning(_none_failed())
     assert meaning.compared
-    for sentence in ("1 name became a strong setup.", "There was 1 strong setup at the previous close.", "Strong setups rose to 2 from 1.", "No strong setups dropped out."):
+    for sentence in ("1 name became a strong setup.", "There was 1 strong setup at the previous close.", "Strong setups rose to 2 from 1.", "No strong setups dropped out.", "2 strong setups, up from 1.", "No names left the strong setups."):
         assert count_problems(sentence, meaning) == []
     for sentence in ("2 names became strong setups.", "There were 2 strong setups at the previous close."):
         assert count_problems(sentence, meaning) == ["2 strong"]
