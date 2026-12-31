@@ -1180,7 +1180,7 @@ means no code reads it back. A pull request opened before this check is covered 
 | `no-dead-ends.yml` | 11 | nightly 16:10 UTC, on the code that is live; follows every link and presses every button as a Look around visitor and as a made-up signed-in reader, phone and laptop, and names each dead end with the path to it; gates nothing; pages the operator on a red; the walk itself has no secret and no database |
 | `deploy-smoke.yml` | 11 |  |
 | `e2e-smoke.yml` | 11 | browser smoke tests of the built app; pages the operator when it is red on main |
-| `signed-in-pictures.yml` | 11 | pictures of signed-in screens with made-up accounts, for a person to look at; main, batch branches and pull requests with the label `pictures`; not a gate, pages nobody |
+| `signed-in-pictures.yml` | 11 | pictures of signed-in screens with made-up accounts, for a person to look at; main nightly at 14:20 UTC, by hand, batch branches and pull requests with the label `pictures`; not a gate, pages nobody |
 | `worker-tests-arm.yml` | 11 | the worker tests on the ARM machines the scan runs on; pull requests that change the scan's workflow, its Python setup or `requirements.txt` |
 | `restore-drill.yml` | 11 | runs when a migration or a backup script changes, and by hand; backs up a database of made-up rows, restores it into an empty one and compares the two. It has no address for the real database, stores nothing and uploads nothing |
 | `sync-solo-branch.yml` | 11 |  |
