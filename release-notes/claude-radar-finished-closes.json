@@ -1,0 +1,8 @@
+{
+  "title": "A price from mid-session is never scored as the close",
+  "highlights": [
+    "Scores now come only from days that had finished when the price was read. A price kept from while the market was open can no longer pass for that day's close.",
+    "Home's setups card puts names level on the score, or on the rise, in A to Z order, as Radar does."
+  ],
+  "bump": "patch"
+}
