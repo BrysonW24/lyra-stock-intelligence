@@ -11,20 +11,18 @@ import { useRowCloses } from '@/components/radar/useRowCloses';
 import { MoreRelationships, RelationshipCheck } from '@/components/themes/ResearchCheck';
 import { RESEARCH_AS_OF } from '@/lib/research-as-of';
 import { plainThemeName, themeChipLabel } from '@/lib/small-caps-view';
-import { getTheme, getThemes, type ExposureType, type ThemeCompany } from '@/lib/world-radar';
+import { getTheme, getThemes, themeTie, type ThemeCompany } from '@/lib/world-radar';
 import { asSentence, averageOf, chainHref, chainOf, companiesAtTightest, linkHref, linkPage, readingHref, type ChainLink } from './chain';
 import { PRICES_NOT_READ, TightestCompanies } from './TightestCompanies';
 
-const EXPOSURE_WORD: Record<ExposureType, string> = { direct: 'Direct', supplier: 'Supplier', 'second-order': 'Second-order' };
-
 /**
- * What a company at a link does, where the research says, and how it is exposed. One filed under another theme is marked
- * for that theme, which is named.
+ * What a company at a link does, where the research says, and its tie to its theme in the words the theme page uses. The
+ * tie names the theme, as "it" would read as the link. A note on a company from another theme has that theme before it.
  */
 function companyLine(company: ThemeCompany, themeSlug: string): string {
-  const word = EXPOSURE_WORD[company.exposure];
-  const other = company.theme === themeSlug ? undefined : getTheme(company.theme);
-  return [company.name, company.whatItDoes, other ? `${word} in ${plainThemeName(other.name)}` : word].filter(Boolean).join(' · ');
+  const theme = plainThemeName(getTheme(company.theme)?.name ?? company.theme);
+  const tie = themeTie(company, theme);
+  return [company.name, company.whatItDoes, company.themeTieNote && company.theme !== themeSlug ? `${theme}: ${tie}` : tie].filter(Boolean).join(' · ');
 }
 
 const CARD = 'terminal-panel rounded-panel px-[16px] pb-[12px] pt-[12px]';
