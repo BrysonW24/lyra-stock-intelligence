@@ -165,7 +165,7 @@ def test_an_alert_says_which_parts_moved_the_score_and_they_add_up() -> None:
     assert sum(points) == signal.signal_score_delta
     assert [abs(point) for point in points] == sorted((abs(point) for point in points), reverse=True)
     told = _as_told(signal, before)
-    assert _signal_dispatch_body(told).endswith(f". Points gained or lost: {moved}")
+    assert _signal_dispatch_body(told).endswith(f"\nPoints gained or lost: {moved}")
     assert f"/100\nPoints gained or lost: {moved}\n" in _message_for_signal(told, AMD, told.previous_signal_score, "score_jump")
     assert "score_moved" not in signal.raw_payload  # what is stored is the scan's own
 

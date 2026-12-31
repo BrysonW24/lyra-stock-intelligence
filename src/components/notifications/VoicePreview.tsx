@@ -17,7 +17,7 @@ export const SAMPLE_SIGNAL: NotificationEvent = {
   userId: 'preview',
   triggerReason: 'New strong setup.',
   title: 'NVDA strong setup',
-  body: `Score ${score}/100 (+6), RSI 42, MACD hist -0.12, vol 2.4x. Points gained or lost: Price position +10, Momentum -4`,
+  body: `Score ${score}/100 (+6), RSI 42, MACD hist -0.12, vol 2.4x\nPoints gained or lost: Price position +10, Momentum -4`,
   evidenceRefs: [],
   relatedEntityType: 'symbol',
   relatedEntityId: 'NVDA',

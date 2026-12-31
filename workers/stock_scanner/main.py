@@ -291,7 +291,7 @@ def _signal_dispatch_body(signal: SignalResult) -> str:
     if state:
         parts.append(state)
     moved = metrics.get("score_moved")
-    return ", ".join(parts) + (f". Points gained or lost: {moved}" if moved else "")
+    return ", ".join(parts) + (f"\nPoints gained or lost: {moved}" if moved else "")
 
 
 def _route_signal_alert(repository, settings, signal_id, ticker, signal, decision, message) -> int:
