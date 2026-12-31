@@ -26,6 +26,7 @@ from datetime import datetime, timedelta, timezone
 from statistics import median
 from typing import Any, Mapping
 
+from workers.stock_scanner.bought_out import BOUGHT_OUT, bought_out_results
 from workers.stock_scanner.call_outcomes import label_calls
 from workers.stock_scanner.config import Settings, load_settings
 from workers.stock_scanner.ended_listings import ended_on
@@ -343,9 +344,12 @@ def outcome_records(
     yardsticks: Yardsticks | None,
     saved: Mapping[Key, Mapping[str, Any]] | None = None,
     off_scan: Mapping[str, CloseSeries] | None = None,
+    now: datetime | None = None,
 ) -> list[dict[str, Any]]:
     """The rows to store: each outcome, with its yardsticks where there are any. `saved` is what is stored already,
-    and `off_scan` the closes of the names that have left the scan."""
+    and `off_scan` the closes of the names that have left the scan. A Strong setup whose company was bought first also
+    gets what it came to (bought_out.py), apart from the ordinary results."""
+    now = now or datetime.now(timezone.utc)
     saved = saved or {}
     off_scan = off_scan or {}
     records = []
@@ -355,7 +359,12 @@ def outcome_records(
             standing_yardsticks(yardsticks, outcome.symbol, outcome.signal_candle_time, outcome.sample_horizon_bars, old, off_scan.get(outcome.symbol))
             if yardsticks else {}
         )
-        records.append({**outcome.to_record(), **measured})
+        record = {**outcome.to_record(), **measured}
+        closes = off_scan.get(outcome.symbol) or (yardsticks.closes_of(outcome.symbol) if yardsticks else None)
+        bought_out = bought_out_results(record, outcome.signal_candle_time, closes, yardsticks, now)
+        if bought_out:
+            record["sample_horizon_bars"] = {**record["sample_horizon_bars"], BOUGHT_OUT: bought_out}
+        records.append(record)
     return records
 
 
@@ -559,7 +568,7 @@ def main() -> None:
             load_yardsticks(repo, settings, create_provider(settings.market_data_provider), min(starts)) if starts else None
         )
         off_scan = closes_off_the_scan(repo, settings.default_timeframe, outcomes, yardsticks) if yardsticks else {}
-        saved = repo.save_signal_outcomes(outcome_records(outcomes, yardsticks, standing, off_scan))
+        saved = repo.save_signal_outcomes(outcome_records(outcomes, yardsticks, standing, off_scan, now))
         if older and yardsticks:
             relabelled = {(o.symbol, o.signal_candle_time, o.signal_type, o.signal_status) for o in outcomes}
             older = [

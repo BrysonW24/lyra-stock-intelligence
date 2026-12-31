@@ -160,12 +160,24 @@ describe('one part opened', () => {
 
   it("lists every company the app lists, and the longer idea keeps Lyra's own research", async () => {
     await openAll('companies');
-    expect(screen.getByRole('heading', { level: 1, name: `All ${listed} companies` })).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1, name: `All ${listed} on Lyra's list` })).toBeTruthy();
     for (const { name } of getThemeCompanies('cybersecurity')) expect(screen.getByText(name)).toBeTruthy();
     cleanup();
     render(await ThemeIdeaPage({ params: Promise.resolve({ slug: 'cybersecurity' }) }));
     expect(screen.getByText('The idea')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Back' }).getAttribute('href')).toBe('/themes/cybersecurity');
+  });
+
+  it("says a company named for its sales is not on Lyra's list, on both pages", async () => {
+    const listed = new Set(getThemeCompanies('cybersecurity').map(({ symbol }) => symbol));
+    const named = getThemeFacts('cybersecurity')!.parts.companies.blocks.flatMap((block) => (block.kind === 'companies' ? block.companies : []));
+    // The note names one company, so it is right only while that is the one left out.
+    expect(named.filter(({ symbol }) => symbol && !listed.has(symbol)).map(({ name }) => name)).toEqual(['Cisco']);
+    await openPart('companies');
+    expect(screen.getByText(/Cisco is not on Lyra's cybersecurity list\./)).toBeTruthy();
+    cleanup();
+    await openAll('companies');
+    expect(screen.getByText(/Cisco is not on Lyra's cybersecurity list\./)).toBeTruthy();
   });
 
   it('gives every link to another site a new tab', async () => {

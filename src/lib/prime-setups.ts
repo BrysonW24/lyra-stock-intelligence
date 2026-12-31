@@ -106,7 +106,8 @@ export function setupSymbols(signals: SignalRow[]): Set<string> {
 }
 
 function deriveAllSetups(signals: SignalRow[]): { prime: PrimeSetup[]; approaching: PrimeSetup[] } {
-  const scored = signals.map((signal) => {
+  // A name with no new price is on no shortlist: its score is from an older one.
+  const scored = signals.filter((signal) => !signal.late).map((signal) => {
     const { confirming, reasons } = evaluate(signal);
     return { signal, confirming, reasons };
   });

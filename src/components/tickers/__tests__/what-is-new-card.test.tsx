@@ -11,6 +11,8 @@ import { WhatIsNew, WhatIsNewCard } from '@/components/tickers/WhatIsNew';
 import { whatIsNew, type NewReason } from '@/components/tickers/what-is-new';
 
 const mocks = vi.hoisted(() => ({ read: vi.fn(), client: vi.fn(), quarters: vi.fn(), index: vi.fn(), later: vi.fn(), closes: vi.fn(), events: vi.fn(), filed: vi.fn() }));
+// Its splits and dividends have their own tests, in share-marks.test.tsx: here it had none, and nothing leaves the machine.
+vi.mock('@/components/tickers/read-actions', () => ({ actionsForChart: async () => ({ currency: 'USD', dividends: [], splits: [], readAt: '2026-12-30T22:00:00Z' }) }));
 vi.mock('@/lib/market/daily-closes', () => ({ readDailyCloses: mocks.closes }));
 // The candles have their own tests, in candles-card.test.tsx: here their read did not come back, so nothing leaves the machine.
 vi.mock('@/lib/market/day-bars', () => ({ readDayBars: async () => ({ status: 'unread' }) }));
@@ -197,6 +199,14 @@ describe('the numbered dots on the line and at the start of the rows', () => {
     render(await WhatIsNew({ symbol: 'NWR' }));
     expect(rowNumbers()).toEqual([null, null]);
     expect(screen.getByTestId('ticker-what-is-new').querySelector('[data-no-dot]')).toBeNull();
+  });
+
+  it('names no row in the key where the page has no What is new card', async () => {
+    mocks.read.mockResolvedValue({ NWR: [BUY] });
+    mocks.closes.mockResolvedValue(CLOSES);
+    render(await HowItIsDoing({ symbol: 'NWR', rowsShown: false }));
+    expect(screen.getByRole('list', { name: 'Lines in the chart' }).textContent).toContain('1What happened that day');
+    expect(screen.queryByText('Its row under What is new')).toBeNull();
   });
 
   it('a stock with nothing new has no dots and no dot in the legend', async () => {

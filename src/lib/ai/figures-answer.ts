@@ -12,7 +12,8 @@
  *     when a live recompute fails (`SignalRow.sample`). Those rows are never printed here, and the
  *     day's brief is only used when its market backdrop is live.
  *   * ANSWER A DIFFERENT QUESTION. Asked about a ticker the scan has no live figures for, it says
- *     so. It does not offer the reader's book, or anything else, in its place.
+ *     so. It does not offer the reader's book, or anything else, in its place. A question that names no company and
+ *     points back at one ("and what is its score?") is about that one.
  *   * HAND OUT A SHORTLIST. With nothing specific to show it gives the count of setups by status -
  *     never "the highest scores right now", which reads like a list of picks.
  *
@@ -21,7 +22,7 @@
  */
 import type { DashboardData, SignalRow } from '@/types/scanner';
 import { scoreSource, type DailyBrief } from '@/lib/daily-brief';
-import { askedNames } from '@/lib/ai/asked-names';
+import { askedNames, pointedAt } from '@/lib/ai/asked-names';
 import { extractSymbols } from '@/lib/ai/question-signals';
 import { formatSignedPercent, formatVolumeRatio } from '@/lib/format';
 import { dayLabel } from '@/lib/local-day';
@@ -61,6 +62,12 @@ export const FIGURES_ONLY_LEADS: Record<FiguresReason, string> = {
   used_up: "Lyra's free answers are used up for the moment, so here are the engine's own figures without commentary.",
   unavailable: "Lyra's free model could not answer just now, so here are the engine's own figures without commentary.",
 };
+/** The same, over an answer that is not the scan's figures: the calendar, a lesson, a page to open. */
+export const TOPIC_LEADS: Record<FiguresReason, string> = {
+  not_configured: "A model is unavailable here, so this comes from Lyra's own pages.",
+  used_up: "Lyra's free answers are used up for the moment, so this comes from Lyra's own pages.",
+  unavailable: "Lyra's free model could not answer just now, so this comes from Lyra's own pages.",
+};
 export const FIGURES_ONLY_CLOSE = 'Ask again in a few minutes for a written answer.';
 /** The last line once the whole day's count is known to be spent: minutes would not help. `backAt` is "11am Sydney time". */
 export const figuresSpentClose = (backAt: string) => `Written answers come back at ${backAt}.`;
@@ -80,6 +87,35 @@ function tickersWritten(question: string): string[] {
     const shouted = !/[a-z]/.test(line) && (line.match(/[A-Z]+/g) ?? []).length > 2;
     for (const [, dollar, word] of line.matchAll(/(\$?)\b([A-Z]{2,5}(?:\.[A-Z]{1,3})?)\b/g)) {
       if (dollar || (!shouted && !SHORT_FORMS.has(word!))) found.push(word!);
+    }
+  }
+  return found;
+}
+
+/** Words with a capital that are no company: days, months, places, the bodies and indexes people ask about, Lyra's own pages, and the words of a scan. */
+const NOT_A_COMPANY = new Set(
+  ('mon tue wed thu fri sat sun jan feb mar apr jun jul aug sep sept oct nov dec monday tuesday wednesday thursday friday saturday sunday january february march april may june july august september october november december christmas easter ' +
+    'america american asia asian australia australian britain british canada china chinese east england europe european germany hong india japan japanese kingdom kong korea london melbourne middle new ' +
+    'russia south states sydney taiwan ukraine united york zealand ' +
+    'bank congress fed federal house of reserve senate street treasury wall white average composite dow ftse industrial jones nasdaq nikkei poor russell standard ' +
+    'ai alerts ask book briefing calendar cap caps circle economy home learn listings lyra market markets model names portfolio practice radar rising saved score settings setup setups slack small solo stock stocks telegram themes today watchlist whatsapp ' +
+    'day eve evening morning year brief average bands bearish bollinger breakout bullish buy hold index momentum moving overbought oversold recovery relative sell signal signals stage strength strong trend volatility volume weak').split(' '),
+);
+/** What a question is about before it gets to a name: "how did my portfolio do with Commsec?" is about the portfolio. */
+const ABOUT_ELSE = /\b(?:my|mine|portfolio|holdings?|watchlist|markets?|economy|inflation|interest rates?)\b/i;
+
+/**
+ * The names a question has in it that no scanned company goes by: "What about Rivian?". A name is one or more words
+ * with a capital, inside a sentence, since the first word always has one. Nothing from a line With Every Word Like This.
+ */
+function namesWritten(question: string): string[] {
+  const found: string[] = [];
+  for (const sentence of question.split(/[.!?]\s+|\n/)) {
+    const [, ...rest] = sentence.match(/[A-Za-z][\w'\u2019]*/g) ?? [];
+    if (rest.length > 1 && rest.every((word) => /^[A-Z]/.test(word))) continue;
+    for (const { 0: run, index } of sentence.matchAll(/(?<=[\w,'\u2019)]\s+)[A-Z][a-z][\w&-]*(?: (?:of |& )?[A-Z][\w&-]*)*/g)) {
+      if (ABOUT_ELSE.test(sentence.slice(0, index))) break;
+      if (!run.split(' ').every((word) => word === '&' || NOT_A_COMPANY.has(word.toLowerCase()))) found.push(run);
     }
   }
   return found;
@@ -109,6 +145,42 @@ function countsLine(signals: SignalRow[]): string {
   return parts.length > 0 ? `- On the scan now: ${names} - ${parts.join(', ')}.` : `- On the scan now: ${names}.`;
 }
 
+/** The day's brief: its headline, whose figures they are, and its first lines. */
+export function briefLines(brief: DailyBrief): string[] {
+  return [
+    brief.headline,
+    ...(brief.sources?.length ? [`${brief.sources.join('. ')}.`] : []),
+    ...brief.lines.slice(0, MAX_BRIEF_LINES).map((line) => `- ${line.label}: ${line.text}`),
+  ];
+}
+
+/** The count of the scan and the close it is from. A sample gets no source. */
+export function scanCounts(live: SignalRow[], mode: DashboardData['mode']): string[] {
+  const from = mode === 'demo' ? null : scoreSource(live);
+  return [countsLine(live), ...(from ? [`${from}.`] : [])];
+}
+
+/**
+ * The tickers a question names, by ticker, company or usual name, as Ask reads a question for a model. A name the scan
+ * does not have is still a name, by its ticker or, when it is the only one, as it was written ("Rivian"): the reader's own book or the day's brief is never shown in its place.
+ */
+function namesIn(question: string, live: readonly SignalRow[]): string[] {
+  const scanned = askedNames(live.map((signal) => ({ symbol: signal.symbol, companyName: signal.companyName ?? signal.symbol })), question, null).map((symbol) => symbol.toUpperCase());
+  const has = new Set(live.map((signal) => signal.symbol.toUpperCase()));
+  // A share on another market is scanned as "BHP.AX" and typed as "BHP": that is one name, and the scan has it.
+  const typedShort = new Set(scanned.map((symbol) => symbol.split('.')[0]!));
+  const written = [...extractSymbols(question), ...tickersWritten(question)].filter((word) => has.has(word) || !typedShort.has(word));
+  const known = [...new Set([...written, ...scanned])];
+  return known.length > 0 ? known : [...new Set(namesWritten(question))];
+}
+
+/** The tickers a question is about: those it names, or those named before it when it points back at them. */
+export function figuresAbout(question: string, signals: readonly SignalRow[], earlier: readonly string[]): string[] {
+  const live = signals.filter((signal) => !signal.sample);
+  const said = namesIn(question, live);
+  return said.length > 0 ? said : pointedAt([...earlier, question], (each) => namesIn(each, live));
+}
+
 /**
  * The figures for a question. `ownSymbols` is the caller's book as the route knows it (the signed-in
  * portfolio, or the device-local holdings a no-account request carried) - used when the question
@@ -123,26 +195,27 @@ export function figuresOnlyAnswer(
   reason: FiguresReason = 'used_up',
   /** When written answers come back, only when the day's count is known to be spent. */
   backAt: string | null = null,
+  /** The questions before this one, oldest first: one that names no company may be about theirs. */
+  earlier: readonly string[] = [],
+  /** What a question that names no company is about, already in words (`figures-topics.ts`): never the reader's book in its place. */
+  topic: readonly string[] | null = null,
 ): string {
   const live = data.signals.filter((signal) => !signal.sample);
   const bySymbol = new Map(live.map((signal) => [signal.symbol.toUpperCase(), signal]));
-  // By ticker, company or usual name, as Ask reads a question for a model. A name the scan does not have is still a
-  // name: the reader's own book or the day's brief is never shown in its place.
-  const scanned = askedNames(live.map((signal) => ({ symbol: signal.symbol, companyName: signal.companyName ?? signal.symbol })), question, null);
-  // A share on another market is scanned as "BHP.AX" and typed as "BHP": that is one name, and the scan has it.
-  const typedShort = new Set(scanned.map((symbol) => symbol.toUpperCase().split('.')[0]!));
-  const written = [...extractSymbols(question), ...tickersWritten(question)].filter((word) => bySymbol.has(word) || !typedShort.has(word));
-  const named = [...new Set([...written, ...scanned.map((symbol) => symbol.toUpperCase())])];
+  const named = figuresAbout(question, live, earlier);
   const asked = named.filter((symbol) => bySymbol.has(symbol));
   const missing = named.filter((symbol) => !bySymbol.has(symbol)).slice(0, MAX_NAMES);
   // The reader's own book answers a question that named nothing - never one that named something else.
-  const own = named.length === 0 ? [...new Set(ownSymbols.map((symbol) => symbol.toUpperCase()))].filter((symbol) => bySymbol.has(symbol)) : [];
+  const answered = named.length === 0 ? topic : null;
+  const own = named.length === 0 && !answered ? [...new Set(ownSymbols.map((symbol) => symbol.toUpperCase()))].filter((symbol) => bySymbol.has(symbol)) : [];
   const wanted = (asked.length > 0 ? asked : own).slice(0, MAX_NAMES);
 
-  const lines: string[] = [FIGURES_ONLY_LEADS[reason]];
+  const lines: string[] = [(answered ? TOPIC_LEADS : FIGURES_ONLY_LEADS)[reason], ...(answered ?? [])];
   const peerQuestion = /\bpeers?\b/i.test(question);
   const activityQuestion = /\bwhat does\b[^?]{0,90}\bdo\b|\bwhat (kind|type) of business\b/i.test(question);
-  const resultQuestion = /\b(revenue|sales|earnings|profit|margin|filing|report|results?|business|fundamentals?)\b/i.test(question);
+  // "How much cash should I keep?" is about the reader's own money, never a company's.
+  const debtOrCash = named.length > 0 && /(?<!\bmy )\b(debts?|cash|balance sheet)\b/i.test(question);
+  const resultQuestion = debtOrCash || /\b(revenue|sales|earnings|profit|margin|filing|report|results?|business|fundamentals?)\b/i.test(question);
   const companyQuestion = peerQuestion || activityQuestion || resultQuestion;
   if (companyQuestion && wanted.length === 1) {
     const row = bySymbol.get(wanted[0]!);
@@ -162,15 +235,11 @@ export function figuresOnlyAnswer(
   if (missing.length > 0) {
     lines.push(`- ${missing.join(', ')}: no live figures on the scan right now, so there is nothing to show for ${missing.length === 1 ? 'it' : 'them'}.`);
   }
-  if (wanted.length === 0 && missing.length === 0) {
+  if (wanted.length === 0 && missing.length === 0 && !answered) {
     if (brief && brief.lines.length > 0) {
-      lines.push(brief.headline);
-      if (brief.sources?.length) lines.push(`${brief.sources.join('. ')}.`);
-      for (const line of brief.lines.slice(0, MAX_BRIEF_LINES)) lines.push(`- ${line.label}: ${line.text}`);
+      lines.push(...briefLines(brief));
     } else if (live.length > 0) {
-      lines.push(countsLine(live));
-      const from = data.mode === 'demo' ? null : scoreSource(live);
-      if (from) lines.push(`${from}.`);
+      lines.push(...scanCounts(live, data.mode));
     } else {
       lines.push('- No live figures are available right now.');
     }

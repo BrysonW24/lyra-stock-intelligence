@@ -8,7 +8,7 @@ import type { DashboardData } from '@/types/scanner';
 export async function readHeatMarket(data: DashboardData, now = new Date()): Promise<HeatMarket | 'none' | null> {
   if (data.unavailable) return null;
   if (data.mode !== 'supabase' || data.signals.length === 0) return 'none';
-  const list = await readScanList(data.signals, now);
+  const list = await readScanList(data.signals, now, false);
   return list && list.rows.length > 0 ? heatMarket(list.rows, data.signals, now) : null;
 }
 

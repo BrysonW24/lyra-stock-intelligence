@@ -57,6 +57,14 @@ def exchange_day(symbol: str, at: datetime) -> date:
     return at.astimezone(exchange_zone(symbol)).date()
 
 
+def result_time(symbol: str, start: datetime, days: int) -> datetime | None:
+    """When a result `days` trading days after `start` is due: the setup's own hour on that day. None past the calendar."""
+    zone = exchange_zone(symbol)
+    local = start.astimezone(zone)
+    day = trading_day_after(symbol, local.date().isoformat(), days)
+    return None if day is None else datetime.combine(date.fromisoformat(day), local.time(), tzinfo=zone)
+
+
 def price_time_on_day(times: Sequence[datetime], symbol: str, start: datetime, days: int) -> datetime | None:
     """The time of the price a result `days` trading days after `start` is read from; None until it can be read.
 
@@ -64,13 +72,10 @@ def price_time_on_day(times: Sequence[datetime], symbol: str, start: datetime, d
     """
     if not times:
         return None
-    zone = exchange_zone(symbol)
-    local = start.astimezone(zone)
-    day = trading_day_after(symbol, local.date().isoformat(), days)
-    if day is None:
+    target = result_time(symbol, start, days)
+    if target is None:
         return None
-    target_day = date.fromisoformat(day)
-    target = datetime.combine(target_day, local.time(), tzinfo=zone)
+    target_day = target.date()
     if times[-1] < target:
         return None  # that hour has not happened yet, as far as the stored prices say
     at_or_before = bisect_right(times, target) - 1

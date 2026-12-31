@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * The Practice: Paper Bot mockup: the page says its figure is practice money, the empty account is
- * the drawn empty card, the command line is a plain row like Position alerts, and nothing on the page
+ * the drawn empty card, the command line is a plain row like Practice alerts, and nothing on the page
  * is under the 12px text floor or 44px taps.
  */
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -115,12 +115,47 @@ describe('Paper Bot uplift', () => {
     await screen.findByText('$5,199.00');
     const row = screen.getByText('Command line').closest('details') as HTMLDetailsElement;
     expect(row.open).toBe(false);
-    expect(row.closest('li')?.parentElement?.contains(screen.getByText('Position alerts'))).toBe(true);
+    expect(row.closest('li')?.parentElement?.contains(screen.getByText('Practice alerts'))).toBe(true);
     const inside = within(row);
     expect(inside.getByRole('textbox', { name: 'Command' }).className).toContain('min-h-11');
     expect(inside.getByRole('button', { name: 'Run command' }).className).toMatch(/min-h-11.*min-w-11/);
     for (const chip of ['status', 'positions', 'flags']) expect(inside.getByRole('button', { name: chip }).className).toContain('min-h-11');
     expect(row.textContent).not.toMatch(/\bshow\b|\bhide\b/);
+  });
+
+  it('lists its alerts with no switch, and promises none for a price move', async () => {
+    serve(account);
+    render(<PaperBotView />);
+    await screen.findByText('$5,199.00');
+    const row = within(screen.getByText('Practice alerts').closest('details') as HTMLDetailsElement);
+    expect(await row.findByText('None to show')).toBeTruthy();
+    expect(row.getByText('No alerts to show.')).toBeTruthy();
+    expect(row.queryByRole('button')).toBeNull();
+    expect(document.body.textContent).not.toMatch(/Notified when|Alerts on|Alerts off/);
+  });
+
+  it('never says there are no alerts before one read lands, or when it failed or nobody is signed in', async () => {
+    let answer: () => Promise<Response> = () => new Promise(() => {});
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL | Request) => (String(input) === '/api/trading/notifications' ? answer() : Response.json(account))));
+    const row = () => within(screen.getByText('Practice alerts').closest('details') as HTMLDetailsElement);
+    const said = async (line: string, inside: string) => {
+      render(<PaperBotView />);
+      await screen.findByText('$5,199.00');
+      expect(await row().findByText(line)).toBeTruthy();
+      expect(row().getByText(inside)).toBeTruthy();
+      expect(row().queryByText(/None to show|No alerts to show/)).toBeNull();
+      cleanup();
+    };
+    await said('Checking', 'Reading your alerts.');
+    const failed = 'Your alerts did not load.';
+    answer = async () => new Response(null, { status: 503 });
+    await said('Did not load', failed);
+    answer = async () => Response.json({});
+    await said('Did not load', failed);
+    answer = async () => { throw new Error('offline'); };
+    await said('Did not load', failed);
+    answer = async () => new Response(null, { status: 401 });
+    await said('Sign in to see them', 'Sign in to see your alerts.');
   });
 
   it('keeps Run command off until something is typed, then sends what was typed', async () => {
@@ -182,7 +217,7 @@ describe('Practice account, with no trades yet', () => {
     serve(empty);
     render(<PaperBotView />);
     await screen.findByText('$5,000.00');
-    expect(screen.queryByText('Position alerts')).toBeNull();
+    expect(screen.queryByText('Practice alerts')).toBeNull();
     expect(screen.queryByText('Command line')).toBeNull();
     expect(screen.queryByRole('link', { name: 'Back' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Back' })).toBeNull();
