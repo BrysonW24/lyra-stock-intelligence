@@ -1144,12 +1144,12 @@ EVIDENCE_GRADES = {
          "why": "On results it had never seen, the model in use picked winners 1.69 times as "
                 "often as chance (likely between 1.39 and 2.10). That is clearly better than "
                 "chance, but not clearly better than just picking the jumpiest stocks: it is "
-                "ahead by 0.29, which could be luck. Its score is lower than in the round "
-                "before, by 0.18, and that too could be luck (likely between 0.57 lower and "
-                "0.20 higher). A challenger that was refused scored 2.13 times, and beat the "
-                "jumpiest stocks by 0.67 (likely between 0.27 and 1.11), the widest gap so far."
-                " Every score here is flattering, because companies that have left the market "
-                "are missing from the test."},
+                "ahead by 0.29, which could be luck. Compared on the same stocks, it came out "
+                "about 0.18 lower than in the round before, and that too could be luck (likely "
+                "between 0.57 lower and 0.20 higher). A challenger that was refused scored 2.13"
+                " times, and beat the jumpiest stocks by 0.67 (likely between 0.27 and 1.11), "
+                "the widest gap so far. Every score here is flattering, because companies that "
+                "have left the market are missing from the test."},
         {"dimension": "Calibration", "grade": "B+",
          "why": "Marked down: the chances this model gives were out by 0.084 on average in the "
                 "newest test, against 0.017 in the round before. They got worse when new kinds "
@@ -1169,10 +1169,10 @@ EVIDENCE_GRADES = {
                 "widest gap so far over picking the jumpiest stocks: it scored 2.13 times, and "
                 "its chances were out by 0.049. In the final test, 20% of its top picks were "
                 "winners even in its worst quarter, more than any other model managed. In the "
-                "earlier practice test it missed the 1.5 times it needed. Head to head with the"
-                " model in use it was a tie (likely between 0.09 behind and 0.84 ahead), so it "
-                "was not put in. The next round has more companies, and will be a fairer "
-                "rematch."},
+                "earlier practice test it missed the 1.5 times it needed, as did the simpler "
+                "kind. Head to head with the model in use it was a tie (likely between 0.09 "
+                "behind and 0.84 ahead), so it was not put in. The next round has more "
+                "companies, and will be a fairer rematch."},
         {"dimension": "Data depth", "grade": "C+",
          "why": "Nine of the ten kinds of data now have real history, as it was known on each "
                 "date. Company insiders' trades cover 99.9% of the training rows, from 205,000 "
