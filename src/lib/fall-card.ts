@@ -241,7 +241,7 @@ export interface FallTile {
   symbol: string;
   /** Depths over the year, null before its first close. Null when no prices were read for it. */
   depths: Array<number | null> | null;
-  /** "2.1% below, 11% at worst". */
+  /** "2.1% below, 11% at worst", and "from its Nov 2025 peak" when that fall began before the year drawn. */
   words: string;
 }
 
@@ -264,18 +264,22 @@ export function fallTiles(symbols: string[], closes: ClosesBySymbol, limitPct: n
     const depths = shown[place];
     if (fall && !depths) return { symbol, depths: null, words: `No prices since ${dayWords(fall.days[fall.days.length - 1]!)}` };
     if (!fall || !depths) return { symbol, depths: null, words: 'No past prices read' };
+    const start = spanStart(fall, '1Y');
+    const deepest = deepestSince(fall, start);
     const worst = Math.min(...depths);
+    // The name's own page looks at the past year alone, so a fall from an older high is deeper here. It says so.
+    const older = deepest && deepest.peakDay < start ? `, from its ${monthOf(deepest.peakDay, fall.days[fall.days.length - 1]!)} peak` : '';
     const now = fall.now === 0 ? 'At its peak' : `${downWords(fall.now)} below`;
     return {
       symbol,
       depths: [...Array<null>(length - depths.length).fill(null), ...depths],
-      words: worst === 0 ? `${now}, no fall in a year` : `${now}, ${worstWords(worst)} at worst`,
+      words: worst === 0 ? `${now}, no fall in a year` : `${now}, ${worstWords(worst)} at worst${older}`,
     };
   });
-  const deepest = Math.max(0, ...tiles.flatMap(({ depths }) => (depths ?? []).map((depth) => Math.abs(depth ?? 0))));
+  const lowest = Math.max(0, ...tiles.flatMap(({ depths }) => (depths ?? []).map((depth) => Math.abs(depth ?? 0))));
   return {
     tiles,
-    bottom: Math.min(100, Math.max(deepest * 1.05, (limitPct ?? 0) * 1.5, 10)),
+    bottom: Math.min(100, Math.max(lowest * 1.05, (limitPct ?? 0) * 1.5, 10)),
     second: ['1 year', 'all on one scale', limitPct === null ? null : `dashed is your ${limitPct}%`].filter(Boolean).join(' · '),
   };
 }

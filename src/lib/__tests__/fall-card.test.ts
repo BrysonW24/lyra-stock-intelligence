@@ -132,6 +132,15 @@ describe('a small picture a name', () => {
     expect(bottom).toBeGreaterThanOrEqual(22);
   });
 
+  it('says when the worst fall is from a high before the year, which the name\'s own page does not count', () => {
+    // 700 closes to 23 Dec 2026: a high of 100 on 19 Oct 2025, then 80 for the year with one day at 66.
+    const closes = Array.from({ length: 700 }, (_, at) => (at < 269 ? 90 : at === 269 ? 100 : at === 500 ? 66 : 80));
+    const words = (list: number[]) => fallTiles(['NWR'], { NWR: series(list) }, null).tiles[0]!.words;
+    expect(words(closes)).toBe('20.0% below, 34% at worst, from its Oct 2025 peak');
+    // The same fall from a high inside the year says nothing more.
+    expect(words(closes.map((close, at) => (at === 400 ? 101 : close)))).toBe('20.8% below, 35% at worst');
+  });
+
   it('leaves the limit out of the words when there is none', () => {
     expect(fallTiles(['NWR'], { NWR: series([50, 51, 52]) }, null)).toMatchObject({ second: '1 year · all on one scale', tiles: [{ words: 'At its peak, no fall in a year' }] });
   });
