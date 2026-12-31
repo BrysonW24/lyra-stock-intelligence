@@ -174,10 +174,14 @@ const SCANNER = /\b(?:that\s+|which\s+)?(?:lyra|we|it)\s+(?:has\s+|have\s+)?(?:s
 const WHOLE = /^(?:(?:the|this|that|today['’]s|lyra['’]s|latest|last|whole|full|yesterday['’]s|previous|prior|\d+)\s+)*(?:scan(?:ned names)?|session|list|day|today|open|close|price|value|names|stocks|short|fact|total|summary|general|all|other words)\b/i;
 const MONTHS = 'jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?';
 const OTHER_TIME = new RegExp(
-  String.raw`\b(?:yesterday(?!['’]s close)|tomorrow|since|ever|so far|year to date|ytd|pre-?market|after[- ]hours|(?:19|20)\d\d|${MONTHS}|(?:last|past|previous|prior|next|this|the|a|every|each|\d+)\s+(?:(?:few|couple of|two|three|four|five|six|\d+)\s+)?(?:hours?|days|weeks?|fortnight|months?|quarters?|years?|decade)|(?:previous|prior|next)\s+(?:day|session)|day before)\b`,
+  String.raw`\b(?:yesterday(?!['’]s close)|tomorrow|since|ever|so far|over time|eventually|always|usually|normally|often|sometimes|in the end|long[- ](?:run|term)|year to date|ytd|pre-?market|after[- ]hours|(?:19|20)\d\d|${MONTHS}|(?:last|past|previous|prior|next|this|the|a|every|each|\d+)\s+(?:(?:few|couple of|two|three|four|five|six|\d+)\s+)?(?:hours?|days|weeks?|fortnight|months?|quarters?|years?|decade)|(?:previous|prior|next)\s+(?:day|session)|day before)\b`,
   'i',
 );
 const WEEKDAY = /\b(?:mon|tues|wednes|thurs|fri|satur|sun)day\b/gi;
+
+/** "All stocks go up" says how shares behave, not what one session did. "Saw all 62 names rise" is about the session. */
+const GENERAL = /\b(?:go|goes|rise|rises|fall|falls)\b/i;
+const SEEN = /\b(?:saw|see|seen|sees|had|made|watched|did|with|as)\b[^.;:]*$/i;
 
 /** The session the counts are from, "Wednesday 30 December 2026", where the context names it. */
 function sessionDay(context: string): string | undefined {
@@ -203,6 +207,7 @@ function notTheWholeScan(match: RegExpMatchArray, amount: Amount, day: string | 
   const suffix = match.input?.slice((match.index ?? 0) + match[0].length) ?? '';
   const after = suffix.split(/[.;:,]|\b(?:after|despite|following|but|while)\b/i)[0]!;
   if (anotherTime(`${prefix.split(/[.;:]/).at(-1)} ${match[0]} ${after}`, day)) return true;
+  if (GENERAL.test(match[0]) && !SEEN.test(prefix) && !/\b(?:today|session)\b/i.test(`${match[0]} ${after}`)) return true;
   // A sector or portfolio can move differently from the scan, even for listed stocks.
   if (/\b(?:holdings?|portfolio|watchlist|sector|industry)\s*[:,]?\s*$/i.test(prefix)) return true;
   if (/\b(?:I|you|he|she|they)(?:\s+|['’](?:ve|re|d)\s+)(?:\w+\s+)?(?:own|hold|held|have|bought|named|picked|chose|watch|follow|asked|added|saved|mentioned)\b/i.test(`${prefix} ${after}`)) return true;

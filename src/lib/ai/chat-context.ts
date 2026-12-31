@@ -332,7 +332,6 @@ export function buildSoloDeviceGrounding(context: SoloDeviceContext, data: Dashb
   return lines.join('\n');
 }
 
-/** Compact, structured snapshot of the user's world for grounding. Numbers come from the scan. */
 /**
  * The scan's own count for one session, as a line for the model and for the check in breadth.ts. Null when no scanned name has a
  * move with a day. Names can be on different days (a company that stopped trading keeps its last one), so only the
@@ -438,6 +437,7 @@ function askedNameLines(signals: SignalRow[], asked: string[], solo: boolean, he
   ];
 }
 
+/** Compact, structured snapshot of the user's world for grounding. Numbers come from the scan. */
 export function buildGrounding(
   data: DashboardData,
   now: Date,

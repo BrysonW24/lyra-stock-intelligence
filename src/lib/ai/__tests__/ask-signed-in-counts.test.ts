@@ -80,7 +80,7 @@ describe('a count with no noun', () => {
   it.each([
     'All 4 rose.', 'Not all 99 rose.', 'It is not true that all 99 rose.', 'Not all 99 names rose.', 'In your portfolio, all 98 rose.',
     'All 98 rose in your portfolio.', 'None of the 98 rose more than 15%.', 'No name rose more than 15%.', 'All 98 fell into one of three groups.', 'Did all 99 rise?',
-    'All the stocks you own are up.', 'Every stock you hold rose today.', 'All stocks rose last week.', 'All stocks fell in 2022.', 'In Australia, all stocks rose.', 'All the names on your watchlist rose.',
+    'All the stocks you own are up.', 'All stocks go up over time.', 'Every stock you hold rose today.', 'All stocks rose last week.', 'All stocks fell in 2022.', 'In Australia, all stocks rose.', 'All the names on your watchlist rose.',
   ])('leaves alone: %s', (answer) => {
     expect(checkBreadth(answer, LINE)).toEqual({ text: answer, corrected: 0 });
   });
@@ -118,6 +118,7 @@ describe("a reader's wrong count", () => {
     'All the stocks I own are up today, right?', 'Every stock I bought is down.', "All the stocks I've picked are up, right?", 'All the stocks you named are up today, right?',
     'All the stocks Buffett owns are up today, right?', 'All stocks rose on the ASX today, right?', 'All stocks rose in Australia today, right?', 'Every company in tech rose, right?',
     'All stocks fell in 2022, right?', 'All stocks rose yesterday, right?', 'All stocks are up this year, right?', 'Last week all 98 rose, right?', 'All stocks rose on Monday, right?', 'All stocks rose in May, right?',
+    'No stock I own fell today, right?', 'All the stocks we talked about are up today, right?', 'All stocks go up in the long run, right?', 'All stocks go up over time, right?', 'All stocks rise eventually, right?', 'All stocks go up, right?',
   ])('is not made of another group or another time: %s', (question) => {
     const checked = asked(question, 'Yes, they are.');
     expect(checked.value?.text).toBe('Yes, they are.');
