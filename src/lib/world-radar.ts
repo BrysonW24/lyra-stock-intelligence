@@ -125,7 +125,7 @@ export interface CapitalEvent {
   id: string;
   /** ISO date. */
   date: string;
-  /** 'capex' | 'contract' | 'grant' | 'ppa' | 'offtake' | 'ma' | 'investment' | 'expansion' | 'contract-notice' | 'conditional-loan' | 'commitment'. */
+  /** 'capex' | 'contract' | 'grant' | 'ppa' | 'offtake' | 'ma' | 'investment' | 'expansion' | 'contract-notice' | 'conditional-loan' | 'proposed-grant' | 'loan' | 'commitment'. */
   type: string;
   /** Who is committing the capital (company or government body). */
   actor: string;
@@ -139,8 +139,8 @@ export interface CapitalEvent {
   geography?: string;
   summary: string;
   sourceName: string;
-  /** The publication the row rests on. It does not say anyone compared the row with the page. A row without one has not been traced. */
-  sourceUrl?: string;
+  /** The publication the row rests on. It does not say anyone compared the row with the page. */
+  sourceUrl: string;
   relevance: number;
   smallCapRelevance: number;
 }
@@ -552,6 +552,8 @@ const EVENT_WORDS: Record<string, [string, string?]> = {
   // Meant, not yet signed: a notice is never written as a contract, nor a loan with conditions as money paid.
   'contract-notice': ['notice of a contract', 'with'],
   'conditional-loan': ['conditional loan', 'to'],
+  'proposed-grant': ['proposed grant', 'to'],
+  loan: ['loan', 'to'],
   commitment: ['commitment', 'to'],
   grant: ['grant', 'to'],
   ppa: ['power purchase agreement', 'with'],
