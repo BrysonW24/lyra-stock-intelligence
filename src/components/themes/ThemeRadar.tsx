@@ -16,7 +16,9 @@ import { themeSides, type ThemesDay } from '@/components/themes/day';
 import { themeIcon } from '@/components/themes/theme-icons';
 import { NoFiguresYet } from '@/components/market/NoFiguresYet';
 import { SourceLink } from '@/components/SourceLink';
+import { AskAgain } from '@/components/themes/AskAgain';
 import { TurningCard } from '@/components/themes/TurningCard';
+import { TryAgain } from '@/components/TryAgain';
 import type { TurningRead } from '@/lib/market/turning-read';
 import { capitalAmount, capitalEventSource, capitalEventWords, getThemeCompanies, themeStage, themeStageLine, type Theme, type CapitalEvent } from '@/lib/world-radar';
 import { RESEARCH_AS_OF } from '@/lib/research-as-of';
@@ -74,7 +76,12 @@ function WithDay({ day, children }: { day?: Promise<ThemesDay | null>; children:
 
 /** How many themes rose on the newest finished day, as one bar. */
 function DayCard({ count, read }: { count: number; read: ThemesDay | null | 'reading' }) {
-  if (read === null) return <Notice kind="trouble" icon={CircleAlert} headline="Data unavailable" lines={["Lyra could not read the themes' prices.", 'Nothing is shown in their place.']} />;
+  if (read === null) return (
+    <>
+      <Notice kind="trouble" icon={CircleAlert} headline="Data unavailable" lines={["Lyra could not read the themes' prices.", 'Nothing is shown in their place.']} />
+      <TryAgain />
+    </>
+  );
   const look = 'terminal-panel grid gap-[12px] rounded-panel p-[16px]';
   if (read === 'reading') {
     return (
@@ -237,7 +244,10 @@ export function ThemeRadar({ themes, day, newest = [], turning = { status: 'none
       )}
       {view === 'turning' ? (
         turning.status === 'ok' && turning.turning ? <TurningCard turning={turning.turning} /> : turning.status !== 'failed' ? <NoFiguresYet name="Ahead or behind, and turning" /> : (
-          <Notice kind="trouble" icon={CircleAlert} headline="Data unavailable" lines={["Lyra could not read the themes' prices.", 'Nothing is shown in its place.']} />
+          <>
+            <Notice kind="trouble" icon={CircleAlert} headline="Data unavailable" lines={["Lyra could not read the themes' prices.", 'Nothing is shown in its place.']} />
+            <AskAgain />
+          </>
         )
       ) : (
       <>
