@@ -32,7 +32,7 @@ const row = (assessedOn: string, symbol: string, over: Partial<Assessment> = {})
  */
 function endToEnd(moves: Array<{ top: number; fund?: number }>) {
   const closes = new Map<string, number>();
-  const finals = new Map<string, number>();
+  const finals = new Map<string, { worth: number; on: string }>();
   const rows: Assessment[] = [];
   const days: string[] = [];
   let day = FIRST_DAY;
@@ -181,7 +181,7 @@ describe('companies that left are counted, never dropped quietly', () => {
     expect(lastClose.endedEarly).toEqual(['C03']);
     expect(lastClose.topPct).toBeCloseTo((5 * 10 - 60) / 6);
 
-    made.finals.set('C03', 5);
+    made.finals.set('C03', { worth: 5, on: after(START, 8) });
     expect(run(made).tested.days[0].topPct).toBeCloseTo((5 * 10 - 95) / 6);
   });
 
@@ -193,6 +193,52 @@ describe('companies that left are counted, never dropped quietly', () => {
     const [counted] = forwardTest(rows, 'recovery', 'v1', { ...flat, closeOn }).tested.days;
     expect(counted.endedEarly).toEqual(['QRVO']);
     expect(counted.topPct).toBeCloseTo(20 / 6);
+  });
+
+  it('never uses a final value from after the period', () => {
+    const made = endToEnd([{ top: 10 }]);
+    made.closes.delete(`C03 ${END}`);
+    made.closes.set(`C03 ${after(START, 7)}`, 40);
+    made.finals.set('C03', { worth: 900, on: after(END, 1) });
+    expect(run(made).tested.days[0].topPct).toBeCloseTo((5 * 10 - 60) / 6);
+  });
+
+  it('counts a day with three known endings, and drops it when the same three have no known reason', () => {
+    const made = endToEnd([{ top: 10 }]);
+    const gone = ['C03', 'C20', 'C21'];
+    for (const symbol of gone) made.closes.delete(`${symbol} ${END}`);
+    expect(run(made).tested).toMatchObject({ days: [], notCounted: { missingPrices: 1 } });
+
+    // An ending after the period explains nothing inside it.
+    for (const symbol of gone) made.finals.set(symbol, { worth: 50, on: after(END, 1) });
+    expect(run(made).tested.notCounted.missingPrices).toBe(1);
+
+    for (const symbol of gone) made.finals.set(symbol, { worth: 50, on: after(START, 8) });
+    const [day] = run(made).tested.days;
+    expect(day.endedEarly).toEqual(gone);
+    expect(day.topPct).toBeCloseTo((5 * 10 - 50) / 6);
+    expect(day.averagePct).toBeCloseTo((5 * 10 - 3 * 50) / 30);
+  });
+
+  it('does not hold a listed ending against the day, inside the period or on its first session', () => {
+    // One close with no known reason is within the limit of 1.5 in 30. Qorvo beside it would be over.
+    for (const [day, ending] of [['2026-09-15', 'endedEarly'], ['2026-10-02', 'noStart']] as const) {
+      const rows = NAMES.map((symbol) => (symbol === 'C03' ? { ...row(day, symbol), symbol: 'QRVO' } : row(day, symbol)));
+      const end = after(day, 21);
+      const closeOn = (symbol: string, on: string) => (symbol === 'C20' && on === end ? null : 100);
+      const [counted] = forwardTest(rows, 'recovery', 'v1', { ...flat, closeOn }).tested.days;
+      expect(counted[ending]).toContain('QRVO');
+    }
+  });
+
+  it('follows a company that only changed its ticker', () => {
+    // Pure Storage has traded as P, not PSTG, since 17 April 2026.
+    const day = '2026-04-06';
+    const rows = NAMES.map((symbol) => (symbol === 'C03' ? { ...row(day, symbol), symbol: 'PSTG' } : row(day, symbol)));
+    const closeOn = (symbol: string, on: string) => (symbol === 'P' ? 130 : symbol === 'PSTG' && on >= '2026-04-17' ? 7 : 100);
+    const [counted] = forwardTest(rows, 'recovery', 'v1', { ...flat, closeOn }).tested.days;
+    expect(counted.endedEarly).toEqual([]);
+    expect(counted.topPct).toBeCloseTo(30 / 6);
   });
 
   it('names one nobody could have bought, and leaves it out of the average', () => {

@@ -16,8 +16,9 @@
  *   the index fund for each company's own exchange over the same sessions. The same companies in order of price alone
  *   are shown beside it, because recovery leans on price and could pass without any other source helping.
  * - A COMPANY THAT WAS BOUGHT OR FAILED counts at its final value, or its last close when that is not known, and is
- *   named. Leaving it out would hide the worst results. When more than MOST_WITHOUT_A_CLOSE of a day's companies have
- *   no closing price, the prices are at fault and the day is not counted.
+ *   named. Leaving it out would hide the worst results. One that only changed its ticker is followed under the new one.
+ *   When more than MOST_WITHOUT_A_CLOSE of a day's companies have no closing price and no known ending, the prices are
+ *   at fault and the day is not counted.
  * - LUCK. Days close together share most of their period, so only periods that do not overlap are evidence. They are read
  *   at 6, 12, 24 and 48 of them, and between those the last reading stands: looking every day until it passes would find
  *   luck. The average gap must clear Student's t at 99%, strict because there are four readings and three horizons. It
@@ -54,8 +55,8 @@ export type ForwardVerdict = 'too early' | 'behind' | 'ahead, could be luck' | '
 export interface Prices {
   /** A close adjusted for splits, or null when there is none for that day. */
   closeOn: (symbol: string, day: string) => number | null;
-  /** What one share was finally worth when the company was bought or failed, adjusted for splits. Null when not known. */
-  finalValue: (symbol: string) => number | null;
+  /** What one share was finally worth, adjusted for splits, and the day the company was bought or failed. Null when not known. */
+  finalValue: (symbol: string) => { worth: number; on: string } | null;
   /** The last day every exchange's closes have been read for. A period running past it is not finished. */
   readTo: string;
 }
@@ -202,17 +203,45 @@ function periodFrom(start: string | null, length: number, exchange: Exchange): P
 
 const pctMove = (from: number, to: number): number => (to / from - 1) * 100;
 
-/** How one company moved over its period. Null when it had no price at the start. */
-function companyMove(symbol: string, period: Period, prices: Prices): { pct: number; endedEarly: boolean } | null {
-  const ended = endedListing(symbol)?.ended ?? null;
+/** The ticker a company trades under on a day, following any change of ticker. Null once its listing has ended. */
+function tickerOn(symbol: string, day: string): string | null {
+  let ticker = symbol;
+  let since = '';
+  for (;;) {
+    const ending = endedListing(ticker);
+    // An ending no later than the change that led here was another company's, on the same letters.
+    if (!ending || day < ending.ended || ending.ended <= since) return ticker;
+    if (ending.now === null) return null;
+    since = ending.ended;
+    ticker = ending.now;
+  }
+}
+
+interface Move {
+  /** Null when it had no price at the start. */
+  pct: number | null;
+  endedEarly: boolean;
+  /** A close is missing and no known ending explains it. */
+  unexplained: boolean;
+}
+
+/** How one company moved over its period. */
+function companyMove(symbol: string, period: Period, prices: Prices): Move {
   // From the day a listing ends its ticker can belong to another company, so no later close is this one's.
-  const closeOn = (day: string) => (ended !== null && day >= ended ? null : prices.closeOn(symbol, day));
+  const closeOn = (day: string) => {
+    const ticker = tickerOn(symbol, day);
+    return ticker === null ? null : prices.closeOn(ticker, day);
+  };
   const from = closeOn(period.start);
-  if (from === null || from <= 0) return null;
+  if (from === null || from <= 0) return { pct: null, endedEarly: false, unexplained: tickerOn(symbol, period.start) !== null };
+  // A value from after the period was not yet known, and one from before it is another company's.
+  const names = new Set(period.sessions.map((day) => tickerOn(symbol, day)).filter((ticker) => ticker !== null));
+  const final = [...names].map(prices.finalValue).find((value) => value && value.on >= period.start && value.on <= period.end);
+  if (final) return { pct: pctMove(from, final.worth), endedEarly: true, unexplained: false };
   const to = closeOn(period.end);
-  if (to !== null) return { pct: pctMove(from, to), endedEarly: false };
+  if (to !== null) return { pct: pctMove(from, to), endedEarly: false, unexplained: false };
   const lastClose = [...period.sessions].reverse().map(closeOn).find((close) => close !== null);
-  return { pct: pctMove(from, prices.finalValue(symbol) ?? lastClose ?? from), endedEarly: true };
+  return { pct: pctMove(from, lastClose ?? from), endedEarly: true, unexplained: tickerOn(symbol, period.end) !== null };
 }
 
 type DayResult = CountedDay | keyof GroupResult['notCounted'];
@@ -239,11 +268,12 @@ function readDay(day: string, rows: readonly Assessment[], length: number, price
     const { period, fund } = periods.get(exchangeOf(row.symbol))!;
     return { row, fund, move: companyMove(row.symbol, period, prices) };
   });
-  const priced = results.flatMap(({ row, fund, move }) => (move ? [{ row, fund, ...move }] : []));
-  const noStart = results.filter(({ move }) => move === null).map(({ row }) => row.symbol);
+  const priced = results.flatMap(({ row, fund, move }) => (move.pct === null ? [] : [{ row, fund, pct: move.pct, endedEarly: move.endedEarly }]));
+  const noStart = results.filter(({ move }) => move.pct === null).map(({ row }) => row.symbol);
   const endedEarly = priced.filter((result) => result.endedEarly).map(({ row }) => row.symbol);
   const topResults = priced.filter(({ row }) => top.has(row));
-  if (noStart.length + endedEarly.length > MOST_WITHOUT_A_CLOSE * rows.length || topResults.length === 0) return 'missingPrices';
+  const unexplained = results.filter(({ move }) => move.unexplained).length;
+  if (unexplained > MOST_WITHOUT_A_CLOSE * rows.length || topResults.length === 0) return 'missingPrices';
 
   const topPct = mean(topResults.map((result) => result.pct));
   const averagePct = mean(priced.map((result) => result.pct));
