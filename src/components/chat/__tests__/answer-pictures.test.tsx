@@ -190,7 +190,7 @@ describe('what moved the portfolio', () => {
 describe("a company's five checks", () => {
   const ACCOUNTS = {
     symbol: 'ADBE',
-    fails: [{ name: 'Can cover its long-term debt', why: 'Debt is more than cash plus four years of free cash' }],
+    fails: [{ name: 'Can cover its long-term debt', why: 'Long-term debt is more than cash plus four years of free cash' }],
     passes: ['Made a profit', 'Grew its sales'], missing: ['Kept its share count steady'],
     debt: { owed: 6.2e9, line: 5.1e9, owedWords: 'US$6.2bn', lineWords: 'US$5.1bn' },
   };
@@ -201,6 +201,8 @@ describe("a company's five checks", () => {
     expect(words.indexOf('Fails: can cover its long-term debt')).toBeGreaterThan(-1);
     expect(words.indexOf('Fails: can cover its long-term debt')).toBeLessThan(words.indexOf('Passes: 2 checks'));
     expect(within(card).getByRole('img', { name: 'Long-term debt US$6.2bn, against US$5.1bn, the most that passes' })).toBeTruthy();
+    // The figure leaves out short-term borrowing, so its name says so wherever it is shown.
+    expect(card.querySelector('[data-debt]')!.textContent).toContain('Long-term debt');
     expect(within(card).getByText('Made a profit. Grew its sales.')).toBeTruthy();
     expect(within(card).getByText('Not in the filing: 1 check')).toBeTruthy();
     // A check that is not met differs by its shape, a ring, and is never red.
