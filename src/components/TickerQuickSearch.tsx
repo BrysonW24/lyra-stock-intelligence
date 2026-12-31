@@ -31,6 +31,9 @@ const readsAsQuestion = (text: string) => /\?$/.test(text) || ASKS.test(text);
 const SYMBOL_SHAPE = /^\$?[a-z0-9]{1,6}(?:[.:][a-z0-9]{1,6})?$/i;
 /** The longest run of words still looked up as a company's name. */
 const NAME_WORDS = 4;
+/** The most companies listed, and the most when pages are listed under them. */
+const COMPANIES = 6;
+const COMPANIES_WITH_PAGES = 3;
 const ROW = 'flex min-h-[44px] w-full items-center gap-2 px-2.5 py-1.5 text-left transition-colors';
 function onRoomChange(notify: () => void) {
   const queries = [PHONE, NARROW, LAPTOP].map((query) => window.matchMedia?.(query));
@@ -58,6 +61,9 @@ const landOnPage = () => {
  * `onAsk`, it ends in one "Ask Lyra" row when the words read as a question or name no company this page knows, and
  * Return on a question asks it: it used to open a stock page that does not exist. Without either, the box finds
  * companies alone, as it does on the error screens.
+ *
+ * Return never makes a symbol out of words a company's name merely holds: "holdings" lists Arm Holdings and opens
+ * Portfolio, which those words find, where it used to open a page for a share called HOLDINGS.
  */
 export function TickerQuickSearch({ daily = false, pages, onAsk }: {
   daily?: boolean;
@@ -89,7 +95,7 @@ export function TickerQuickSearch({ daily = false, pages, onAsk }: {
   const question = Boolean(onAsk) && readsAsQuestion(typed);
   // A question, or a long run of words, is no company's name: it is not looked up, and so never sent to the server.
   const named = question || typed.split(/\s+/).length > NAME_WORDS ? '' : query;
-  const suggestions = useUniverseSearch(named, 6);
+  const listed = useUniverseSearch(named, COMPANIES);
   // Solo keeps no goal, so it has no page to offer.
   const goalPage = GOAL_WORDS.test(query) && isSupabaseConfigured();
   // Set a goal has its own row, above.
@@ -97,11 +103,13 @@ export function TickerQuickSearch({ daily = false, pages, onAsk }: {
   // Judged by the names this page already holds, so a late answer from the server never takes the row away.
   const knownHere = useMemo(() => named.length > 0 && searchUniverse(named.replace(/^ASX:/, '').replace(/\.ASX$/, '.AX'), 1).length > 0, [named]);
   const asking = Boolean(onAsk) && typed.length >= 3 && !goalPage && (question || !knownHere);
+  // Fewer companies when pages are listed under them, so a phone's keyboard does not cover the last rows.
+  const suggestions = found.length > 0 ? listed.slice(0, COMPANIES_WITH_PAGES) : listed;
   // What the arrow keys walk: the companies, then the pages, then Ask.
   const rows = suggestions.length + found.length + (asking ? 1 : 0);
   const showList = focused && query.length > 0 && (rows > 0 || goalPage);
   // Return opens Set a goal, unless what was typed is exactly a listed share's own symbol.
-  const goalOnReturn = goalPage && !suggestions.some((stock) => stock.symbol === query);
+  const goalOnReturn = goalPage && !listed.some((stock) => stock.symbol === query);
 
   /** The box empties and gives up the keyboard: what was asked for is on its way. */
   function leave() {
@@ -142,26 +150,32 @@ export function TickerQuickSearch({ daily = false, pages, onAsk }: {
   }
 
   /**
-   * Return with no row chosen. A company comes first. Then a page the words name outright ("charts"), then one word
-   * shaped like a symbol, which opens that symbol's page as it always has, then the first page found, then Ask.
+   * Return with no row chosen. A company the words mean comes first. Then a page the words name outright ("charts"),
+   * then the first page found, then one word shaped like a symbol, which opens that symbol's page as it always has,
+   * then Ask. Last, the first company listed: words that only sit inside its name are no symbol of their own.
    */
   function onReturn() {
     const words = typed.toLowerCase();
+    const company = typedCompany();
     const outright = found.find((page) => [page.label, page.short, page.was].some((name) => name?.toLowerCase() === words));
     if (goalOnReturn) openGoal();
-    else if (suggestions.length > 0) go(typedPick(query));
+    else if (company) go(company);
     else if (outright) openPage(outright.href);
-    else if (!question && SYMBOL_SHAPE.test(typed)) go(query);
     else if (found.length > 0) openPage(found[0].href);
+    else if (!question && SYMBOL_SHAPE.test(typed)) go(query);
     else if (asking) ask();
-    else go(typedPick(query));
+    else go(listed[0]?.symbol ?? query);
   }
 
-  /** Return on "PALO" means Palo Alto Networks, not a ticker called PALO. */
-  function typedPick(text: string): string {
-    const [first] = suggestions;
-    const named = first && text.length >= 3 && first.name.toUpperCase().startsWith(text.toUpperCase());
-    return named ? first.symbol : text;
+  /**
+   * The company the words mean: the listed share whose symbol they are, or the first whose name they open, so "PALO"
+   * is Palo Alto Networks and not a ticker called PALO. A name that only holds the words is not meant by them.
+   */
+  function typedCompany(): string | null {
+    const symbol = query.replace(/^\$/, '');
+    const own = listed.find((stock) => stock.symbol === symbol);
+    if (own) return own.symbol;
+    return (query.length >= 3 && listed.find((stock) => stock.name.toUpperCase().startsWith(query))?.symbol) || null;
   }
 
   function go(symbol: string) {

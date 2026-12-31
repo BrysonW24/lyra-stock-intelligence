@@ -26,7 +26,7 @@ vi.mock('@/components/simple/ViewModeToggle', () => ({ ViewModeToggle: () => nul
 import { AppShellClient } from '@/components/AppShellClient';
 import { matchesPage } from '@/components/ExploreMenu';
 import { TickerQuickSearch } from '@/components/TickerQuickSearch';
-import { OPEN_LAUNCHER_EVENT } from '@/lib/launcher-events';
+import { ASK_HERE_EVENT, OPEN_LAUNCHER_EVENT } from '@/lib/launcher-events';
 import { GOAL_PAGE, menuPages, pagesFor, searchPages } from '@/lib/nav-pages';
 import type { DashboardData } from '@/types/scanner';
 
@@ -86,6 +86,16 @@ describe('the pages a search offers', () => {
     expect(hrefs('settings')).toEqual(['/settings']);
     expect(hrefs('appearance')).toEqual(['/account/appearance']);
   });
+
+  it('finds a page by the name it has on the bar, typed whole', () => {
+    // "IPOs" and "Funds" are on the bar: typed, they found no page, and Return made a symbol of them.
+    expect(hrefs('ipos')).toEqual(['/ipos']);
+    expect(hrefs('funds')).toEqual(['/investors']);
+    expect(hrefs('simulate')).toEqual(['/simulation']);
+    expect(hrefs('SmCaps')).toEqual(['/small-caps']);
+    // Whole only: half a bar name is not a page.
+    expect(hrefs('smcap')).toEqual([]);
+  });
 });
 
 describe("Explore's own search", () => {
@@ -112,6 +122,8 @@ describe('the box at the top of every page', () => {
   };
   const askRow = () => document.querySelector<HTMLElement>('[data-search-ask]');
   const pageRows = () => [...document.querySelectorAll<HTMLElement>('[data-search-pages] button')];
+  const companyRows = () => [...document.querySelectorAll<HTMLElement>('button')].filter((row) => !row.closest('[data-search-pages]') && !row.matches('[data-search-ask], [data-goal-page]'));
+  const six = (name: (n: number) => string) => Array.from({ length: 6 }, (_, n) => ({ symbol: `C${n}`, name: name(n) }));
 
   it('keeps the words as they were typed, and still looks a company up in capitals', () => {
     at.found = [{ symbol: 'NVDA', name: 'Nvidia' }];
@@ -182,6 +194,51 @@ describe('the box at the top of every page', () => {
     expect(push).toHaveBeenCalledWith(href);
   });
 
+  it.each([
+    ['holdings', '/portfolio', [{ symbol: 'ARM', name: 'Arm Holdings' }, { symbol: 'BILL', name: 'BILL Holdings' }]],
+    ['tech', '/smart-money', [{ symbol: 'TTEK', name: 'Tetra Tech' }]],
+  ])('opens the page "%s" finds on Return, and makes no symbol of words a company name only holds', (words, href, companies) => {
+    at.found = companies;
+    type(words);
+    fireEvent.keyDown(box(), { key: 'Enter' });
+    expect(push.mock.calls).toEqual([[href]]);
+  });
+
+  it.each([
+    ['cal', '/tickers/CAL', [{ symbol: 'CALX', name: 'Calix' }, { symbol: 'CAL', name: 'Caleres' }]],
+    ['$cal', '/tickers/CAL', [{ symbol: 'CAL', name: 'Caleres' }]],
+    ['palo', '/tickers/PANW', [{ symbol: 'PANW', name: 'Palo Alto Networks' }]],
+    ['arm holdings', '/tickers/ARM', [{ symbol: 'ARM', name: 'Arm Holdings' }]],
+  ])('still opens the company "%s" means on Return, before any page', (words, href, companies) => {
+    at.found = companies;
+    type(words);
+    fireEvent.keyDown(box(), { key: 'Enter' });
+    expect(push.mock.calls).toEqual([[href]]);
+  });
+
+  it('opens the first company listed when the words sit inside its name and find nothing else', () => {
+    at.found = [{ symbol: 'AMD', name: 'Advanced Micro Devices' }];
+    type('micro devices', false);
+    fireEvent.keyDown(box(), { key: 'Enter' });
+    expect(push.mock.calls).toEqual([['/tickers/AMD']]);
+  });
+
+  it('lists three companies when pages are listed under them, and six when none is', () => {
+    at.found = six((n) => `Calm Company ${n}`);
+    type('cal');
+    expect(companyRows()).toHaveLength(3);
+    expect(pageRows()).toHaveLength(2);
+    // The arrow keys walk what is listed: the fourth row is the first page.
+    for (let press = 0; press < 4; press += 1) fireEvent.keyDown(box(), { key: 'ArrowDown' });
+    fireEvent.keyDown(box(), { key: 'Enter' });
+    expect(push).toHaveBeenCalledWith('/calendar');
+    cleanup();
+    at.found = six((n) => `Nvid Company ${n}`);
+    type('nvid');
+    expect(pageRows()).toEqual([]);
+    expect(companyRows()).toHaveLength(6);
+  });
+
   it('still opens a symbol Lyra does not scan, with Ask offered under it', () => {
     type('zzzz');
     expect(askRow()!.textContent).toContain('Ask Lyra: zzzz');
@@ -246,10 +303,23 @@ describe('in the app', () => {
     expect(push).toHaveBeenCalledWith('/account/appearance');
   });
 
-  it('offers no Ask row on the Ask page, where the page has its own box', () => {
+  it("puts a question typed on the Ask page in that page's own box, and opens no second chat and no stock page", () => {
     at.path = '/ask';
+    const heard: unknown[] = [];
+    const opened = vi.fn();
+    const listen = (event: Event) => heard.push((event as CustomEvent).detail);
+    window.addEventListener(ASK_HERE_EVENT, listen);
+    window.addEventListener(OPEN_LAUNCHER_EVENT, opened);
     shell();
-    type('How is my book doing?');
-    expect(document.querySelector('[data-search-ask]')).toBeNull();
+    // Four words or fewer used to be looked up as a company here, and Return opened a stock page for them.
+    type('Is NVDA oversold?');
+    expect(at.lookedUp.at(-1)).toBe('');
+    fireEvent.keyDown(box(), { key: 'Enter' });
+    window.removeEventListener(ASK_HERE_EVENT, listen);
+    window.removeEventListener(OPEN_LAUNCHER_EVENT, opened);
+    expect(heard).toEqual(['Is NVDA oversold?']);
+    expect(opened).not.toHaveBeenCalled();
+    expect(push).not.toHaveBeenCalled();
+    expect(box().value).toBe('');
   });
 });

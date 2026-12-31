@@ -81,8 +81,8 @@ export const NAV_ITEMS: NavItem[] = [
   { href: '/emerging-winners', label: 'Rising names', was: 'Emerging Winners', short: 'Winners', icon: TrendingUp, bucket: 'discover' },
   { href: '/themes', label: 'Themes', was: 'World Radar', short: 'Themes', icon: Globe, bucket: 'discover' },
   { href: '/smart-money', label: 'Smart Money', short: 'Smart $', icon: Banknote, bucket: 'discover', find: 'government big tech money' },
-  { href: '/investors', label: 'Well-known investors', was: 'Investor Radar', short: 'Funds', icon: Landmark, bucket: 'discover', find: 'fund managers disclosed' },
-  { href: '/ipos', label: 'New listings', was: 'IPO Radar', short: 'IPOs', icon: Rocket, bucket: 'discover', find: 'floats' },
+  { href: '/investors', label: 'Well-known investors', was: 'Investor Radar', short: 'Funds', icon: Landmark, bucket: 'discover', find: 'funds fund managers disclosed' },
+  { href: '/ipos', label: 'New listings', was: 'IPO Radar', short: 'IPOs', icon: Rocket, bucket: 'discover', find: 'ipos floats' },
   { href: '/calendar', label: 'Calendar', short: 'Calendar', icon: CalendarDays, bucket: 'discover', find: 'earnings dates results rba events' },
   { href: '/wire', label: 'Latest news', was: 'Live Wire', short: 'Wire', icon: Rss, bucket: 'discover', find: 'headlines' },
   { href: '/findings', label: 'What Lyra found', was: 'Opportunity Findings', short: 'Find', icon: Telescope, bucket: 'discover', find: 'setups evidence' },
@@ -155,15 +155,15 @@ function startsAWord(text: string | undefined, query: string): boolean {
 
 /**
  * The pages the box at the top of every page offers for what was typed (v4-03), at most `limit`: a page whose name
- * opens with the words, then one with the words in its name, then one that had that name, then one found by the words
- * people type for it. Three letters at least, and only from the start of a word, so a ticker half typed is not
- * answered with a list of pages. Within each, menu order.
+ * opens with the words, then one with the words in its name, then one that had that name or has it on the bar
+ * ("Funds", whole), then one found by the words people type for it. Three letters at least, and only from the start
+ * of a word, so a ticker half typed is not answered with a list of pages. Within each, menu order.
  */
 export function pagesFor<T extends ExploreItem>(pages: readonly T[], typed: string, limit = 3): T[] {
   const query = typed.trim().toLowerCase().replace(/\s+/g, ' ');
   if (query.length < 3) return [];
   const place = (page: T) =>
-    page.label.toLowerCase().startsWith(query) ? 0 : startsAWord(page.label, query) ? 1 : startsAWord(page.was, query) ? 2 : startsAWord(page.find, query) ? 3 : -1;
+    page.label.toLowerCase().startsWith(query) ? 0 : startsAWord(page.label, query) ? 1 : startsAWord(page.was, query) || page.short?.toLowerCase() === query ? 2 : startsAWord(page.find, query) ? 3 : -1;
   return pages
     .map((page, order) => ({ page, order, at: place(page) }))
     .filter(({ at }) => at >= 0)

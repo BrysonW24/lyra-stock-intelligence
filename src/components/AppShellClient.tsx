@@ -44,7 +44,7 @@ import { GOAL_PAGE, menuPages, NAV_BUCKETS, NAV_ITEMS, searchPages, type NavItem
 import { DEFAULT_VIEW_MODE, SHORT_NAV_HREFS, SHORT_NAV_NAMES, SIMPLE_NAV_HREFS, SIMPLE_NAV_NAMES, type ViewMode } from '@/lib/view-mode';
 import type { LookingAround } from '@/lib/looking-around';
 import { isSupabaseConfigured } from '@/lib/supabase/client';
-import { openLauncher } from '@/lib/launcher-events';
+import { askHere, openLauncher } from '@/lib/launcher-events';
 import { briefingNavLabel } from '@/lib/nav-labels';
 import { ICON } from '@/components/ScreenKit';
 import { dataSourceWords } from '@/lib/data-source-words';
@@ -388,11 +388,11 @@ export function AppShellClient({ data, children, viewMode = DEFAULT_VIEW_MODE, s
             <Link href="/" aria-label="Lyra home" className={`-mx-[6px] flex min-h-11 min-w-11 shrink-0 items-center justify-center ${daily ? '' : 'xl:hidden'}`}>
               <BrandLogo size={32} />
             </Link>
-            {/* One search (v4-03): companies, the pages the words name, and a question handed to Ask. On Ask itself the page's own box takes questions. */}
+            {/* One search (v4-03): companies, the pages the words name, and a question handed to Ask. On Ask itself the words go in the page's own box. */}
             <TickerQuickSearch
               daily={daily}
               pages={findablePages}
-              onAsk={pathname === ASK_PATH ? undefined : (words) => openLauncher('chat', { question: words, card: 'Search' })}
+              onAsk={(words) => (pathname === ASK_PATH ? askHere(words) : openLauncher('chat', { question: words, card: 'Search' }))}
             />
             {daily && (
               <nav aria-label="Sections" className="hidden flex-1 items-center lg:flex min-[1180px]:mx-[4px]">
