@@ -55,7 +55,7 @@ describe('small-cap research backend', () => {
     const scoreOf = (scoreDelta: number, dailyComparison: SignalRow['dailyComparison']) =>
       buildSmallCapResearchBackend([{ ...signal('BKSY', 82, 2.5, scoreDelta), scoredOn: 'daily', scoredDay: '2026-06-17', dailyComparison }])
         .candidates.find((item) => item.symbol === 'BKSY')!.score;
-    const nextDay = { symbol: 'BKSY', from: '2026-06-16', to: '2026-06-17' };
+    const nextDay = { symbol: 'BKSY', from: '2026-06-16', to: '2026-06-17', before: signal('BKSY', 82, 2.5).scoreBreakdown };
     expect(scoreOf(8, null)).toEqual(scoreOf(0, nextDay));
     expect(scoreOf(8, nextDay).buyerVolumeScore).toBeGreaterThan(scoreOf(8, null).buyerVolumeScore);
   });
