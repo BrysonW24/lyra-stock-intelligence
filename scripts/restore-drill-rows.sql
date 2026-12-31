@@ -38,6 +38,7 @@ insert into made_up values
   ('radar_score_days', 'score', '5{i}'),
   ('radar_score_days', 'missing', 'null'),
   ('radar_score_days', 'scored_day', $v$date '2026-01-01'$v$),
+  ('price_closes', 'state', $v$case when {i} = 4 then 'missing' else 'closed' end$v$),
   ('filing_summaries', 'lines', $v$'["line one é", "line \"two\""]'$v$),
   ('account_deposits', 'month', $v$date '2026-0{i}-01'$v$),
   ('account_deposits', 'currency', $v$'AUD'$v$),

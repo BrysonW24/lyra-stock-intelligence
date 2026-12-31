@@ -17,6 +17,8 @@ export interface EndedListing {
   /** The ticker the same shares trade under now; null when the company was bought. */
   now: string | null;
   source: { name: string; url: string };
+  /** What one share was worth on the day it ended, for testing old rankings. Left out when not known: never read that as 0. */
+  final?: { worth: number; currency: string; how: string; source: { name: string; url: string } };
 }
 
 const LISTINGS: readonly EndedListing[] = contract.listings;
