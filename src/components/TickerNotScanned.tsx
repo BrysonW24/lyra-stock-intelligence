@@ -14,13 +14,15 @@ import type { DailyScore } from '@/lib/daily-scores';
 import { formatSharePrice, statusLabel } from '@/lib/format';
 import type { MarketQuote } from '@/lib/market/quote';
 import { OwnedNotScored, type OwnedLine } from '@/components/OwnedNotScored';
-import { NotScannedPrice, type Lookup } from '@/components/NotScannedPrice';
+import { MOVE_FROM, moveOf, NotScannedPrice, type Lookup } from '@/components/NotScannedPrice';
 import { ScoreLabel } from '@/components/track-record/ScoreLabel';
 import { getSmallCapCompanies } from '@/lib/world-radar';
 
 /** The price card's figure when the server read one: the exchange's own quote, never a score. */
 interface KnownPrice {
   figure: string;
+  /** Its move from the close before, when the source gave one. */
+  move?: ReturnType<typeof moveOf>;
   when: ReactNode;
   source: string;
   /** The original quote page (row 525); absent for a source with no public page. */
@@ -97,7 +99,7 @@ export function TickerNotScanned({
         </Link>
         {known ? (
           <section aria-label="Price" data-testid="ticker-price" className="terminal-panel rounded-panel p-[16px]">
-            <HeadlineFigure label="Price" value={known.figure} />
+            <HeadlineFigure label="Price" value={known.figure} lines={known.move ? [{ ...known.move, words: MOVE_FROM }] : []} />
             <p className="mt-1 text-xs text-ink-3">{known.when}</p>
             {known.href ? <SourceLink name={known.source} href={known.href} className="mt-[8px]" /> : null}
           </section>
@@ -198,6 +200,7 @@ function knownPrice(symbol: string, asxClose: MarketQuote | null | undefined, re
   const source = read.source ?? 'Yahoo Finance';
   return {
     figure: formatSharePrice(read.price, read.currency),
+    move: moveOf(symbol, read),
     when: read.sessionDate ? `Exchange close, ${dayInWords(read.sessionDate)}` : read.asOf ? <>Market price at <LocalTime iso={read.asOf} /></> : 'Price date unavailable',
     source,
     href: source === 'EODHD' ? null : `https://finance.yahoo.com/quote/${encodeURIComponent(symbol)}`,

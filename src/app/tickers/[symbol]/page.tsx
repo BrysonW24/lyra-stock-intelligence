@@ -107,7 +107,7 @@ export default async function TickerPage({ params, searchParams }: TickerPagePro
     const priceRead = !quote || (!quote.valid && !quote.notFound)
       ? null
       : quote.valid && quote.price != null && !asxClose
-        ? { valid: true, price: quote.price, currency: quote.currency, name: quote.name, asOf: quote.asOf, sessionDate: quote.sessionDate, source: quote.source }
+        ? { valid: true, price: quote.price, currency: quote.currency, name: quote.name, changePercent: quote.changePercent, asOf: quote.asOf, sessionDate: quote.sessionDate, source: quote.source }
         : { valid: false };
     return (
       <AppShell data={data}>

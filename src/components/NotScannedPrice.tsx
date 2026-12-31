@@ -4,7 +4,9 @@ import { useEffect, useState } from 'react';
 import { loadLocalHoldings, PORTFOLIO_CHANGED_EVENT } from '@/lib/local-portfolio';
 import { ownedLine, type OwnedLine } from '@/components/OwnedNotScored';
 import { requestTickerLookup } from '@/lib/request-quote';
+import { dayMove } from '@/lib/day-move';
 import { formatSharePrice } from '@/lib/format';
+import { formatMove, moveSide } from '@/lib/updates/flat-band';
 import { dayInWords } from '@/lib/local-day';
 import { LocalTime } from '@/components/LocalTime';
 import { SourceLink } from '@/components/SourceLink';
@@ -15,11 +17,22 @@ export interface Lookup {
   price?: number | null;
   currency?: string | null;
   name?: string | null;
+  /** The move from the close before, in percent. The source gives it only with a price that carries its time. */
+  changePercent?: number | null;
   /** ISO instant the price is from (server read only). */
   asOf?: string | null;
   sessionDate?: string;
   source?: string;
 }
+
+/** The price's move from the close before it, for a price that carries its own time. Null when the quote has none, never 0%. */
+export function moveOf(symbol: string, quote: Lookup): { figure: string; tone: 'up' | 'down' | 'flat' } | null {
+  const move = quote.asOf ? dayMove(symbol, { quote }) : null;
+  return move ? { figure: formatMove(move.pct), tone: moveSide(move.pct) } : null;
+}
+
+/** What the figure is measured from, on both price cards. */
+export const MOVE_FROM = 'from the close before';
 
 /**
  * Any company can be opened: a name Lyra does not score still shows its name and the exchange's own price,
@@ -58,6 +71,7 @@ export function NotScannedPrice({ symbol, accountLots = [], initial = null, says
   if (held !== false) return null;
   const price = quote?.valid && typeof quote.price === 'number' && quote.price > 0
     && typeof quote.currency === 'string' && quote.currency.length > 0 ? quote.price : null;
+  const move = price !== null ? moveOf(symbol, quote!) : null;
   return (
     <div className="terminal-panel rounded-panel p-[16px]" data-testid="not-scanned-price">
       <p className={kitLabelClass}>Price only</p>
@@ -74,6 +88,7 @@ export function NotScannedPrice({ symbol, accountLots = [], initial = null, says
       </p>
       {price !== null && (
         <>
+          {move ? <p className="mt-1 text-sub text-ink-2">{`${move.figure} ${MOVE_FROM}`}</p> : null}
           <p className="mt-1 text-xs text-ink-2">
             {quote?.sessionDate
               ? `Exchange close, ${dayInWords(quote.sessionDate)}`
