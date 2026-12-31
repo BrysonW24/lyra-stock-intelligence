@@ -7,7 +7,7 @@ const HOW_IT_WORKS: Array<{ icon: typeof Bot; title: string; detail: string; own
   { icon: Activity, title: 'Signal', detail: 'A stock shows a momentum setup in the scanner.', owner: 'DATA' },
   { icon: Sparkles, title: 'AI explains', detail: 'Lyra gives a readiness verdict + reasons + citations. Never a buy/sell instruction.', owner: 'AI' },
   { icon: Calculator, title: 'Order built', detail: 'Deterministic code sets side, quantity and price. The AI is not in this path.', owner: 'CODE' },
-  { icon: ShieldCheck, title: 'Risk gate', detail: '23 pre-trade checks. Live execution is hard-blocked, always.', owner: 'CODE' },
+  { icon: ShieldCheck, title: 'Risk gate', detail: 'Checks the order size and your practice cash. Live execution is hard-blocked, always.', owner: 'CODE' },
   { icon: CheckCircle2, title: 'You approve', detail: 'Nothing fills without your tap. You are the gate.', owner: 'YOU' },
   { icon: Bot, title: 'Practice fill', detail: 'Simulated at the real price + fee + currency cost + slippage. No broker. No real money.', owner: 'CODE' },
   { icon: TrendingUp, title: 'Tracked + analysed', detail: 'The fill becomes a position with live P/L you can review below.', owner: 'CODE' },
