@@ -130,7 +130,53 @@ export function readFactorDays(symbol: string, { from, to, ...options }: ReadOpt
   }, options);
 }
 
-/** Every company saved on one day, so each can be placed among the others of that same day. */
-export function readFactorDay(day: string, options: ReadOptions = {}): Promise<ReadDays> {
-  return read((query) => query.eq('day', day), options);
+/** Every company saved on one day, each as it was saved: one with nothing read is here too, with its nine reasons. */
+export type ReadDay =
+  | {
+      status: 'read';
+      day: string;
+      companies: SavedDay[];
+      /** The rules every company was assessed by, or null when they are not all the same: such a day cannot be ranked as one. */
+      rulesVersion: string | null;
+      /** Of the names in `expect`, those this day does not hold. Any at all means a place would be out of too few. */
+      lacking: string[];
+    }
+  /** The database answered, and holds no such day. */
+  | { status: 'none-saved' }
+  | Exclude<ReadDays, { status: 'read' }>;
+
+/** The newest day saved, or null when none is. */
+async function newestDay({ client = createSupabaseAdminClient() as unknown as SupabaseLike | null }: ReadOptions): Promise<{ day: string | null } | Exclude<ReadDays, { status: 'read' }>> {
+  if (!client) return { status: 'no-database' };
+  try {
+    const { data, error } = await client.from('ranking_factor_days').select('day').order('day', { ascending: false }).range(0, 0);
+    if (error || !data) return { status: NOT_APPLIED.has(error?.code ?? '') ? 'not-applied' : 'not-read' };
+    return { day: (data as { day: string }[])[0]?.day ?? null };
+  } catch {
+    return { status: 'not-read' };
+  }
+}
+
+/**
+ * Every company of `day`, or of the newest day saved, so each can be placed among the others of that same day. All of
+ * them or `not-read`, never a short list. `expect` is the names that should be there, since a day does not know whom it lacks.
+ */
+export async function readFactorDay({ day, expect = [], ...options }: ReadOptions & { day?: string; expect?: readonly string[] } = {}): Promise<ReadDay> {
+  const found = day ? { day } : await newestDay(options);
+  if ('status' in found) return found;
+  const wanted = found.day;
+  if (!wanted) return { status: 'none-saved' };
+  const answer = await read((query) => query.eq('day', wanted), options);
+  if (answer.status !== 'read') return answer;
+  const companies = answer.days;
+  if (!companies.length) return { status: 'none-saved' };
+  const held = new Set(companies.map((one) => one.symbol));
+  const rules = new Set(companies.map((one) => one.rulesVersion));
+  return {
+    status: 'read',
+    day: wanted,
+    companies,
+    rulesVersion: rules.size === 1 ? companies[0]!.rulesVersion : null,
+    lacking: expect.map((symbol) => symbol.toUpperCase()).filter((symbol) => !held.has(symbol)),
+  };
 }

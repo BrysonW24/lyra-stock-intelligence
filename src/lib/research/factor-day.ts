@@ -105,8 +105,9 @@ export interface FactorDayDeps {
 }
 
 async function heldCompanies(db: SupabaseLike, day: string): Promise<number | null> {
-  const kept = await readFactorDay(day, { client: db });
-  return kept.status === 'read' ? kept.days.length : null;
+  const kept = await readFactorDay({ day, client: db });
+  if (kept.status === 'none-saved') return 0;
+  return kept.status === 'read' ? kept.companies.length : null;
 }
 
 /** Reasons under which no earlier run can have kept the day, or nothing can be read to find out. */
