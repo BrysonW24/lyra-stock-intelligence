@@ -63,6 +63,18 @@ it('says the place and that it is too early to say it works, on all three horizo
   }
 });
 
+it('says the place can change only while a kind it counts did not load', () => {
+  render(<EvidenceScreen evidence={evidence()} />);
+  expect(screen.getByText('This can change once everything loads')).toBeTruthy();
+  cleanup();
+  render(<EvidenceScreen evidence={evidence([company('TOP', 1), company('AMD', 0, { funds: gone('not-read'), news: gone('not-collected') })])} />);
+  // Funds count for nothing in recovery, so its place stands.
+  fireEvent.click(screen.getByRole('radio', { name: 'Recovery' }));
+  expect(screen.getByText('Every company with evidence is ranked')).toBeTruthy();
+  fireEvent.click(screen.getByRole('radio', { name: '3 years' }));
+  expect(screen.getByText('This can change once everything loads')).toBeTruthy();
+});
+
 it('still shows the kinds a horizon does not count', () => {
   render(<EvidenceScreen evidence={evidence()} />);
   fireEvent.click(screen.getByRole('radio', { name: 'Recovery' }));

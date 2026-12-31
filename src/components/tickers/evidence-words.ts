@@ -27,7 +27,7 @@ const KIND: Record<Factor, { name: string; source: string; none: string; unfit: 
   chain: { name: 'Supply chain', source: 'Closes of linked companies', none: 'Too few linked companies have prices', unfit: 'On no supply chain link Lyra follows' },
   theme: { name: 'Theme', source: 'Closes of others in its themes', none: 'Too few companies in its themes have prices', unfit: 'In no theme Lyra follows' },
   news: { name: 'News', source: 'Headlines, 30 days', none: 'No headlines in 30 days', unfit: 'Does not fit this company' },
-  downside: { name: 'Biggest fall', source: 'Closing prices, one year', none: 'No closing prices held', unfit: 'Less than a year of prices' },
+  downside: { name: 'Biggest fall', source: 'Closing prices, 180 days', none: 'No closing prices held', unfit: 'Less than 180 days of prices' },
 };
 export const kindName = (factor: Factor) => KIND[factor].name;
 
@@ -55,6 +55,12 @@ export function missingLine({ points, parts }: HorizonEvidence): string {
   if (points === 0 && parts.every((part) => part.missing !== 'not-read')) return NOTHING_READ;
   const gone = parts.filter((part) => part.missing && part.points > 0).map((part) => lower(kindName(part.factor)));
   return gone.length ? `Missing: ${gone.join(', ')}.` : 'Nothing is missing.';
+}
+
+/** The line under a place. One worked out while a kind did not load can change when it does. */
+export function placeNote({ place, parts }: HorizonEvidence): string {
+  if (parts.some((part) => part.missing === 'not-read' && part.points > 0)) return 'This can change once everything loads';
+  return place ? 'Every company with evidence is ranked' : 'Nothing it counts was read';
 }
 
 export const placeWords = (at: number, of: number, horizon: Horizon) => `${ordinal(at)} of ${of} ${HORIZON[horizon].under}`;
