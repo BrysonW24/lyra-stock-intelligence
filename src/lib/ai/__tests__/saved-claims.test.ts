@@ -83,6 +83,10 @@ const FALSE_CLAIMS = [
   'Alert set to go off at $40.',
   "I've recorded a buy of 20 HLDN.",
   'The trade has been logged at $1,250.50.',
+  "I've set the goal to $2m.",
+  "I've set the goal of $1 million.",
+  "I've updated the goal from $1 million to $2 million.",
+  "I've set it to $2m.",
 ];
 
 const HONEST = [
@@ -145,6 +149,7 @@ const HONEST = [
   "I've noted the insider buy of 10,000 shares.",
   "I've noted an insider buy of 10,000 shares.",
   "I've noted the goal of $40bn in sales.",
+  "I've noted the sale at $30 million.",
 ];
 
 describe('a claim that something was saved, set or sent', () => {

@@ -23,11 +23,12 @@ const RECORD = String.raw`(?:trade|buy|sale(?!s)|purchase|holding|position|parce
  */
 const YOUR_PLACE = String.raw`(?:to|in|into|on|onto|from) your\b`;
 const THE_READERS = String.raw`(?=(?: (?:now|too|down|already|successfully))?(?:\s*[.!]?\s*$| for you\b)| ${YOUR_PLACE}|,? (?:and|so) (?:you|I|Lyra)\b)`;
-/** Nobody's own trade is in millions: "the sale has been recorded at US$1.2 billion" is a company's. */
+/** Nobody's own trade is in millions: "the sale has been recorded at US$1.2 billion" is a company's. A reader's goal can be. */
 const NOT_MILLIONS = String.raw`(?![\d.,]*(?: ?(?:million|billion|trillion)|(?:m|bn|b)\b))`;
-const AMOUNT = String.raw`(?=:? (?:(?:of|for|from) )?(?:(?:US|A)?\$)?\d${NOT_MILLIONS})`;
+const NOT_BILLIONS = String.raw`(?![\d.,]*(?: ?(?:billion|trillion)|bn?\b))`;
+const amount = (own: string): string => String.raw`(?=:? (?:(?:of|for|from) )?(?:(?:US|A)?\$)?\d${own})`;
 const SAVED_AS = String.raw`(?= as (?:an?|your) ${RECORD}\b)`;
-const NEW_VALUE = String.raw`(?= (?:to|at|from) (?:(?:US|A)?\$?\d${NOT_MILLIONS}|(?:cautious|conservative|balanced|bold|aggressive|experimental)\b))`;
+const newValue = (own: string): string => String.raw`(?= (?:to|at|from) (?:(?:US|A)?\$?\d${own}|(?:cautious|conservative|balanced|bold|aggressive|experimental)\b))`;
 /** "a purchase by three insiders", "a note below": in the answer or the news, not in the reader's account. */
 const NOT_THEIRS = String.raw`(?! (?:by|in|from|below|above|about|here)\b)`;
 const A = '(?:a|an)';
@@ -36,10 +37,11 @@ const WORDS = String.raw`(?:[\w$.,&-]+ ){0,4}?`;
 const NOT_INSIDERS = String.raw`(?! (?:[\w$.,&-]+ ){0,3}?(?:insider|director)s?\b)`;
 const OURS = '(?:alert|reminder)s?';
 const THING = [
-  String.raw`(?:the|that|this)${NOT_INSIDERS} ${WORDS}(?:trade|buy|goal)s?\b${AMOUNT}`,
+  String.raw`(?:the|that|this)${NOT_INSIDERS} ${WORDS}(?:trade|buy)s?\b${amount(NOT_MILLIONS)}`,
+  String.raw`(?:the|that|this) ${WORDS}goals?\b(?:${amount(NOT_BILLIONS)}|${newValue(NOT_BILLIONS)})`,
   String.raw`(?:the|that|this|those|these|an?|your) ${WORDS}${OURS}\b`,
-  String.raw`(?:it|this|that|them|these|those)\b(?:${THE_READERS}|${NEW_VALUE}|${SAVED_AS})`,
-  String.raw`(?:the|that|this) ${WORDS}${RECORD}\b(?:${THE_READERS}|${NEW_VALUE})`,
+  String.raw`(?:it|this|that|them|these|those)\b(?:${THE_READERS}|${newValue(NOT_BILLIONS)}|${SAVED_AS})`,
+  String.raw`(?:the|that|this) ${WORDS}${RECORD}\b(?:${THE_READERS}|${newValue(NOT_MILLIONS)})`,
   String.raw`${A}${NOT_INSIDERS} ${WORDS}${RECORD}\b${NOT_THEIRS}`,
   String.raw`your ${WORDS}${RECORD}\b`,
 ].join('|');
@@ -68,7 +70,7 @@ const HOW_IT_WORKS = String.raw`(?! (?:up|off|by|when|each|every|only|in|from|on
 const IT_IS_DONE = [
   new RegExp(String.raw`\b(?:the|that|this|your) ${WORDS}${OURS}${OF_IT} (?:${DONE_OF_IT}(?:${KEPT}|${SET_UP})\b(?! (?:off|by|when)\b)|(?:is|are|was|were) (?:${KEPT}|${SET_UP})\b${HOW_IT_WORKS})`, 'i'),
   new RegExp(String.raw`^(?![-*•\d])\W*${OURS} (?:${KEPT}|${SET_UP})\b${HOW_IT_WORKS}`, 'i'),
-  new RegExp(String.raw`\b(?:the|that|this) ${WORDS}(?:trade|buy|sale)${OF_IT} ${DONE_OF_IT}(?:${KEPT}|${SET_UP})(?:${NEW_VALUE})`, 'i'),
+  new RegExp(String.raw`\b(?:the|that|this) ${WORDS}(?:trade|buy|sale)${OF_IT} ${DONE_OF_IT}(?:${KEPT}|${SET_UP})(?:${newValue(NOT_MILLIONS)})`, 'i'),
   new RegExp(String.raw`\b${YOUR_THING}${OF_IT} ${DONE_OF_IT}(?:${KEPT}|${SET_UP})\b`, 'i'),
   new RegExp(String.raw`\b(?:the|that|this) (?:[\w$.,&-]+ ){0,4}?${RECORD}${OF_IT} ${DONE_OF_IT}(?:${KEPT}|${SET_UP})${THE_READERS}`, 'i'),
   new RegExp(String.raw`\b(?:it|that|this) ${DONE_OF_IT}(?:${KEPT}|set)${THE_READERS}`, 'i'),
