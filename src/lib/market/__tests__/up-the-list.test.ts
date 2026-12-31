@@ -99,6 +99,17 @@ describe('reading it', () => {
     expect((await readUpTheList(rows('daily')))!.leftOut).toEqual(['A']);
   });
 
+  it('does not count a company that has left the market as one missing a score', async () => {
+    history.mockImplementation(async (symbol: string) => still().find((name) => name.symbol === symbol)?.days ?? []);
+    // IBM bought Confluent in March 2026 (contracts/ended-listings.json).
+    const withRow = [...rows('daily'), { ...rows('daily')[0]!, symbol: 'CFLT' }];
+    for (const signals of [rows('daily'), withRow]) {
+      const list = (await readUpTheList(signals, [...'ABCDEFGHIJ', 'CFLT']))!;
+      expect([list.ranked, list.of, list.leftOut]).toEqual([10, 10, []]);
+    }
+    expect(history).not.toHaveBeenCalledWith('CFLT', expect.anything());
+  });
+
   it('counts a listed name the scan has no row for, and draws nothing once too many are missing', async () => {
     history.mockImplementation(async (symbol: string) => still().find((name) => name.symbol === symbol)!.days);
     const listed = [...'ABCDEFGHIJ'];
