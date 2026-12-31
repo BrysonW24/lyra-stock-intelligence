@@ -24,7 +24,7 @@ import { loadLocalWatchlist, removeLocalWatchItem, WATCHLIST_CHANGED_EVENT, WATC
 import { tradeCurrency } from '@/lib/symbols';
 import { watchRuleReason } from '@/lib/watch-rule-reason';
 import { useSoloQuotes } from '@/lib/use-solo-quotes';
-import { DEFAULT_TARGET_SIGNAL_SCORE, nearPriceLevel } from '@/lib/watchlist-rule';
+import { DEFAULT_TARGET_SIGNAL_SCORE, nearestFirst, nearPriceLevel } from '@/lib/watchlist-rule';
 import { useSplitHistory } from '@/lib/use-split-history';
 import type { SignalRow, SignalStatus, WatchlistRow } from '@/types/scanner';
 import { SCORE_BANDS_SENTENCE } from '@/lib/score-bands';
@@ -315,6 +315,9 @@ function Detail({ label, title, children }: { label: string; title?: string; chi
   );
 }
 
+/** A row's place in the order the reader is holding; a name added since goes last. */
+const placeIn = (order: readonly string[], symbol: string) => (order.includes(symbol) ? order.indexOf(symbol) : order.length);
+
 export function WatchTriggers(props: Props) {
   const soloScores = props.soloMode && !props.hostedScores;
   const bell = useBookBell();
@@ -357,6 +360,12 @@ export function WatchTriggers(props: Props) {
     }
   });
   const [open, setOpen] = useState<string[]>([]);
+  // The rows open nearest their level first. From the reader's first touch they keep that order until the next visit:
+  // a price that lands late never moves a row from under a finger.
+  const [held, setHeld] = useState<string[]>();
+  const nearest = nearestFirst(watchlist);
+  const listRows = held ? [...nearest].sort((a, b) => placeIn(held, a.symbol) - placeIn(held, b.symbol)) : nearest;
+  const hold = () => setHeld((current) => current ?? listRows.map((item) => item.symbol));
   const [readerZone, setReaderZone] = useState<string>();
   useEffect(() => setReaderZone(Intl.DateTimeFormat().resolvedOptions().timeZone), []);
 
@@ -494,8 +503,8 @@ export function WatchTriggers(props: Props) {
         </table>
       </div>
 
-      <ul data-watch-list className={props.simple ? 'px-[16px]' : 'px-[16px] md:hidden'}>
-        {watchlist.map((item) => {
+      <ul data-watch-list onPointerDownCapture={hold} onFocusCapture={hold} className={props.simple ? 'px-[16px]' : 'px-[16px] md:hidden'}>
+        {listRows.map((item) => {
           const currency = tradeCurrency(item.symbol);
           const scanned = item.scanned !== false;
           const barReady = hasBar(item);

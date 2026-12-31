@@ -229,7 +229,7 @@ def _score_news_items(
 
     for item in news_items:
         # Score sentiment
-        sentiment, sentiment_score = score_sentiment(item.headline + " " + item.summary)
+        sentiment, sentiment_score = score_sentiment(item.headline, item.summary)
 
         # Map to tickers and compute relevance
         ticker_matches = map_news_to_tickers(
