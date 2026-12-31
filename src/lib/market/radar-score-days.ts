@@ -25,6 +25,8 @@ export type SavedRadarDay =
       /** Names listed, and how many of them had a score. */
       listed: number;
       scored: number;
+      /** Names there was no time to ask about. The next run asks about them first. */
+      unasked: number;
       /** Rows this run added or filled. */
       written: number;
       /** Names whose kept score is not the one worked out just now: the source changed its prices since. */
@@ -45,6 +47,11 @@ export interface RadarScoreDb {
 
 /** The same number of price reads at once as the list's own. */
 const AT_ONCE = 8;
+/**
+ * How long prices are asked for. The host stops the job at 60 seconds, and a source at its 8 second limit on every name
+ * would take longer than that, so what has been read by now is saved and the rest is left as a gap for the next run.
+ */
+const ASK_MS = 40_000;
 /** PostgREST and Postgres for "no such function" and "no such table": the migration has not been applied. */
 const NOT_APPLIED = new Set(['PGRST202', '42883', 'PGRST205', '42P01']);
 
@@ -65,17 +72,17 @@ async function readName(symbol: string, day: string, now: Date): Promise<RadarSc
   return { symbol, score, missing: null, scored_day: scoredDay };
 }
 
-async function readRadarDay(symbols: readonly string[], day: string, now: Date): Promise<RadarScoreDay[]> {
-  const names = [...new Set(symbols)];
-  const rows: RadarScoreDay[] = [];
+async function readRadarDay(names: readonly string[], day: string, now: Date): Promise<{ rows: RadarScoreDay[]; unasked: number }> {
+  const rows: RadarScoreDay[] = names.map((symbol) => ({ symbol, score: null, missing: 'no-score', scored_day: null }));
+  const started = Date.now();
   let next = 0;
   await Promise.all(Array.from({ length: Math.min(AT_ONCE, names.length) }, async () => {
-    while (next < names.length) {
+    while (next < names.length && Date.now() - started < ASK_MS) {
       const i = next++;
       rows[i] = await readName(names[i]!, day, now);
     }
   }));
-  return rows;
+  return { rows, unasked: names.length - next };
 }
 
 export async function saveRadarScoreDay(db: RadarScoreDb, now: Date): Promise<SavedRadarDay> {
@@ -92,7 +99,10 @@ export async function saveRadarScoreDay(db: RadarScoreDb, now: Date): Promise<Sa
   // Asked before a hundred prices are: without the table there is nowhere to put them.
   const before = await db.kept(day);
   if (before.error) return failed('look', before.error);
-  const rows = await readRadarDay(symbols, day, now);
+  // The names with no score yet go first, so a second run cannot spend its time on the ones the first one read.
+  const has = new Set(((before.data ?? []) as Array<{ symbol: string; score: number | null }>).filter((row) => row.score !== null).map((row) => row.symbol));
+  const names = [...new Set(symbols)].sort((a, b) => Number(has.has(a)) - Number(has.has(b)));
+  const { rows, unasked } = await readRadarDay(names, day, now);
   const scored = rows.filter((row) => row.score !== null).length;
   // With no name read, the source was down. Nothing is saved, so a list of gaps never stands for the session.
   if (scored === 0) return { status: 'failed', reason: 'no-prices' };
@@ -109,6 +119,7 @@ export async function saveRadarScoreDay(db: RadarScoreDb, now: Date): Promise<Sa
     day,
     listed: rows.length,
     scored,
+    unasked,
     written: typeof saved.data === 'number' ? saved.data : 0,
     changedSince: rows.filter((row) => row.score !== null && keptScore.get(row.symbol) !== row.score).length,
     top: [...kept].sort(byScoreThenTicker).slice(0, 8).map((row) => row.symbol),
