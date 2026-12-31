@@ -17,8 +17,9 @@ function Factor({ change: { key, before, after, points, rules, reading } }: { ch
       <dt>{FACTOR_NAMES[key]}</dt>
       <dd className="tabular-nums">{before} to {after} <strong>({signedPoints(points)})</strong></dd>
       {reading ? <dd className="basis-full text-xs tabular-nums text-ink-3">{reading}</dd> : null}
+      {/* Points before and after, never "Lost 10: RSI higher than the day before", which reads as if RSI had risen. */}
       {rules.map((rule) => (
-        <dd key={rule.rule} className="basis-full text-xs text-ink-2">{rule.points > 0 ? 'Gained' : 'Lost'} {Math.abs(rule.points)}: {rule.words}</dd>
+        <dd key={rule.rule} className="basis-full text-xs text-ink-2">{rule.words}: {rule.before} to {rule.after} points</dd>
       ))}
     </div>
   );

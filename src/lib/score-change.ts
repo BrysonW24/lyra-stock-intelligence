@@ -28,7 +28,7 @@ export interface FactorChange {
   after: number;
   points: number;
   /** The rules that gained or lost points. Empty when nothing moved, or for a stored scan, which keeps no rules. */
-  rules: { rule: ScoreRuleKey; words: string; points: number }[];
+  rules: { rule: ScoreRuleKey; words: string; before: number; after: number; points: number }[];
   /** "RSI 33.9 to 36.2". Absent when the earlier reading was not kept. */
   reading?: string;
 }
@@ -96,7 +96,7 @@ function bridge(signal: ScoreChangeRow, pair: Pair): ScoreChange | null {
         || before < 0 || after < 0 || before > max || after > max) return null;
     const rules = (daily?.moved ?? []).flatMap((move) => {
       const rule = SCORE_RULES.find((each) => each.key === move.rule && each.part === key);
-      return rule ? [{ rule: rule.key, words: rule.words, points: move.after - move.before }] : [];
+      return rule ? [{ rule: rule.key, words: rule.words, before: move.before, after: move.after, points: move.after - move.before }] : [];
     });
     // The rules named must account for the whole of the part's move, or none of it is explained.
     if (daily?.moved && rules.reduce((total, rule) => total + rule.points, 0) !== after - before) return null;
