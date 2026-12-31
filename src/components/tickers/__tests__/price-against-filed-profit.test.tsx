@@ -78,16 +78,18 @@ describe("Lyra's own P/E, with what makes it", () => {
   });
 
   it('sets it beside the middle of its industry, with who is left out and why', () => {
-    const industry = { industry: 'Services-Prepackaged Software', others: 8, leftOut: { loss: 2, old: 1, missing: 1 }, spread: { middle: 27, low: 19, high: 39 } };
+    const industry = { industry: 'Services-Prepackaged Software', others: 8, leftOut: { loss: 2, old: 1, missing: 1 }, spread: { middle: 27, low: 19, high: 39 }, pricesOn: { from: '2026-12-29', to: '2026-12-30' } };
     render(<FiledProfitLines symbol="XYZ" price={50} priceDay={null} supplier={null} row={ROW} industry={industry} now={NOW} />);
-    expect(said()).toContain('The middle of 8 other companies Lyra scans in prepackaged software is 27.0.');
+    expect(said()).toContain('The middle of 8 other companies Lyra scans in prepackaged software is 27.0 times a year of profit.');
+    expect(said()).toContain('Prices compared are from Tue 29 Dec to Wed 30 Dec.');
+    expect(industryLines({ ...industry, pricesOn: null })[1]).toBe('The day of some of the prices compared is not known.');
     expect(said()).toContain('4 more are left out: 2 made no profit, 1 has only an old report and 1 has no figure.');
-    expect(industryLines({ ...industry, leftOut: { loss: 0, old: 0, missing: 1 } })[1]).toBe('1 more is left out: 1 has no figure.');
-    expect(industryLines({ ...industry, leftOut: { loss: 0, old: 0, missing: 0 } })).toHaveLength(1);
+    expect(industryLines({ ...industry, leftOut: { loss: 0, old: 0, missing: 1 } })[2]).toBe('1 more is left out: 1 has no figure.');
+    expect(industryLines({ ...industry, leftOut: { loss: 0, old: 0, missing: 0 } })).toHaveLength(2);
   });
 
   it('says there are too few to compare, that they did not load, or nothing when SEC gives no industry', () => {
-    expect(industryLines({ industry: 'Semiconductors', others: 3, leftOut: { loss: 1, old: 0, missing: 0 }, spread: null })).toEqual(['Too few others in semiconductors have a figure to compare it with: 3, and Lyra needs five.']);
+    expect(industryLines({ industry: 'Semiconductors', others: 3, leftOut: { loss: 1, old: 0, missing: 0 }, spread: null, pricesOn: null })).toEqual(['Too few others in semiconductors have a figure to compare it with: 3, and Lyra needs five.']);
     expect(industryLines('failed')).toEqual(['The other companies in its industry did not load.']);
     expect(industryLines('none')).toEqual([]);
   });

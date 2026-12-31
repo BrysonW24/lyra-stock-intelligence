@@ -28,6 +28,14 @@ export interface IndustryPrice {
   leftOut: LeftOut;
   /** Null when under five of the others have a figure. `low` to `high` holds the middle half of them. */
   spread: { middle: number; low: number; high: number } | null;
+  /** The oldest and newest trading day of the prices behind the middle. Null when the day of any of them is not known. */
+  pricesOn: { from: string; to: string } | null;
+}
+
+/** A price in US dollars and its trading day (YYYY-MM-DD), null when the row does not say. */
+export interface DatedPrice {
+  close: number;
+  day: string | null;
 }
 
 function whyNot(figures: ReadonlyArray<ProfitFigure | null>): keyof LeftOut {
@@ -35,23 +43,29 @@ function whyNot(figures: ReadonlyArray<ProfitFigure | null>): keyof LeftOut {
   return reasons.includes('loss') ? 'loss' : reasons.includes('old_report') ? 'old' : 'missing';
 }
 
-/** `prices` holds today's price in US dollars for each name that has one. */
-export function industryPrice({ industry, peers }: IndustryGroup, prices: ReadonlyMap<string, number>, values: Record<string, CompanyValueRow>, now: Date): IndustryPrice {
+/** `prices` holds the last scanned price of each name that has one. */
+export function industryPrice({ industry, peers }: IndustryGroup, prices: ReadonlyMap<string, DatedPrice>, values: Record<string, CompanyValueRow>, now: Date): IndustryPrice {
   const leftOut: LeftOut = { loss: 0, old: 0, missing: 0 };
   const known: number[] = [];
+  const priceDays: Array<string | null> = [];
   for (const listings of peers) {
     const figures = listings.map((name) => {
       const price = prices.get(name);
-      return price !== undefined && price > 0 ? figuresAt(price, values[name], now.getTime()).pricePerDollarOfProfit : null;
+      return price && price.close > 0 ? figuresAt(price.close, values[name], now.getTime()).pricePerDollarOfProfit : null;
     });
-    const figure = figures.find((each) => each !== null && each.value !== null);
-    if (figure?.value != null) known.push(figure.value);
-    else leftOut[whyNot(figures)] += 1;
+    const place = figures.findIndex((each) => each !== null && each.value !== null);
+    const value = figures[place]?.value;
+    if (value != null) {
+      known.push(value);
+      priceDays.push(prices.get(listings[place]!)?.day ?? null);
+    } else leftOut[whyNot(figures)] += 1;
   }
+  const days = priceDays.filter((day) => day !== null).sort();
   return {
     industry,
     others: known.length,
     leftOut,
     spread: known.length >= MIN_PEERS ? { middle: percentile(known, 0.5), low: percentile(known, 0.25), high: percentile(known, 0.75) } : null,
+    pricesOn: known.length > 0 && days.length === known.length ? { from: days[0]!, to: days.at(-1)! } : null,
   };
 }

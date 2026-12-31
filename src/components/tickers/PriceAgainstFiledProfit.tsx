@@ -1,5 +1,5 @@
 import { Sentences } from '@/components/Sentences';
-import { industryWords } from '@/components/tickers/where-it-sits';
+import { industryWords, pricesWords } from '@/components/tickers/where-it-sits';
 import { dayLabel, localDayIso, writtenDay } from '@/lib/local-day';
 import type { IndustryPrice, LeftOut } from '@/lib/market/industry-price';
 import { readIndustryPrice } from '@/lib/market/industry-price-read';
@@ -51,12 +51,13 @@ function leftOutWords({ loss, old, missing }: LeftOut): string {
 export function industryLines(answer: IndustryPrice | 'none' | 'failed'): string[] {
   if (answer === 'none') return [];
   if (answer === 'failed') return ['The other companies in its industry did not load.'];
-  const { industry, others, leftOut, spread } = answer;
+  const { industry, others, leftOut, spread, pricesOn } = answer;
   const words = industryWords(industry);
   if (!spread) return [`Too few others in ${words} have a figure to compare it with: ${others}, and Lyra needs five.`];
   const out = leftOut.loss + leftOut.old + leftOut.missing;
   return [
-    `The middle of ${others} other companies Lyra scans in ${words} is ${times(spread.middle)}.`,
+    `The middle of ${others} other companies Lyra scans in ${words} is ${times(spread.middle)} times a year of profit.`,
+    `${pricesWords(pricesOn)}.`,
     ...(out ? [`${out} more ${out === 1 ? 'is' : 'are'} left out: ${leftOutWords(leftOut)}.`] : []),
   ];
 }

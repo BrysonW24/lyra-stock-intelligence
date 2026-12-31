@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { industryPrice } from '@/lib/market/industry-price';
+import { industryPrice, type DatedPrice } from '@/lib/market/industry-price';
 import type { CompanyValueRow } from '@/lib/sec/company-value';
 
 const NOW = new Date('2026-12-31T06:00:00Z');
@@ -10,12 +10,12 @@ const filed = (symbol: string, price: number, change: Partial<CompanyValueRow> =
   no_profit_reason: null, diluted_shares: 1, cover_shares: null, cover_on: null, no_value_reason: null, ...change,
 });
 
-function compare(companies: Array<[string[], number | null, Partial<CompanyValueRow>?]>) {
-  const prices = new Map<string, number>();
+function compare(companies: Array<[string[], number | null, Partial<CompanyValueRow>?]>, days: Record<string, string | null> = {}) {
+  const prices = new Map<string, DatedPrice>();
   const values: Record<string, CompanyValueRow> = {};
   for (const [listings, price, change] of companies) {
     for (const name of listings) {
-      if (price !== null) prices.set(name, price);
+      if (price !== null) prices.set(name, { close: price, day: name in days ? days[name]! : '2026-12-30' });
       values[name] = filed(name, price ?? 10, change);
     }
   }
@@ -47,6 +47,14 @@ describe("a company's price beside its industry", () => {
     const answer = compare([[['A', 'A2'], 10], [['B'], 20], [['C'], 30], [['D'], 40], [['E'], 50]]);
     expect(answer.others).toBe(5);
     expect(answer.spread?.middle).toBe(30);
+  });
+
+  it('gives the oldest and newest day of the prices behind the middle, and none when one is not known', () => {
+    const five: Parameters<typeof compare>[0] = [[['A'], 10], [['B'], 20], [['C'], 30], [['D'], 40], [['E'], 50]];
+    expect(compare(five, { C: '2026-12-29' }).pricesOn).toEqual({ from: '2026-12-29', to: '2026-12-30' });
+    expect(compare(five, { C: null }).pricesOn).toBeNull();
+    // One left out of the middle does not date it.
+    expect(compare([...five, [['LOSS'], 60, { profit_usd: -5 }]], { LOSS: '2026-12-01' }).pricesOn).toEqual({ from: '2026-12-30', to: '2026-12-30' });
   });
 
   it('names no middle with under five, and still says how many there are', () => {
