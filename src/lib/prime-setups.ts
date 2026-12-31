@@ -1,5 +1,6 @@
 import { formatVolumeRatio } from '@/lib/format';
 import type { SignalRow } from '@/types/scanner';
+import { comparedDelta } from '@/lib/score-comparison';
 import { byChangeDesc, byScoreDesc, isKnown } from '@/lib/score-words';
 
 export type PrimeTier = 'prime' | 'approaching';
@@ -49,15 +50,20 @@ function evaluate(s: SignalRow): { confirming: number; reasons: string[] } {
     confirming += 1;
     reasons.push(`Vol ${formatVolumeRatio(s.volumeRatio)}`);
   }
-  // Composite score still climbing (a first scan has no climb to count).
-  if (isKnown(s.scoreDelta) && s.scoreDelta > 0) {
+  // Composite score still climbing. A first scan has no climb to count, nor does a change across a missing trading day.
+  if (climbing(s)) {
     confirming += 1;
   }
   return { confirming, reasons };
 }
 
+function climbing(s: SignalRow): boolean {
+  const delta = comparedDelta(s);
+  return isKnown(delta) && delta > 0;
+}
+
 function closingInRule(s: SignalRow, confirming: number): boolean {
-  const rising = isKnown(s.scoreDelta) && s.scoreDelta > 0;
+  const rising = climbing(s);
   const risingMid = isKnown(s.score) && s.score >= APPROACH_SCORE && s.score < PRIME_FALLBACK_SCORE && rising && confirming >= 2;
   const watchlistGaining = s.status === 'watchlist_setup' && rising;
   const oversoldTurn = s.rsi < 45 && s.rsiDelta > 0 && s.histDelta > 0;
@@ -126,8 +132,8 @@ function deriveAllSetups(signals: SignalRow[]): { prime: PrimeSetup[]; approachi
     .map((x) => ({ ...x, tier: 'approaching' as const }));
 
   prime.sort((a, b) => byScoreDesc(a.signal, b.signal));
-  // Biggest rise first; a first scan goes last.
-  approaching.sort((a, b) => byChangeDesc(a.signal, b.signal));
+  // Biggest rise first; a first scan, or a change that is not compared, goes last.
+  approaching.sort((a, b) => byChangeDesc({ scoreDelta: comparedDelta(a.signal) }, { scoreDelta: comparedDelta(b.signal) }));
 
   return { prime, approaching };
 }

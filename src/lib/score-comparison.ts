@@ -31,3 +31,14 @@ export function comparedText(signal: Compared): string {
   if (isKnown(signal.score) && isKnown(signal.scoreDelta) && comparedDelta(signal) === null) return NOT_COMPARED;
   return changeText(signal.scoreDelta, signal.score);
 }
+
+/** The change to copy from a scan row onto a holding or a watched name, marked when it was left out. */
+export function changeFields(signal: Compared): { scoreDelta: number | null; changeLeftOut?: true } {
+  const scoreDelta = comparedDelta(signal);
+  return scoreDelta === null && isKnown(signal.score) && isKnown(signal.scoreDelta) ? { scoreDelta, changeLeftOut: true } : { scoreDelta };
+}
+
+/** The change of a watched name, in the same words as a scan row's. */
+export function watchedChange(item: { signalScore: number | null; scoreDelta: number | null; changeLeftOut?: true }): string {
+  return item.changeLeftOut && isKnown(item.signalScore) ? NOT_COMPARED : changeText(item.scoreDelta, item.signalScore);
+}

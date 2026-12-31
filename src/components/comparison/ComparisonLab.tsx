@@ -25,6 +25,7 @@ import { byTicker } from '@/lib/score-words';
 import { formatListingPrice, formatNumber, formatSignedNumber, formatSignedPercent } from '@/lib/format';
 import { holdingsKey } from '@/lib/request-holding-actions';
 import { requestHoldingCloses } from '@/lib/request-holding-closes';
+import { comparedDelta } from '@/lib/score-comparison';
 
 /**
  * Compare names, as explore-comparison-v3.html draws it: the chosen names as rows under the field, each leading
@@ -80,7 +81,7 @@ const FIGURES: Measure[] = [
 /** One tap down: the score and what it is made of. */
 const SCORES: Measure[] = [
   { name: 'Score', read: shownScore, format: (v) => `${v}` },
-  { name: 'Change in score', read: (s) => s.scoreDelta, format: (v) => formatSignedNumber(v, 0), signed: true },
+  { name: 'Change in score', read: comparedDelta, format: (v) => formatSignedNumber(v, 0), signed: true },
   { name: 'Momentum (RSI)', read: (s) => s.rsi, format: (v) => formatNumber(v, 1) },
   { name: 'Trend (MACD)', read: (s) => s.macdHistogram, format: (v) => formatSignedNumber(v, 2), signed: true },
 ];
