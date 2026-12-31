@@ -90,6 +90,8 @@ $PSQL -f supabase/migrations/165_circle_destination_slots.sql
 $PSQL -f scripts/circle-destination-slots.sql
 echo "migrate-from-zero: asserting an assessment of the nine factors is saved whole, corrected only by a new row, and out of every reader's reach (scripts/ranking-factor-days.sql)"
 $PSQL -f scripts/ranking-factor-days.sql
+echo "migrate-from-zero: asserting a rewritten future's close keeps the first one and when it was read (scripts/world-session-versions.sql)"
+$PSQL -f scripts/world-session-versions.sql
 
 tables=$($PSQL -t -A -c "select count(*) from information_schema.tables where table_schema = 'public'")
 echo ""
