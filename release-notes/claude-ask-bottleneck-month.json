@@ -1,0 +1,8 @@
+{
+  "title": "Ask says when a bottleneck was scored",
+  "highlights": [
+    "When Ask gives a supply chain bottleneck score, it says Lyra scored it by hand in June 2026, so it is not read as today's.",
+    "The supply chain line behind an answer shows its month too."
+  ],
+  "bump": "patch"
+}

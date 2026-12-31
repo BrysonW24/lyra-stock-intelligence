@@ -45,7 +45,7 @@ describe('Behind the read', () => {
     expect(text).toContain('AMD, AVGO');
     expect(text).toContain('NVDA +9 points. Of 2 other names with comparable scores, 1 rose, 1 fell and 0 held steady');
     expect(text).toContain('Theme notes, June 2026');
-    expect(text).toContain('Supply chain');
+    expect(text).toContain('Supply chain, June 2026');
     expect(text).toContain('What could weaken the theme');
     expect(text).not.toContain('EXAMPLE');
   });
