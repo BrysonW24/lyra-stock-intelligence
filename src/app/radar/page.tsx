@@ -33,8 +33,10 @@ export default async function RadarPage({ searchParams }: { searchParams: Promis
       }
     : undefined;
 
+  // Every name the scan is meant to read, so one with no recent row is counted as missing and not just absent.
+  const eligible = data.mode === 'supabase' ? data.tickers.filter((ticker) => ticker.isActive && ticker.scanEnabled !== false).map((ticker) => ticker.symbol) : [];
   // Not waited for either. A list with no daily score has no closes to look back over.
-  const topEight = !data.unavailable && live.some((signal) => signal.scoredOn === 'daily') ? readUpTheList(live).catch(() => null) : undefined;
+  const topEight = !data.unavailable && live.some((signal) => signal.scoredOn === 'daily') ? readUpTheList(live, eligible).catch(() => null) : undefined;
 
   return (
     <AppShell data={data}>

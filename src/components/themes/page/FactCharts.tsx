@@ -52,7 +52,7 @@ function Split({ chart, small }: { chart: Extract<Chart, { kind: 'split' }>; sma
         const Icon = FACT_ICONS[icon];
         return (
           <span key={name} className={`grid min-w-0 basis-0 place-items-center overflow-hidden rounded-[4px] text-panel ${BG[slot]}`} style={{ flexGrow: share }}>
-            {small ? null : <Icon size={ICON.body} strokeWidth={ICON.stroke} />}
+            {small ? null : <Icon aria-hidden size={ICON.body} strokeWidth={ICON.stroke} />}
           </span>
         );
       })}

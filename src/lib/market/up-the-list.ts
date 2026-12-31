@@ -1,5 +1,6 @@
 import { dateWords } from '@/lib/date-words';
 import { dayLabel } from '@/lib/local-day';
+import { byScoreThenTicker } from '@/lib/score-words';
 
 /**
  * What changed in the Radar's top eight over five closes (chart-options-4-5-6, option 6). The order is the Radar's
@@ -12,6 +13,8 @@ export const TOP = 8;
 export const CLOSES = 5;
 /** Under this share of the Radar's names scored on all five days, its top eight is not known. */
 export const COVER = 0.8;
+/** A name still in the eight is said to have moved when it is this many places from where it was. */
+export const MOVED = 3;
 
 export interface DayScore {
   day: string;
@@ -28,6 +31,16 @@ export interface ListName {
   part: 'climbed' | 'new' | 'other';
 }
 
+/** A name whose place changed between the first close and the last, with its score at each: the reason it moved. */
+export interface PlaceChange {
+  symbol: string;
+  kind: 'joined' | 'left' | 'moved';
+  from: number;
+  to: number;
+  /** Its place at each end; null outside the eight. */
+  places: [number | null, number | null];
+}
+
 export interface UpTheList {
   days: string[];
   names: ListName[];
@@ -39,6 +52,11 @@ export interface UpTheList {
   label: string;
   /** Names with no score on one of the days. */
   leftOut: string[];
+  /** How many names were ranked, and out of how many. The same names at all five closes. */
+  ranked: number;
+  of: number;
+  /** Every name that joined, left or moved MOVED places or more, first close against last. */
+  changes: PlaceChange[];
 }
 
 const ORDER = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth'];
@@ -62,6 +80,27 @@ export function missingScores(symbols: readonly string[]): string {
   return `${symbols.length} ${symbols.length === 1 ? 'name' : 'names'} left out for missing scores: ${shown}${extra}.`;
 }
 
+/** "Ranked 97 of 99 names, the same ones at every close." */
+export const rankedWords = ({ ranked, of }: Pick<UpTheList, 'ranked' | 'of'>): string =>
+  `Ranked ${ranked} of ${of} names, the same ones at every close.`;
+
+/**
+ * Why names changed place, a sentence for each kind: every one with its score at the first close and the last. Where a
+ * name's own score did not move it, the other names' scores did, and it says so.
+ */
+export function changeReasons(changes: readonly PlaceChange[]): string[] {
+  const said = ({ symbol, from, to, kind, places }: PlaceChange) => {
+    const up = kind === 'joined' || (kind === 'moved' && places[1]! < places[0]!);
+    const others = up ? to <= from && ', others fell' : to >= from && ', others rose';
+    return `${symbol} (${from} to ${to}${others || ''})`;
+  };
+  const line = (kind: PlaceChange['kind'], words: string) => {
+    const named = changes.filter((one) => one.kind === kind);
+    return named.length ? [`${words}: ${named.map(said).join(', ')}.`] : [];
+  };
+  return [...line('joined', 'Joined'), ...line('left', 'Left'), ...line('moved', `Moved ${MOVED} places or more`)];
+}
+
 /** Null when there are not five closes, or too few of the names have a score on all of them. */
 export function upTheList(scores: ReadonlyArray<{ symbol: string; days: readonly DayScore[] }>): UpTheList | null {
   const held = new Map<string, number>();
@@ -77,10 +116,12 @@ export function upTheList(scores: ReadonlyArray<{ symbol: string; days: readonly
     if (at.every((score): score is number => typeof score === 'number' && Number.isFinite(score))) placed.push({ symbol, at });
     else leftOut.push(symbol);
   }
+  // However the scan listed them, the words name the same ones first.
+  leftOut.sort();
   if (placed.length < TOP || placed.length < COVER * scores.length) return null;
 
   const eights = days.map((_, i) =>
-    [...placed].sort((a, b) => b.at[i]! - a.at[i]! || a.symbol.localeCompare(b.symbol)).slice(0, TOP).map(({ symbol }) => symbol));
+    placed.map(({ symbol, at }) => ({ symbol, score: at[i]! })).sort(byScoreThenTicker).slice(0, TOP).map(({ symbol }) => symbol));
   const place = (symbol: string, i: number) => eights[i]!.indexOf(symbol) + 1 || null;
   const last = CLOSES - 1;
   const now = eights[last]!;
@@ -113,6 +154,13 @@ export function upTheList(scores: ReadonlyArray<{ symbol: string; days: readonly
     score: now.includes(symbol) ? placed.find((one) => one.symbol === symbol)!.at[last]! : null,
     part: symbol === climbed ? 'climbed' : symbol === joined ? 'new' : 'other',
   }));
+  const scoresOf = new Map(placed.map(({ symbol, at }) => [symbol, at]));
+  const changes = [...now, ...eights[0]!.filter((symbol) => !now.includes(symbol))].flatMap((symbol): PlaceChange[] => {
+    const places: PlaceChange['places'] = [place(symbol, 0), place(symbol, last)];
+    const kind = places[0] === null ? 'joined' : places[1] === null ? 'left' : Math.abs(places[0] - places[1]) >= MOVED ? 'moved' : null;
+    const at = scoresOf.get(symbol)!;
+    return kind ? [{ symbol, kind, from: at[0]!, to: at[last]!, places }] : [];
+  });
   const gone = names.filter(({ score }) => score === null).map(({ symbol, places }) => `${symbol} left after ${weekday(days.filter((_, i) => places[i] !== null).at(-1)!)}.`);
   const others = now.filter((symbol) => symbol !== joined && !eights[0]!.includes(symbol)).map((symbol) => `${symbol} is new since ${weekday(since(symbol))}.`);
   return {
@@ -125,9 +173,13 @@ export function upTheList(scores: ReadonlyArray<{ symbol: string; days: readonly
       'Top eight among stocks scored at all five closes.',
       'List filters don’t change this chart.',
       `Scores at the ${dayLabel(days[last]!)} close: ${now.map((symbol, i) => `${i + 1} ${symbol} ${names.find((one) => one.symbol === symbol)!.score}`).join(', ')}.`,
+      rankedWords({ ranked: placed.length, of: scores.length }),
       ...(leftOut.length ? [missingScores(leftOut)] : []),
-      ...answer, ...others, ...gone,
+      ...answer, ...others, ...gone, ...changeReasons(changes),
     ].join(' '),
     leftOut,
+    ranked: placed.length,
+    of: scores.length,
+    changes,
   };
 }

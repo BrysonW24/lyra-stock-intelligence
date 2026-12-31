@@ -44,6 +44,12 @@ describe('what each filing says', () => {
     expect(item).not.toHaveProperty('value');
     expect(sourcesOf([item!])).toEqual(['Filings: SEC']);
   });
+
+  it('is placed by the moment SEC accepted it, when that is known and fits the filing day', () => {
+    const dated = (acceptedAt: string) => filedItems(kept({ ...filing('8-K', '2.01'), acceptedAt }))[0]!.dated;
+    expect(dated('2026-12-16T21:45:00.000Z')).toEqual({ kind: 'published', at: '2026-12-16T21:45:00.000Z' });
+    expect(dated('2026-12-14T15:00:00.000Z')).toEqual({ kind: 'published', day: '2026-12-16' });
+  });
 });
 
 describe('what is said under the rows', () => {

@@ -64,6 +64,8 @@ interface SaveBeatOptions {
   demoTour: boolean;
   /** Holdings already added by an earlier attempt, so a retry does not add them twice. */
   added: Set<string>;
+  /** The id each holding was first sent with. Another try sends it again, so one whose answer was lost is not saved twice. */
+  sentAs?: Map<string, string>;
   /**
    * The Money or Alerts question was left exactly as it opened on a saved answer (or on one that
    * could not be read): nothing is written, so Continue cannot put blanks or defaults over it.
@@ -92,7 +94,7 @@ async function post(url: string, body: unknown, duplicatePattern?: RegExp): Prom
   }
 }
 
-async function saveToAccount(beat: Beat, state: OnboardingState, { added, cleared = [] }: SaveBeatOptions, onKept?: (status: string) => void): Promise<string[]> {
+async function saveToAccount(beat: Beat, state: OnboardingState, { added, sentAs = new Map(), cleared = [] }: SaveBeatOptions, onKept?: (status: string) => void): Promise<string[]> {
   if (beat === 'profile' || beat === 'capital' || beat === 'alerts' || beat === 'strategy') {
     const result = await syncOperatorProfile(beat === 'profile' ? state.profile : undefined, undefined, {
       capital: beat === 'capital' ? { ...state.capital, ...Object.fromEntries(cleared.map((figure) => [figure, null])) } : undefined,
@@ -152,7 +154,10 @@ async function saveToAccount(beat: Beat, state: OnboardingState, { added, cleare
     if (added.has(symbol)) continue;
     // No duplicate tolerance: the lot index also covers removed rows, so a refusal can mean the
     // holding is not in the book.
+    const id = sentAs.get(symbol) ?? crypto.randomUUID();
+    sentAs.set(symbol, id);
     const ok = await post('/api/portfolio', {
+      id,
       symbol,
       quantity: holding.quantity,
       // A blank price is sent as no price: the account keeps the holding with no cost saved. Left

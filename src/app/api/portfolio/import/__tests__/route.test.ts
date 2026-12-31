@@ -158,6 +158,29 @@ describe('POST /api/portfolio/import', () => {
     expect(active()).toMatchObject([{ id: 'old', quantity: 5 }]);
   });
 
+  // Nothing named a currency before migration 164, so the column's default, US dollars, is on older ASX lots.
+  it.each([['USD'], [null], [''], ['AUD']])('an ASX holding saved as %j is left alone unasked, and corrected when asked', async (currency) => {
+    db.rows = [stored({ average_buy_price: 120, purchase_date: '2026-03-05', quantity: 2, currency })];
+    expect((await send({ holdings: [lot] })).body).toMatchObject({ ok: true, added: 0, held: ['CBA.AX'], failed: [] });
+    expect(active()).toMatchObject([{ id: 'old', quantity: 2 }]);
+    expect((await send({ holdings: [lot], replace: ['CBA.AX'] })).body).toMatchObject({ ok: true, added: 1, failed: [] });
+    // Its mark is not rewritten.
+    expect(active()).toMatchObject([{ id: 'old', quantity: 5, currency }]);
+  });
+
+  it.each([['USD'], [null], ['']])('an ASX holding saved as %j, removed and imported again, comes back once', async (currency) => {
+    db.rows = [stored({ average_buy_price: 120, purchase_date: '2026-03-05', is_active: false, currency })];
+    expect((await send({ holdings: [lot] })).body).toMatchObject({ ok: true, added: 1, failed: [] });
+    expect(db.rows).toMatchObject([{ id: 'old', is_active: true, currency }]);
+  });
+
+  it.each([['CBA.AX', 'GBP'], ['ZZUSA', 'AUD'], ['ZZUSA', null]])('%s saved as %j still has to be checked, and is not changed', async (symbol, currency) => {
+    db.rows = [stored({ symbol, currency })];
+    const { body } = await send({ holdings: [{ ...lot, symbol }], replace: [symbol] });
+    expect(body).toMatchObject({ ok: false, added: 0, failed: [{ symbol, reason: 'Your saved holding is unchanged, so check the currency on your original statement.' }] });
+    expect(active()).toMatchObject([{ id: 'old', average_buy_price: 110, currency }]);
+  });
+
   it('says which rows did not save', async () => {
     const result = await send({ holdings: [lot, { ...lot, symbol: 'NOPE' }, { ...lot, symbol: 'BHP.AX', quantity: -1 }] });
     expect(result.body).toMatchObject({ ok: false, added: 1 });

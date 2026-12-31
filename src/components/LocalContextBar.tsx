@@ -104,7 +104,7 @@ export function LocalContextBar() {
       {ctx.city && (
         <span className="inline-flex min-w-0 items-center gap-1" title={ctx.city}>
           <span className="text-line-hair">·</span>
-          <MapPin size={11} className="shrink-0 text-positive" />
+          <MapPin aria-hidden size={11} className="shrink-0 text-positive" />
           <span className="break-words">{ctx.city}</span>
         </span>
       )}

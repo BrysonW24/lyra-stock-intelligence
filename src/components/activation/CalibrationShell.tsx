@@ -53,7 +53,7 @@ export function CalibrationShell({
               aria-label="Go back"
               className="grid h-11 w-11 place-items-center rounded-cell border border-line-strong bg-panel text-ink-2 transition hover:border-line-hair hover:text-ink"
             >
-              <ChevronLeft size={18} />
+              <ChevronLeft aria-hidden size={18} />
             </button>
           )}
           <BrandLogo size={28} />

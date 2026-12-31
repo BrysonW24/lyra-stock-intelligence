@@ -122,6 +122,7 @@
       "paths": [
         "src/lib/live-signals.ts",
         "src/lib/score-comparison.ts",
+        "src/lib/research/",
         "src/lib/day-move.ts",
         "src/lib/engine-read.ts",
         "src/lib/outcomes.ts",
@@ -255,6 +256,8 @@
         "src/lib/world/",
         "src/app/api/circle/",
         "scripts/circle-read.mjs",
+        "scripts/circle-destination-slots.sql",
+        "supabase/migrations/165_circle_destination_slots.sql",
         ".github/workflows/circle-reads.yml",
         ".github/workflows/account-reads.yml"
       ],
@@ -546,6 +549,7 @@
         "src/lib/value-chain.ts",
         "src/lib/chain-tier.ts",
         "src/lib/world-radar.ts",
+        "src/lib/theme-library.ts",
         "src/lib/sec/",
         "src/lib/holding-splits.ts",
         "src/lib/holding-splits-server.ts",
@@ -1052,6 +1056,7 @@
         "src/lib/theme.ts",
         "src/lib/ticker-logos.ts",
         "src/lib/use-relative-time.ts",
+        "src/lib/use-minute.ts",
         "src/lib/ui.ts",
         "src/lib/view-mode.ts",
         "src/lib/usage.ts",

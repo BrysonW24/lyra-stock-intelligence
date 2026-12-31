@@ -1,7 +1,7 @@
 'use client';
 
 import { reviewedPublicationHost } from '@/lib/theme-publication-hosts';
-import { Sentences } from '@/components/Sentences';
+import { Sentences, SentencesText } from '@/components/Sentences';
 import { Action, KeyValueLine, ListCard, Notice, PlainRow } from '@/components/ScreenKit';
 import { oneScale, percentFromStart } from '@/components/ScreenKitCharts';
 import { DataUnavailable } from '@/components/DataUnavailable';
@@ -18,8 +18,9 @@ import { ScoreLabel } from '@/components/track-record/ScoreLabel';
 import { TickerLogo } from '@/components/TickerLogo';
 import { RESEARCH_AS_OF, RESEARCH_MONTH } from '@/lib/research-as-of';
 import { ResearchCheck } from '@/components/themes/ResearchCheck';
-import { writtenDay } from '@/lib/local-day';
+import { localDayIso, writtenDay } from '@/lib/local-day';
 import { noScoreReading, type NoScore } from '@/lib/no-score';
+import { roleBasis, themeDefinition, type ThemeDefinition } from '@/lib/theme-library';
 import { noTickerPageWords, type TickerPageState } from '@/lib/scan-coverage';
 import {
   EXPOSURE_WORDS,
@@ -164,6 +165,30 @@ function DetailBlock({ label, body, tone = 'text-ink-3' }: { label: string; body
   );
 }
 
+/** What the theme covers and what it leaves out, under the longer idea. */
+function WhatCounts({ definition }: { definition: ThemeDefinition }) {
+  const { includes, excludes, aliases, example, version, reviewed } = definition;
+  const list = (items: string[]) => <ul className="text-sub text-ink-2">{items.map((item) => <li key={item}>{item}</li>)}</ul>;
+  return (
+    <div className="mt-3 space-y-2">
+      <div><p className="text-xs font-semibold text-ink">What counts</p>{list(includes)}</div>
+      <div><p className="text-xs font-semibold text-ink">What is left out</p>{list(excludes)}</div>
+      <div><p className="text-xs font-semibold text-ink">A clear example</p><p className="text-sub text-ink-2">{example.why}</p></div>
+      <div><p className="text-xs font-semibold text-ink">Also called</p><p className="text-sub text-ink-2">{aliases.join(', ')}</p></div>
+      <p className="text-xs text-ink-3">A theme is Lyra’s own grouping.</p>
+      <p className="text-xs text-ink-3">It is not the industry a company files under.</p>
+      <p className="text-xs text-ink-3">Definition {version} · checked {writtenDay(reviewed)}</p>
+    </div>
+  );
+}
+
+/** Whether a dated publication stands behind a company's role, and when the role is due another look. */
+function RoleSource({ company }: { company: ScoredCompany }) {
+  const basis = roleBasis(company, localDayIso(new Date(Date.now())));
+  if (basis.kind === 'lyra-view') return <p className="text-xs text-ink-3"><Sentences plain headline="Lyra’s own view." lines={['No dated source.']} /></p>;
+  return <p className="text-xs text-ink-3">{basis.overdue ? 'Role review overdue since' : 'Role review due'} {writtenDay(basis.due)}</p>;
+}
+
 function RiskList({ risks }: { risks: string[] }) {
   return (
     <ul className="mt-0.5 space-y-0.5">
@@ -210,6 +235,7 @@ function RowFigure({ closes, reading }: { closes?: RowCloses; reading: boolean }
 export function ThemeDossier({ theme, backHref = '/themes', nodes, companies, events, tickerPages = {}, noScores = {}, investors: allInvestors, investorsFailed = false, filingsConnected = true, scanFailed = false }: ThemeDossierProps) {
   // Only managers whose filing is stored are shown, each with its quarter. A hand-typed list is never passed off as a filing.
   const investors = allInvestors.filter((i) => i.source === 'sec');
+  const definition = themeDefinition(theme.slug);
   const [openNode, setOpenNode] = useState<string | null>(null);
   const [{ company: openCompany, all: allCompanies }, keepOpen] = useKeptOpen();
 
@@ -244,6 +270,7 @@ export function ThemeDossier({ theme, backHref = '/themes', nodes, companies, ev
             <KeyValueLine label="Years it covers" value={theme.horizon.replace('-', ' to ')} />
             <KeyValueLine label="Stage in the research" value={researchStage(theme.maturity)} />
           </div>
+          {definition ? <WhatCounts definition={definition} /> : null}
         </details>
       </section>
       <ResearchCheck slug={theme.slug} />
@@ -291,7 +318,14 @@ export function ThemeDossier({ theme, backHref = '/themes', nodes, companies, ev
                     <KeyValueLine label="Company size" value={SIZE_WORDS[company.sizeBucket]} />
                     <KeyValueLine label="Tie to the theme" value={company.themeTieNote ?? EXPOSURE_WORDS[company.exposure]} />
                   </div>
-                  <p className="text-xs text-ink-3">Lyra assessed this role in {RESEARCH_AS_OF}.</p>
+                  <p className="text-xs text-ink-3">{company.roleChecked ? `Lyra checked this role on ${writtenDay(company.roleChecked)}.` : `Lyra assessed this role in ${RESEARCH_AS_OF}.`}</p>
+                  <RoleSource company={company} />
+                  {company.openQuestion ? (
+                    <div>
+                      <p className="text-xs font-semibold uppercase tracking-[0.12em] text-ink-3">Open question</p>
+                      <p className="mt-0.5 text-xs leading-snug text-ink-title"><SentencesText text={company.openQuestion} /></p>
+                    </div>
+                  ) : null}
                   {what ? <DetailBlock label="What it does" body={what} /> : null}
                   <DetailBlock label="The research so far" body={STATE_WORDS[company.score.state]} />
                   {/* A button must lead somewhere: the stock page only for a name the scan carries, and otherwise the words that say why not. */}
@@ -311,7 +345,7 @@ export function ThemeDossier({ theme, backHref = '/themes', nodes, companies, ev
                       Original publication · {published} <ArrowUpRight size={16} aria-hidden="true" />
                     </a>
                   )}
-                  {publication && company.sourceDate && company.sourceDate.slice(0, 7) > RESEARCH_MONTH && (
+                  {publication && company.sourceDate && !(company.roleChecked && company.roleChecked >= company.sourceDate) && company.sourceDate.slice(0, 7) > RESEARCH_MONTH && (
                     <p className="text-xs text-ink-3"><Sentences plain headline={`Published after Lyra’s ${RESEARCH_AS_OF} role assessment.`} lines={['Review this later source separately.']} /></p>
                   )}
                   <div>
@@ -335,10 +369,10 @@ export function ThemeDossier({ theme, backHref = '/themes', nodes, companies, ev
           );
         })}
         {companies.length > shownCompanies.length ? <PlainRow tall chevron name={`Show all ${companies.length}`} onClick={() => keepOpen({ all: true })} /> : null}
-        <PlainRow tall chevron name="See who supplies whom" href={`/supply-chain?theme=${theme.slug}`} />
+        <PlainRow tall chevron name="See the supply chain" href={`/supply-chain?theme=${theme.slug}`} />
       </LinedList>
 
-      {/* The render stops at See who supplies whom. The rest of the dossier waits one tap deeper, a row each. */}
+      {/* The render stops at See the supply chain. The rest of the dossier waits one tap deeper, a row each. */}
       <ListCard label="More about this theme">
         <OpeningRow name={`The case in ${RESEARCH_AS_OF}`}>
           <p className="text-sub text-ink-2">{theme.whyNow}</p>
@@ -376,7 +410,7 @@ export function ThemeDossier({ theme, backHref = '/themes', nodes, companies, ev
                         {!open && <p className="text-xs text-ink-3">{node.description}</p>}
                       </div>
                     </div>
-                    <ChevronDown size={14} className={`shrink-0 text-ink-3 transition-transform ${open ? 'rotate-180' : ''}`} />
+                    <ChevronDown aria-hidden size={14} className={`shrink-0 text-ink-3 transition-transform ${open ? 'rotate-180' : ''}`} />
                   </button>
                   {open && (
                     <div className="space-y-2 border-t border-line px-2.5 py-2">

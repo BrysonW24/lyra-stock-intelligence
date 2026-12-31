@@ -123,7 +123,7 @@ export function withYearChange(levels: EconomyObservation[], spec: RbaSeriesSpec
   for (const o of levels) {
     const earlier = byPeriod.get(yearEarlier(o.period) ?? '');
     if (earlier === undefined || earlier === 0) continue;
-    out.push({ period: o.period, value: Math.round((o.value / earlier - 1) * 10000) / 100 });
+    out.push({ period: o.period, value: Math.round((o.value / earlier - 1) * 10000) / 100, ...(o.status ? { status: o.status } : {}) });
   }
   return out;
 }

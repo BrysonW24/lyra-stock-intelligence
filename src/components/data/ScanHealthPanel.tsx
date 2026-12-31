@@ -24,6 +24,9 @@ export function ScanHealthPanel({ scan }: { scan: ScanHealth }) {
       {scan.verifiedScores !== null && scan.enabled !== null && (
         <p className="text-sub text-ink-2">{scan.verifiedScores === 1 ? '1 score checked' : `${scan.verifiedScores} scores checked`}</p>
       )}
+      {scan.status === 'partial' && Boolean(scan.notUpToDate) && scan.enabled !== null && (
+        <p className="text-sub text-ink-2">{`${scan.notUpToDate} of ${scan.enabled} names ${scan.notUpToDate === 1 ? 'is' : 'are'} not up to date.`}</p>
+      )}
       {tooNew > 0 && scan.verifiedScores !== null && (
         <p className="text-sub text-ink-2">
           {tooNew === 1 ? '1 name is priced but too new to score yet.' : `${tooNew} names are priced but too new to score yet.`}

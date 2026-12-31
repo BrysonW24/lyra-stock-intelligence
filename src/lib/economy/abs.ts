@@ -8,7 +8,8 @@
  * SDMX-JSON shape we consume, with `dimensionAtObservation=AllDimensions`:
  *
  *   data.structures[0].dimensions.observation : [{ id, values: [{ id }] }, ...]
- *   data.dataSets[0].observations             : { "0:1:0:0:0:3": [value], ... }
+ *   data.dataSets[0].observations             : { "0:1:0:0:0:3": [value, mark, ...], ... }
+ *   data.structures[0].attributes.observation : [{ id: 'OBS_STATUS', values: [{ id, name }] }, ...]
  *
  * The observation KEY is a colon-joined list of indexes into each dimension's `values`, in
  * the order the `observation` array lists them. So reading a series means finding the index
@@ -37,8 +38,8 @@ interface SdmxDimension {
   values?: unknown;
 }
 
-/** Narrow the part of the SDMX payload we read, without trusting any of it. */
-function readDimensions(payload: unknown): { ids: string[]; values: string[][] } | null {
+/** The part of the message that says what its numbers are. */
+function readStructure(payload: unknown): object | null {
   if (typeof payload !== 'object' || payload === null) return null;
   const data = (payload as { data?: unknown }).data;
   if (typeof data !== 'object' || data === null) return null;
@@ -46,7 +47,13 @@ function readDimensions(payload: unknown): { ids: string[]; values: string[][] }
   const structure = Array.isArray(structures)
     ? structures[0]
     : (data as { structure?: unknown }).structure;
-  if (typeof structure !== 'object' || structure === null) return null;
+  return typeof structure === 'object' ? structure : null;
+}
+
+/** Narrow the part of the SDMX payload we read, without trusting any of it. */
+function readDimensions(payload: unknown): { ids: string[]; values: string[][] } | null {
+  const structure = readStructure(payload);
+  if (!structure) return null;
   const dims = (structure as { dimensions?: { observation?: unknown } }).dimensions?.observation;
   if (!Array.isArray(dims)) return null;
 
@@ -60,6 +67,29 @@ function readDimensions(payload: unknown): { ids: string[]; values: string[][] }
     );
   }
   return { ids, values };
+}
+
+type Mark = EconomyObservation['status'] | 'forecast';
+
+/** The agency's mark by its own name for it, or by SDMX's two standard codes where it gives no name. Any other mark says nothing here. */
+function markOf(value: { id?: unknown; name?: unknown } | null): Mark {
+  const name = typeof value?.name === 'string' ? value.name.toLowerCase() : '';
+  if (/\b(forecast|projection|projected)\b/.test(name) || (!name && value?.id === 'F')) return 'forecast';
+  if (/\b(preliminary|provisional)\b/.test(name) || (!name && value?.id === 'P')) return 'preliminary';
+  return /\brevis(ed|ion)\b/.test(name) ? 'revised' : undefined;
+}
+
+/** Reads the status mark beside a value. Each observation lists, after its value, an index into every attribute in turn. */
+function readMarks(payload: unknown): (observation: unknown) => Mark {
+  const attributes = (readStructure(payload) as { attributes?: { observation?: unknown } } | null)?.attributes?.observation;
+  const place = Array.isArray(attributes) ? attributes.findIndex((attribute) => attribute?.id === 'OBS_STATUS') : -1;
+  const values: unknown = place < 0 ? null : (attributes as SdmxDimension[])[place]!.values;
+  if (!Array.isArray(values)) return () => undefined;
+  const marks = values.map(markOf);
+  return (observation) => {
+    const index: unknown = Array.isArray(observation) ? observation[place + 1] : undefined;
+    return typeof index === 'number' ? marks[index] : undefined;
+  };
 }
 
 /** The raw observation map, or null when the payload is not a data message. */
@@ -79,6 +109,7 @@ function readObservations(payload: unknown): Record<string, unknown> | null {
  * require that TIME_PERIOD exists; anything else in the key is already pinned by the request.
  * Returns [] for a payload that is not a data message (the ABS answers "NoRecordsFound" as a
  * 404 body, which must never become an observation).
+ * A value the ABS marks as a forecast is left out: it is not something that was measured.
  */
 export function parseAbsSeries(payload: unknown): EconomyObservation[] {
   const dims = readDimensions(payload);
@@ -88,6 +119,7 @@ export function parseAbsSeries(payload: unknown): EconomyObservation[] {
   const timeIndex = dims.ids.indexOf('TIME_PERIOD');
   if (timeIndex < 0) return [];
 
+  const mark = readMarks(payload);
   const out: EconomyObservation[] = [];
   let latestMissing = '';
   for (const [key, raw] of Object.entries(obs)) {
@@ -103,7 +135,8 @@ export function parseAbsSeries(payload: unknown): EconomyObservation[] {
       if (period > latestMissing) latestMissing = period;
       continue;
     }
-    out.push({ period, value });
+    const status = mark(raw);
+    if (status !== 'forecast') out.push({ period, value, ...(status ? { status } : {}) });
   }
 
   // Period labels sort correctly as strings for both "2026-Q2" and "2026-09".

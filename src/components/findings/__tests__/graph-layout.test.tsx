@@ -191,6 +191,24 @@ describe('the map', () => {
   });
 });
 
+describe('a supply link', () => {
+  it('says which way it runs, and that no record stands behind it, in the list and on the opened name', async () => {
+    render(<InvestigationGraph findings={[live]} />);
+    await act(async () => {});
+    const text = everyName().map(words);
+    expect(text.find((row) => row.startsWith('Alpha Co'))).toContain('Company. Supplies Bottleneck X.');
+    expect(text.find((row) => row.startsWith('Beta Co'))).toContain('Company. Supplies Bottleneck X (no source, unverified).');
+    expect(text.find((row) => row.startsWith('Bottleneck X'))).toContain('Supplied by Alpha Co and Beta Co (no source, unverified).');
+    cleanup();
+    inv = 'supply_chain_node:node:x';
+    render(<InvestigationGraph findings={[live]} />);
+    await act(async () => {});
+    const rows = within(screen.getByRole('region', { name: 'What Bottleneck X links to' })).getAllByRole('button').map(words);
+    expect(rows.find((row) => row.startsWith('Alpha Co'))).toMatch(/supplies Bottleneck X$/);
+    expect(rows.find((row) => row.startsWith('Beta Co'))).toMatch(/supplies Bottleneck X · no source, unverified$/);
+  });
+});
+
 describe('a name opened', () => {
   it('heads the page with the name, counts its links by kind, and says who shares each', () => {
     inv = 'company:XORB1';

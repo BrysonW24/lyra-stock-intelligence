@@ -1,0 +1,8 @@
+{
+  "title": "See how Radar's list is ordered",
+  "highlights": [
+    "Radar now says which score its list is ordered by, and that names level on the score go A to Z.",
+    "Up the list shows how many names were ranked. For each name that joined, left or moved three places or more, it shows the score before and after."
+  ],
+  "bump": "patch"
+}

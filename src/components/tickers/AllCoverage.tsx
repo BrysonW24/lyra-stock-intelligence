@@ -158,7 +158,7 @@ function Outlets({ outlets, days }: { outlets: readonly Outlet[]; days: string }
               <span className="min-w-0 break-words">{name}</span>
               <b className="shrink-0 font-semibold tabular-nums text-ink">{stories}</b>
             </span>
-            <span aria-hidden className="mt-[4px] block h-[8px] overflow-hidden rounded-full bg-well"><span className="block h-full rounded-full bg-series-1" style={{ width: `${(stories / most) * 100}%` }} /></span>
+            <span aria-hidden className="mt-[4px] block h-[8px] overflow-hidden rounded-full bg-track"><span className="block h-full rounded-full bg-series-1" style={{ width: `${(stories / most) * 100}%` }} /></span>
           </li>
         ))}
       </ul>

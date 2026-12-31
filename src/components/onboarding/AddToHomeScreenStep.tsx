@@ -75,7 +75,7 @@ export function AddToHomeScreenStep({ onDone }: { onDone: () => void }) {
       <div className="min-h-screen overflow-y-auto bg-ground text-ink">
         <div className="mx-auto flex min-h-screen w-full max-w-md flex-col items-center justify-center px-5 py-10 text-center">
           <span className="grid h-14 w-14 place-items-center rounded-panel border border-positive/40 bg-positive-tint text-positive shadow-[0_0_40px_-12px_rgba(67,209,139,0.55)]">
-            <CheckCircle2 size={26} />
+            <CheckCircle2 aria-hidden size={26} />
           </span>
           <h1 className="mt-4 text-[22px] font-semibold tracking-tight">You&apos;re already in the Lyra app</h1>
           <p className="mt-2 text-[13px] leading-relaxed text-ink-2">
@@ -86,7 +86,7 @@ export function AddToHomeScreenStep({ onDone }: { onDone: () => void }) {
             onClick={onDone}
             className="mt-7 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-cell border border-positive/40 bg-positive-tint px-4 py-3 text-[14px] font-semibold text-positive transition hover:bg-positive/20"
           >
-            <SquarePlus size={16} /> Open Lyra <ArrowRight size={15} />
+            <SquarePlus aria-hidden size={16} /> Open Lyra <ArrowRight aria-hidden size={15} />
           </button>
         </div>
       </div>
@@ -100,7 +100,7 @@ export function AddToHomeScreenStep({ onDone }: { onDone: () => void }) {
       <div className="min-h-screen overflow-y-auto bg-ground text-ink">
         <div className="mx-auto flex min-h-screen w-full max-w-md flex-col items-center justify-center px-5 py-10 text-center">
           <span className="grid h-14 w-14 place-items-center rounded-panel border border-positive/40 bg-positive-tint text-positive shadow-[0_0_40px_-12px_rgba(67,209,139,0.55)]">
-            <CheckCircle2 size={26} />
+            <CheckCircle2 aria-hidden size={26} />
           </span>
           <h1 className="mt-4 text-[22px] font-semibold tracking-tight">Already on your Home Screen</h1>
           <p className="mt-2 text-[13px] leading-relaxed text-ink-2">
@@ -120,7 +120,7 @@ export function AddToHomeScreenStep({ onDone }: { onDone: () => void }) {
             onClick={onDone}
             className="mt-7 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-cell border border-positive/40 bg-positive-tint px-4 py-3 text-[14px] font-semibold text-positive transition hover:bg-positive/20"
           >
-            <SquarePlus size={16} /> Open Lyra <ArrowRight size={15} />
+            <SquarePlus aria-hidden size={16} /> Open Lyra <ArrowRight aria-hidden size={15} />
           </button>
         </div>
       </div>
@@ -133,14 +133,14 @@ export function AddToHomeScreenStep({ onDone }: { onDone: () => void }) {
         {/* Header */}
         <div className="flex flex-col items-center text-center">
           <span className="grid h-14 w-14 place-items-center rounded-panel border border-pending/30 bg-blue-tint text-pending shadow-[0_0_40px_-12px_rgba(138,162,255,0.55)]">
-            <Smartphone size={26} />
+            <Smartphone aria-hidden size={26} />
           </span>
           <h1 className="mt-4 text-[22px] font-semibold tracking-tight">One last thing - put Lyra on your Home Screen</h1>
           <p className="mt-2 text-[13px] leading-relaxed text-ink-2">
             One tap from your phone, full screen, no browser chrome.
           </p>
           <p className="mt-2 inline-flex items-start gap-1.5 rounded-cell border border-accent-border/60 bg-accent-tint px-3 py-2 text-left text-xs leading-snug text-accent">
-            <BellRing size={13} className="mt-0.5 shrink-0" />
+            <BellRing aria-hidden size={13} className="mt-0.5 shrink-0" />
             <span>
               {soloMode
                 ? 'Solo does not send background alerts. Installing it gives you faster access to the signals stored on this device.'
@@ -198,7 +198,7 @@ export function AddToHomeScreenStep({ onDone }: { onDone: () => void }) {
 
         {platform === 'other' && (
           <div className="mt-6 flex items-start gap-2.5 rounded-panel border border-line bg-chrome p-4">
-            <Share size={15} className="mt-0.5 shrink-0 text-pending" />
+            <Share aria-hidden size={15} className="mt-0.5 shrink-0 text-pending" />
             <p className="text-[13px] leading-relaxed text-ink-2">
               You&apos;re on a computer. Open <span className="font-mono text-[12px] text-ink">{typeof window !== 'undefined' ? window.location.host : 'Lyra'}</span>{' '}
               on your phone and this step will walk you through it there
@@ -216,7 +216,7 @@ export function AddToHomeScreenStep({ onDone }: { onDone: () => void }) {
             onClick={onDone}
             className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-cell border border-positive/40 bg-positive-tint px-4 py-3 text-[14px] font-semibold text-positive transition hover:bg-positive/20"
           >
-            <SquarePlus size={16} /> Done - open Lyra <ArrowRight size={15} />
+            <SquarePlus aria-hidden size={16} /> Done - open Lyra <ArrowRight aria-hidden size={15} />
           </button>
           <button type="button" onClick={onDone} className="min-h-[44px] text-[12px] text-ink-dim underline decoration-line-hair underline-offset-4 transition hover:text-ink-2">
             I&apos;ll do this later

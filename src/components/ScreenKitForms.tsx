@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Calendar, Check, ChevronDown, ChevronLeft, ChevronRight, Upload, X, type LucideIcon } from 'lucide-react';
-import { useEffect, useId, useLayoutEffect, useRef, useState, type InputHTMLAttributes, type ReactNode, type Ref, type TextareaHTMLAttributes } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type InputHTMLAttributes, type KeyboardEvent, type ReactNode, type Ref, type TextareaHTMLAttributes } from 'react';
 import { Action, ICON, IconTile, Notice, SampleTag, ScoreChip, Tag, TextAction, kitChipClass, kitChipOnClass, kitLabelClass, type TileGroup } from '@/components/ScreenKit';
 import { loadsAhead } from '@/components/kitLink';
 import { LogoTile } from '@/components/LogoTile';
@@ -516,6 +516,20 @@ export function SelectField<T extends string>({
 }
 
 /**
+ * Arrow keys move the choice along a radio group and wrap at its ends, as a screen reader says they will. Tab still
+ * reaches every choice. A key held with Alt, Ctrl or Command stays the browser's.
+ */
+function arrowTo<T extends string>(event: KeyboardEvent<HTMLButtonElement>, options: Option<T>[], value: T, onChange: (value: T) => void) {
+  const step = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1 : 0;
+  if (step === 0 || event.altKey || event.ctrlKey || event.metaKey) return;
+  event.preventDefault();
+  const radios = [...(event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="radio"]') ?? [])];
+  const next = (radios.indexOf(event.currentTarget) + step + options.length) % options.length;
+  radios[next]?.focus();
+  if (options[next]!.value !== value) onChange(options[next]!.value);
+}
+
+/**
  * Two or three choices where one is always chosen, side by side. Equal widths until a word needs more: then its choice
  * takes what the word needs and the others share the rest. A longer label folds between its words, so every label keeps
  * at least 6px at each side (8px would fold Set a goal's names at 320). Important, because globals.css makes every grid's columns equal on a phone, where words run out.
@@ -542,6 +556,7 @@ export function Segmented<T extends string>({
             role="radio"
             aria-checked={on}
             onClick={() => onChange(option.value)}
+            onKeyDown={(event) => arrowTo(event, options, value, onChange)}
             className={`min-h-11 rounded-[7px] px-[6px] py-[4px] text-sub ${on ? 'bg-panel font-semibold text-ink shadow-[0_1px_2px_rgba(0,0,0,0.15)]' : 'text-ink-2'}`}
           >
             {option.label}
@@ -570,6 +585,7 @@ export function SpanSwitch<T extends string>({ label, value, onChange, options }
             role="radio"
             aria-checked={on}
             onClick={() => onChange(option.value)}
+            onKeyDown={(event) => arrowTo(event, options, value, onChange)}
             className={`min-h-[44px] min-w-[44px] rounded-control px-[8px] text-sub ${on ? 'bg-well font-semibold text-ink' : 'text-ink-2'}`}
           >
             {option.label}
@@ -1016,7 +1032,7 @@ export function ChoiceList<T extends string>(props: ChoiceListProps<T>) {
                     aria-hidden
                     className={`grid h-[24px] w-[24px] shrink-0 place-items-center border-[1.5px] ${props.multiple ? 'rounded-[7px]' : 'rounded-full'} ${on ? 'border-blue bg-blue text-white' : 'border-line-strong bg-panel'}`}
                   >
-                    {on ? <Check size={14} strokeWidth={3} /> : null}
+                    {on ? <Check aria-hidden size={14} strokeWidth={3} /> : null}
                   </span>
                 ) : null}
               </label>
@@ -1289,7 +1305,7 @@ export function TickRow({
           aria-hidden
           className={`mt-[2px] grid h-[24px] w-[24px] shrink-0 place-items-center rounded-[4px] border-2 text-white peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-blue-focus ${checked ? 'border-blue bg-blue' : 'border-line-strong'}`}
         >
-          {checked ? <Check size={ICON.small} strokeWidth={3} /> : null}
+          {checked ? <Check aria-hidden size={ICON.small} strokeWidth={3} /> : null}
         </span>
         <span className="min-w-0 flex-1">
           <span className="block text-body font-medium text-ink [overflow-wrap:anywhere]">{name}</span>

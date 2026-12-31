@@ -400,7 +400,7 @@ describe('an opened theme as explore-themes.html draws it', () => {
     expect(view.queryByRole('button', { name: /^Show all/ })).toBeNull();
   });
 
-  it('keeps the rest of the dossier one tap deeper, a closed row each, after See who supplies whom', () => {
+  it('keeps the rest of the dossier one tap deeper, a closed row each, after See the supply chain', () => {
     const view = dossier('agi-infrastructure');
     expect(view.getByText('Written in June 2026. The chart updates separately.')).toBeTruthy();
     const more = view.getByRole('region', { name: 'More about this theme' });

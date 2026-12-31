@@ -56,6 +56,8 @@ insert into made_up values
   ('sold_lots', 'currency', $v$'AUD'$v$),
   ('sold_lots', 'source', $v$'import'$v$),
   ('read_claims', 'claim_hash', $v$repeat('{i}', 64)$v$),
+  ('circle_destination_slots', 'destination_hash', $v$repeat('{i}', 64)$v$),
+  ('circle_destination_slots', 'slot', $v$'morning'$v$),
   ('telegram_chat_proofs', 'chat_id', $v$'99000000{i}'$v$),
   ('user_trade_logs', 'side', $v$'buy'$v$);
 

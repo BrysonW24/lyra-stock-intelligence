@@ -119,7 +119,7 @@ export function PayoffChart({ points, label, format, result: money, marks: given
         {gain ? <p data-shaded-word="gain" className={`pb-[6px] text-small font-semibold leading-[16px] text-ink ${endOf(high)}`}>{gain}</p> : null}
         <div className="relative">
           <div className="relative" style={{ height: PLOT }}>
-            <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 h-full w-full overflow-visible">
+            <svg aria-hidden viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 h-full w-full overflow-visible">
               {marks.filter((mark) => mark !== 0).map((mark) => (
                 <line key={mark} x1="0" x2="100" y1={(y(mark) / PLOT) * 100} y2={(y(mark) / PLOT) * 100} className="stroke-line" strokeWidth={1} vectorEffect="non-scaling-stroke" />
               ))}
@@ -230,7 +230,7 @@ export function BandChart({ points, band, middle, days = [], label, format, mark
     <div data-band-chart role="img" aria-label={label} className="pb-[24px] pr-[60px]">
       <div className="relative" style={{ paddingTop: above, paddingBottom: below }}>
         <div className="relative" style={{ height: PLOT }}>
-          <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 h-full w-full overflow-visible">
+          <svg aria-hidden viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 h-full w-full overflow-visible">
             {marks.map((mark) => <line key={mark} x1="0" x2="100" y1={down(mark)} y2={down(mark)} className="stroke-line" strokeWidth={1} vectorEffect="non-scaling-stroke" />)}
             {stretches.map((stretch) => <path key={stretch[0]!.at} data-band d={shape(stretch)} className="fill-series-1" opacity={0.16} />)}
             {middle ? <path data-line="middle" d={pathOf(middle, across, down)} fill="none" className="stroke-series-1" strokeWidth={1.5} strokeDasharray="4 3" strokeLinejoin="round" vectorEffect="non-scaling-stroke" /> : null}
