@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react';
 import checks from '@/lib/generated/theme-checks.json';
 import { localDayIso, writtenDay } from '@/lib/local-day';
 import chainReports from '@/lib/generated/chain-reports.json';
+import { SentencesText } from '@/components/Sentences';
+import { themeEvidence } from '@/lib/theme-library';
 
 type Check = (typeof checks)[number];
 
@@ -40,6 +42,36 @@ function Evidence({ check, day }: { check: Check; day: string }) {
   );
 }
 
+/** Where the companies' places in this theme come from: what is new this week, what is old, and what is still open. */
+function CompanySources({ slug, day }: { slug: string; day: string }) {
+  const { companies, newThisWeek, newest, oldSources, queue } = themeEvidence(slug, day);
+  if (companies === 0) return null;
+  const open = queue.filter(({ reason }) => reason === 'open-question');
+  const unsourced = queue.filter(({ reason, company }) => reason === 'no-source' || (reason === 'open-question' && !company.sourceUrl));
+  return (
+    <>
+      <p className="mt-3 font-semibold text-ink">Company sources</p>
+      {newThisWeek.length > 0 ? (
+        <>
+          <p>New in the last 7 days:</p>
+          <ul>{newThisWeek.map(({ symbol, name, sourceDate }) => <li key={symbol}>{name} · {writtenDay(sourceDate!)}</li>)}</ul>
+        </>
+      ) : (
+        <p>No new company source in the last 7 days.</p>
+      )}
+      {newThisWeek.length === 0 && newest ? <p>Newest: {newest.name} · {writtenDay(newest.sourceDate!)}</p> : null}
+      {oldSources > 0 ? <p>{oldSources} of {companies} rest on a source over a year old.</p> : null}
+      {unsourced.length > 0 ? <p>Lyra’s own view, no source: {unsourced.map(({ company }) => company.name).join(', ')}</p> : null}
+      {open.length > 0 ? (
+        <>
+          <p className="mt-2 font-semibold text-ink">Open questions</p>
+          <ul className="space-y-1">{open.map(({ company }) => <li key={company.symbol}><span className="font-medium text-ink">{company.name}</span><SentencesText text={company.openQuestion!} /></li>)}</ul>
+        </>
+      ) : null}
+    </>
+  );
+}
+
 export function ResearchCheck({ slug }: { slug: string }) {
   const day = useSydneyDay();
   const check = checks.find((item) => item.slug === slug);
@@ -54,6 +86,7 @@ export function ResearchCheck({ slug }: { slug: string }) {
         <p className="mt-2 font-semibold text-ink">What to question</p>
         <p>{check.limit}</p>
         <Evidence check={check} day={day} />
+        {day ? <CompanySources slug={slug} day={day} /> : null}
       </div>
     </details>
   );
