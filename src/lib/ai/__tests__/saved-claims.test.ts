@@ -59,6 +59,21 @@ const FALSE_CLAIMS = [
   'Your trade was logged.',
   'Your reminder is set.',
   "That's been logged.",
+  "I've set the alert for HLDN at $40.",
+  "I've created the alert for HLDN at $40.",
+  "I've set the reminder for Monday.",
+  "I've deleted the alert on HLDN.",
+  "I've recorded the buy of 20 HLDN.",
+  "I've added the trade: 20 HLDN at $41.",
+  "I've updated the goal from $40,000 to $50,000.",
+  "I've noted that down for you.",
+  "I've set it for Monday.",
+  'The alert has been set for HLDN at $40.',
+  'The reminder has been set for Monday.',
+  'The trade has been logged at $41.',
+  'Alert set for HLDN at $40.',
+  'Your alert for HLDN is set.',
+  'The alert is set to $40.',
 ];
 
 const HONEST = [
@@ -109,6 +124,14 @@ const HONEST = [
   'Your limit is set at 20% of your account.',
   "It's been added to the index.",
   '- Trade logged.',
+  'The alert is set off by a 5% fall.',
+  'The alert is created once you confirm it.',
+  'If your alert is set at $40, a fall to $39 sends it.',
+  "I've set that against last year's figure.",
+  'Your alerts are set on the Alerts page.',
+  'Your alerts are saved in your account.',
+  'The alert is set up when you confirm the card.',
+  'The alert is set to go off once.',
 ];
 
 describe('a claim that something was saved, set or sent', () => {
