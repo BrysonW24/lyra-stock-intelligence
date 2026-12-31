@@ -25,6 +25,6 @@ Read on 31 December 2026 from each source's own pages, by a page reader. This is
 
 ## How late each source says it can be
 
-- SEC: a filing is often on the site one to three minutes after its time stamp, with no promise.
+- SEC: a filing is often on the site one to three minutes after its time stamp, longer when the site is busy, with no promise ([questions page](https://www.sec.gov/about/webmaster-frequently-asked-questions)). Some filings begun after 5:30pm in New York come out the next business day. For Forms 3, 4 and 5 that time is 10pm ([access page](https://www.sec.gov/os/accessing-edgar-data)).
 - alternative.me: worked out once a day.
 - EODHD, the RBA and CoinGecko promise nothing about time.

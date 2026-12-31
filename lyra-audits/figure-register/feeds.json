@@ -193,7 +193,7 @@
       "owner": "The operator",
       "covers": "US companies that file with the SEC. No Australian company",
       "cadence": "Daily for company facts and filing summaries, weeknights for investor filings, and when a page asks",
-      "expected_delay": "Often one to three minutes after a filing's time stamp, with no promise",
+      "expected_delay": "Often one to three minutes after a filing's time stamp, longer when the site is busy, with no promise. Some filings begun after 5:30pm in New York (10pm for Forms 3, 4 and 5) come out the next business day",
       "terms": "Free to read, copy and share, up to 10 requests a second from all machines together, with a named contact. Crawling the site is barred, and so is using the SEC's logo",
       "terms_read_in": "lyra-architecture/2026-12-31-source-terms.md",
       "terms_read_on": "2026-12-31",
