@@ -209,7 +209,10 @@ function RowActions({ item, onRemove, busy, error }: { item: LocalWatchItem & { 
   );
 }
 
-/** An account row's actions: Remove switches the row off by its id and reads the page again. */
+/**
+ * An account row's actions: Remove switches the row off by its id and reads the page again. When no answer says whether
+ * it did, the row says so, and Remove can be pressed again: switching off a row that is off changes nothing.
+ */
 function AccountRowActions({ id, item }: { id: string; item: LocalWatchItem & { id?: string } }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
@@ -217,13 +220,17 @@ function AccountRowActions({ id, item }: { id: string; item: LocalWatchItem & { 
   async function remove() {
     setBusy(true);
     setError(undefined);
+    const notConfirmed = `Lyra could not confirm ${item.symbol} was removed, so press Remove again to be sure.`;
     try {
       const response = await fetch('/api/watchlist', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id }) });
-      const result = (await response.json()) as { ok: boolean; error?: string };
-      if (result.ok) router.refresh();
-      else setError(result.error || 'Could not remove it, try again.');
+      const result = (await response.json()) as { ok: boolean; error?: string; unsure?: boolean };
+      const unsure = !result.ok && (result.unsure || response.status >= 500);
+      if (unsure) setError(notConfirmed);
+      else if (!result.ok) setError(result.error || 'Could not remove it, try again.');
+      // Lyra was reached, so the page can be read again: a row that did go goes from it.
+      if (result.ok || unsure) router.refresh();
     } catch {
-      setError('Could not remove it, try again.');
+      setError(notConfirmed);
     } finally {
       setBusy(false);
     }
