@@ -168,6 +168,21 @@ describe('a result is the flagged company\'s own', () => {
     expect(picksProof([row], { now: new Date('2026-10-07T20:00:00Z') })).toMatchObject({ waiting: 0, noPrice: [{ symbol: 'QRVO', day: '2026-09-28' }] });
   });
 
+  it('waits for a bought-out idea that can still count by the rule, then counts it or names it', () => {
+    // Proofpoint bought Varonis on 28 December 2026. Flagged Monday 21 December, the 20 trading days end on 21 January.
+    const varonis = (more: Partial<ScoreTestRow> = {}) => idea('VRNS', 0, null, null, { ...on('2026-12-21'), ...more });
+    const seen = (day: string, more: Partial<ScoreTestRow> = {}) => picksProof([varonis(more)], { now: new Date(`${day}T20:00:00Z`) });
+    const waiting = seen('2026-12-31');
+    expect(waiting).toMatchObject({ waiting: 1, noPrice: [], running: [{ symbol: 'VRNS', day: '2026-12-21', endsOn: '2027-01-21' }] });
+    expect(total(waiting)).toBe(1);
+    // A price saved under the same letters is not this company's, so it is still not used.
+    expect(seen('2026-12-31', { return_20d: 40, index_return_20d: 1 })).toMatchObject({ waiting: 1, compared: 0 });
+    expect(seen('2027-01-22', { bought_out: { '20d': { return: 6, scan: 1, index: 2, priced: 'last_close' } } })).toMatchObject({ waiting: 0, compared: 1, noPrice: [] });
+    expect(seen('2027-03-01')).toMatchObject({ waiting: 0, compared: 0, noPrice: [{ symbol: 'VRNS', day: '2026-12-21' }] });
+    // Due before the rule starts, it has nothing to wait for.
+    expect(picksProof([varonis()], { now: new Date('2026-12-31T20:00:00Z'), horizon: '5d' })).toMatchObject({ waiting: 0, noPrice: [{ symbol: 'VRNS', day: '2026-12-21' }] });
+  });
+
   it('never lends one flag\'s result to a later flag of the same stock', () => {
     const proof = picksProof([idea('AAA', 0, 10, 0)], { now: LATER, raised: [flag('AAA', 0), flag('AAA', 40)] });
     expect(proof).toMatchObject({ ideas: 2, compared: 1, noResult: [{ symbol: 'AAA', day: '2026-07-25' }] });

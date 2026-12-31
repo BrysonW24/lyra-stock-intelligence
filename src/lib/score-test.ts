@@ -402,6 +402,9 @@ function markOf(month: ScoreTestHorizon | undefined): PassMark {
   return ahead(rising) && ahead(falling) ? 'passed' : 'not_passed';
 }
 
+/** The first day a result can be due and count by the bought-out rule (BOUGHT_OUT_COUNT_FROM in workers/stock_scanner/bought_out.py). */
+export const BOUGHT_OUT_COUNT_FROM = '2027-01-18';
+
 /** One Strong setup's result by the bought-out rule. Null for every other row, and where it has a price of its own. */
 export function boughtOutAt(row: ScoreTestRow, horizon: Horizon): BoughtOutResult | null {
   const result = row.signal_status === 'strong_setup' && !isNumber(row[`return_${horizon}`]) ? row.bought_out?.[horizon] : null;
