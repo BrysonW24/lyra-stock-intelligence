@@ -8,7 +8,7 @@ import { countSession, likeSessions, sessionClock, themeShares, themesOf, type S
 const CLOSE = 16 * 60;
 /** 10:10am in New York in winter, 11:10am in summer: inside every session. */
 const story = (day: string, words: string, place: number, symbols: string[] = []): ThemeStory => ({
-  headline: `Wire report on ${words} printed as number ${place}`, publisher: 'Wire', url: `https://wire.example/${day}/${place}`, publishedAt: `${day}T15:10:00Z`, symbols,
+  headline: `Wire report on ${words} printed as number ${place}`, source: 'Wire', url: `https://wire.example/${day}/${place}`, published_at: `${day}T15:10:00Z`, symbols,
 });
 const count = (day: string, words: string[], minutes = CLOSE): SessionCount =>
   countSession(words.map((each, place) => story(day, each, place)), { session: day, minutes }, true);
@@ -80,7 +80,7 @@ describe('the clock', () => {
   });
 
   it('counts only this session\'s stories, up to its time of day', () => {
-    const late = { ...story('2026-12-23', 'AI', 1), publishedAt: '2026-12-23T21:30:00Z' };
+    const late = { ...story('2026-12-23', 'AI', 1), published_at: '2026-12-23T21:30:00Z' };
     const holiday = story('2026-12-25', 'AI', 2);
     const read = countSession([story('2026-12-23', 'chips', 0), late, holiday], { session: '2026-12-23', minutes: CLOSE }, true);
     expect(read).toMatchObject({ stories: 1, complete: true });
@@ -119,7 +119,7 @@ describe('a change is withheld, and the shares kept, when it cannot be worked ou
   it('when today\'s read was cut short, has a story with no time, or has none at all', () => {
     const clock = { session: day, minutes: CLOSE };
     expect(held(countSession([story(day, 'AI', 0)], clock, false), usual(day)).withheld).toBe('read-cut-short');
-    expect(held(countSession([story(day, 'AI', 0), { ...story(day, 'AI', 1), publishedAt: '' }], clock, true), usual(day)).withheld).toBe('read-cut-short');
+    expect(held(countSession([story(day, 'AI', 0), { ...story(day, 'AI', 1), published_at: '' }], clock, true), usual(day)).withheld).toBe('read-cut-short');
     expect(held(count(day, []), usual(day))).toMatchObject({ shares: [], withheld: 'no-stories' });
   });
 });
@@ -129,10 +129,26 @@ describe('what a story counts for', () => {
 
   it('is one story however many outlets ran it and companies it was fetched for', () => {
     const first = story(clock.session, 'AI', 0, ['NVDA']);
-    const reprint = { ...first, publisher: 'Daily', url: 'https://daily.example/reprint' };
+    const reprint = { ...first, source: 'Daily', url: 'https://daily.example/reprint' };
     const again = { ...first, symbols: ['AMD'] };
     expect(countSession([first, reprint], clock, true).stories).toBe(1);
     expect(countSession([first, again], clock, true).stories).toBe(1);
+  });
+
+  it('is one story when each outlet\'s copy was fetched for a different company, or its address has a query, and keeps both companies', () => {
+    const wire = story(clock.session, 'chips', 0, ['NVDA']);
+    const daily = { ...wire, source: 'Daily', url: 'https://daily.example/read?id=9', symbols: ['AMD'] };
+    const both = countSession([wire, daily, story(clock.session, 'chips', 1, ['NVDA'])], clock, true);
+    expect(both.stories).toBe(2);
+    // Daily's copy is the one counted, so NVIDIA is on both stories only if it came across from Wire's.
+    expect(both.themes.chips).toEqual({ weight: 2, stories: 2, mostlyOne: { symbol: 'NVDA', stories: 2 } });
+    // Over six hours apart it is told again, so it counts again.
+    expect(countSession([{ ...wire, published_at: `${clock.session}T14:30:00Z` }, { ...daily, published_at: `${clock.session}T20:59:00Z` }], clock, true).stories).toBe(2);
+  });
+
+  it('does not take a blue chip for a computer chip', () => {
+    for (const words of ['Blue chip stocks slip', 'Blue-chip shares slip']) expect(themesOf({ headline: words, symbols: [] })).toEqual(['unclassified']);
+    expect(themesOf({ headline: 'Chip stocks slip', symbols: [] })).toEqual(['chips']);
   });
 
   it('goes by the headline\'s words, then by the companies it names, then to Unclassified', () => {

@@ -8,7 +8,8 @@
  * A share is of stories, never of money or price. It says what was written about, not what it was worth.
  */
 import { isTradingDayOn, nyParts, US_MARKET_CALENDAR_END, US_MARKET_CALENDAR_START, US_MARKET_HALF_DAYS } from '@/lib/market-calendar';
-import { distinctReports } from '@/lib/market-story/distinct-reports';
+import { reportAddress } from '@/lib/market-story/distinct-reports';
+import { countedOnce } from '@/lib/news/story-days';
 import { companyOf } from '@/lib/one-company';
 import { WORLD_INSTRUMENTS, WORLD_THEMES } from '@/lib/world/instruments';
 
@@ -19,7 +20,7 @@ const DAY_MS = 86_400_000;
 /** The words that put a story in a theme. A story none of them fits goes by the companies it names. */
 const THEME_WORDS: ReadonlyArray<readonly [string, RegExp]> = [
   ['ai', /\b(?:AI|artificial intelligence|large language models?)\b/i],
-  ['chips', /\b(?:chips?|chipmakers?|semiconductors?)\b/i],
+  ['chips', /\b(?:(?<!blue[- ])chips?|chipmakers?|semiconductors?)\b/i],
   ['robotics', /\b(?:robotics?|robots?|humanoids?)\b/i],
   ['quantum', /\bquantum\b/i],
   ['cybersecurity', /\bcyber[- ]?(?:security|attacks?)\b/i],
@@ -34,10 +35,11 @@ export const themeLabel = (theme: string): string => (theme === UNCLASSIFIED ? '
 
 export interface ThemeStory {
   headline: string;
-  publisher: string;
+  /** The outlet that ran it. */
+  source: string;
   url?: string | null;
   /** ISO, with its zone. */
-  publishedAt: string;
+  published_at: string;
   symbols: readonly string[];
 }
 
@@ -102,26 +104,27 @@ export interface SessionCount extends SessionClock {
 
 /**
  * One session's stories, counted by theme. A headline several outlets ran within six hours is one story. A story from
- * another day, or from after the clock, is not this session's.
+ * another day, or from after the clock, is not this session's. Copies are found by `countedOnce`, the rule the saved counts use.
  */
 export function countSession(stories: readonly ThemeStory[], clock: SessionClock, feedComplete: boolean): SessionCount {
   let complete = feedComplete;
   const sent = new Map<string, ThemeStory>();
   for (const story of stories) {
-    if (!/(?:Z|[+-]\d\d:?\d\d)$/i.test(story.publishedAt) || !Number.isFinite(Date.parse(story.publishedAt))) {
+    if (!/(?:Z|[+-]\d\d:?\d\d)$/i.test(story.published_at) || !Number.isFinite(Date.parse(story.published_at))) {
       complete = false;
       continue;
     }
-    const { date, minutes } = nyParts(new Date(story.publishedAt));
+    const { date, minutes } = nyParts(new Date(story.published_at));
     if (date !== clock.session || minutes > clock.minutes) continue;
     // One outlet's story, stored once for each company it was fetched for, is one story about all of them.
-    const key = JSON.stringify([story.headline.trim(), story.publisher.trim().toLowerCase()]);
+    const key = JSON.stringify([story.headline.trim(), story.source.trim(), reportAddress(story.url)?.href ?? story.published_at]);
     const same = sent.get(key);
-    sent.set(key, same ? { ...same, symbols: [...new Set([...same.symbols, ...story.symbols])] } : story);
+    sent.set(key, { ...story, symbols: [...new Set([...(same?.symbols ?? []), ...story.symbols])] });
   }
-  const counted = distinctReports([...sent.values()], (story) => ({
-    title: story.headline, publisher: story.publisher, url: story.url, publishedAt: story.publishedAt, symbols: [...story.symbols],
-  }));
+  const companiesOf = new Map([...sent.values()].map((story) => [story, new Set(story.symbols)]));
+  // A copy is dropped, and the companies it was fetched for are kept on the story counted in its place.
+  const counted = countedOnce([...sent.values()], (copy, kept) => copy.symbols.forEach((symbol) => companiesOf.get(kept)?.add(symbol)))
+    .map((story) => ({ ...story, symbols: [...companiesOf.get(story)!] }));
 
   const inTheme = new Map<string, { weight: number; companies: string[][] }>();
   for (const story of counted) {
