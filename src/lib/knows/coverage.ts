@@ -31,7 +31,7 @@ export const KEPT_GROUPS: readonly KeptGroup[] = [
   { label: 'How confident you were in a holding, and why', tables: ['holding_check_ins'], page: { href: '/portfolio', label: 'Portfolio' } },
   {
     label: 'Practice trades',
-    tables: ['paper_accounts', 'paper_equity_snapshots', 'paper_positions', 'paper_trades', 'paper_trade_ideas'],
+    tables: ['paper_accounts', 'paper_equity_snapshots', 'paper_positions', 'paper_trades', 'paper_trade_ideas', 'paper_trade_reasons', 'paper_trade_reviews'],
     page: { href: '/paper-bot', label: 'Practice account' },
   },
   {
