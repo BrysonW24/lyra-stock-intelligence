@@ -56,6 +56,8 @@ describe('why a holding is flagged', () => {
     expect(why({ riskState: 'overextended', unrealisedPnlPercent: 31 })).toBe('It is up more than 20% on what you paid. It had also risen fast when last scored: RSI over 70.');
     expect(why({ riskState: 'overextended', unrealisedPnlPercent: 18 })).toBe('');
     expect(why({ riskState: 'overextended', unrealisedPnlPercent: Number.NaN })).toBe('');
+    // A share split not read yet, or not readable, can make the gain wrong.
+    for (const splitCheck of ['pending', 'failed'] as const) expect(why({ riskState: 'overextended', unrealisedPnlPercent: 31, splitCheck })).toBe('');
     expect(why({ riskState: 'neutral', signalScore: 48, scoreDelta: -14 })).toBe('');
   });
 });
