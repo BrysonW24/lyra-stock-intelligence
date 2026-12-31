@@ -1,6 +1,5 @@
 import type { ScanHealth } from '@/app/api/health/scanner';
 import { LocalTime } from '@/components/LocalTime';
-import { notUpToDate } from '@/lib/scan-freshness';
 
 const labels: Record<ScanHealth['status'], [string, string]> = {
   current: ['Current', 'Every enabled US name has a score for the latest completed hourly bar.'],
@@ -26,7 +25,7 @@ export function ScanHealthPanel({ scan }: { scan: ScanHealth }) {
         <p className="text-sub text-ink-2">{scan.verifiedScores === 1 ? '1 score checked' : `${scan.verifiedScores} scores checked`}</p>
       )}
       {scan.status === 'partial' && scan.notUpToDate !== undefined && scan.notUpToDate > 0 && scan.enabled !== null && (
-        <p className="text-sub text-ink-2">{notUpToDate({ late: scan.notUpToDate, of: scan.enabled })}</p>
+        <p className="text-sub text-ink-2">{`In the last scan, ${scan.notUpToDate} of ${scan.enabled} names had no new price.`}</p>
       )}
       {tooNew > 0 && scan.verifiedScores !== null && (
         <p className="text-sub text-ink-2">
