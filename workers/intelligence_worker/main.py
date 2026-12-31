@@ -34,20 +34,24 @@ logger = logging.getLogger(__name__)
 
 @dataclass
 class HeldBack:
-    """Companies with a story this read could not store as it was sent. `failures` is how many of the run's failures are
-    only about those stories, so the other companies' reads are whole and can still be counted."""
+    """Companies with a story this read could not store as it was sent. `failures` holds those of the run's failures that
+    are only about such stories, so the other companies' reads are whole and can still be counted."""
 
     companies: set[str] = field(default_factory=set)
-    failures: int = 0
+    failures: list[str] = field(default_factory=list)
 
     def add(self, tickers: Iterable[str]) -> None:
         self.companies.update(SAME_COMPANY.get(ticker, ticker) for ticker in tickers)
 
     def whole(self, answered: list[str], failures: list[str]) -> list[str]:
         """The companies whose read is stored whole. None when anything else failed: that could be any company's story."""
-        if len(failures) != self.failures:
+        if len(failures) != len(self.failures):
             return []
         return [symbol for symbol in answered if SAME_COMPANY.get(symbol, symbol) not in self.companies]
+
+    def widest(self, failures: list[str]) -> str:
+        """The failure to name first: one that could touch any company, before one that is only about a single story."""
+        return next((failure for failure in failures if failure not in self.failures), failures[0])
 
 
 def run_intelligence_worker(settings: Settings, repo: SupabaseRepository) -> dict[str, Any]:
@@ -168,7 +172,7 @@ def run_intelligence_worker(settings: Settings, repo: SupabaseRepository) -> dic
             if save_failures:
                 summary["status"] = "failed"
                 summary["error"] = (
-                    f"fetched {len(all_news)} news items but persisted 0 - {len(save_failures)} save step(s) failed: {save_failures[0]}"
+                    f"fetched {len(all_news)} news items but persisted 0 - {len(save_failures)} save step(s) failed: {held.widest(save_failures)}"
                 )
                 logger.error(summary["error"])
                 return summary
@@ -178,7 +182,7 @@ def run_intelligence_worker(settings: Settings, repo: SupabaseRepository) -> dic
         # Part of the night saved and part did not: stored either way, but not a success, and the count says how much.
         if save_failures:
             summary["status"] = "failed"
-            summary["error"] = f"{len(save_failures)} save step(s) failed after {persisted_count} news items were stored: {save_failures[0]}"
+            summary["error"] = f"{len(save_failures)} save step(s) failed after {persisted_count} news items were stored: {held.widest(save_failures)}"
             logger.error(summary["error"])
             return summary
 
@@ -351,7 +355,7 @@ def _one_revision(scored: list[dict], failures: list[str], held: HeldBack | None
                         f"{reports} reports withheld from this write ({_reason_counts(conflicts)})")
         logger.error(failures[-1])
         if held:
-            held.failures += 1
+            held.failures.append(failures[-1])
     return selected
 
 
@@ -497,7 +501,7 @@ def _verified_articles(
                             f"as submitted in this read ({len(pending)} unmatched, {_reason_counts(reasons)})")
             logger.error(failures[-1])
             if held and reasons.keys() <= ONE_STORY_REASONS:
-                held.failures += 1
+                held.failures.append(failures[-1])
     return {_article_key(row) for row in records} - pending.keys()
 
 
