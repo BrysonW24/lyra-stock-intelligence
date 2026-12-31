@@ -5,12 +5,23 @@
 import libraryData from '@/lib/generated/theme-library.json';
 import { getThemeCompanies, type ThemeCompany } from '@/lib/world-radar';
 
+/*
+ * THE RULE for a company's tie to a theme (`exposure`). Ask what it sells in this theme, not how big or important it is.
+ *   direct        it makes, builds or runs the finished thing the theme is about (`finished`)
+ *   supplier      it sells parts, materials, tools or power that go into the finished thing, or are used to make it
+ *   second-order  it does neither: it buys the finished thing, invests in it, or gains from it
+ * A company that does two of these takes the first that is true. The same company can differ between themes: a chip
+ * factory makes the finished thing in semiconductors, and supplies a part of it in AI infrastructure.
+ */
+
 export interface ThemeDefinition {
   slug: string;
   /** Goes up by one whenever what counts, or does not, changes. */
   version: number;
   /** The day the definition was last read against the theme's companies. */
   reviewed: string;
+  /** The finished thing the theme is about. A company's tie to the theme is read against it (THE RULE below). */
+  finished: string;
   includes: string[];
   excludes: string[];
   /** Other names people use for the same theme. */

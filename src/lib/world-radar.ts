@@ -107,6 +107,11 @@ export interface ThemeCompany {
   roleChecked?: string;
   /** What a publication has put in question about this role. Set, the role waits at the front of the review queue. */
   openQuestion?: string;
+  /**
+   * What the June research score was worked out with, where the theme, steps or tie have been corrected since. The label
+   * is right at once; the score waits for the research to be scored again, so a correction never moves it unseen.
+   */
+  scoredAs?: Partial<Pick<ThemeCompany, 'theme' | 'nodes' | 'exposure'>>;
   financialQuality: number;
   liquidity: number;
   /** 0-100, higher = the trade is more crowded/obvious. */
@@ -409,10 +414,11 @@ export function scoreCompany(
   momentum: number | undefined,
   events: CapitalEvent[] = CAPITAL_EVENTS,
 ): OpportunityBreakdown {
-  const theme = getTheme(company.theme);
-  const nodes = company.nodes.map(getNode).filter((n): n is SupplyChainNode => Boolean(n));
+  const scored = { ...company, ...company.scoredAs };
+  const theme = getTheme(scored.theme);
+  const nodes = scored.nodes.map(getNode).filter((n): n is SupplyChainNode => Boolean(n));
 
-  const themeFit = clamp(EXPOSURE_FIT[company.exposure] + Math.min(8, Math.max(0, nodes.length - 1) * 4));
+  const themeFit = clamp(EXPOSURE_FIT[scored.exposure] + Math.min(8, Math.max(0, nodes.length - 1) * 4));
   const bottleneck = clamp(nodes.length ? Math.max(...nodes.map((n) => n.bottleneck)) : 30);
   const momentumMeasured = typeof momentum === 'number' && Number.isFinite(momentum);
   const mom = clamp(momentumMeasured ? (momentum as number) : 50);

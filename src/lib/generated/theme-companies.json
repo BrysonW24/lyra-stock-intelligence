@@ -62,7 +62,7 @@
       "semi-foundries"
     ],
     "sizeBucket": "mega",
-    "exposure": "direct",
+    "exposure": "supplier",
     "whyItMatters": "Advanced chips depend on the manufacturing capacity of foundries like TSMC.",
     "evidence": 95,
     "evidenceSummary": "In the third quarter of 2025, processes of 7 nanometres or smaller accounted for 74% of TSMC’s wafer revenue.",
@@ -77,7 +77,10 @@
       "Customer pressure on leading-edge pricing"
     ],
     "sourceDate": "2025-10-16",
-    "sourceUrl": "https://pr.tsmc.com/english/news/3264"
+    "sourceUrl": "https://pr.tsmc.com/english/news/3264",
+    "scoredAs": {
+      "exposure": "direct"
+    }
   },
   {
     "symbol": "ASML",
@@ -114,7 +117,7 @@
       "agi-optical-networking"
     ],
     "sizeBucket": "mega",
-    "exposure": "direct",
+    "exposure": "supplier",
     "whyItMatters": "Broadcom supplies parts of the computing and networking equipment used in AI clusters.",
     "evidence": 92,
     "evidenceSummary": "Broadcom reported US$18.0 billion of company-wide revenue in the fourth quarter of fiscal 2025. That includes other businesses.",
@@ -129,7 +132,10 @@
       "VMware integration execution risk"
     ],
     "sourceDate": "2025-12-11",
-    "sourceUrl": "https://investors.broadcom.com/news-releases/news-release-details/broadcom-inc-announces-fourth-quarter-and-fiscal-year-2025"
+    "sourceUrl": "https://investors.broadcom.com/news-releases/news-release-details/broadcom-inc-announces-fourth-quarter-and-fiscal-year-2025",
+    "scoredAs": {
+      "exposure": "direct"
+    }
   },
   {
     "symbol": "ANET",
@@ -192,7 +198,7 @@
       "grid-transmission-equipment"
     ],
     "sizeBucket": "mega",
-    "exposure": "supplier",
+    "exposure": "direct",
     "whyItMatters": "Eaton combines power and cooling equipment in a modular data centre.",
     "evidence": 85,
     "evidenceSummary": "Its North American SmartRack launch described units that could handle up to 150 kilowatts of equipment.",
@@ -207,7 +213,10 @@
       "Valuation already reflects electrification narrative"
     ],
     "sourceDate": "2024-03-19",
-    "sourceUrl": "https://www.eaton.com/us/en-us/company/news-insights/news-releases/2024/eaton-launches-new-modular-data-center-solution.html"
+    "sourceUrl": "https://www.eaton.com/us/en-us/company/news-insights/news-releases/2024/eaton-launches-new-modular-data-center-solution.html",
+    "scoredAs": {
+      "exposure": "supplier"
+    }
   },
   {
     "symbol": "GEV",
@@ -246,7 +255,7 @@
       "nuc-nuclear-utilities"
     ],
     "sizeBucket": "large",
-    "exposure": "direct",
+    "exposure": "supplier",
     "whyItMatters": "A long power contract can help fund a reactor restart.",
     "evidence": 88,
     "evidenceSummary": "Constellation signed a 20-year power agreement with Microsoft. The proposed Crane restart still needed regulatory approvals when announced.",
@@ -261,7 +270,10 @@
       "Nuclear operating incidents carry asymmetric downside"
     ],
     "sourceDate": "2024-09-20",
-    "sourceUrl": "https://investors.constellationenergy.com/news-releases/news-release-details/constellation-launch-crane-clean-energy-center-restoring-jobs"
+    "sourceUrl": "https://investors.constellationenergy.com/news-releases/news-release-details/constellation-launch-crane-clean-energy-center-restoring-jobs",
+    "scoredAs": {
+      "exposure": "direct"
+    }
   },
   {
     "symbol": "VST",
@@ -271,7 +283,7 @@
       "agi-power-generation"
     ],
     "sizeBucket": "large",
-    "exposure": "direct",
+    "exposure": "supplier",
     "whyItMatters": "A data centre can commit to years of power purchases before it opens.",
     "evidence": 80,
     "evidenceSummary": "Vistra announced a 15-year power agreement for a proposed campus in West Texas.",
@@ -286,7 +298,10 @@
       "Texas market regulatory intervention risk"
     ],
     "sourceDate": "2026-12-02",
-    "sourceUrl": "https://investor.vistracorp.com/news-events/news-releases/detail/347/vistra-diamondback-energy-and-helix-digital-infrastructure-announce-partnership-and-multi-technology-power-agreement-for-a-data-center-campus-in-west-texas"
+    "sourceUrl": "https://investor.vistracorp.com/news-events/news-releases/detail/347/vistra-diamondback-energy-and-helix-digital-infrastructure-announce-partnership-and-multi-technology-power-agreement-for-a-data-center-campus-in-west-texas",
+    "scoredAs": {
+      "exposure": "direct"
+    }
   },
   {
     "symbol": "MOD",
@@ -296,7 +311,7 @@
       "agi-cooling-thermal"
     ],
     "sizeBucket": "mid",
-    "exposure": "supplier",
+    "exposure": "direct",
     "whyItMatters": "Cooling equipment is part of the cost of building an AI facility.",
     "evidence": 72,
     "evidenceSummary": "Modine announced US$180 million in cooling orders from an unnamed AI infrastructure developer. The figure covers orders before delivery.",
@@ -311,7 +326,10 @@
       "Customer concentration in a few colocation builders"
     ],
     "sourceDate": "2025-02-27",
-    "sourceUrl": "https://investors.modine.com/news/news-details/2025/Modine-Secures-180-Million-in-Orders-for-Data-Center-Cooling-Systems/default.aspx"
+    "sourceUrl": "https://investors.modine.com/news/news-details/2025/Modine-Secures-180-Million-in-Orders-for-Data-Center-Cooling-Systems/default.aspx",
+    "scoredAs": {
+      "exposure": "supplier"
+    }
   },
   {
     "symbol": "POWL",
@@ -321,7 +339,7 @@
       "agi-transformers-switchgear"
     ],
     "sizeBucket": "small",
-    "exposure": "supplier",
+    "exposure": "direct",
     "whyItMatters": "Powell supplies electrical equipment for large sites, including data centres.",
     "evidence": 74,
     "evidenceSummary": "At 30 September 2026, Powell’s US$2.7 billion backlog covered the whole company. It reported data centre orders separately.",
@@ -336,7 +354,10 @@
       "Capacity constraints limit how fast backlog converts"
     ],
     "sourceDate": "2026-11-17",
-    "sourceUrl": "https://powellindustriesinc.gcs-web.com/static-files/cc233bb6-498d-49b5-a312-590b25fdf468"
+    "sourceUrl": "https://powellindustriesinc.gcs-web.com/static-files/cc233bb6-498d-49b5-a312-590b25fdf468",
+    "scoredAs": {
+      "exposure": "supplier"
+    }
   },
   {
     "symbol": "CRDO",
@@ -346,7 +367,7 @@
       "agi-optical-networking"
     ],
     "sizeBucket": "mid",
-    "exposure": "direct",
+    "exposure": "supplier",
     "whyItMatters": "Credo cables connect the equipment inside clusters of AI processors.",
     "evidence": 76,
     "evidenceSummary": "Credo and XConn announced plans to demonstrate their equipment together. They gave no sales figure.",
@@ -361,7 +382,10 @@
       "Valuation embeds flawless execution"
     ],
     "sourceDate": "2025-03-18",
-    "sourceUrl": "https://investors.credosemi.com/news-events/news/news-details/2025/Credo-and-XConn-to-Showcase-Seamless-GPU-Cluster-at-NVIDIA-GTC/default.aspx"
+    "sourceUrl": "https://investors.credosemi.com/news-events/news/news-details/2025/Credo-and-XConn-to-Showcase-Seamless-GPU-Cluster-at-NVIDIA-GTC/default.aspx",
+    "scoredAs": {
+      "exposure": "direct"
+    }
   },
   {
     "symbol": "ALAB",
@@ -371,7 +395,7 @@
       "agi-optical-networking"
     ],
     "sizeBucket": "mid",
-    "exposure": "direct",
+    "exposure": "supplier",
     "whyItMatters": "Astera Labs designs connections between the processors in AI server racks.",
     "evidence": 74,
     "evidenceSummary": "The company outlined plans to customise rack connections using NVIDIA’s NVLink Fusion technology.",
@@ -386,7 +410,10 @@
       "Single product family drives most revenue"
     ],
     "sourceDate": "2025-12-02",
-    "sourceUrl": "https://ir.asteralabs.com/news-releases/news-release-details/astera-labs-expands-connectivity-portfolio-custom-solutions"
+    "sourceUrl": "https://ir.asteralabs.com/news-releases/news-release-details/astera-labs-expands-connectivity-portfolio-custom-solutions",
+    "scoredAs": {
+      "exposure": "direct"
+    }
   },
   {
     "symbol": "APLD",
@@ -993,14 +1020,14 @@
     "name": "Teradyne",
     "theme": "robotics-automation",
     "nodes": [
-      "rob-components-actuators",
+      "rob-warehouse-industrial",
       "semi-equipment"
     ],
     "sizeBucket": "large",
-    "exposure": "second-order",
-    "whyItMatters": "Robotics suppliers need manufacturers willing to try automation on production lines.",
+    "exposure": "direct",
+    "whyItMatters": "Teradyne makes robot arms and mobile robots for factories. Chip testing is its main business.",
     "evidence": 80,
-    "evidenceSummary": "Teradyne Robotics and Analog Devices announced a partnership to develop and deploy factory robots.",
+    "evidenceSummary": "Teradyne reported US$96 million in robotics revenue for the third quarter of 2026, out of US$1.31 billion in total.",
     "financialQuality": 80,
     "liquidity": 82,
     "crowding": 40,
@@ -1011,8 +1038,16 @@
       "Robotics segment has underdelivered growth targets",
       "Mobile SOC test customer concentration"
     ],
-    "sourceDate": "2025-01-22",
-    "sourceUrl": "https://investors.teradyne.com/news-events/press-releases/detail/17/teradyne-robotics-and-analog-devices-enter-strategic-partnership-to-accelerate-the-adoption-of-ai-and-advanced-robotics-driven-collaborative-automation-in-manufacturing"
+    "sourceDate": "2026-10-27",
+    "sourceUrl": "https://www.sec.gov/Archives/edgar/data/97210/000119312526434981/ter-ex99_1.htm",
+    "roleChecked": "2026-12-31",
+    "scoredAs": {
+      "nodes": [
+        "rob-components-actuators",
+        "semi-equipment"
+      ],
+      "exposure": "second-order"
+    }
   },
   {
     "symbol": "HSAI",
@@ -1022,7 +1057,7 @@
       "rob-vision-sensors"
     ],
     "sizeBucket": "small",
-    "exposure": "direct",
+    "exposure": "supplier",
     "whyItMatters": "Laser sensors help autonomous machines judge the distance to objects.",
     "evidence": 72,
     "evidenceSummary": "At CES 2025, MOVA demonstrated a robotic mower that used Hesai’s JT16 sensor.",
@@ -1037,7 +1072,10 @@
       "Camera-only autonomy approaches reduce TAM"
     ],
     "sourceDate": "2025-01-08",
-    "sourceUrl": "https://www.hesaitech.com/ces-2025-hesais-3d-lidars-to-empower-movas-robotic-lawn-mowers/"
+    "sourceUrl": "https://www.hesaitech.com/ces-2025-hesais-3d-lidars-to-empower-movas-robotic-lawn-mowers/",
+    "scoredAs": {
+      "exposure": "direct"
+    }
   },
   {
     "symbol": "SERV",
@@ -1264,7 +1302,8 @@
       "Post-IPO lockup expiries and follow-on share supply"
     ],
     "sourceDate": "2025-11-05",
-    "sourceUrl": "https://investors.voyagertechnologies.com/news/news-details/2025/Starlab-Names-Leidos-as-Primary-Assembly-Integration-and-Testing-Provider/default.aspx"
+    "sourceUrl": "https://investors.voyagertechnologies.com/news/news-details/2025/Starlab-Names-Leidos-as-Primary-Assembly-Integration-and-Testing-Provider/default.aspx",
+    "openQuestion": "Voyager also leads the Starlab space station. No step here covers space stations yet."
   },
   {
     "symbol": "FEIM",
@@ -1377,7 +1416,7 @@
       "grid-transmission-equipment"
     ],
     "sizeBucket": "mid",
-    "exposure": "supplier",
+    "exposure": "direct",
     "whyItMatters": "Valmont supplies products for power lines and substations.",
     "evidence": 75,
     "evidenceSummary": "Its 2024 results described utility products for transmission, distribution and substation markets.",
@@ -1392,7 +1431,10 @@
       "Utility project timing is lumpy"
     ],
     "sourceDate": "2025-02-18",
-    "sourceUrl": "https://investors.valmont.com/news-releases/news-release-details/valmont-reports-fourth-quarter-and-full-year-2024-results"
+    "sourceUrl": "https://investors.valmont.com/news-releases/news-release-details/valmont-reports-fourth-quarter-and-full-year-2024-results",
+    "scoredAs": {
+      "exposure": "supplier"
+    }
   },
   {
     "symbol": "ITRI",
@@ -1428,7 +1470,7 @@
       "grid-engineering-services"
     ],
     "sizeBucket": "mid",
-    "exposure": "direct",
+    "exposure": "supplier",
     "whyItMatters": "Argan designs and builds power plants.",
     "evidence": 80,
     "evidenceSummary": "The company reported about US$1.95 billion of projects in its backlog at the end of July 2025.",
@@ -1443,7 +1485,11 @@
       "Valuation now embeds a long gas buildout"
     ],
     "sourceDate": "2025-09-04",
-    "sourceUrl": "https://arganinc.com/wp-content/uploads/2025/09/agx_99_1-Earnings-Release-FY26-Q2-Final.pdf"
+    "sourceUrl": "https://arganinc.com/wp-content/uploads/2025/09/agx_99_1-Earnings-Release-FY26-Q2-Final.pdf",
+    "openQuestion": "Argan builds power plants. Lyra found no work on the grid itself.",
+    "scoredAs": {
+      "exposure": "direct"
+    }
   },
   {
     "symbol": "MYRG",
@@ -1733,7 +1779,7 @@
       "semi-designers"
     ],
     "sizeBucket": "mega",
-    "exposure": "second-order",
+    "exposure": "direct",
     "whyItMatters": "Apple is a major customer of the foundries that manufacture its chip designs.",
     "evidence": 90,
     "evidenceSummary": "Apple said TSMC’s Arizona factory was producing tens of millions of chips for it in 2025.",
@@ -1748,7 +1794,10 @@
       "AI feature monetisation lagging hardware refresh hopes"
     ],
     "sourceDate": "2025-08-06",
-    "sourceUrl": "https://www.apple.com/newsroom/2025/08/apple-increases-us-commitment-to-600-billion-usd-announces-ambitious-program/"
+    "sourceUrl": "https://www.apple.com/newsroom/2025/08/apple-increases-us-commitment-to-600-billion-usd-announces-ambitious-program/",
+    "scoredAs": {
+      "exposure": "second-order"
+    }
   },
   {
     "symbol": "SNPS",
@@ -1758,7 +1807,7 @@
       "semi-eda-ip"
     ],
     "sizeBucket": "large",
-    "exposure": "direct",
+    "exposure": "supplier",
     "whyItMatters": "Chip designers use Synopsys software before manufacturing begins.",
     "evidence": 88,
     "evidenceSummary": "Synopsys reported US$11.4 billion in backlog across the company at the end of fiscal 2025.",
@@ -1773,7 +1822,10 @@
       "AI-native design tools could reshape EDA economics"
     ],
     "sourceDate": "2025-12-10",
-    "sourceUrl": "https://news.synopsys.com/2025-12-10-Synopsys-Posts-Financial-Results-for-Fourth-Quarter-and-Fiscal-Year-2025"
+    "sourceUrl": "https://news.synopsys.com/2025-12-10-Synopsys-Posts-Financial-Results-for-Fourth-Quarter-and-Fiscal-Year-2025",
+    "scoredAs": {
+      "exposure": "direct"
+    }
   },
   {
     "symbol": "ARM",
@@ -1783,7 +1835,7 @@
       "semi-eda-ip"
     ],
     "sizeBucket": "large",
-    "exposure": "direct",
+    "exposure": "supplier",
     "whyItMatters": "Companies can start with Arm’s building blocks when designing a custom chip.",
     "evidence": 85,
     "evidenceSummary": "Arm announced Neoverse CSS N2 for custom infrastructure chips in 2023.",
@@ -1798,7 +1850,10 @@
       "RISC-V adoption as a royalty-free alternative"
     ],
     "sourceDate": "2023-08-28",
-    "sourceUrl": "https://newsroom.arm.com/news/arm-neoverse-subsystems"
+    "sourceUrl": "https://newsroom.arm.com/news/arm-neoverse-subsystems",
+    "scoredAs": {
+      "exposure": "direct"
+    }
   },
   {
     "symbol": "TXN",
@@ -1963,7 +2018,7 @@
       "rob-humanoids-platforms"
     ],
     "sizeBucket": "mega",
-    "exposure": "second-order",
+    "exposure": "direct",
     "whyItMatters": "Tesla is testing whether it can process lithium for its own battery supply chain.",
     "evidence": 70,
     "evidenceSummary": "The company reported pilot production of lithium hydroxide at its Gulf Coast refinery.",
@@ -1978,7 +2033,11 @@
       "Key-person and governance volatility"
     ],
     "sourceDate": "2026-01-28",
-    "sourceUrl": "https://assets-ir.tesla.com/tesla-contents/IR/TSLA-Q4-2025-Update.pdf"
+    "sourceUrl": "https://assets-ir.tesla.com/tesla-contents/IR/TSLA-Q4-2025-Update.pdf",
+    "themeTieNote": "Refines some lithium itself. Mostly a buyer of minerals.",
+    "scoredAs": {
+      "exposure": "second-order"
+    }
   },
   {
     "symbol": "USAR",
@@ -2323,7 +2382,7 @@
       "def-electronics-sensors"
     ],
     "sizeBucket": "mid",
-    "exposure": "direct",
+    "exposure": "supplier",
     "whyItMatters": "Mercury supplies electronic systems to defence programmes.",
     "evidence": 70,
     "evidenceSummary": "Mercury reported US$1.4 billion of outstanding orders across its business at the end of fiscal 2025.",
@@ -2338,7 +2397,10 @@
       "Customer concentration among the large primes"
     ],
     "sourceDate": "2025-08-11",
-    "sourceUrl": "https://ir.mrcy.com/news-releases/news-release-details/mercury-systems-reports-fourth-quarter-and-fiscal-2025-results"
+    "sourceUrl": "https://ir.mrcy.com/news-releases/news-release-details/mercury-systems-reports-fourth-quarter-and-fiscal-2025-results",
+    "scoredAs": {
+      "exposure": "direct"
+    }
   },
   {
     "symbol": "HWM",
@@ -2426,7 +2488,7 @@
       "def-drone-components"
     ],
     "sizeBucket": "micro",
-    "exposure": "direct",
+    "exposure": "supplier",
     "whyItMatters": "Motors are a key component in small drones.",
     "evidence": 35,
     "evidenceSummary": "Unusual Machines announced that its Orlando drone motor factory had begun operating.",
@@ -2441,7 +2503,10 @@
       "Equity issuance funds operations"
     ],
     "sourceDate": "2025-10-31",
-    "sourceUrl": "https://www.unusualmachines.com/news/unusual-machines-brings-orlando-motor-facility-online-expanding-u-s-production-capability/"
+    "sourceUrl": "https://www.unusualmachines.com/news/unusual-machines-brings-orlando-motor-facility-online-expanding-u-s-production-capability/",
+    "scoredAs": {
+      "exposure": "direct"
+    }
   },
   {
     "symbol": "SYM",
@@ -2589,7 +2654,13 @@
     "risks": [],
     "sourceDate": "2026-08-04",
     "sourceUrl": "https://ir.amprius.com/news-events/press-releases/detail/172/amprius-technologies-reports-second-quarter-2026-financial-results-and-recent-business-highlights",
-    "roleChecked": "2026-12-31"
+    "roleChecked": "2026-12-31",
+    "scoredAs": {
+      "theme": "robotics-automation",
+      "nodes": [
+        "rob-batteries-power"
+      ]
+    }
   },
   {
     "symbol": "PANW",
@@ -2730,29 +2801,6 @@
     "roleChecked": "2026-12-31"
   },
   {
-    "symbol": "VRNS",
-    "name": "Varonis Systems",
-    "theme": "cybersecurity",
-    "nodes": [
-      "cyber-data-pqc"
-    ],
-    "sizeBucket": "mid",
-    "exposure": "direct",
-    "whyItMatters": "Varonis sells software that watches who can open sensitive company data.",
-    "evidence": 75,
-    "evidenceSummary": "Varonis reported US$774.6 million in annual recurring cloud revenue at 30 September 2026, up 42%.",
-    "financialQuality": 62,
-    "liquidity": 65,
-    "crowding": 42,
-    "hypeRisk": 35,
-    "dilutionRisk": 15,
-    "risks": [],
-    "sourceDate": "2026-11-03",
-    "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1361113/000117184326007078/exh_991.htm",
-    "roleChecked": "2026-12-31",
-    "openQuestion": "Proofpoint has agreed to buy Varonis. The sale was still pending on 3 November 2026."
-  },
-  {
     "symbol": "LDOS",
     "name": "Leidos Holdings",
     "theme": "cybersecurity",
@@ -2760,7 +2808,7 @@
       "cyber-gov-mission"
     ],
     "sizeBucket": "large",
-    "exposure": "supplier",
+    "exposure": "direct",
     "whyItMatters": "Leidos runs cyber operations for US government agencies. Cyber is one part of a much wider business.",
     "evidence": 88,
     "evidenceSummary": "US Cyber Command gave Leidos a five-year cyber operations award worth US$160 million.",
@@ -2772,7 +2820,10 @@
     "risks": [],
     "sourceDate": "2026-10-21",
     "sourceUrl": "https://www.leidos.com/insights/us-cyber-command-selects-leidos-full-spectrum-cyber-operations",
-    "roleChecked": "2026-12-31"
+    "roleChecked": "2026-12-31",
+    "scoredAs": {
+      "exposure": "supplier"
+    }
   },
   {
     "symbol": "TLS",
@@ -2831,7 +2882,7 @@
       "semi-foundries"
     ],
     "sizeBucket": "large",
-    "exposure": "supplier",
+    "exposure": "direct",
     "whyItMatters": "GlobalFoundries makes chips for other companies, including carmakers and defence suppliers.",
     "evidence": 80,
     "evidenceSummary": "GlobalFoundries announced a US government award of up to US$1.5 billion for its New York and Vermont plants.",
@@ -2847,7 +2898,10 @@
     ],
     "sourceDate": "2024-11-20",
     "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1709048/000170904824000066/a112024chipsdfa-cleanfinal.htm",
-    "roleChecked": "2026-12-31"
+    "roleChecked": "2026-12-31",
+    "scoredAs": {
+      "exposure": "supplier"
+    }
   },
   {
     "symbol": "IBM",
@@ -3089,7 +3143,10 @@
     ],
     "sourceDate": "2026-06-26",
     "sourceUrl": "https://engineering-technologies.airliquide.com/air-liquides-iter-cryoplant-operational-major-fusion-milestone",
-    "roleChecked": "2026-12-31"
+    "roleChecked": "2026-12-31",
+    "scoredAs": {
+      "exposure": "direct"
+    }
   },
   {
     "symbol": "5801.T",
@@ -3115,6 +3172,9 @@
     ],
     "sourceDate": "2026-06-15",
     "sourceUrl": "https://tokamakenergy.com/2026/06/15/furukawa-electric-and-tokamak-energy-advance-collaboration-on-uk-hts-tape-capability/",
-    "roleChecked": "2026-12-31"
+    "roleChecked": "2026-12-31",
+    "scoredAs": {
+      "exposure": "direct"
+    }
   }
 ]

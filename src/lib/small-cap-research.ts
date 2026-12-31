@@ -167,7 +167,7 @@ function governmentHighlights(company: ScoredCompany): string[] {
 }
 
 function governmentScore(company: ScoredCompany): number {
-  const theme = getTheme(company.theme);
+  const theme = getTheme(company.scoredAs?.theme ?? company.theme);
   // Highlights are listed for the reader and add no points: most award and smart-money rows are curated examples.
   return clamp(company.evidence * 0.55 + (theme?.policySupport ?? 50) * 0.25);
 }
@@ -191,7 +191,7 @@ function technicalScore(signal?: SignalRow): number {
 }
 
 function verticalScore(company: ScoredCompany): number {
-  const theme = getTheme(company.theme);
+  const theme = getTheme(company.scoredAs?.theme ?? company.theme);
   return clamp(company.score.themeFit * 0.35 + (theme?.smallCapOpportunity ?? 50) * 0.35 + (theme?.capitalFlow ?? 50) * 0.2 + (theme?.policySupport ?? 50) * 0.1);
 }
 

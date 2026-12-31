@@ -3,6 +3,7 @@
     "slug": "agi-infrastructure",
     "version": 1,
     "reviewed": "2026-12-31",
+    "finished": "AI data centres, the computing they rent out, and the complete systems installed in them",
     "includes": [
       "Data centres, and the chips, networks, cooling and power built for them"
     ],
@@ -23,6 +24,7 @@
     "slug": "space-economy",
     "version": 1,
     "reviewed": "2026-12-31",
+    "finished": "Rockets, spacecraft, ground stations and services sold from orbit",
     "includes": [
       "Rockets, satellites, space stations and the parts made for them",
       "Services sold from orbit"
@@ -43,6 +45,7 @@
     "slug": "power-grid",
     "version": 1,
     "reviewed": "2026-12-31",
+    "finished": "The grid, the equipment installed on it, and the power fed into it",
     "includes": [
       "Lines, transformers, storage and the firms that build or run the grid",
       "Power producers, and the metals that grids use"
@@ -64,6 +67,7 @@
     "slug": "nuclear-uranium",
     "version": 1,
     "reviewed": "2026-12-31",
+    "finished": "Reactors, their fuel, and the power they make",
     "includes": [
       "Uranium mining, nuclear fuel, reactors and nuclear services"
     ],
@@ -83,6 +87,7 @@
     "slug": "semiconductors",
     "version": 1,
     "reviewed": "2026-12-31",
+    "finished": "Finished chips",
     "includes": [
       "Chip designers and makers, and the tools, materials and packaging they need"
     ],
@@ -102,6 +107,7 @@
     "slug": "critical-minerals",
     "version": 1,
     "reviewed": "2026-12-31",
+    "finished": "The minerals, and the magnets and battery materials made from them",
     "includes": [
       "Mining, refining and magnets for minerals that governments call critical",
       "Equipment for those mines"
@@ -123,6 +129,7 @@
     "slug": "defence-drones",
     "version": 1,
     "reviewed": "2026-12-31",
+    "finished": "Weapons, drones, and complete defence systems and software",
     "includes": [
       "Defence contractors, military drones, counter-drone systems and their parts",
       "Software for defence forces"
@@ -143,6 +150,7 @@
     "slug": "robotics-automation",
     "version": 1,
     "reviewed": "2026-12-31",
+    "finished": "Robots",
     "includes": [
       "Robots, and the sensors, software and parts made for them"
     ],
@@ -163,6 +171,7 @@
     "slug": "cybersecurity",
     "version": 1,
     "reviewed": "2026-12-31",
+    "finished": "Security products and services",
     "includes": [
       "Products and services that protect computers, networks, identities and data"
     ],
@@ -183,6 +192,7 @@
     "slug": "quantum-computing",
     "version": 1,
     "reviewed": "2026-12-31",
+    "finished": "Quantum computers, software and networks",
     "includes": [
       "Quantum computers, and the lasers, cooling and instruments they need"
     ],
@@ -202,6 +212,7 @@
     "slug": "fusion-energy",
     "version": 1,
     "reviewed": "2026-12-31",
+    "finished": "Fusion machines and the power they would make",
     "includes": [
       "Fusion developers, their suppliers and buyers with a signed fusion deal"
     ],

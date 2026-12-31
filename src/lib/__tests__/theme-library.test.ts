@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { roleBasis, roleReviewDue, roleReviewQueue, themeDefinition, themeEvidence, THEME_LIBRARY } from '@/lib/theme-library';
-import { getCapitalEvents, getThemeCompanies, getThemes, type ThemeCompany } from '@/lib/world-radar';
+import { getCapitalEvents, getThemeCompanies, getThemes, scoreCompany, type ThemeCompany } from '@/lib/world-radar';
 
 const company = (patch: Partial<ThemeCompany>): ThemeCompany => ({
   symbol: 'ZZA', name: 'Zed A', theme: 'power-grid', nodes: [], sizeBucket: 'mid', exposure: 'direct', whyItMatters: 'It makes switches.', evidence: 50,
@@ -14,6 +14,7 @@ describe('what each theme means', () => {
     for (const { slug } of getThemes()) {
       const entry = themeDefinition(slug)!;
       expect(entry.version, slug).toBeGreaterThanOrEqual(1);
+      expect(entry.finished.length, slug).toBeGreaterThan(0);
       expect(entry.reviewed, slug).toMatch(/^\d{4}-\d{2}-\d{2}$/);
       for (const list of [entry.includes, entry.excludes, entry.aliases]) expect(list.length, slug).toBeGreaterThan(0);
       const example = getThemeCompanies(slug).find(({ symbol }) => symbol === entry.example.symbol);
@@ -66,7 +67,28 @@ describe('new evidence in a theme', () => {
   });
 });
 
+describe('one rule for the tie to a theme', () => {
+  const tie = (slug: string, symbol: string) => getThemeCompanies(slug).find((one) => one.symbol === symbol)?.exposure;
+  it('gives companies that sell the same kind of thing the same tie', () => {
+    for (const symbol of ['VRT', 'ETN', 'MOD', 'POWL']) expect(tie('agi-infrastructure', symbol), symbol).toBe('direct'); // complete equipment in the data centre
+    for (const symbol of ['TSM', 'AVGO', 'CRDO', 'ALAB', 'CEG', 'VST']) expect(tie('agi-infrastructure', symbol), symbol).toBe('supplier'); // chips, cables and power for it
+    for (const symbol of ['UMAC', 'AMPX', 'MRCY', 'HWM']) expect(tie('defence-drones', symbol), symbol).toBe('supplier'); // parts for someone else's system
+    for (const symbol of ['GFS', 'AMKR', 'AAPL', 'TXN']) expect(tie('semiconductors', symbol), symbol).toBe('direct'); // designs or makes chips
+    for (const symbol of ['SNPS', 'ARM', 'ONTO', 'ENTG']) expect(tie('semiconductors', symbol), symbol).toBe('supplier'); // tools and building blocks
+    for (const symbol of ['LDOS', 'TLS']) expect(tie('cybersecurity', symbol), symbol).toBe('direct');
+  });
+  it('leaves the June score where it was when a label is corrected', () => {
+    const june = company({ exposure: 'second-order', nodes: [] });
+    const corrected = company({ exposure: 'direct', nodes: ['agi-cooling-thermal'], theme: 'agi-infrastructure', scoredAs: { exposure: 'second-order', nodes: [], theme: 'power-grid' } });
+    expect(scoreCompany(corrected, undefined, [])).toEqual(scoreCompany(june, undefined, []));
+    expect(scoreCompany({ ...corrected, scoredAs: undefined }, undefined, []).total).not.toBe(scoreCompany(june, undefined, []).total);
+  });
+});
+
 describe('the company list', () => {
+  it('does not list a company whose shares have stopped trading', () => {
+    expect(getThemeCompanies().map(({ symbol }) => symbol)).not.toContain('VRNS');
+  });
   it('names each company once in a theme, and a role with no publication says whose view it is', () => {
     const all = getThemeCompanies();
     expect(new Set(all.map(({ symbol, theme }) => `${theme}:${symbol}`)).size).toBe(all.length);

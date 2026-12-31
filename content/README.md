@@ -47,3 +47,11 @@ through `.tsx` files, no code change, no risk of breaking a component.
 | Theme companies | `theme-companies.jsonl` | `ThemeCompany` (`src/lib/world-radar.ts`) | Theme dossiers + Small Caps |
 | Capital events | `capital-events.jsonl` | `CapitalEvent` (`src/lib/world-radar.ts`) | World Radar + theme dossiers |
 | Investors | `investors.jsonl` | `Investor` (`src/lib/world-radar.ts`) | Investor Radar + theme dossiers |
+
+**A company's tie to a theme (`exposure`).** Ask what it sells in this theme, not how big or important it is. `finished` in the theme library names the finished thing.
+
+- `direct`: it makes, builds or runs the finished thing.
+- `supplier`: it sells parts, materials, tools or power that go into it, or are used to make it.
+- `second-order`: it does neither. It buys the finished thing, invests in it, or gains from it.
+
+If two are true, take the first. When you correct a theme, step or tie, keep the old value in `scoredAs` until the research is scored again, so the June score does not move by itself.
