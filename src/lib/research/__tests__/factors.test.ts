@@ -218,6 +218,13 @@ describe('readStoredFactors', () => {
     expect(Math.min(...bars.map((at) => Date.parse(at)))).toBeGreaterThanOrEqual(NOW.getTime() - 180 * 86_400_000);
   });
 
+  it('leaves out a company from the New York day it left the market', async () => {
+    // Qorvo left on 5 Oct 2026. Both instants are 5 Oct in UTC; the first is still 4 Oct in New York.
+    const symbolsAt = async (at: string) => (await readStoredFactors(database({ stock_tickers: [{ symbol: 'A' }, { symbol: 'QRVO' }] }), new Date(at), noSessions))!.symbols;
+    expect(await symbolsAt('2026-10-05T00:55:00Z')).toEqual(['A', 'QRVO']);
+    expect(await symbolsAt('2026-10-05T22:30:00Z')).toEqual(['A']);
+  });
+
   it('keeps a failed part apart from the rest, and gives up only without the list', async () => {
     const stored = await readStoredFactors(database({ stock_tickers: [{ symbol: 'A' }], stock_candles: 'fails' }), NOW, noSessions);
     expect(stored).toMatchObject({ closes: null, scores: [] });
