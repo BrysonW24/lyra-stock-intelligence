@@ -29,7 +29,7 @@ export default async function ComparisonPage({ searchParams }: { searchParams: P
             <SourceLine source="Scores: the latest scan" />
           </>
         ) : (
-          <ComparisonLab key={start ?? 'own'} data={data} start={start} companies={filed?.companies} yearlyFailed={filed?.yearlyFailed} />
+          <ComparisonLab key={start ?? 'own'} data={data} start={start} companies={filed?.companies} unread={filed?.unread} />
         )}
       </div>
     </AppShell>

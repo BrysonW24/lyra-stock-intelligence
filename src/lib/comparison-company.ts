@@ -43,8 +43,13 @@ export function comparedCompanies(signals: readonly Priced[], values: Record<str
   return companies;
 }
 
-/** It never throws. `yearlyFailed` when sales growth and margin could not be read, which is not the same as none kept. */
-export async function readComparedCompanies(signals: readonly Priced[], now = new Date()): Promise<{ companies: ComparedCompanies; yearlyFailed: boolean }> {
+/** The figures that could not be read, as a sentence starts with them. Not the same as none kept. */
+export type UnreadFigures = 'P/E' | 'Sales growth and margin' | 'P/E, sales growth and margin';
+
+/** It never throws. The read of profit and shares gives an empty answer when it fails, so an empty one counts as failed. */
+export async function readComparedCompanies(signals: readonly Priced[], now = new Date()): Promise<{ companies: ComparedCompanies; unread: UnreadFigures | null }> {
   const [values, yearly] = await Promise.all([readCompanyValues(), keptYearly('', now.getTime()).then(({ all }) => all, () => null)]);
-  return { companies: comparedCompanies(signals, values, yearly ?? {}, now), yearlyFailed: yearly === null };
+  const noProfits = Object.keys(values).length === 0;
+  const unread = noProfits ? (yearly ? 'P/E' : 'P/E, sales growth and margin') : yearly ? null : 'Sales growth and margin';
+  return { companies: comparedCompanies(signals, values, yearly ?? {}, now), unread };
 }

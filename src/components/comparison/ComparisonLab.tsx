@@ -15,7 +15,7 @@ import { SKELETON } from '@/components/phone/Figure';
 import { ScoreLabel } from '@/components/track-record/ScoreLabel';
 import { TAP } from '@/lib/tap';
 import type { DashboardData, SignalRow } from '@/types/scanner';
-import type { ComparedCompanies } from '@/lib/comparison-company';
+import type { ComparedCompanies, UnreadFigures } from '@/lib/comparison-company';
 import { COMPARE_SPANS, SPAN_WORDS, compareFootDays, compareLines, type CompareSpan } from '@/lib/comparison-lines';
 import { loadLocalHoldings } from '@/lib/local-portfolio';
 import { besideAName, moveSession, moveWithDay } from '@/lib/home-words';
@@ -131,12 +131,12 @@ const companyFigures = (companies: ComparedCompanies): Measure[] => [
   { name: 'Operating margin', read: (s) => companies[s.symbol]?.operatingMargin ?? null, format: (v) => `${formatNumber(v, 1)}%` },
 ];
 /** Asks the server again and keeps the names the reader picked, which a reload would lose. */
-function CompanyRetry() {
+function CompanyRetry({ unread }: { unread: UnreadFigures }) {
   const router = useRouter();
   const [asking, startAsking] = useTransition();
   return (
     <div aria-busy={asking || undefined} className="grid gap-[8px] border-t border-line py-[12px]">
-      <p role="status" className="text-sub text-ink-2">Sales growth and margin did not load.</p>
+      <p role="status" className="text-sub text-ink-2">{unread} did not load.</p>
       <Action quiet onClick={() => startAsking(() => router.refresh())}>Try again</Action>
     </div>
   );
@@ -153,7 +153,7 @@ function companySource(names: SignalRow[], companies: ComparedCompanies): string
 }
 
 /** `start` is the name a link brought the reader here for: it is chosen first, in place of their own names. */
-export function ComparisonLab({ data, start, companies = NO_COMPANIES, yearlyFailed = false }: { data: DashboardData; start?: string; companies?: ComparedCompanies; yearlyFailed?: boolean }) {
+export function ComparisonLab({ data, start, companies = NO_COMPANIES, unread = null }: { data: DashboardData; start?: string; companies?: ComparedCompanies; unread?: UnreadFigures | null }) {
   const scanned = data.signals;
   const bySymbol = useMemo(() => new Map(scanned.map((s) => [s.symbol, s])), [scanned]);
   const industry = useMemo(() => new Map(data.tickers.map((t) => [t.symbol, t.industry])), [data.tickers]);
@@ -231,7 +231,7 @@ export function ComparisonLab({ data, start, companies = NO_COMPANIES, yearlyFai
   // A row is drawn once one chosen name has its figure, or a loss in place of a P/E: never a row of dashes.
   const filed = companyFigures(companies).filter((m) => chosen.some((s) => known(m.read(s)) || Boolean(m.none?.(s))));
   // Only a US company has these figures, so a failed read is not said of names that would have none.
-  const retryCompany = yearlyFailed && chosen.some((s) => !s.sample && secTicker(s.symbol) !== null);
+  const unreadHere = chosen.some((s) => !s.sample && secTicker(s.symbol) !== null) ? unread : null;
   const figures = [DAY_MOVE, ...(charted ? [OVER_PERIOD] : []), ...FIGURES, ...filed];
   const measure = sort ? [...figures, ...SCORES].find((m) => m.name === sort.measure) : undefined;
   const ordered = sort && measure ? orderNames(chosen, measure, sort.direction) : chosen;
@@ -389,7 +389,7 @@ export function ComparisonLab({ data, start, companies = NO_COMPANIES, yearlyFai
           <div className="grid min-w-0 gap-[12px]">
             <section aria-label="Side by side" className={`${CARD} px-4`}>
               <CompareTable {...table(figures, 'side by side')} />
-              {retryCompany ? <CompanyRetry /> : null}
+              {unreadHere ? <CompanyRetry unread={unreadHere} /> : null}
             </section>
             <section aria-label="Scores and signals" className={`${CARD} px-4`}>
               {/* On a phone the scores are one tap down. From 1280 both tables are open, under a plain heading. */}

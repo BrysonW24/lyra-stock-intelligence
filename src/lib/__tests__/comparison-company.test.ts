@@ -45,10 +45,15 @@ describe('the company figures on Compare', () => {
     kept.values.mockResolvedValue({ AAA: filed('AAA') });
     kept.yearly.mockRejectedValueOnce(new Error('store down'));
     const failed = await readComparedCompanies([at('AAA')], NOW);
-    expect(failed.yearlyFailed).toBe(true);
+    expect(failed.unread).toBe('Sales growth and margin');
     expect(failed.companies.AAA?.priceToProfit).toBe(25);
     kept.yearly.mockResolvedValueOnce({ own: null, all: {} });
-    expect((await readComparedCompanies([at('AAA')], NOW)).yearlyFailed).toBe(false);
+    expect((await readComparedCompanies([at('AAA')], NOW)).unread).toBeNull();
+    kept.values.mockResolvedValue({});
+    kept.yearly.mockResolvedValueOnce({ own: null, all: {} });
+    expect((await readComparedCompanies([at('AAA')], NOW)).unread).toBe('P/E');
+    kept.yearly.mockRejectedValueOnce(new Error('store down'));
+    expect((await readComparedCompanies([at('AAA')], NOW)).unread).toBe('P/E, sales growth and margin');
   });
 
   it('has no entry for a made-up row, a name with nothing kept, or one SEC does not tie to one company', () => {

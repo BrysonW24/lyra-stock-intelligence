@@ -109,9 +109,9 @@ describe('Compare names', () => {
     expect(heads(figures())).toContain('P/E');
   });
 
-  it('says when sales growth and margin did not load, asks again on a tap and keeps the names picked', () => {
+  it('says which figures did not load, asks again on a tap and keeps the names picked', () => {
     refresh.mockReset();
-    const { rerender } = render(<ComparisonLab data={data} yearlyFailed />);
+    const { rerender } = render(<ComparisonLab data={data} unread="Sales growth and margin" />);
     fireEvent.click(screen.getByRole('button', { name: 'Remove CCC' }));
     const table = screen.getByRole('region', { name: 'Side by side' });
     expect(table.textContent).toContain('Sales growth and margin did not load.');
@@ -124,7 +124,7 @@ describe('Compare names', () => {
 
   it('does not say it of names that have no such figures: ASX companies', () => {
     holds('CBA.AX', 'BHP.AX');
-    render(<ComparisonLab data={{ ...data, signals: [signal('CBA.AX', 40, 70), signal('BHP.AX', 50, 60)] }} yearlyFailed />);
+    render(<ComparisonLab data={{ ...data, signals: [signal('CBA.AX', 40, 70), signal('BHP.AX', 50, 60)] }} unread="Sales growth and margin" />);
     expect(columns()).toEqual(['CBA.AX', 'BHP.AX']);
     expect(screen.queryByText('Sales growth and margin did not load.')).toBeNull();
   });
