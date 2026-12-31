@@ -5,6 +5,7 @@ import { demoDashboardData } from '@/lib/demo-data';
 import { strongSetups } from '@/lib/strong-setups';
 import { guardStrongSetupClaims } from '../strong-setup-claims';
 import type { SignalRow } from '@/types/scanner';
+import { getSmallCapCompanies } from '@/lib/world-radar';
 import { CHAT_ANSWER, type ChatInput } from '../prompts/chat';
 
 const NOW = new Date('2026-12-11T00:30:00Z');
@@ -131,6 +132,24 @@ describe('a company with no new price while the rest of the scan has one', () =>
     const asked = buildGrounding(data, NOW, undefined, { asked: ['WOLF', 'MSFT'] });
     expect(asked).toMatch(/- WOLF: [^\n]*It has no new price while the rest of the scan does, so this score is from an older price/);
     expect(asked).not.toMatch(/- MSFT: [^\n]*no new price/);
+  });
+
+  it('lends its score to neither the small-company shortlist nor the convergence list', () => {
+    // Every small company at a score of 95: fresh, that reorders the shortlist; late, it must change nothing.
+    const small = getSmallCapCompanies().map(({ symbol }) => symbol);
+    const lists = (rows: SignalRow[]) => {
+      const given = buildGrounding({ ...demoDashboardData, signals: [row('MSFT', 'strong_setup', 80), ...rows], portfolio: [], watchlist: [] }, NOW);
+      return given.slice(given.indexOf('SMALL-CAP EMERGENCE SHORTLIST'));
+    };
+    const none = lists([]);
+    expect(none).toContain('SMALL-CAP EMERGENCE SHORTLIST');
+    expect(lists(small.map((symbol) => late(symbol, 'neutral' as SignalRow['status'], 95)))).toBe(none);
+    expect(lists(small.map((symbol) => ({ ...row(symbol, 'neutral' as SignalRow['status'], 95), sample: false })))).not.toBe(none);
+  });
+
+  it('says "has" of one late company', () => {
+    const one = buildGrounding({ ...data, late: [data.late[0]!], latestRun: { ...data.latestRun, late: { names: ['WOLF'], of: 180 } } }, NOW);
+    expect(one).toContain('LATE PRICES (1 of the 180 US names the hourly scan covers has no new price while the rest do): WOLF (last price Friday 4 December 2026).');
   });
 
   it('gives the count alone past twelve names, and no line at all when none is late', () => {

@@ -399,7 +399,7 @@ function latePriceLines(data: Pick<DashboardData, 'late' | 'latestRun' | 'signal
   const more = late.length > LATE_NAMED ? `, and ${late.length - LATE_NAMED} more` : '';
   const strong = strongSetups(data.signals.filter((s) => s.late), (s) => s.status).map((s) => s.symbol);
   return [
-    `LATE PRICES (${late.length}${of ? ` of the ${of} US names the hourly scan covers` : ''} have no new price while the rest do): ${named.join(', ')}${more}.`,
+    `LATE PRICES (${late.length}${of ? ` of the ${of} US names the hourly scan covers` : ''} ${late.length === 1 ? 'has' : 'have'} no new price while the rest do): ${named.join(', ')}${more}.`,
     'Lyra still scans each late name: never say it does not.',
     "A late name's score is from that older price, so it is left out of TOP SIGNALS, of STRONG SETUPS and of every ranking until a new price arrives, as it is on Radar and Updates.",
     'Asked about a late name, give its score with the day of its last price.',
@@ -668,7 +668,8 @@ export function buildGrounding(
   // Flagship signals are first-class to the AI: the same lifecycle + backing + value-chain the
   // /small-caps surface shows, grounded off the live scanner scores, plus the cross-signal
   // convergence intelligence (where multiple independent signals line up right now).
-  const momentumBySymbol = knownScores(data.signals);
+  // A name with no new price lends neither list its score: both rank, and its score is from an older price.
+  const momentumBySymbol = knownScores(data.signals.filter((s) => !s.late));
   const emergence = shortlist ? buildEmergenceGrounding(momentumBySymbol, fundMoves, fundStatus) : '';
   if (emergence) lines.push(emergence);
   const convergence = buildConvergenceGrounding(momentumBySymbol, now.getTime(), fundMoves, fundStatus);
