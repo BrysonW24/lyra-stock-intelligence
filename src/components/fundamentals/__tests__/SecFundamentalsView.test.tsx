@@ -257,7 +257,7 @@ describe('a company opened', () => {
   });
 
   it('says a bank\'s free cash flow is not worked out, not that its filing leaves it out', () => {
-    render(<SecFundamentalsView rows={[company('BANK', { bank: true, freeCashFlow: null })]} />);
+    render(<SecFundamentalsView rows={[company('BANK', { bank: true, freeCashFlow: null, sharesGrowth: -0.5 })]} />);
     openRow(0);
     expect(said(card('What it keeps of each dollar'))).toContain('Free cash flow-Not worked out for a bank');
     expect(said(card('What it keeps of each dollar'))).not.toContain('Not in the filing');
