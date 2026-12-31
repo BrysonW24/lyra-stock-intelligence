@@ -112,6 +112,7 @@ const reviewedHosts = new Set([
   'www.niocorp.com',
   'www.nist.gov',
   'www.nrc.gov',
+  'www.nuscalepower.com',
   'www.planet.com',
   'www.prnewswire.com',
   'www.sec.gov',

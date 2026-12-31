@@ -11,7 +11,7 @@
     "exposure": "direct",
     "whyItMatters": "Cloud and AI demand shapes how much Microsoft spends on computing equipment.",
     "evidence": 97,
-    "evidenceSummary": "Microsoft reported US$34.9 billion in capital spending in the first quarter of fiscal 2026. About half went to shorter-lived equipment such as processors.",
+    "evidenceSummary": "Microsoft reported US$45.2 billion in capital spending in the first quarter of fiscal 2027. About three quarters went to shorter-lived equipment, mainly processors.",
     "financialQuality": 97,
     "liquidity": 99,
     "crowding": 90,
@@ -22,8 +22,9 @@
       "Regulatory scrutiny of the OpenAI relationship",
       "Azure growth deceleration would compress the multiple"
     ],
-    "sourceDate": "2025-10-29",
-    "sourceUrl": "https://www.microsoft.com/en-us/investor/events/fy-2026/earnings-fy-2026-q1"
+    "sourceDate": "2026-10-28",
+    "sourceUrl": "https://www.microsoft.com/en-us/investor/events/fy-2027/earnings-fy-2027-q1",
+    "roleChecked": "2026-12-31"
   },
   {
     "symbol": "NVDA",
@@ -122,7 +123,7 @@
     "exposure": "supplier",
     "whyItMatters": "Broadcom supplies parts of the computing and networking equipment used in AI clusters.",
     "evidence": 92,
-    "evidenceSummary": "Broadcom reported US$22.3 billion of AI chip revenue in the fourth quarter of fiscal 2026. Revenue across the whole company was US$35.4 billion.",
+    "evidenceSummary": "Broadcom reported US$18.0 billion of company-wide revenue in the fourth quarter of fiscal 2025. That includes other businesses.",
     "financialQuality": 82,
     "liquidity": 97,
     "crowding": 88,
@@ -133,12 +134,11 @@
       "Custom silicon programmes can be cancelled or insourced",
       "VMware integration execution risk"
     ],
-    "sourceDate": "2026-12-09",
-    "sourceUrl": "https://www.prnewswire.com/news-releases/broadcom-inc-announces-fourth-quarter-and-fiscal-year-2026-financial-results-and-quarterly-dividend-302962491.html",
+    "sourceDate": "2025-12-11",
+    "sourceUrl": "https://investors.broadcom.com/news-releases/news-release-details/broadcom-inc-announces-fourth-quarter-and-fiscal-year-2025",
     "scoredAs": {
       "exposure": "direct"
-    },
-    "roleChecked": "2026-12-31"
+    }
   },
   {
     "symbol": "ANET",
@@ -382,7 +382,7 @@
     "exposure": "supplier",
     "whyItMatters": "Credo cables connect the equipment inside clusters of AI processors.",
     "evidence": 76,
-    "evidenceSummary": "Credo reported US$540.2 million of revenue in the three months to October 2026, about double a year earlier. It gave no separate figure for cables.",
+    "evidenceSummary": "Credo and XConn announced plans to demonstrate their equipment together. They gave no sales figure.",
     "financialQuality": 66,
     "liquidity": 62,
     "crowding": 68,
@@ -393,12 +393,11 @@
       "Connectivity standards can shift between GPU generations",
       "Valuation embeds flawless execution"
     ],
-    "sourceDate": "2026-12-01",
-    "sourceUrl": "https://investors.credosemi.com/news-events/news/news-details/2026/Credo-Technology-Group-Holding-Ltd-Reports-Second-Quarter-of-Fiscal-Year-2027-Financial-Results/default.aspx",
+    "sourceDate": "2025-03-18",
+    "sourceUrl": "https://investors.credosemi.com/news-events/news/news-details/2025/Credo-and-XConn-to-Showcase-Seamless-GPU-Cluster-at-NVIDIA-GTC/default.aspx",
     "scoredAs": {
       "exposure": "direct"
-    },
-    "roleChecked": "2026-12-31"
+    }
   },
   {
     "symbol": "ALAB",
@@ -496,7 +495,7 @@
     "exposure": "direct",
     "whyItMatters": "The number of missions gives a measure of how often Rocket Lab flies.",
     "evidence": 82,
-    "evidenceSummary": "Rocket Lab flew its 105th mission in December 2026. It was the 26th that year.",
+    "evidenceSummary": "Rocket Lab reported that Electron completed its 70th mission in August 2025.",
     "financialQuality": 50,
     "liquidity": 72,
     "crowding": 70,
@@ -507,9 +506,8 @@
       "Still free-cash-flow negative",
       "SpaceX price pressure on launch economics"
     ],
-    "sourceDate": "2026-12-27",
-    "sourceUrl": "https://investors.rocketlabcorp.com/news-releases/news-release-details/mission-success-rocket-lab-closes-out-record-breaking-2026-105th",
-    "roleChecked": "2026-12-31"
+    "sourceDate": "2025-08-23",
+    "sourceUrl": "https://investors.rocketlabcorp.com/news-releases/news-release-details/rocket-lab-successfully-launches-70th-electron-mission"
   },
   {
     "symbol": "LUNR",
@@ -813,9 +811,9 @@
     ],
     "sizeBucket": "small",
     "exposure": "direct",
-    "whyItMatters": "Production and utility contracts show two sides of the uranium business.",
+    "whyItMatters": "Mining and long-term contracts show two sides of the uranium business.",
     "evidence": 68,
-    "evidenceSummary": "Energy Fuels reported producing over a million pounds of uranium and signing two long-term sales contracts with utilities.",
+    "evidenceSummary": "Energy Fuels sold 320,000 pounds of uranium in the third quarter of 2026, 270,000 of them under long-term contracts. By then it had mined about 1.1 million pounds that year.",
     "financialQuality": 45,
     "liquidity": 52,
     "crowding": 42,
@@ -826,8 +824,9 @@
       "Rare earth economics unproven at scale",
       "Uranium production costs above tier-one peers"
     ],
-    "sourceDate": "2025-12-29",
-    "sourceUrl": "https://investors.energyfuels.com/2025-12-29-Energy-Fuels-U-S-Uranium-Business-Continues-to-Deliver%2C-with-Year-End-Production-and-Sales-Exceeding-Guidance"
+    "sourceDate": "2026-11-04",
+    "sourceUrl": "https://investors.energyfuels.com/2026-11-04-Energy-Fuels-Announces-Q3-2026-Results",
+    "roleChecked": "2026-12-31"
   },
   {
     "symbol": "MP",
@@ -1195,9 +1194,9 @@
     ],
     "sizeBucket": "small",
     "exposure": "direct",
-    "whyItMatters": "Selling a complete quantum computer gives an early indication of demand for hardware.",
+    "whyItMatters": "Orders for small quantum computers give an early indication of demand for hardware.",
     "evidence": 30,
-    "evidenceSummary": "In December 2026, Rigetti said C-DAC, a computing centre in India, had accepted a 108-qubit system. It expected to count the sale in that quarter.",
+    "evidenceSummary": "Rigetti reported orders for two nine-qubit systems alongside US$1.9 million of third-quarter 2025 revenue.",
     "financialQuality": 15,
     "liquidity": 55,
     "crowding": 65,
@@ -1208,9 +1207,8 @@
       "Technology race against far better funded rivals",
       "Revenue does not yet support the market cap"
     ],
-    "sourceDate": "2026-12-29",
-    "sourceUrl": "https://investors.rigetti.com/news-releases/news-release-details/rigetti-deploys-indias-largest-operational-quantum-computer-108",
-    "roleChecked": "2026-12-31"
+    "sourceDate": "2025-11-10",
+    "sourceUrl": "https://investors.rigetti.com/news-releases/news-release-details/rigetti-computing-reports-third-quarter-2025-financial-results"
   },
   {
     "symbol": "GSAT",
@@ -1591,9 +1589,9 @@
     ],
     "sizeBucket": "mid",
     "exposure": "supplier",
-    "whyItMatters": "The proposed Weirton transformer plant should be left out of estimates of future capacity.",
+    "whyItMatters": "Cleveland-Cliffs makes the electrical steel used in transformers for power grids.",
     "evidence": 70,
-    "evidenceSummary": "In May 2025, Cleveland-Cliffs said it would stop investing in that project.",
+    "evidenceSummary": "In October 2026, the company said a US$200 million project at its Butler Works would raise output of this steel by up to 25%. It expects to finish in early 2028.",
     "financialQuality": 45,
     "liquidity": 85,
     "crowding": 40,
@@ -1604,9 +1602,9 @@
       "High leverage into a cyclical downturn",
       "GOES is a small share of total revenue"
     ],
-    "sourceDate": "2025-05-07",
-    "sourceUrl": "https://www.clevelandcliffs.com/news/news-releases/detail/674/cleveland-cliffs-reports-first-quarter-2025-results",
-    "openQuestion": "Cleveland-Cliffs dropped its planned transformer plant in May 2025. Does its other steel still tie it to power grids?"
+    "sourceDate": "2026-10-05",
+    "sourceUrl": "https://www.clevelandcliffs.com/news/news-releases/detail/704/cleveland-cliffs-to-host-u-s-secretary-of-energy-chris",
+    "roleChecked": "2026-12-31"
   },
   {
     "symbol": "SCCO",
@@ -1697,7 +1695,7 @@
     "exposure": "direct",
     "whyItMatters": "A reviewed reactor design is one step towards building a plant. Each site still needs its own approvals.",
     "evidence": 45,
-    "evidenceSummary": "The US Nuclear Regulatory Commission approved NuScale’s US460 standard design in May 2025.",
+    "evidenceSummary": "In 2026, NuScale signed an agreement with Doosan Enerbility to make a main part of its reactor module. US regulators have approved the design. NuScale named no customer or site for the part.",
     "financialQuality": 30,
     "liquidity": 80,
     "crowding": 85,
@@ -1708,8 +1706,9 @@
       "Cash burn funded partly through equity issuance",
       "Valuation prices in orders that are not yet firm"
     ],
-    "sourceDate": "2025-05-29",
-    "sourceUrl": "https://www.nrc.gov/about-nrc/news-releases/2025/nrc-approves-standard-design-nuscale-us460-small-modular-reactor"
+    "sourceDate": "2026-11-05",
+    "sourceUrl": "https://www.nuscalepower.com/press-releases/2026/nuscale-power-reports-third-quarter-2026-results",
+    "roleChecked": "2026-12-31"
   },
   {
     "symbol": "NXE",
