@@ -679,7 +679,7 @@ def build_meaning(facts: SessionFacts) -> ReadMeaning:
                 "now": frozenset({strong_now}),
                 "prior": since(facts.prior_strong),
                 "became": since(len(facts.newly_strong)),
-                "dropped": frozenset({len(facts.lost_strong), failed}),
+                "dropped": frozenset({failed}) | since(len(facts.lost_strong)),
             },
             "watchlist": {
                 "any": frozenset({watch_now}) | since(facts.prior_watch, len(facts.newly_watch)),
@@ -695,6 +695,7 @@ def build_meaning(facts: SessionFacts) -> ReadMeaning:
         group_names={group.category: names_for(group.category, group_name(group.category)) for group in facts.group_moves},
         member={ticker.symbol: ticker.category for ticker in facts.tickers},
         status_now={ticker.symbol: status_word(ticker.status) for ticker in facts.tickers},
+        compared=facts.compared,
     )
 
 

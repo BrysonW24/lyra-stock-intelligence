@@ -1,6 +1,8 @@
 """The daily read never calls an older score "the previous session's close", nor says what changed since it."""
 from __future__ import annotations
 
+import pytest
+
 from tests.test_daily_read import PRIOR, _ny, _settings, _universe
 from workers.stock_scanner import daily_read as dr
 from workers.stock_scanner.read_meaning import count_problems
@@ -8,9 +10,9 @@ from workers.stock_scanner.read_meaning import count_problems
 FRIDAY = "2026-10-02"  # the read is about Tue 6 Oct, so Mon 5 Oct was missed
 
 
-def _facts(*missed: str, before: str = FRIDAY, daily: bool = False) -> dr.SessionFacts:
+def _facts(*missed: str, before: str = FRIDAY, daily: bool = False, leave_out: str = "") -> dr.SessionFacts:
     """The usual made-up names, where the ones in `missed` were last scanned at `before`'s close."""
-    rows = _universe()
+    rows = [row for row in _universe() if row["symbol"] != leave_out]
     for row in rows:
         if row["symbol"] in missed:
             for signal in row["stock_signals"]:
@@ -39,8 +41,53 @@ def test_a_session_nobody_was_scanned_in_leaves_out_what_changed() -> None:
     assert facts.up == 2 and facts.down == 1
 
 
-def test_the_written_read_cannot_claim_none_changed_when_it_is_not_known() -> None:
-    assert count_problems("There were no strong setups at the previous close.", dr.build_meaning(_facts(*EVERY))) == ["0 strong"]
+# Two strong setups at the close, and none that failed in the session.
+NONE_FAILED = ("NVDA", "SNOW", "GAPPY")
+
+
+def _none_failed(*missed: str) -> dr.SessionFacts:
+    facts = _facts(*missed, leave_out="AMD")
+    assert facts.status_counts == {"strong_setup": 2} and facts.invalidated == []
+    return facts
+
+
+@pytest.mark.parametrize("sentence", [
+    "There were no strong setups at the previous close.",
+    "At the previous close there were no strong setups.",
+    "There were 2 strong setups at the previous close.",
+    "2 names became strong setups.",
+    "Two strong setups newly formed.",
+    "There were no new strong setups.",
+    "No strong setups dropped out.",
+    "2 strong setups dropped out.",
+    "No setups changed status over the session.",
+    "Strong setups rose to 2 from 1.",
+    "Strong setups fell to 2.",
+])
+def test_the_written_read_cannot_say_what_was_not_scanned(sentence: str) -> None:
+    assert count_problems(sentence, dr.build_meaning(_none_failed(*NONE_FAILED)))
+
+
+@pytest.mark.parametrize("sentence", [
+    "There are now 2 strong setups.",
+    "2 strong setups at the close.",
+    "Two names are strong setups.",
+])
+def test_the_written_read_may_still_say_how_setups_stand(sentence: str) -> None:
+    assert count_problems(sentence, dr.build_meaning(_none_failed(*NONE_FAILED))) == []
+
+
+def test_a_setup_that_failed_in_the_session_may_still_be_counted() -> None:
+    assert count_problems("1 strong setup was invalidated.", dr.build_meaning(_facts(*EVERY))) == []
+
+
+def test_a_session_that_was_scanned_is_checked_as_before() -> None:
+    meaning = dr.build_meaning(_none_failed())
+    assert meaning.compared
+    for sentence in ("1 name became a strong setup.", "There was 1 strong setup at the previous close.", "Strong setups rose to 2 from 1.", "No strong setups dropped out."):
+        assert count_problems(sentence, meaning) == []
+    for sentence in ("2 names became strong setups.", "There were 2 strong setups at the previous close."):
+        assert count_problems(sentence, meaning) == ["2 strong"]
 
 
 def test_one_name_that_was_missed_is_left_out_and_the_rest_are_compared() -> None:
