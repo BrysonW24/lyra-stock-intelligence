@@ -278,8 +278,8 @@ function swappedFigure(marked: string, records: Company[]): string | undefined {
     const stop = m.index + m[0].length;
     const trailing = TRAILING.exec(text.slice(stop));
     const at = trailing ? Number(trailing[1]) : null;
-    // Another measure said since then ends what can be carried: "margins of 40%, and AMD 22%".
-    const carries = !/\b(?:profits?|margins?|prices?|shares?|stock|cash|volume|income|RSI|sales|revenues?|eps|earnings)\b/i.test(between) && !(carriesScore && /\d/.test(between.replace(/out of 100/, '')));
+    // Another measure said since then ends what can be carried: "margins of 40%, and AMD 22%", "it is 30% of your fund, versus AMD's 20%".
+    const carries = !/\b(?:profits?|margins?|prices?|shares?|stock|cash|volume|income|RSI|sales|revenues?|eps|earnings|its|it (?!(?:is|was|has)\b)\w+|you|your|weights?|weighting|fund|portfolio|holdings?|positions?|stake|allocation|book)\b|\d ?(?:%|per ?cent\b)/i.test(between) && !(carriesScore && /\d/.test(between.replace(/out of 100/, '')));
     let wrong: string | undefined;
     if (!carries && (rule === 'carried' || rule === 'trailing' || (rule === 'score' && !/score/i.test(m[0])))) {
       now = null;

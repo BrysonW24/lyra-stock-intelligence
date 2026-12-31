@@ -58,6 +58,7 @@ it.each([
   ['NVDA scores 73 compared with 48 for AMD.', SCORE],
   ['NVDA scores 73 (AMD: 48).', SCORE],
   ['NVDA\u2019s sales growth of 5.2% is lower than AMD\u2019s 5.2%.', GROWTH],
+  ['NVDA sales rose 5.2% over the last 12 months, versus AMD\u2019s 20%.', GROWTH],
 ])('stops %s', (claim, reason) => {
   expect(companyContradiction(claim, companies)).toBe(reason);
 });
@@ -120,6 +121,10 @@ it.each([
   'Did NVDA sales rise 22% and AMD sales rise 5%?',
   'AI sales rose 40% across the industry, NVDA and AMD say.',
   'NVDA\u2019s score of 48 is lower than AMD\u2019s 20-day average of 60.',
+  'NVDA sales rose 5.2% and it is 30% of your fund, versus AMD\u2019s 20%.',
+  'NVDA sales rose 5.2% and its weight in your fund is above AMD\u2019s 20%.',
+  'NVDA sales rose 5.2%, and your position is larger than AMD\u2019s 20%.',
+  'NVDA sales rose 5.2% and it is 30% of the total, versus AMD\u2019s 20%.',
   'NVDA\u2019s score of 48 is below 50, and AMD\u2019s of 73 is above it.',
 ])('leaves alone %s', (claim) => {
   expect(companyContradiction(claim, companies)).toBeUndefined();
@@ -150,6 +155,6 @@ it.each([
   expect(companyContradiction(claim, one)).toBe(GROWTH);
 });
 
-it.each(['The score is 48, led by its cloud arm.', 'Micron sales fell 9%.', 'Arm sales rose 22%.'])('still keeps %s', (claim) => {
+it.each(['The score is 48, led by its cloud arm.', 'The score is 48, and its cloud arm is growing.', 'Micron sales fell 9%.', 'Arm sales rose 22%.'])('still keeps %s', (claim) => {
   expect(companyContradiction(claim, one)).toBeUndefined();
 });
