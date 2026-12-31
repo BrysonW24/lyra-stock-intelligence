@@ -3,7 +3,8 @@ import Link from 'next/link';
 import { TickerLogo } from '@/components/TickerLogo';
 import type { WatchlistRow } from '@/types/scanner';
 import { formatListingPrice, formatVolumeRatio } from '@/lib/format';
-import { changeText, FIRST_SCAN, isKnown, SCORE_UNTESTED } from '@/lib/score-words';
+import { watchedChange } from '@/lib/score-comparison';
+import { FIRST_SCAN, isKnown, SCORE_UNTESTED } from '@/lib/score-words';
 
 /**
  * Watchlist trigger board - the meaningful version. A watchlist name only "triggers"
@@ -33,8 +34,9 @@ function reading(item: WatchlistRow): string {
   const dist = Math.abs(item.distanceToTarget);
   const scoreGap = item.targetSignalScore - item.signalScore;
   // A first scan has no move yet, so it is never "flat".
-  const momentum = !isKnown(item.scoreDelta) ? `on its ${FIRST_SCAN}` : item.scoreDelta > 0 ? 'building' : item.scoreDelta < 0 ? 'fading' : 'flat';
-  const momentumTail = !isKnown(item.scoreDelta) || item.scoreDelta === 0 ? '' : ` and ${momentum}`;
+  // A change left out over a missing trading day says nothing of which way it moves.
+  const momentum = item.changeLeftOut ? '' : !isKnown(item.scoreDelta) ? ` on its ${FIRST_SCAN}` : item.scoreDelta > 0 ? ' building' : item.scoreDelta < 0 ? ' fading' : ' flat';
+  const momentumTail = !isKnown(item.scoreDelta) || item.scoreDelta === 0 ? '' : ` and${momentum}`;
   // No explicit price target => this rule watches on signal score alone. Never describe the
   // current price as "your buy zone" (the 2026-07-27 audit V4 fix); phrase around the score.
   if (item.targetBuyZone === null) {
@@ -44,7 +46,7 @@ function reading(item: WatchlistRow): string {
       case 'approaching':
         return `Warming up - signal at ${item.signalScore}${momentumTail}, ${scoreGap > 0 ? `${scoreGap} short of your ${item.targetSignalScore} target` : `holding your ${item.targetSignalScore} target`}.`;
       case 'invalidated':
-        return `Thesis weakening - the signal rolled over (${item.signalScore}, ${changeText(item.scoreDelta, item.signalScore)}) below your ${item.targetSignalScore} target.`;
+        return `Thesis weakening - the signal rolled over (${item.signalScore}, ${watchedChange(item)}) below your ${item.targetSignalScore} target.`;
       case 'not_ready':
       default:
         return `On the bench - watching on signal only; still soft at ${item.signalScore} of a ${item.targetSignalScore} target. Add a buy price to also gate on price.`;
@@ -55,11 +57,11 @@ function reading(item: WatchlistRow): string {
     case 'triggered':
       return `Both levels reached - price is in your ${zone} buy zone and the score is ${item.signalScore}, at your ${item.targetSignalScore} target. ${SCORE_UNTESTED}`;
     case 'approaching':
-      return `Closing in - ${dist.toFixed(1)}% from your ${zone} buy zone, signal ${momentum} at ${item.signalScore}${scoreGap > 0 ? `, ${scoreGap} short of your ${item.targetSignalScore} target` : ''}.`;
+      return `Closing in - ${dist.toFixed(1)}% from your ${zone} buy zone, signal${momentum} at ${item.signalScore}${scoreGap > 0 ? `, ${scoreGap} short of your ${item.targetSignalScore} target` : ''}.`;
     case 'missed':
       return `Ran without you - cleared your ${zone} zone before the score reached your ${item.targetSignalScore} target.`;
     case 'invalidated':
-      return `Thesis weakening - the signal rolled over (${item.signalScore}, ${changeText(item.scoreDelta, item.signalScore)}) below your ${item.targetSignalScore} target.`;
+      return `Thesis weakening - the signal rolled over (${item.signalScore}, ${watchedChange(item)}) below your ${item.targetSignalScore} target.`;
     case 'not_ready':
     default:
       return `On the bench - ${dist.toFixed(1)}% from your ${zone} buy zone and the signal is still soft at ${item.signalScore} of a ${item.targetSignalScore} target.`;
@@ -137,7 +139,7 @@ export function WatchlistTriggerBoard({ rows }: { rows: WatchlistRow[] }) {
                 {scanned ? (
                   <p className="mt-1.5 font-mono text-[10px] text-ink-3">
                     RSI {Math.round(item.rsi)} · MACD hist {item.macdHistogram.toFixed(2)} · Vol {formatVolumeRatio(item.volumeRatio)} ·{' '}
-                    {isKnown(item.signalScore) && isKnown(item.scoreDelta) ? `score ${changeText(item.scoreDelta, item.signalScore)} since scan` : changeText(item.scoreDelta, item.signalScore)} <AsOfMark open={item.scoreOpen} scoredThrough={item.scoredThrough} />
+                    {isKnown(item.signalScore) && isKnown(item.scoreDelta) ? `score ${watchedChange(item)} since scan` : watchedChange(item)} <AsOfMark open={item.scoreOpen} scoredThrough={item.scoredThrough} />
                   </p>
                 ) : (
                   <p className="mt-1.5 font-mono text-[10px] text-ink-dim">
