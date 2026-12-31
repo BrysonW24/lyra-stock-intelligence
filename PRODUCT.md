@@ -46,24 +46,25 @@ These are the places where Lyra deliberately differs from how an app like this i
 | A stock page | The price and its move, then why it is worth a look. |
 | Explore | Most pages, in five groups: Your desk, Discover, Research, Practice and Learn. A few open from Settings or the foot of the menu. |
 | Ask | A question about a stock or the scan, answered in plain words from Lyra's own figures. |
-| Practice | How past signals did, Test a rule, What-if tests and a Practice account with no real money. |
+| Practice | Track Record, Test a rule, What-if tests and a Practice account with no real money. |
 | Telegram reads | Three short reads a day in Sydney time, and personal alerts. |
 | Send feedback | A friend asks for a change from inside the app. |
 
 ## What is live and what is not
 
-Checked by search on main, 25 December 2026. Search again before you repeat a line from here: this table goes out of date.
+Checked by search on main, 1 January 2027. Search again before you repeat a line from here: this table goes out of date.
 
 | On main | Drawn or asked for, not found on main |
 | --- | --- |
-| A goal on Home with progress toward it | A fair value estimate on a screen |
-| Ones to watch and one "Next for you" card on Home | One shared list where lanes recommend the next improvements |
-| Today's scan with price and move first | Scheduled research into what works in apps like this |
-| Themes with eleven themes, Cybersecurity among them | Models that learn from their own results |
+| A goal on Home with progress toward it, set on its own page | One shared list where lanes recommend the next improvements |
+| Ones to watch and one "Next for you" card on Home | Scheduled research into what works in apps like this |
+| Today's scan with price and move first | A model that retrains itself on its own results (today a person starts each retrain) |
+| Themes, Cybersecurity among them | |
 | A stock page that says what the company does and who runs it | |
 | "Needs a look" on Portfolio | |
 | A broker file import for CommSec, Stake and Interactive Brokers | |
-| How past signals did, Test a rule, What-if tests, Practice account | |
+| Track Record, Test a rule, What-if tests, Practice account | |
+| A fair value estimate for US stocks, on the stock page and a page of its own, shown only while its switch is on | |
 | Ask, and "Ask about this" on a card | |
 | Telegram reads and personal alerts | |
 | Live trading, listed as switched off | |
