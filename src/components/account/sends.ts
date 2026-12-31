@@ -105,23 +105,7 @@ export function sendsOf({ prefs, briefingsOnly, snoozedUntil, marketReads, times
   /** Why nothing the router sends can go, or null. In the senders' order: a mute, a snooze, then nowhere to send. */
   const stopped = muted ? 'Alerts are muted' : snoozeWords ?? (nowhere ? NOWHERE : null);
 
-  const stock = (): Pick<SendRow, 'value' | 'second'> => {
-    if (muted) return { value: 'Off', second: briefingsOnly ? 'Muted, and your briefs are stopped too' : 'Muted until you turn them on' };
-    if (snoozeWords) return { value: 'Off', second: briefingsOnly ? `${snoozeWords}, with no briefs until then` : snoozeWords };
-    if (briefingsOnly) return { value: 'Off', second: prefs.telegramEnabled ? 'You get up to three briefs a day instead' : 'Your briefs start once Telegram is connected' };
-    if (prefs.instantAlerts === false) return { value: 'Off', second: 'Instant alerts are off in More alerts' };
-    if (status.word === 'Not set') return { value: 'Not set', second: 'Levels you set still arrive' };
-    if (nowhere) return { value: NOT_SENDING, second: NOWHERE };
-    if (prefs.alertMode === 'quiet') return { value: 'On', second: ONLY_IMPORTANT.label };
-    const about = [
-      prefs.portfolioMovementAlerts ? 'My holdings' : null,
-      prefs.watchlistMovementAlerts && WATCHLIST_ALERTS_SENT ? 'My watchlist' : null,
-      prefs.paperTradeAlerts ? 'Practice trades' : null,
-    ].filter(Boolean);
-    return { value: 'On', second: about.length ? about.join(', ') : undefined };
-  };
-
-  const level = (): Pick<SendRow, 'value' | 'second'> => {
+  const level = ((): Pick<SendRow, 'value' | 'second'> => {
     // The stored row's own fields, so the senders' order in `levelHold` decides.
     const hold = levelHold(
       { frequency: briefingsOnly ? BRIEFINGS_ONLY : null, alerts_enabled: prefs.instantAlerts, alert_mode: prefs.alertMode, mute_all: prefs.muteAll, muted_until: snoozedUntil, level_alerts: prefs.levelAlerts },
@@ -130,6 +114,23 @@ export function sendsOf({ prefs, briefingsOnly, snoozedUntil, marketReads, times
     if (hold === 'off') return { value: 'Off' };
     if (hold) return { value: NOT_SENDING, second: LEVEL_HELD[hold] };
     return nowhere ? { value: NOT_SENDING, second: LEVEL_HELD.nowhere } : { value: 'On' };
+  })();
+
+  const stock = (): Pick<SendRow, 'value' | 'second'> => {
+    if (muted) return { value: 'Off', second: briefingsOnly ? 'Muted, and your briefs are stopped too' : 'Muted until you turn them on' };
+    if (snoozeWords) return { value: 'Off', second: briefingsOnly ? `${snoozeWords}, with no briefs until then` : snoozeWords };
+    if (briefingsOnly) return { value: 'Off', second: prefs.telegramEnabled ? 'You get up to three briefs a day instead' : 'Your briefs start once Telegram is connected' };
+    if (prefs.instantAlerts === false) return { value: 'Off', second: 'Instant alerts are off in More alerts' };
+    // Said only while the row under this one is On: with level alerts off, or nowhere to send, they do not arrive.
+    if (status.word === 'Not set') return { value: 'Not set', ...(level.value === 'On' ? { second: 'Levels you set still arrive' } : {}) };
+    if (nowhere) return { value: NOT_SENDING, second: NOWHERE };
+    if (prefs.alertMode === 'quiet') return { value: 'On', second: ONLY_IMPORTANT.label };
+    const about = [
+      prefs.portfolioMovementAlerts ? 'My holdings' : null,
+      prefs.watchlistMovementAlerts && WATCHLIST_ALERTS_SENT ? 'My watchlist' : null,
+      prefs.paperTradeAlerts ? 'Practice trades' : null,
+    ].filter(Boolean);
+    return { value: 'On', second: about.length ? about.join(', ') : undefined };
   };
 
   const read = (slot: Slot): Pick<SendRow, 'value' | 'second'> => {
@@ -158,7 +159,7 @@ export function sendsOf({ prefs, briefingsOnly, snoozedUntil, marketReads, times
     briefs: briefingsOnly,
     alerts: [
       { id: 'stock', name: 'Stock alerts', ...stock(), href: NOTIFICATIONS },
-      { id: 'level', name: 'Price levels you set', ...level(), href: NOTIFICATIONS },
+      { id: 'level', name: 'Price levels you set', ...level, href: NOTIFICATIONS },
     ],
     scheduled: briefingsOnly ? [] : [
       { id: 'morning', name: 'Morning read', ...read('morning'), href: TIMES },

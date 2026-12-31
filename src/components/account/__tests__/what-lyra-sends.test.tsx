@@ -117,6 +117,17 @@ describe('what an account is sent', () => {
     expect(row(sends, 'quiet')).toEqual(['10pm to 7am', undefined]);
   });
 
+  it('an account that never chose is not told its levels arrive when the row under it says they do not', () => {
+    // Level alerts switched off: the row under it reads Off.
+    const off = sendsOf(facts({}, { perStockPings: false, levelAlerts: false }));
+    expect(row(off, 'stock')).toEqual(['Not set', undefined]);
+    expect(row(off, 'level')).toEqual(['Off', undefined]);
+    // No place connected: the row under it reads Not sending.
+    const nowhere = sendsOf(facts({}, { perStockPings: false, telegramEnabled: false }));
+    expect(row(nowhere, 'stock')).toEqual(['Not set', undefined]);
+    expect(row(nowhere, 'level')).toEqual(['Not sending', LEVEL_HELD.nowhere]);
+  });
+
   it('instant alerts off holds a level, and leaves the summaries coming', () => {
     const sends = sendsOf(facts({}, { instantAlerts: false }));
     expect(row(sends, 'stock')).toEqual(['Off', 'Instant alerts are off in More alerts']);
