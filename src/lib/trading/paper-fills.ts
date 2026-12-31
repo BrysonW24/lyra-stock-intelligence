@@ -22,7 +22,10 @@ import { recordPaperFill, closePaperPosition } from './paper-account-store';
 import { recordFlag } from './notifications-store';
 import { persistFillIfAuthed, persistCloseIfAuthed, getPaperAccountSummaryAuthAware, type CloseNotKept, type FillRefused, type SaveOutcome } from './paper-account-repo';
 import { costIn, currencyCostOn, isOverCash, practiceRoom, type BeforeCurrencyCost, type PracticeRoom } from './paper-money';
+import { placeOpenBuy, type WaitsForOpen } from './open-buys';
+import type { ReasonGiven } from './paper-reasons';
 import { siteHasAccounts } from './site-accounts';
+import { MOST_WAITING } from './waiting-orders';
 import { realisedWords } from './no-total-words';
 
 export type BotRunStatus =
@@ -31,6 +34,8 @@ export type BotRunStatus =
   | 'proposed'
   | 'blocked_by_risk'
   | 'paper_executed'
+  /** A practice buy that is saved and waits for the market to open. `waits` says which. */
+  | 'waits_for_open'
   | 'error';
 
 export interface PaperFill {
@@ -67,6 +72,7 @@ export interface BotRun {
   /** How much of the practice account the share would be after the order, and the limit for one share, in percent. */
   accountShare?: { percent: number; limit: number };
   requiresApproval?: boolean;
+  waits?: WaitsForOpen;
   error?: string;
   /** Set when a signed-in reader's account did not keep the fill. */
   saved?: Exclude<SaveOutcome, 'saved'> | 'already_filled' | FillRefused;
@@ -261,8 +267,11 @@ function checkAtFill(intent: OrderIntent): PreTradeReport {
  *
  * `checkedPrice` is the scan's price the order was just built from. The fill is then at that price, and the scan is not
  * read again: a second reading can hold a newer price than the day, the score and the checks kept with the trade.
+ *
+ * A signed-in reader's buy is not filled here: it is saved, and waits for the market to open (open-buys.ts). `reason`
+ * is what they wrote about it, which waits with it. It is filled at once only where such a buy cannot be kept.
  */
-export async function executeBotRun(intent: OrderIntent, owner: string | null, idea?: PaperIdea, checkedPrice?: number): Promise<BotRun> {
+export async function executeBotRun(intent: OrderIntent, owner: string | null, idea?: PaperIdea, checkedPrice?: number, reason?: ReasonGiven): Promise<BotRun> {
   const data = checkedPrice === undefined ? await getDashboardData() : null;
   const signal = data?.signals.find((s) => s.symbol === intent.symbol);
   const referencePrice = checkedPrice ?? signal?.close ?? intent.notionalValue / Math.max(1, intent.quantity);
@@ -272,6 +281,13 @@ export async function executeBotRun(intent: OrderIntent, owner: string | null, i
 
   // The account's currency is read where the trade is saved, so the cost is added there and comes back with it.
   const simulatedBuy = simulatePaperFill(intent, referencePrice, null);
+  if (intent.side === 'buy') {
+    const day = intent.signalSnapshot?.priceDay;
+    const placed = await placeOpenBuy({ intent, fill: simulatedBuy, price: referencePrice, priceDay: typeof day === 'string' ? day : signal && priceDayOf(signal), idea, reason });
+    if (typeof placed === 'object') return { status: 'waits_for_open', intent, report, fill: simulatedBuy, waits: placed, ...(data && signal ? { price: orderPriceFrom(data, intent.symbol) } : {}) };
+    if (placed === 'too_many') return { status: 'error', error: `You have ${MOST_WAITING} pretend orders waiting, so cancel one first.` };
+    if (placed !== 'off') return { status: 'error', error: FILL_NOT_KEPT[placed], saved: placed };
+  }
   // Saved first: a signed-in reader is told it filled only when their account kept it. With no account
   // to save to (false) it is kept for the session, and the page says so before the tap.
   const kept = await persistFillIfAuthed(simulatedBuy, intent, idea);

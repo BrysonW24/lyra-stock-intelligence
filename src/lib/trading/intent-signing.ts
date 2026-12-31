@@ -74,6 +74,15 @@ function secret(): string {
   return ephemeralSecret;
 }
 
+/** A seal over words this server wrote and will read back later. */
+export const sealOf = (words: string): string => createHmac('sha256', secret()).update(`sealed:${words}`).digest('base64url');
+
+/** Whether these are the words that were sealed, in constant time. */
+export function sealHolds(words: string, seal: string): boolean {
+  const [ours, given] = [Buffer.from(sealOf(words)), Buffer.from(seal)];
+  return ours.length === given.length && timingSafeEqual(ours, given);
+}
+
 /** Canonical, order-stable serialisation of the claim - the exact bytes that get signed. */
 function canonical(c: IntentClaim): string {
   return JSON.stringify([c.id, c.symbol, c.side, c.quantity, c.owner, c.stage, c.tour ? 1 : 0]);

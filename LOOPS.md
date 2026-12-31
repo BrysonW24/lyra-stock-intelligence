@@ -918,7 +918,8 @@ next proposals
 What closes it: the human approval IS the loop's hinge - the bot never trades unapproved, and
 the flag feed is per-user. (Active development lane - see CHANGELOG for current state.)
 
-A limit buy, or a sale of shares held (a limit, a stop or a stop-limit), waits first, and nothing watches it:
+A market buy waits for the next open, whichever screen or command made it, so none is filled at a price that had
+already gone. A limit buy, or a sale of shares held (a limit, a stop or a stop-limit), waits as well. Nothing watches them:
 
 ```text
 reader places one -> one `open` row in paper_orders. A buy's most cost is set aside; a sale keeps nothing back
@@ -926,6 +927,8 @@ reader places one -> one `open` row in paper_orders. A buy's most cost is set as
   v
 reader opens the practice account -> settle: finished days' open, high and low, splits
   |
+  +--> the market opened: a market buy is made at that opening price, with the idea, reason and score kept in `placed` -> `filled`
+  +--> the open cost more than the practice cash: nothing is bought -> `ended`, with the figures in `placed`
   +--> a buy's price reached: one pretend buy under the order's id, dated the day it was reached -> `filled`
   +--> a sale's price reached: the shares held when it was placed are closed that day, with the order's id as the reason -> `filled`
   +--> its shares were sold by hand: `cancelled`
@@ -1336,7 +1339,7 @@ means no code reads it back. A pull request opened before this check is covered 
 | `interaction_events` | 8, 5 | read by the twin reflection; recently opened and searched tickers via `recentTickers` (no screen or answer calls it yet), pruned to 100 and 90 days by migration 111 |
 | `paper_accounts` | 9 |  |
 | `paper_equity_snapshots` | 9 |  |
-| `paper_orders` | 9 | a limit buy or a sale waits here and is read each time the practice account opens; a market line is a record beside its trade |
+| `paper_orders` | 9 | a buy at the next open, a limit buy or a sale waits here and is read each time the practice account opens (`placed` keeps what a buy at the open needs until there is a trade); any other market line is a record beside its trade |
 | `paper_positions` | 9 |  |
 | `paper_trades` | 9 |  |
 | `emerging_winner_outcomes` | 13 |  |
