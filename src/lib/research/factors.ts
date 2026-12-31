@@ -105,6 +105,14 @@ const NEWS_DAYS = 30;
 const DOWNSIDE_DAYS = 180;
 /** Fewer companies than this is no average for a theme, as world/theme-ranks.ts has it. */
 const MIN_NAMES = 3;
+/** How old each kind may be, in days, for a screen that says a figure is past it. The rest have no limit in days. */
+export const LIMIT_DAYS: Partial<Record<Factor, number>> = {
+  technical: NIGHTLY_DAYS,
+  financial: NIGHTLY_DAYS + 1,
+  insiders: INSIDER_DAYS,
+  awards: FACT_DAYS,
+  downside: NIGHTLY_DAYS,
+};
 /** The supply chain links among an instrument's themes. */
 const CHAIN_PREFIX = 'ai-';
 
