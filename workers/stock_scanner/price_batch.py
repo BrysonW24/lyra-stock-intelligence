@@ -2,8 +2,9 @@
 
 ticker_health asks whether the symbol is still the company. This asks about the bars themselves, before any is written:
 
-- batch_fault: a set with an impossible bar (two for one hour, one from the future, a high under its low, a price
-  outside its own hour) is refused whole. Nothing is stored, so what was saved before stays, under its own date.
+- checked_bars: a set with an impossible bar in its newest week (two for one hour, one from the future, a high under its
+  low, a price outside its own hour) is refused whole. Nothing is stored, so what was saved before stays, under its own
+  date. An older impossible bar is left out by itself: one bad hour in June must not hold a company back until December.
 - behind_reason: a US name whose newest bar is from an earlier session than the market's newest one is not scored. On
   28 December 2026 a company left Nasdaq, and for days its last price was scored again every half hour and counted
   as up to date.
@@ -13,6 +14,7 @@ ticker_health asks whether the symbol is still the company. This asks about the 
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Callable
 from datetime import date, datetime, timedelta
 
@@ -28,6 +30,8 @@ RANGE_TOLERANCE = 0.01
 # calendar does not know) or the source is behind for everybody, and neither says anything about one company.
 MARKET_REFERENCE = "SPY"
 HOURS_CHECKED_SESSIONS = 5
+# The bars a scan still writes or measures a move from. A fault here refuses the set.
+NEWEST = timedelta(days=7)
 _HOURLY = "1h"
 
 
@@ -44,26 +48,37 @@ def newest_session(candles: list[Candle]) -> date | None:
     return _session(max(candles, key=lambda c: c.candle_time)) if candles else None
 
 
-def batch_fault(candles: list[Candle], now: datetime) -> str | None:
-    """Why this whole set must be refused, or None. A bar with no close is not a fault: it is left out."""
-    seen: set[datetime] = set()
-    for candle in candles:
-        when = f"{candle.candle_time:%Y-%m-%d %H:%M} UTC"
-        if candle.candle_time in seen:
-            return f"the price source sent two bars for {when}"
-        seen.add(candle.candle_time)
-        if candle.candle_time > now + CLOCK_SKEW:
-            return f"the price source sent a bar from the future ({when})"
-        if candle.volume is not None and candle.volume < 0:
-            return f"the price source sent a negative volume for {when}"
-        if candle.high is None or candle.low is None:
-            continue
-        if candle.high < candle.low:
-            return f"the price source sent a high below the low for {when}"
-        for price in (candle.open, candle.close):
-            if price is not None and not candle.low * (1 - RANGE_TOLERANCE) <= price <= candle.high * (1 + RANGE_TOLERANCE):
-                return f"the price source sent a price outside its own hour for {when}"
+def _bar_fault(candle: Candle, now: datetime) -> str | None:
+    """What is impossible about one bar, or None. A bar with no close is not a fault: it is left out later."""
+    when = f"{candle.candle_time:%Y-%m-%d %H:%M} UTC"
+    if candle.candle_time > now + CLOCK_SKEW:
+        return f"the price source sent a bar from the future ({when})"
+    if candle.volume is not None and candle.volume < 0:
+        return f"the price source sent a negative volume for {when}"
+    if candle.high is None or candle.low is None:
+        return None
+    if candle.high < candle.low:
+        return f"the price source sent a high below the low for {when}"
+    for price in (candle.open, candle.close):
+        if price is not None and not candle.low * (1 - RANGE_TOLERANCE) <= price <= candle.high * (1 + RANGE_TOLERANCE):
+            return f"the price source sent a price outside its own hour for {when}"
     return None
+
+
+def checked_bars(candles: list[Candle], now: datetime) -> tuple[list[Candle], str | None]:
+    """(the bars without the older impossible ones, why the whole set must be refused or None)."""
+    times = Counter(candle.candle_time for candle in candles)
+    newest = max(times, default=now) - NEWEST
+    fit: list[Candle] = []
+    for candle in candles:
+        # Two bars for one hour: nothing says which of them is right.
+        twice = f"the price source sent two bars for {candle.candle_time:%Y-%m-%d %H:%M} UTC" if times[candle.candle_time] > 1 else None
+        fault = twice or _bar_fault(candle, now)
+        if fault and candle.candle_time >= newest:
+            return candles, fault
+        if not fault:
+            fit.append(candle)
+    return fit, None
 
 
 def behind_reason(
@@ -91,7 +106,8 @@ def market_session_reader(provider, now: Callable[[], datetime]) -> Callable[[],
         if not kept:
             try:
                 bars = provider.fetch_ohlcv(MARKET_REFERENCE, _HOURLY, 7)
-                kept.append(None if batch_fault(bars, now()) else newest_session([c for c in bars if c.close]))
+                fit, fault = checked_bars(bars, now())
+                kept.append(None if fault else newest_session([c for c in fit if c.close]))
             except Exception:  # noqa: BLE001 - the five-day rule in ticker_health still stands
                 kept.append(None)
         return kept[0]

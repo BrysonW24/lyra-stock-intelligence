@@ -10,9 +10,13 @@ import pytest
 
 from tests.test_scanner_safety import _finished, _Provider, _repo, _run
 from workers.stock_scanner.models import Candle
-from workers.stock_scanner.price_batch import batch_fault, behind_reason, market_session_reader, missing_hours
+from workers.stock_scanner.price_batch import behind_reason, checked_bars, market_session_reader, missing_hours
 
 AFTER_28_DEC = datetime(2026, 12, 29, 3, 0, tzinfo=timezone.utc)  # Monday's session is over in New York
+
+
+def batch_fault(candles, now):
+    return checked_bars(candles, now)[1]
 
 
 def bar(when: str, **more) -> Candle:
@@ -44,6 +48,24 @@ def test_two_bars_for_one_hour_and_a_bar_from_the_future_are_refused() -> None:
     good = session("2026-12-28")
     assert "two bars" in (batch_fault([*good, good[2]], AFTER_28_DEC) or "")
     assert "future" in (batch_fault([*good, bar("2026-12-29T14:30:00+00:00")], AFTER_28_DEC) or "")
+
+
+@pytest.mark.parametrize("bad", [{"high": 97.0}, {"close": 150.0}, {"volume": -1.0}])
+def test_an_old_impossible_bar_is_left_out_by_itself(bad) -> None:
+    old, new = session("2026-11-03"), session("2026-12-28")
+    assert checked_bars([replace(old[0], **bad), *old[1:], *new], AFTER_28_DEC) == ([*old[1:], *new], None)
+
+
+def test_an_old_hour_sent_twice_is_left_out_both_times() -> None:
+    old, new = session("2026-11-03"), session("2026-12-28")
+    assert checked_bars([*old, replace(old[2], close=100.0), *new], AFTER_28_DEC) == ([*old[:2], *old[3:], *new], None)
+
+
+def test_the_newest_week_refuses_and_the_day_before_it_does_not() -> None:
+    new = session("2026-12-28")
+    inside, outside = bar("2026-12-22T14:30:00+00:00", high=97.0), bar("2026-12-21T14:30:00+00:00", high=97.0)
+    assert "high below the low" in (batch_fault([inside, *new], AFTER_28_DEC) or "")
+    assert checked_bars([outside, *new], AFTER_28_DEC) == (new, None)
 
 
 def test_rounding_and_a_bar_with_no_close_are_not_faults() -> None:
@@ -116,6 +138,15 @@ def test_a_refused_set_stores_nothing_and_counts_as_not_scored(monkeypatch) -> N
     assert payload["scan_coverage"]["scored_count"] == 2 and payload["scan_coverage"]["listed_count"] == 3
     assert "high below the low" in payload["not_scored_reasons"]["BBB"]
     assert all(c.symbol != "BBB" for call in repo.save_candles.call_args_list for c in call.args[0])
+
+
+def test_a_name_with_one_old_bad_bar_is_still_scored_and_that_bar_is_not_stored(monkeypatch) -> None:
+    repo = _repo()
+    _run(monkeypatch, repo, provider=_Changed(lambda bars: [replace(bars[0], candle_time=bars[0].candle_time - timedelta(days=60), high=1.0), *bars[1:]]))
+
+    assert "BBB" in _finished(repo)["payload"]["symbols_scanned"]
+    stored = [c for call in repo.save_candles.call_args_list for c in call.args[0] if c.symbol == "BBB"]
+    assert len(stored) == 89 and all(c.high != 1.0 for c in stored)
 
 
 def test_a_name_that_stopped_trading_is_not_counted_as_scored(monkeypatch) -> None:
