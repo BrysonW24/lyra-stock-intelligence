@@ -5,7 +5,7 @@
  * Everything is about the past. Nothing here says how strong a link is, what is likely, or what to buy or sell.
  */
 import { fallScale } from '@/lib/fall-card';
-import { formatNumber, formatSignedPercent, formatWholeCurrency, roundsToNothing } from '@/lib/format';
+import { formatNumber, formatSignedPercent, formatWholeMoney, roundsToNothing } from '@/lib/format';
 import { DEFAULT_DAY_ZONE, dayInWords, withWeekday, writtenDay } from '@/lib/local-day';
 import { closeOn, exchangeOf, nyParts, US_MARKET_HALF_DAYS, type Exchange } from '@/lib/market-calendar';
 import {
@@ -34,7 +34,7 @@ const IN_AUD: SaidIn = { currency: 'AUD', aud: 1 };
 /** With no rate a US share has no worth here, so what is left is all in Australian dollars. */
 const saidIn = (currency: string, audPerUsd: number | null): SaidIn => (currency === 'USD' && audPerUsd ? { currency: 'USD', aud: audPerUsd } : IN_AUD);
 /** "A$18,309", or "US$11,870" where the page's total is in US dollars. */
-export const moneyIn = (aud: number, said: SaidIn = IN_AUD): string => formatWholeCurrency(aud / said.aud, said.currency);
+export const moneyIn = (aud: number, said: SaidIn = IN_AUD): string => formatWholeMoney(aud / said.aud, said.currency);
 /** "-A$18,309", or "+A$410" for the rare fall in which what is held rose. */
 export const changeWords = (aud: number, said: SaidIn = IN_AUD): string => `${Math.round(aud / said.aud) > 0 ? '+' : ''}${moneyIn(aud, said)}`;
 const daysWords = (count: number) => `${count} ${count === 1 ? 'day' : 'days'}`;

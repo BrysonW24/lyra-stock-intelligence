@@ -285,7 +285,7 @@ function Shared({ shared, slots }: { shared: SharedCard; slots: Map<string, Seri
   );
 }
 
-function Falls({ card, said, ofWhat, limitPct, single, onOpen }: { card: FallsCard; said: SaidIn; ofWhat: string; limitPct: number | null; single: string | null; onOpen: (name: string) => void }) {
+function Falls({ card, said: dollars, ofWhat, limitPct, single, onOpen }: { card: FallsCard; said: SaidIn; ofWhat: string; limitPct: number | null; single: string | null; onOpen: (name: string) => void }) {
   if (card.kind === 'none') {
     return (
       <div className={CARD}>
@@ -314,7 +314,7 @@ function Falls({ card, said, ofWhat, limitPct, single, onOpen }: { card: FallsCa
       <ul className={ROWS}>
         {falls.map((fall) =>
           isReady(fall) ? (
-            <FallRow key={fall.name} name={fall.name} second={`${fall.days} trading days`} onClick={() => onOpen(fall.name)} end={<span className="flex shrink-0 items-center gap-[12px] text-body font-semibold tabular-nums text-ink">{changeWords(fall.on.money, said)}{GO}</span>} />
+            <FallRow key={fall.name} name={fall.name} second={`${fall.days} trading days`} onClick={() => onOpen(fall.name)} end={<span className="flex shrink-0 items-center gap-[12px] text-body font-semibold tabular-nums text-ink">{changeWords(fall.on.money, dollars)}{GO}</span>} />
           ) : (
             <FallRow key={fall.name} name={fall.name} second={`Under half of ${ofWhat} had prices then`} value="Not enough" />
           ),
