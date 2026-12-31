@@ -193,6 +193,8 @@ interface RecipientRead extends RecipientPage {
   truncated?: boolean;
   /** How many contracts a finished search found, where that is more than are kept. */
   found?: number;
+  /** How many contracts a finished search returned with nothing committed on their record. They are not listed. */
+  empty?: number;
 }
 
 async function readAwardsForRecipient(entry: WatchlistRecipient, options: FetchAwardsOptions = {}): Promise<RecipientRead> {
@@ -255,7 +257,9 @@ async function readAwardsForRecipient(entry: WatchlistRecipient, options: FetchA
     // Keep the single-page budget. A full page without a final-page flag cannot rule out more matches.
     const morePages = data.page_metadata?.hasNext ?? data.results.length >= body.limit;
     // Keeping the largest few of a list read to its end is a choice, not a gap: it is counted, never called missing.
-    return { awards: selected, observations, succeeded: true, truncated: morePages, ...(!morePages && distinct.length > limit ? { found: distinct.length } : {}) };
+    // By record, so a nought beside an amount for the same contract is a dispute about it and not one of these.
+    const empty = morePages ? 0 : distinctAwards(awards).filter((a) => a.amountUsd != null && a.amountUsd <= 0).length;
+    return { awards: selected, observations, succeeded: true, truncated: morePages, ...(!morePages && distinct.length > limit ? { found: distinct.length } : {}), ...(empty ? { empty } : {}) };
   } catch {
     return { awards: [], succeeded: false };
   }
@@ -306,6 +310,8 @@ export interface LiveGovAwards {
   truncatedRecipients?: string[];
   /** By ticker, how many contracts a finished search found where only the largest are kept. */
   foundCounts?: Record<string, number>;
+  /** By ticker, how many a finished search returned with nothing committed on their record. They are not in `awards`. */
+  emptyCounts?: Record<string, number>;
 }
 
 /**
@@ -322,6 +328,7 @@ export async function fetchLiveGovAwardsUncached(options: FetchAwardsOptions = {
   const missingRecipients: string[] = [];
   const truncatedRecipients: string[] = [];
   const foundCounts: Record<string, number> = {};
+  const emptyCounts: Record<string, number> = {};
 
   for (let i = 0; i < watchlist.length; i += CONCURRENCY) {
     const batch = watchlist.slice(i, i + CONCURRENCY);
@@ -331,6 +338,7 @@ export async function fetchLiveGovAwardsUncached(options: FetchAwardsOptions = {
       else missingRecipients.push(batch[index]!.symbol);
       if (result.truncated) truncatedRecipients.push(batch[index]!.symbol);
       if (result.found) foundCounts[batch[index]!.symbol] = result.found;
+      if (result.empty) emptyCounts[batch[index]!.symbol] = result.empty;
       if (result.awards.length > 0) recipientsWithAwards += 1;
       pages.push(result);
     }
@@ -345,6 +353,7 @@ export async function fetchLiveGovAwardsUncached(options: FetchAwardsOptions = {
     ...(missingRecipients.length ? { missingRecipients } : {}),
     ...(truncatedRecipients.length ? { truncatedRecipients } : {}),
     ...(Object.keys(foundCounts).length ? { foundCounts } : {}),
+    ...(Object.keys(emptyCounts).length ? { emptyCounts } : {}),
   };
 }
 
@@ -373,6 +382,7 @@ interface CompanyAwards extends RecipientPage {
   /** An answer kept before `found` was counted may be marked for either limit, and stays marked until it is read again. */
   truncated?: boolean;
   found?: number;
+  empty?: number;
 }
 type Kept = Record<string, CompanyAwards>;
 
@@ -418,6 +428,7 @@ function startPass(kept: Kept, due: WatchlistRecipient[], options: FetchAwardsOp
         readAt: new Date().toISOString(), awards: read.awards, observations: read.observations,
         ...(read.truncated ? { truncated: true } : {}),
         ...(read.found ? { found: read.found } : {}),
+        ...(read.empty ? { empty: read.empty } : {}),
       };
     }
   };
@@ -471,6 +482,8 @@ export interface ResolvedGovAwards {
   truncatedRecipients?: string[];
   /** By ticker, how many contracts a finished search found where only the largest are kept. */
   foundCounts?: Record<string, number>;
+  /** By ticker, how many a finished search returned with nothing committed on their record. They are not in `awards`. */
+  emptyCounts?: Record<string, number>;
   readStatus: 'complete' | 'partial' | 'failed';
   /** The source was asked within the last few minutes and answered nothing, so these are the last good answers. */
   sourceSilent?: boolean;
@@ -491,6 +504,7 @@ function shape(live: LiveGovAwards): ResolvedGovAwards {
     ...(live.missingRecipients?.length ? { missingRecipients: live.missingRecipients } : {}),
     ...(live.truncatedRecipients?.length ? { truncatedRecipients: live.truncatedRecipients } : {}),
     ...(live.foundCounts && Object.keys(live.foundCounts).length ? { foundCounts: live.foundCounts } : {}),
+    ...(live.emptyCounts && Object.keys(live.emptyCounts).length ? { emptyCounts: live.emptyCounts } : {}),
     readStatus: recipientsSucceeded === recipientsQueried && !live.truncatedRecipients?.length ? 'complete' : recipientsSucceeded === 0 ? 'failed' : 'partial',
   };
 }
@@ -509,6 +523,7 @@ function fromKept(watchlist: WatchlistRecipient[], kept: Kept): ResolvedGovAward
       missingRecipients: watchlist.filter(({ symbol }) => !kept[symbol]).map(({ symbol }) => symbol),
       truncatedRecipients: watchlist.filter(({ symbol }) => kept[symbol]?.truncated).map(({ symbol }) => symbol),
       foundCounts: Object.fromEntries(watchlist.flatMap(({ symbol }) => (kept[symbol]?.found ? [[symbol, kept[symbol].found]] : []))),
+      emptyCounts: Object.fromEntries(watchlist.flatMap(({ symbol }) => (kept[symbol]?.empty ? [[symbol, kept[symbol].empty]] : []))),
       recipientsWithAwards: held.filter((company) => company.awards.length > 0).length,
     }),
     lastReadAt: times[times.length - 1] ?? '',

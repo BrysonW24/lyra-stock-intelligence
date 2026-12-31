@@ -117,6 +117,8 @@ export interface Winner {
   theme: string;
   /** How many contracts a finished search found, where that is more than are listed. */
   found?: number;
+  /** How many more a finished search returned with nothing committed on their record. */
+  empty?: number;
 }
 
 /** "3 contracts", or "3 largest of 48 contracts" where the search found more than are listed. */
