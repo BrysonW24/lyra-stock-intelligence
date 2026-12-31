@@ -430,9 +430,10 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ id: holding.id }),
         });
-        const result = (await res.json()) as { ok: boolean; error?: string };
+        const result = (await res.json()) as { ok: boolean; error?: string; unsure?: boolean };
         if (!result.ok) {
           setRemoveError(result.error || `Could not remove ${holding.symbol}. Try again.`);
+          if (result.unsure) router.refresh();
           return;
         }
         setHoldings((prev) => prev.filter((h) => h.id !== holding.id));
@@ -447,8 +448,9 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
         // Not while the sample is drawn: a removal started on Mine may end here, and the sample keeps its row.
         if (!readOnly) setHoldings((prev) => prev.filter((h) => h.symbol !== holding.symbol));
       }
-    } catch (err) {
-      setRemoveError(err instanceof Error ? err.message : `Could not remove ${holding.symbol}.`);
+    } catch {
+      setRemoveError(holding.id ? `Could not reach Lyra, so check whether ${holding.symbol} is still in your holdings.` : `Could not remove ${holding.symbol}.`);
+      if (holding.id) router.refresh();
     } finally {
       setRemoving(null);
     }

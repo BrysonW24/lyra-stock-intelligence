@@ -1,6 +1,6 @@
 /** The whole-portfolio frame: currencies are converted before adding, and only like is compared. */
 import { describe, expect, it } from 'vitest';
-import { compareWithIndex, coverWords, gapWords, leftOutWords, notCompared, notComparedWords, sameMoneyLines, spread } from '@/lib/portfolio-frame';
+import { compareWithIndex, coverWords, gapWords, leftOutWords, notCompared, notComparedWords, sameMoneyLines, spread, themeRows } from '@/lib/portfolio-frame';
 import { parseAdjusted } from '@/lib/market/adjusted-closes';
 import type { ActionsBySymbol } from '@/lib/request-holding-actions';
 import type { PortfolioHolding } from '@/types/scanner';
@@ -18,6 +18,22 @@ describe('how the book is spread', () => {
     expect(result.byName[0]).toEqual({ name: 'NVDA', percent: 75 });
     expect(result.byTheme).toEqual(expect.arrayContaining([{ name: 'AI', percent: 75 }, { name: 'Chips', percent: 75 }, { name: 'No theme listed', percent: 25 }]));
     expect(result.leftOut).toEqual(['VOD.L']);
+  });
+
+  it('says how much is counted in more than one theme, and nothing when none is', () => {
+    // NVDA is in AI and Chips, so its 75% is counted in both. BHP is in no theme.
+    expect(spread(book, 1.5).severalThemesPct).toBe(75);
+    expect(spread([book[1]!], 1.5).severalThemesPct).toBe(0);
+    expect(spread([], 1.5).severalThemesPct).toBe(0);
+  });
+
+  it('always shows the part with no theme, last, however small it is', () => {
+    const wide = ['AI', 'Chips', 'Cloud', 'Cars', 'Power', 'Space'].map((name, i) => ({ name, percent: 60 - i }));
+    const none = { name: 'No theme listed', percent: 2 };
+    expect(themeRows([...wide, none], 5)).toEqual([...wide.slice(0, 4), none]);
+    expect(themeRows([none, wide[0]!], 5)).toEqual([wide[0], none]);
+    // With nothing left over there is no such row, and its place goes to the next theme.
+    expect(themeRows(wide, 5)).toEqual(wide.slice(0, 5));
   });
 
   it('adds no US dollar value when there is no rate', () => {
