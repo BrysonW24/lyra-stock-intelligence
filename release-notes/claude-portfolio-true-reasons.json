@@ -1,0 +1,8 @@
+{
+  "title": "Portfolio says why a holding is flagged",
+  "highlights": [
+    "Risk raised now gives its reason, such as a score that fell from 42 to 20, in place of a note that was the same for every holding.",
+    "A holding's worst fall says when it is measured from a high over a year ago, so it no longer seems to disagree with the company's own page."
+  ],
+  "bump": "patch"
+}

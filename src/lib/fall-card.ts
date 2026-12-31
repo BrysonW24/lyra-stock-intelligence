@@ -259,6 +259,11 @@ export function fallTiles(symbols: string[], closes: ClosesBySymbol, limitPct: n
   const newest = falls.reduce((latest, { fall }) => (fall && fall.days[fall.days.length - 1]! > latest ? fall.days[fall.days.length - 1]! : latest), '');
   // The days of the longest year read, so a share listed part-way through it starts part-way along.
   const shown = falls.map(({ fall }) => (fall && !stoppedBy(fall, newest) ? fall.depths.slice(fall.days.findIndex((day) => day >= spanStart(fall, '1Y'))) : null));
+  // The company's own page measures from the highest close of the year, so a fall from an older high is a bigger one, and says so.
+  const olderHigh = falls.map(({ fall }) => {
+    const start = fall ? spanStart(fall, '1Y') : '';
+    return fall ? (deepestSince(fall, start)?.peakDay ?? start) < start : false;
+  });
   const length = Math.max(0, ...shown.map((depths) => depths?.length ?? 0));
   const tiles = falls.map(({ symbol, fall }, place): FallTile => {
     const depths = shown[place];
@@ -269,7 +274,7 @@ export function fallTiles(symbols: string[], closes: ClosesBySymbol, limitPct: n
     return {
       symbol,
       depths: [...Array<null>(length - depths.length).fill(null), ...depths],
-      words: worst === 0 ? `${now}, no fall in a year` : `${now}, ${worstWords(worst)} at worst`,
+      words: worst === 0 ? `${now}, no fall in a year` : `${now}, ${worstWords(worst)} at worst${olderHigh[place] ? ', from a high over a year ago' : ''}`,
     };
   });
   const deepest = Math.max(0, ...tiles.flatMap(({ depths }) => (depths ?? []).map((depth) => Math.abs(depth ?? 0))));

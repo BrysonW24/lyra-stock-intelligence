@@ -94,6 +94,26 @@ export const RISK_READ: Record<PortfolioHolding['riskState'], string> = {
   low_risk: 'Low risk',
 };
 
+/** The one note both score engines put on every name. It says what the score leaves out, never why a name was flagged. */
+const STANDING_NOTE = /^Signal is technical only/;
+
+/**
+ * Why a flagged holding is flagged, in the holding's own figures. The flag follows three rules (`risk_state_for` in
+ * portfolio_engine.py, and `soloRiskState`): the setup broke, it is up over 20% with an RSI over 70, or the score fell.
+ * A note that is about this name goes first. Null when the figures here do not show the rule, so nothing is made up.
+ */
+export function flagReason(h: PortfolioHolding): string | null {
+  const own = h.explanation?.riskNotes?.find((note) => !STANDING_NOTE.test(note));
+  if (own) return own;
+  if (h.riskState === 'overextended') {
+    const up = Number.isFinite(h.unrealisedPnlPercent) && !h.splitCheck ? h.unrealisedPnlPercent : 0;
+    return up > 20 && h.rsi > 70 ? `It is ${pct(up)} on what you paid, and its RSI is over 70.` : null;
+  }
+  if (h.riskState !== 'invalidated' && h.riskState !== 'elevated_risk') return null;
+  if (!isKnown(h.signalScore) || !isKnown(h.scoreDelta) || h.scoreDelta >= 0) return 'The scan that set this saw its score fall.';
+  return `Its score fell from ${Math.round(h.signalScore - h.scoreDelta)} to ${Math.round(h.signalScore)} since the reading before.`;
+}
+
 /**
  * The engine's state on a name. Without `direct`, each reads as what was measured: "buy review" is a
  * buy prompt (row 609, V9-S039), "do not add" and "hold" read as steps to take, and a stored

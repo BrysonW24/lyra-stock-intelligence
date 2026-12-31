@@ -132,6 +132,13 @@ describe('a small picture a name', () => {
     expect(bottom).toBeGreaterThanOrEqual(22);
   });
 
+  it('says when the worst fall is from a high before the year, as the company page counts only the year', () => {
+    const twoYears = (highAt: number) => series(Array.from({ length: 730 }, (_, at) => (at === highAt ? 150 : at === 600 ? 99 : 120)));
+    const words = (highAt: number) => fallTiles(['NWR'], { NWR: twoYears(highAt) }, null).tiles[0]!.words;
+    expect(words(100)).toBe('20.0% below, 34% at worst, from a high over a year ago');
+    expect(words(500)).toBe('20.0% below, 34% at worst');
+  });
+
   it('leaves the limit out of the words when there is none', () => {
     expect(fallTiles(['NWR'], { NWR: series([50, 51, 52]) }, null)).toMatchObject({ second: '1 year · all on one scale', tiles: [{ words: 'At its peak, no fall in a year' }] });
   });
