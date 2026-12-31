@@ -148,6 +148,16 @@ describe('a result is the flagged company\'s own', () => {
     expect(picksProof([qorvo('2026-09-03')], { now: LATER })).toMatchObject({ compared: 1, noPrice: [] });
   });
 
+  it('counts a bought-out idea at what its shares became, as the market test does', () => {
+    const row = qorvo('2026-09-04', { return_20d: null, scan_return_20d: null, index_return_20d: null, bought_out: { '20d': { return: 20, scan: 1, index: 5, priced: 'final' } } });
+    const proof = picksProof([row], { now: LATER });
+    expect(proof).toMatchObject({ compared: 1, beatFund: 1, noPrice: [] });
+    const month = testScore([row]).bands[0]!.horizons.find((one) => one.horizon === '20d')!;
+    expect(proof.money!.gap / proof.money!.putIn * 100).toBeCloseTo(month.index!.differencePct, 6);
+    expect(total(proof)).toBe(1);
+    expect(picksProof([row], { now: LATER, horizon: '60d' })).toMatchObject({ compared: 0, noPrice: [{ symbol: 'QRVO', day: '2026-09-04' }] });
+  });
+
   it('goes by the length of time asked for', () => {
     const row = qorvo('2026-09-04', { return_5d: 3, index_return_5d: 1 });
     expect(picksProof([row], { now: LATER, horizon: '5d' })).toMatchObject({ compared: 1, noPrice: [] });

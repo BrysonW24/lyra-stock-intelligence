@@ -314,6 +314,8 @@ export function HowTheTestWorks({ test, today = new Date().toISOString().slice(0
       : [`Each setup counts once, until its stock has been out of the band for ${NEW_SETUP_AFTER_DAYS} days.`]),
     // The rows under these say it in the ideas' own words, when the ideas are on the page.
     ...(withProof ? [] : [`${ROUND_TRIP_COST_PCT}% comes off for trading costs.`]),
+    'A rule set on 31 Dec 2026 counts a bought-out Strong setup at the buyer\'s price, or its last close, from 18 Jan 2027.',
+    ...boughtOutWords(test),
     ...leftOutWords(test),
     'To pass, Strong setups must beat both, in rising and in falling markets.',
   ];
@@ -352,6 +354,15 @@ const PROOF_RULES = [
 
 /** More companies than this are counted and not named. */
 const MOST_NAMED = 5;
+
+/** How many setups the bought-out rule has counted. Nothing until there is one. */
+function boughtOutWords({ boughtOut }: ScoreTest): string[] {
+  if (!boughtOut?.setups) return [];
+  const { setups, symbols, atLastClose } = boughtOut;
+  const names = symbols.length <= MOST_NAMED ? `: ${symbols.join(', ')}` : '';
+  const counted = `${setups} Strong ${setups === 1 ? 'setup was' : 'setups were'} bought out and ${setups === 1 ? 'counts' : 'count'} this way${names}.`;
+  return atLastClose ? [counted, `${atLastClose} of ${setups} ${atLastClose === 1 ? 'uses' : 'use'} the last close.`] : [counted];
+}
 
 /** The finished setups with no result, so nobody has to guess what the averages leave out. Nothing when there are none. */
 function leftOutWords({ leftOut }: ScoreTest): string[] {
