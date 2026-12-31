@@ -6,7 +6,8 @@
  *
  * One request reads all four. A read is kept: used as it is for six hours, and after that only for what the IMF
  * does not answer or leaves out, which is still true because every figure carries its month. With no kept copy the
- * read is 'failed' and the page says so. No database gives 'none', as commodity-prices.ts does.
+ * read is 'failed' and the page says so. The copy also holds its earlier readings, so a read as of an earlier moment
+ * gives the prices as they stood before a revision. No database gives 'none', as commodity-prices.ts does.
  */
 import { cacheGet, cacheSet } from '@/lib/cache';
 import { MONTHLY_SERIES } from '@/lib/commodities';
@@ -63,6 +64,41 @@ interface MonthRow {
 // A blank in a row for this exact series and period takes precedence over a kept price.
 // It cannot be quoted, but it must participate in the same reconciliation as a revision.
 type Observation = Omit<MonthRow, 'price'> & { price: number | null };
+
+interface Reading {
+  readAt: number;
+  rows: Observation[];
+}
+
+interface Stored extends Reading {
+  /** When these same rows were first read. Absent on a copy stored before it was kept. */
+  since?: number;
+  /** The readings a revision replaced, newest first, each with when it was first made. */
+  earlier?: Reading[];
+}
+
+/** The IMF adds or revises about once a month, so this is well past the 120 days a copy lasts. */
+const MOST_EARLIER = 24;
+
+/** The rows as Lyra held them at an instant. Null when nothing had been read by then. */
+function heldAt(stored: Stored, atMs: number): Reading | null {
+  if (stored.readAt <= atMs) return stored;
+  if (stored.since !== undefined && stored.since <= atMs) return { readAt: stored.since, rows: stored.rows };
+  return stored.earlier?.find((reading) => reading.readAt <= atMs) ?? null;
+}
+
+const sameRows = (a: Observation[], b: Observation[]) => {
+  const words = (rows: Observation[]) => rows.map((row) => `${row.code} ${row.month} ${row.price}`).sort().join('|');
+  return words(a) === words(b);
+};
+
+/** A new reading with its dates, and the reading it replaces when the two differ. */
+function dated(before: Stored | null, rows: Observation[], readAt: number): Stored {
+  if (!before) return { readAt, rows, since: readAt };
+  const since = before.since ?? before.readAt;
+  if (sameRows(before.rows, rows)) return { ...before, readAt, rows, since };
+  return { readAt, rows, since: readAt, earlier: [{ readAt: since, rows: before.rows }, ...(before.earlier ?? [])].slice(0, MOST_EARLIER) };
+}
 
 /** A quoted blank is still a supplied value. Commas and line breaks in a description
  * belong to that field, so they cannot shift the price or its scale into another column. */
@@ -152,11 +188,13 @@ export async function readMonthlyPrices(
   // a published value merely because the month turns while this reply is cached.
   const thisMonth = new Date(nowMs).toISOString().slice(0, 7);
   const eligible = (row: Observation) => /^\d{4}-(0[1-9]|1[0-2])$/.test(row.month) && row.month <= thisMonth;
-  const stored = await cacheGet<{ readAt: number; rows: Observation[] }>(CACHE_KEY);
-  // A revision may change an older month. The feed has no historical vintage selector,
-  // so neither replay a later copy nor overwrite it by asking for today's data as of an earlier instant.
-  if (stored && (!Number.isFinite(stored.readAt) || stored.readAt > nowMs)) return { status: 'failed' };
-  const kept = stored && { ...stored, rows: stored.rows.filter(eligible) };
+  const stored = await cacheGet<Stored>(CACHE_KEY);
+  // A copy from after this very request is a wrong clock. Neither trust it nor write over it.
+  if (stored && (!Number.isFinite(stored.readAt) || (stored.readAt > nowMs && nowMs >= requestedAt))) return { status: 'failed' };
+  // A revision may change an older month, and the feed has no historical vintage selector. So an earlier
+  // moment gets the reading Lyra had made by then, or nothing: never a later copy.
+  const then = stored && heldAt(stored, nowMs);
+  const kept = then && { ...then, rows: then.rows.filter(eligible) };
   const fallback = (): MonthlyPrices => (kept ? { status: 'ok', prices: pricesFrom(kept.rows, thisMonth) } : { status: 'failed' });
   // A current download cannot fill a historical cache miss or refresh a past snapshot.
   if (nowMs < requestedAt) return fallback();
@@ -167,7 +205,7 @@ export async function readMonthlyPrices(
     const read = observations(await res.text()).filter(eligible);
     if (read.length === 0) throw new Error('IMF prices: nothing readable');
     const rows = merged(kept?.rows ?? [], read);
-    await cacheSet(CACHE_KEY, { readAt: Date.now(), rows }, KEPT_SECONDS);
+    await cacheSet(CACHE_KEY, dated(stored, rows, Date.now()), KEPT_SECONDS);
     return { status: 'ok', prices: pricesFrom(rows, thisMonth) };
   } catch {
     failedUntil = nowMs + FAILURE_MEMORY_MS;
