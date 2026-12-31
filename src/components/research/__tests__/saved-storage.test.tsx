@@ -77,6 +77,7 @@ describe('the Saved page', () => {
     saved();
     expect(screen.getByRole('alert').textContent).toContain('Your saved names could not be read.');
     expect(screen.queryByText('Nothing saved yet.')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
   });
 
   it('keeps the names on screen when a later read fails', () => {

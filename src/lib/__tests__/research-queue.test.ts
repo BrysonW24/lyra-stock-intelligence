@@ -2,7 +2,7 @@
 /** The saved list, through the functions the screens call: whose it is, and what a failed read or write leaves behind. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildLocalCopy, saveProfile, DEFAULT_PROFILE } from '@/lib/account';
-import { forgetOwner } from '@/lib/device-owner';
+import { accountHere, forgetOwner } from '@/lib/device-owner';
 import { hasEarlierList, isSaved, loadQueue, queueState, removeSaved, toggleSave, updateNote, type SavedItem } from '@/lib/research-queue';
 import { installMemoryStorage } from '../../../tests/setup/memory-storage';
 
@@ -107,8 +107,49 @@ describe('a list saved before each account had its own', () => {
     expect(loadQueue().map((saved) => [saved.symbol, saved.note])).toEqual([['AAA', undefined], ['OLD', 'new words'], ['MORE', undefined]]);
   });
 
+  it('goes to the one person here when no email was ever typed, on a browser the app has already sorted', () => {
+    earlier();
+    window.localStorage.setItem('lyra.device.earlier', 'several');
+    window.localStorage.setItem('lyra.device.set-aside', '{}');
+    window.localStorage.setItem('lyra.account.profile:first', JSON.stringify(DEFAULT_PROFILE));
+    open(FIRST);
+    expect([loadQueue(), hasEarlierList()]).toEqual([[item('OLD', 'old words')], false]);
+    expect(window.localStorage.getItem(PLAIN)).toBeNull();
+    open(SECOND);
+    expect([symbols(), hasEarlierList()]).toEqual([[], false]);
+  });
+
+  it('waits for the first account here, even when a second one opens Saved before it', () => {
+    earlier();
+    open(FIRST);
+    accountHere();
+    open(SECOND);
+    expect([symbols(), copied(), hasEarlierList()]).toEqual([[], undefined, true]);
+    open(FIRST);
+    expect(symbols()).toEqual(['OLD']);
+  });
+
   it.each([
-    ['no profile is beside it', undefined, [FIRST]],
+    ['settings of another account', 'lyra.account.profile:second', '{}'],
+    ['a holding plan of another account', 'lyra.holding.plans:second', '[]'],
+    ['a trade reason of another account', 'lyra.trade.reasons:second', '[]'],
+    ['saved questions of another account', 'lyra.savedPrompts.v1:account:second', '[]'],
+    ['saved names of another account', 'lyra.researchQueue.v1:account:second', '[]'],
+    ['another account shown to own the earlier values', 'lyra.device.earlier', 'second'],
+    ['earlier settings with another email', 'lyra.device.set-aside', JSON.stringify({ 'lyra.account.profile': JSON.stringify({ email: SECOND.email }) })],
+    ['a value nobody can read', 'lyra.device.set-aside', '{broken'],
+  ])('stays where it is, unseen, beside %s', (_what, key, value) => {
+    earlier();
+    window.localStorage.setItem(key, value);
+    // And again on the next page, whatever the first one put away.
+    for (let page = 0; page < 2; page++) {
+      open(FIRST);
+      expect([symbols(), copied(), hasEarlierList()]).toEqual([[], undefined, true]);
+    }
+    expect(window.localStorage.getItem(PLAIN)).toBe(text);
+  });
+
+  it.each([
     ['the profile is another account’s', SECOND.email, [FIRST]],
     ['another account came first', FIRST.email, [SECOND, FIRST]],
     ['nobody is signed in', FIRST.email, [null]],
