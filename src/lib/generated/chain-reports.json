@@ -192,7 +192,7 @@
     "published": "2024-09-20",
     "url": "https://www.constellationenergy.com/news/2024/Constellation-to-Launch-Crane-Clean-Energy-Center-Restoring-Jobs-and-Carbon-Free-Power-to-The-Grid.html",
     "finding": "Constellation signed a 20-year agreement to sell Microsoft power from a reactor it plans to restart at Three Mile Island.",
-    "limit": "The plant was expected back online in 2028. The page does not show it running.",
+    "limit": "In September 2024 the plan was to restart it in 2028. It is a large older reactor, not a small new one. The page does not show it running.",
     "stage": "agreed",
     "period": "over 20 years"
   },
@@ -363,19 +363,6 @@
     "finding": "Sojitz began importing heavy rare earths from Lynas into Japan.",
     "limit": "The page gives no amount. Sojitz is a trader, so this does not show who uses the material. It has also helped finance Lynas.",
     "stage": "delivered"
-  },
-  {
-    "id": "min-battery-materials",
-    "supplier": "NOVONIX",
-    "customer": "PowerCo",
-    "kind": "Graphite supply agreement",
-    "publisher": "NOVONIX",
-    "published": "2024-11-25",
-    "url": "https://www.novonixgroup.com/news/novonix-and-powerco-agreement/",
-    "finding": "NOVONIX agreed to supply PowerCo, Volkswagen’s battery company, with at least 32,000 tonnes of synthetic graphite.",
-    "limit": "Supply depends on NOVONIX meeting agreed production milestones and raising finance.",
-    "stage": "agreed",
-    "period": "from 2027 to 2031"
   },
   {
     "id": "semi-power-analog",
