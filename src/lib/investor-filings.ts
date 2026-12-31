@@ -22,6 +22,7 @@ interface Position {
   added_later?: { accession?: string | null; filing_date?: string | null; counted?: boolean | null }[] | null;
   /** The day a holding was reported, when a later filing added it. */
   filed_later?: string | null;
+  filed_later_accession?: string | null;
 }
 interface OptionLine {
   cusip: string;
@@ -63,6 +64,11 @@ export function shareChangePct(shares: number | null | undefined, before: number
 export function investorFromFiling(roster: Investor, filing: FilingRow): Investor {
   const options = filing.options ?? [];
   const optionFor = (cusip: string) => options.filter((o) => o.cusip === cusip);
+  /** The later filing that added a holding: its day, and its page when the accession number gives one. */
+  const laterOf = ({ filed_later, filed_later_accession }: Position) => {
+    const url = edgarFilingUrl(filing.cik, filed_later_accession);
+    return filed_later ? { filedLater: { day: filed_later, ...(url ? { url } : {}) } } : {};
+  };
   const moves: InvestorMove[] = (filing.positions ?? []).filter((p) => !p.comparison_only).map((p) => {
     const beside = optionFor(p.cusip)
       .filter((o) => o.pct_of_shares_book != null)
@@ -77,7 +83,7 @@ export function investorFromFiling(roster: Investor, filing: FilingRow): Investo
       action: soldButOptions ? 'sold_options' : (ACTIONS[p.action] ?? 'listed'),
       ...(soldButOptions && kinds.length ? { optionsHeld: kinds.map((k) => `${k}s`).join(' and ') } : {}),
       ...(p.share_class ? { shareClass: p.share_class } : {}),
-      ...(p.filed_later ? { filedLater: p.filed_later } : {}),
+      ...laterOf(p),
       ...(p.weight_pct != null ? { weightPct: Math.round(p.weight_pct * 1000) / 1000 } : {}),
       ...(changePct != null ? { changePct } : {}),
       ...(p.shares != null ? { shares: p.shares } : {}),

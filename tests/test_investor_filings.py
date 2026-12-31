@@ -407,7 +407,7 @@ def test_a_later_filing_that_repeats_a_holding_is_named_once_and_never_used(monk
     assert _import(monkeypatch, stored=rows, subs=subs, previous_cover=doc)[0]["current"] == 1
 
 
-def _add_later(monkeypatch, tables, *, stored=(), down=False):
+def _add_later(monkeypatch, tables, *, stored=(), down=False, current=CURRENT):
     """One import where each later filing (accession ending) of the current quarter has its own table."""
     subs = _amended_current_quarter(*[("13F-HR/A", f"0000000001-26-00000{n}", f"2026-11-2{n}", "2026-09-30") for n in tables])
     monkeypatch.setattr("workers.investor_filings.main.roster", lambda: [{"id": "m1", "cik": 1}])
@@ -422,6 +422,8 @@ def _add_later(monkeypatch, tables, *, stored=(), down=False):
             if down:
                 raise OSError("down")
             return tables[n].encode()
+        if "000000000126000002" in url and not url.endswith(("index.json", "primary_doc.xml")):
+            return current.encode()
         return b"{}" if url.endswith("company_tickers.json") else fake_get(url)
 
     client = Client(stored)
@@ -439,6 +441,7 @@ def test_holdings_a_later_filing_adds_join_the_book_with_their_own_day(monkeypat
     assert row["shares_value_usd"] == before[0]["shares_value_usd"] + 696_000 == 2_000_000
     assert book["458140100"]["weight_pct"] == 34.8 and book["11135F101"]["weight_pct"] == 50
     assert book["458140100"]["filed_later"] == "2026-11-23"
+    assert book["458140100"]["filed_later_accession"] == "0000000001-26-000003"
     assert [c for c, p in book.items() if "filed_later" in p] == ["458140100"]
     assert row["positions"][0]["added_later"] == [{"accession": "0000000001-26-000003", "filing_date": "2026-11-23", "counted": True}]
     # A book with a part filed later is never called a change on the quarter before.
@@ -455,6 +458,17 @@ def test_a_later_filing_is_added_whole_or_not_at_all(monkeypatch, bad):
     assert rows[0]["shares_value_usd"] == before[0]["shares_value_usd"]
     assert "458140100" not in {p["cusip"] for p in rows[0]["positions"]}
     assert rows[0]["positions"][0]["added_later"][0]["counted"] is False
+
+
+def test_a_later_filing_is_read_in_the_units_of_the_first(monkeypatch):
+    # Half a million dollars of a 50 cent share, in dollars like the book: alone it would look like thousands.
+    _, rows = _add_later(monkeypatch, {3: table(line("PENNY CO", "111111111", 500_000, 1_000_000))})
+    assert {p["cusip"]: p["value_usd"] for p in rows[0]["positions"]}["111111111"] == 500_000
+    # A fund that files in thousands, and a US$1,200 share: alone it would look like dollars.
+    book = table(line("ONE CO", "222222222", 50_000, 1_000_000), line("TWO CO", "333333333", 30_000, 1_000_000))
+    _, rows = _add_later(monkeypatch, {3: table(line("DEAR CO", "444444444", 120_000, 100_000))}, current=book)
+    assert {p["cusip"]: p["value_usd"] for p in rows[0]["positions"]} == {"222222222": 50_000_000, "333333333": 30_000_000, "444444444": 120_000_000}
+    assert rows[0]["shares_value_usd"] == 200_000_000
 
 
 def test_the_same_holding_in_two_later_filings_is_counted_once_from_the_first(monkeypatch):

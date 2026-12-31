@@ -41,9 +41,10 @@ describe('the filing link', () => {
     const position = { cusip: '000000001', symbol: 'TEST', name: 'Test Co', weight_pct: 50, action: 'unknown' };
     const read = investorFromFiling(roster, {
       manager_id: roster.id, period_end: '2026-09-30', filing_date: '2026-11-14', form: '13F-HR', cik: '1067983', accession: '0000950123-26-011557',
-      positions: [{ ...position, added_later: [{ accession: '0000950123-26-011999', filing_date: '2026-11-20', counted: true }] }, { ...position, symbol: 'LATE', filed_later: '2026-11-20' }], options: [],
+      positions: [{ ...position, added_later: [{ accession: '0000950123-26-011999', filing_date: '2026-11-20', counted: true }] }, { ...position, symbol: 'LATE', filed_later: '2026-11-20', filed_later_accession: '0000950123-26-011999' }], options: [],
     });
     expect(read.addedLater?.[0]?.counted).toBe(true);
+    expect(read.moves[1]?.filedLater?.url).toBe(read.addedLater?.[0]?.url);
     expect(storedFundMoves([read], new Date('2026-12-31')).map(({ symbol, filingDate, form }) => [symbol, filingDate, form])).toEqual([['TEST', '2026-11-14', '13F-HR'], ['LATE', '2026-11-20', '13F-HR/A']]);
   });
 

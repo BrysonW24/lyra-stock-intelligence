@@ -20,7 +20,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Any, Callable
 
-from workers.investor_filings.parse import aggregate, build_positions, parse_info_table, tidy_name
+from workers.investor_filings.parse import aggregate, build_positions, in_thousands, parse_info_table, tidy_name
 from workers.stock_scanner.config import load_settings
 from workers.stock_scanner.logger import get_logger
 from workers.stock_scanner.supabase_repo import SupabaseRepository
@@ -115,13 +115,16 @@ def info_table_xml(cik: int, accession: str, get: Callable[[str], bytes] = http_
     return get(base + biggest["name"]).decode("utf-8", errors="replace")
 
 
-def later_lines(cik: int, period_end: str, supplements: list[dict[str, str]], book: list[dict[str, Any]],
+def later_lines(cik: int, period_end: str, supplements: list[dict[str, str]], first: str,
                 get: Callable[[str], bytes] = http_get) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """The lines later NEW HOLDINGS filings add to a quarter's book, and each filing with whether it was counted.
 
     SEC has such a filing read together with the original, so its lines belong in the book. One that names a security
     the book already has is not counted at all: it may be more shares, or the same ones told again, and the filing
-    does not say which. One that cannot be fetched raises AmendmentUnreadable, so tonight's stored row is kept."""
+    does not say which. Its values are read in the units of the `first` filing, as a line or two cannot show their own.
+    One that cannot be fetched raises AmendmentUnreadable, so tonight's stored row is kept."""
+    book = parse_info_table(first, period_end, strict=True, thousands=False)
+    thousands = in_thousands(book)
     seen = {line["cusip"] for line in book}
     added: list[dict[str, Any]] = []
     told: list[dict[str, Any]] = []
@@ -131,13 +134,13 @@ def later_lines(cik: int, period_end: str, supplements: list[dict[str, str]], bo
         except Exception as exc:  # noqa: BLE001
             raise AmendmentUnreadable(f"later holdings: {type(exc).__name__}") from exc
         try:
-            lines = parse_info_table(table, period_end, strict=True)
+            lines = parse_info_table(table, period_end, strict=True, thousands=thousands)
         except (ValueError, ET.ParseError):
             lines = []
         counted = bool(lines) and not seen & {line["cusip"] for line in lines}
         if counted:
             seen |= {line["cusip"] for line in lines}
-            added += [{**line, "filed": filing["filing_date"]} for line in lines]
+            added += [{**line, "filing": filing} for line in lines]
         else:
             LOGGER.warning("13F-HR/A %s: its added holdings are not counted (repeated or unreadable)", filing["accession"])
         told.append({"accession": filing["accession"], "filing_date": filing["filing_date"], "counted": counted})
@@ -291,7 +294,7 @@ def build_row(manager: dict[str, Any], filing: dict[str, str], current: str, pre
     current_lines = parse_info_table(current, filing["period_end"], strict=True)
     previous_lines = parse_info_table(previous, prior.get("period_end", "2023-01-01"), strict=True) if previous else []
     cur = aggregate(current_lines + (added_lines or []))
-    filed_later = {line["cusip"]: line["filed"] for line in added_lines or []}
+    filed_later = {line["cusip"]: line["filing"] for line in added_lines or []}
     verified = bool(original_pair and covers and previous_lines
                     and _full_report(covers[0], int(manager["cik"]), filing, len(current_lines))
                     and _full_report(covers[1], int(manager["cik"]), prior, len(previous_lines)))
@@ -334,7 +337,8 @@ def build_row(manager: dict[str, Any], filing: dict[str, str], current: str, pre
             item["share_class"] = classes[item["cusip"]]  # the ticker is the ISSUER's; this line is not its common stock
         item["name"] = tidy_name(item["name"])
         if item["cusip"] in filed_later:
-            item["filed_later"] = filed_later[item["cusip"]]  # the day this holding was reported, after the row's own filing
+            filed = filed_later[item["cusip"]]  # the filing that reported this holding, after the row's own
+            item.update(filed_later=filed["filing_date"], filed_later_accession=filed["accession"])
     return {
         "manager_id": manager["id"], "period_end": filing["period_end"], "cik": str(manager["cik"]), "accession": filing["accession"],
         "form": filing["form"], "filing_date": filing["filing_date"],
@@ -394,7 +398,7 @@ def run(client: Any, get: Callable[[str], bytes] = http_get, post=None) -> dict[
             covers = [get(ARCHIVE.format(cik=cik_int, acc=f["accession"].replace("-", "")) + "primary_doc.xml")
                       for f in filings] if original_pair else None
             added_lines, added_later = later_lines(
-                cik_int, newest["period_end"], later, parse_info_table(current, newest["period_end"], strict=True), get) if later else ([], [])
+                cik_int, newest["period_end"], later, current, get) if later else ([], [])
             if by_name is None:
                 by_name = name_symbols(get)
             row = build_row(manager, newest, current, previous, known, post, by_name,

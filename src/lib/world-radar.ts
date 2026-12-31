@@ -165,8 +165,8 @@ export interface InvestorMove {
   note?: string;
   /** Set when the ticker is the issuer's but the line is not its common share: what OpenFIGI calls it ("a bond or note", "Preferred"). */
   shareClass?: string;
-  /** The day this holding was reported, when a later filing added it to the quarter. */
-  filedLater?: string;
+  /** The later filing that added this holding to the quarter: the day it was filed, and its EDGAR page. */
+  filedLater?: { day: string; url?: string };
 }
 
 export interface Investor {
@@ -328,7 +328,7 @@ export function storedFundMoves(investors: Investor[], now: Date = new Date()): 
         action: change && tooFarBack ? 'listed' : move.action,
         ...(change && gap !== null && !tooFarBack ? { comparedWith: inv.previousPeriodEnd } : {}),
         periodEnd: inv.periodEnd,
-        filingDate: move.filedLater ?? inv.filingDate,
+        filingDate: move.filedLater?.day ?? inv.filingDate,
         form: move.filedLater ? '13F-HR/A' : inv.filingType,
       });
     }

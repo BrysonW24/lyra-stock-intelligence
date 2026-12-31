@@ -179,7 +179,7 @@ describe('InvestorRadar - the filing link', () => {
     const url = 'https://www.sec.gov/Archives/edgar/data/1/000000000126000003/0000000001-26-000003-index.htm';
     const later = { addedLater: [{ filingDate: '2026-11-20', url, counted: true }] };
     const made = { symbol: 'MADE', name: 'Made Up Co', action: 'listed' as const, weightPct: 5 };
-    render(<InvestorRadar investors={[sec({ ...later, moves: [{ ...made, filedLater: '2026-11-20' }, { ...made, symbol: 'OLD', name: 'Older Co' }] })]} themesBySlug={{}} smallCapSymbols={[]} />);
+    render(<InvestorRadar investors={[sec({ ...later, moves: [{ ...made, filedLater: { day: '2026-11-20', url } }, { ...made, symbol: 'OLD', name: 'Older Co' }] })]} themesBySlug={{}} smallCapSymbols={[]} />);
     open(/Manager l/);
     expect(wordsOf(screen.getByTestId('added-later'))).toContain('Holdings added in a later filing are counted here.');
     expect(screen.getByText('Added: Made Up Co.')).toBeTruthy();

@@ -250,7 +250,7 @@ function ManagerOpened({ inv, year, themesBySlug, smallCapSet, names, beside }: 
       )}
       {sec && inv.addedLater?.map(({ filingDate, url, counted }) => (
         <div key={url} data-testid="added-later" className="text-xs text-ink-3">
-          {counted ? <LaterNames names={inv.moves.filter(({ filedLater }) => filedLater === filingDate).map(({ name }) => name)} /> : <p>Holdings added in a later filing are not shown here.</p>}
+          {counted ? <LaterNames names={inv.moves.filter(({ filedLater }) => filedLater?.url === url).map(({ name }) => name)} /> : <p>Holdings added in a later filing are not shown here.</p>}
           <a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[44px] items-center text-blue-info underline underline-offset-2">
             {`Filed ${dayWritten(filingDate)} (opens EDGAR)`}
           </a>
