@@ -18,7 +18,8 @@ Honesty notes:
   * A present index with NO filings in the window is a REAL zero (insiders reportably did nothing),
     not missing data - it is emitted as 0.0. An incomplete read has no net.
   * Grants, awards, option exercises and other non-discretionary codes are EXCLUDED - only open
-    market P/S carry intent.
+    market P/S carry intent. They are kept apart in `other`, for a reader who asks about them, and nothing
+    adds them to a purchase, a sale or a score.
   * Point-in-time by `filed`: a backtest window uses filings FILED inside it, the same knowledge
     discipline as the EDGAR fundamentals.
 """
@@ -86,11 +87,30 @@ def form4_issuer_matches(text: str, cik: int) -> bool:
     return type(cik) is int and cik > 0 and issuer.isascii() and issuer.isdecimal() and int(issuer) == cik
 
 
+def _other_line(tx: ET.Element, code: str, shares: Optional[float], acquired: str) -> dict:
+    """A share line that is neither P nor S, as the form gives it. What it does not give plainly is None."""
+    return {
+        "date": tx.findtext("transactionDate/value"),
+        "code": code,
+        "direction": {"A": "in", "D": "out"}.get(acquired),
+        "shares": shares if shares is not None and math.isfinite(shares) and shares > 0 else None,
+    }
+
+
+def _other_on_file(line: dict, filed: str, url: str) -> dict:
+    """The line with its filing. A day that is not one, or falls after the filing, is not shown as one."""
+    try:
+        day = date.fromisoformat(line.get("date") or "").isoformat()
+    except ValueError:
+        day = None
+    return {**line, "date": day if day and day <= filed else None, "filed": filed, "url": url}
+
+
 def parse_form4_xml(text: str) -> dict:
-    """Pure: one Form 4 XML -> {net_usd, buy_usd, sell_usd, n_transactions, transactions} and, where
+    """Pure: one Form 4 XML -> {net_usd, buy_usd, sell_usd, n_transactions, transactions, other} and, where
     the form says it, `role`: who filed. Unparseable or non-transactional documents produce zeros
     with n_transactions=0 (never a crash, never a guess)."""
-    out = {"net_usd": 0.0, "buy_usd": 0.0, "sell_usd": 0.0, "n_transactions": 0, "transactions": []}
+    out = {"net_usd": 0.0, "buy_usd": 0.0, "sell_usd": 0.0, "n_transactions": 0, "transactions": [], "other": []}
     try:
         # Strip default namespaces so element names match regardless of schema version.
         cleaned = re.sub(r'xmlns="[^"]+"', "", text, count=1)
@@ -109,12 +129,14 @@ def parse_form4_xml(text: str) -> dict:
 
     for tx in root.iter("nonDerivativeTransaction"):
         code = (tx.findtext("transactionCoding/transactionCode") or "").strip().upper()
-        if code not in _BUY_SELL_CODES:
-            continue
         shares = num(tx.find("transactionAmounts/transactionShares"))
         price = num(tx.find("transactionAmounts/transactionPricePerShare"))
         acq = (tx.findtext("transactionAmounts/transactionAcquiredDisposedCode/value")
                or tx.findtext("transactionAmounts/transactionAcquiredDisposedCode") or "").strip().upper()
+        if code not in _BUY_SELL_CODES:
+            if re.fullmatch(r"[A-Z]", code):
+                out["other"].append(_other_line(tx, code, shares, acq))
+            continue
         if (shares is None or not math.isfinite(shares) or shares <= 0
                 or price is None or not math.isfinite(price) or price < 0
                 or not ((code == "P" and acq == "A") or (code == "S" and acq == "D"))):
@@ -241,6 +263,8 @@ def sponsorship_features(cik: Optional[int], bundle: Optional[dict], cache_dir: 
     net = 0.0
     read = 0
     filings: list[dict] = []
+    other: list[dict] = []
+    other_not_kept = 0
     details_complete = True
     missing_document = False
     for entry in reading:
@@ -253,10 +277,15 @@ def sponsorship_features(cik: Optional[int], bundle: Optional[dict], cache_dir: 
             details_complete = False  # older cached summaries did not retain trade details
         net += parsed["net_usd"]
         read += 1
+        url = FORM4_DOC_URL.format(cik=int(cik), accession_nodash=entry["accession"].replace("-", ""), doc=_strip_xsl(entry.get("doc", "")))
+        if "other" in parsed:
+            other += [_other_on_file(line, entry["filed"], url) for line in parsed["other"]]
+        else:
+            other_not_kept += 1  # cached before these lines were kept: not known, never "none"
         if parsed.get("transactions"):
             filings.append({
                 "filed": entry["filed"],
-                "url": FORM4_DOC_URL.format(cik=int(cik), accession_nodash=entry["accession"].replace("-", ""), doc=_strip_xsl(entry.get("doc", ""))),
+                "url": url,
                 "transactions": parsed["transactions"],
                 "read_at": parsed.get("read_at"),
                 **({"company": company} if company else {}),
@@ -265,7 +294,7 @@ def sponsorship_features(cik: Optional[int], bundle: Optional[dict], cache_dir: 
             })
     if read == 0 or missing_document:
         return None  # A partial net is not the window's net; unavailable beats an undercount.
-    out: dict = {"form4_filings_90d": len(window)}
+    out: dict = {"form4_filings_90d": len(window), "recent_other": other, "other_not_kept": other_not_kept}
     if details_complete:
         out["recent_filings"] = filings
     if truncated:

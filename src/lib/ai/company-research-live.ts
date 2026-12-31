@@ -147,13 +147,22 @@ function otherDetails(other: readonly Form4Other[], read: number, cik: number | 
 }
 
 /** A question about shares an insider was given, or gave up, rather than bought or sold. */
-const ASKS_OTHER_CODES = /\b(?:grant(?:s|ed)?|(?:stock|share|equity) awards?|vest(?:s|ed|ing)?|exercis(?:e|es|ed|ing)|gift(?:s|ed)?|withheld)\b/i;
+const ASKS_OTHER_CODES = /\b(?:grant(?:s|ed)?|(?:stock|share|equity) awards?|vest(?:s|ed|ing)?|exercis(?:e|es|ed|ing)|gift(?:s|ed)?|withheld|(?:stock|share|employee) options?)\b/i;
 const NOT_KEPT = ['This read keeps purchases and sales only.', 'It does not hold grants, option exercises, gifts or shares withheld for tax, so it cannot say whether there were any.'];
+/** Form 4 lists options and other rights in a second table, which neither read opens (./sec/form4.ts, form4_source.py). Readers see this line too, so it is a fact, never an order to the model. */
+const SHARES_ONLY = 'Lyra reads the share table of each Form 4, not the table of options and other rights, so an option grant may be missing and Lyra cannot say there was none.';
 
-/** The nightly scan keeps no other codes, so a question about a grant is told that, never that there was none. */
+/** What the read cannot say of grants and the like, whoever read it, so a question about one is never told there was none. */
 function sayNotKept(lines: ResearchLine[], insiders: CompanyFacts['insiders'], question: string): ResearchLine[] {
-  if (insiders?.status !== 'available' || insiders.origin !== 'scan' || !ASKS_OTHER_CODES.test(question)) return lines;
-  return lines.map((line) => (line.title.startsWith(INSIDER_TITLE) ? { ...line, more: [...(line.more ?? []), ...NOT_KEPT] } : line));
+  if (insiders?.status !== 'available' || !ASKS_OTHER_CODES.test(question)) return lines;
+  const older = insiders.otherNotKept ?? 0;
+  const said = insiders.origin === 'scan' && !insiders.other
+    ? NOT_KEPT
+    : [
+      ...(older > 0 ? [`Lyra read ${older} of these filings before it kept grants, option exercises, gifts and shares withheld for tax, so there may be more of them.`] : []),
+      SHARES_ONLY,
+    ];
+  return lines.map((line) => (line.title.startsWith(INSIDER_TITLE) ? { ...line, more: [...(line.more ?? []), ...said] } : line));
 }
 
 function annualMargins({ marginFiling, periodEnd, filed, grossMargin, operatingMargin }: AnnualFigures) {

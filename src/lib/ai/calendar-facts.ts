@@ -23,6 +23,8 @@ export const CALENDAR_EMPTY = 'CALENDAR: Lyra\'s stored calendar';
 export const CALENDAR_UNREAD = 'CALENDAR: Lyra could not read its stored calendar just now.';
 const MINE_EMPTY = '- Your held and watched names: nothing on the calendar in this window.';
 const askedEmpty = (symbol: string) => `- ${symbol}, asked about: nothing on the calendar in this window.`;
+/** Capitals in an answer that are not a company. */
+const NOT_A_NAME: ReadonlySet<string> = new Set(['I', 'US', 'ASX']);
 /** Marks the asked company's next date when it falls after the window. */
 const AFTER_WINDOW = ', after this window;';
 
@@ -145,11 +147,11 @@ export function calendarNothingComing(sentence: string, context: string): string
   }
   if (context.includes(CALENDAR_HEAD)) {
     if (scoped && ABOUT_YOUR_NAMES.test(sentence) && context.includes(MINE_EMPTY)) return null;
-    // "Nothing for NVDA on Lyra's calendar in the next 14 days" is true when the block says so of NVDA.
-    const said: readonly string[] = sentence.match(/\b[A-Z][A-Z0-9.]*\b/g) ?? [];
+    // "Nothing for NVDA on Lyra's calendar in the next 14 days" is true when the block says so of NVDA, and of every other name in it.
+    const said: readonly string[] = (sentence.match(/\b[A-Z][A-Z0-9.]*\b/g) ?? []).filter((word) => !NOT_A_NAME.has(word));
     const quiet = (symbol: string) => context.includes(askedEmpty(symbol))
       || context.split('\n').some((line) => line.startsWith(`- ${symbol} `) && line.includes(AFTER_WINDOW));
-    if (scoped && said.some(quiet)) return null;
+    if (scoped && said.length > 0 && said.every(quiet)) return null;
     return `Lyra's calendar does show dated events in the next ${ASK_CALENDAR_DAYS} days.`;
   }
   return undefined;

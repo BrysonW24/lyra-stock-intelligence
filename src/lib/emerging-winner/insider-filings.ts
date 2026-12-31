@@ -1,6 +1,6 @@
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { keptForm4Read, readForm4FromSec, type Form4Read } from '@/lib/sec/form4';
-import type { Form4Other } from '@/lib/sec/form4-codes';
+import { FORM4_CODES, type Form4Other } from '@/lib/sec/form4-codes';
 import type { EmergingWinnerResult } from './types';
 
 export type InsiderFilingsRead =
@@ -13,8 +13,10 @@ export type InsiderFilingsRead =
       origin?: 'scan' | 'sec';
       /** Filings in the 90-day window that were not read; left out for a scan stored before it kept the count. */
       notRead?: number;
-      /** Share lines that are not purchases or sales, when SEC EDGAR was read for this page. The scan does not keep them. */
+      /** Share lines that are not purchases or sales. Left out for a scan stored before it kept them. */
       other?: Form4Other[];
+      /** Filings the scan read before it kept those lines: what they held is not known. */
+      otherNotKept?: number;
     }
   | { status: 'not-us' }
   | { status: 'unclear' }
@@ -35,12 +37,18 @@ async function storedRead(symbol: string): Promise<InsiderFilingsRead | null> {
     const row = data[0] as { predicted_at: string; payload: EmergingWinnerResult };
     if (!Array.isArray(row.payload.insider_filings)) return null;
     const notRead = row.payload.insider_filings_not_read;
+    const other = row.payload.insider_other;
+    const otherNotKept = row.payload.insider_other_not_kept;
     return {
       status: 'available',
       filings: row.payload.insider_filings,
       predictedAt: row.predicted_at,
       origin: 'scan',
       ...(typeof notRead === 'number' ? { notRead } : {}),
+      ...(Array.isArray(other)
+        ? { other: other.map((line) => ({ ...line, meaning: Object.hasOwn(FORM4_CODES, line.code) ? FORM4_CODES[line.code]! : null })) }
+        : {}),
+      ...(typeof otherNotKept === 'number' && otherNotKept > 0 ? { otherNotKept } : {}),
     };
   } catch {
     return null;
