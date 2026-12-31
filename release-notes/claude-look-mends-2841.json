@@ -1,0 +1,9 @@
+{
+  "title": "Four small fixes to how screens read",
+  "highlights": [
+    "Insiders and expansion draws its 30-day picture from the filings Lyra has read, and says when some trades may be missing.",
+    "An opened saved name gives the day of its price and score once.",
+    "Holdings and imports show one main button at a time, with room between buttons."
+  ],
+  "bump": "patch"
+}
