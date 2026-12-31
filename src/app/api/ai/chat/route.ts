@@ -41,6 +41,7 @@ import type { DashboardData } from '@/types/scanner';
 import { buildScoreHistory, type ScoreDay } from '@/lib/live-signals';
 import { getMarketContextLive } from '@/lib/market-context-live';
 import { currentAnnualFiling, researchFor, researchText } from '@/lib/ai/company-research';
+import { sidesOf } from '@/lib/ai/both-sides';
 import { addStoredResearch, NO_ACCOUNTS } from '@/lib/ai/company-research-live';
 import { freeDaySpent } from '@/lib/ai/free-pool';
 import { lookupPlan, LOOKUPS_UNREAD, shortlistNeeded } from '@/lib/ai/small-company-lookups';
@@ -825,6 +826,7 @@ export async function POST(request: NextRequest) {
         dashboard: buildGrounding(withoutSplitDoubt(data, card), new Date(), market, { cardOwnsBook: cardOwnsBook(card), screen, timeZone: readerZone, soloMode, closeSetups, fundMoves, fundStatus, ipoRead, calendarRead, economyRead, deviceNames: deviceBookNames(soloContext), asked, signedOut: !authenticated && !soloMode, shortlist: shortlistNeeded(questions, screen, plan), typed: questions.join('\n') }),
         research: researchText(research),
         companies: companyEvidence(data.signals, research),
+        sides: sidesOf(research),
         ...(lookups?.text ? { lookups: lookups.text } : {}),
         card: card ? renderContextCard(card) : '',
         deviceBook: soloGrounding,
