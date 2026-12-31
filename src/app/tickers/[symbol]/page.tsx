@@ -12,6 +12,7 @@ import { ForYourGoal, ForYourGoalLoading, GoalNotRead, SetAGoalRow } from '@/com
 import { AheadOrBehind, AheadOrBehindLoading } from '@/components/tickers/AheadOrBehind';
 import { AgainstIndustry, AgainstIndustryLoading } from '@/components/tickers/AgainstIndustry';
 import { HowItIsDoing, HowItIsDoingLoading } from '@/components/tickers/HowItIsDoing';
+import { ScoreOverTime, ScoreOverTimeLoading } from '@/components/tickers/ScoreOverTime';
 import { NewsAgainstUsual } from '@/components/tickers/NewsAgainstUsual';
 import { newsCountsOn } from '@/components/tickers/news-page-href';
 import { StockTalk } from '@/components/tickers/StockTalk';
@@ -42,6 +43,7 @@ import { TwinCaptureBeacon } from '@/components/twin/TwinCaptureBeacon';
 import { readDailyScores } from '@/lib/daily-scores';
 import { getDashboardData } from '@/lib/data';
 import type { DailyPriceSeries } from '@/lib/live-signals';
+import { isKnown } from '@/lib/score-words';
 import { getIntelligenceLive } from '@/lib/intelligence-live';
 import { readCompanyNews, withCompanyNews } from '@/lib/news/company-news';
 import { fairValueOn } from '@/lib/fair-value/on';
@@ -239,6 +241,14 @@ export default async function TickerPage({ params, searchParams }: TickerPagePro
             data.mode === 'supabase' && signal.sample !== true && tradingCurrency(signal.symbol) === 'USD' ? (
               <Suspense fallback={<MoneyLoading />}>
                 <MoneyOnPage symbol={signal.symbol} price={{ price: signal.close, stamp: signal.lastUpdated, symbol: signal.symbol, priceDay: signal.priceDay, priceFinal: signal.priceFinal }} />
+              </Suspense>
+            ) : undefined
+          }
+          // Worked out from the closes the name is scored from, already read for this page. A sample row has none.
+          scoreLine={
+            data.mode !== 'demo' && signal.sample !== true && isKnown(signal.score) ? (
+              <Suspense fallback={<ScoreOverTimeLoading />}>
+                <ScoreOverTime symbol={signal.symbol} today={signal.score} edges={data.thresholds} />
               </Suspense>
             ) : undefined
           }

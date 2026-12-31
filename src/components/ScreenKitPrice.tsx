@@ -3,6 +3,7 @@
  * "Moves since you added it". `LineChart` has no prices and one level; `LinesChart` always starts at nought, which a
  * price does not. It has no side padding, so it sits flush in a `Sheet` as it is.
  */
+import type { ReactNode } from 'react';
 import { FootDays, MarkWords, PinShape, seriesLook, type PinKind, type SeriesSlot } from '@/components/ScreenKitCharts';
 
 /** One of the reader's levels. A `name` ("+5%", "Added", 8 letters at most) is printed at its line, in the margin. */
@@ -35,7 +36,7 @@ function besideOf(prices: number[], level: number, side: 1 | -1, x: (place: numb
   return `M${spots.join(' L')} L${x(prices.length - 1)} ${y(level)} L${x(0)} ${y(level)} Z`;
 }
 
-export function PriceChart({ points, marks, markWords, levels = [], alerts = [], buys = [], days = [], label, short = false, tall, slot, against, pins = [], event }: {
+export function PriceChart({ points, marks, markWords, levels = [], alerts = [], buys = [], days = [], label, short = false, tall, slot, against, pins = [], event, over }: {
   /** Closes, oldest first. */
   points: number[];
   /**
@@ -92,6 +93,8 @@ export function PriceChart({ points, marks, markWords, levels = [], alerts = [],
    * under the chart names the shapes.
    */
   pins?: Array<{ at: number; kind: PinKind }>;
+  /** Anything else drawn in the plot, placed by percent: a line's name beside it, or a control laid over the line. */
+  over?: ReactNode;
 }) {
   const drawn = points.filter((point) => Number.isFinite(point));
   if (drawn.length < 2 || marks.length < 2) return null;
@@ -178,6 +181,7 @@ export function PriceChart({ points, marks, markWords, levels = [], alerts = [],
           </span>
         ))}
         <FootDays days={days} />
+        {over}
         {marked ? (
           <>
             {marked.kind ? (

@@ -58,6 +58,8 @@ interface TickerDetailProps {
   /** "Fair-value estimate" (stock-fair-value-marks-v3.html), drawn after it; absent while its switch is off. */
   fairValue?: ReactNode;
   money?: ReactNode;
+  /** "The score over time" (company-page-dots-v3.html), under the score; absent for a sample row or a name with no score. */
+  scoreLine?: ReactNode;
   /** The "How it is doing" card (ticker-v3.html), read by the page; absent for a sample row, which has no real closes. */
   doing?: ReactNode;
   /** "News this week" (news-against-usual-v3.html): this week's stories against the name's usual week. It draws nothing for a name that is not counted. */
@@ -80,7 +82,7 @@ interface TickerDetailProps {
   sourceLine?: ReactNode;
 }
 
-export function TickerDetail({ signal, intel, book, watching = false, tradeCheck = false, now, series, chartLevel, paid, risks = [], goal, evidence, whatItDoes, whoRunsIt, whereItSits, fairValue, money, doing, newsUsual, newsTalk, whatIsNew, watchTags, lesson, ask, sourceLine }: TickerDetailProps) {
+export function TickerDetail({ signal, intel, book, watching = false, tradeCheck = false, now, series, chartLevel, paid, risks = [], goal, evidence, whatItDoes, whoRunsIt, whereItSits, fairValue, money, scoreLine, doing, newsUsual, newsTalk, whatIsNew, watchTags, lesson, ask, sourceLine }: TickerDetailProps) {
   const mode = intel.pageMode;
   const unread = unreadPrice(signal, mode);
   const change = unread ? null : dayChangeLine(signal, mode);
@@ -94,7 +96,7 @@ export function TickerDetail({ signal, intel, book, watching = false, tradeCheck
   const tryInCard = !notTried && scanReasons(signal, mode === 'solo').length > 0;
   return (
     <section className="grid gap-[12px]">
-      {/* ticker-v3.html's order on a phone: who, the price with its dated chart (v3 review), what could go wrong, the two buttons, the pretend trade, why it is one to watch with the score,
+      {/* ticker-v3.html's order on a phone: who, the price with its dated chart (v3 review), what could go wrong, the two buttons, the pretend trade, why it is one to watch with the score, the score over time,
           how much Lyra has read, what the company does, who runs it, where it sits, its fair-value estimate, how it makes money, how it is doing, news this week against usual, news, what is new, your position, More about, the source line. That is the DOM order, so
           the keyboard and a screen reader meet it as a phone shows it. On a laptop it is two columns under the
           name: the price and the reading on the left; the buttons, your position, who runs it, where it sits, its fair-value estimate, how it makes money, More about and the source line on
@@ -147,6 +149,7 @@ export function TickerDetail({ signal, intel, book, watching = false, tradeCheck
               }
             />
           </div>
+          {scoreLine}
           {evidence ? <div className="min-w-0 empty:hidden" data-testid="ticker-evidence">{evidence}</div> : null}
           {goal ? <div className="min-w-0 lg:hidden" data-testid="ticker-goal-phone">{goal}</div> : null}
           {whatItDoes}

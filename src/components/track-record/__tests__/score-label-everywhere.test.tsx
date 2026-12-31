@@ -263,6 +263,7 @@ const INSIDE: Record<string, string> = {
   'src/components/watchlist/WatchTriggers.tsx': 'the watchlist\'s table: the line is once, under the counts (WatchlistCounts)',
   'src/app/tickers/[symbol]/more/page.tsx': 'draws SetupReadPanel and ScoreFiguresPanel (ScoreDetail), one open at a time, each with the label',
   'src/components/radar/UpTheList.tsx': 'a row of the Radar\'s list, under the scan card that carries the line',
+  'src/components/tickers/ScoreOverTimeCard.tsx': 'on the stock page, right under WhyOneToWatch, which carries the label',
   'src/components/TickerDetail.tsx': 'draws WhyOneToWatch, which carries the label',
   'src/components/watchlist/LocalWatchRules.tsx': 'draws CountLine (WatchlistCounts), which carries the label',
   'src/components/tickers/ScanDeltaPanel.tsx': 'on the stock page More view, in ScoreFiguresPanel (ScoreDetail), which carries the label',

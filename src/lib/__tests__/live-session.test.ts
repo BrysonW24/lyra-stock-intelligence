@@ -4,7 +4,7 @@
  * today's moving bar, and a read of "the session" must never be written from it.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { buildLiveSession, buildScoreHistory, buildStrongDays, newYorkDay } from '@/lib/live-signals';
+import { buildLiveSession, buildScoreHistory, buildScoreLine, buildStrongDays, newYorkDay } from '@/lib/live-signals';
 import { STRONG_SCORE } from '@/lib/score-bands';
 
 const OPEN_UTC_SECONDS = (13 * 60 + 30) * 60; // 09:30 New York in summer
@@ -120,6 +120,16 @@ describe('buildScoreHistory', () => {
     expect(history.at(-2)).toEqual({ day: '2026-11-04', score: Math.round(live.prior.score) });
     expect(history.map(({ day }) => day)).toEqual([...history.map(({ day }) => day)].sort());
     expect(new Set(history.map(({ score }) => score)).size).toBeGreaterThan(1);
+  });
+
+  it('gives the line on a stock page the same scores, each with its close, and null when the prices could not be read', async () => {
+    stubYahoo(yahooChart('2026-11-05', { periodDay: '2026-11-05' }));
+    const line = (await buildScoreLine('NVDA', 30, CLOSED))!;
+    expect(line.days.map(({ day, score }) => ({ day, score }))).toEqual(await buildScoreHistory('NVDA', 30, CLOSED));
+    expect(line.days.every(({ close }) => Number.isFinite(close) && close > 0)).toBe(true);
+    expect(line.since! < line.days[0]!.day).toBe(true);
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 500, json: async () => ({}) })));
+    expect(await buildScoreLine('NVDA', 30, CLOSED)).toBeNull();
   });
 
   it("calls each of the same sessions strong or not by the engine's own rule", async () => {
