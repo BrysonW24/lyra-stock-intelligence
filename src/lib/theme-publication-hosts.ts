@@ -78,6 +78,8 @@ const reviewedHosts = new Set([
   'news.lockheedmartin.com',
   'news.synopsys.com',
   'newsroom.arm.com',
+  'newsroom.nexteraenergy.com',
+  'oklo.com',
   'perpetuaresources.com',
   'powellindustriesinc.gcs-web.com',
   'pr.tsmc.com',
