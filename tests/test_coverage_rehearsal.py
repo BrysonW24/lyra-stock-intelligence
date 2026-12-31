@@ -1,4 +1,5 @@
 """The hand-started coverage rehearsal: who is on each index, why a name is not scored, and when it stops."""
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -82,7 +83,7 @@ def test_the_parts_cover_every_name_once_and_a_trial_takes_a_few_from_each():
 def bars(symbol: str, count: int, last: datetime = NOW - timedelta(hours=2)) -> list[Candle]:
     return [
         Candle(
-            symbol=symbol, timeframe="1h", candle_time=last - timedelta(hours=count - 1 - n), open=100.0, high=101.0, low=99.0,
+            symbol=symbol, timeframe="1h", candle_time=last - timedelta(hours=count - 1 - n), open=100.0, high=103.0, low=99.0,
             close=100.0 + (n % 7) * 0.4, adjusted_close=100.0, volume=0.0 if n % 4 == 0 else 1000.0, source="made up",
         )
         for n in range(count)
@@ -127,6 +128,16 @@ def test_each_name_is_scored_by_the_added_names_code_or_given_a_plain_reason():
     summary = summarise(rows, 6, stopped)
     assert summary["scored"] == 1 and sum(summary["not scored, by reason"].values()) == 5
     assert summary["seconds a stock"]["middle"] == 1.0 and summary["minutes for this part"] == 0.1
+
+
+def test_a_name_with_an_impossible_price_is_not_scored_and_says_so():
+    good = bars("GOOD", 400)
+    upside_down = [*good[:-1], replace(good[-1], high=1.0)]
+    twice = [*good, good[-1]]
+    yahoo = FakeYahoo({"GOOD": good, "HIGH": upside_down, "TWICE": twice})
+    rows, stopped = rehearse([ticker("GOOD"), ticker("HIGH"), ticker("TWICE")], yahoo, load_settings(), now=NOW)
+    assert stopped is None
+    assert [row.get("why") for row in rows] == [None] + ["its prices hold one that cannot be right"] * 2
 
 
 def test_a_name_the_market_has_traded_without_says_so_and_the_market_is_asked_once():
