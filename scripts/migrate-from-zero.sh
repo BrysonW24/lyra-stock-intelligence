@@ -92,6 +92,8 @@ echo "migrate-from-zero: asserting an assessment of the nine factors is saved wh
 $PSQL -f scripts/ranking-factor-days.sql
 echo "migrate-from-zero: asserting a rewritten future's close keeps the first one and when it was read (scripts/world-session-versions.sql)"
 $PSQL -f scripts/world-session-versions.sql
+echo "migrate-from-zero: asserting a session's Radar scores come back in Radar's order, are never changed or deleted, and are out of every reader's reach (scripts/radar-score-days.sql)"
+$PSQL -f scripts/radar-score-days.sql
 
 tables=$($PSQL -t -A -c "select count(*) from information_schema.tables where table_schema = 'public'")
 echo ""

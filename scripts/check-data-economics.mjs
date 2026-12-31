@@ -90,6 +90,9 @@ const MONITORED = [
   // row of about 700 bytes a company a weekday, about 1.6 MB a month for 99 companies. Kept, and never changed: a ranking can only be tested on
   // what was known then. At 600 companies it is about 10 MB a month, so make room before that.
   { table: 'ranking_factor_days', ageColumn: 'day', horizonDays: null, budgetMb: 30, prunedBy: 'keep', awaitingApply: true, feeds: 'nothing yet - the test of the company ranking on what was known at the time' },
+  // The score Radar's list is ordered by, for each name after each session (migration 168, applied by hand): one ~110-byte
+  // row a name a weekday, about 3 MB a year for 99 names. Kept: a past list can't be rebuilt without it.
+  { table: 'radar_score_days', ageColumn: 'day', horizonDays: null, budgetMb: 10, prunedBy: 'keep', awaitingApply: true, feeds: 'nothing a reader sees yet - rebuilding a past Radar list from what it showed' },
   // Tonight's crossovers, rewritten each night (migration 101, applied by hand): a few dozen rows.
   { table: 'crossover_signals', ageColumn: 'read_at', horizonDays: null, budgetMb: 2, prunedBy: 'rewritten nightly (departed rows deleted)', awaitingApply: true, feeds: 'nothing yet - a ranked crossover view, once built' },
   // Insiders' open-market purchases (migration 125, applied by hand): one ~250-byte row a filing, a few hundred a year.

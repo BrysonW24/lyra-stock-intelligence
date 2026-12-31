@@ -17,6 +17,10 @@
     {
       "path": "/api/ingestion/gov-awards",
       "schedule": "0 13 * * *"
+    },
+    {
+      "path": "/api/ingestion/radar-scores",
+      "schedule": "40 2,3 * * 2-6"
     }
   ]
 }
