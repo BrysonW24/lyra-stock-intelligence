@@ -1,5 +1,5 @@
 /**
- * Radar's score from fixed price bars: the list's score and its change are the chart's last two, over a holiday, with a
+ * Radar's score from fixed price bars: the list's score and change against the chart's last two, over a holiday, with a
  * session missing, after a split, and with too few bars to score at all.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -46,17 +46,19 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const read = async () => ({ row: (await buildLiveSignal('NVDA'))!, history: await buildScoreHistory('NVDA', 30, NOW) });
+/** The row as the list has it: its own name, with the daily read laid over it. */
+const read = async () => ({ row: { symbol: 'NVDA', ...(await buildLiveSignal('NVDA'))! } as SignalRow, history: await buildScoreHistory('NVDA', 30, NOW) });
 
 describe("Radar's score from fixed bars", () => {
-  it('is the last score of the chart, and its change is the last step of the chart', async () => {
+  it('is the last score of the chart, and its change is the chart\'s last step to within a point', async () => {
     serve();
     const { row, history } = await read();
     const [before, last] = history.slice(-2);
     expect(row.scoredDay).toBe('2026-12-30');
     expect(last).toEqual({ day: '2026-12-30', score: row.score });
-    expect(row.scoreDelta).toBe(row.score! - before!.score);
-    expect(hasComparableScore(row as SignalRow, false)).toBe(true);
+    // The row rounds the change once; the chart rounds each score. So they agree to a point.
+    expect(Math.abs(row.scoreDelta! - (row.score! - before!.score))).toBeLessThanOrEqual(1);
+    expect(hasComparableScore(row, false)).toBe(true);
   });
 
   it('steps over a market holiday as one session, not a gap', async () => {
@@ -64,7 +66,7 @@ describe("Radar's score from fixed bars", () => {
     const { row, history } = await read();
     expect(history.slice(-2).map(({ day }) => day)).toEqual(['2026-12-24', '2026-12-28']);
     expect(row.dailyComparison).toMatchObject({ from: '2026-12-24', to: '2026-12-28' });
-    expect(hasComparableScore(row as SignalRow, false)).toBe(true);
+    expect(hasComparableScore(row, false)).toBe(true);
   });
 
   it('calls no change comparable when the session before was not sent', async () => {
@@ -72,7 +74,7 @@ describe("Radar's score from fixed bars", () => {
     const { row, history } = await read();
     expect(history.map(({ day }) => day)).not.toContain('2026-12-29');
     expect(row.dailyComparison).toBeNull();
-    expect(hasComparableScore(row as SignalRow, false)).toBe(false);
+    expect(hasComparableScore(row, false)).toBe(false);
   });
 
   it('gives every day the same score after a split the source has adjusted its bars for', async () => {
