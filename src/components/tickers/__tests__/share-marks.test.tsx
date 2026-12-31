@@ -62,6 +62,19 @@ describe('where they sit and what they say', () => {
     expect(marksOf(read({ splitsKnown: false, readAt: '2026-12-21T22:00:00Z' })).unread).toEqual(['Splits did not load.', 'The dividends were last read on Mon 21 Dec, so a newer one can be missing.', 'The prices are complete.']);
   });
 
+  it("says a dividend is in today's shares only when it was read after the split", () => {
+    const foot = (over: Partial<CorporateActions>) => (marksOf(read({ dividends: FOUR.slice(0, 1), splits: [split('2026-08-06', '4-for-1')], ...over })).stories['dividend-0'] as DividendStory).foot.join(' ');
+    const today = "The amount is in today's shares, after the later split.";
+    expect(foot({ source: 'live' })).toContain(today);
+    expect(foot({ source: 'stored', readAt: '2026-08-07T22:30:00Z' })).toContain(today);
+    expect(foot({ source: 'stored', readAt: '2026-08-06T22:30:00Z' })).toContain('The amounts may be for a share from before the 4-for-1 split on Thu 6 Aug.');
+    expect(foot({ source: 'stored', readAt: '2026-08-05T22:30:00Z' })).toContain('The amounts are for a share from before the 4-for-1 split on Thu 6 Aug.');
+    // An earlier split is in them already, and the later one is not.
+    const two = foot({ source: 'stored', readAt: '2026-12-09T22:30:00Z', splits: [split('2026-08-06', '4-for-1'), split('2026-12-10', '2-for-1')] });
+    expect(two).toContain('from before the 2-for-1 split on Thu 10 Dec.');
+    expect(two).not.toContain('today');
+  });
+
   it('none is said only when both were read', () => {
     expect(marksOf(read({}))).toMatchObject({ none: 'No dividends or splits in the past year', unread: [] });
     expect(marksOf(read({ splitsKnown: false }))).toMatchObject({ none: null, unread: ['Splits did not load.', 'The dividends and prices are complete.'] });

@@ -116,6 +116,18 @@ function splitStory(split: CorporateActions['splits'][number], id: string, all: 
   };
 }
 
+/**
+ * Whose shares a dividend's amounts are in, once a split came after it. The splits are read as the page is, but stored
+ * amounts are only restated when the nightly job next reads them: before the split's day they are not, on it they may not be.
+ */
+function restated(later: CorporateActions['splits'], { source, readAt }: CorporateActions): string[] {
+  if (later.length === 0) return [];
+  const readOn = readAt.slice(0, 10);
+  const ahead = source === 'stored' ? later.find(({ date }) => date >= readOn) : undefined;
+  if (!ahead) return ["The amount is in today's shares, after the later split."];
+  return [`The amounts ${readOn < ahead.date ? 'are' : 'may be'} for a share from before the ${ahead.label} split on ${formatSessionDay(ahead.date)}.`];
+}
+
 /** Marks on one span, oldest first, those too close to press apart joined under the newest. */
 function joined(placed: Array<{ id: string; left: number }>, tooClose: number, wordsOf: (ids: string[]) => Pick<MarkSpot, 'words' | 'says'>): MarkSpot[] {
   const groups: Array<{ ids: string[]; lefts: number[] }> = [];
@@ -159,7 +171,7 @@ export function shareMarks(read: CorporateActions | null, own: Closes, currency:
       foot: [
         ...foot,
         'Lyra does not have the pay day.',
-        ...(splits.some(({ date }) => date > exDate) ? ["The amount is in today's shares, after the later split."] : []),
+        ...restated(splits.filter(({ date }) => date > exDate), read),
         ...(unitOf(read.currency) === 'Close' ? ['Lyra does not know its currency.'] : []),
       ],
     };
