@@ -40,7 +40,7 @@ function Mark({ kind, className = '' }: { kind: 'wrong' | 'right'; className?: s
   const Icon = kind === 'right' ? Check : X;
   return (
     <span aria-hidden data-answer-mark={kind} className={`flex h-[18px] w-[18px] items-center justify-center rounded-full border-2 bg-panel ${kind === 'right' ? 'border-positive text-positive' : 'border-negative text-negative'} ${className}`}>
-      <Icon size={10} strokeWidth={3} />
+      <Icon aria-hidden size={10} strokeWidth={3} />
     </span>
   );
 }
@@ -57,7 +57,7 @@ function TileShape({ picture }: { picture: LessonPicture }) {
     const y = (value: number) => (top === foot ? 30 : 6 + ((top - value) / (top - foot)) * 48);
     const d = picture.points.map((value, at) => `${at === 0 ? 'M' : 'L'}${(2 + (at / (picture.points.length - 1)) * 78).toFixed(1)} ${y(value).toFixed(1)}`).join(' ');
     return (
-      <svg data-tile-shape viewBox="0 0 82 60" className="block h-auto w-full overflow-visible">
+      <svg aria-hidden data-tile-shape viewBox="0 0 82 60" className="block h-auto w-full overflow-visible">
         <path d={d} fill="none" className="stroke-ink" strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />
       </svg>
     );

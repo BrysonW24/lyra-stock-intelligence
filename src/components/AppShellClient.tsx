@@ -337,7 +337,7 @@ export function AppShellClient({ data, children, viewMode = DEFAULT_VIEW_MODE, s
                   isActive(item.href) ? 'bg-accent-tint text-accent ring-1 ring-accent/40' : 'hover:bg-panel'
                 }`}
               >
-                <item.icon size={18} style={isActive(item.href) ? undefined : { color: rampColor(i) }} className={isActive(item.href) ? undefined : 'opacity-75 transition group-hover:opacity-100'} />
+                <item.icon aria-hidden size={18} style={isActive(item.href) ? undefined : { color: rampColor(i) }} className={isActive(item.href) ? undefined : 'opacity-75 transition group-hover:opacity-100'} />
                 <span data-rail-label className="max-w-full truncate text-xs leading-none">{item.short}</span>
               </Link>
             ))}
@@ -361,7 +361,7 @@ export function AppShellClient({ data, children, viewMode = DEFAULT_VIEW_MODE, s
                 exploreActive ? 'bg-accent-tint text-accent ring-1 ring-accent/40' : 'text-ink-2 hover:bg-panel'
               }`}
             >
-              <LayoutGrid size={18} className={exploreActive ? undefined : 'opacity-75 transition group-hover:opacity-100'} />
+              <LayoutGrid aria-hidden size={18} className={exploreActive ? undefined : 'opacity-75 transition group-hover:opacity-100'} />
               <span data-rail-label className="max-w-full truncate text-xs leading-none">{short ? exploreName : 'Explore'}</span>
             </button>
           </nav>
@@ -485,7 +485,7 @@ export function AppShellClient({ data, children, viewMode = DEFAULT_VIEW_MODE, s
                       : 'border-line-strong bg-panel text-ink-2 hover:text-ink'
                   }`}
                 >
-                  <Pin size={12} />
+                  <Pin aria-hidden size={12} />
                   {customizing ? 'Done' : 'Customise'}
                 </button>
                 )}
@@ -496,7 +496,7 @@ export function AppShellClient({ data, children, viewMode = DEFAULT_VIEW_MODE, s
                   aria-label="Close"
                   className="grid h-11 w-11 place-items-center rounded-full border border-line-strong bg-panel text-ink-2 transition hover:text-ink"
                 >
-                  <X size={ICON.body} />
+                  <X aria-hidden size={ICON.body} />
                 </button>
               </div>
             </div>

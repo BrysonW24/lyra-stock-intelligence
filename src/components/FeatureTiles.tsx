@@ -84,7 +84,7 @@ export function AlertTile({ soloMode = false }: { soloMode?: boolean }) {
       </div>
       <div className="flex items-start gap-2 rounded-xl rounded-tl-sm border border-[#1E63FF]/15 bg-[#1E63FF]/[0.06] px-3 py-2">
         <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-gradient-to-br from-[#1E63FF] to-[#5BC8FF] text-white">
-          <Bell size={12} />
+          <Bell aria-hidden size={12} />
         </span>
         <div className="min-w-0">
           <p className="text-xs font-semibold text-[#0E1E3A]">NVDA · strong setup forming</p>

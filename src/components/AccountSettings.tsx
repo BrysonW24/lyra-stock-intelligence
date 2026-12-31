@@ -44,7 +44,7 @@ function SavedTick({ show }: { show: boolean }) {
   if (!show) return null;
   return (
     <span className="inline-flex items-center gap-1 font-mono text-xs text-positive">
-      <Check size={13} /> Saved
+      <Check aria-hidden size={13} /> Saved
     </span>
   );
 }

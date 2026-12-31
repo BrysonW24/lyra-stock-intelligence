@@ -1032,7 +1032,7 @@ export function ChoiceList<T extends string>(props: ChoiceListProps<T>) {
                     aria-hidden
                     className={`grid h-[24px] w-[24px] shrink-0 place-items-center border-[1.5px] ${props.multiple ? 'rounded-[7px]' : 'rounded-full'} ${on ? 'border-blue bg-blue text-white' : 'border-line-strong bg-panel'}`}
                   >
-                    {on ? <Check size={14} strokeWidth={3} /> : null}
+                    {on ? <Check aria-hidden size={14} strokeWidth={3} /> : null}
                   </span>
                 ) : null}
               </label>
@@ -1305,7 +1305,7 @@ export function TickRow({
           aria-hidden
           className={`mt-[2px] grid h-[24px] w-[24px] shrink-0 place-items-center rounded-[4px] border-2 text-white peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-blue-focus ${checked ? 'border-blue bg-blue' : 'border-line-strong'}`}
         >
-          {checked ? <Check size={ICON.small} strokeWidth={3} /> : null}
+          {checked ? <Check aria-hidden size={ICON.small} strokeWidth={3} /> : null}
         </span>
         <span className="min-w-0 flex-1">
           <span className="block text-body font-medium text-ink [overflow-wrap:anywhere]">{name}</span>
