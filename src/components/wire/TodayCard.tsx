@@ -1,6 +1,6 @@
 import { HeadlineFigure } from '@/components/ScreenKit';
 import { ChartKeys, SplitBar } from '@/components/ScreenKitCharts';
-import { KIND_SLOT, dayOf } from '@/components/wire/words';
+import { KIND_SLOT, dayOf, isAbout } from '@/components/wire/words';
 import type { FeedItem, FeedKind } from '@/lib/feed';
 import { dayLabel } from '@/lib/local-day';
 
@@ -19,7 +19,7 @@ export function TodayCard({ items, names, unread, todayIso, zone }: { items: Fee
   const examples = items.length > 0 && items.every((item) => item.sample);
   const counted = examples ? items : items.filter((item) => dayOf(item, zone) === todayIso);
   const kinds = KINDS.map(({ kind, name }) => ({ kind, name, count: counted.filter((item) => item.kind === kind).length }));
-  const mine = counted.filter((item) => item.ticker && names.includes(item.ticker)).length;
+  const mine = counted.filter((item) => isAbout(item, names)).length;
   const newest = items.map((item) => dayOf(item, zone)).sort().at(-1);
   const count = (kind: FeedKind, of: number) => (of === 0 && unread.includes(kind) ? 'not read' : String(of));
   const note = counted.length > 0

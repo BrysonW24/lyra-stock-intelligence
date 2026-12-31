@@ -30,6 +30,17 @@ export function whatWords(item: FeedItem): string {
   return own.charAt(0).toUpperCase() + own.slice(1);
 }
 
+/** Whether a row is about any of these names. A story can be about several companies and stands under one. */
+export const isAbout = (item: FeedItem, names: readonly string[]): boolean =>
+  (item.tickers ?? (item.ticker ? [item.ticker] : [])).some((ticker) => names.includes(ticker));
+
+/** The other companies a story is about: "Also AMD, MU", three at most and then how many more. */
+export function alsoWords({ ticker, tickers = [] }: FeedItem): string | undefined {
+  const others = tickers.filter((each) => each !== ticker);
+  if (others.length === 0) return undefined;
+  return `Also ${others.slice(0, 3).join(', ')}${others.length > 3 ? ` and ${others.length - 3} more` : ''}`;
+}
+
 /** Where a row came from: "Signal", "Event", or a headline's publisher. */
 export function fromWords(item: FeedItem, hasLink: boolean): string {
   return [
