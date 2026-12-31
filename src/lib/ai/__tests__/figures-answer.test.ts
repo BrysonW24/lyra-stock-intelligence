@@ -196,6 +196,33 @@ describe('figuresOnlyAnswer', () => {
   });
 });
 
+describe('a company the scan does not know', () => {
+  const ask = (question: string, earlier: string[] = []) => figuresOnlyAnswer(question, DATA, BRIEF, ['MSFT'], 'not_configured', null, earlier);
+
+  it.each([
+    ['What about Rivian?', 'Rivian'], ['Is Rivian a fit for my portfolio?', 'Rivian'], ['Thanks. What about Rivian’s debt?', 'Rivian'],
+    ['How are Rivian and Lucid doing?', 'Rivian, Lucid'], ['Tell me about Johnson & Johnson', 'Johnson & Johnson'],
+  ])('is said to have no figures, with no holding and no brief in its place: %s', (question, names) => {
+    const answer = ask(question);
+    expect(answer).toContain(`- ${names}: no live figures on the scan right now`);
+    expect(answer).not.toContain('MSFT');
+    expect(answer).not.toContain('Risk-off');
+  });
+
+  it('is still the one a follow-up is about', () => {
+    expect(ask('And what is its score?', ["What is NVDA's RSI?", 'What about Rivian?'])).toContain('- Rivian: no live figures');
+  });
+
+  it.each([
+    'How did my portfolio do with Commsec?', 'How was my book in December?', 'What did the Reserve Bank do on Tuesday?', 'What is Wall Street doing?',
+    'Can Lyra tell me how I am doing?', 'What Is The Best Setup Now?', 'How do I connect Telegram?',
+    'What changed since Christmas Day?', 'What is on the Morning Brief?', 'Which setups are Bullish?', 'Can you show Sell signals?', 'What is a Stage 2 breakout?', 'What does Relative Strength mean?',
+  ])('is not made out of a place, a day, a bank, a page of Lyra or a word of the scan: %s', (question) => {
+    expect(ask(question)).toContain('- MSFT: score 60');
+    expect(ask(question)).not.toContain('no live figures');
+  });
+});
+
 describe('a follow-up that names no company', () => {
   const HELD = ['MSFT'];
   const after = (earlier: string[], question: string, own = HELD) => figuresOnlyAnswer(question, DATA, BRIEF, own, 'not_configured', null, earlier);
