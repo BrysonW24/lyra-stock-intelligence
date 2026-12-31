@@ -9,6 +9,7 @@ from supabase import Client, create_client
 
 from workers.stock_scanner.config import Settings
 from workers.stock_scanner.delivery_kind import recovery_on, tag_reason
+from workers.stock_scanner.ended_listings import has_ended
 from workers.stock_scanner.provenance_columns import upsert_with_provenance
 from workers.stock_scanner.reader_day import remember_zone
 from workers.stock_scanner.models import (
@@ -233,6 +234,7 @@ class SupabaseRepository:
                 scan_timeframe=row.get("scan_timeframe") or self.settings.default_timeframe,
             )
             for row in data
+            if not has_ended(row["symbol"])  # bought, failed or renamed: the list is enough, with no switch in the database
         ]
 
     def load_added_tickers(self, universe: set[str], *, unowned_only: bool) -> list[Ticker]:
@@ -246,7 +248,7 @@ class SupabaseRepository:
                 return base.is_("user_id", "null") if unowned_only else base.not_.is_("user_id", "null")
 
             symbols |= {row["symbol"] for row in _every_row(query) if row.get("symbol")}
-        wanted = sorted(symbols - universe)
+        wanted = sorted(symbol for symbol in symbols - universe if not has_ended(symbol))
         tickers: list[Ticker] = []
         for start in range(0, len(wanted), 100):
             result = (

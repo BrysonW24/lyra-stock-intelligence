@@ -1,5 +1,6 @@
 /** What each practice position's tile prints and draws (practice-paper-bot-b-v3.html, "Open positions"). Pure: the kit's `HoldingTiles` draws it. */
 import type { HoldingTile, SeriesSlot } from '@/components/ScreenKitCharts';
+import { endedListing } from '@/lib/ended-listings';
 import { noYear, withinTheWeek } from '@/lib/local-day';
 import { dayOfWeekWords, signedPct } from '@/lib/portfolio-first-card';
 import { listingOf } from '@/lib/price-as-of';
@@ -44,7 +45,8 @@ function drawn(position: AccountPosition, held: HeldLine | undefined, on: { day:
 const when = ({ day, open }: { day: string; open: boolean }) => (open ? 'today' : withinTheWeek(day) ? `on ${dayOfWeekWords(day).split(' ')[0]}` : noYear(day));
 
 export const heldAt = (position: AccountPosition) => `${position.quantity.toLocaleString('en-AU')} at ${sharePrice(position.avgEntryPrice, position.currency)}`;
-export const unpricedWords = (position: AccountPosition) => (position.splitsUnread ? 'Not known' : 'No price yet');
+/** "No price yet" says one is coming. For a company that was bought or changed its ticker, none is. */
+export const unpricedWords = (position: AccountPosition) => (endedListing(position.symbol) ? 'Not priced' : position.splitsUnread ? 'Not known' : 'No price yet');
 
 export function positionTile(position: AccountPosition, { sessions, held, reading = false, slot, onOpen }: {
   sessions: Account['priceSessions'];

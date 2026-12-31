@@ -27,6 +27,7 @@ insert into made_up values
   ('feedback_issues', 'url', $v$'https://github.com/made-up/repo/issues/{i}'$v$),
   ('daily_scores', 'score', '5{i}'),
   ('daily_scores', 'close', '1{i}.5'),
+  ('price_closes', 'state', $v$case when {i} = 4 then 'missing' else 'closed' end$v$),
   ('filing_summaries', 'lines', $v$'["line one é", "line \"two\""]'$v$),
   ('account_deposits', 'month', $v$date '2026-0{i}-01'$v$),
   ('account_deposits', 'currency', $v$'AUD'$v$),
