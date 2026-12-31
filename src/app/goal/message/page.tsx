@@ -5,12 +5,14 @@ import { PageHeader } from '@/components/ScreenKitForms';
 import { IdeaMessage, NoMessagesYet, PastMessages, PlainMessage } from '@/components/goal/GoalMessage';
 import { LoopTry } from '@/components/loop/LoopTry';
 import { CircleStore } from '@/lib/circle/store';
+import { communitySignupHref } from '@/lib/community';
 import { getDashboardData } from '@/lib/data';
 import { isDay } from '@/lib/goal';
 import { getsGoalMessages } from '@/lib/goal-messages/owner';
 import { closesReader, readKeptMessages, readPictures } from '@/lib/goal-messages/read';
 import { becameOf } from '@/lib/goal-messages/since';
 import { dayLabel } from '@/lib/local-day';
+import { isSupabaseConfigured } from '@/lib/supabase/client';
 import { createSupabaseServerClient, createSupabaseServiceClient } from '@/lib/supabase/server';
 
 export const metadata = { title: 'Goal message' };
@@ -48,7 +50,10 @@ export default async function GoalMessagePage({ searchParams }: { searchParams?:
     <AppShell data={data}>
       <div className="mx-auto max-w-3xl space-y-[16px] pb-28 text-ink lg:max-w-[1160px] xl:pb-6">
         <PageHeader title="Goal message" sub={day ? dayLabel(day) : undefined} backHref="/goal" />
-        {!mine ? (
+        {!isSupabaseConfigured() ? (
+          // Solo has no accounts, so a Sign in button there opens a page that says so.
+          <Notice headline="Goal messages need a free Community account." lines={['Your goal works here without one.']} link={{ label: 'Create a free account', href: communitySignupHref('solo-goal-message') }} />
+        ) : !mine ? (
           <Notice headline="Sign in to see your goal messages." link={{ label: 'Sign in', href: '/auth/login' }} />
         ) : open === false ? (
           <Notice headline="This page is not open to your account yet." lines={['Your goal and everything on its page work as before.']} link={{ label: 'Your goal', href: '/goal' }} />

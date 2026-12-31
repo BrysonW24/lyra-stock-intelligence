@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { Bell, ChevronDown, Mail, Moon, Smartphone, Sun } from 'lucide-react';
+import { communitySignupHref } from '@/lib/community';
 import { doubtLine, type SentMessage } from '@/lib/messaging/centre';
 import { isSupabaseConfigured } from '@/lib/supabase/client';
 import { howItWorks } from '@/lib/how-it-works-links';
@@ -221,7 +222,8 @@ export function MessageCentre() {
           <EmptyState
             icon={Mail}
             line={ready.signedOut ? 'Sign in to see your messages.' : 'No messages yet'}
-            action={ready.signedOut ? <Action href="/auth/login">Sign in</Action> : <Action href="/account/notifications">Turn on alerts</Action>}
+            // Solo sends nothing, so it offers the account that can, never a switch it does not have.
+            action={ready.signedOut ? <Action href="/auth/login">Sign in</Action> : !accounts ? <Action href={communitySignupHref('solo-messages')}>Create a free account</Action> : <Action href="/account/notifications">Turn on alerts</Action>}
             link={{ label: 'Why you get a message', href: why }}
           />
         </section>

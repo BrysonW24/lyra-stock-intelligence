@@ -6,6 +6,7 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, within } from '@testing-library/react';
+import { communitySignupHref } from '@/lib/community';
 import { MessageCentre } from '../MessageCentre';
 
 vi.mock('next/link', () => ({ default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => <a href={href} {...rest}>{children}</a> }));
@@ -114,7 +115,7 @@ describe('Messages layout', () => {
   });
 
   it.each([
-    ['Solo', false, 200, 'No messages yet', 'Turn on alerts', '/account/notifications'],
+    ['Solo', false, 200, 'No messages yet', 'Create a free account', communitySignupHref('solo-messages')],
     ['signed out', true, 401, 'Sign in to see your messages.', 'Sign in', '/auth/login'],
     ['signed in', true, 200, 'No messages yet', 'Turn on alerts', '/account/notifications'],
   ] as const)('empty, %s: one line, the one gradient button and the why link', async (_name, withAccounts, status, words, button, href) => {

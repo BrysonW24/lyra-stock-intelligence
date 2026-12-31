@@ -203,6 +203,7 @@ describe('the Account list', () => {
     expect(marks[1]).toBeCloseTo(75, 5);
     expect(within(screen.getByRole('link', { name: /Appearance/ })).getByText('Dark')).toBeTruthy();
     expect(within(screen.getByRole('link', { name: /Message times/ })).getByText('7:00, 18:00')).toBeTruthy();
+    expect(within(screen.getByRole('link', { name: /Message times/ })).getByText('Not sent in Solo')).toBeTruthy();
     // Appearance has its own page now (account-appearance.html, 17 Dec); /settings keeps the scan list.
     expect(screen.getByRole('link', { name: /Appearance/ }).getAttribute('href')).toBe('/account/appearance');
   });
