@@ -3,7 +3,7 @@ import { asReturningVisitor, expect, expectNoCrash, test } from './support';
 
 /**
  * A browser whose reader set its text to twice the usual size. Home, a stock's page, Radar, Portfolio, the watchlist, Ask,
- * Saved, Updates, Account and Settings grow their words with it, and nothing runs off the side or is cut off by its box. A page that does not follow the setting yet is as it was.
+ * Saved, Updates, Account, Settings, Calculators and Guides grow their words with it, and nothing runs off the side or is cut off by its box. A page that does not follow the setting yet is as it was.
  * An iPhone's own setting is read another way (text-size.test.ts), and needs a real iPhone to check.
  */
 test.use({ launchOptions: { args: ['--blink-settings=defaultFontSize=32'] } });
@@ -131,9 +131,12 @@ for (const width of [320, 375]) {
 
 // Every page Account opens has the one frame, so each is looked at once on the narrowest phone.
 const ACCOUNT = ['profile', 'notifications', 'schedule', 'messages', 'appearance', 'ai', 'knows', 'knows/where', 'read', 'data', 'data/handling', 'changes', 'advanced', 'how-it-works'].map((page) => `/account/${page}`);
+// Guides and what it opens. The lessons are ones whose pictures write words beside the drawing.
+const GUIDES = ['glossary', 'path', 'practice', 'progress', 'topics', 'topics/candle-closes', 'tracks', 'tracks/reading-a-chart', 'lesson/reading-a-chart/1', 'lesson/reading-a-chart/2', 'lesson/how-markets-fit-together/2'].map((page) => `/education/${page}`);
 for (const [paths, widths] of [
   [['/ask', '/saved', '/updates', '/updates/read', '/account', '/settings', '/settings/rules'], [320, 375, 430, 1280]],
-  [ACCOUNT, [320]],
+  [['/calculators', '/education', '/education/topics/rsi', '/education/lesson/reading-a-chart/4'], [320, 375, 430, 1280]],
+  [[...ACCOUNT, ...GUIDES], [320]],
 ] as const) {
   for (const path of paths) for (const width of widths) {
     test(`${path} holds twice the text at ${width}`, async ({ page }, info) => {
@@ -154,6 +157,34 @@ for (const [paths, widths] of [
     });
   }
 }
+
+for (const name of ['Compound interest', 'Dividends', 'Position size', 'Growth rate', 'Dollar-cost averaging', 'Profit target']) {
+  test(`the calculator ${name} holds twice the text on a narrow phone`, async ({ page }, info) => {
+    await page.setViewportSize({ width: 320, height: 844 });
+    await asReturningVisitor(page);
+    await page.addInitScript(() => localStorage.setItem('lyra.tourSeen', 'true'));
+    await page.goto('/calculators');
+    await page.getByRole('list', { name: 'The six calculators' }).getByRole('button', { name }).click();
+    await expect(page.locator('[data-follows-text] input').filter({ visible: true }).first()).toBeVisible();
+    await page.waitForTimeout(500);
+    await expectNoCrash(page);
+    await page.screenshot({ path: `import-shots/larger-text-calculator-${name.replace(/\W+/g, '-')}-${info.project.name}.png`, fullPage: true });
+    // One box to a line, so no name or amount is squeezed.
+    const lefts = await page.locator('[data-follows-text] [data-stack] > *').filter({ visible: true }).evaluateAll((all) => [...new Set(all.map((one) => Math.round(one.getBoundingClientRect().left)))]);
+    expect(lefts).toHaveLength(1);
+    expect(await faults(page)).toEqual([]);
+  });
+}
+
+test('the words beside a chart keep their size, so none is cut off or meets another', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 844 });
+  await asReturningVisitor(page);
+  await page.addInitScript(() => localStorage.setItem('lyra.tourSeen', 'true'));
+  await page.goto('/education/lesson/how-markets-fit-together/2');
+  const days = page.locator('[data-follows-text] [data-foot-day]').filter({ visible: true });
+  await expect(days.first()).toBeVisible();
+  expect(await days.evaluateAll((all) => [...new Set(all.map((one) => getComputedStyle(one).fontSize))])).toEqual(['12px']);
+});
 
 // A sheet grows over any page, one that does not follow the setting yet included.
 for (const [name, path, open] of [
@@ -192,7 +223,7 @@ test('two boxes side by side go one under the other', async ({ page }) => {
 
 test('a page that does not follow the setting yet keeps its size', async ({ page }) => {
   await asReturningVisitor(page);
-  await page.goto('/calculators');
+  await page.goto('/support');
   await expect(page.locator('html')).toHaveAttribute('data-larger-text', '');
   await expect(page.locator('[data-follows-text]')).toHaveCount(0);
   expect(await page.locator('main .text-\\[16px\\]').filter({ visible: true }).first().evaluate((one) => getComputedStyle(one).fontSize)).toBe('16px');

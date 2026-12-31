@@ -571,11 +571,13 @@ pre[class*='font-mono'] {
 /*
  * Larger text (src/lib/text-size.ts). When the reader's phone or browser asks for larger text, <html> says so and how much,
  * and a page marked `data-follows-text` grows its words with it. Home, a stock's page, Radar, Portfolio, the watchlist, Ask as a page, Saved, Updates,
- * Account with every page under it, and Settings are marked so far, and so are the shared sheet and side panel, over any page; the bars and every other page keep their size. Nothing here applies at the usual size. Big figures and titles grow less, as
+ * Account with every page under it, Settings, Calculators and Guides with every page under it are marked so far, and so are the shared sheet and side panel, over any page; the bars and every other page keep their size. Nothing here applies at the usual size. Big figures and titles grow less, as
  * Apple's do, so an amount still fits a phone. A drawn chart keeps its own labels: its figures are also in words.
  */
 [data-follows-text] { --lyra-text: var(--lyra-phone-text, 1); }
 [data-follows-text] :is(svg, [role='img'], [data-dot-plot], [data-rate-chart] > div) { --lyra-text: 1; }
+/* Most charts write their figures and days beside the drawing, each placed on it and held to one line, in a gutter made for the usual size. */
+[data-follows-text] :is(.absolute.whitespace-nowrap, [data-shaded-word], :has(> [data-shaded-word])) { --lyra-text: 1; }
 /* Side by side at the usual size, one under the other at a larger one: Radar's strips, a holding's tiles, the watchlist's one-line form, and
    any pair of tiles or buttons marked data-stack. */
 html[data-larger-text] [data-follows-text] :is([data-strip], [data-one-line], [data-stack]) { grid-template-columns: minmax(0, 1fr); }

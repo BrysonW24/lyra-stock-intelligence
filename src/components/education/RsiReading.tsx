@@ -23,10 +23,10 @@ export function RsiReading({ reading, name }: { reading: number; name: string })
         <span data-reading className="absolute top-[14px] h-[14px] w-[14px] -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-panel bg-ink" style={{ left: `${at}%` }} />
       </div>
       <div aria-hidden className="relative mx-[8px] h-[18px] text-xs tabular-nums text-ink-3">
-        <span className="absolute left-0">0</span>
+        <span className="absolute left-0 whitespace-nowrap">0</span>
         <span className="absolute -translate-x-1/2 whitespace-nowrap" style={{ left: `${RSI_OVERSOLD}%` }}>Oversold 30</span>
         <span className="absolute -translate-x-1/2 whitespace-nowrap" style={{ left: `${RSI_OVERBOUGHT}%` }}>Overbought 70</span>
-        <span className="absolute right-0">100</span>
+        <span className="absolute right-0 whitespace-nowrap">100</span>
       </div>
     </div>
   );

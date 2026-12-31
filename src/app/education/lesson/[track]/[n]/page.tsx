@@ -26,7 +26,7 @@ export default async function LessonPage({ params }: Props) {
   const data = await getDashboardData();
   return (
     <AppShell data={data}>
-      <div className="mx-auto max-w-xl pb-28 xl:pb-6">
+      <div data-follows-text className="mx-auto max-w-xl pb-28 xl:pb-6">
         <LessonPlayer
           trackId={track.id}
           trackTitle={track.title}
