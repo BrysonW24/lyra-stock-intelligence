@@ -109,6 +109,28 @@ describe("Today's market story on Home", () => {
     expect(container.textContent).toContain('News could not be read just now.');
   });
 
+  it('says once when a day held more headlines than are read, and nothing when none did', async () => {
+    const full = (at: string) => ({ kind: 'cut' as const, at, limit: 200 });
+    serve({ ...enough, newsNotes: [full('2026-12-09T17:00:00Z'), full('2026-12-10T17:00:00Z')] });
+    const { container } = render(<MarketStoryCard />);
+    await screen.findByText(/S&P 500/);
+    expect(screen.getAllByText('Lyra checked the latest 200 headlines of a busy day, so an earlier one can be missing.')).toHaveLength(1);
+    // Which days they were stays on /story.
+    expect(container.textContent).not.toContain('looked for earlier reports');
+    cleanup();
+    serve({ ...enough, newsNotes: [] });
+    const whole = render(<MarketStoryCard />);
+    await screen.findByText(/S&P 500/);
+    expect(whole.container.textContent).not.toContain('latest 200 headlines');
+  });
+
+  it('with no story to tell, says nothing about how many headlines were read', async () => {
+    serve({ ...base, newsNotes: [{ kind: 'cut', at: '2026-12-10T17:00:00Z', limit: 200 }] });
+    const { container } = render(<MarketStoryCard />);
+    await screen.findByText('No story yet today');
+    expect(container.textContent).not.toContain('latest 200 headlines');
+  });
+
   it('when the story cannot be read, says so, shows no sentence, and tries again on a tap', async () => {
     const fetchMock = serve('fail', enough);
     const { container } = render(<MarketStoryCard />);
