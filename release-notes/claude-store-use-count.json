@@ -1,0 +1,7 @@
+{
+  "title": "A warning before the shared store runs out",
+  "highlights": [
+    "Lyra now keeps an estimate of how much of its shared store's monthly plan is used, so the release and nightly checks can warn at 80% instead of finding out when it stops."
+  ],
+  "bump": "patch"
+}
