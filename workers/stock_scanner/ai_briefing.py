@@ -682,6 +682,10 @@ def already_sent_today(*, users_attempted: int, users_deduped: int, subscribers_
     return users_attempted > 0 and users_deduped == users_attempted and subscribers_attempted == 0 and not operator_error
 
 
+# The router's words for an account with nothing connected (src/lib/notifications/router.ts): it was never due a copy.
+NO_CHANNELS = "no channels"
+
+
 def day_outcome(
     *, reason: str, note: str | None, briefing_exists: bool, briefing_delivered: bool, already_sent: bool, researched: bool, operator_error: str | None
 ) -> tuple[str, str | None, bool]:
@@ -915,7 +919,7 @@ def run(now: datetime | None = None) -> int:
         elif not operator_delivered:
             operator_error = delivery.error_message
 
-    users_attempted = users_reached = users_deduped = users_opted_out = 0
+    users_attempted = users_reached = users_deduped = users_not_due = 0
     unread: list[str] = []  # the reader lists that could not be read: an unread list is never an empty one
     if kept and settings.notification_dispatch_enabled:
         title = router_title(kept, day_label)
@@ -941,8 +945,8 @@ def run(now: datetime | None = None) -> int:
                 users_reached += 1
             elif outcome == "deduped":
                 users_deduped += 1
-            elif outcome == "suppressed" and operator_opted_out and user_id == settings.default_user_id:
-                users_opted_out += 1
+            elif outcome == "suppressed" and operator_opted_out and (user_id == settings.default_user_id or (result.response or {}).get("routeReason") == NO_CHANNELS):
+                users_not_due += 1
 
     # The subscribe-by-link audience (no account): the same checked items, reordered per person -
     # their holdings first, then their topics - on Telegram through the app's bot or by email. Each
@@ -967,9 +971,10 @@ def run(now: datetime | None = None) -> int:
         users_attempted=users_attempted, users_deduped=users_deduped, subscribers_attempted=subscribers.attempted, operator_error=operator_error
     )
     # The operator chose scheduled briefings only and nobody else was due a copy. Nothing failed, so the day closes
-    # and /briefing shows the edition. Any other reader who got nothing still keeps the run red.
+    # and /briefing shows the edition. An account with nothing connected was not due one either. Any other reader who
+    # got nothing, a muted one included, still keeps the run red.
     nobody_due = (
-        briefing_exists and not briefing_delivered and operator_opted_out and not unread and subscribers.attempted == 0 and users_opted_out + users_deduped == users_attempted
+        briefing_exists and not briefing_delivered and operator_opted_out and not unread and subscribers.attempted == 0 and users_not_due + users_deduped == users_attempted
     )
     status, error, day_done = day_outcome(
         reason=research_result.reason, note=research_result.note, briefing_exists=briefing_exists, briefing_delivered=briefing_delivered,

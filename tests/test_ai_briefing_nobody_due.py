@@ -42,6 +42,25 @@ def test_another_reader_who_got_nothing_keeps_it_red(opted_out):
     assert _row(opted_out)["status"] == "failed" and _row(opted_out)["payload"]["date"] is None
 
 
+def _second_reader(state, monkeypatch, reason):
+    state.db["profiles"] = [{"id": "user-1"}, {"id": "user-2"}]
+    held = DispatchResult(attempted=True, ok=True, delivered=False, response={"routeReason": reason})
+    monkeypatch.setattr(ab, "dispatch_notification", lambda settings, **kwargs: held if kwargs["user_id"] == "user-2" else HELD)
+
+
+def test_an_account_with_nothing_connected_was_not_due_a_copy(opted_out, monkeypatch):
+    _second_reader(opted_out, monkeypatch, "no channels")
+    assert ab.run(now=EVENING) == 0
+    row = _row(opted_out)
+    assert row["status"] == "success" and row["payload"]["date"] == "2026-10-07"
+
+
+def test_a_reader_held_back_by_their_own_mute_keeps_it_red(opted_out, monkeypatch):
+    _second_reader(opted_out, monkeypatch, "muted all")
+    assert ab.run(now=EVENING) == 1
+    assert _row(opted_out)["payload"]["date"] is None
+
+
 def test_a_failed_dispatch_to_the_operator_keeps_it_red(opted_out):
     opted_out.dispatch_result = DispatchResult(attempted=True, ok=False, error_message="router down")
     assert ab.run(now=EVENING) == 1
