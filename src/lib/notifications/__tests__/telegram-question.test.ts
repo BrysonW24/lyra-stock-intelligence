@@ -29,8 +29,12 @@ beforeEach(() => {
 });
 
 describe('a request to stop', () => {
-  it.each(['please stop sending these', 'Stop messaging me', 'stop this', 'Can you stop these messages please?', 'How do I stop these?', 'how do I unsubscribe', 'no more messages'])('%s', (text) => expect(asksToStop(text)).toBe(true));
-  it.each(['What would stop this rally?', 'Will Nvidia stop sending chips to China?', 'could the Fed stop this selloff', 'What would stop it?', 'move my stop on AMD'])('is not "%s"', (text) => expect(asksToStop(text)).toBe(false));
+  it.each(['please stop sending these', 'Stop messaging me', 'stop this', 'Can you stop these messages please?', 'How do I stop these?', 'how do I unsubscribe', 'no more messages',
+    'Will you stop sending these?', 'Would you stop messaging me?', 'Is there a way to unsubscribe?', 'What do I do to opt out?', "Why won't you stop these?",
+    'Please stop these daily messages', 'stop these alerts from coming', 'Please stop it with the alerts', 'Is there a way to stop these?', 'How to stop these', 'Can someone stop these messages',
+    // Could be either, so it says how to stop.
+    'What would stop it?'])('%s', (text) => expect(asksToStop(text)).toBe(true));
+  it.each(['What would stop this rally?', 'Will Nvidia stop sending chips to China?', 'could the Fed stop this selloff', 'What could stop them falling further?', 'move my stop on AMD'])('is not "%s"', (text) => expect(asksToStop(text)).toBe(false));
 });
 
 describe('a question typed in a connected chat', () => {

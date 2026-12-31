@@ -58,7 +58,7 @@ import { after, NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { circleConfigFromEnv, handleCircleMessage, handleCircleTap, type CircleIo, type ReplyTarget } from '@/lib/circle/handle';
 import { CircleStore } from '@/lib/circle/store';
-import { answerTypedQuestion, asksToStop, isTypedAnswer } from '@/lib/notifications/telegram-question';
+import { answerTypedQuestion, asksToStop, isTypedAnswer, OPT_OUT_RE } from '@/lib/notifications/telegram-question';
 import { parseMessage, type ParsedMessage } from '@/lib/notifications/telegram-commands';
 import { answerCallbackQuery, editMessageReplyMarkup, sendChatAction, sendTelegramMessage, setChatCommands } from '@/lib/notifications/telegram';
 import { accountAnswer, connectedReply, levelHeldFor, UNREAD_ACCOUNT, type ConnectedReply } from '@/lib/notifications/telegram-account-replies';
@@ -432,7 +432,6 @@ async function buildReply(parsed: ParsedMessage, ctx: ReplyContext): Promise<str
 type CallbackQuery = NonNullable<TelegramUpdate['callback_query']>;
 
 // An opt-out written as a sentence ("please stop sending these"), not "move my stop on AMD".
-const OPT_OUT_RE = /\b(unsubscribe|opt[ -]?out|remove me)\b|\bstop (sending|messaging|these|this|them|it|the briefing)\b|\bno more (messages|briefings|of these)\b/i;
 const HOW_TO_STOP = 'To disconnect this chat and end delivery, send STOP on its own.';
 const NOT_SAVED_YET = 'Thanks - but feedback is not being saved yet, so this one was not kept.';
 const SAVE_FAILED = 'That could not be saved - try again in a minute.';

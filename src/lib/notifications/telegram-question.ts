@@ -21,12 +21,18 @@ export function isTypedAnswer(markup: { inline_keyboard: Array<Array<{ callback_
   return buttons.length === 1 && buttons[0]!.url === askUrl(base);
 }
 
-const STOP_WORDS = /\b(unsubscribe|opt[ -]?out|remove me)\b|\bstop (sending|messaging)\b|\bstop (these|this|them|it|the briefing)( (messages?|briefings?|alerts?|reads?))?( now)?( please)?[\s.!?]*$|\bno more (messages|briefings|of these)\b/i;
-/** How a question about a market opens. "How do I stop these?" and "Can you stop this?" are requests, so neither word is here. */
-const MARKET_QUESTION = /^\s*(what|why|when|who|which|will|would|did|does|do|is|are|was|has|have)\b/i;
+/** Words that may be asking Lyra to stop. A market question can hold them too. */
+export const OPT_OUT_RE = /\b(unsubscribe|opt[ -]?out|remove me)\b|\bstop (sending|messaging|these|this|them|it|the briefing)\b|\bno more (messages|briefings|of these)\b/i;
+/** How a question about a market can open. "How" is left out: "How to stop these" is a request. */
+const QUESTION_OPENER = /^\s*(what|why|when|who|which|will|would|could|can|did|does|do|is|are|was|has|have)\b/i;
+/** What makes it about this chat: someone in it, its messages, leaving it, or a "stop these" with nothing named after it. */
+const ABOUT_THIS_CHAT = /\b(you|your|i|me|my|we|us|lyra|unsubscribe|opt[ -]?out|messages?|messaging|alerts?|briefings?|reads?|notifications?|texts?|pings?|updates?)\b|\bstop (these|this|them|it)( now)?( please)?[\s.!?]*$/i;
 
-/** "Please stop sending these", and not "What would stop this rally?". */
-export const asksToStop = (text: string): boolean => STOP_WORDS.test(text) && !MARKET_QUESTION.test(text);
+/**
+ * "Please stop sending these", and not "What would stop this rally?". When unsure it says yes: a market question told
+ * how to stop costs a retype, while a request to stop that gets an answer is not heard.
+ */
+export const asksToStop = (text: string): boolean => OPT_OUT_RE.test(text) && !(QUESTION_OPENER.test(text) && !ABOUT_THIS_CHAT.test(text));
 
 export interface TypedQuestion {
   chatId: string;
