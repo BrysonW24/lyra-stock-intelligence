@@ -249,7 +249,8 @@ def _full_report(cover: bytes, cik: int, filing: dict[str, str], count: int) -> 
 
 def build_row(manager: dict[str, Any], filing: dict[str, str], current: str, previous: str | None,
               known: dict[str, str], post=None, by_name: dict[str, str] | None = None, *,
-              previous_filing=None, covers=None, original_pair=False) -> dict[str, Any]:
+              previous_filing=None, covers=None, original_pair=False,
+              added_later: list[dict[str, str]] | None = None) -> dict[str, Any]:
     prior = previous_filing or {}
     current_lines = parse_info_table(current, filing["period_end"], strict=True)
     previous_lines = parse_info_table(previous, prior.get("period_end", "2023-01-01"), strict=True) if previous else []
@@ -284,6 +285,9 @@ def build_row(manager: dict[str, Any], filing: dict[str, str], current: str, pre
                     and not any(r.get("has_debt") or r.get("has_option") for r in (before, now)))
     if built["positions"]:
         built["positions"][0].update(comparison_version=COMPARISON_VERSION, original_pair=original_pair)
+        if added_later:
+            # Beside the other whole-filing marks: the page says these exist. Their lines are not in this row.
+            built["positions"][0]["added_later"] = added_later
     for item in built["positions"] + built["options"]:
         figi = symbols.get(item["cusip"])
         named = None if figi else (by_name or {}).get(_name_key(item["name"]))
@@ -312,11 +316,22 @@ def run(client: Any, get: Callable[[str], bytes] = http_get, post=None) -> dict[
             submissions = json.loads(get(SUBMISSIONS.format(cik=cik_int)))
             if int(submissions.get("cik", cik_int)) != cik_int:
                 raise ValueError("13F submissions CIK mismatch")
-            filings = latest_13f(submissions, accept=lambda f: usable_amendment(cik_int, f, get))
+            supplements: list[dict[str, str]] = []
+
+            def accept(filing: dict[str, str]) -> bool:
+                usable = usable_amendment(cik_int, filing, get)
+                if not usable:
+                    supplements.append(filing)
+                return usable
+
+            # Newest first, stopping at the filing used, so a supplement a later restatement replaced is never listed.
+            filings = latest_13f(submissions, accept=accept)
             if not filings:
                 counts["failed"] += 1
                 continue
             newest = filings[0]
+            added_later = [{"accession": f["accession"], "filing_date": f["filing_date"]}
+                           for f in supplements if f["period_end"] == newest["period_end"]]
             for filing in filings:
                 if (not re.fullmatch(r"[0-9]{10}-[0-9]{2}-[0-9]{6}", filing["accession"])
                         or date.fromisoformat(filing["filing_date"]) < date.fromisoformat(filing["period_end"])):
@@ -331,7 +346,8 @@ def run(client: Any, get: Callable[[str], bytes] = http_get, post=None) -> dict[
                     and int(cached.get("cik", cik_int)) == cik_int and (first is None or (
                     first.get("comparison_version") == COMPARISON_VERSION and first.get("original_pair") == original_pair
                     and first.get("previous_period_end") == prior.get("period_end")
-                    and first.get("previous_accession") == prior.get("accession")))):
+                    and first.get("previous_accession") == prior.get("accession")
+                    and (first.get("added_later") or []) == added_later))):
                 counts["current"] += 1
                 continue
             current = info_table_xml(cik_int, newest["accession"], get)
@@ -341,7 +357,7 @@ def run(client: Any, get: Callable[[str], bytes] = http_get, post=None) -> dict[
             if by_name is None:
                 by_name = name_symbols(get)
             row = build_row(manager, newest, current, previous, known, post, by_name,
-                            previous_filing=prior, covers=covers, original_pair=original_pair)
+                            previous_filing=prior, covers=covers, original_pair=original_pair, added_later=added_later)
             client.table("investor_filings").upsert(row, on_conflict="manager_id,period_end").execute()
             known.update({p["cusip"]: p["symbol"] for p in row["positions"] if p.get("symbol") and p.get("symbol_via") == "figi"})
             counts["written"] += 1

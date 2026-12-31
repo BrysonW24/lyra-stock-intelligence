@@ -23,6 +23,19 @@ describe('the filing link', () => {
     expect(investorFromFiling(roster, { ...row, accession: null }).filingUrl).toBeUndefined();
   });
 
+  it('names later filings that only add holdings, and drops one it could not link to', () => {
+    const roster = getInvestors()[0];
+    const position = { cusip: '000000001', symbol: 'TEST', name: 'Test Co', weight_pct: 100, action: 'hold' };
+    const row = (added_later?: { accession: string; filing_date: string }[]) => ({
+      manager_id: roster.id, period_end: '2026-09-30', filing_date: '2026-11-14', form: '13F-HR', cik: '1067983', accession: '0000950123-26-011557',
+      positions: [{ ...position, ...(added_later ? { added_later } : {}) }], options: [],
+    });
+    const read = investorFromFiling(roster, row([{ accession: '0000950123-26-011999', filing_date: '2026-11-20' }, { accession: 'bad', filing_date: '2026-11-19' }]));
+    expect(read.addedLater).toEqual([{ filingDate: '2026-11-20', url: 'https://www.sec.gov/Archives/edgar/data/1067983/000095012326011999/0000950123-26-011999-index.htm' }]);
+    expect(read.moves).toHaveLength(1);
+    expect(investorFromFiling(roster, row())).not.toHaveProperty('addedLater');
+  });
+
   it('says when the filing the changes compare with is more than a quarter older (#344)', () => {
     const roster = getInvestors()[0];
     const row = (period_end: string) => ({ manager_id: roster.id, period_end, filing_date: period_end, form: '13F-HR', cik: '1067983', accession: '0000950123-26-011557', positions: [], options: [] });

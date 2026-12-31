@@ -166,10 +166,20 @@ describe('InvestorRadar - the filing link', () => {
     expect(link.textContent).toContain('read from the SEC filing');
   });
 
+  it('says when a later filing added holdings that are not shown, and links to it', () => {
+    const url = 'https://www.sec.gov/Archives/edgar/data/1/000000000126000003/0000000001-26-000003-index.htm';
+    render(<InvestorRadar investors={[sec({ addedLater: [{ filingDate: '2026-11-20', url }] })]} themesBySlug={{}} smallCapSymbols={[]} />);
+    open(/Manager l/);
+    const line = screen.getByTestId('added-later');
+    expect(wordsOf(line)).toContain('Holdings added in a later filing are not shown here.');
+    expect(within(line).getByRole('link').getAttribute('href')).toBe(url);
+  });
+
   it('keeps the plain words, and no link, when the filing has no usable accession', () => {
     render(<InvestorRadar investors={[sec({})]} themesBySlug={{}} smallCapSymbols={[]} />);
     open(/Manager l/);
     expect(screen.queryByTestId('filing-link')).toBeNull();
+    expect(screen.queryByTestId('added-later')).toBeNull();
     expect(screen.getByText(/read from the SEC filing/)).toBeTruthy();
   });
 });

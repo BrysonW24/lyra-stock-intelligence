@@ -184,6 +184,8 @@ export interface Investor {
   source?: 'sec' | 'hand-typed';
   /** The filing's own EDGAR index page, built from the stored CIK and accession number. Absent when either is not in the expected shape. */
   filingUrl?: string;
+  /** Later amendments for this quarter that only add holdings, newest first. None of their holdings are in `moves`. */
+  addedLater?: { filingDate: string; url: string }[];
   /** Set when a quarter between this filing and the one its changes are compared with is not in our records. */
   comparedWithPeriod?: string;
   /** The period end of the stored filing this one's changes are compared with, when there is one. */
