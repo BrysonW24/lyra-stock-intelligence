@@ -9,8 +9,9 @@ import type { DashboardData, SignalRow } from '@/types/scanner';
 const state = vi.hoisted(() => ({ data: null as DashboardData | null }));
 vi.mock('@/lib/data', async (original) => ({ ...(await original<typeof import('@/lib/data')>()), getDashboardData: async () => state.data }));
 
-import { buildGrounding } from '@/lib/ai/chat-context';
+import { buildGrounding, buildSoloDeviceGrounding } from '@/lib/ai/chat-context';
 import { figuresOnlyAnswer } from '@/lib/ai/figures-answer';
+import { buildLookups, lookupPlan, type LookupReads } from '@/lib/ai/small-company-lookups';
 import { readSignals } from '@/lib/ai/tools';
 
 const NOW = new Date('2026-12-12T05:00:00Z');
@@ -54,6 +55,18 @@ it('says a watched name whose change was left out is not compared, not new', () 
     .split('\n').find((one) => one.startsWith('- NVDA: score'));
   expect(line({ changeLeftOut: true })).toContain('score 57, not compared');
   expect(line({})).toContain('score 57, first scan');
+});
+
+it('says so on every other line that gives a score: a holding, a book kept on the device, and a small company', () => {
+  const [held] = demoDashboardData.portfolio;
+  const account = { ...demoDashboardData, mode: 'supabase' as const, watchlist: [], portfolio: [{ ...held!, symbol: 'NVDA' }], signals: [gapped] };
+  expect(buildGrounding(account, NOW).split('HOLDINGS')[1]!.split('WATCHLIST')[0]).toContain('score 57, not compared');
+  const device = buildSoloDeviceGrounding({ holdings: [{ symbol: 'NVDA', quantity: 2, averageBuyPrice: 100 }], watchlist: [{ symbol: 'NVDA' }] }, account);
+  expect(device.match(/score 57, not compared/g)).toHaveLength(2);
+  const reads = { reasons: null, contracts: null, filings: null, news: null, accounts: {}, history: null } as unknown as LookupReads;
+  const small = { ...gapped, symbol: 'RDW' };
+  const looked = buildLookups({ plan: lookupPlan(['How is Redwire read?'], '/tickers/RDW')!, data: { ...account, portfolio: [], signals: [small] }, reads, goalSaved: true, now: NOW });
+  expect(JSON.stringify(looked)).toContain('score 57, not compared');
 });
 
 it('gives the same parts in the answer written with no model', () => {

@@ -332,7 +332,7 @@ function Opened({ item, state, current, unavailable }: { item: ResearchQuestion;
               <ListCard title="Read for the answer you saved">{item.sources.map((source) => <PlainRow key={source.name} name={source.name} second={source.detail} />)}</ListCard>
             </div>
           ) : null}
-          <div className="order-7 grid grid-cols-2 gap-[8px] lg:order-none">
+          <div data-stack className="order-7 grid grid-cols-2 gap-[8px] lg:order-none">
             {closed ? (
               <>
                 <Action quiet onClick={() => act(bringBack(item.id), 'This was not brought back.')}>Bring back</Action>

@@ -93,3 +93,15 @@ def test_apply_removes_only_tags_the_article_does_not_name():
     assert [r["id"] for r in db.rows["ticker_news_map"]] == [2, 4]
     assert [a["tickers"] for a in db.rows["news_tag_snapshot"][0]["articles"]] == [[], ["NVDA"]]
     assert len(db.rows["news_items"]) == 2
+
+
+def test_two_stories_under_one_headline_each_keep_the_company_they_name():
+    db = Db()
+    chip = {"headline": "Chip maker ships new part", "source": "wire"}
+    # The second story of the same headline, stored after the one that names NVIDIA.
+    db.rows["news_items"].append({"id": 3, **chip, "summary": "Advanced Micro Devices (AMD) said it ships in May."})
+    db.rows["ticker_news_map"].append({"id": 5, "ticker": "AAPL", **chip})
+    retag(db, apply=True)
+    # NVDA and AMD are each named by one of the two. AAPL is named by neither, so its tag still goes.
+    assert [r["id"] for r in db.rows["ticker_news_map"]] == [2, 3, 4]
+    assert db.rows["news_tag_snapshot"][0]["articles"][1]["tickers"] == ["AMD", "NVDA"]

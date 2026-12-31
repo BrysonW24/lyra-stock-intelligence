@@ -1,0 +1,8 @@
+{
+  "title": "Wrong dividend prices no longer make or hide a winner",
+  "highlights": [
+    "When the rising-names model's past picks are marked, a company whose dividend-adjusted price is below zero, or does not match the cash it paid, is left out and counted.",
+    "A dividend no longer counts as more trading."
+  ],
+  "bump": "patch"
+}

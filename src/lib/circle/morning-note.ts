@@ -662,5 +662,21 @@ export function composeMorning(date: string, ms: number, raw: MorningInputs, app
     const result = inMessages(TITLE, '☀️', date, intro, trial, app);
     if (result.messages.length === original.messages.length && result.messages.every(m => visibleText(m).length <= NOTE_CHARS)) return result;
   }
-  return original;
+  return withLeftOut(original, `1 fund move left out, ${link(`${app}/investors?manager=${encodeURIComponent(move.manager)}`, 'see Lyra')}`);
+}
+
+/**
+ * The note with one line saying a fund move did not fit: above the link that ends it, or at the end of an earlier message
+ * when the last has no room. The move's keys are not kept, because it was not told. The line never adds a message, and it
+ * is left off only when no message has room for it, which takes a note within about 35 characters of its limit.
+ */
+export function withLeftOut(note: MorningNote, line: string): MorningNote {
+  const last = note.messages.length - 1;
+  for (let at = last; at >= 0; at--) {
+    const blocks = note.messages[at]!.split('\n\n');
+    blocks.splice(at === last ? -1 : blocks.length, 0, line);
+    const html = blocks.join('\n\n');
+    if (visibleText(html).length <= NOTE_CHARS) return { ...note, messages: note.messages.map((m, i) => (i === at ? html : m)) };
+  }
+  return note;
 }

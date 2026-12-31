@@ -1,0 +1,9 @@
+{
+  "title": "The Model page says which test each figure is from",
+  "highlights": [
+    "Calibration reads Fails while its error is over the line in the model record.",
+    "The promotion note gives its date, and the newer test the figures at the top come from.",
+    "The two base rates say which stocks each one is of."
+  ],
+  "bump": "patch"
+}

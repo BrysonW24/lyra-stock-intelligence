@@ -10,6 +10,7 @@ from workers.stock_scanner.candle_persistence import exchange_zone
 from workers.stock_scanner.config import Settings
 from workers.stock_scanner.market_hours import bar_end, follows
 from workers.stock_scanner.models import DEFAULT_MOVE_STEPS, PortfolioOverlay, SignalResult, WatchlistOverlay
+from workers.stock_scanner.signal_engine import rules_changed
 
 
 @dataclass(frozen=True)
@@ -29,6 +30,10 @@ def signal_alert_decision(signal: SignalResult, previous_signal: dict[str, Any] 
     previous_score_raw = previous_signal.get("signal_score") if previous_signal else None
     previous_score = float(previous_score_raw) if previous_score_raw is not None else None
     score_delta = signal.signal_score_delta
+
+    if previous_signal and rules_changed(previous_signal.get("signal_type"), signal.signal_type):
+        # Every kind below is a change since the scan before, and here it could be the rules that changed.
+        return AlertDecision(False, signal.symbol, "none", "telegram", "First scan under new scoring rules.", 6, signal.raw_payload, user_id=None)
 
     if signal.signal_status == "invalidated":
         return AlertDecision(True, signal.symbol, "signal_invalidated", "telegram", "Signal invalidated after prior setup.", 6, signal.raw_payload, user_id=None)

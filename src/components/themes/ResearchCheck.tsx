@@ -178,7 +178,8 @@ export function RelationshipCheck({ id, inputs }: { id: string; inputs: string[]
   return (
     <details className="terminal-panel rounded-card px-[16px]">
       <summary className="min-h-[44px] cursor-pointer py-3 text-sub font-semibold text-ink">
-        {day > check.due ? 'Past example · Review overdue' : 'Reported relationship'}
+        <span className="block">{example.supplier} for {example.customer}</span>
+        <span className="block font-normal text-ink-2">{day > check.due ? 'Past example · Review overdue' : 'Reported relationship'}</span>
         <Stage stage={example.stage} />
       </summary>
       <div className="pb-3 text-sub text-ink-2">
