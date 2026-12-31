@@ -1,0 +1,200 @@
+// @vitest-environment jsdom
+/** The research record a signed-in reader sees: what is new, what they sorted, what crossed, and what was not read. */
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SavedViews } from '@/components/research/SavedViews';
+import { QuestionsOnHome, QuestionsOnStock } from '@/components/research/QuestionWaysIn';
+import { SaveAnswerQuestion } from '@/components/research/SaveQuestion';
+import type { CurrentSnapshot } from '@/components/research/ResearchQueueView';
+import { forgetOwner } from '@/lib/device-owner';
+import type { EvidenceRead } from '@/lib/research-evidence-types';
+import { readQuestions, type ResearchQuestion } from '@/lib/research-questions';
+import { forgetLooks } from '@/lib/use-research-questions';
+import { installMemoryStorage } from '../../../../tests/setup/memory-storage';
+
+vi.mock('next/link', () => ({
+  default: ({ href, children, prefetch: _prefetch, ...rest }: { href: string; children: ReactNode; prefetch?: boolean }) => <a href={href} {...rest}>{children}</a>,
+}));
+const router = { push: vi.fn(), replace: vi.fn(), back: vi.fn(), refresh: vi.fn() };
+vi.mock('next/navigation', () => ({ useRouter: () => router, usePathname: () => '/saved', useSearchParams: () => new URLSearchParams() }));
+
+const KEY = 'lyra.researchQuestions.v1';
+const FILING = { id: 'f', title: 'Filed about a major agreement', source: 'SEC filing', day: '2026-12-24', href: 'https://www.sec.gov/f' };
+const HEADLINE = { id: 'h', title: 'A rival cuts its prices', source: 'Headline, Reuters', day: '2026-12-30' };
+const question = (more: Partial<ResearchQuestion> = {}): ResearchQuestion => ({
+  id: 'q1', symbol: 'AMD', company: 'Advanced Micro Devices', question: 'Will data centre sales keep growing?', savedAt: '2026-12-05T02:00:00Z',
+  atSave: { price: 200, priceDay: '2026-12-04', score: 61, scoreDay: '2026-12-04' }, limits: [{ kind: 'price', under: 190 }, { kind: 'own', words: 'A big customer leaves' }],
+  evidence: [], seen: [], checkedAt: '2026-12-29T02:00:00Z', checked: ['filings'], ...more,
+});
+const keep = (...items: ResearchQuestion[]) => window.localStorage.setItem(KEY, JSON.stringify(items));
+const NOW = { score: 68, scoreDelta: 0, close: 220, priceDay: '2026-12-30', priceFinal: true, scoreDay: '2026-12-30', companyName: 'Advanced Micro Devices', status: 'watching' } as CurrentSnapshot;
+const show = (props: Partial<Parameters<typeof SavedViews>[0]> = {}) =>
+  render(<SavedViews show="questions" current={{ AMD: NOW, P: NOW }} watchlist={[]} mode="supabase" unavailable={false} {...props} />);
+
+/** The server's answers: the evidence, a year of closes and the split history. */
+let evidence: EvidenceRead | null;
+let closes: number[];
+const asked: string[] = [];
+beforeEach(() => {
+  installMemoryStorage();
+  forgetOwner();
+  forgetLooks();
+  asked.length = 0;
+  evidence = { items: [], read: ['filings', 'headlines'], failed: [] };
+  closes = [200, 210, 220];
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    const { symbols = [] } = JSON.parse(String(init?.body ?? '{}')) as { symbols?: string[] };
+    if (url.includes('/evidence')) asked.push(...symbols);
+    const of = (value: unknown) => Object.fromEntries(symbols.map((symbol) => [symbol, value]));
+    return new Response(JSON.stringify(
+      url.includes('/evidence') ? { stored: true, evidence: of(evidence) }
+        : url.includes('/closes') ? { closes: of({ dates: ['2026-12-04', '2026-12-29', '2026-12-30'], closes, lastDayFinished: true }) }
+          : { actions: of({ splits: [], dividends: [] }) },
+    ));
+  });
+});
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  forgetOwner();
+});
+
+describe('the questions list', () => {
+  it('counts what is new and opens the question', async () => {
+    keep(question());
+    evidence!.items = [FILING, HEADLINE];
+    show();
+    expect(await screen.findByText('2 new')).toBeTruthy();
+    expect(screen.getByRole('link', { name: /Will data centre sales keep growing/ }).getAttribute('href')).toBe('/saved?question=q1');
+  });
+
+  it('says it is not known when the look failed, and never "Nothing new"', async () => {
+    keep(question());
+    evidence = null;
+    show();
+    expect(await screen.findByText('Not known if anything is new')).toBeTruthy();
+    expect(screen.getByText('New evidence did not load.')).toBeTruthy();
+    expect(screen.queryByText('Nothing new')).toBeNull();
+    evidence = { items: [], read: ['filings'], failed: [] };
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('Nothing new')).toBeTruthy();
+  });
+
+  it('does not call a list it cannot read empty', () => {
+    window.localStorage.setItem(KEY, '{broken');
+    show();
+    expect(screen.getByText('Your questions did not load.')).toBeTruthy();
+    expect(screen.queryByText('No questions saved yet')).toBeNull();
+    expect(window.localStorage.getItem(KEY)).toBe('{broken');
+  });
+
+  it('shows an example and one button before anything is saved, and asks the server nothing', () => {
+    show();
+    expect(screen.getByText('No questions saved yet')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Save a question' })).toBeTruthy();
+    expect(asked).toEqual([]);
+  });
+});
+
+describe('one question', () => {
+  it('is sorted by the reader, one press each', async () => {
+    keep(question());
+    evidence!.items = [FILING, HEADLINE];
+    show({ question: 'q1' });
+    const sort = await screen.findByRole('radiogroup', { name: 'Sort: A rival cuts its prices' });
+    fireEvent.click(within(sort).getByRole('radio', { name: 'Weakens it' }));
+    expect(screen.queryByRole('radiogroup', { name: 'Sort: A rival cuts its prices' })).toBeNull();
+    expect(screen.getByText('So far, 0 back it and 1 weaken it.')).toBeTruthy();
+    expect(screen.getByRole('img', { name: /0 back it, 1 weakens it, 1 not sorted/ })).toBeTruthy();
+    expect(readQuestions().items[0]!.evidence.find(({ id }) => id === 'h')?.side).toBe('weakens');
+  });
+
+  it('says a sort was not stored and leaves the piece to sort', async () => {
+    keep(question());
+    evidence!.items = [FILING];
+    show({ question: 'q1' });
+    const sort = await screen.findByRole('radiogroup', { name: `Sort: ${FILING.title}` });
+    vi.spyOn(window.localStorage, 'setItem').mockImplementation(() => { throw new Error('full'); });
+    fireEvent.click(within(sort).getByRole('radio', { name: 'Backs it' }));
+    expect(screen.getByText('This was not saved, so try again.')).toBeTruthy();
+    expect(screen.getByRole('radiogroup', { name: `Sort: ${FILING.title}` })).toBeTruthy();
+  });
+
+  it('says the day a limit was crossed, and still says it after the price comes back', async () => {
+    keep(question());
+    closes = [200, 188.4, 220];
+    show({ question: 'q1' });
+    expect(await screen.findByText('One thing that would weaken it has happened.')).toBeTruthy();
+    expect(screen.getByText('Happened 29 Dec')).toBeTruthy();
+    await waitFor(() => expect(readQuestions().items[0]!.limits[0]).toMatchObject({ hit: { day: '2026-12-29', at: 188.4 } }));
+    expect(screen.getByText('You check this one.')).toBeTruthy();
+  });
+
+  it('puts the day it was saved beside now', async () => {
+    keep(question());
+    show({ question: 'q1' });
+    expect(await screen.findByText('The price is up 10.0%.')).toBeTruthy();
+    expect(screen.getByText('Nothing new since you saved it')).toBeTruthy();
+    expect(screen.getByText('Not happened')).toBeTruthy();
+  });
+
+  it('moves with a changed ticker', async () => {
+    keep(question({ symbol: 'PSTG', company: 'Pure Storage' }));
+    show({ question: 'q1' });
+    expect(await screen.findByText('PSTG is now P.')).toBeTruthy();
+    await waitFor(() => expect(asked).toEqual(['P']));
+  });
+
+  it('is archived with the reader\'s own outcome and then changes no more', async () => {
+    keep(question({ evidence: [{ ...FILING, side: 'backs' }] }));
+    show({ question: 'q1' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Archive' }));
+    const sheet = screen.getByRole('dialog');
+    // No outcome is chosen for them.
+    expect((within(sheet).getByRole('button', { name: 'Archive' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(within(sheet).getByRole('radio', { name: 'It did not' }));
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Archive' }));
+    expect(await screen.findByRole('button', { name: 'Bring back' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Sort again/ })).toBeNull();
+    expect(readQuestions().items[0]!.closed).toMatchObject({ outcome: 'not', now: { price: 220, score: 68 } });
+  });
+});
+
+describe('the ways in', () => {
+  it('says on Home what is new, and draws nothing when nothing is', async () => {
+    keep(question());
+    const { container } = render(<QuestionsOnHome />);
+    await waitFor(() => expect(asked).toEqual(['AMD']));
+    expect(container.textContent).toBe('');
+    cleanup();
+    forgetLooks();
+    evidence!.items = [FILING, HEADLINE];
+    render(<QuestionsOnHome />);
+    expect(await screen.findByText('2 new for your AMD question')).toBeTruthy();
+    expect(screen.getByText('A filing and a headline')).toBeTruthy();
+  });
+
+  it('draws a question on its own company\'s page and on no other', async () => {
+    keep(question());
+    const { container } = render(<QuestionsOnStock symbol="MSFT" />);
+    expect(container.textContent).toBe('');
+    cleanup();
+    render(<QuestionsOnStock symbol="AMD" />);
+    expect(await screen.findByText('Your question')).toBeTruthy();
+  });
+
+  it('keeps an answer\'s question with what it was read from, and the words when it was not stored', async () => {
+    render(<SaveAnswerQuestion symbol="AMD" asked="Is AMD growing?" figures={{ price: 220, score: 68 }} sources={[{ name: 'SEC filings' }]} />);
+    fireEvent.click(screen.getByRole('button', { name: /Save this question/ }));
+    const full = vi.spyOn(window.localStorage, 'setItem').mockImplementation(() => { throw new Error('full'); });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(screen.getByText('Not saved.')).toBeTruthy();
+    expect((screen.getByLabelText('Your question') as HTMLTextAreaElement).value).toBe('Is AMD growing?');
+    full.mockRestore();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('Question saved')).toBeTruthy();
+    expect(readQuestions().items[0]).toMatchObject({ symbol: 'AMD', question: 'Is AMD growing?', atSave: { price: 220, score: 68 }, sources: [{ name: 'SEC filings' }] });
+  });
+});

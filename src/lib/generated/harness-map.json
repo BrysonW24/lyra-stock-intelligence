@@ -703,7 +703,10 @@
         "workers/investor_filings/",
         ".github/workflows/investor-filings.yml",
         "supabase/migrations/091_investor_filings.sql",
-        "src/lib/investor-filings.ts"
+        "src/lib/investor-filings.ts",
+        "src/lib/research-evidence.ts",
+        "src/lib/research-evidence-types.ts",
+        "src/app/api/research"
       ],
       "chains": [
         "data-integrity"
@@ -1045,6 +1048,8 @@
         "src/lib/nav-prefs.ts",
         "src/lib/nav-pages.ts",
         "src/lib/research-queue.ts",
+        "src/lib/research-questions.ts",
+        "src/lib/use-research-questions.ts",
         "src/lib/saved-price-since.ts",
         "src/lib/scan-freshness.ts",
         "src/lib/scan-health.ts",

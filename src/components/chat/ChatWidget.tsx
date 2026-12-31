@@ -213,6 +213,27 @@ const LearnLinks = lazy(async (): Promise<{ default: ComponentType<{ question: s
   }
 });
 
+/** "Save this question" under an answer. It loads with the first answer that has it, as the Learn links do. */
+const SaveAnswerQuestion = lazy(async (): Promise<{ default: ComponentType<{ symbol: string; company?: string; asked: string; figures?: { score?: number; scoreDay?: string }; sources?: AskSource[] }> }> => {
+  try {
+    return { default: (await import('@/components/research/SaveQuestion')).SaveAnswerQuestion };
+  } catch {
+    return { default: () => null };
+  }
+});
+
+/** The one company an answer is about, with its score when the answer gave one. Null for none, or for several. */
+function answerCompany(m: ChatMessage): { symbol: string; company?: string; figures?: { score?: number; scoreDay?: string } } | null {
+  if (m.idea) return { symbol: m.idea.symbol, company: m.idea.company };
+  const named = new Map<string, { symbol: string; company?: string; figures?: { score?: number; scoreDay?: string } }>();
+  for (const { symbol } of m.research ?? []) named.set(symbol, { symbol });
+  if (m.chart) named.set(m.chart.symbol, { symbol: m.chart.symbol });
+  for (const { symbol, company, score, scoredDay } of m.rows ?? []) {
+    named.set(symbol, { symbol, ...(company ? { company } : {}), ...(Number.isFinite(score) ? { figures: { score, ...(scoredDay ? { scoreDay: scoredDay } : {}) } } : {}) });
+  }
+  return named.size === 1 && !m.companies?.length && !m.book && !m.accounts ? [...named.values()][0]! : null;
+}
+
 /** The tutor's cards. They bring no lesson with them, and load with the first one drawn. */
 const TutorCard = lazy(async (): Promise<{ default: ComponentType<{ card: TutorCardData; main: boolean; onPick: (value: string) => void }> }> => {
   try {
@@ -1887,6 +1908,12 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
                         <LearnLinks question={[...shown.slice(0, i)].reverse().find((q) => q.role === 'user')?.content} offered={lessonSteps && i === shown.length - 1 ? lessonStep?.href : undefined} />
                       </Suspense>
                     )}
+                    {(() => {
+                      // One question about one company. A trade, feedback or a reply with several names has nothing to keep.
+                      const about = m.feedback || m.commandGuide || m.action ? null : answerCompany(m);
+                      const asked = [...shown.slice(0, i)].reverse().find((q) => q.role === 'user')?.content;
+                      return about && asked ? <Suspense fallback={null}><SaveAnswerQuestion {...about} asked={asked} sources={m.sources} /></Suspense> : null;
+                    })()}
                     {m.feedback && (
                       <AskFeedback
                         draft={m.feedback}
