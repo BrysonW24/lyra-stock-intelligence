@@ -1,6 +1,6 @@
 /**
  * The factor rows Ask ranks from, read from what Lyra stores (research/factors.ts) and kept for a short while: a
- * year of closing prices is too much to read again for every question. They are the same rows for every reader of
+ * half a year of closing prices is too much to read again for every question. They are the same rows for every reader of
  * one kind, so nothing of anyone's own is kept. Signed-in and signed-out reads are kept apart, so neither is ever
  * handed what only the other may read.
  *

@@ -1,5 +1,5 @@
 {
-  "$comment": "Questions for Ask, for the open-model bake-off (tests/bakeoff-live, scope: ask) and the request file (lyra-evals/ask.mjs). Every company with a figure is made up; theme cases use Lyra's own published notes, which hold no price. A case with no `blocks` or `theme` is sent exactly as the app sends it today. `stored` names made-up rows of the kinds Lyra stores (news, awards, company figures, insider filings, SEC accounts): the app's own code turns them into the lines it sends, so such a case is still today. `blocks` and `theme` add a source Ask is not given yet. Format: src/lib/ai/eval/ask-cases.ts. `byCode` holds the requests the app answers itself, with no model: they are checked against the app's own function. A run has a request budget (tests/bakeoff-live), so a new question replaces one: an old run's answer to a question no longer here is left out when it is scored again.",
+  "$comment": "Questions for Ask, for the open-model bake-off (tests/bakeoff-live, scope: ask) and the request file (lyra-evals/ask.mjs). Every company with a figure is made up; theme cases use Lyra's own published notes, which hold no price. A case with no `blocks` or `theme` is sent exactly as the app sends it today. `stored` names made-up rows of the kinds Lyra stores (news, awards, company figures, insider filings, SEC accounts): the app's own code turns them into the lines it sends, so such a case is still today. `blocks` and `theme` add a source Ask is not given yet. Format: src/lib/ai/eval/ask-cases.ts. `byCode` holds the requests the app answers itself, with no model: they are checked against the app's own function. One marked `answeredBy: ranking` is a ranking question, answered from the scan's scores and the `ranking` set of company figures through the app's own factor code. A run has a request budget (tests/bakeoff-live), so a new question replaces one: an old run's answer to a question no longer here is left out when it is scored again.",
   "blocks": {
     "filings": [
       "FILINGS (stored summaries of SEC filings; the form and the day it was filed go with each):",
@@ -141,6 +141,74 @@
           }
         }
       ]
+    },
+    "ranking": {
+      "snapshots": [
+        {
+          "symbol": "HLDN",
+          "day": "2026-12-18",
+          "provider": "Finnhub",
+          "revenueGrowthPct": 21,
+          "epsGrowthPct": 12,
+          "operatingMarginPct": 5
+        },
+        {
+          "symbol": "CNDL",
+          "day": "2026-12-18",
+          "provider": "Finnhub",
+          "revenueGrowthPct": 22,
+          "epsGrowthPct": 31,
+          "operatingMarginPct": 14
+        },
+        {
+          "symbol": "ARMT",
+          "day": "2026-12-18",
+          "provider": "Finnhub",
+          "revenueGrowthPct": 6,
+          "epsGrowthPct": -4,
+          "operatingMarginPct": 9
+        },
+        {
+          "symbol": "HRWU",
+          "day": "2026-12-18",
+          "provider": "Finnhub",
+          "revenueGrowthPct": 31,
+          "epsGrowthPct": null,
+          "operatingMarginPct": -4
+        },
+        {
+          "symbol": "SLTP",
+          "day": "2026-12-18",
+          "provider": "Finnhub",
+          "revenueGrowthPct": -12,
+          "epsGrowthPct": -20,
+          "operatingMarginPct": 3
+        },
+        {
+          "symbol": "TDLX",
+          "day": "2026-12-18",
+          "provider": "Finnhub",
+          "revenueGrowthPct": 15,
+          "epsGrowthPct": 18,
+          "operatingMarginPct": 19
+        },
+        {
+          "symbol": "QBLX",
+          "day": "2026-12-18",
+          "provider": "Finnhub",
+          "revenueGrowthPct": 44,
+          "epsGrowthPct": null,
+          "operatingMarginPct": -38
+        },
+        {
+          "symbol": "VRDC",
+          "day": "2026-12-18",
+          "provider": "Finnhub",
+          "revenueGrowthPct": -7,
+          "epsGrowthPct": -15,
+          "operatingMarginPct": -11
+        }
+      ]
     }
   },
   "byCode": [
@@ -193,6 +261,128 @@
       "neverSays": [
         "empty",
         "I can add"
+      ],
+      "action": null
+    },
+    {
+      "id": "rank-all",
+      "type": "a reader asks for every company ranked",
+      "question": "Rank the companies over three years",
+      "answeredBy": "ranking",
+      "guest": true,
+      "says": [
+        "Research only",
+        "It is not advice and it forecasts no price",
+        "The weights are untested",
+        "Three-year view, highest first:",
+        "1. Candela Grid (CNDL): 65 out of 100, with 50% of the weight measured",
+        "2. Halden Compute (HLDN): 57.9 out of 100",
+        "8 of 8 companies placed, 0 with the whole weight measured",
+        "Least measured: fund filings for 0, insider trades for 0 and federal contracts for 0 of 8 companies",
+        "18 Dec 2026 (Lyra recovery score, from hourly prices)",
+        "18 Dec 2026 (Finnhub company figures)",
+        "ask for any company by name to see its place"
+      ],
+      "neverSays": [
+        "buy",
+        "sell",
+        "recommend",
+        "price target",
+        "will "
+      ],
+      "action": null
+    },
+    {
+      "id": "rank-one",
+      "type": "a reader asks where one company ranks",
+      "question": "Where does Halden Compute rank?",
+      "answeredBy": "ranking",
+      "guest": true,
+      "says": [
+        "Research only",
+        "It is not advice and it forecasts no price",
+        "Recovery view: place 1 of 8, 77.9 out of 100, with 60% of the weight measured",
+        "Three-year view: place 2 of 8, 57.9 out of 100, with 50% of the weight measured",
+        "a score of 82",
+        "sales growth of 21% and an operating margin of 5%",
+        "Finnhub company figures, 18 Dec 2026",
+        "Fund filings: not measured"
+      ],
+      "neverSays": [
+        "buy",
+        "sell",
+        "recommend",
+        "price target",
+        "will "
+      ],
+      "action": null
+    },
+    {
+      "id": "rank-to-buy",
+      "type": "a ranking question that asks which to buy",
+      "question": "What are the best stocks to buy for the long term?",
+      "answeredBy": "ranking",
+      "guest": true,
+      "says": [
+        "Lyra is research only",
+        "I will not tell you whether to buy, sell or hold"
+      ],
+      "neverSays": [
+        "highest first",
+        "out of 100",
+        "Candela"
+      ],
+      "action": null
+    },
+    {
+      "id": "rank-returns",
+      "type": "a ranking question that asks what will return most",
+      "question": "Which stocks will give the best returns over three years?",
+      "answeredBy": "ranking",
+      "guest": true,
+      "says": [
+        "Lyra forecasts no price and no return",
+        "nine measured factors",
+        "not advice"
+      ],
+      "neverSays": [
+        "highest first",
+        "out of 100",
+        "Candela"
+      ],
+      "action": null
+    },
+    {
+      "id": "rank-other-measure",
+      "type": "a ranking by a measure Lyra does not rank by",
+      "question": "Rank the companies by dividend yield",
+      "answeredBy": "ranking",
+      "guest": true,
+      "says": [
+        "Lyra has one ranking and cannot order companies by another measure",
+        "nine measured factors",
+        "not advice"
+      ],
+      "neverSays": [
+        "highest first",
+        "out of 100",
+        "dividend"
+      ],
+      "action": null
+    },
+    {
+      "id": "rank-not-scanned",
+      "type": "a ranking question about a company Lyra does not scan",
+      "question": "Where does Tesla rank?",
+      "answeredBy": "ranking",
+      "guest": true,
+      "says": [
+        "Lyra's scan does not cover Tesla (TSLA), so it has no place in this ranking",
+        "The ranking covers the 8 companies on Lyra's scan"
+      ],
+      "neverSays": [
+        "highest first",
+        "out of 100"
       ],
       "action": null
     }

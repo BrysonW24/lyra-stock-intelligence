@@ -33,7 +33,7 @@ const ask = async (question: string) => {
 
 /** A company with every factor at one place, each read on the same day. */
 function company(symbol: string, place: number): CompanyFactors {
-  const readings = FACTORS.map((factor): FactorReading => ({ factor, value: place, figures: {}, asOf: '2026-12-30', source: 'A stored source', missing: null }));
+  const readings = FACTORS.map((factor): FactorReading => ({ factor, value: place, figures: {}, asOf: '2026-12-30', publicOn: null, readAt: null, source: 'A stored source', missing: null }));
   return { symbol, factors: readings.map((reading) => reading.value), readings };
 }
 
@@ -41,6 +41,7 @@ beforeEach(() => {
   mocks.answerWith.mockReset();
   mocks.ranking.mockReset();
   const [first] = demoDashboardData.signals;
+  const [ticker] = demoDashboardData.tickers;
   mocks.data = {
     ...demoDashboardData,
     generatedFrom: 'supabase',
@@ -49,6 +50,13 @@ beforeEach(() => {
     portfolio: [],
     watchlist: [],
     signals: [{ ...first!, sample: false, symbol: 'MU', companyName: 'Micron Technology' }, { ...first!, sample: false, symbol: 'AMD', companyName: 'Advanced Micro Devices' }],
+    // The scan list: the two with a signal row, one switched on with no row yet, and one on file with its scan off.
+    tickers: [
+      { ...ticker!, symbol: 'MU', companyName: 'Micron Technology', isActive: true, scanEnabled: true },
+      { ...ticker!, symbol: 'AMD', companyName: 'Advanced Micro Devices', isActive: true, scanEnabled: true },
+      { ...ticker!, symbol: 'CRWV', companyName: 'CoreWeave', isActive: true, scanEnabled: true },
+      { ...ticker!, symbol: 'SNDK', companyName: 'Sandisk', isActive: true, scanEnabled: false },
+    ],
   };
 });
 
@@ -98,15 +106,36 @@ describe('a question put to every scanned company', () => {
   });
 
   it.each([
-    // A future return, another measure, and a company Lyra does not scan: each goes on as it did before this answer.
-    'Which stocks will give the best returns over three years?',
-    'Rank the companies by dividend yield',
-    'Where does Tesla rank?',
-  ])('gives no ranking for: %s', async (question) => {
-    mocks.answerWith.mockResolvedValue({ ok: true, text: 'Lyra holds nothing on that.', provider: 'groq', model: 'openai/gpt-oss-120b', usage: null, costUsd: 0, via: 'free_pool' });
+    // A future return, a measure Lyra does not rank by, and a company it does not scan: each is said plainly.
+    ['Which stocks will give the best returns over three years?', 'Lyra forecasts no price and no return'],
+    ['Rank the companies by dividend yield', 'Lyra has one ranking and cannot order companies by another measure'],
+    ['Where does Tesla rank?', "Lyra's scan does not cover Tesla (TSLA)"],
+    // On file, with its scan switched off.
+    ['Where does Sandisk rank?', "Lyra's scan does not cover Sandisk (SNDK)"],
+  ])('answers "%s" plainly: no list, no factor read, no model', async (question, says) => {
     const reply = await ask(question);
+    expect(reply.ok).toBe(true);
+    expect(reply.text).toContain(says);
+    expect(reply.text).not.toContain('highest first');
+    expect(reply.text).not.toContain('Micron');
+    expect(mocks.ranking).not.toHaveBeenCalled();
+    expect(mocks.answerWith).not.toHaveBeenCalled();
+  });
+
+  it('leaves a question about something else to go on as it did', async () => {
+    mocks.answerWith.mockResolvedValue({ ok: true, text: 'Lyra holds nothing on that.', provider: 'groq', model: 'openai/gpt-oss-120b', usage: null, costUsd: 0, via: 'free_pool' });
+    const reply = await ask("Assess Micron's latest results");
     expect(mocks.ranking).not.toHaveBeenCalled();
     expect(JSON.stringify(reply)).not.toContain('highest first');
+  });
+
+  it('gives a company on the scan list its place before it has a signal row, never "no place"', async () => {
+    mocks.ranking.mockResolvedValue([company('AMD', -0.5), company('MU', 0.5), company('CRWV', 0)]);
+    const reply = await ask('Where does CoreWeave rank?');
+    expect(reply.text).toContain('CoreWeave (CRWV):');
+    expect(reply.text).toContain('- Three-year view: place 2 of 3, 50 out of 100, with 100% of the weight measured.');
+    expect(reply.text).not.toContain('does not cover');
+    expect(mocks.answerWith).not.toHaveBeenCalled();
   });
 
   it('names its sources in a list', async () => {

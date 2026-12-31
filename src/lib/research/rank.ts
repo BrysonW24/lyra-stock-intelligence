@@ -3,6 +3,9 @@ export type RankingInput = { symbol: string; factors: readonly (number | null)[]
 export type Ranked = RankingInput & { score: number; coverage: number; rank: number };
 type Horizon = 'recovery' | 'six-month' | 'three-year';
 
+/** The name of the weights below. Change it in the same commit as any weight, or how `rank` adds them up: saved results are only comparable under one name. */
+export const WEIGHTS_VERSION = 'weights-1';
+
 // Technical, financial, funds, insiders, awards, chain, theme, news, downside resilience.
 const weights = {
   recovery: [55, 5, 0, 0, 0, 0, 10, 10, 20],
