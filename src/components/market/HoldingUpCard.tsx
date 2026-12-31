@@ -31,7 +31,7 @@ export function HoldingUpCard({ holding, sample = false }: { holding: HoldingUp;
       <HeadlineFigure label="Above their 50-day average" value={`${above} of ${of}`} note={before ? `Three weeks ago: ${before[1]} of ${before[2]}` : undefined} />
       <SpanSwitch label="Time shown" value={span} onChange={setSpan} options={SPANS} />
       <div className="pb-[24px] pr-[48px] pt-[8px]">
-        <div className="relative h-[120px]">
+        <div data-keeps-size className="relative h-[120px]">
           <svg
             role="img"
             aria-label={`Share above their 50-day average, ${footDay(line[0]!.day)} to ${footDay(day)}: from ${Math.round(line[0]!.share)}% to ${Math.round(line.at(-1)!.share)}%`}
