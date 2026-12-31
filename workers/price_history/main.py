@@ -6,7 +6,8 @@ night, to the source the scan already reads. Nothing a reader sees is changed.
 - A close is stored as it TRADED. Yahoo restates every old close when a share splits, so each one is turned back with the
   splits in the same answer. Two closes read months apart are then always on the same footing.
 - A day with no close says why. The exchange's own calendar gives the days it was open. Nobody traded is not the same as
-  the source having lost the day, and a night the source was down is neither: that day is asked for again.
+  the source having lost the day, and a night the source was down is neither: that day is asked for again. A company the
+  run never got to has nothing written, and the day reached waits for it.
 - A company with no answer in the last three weeks, or none ever, is asked for everything since the start until it answers.
 - A company that leaves the scan is still followed, because the ranking may have picked it. One that was bought or failed
   is followed to the day before its ending in contracts/ended-listings.json.
@@ -199,11 +200,13 @@ def record(
     ask_from = {name: since[exchange(name)] for name in names} | dict.fromkeys(unanswered, START)
     counts: Counter[str] = Counter(followed=len(names))
     answers: dict[str, Answer | None] = {}
+    not_asked: set[str] = set()
     started, silent = clock(), 0
     for name in names:
         answers[name] = None
         if silent >= STOP_AFTER_SILENT or clock() - started >= TIME_LIMIT_SECONDS:
             counts["not_asked"] += 1
+            not_asked.add(name)
             continue
         try:
             answers[name] = read(name, ask_from[name])
@@ -231,7 +234,7 @@ def record(
             # A company listed since the start has no days before its first one.
             first[name] = min([*old, *(answer.closes if answer else ())], default=START)
             have[name] = set(old)
-            asked = [day for day in sessions if max(first[name], ask_from[name]) <= day < ended_day(name)]
+            asked = [] if name in not_asked else [day for day in sessions if max(first[name], ask_from[name]) <= day < ended_day(name)]
             for row in day_rows(name, answer, asked, settled, busy):
                 result = verdict(old.get(row["day"]), row, now.date())
                 counts[result] += 1

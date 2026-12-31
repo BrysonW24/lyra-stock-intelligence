@@ -75,7 +75,7 @@ def every_day(days=US, price=10.0, without=()):
     return Answer({day: price for day in days if day not in without})
 
 
-def run(database, answers, scanned=("AAA", "BBB", "CCC"), now=NOW):
+def run(database, answers, scanned=("AAA", "BBB", "CCC"), now=NOW, **more):
     """The funds always answer, unless a test says otherwise."""
     given = {"QQQ": every_day(), "STW.AX": every_day(ASX), **answers}
 
@@ -85,7 +85,7 @@ def run(database, answers, scanned=("AAA", "BBB", "CCC"), now=NOW):
             raise answer
         return answer and Answer({day: close for day, close in answer.closes.items() if day >= since}, answer.splits, answer.dividends)
 
-    return job.record(database, scanned, read=read, now=now)
+    return job.record(database, scanned, read=read, now=now, **more)
 
 
 def state(database, symbol, day):
@@ -162,6 +162,20 @@ def test_a_night_the_source_is_down_marks_nothing_missing_and_the_day_reached_wa
     assert state(database, "AAA", US[-6]) == ("missing", None)
     assert state(database, "AAA", US[-5]) is None
     assert counts["read_to"]["US"] == US[-6]
+
+
+def test_a_company_the_run_never_got_to_is_not_called_missing_and_the_day_reached_waits():
+    database = Database()
+    answers = {name: every_day() for name in ("AAA", "BBB", "CCC", "ZZZ")}
+    # The start, five names in good time, and the limit reached before the last.
+    clock = iter([0, 0, 0, 0, 0, 0, job.TIME_LIMIT_SECONDS]).__next__
+    counts = run(database, answers, tuple(answers), clock=clock)
+    assert counts["not_asked"] == 1
+    assert not [day for symbol, day in database.rows["price_closes"] if symbol == "ZZZ"]
+    assert counts["read_to"] == {"ASX": ASX[-1]}
+    counts = run(database, answers, tuple(answers))
+    assert {state(database, "ZZZ", day) for day in US} == {("closed", 10.0)}
+    assert counts["read_to"]["US"] == US[-1]
 
 
 def test_a_company_whose_first_night_failed_gets_every_day_since_the_start_when_it_answers():
