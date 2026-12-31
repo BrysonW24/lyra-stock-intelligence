@@ -93,6 +93,19 @@ describe("keeping a session's Radar scores", () => {
     expect(table.get('BHP.AX')).toEqual({ symbol: 'BHP.AX', score: 64, missing: null, scored_day: '2027-01-25' });
   });
 
+  it.each([
+    ['before it left', '2026-12-25T02:40:00Z', '2026-12-24', ['NVDA', 'VRNS']],
+    ['on the day it left', '2026-12-29T02:40:00Z', '2026-12-28', ['NVDA']],
+    ['after it left', '2026-12-30T02:40:00Z', '2026-12-29', ['NVDA']],
+  ])('lists a company %s only while it still traded', async (_when, now, day, listed) => {
+    // Varonis left the market on 28 Dec 2026 (contracts/ended-listings.json) and is still in the scan's own list.
+    live.mockImplementation(async () => read(50, day, now));
+    const { db, table } = store(['NVDA', 'VRNS']);
+    expect(await saveRadarScoreDay(db, new Date(now))).toMatchObject({ status: 'saved', day, listed: listed.length, scored: listed.length });
+    expect([...table.keys()].sort()).toEqual(listed);
+    expect(live.mock.calls.map(([symbol]) => symbol).sort()).toEqual(listed);
+  });
+
   it('does not keep a score worked out from prices read before the close', async () => {
     // Read at 3:50pm in New York and held in a cache: by the clock its last bar now looks finished.
     live.mockImplementation(async (symbol: string) => read(70, DAY, symbol === 'OLD' ? '2026-12-30T20:50:00Z' : '2026-12-31T02:40:05Z'));

@@ -120,17 +120,19 @@ export async function readFilingSummary(accession: string): Promise<FilingSummar
   }
 }
 
-/** Which of these filings have a summary. An empty set on any failure: every row then links to EDGAR. */
-export async function readSummarisedAccessions(accessions: string[]): Promise<Set<string>> {
+type Database = NonNullable<ReturnType<typeof client>>;
+
+/** The accessions a table answers for, asked about in groups. A group that fails reads as none. */
+export async function accessionsFound(accessions: string[], ask: (supabase: Database, group: string[]) => PromiseLike<{ data: unknown; error: unknown }>): Promise<Set<string>> {
   const wanted = [...new Set(accessions.filter(isAccession))];
   const supabase = client();
   if (!supabase || !wanted.length) return new Set();
-  // The numbers go in the web address, so a month of filings is asked for in groups. A group that fails reads as none.
+  // The numbers go in the web address, so a month of filings is asked for in groups.
   const groups = Array.from({ length: Math.ceil(wanted.length / ASKED_AT_ONCE) }, (_, i) => wanted.slice(i * ASKED_AT_ONCE, (i + 1) * ASKED_AT_ONCE));
   const found = await Promise.all(
     groups.map(async (group) => {
       try {
-        const { data, error } = await withTimeout(supabase.from('filing_summaries').select('accession').in('accession', group), READ_MS);
+        const { data, error } = await withTimeout(ask(supabase, group), READ_MS);
         return error || !Array.isArray(data) ? [] : data.map((row) => String((row as { accession: unknown }).accession));
       } catch {
         return [];
@@ -138,4 +140,9 @@ export async function readSummarisedAccessions(accessions: string[]): Promise<Se
     }),
   );
   return new Set(found.flat());
+}
+
+/** Which of these filings have a summary. An empty set on any failure: every row then links to EDGAR. */
+export function readSummarisedAccessions(accessions: string[]): Promise<Set<string>> {
+  return accessionsFound(accessions, (supabase, group) => supabase.from('filing_summaries').select('accession').in('accession', group));
 }

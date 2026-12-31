@@ -57,7 +57,7 @@ export function scoreChangeWords(signal: SignalRow, solo: boolean): string {
   if (!isKnown(signal.score)) return NO_SCORE_YET;
   if (!isKnown(signal.scoreDelta)) return FIRST_SCAN;
   if (rulesChanged(signal)) return 'scored by new rules, so not compared';
-  if (comparedDelta(signal) === null) return 'no previous trading day to compare it with';
+  if (comparedDelta(signal) === null) return 'no score for the trading day before';
   const since = sinceRead(signal, solo);
   if (signal.scoreDelta === 0) return `unchanged ${since}`;
   return `${signal.scoreDelta > 0 ? 'up' : 'down'} ${Math.abs(signal.scoreDelta)} ${since}`;

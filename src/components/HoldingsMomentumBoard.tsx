@@ -52,7 +52,7 @@ export function readLine(scoreDelta: number | null, histDelta: number, since: st
 /** The same line for one row. Across a missing trading day it says so, as the change beside the score does, and describes no move. */
 export function rowReadLine(signal: SignalRow, solo: boolean): string {
   if (!signal.sample && isKnown(signal.score) && rulesChanged(signal)) return 'Not compared - the scoring rules changed since the score before.';
-  if (!signal.sample && changeFields(signal).changeLeftOut) return 'Not compared - there is no previous trading day to compare it with.';
+  if (!signal.sample && changeFields(signal).changeLeftOut) return 'Not compared - Lyra has no score for the trading day before.';
   return readLine(signal.scoreDelta, signal.histDelta, sinceRead(signal, solo));
 }
 

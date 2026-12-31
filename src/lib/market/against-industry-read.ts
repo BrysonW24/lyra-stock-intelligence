@@ -28,7 +28,7 @@ async function readCloses(symbols: string[], days: number, nowMs: number, askAga
   const read = new Map<string, DatedClose[]>();
   for (let at = 0; at < symbols.length; at += AT_ONCE) {
     const some = symbols.slice(at, at + AT_ONCE);
-    const answers = await Promise.all(some.map((symbol) => recentCloses(symbol, days, nowMs, { asRead: true, askAgain }).catch(() => null)));
+    const answers = await Promise.all(some.map((symbol) => recentCloses(symbol, days, nowMs, { askAgain }).catch(() => null)));
     some.forEach((symbol, index) => {
       const answer = answers[index];
       if (answer) read.set(symbol, answer);

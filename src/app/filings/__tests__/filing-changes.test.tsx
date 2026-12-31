@@ -129,3 +129,14 @@ it('is counted on the report’s own page, with the way in', async () => {
   expect(card.getByRole('img').getAttribute('aria-label')).toBe('Two reports side by side: 2 of 4 parts changed, 1 not matched');
   expect(card.getByRole('link').getAttribute('href')).toBe(`/filings/${COMPARISON_ROW.accession}/changes`);
 });
+
+it('leads the page of a report with no summary, under its own name and with its own link', async () => {
+  reads.summary.mockResolvedValue(null);
+  reads.comparison.mockResolvedValue(comparisonFromRow(COMPARISON_ROW));
+  render(<>{await FilingSummaryPage({ params })}</>);
+  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Annual report');
+  expect(screen.getByText('ADBE · Adobe')).toBeTruthy();
+  const card = screen.getByRole('region', { name: 'Against last year’s report' });
+  expect(card.compareDocumentPosition(screen.getByText('Lyra has not summarised this filing.')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(screen.getByRole('link', { name: 'Open on SEC EDGAR' }).getAttribute('href')).toBe(COMPARISON_ROW.url);
+});

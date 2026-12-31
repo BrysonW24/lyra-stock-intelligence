@@ -2,6 +2,7 @@
  * Twenty releases replayed through the real readers: 10 from the ABS, 6 from the RBA and 4 from the IMF. Each is read,
  * read again unchanged, then revised. The values, days and revisions are MADE UP. This proves the rule (an earlier view
  * gives what was held then, with its unit, period and source), not that any agency published these figures.
+ * The three US series, which Lyra added later, go through the same steps after them.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetCacheForTests } from '@/lib/cache';
@@ -12,6 +13,9 @@ import { absSeriesUrl, type FetchImpl } from '../abs';
 import { rbaTableUrl } from '../rba';
 import { economySeriesById } from '../series';
 import { getEconomySnapshot } from '../snapshot';
+import { getUsFigures, keptUsFigures } from '../us';
+
+vi.mock('next/cache', () => ({ unstable_cache: (fn: unknown) => fn }));
 
 type Run = [period: string, value: number | null][];
 interface Release {
@@ -83,6 +87,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllGlobals();
   reset();
 });
 
@@ -156,6 +161,42 @@ describe('four IMF monthly prices, read on Washington time', () => {
     expect(await read(999, revised - 1)).toMatchObject(was(125));
     expect(await read(999, revised)).toMatchObject(was(150));
     expect(requests).toBe(3);
+  });
+});
+
+describe('three US series, read on Washington time', () => {
+  // The first is just before midnight in Washington, when it is already the next day in UTC.
+  const first = Date.parse('2026-12-10T23:30:00-05:00');
+  const revised = Date.parse('2027-01-13T08:31:00-05:00');
+  const before = { '2025-11': '100', '2026-10': '4.2', '2026-11': '103' };
+  const after = { '2025-11': '100', '2025-12': '100', '2026-10': '4.2', '2026-11': '104', '2026-12': '105' };
+  const reply = (key: string, months: Record<string, string>, preliminary: string) => Response.json({ status: 'REQUEST_SUCCEEDED', Results: { series: [{
+    seriesID: key,
+    data: Object.entries(months).map(([month, value]) => ({ year: month.slice(0, 4), period: `M${month.slice(5)}`, value, footnotes: [month === preliminary ? { code: 'P', text: 'Preliminary.' } : {}] })),
+  }] } });
+
+  it.each([
+    ['usCpi', 'CUUR0000SA0', 'yearChange', [3], [4, 5]],
+    ['usCoreCpi', 'CUUR0000SA0L1E', 'yearChange', [3], [4, 5]],
+    ['usUnemployment', 'LNS14000000', 'percent', [100, 4.2, 103], [100, 100, 4.2, 104, 105]],
+  ] as const)('%s gives back what was held before and after its revision', async (id, key, unit, was, is) => {
+    const fetched = vi.fn();
+    vi.stubGlobal('fetch', fetched);
+    for (const [at, months, preliminary] of [[first, before, '2026-11'], [first + 24 * HOUR, before, '2026-11'], [revised, after, '2026-12']] as const) {
+      vi.setSystemTime(at);
+      fetched.mockResolvedValueOnce(reply(key, months, preliminary));
+      expect((await getUsFigures()).indicators.map((i) => [i.id, i.provenance])).toEqual([[id, 'live']]);
+    }
+    vi.setSystemTime(revised + 24 * HOUR);
+    expect(await keptUsFigures(first - 1)).toEqual({ indicators: [] });
+    for (const [asOf, values, period, readOn] of [[first, was, '2026-11', '2026-12-10'], [revised - 1, was, '2026-11', '2026-12-10'], [revised, is, '2026-12', '2027-01-13']] as const) {
+      const then = await keptUsFigures(asOf);
+      expect(then.readOn).toBe(readOn);
+      expect(then.indicators).toHaveLength(1);
+      expect(then.indicators[0]).toMatchObject({ id, unit, agency: 'BLS', seriesKey: key, provenance: 'kept', period, status: 'preliminary' });
+      expect(then.indicators[0]!.history.map(({ value }) => Number(value.toFixed(6)))).toEqual(values);
+    }
+    expect(fetched).toHaveBeenCalledTimes(3);
   });
 });
 

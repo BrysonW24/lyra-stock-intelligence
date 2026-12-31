@@ -8,10 +8,10 @@ import type { NameQuote } from '@/lib/updates/your-names';
 /** The parts of Updates that wait on a name's daily closes, each behind its own Suspense so the page is sent first. */
 
 /** Worth a look, once the setup's own closes are read: they draw its small line and say what could go wrong. */
-export async function WorthALookLoader({ view, quote, label }: { view: SessionView; quote?: NameQuote; label?: ReactNode }) {
+export async function WorthALookLoader({ view, quote, label, onRadar }: { view: SessionView; quote?: NameQuote; label?: ReactNode; onRadar?: number }) {
   const pick = view.strong.find((name) => name.isNew);
   const closes = pick ? ((await readNameLines([pick.symbol]))[pick.symbol] ?? null) : null;
-  return <WorthALook view={view} quote={quote} closes={closes} label={label} />;
+  return <WorthALook view={view} quote={quote} closes={closes} label={label} onRadar={onRadar} />;
 }
 
 type NamesProps = Parameters<typeof YourNames>[0];
