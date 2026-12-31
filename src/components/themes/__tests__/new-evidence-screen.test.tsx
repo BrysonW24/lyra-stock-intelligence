@@ -47,7 +47,9 @@ it('counts each company once and says what came out on which day', async () => {
   await draw('2026-12-03');
   expect(screen.getByText('Seven days to Thu 3 Dec 2026')).toBeTruthy();
   expect(['New', 'To check'].map((label) => screen.getAllByText(label)[0]!.parentElement!.textContent)).toEqual(['3 New', '2 To check']);
-  expect(screen.getByRole('button', { name: '1 Question' })).toBeTruthy();
+  // Only the count that opens something carries an arrow.
+  expect(screen.getByRole('button', { name: '1 Question' }).querySelector('svg')).toBeTruthy();
+  for (const label of ['New', 'To check']) expect(screen.getAllByText(label)[0]!.parentElement!.querySelector('svg')).toBeNull();
 
   const days = region('Day by day').getAllByRole('listitem');
   expect(days.map((day) => day.textContent!.slice(0, 5))).toEqual(['Fri27', 'Sat28', 'Sun29', 'Mon30', 'Tue1N', 'Wed2X', 'Thu3N']);

@@ -37,7 +37,7 @@ describe('MaterialBoard', () => {
     expect(first!.querySelector('[data-rest]')!.children).toHaveLength(2);
     // Hedging back to the market price, or not clearly, is no hedge on the board.
     expect(first!.textContent).toContain('hedges: Wire Works');
-    expect(second!.textContent!.match(/not known yet/g)).toHaveLength(3);
+    expect(second!.textContent!.match(/not checked yet/g)).toHaveLength(3);
     expect(screen.queryByText('None in the reports read')).toBeNull();
     cleanup();
     // The one report read hedges back to the market price: no padlock, and not "not read" either.
