@@ -676,11 +676,32 @@ def load_user_ids(client: Any, repository: SupabaseRepository, default_user_id: 
 
 
 def already_sent_today(*, users_attempted: int, users_deduped: int, subscribers_attempted: int, operator_error: str | None) -> bool:
-    """True when the only thing tried was account readers and every one was deduped - the briefing
-    reached them on an earlier run today. Any other channel tried, or any failed/suppressed reader,
-    keeps the exit red."""
+    """True when the only thing tried was account readers and every one was deduped - an earlier run
+    today already asked for their copy; unreached_before says whether any arrived. Any other channel
+    tried, or any failed/suppressed reader, keeps the exit red."""
     return users_attempted > 0 and users_deduped == users_attempted and subscribers_attempted == 0 and not operator_error
 
+
+def unreached_before(runs: list[dict[str, Any]], today: date) -> int:
+    """How many accounts today's earlier tries left without a copy, when none of those tries reached anyone.
+
+    The router refuses a second copy to every account it was asked about before, a muted one and one whose send
+    failed included, so a refusal alone does not say the briefing arrived. 0 when an earlier try reached somebody,
+    when one never finished (it may have sent before it stopped), and when there was none."""
+    unreached = 0
+    for run_row in runs:
+        payload = _payload(run_row)
+        if payload.get("rehearsal") or not payload.get("items") or payload.get("date_attempted") != today.isoformat():
+            continue
+        if run_row.get("status") == "running" or payload.get("operator_delivered") or payload.get("users_reached") or payload.get("subscribers_reached"):
+            return 0
+        held = int(payload.get("users_not_due") or 0) + int(payload.get("users_deduped") or 0)
+        unreached = max(unreached, int(payload.get("users_attempted") or 0) - held)
+    return unreached
+
+
+# What the run row says when the second try finds that the first reached nobody.
+NOBODY_GOT_A_COPY = "no account is known to have got a copy: today's earlier try reached nobody, and the app does not take the same briefing twice"
 
 # The router's words for an account with nothing connected (src/lib/notifications/router.ts): it was never due a copy.
 NO_CHANNELS = "no channels"
@@ -699,7 +720,9 @@ def day_outcome(
     exists but reached nobody also stays open (resent, not re-researched).
 
     A rerun where every account reader was deduped (`already_sent`) is recorded for what it is: the
-    briefing reached them earlier today, so it is a success and the day is closed, matching the exit code."""
+    briefing reached them earlier today, so it is a success and the day is closed, matching the exit code.
+    `run` passes the same flag when the earlier try reached nobody: the day closes so /briefing keeps the
+    edition, but it puts the reason on the row and exits red."""
     external_failure = reason in ("billing", "no_key", "no_library", "connection", "rate_limit") or reason.startswith("api_")
     day_done = not external_failure and (briefing_delivered or already_sent or not briefing_exists)
     if briefing_delivered or already_sent or (researched and not briefing_exists):
@@ -967,19 +990,27 @@ def run(now: datetime | None = None) -> int:
     # stays open so the later firing tries again: the first forced run (2026-10-08) claimed the
     # day on a billing failure, which would have silenced that evening's real attempt after the
     # top-up. A briefing that exists but reached nobody also stays open (resent, not re-researched).
-    already_sent = briefing_exists and not briefing_delivered and already_sent_today(
+    all_refused = briefing_exists and not briefing_delivered and already_sent_today(
         users_attempted=users_attempted, users_deduped=users_deduped, subscribers_attempted=subscribers.attempted, operator_error=operator_error
     )
+    # Every copy refused as a repeat is good news only when an earlier try got one through.
+    unreached = unreached_before(runs, today)
+    already_sent = all_refused and not unreached
+    nobody_got_it = all_refused and unreached > 0
     # The operator chose scheduled briefings only and nobody else was due a copy. Nothing failed, so the day closes
     # and /briefing shows the edition. An account with nothing connected was not due one either. Any other reader who
     # got nothing, a muted one included, still keeps the run red.
     nobody_due = (
         briefing_exists and not briefing_delivered and operator_opted_out and not unread and subscribers.attempted == 0 and users_not_due + users_deduped == users_attempted
+        and not (users_deduped and unreached)
     )
     status, error, day_done = day_outcome(
         reason=research_result.reason, note=research_result.note, briefing_exists=briefing_exists, briefing_delivered=briefing_delivered,
-        already_sent=already_sent or nobody_due, researched=researched, operator_error=operator_error,
+        already_sent=already_sent or nobody_due or nobody_got_it, researched=researched, operator_error=operator_error,
     )
+    if nobody_got_it:
+        # Another try would be refused too, so the day closes and /briefing keeps the edition. The run still ends red.
+        error = NOBODY_GOT_A_COPY
     record_run(
         client,
         run_id,
@@ -991,6 +1022,8 @@ def run(now: datetime | None = None) -> int:
             "operator_delivered": operator_delivered,
             "users_attempted": users_attempted,
             "users_reached": users_reached,
+            "users_deduped": users_deduped,
+            "users_not_due": users_not_due,
             "subscribers_attempted": subscribers.attempted,
             "subscribers_reached": subscribers.reached,
             "subscribers_already": subscribers.already,
@@ -1012,6 +1045,9 @@ def run(now: datetime | None = None) -> int:
         # That is success, not a failure to deliver (same rule as the RBA job).
         LOGGER.info("The briefing was already sent earlier today (%d account readers, all deduped).", users_deduped)
         return 0
+    if nobody_got_it:
+        LOGGER.error("Nobody got tonight's briefing: %s. The edition is on /briefing.", NOBODY_GOT_A_COPY)
+        return 1
     if nobody_due:
         LOGGER.info("Nobody was due a copy: the operator's chat takes scheduled briefings only. The edition is on /briefing.")
         return 0
