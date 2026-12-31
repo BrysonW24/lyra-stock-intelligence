@@ -83,6 +83,8 @@ echo "migrate-from-zero: asserting a pretend trade is saved once, whole, and onl
 $PSQL -f scripts/paper-trade-ideas-owner-only.sql
 echo "migrate-from-zero: asserting stories are counted by New York day, a missing company is never a quiet one, and no reader can read or run it (scripts/count-story-days.sql)"
 $PSQL -f scripts/count-story-days.sql
+echo "migrate-from-zero: asserting a correction, an import of sales and a part sale are saved whole or not at all, by their owner only (scripts/saves-in-one-step.sql)"
+$PSQL -f scripts/saves-in-one-step.sql
 
 tables=$($PSQL -t -A -c "select count(*) from information_schema.tables where table_schema = 'public'")
 echo ""

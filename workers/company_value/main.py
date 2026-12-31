@@ -167,7 +167,7 @@ def refresh(
     left = len(due) - good - failed
     first = f"SEC company values: {good} read, {failed} failed, {left} left for the next run" + (f"; {ended}" if ended else "")
     if unpriced:
-        first += f"; no stored price, so not read: {', '.join(unpriced)}"
+        first += f"; {len(unpriced)} with no stored price, so not read"
     return [first, coverage_line([kept.get(symbol) or {} for symbol in sorted(prices)], sorted(prices))]
 
 
