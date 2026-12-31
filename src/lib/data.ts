@@ -26,7 +26,7 @@ import { listingDay } from '@/lib/price-as-of';
 import { laterDate, readLevel, type SplitHistory } from '@/lib/level-splits';
 import { pickLatestRun } from '@/lib/latest-run';
 import { readUnscored } from '@/lib/no-score';
-import { readScanCoverage } from '@/lib/scan-coverage';
+import { latePrices, readScanCoverage } from '@/lib/scan-coverage';
 import { SAMPLE_LOTS, SAMPLE_WATCH } from '@/lib/sample-book';
 import { withPortfolioWeights } from '@/lib/portfolio-totals';
 import dashboardColumns from '@/lib/dashboard-columns.json';
@@ -973,7 +973,8 @@ async function loadDashboardData(history?: DashboardPriceHistory): Promise<Dashb
     const tickers = mapTickers(universe.tickers.filter((ticker) => !endedListing(ticker.symbol)));
     const signals = latestSignals(universe.signals.filter((signal) => !endedListing(signal.symbol)), tickers);
     const pickedRun = pickLatestRun((runsResult.data ?? []) as unknown as RunRecord[]);
-    const latestRun = { ...mapRun(pickedRun.record), ...(pickedRun.scanning ? { scanning: true } : {}) };
+    const late = latePrices(pickedRun.record, universe.tickers.filter((ticker) => !endedListing(ticker.symbol)));
+    const latestRun = { ...mapRun(pickedRun.record), late, ...(pickedRun.scanning ? { scanning: true } : {}) };
     const alerts = mapAlerts((alertsResult.data ?? []) as unknown as AlertRecord[]);
 
     // Recompute the signal brain from live prices ONCE, up front, and thread the SAME array into

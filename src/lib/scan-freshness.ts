@@ -25,13 +25,27 @@ export type ScanAge =
   /** Every recent run was skipped, so nothing was scanned lately. */
   | { kind: 'skipped' }
   /** The newest scan finished, but too long ago; `age` is whole hours, or whole days from a day up. */
-  | { kind: 'old'; at: string; age: string };
+  | { kind: 'old'; at: string; age: string }
+  /** The scan is fresh, and more than one name in ten has no new price. */
+  | { kind: 'behind'; late: number; of: number };
+
+/** What the frame knows of a scan. `late` is whose prices it left behind the rest (scan-coverage.ts). */
+export type ScanRead = { status: string; finishedAt: string; late?: { names: readonly string[]; of: number } | null };
+
+/** "98 of 99": the names with a new price. */
+export function upToDate({ late, of }: { late: number; of: number }): string {
+  return `${of - late} of ${of}`;
+}
+
+export function notUpToDate({ late, of }: { late: number; of: number }): string {
+  return `${late} of ${of} names ${late === 1 ? 'is' : 'are'} not up to date.`;
+}
 
 /**
  * The header's Live / Stale mark in words, for widths where the mark is not drawn. Hours and days are
  * rounded down, so "3 hours ago" never overstates how fresh the scan is.
  */
-export function scanAge(run: { status: string; finishedAt: string }, now: number = Date.now()): ScanAge | null {
+export function scanAge(run: ScanRead, now: number = Date.now()): ScanAge | null {
   const finished = Date.parse(run.finishedAt);
   const timed = Number.isFinite(finished);
   if (run.status === 'failed') return { kind: 'failed', at: timed ? run.finishedAt : null };
@@ -40,7 +54,11 @@ export function scanAge(run: { status: string; finishedAt: string }, now: number
   // A skipped run is only the latest when no scan finished among the recent runs (latest-run.ts).
   if (run.status === 'skipped') return { kind: 'skipped' };
   const { stale, hoursAgo } = scanFreshness(run.finishedAt, now);
-  if (!stale) return null;
+  if (!stale) {
+    const late = run.late?.names.length ?? 0;
+    const of = run.late?.of ?? 0;
+    return late * 10 > of ? { kind: 'behind', late, of } : null;
+  }
   // A finish time ahead of the clock is not a time to print: the scan's age is not known.
   if (finished > now) return { kind: 'none' };
   const days = Math.floor(hoursAgo / 24);

@@ -166,6 +166,27 @@ describe('getDashboardData in live mode', () => {
     expect(data.latestRun.tickersScanned).toBe(0);
   });
 
+  it('gives the frame whose prices the last scan left behind, leaving out a company that has gone', async () => {
+    const at = Date.now() - 20 * 60_000;
+    const bar = (hours: number) => new Date(at - hours * 3_600_000).toISOString();
+    const ticker = (symbol: string, hours: number | null) => ({
+      symbol, is_active: true, scan_enabled: true, scan_timeframe: '1h',
+      stock_signals: hours === null ? [] : [{ symbol, timeframe: '1h', candle_time: bar(hours), signal_score: 60, raw_payload: {} }],
+    });
+    tables.stock_tickers = { data: [ticker('AMD', 2), ticker('MU', 1), ticker('NVDA', 1), ticker('VRNS', null)], error: null };
+    tables.stock_scanner_runs = {
+      data: [{
+        job_name: 'hourly_stock_scanner', timeframe: '1h', status: 'success', started_at: bar(0.1), finished_at: bar(0), tickers_scanned: 3, signals_created: 3,
+        payload: {
+          symbols_scanned: ['AMD', 'MU', 'NVDA'], symbols_not_scored: [], symbols_failed: [],
+          scan_coverage: { version: 1, universe: 'active_scan_tickers', listed_count: 3, scored_count: 3, price_only_count: 0, price_only_symbols: [] },
+        },
+      }],
+      error: null,
+    };
+    expect((await getDashboardData()).latestRun.late).toEqual({ names: ['AMD'], of: 3 });
+  });
+
   it('prices a holding outside the scanned universe from a live quote, in its own currency', async () => {
     tables.portfolio_positions = { data: [position], error: null };
     lookupMarketQuote.mockResolvedValue({ valid: true, price: 120, currency: 'AUD' });
