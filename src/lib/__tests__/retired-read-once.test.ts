@@ -9,7 +9,7 @@ vi.mock('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: vi.fn(() => 
 
 const NAMES = Array.from({ length: 99 }, (_, i) => `NAME${i}`);
 const store = { asked: 0, holds: null as string[] | null, away: false };
-const database = { asked: 0, off: ['GONE'], fails: false };
+const database = { asked: 0, off: ['GONE'], fails: false, hangs: false };
 
 const withDatabase = () => {
   const query = {
@@ -17,6 +17,7 @@ const withDatabase = () => {
     eq: () => query,
     limit: async () => {
       database.asked += 1;
+      if (database.hangs) return new Promise(() => {});
       return database.fails ? { data: null, error: { message: 'down' } } : { data: database.off.map((symbol) => ({ symbol })), error: null };
     },
   };
@@ -29,7 +30,7 @@ const askAll = async () => {
 
 beforeEach(() => {
   Object.assign(store, { asked: 0, holds: ['GONE'], away: false });
-  Object.assign(database, { asked: 0, off: ['GONE'], fails: false });
+  Object.assign(database, { asked: 0, off: ['GONE'], fails: false, hangs: false });
   vi.stubEnv('UPSTASH_REDIS_REST_URL', 'https://store.test');
   vi.stubEnv('UPSTASH_REDIS_REST_TOKEN', 'made-up');
   vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
@@ -65,6 +66,26 @@ describe('the retired list', () => {
     await askAll();
     expect(await isRetired('GONE')).toBe(true);
     expect(database.asked).toBe(1);
+  });
+
+  it('holds a page three seconds at most when the database never answers, and is asked for again half a minute later', async () => {
+    store.holds = null;
+    database.hangs = true;
+    let drawn = false;
+    void askAll().then(() => { drawn = true; });
+    await vi.advanceTimersByTimeAsync(2_999);
+    expect(drawn).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(drawn).toBe(true);
+    // The names retired by hand are known without the list.
+    expect(await isRetired('ANSS')).toBe(true);
+    expect(await isRetired('GONE')).toBe(false);
+    expect(database.asked).toBe(1);
+
+    database.hangs = false;
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(await isRetired('GONE')).toBe(true);
+    expect(database.asked).toBe(2);
   });
 
   it('is read again after a minute, so a name switched off is not missed', async () => {
