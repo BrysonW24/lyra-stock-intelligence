@@ -4,7 +4,8 @@ import { missingLine } from '@/lib/reading-words';
 import type { ActionState, PortfolioHolding, SignalRow, TickerSetting } from '@/types/scanner';
 import { toneClass } from '@/lib/format';
 import { useDirectCalls } from '@/components/DirectCalls';
-import { changeText, FIRST_SCAN, isKnown, NO_CHANGE, NO_SCORE_YET } from '@/lib/score-words';
+import { comparedDelta, comparedText } from '@/lib/score-comparison';
+import { FIRST_SCAN, isKnown, NO_CHANGE, NO_SCORE_YET } from '@/lib/score-words';
 
 /** Human label + tone for the backend-owned action state. */
 const ACTION_META: Record<ActionState, { label: string; tone: 'good' | 'warn' | 'bad' | 'neutral' }> = {
@@ -44,11 +45,12 @@ interface HoldingSetupSlideProps {
 }
 
 /** "at 72/100, with a +3 point change since the previous read." - or its first scan, no change, or no score yet. */
-function readWords(signal: Pick<SignalRow, 'score' | 'scoreDelta'>): string {
+function readWords(signal: Pick<SignalRow, 'score' | 'scoreDelta' | 'scoredOn' | 'dailyComparison'>): string {
   if (!isKnown(signal.score)) return `with ${NO_SCORE_YET}.`;
   if (!isKnown(signal.scoreDelta)) return `at ${signal.score}/100, its ${FIRST_SCAN}.`;
+  if (comparedDelta(signal) === null) return `at ${signal.score}/100, with no previous trading day to compare it with.`;
   if (Math.round(signal.scoreDelta) === 0) return `at ${signal.score}/100, with ${NO_CHANGE} since the previous read.`;
-  return `at ${signal.score}/100, with a ${changeText(signal.scoreDelta, signal.score)} point change since the previous read.`;
+  return `at ${signal.score}/100, with a ${comparedText(signal)} point change since the previous read.`;
 }
 
 export function HoldingSetupSlide({ signal, ticker }: HoldingSetupSlideProps) {
@@ -85,7 +87,7 @@ export function HoldingSetupSlide({ signal, ticker }: HoldingSetupSlideProps) {
           {isKnown(signal.score) ? (
             <>
               Setup <span className="text-sm font-semibold text-ink">{signal.score}</span>/100{' '}
-              <span className={toneClass(signal.scoreDelta)}>{changeText(signal.scoreDelta, signal.score)}</span>
+              <span className={toneClass(comparedDelta(signal))}>{comparedText(signal)}</span>
             </>
           ) : (
             'No score yet'

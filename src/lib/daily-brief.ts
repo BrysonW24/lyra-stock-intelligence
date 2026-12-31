@@ -2,7 +2,9 @@ import { bookOf, onePerName } from '@/lib/portfolio-totals';
 import type { DashboardData } from '@/types/scanner';
 import type { MarketContextSnapshot } from '@/lib/market-context';
 import { formatPercent, formatSessionDay, formatSignedNumber, formatSignedPercent, statusLabel } from '@/lib/format';
-import { byScoreDesc, changeText, isKnown } from '@/lib/score-words';
+import { partsAfter } from '@/lib/score-change';
+import { comparedDelta, comparedText } from '@/lib/score-comparison';
+import { byScoreDesc, isKnown } from '@/lib/score-words';
 import { currencyLabel } from '@/lib/money-named';
 import { heldPriceWords, heldSession, scoreDayWords, type PricedRow } from '@/lib/mark-price';
 import { priceSources } from '@/lib/price-as-of';
@@ -160,8 +162,8 @@ export function buildDailyBrief(data: DashboardData, market: MarketContextSnapsh
     lines.push({
       label: 'Lead setup',
       // Names the session it read where the read knows it, so Home and /updates can be checked against each other (row 639).
-      text: `${topSetup.symbol} leads at ${topSetup.score}/100 (${changeText(topSetup.scoreDelta, topSetup.score)}) - ${statusLabel(topSetup.status).toLowerCase()}${formatSessionDay(topSetup.scoredDay) ? `, on the ${formatSessionDay(topSetup.scoredDay)} close` : ''}.`,
-      tone: !isKnown(topSetup.scoreDelta) ? 'neutral' : topSetup.scoreDelta >= 0 ? 'pos' : 'neg',
+      text: `${topSetup.symbol} leads at ${topSetup.score}/100 (${comparedText(topSetup)}${partsAfter(topSetup)}) - ${statusLabel(topSetup.status).toLowerCase()}${formatSessionDay(topSetup.scoredDay) ? `, on the ${formatSessionDay(topSetup.scoredDay)} close` : ''}.`,
+      tone: comparedDelta(topSetup) === null ? 'neutral' : comparedDelta(topSetup)! >= 0 ? 'pos' : 'neg',
       symbol: topSetup.symbol,
     });
   }
@@ -170,15 +172,18 @@ export function buildDailyBrief(data: DashboardData, market: MarketContextSnapsh
   if (holdings.length > 0) {
     const names = onePerName(holdings);
     // A first scan has no change to report, so it is never the book's mover.
-    const moved = names.flatMap((h) => (isKnown(h.scoreDelta) && Math.round(h.scoreDelta) !== 0 ? [{ ...h, scoreDelta: h.scoreDelta }] : []));
+    // Nor has a name whose earlier close is not the trading day before.
+    const gapped = new Set(signals.filter((signal) => isKnown(signal.scoreDelta) && comparedDelta(signal) === null).map((signal) => signal.symbol));
+    const moved = names.filter((h) => !gapped.has(h.symbol)).flatMap((h) => (isKnown(h.scoreDelta) && Math.round(h.scoreDelta) !== 0 ? [{ ...h, scoreDelta: h.scoreDelta }] : []));
     const mover = moved.sort((a, b) => Math.abs(b.scoreDelta) - Math.abs(a.scoreDelta))[0];
     if (mover) {
       const rising = mover.scoreDelta > 0;
-      const scoredOn = formatSessionDay(signals.find((signal) => signal.symbol === mover.symbol)?.scoredDay);
+      const scoredRow = signals.find((signal) => signal.symbol === mover.symbol);
+      const scoredOn = formatSessionDay(scoredRow?.scoredDay);
       const when = demo ? '' : scoredOn ? `, on the ${scoredOn} close` : ', on a close whose day is not known';
       lines.push({
         label: 'Your book',
-        text: `${mover.symbol} ${rising ? 'is strengthening' : 'is cooling'} (${formatSignedNumber(mover.scoreDelta, 0)}) - ${statusLabel(mover.signalStatus).toLowerCase()}${when}.`,
+        text: `${mover.symbol} ${rising ? 'is strengthening' : 'is cooling'} (${formatSignedNumber(mover.scoreDelta, 0)}${partsAfter(scoredRow)}) - ${statusLabel(mover.signalStatus).toLowerCase()}${when}.`,
         tone: rising ? 'pos' : 'neg',
         symbol: mover.symbol,
       });
