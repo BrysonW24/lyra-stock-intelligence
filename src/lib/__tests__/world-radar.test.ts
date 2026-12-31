@@ -15,6 +15,7 @@ import {
   capitalEventWords,
   crowdingWord,
   newsWord,
+  type CapitalEvent,
   type ThemeCompany,
 } from '@/lib/world-radar';
 
@@ -48,6 +49,13 @@ describe('scoreCompany', () => {
     expect(s.total).toBeGreaterThanOrEqual(0);
     expect(s.total).toBeLessThanOrEqual(100);
     expect(['Research', 'Watch', 'Monitor', 'Review risk']).toContain(s.action);
+  });
+
+  it('counts money going in only from an agreed deal', () => {
+    const deal = (type: string) => [{ ...getCapitalEvents()[0]!, symbol: base.symbol, type }] as CapitalEvent[];
+    const none = scoreCompany(base, 60, []).capitalFlow;
+    for (const type of ['contract', 'grant', 'loan']) expect(scoreCompany(base, 60, deal(type)).capitalFlow, type).toBe(Math.min(100, none + 12));
+    for (const type of ['contract-notice', 'proposed-grant', 'conditional-loan']) expect(scoreCompany(base, 60, deal(type)), type).toEqual(scoreCompany(base, 60, []));
   });
 
   it('flags high hype/dilution as avoid + review risk', () => {

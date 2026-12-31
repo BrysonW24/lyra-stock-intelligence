@@ -427,7 +427,7 @@ export function scoreCompany(
   const momentumMeasured = typeof momentum === 'number' && Number.isFinite(momentum);
   const mom = clamp(momentumMeasured ? (momentum as number) : 50);
 
-  const isBeneficiary = events.some((e) => e.symbol === company.symbol);
+  const isBeneficiary = events.some((e) => e.symbol === company.symbol && isAgreed(e));
   const capitalFlow = clamp((theme?.capitalFlow ?? 50) + (isBeneficiary ? 12 : 0));
 
   const riskPenalty = clamp((company.crowding + company.hypeRisk + company.dilutionRisk) / 3) * 0.25;
@@ -568,11 +568,12 @@ const EVENT_WORDS: Record<string, [string, string?]> = {
   'government-program': ['government programme', 'for'],
 };
 
-/**
- * What happened, in a few plain words, as a news row's title: "contract with Redwire". Who put the money
- * in is the row's second line, so a company spending on itself is not named twice. The amount, when the
- * event has one, goes before these words.
- */
+/** Kinds that are not final: a notice, preliminary terms, or a loan with conditions still to meet. */
+const NOT_AGREED: ReadonlySet<string> = new Set(['contract-notice', 'conditional-loan', 'proposed-grant']);
+
+/** True once both sides have agreed the deal. Only then is the money behind a company. */
+export const isAgreed = ({ type }: Pick<CapitalEvent, 'type'>): boolean => !NOT_AGREED.has(type);
+
 /**
  * Crowding and News in words, as the opened theme draws them ("Low", "Rising"). The cut points are the
  * ones the company scoring already uses for crowding: 40 and under is low, 70 and over is crowded.
@@ -584,6 +585,11 @@ export function newsWord(score: number): string {
   return score >= 70 ? 'Rising' : score <= 40 ? 'Quiet' : 'Steady';
 }
 
+/**
+ * What happened, in a few plain words, as a news row's title: "contract with Redwire". Who put the money
+ * in is the row's second line, so a company spending on itself is not named twice. The amount, when the
+ * event has one, goes before these words.
+ */
 export function capitalEventWords(event: CapitalEvent): string {
   const [word, joiner] = EVENT_WORDS[event.type] ?? [event.type.replace(/-/g, ' ')];
   const to = event.beneficiary && event.beneficiary !== event.actor ? event.beneficiary : undefined;
