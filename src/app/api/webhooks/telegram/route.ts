@@ -58,7 +58,7 @@ import { after, NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { circleConfigFromEnv, handleCircleMessage, handleCircleTap, type CircleIo, type ReplyTarget } from '@/lib/circle/handle';
 import { CircleStore } from '@/lib/circle/store';
-import { answerTypedQuestion } from '@/lib/notifications/telegram-question';
+import { answerTypedQuestion, asksToStop, isTypedAnswer } from '@/lib/notifications/telegram-question';
 import { parseMessage, type ParsedMessage } from '@/lib/notifications/telegram-commands';
 import { answerCallbackQuery, editMessageReplyMarkup, sendChatAction, sendTelegramMessage, setChatCommands } from '@/lib/notifications/telegram';
 import { accountAnswer, connectedReply, levelHeldFor, UNREAD_ACCOUNT, type ConnectedReply } from '@/lib/notifications/telegram-account-replies';
@@ -103,7 +103,7 @@ function secretMatches(provided: string | null, expected: string | undefined): b
 // --- payload validation ------------------------------------------------------
 
 const inlineKeyboardSchema = z
-  .object({ inline_keyboard: z.array(z.array(z.object({ callback_data: z.string().max(64).optional() }))).max(10) })
+  .object({ inline_keyboard: z.array(z.array(z.object({ callback_data: z.string().max(64).optional(), url: z.string().optional() }))).max(10) })
   .optional();
 
 const telegramUpdateSchema = z.object({
@@ -716,8 +716,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const isFreeText = parsed.kind === 'command' && parsed.command === 'unknown' && !text.trim().startsWith('/');
     // A circle member's STOP (their circle reads already paused): this route's stop, with the circle's line in it.
     if (circleStop !== null) reply = await stopReply(ctx, circleStop, circleMember);
-    else if (isFreeText && !repliedTo?.from?.is_bot && message.chat.type === 'private' && ctx.client && (await pairedAccountForChat(ctx.client, chatId))) {
-      if (OPT_OUT_RE.test(text)) {
+    else if (isFreeText && (!repliedTo?.from?.is_bot || isTypedAnswer(repliedTo.reply_markup, ctx.base)) && message.chat.type === 'private' && ctx.client && (await pairedAccountForChat(ctx.client, chatId))) {
+      if (asksToStop(text)) {
         await sendTelegramMessage(chatId, HOW_TO_STOP, `tg:webhook:${update.update_id}`);
         return NextResponse.json({ ok: true });
       }

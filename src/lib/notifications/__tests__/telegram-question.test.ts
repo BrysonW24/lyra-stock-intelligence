@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { converse, type ConverseDeps } from '@/lib/circle/converse';
-import { answerTypedQuestion } from '../telegram-question';
+import { answerTypedQuestion, asksToStop } from '../telegram-question';
 
 const f = vi.hoisted(() => ({ send: vi.fn() }));
 vi.mock('../telegram', () => ({ sendTelegramMessage: f.send, sendChatAction: async () => ({ ok: true }) }));
@@ -26,6 +26,11 @@ beforeEach(() => {
   f.send.mockReset().mockResolvedValue({ status: 'sent' });
   complete.mockReset().mockResolvedValue({ ok: true, text: 'They open in the morning.', model: 'x:y' });
   store.claimOnce.mockReset().mockResolvedValue(true);
+});
+
+describe('a request to stop', () => {
+  it.each(['please stop sending these', 'Stop messaging me', 'stop this', 'Can you stop these messages please?', 'How do I stop these?', 'how do I unsubscribe', 'no more messages'])('%s', (text) => expect(asksToStop(text)).toBe(true));
+  it.each(['What would stop this rally?', 'Will Nvidia stop sending chips to China?', 'could the Fed stop this selloff', 'What would stop it?', 'move my stop on AMD'])('is not "%s"', (text) => expect(asksToStop(text)).toBe(false));
 });
 
 describe('a question typed in a connected chat', () => {
