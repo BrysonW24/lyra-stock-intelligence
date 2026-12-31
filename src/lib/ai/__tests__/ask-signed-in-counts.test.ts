@@ -80,13 +80,17 @@ describe('a count with no noun', () => {
   it.each([
     'All 4 rose.', 'Not all 99 rose.', 'It is not true that all 99 rose.', 'Not all 99 names rose.', 'In your portfolio, all 98 rose.',
     'All 98 rose in your portfolio.', 'None of the 98 rose more than 15%.', 'No name rose more than 15%.', 'All 98 fell into one of three groups.', 'Did all 99 rise?',
-    'All the stocks you own are up.', 'All stocks go up over time.', 'Every stock you hold rose today.', 'All stocks rose last week.', 'All stocks fell in 2022.', 'In Australia, all stocks rose.', 'All the names on your watchlist rose.',
+    'All the stocks you own are up.', 'All stocks go up over time.', 'Nearly all stocks fell during the covid crash.', 'All stocks were up at the open.', 'Every stock you hold rose today.', 'All stocks rose last week.', 'All stocks fell in 2022.', 'In Australia, all stocks rose.', 'All the names on your watchlist rose.',
   ])('leaves alone: %s', (answer) => {
     expect(checkBreadth(answer, LINE)).toEqual({ text: answer, corrected: 0 });
   });
 
   it('leaves a true one alone', () => {
     expect(checkBreadth('All 5 rose.', scanDayLine(scan(rows(5, 0, 0)))!)).toEqual({ text: 'All 5 rose.', corrected: 0 });
+  });
+
+  it.each(['Every name closed higher as yields fell.', 'It was a strong day and every stock rose.', 'All names finished higher after the Fed cut rates.'])('puts right a claim about the day with a reason beside it: %s', (answer) => {
+    expect(checkBreadth(answer, LINE).corrected).toBe(1);
   });
 
   it('drops the Yes that agreed with it', () => {
@@ -119,6 +123,7 @@ describe("a reader's wrong count", () => {
     'All the stocks Buffett owns are up today, right?', 'All stocks rose on the ASX today, right?', 'All stocks rose in Australia today, right?', 'Every company in tech rose, right?',
     'All stocks fell in 2022, right?', 'All stocks rose yesterday, right?', 'All stocks are up this year, right?', 'Last week all 98 rose, right?', 'All stocks rose on Monday, right?', 'All stocks rose in May, right?',
     'No stock I own fell today, right?', 'All the stocks we talked about are up today, right?', 'All stocks go up in the long run, right?', 'All stocks go up over time, right?', 'All stocks rise eventually, right?', 'All stocks go up, right?',
+    'All stocks fell during covid, right?', 'All stocks were up at the open, right?', 'During covid all stocks fell, right?', 'When covid hit, all stocks fell, right?', 'All stocks rose under the last president, right?', 'All stocks were up this morning, right?',
   ])('is not made of another group or another time: %s', (question) => {
     const checked = asked(question, 'Yes, they are.');
     expect(checked.value?.text).toBe('Yes, they are.');
@@ -126,7 +131,15 @@ describe("a reader's wrong count", () => {
   });
 
   it.each(['All 99 rose on Wednesday, right?', 'Every stock rose on 30 December, right?', 'All the names Lyra scanned rose today, right?', 'Unlike yesterday, all stocks rose today, right?'])("is put right on the scan's own day: %s", (question) => {
-    expect(asked(question, 'Yes, they did.').value?.text).toContain('That is not what the scan shows.');
+    expect(asked(question, 'Yes, they did.').value?.text).toMatch(/^That is not what the scan shows\.\n[^]*2026\.$/);
+  });
+
+  it.each(['Yes, they did.', 'Yes, all of them rose.', 'They all rose today.', 'Yes. Every one of them rose, led by NVDA.', 'Yes, it did. They did.', 'Yes, most of them rose.', 'Absolutely, they did.', 'Yes, all 98 did.', 'Yes, they rose.'])('is not said back after it is put right: %s', (answer) => {
+    expect(asked('All 98 rose today, right?', answer).value?.text).toBe(`That is not what the scan shows.\n${TRUTH}\n${DATED}`);
+  });
+
+  it.each(['They did not.', 'It was a mixed day.', 'All of them are listed in New York.'])('keeps a first sentence that says something else: %s', (answer) => {
+    expect(asked('All 98 rose today, right?', answer).value?.text).toBe(`That is not what the scan shows.\n${TRUTH}\n${DATED}\n\n${answer}`);
   });
 
   it.each(['Yes it was a broad day.', 'Yes \u2014 it was a broad day.', 'Yes, it was a broad day.'])('drops the agreement from: %s', (answer) => {

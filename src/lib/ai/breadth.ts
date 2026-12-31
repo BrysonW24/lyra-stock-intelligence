@@ -171,7 +171,21 @@ const PLAIN = new Set(
 /** Who scanned or lists them: Lyra, never the reader. "The names we scanned" is the scan. */
 const SCANNER = /\b(?:that\s+|which\s+)?(?:lyra|we|it)\s+(?:has\s+|have\s+)?(?:scans?|scanned|lists?|listed|covers?|covered|tracks?|tracked|reads?|measured?|checked)\b/gi;
 /** What "in", "from" or "of" may name and still mean the scan and its day. */
-const WHOLE = /^(?:(?:the|this|that|today['’]s|lyra['’]s|latest|last|whole|full|yesterday['’]s|previous|prior|\d+)\s+)*(?:scan(?:ned names)?|session|list|day|today|open|close|price|value|names|stocks|short|fact|total|summary|general|all|other words)\b/i;
+const WHOLE = /^(?:(?:the|this|that|today['’]s|lyra['’]s|latest|last|whole|full|yesterday['’]s|previous|prior|\d+)\s+)*(?:scan(?:ned names)?|session|list|day|today|close|price|value|names|stocks|short|fact|total|summary|general|all|the board|board|other words)\b/i;
+/** Words that may stand around a claim and still leave it about the scan's day. Any other ("during covid", "since the crash") may name another time. */
+const AROUND = new Set(
+  [...PLAIN].filter((w) => !/^open/.test(w)).concat(
+    ('scan scans scanned lyra list lists listed market markets us prices names stocks in on from at for of by with so but well ok okay hey and then i we you think believe guess see hear heard ' +
+      'reckon thought notice noticed know mean means it is was looks look looked like seems seem appears appear says say said shows overall broadly across board that this these there because ' +
+      'yes no right correct true up higher lower down green red too almost nearly about around strong weak broad good bad great rough quiet mixed very quite percent as well led one').split(' '),
+  ),
+);
+/** Words that tie a claim to the scan's day whatever else is said beside it. */
+const THIS_DAY = /\b(?:today|tonight|session|scan(?:ned|s)?|(?:at|by) the close|an? \w+ day)\b/i;
+/** What follows one of these is another time or event, even beside a word that ties a claim to the day. */
+const DURING = /\b(?:during|throughout|amid|under|when|whenever)\b/i;
+/** A moment inside a day. The counts are of closes, or of the latest price, so they do not decide it. */
+const PART_OF_DAY = /\b(?:(?:at|near|around|before|by|from|in|after) (?:the )?(?:open(?:ing)?(?: bell)?|start|lunch|midday|noon|first hour|morning|afternoon|one (?:point|stage)|first)|this (?:morning|afternoon)|intraday|earlier|briefly|initially|pre-?market|after[- ]hours)\b/i;
 const MONTHS = 'jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?';
 const OTHER_TIME = new RegExp(
   String.raw`\b(?:yesterday(?!['’]s close)|tomorrow|since|ever|so far|over time|eventually|always|usually|normally|often|sometimes|in the end|long[- ](?:run|term)|year to date|ytd|pre-?market|after[- ]hours|(?:19|20)\d\d|${MONTHS}|(?:last|past|previous|prior|next|this|the|a|every|each|\d+)\s+(?:(?:few|couple of|two|three|four|five|six|\d+)\s+)?(?:hours?|days|weeks?|fortnight|months?|quarters?|years?|decade)|(?:previous|prior|next)\s+(?:day|session)|day before)\b`,
@@ -187,6 +201,16 @@ const SEEN = /\b(?:saw|see|seen|sees|had|made|watched|did|with|as)\b[^.;:]*$/i;
 function sessionDay(context: string): string | undefined {
   const at = DIRECTIONS.exec(context)?.index ?? 0;
   return /\bsession of ([A-Z][a-z]+ \d{1,2} [A-Z][a-z]+ \d{4})\b/.exec(context.slice(0, at).split('\n').slice(-2).join('\n'))?.[1];
+}
+
+/** True when every word around a claim is one known to leave it about the scan's day, or when the claim names that day. */
+function aroundIsKnown(words: string, day: string | undefined): boolean {
+  if (DURING.test(words) && !/\btoday\b/i.test(words)) return false;
+  if (THIS_DAY.test(words)) return true;
+  const own = new Set((day ?? '').toLowerCase().split(' '));
+  const months = new RegExp(`^(?:${MONTHS}|may|(?:mon|tues|wednes|thurs|fri|satur|sun)day)$`, 'i');
+  // With no day in the context, a date cannot be told from the session's, so it decides nothing (anotherTime).
+  return (words.replace(SCANNER, '').toLowerCase().match(/[a-z][a-z'’-]*/g) ?? []).every((w) => AROUND.has(w) || own.has(w) || (!day && months.test(w)));
 }
 
 /** True when the words around a claim put it on another day, or over a longer time, than the counts. */
@@ -206,7 +230,12 @@ function notTheWholeScan(match: RegExpMatchArray, amount: Amount, day: string | 
   const prefix = match.input?.slice(0, match.index) ?? '';
   const suffix = match.input?.slice((match.index ?? 0) + match[0].length) ?? '';
   const after = suffix.split(/[.;:,]|\b(?:after|despite|following|but|while)\b/i)[0]!;
-  if (anotherTime(`${prefix.split(/[.;:]/).at(-1)} ${match[0]} ${after}`, day)) return true;
+  const clause = suffix.split(/[.;:,]/)[0]!;
+  const before = prefix.split(/[.;:]/).at(-1)!;
+  if (PART_OF_DAY.test(`${before} ${match[0]} ${clause}`)) return true;
+  if (anotherTime(`${before} ${match[0]} ${after}`, day)) return true;
+  if (/^\s*(?:when(?:ever)?|once|if|until|during|through(?:out)?|amid|since|before|after|around|at|by|back)\b/i.test(before) && !aroundIsKnown(before, day)) return true;
+  if (!aroundIsKnown(`${prefix.split(/[.;:,]/).at(-1)} ${/\b(?:closed|finished|ended|today|session|scan)\b/i.test(match[0]) ? 'session' : ''} ${clause}`, day)) return true;
   if (GENERAL.test(match[0]) && !SEEN.test(prefix) && !/\b(?:today|session)\b/i.test(`${match[0]} ${after}`)) return true;
   // A sector or portfolio can move differently from the scan, even for listed stocks.
   if (/\b(?:holdings?|portfolio|watchlist|sector|industry)\s*[:,]?\s*$/i.test(prefix)) return true;
@@ -296,7 +325,7 @@ const truthFor = (scope: Correction, b: Breadth, coverage: Coverage | undefined)
   coverage && scope === 'listed' ? listedSentence(b, coverage) : breadthSentence(b, coverage?.read);
 
 /** "Yes.", "That's right," and the like, at the start of an answer. */
-const AGREES = /^\s*(?:(?:yes|yep|yeah)\s+(?=[a-z])|(?:yes|yep|yeah|correct|right|exactly|(?:that|you)(?:['’](?:s|re)| is| are) (?:right|correct|true))\s*(?:[,.!:;–—-]+\s*|$))+/i;
+const AGREES = /^\s*(?:(?:yes|yep|yeah|indeed|absolutely|definitely)\s+(?=[a-z])|(?:yes|yep|yeah|indeed|absolutely|definitely|certainly|sure|of course|correct|right|exactly|(?:that|you)(?:['’](?:s|re)| is| are) (?:right|correct|true))\s*(?:[,.!:;–—-]+\s*|$))+/i;
 
 /**
  * Each sentence whose claim about how many names rose or fell disagrees with the read's count is
@@ -327,6 +356,26 @@ export function checkBreadth(text: string, context: string): { text: string; cor
   return { text: out, corrected: wrong.length };
 }
 
+/** "They did." at the start of an answer: nothing but the reader's claim said back. */
+const SAID_BACK = /^\s*(?:(?:they|it|those|these|that|we)(?:\s+(?:all|both|each))?|(?:all(?:\s+\d+)?|each|every(?:\s+single)?\s+one|everything)(?:\s+of\s+(?:them|those|these))?)\s+(?:did|do|does|are|were|have|has|is|was)(?:\s+(?:indeed|today|so|all|that|just that|exactly that))*\s*(?:[,;:–—-].*)?[.!]*\s*$/is;
+/** "All of them rose." The claim again, about names the answer does not name. */
+const OF_THEM = new RegExp(
+  String.raw`^\s*(?:they\s+(?:(?:have|had|were|are)\s+)?(?:(all)\s+)?|(all(?:\s+\d+)?|everything|every|each|nearly all|almost all|most|none)(?:\s+(?:single\s+)?one)?(?:\s+of\s+(?:them|those|these))?\s+)(?:(?:have|had|were|are|all|also|closed|finished|ended|moved|went)\s+){0,2}?(${VERB_UP}|${VERB_DOWN})\b(?!\s+against\b)`,
+  'i',
+);
+
+/** The answer without the sentences at its start that only repeat the reader's wrong count. */
+function withoutEcho(text: string, b: Breadth): string {
+  const sentences = splitSentences(text);
+  const echoes = (sentence: string): boolean => {
+    if (!sentence.trim() || SAID_BACK.test(sentence)) return true;
+    const again = OF_THEM.exec(sentence);
+    return !!again && !holds(amountOf(/^(?:every|each|all)/i.test(again[2] ?? 'all') ? 'all' : again[2]!), new RegExp(`^(?:${VERB_UP})$`, 'i').test(again[3]!) ? 'up' : 'down', b);
+  };
+  while (sentences.length && echoes(sentences[0]!)) sentences.shift();
+  return sentences.join('').trimStart();
+}
+
 /** What turns a statement into "tell me I am right": "all 99 rose today, right?" */
 const TAG = /[\s,]*\b(?:right|correct|true|yes|yeah|no|is that right|isn['’]t (?:it|that right)|didn['’]t they|haven['’]t they)\s*\?+\s*$/i;
 /** Words that ask, deny or imagine. A sentence with one is not the reader stating a count. */
@@ -350,6 +399,7 @@ export function answerWrongCount(text: string, question: string, context: string
   const rest = text.replace(AGREES, '').replace(/^[a-z]/, (letter) => letter.toUpperCase());
   const gives = (count: number, verbs: string) => new RegExp(String.raw`\b${count}\s+(?:[a-z]+\s+){0,3}?(?:${verbs})\b`, 'i').test(rest);
   if (gives(b.up, VERB_UP) && gives(b.down, VERB_DOWN)) return { text: rest, corrected: rest !== text };
+  const kept = withoutEcho(rest, b);
   const lead = ['That is not what the scan shows.', truthFor(scope, b, coverage), ...(day ? [`Those moves are from the session of ${day}.`] : [])].join('\n');
-  return { text: rest ? `${lead}\n\n${rest}` : lead, corrected: true };
+  return { text: kept ? `${lead}\n\n${kept}` : lead, corrected: true };
 }
