@@ -114,11 +114,28 @@ describe('dated evidence, separately from the research scores', () => {
     }
     const view = render(<MoreRelationships id="space-launch-providers" />);
     expect([...view.container.querySelectorAll('summary')].map((row) => row.textContent)).toEqual([
-      'Launch agreement · 5 Apr 2022Agreed, delivery not shown', 'Launch agreement · 5 Apr 2022Agreed, delivery not shown', 'Launch · 13 Jan 2022Delivered',
+      'United Launch Alliance for AmazonLaunch agreement · 5 Apr 2022Agreed, delivery not shown',
+      'Blue Origin for AmazonLaunch agreement · 5 Apr 2022Agreed, delivery not shown',
+      'SpaceX for PlanetLaunch · 13 Jan 2022Delivered',
     ]);
     expect(view.getByText(/Those are options, not orders/)).toBeTruthy();
     view.unmount();
     expect(render(<MoreRelationships id="cyber-platforms" />).container.textContent).toBe('');
+  });
+
+  it('says who on every closed row of a supply, and no two rows of one stage read the same', () => {
+    for (const { id } of chainReports) {
+      const view = render(<><RelationshipCheck id={id} inputs={[]} /><MoreRelationships id={id} /></>);
+      const rows = [...view.container.querySelectorAll('summary')].map((row) => row.textContent);
+      expect(new Set(rows).size).toBe(rows.length);
+      view.unmount();
+    }
+    // Only a partnership with no sale in it has no supplier to name.
+    expect(chainReports.filter((report) => !report.supplier).map(({ id }) => id)).toEqual(['q-enablers']);
+    expect(moreReports.every((report) => report.supplier)).toBe(true);
+    const view = render(<MoreRelationships id="def-primes" />);
+    // The F135 contract's source names no buyer, so none is said.
+    expect(view.container.querySelector('summary')!.textContent).toBe('Pratt & WhitneyEngine contract · 31 Mar 2026Agreed, delivery not shown');
   });
 
   it('leaves a further record out before the day it was published', () => {

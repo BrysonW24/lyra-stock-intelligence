@@ -84,13 +84,15 @@ function Stage({ stage, period }: { stage?: string; period?: string }) {
   return <span className="block font-normal text-ink-2">{stageWords({ stage, period })}</span>;
 }
 
-type Report = { kind: string; publisher: string; published: string; url: string; finding: string; limit: string; stage?: string; period?: string };
+type Report = { supplier?: string; customer?: string; kind: string; publisher: string; published: string; url: string; finding: string; limit: string; stage?: string; period?: string };
 
+/** Who the record is about comes first, so two rows of one kind and day can be told apart closed. A source can name no buyer. */
 function ReportRow({ report }: { report: Report }) {
   return (
     <details className="terminal-panel rounded-card px-[16px]">
       <summary className="min-h-[44px] cursor-pointer py-3 text-sub font-semibold text-ink">
-        {report.kind} · {writtenDay(report.published)}
+        {report.supplier ? <span className="block">{report.supplier}{report.customer ? ` for ${report.customer}` : ''}</span> : null}
+        <span className={report.supplier ? 'block font-normal text-ink-2' : 'block'}>{report.kind} · {writtenDay(report.published)}</span>
         <Stage stage={report.stage} period={report.period} />
       </summary>
       <div className="space-y-2 pb-3 text-sub text-ink-2">
