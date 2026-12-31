@@ -250,7 +250,7 @@ export interface SourceCard {
   marks: SourceMark[];
   /** One tap deeper: each source by name and what Lyra reads from it. */
   reads: { source: string; what: string }[];
-  /** Solo reads public prices itself; its other panels are labelled samples. */
+  /** Solo reads public prices and SEC's company filings itself; its other panels are labelled samples. */
   sampleInSolo: boolean;
 }
 
@@ -289,7 +289,8 @@ export function sourceCards({ finnhub, asxFeed, worldEvents }: SourceSwitches): 
         ...(finnhub ? [{ source: 'Finnhub', what: 'Company figures, company news and the calendar of new listings.' }] : []),
         { source: 'SEC EDGAR', what: 'Company filings and the figures companies report in them.' },
       ],
-      sampleInSolo: true,
+      // Company figures and Company filings read SEC with no key and no database.
+      sampleInSolo: false,
     },
     {
       id: 'investors',
