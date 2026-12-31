@@ -28,12 +28,12 @@ describe("Lyra's own P/E, with what makes it", () => {
 
   it("links the company's reports, with the day Lyra read them in Sydney", () => {
     draw(ROW);
-    const link = screen.getByRole('link', { name: 'Its reports at SEC' });
+    const link = screen.getByRole('link', { name: 'Its reports at SEC, opens in a new tab' });
     expect(link.getAttribute('href')).toContain('CIK=XYZ&type=10-');
     expect(said()).toContain('read Tue 29 Dec');
   });
 
-  it('prints figures close enough that the sum on them gives the printed answer', () => {
+  it('prints figures close enough that the sum on them lands within about 1% of the printed answer', () => {
     // 14.68bn shares at US$50.00 on US$10.44bn is 70.3; on "15bn" and "US$10bn" a reader would get 75.
     draw({ ...ROW, diluted_shares: '14680000000', profit_usd: '10440000000' });
     expect(said()).toContain('the price is 70.3 times');
@@ -52,7 +52,7 @@ describe("Lyra's own P/E, with what makes it", () => {
 
   it('opens every form for a company that reports from abroad, whose reports are not 10-K or 10-Q', () => {
     draw({ ...ROW, profit_usd: null, profit_from: null, profit_to: null, no_profit_reason: 'foreign_accounts' });
-    const href = screen.getByRole('link', { name: 'Its reports at SEC' }).getAttribute('href');
+    const href = screen.getByRole('link', { name: 'Its reports at SEC, opens in a new tab' }).getAttribute('href');
     expect(href).toContain('CIK=XYZ');
     expect(href).not.toContain('type=');
   });
@@ -80,18 +80,18 @@ describe("Lyra's own P/E, with what makes it", () => {
   it('sets it beside the middle of its industry, with who is left out and why', () => {
     const industry = { industry: 'Services-Prepackaged Software', others: 8, leftOut: { loss: 2, old: 1, missing: 1 }, spread: { middle: 27, low: 19, high: 39 }, pricesOn: { from: '2026-12-29', to: '2026-12-30' } };
     render(<FiledProfitLines symbol="XYZ" price={50} priceDay={null} supplier={null} row={ROW} industry={industry} now={NOW} />);
-    expect(said()).toContain('The middle of 8 other companies Lyra scans in prepackaged software is 27.0 times a year of profit.');
+    expect(said()).toContain('The middle of 8 others in prepackaged software is 27.0 times.');
     expect(said()).toContain('Prices compared are from Tue 29 Dec to Wed 30 Dec.');
-    expect(industryLines({ ...industry, pricesOn: null })[1]).toBe('The day of some of the prices compared is not known.');
+    expect(industryLines({ ...industry, pricesOn: null }).facts[0]).toBe('The day of some of the prices compared is not known.');
     expect(said()).toContain('4 more are left out: 2 made no profit, 1 has only an old report and 1 has no figure.');
-    expect(industryLines({ ...industry, leftOut: { loss: 0, old: 0, missing: 1 } })[2]).toBe('1 more is left out: 1 has no figure.');
-    expect(industryLines({ ...industry, leftOut: { loss: 0, old: 0, missing: 0 } })).toHaveLength(2);
+    expect(industryLines({ ...industry, leftOut: { loss: 0, old: 0, missing: 1 } }).facts[1]).toBe('1 more is left out: 1 has no figure.');
+    expect(industryLines({ ...industry, leftOut: { loss: 0, old: 0, missing: 0 } }).facts).toEqual(['Prices compared are from Tue 29 Dec to Wed 30 Dec.']);
   });
 
   it('says there are too few to compare, that they did not load, or nothing when SEC gives no industry', () => {
-    expect(industryLines({ industry: 'Semiconductors', others: 3, leftOut: { loss: 1, old: 0, missing: 0 }, spread: null, pricesOn: null })).toEqual(['Too few others in semiconductors have a figure to compare it with: 3, and Lyra needs five.']);
-    expect(industryLines('failed')).toEqual(['The other companies in its industry did not load.']);
-    expect(industryLines('none')).toEqual([]);
+    expect(industryLines({ industry: 'Semiconductors', others: 3, leftOut: { loss: 1, old: 0, missing: 0 }, spread: null, pricesOn: null }).lines).toEqual(['Too few others in semiconductors have a figure to compare it with: 3, and Lyra needs five.']);
+    expect(industryLines('failed').lines).toEqual(['The other companies in its industry did not load.']);
+    expect(industryLines('none')).toEqual({ lines: [], facts: [] });
   });
 
   it('draws nothing before the filings are read, or without a price', () => {

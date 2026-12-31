@@ -1,3 +1,4 @@
+import { ExternalLink } from 'lucide-react';
 import { Sentences } from '@/components/Sentences';
 import { industryWords, pricesWords } from '@/components/tickers/where-it-sits';
 import { dayLabel, localDayIso, writtenDay } from '@/lib/local-day';
@@ -19,7 +20,7 @@ interface Asked {
 const times = (value: number) => value.toFixed(value >= 100 ? 0 : 1);
 const dollars = (value: number) => `US$${value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-/** Three figures of a large number, "14.7bn", so the sum done from the printed figures gives the printed answer. */
+/** Three figures of a large number, "14.7bn", so the sum done from the printed figures lands within about 1% of the printed answer. */
 function large(value: number): string {
   const three = Number(value.toPrecision(3));
   const [size, unit] = three >= 1e12 ? [1e12, 'tn'] : three >= 1e9 ? [1e9, 'bn'] : three >= 1e6 ? [1e6, 'm'] : [1, ''];
@@ -47,19 +48,21 @@ function leftOutWords({ loss, old, missing }: LeftOut): string {
   return parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0] ?? '';
 }
 
-/** The same figure for the other companies in its industry: their middle, and who is left out of it and why. */
-export function industryLines(answer: IndustryPrice | 'none' | 'failed'): string[] {
-  if (answer === 'none') return [];
-  if (answer === 'failed') return ['The other companies in its industry did not load.'];
+/**
+ * The same figure for the other companies in its industry: their middle in one sentence, then in the small print the days of
+ * their prices, and who is left out and why.
+ */
+export function industryLines(answer: IndustryPrice | 'none' | 'failed'): { lines: string[]; facts: string[] } {
+  if (answer === 'none') return { lines: [], facts: [] };
+  if (answer === 'failed') return { lines: ['The other companies in its industry did not load.'], facts: [] };
   const { industry, others, leftOut, spread, pricesOn } = answer;
   const words = industryWords(industry);
-  if (!spread) return [`Too few others in ${words} have a figure to compare it with: ${others}, and Lyra needs five.`];
+  if (!spread) return { lines: [`Too few others in ${words} have a figure to compare it with: ${others}, and Lyra needs five.`], facts: [] };
   const out = leftOut.loss + leftOut.old + leftOut.missing;
-  return [
-    `The middle of ${others} other companies Lyra scans in ${words} is ${times(spread.middle)} times a year of profit.`,
-    `${pricesWords(pricesOn)}.`,
-    ...(out ? [`${out} more ${out === 1 ? 'is' : 'are'} left out: ${leftOutWords(leftOut)}.`] : []),
-  ];
+  return {
+    lines: [`The middle of ${others} others in ${words} is ${times(spread.middle)} times.`],
+    facts: [`${pricesWords(pricesOn)}.`, ...(out ? [`${out} more ${out === 1 ? 'is' : 'are'} left out: ${leftOutWords(leftOut)}.`] : [])],
+  };
 }
 
 /**
@@ -72,22 +75,25 @@ export function FiledProfitLines({ symbol, price, priceDay, supplier, row, indus
   const headline = figure.value === null
     ? 'Lyra has no P/E of its own from the SEC filings.'
     : `By its own SEC filings, the price is ${times(figure.value)} times a year of profit.`;
+  const beside = industryLines(figure.value === null ? 'none' : industry);
   const lines = figure.value === null
     ? [`${NO_FIGURE_WORDS[figure.reason]}.`]
     : [
         `That is ${dollars(price)} a share${priceDay ? ` on ${dayLabel(priceDay)}` : ''}, times ${large(Number(row.diluted_shares))} shares, divided by US$${large(Number(row.profit_usd))} of profit.`,
         `The profit is for ${writtenDay(figure.from)} to ${writtenDay(figure.to)}.`,
-        ...industryLines(industry),
+        ...beside.lines,
         ...(supplier ? [`The P/E above is from ${supplier}, which gives no price day or profit period, so the two can differ.`] : []),
       ];
   const reports = reportsUrl(row, symbol);
   return (
     <section aria-label="Price against filed profit" className="mt-3 text-sub text-ink-2" data-testid="price-against-filed-profit">
-      <Sentences headline={headline} lines={lines} headlineClassName="text-ink" />
+      <Sentences headline={headline} lines={lines} facts={beside.facts} headlineClassName="text-ink" />
       {reports ? (
         <p className="mt-1 text-xs text-ink-3">
           <a href={reports} target="_blank" rel="noopener noreferrer" className="inline-block py-[calc((44px-1lh)/2)] -my-[calc((44px-1lh)/2)] underline">
             Its reports at SEC
+            <ExternalLink size={12} aria-hidden="true" className="ml-1 inline" />
+            <span className="sr-only">, opens in a new tab</span>
           </a>
           , read {dayLabel(localDayIso(new Date(row.read_at)))}
         </p>
