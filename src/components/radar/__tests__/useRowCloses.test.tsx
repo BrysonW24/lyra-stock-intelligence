@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /** A list's prices: what counts as a failed read, and asking again. The source answers null for a name it could not read. */
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
