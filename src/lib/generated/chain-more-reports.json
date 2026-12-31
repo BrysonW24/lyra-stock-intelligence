@@ -45,9 +45,9 @@
     "published": "2022-04-05",
     "url": "https://www.ulalaunch.com/about/news/2022/04/05/amazon-signs-contract-with-united-launch-alliance-for-38-project-kuiper-launches-on-vulcan-centaur",
     "finding": "Amazon chose United Launch Alliance's Vulcan rocket for 38 launches of its Project Kuiper satellites.",
-    "limit": "The agreement does not show how many of those launches have flown.",
+    "limit": "The agreement does not show how many of those launches have flown. The five years come from Amazon's own release.",
     "stage": "agreed",
-    "noPeriod": true
+    "period": "over five years"
   },
   {
     "id": "space-launch-providers",
