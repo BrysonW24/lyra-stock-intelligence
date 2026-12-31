@@ -9,7 +9,8 @@ import { COUNTED_FROM } from '@/components/filings/filed-figure';
 import { filingTitle } from '@/components/filings/filings-words';
 import { getDashboardData } from '@/lib/data';
 import { companyLine, groupsBySymbol } from '@/lib/group-names';
-import { FORM_WORDS, keptFilingsOf } from '@/lib/sec/filings-live';
+import { filingUrl } from '@/lib/sec/filing-index';
+import { FORM_WORDS, keptFilingIndex, keptFilingsOf } from '@/lib/sec/filings-live';
 import { SCANNED_NAMES } from '@/lib/sec/names';
 import { accessionFromUrl, checkWords, isAccession, readFilingSummary, readMinutes } from '@/lib/sec/filing-summaries';
 
@@ -24,12 +25,14 @@ export default async function FilingSummaryPage({ params }: { params: Promise<{ 
   if (!isAccession(accession)) notFound();
   const [data, summary] = await Promise.all([getDashboardData(), readFilingSummary(accession)]);
 
-  if (!summary) {
+  if (!summary || summary === 'unread') {
     return (
       <AppShell data={data}>
         <div className="mb-3"><PageHeader title="Filing" sub={`Accession ${accession}`} backHref="/filings" /></div>
         <div className="mx-auto max-w-3xl space-y-3 pb-28 xl:pb-6">
-          <Notice headline="Lyra has not summarised this filing." lines={['Only new filings from the companies Lyra scans are summarised, and only when every line can be checked against the filing.', 'The filing itself is on SEC EDGAR.']} />
+          {summary === 'unread' ? (
+            <Notice kind="trouble" headline="Lyra could not check for a summary." lines={['Try again later.', 'The filing itself is on SEC EDGAR.']} />
+          ) : <Notice headline="Lyra has not summarised this filing." lines={['Only new filings from the companies Lyra scans are summarised, and only when every line can be checked against the filing.', 'The filing itself is on SEC EDGAR.']} />}
           <Action wide external href={`https://www.sec.gov/edgar/search/#/q=%22${accession}%22`}>Find it on SEC EDGAR</Action>
         </div>
       </AppShell>
@@ -37,7 +40,13 @@ export default async function FilingSummaryPage({ params }: { params: Promise<{ 
   }
 
   // The summary keeps the form alone. The list Lyra has already read says what a current report covers ("Results").
-  const listed = await keptFilingsOf(summary.symbol).catch(() => null);
+  const [listed, index] = await Promise.all([
+    keptFilingsOf(summary.symbol).catch(() => null),
+    keptFilingIndex(summary.symbol).catch(() => null),
+  ]);
+  // The newest amendment SEC's list ties to this report. The summary is of the report as first filed.
+  const amendedBy = index?.filings.find((filing) => filing.accession === accession)?.amendedBy?.at(-1);
+  const amendment = index?.filings.find((filing) => filing.accession === amendedBy);
   const covers = listed?.filings.find((filing) => accessionFromUrl(filing.url) === accession)?.covers ?? FORM_WORDS[summary.form] ?? summary.form;
   const name = SCANNED_NAMES.find(([symbol]) => symbol === summary.symbol)?.[1];
   const about = companyLine(name, groupsBySymbol(data.tickers ?? [])[summary.symbol]);
@@ -47,6 +56,14 @@ export default async function FilingSummaryPage({ params }: { params: Promise<{ 
         <PageHeader title={filingTitle(summary.form, covers)} sub={[summary.symbol, about].filter(Boolean).join(' · ')} mark={<LogoTile symbol={summary.symbol} name={name} />} backHref="/filings" />
       </div>
       <article className="mx-auto max-w-3xl space-y-3 pb-28 xl:pb-6">
+        {index && amendment ? (
+          <Notice
+            kind="caution"
+            headline={`Amended on ${day.format(new Date(amendment.filed))}.`}
+            lines={['This summary is of the first version.']}
+            link={{ label: `Open the ${amendment.form} on SEC EDGAR`, href: filingUrl(index.cik, amendment), external: true }}
+          />
+        ) : null}
         <FiledPrice symbol={summary.symbol} form={summary.form} filed={summary.filed} covers={covers} />
         <ListCard title="What the filing says" sub={`AI summary · ${readMinutes(summary)} min read`} foot={['Each line opens the passage it came from.']}>
           {summary.lines.map((line) => (

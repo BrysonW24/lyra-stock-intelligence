@@ -232,10 +232,10 @@ export function ResearchQueueView({ current, watchlist, mode, unavailable = fals
                   {unavailable ? null : (
                     <SavedChart symbol={item.symbol} closes={saved.closes} reading={saved.reading} savedAt={lineAt} savedDay={item.savedPriceDay ?? sessionDay(item.savedAt, item.symbol)} />
                   )}
-                  <Snapshot label={savedLabel(item)} symbol={item.symbol} score={item.savedScore} price={item.savedPrice} scoreDay={item.savedScoreDay} />
+                  <Snapshot label={savedLabel(item)} symbol={item.symbol} score={item.savedScore} price={item.savedPrice} priceDay={item.savedPriceDay} scoreDay={item.savedScoreDay} />
                   {!unavailable && (
                     cur && (isKnown(cur.score) || hasPrice(cur.close)) ? (
-                      <Snapshot label={nowLabel(item.symbol, cur, closeDay)} symbol={item.symbol} score={cur.score ?? undefined} price={cur.close} scoreDay={cur.scoreDay} change={priceSince} />
+                      <Snapshot label={nowLabel(item.symbol, cur, closeDay)} symbol={item.symbol} score={cur.score ?? undefined} price={cur.close} priceDay={cur.priceDay} scoreDay={cur.scoreDay} change={priceSince} />
                     ) : <p className="text-ink-3">Current figures unavailable</p>
                   )}
                   {priceSince != null && splitSinceSaved(item.symbol, item.savedAt, history, cur?.closeAt) && (
@@ -392,10 +392,15 @@ function shortDay(stamp: string) {
     : 'date unavailable';
 }
 
-/** One line of the opened name: when, then the score and the price. `change` is the price change since the save, on the line for now. */
-function Snapshot({ label, symbol, score, price, scoreDay, change }: { label: string; symbol: string; score?: number; price?: number; scoreDay?: string | null; change?: number | null }) {
+/**
+ * One line of the opened name: when, then the score and the price. The label gives the price's day, so the score's is
+ * said only where it is another day, or there is no dated price. `change` is the price change since the save, on the
+ * line for now.
+ */
+function Snapshot({ label, symbol, score, price, priceDay, scoreDay, change }: { label: string; symbol: string; score?: number; price?: number; priceDay?: string | null; scoreDay?: string | null; change?: number | null }) {
+  const ownDay = scoreDay && !(hasPrice(price) && scoreDay === priceDay) ? ` (${dayLabel(scoreDay)} close)` : '';
   const figures = [
-    Number.isFinite(score) ? `score ${score}${scoreDay ? ` (${dayLabel(scoreDay)} close)` : ''}` : null,
+    Number.isFinite(score) ? `score ${score}${ownDay}` : null,
     hasPrice(price) ? formatSharePrice(price, tradeCurrency(symbol)) : null,
   ].filter(Boolean);
   return (

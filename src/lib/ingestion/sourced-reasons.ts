@@ -138,11 +138,35 @@ function awardPurpose(row: Row, agency: string): string | undefined {
   return text === NO_PURPOSE ? undefined : text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-/** One contract can be stored by both award readers, under two ids and one record link. */
+/**
+ * One contract can be stored by both award readers, under two ids and one record link. The reader that dates a
+ * contract by the day work starts can also leave an earlier row behind when a contract's id changes, so of those
+ * only the newest read is kept. Two read together with different amounts say no amount: neither can be chosen.
+ */
 export function withoutCopies(reasons: SourcedReason[]): SourcedReason[] {
   const isRecord = (r: SourcedReason) => r.kind === 'gov_award' && new URL(r.sourceUrl).pathname.startsWith('/award/');
   const signed = new Set(reasons.filter((r) => isRecord(r) && r.kind === 'gov_award' && !r.dateIs).map((r) => `${r.symbol} ${r.sourceUrl}`));
-  return reasons.filter((r) => !(isRecord(r) && r.kind === 'gov_award' && r.dateIs && signed.has(`${r.symbol} ${r.sourceUrl}`)));
+  const newest = new Map<string, SourcedReason>();
+  const kept = reasons.filter((r) => !(isRecord(r) && r.kind === 'gov_award' && r.dateIs && signed.has(`${r.symbol} ${r.sourceUrl}`)));
+  const isStarted = (r: SourcedReason) => isRecord(r) && r.kind === 'gov_award' && r.dateIs !== undefined;
+  for (const r of kept) {
+    if (r.kind !== 'gov_award' || !isStarted(r)) continue;
+    const key = `${r.symbol} ${r.sourceUrl}`;
+    const other = newest.get(key);
+    if (!other || other.kind !== 'gov_award' || r.readAt > other.readAt) newest.set(key, r);
+    else if (r.readAt === other.readAt && r.amountUsd !== other.amountUsd) {
+      const { amountUsd: _disputed, ...unpriced } = other;
+      newest.set(key, unpriced);
+    }
+  }
+  const placed = new Set<string>();
+  return kept.flatMap((r) => {
+    if (!isStarted(r)) return [r];
+    const key = `${r.symbol} ${r.sourceUrl}`;
+    if (placed.has(key)) return [];
+    placed.add(key);
+    return [newest.get(key)!];
+  });
 }
 
 export function awardReason(row: Row, wanted: ReadonlySet<string>): SourcedReason | null {

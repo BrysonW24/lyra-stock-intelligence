@@ -25,6 +25,8 @@ export interface NumberedDot {
   session: string;
   title: string;
   detail: string;
+  /** The filing or the award on its source's own site: what the dot's row opens, or for results the notice that gives their day. */
+  href?: string;
 }
 
 export interface NumberedDots {
@@ -42,8 +44,13 @@ function placeIn(view: DoingView, dates: readonly string[], session: string): nu
   return last >= 0 && dates.includes(session) && place >= 0 && place < view.own.length ? place : -1;
 }
 
-/** "11 Sep · US$48m reported, read 24 Dec": the item's own day, then its amount when the source gave one. */
-const detailOf = (item: NewItem) => [dayWords(item.day), item.value ? `${item.value}${item.valueNote ? ` ${item.valueNote}` : ''}` : ''].filter(Boolean).join(' · ');
+/**
+ * "11 Sep · US$48m reported, read 24 Dec": the item's own day, then its amount when the source gave one. Results have a
+ * dot only when their announcement has a time, and say so. A dot on a later day than the item's own says
+ * which day and why: "Announced 12 Nov, first close after it 13 Nov · US$412m".
+ */
+const whenOf = (item: NewItem, session: string) => `${item.kind === 'results' ? 'Announced ' : ''}${dayWords(item.day)}${session > item.day ? `, first close after it ${dayWords(session)}` : ''}`;
+const detailOf = (item: NewItem, session: string) => [whenOf(item, session), item.value ? `${item.value}${item.valueNote ? ` ${item.valueNote}` : ''}` : ''].filter(Boolean).join(' · ');
 
 /** `items` newest first, as `whatIsNew` gives them; `longest` is the longest span the card offers. */
 export function numberDots(items: readonly NewItem[], longest: DoingView | undefined, sessions: ChartSessions, symbol: string): NumberedDots {
@@ -63,14 +70,14 @@ export function numberDots(items: readonly NewItem[], longest: DoingView | undef
     if (newer && (newer.place - place) / (longest.own.length - 1) < TOO_CLOSE) newer.ids.push(item.id);
     else shared.push({ item, session, place, ids: [item.id] });
   }
-  const dots = shared.reverse().map(({ item, session }, index) => ({ number: index + 1, session, title: item.short ?? item.title, detail: detailOf(item) }));
+  const dots = shared.reverse().map(({ item, session }, index) => ({ number: index + 1, session, title: item.short ?? item.title, detail: detailOf(item, session), href: item.dotHref ?? item.href }));
   return { dots, rows: Object.fromEntries(shared.flatMap(({ ids }, index) => ids.map((id) => [id, index + 1]))) };
 }
 
 /** The dots one span shows, each at its place in that span's own line, oldest first. */
 export function pinsOn(view: DoingView, dots: readonly NumberedDot[], dates: readonly string[]): ChartPin[] {
-  return dots.flatMap(({ number, session, title, detail }) => {
+  return dots.flatMap(({ number, session, title, detail, href }) => {
     const at = placeIn(view, dates, session);
-    return at < 0 ? [] : [{ at, number, title, detail }];
+    return at < 0 ? [] : [{ at, number, title, detail, href }];
   });
 }

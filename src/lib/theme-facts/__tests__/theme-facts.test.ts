@@ -57,7 +57,7 @@ describe('what cybersecurity says matches its own figures', () => {
     for (const card of block('card')) {
       if (card.chart?.kind === 'bubbles') for (const group of card.chart.groups) for (const item of group.items) finished[item.name.split(',')[0]!] = group.finished;
     }
-    expect(finished).toEqual({ Zscaler: false, Varonis: false, Wiz: true, CyberArk: true, Armis: true });
+    expect(finished).toEqual({ Zscaler: false, Varonis: true, Wiz: true, CyberArk: true, Armis: true });
     const deals = getThemeFacts('cybersecurity')!.parts['money-going-in'].all!.blocks[0] as Extract<Block, { kind: 'rows' }>;
     for (const row of deals.rows) if (row.title in finished) expect(row.tag?.label, row.title).toBe(finished[row.title] ? 'Finished' : 'Not finished');
     const next = block('rows').find(({ title }) => title === "What's next")!;

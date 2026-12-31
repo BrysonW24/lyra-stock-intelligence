@@ -131,7 +131,7 @@ export function ChooseMarketAnimation({
 
       {/* Background Radar Rings (subtle pulsing) */}
       <div className="absolute inset-0 flex items-center justify-center pointer-events-none overflow-hidden opacity-10 -z-10">
-        <svg
+        <svg aria-hidden
           className="w-96 h-96"
           viewBox="0 0 200 200"
           fill="none"

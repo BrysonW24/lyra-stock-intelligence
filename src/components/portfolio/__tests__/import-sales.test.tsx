@@ -393,6 +393,8 @@ it('explains an unnumbered price conflict and links to the saved sales', async (
   await save();
   expect(await screen.findByText(/same date and quantity but a different price/)).toBeTruthy();
   expect(screen.getByRole('link', { name: 'Check saved sales' }).getAttribute('href')).toBe('/portfolio/sold');
+  // View holdings is the one blue button there.
+  expect([...document.querySelectorAll('a, button')].filter((action) => action.className.includes('--lyra-brand-gradient')).map((action) => action.textContent)).toEqual(['View holdings']);
 });
 
 it('offers readback after a committed sale loses its response, even when an older client would see lost', async () => {

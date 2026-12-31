@@ -14,8 +14,10 @@ describe('intelligence-live field validators', () => {
     expect(asCategory(undefined)).toBe('Macro');
 
     expect(asSentiment('positive')).toBe('positive');
-    expect(asSentiment('bullish')).toBe('neutral'); // not a member -> default
-    expect(asSentiment(null)).toBe('neutral');
+    expect(asSentiment('neutral')).toBe('neutral');
+    // Neutral is a reading. A tone that is missing or not known is neither that nor a side.
+    expect(asSentiment('bullish')).toBe('unknown');
+    expect(asSentiment(null)).toBe('unknown');
 
     expect(asRelevance('high')).toBe('high');
     expect(asRelevance('critical')).toBe('medium');

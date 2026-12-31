@@ -2,8 +2,8 @@
  * The stored summary of one SEC filing (table filing_summaries, migration 117), written nightly by
  * workers/filing_summaries on open models: 2 to 6 lines, each with the verbatim passage it came from,
  * kept only when that passage is in the filing and a judge supports it. A filing with no row has no
- * summary, and the screen links to EDGAR as before. Any failure to read (no database, the table not
- * applied yet, a timeout) reads as "no summary", never as an error on the page.
+ * summary, and the screen links to EDGAR as before. On the list, a failure to read (no database, the table
+ * not applied yet, a timeout) links to EDGAR too. On a filing's own page it is said: not read is not "none".
  */
 import { createClient } from '@supabase/supabase-js';
 import { env } from '@/lib/env';
@@ -102,15 +102,20 @@ function withTimeout<T>(work: PromiseLike<T>, ms: number): Promise<T> {
   ]);
 }
 
-/** One filing's summary, or null (no row, no database, table not applied, too slow). */
-export async function readFilingSummary(accession: string): Promise<FilingSummary | null> {
+/**
+ * One filing's summary. Null only when the store answered and has none. 'unread' when it did not answer (no database,
+ * table not applied, too slow) or what it holds cannot be shown.
+ */
+export async function readFilingSummary(accession: string): Promise<FilingSummary | null | 'unread'> {
+  if (!isAccession(accession)) return null;
   const supabase = client();
-  if (!supabase || !isAccession(accession)) return null;
+  if (!supabase) return 'unread';
   try {
     const { data, error } = await withTimeout(supabase.from('filing_summaries').select(COLUMNS).eq('accession', accession).maybeSingle(), READ_MS);
-    return error ? null : summaryFromRow(data);
+    if (error) return 'unread';
+    return data ? summaryFromRow(data) ?? 'unread' : null;
   } catch {
-    return null;
+    return 'unread';
   }
 }
 

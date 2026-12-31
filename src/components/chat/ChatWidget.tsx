@@ -1347,7 +1347,7 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
           openCard < 0 && !trialLast ? 'bg-[image:var(--lyra-brand-gradient)] text-[color:var(--lyra-on-brand)] hover:brightness-105' : 'border border-line-strong bg-panel text-ink-2 hover:text-ink'
         }`}
       >
-        {reading ? <Loader2 size={ICON.body} className="motion-safe:animate-spin" /> : <ArrowUp size={ICON.body} />}
+        {reading ? <Loader2 aria-hidden size={ICON.body} className="motion-safe:animate-spin" /> : <ArrowUp aria-hidden size={ICON.body} />}
       </button>
     </div>
   );
@@ -1369,7 +1369,7 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
           {q}
         </button>
         <button type="button" onClick={() => toggleSave(q)} aria-label={isSaved ? 'Unsave prompt' : 'Save prompt'} className="grid h-11 w-11 shrink-0 place-items-center">
-          <Star size={ICON.small} className={isSaved ? 'fill-accent text-accent' : 'text-ink-3'} />
+          <Star aria-hidden size={ICON.small} className={isSaved ? 'fill-accent text-accent' : 'text-ink-3'} />
         </button>
       </li>
     );
@@ -1451,7 +1451,7 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
             <NextSteps steps={[{ kind: 'go', label: m.actionLink.label, href: m.actionLink.href }]} />
           ) : (
             <Action quiet wide onClick={() => runAction(i)}>
-              <RotateCcw size={ICON.small} /> Try again
+              <RotateCcw aria-hidden size={ICON.small} /> Try again
             </Action>
           )}
         </div>
@@ -1485,12 +1485,12 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
           )}
           {m.actionStatus === 'done' && type === 'log_trade' && (
             <Link href="/trades" className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-blue-info hover:underline">
-              Open trade log <ArrowUpRight size={ICON.small} />
+              Open trade log <ArrowUpRight aria-hidden size={ICON.small} />
             </Link>
           )}
           {m.actionStatus === 'done' && m.undoId && (
             <button type="button" onClick={() => undoAction(i)} className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-blue-info hover:underline">
-              <Undo2 size={ICON.small} /> Undo
+              <Undo2 aria-hidden size={ICON.small} /> Undo
             </button>
           )}
         </div>
@@ -1604,7 +1604,7 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
             </Action>
           ) : (
             <Action quiet={i !== openCard} onClick={() => runAction(i)} disabled={!ready}>
-              <Check size={ICON.small} /> Confirm
+              <Check aria-hidden size={ICON.small} /> Confirm
             </Action>
           )}
         </div>
@@ -1671,7 +1671,7 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
             />
             {!empty && (
               <Action quiet className="shrink-0" onClick={newChat}>
-                <SquarePen size={ICON.small} /> New chat
+                <SquarePen aria-hidden size={ICON.small} /> New chat
               </Action>
             )}
           </div>
@@ -1695,7 +1695,7 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
             aria-label="Close"
             className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-line-strong bg-panel text-ink-2 transition hover:text-ink"
           >
-            <X size={ICON.body} />
+            <X aria-hidden size={ICON.body} />
           </button>
         </div>
         )}
@@ -1704,7 +1704,7 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
         {!onPage && !connected && !opening && !(ask && messages.length > 0) ? (
           <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
             <span className="grid h-12 w-12 place-items-center rounded-full border border-pending/25 bg-blue-tint text-pending">
-              {checkingRuntime ? <Loader2 size={22} className="motion-safe:animate-spin" /> : <KeyRound size={22} />}
+              {checkingRuntime ? <Loader2 aria-hidden size={22} className="motion-safe:animate-spin" /> : <KeyRound aria-hidden size={22} />}
             </span>
             <p className="text-sm font-semibold text-ink">{checkingRuntime ? 'Checking for a model' : 'Connect a model to chat'}</p>
             <p className="max-w-xs text-[12px] leading-relaxed text-ink-2">
@@ -1720,7 +1720,7 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
               href="/account/ai"
               className="mt-1 inline-flex min-h-11 items-center gap-1.5 rounded-cell border border-pending/40 bg-blue-tint px-4 text-xs font-semibold text-pending transition hover:bg-blue-deep/25"
             >
-              <KeyRound size={13} /> Open AI settings
+              <KeyRound aria-hidden size={13} /> Open AI settings
             </Link>
             {commandGuide}
           </div>
@@ -1831,10 +1831,10 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
                         {saveFailure && <p role="alert" className="col-span-2">{saveFailure === 'save' ? 'Try saving this question again.' : 'This question is still saved.'}</p>}
                         <div className="grid grid-cols-2 gap-2">
                         <Action pressed={saved.includes(m.content)} onClick={() => toggleSave(m.content)}>
-                          <Star size={ICON.small} className={saved.includes(m.content) ? 'fill-current' : undefined} /> Save question
+                          <Star aria-hidden size={ICON.small} className={saved.includes(m.content) ? 'fill-current' : undefined} /> Save question
                         </Action>
                         <Action quiet onClick={newChat}>
-                          <SquarePen size={ICON.small} /> New chat
+                          <SquarePen aria-hidden size={ICON.small} /> New chat
                         </Action>
                         </div>
                       </>
@@ -1968,7 +1968,7 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
                     />
                     {lastQuestion && (
                       <Action quiet wide onClick={() => retry()}>
-                        <RotateCcw size={ICON.small} /> Try again
+                        <RotateCcw aria-hidden size={ICON.small} /> Try again
                       </Action>
                     )}
                     {ownKey}
@@ -1994,7 +1994,7 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
                         </Action>
                       ) : (
                         <Action quiet wide onClick={() => retry()}>
-                          <RotateCcw size={ICON.small} /> Try again
+                          <RotateCcw aria-hidden size={ICON.small} /> Try again
                         </Action>
                       ))}
                     {/* No page opens with no connection, and a question that is too long only needs changing. */}

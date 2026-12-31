@@ -84,6 +84,8 @@ interface CompanyFilings {
   notListed?: true;
   /** One accession has different metadata in the same list. Only the undisputed rows are kept. */
   conflicting?: true;
+  /** The days it filed an amendment to a form listed here. Amendments are not listed. Left out when there are none. */
+  amended?: string[];
   filings: Omit<LiveFiling, 'name'>[];
 }
 
@@ -97,6 +99,8 @@ export interface LiveFilingsBoard {
   notListed?: string[];
   /** Tickers with conflicting entries withheld from their otherwise matched lists. */
   conflicting?: string[];
+  /** Tickers that filed an amendment in the window, which is not in `rows`. */
+  amended?: string[];
   /** Every filing found in the window, before the list is cut to the newest few. Older boards lack it. */
   total?: number;
   /** Companies whose index has been read. */
@@ -170,10 +174,12 @@ function recentList(symbol: string, cik: number, submissions: Submissions, nowMs
   const out: CompanyFilings['filings'] = [];
   const { first, disputed } = reconcileAccessions(submissions);
   let conflicting = false;
+  const amended: string[] = [];
   (recent?.form ?? []).forEach((form, index) => {
     const filed = recent?.filingDate?.[index];
     const accession = recent?.accessionNumber?.[index];
     const doc = recent?.primaryDocument?.[index];
+    if (form.endsWith('/A') && FORM_WORDS[form.slice(0, -2)] && isFilingDay(filed) && filed > start && accession && !disputed.has(accession)) amended.push(filed);
     if (!FORM_WORDS[form] || !filed || !accession || !doc || filed <= start) return;
     if (disputed.has(accession)) {
       conflicting = true;
@@ -188,7 +194,7 @@ function recentList(symbol: string, cik: number, submissions: Submissions, nowMs
       period, acceptedAt,
     });
   });
-  return { readAt, filings: inWindow(out, nowMs), ...(conflicting ? { conflicting: true } : {}) };
+  return { readAt, filings: inWindow(out, nowMs), ...(conflicting ? { conflicting: true } : {}), ...(amended.length ? { amended } : {}) };
 }
 
 /** Reconcile source fields per saved company, before trimming old rows or rebuilding links.
@@ -334,6 +340,8 @@ async function pass({ budgetMs = 6_000, nowMs = Date.now(), fetchImpl = fetch, s
     }
   }
 
+  const start = windowStart(nowMs);
+  const amended = SCANNED_NAMES.flatMap(([symbol]) => (kept[symbol]?.amended?.some((filed) => filed > start) ? [symbol] : []));
   const names = new Map(SCANNED_NAMES.map(([symbol, name]) => [symbol, name]));
   const read = SCANNED_NAMES.filter(([symbol]) => kept[symbol]).length;
   // The window is applied again as the page is read, not only when each company was last read (up to
@@ -352,7 +360,7 @@ async function pass({ budgetMs = 6_000, nowMs = Date.now(), fetchImpl = fetch, s
   const [readAt] = SCANNED_NAMES.flatMap(([symbol]) => (kept[symbol] ? [kept[symbol].readAt] : [])).sort();
   const unclear = SCANNED_NAMES.flatMap(([symbol]) => (kept[symbol]?.unclear ? [symbol] : []));
   const notListed = SCANNED_NAMES.flatMap(([symbol]) => (kept[symbol]?.notListed ? [symbol] : []));
-  return { rows, older: all.slice(MAX_ROWS), total: all.length, read, pending: SCANNED_NAMES.length - read, unavailable: read === 0, readAt, ...(unclear.length ? { unclear } : {}), ...(notListed.length ? { notListed } : {}), ...(conflicting.length ? { conflicting } : {}) };
+  return { rows, older: all.slice(MAX_ROWS), total: all.length, read, pending: SCANNED_NAMES.length - read, unavailable: read === 0, readAt, ...(unclear.length ? { unclear } : {}), ...(notListed.length ? { notListed } : {}), ...(conflicting.length ? { conflicting } : {}), ...(amended.length ? { amended } : {}) };
 }
 
 /**

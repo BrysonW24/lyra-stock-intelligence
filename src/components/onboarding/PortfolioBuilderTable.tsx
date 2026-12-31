@@ -104,7 +104,7 @@ export function PortfolioBuilderTable({ portfolio, onChange, onNext, hideContinu
                       aria-label={`Remove ${h.symbol}`}
                       className="-m-2 grid h-11 w-11 place-items-center text-ink-3 transition hover:text-negative md:h-7 md:w-7 md:[@media(pointer:coarse)]:h-11 md:[@media(pointer:coarse)]:w-11"
                     >
-                      <X size={15} />
+                      <X aria-hidden size={15} />
                     </button>
                   </div>
                 </div>

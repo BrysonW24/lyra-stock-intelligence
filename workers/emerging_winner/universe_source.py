@@ -425,7 +425,8 @@ def cik_by_symbol(*, timeout: int = 30) -> dict[str, int]:
     that lets the EDGAR fundamentals fetch attach filings to the RIGHT company. US names only by nature -
     suffixed non-US symbols simply have no CIK, so EDGAR stays honestly unavailable for them. Best-effort:
     returns {} on an offline/failed fetch so the caller degrades to no-EDGAR (domains stay unavailable)
-    rather than guessing an identity."""
+    rather than guessing an identity. A ticker the SEC lists for two companies is left out: neither is a guess
+    worth making."""
     try:
         req = urllib.request.Request(
             SEC_TICKERS_URL,
@@ -436,12 +437,14 @@ def cik_by_symbol(*, timeout: int = 30) -> dict[str, int]:
     except Exception:  # noqa: BLE001 - offline/rate-limited: no CIK map, EDGAR stays unavailable
         return {}
     out: dict[str, int] = {}
+    shared: set[str] = set()
     for row in data.values():
         tkr = str(row.get("ticker", "")).upper().strip()
         cik = row.get("cik_str")
         if tkr and isinstance(cik, int):
-            out[tkr] = cik
-    return out
+            if out.setdefault(tkr, cik) != cik:
+                shared.add(tkr)
+    return {tkr: cik for tkr, cik in out.items() if tkr not in shared}
 
 
 def company_names_by_symbol(cache_dir: str, *, timeout: int = 30) -> dict[str, dict]:

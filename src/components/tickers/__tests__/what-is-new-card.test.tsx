@@ -26,6 +26,7 @@ const AWARD: NewReason = { kind: 'gov_award', symbol: 'NWR', agency: 'Department
 const NO_AMOUNT: NewReason = { kind: 'gov_award', symbol: 'NWR', agency: 'Department of Energy', date: '2026-10-02', sourceUrl: 'https://www.usaspending.gov/award/CONT_AWD_2', readAt: '2026-12-11T02:00:00Z' };
 
 beforeEach(() => {
+  window.sessionStorage.clear();
   vi.clearAllMocks();
   mocks.client.mockResolvedValue({ from: () => ({}) });
   mocks.quarters.mockResolvedValue(null);

@@ -8,6 +8,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { whereADotSits, type ChartSessions } from '@/components/tickers/where-a-dot-sits';
+import { isTradingDayOn, type Exchange } from '@/lib/market-calendar';
 
 /** Monday 7 Dec to Tuesday 15 Dec 2026, every session finished. */
 const WEEK: ChartSessions = { dates: ['2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11', '2026-12-14', '2026-12-15'], lastDayFinished: true };
@@ -225,9 +226,66 @@ describe('a closing time that is not known is never assumed', () => {
     expect(published('2025-12-24T22:00:00Z', { dates: ['2025-12-26', '2025-12-29'] })).toEqual(none('close-unknown'));
   });
 
-  it('a published item on an ASX name is not placed: Lyra holds no ASX closing times', () => {
-    const asx: ChartSessions = { dates: ['2026-12-09', '2026-12-10', '2026-12-11'] };
-    expect(published('2026-12-10T02:00:00Z', asx, 'HGD.AX')).toEqual(none('close-unknown'));
+  it('an ASX name outside its listed years is not placed on an afternoon that may have been short', () => {
+    // Wednesday 24 Dec 2025 closed at 2:10pm in Sydney, and the ASX list starts in 2026.
+    const lastYear: ChartSessions = { dates: ['2025-12-23', '2025-12-24', '2025-12-29'] };
+    expect(published('2025-12-24T03:30:00Z', lastYear, 'HGD.AX')).toEqual(none('close-unknown')); // 2:30pm Sydney
+    expect(published('2025-12-24T01:00:00Z', lastYear, 'HGD.AX')).toEqual(on('2025-12-24')); // noon
+  });
+});
+
+/**
+ * Thirty moments, fifteen an exchange, with the session each belongs to worked out by hand from the exchange's hours. They
+ * are made up: no company published at these times. New York closes at 4pm and at 1pm on a short day; the ASX at 4pm and at
+ * 2:10pm. Null is a moment after the last session its list knows.
+ */
+const WINDOWS: Array<[exchange: Exchange, at: string, session: string | null, why: string]> = [
+  ['US', '2026-12-11T20:59:59Z', '2026-12-11', 'a second before the Friday close'],
+  ['US', '2026-12-11T21:00:00Z', '2026-12-14', 'at the Friday close'],
+  ['US', '2026-12-12T21:30:00Z', '2026-12-14', 'on a Saturday'],
+  ['US', '2026-12-13T05:05:00Z', '2026-12-14', 'on a Sunday'],
+  ['US', '2026-12-14T00:15:00Z', '2026-12-14', 'on Sunday evening'],
+  ['US', '2026-12-14T20:00:00-05:00', '2026-12-15', 'after the close, with its own offset'],
+  ['US', '2026-11-26T16:00:00Z', '2026-11-27', 'on Thanksgiving'],
+  ['US', '2026-11-27T17:59:59Z', '2026-11-27', 'a second before a 1pm close'],
+  ['US', '2026-11-27T18:00:00Z', '2026-11-30', 'at a 1pm close'],
+  ['US', '2026-07-02T20:01:00Z', '2026-07-06', 'after the close before a long weekend'],
+  ['US', '2026-07-07T19:59:59Z', '2026-07-07', 'a second before a summer close'],
+  ['US', '2026-07-07T20:00:00Z', '2026-07-08', 'at a summer close'],
+  ['US', '2026-12-24T18:00:00Z', '2026-12-28', 'at the Christmas Eve close'],
+  ['US', '2026-12-31T21:00:00Z', '2027-01-04', 'after the last close of the year'],
+  ['US', '2028-12-31T10:00:00Z', null, 'past the end of the list'],
+  ['ASX', '2026-12-10T04:59:59Z', '2026-12-10', 'a second before the close'],
+  ['ASX', '2026-12-10T05:00:00Z', '2026-12-11', 'at the close'],
+  ['ASX', '2026-12-10T23:55:00Z', '2026-12-11', 'before the open'],
+  ['ASX', '2026-12-11T05:05:00Z', '2026-12-14', 'after the Friday close'],
+  ['ASX', '2026-12-12T05:05:00Z', '2026-12-14', 'on a Saturday'],
+  ['ASX', '2026-12-14T10:05:00+11:00', '2026-12-14', 'in the morning, with its own offset'],
+  ['ASX', '2026-12-24T03:09:00Z', '2026-12-24', 'a minute before a 2:10pm close'],
+  ['ASX', '2026-12-24T03:10:00Z', '2026-12-29', 'at a 2:10pm close'],
+  ['ASX', '2026-12-31T03:10:00Z', '2027-01-04', 'at the last close of the year'],
+  ['ASX', '2026-04-02T05:05:00Z', '2026-04-07', 'after the close before Easter'],
+  ['ASX', '2026-07-02T05:59:59Z', '2026-07-02', 'a second before a winter close'],
+  ['ASX', '2026-07-02T06:00:00Z', '2026-07-03', 'at a winter close'],
+  ['ASX', '2026-01-26T00:00:00Z', '2026-01-27', 'on Australia Day'],
+  ['ASX', '2027-04-26T04:00:00Z', '2027-04-26', 'on a Monday the ASX stays open'],
+  ['ASX', '2027-12-31T10:00:00Z', null, 'past the end of the list'],
+];
+
+describe('thirty moments on two exchanges', () => {
+  /** Every session from November 2025 to the end of the exchange's list. */
+  const sessionsOf = (exchange: Exchange, end: string): ChartSessions => {
+    const dates: string[] = [];
+    for (let ms = Date.parse('2025-11-03T00:00:00Z'); ms <= Date.parse(`${end}T00:00:00Z`); ms += 86_400_000) {
+      const day = new Date(ms).toISOString().slice(0, 10);
+      if (isTradingDayOn(day, exchange)) dates.push(day);
+    }
+    return { dates, lastDayFinished: true };
+  };
+  const charts: Record<Exchange, ChartSessions> = { US: sessionsOf('US', '2028-12-31'), ASX: sessionsOf('ASX', '2027-12-31') };
+
+  it.each(WINDOWS)('%s %s: %s, %s', (exchange, at, session) => {
+    expect(published(at, charts[exchange], exchange === 'ASX' ? 'HGD.AX' : 'NWR')).toEqual(session ? on(session) : none('not-yet'));
   });
 });
 

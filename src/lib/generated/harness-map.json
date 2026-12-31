@@ -122,6 +122,7 @@
       "paths": [
         "src/lib/live-signals.ts",
         "src/lib/score-comparison.ts",
+        "src/lib/research/",
         "src/lib/day-move.ts",
         "src/lib/engine-read.ts",
         "src/lib/outcomes.ts",
@@ -255,6 +256,8 @@
         "src/lib/world/",
         "src/app/api/circle/",
         "scripts/circle-read.mjs",
+        "scripts/circle-destination-slots.sql",
+        "supabase/migrations/165_circle_destination_slots.sql",
         ".github/workflows/circle-reads.yml",
         ".github/workflows/account-reads.yml"
       ],
@@ -546,6 +549,7 @@
         "src/lib/value-chain.ts",
         "src/lib/chain-tier.ts",
         "src/lib/world-radar.ts",
+        "src/lib/theme-library.ts",
         "src/lib/sec/",
         "src/lib/holding-splits.ts",
         "src/lib/holding-splits-server.ts",
@@ -1048,8 +1052,6 @@
         "src/lib/nav-prefs.ts",
         "src/lib/nav-pages.ts",
         "src/lib/research-queue.ts",
-        "src/lib/research-questions.ts",
-        "src/lib/use-research-questions.ts",
         "src/lib/saved-price-since.ts",
         "src/lib/scan-freshness.ts",
         "src/lib/scan-health.ts",
@@ -1057,6 +1059,7 @@
         "src/lib/theme.ts",
         "src/lib/ticker-logos.ts",
         "src/lib/use-relative-time.ts",
+        "src/lib/use-minute.ts",
         "src/lib/ui.ts",
         "src/lib/view-mode.ts",
         "src/lib/usage.ts",
@@ -1080,7 +1083,9 @@
         "src/lib/ticker-more.ts",
         "src/lib/ones-to-watch-example.ts",
         "src/lib/hand-over.ts",
-        "src/lib/no-score.ts"
+        "src/lib/no-score.ts",
+        "src/lib/research-questions.ts",
+        "src/lib/use-research-questions.ts"
       ],
       "chains": [
         "ux-surface"

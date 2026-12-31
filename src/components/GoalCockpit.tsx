@@ -109,7 +109,7 @@ export function GoalCockpit({ goal, actions, orientation, orientationSample = fa
       {/* Goal header */}
       <div className="border-b border-line px-3 py-3">
         <div className="flex flex-wrap items-center gap-2">
-          <Target size={16} className="text-accent" />
+          <Target aria-hidden size={16} className="text-accent" />
           <h2 className="text-sm font-semibold text-ink">
             {goal.targetIsMilestone ? 'Your capital' : 'Your goal'}
           </h2>
@@ -205,9 +205,9 @@ export function GoalCockpit({ goal, actions, orientation, orientationSample = fa
                 <span className={`mt-1 h-1.5 w-1.5 shrink-0 rounded-full ${u.dot}`} />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1.5">
-                    <Icon size={12} className="shrink-0 text-ink-2" />
+                    <Icon aria-hidden size={12} className="shrink-0 text-ink-2" />
                     <p className="text-[12px] font-semibold leading-snug text-ink">{a.title}</p>
-                    {a.href && <ArrowUpRight size={11} className="ml-auto shrink-0 text-ink-3" />}
+                    {a.href && <ArrowUpRight aria-hidden size={11} className="ml-auto shrink-0 text-ink-3" />}
                   </div>
                   <p className="mt-0.5 text-[11px] leading-snug text-ink-2">{a.detail}</p>
                 </div>
@@ -236,7 +236,7 @@ export function GoalCockpit({ goal, actions, orientation, orientationSample = fa
             <div className="grid gap-2 sm:grid-cols-2">
               <div>
                 <p className="mb-1 flex items-center gap-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-positive">
-                  <TrendingUp size={11} /> Opportunities
+                  <TrendingUp aria-hidden size={11} /> Opportunities
                 </p>
                 <div className="space-y-1">
                   {orientation.opportunities.length ? (
@@ -248,7 +248,7 @@ export function GoalCockpit({ goal, actions, orientation, orientationSample = fa
               </div>
               <div>
                 <p className="mb-1 flex items-center gap-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-negative-soft">
-                  <TrendingDown size={11} /> Risks
+                  <TrendingDown aria-hidden size={11} /> Risks
                 </p>
                 <div className="space-y-1">
                   {orientation.risks.length ? (

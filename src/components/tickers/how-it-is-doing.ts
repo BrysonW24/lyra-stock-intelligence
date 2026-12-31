@@ -7,6 +7,9 @@
  * before it, so the series must reach back past that day: a one-year read starts a day too late, which is why
  * the page asks for the five-year one.
  */
+/** Said under the How it is doing chart: the source takes splits out of older prices and leaves dividends in. */
+export const ADJUSTED = 'Adjusted for share splits, not for dividends.';
+
 export const SPANS = ['1M', '3M', '1Y'] as const;
 export type Span = (typeof SPANS)[number];
 

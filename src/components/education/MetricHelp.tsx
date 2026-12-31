@@ -75,7 +75,7 @@ export function MetricHelp({ moduleId, text, label, size = 12 }: MetricHelpProps
         className="-m-[14.5px] grid h-11 w-11 shrink-0 place-items-center text-ink-3 transition hover:text-ink"
       >
         <span className="grid h-4 w-4 place-items-center rounded-full border border-line-strong">
-          <HelpCircle size={size} />
+          <HelpCircle aria-hidden size={size} />
         </span>
       </button>
 
@@ -98,7 +98,7 @@ export function MetricHelp({ moduleId, text, label, size = 12 }: MetricHelpProps
               href={getModuleHref(moduleId)}
               className="mt-1.5 inline-flex min-h-11 items-center gap-1 font-mono text-xs uppercase tracking-[0.1em] text-blue-info transition hover:text-blue-focus"
             >
-              Learn more <ArrowUpRight size={11} />
+              Learn more <ArrowUpRight aria-hidden size={11} />
             </Link>
           </span>
         </>

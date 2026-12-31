@@ -130,7 +130,7 @@ function figureItem(spec: StoredTableSpec, row: StoredRow): OwnItem {
     return { ...about, second: words, headline: `${about.name} fundamentals`, bar: cap > 0 ? { size: cap, tone: 'own', of: 'size' } : null };
   }
   const ratio = numberOf(row.pe_ratio);
-  const words = [Number.isFinite(ratio) ? `P/E ${round(ratio)}` : 'No P/E stored', text(row.valuation_flag)].filter(Boolean).join(' · ');
+  const words = [ratio > 0 ? `P/E ${round(ratio)}` : Number.isFinite(ratio) ? 'P/E not meaningful' : 'No P/E stored', text(row.valuation_flag)].filter(Boolean).join(' · ');
   return { ...about, second: words, headline: `${about.name} valuation`, bar: ratio > 0 ? { size: ratio, tone: 'own', of: 'ratio' } : null };
 }
 
@@ -203,6 +203,8 @@ export function storedFacts({ spec, row, industry, dated, coming }: StoredItem, 
       if (!Number.isFinite(multiple) || multiple <= 0) return 'Not meaningful';
       return multiple < 0.005 ? multiple.toPrecision(2) : String(round(multiple));
     }
+    // A loss or a nought is no price for a dollar of profit, as the company's own page says.
+    if (key === 'pe_ratio' && numberOf(value) <= 0) return 'Not meaningful';
     if (NUMBERS.has(key) && typeof value === 'number') return String(round(value) + 0);
     return text(value);
   };

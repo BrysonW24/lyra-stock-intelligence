@@ -154,6 +154,8 @@ export function AddHoldingForm({ onAdded, quiet = false }: { onAdded?: (message:
         ok: boolean;
         demo?: boolean;
         error?: string;
+        /** The answer to the save was lost, so it may have been saved. */
+        unsure?: boolean;
       };
 
       if (!result.ok) {
@@ -233,6 +235,7 @@ export function AddHoldingForm({ onAdded, quiet = false }: { onAdded?: (message:
             type: 'error',
             message: result.error || 'Failed to add holding',
           });
+          if (result.unsure) router.refresh();
           return;
         }
       }
@@ -261,11 +264,10 @@ export function AddHoldingForm({ onAdded, quiet = false }: { onAdded?: (message:
       if (!onAdded) window.setTimeout(() => {
         setStatus({ type: 'idle' });
       }, countedWords ? 10_000 : 2000);
-    } catch (err) {
-      setStatus({
-        type: 'error',
-        message: err instanceof Error ? err.message : 'Unknown error',
-      });
+    } catch {
+      // No answer came, which is not the same as not saved. The holdings are read again so the reader can look.
+      setStatus({ type: 'error', message: 'Could not reach Lyra, so check your holdings before you try again.' });
+      router.refresh();
     }
   };
 
