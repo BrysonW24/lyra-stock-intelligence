@@ -63,6 +63,12 @@ describe('the shares the practice form opens on', () => {
     expect(await opensOn(640)).toMatchObject({ quantity: 10 });
   });
 
+  it('never works a count out from an example price', async () => {
+    const example = (close: number) => practiceFormStart({ symbol: NAME }, [{ ...at(close)[0], sample: true }]);
+    expect(await example(640)).toEqual({ symbol: NAME, quantity: 10, cameFrom: 'message' });
+    expect(await example(5_000)).toEqual({ symbol: NAME, quantity: 10, cameFrom: 'message' });
+  });
+
   it('does not hold the page for an account that never answers', async () => {
     vi.useFakeTimers();
     account.read = () => new Promise(() => {});

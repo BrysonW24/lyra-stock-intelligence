@@ -3,7 +3,7 @@
  * message does: how many shares it opens on, and the buy it ends in. No model is asked here, and no real order can be
  * placed: the checks and the fill are the ones every other pretend trade goes through.
  */
-import { orderPriceFrom } from '@/lib/mark-price';
+import { markPrice, orderPriceFrom } from '@/lib/mark-price';
 import type { SignalRow } from '@/types/scanner';
 import { buildPaperOrderIntent } from './order-intent-builder';
 import { inTime } from './paper-account-repo';
@@ -26,17 +26,18 @@ export interface PracticeFormStart extends PaperBotStart {
 /**
  * The most whole shares, never more than the form's usual 10, that pass the checks the order itself will meet: the
  * practice cash with the fee and any currency cost, and the limit for one order. Null when there is nothing to work it
- * out on: no price, no rate, or an account that could not be read. The form's own check then says which.
+ * out on: no price (an example one is not a price), no rate, or an account that could not be read. The form's own check then says which.
  */
 async function sharesThatFit(symbol: string, signals: readonly SignalRow[]): Promise<Pick<PracticeFormStart, 'quantity' | 'noneFit'> | null> {
   const signal = signals.find((row) => row.symbol === symbol);
-  if (!signal || !Number.isFinite(signal.close) || signal.close <= 0) return null;
+  const price = markPrice(signal);
+  if (!signal || !price) return null;
   const room = await readRoom(symbol);
   if (typeof room === 'string') return null;
   let noneFit: string | undefined;
   for (let quantity = PAPER_BOT_DEFAULT_SHARES; quantity >= 1; quantity -= 1) {
-    const intent = buildPaperOrderIntent({ userId: 'local', symbol, side: 'buy', quantity, referencePrice: signal.close, signalSnapshot: snapshotOf(signal), evidenceRefs: [] });
-    const report = checkPracticeBuy(intent, simulatePaperFill(intent, signal.close, room.accountCurrency), room);
+    const intent = buildPaperOrderIntent({ userId: 'local', symbol, side: 'buy', quantity, referencePrice: price, signalSnapshot: snapshotOf(signal), evidenceRefs: [] });
+    const report = checkPracticeBuy(intent, simulatePaperFill(intent, price, room.accountCurrency), room);
     if (report.passed) return { quantity };
     noneFit = report.blocking[0]?.detail;
   }

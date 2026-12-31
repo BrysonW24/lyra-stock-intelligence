@@ -146,6 +146,7 @@ export async function POST(request: NextRequest) {
         creds: { provider: creds.provider, apiKey: creds.apiKey, model: creds.model, source: creds.source },
         owner: flagOwner,
         identity: caller,
+        kept: guard.authenticated,
         ...(stopPrice === undefined ? {} : { stopPrice }),
       });
       // No verdict means no draft: say why in words, and issue nothing that could be approved.
