@@ -430,7 +430,7 @@ export async function POST(request: NextRequest) {
       const listed = [...(data.tickers ?? []), ...[...UNIVERSE_TICKERS, ...SEED_ASX_TICKERS].map((row) => ({ symbol: row.symbol, companyName: row.name }))];
       const missing = !symbol ? notScannedName(data.signals, listed, turns, screen) : null;
       if (missing) {
-        return NextResponse.json({ ok: true, ...notScannedReply(buying, missing), logStep: { symbol: missing, ...(await cardName(missing, data)) } });
+        return NextResponse.json({ ok: true, ...notScannedReply(buying, missing, data.late?.find((row) => row.symbol.toUpperCase() === missing.toUpperCase())), logStep: { symbol: missing, ...(await cardName(missing, data)) } });
       }
     }
 
@@ -528,6 +528,7 @@ export async function POST(request: NextRequest) {
         solo: soloMode,
         names: [...(own?.tickers ?? []).map((row) => ({ symbol: row.symbol, name: row.companyName })), ...UNIVERSE_TICKERS, ...SEED_ASX_TICKERS],
         scanned: own ? new Map(own.signals.filter((row) => !row.sample).map((row) => [row.symbol, row.close])) : null,
+        late: own?.late,
         watching: own?.watchlist ?? [],
         ...(levels?.hold ? { held: LEVEL_HELD[levels.hold] } : {}),
         off: levels?.off,
