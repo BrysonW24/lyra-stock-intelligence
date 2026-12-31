@@ -1,0 +1,8 @@
+{
+  "title": "Portfolio: ask about a holding in one tap",
+  "highlights": [
+    "An opened holding now ends with \"Ask about this\": one tap asks Lyra what is happening with that name, with nothing to type.",
+    "\"Needs a look\" ends with the same row, about the holding its first line names. For a holding past a limit you set, it asks how much of your portfolio it is and what limit you set.",
+    "The row shows only for your own saved holdings in a name Lyra scans, so it never asks a question Lyra cannot answer."
+  ]
+}

@@ -49,7 +49,8 @@ import { SoldSharesRow } from '@/components/portfolio/SoldSharesRow';
 import { NeedsALookCard } from '@/components/portfolio/NeedsALookCard';
 import type { AccountLimits } from '@/lib/next-reader';
 import type { LookInput } from '@/lib/portfolio-look';
-import { askYourDay } from '@/components/chat/card-questions';
+import { AskAboutCard } from '@/components/chat/AskAbout';
+import { askHolding, askYourDay } from '@/components/chat/card-questions';
 import { DayStepsCard } from '@/components/portfolio/DayStepsCard';
 import { dayParts } from '@/lib/portfolio-figures';
 import { TradeCheckRow } from '@/components/portfolio/TradeCheckRow';
@@ -596,6 +597,8 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
   // Open is drawn only for one. A retired name already says it is no longer covered, so it gets no second line.
   const openState = (holding: PortfolioHolding) => (holding.retired ? ('retired' as const)
     : tickerPageState(holding.symbol, { signals: data.signals ?? [], late: data.late, retiredSymbols: data.retiredSymbols, unavailable: data.unavailable }));
+  /** An opened holding's "Ask about this". The sample is nobody's holding, and a retired name is no longer read. */
+  const askOpened = (holding: PortfolioHolding) => (readOnly || holding.retired ? null : askHolding(data, holding.symbol, holding.symbol, data.signals ?? []));
   const noOpenWords = (holding: PortfolioHolding) => {
     const state = openState(holding);
     return state === 'scanned' || state === 'retired' ? null : noTickerPageWords(holding.symbol, state, noScoreFrom(data.latestRun, holding.symbol));
@@ -757,6 +760,7 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
         noOpen={noOpenWords(holding)}
         checkIn={readOnly || holding.retired ? undefined : <CheckInRow card symbol={symbol} holdingKey={keyOf(holding)} onOpen={openHolding} />}
         whatIf={readOnly || holding.retired ? undefined : <WhatIfRow card symbol={symbol} holdingKey={keyOf(holding)} onOpen={openHolding} />}
+        ask={askOpened(holding)}
         onBack={closeHolding}
         onLog={soloMode ? () => setLogFor(symbol) : undefined}
         logHref={!soloMode && !readOnly ? '/trades' : undefined}
@@ -1348,6 +1352,7 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
                               : noOpenWords(holding) && <p className="text-ink-3">{noOpenWords(holding)}</p>}
                             {/* What a sale of some of it would come to: a page of its own, with nothing placed. */}
                             {!readOnly && !holding.retired && <WhatIfRow card symbol={holding.symbol} holdingKey={keyOf(holding)} onOpen={openHolding} />}
+                            <AskAboutCard ask={askOpened(holding)} />
                             {/* The rest one tap down, as on the phone page: Remove no longer sits beside the first thing pressed. */}
                             {!readOnly && (
                               <ul className="terminal-panel rounded-card px-[16px]" data-row-more>
