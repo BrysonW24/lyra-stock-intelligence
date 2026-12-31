@@ -427,7 +427,7 @@
     "exposure": "direct",
     "whyItMatters": "Applied Digital leases data centre space to computing companies.",
     "evidence": 62,
-    "evidenceSummary": "Two leases with CoreWeave covered a planned 250 megawatts at Ellendale. Each lease was expected to run for about 15 years.",
+    "evidenceSummary": "Applied Digital had 250 megawatts running at its Ellendale campus in October 2026. The campus is fully leased and planned to reach 400 megawatts.",
     "financialQuality": 30,
     "liquidity": 58,
     "crowding": 58,
@@ -438,8 +438,9 @@
       "Single-tenant concentration risk",
       "Negative free cash flow until campuses fully lease"
     ],
-    "sourceDate": "2025-06-02",
-    "sourceUrl": "https://ir.applieddigital.com/news-events/press-releases/detail/123/applied-digital-announces-250mw-ai-data-center-lease-with"
+    "sourceDate": "2026-10-02",
+    "sourceUrl": "https://ir.applieddigital.com/news-events/press-releases/detail/161/applied-digital-brings-an-additional-75-mw-of-ai",
+    "roleChecked": "2026-12-31"
   },
   {
     "symbol": "IREN",
@@ -585,7 +586,7 @@
     "exposure": "direct",
     "whyItMatters": "Kratos develops software for ground stations that communicate with satellites.",
     "evidence": 78,
-    "evidenceSummary": "Kratos demonstrated its OpenSpace system with Intelsat’s satellite and ground network.",
+    "evidenceSummary": "The US Space Force chose Kratos to run the ground systems for a group of missile-tracking satellites. The deal is worth up to US$446.8 million if every option is used.",
     "financialQuality": 60,
     "liquidity": 68,
     "crowding": 52,
@@ -596,8 +597,9 @@
       "Low-margin development contracts",
       "Competition for the collaborative combat aircraft programme"
     ],
-    "sourceDate": "2025-07-17",
-    "sourceUrl": "https://www.kratosdefense.com/newsroom/kratos-and-intelsat-successfully-demonstrate-5g-ntn-over-geo"
+    "sourceDate": "2026-04-08",
+    "sourceUrl": "https://www.kratosdefense.com/newsroom/kratos-receives-446-8-million-space-systems-command-contract-for-resilient-missile-warning-and-missile-tracking-ground-management-integration-gmi",
+    "roleChecked": "2026-12-31"
   },
   {
     "symbol": "HEI",
@@ -662,9 +664,9 @@
     ],
     "sizeBucket": "large",
     "exposure": "direct",
-    "whyItMatters": "Power line upgrades create design and construction work for Quanta.",
+    "whyItMatters": "Power line work creates design and construction jobs for Quanta.",
     "evidence": 90,
-    "evidenceSummary": "Quanta said the Los Angeles utility selected it to design and build a transmission line upgrade.",
+    "evidenceSummary": "Quanta reported a record US$63.7 billion of work in its backlog across the company at the end of September 2026.",
     "financialQuality": 85,
     "liquidity": 90,
     "crowding": 72,
@@ -675,8 +677,9 @@
       "Fixed-price project execution risk",
       "Valuation re-rated well above historical range"
     ],
-    "sourceDate": "2025-05-01",
-    "sourceUrl": "https://investors.quantaservices.com/news-events/press-releases/detail/374/quanta-services-reports-first-quarter-2025-results"
+    "sourceDate": "2026-10-29",
+    "sourceUrl": "https://investors.quantaservices.com/news-events/press-releases/detail/407/quanta-services-reports-third-quarter-2026-results",
+    "roleChecked": "2026-12-31"
   },
   {
     "symbol": "FLNC",
@@ -766,7 +769,7 @@
     "exposure": "direct",
     "whyItMatters": "Some advanced reactors require a more concentrated fuel known as HALEU.",
     "evidence": 78,
-    "evidenceSummary": "Centrus reported that the US Department of Energy extended its HALEU production contract through June 2026.",
+    "evidenceSummary": "Centrus signed a US$900 million contract with the US Department of Energy to add enrichment capacity. The first of it is expected by 2029.",
     "financialQuality": 60,
     "liquidity": 50,
     "crowding": 48,
@@ -777,8 +780,9 @@
       "DOE funding cadence drives the growth story",
       "Single-site operational concentration"
     ],
-    "sourceDate": "2025-06-20",
-    "sourceUrl": "https://www.centrusenergy.com/news/centrus-energy-secures-contract-extension-from-department-of-energy-to-continue-haleu-production/"
+    "sourceDate": "2026-07-01",
+    "sourceUrl": "https://www.prnewswire.com/news-releases/centrus-signs-contract-with-department-of-energy-for-900-million-award-intends-to-transition-haleu-production-cascade-to-commercial-operation-302816385.html",
+    "roleChecked": "2026-12-31"
   },
   {
     "symbol": "UUUU",
@@ -953,7 +957,7 @@
     "exposure": "direct",
     "whyItMatters": "The VAMPIRE system helps ground forces detect and counter drones.",
     "evidence": 88,
-    "evidenceSummary": "L3Harris announced a further US defence contract to supply these systems.",
+    "evidenceSummary": "L3Harris began delivering these systems to the US Army under a US$106 million order.",
     "financialQuality": 78,
     "liquidity": 88,
     "crowding": 50,
@@ -964,8 +968,9 @@
       "Aerojet integration and supply chain issues",
       "Margin targets depend on cost programmes landing"
     ],
-    "sourceDate": "2025-06-09",
-    "sourceUrl": "https://www.l3harris.com/newsroom/press-release/2025/06/l3harris-providing-additional-vampire-counter-uas-systems-department"
+    "sourceDate": "2026-10-13",
+    "sourceUrl": "https://www.l3harris.com/newsroom/press-release/2026/10/l3harris-delivers-first-vampire-units-us-army-drone-defense",
+    "roleChecked": "2026-12-31"
   },
   {
     "symbol": "AVAV",
@@ -1003,9 +1008,9 @@
     ],
     "sizeBucket": "micro",
     "exposure": "direct",
-    "whyItMatters": "Government trials are a step towards potential orders for drone defence equipment.",
+    "whyItMatters": "Repeat orders show whether customers want drone defence equipment after trying it.",
     "evidence": 40,
-    "evidenceSummary": "Ondas reported completing two government-led trials of its Iron Drone Raider system.",
+    "evidenceSummary": "A European customer placed another order for the Iron Drone Raider system after using it at a large airport. Ondas gave no exact value.",
     "financialQuality": 15,
     "liquidity": 40,
     "crowding": 35,
@@ -1016,8 +1021,9 @@
       "Order book is small relative to valuation",
       "Competes against far better capitalised drone firms"
     ],
-    "sourceDate": "2025-08-04",
-    "sourceUrl": "https://ir.ondas.com/press-releases/detail/221/ondas-successfully-completes-initial-government-led-counter"
+    "sourceDate": "2026-02-13",
+    "sourceUrl": "https://ir.ondas.com/press-releases/detail/280/ondas-secures-new-multi-million-dollar-european-order-for",
+    "roleChecked": "2026-12-31"
   },
   {
     "symbol": "TER",
@@ -1709,9 +1715,9 @@
     ],
     "sizeBucket": "mid",
     "exposure": "direct",
-    "whyItMatters": "Long-term contracts give developers a buyer for future uranium production.",
+    "whyItMatters": "A developer needs a licence before it can build a uranium mine.",
     "evidence": 55,
-    "evidenceSummary": "NexGen announced an agreement for five million pounds of uranium over five years. Delivery depends on production starting.",
+    "evidenceSummary": "Canada’s nuclear regulator licensed NexGen to build its Rook I uranium project in March 2026.",
     "financialQuality": 45,
     "liquidity": 78,
     "crowding": 72,
@@ -1722,8 +1728,9 @@
       "Large construction capex still to be financed",
       "Single-asset concentration in one mining district"
     ],
-    "sourceDate": "2025-08-06",
-    "sourceUrl": "https://www.nexgenenergy.ca/news-releases/nexgen-announces-doubling-of-contracted-sales-volumes-with-5-million-pound-uranium-offtake"
+    "sourceDate": "2026-03-05",
+    "sourceUrl": "https://www.nexgenenergy.ca/news-releases/nexgen-receives-final-federal-approval-for-the-rook-i-uranium-project",
+    "roleChecked": "2026-12-31"
   },
   {
     "symbol": "EU",
@@ -1816,7 +1823,7 @@
     "exposure": "supplier",
     "whyItMatters": "Chip designers use Synopsys software before manufacturing begins.",
     "evidence": 88,
-    "evidenceSummary": "Synopsys reported US$11.4 billion in backlog across the company at the end of fiscal 2025.",
+    "evidenceSummary": "Synopsys reported a record backlog of about US$14 billion across the company at the end of fiscal 2026.",
     "financialQuality": 88,
     "liquidity": 90,
     "crowding": 70,
@@ -1827,11 +1834,12 @@
       "Ansys integration and deal-related leverage",
       "AI-native design tools could reshape EDA economics"
     ],
-    "sourceDate": "2025-12-10",
-    "sourceUrl": "https://news.synopsys.com/2025-12-10-Synopsys-Posts-Financial-Results-for-Fourth-Quarter-and-Fiscal-Year-2025",
+    "sourceDate": "2026-12-08",
+    "sourceUrl": "https://news.synopsys.com/2026-12-08-Synopsys-Posts-Financial-Results-for-Fourth-Quarter-and-Fiscal-Year-2026",
     "scoredAs": {
       "exposure": "direct"
-    }
+    },
+    "roleChecked": "2026-12-31"
   },
   {
     "symbol": "ARM",
@@ -2213,7 +2221,7 @@
     "exposure": "direct",
     "whyItMatters": "A pilot plant can test whether the ore yields rare earth oxides.",
     "evidence": 35,
-    "evidenceSummary": "Ramaco broke ground on a pilot plant and laboratory at Brook Mine. Commercial production remains unproven.",
+    "evidenceSummary": "Ramaco now expects to finish its Brook Mine pilot plant in the second half of 2027. The mine is still at the exploration stage.",
     "financialQuality": 45,
     "liquidity": 55,
     "crowding": 45,
@@ -2224,8 +2232,9 @@
       "The core met coal business faces weak pricing",
       "The re-rating already prices in significant rare earth success"
     ],
-    "sourceDate": "2025-10-23",
-    "sourceUrl": "https://www.prnewswire.com/news-releases/ramaco-breaks-ground-on-pilot-processing-plant-and-lab-to-advance-rare-earth-and-critical-mineral-development-302592081.html"
+    "sourceDate": "2026-11-03",
+    "sourceUrl": "https://www.prnewswire.com/news-releases/ramaco-resources-reports-third-quarter-2026-results-302928377.html",
+    "roleChecked": "2026-12-31"
   },
   {
     "symbol": "TMC",
@@ -2289,7 +2298,7 @@
     "exposure": "direct",
     "whyItMatters": "Lockheed Martin supplies several defence programmes, so its order book covers more than one type of equipment.",
     "evidence": 93,
-    "evidenceSummary": "Lockheed reported about US$179 billion of orders awaiting delivery at the end of September 2025.",
+    "evidenceSummary": "Lockheed reported US$292 billion of orders awaiting delivery at the end of September 2026. A missile interceptor award made up US$52.5 billion of it.",
     "financialQuality": 80,
     "liquidity": 94,
     "crowding": 55,
@@ -2300,8 +2309,9 @@
       "Heavy dependence on the F-35 program",
       "Continuing resolutions delay award timing"
     ],
-    "sourceDate": "2025-10-21",
-    "sourceUrl": "https://news.lockheedmartin.com/2025-10-21-Lockheed-Martin-Reports-Third-Quarter-2025-Financial-Results"
+    "sourceDate": "2026-10-22",
+    "sourceUrl": "https://news.lockheedmartin.com/2026-10-22-Lockheed-Martin-Reports-Third-Quarter-2026-Financial-Results",
+    "roleChecked": "2026-12-31"
   },
   {
     "symbol": "NOC",
@@ -2342,7 +2352,7 @@
     "exposure": "direct",
     "whyItMatters": "Unmanned aircraft are one part of Elbit’s defence business.",
     "evidence": 88,
-    "evidenceSummary": "Elbit reported US$22.6 billion in orders awaiting delivery across the company at the end of 2024.",
+    "evidenceSummary": "Elbit reported US$33.0 billion in orders awaiting delivery across the company at the end of September 2026.",
     "financialQuality": 72,
     "liquidity": 62,
     "crowding": 55,
@@ -2353,8 +2363,9 @@
       "Backlog conversion strains working capital",
       "Export licence dependence for key markets"
     ],
-    "sourceDate": "2025-03-18",
-    "sourceUrl": "https://www.elbitsystems.com/news/elbit-systems-reports-fourth-quarter-and-full-year-2024-results"
+    "sourceDate": "2026-11-17",
+    "sourceUrl": "https://www.elbitsystems.com/news/elbit-systems-reports-third-quarter-2026-results",
+    "roleChecked": "2026-12-31"
   },
   {
     "symbol": "DRS",
@@ -2500,7 +2511,7 @@
     "exposure": "supplier",
     "whyItMatters": "Motors are a key component in small drones.",
     "evidence": 35,
-    "evidenceSummary": "Unusual Machines announced that its Orlando drone motor factory had begun operating.",
+    "evidenceSummary": "Unusual Machines said its Orlando factory was making about 15,000 drone motors a month in April 2026.",
     "financialQuality": 20,
     "liquidity": 40,
     "crowding": 45,
@@ -2511,11 +2522,12 @@
       "Chinese components remain far cheaper without mandates",
       "Equity issuance funds operations"
     ],
-    "sourceDate": "2025-10-31",
-    "sourceUrl": "https://www.unusualmachines.com/news/unusual-machines-brings-orlando-motor-facility-online-expanding-u-s-production-capability/",
+    "sourceDate": "2026-04-10",
+    "sourceUrl": "https://www.unusualmachines.com/news/unusual-machines-accelerates-motor-factory-output-at-orlando-campus/",
     "scoredAs": {
       "exposure": "direct"
-    }
+    },
+    "roleChecked": "2026-12-31"
   },
   {
     "symbol": "SYM",
