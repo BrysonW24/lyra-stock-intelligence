@@ -216,7 +216,8 @@ describe('a company the scan does not know', () => {
   it.each([
     'How did my portfolio do with Commsec?', 'How was my book in December?', 'What did the Reserve Bank do on Tuesday?', 'What is Wall Street doing?',
     'Can Lyra tell me how I am doing?', 'What Is The Best Setup Now?', 'How do I connect Telegram?',
-  ])('is not made out of a place, a day, a bank or a page of Lyra: %s', (question) => {
+    'What changed since Christmas Day?', 'What is on the Morning Brief?', 'Which setups are Bullish?', 'Can you show Sell signals?', 'What is a Stage 2 breakout?', 'What does Relative Strength mean?',
+  ])('is not made out of a place, a day, a bank, a page of Lyra or a word of the scan: %s', (question) => {
     expect(ask(question)).toContain('- MSFT: score 60');
     expect(ask(question)).not.toContain('no live figures');
   });

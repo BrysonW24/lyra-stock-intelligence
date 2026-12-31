@@ -86,13 +86,14 @@ function tickersWritten(question: string): string[] {
   return found;
 }
 
-/** Words with a capital that are no company: days, months, places, the bodies and indexes people ask about, and Lyra's own pages. */
+/** Words with a capital that are no company: days, months, places, the bodies and indexes people ask about, Lyra's own pages, and the words of a scan. */
 const NOT_A_COMPANY = new Set(
   ('mon tue wed thu fri sat sun jan feb mar apr jun jul aug sep sept oct nov dec monday tuesday wednesday thursday friday saturday sunday january february march april may june july august september october november december christmas easter ' +
     'america american asia asian australia australian britain british canada china chinese east england europe european germany hong india japan japanese kingdom kong korea london melbourne middle new ' +
     'russia south states sydney taiwan ukraine united york zealand ' +
     'bank congress fed federal house of reserve senate street treasury wall white average composite dow ftse industrial jones nasdaq nikkei poor russell standard ' +
-    'ai alerts ask book briefing calendar cap caps circle economy home learn listings lyra market markets model names portfolio practice radar rising saved score settings setup setups slack small solo stock stocks telegram themes today watchlist whatsapp').split(' '),
+    'ai alerts ask book briefing calendar cap caps circle economy home learn listings lyra market markets model names portfolio practice radar rising saved score settings setup setups slack small solo stock stocks telegram themes today watchlist whatsapp ' +
+    'day eve evening morning year brief average bands bearish bollinger breakout bullish buy hold index momentum moving overbought oversold recovery relative sell signal signals stage strength strong trend volatility volume weak').split(' '),
 );
 /** What a question is about before it gets to a name: "how did my portfolio do with Commsec?" is about the portfolio. */
 const ABOUT_ELSE = /\b(?:my|mine|portfolio|holdings?|watchlist|markets?|economy|inflation|interest rates?)\b/i;
