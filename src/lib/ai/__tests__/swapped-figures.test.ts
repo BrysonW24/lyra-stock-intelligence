@@ -58,6 +58,7 @@ it.each([
   ['NVDA scores 73 compared with 48 for AMD.', SCORE],
   ['NVDA scores 73 (AMD: 48).', SCORE],
   ['NVDA\u2019s sales growth of 5.2% is lower than AMD\u2019s 5.2%.', GROWTH],
+  ['In its latest year NVDA sales fell 9%, while Micron\u2019s rose 5.2%.', GROWTH],
   ['NVDA sales rose 5.2% over the last 12 months, versus AMD\u2019s 20%.', GROWTH],
 ])('stops %s', (claim, reason) => {
   expect(companyContradiction(claim, companies)).toBe(reason);
@@ -121,6 +122,12 @@ it.each([
   'Did NVDA sales rise 22% and AMD sales rise 5%?',
   'AI sales rose 40% across the industry, NVDA and AMD say.',
   'NVDA\u2019s score of 48 is lower than AMD\u2019s 20-day average of 60.',
+  'In its latest year Micron\u2019s sales fell 9%, while NVDA\u2019s rose 5.2%.',
+  'At Micron, sales fell 9%, while NVDA\u2019s rose 5.2%.',
+  'Among chipmakers Micron\u2019s sales fell 9% and NVDA\u2019s rose 5.2%.',
+  'Sales fell 9% last year at Micron, but NVDA\u2019s rose 5.2%.',
+  'Sales fell 9%, Micron said, while NVDA\u2019s rose 5.2%.',
+  'On the scan Micron\u2019s score is 61, and NVDA\u2019s is 48.',
   'NVDA sales rose 5.2% and it is 30% of your fund, versus AMD\u2019s 20%.',
   'NVDA sales rose 5.2% and its weight in your fund is above AMD\u2019s 20%.',
   'NVDA sales rose 5.2%, and your position is larger than AMD\u2019s 20%.',

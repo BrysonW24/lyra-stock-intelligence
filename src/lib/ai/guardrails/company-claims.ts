@@ -206,8 +206,10 @@ const CARRIED = new RegExp(`${OPENS}§(\\d+)§(?:(?:'s?) (?:(?:(?:is|was|were|ha
 const TRAILING = /^ (?:at|for) §(\d+)§/;
 const NEXT_TRAILING = new RegExp(`(?:,|,? and|,? but|,? while|,? versus|,? against|,? compared (?:with|to)) (?:(?:(${VERB}) )?(?:by )?${PERCENT}|${POINTS}) (?:at|for) §(\\d+)§`, 'gi');
 const LIST = new RegExp(`(§\\d+§(?:'s?)?(?:, §\\d+§(?:'s?)?)*,? (?:and|&) §\\d+§(?:'s?)?)\\s${OWN}${METRIC} ${CHANGE}((?:${PERCENT}(?:,? and |, )?)+)`, 'gi');
-/** The companies a sentence says something about, not the ones it only mentions, as in "led by its Micron deal". */
-const SUBJECT = new RegExp(`${OPENS}§(\\d+)§|[%\\d] (?:at|for) §(\\d+)§`, 'gi');
+/** A company a clause opens with, not one it only mentions, as in "led by its Micron deal". */
+const SUBJECT = new RegExp(`${OPENS}§(\\d+)§`, 'gi');
+/** "Sales fell 9% last year at Micron": the figure before is Micron's. */
+const LEADS_TO = /[%\d](?: [^,;:§]{1,40})? (?:at|for) (?:the )?$/i;
 const HEADING = /^\W*(?:the |Lyra )?(?:(sales|revenue|eps) growth|(scores?))(?: [^§:]{0,30})?:(?= §)/i;
 
 type Growth = 'sales' | 'eps';
@@ -339,20 +341,29 @@ export function companyContradiction(text: string, records: Company[] = []): str
     const named = records.filter((r, at) => (r.name.length >= 5 && places.has(at) && words.includes(' ' + r.name + ' '))
       || (r.symbol.length >= 2 && tokens.has(r.symbol)));
     const target = named.length ? named : researched;
+    let own = line;
     if (places.size > 1 || (places.size === 1 && !named.length)) {
       const swapped = swappedFigure(marked, records);
       if (swapped) return swapped;
-      // The rest of the sentence is still the one company's, unless another is a subject of it too.
-      if ([...marked.matchAll(SUBJECT)].some((m) => records[Number(m[1] ?? m[2])] !== target[0])) continue;
+      // What comes before another company's name is still the one company's, where that is plain.
+      const said = [...marked.matchAll(/§(\d+)§/g)];
+      const other = said.find((m) => records[Number(m[1])] !== target[0]);
+      if (other) {
+        const before = marked.slice(0, other.index);
+        const first = other === said[0];
+        if (LEADS_TO.test(before) || (first && named.length)) continue;
+        if (first && [...marked.matchAll(SUBJECT)].some((m) => records[Number(m[1])] !== target[0])) continue;
+        own = before.replace(/§(\d+)§/g, (_, at: string) => records[Number(at)]!.symbol);
+      }
     }
     if (target.length !== 1) continue;
     const issuer = target[0]!;
-    const score = /\bscore (?:is |of |was |stands at )?(\d{1,3})\b(?!\s*%)/i.exec(line);
-    if (score && named.length && issuer.score !== null && issuer.score !== Number(score[1]) && !/\b(?:previous|prior|earlier|last|was|from|threshold|below|above)\b/i.test(line)) return 'score belongs to another company';
+    const score = /\bscore (?:is |of |was |stands at )?(\d{1,3})\b(?!\s*%)/i.exec(own);
+    if (score && named.length && issuer.score !== null && issuer.score !== Number(score[1]) && !/\b(?:previous|prior|earlier|last|was|from|threshold|below|above)\b/i.test(own)) return 'score belongs to another company';
     if (!issuer.reports.length) continue;
     // A second attribution starts a new group. Unlabelled metrics stay with the
     // current source, including “sales rose … and EPS grew …”.
-    for (const clause of line.split(/(?:[,;]\s*|\s+(?:while|whereas|and|but)\s+)(?=(?:(?:the|its) )?(?:[A-Z][\w&.-]* ){0,4}(?:annual accounts|snapshot)\b)/)) {
+    for (const clause of own.split(/(?:[,;]\s*|\s+(?:while|whereas|and|but)\s+)(?=(?:(?:the|its) )?(?:[A-Z][\w&.-]* ){0,4}(?:annual accounts|snapshot)\b)/)) {
       let matching = reportsFor(clause, issuer.reports);
       if (!matching.length && !/\b(?:no|unavailable|without|missing|not|cannot|couldn't|don't|doesn't)\b/i.test(clause)) return 'unverified company source';
       for (const claim of clause.matchAll(/\b(sales|revenue|eps|earnings per share)\s+(?:growth\s+)?(?:(?:is|was|were|has|have)\s+)?(grew|rose|up|increased|fell|down|declined|dropped|shrank|decreased)\s+(?:by\s+)?([+-]?\d+(?:\.\d+)?)\s*(?:%|per cent\b|percent\b)/gi)) {
