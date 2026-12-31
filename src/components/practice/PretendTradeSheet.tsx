@@ -348,12 +348,12 @@ function changedQuote(offer: PaperTryOffer, card: TryAsked['goalQuote']): string
   const price = moneyNamed(card.value, card.currency);
   if (card.day === offer.priceDay && card.currency === offer.currency && price === moneyNamed(offer.price, offer.currency) && sameMove) return null;
   const shown = `Your goal card showed ${price}${move ? ` (${move})` : ''}`;
-  // Two prices of one day are told apart by their times: the day alone would name both.
+  // The card's price is always a close (closingScan). Its stamp is when the day's last bar began, so the time is compared and never shown.
   const cardTime = card.day === offer.priceDay ? scanTimeWords(card.at, offer.symbol) : null;
   if (!cardTime) return `${shown} on ${dayInWords(card.day)}.`;
-  const offerTime = offer.priceFinal ? null : scanTimeWords(offer.priceAt, offer.symbol);
-  const here = offer.priceFinal ? " The price here is that day's close." : offerTime && offerTime !== cardTime ? ` The price here is from ${offerTime}.` : '';
-  return `${shown} from the scan of ${cardTime}.${here}`;
+  const offerTime = scanTimeWords(offer.priceAt, offer.symbol);
+  const here = offer.priceFinal || offerTime === cardTime ? " The price here is another read of the same close." : offerTime ? ` The price here is from ${offerTime}.` : '';
+  return `${shown} as the close of ${dayInWords(card.day)}.${here}`;
 }
 
 function Ready({ offer, goalQuote, picked, onPick, shares, levels, buying, trouble, troubleRef, onBuy, onDollar, cameBack }: {
