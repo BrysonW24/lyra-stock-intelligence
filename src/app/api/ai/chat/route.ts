@@ -50,7 +50,7 @@ import { accountsPicture, answerSources, asksAboutAccounts, asksHowBookWent, boo
 import { readSecCompany } from '@/lib/sec/read';
 import { priceWords, type PriceWords } from '@/lib/ai/price-words';
 import { askedNames } from '@/lib/ai/asked-names';
-import { mayAskForRanking, rankedReply, rankingAsk, rankingRefusal } from '@/lib/ai/ranked-answer';
+import { mayAskForRanking, rankedCompanies, rankedReply, rankingAsk, rankingRefusal } from '@/lib/ai/ranked-answer';
 import { readRankingFactors } from '@/lib/ai/ranked-live';
 import {
   buildGrounding,
@@ -463,13 +463,15 @@ export async function POST(request: NextRequest) {
     if (last?.role === 'user' && mayAskForRanking(last.content)) {
       const data = await getDashboardData().catch(() => null);
       const known = [...(data?.tickers ?? []), ...[...UNIVERSE_TICKERS, ...SEED_ASX_TICKERS].map((row) => ({ symbol: row.symbol, companyName: row.name }))];
-      const asked = data ? rankingAsk(last.content, data.signals, known) : null;
+      // A company on the scan list with no signal row yet has factors and a place, so it is one of the ranked.
+      const inRanking = data ? rankedCompanies(data.signals, data.tickers ?? []) : [];
+      const asked = data ? rankingAsk(last.content, inRanking, known) : null;
       if (asked && 'refuse' in asked) return NextResponse.json({ ok: true, ...rankingRefusal(asked.refuse, last.content, Boolean(soloContext?.withheld)) });
       if (asked && data && data.mode === 'supabase' && !data.unavailable) {
         // "Where does Tesla rank?" is answered from the scan's own list: no factor is read for it.
         const onlyUnscanned = asked.symbols.length === 0 && asked.notScanned.length > 0;
         const factors = onlyUnscanned ? ('unread' as const) : await readRankingFactors(new Date(), authenticated).catch(() => 'unread' as const);
-        if (factors) return NextResponse.json({ ok: true, ...rankedReply(asked, factors, data.signals), action: null });
+        if (factors) return NextResponse.json({ ok: true, ...rankedReply(asked, factors, inRanking), action: null });
       }
     }
 

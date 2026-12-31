@@ -21,7 +21,7 @@ import { addReply, addRequest } from '@/lib/ai/add-request';
 import { askedNames } from '@/lib/ai/asked-names';
 import { buildGrounding } from '@/lib/ai/chat-context';
 import { researchFor, researchText, type CompanyResearch } from '@/lib/ai/company-research';
-import { rankedReply, rankingAsk, rankingRefusal } from '@/lib/ai/ranked-answer';
+import { rankedCompanies, rankedReply, rankingAsk, rankingRefusal } from '@/lib/ai/ranked-answer';
 import { companyLines, storedLines, type CompanyFacts } from '@/lib/ai/company-research-live';
 import type { ChatInput } from '@/lib/ai/prompts/chat';
 import { lookupPlan, shortlistNeeded } from '@/lib/ai/small-company-lookups';
@@ -312,9 +312,10 @@ function codeReply(c: AskCodeCase): { text: string; card: string } | null {
   if (c.answeredBy === 'ranking') {
     // Every company Lyra has a name for, as the route gathers them: the scan's own list and the two it starts from.
     const known = [...ASK_SCAN.tickers, ...[...UNIVERSE_TICKERS, ...SEED_ASX_TICKERS].map((row) => ({ symbol: row.symbol, companyName: row.name }))];
-    const asked = rankingAsk(c.question, ASK_SCAN.signals, known);
+    const scanned = rankedCompanies(ASK_SCAN.signals, ASK_SCAN.tickers);
+    const asked = rankingAsk(c.question, scanned, known);
     if (!asked) return null;
-    const reply = 'refuse' in asked ? rankingRefusal(asked.refuse, c.question, false) : rankedReply(asked, askFactors(), ASK_SCAN.signals);
+    const reply = 'refuse' in asked ? rankingRefusal(asked.refuse, c.question, false) : rankedReply(asked, askFactors(), scanned);
     return { text: reply.text, card: 'no card' };
   }
   const request = addRequest(c.question);

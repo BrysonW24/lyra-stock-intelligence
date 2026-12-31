@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FACTORS, type CompanyFactors, type Factor, type FactorReading, type MissingReason } from '@/lib/research/factors';
-import { mayAskForRanking, rankedReply, rankingAsk, rankingRefusal, RANKING_UNREAD, type RankHorizon, type RankingAsk } from '../ranked-answer';
+import { mayAskForRanking, rankedCompanies, rankedReply, rankingAsk, rankingRefusal, RANKING_UNREAD, type RankHorizon, type RankingAsk } from '../ranked-answer';
 
 const SCANNED = [
   { symbol: 'MU', companyName: 'Micron Technology' },
@@ -164,6 +164,47 @@ describe('a ranking question that asks for more than a place', () => {
   });
 });
 
+describe('the companies the ranking is of', () => {
+  const listed = [
+    { symbol: 'MU', companyName: 'Micron Technology', isActive: true, scanEnabled: true },
+    // On the scan list with no signal row yet: it has factors, so it is one of the ranked.
+    { symbol: 'CRWV', companyName: 'CoreWeave', isActive: true },
+    // On file with its scan switched off, and one Lyra has stopped scanning: neither is ranked.
+    { symbol: 'SNDK', companyName: 'Sandisk', isActive: true, scanEnabled: false },
+    { symbol: 'OLDCO', companyName: 'Oldco', isActive: false, scanEnabled: true },
+  ];
+
+  it('are every company the scan is switched on for, with a signal row or without', () => {
+    expect(rankedCompanies(SCANNED, listed).map((row) => row.symbol)).toEqual(['MU', 'PLTR', 'AMD', 'ZZZ', 'CRWV']);
+    expect(rankedCompanies(SCANNED)).toEqual(SCANNED);
+  });
+
+  it('so a listed company with no row yet is asked of the ranking, and one the scan does not cover is said to be that', () => {
+    const scanned = rankedCompanies(SCANNED, listed);
+    expect(rankingAsk('Where does CoreWeave rank?', scanned, listed)).toEqual({ horizon: null, symbols: ['CRWV'], notScanned: [] });
+    expect(rankingAsk('Where does Sandisk rank?', scanned, listed)).toEqual({ horizon: null, symbols: [], notScanned: ['Sandisk (SNDK)'] });
+    expect(rankingAsk('Where does Oldco rank?', scanned, listed)).toEqual({ horizon: null, symbols: [], notScanned: ['Oldco (OLDCO)'] });
+    // On file and in the wider list of names: said once.
+    expect(rankingAsk('Where does Sandisk rank?', scanned, [...listed, { symbol: 'SNDK', companyName: 'Sandisk Corporation' }])).toEqual({ horizon: null, symbols: [], notScanned: ['Sandisk (SNDK)'] });
+  });
+
+  it('says a list is short only when it is', () => {
+    const six = ['AA', 'BB', 'CC', 'DD', 'EE', 'FF'].map((symbol, i) => company(symbol, [1 - i / 5, ...FACTORS.slice(1).map(() => 'not-collected' as const)]));
+    const { text } = rankedReply({ horizon: 'three-year', symbols: [], notScanned: [] }, six, SCANNED);
+    expect(text).toContain('5. EE: ');
+    expect(text).not.toMatch(/\d\. FF/);
+    expect(text).toContain('Three-year view: 6 of 6 companies placed');
+    expect(text).toContain('Every placed company has a rank, and only the leading names are listed here: ask for any company by name to see its place.');
+  });
+
+  it('writes the net of tracked funds in plain words, either way', () => {
+    const funds = (netFunds: number) => rankedReply({ horizon: null, symbols: ['MU'], notScanned: [] }, [company('MU', [1, 1, 1, 1, 1, 1, 1, 1, 1], { funds: { netFunds, fundsNaming: 3 } }), ...ALL.slice(1)], SCANNED).text;
+    expect(funds(1)).toContain('from 1 more tracked fund adding than cutting, among 3 whose change could be checked');
+    expect(funds(-2)).toContain('from 2 more tracked funds cutting than adding, among 3 whose change could be checked');
+    expect(funds(0)).toContain('from as many tracked funds adding as cutting, among 3 whose change could be checked');
+  });
+});
+
 describe('a company whose name is a trading word', () => {
   const WITH_BEST_BUY = [...SCANNED, { symbol: 'BBY', companyName: 'Best Buy' }];
   it('is ranked like any other, and is never taken for a question about buying', () => {
@@ -185,7 +226,7 @@ describe('a company Lyra does not scan', () => {
 
   it('never gets the general list, and no factor is needed to say so', () => {
     const { text, suggestions } = rankedReply(taken('Where does Tesla rank?'), 'unread', SCANNED);
-    expect(text).toBe('Lyra has not scanned a company by that name, so it has no place in this ranking.\n\nThe ranking covers the 4 companies Lyra has scanned.');
+    expect(text).toBe("Lyra's scan does not cover a company by that name, so it has no place in this ranking.\n\nThe ranking covers the 4 companies on Lyra's scan.");
     expect(suggestions).toEqual(['Rank the companies over three years']);
   });
 
@@ -194,7 +235,7 @@ describe('a company Lyra does not scan', () => {
     expect(asked).toEqual({ horizon: 'three-year', symbols: ['MU'], notScanned: ['Tesla (TSLA)'] });
     const { text } = rankedReply(asked as RankingAsk, ALL, SCANNED);
     expect(text).toContain('Micron Technology (MU):');
-    expect(text).toContain('Lyra has not scanned Tesla (TSLA), so it has no place in this ranking.');
+    expect(text).toContain("Lyra's scan does not cover Tesla (TSLA), so it has no place in this ranking.");
   });
 });
 
@@ -212,7 +253,8 @@ describe('a ranking of every scanned company', () => {
     expect(text).toContain('Three-year view: 3 of 4 companies placed, 1 with the whole weight measured.');
     // Every company with a factor measured is placed, however little of the weight: AMD has 10% of it.
     expect(text).toContain('3. Advanced Micro Devices (AMD): 45 out of 100, with 10% of the weight measured.');
-    expect(text).toContain('Every placed company has a rank, and only the leading names are listed here: ask for any company by name to see its place.');
+    // All three placed companies are listed, so nothing is said of names left off the list.
+    expect(text).not.toContain('only the leading names are listed');
     expect(text).not.toContain('Recovery view');
     expect(suggestions).toEqual(['Rank the companies for a recovery', 'Rank the companies over six months']);
   });
@@ -271,7 +313,7 @@ describe("one company's place", () => {
     expect(text).toContain('- Three-year view: place 1 of 3, 100 out of 100, with 100% of the weight measured.');
     expect(text).toContain('- Recovery score: 1, from a score of 82 (Lyra recovery score, from hourly prices, 30 Dec 2026).');
     expect(text).toContain('- Sales growth and margin: 1, from sales growth of 46% and an operating margin of 22.5% (Finnhub company figures, 30 Dec 2026).');
-    expect(text).toContain('- Fund filings: 1, from tracked funds adding less those cutting came to 2, among 5 whose change could be checked (SEC 13F filings, 30 Dec 2026).');
+    expect(text).toContain('- Fund filings: 1, from 2 more tracked funds adding than cutting, among 5 whose change could be checked (SEC 13F filings, 30 Dec 2026).');
     expect(text).toContain('- Insider trades: 1, from insider purchases of US$1,200,000 and sales outside a plan of US$300,000, over the months Lyra holds (SEC Form 4 filings, 30 Dec 2026).');
     expect(text).toContain('- Federal contracts: 1, from federal contracts of US$150,000,000 over two years, 0.13% of its market value (USAspending.gov, 30 Dec 2026).');
     expect(text).toContain('- Headline tone: 1, from an average tone of 0.21 over 14 headlines in the last 10 days (Stored headlines, tone scored by Lyra, 30 Dec 2026).');

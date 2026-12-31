@@ -75,6 +75,16 @@ const VIEW_SAID: readonly [RankHorizon, RegExp][] = [
   ['recovery', /\b(?:recover(?:y|ing)|rebound|bounce|short[\s-]?term|near[\s-]?term|weeks)\b/i],
 ];
 
+/**
+ * The companies the ranking is of: every one the scan is switched on for, whether or not it has a signal row yet
+ * (research/factors.ts reads the same list), and any other with a row. A company only in `signals` would be told it
+ * has no place while the ranking places it.
+ */
+export function rankedCompanies(signals: readonly Named[], listed: readonly (Named & { isActive: boolean; scanEnabled?: boolean })[] = []): Named[] {
+  const held = new Set(signals.map((row) => row.symbol));
+  return [...signals, ...listed.filter((row) => row.isActive && row.scanEnabled !== false && !held.has(row.symbol))].map(({ symbol, companyName }) => ({ symbol, companyName }));
+}
+
 /** A cheap first look, before the scan is read for its names. */
 export function mayAskForRanking(question: string): boolean {
   return (RANKS.test(question) || ASSESSES.test(question) || STANDS_OUT.test(question)) && !ANOTHER_SUBJECT.test(question) && !HOW_IT_WORKS.test(question);
@@ -140,7 +150,7 @@ function namedIn(words: readonly string[], first: string | undefined, companies:
 
 /**
  * What the question asks of the ranking: null when it asks something else, a refusal when it is a ranking question
- * that asks for more than a place. `scanned` is the scan's own rows. `known` is every company Lyra has a name for,
+ * that asks for more than a place. `scanned` is the companies the ranking is of (`rankedCompanies`). `known` is every company Lyra has a name for,
  * scanned or not, so one it does not scan can be said to be that.
  */
 export function rankingAsk(question: string, scanned: readonly Named[], known: readonly Named[] = scanned): RankingQuestion {
@@ -174,10 +184,11 @@ export function rankingAsk(question: string, scanned: readonly Named[], known: r
     return asksOnlyThat ? { refuse: trades ? 'advice' : 'forecast' } : null;
   }
 
-  // "Where does Tesla rank?": a company Lyra has a name for and no scan row, or a name it has no record of at all.
+  // "Where does Tesla rank?": a company Lyra has a name for that its scan does not cover, or a name it has no record of at all.
   if (!ranks && !ASSESSES.test(asked)) return null;
   const first = wordsOf(asked)[0];
-  const unscanned = namedIn(beside, first, known.filter((row) => !scanned.some((own) => own.symbol === row.symbol)));
+  // `known` may hold a company twice (on file and in the wider list): it is said once.
+  const unscanned = namedIn(beside, first, known.filter((row) => !scanned.some((own) => own.symbol === row.symbol))).filter((row, i, all) => all.findIndex((other) => other.symbol === row.symbol) === i);
   const unknown = wordsBeside(asked, [...named, ...unscanned]);
   const written = unscanned.map((row) => (row.companyName && row.companyName !== row.symbol ? `${row.companyName} (${row.symbol})` : row.symbol));
   if (unknown.length === 0) return written.length > 0 ? { horizon, symbols, notScanned: written } : null;
@@ -222,11 +233,18 @@ const day = (asOf: string): string => writtenDay(asOf.slice(0, 10));
 /** The days of headlines Lyra keeps (scripts/prune-old-rows.sql). No headline counted is older, however far back factors.ts looks. */
 const NEWS_DAYS = 10;
 
+/** Tracked funds adding to a holding, less those cutting it, in words. */
+function netFunds(net: number): string {
+  if (net === 0) return 'as many tracked funds adding as cutting';
+  const more = Math.abs(net);
+  return `${more} more tracked ${more === 1 ? 'fund' : 'funds'} ${net > 0 ? 'adding than cutting' : 'cutting than adding'}`;
+}
+
 /** The figures behind one factor, in words, with the period they cover where factors.ts fixes one. Null when the reading does not carry them. */
 const BEHIND: Record<Factor, (f: Record<string, number>) => string | null> = {
   technical: (f) => (has(f.score) ? `a score of ${figure(f.score)}` : null),
   financial: (f) => (has(f.salesGrowthPct) && has(f.operatingMarginPct) ? `sales growth of ${figure(f.salesGrowthPct)}% and an operating margin of ${figure(f.operatingMarginPct)}%` : null),
-  funds: (f) => (has(f.netFunds) && has(f.fundsNaming) ? `tracked funds adding less those cutting came to ${figure(f.netFunds, 0)}, among ${figure(f.fundsNaming, 0)} whose change could be checked` : null),
+  funds: (f) => (has(f.netFunds) && has(f.fundsNaming) ? `${netFunds(Math.round(f.netFunds))}, among ${figure(f.fundsNaming, 0)} whose change could be checked` : null),
   insiders: (f) => (has(f.boughtUsd) && has(f.soldUsd) ? `insider purchases of ${dollars(f.boughtUsd)} and sales outside a plan of ${dollars(f.soldUsd)}, over the months Lyra holds` : null),
   awards: (f) => (has(f.awardsUsd) && has(f.shareOfValuePct) ? `federal contracts of ${dollars(f.awardsUsd)} over two years, ${figure(f.shareOfValuePct, 2)}% of its market value` : null),
   chain: (f) => (has(f.othersMovedPct) ? `the other companies on its links moved ${figure(f.othersMovedPct)}% over the stored price window` : null),
@@ -320,8 +338,8 @@ function companyBlock(company: CompanyFactors, horizons: readonly RankHorizon[],
   ].join('\n');
 }
 
-/** True of a company outside the scan and of a listed one with no row yet. */
-const notScannedLine = (name: string): string => `Lyra has not scanned ${name}, so it has no place in this ranking.`;
+/** True of a company outside the scan, of one on file with its scan switched off, and of one Lyra has stopped scanning. */
+const notScannedLine = (name: string): string => `Lyra's scan does not cover ${name}, so it has no place in this ranking.`;
 
 /** What the ranking is, said in each refusal so the reader knows what they can ask for. */
 const WHAT_IT_IS = `Its ranking is where each scanned company sits today on nine measured factors: ${list(FACTORS.map((factor) => lower(FACTOR_WORDS[factor])))}.`;
@@ -352,7 +370,7 @@ export function rankedReply(asked: RankingAsk, companies: readonly CompanyFactor
   // Only companies Lyra does not scan: that is the whole answer, whatever the read gave.
   if (asked.symbols.length === 0 && asked.notScanned.length > 0) {
     return {
-      text: [...asked.notScanned.map(notScannedLine), `The ranking covers the ${scanned.length} companies Lyra has scanned.`].join('\n\n'),
+      text: [...asked.notScanned.map(notScannedLine), `The ranking covers the ${scanned.length} companies on Lyra's scan.`].join('\n\n'),
       suggestions: [`Rank the companies ${VIEW_ASKED[asked.horizon ?? 'three-year']}`],
     };
   }
@@ -398,8 +416,8 @@ export function rankedReply(asked: RankingAsk, companies: readonly CompanyFactor
     text: [
       opening(rows.length),
       ...horizons.filter((horizon) => ranked[horizon].length > 0).map((horizon) => listed(ranked[horizon], horizon, most, nameOf)),
-      // Every company with a factor measured has a place, however little of the weight that is. Only the list is short.
-      'Every placed company has a rank, and only the leading names are listed here: ask for any company by name to see its place.',
+      // Every company with a factor measured has a place, however little of the weight that is. Said only when the list is shorter than that.
+      ...(horizons.some((horizon) => ranked[horizon].length > most) ? ['Every placed company has a rank, and only the leading names are listed here: ask for any company by name to see its place.'] : []),
       coverage(rows, horizons, ranked),
     ].join('\n\n'),
     suggestions: others,
