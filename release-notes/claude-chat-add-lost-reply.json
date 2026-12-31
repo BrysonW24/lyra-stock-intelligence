@@ -1,0 +1,7 @@
+{
+  "title": "Ask no longer risks saving a holding twice",
+  "highlights": [
+    "If the connection drops while Ask adds a holding or logs a trade, it now asks you to check first, instead of saying nothing changed and offering to send it again."
+  ],
+  "bump": "patch"
+}
