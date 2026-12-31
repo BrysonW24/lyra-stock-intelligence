@@ -172,6 +172,8 @@ export interface Account {
   /** Orders still waiting, oldest first, and the practice cash they keep back. Absent when there are none. */
   waiting?: WaitingLine[];
   setAside?: number;
+  /** With no trade and nothing waiting: an order was placed before, so what the account starts with is fixed. */
+  ordered?: true;
   /** Limit buys that were bought or ended in the last month, newest first. */
   finished?: FinishedLine[];
   /** Which orders are over could not be read, so none are listed. */
