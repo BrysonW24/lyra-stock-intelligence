@@ -1,5 +1,6 @@
 import type { SignalRow } from '@/types/scanner';
 import { adjacentSessions, exchangeOf } from '@/lib/market-calendar';
+import { changeText, isKnown } from '@/lib/score-words';
 
 function dated(day: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return false;
@@ -13,4 +14,20 @@ export function isPreviousTradingDay(signal: Pick<SignalRow, 'symbol' | 'scoredD
   return !!pair && pair.symbol === signal.symbol && pair.to === signal.scoredDay
     && dated(pair.from) && dated(pair.to)
     && adjacentSessions(pair.from, pair.to, exchangeOf(signal.symbol));
+}
+
+/** What a row says in place of its change when the earlier close is not the trading day before. */
+export const NOT_COMPARED = 'not compared';
+
+type Compared = Pick<SignalRow, 'score' | 'scoreDelta' | 'scoredOn' | 'dailyComparison'>;
+
+/** A row's change in score, or null when its daily score has no previous trading day to stand against. */
+export function comparedDelta(signal: Compared): number | null {
+  return signal.scoredOn === 'daily' && signal.dailyComparison === null ? null : signal.scoreDelta;
+}
+
+/** The same in words, for a row with no room to name the two days: "+3", "no change", "first scan" or "not compared". */
+export function comparedText(signal: Compared): string {
+  if (isKnown(signal.score) && isKnown(signal.scoreDelta) && comparedDelta(signal) === null) return NOT_COMPARED;
+  return changeText(signal.scoreDelta, signal.score);
 }

@@ -236,6 +236,22 @@ export function withListings(rows: SignalRow[], tickers: readonly TickerSetting[
   return rows.map((row) => ({ ...row, ...listingOf(row.symbol, tickers) }));
 }
 
+/** The earlier scan the worker compared this one with (signal_engine.py, compared_with). Null when it kept none. */
+function scanComparisonOf(record: SignalRecord): SignalRow['scanComparison'] {
+  const kept = record.raw_payload?.compared_with as { at?: unknown; rules?: unknown; parts?: Record<string, unknown> | null } | null | undefined;
+  if (typeof kept?.at !== 'string' || typeof kept.rules !== 'string' || !kept.parts || typeof kept.parts !== 'object') return null;
+  const part = (key: string) => nullableNumberFromPayload(kept.parts ?? null, key);
+  return {
+    from: kept.at,
+    to: record.candle_time,
+    rules: { before: kept.rules, after: record.signal_type },
+    before: {
+      rsiScore: part('rsi'), macdScore: part('macd'), priceLocationScore: part('price_location'),
+      trendScore: part('trend'), volumeScore: part('volume'),
+    },
+  };
+}
+
 export function latestSignals(records: SignalRecord[], tickers: TickerSetting[]): SignalRow[] {
   const companies = new Map(tickers.map((ticker) => [ticker.symbol, ticker.companyName]));
   const seen = new Set<string>();
@@ -275,6 +291,7 @@ export function latestSignals(records: SignalRecord[], tickers: TickerSetting[])
       lifecycleState: record.lifecycle_state ?? 'unchanged',
       signalType: record.signal_type,
       scoreBreakdown: parts,
+      scanComparison: scanComparisonOf(record),
       close: numberFromPayload(record.raw_payload, 'close'),
       // Unmeasured stays NaN (renders '-'); a 0 here read as a flat hour that was never measured.
       priceChange1h: nullableNumberFromPayload(record.raw_payload, 'price_change_1h') ?? Number.NaN,

@@ -233,7 +233,7 @@ export function WhyItScored({
           {scored ? <p className="text-sub text-ink-3">The breakdown of this score is not available.</p> : null}
         </section>
       )}
-      {!example && comparable ? <ScoreChanges signal={signal} /> : null}
+      {!example ? <ScoreChanges signal={signal} /> : null}
       <HowItHasDone signal={signal} record={record} solo={solo} example={example} />
       {!solo && !example && record?.kind === 'error' ? (
         <Action quiet wide onClick={onRetry}>

@@ -1,3 +1,4 @@
+import type { ScoreRuleKey } from '@/lib/score-model';
 export type SignalStatus =
   | 'strong_setup'
   | 'watchlist_setup'
@@ -36,6 +37,18 @@ export interface ScoreBreakdown {
   volumeScore: number | null;
 }
 
+/** The reading behind each part of a score. null = not measured. */
+export interface ScoreReadings {
+  rsi: number | null;
+  macdHistogram: number | null;
+  /** Percent above the 60-day low. */
+  distanceFromLow: number | null;
+  /** Percent above or below the 200-day average. */
+  priceVsSma200: number | null;
+  /** Times the 20-day average volume. */
+  volumeRatio: number | null;
+}
+
 export interface SignalRow {
   symbol: string;
   companyName: string;
@@ -55,7 +68,17 @@ export interface SignalRow {
   signalType: string;
   scoreBreakdown: ScoreBreakdown;
   /** Created only for adjacent sessions scored together in the same daily calculation. Never join stored scores. */
-  dailyComparison?: { symbol: string; from: string; to: string; before: ScoreBreakdown } | null;
+  dailyComparison?: {
+    symbol: string; from: string; to: string; before: ScoreBreakdown;
+    /** The rules each score was worked out with. Without them, or when they differ, the two are not compared. */
+    rules?: { before: string; after: string };
+    /** Only the rules whose points changed. */
+    moved?: { rule: ScoreRuleKey; before: number; after: number }[];
+    /** What the engine read on the earlier day. The later day's are this row's own. */
+    readings?: ScoreReadings;
+  } | null;
+  /** A stored scan's own earlier scan, as the worker kept it. Absent on scans from before it was kept. */
+  scanComparison?: { from: string; to: string; rules: { before: string; after: string }; before: ScoreBreakdown } | null;
   close: number;
   priceChange1h: number;
   /** The latest session's move in percent, against the session before it. NaN when that is not known, never 0. */

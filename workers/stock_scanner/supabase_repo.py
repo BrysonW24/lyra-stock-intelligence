@@ -384,6 +384,8 @@ class SupabaseRepository:
         "price_location_score", "trend_score",
         # The trend state, so the app reads the engine's own state instead of working one out.
         "trend_state",
+        # The earlier scan the score was compared with: its bar, its rules and its five parts.
+        "compared_with",
     })
 
     def save_signal(self, signal: SignalResult) -> str | None:
@@ -408,7 +410,12 @@ class SupabaseRepository:
 
         result = (
             self.client.table("stock_signals")
-            .select("signal_score, signal_status, action_state, lifecycle_state, candle_time")
+            .select(
+                "signal_score, signal_status, action_state, lifecycle_state, candle_time, signal_type, "
+                "rsi_score:raw_payload->rsi_score, macd_score:raw_payload->macd_score, "
+                "price_location_score:raw_payload->price_location_score, "
+                "trend_score:raw_payload->trend_score, volume_score:raw_payload->volume_score"
+            )
             .eq("symbol", symbol)
             .eq("timeframe", timeframe)
             .eq("signal_type", "momentum_recovery_v1")

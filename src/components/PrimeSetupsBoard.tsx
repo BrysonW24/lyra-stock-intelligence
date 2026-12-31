@@ -9,7 +9,8 @@ import { DataLabel } from '@/components/phone/DataLabel';
 import { PrimeSetupsHelp } from '@/components/PrimeSetupsHelp';
 import { SimpleSection } from '@/components/simple/SimpleSection';
 import { derivePrimeSetups, risingNote, type PrimeSetup } from '@/lib/prime-setups';
-import { changeText, isKnown, scoreText } from '@/lib/score-words';
+import { comparedDelta, comparedText } from '@/lib/score-comparison';
+import { scoreText } from '@/lib/score-words';
 import { scanFreshness } from '@/lib/scan-freshness';
 import { relativeTime } from '@/lib/format';
 import { scoreDayWords } from '@/lib/mark-price';
@@ -31,7 +32,7 @@ function Meter({ on, closing }: { on: number; closing: boolean }) {
 }
 
 function changeWords(signal: SignalRow): string {
-  const said = changeText(signal.scoreDelta, signal.score);
+  const said = comparedText(signal);
   return said.startsWith('+') || said.startsWith('-') ? `${said} points` : said;
 }
 
@@ -46,7 +47,7 @@ function SetupRow({ item }: { item: PrimeSetup }) {
       company={signal.companyName === signal.symbol ? undefined : signal.companyName}
       value={scoreText(signal.score)}
       sub={changeWords(signal)}
-      tone={!isKnown(signal.scoreDelta) ? 'flat' : signal.scoreDelta > 0 ? 'up' : signal.scoreDelta < 0 ? 'down' : 'flat'}
+      tone={(comparedDelta(signal) ?? 0) > 0 ? 'up' : (comparedDelta(signal) ?? 0) < 0 ? 'down' : 'flat'}
       href={`/tickers/${signal.symbol}`}
       prefetch={false}
       note={

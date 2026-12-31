@@ -13,7 +13,8 @@ import { HoldingIntelSlide, type HoldingIntel } from '@/components/HoldingIntelS
 import { formatCompactMoney, formatSharePrice, formatSignedPercent, toneClass } from '@/lib/format';
 import { loadLocalHoldings } from '@/lib/local-portfolio';
 import { SAMPLE_READ_NOTE, sinceRead } from '@/components/tickers/ScanDeltaPanel';
-import { byScoreDesc, changeText, isKnown } from '@/lib/score-words';
+import { comparedDelta, comparedText } from '@/lib/score-comparison';
+import { byScoreDesc, isKnown } from '@/lib/score-words';
 
 interface HoldingsMomentumBoardProps {
   holdings: PortfolioHolding[];
@@ -334,7 +335,7 @@ export function HoldingsMomentumBoard({ holdings, signals, tickers, intel = null
                 )}
                 <span className="rounded border border-line-strong bg-panel px-1.5 py-0.5 text-accent">
                   {isKnown(signal.score) ? (
-                    <>Setup {signal.score} <span className={toneClass(signal.scoreDelta)}>{changeText(signal.scoreDelta, signal.score)}</span></>
+                    <>Setup {signal.score} <span className={toneClass(comparedDelta(signal))}>{comparedText(signal)}</span></>
                   ) : (
                     'No score yet'
                   )}
