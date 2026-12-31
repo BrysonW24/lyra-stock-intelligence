@@ -31,6 +31,24 @@ export function reportAddress(raw?: string | null): URL | null {
   }
 }
 
+/**
+ * A news feed's own forwarding address. Finnhub can give one for a story from any outlet, so it says who passed the
+ * story on and never who wrote it: two of them are not one publisher, and their query is only the story's number.
+ */
+const forwarded = (url: URL): boolean => /^(?:www\.)?finnhub\.io$/i.test(url.hostname) && url.pathname === '/api/news' && url.searchParams.has('id');
+
+/** An address whose whole query is the article's own number, as /story?id=81 is. Any other query can be a search or a changing page. */
+function numbered(url: URL): boolean {
+  const [only, ...rest] = [...url.searchParams];
+  return only !== undefined && rest.length === 0 && /^(?:id|p|(?:article|story|news|post)_?id)$/i.test(only[0]) && /^(?=.*\d)[\w-]{1,80}$/.test(only[1]);
+}
+
+/** Whether an address opens one article, so another outlet's report with the same words can be set beside it. */
+const oneArticle = (url: URL): boolean => !url.hash && (!url.search || forwarded(url) || numbered(url));
+
+/** An outlet's name without its spacing and marks, so "Seeking Alpha" and "SeekingAlpha" are one outlet. */
+const outletKey = (publisher: string): string => publisher.replace(/[^\p{L}\p{N}]/gu, '');
+
 /** The publisher explicitly labels a correction and gives it a child URL of the original article. */
 function correctedAddress(url: URL, title: string): { href: string; direct: boolean } | null {
   if (!CORRECTION_LABEL.test(title)) return null;
@@ -209,13 +227,18 @@ export function groupReports<T>(items: readonly T[], describe: (item: T) => Repo
         const detailed = title.split(' ').length >= 6;
         const duplicate = previous.find((other) => {
           if (other.time - time > COPY_WINDOW_MS) return false;
-          if (other.url.hostname === url.hostname) {
+          const twoOutlets = outletKey(publisher) !== '' && outletKey(other.publisher) !== '' && outletKey(publisher) !== outletKey(other.publisher);
+          if (forwarded(other.url) || forwarded(url)) {
+            // The address does not say whose story it is, so the outlets' names have to.
+            if (!twoOutlets) return false;
+          } else if (other.url.hostname === url.hostname) {
             // Preserve different company bulletins from a publisher even if one is in all caps.
             // A reformatted market headline can still be a copy on another path.
             if (report.symbols.length || other.url.search !== url.search || other.url.hash !== url.hash) return false;
             return other.url.pathname !== url.pathname && other.title !== report.title;
           }
-          if (url.search || other.url.search || url.hash || other.url.hash) return false;
+          // One outlet can run separate bulletins under one headline, told apart only by the number in their query.
+          if (!oneArticle(url) || !oneArticle(other.url) || ((url.search || other.url.search) && !twoOutlets)) return false;
           return detailed || compactCopy(title, report.symbols, report.title, other.title);
         });
         // Past the limit, keep looking for links to displayed headlines.
@@ -225,7 +248,7 @@ export function groupReports<T>(items: readonly T[], describe: (item: T) => Repo
         if (duplicate) {
           const related = duplicate.group.headlineLinks;
           if (report.url && publisher && duplicate.publisher &&
-              url.hostname !== duplicate.url.hostname && !url.username && !url.password &&
+              (url.hostname !== duplicate.url.hostname || forwarded(url)) && !url.username && !url.password &&
               !duplicate.url.username && !duplicate.url.password &&
               !CORRECTION_LABEL.test(duplicate.title) && !CORRECTION_LABEL.test(report.title) &&
               !related.some((link) => reportAddress(link.url)?.href === url.href)) {
