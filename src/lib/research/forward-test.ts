@@ -14,7 +14,8 @@
  *   equal scores by letter, and a letter is not evidence.
  * - AGAINST WHAT. The top fifth, less one round trip of costs, against every tested company in equal shares, and against
  *   the index fund for each company's own exchange over the same sessions. The same companies in order of price alone
- *   are shown beside it, because recovery leans on price and could pass without any other source helping.
+ *   are shown beside it, because recovery leans on price and could pass without any other source helping. Dividends are
+ *   left out on every side, so this compares prices and not all that a holder was paid.
  * - A COMPANY THAT WAS BOUGHT OR FAILED counts at its final value, or its last close when that is not known, and is
  *   named. Leaving it out would hide the worst results. One that only changed its ticker is followed under the new one.
  *   When more than MOST_WITHOUT_A_CLOSE of a day's companies have no closing price and no known ending, the prices are
@@ -204,7 +205,7 @@ function periodFrom(start: string | null, length: number, exchange: Exchange): P
 const pctMove = (from: number, to: number): number => (to / from - 1) * 100;
 
 /** The ticker a company trades under on a day, following any change of ticker. Null once its listing has ended. */
-function tickerOn(symbol: string, day: string): string | null {
+export function tickerOn(symbol: string, day: string): string | null {
   let ticker = symbol;
   let since = '';
   for (;;) {
