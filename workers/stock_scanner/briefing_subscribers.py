@@ -125,20 +125,23 @@ def parse_subscriber(raw: Any) -> Subscriber | None:
     )
 
 
-def load_subscribers(client: Any) -> list[Subscriber]:
+def load_subscribers(client: Any, unread: list[str] | None = None) -> list[Subscriber]:
     """Every active subscriber. A missing table (migration 059 not applied yet) or any read error
-    means no subscribers tonight - logged once, never a crash: the rest of the briefing still goes out."""
+    means no subscribers tonight - logged once, never a crash: the rest of the briefing still goes out.
+    `unread` is told about a read error, so a caller never takes it for an empty list."""
     try:
         from .supabase_repo import every_row
 
         rows = every_row(lambda: client.table(TABLE).select(SUBSCRIBER_SELECT).eq("status", "active").order("created_at").order("id"))
     except Exception as exc:  # noqa: BLE001 - the audience is an extra on top of the briefing
         LOGGER.warning("could not read briefing subscribers (%s) - none tonight", type(exc).__name__)
+        if unread is not None:
+            unread.append("subscribers")
         return []
     return [subscriber for subscriber in (parse_subscriber(row) for row in rows) if subscriber]
 
 
-def without_scheduled_chats(client: Any, subscribers: list[Subscriber]) -> list[Subscriber]:
+def without_scheduled_chats(client: Any, subscribers: list[Subscriber], unread: list[str] | None = None) -> list[Subscriber]:
     """Drop a Telegram chat whose account chose the scheduled briefings only: it already gets those.
     When that choice cannot be read, no Telegram copy goes; email is untouched."""
     if not any(subscriber.channel == "telegram" for subscriber in subscribers):
@@ -149,6 +152,8 @@ def without_scheduled_chats(client: Any, subscribers: list[Subscriber]) -> list[
         proofs = client.table("telegram_chat_proofs").select("chat_id").in_("user_id", users).execute().data or [] if users else []
     except Exception as exc:  # noqa: BLE001 - an unread choice is never taken as a yes
         LOGGER.warning("could not read who chose scheduled briefings (%s) - no Telegram copies", type(exc).__name__)
+        if unread is not None:
+            unread.append("scheduled_choice")
         return [subscriber for subscriber in subscribers if subscriber.channel != "telegram"]
     held = {str(row.get("chat_id")) for row in proofs}
     return [subscriber for subscriber in subscribers if subscriber.channel != "telegram" or subscriber.chat_id not in held]

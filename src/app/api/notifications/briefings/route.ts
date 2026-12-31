@@ -1,5 +1,6 @@
 import { destinationSlots } from '@/lib/circle/destination-slot';
 import { timingSafeEqual } from 'node:crypto';
+import { after } from 'next/server';
 import { firstPairingCheck, pairingMark } from '@/lib/circle/first-pairing';
 import { asxFeedPair } from '@/lib/circle/full-read-data';
 import { livePulse } from '@/lib/circle/pulse-live';
@@ -57,7 +58,7 @@ export async function GET(req: Request) {
     if (!client || !process.env.TELEGRAM_BOT_TOKEN) return reply('unconfigured', 503);
     const result = await sendEdition({
       client,
-      destinationSlots: destinationSlots(client),
+      destinationSlots: destinationSlots(client, after),
       pairingMark,
       matchesFirstPairing: firstPairingCheck(client),
       now: Date.now,
