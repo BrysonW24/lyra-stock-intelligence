@@ -60,7 +60,7 @@ export function missingLine({ points, parts }: HorizonEvidence): string {
 export const placeWords = (at: number, of: number, horizon: Horizon) => `${ordinal(at)} of ${of} ${HORIZON[horizon].under}`;
 
 /**
- * How long until each horizon can first be checked: six periods that do not overlap, in trading days, at 252 a year
+ * How long after the first saved day each horizon can first be checked: six periods that do not overlap, in trading days, at 252 a year
  * (the forward test's own rule). No date, because no day has been saved yet.
  */
 export const FIRST_CHECK: Record<Horizon, { days: number; words: string }> = {

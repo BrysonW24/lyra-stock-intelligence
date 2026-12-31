@@ -61,6 +61,8 @@ it('says the place and that it is too early to say it works, on all three horizo
     expect(screen.getByText('Too early to say it works')).toBeTruthy();
     expect(screen.getByText('It is too early to say it works.')).toBeTruthy();
   }
+  // No day has been saved yet, so the wait is counted from the first one and never from today.
+  expect(screen.getByText('Time from the first saved day to a first check')).toBeTruthy();
 });
 
 it('still shows the kinds a horizon does not count', () => {

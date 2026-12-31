@@ -11,7 +11,7 @@ export function EvidenceLoading() {
   return (
     <CompanyCard title={CARD_TITLE} busy>
       <span role="status" className="sr-only">Counting what was read</span>
-      {['h-[112px]', 'h-[21px] w-[90%]', 'h-[64px]'].map((size) => <span key={size} aria-hidden data-skeleton className={`block ${SKELETON} ${size}`} />)}
+      {['h-[112px]', 'h-[42px] w-[90%] lg:h-[21px]', 'h-[64px]'].map((size) => <span key={size} aria-hidden data-skeleton className={`block ${SKELETON} ${size}`} />)}
     </CompanyCard>
   );
 }

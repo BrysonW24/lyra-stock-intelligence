@@ -4,6 +4,7 @@ import { useState, type ReactNode } from 'react';
 import { FileSearch } from 'lucide-react';
 import { EmptyState, Tag } from '@/components/ScreenKit';
 import { Segmented } from '@/components/ScreenKitForms';
+import { Sentences } from '@/components/Sentences';
 import { TryAgain } from '@/components/TryAgain';
 import type { Evidence, EvidencePart } from '@/lib/research/evidence';
 import { HORIZONS, type Horizon } from '@/lib/research/horizons';
@@ -56,7 +57,7 @@ function ThreeHorizons({ evidence }: { evidence: Evidence }) {
             </p>
             <span aria-hidden className="flex h-[12px] gap-[2px] overflow-hidden rounded-full">
               {[...counted.filter((part) => !part.missing), ...counted.filter((part) => part.missing)].map((part) => (
-                <span key={part.factor} className={`block min-w-[2px] ${part.missing ? 'ring-2 ring-inset ring-line-strong' : 'bg-series-1'}`} style={{ flex: part.points }} />
+                <span key={part.factor} className={`block min-w-[2px] ${part.missing ? 'ring-1 ring-inset ring-ink-3' : 'bg-series-1'}`} style={{ flex: part.points }} />
               ))}
             </span>
           </div>
@@ -71,7 +72,7 @@ function DoesItWork() {
   return (
     <CompanyCard title="Does the ranking work?">
       <p className="text-title font-bold leading-[1.3] text-ink">It is too early to say it works.</p>
-      <p className="text-sub text-ink-2">Time until each can first be checked</p>
+      <p className="text-sub text-ink-2">Time from the first saved day to a first check</p>
       <ul className="grid gap-[12px]">
         {HORIZONS.map((horizon) => (
           <li key={horizon} className="grid gap-[6px] text-sub text-ink-2">
@@ -85,14 +86,13 @@ function DoesItWork() {
         ))}
       </ul>
       <p className="text-sub text-ink-2">
-        <span className="block">A check can show it failing.</span>{' '}
-        <span className="block">It is unlikely to prove it works.</span>
+        <Sentences plain headline="A check can show it failing." lines={['It is unlikely to prove it works.']} />
       </p>
     </CompanyCard>
   );
 }
 
-const Side = ({ at, children }: { at: string; children: ReactNode }) => <div className={`grid min-w-0 gap-[12px] ${at}`}>{children}</div>;
+const Side = ({ at, children }: { at: string; children: ReactNode }) => <div className={`grid min-w-0 gap-[12px] empty:hidden ${at}`}>{children}</div>;
 
 /**
  * "What Lyra has read" (mockups/evidence-coverage-v3.html). Every company is ranked, so its place always stands beside
