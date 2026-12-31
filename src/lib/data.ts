@@ -857,7 +857,7 @@ async function quoteUnscanned(
 }
 
 /** Live mode, read failed: say so. Never the sample book - it reads as the user's own. */
-function unavailableDashboard(): DashboardData {
+export function unavailableDashboard(): DashboardData {
   return {
     generatedFrom: 'supabase',
     mode: 'supabase',
