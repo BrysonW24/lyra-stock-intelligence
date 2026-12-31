@@ -28,7 +28,7 @@ export const SURFACE_LABELS: Record<string, string> = {
   '/intelligence': 'News that matters',
   '/filings': 'Company filings',
   '/fundamentals': 'Company figures',
-  '/supply-chain': 'Who supplies whom',
+  '/supply-chain': 'Supply chains',
   '/comparison': 'Compare names',
   '/world': 'The world today',
   '/charts': 'Charts',

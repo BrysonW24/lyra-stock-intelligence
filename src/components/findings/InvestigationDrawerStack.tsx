@@ -16,6 +16,8 @@ import { askOnRecord } from '@/components/chat/card-questions';
 import { STATE_WORD, type DrawerStackItem, type EvidenceSourceType, type Finding, type FindingState } from '@/lib/findings/types';
 import { loadAi } from '@/lib/account';
 import { EXAMPLE_CLOSES } from '@/lib/findings/demo-findings';
+import { UNVERIFIED } from '@/lib/findings/graph';
+import { writtenDay } from '@/lib/local-day';
 import type { TickerPageMode } from '@/lib/ticker-screen';
 import type { SignalRow } from '@/types/scanner';
 import { buildAllowedMetrics, buildDefaultGenUIView, type GenUIView } from '@/lib/findings/default-view';
@@ -502,7 +504,11 @@ function EntityBody({ finding, entityId, onPush }: { finding: Finding; entityId:
           ? `${focusName} supplies ${peerName}`
           : `${focusName} is supplied by ${peerName}`
         : undefined;
-      return { other, rel: r.relationshipType, supply, peerName };
+      // What stands behind a supply link: the newest record's day, never a claim that it still runs today.
+      const records = finding.evidence.filter((e) => r.evidenceIds.includes(e.id));
+      const newest = records.map((e) => e.eventDate).filter(Boolean).sort().at(-1);
+      const basis = !supply ? undefined : records.length === 0 ? UNVERIFIED : newest ? `Newest record ${writtenDay(newest)}` : 'Record has no date';
+      return { other, rel: r.relationshipType, supply, basis, peerName };
     })
     .filter((c): c is NonNullable<typeof c> => Boolean(c));
   // Evidence that touches this entity - the proof attached to the node, walkable from the graph too.
@@ -549,11 +555,14 @@ function EntityBody({ finding, entityId, onPush }: { finding: Finding; entityId:
               <button
                 key={i}
                 type="button"
-                aria-label={c.supply ? `Open ${c.peerName}. ${c.supply}` : undefined}
+                aria-label={c.supply ? `Open ${c.peerName}. ${c.supply}. ${c.basis}` : undefined}
                 onClick={() => onPush({ type: drawerTypeForEntity(c.other.type), id: c.other.id, title: c.other.name })}
                 className="flex min-h-11 md:min-h-7 md:[@media(pointer:coarse)]:min-h-11 w-full items-center justify-between gap-2 rounded-cell border border-line px-2 py-1 text-left transition hover:border-line-strong"
               >
-                <span className="min-w-0 break-words text-xs text-ink-title">{c.supply ?? c.other.name}</span>
+                <span className="min-w-0 break-words text-xs text-ink-title">
+                  {c.supply ?? c.other.name}
+                  {c.basis ? <span className="block text-ink-3">{c.basis}</span> : null}
+                </span>
                 <span className="text-xs uppercase tracking-[0.08em] text-ink-3">{!c.supply && c.rel.replace(/_/g, ' ')} -&gt;</span>
               </button>
             ))}
