@@ -1064,8 +1064,6 @@
         "src/lib/nav-prefs.ts",
         "src/lib/nav-pages.ts",
         "src/lib/research-queue.ts",
-        "src/lib/research-questions.ts",
-        "src/lib/use-research-questions.ts",
         "src/lib/saved-price-since.ts",
         "src/lib/scan-freshness.ts",
         "src/lib/scan-health.ts",
@@ -1098,7 +1096,9 @@
         "src/lib/ticker-more.ts",
         "src/lib/ones-to-watch-example.ts",
         "src/lib/hand-over.ts",
-        "src/lib/no-score.ts"
+        "src/lib/no-score.ts",
+        "src/lib/research-questions.ts",
+        "src/lib/use-research-questions.ts"
       ],
       "chains": [
         "ux-surface"
