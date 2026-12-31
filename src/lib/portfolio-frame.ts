@@ -3,6 +3,7 @@
  * priced in each currency (in Australian dollars), and how the same money would have gone in a
  * market index. Figures only - it says what is, never what to do.
  */
+import { byCompany } from '@/lib/one-company';
 import { currencyOf, hasCost, isPriced, noWorth, SHARES_UNCLEAR, uniqueNames } from '@/lib/portfolio-totals';
 import { dayWords } from '@/lib/track-record';
 import { WORLD_INSTRUMENTS, WORLD_THEMES } from '@/lib/world/instruments';
@@ -17,6 +18,8 @@ export const themesOf = (symbol: string): string[] => WORLD_INSTRUMENTS.find((i)
 export interface Share {
   name: string;
   percent: number;
+  /** Only on a name that joins two share classes of one company: the tickers in it. */
+  symbols?: string[];
 }
 
 /** The part of the book in none of the wide themes. */
@@ -54,9 +57,12 @@ export function spread(holdings: PortfolioHolding[], audPerUsd: number | null): 
     for (const [name, aud] of rows) sums.set(name, (sums.get(name) ?? 0) + aud);
     return totalAud > 0 ? [...sums].map(([name, aud]) => ({ name, percent: (aud / totalAud) * 100 })).sort((a, b) => b.percent - a.percent) : [];
   };
+  // Two share classes are one company: money in both is one part, named by both.
+  const joined = new Map(byCompany(valued.map((row) => row.symbol)).filter((symbols) => symbols.length > 1).map((symbols) => [symbols.join(' and '), symbols]));
+  const nameOf = (symbol: string) => [...joined].find(([, symbols]) => symbols.includes(symbol))?.[0] ?? symbol;
   return {
     totalAud,
-    byName: shares(valued.map((row) => [row.symbol, row.aud])),
+    byName: shares(valued.map((row) => [nameOf(row.symbol), row.aud])).map((row) => (joined.has(row.name) ? { ...row, symbols: joined.get(row.name)! } : row)),
     byTheme: shares(
       valued.flatMap((row): Array<[string, number]> => {
         const themes = themesOf(row.symbol);

@@ -872,6 +872,7 @@
         "src/lib/goal-why-read.ts",
         "src/lib/goal-messages/",
         "src/lib/moving-together.ts",
+        "src/lib/one-company.ts",
         "src/lib/together-card.ts"
       ],
       "chains": [

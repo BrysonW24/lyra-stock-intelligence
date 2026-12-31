@@ -46,6 +46,19 @@ describe('how the book is spread', () => {
     expect(spread(twice, 1.5).leftOut).toEqual(['VOD.L']);
     expect(spread(twice, 1.5).byName).toEqual([{ name: 'NVDA', percent: 100 }]);
   });
+
+  it('counts two share classes of one company as one part, named by both', () => {
+    // A$300 and A$300 in one company, A$400 in another: the first is the biggest, and neither class is on its own.
+    const book = [held({ symbol: 'GOOG', marketValue: 200 }), held({ symbol: 'BHP.AX', currency: 'AUD', marketValue: 400 }), held({ symbol: 'GOOGL', marketValue: 200 })];
+    expect(spread(book, 1.5).byName).toEqual([{ name: 'GOOGL and GOOG', percent: 60, symbols: ['GOOGL', 'GOOG'] }, { name: 'BHP.AX', percent: 40 }]);
+  });
+
+  it('keeps the ticker of a class held alone, and of one whose other class has no price', () => {
+    expect(spread([held({ symbol: 'GOOG' })], 1.5).byName).toEqual([{ name: 'GOOG', percent: 100 }]);
+    const half = spread([held({ symbol: 'GOOG' }), held({ symbol: 'GOOGL', marketValue: Number.NaN })], 1.5);
+    expect(half.byName).toEqual([{ name: 'GOOG', percent: 100 }]);
+    expect(half.leftOut).toEqual(['GOOGL']);
+  });
 });
 
 describe('the same money in an index', () => {
