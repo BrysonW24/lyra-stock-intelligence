@@ -3,7 +3,9 @@
  * 166), so the ranking can later be tested on what Lyra knew then. Server only, for the daily job: one call an
  * assessment, with every company in it, those with no data included.
  *
- * SAVE BEFORE NEW YORK NEXT OPENS, 9:30am there. The test of the ranking leaves out a day written later than that.
+ * SAVE AFTER NEW YORK CLOSES AND BEFORE MIDNIGHT THERE, on a trading day. The day saved is New York's date of `now`, so a
+ * run after midnight is kept under the next day and takes the place of that day's own assessment. A day that was missed
+ * stays missing: it is never saved later from newer figures.
  *
  * The database holds the rules: all nine factors, a reason with every missing value, no later change. The first
  * assessment of a day stands, so a job tried again adds only the companies the first try lacked. A correction is a new
