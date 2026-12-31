@@ -64,6 +64,49 @@ describe('a quarter as first reported, beside the newest', () => {
     expect(standingOf(pair)).toBe('no newest');
   });
 
+  it('is no change when a last quarter differs only by the rounding of its two changed reports', () => {
+    const rounded = [fact(NINE.start, NINE.end, 320, '2026-11-01', 'A-26-3'), fact(YEAR.start, YEAR.end, 460, '2027-02-10', 'A-27-0', '10-K')];
+    const pair = at(sales(fact(NINE.start, NINE.end, 330.4, NINE.filed, NINE.accn), YEAR, ...rounded), YEAR.end);
+    expect(pair?.first?.value).toBe(139.6 * M);
+    expect(standingOf(pair)).toBe('same');
+  });
+
+  describe('when the company moves its sales to another tag', () => {
+    const CONTRACT = 'RevenueFromContractWithCustomerExcludingAssessedTax';
+    const moved = (from: string, to: string, millions: number) =>
+      at(firstAndNewest(company({ [from]: [Q1], [to]: [fact(Q1.start, Q1.end, millions, '2026-05-01', 'A-26-1'), NEXT] })), Q1.end);
+
+    it.each([['Revenues', CONTRACT], [CONTRACT, 'Revenues']])('keeps the first from its own report and the newest from the later one, from %s to %s', (from, to) => {
+      for (const millions of [96, 104]) {
+        expect(moved(from, to, millions)).toMatchObject({ first: { value: 100 * M, filing: { accession: 'A-25-1' } }, newest: { value: millions * M, filing: { accession: 'A-26-1' } } });
+      }
+      expect(standingOf(moved(from, to, 100))).toBe('same');
+      expect(moved(from, to, 100)?.first?.filing.accession).toBe('A-25-1');
+    });
+
+    it('says the newest is not known when the later amount may be only a part of sales', () => {
+      const pair = at(firstAndNewest(company({ Revenues: [Q1, NEXT], [CONTRACT]: [fact(Q1.start, Q1.end, 96, '2026-05-01', 'A-26-1'), fact(NEXT.start, NEXT.end, 120, '2026-05-01', 'A-26-1')] })), Q1.end);
+      expect(pair).toMatchObject({ first: { value: 100 * M }, newest: null, changedBy: { accession: 'A-26-1' }, part: true });
+    });
+
+    it('is no change when the later report repeats a part the first report gave too', () => {
+      const part = (row: typeof Q1, millions: number) => ({ ...row, val: millions * M });
+      const pair = at(firstAndNewest(company({ Revenues: [Q1, NEXT], [CONTRACT]: [part(Q1, 90), fact(Q1.start, Q1.end, 90, '2026-05-01', 'A-26-1'), part(NEXT, 120)] })), Q1.end);
+      expect(standingOf(pair)).toBe('same');
+      expect(pair?.newest?.value).toBe(100 * M);
+    });
+
+    it('does not know a last quarter when only its year, or only its nine months, was changed under the other tag', () => {
+      const year = fact(YEAR.start, YEAR.end, 450, '2027-02-10', 'A-27-0', '10-K');
+      const nine = fact(NINE.start, NINE.end, 320, '2026-11-01', 'A-26-3');
+      const last = (...rows: Fact[]) => at(firstAndNewest(company({ Revenues: [NINE, YEAR], [CONTRACT]: rows })), YEAR.end);
+      expect(last(year)).toMatchObject({ first: { value: 140 * M }, newest: null, changedBy: { accession: 'A-27-0' } });
+      expect(last(nine)).toMatchObject({ first: { value: 140 * M }, newest: null, changedBy: { accession: 'A-26-3' } });
+      expect(last(nine, year)).toMatchObject({ first: { value: 140 * M }, newest: { value: 130 * M, nineMonths: { accession: 'A-26-3' } } });
+      expect(standingOf(last(fact(YEAR.start, YEAR.end, 470, '2027-02-10', 'A-27-0', '10-K')))).toBe('same');
+    });
+  });
+
   it('gives null for a measure the company does not file, which is not nought', () => {
     const pairs = sales(Q1, Q2);
     expect(pairs.map((pair) => pair.grossProfit)).toEqual([null, null]);

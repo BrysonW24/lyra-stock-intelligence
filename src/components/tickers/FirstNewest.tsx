@@ -141,9 +141,17 @@ export function FirstNewestList({ symbol, quarters, measure, opened }: { symbol:
   );
 }
 
+/**
+ * "US$102.5bn" does not fit half a card on the narrowest phones, and a longer figure fits none: the two then stack, so that
+ * neither runs into the other.
+ */
+const BESIDE = 'grid-cols-2 gap-x-[12px] [&>div+div]:border-l [&>div+div]:pl-[16px]';
+const STACKED = 'gap-y-[12px] [&>div+div]:border-t [&>div+div]:pt-[12px]';
+const STACKED_NARROW = 'max-[359px]:grid-cols-1 max-[359px]:gap-y-[12px] max-[359px]:[&>div+div]:border-l-0 max-[359px]:[&>div+div]:border-t max-[359px]:[&>div+div]:pl-0 max-[359px]:[&>div+div]:pt-[12px]';
+
 function SidePart({ label, look, side, words, note }: { label: string; look: string; side: Side | null; words?: string; note: string }) {
   return (
-    <div className="min-w-0 [&+div]:border-l [&+div]:border-line [&+div]:pl-[16px]">
+    <div className="min-w-0">
       <p className="flex items-center gap-[6px] text-sub text-ink-2"><span aria-hidden className={look} />{label}</p>
       <p className={`whitespace-nowrap text-title font-bold tabular-nums ${side ? 'text-ink' : 'text-ink-2'}`}>{words ?? 'Not known'}</p>
       {side && side.value < 0 ? <p className="text-xs text-ink-3">A loss</p> : null}
@@ -214,6 +222,7 @@ export function FirstNewestQuarter({ cik, quarters, quarter, measure }: { cik: n
   if (!pair) return null;
   const standing = standingOf(pair);
   const words = besideWords([pair.first, pair.newest].flatMap((side) => (side ? [side.value] : [])));
+  const longest = Math.max(...words.map((text) => text.length));
   const difference = differenceWords(pair);
   const later = quarters.find((other) => within(days(quarter.periodEnd, other.periodEnd), YEAR_DAYS));
   const growth = growthBoth(pair, later?.[measure] ?? null);
@@ -221,7 +230,7 @@ export function FirstNewestQuarter({ cik, quarters, quarter, measure }: { cik: n
   return (
     <div className="grid min-w-0 content-start gap-[12px]" data-testid="first-newest-quarter">
       <section aria-label={`${PAIRED_NAMES[measure]}, ${quarterWords(quarter)}`} className="terminal-panel grid gap-[12px] rounded-panel p-[16px]">
-        <div className="grid grid-cols-2 gap-x-[12px]">
+        <div className={`grid [&>div+div]:border-line ${longest > 10 ? STACKED : longest > 9 ? `${BESIDE} ${STACKED_NARROW}` : BESIDE}`}>
           <SidePart label="First" look={RING} side={pair.first} words={pair.first ? words[0] : undefined} note={pair.first ? filed(pair.first) : 'No first report found'} />
           <SidePart label="Newest" look={DOT} side={pair.newest} words={pair.newest ? words.at(-1) : undefined} note={pair.newest ? filed(pair.newest) : `Changed ${writtenDay(pair.changedBy!.filed)}`} />
         </div>

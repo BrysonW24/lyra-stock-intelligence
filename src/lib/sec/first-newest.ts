@@ -3,11 +3,12 @@
  * quarter again as another amount. Pages use the newest; a view of an earlier day uses what had been filed by then.
  *
  * Either side can be not known, and then says so: the first when the quarter was only ever seen in a later report, the
- * newest when a report changed the year and not the quarter. Neither is ever put in the other's place.
+ * newest when a report changed the year and not the quarter, or gave another amount that may be only a part of sales.
+ * Neither is ever put in the other's place.
  */
 import type { CompanyFacts } from './parse';
 import type { Filing } from './money';
-import { MAX_QUARTERS, newestQuarters, quarterlyFigures, REPORTED_TAGS, rowsOf, type Changed, type QuarterFigure } from './quarters';
+import { days, MAX_QUARTERS, newestQuarters, NINE_MONTH_DAYS, ownQuarters, QUARTER_DAYS, REPORTED_TAGS, rowsOf, SALES_TAGS, within, YEAR_DAYS, type Changed, type QuarterFigure } from './quarters';
 
 export const PAIRED = ['sales', 'grossProfit', 'netIncome'] as const;
 export type Paired = (typeof PAIRED)[number];
@@ -28,6 +29,8 @@ export interface FirstNewest {
   between?: Side[];
   /** With `newest` null: the report that changed it. */
   changedBy?: Filing;
+  /** With `changedBy`: that report gives this quarter another amount, which may be only a part of its sales. */
+  part?: true;
 }
 
 export interface QuarterPair extends Record<Paired, FirstNewest | null> {
@@ -56,6 +59,19 @@ function reportsOf(facts: CompanyFacts): Map<string, Filing & { ownEnd: string }
     for (const { accession, end, form, filed } of rowsOf(facts, tag)) if (end > (reports.get(accession)?.ownEnd ?? '')) reports.set(accession, { form, filed, accession, ownEnd: end });
   }
   return reports;
+}
+
+/**
+ * The last report after `since` to give a period's sales, when no amount in it is one that report `from` gave for the same
+ * period: the company has moved its sales to another tag, and changed them. Null when it repeats one, or there is none.
+ */
+function movedBy(facts: CompanyFacts, end: string, span: readonly [number, number], from: string, since: string): Filing | null {
+  const rows = SALES_TAGS.flatMap((tag) => rowsOf(facts, tag)).filter((row) => row.end === end && within(days(row.start, row.end), span));
+  const before = rows.filter((row) => row.accession === from);
+  const later = rows.filter((row) => row.filed > since);
+  const day = later.map((row) => row.filed).sort().at(-1);
+  const last = later.filter((row) => row.filed === day);
+  return last.length && last.every((row) => before.every(({ val }) => restated(val, row.val))) ? filingOf(last[0]!) : null;
 }
 
 /** `none`: neither side is known. `changed` includes a figure that was changed and later changed back. */
@@ -88,7 +104,7 @@ export function firstAndNewest(facts: CompanyFacts, accepted: Record<string, str
     const months = from.derivedFrom && reports.get(from.derivedFrom.nineMonthsAccession);
     return { value: from.value, filing: filingOf(from), ...(months ? { nineMonths: filingOf(months) } : {}) };
   };
-  const firsts = new Map(quarterlyFigures(facts, accepted, restated).map((quarter) => [quarter.periodEnd, quarter]));
+  const firsts = new Map(ownQuarters(facts, accepted, restated).map((quarter) => [quarter.periodEnd, quarter]));
   const newests = new Map(newestQuarters(facts, restated).map((quarter) => [quarter.periodEnd, quarter]));
   return [...new Set([...firsts.keys(), ...newests.keys()])].sort().slice(-MAX_QUARTERS).map((end): QuarterPair => {
     const { periodStart } = (firsts.get(end) ?? newests.get(end))!;
@@ -102,8 +118,20 @@ export function firstAndNewest(facts: CompanyFacts, accepted: Record<string, str
       const first = isOwn ? sideOf(figure) : null;
       const revisions = figure.revisions ?? [];
       const last = revisions.at(-1);
-      if (last && last.value === null) return { first, newest: null, changedBy: filingOf(last) };
       const known = revisions.flatMap((revision) => (revision.value === null ? [] : [sideOf({ ...revision, value: revision.value })]));
+      const standing = last ?? figure;
+      const since = standing.filed;
+      // Sales the company has since moved to another tag: the later report's figure is the newest one.
+      const moved = later && later.filed > since && (last?.value === null || restated((known.at(-1) ?? figure).value, later.value));
+      if (moved) known.push(sideOf(later));
+      else if (last && last.value === null) return { first, newest: null, changedBy: filingOf(last) };
+      else if (measure === 'sales' && !(later && later.filed > since)) {
+        const part = movedBy(facts, end, QUARTER_DAYS, standing.accession, since);
+        if (part) return { first, newest: null, changedBy: part, part: true };
+        const { yearAccession, nineMonthsAccession } = standing.derivedFrom ?? {};
+        const half = (yearAccession && movedBy(facts, end, YEAR_DAYS, yearAccession, since)) || (nineMonthsAccession && movedBy(facts, before, NINE_MONTH_DAYS, nineMonthsAccession, since));
+        if (half) return { first, newest: null, changedBy: half };
+      }
       const between = known.slice(0, -1);
       return { first, newest: known.at(-1) ?? sideOf(figure), ...(first && between.length ? { between } : {}) };
     };

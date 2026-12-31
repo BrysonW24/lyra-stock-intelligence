@@ -65,13 +65,14 @@ const TAGS: Record<QuarterMeasure, string[]> = {
   netIncome: ['NetIncomeLoss', 'ProfitLoss'],
 };
 
-/** Every tag a quarter's figures are read from. */
+/** Every tag a quarter's figures are read from, and those for sales alone. */
 export const REPORTED_TAGS = Object.values(TAGS).flat();
+export const SALES_TAGS = TAGS.sales;
 
 export const MAX_QUARTERS = 8;
 const DAY_MS = 86_400_000;
 export const QUARTER_DAYS = [80, 100] as const;
-const NINE_MONTH_DAYS = [260, 285] as const;
+export const NINE_MONTH_DAYS = [260, 285] as const;
 export const YEAR_DAYS = [350, 380] as const;
 /** A report for a quarter is filed within this of its end; a figure first seen later than that came as a comparative. */
 const TIMELY_DAYS = 100;
@@ -222,7 +223,7 @@ function fourthQuarterRevisions(year: Reported, months: Reported, changed: Chang
   const restatedAgain = year.filings.slice(joined + 1).filter((filing, i) => changed(year.filings[joined + i]!.val, filing.val)).at(-1);
   if (restatedAgain && lastMonths.filed < restatedAgain.filed) return [{ ...newest, value: null }];
   const value = lastYear.val - lastMonths.val;
-  if (value === year.first.val - months.first.val) return [];
+  if (!changed(year.first.val - months.first.val, value)) return [];
   return [{
     value, accession: lastYear.accession, filed: lastYear.filed, form: lastYear.form,
     derivedFrom: { yearAccession: lastYear.accession, nineMonthsAccession: lastMonths.accession },
@@ -239,8 +240,11 @@ function newestFourth(year: Reported, months: Reported, changed: Changed): Quart
   };
 }
 
-/** `first`: each figure as first reported, with what later filings said. `newest`: as the newest filing that gives it has it. */
-type Reading = 'first' | 'newest';
+/**
+ * `first`: each figure as first reported, with what later filings said. `newest`: as the newest filing that gives it has it.
+ * A company can move its sales to another tag. `first` then takes the larger of the two; `own` the one that was filed first.
+ */
+type Reading = 'first' | 'own' | 'newest';
 
 /** Every quarter one tag gives, by period end: filed quarters, and fourth quarters worked out from the year. */
 function quartersOf(facts: CompanyFacts, tag: string, accepted: Record<string, string>, reading: Reading, changed: Changed): Map<string, Found> {
@@ -250,7 +254,7 @@ function quartersOf(facts: CompanyFacts, tag: string, accepted: Record<string, s
     periods.set(id, [...(periods.get(id) ?? []), row]);
   }
   const reported = [...periods.values()].flatMap((rows) => {
-    const found = reading === 'first' ? firstReported(rows, accepted, changed) : lastReported(rows, changed);
+    const found = reading === 'newest' ? lastReported(rows, changed) : firstReported(rows, accepted, changed);
     return found ? [{ ...found, start: rows[0]!.start, end: rows[0]!.end, length: days(rows[0]!.start, rows[0]!.end) }] : [];
   });
 
@@ -259,7 +263,7 @@ function quartersOf(facts: CompanyFacts, tag: string, accepted: Record<string, s
   const put = (found: Found) => void byEnd.set(found.end, byEnd.has(found.end) ? null : found);
   for (const period of reported.filter((entry) => within(entry.length, QUARTER_DAYS))) {
     const { val, accession, filed, form } = period.filings.at(-1)!;
-    put({ start: period.start, end: period.end, figure: reading === 'first' ? figureOf(period) : { value: val, accession, filed, form }, fy: period.first.fy, fp: period.first.fp });
+    put({ start: period.start, end: period.end, figure: reading === 'newest' ? { value: val, accession, filed, form } : figureOf(period), fy: period.first.fy, fp: period.first.fp });
   }
   for (const year of reported.filter((entry) => within(entry.length, YEAR_DAYS))) {
     if (byEnd.has(year.end)) continue;
@@ -294,9 +298,10 @@ function quartersOf(facts: CompanyFacts, tag: string, accepted: Record<string, s
  * closes, that could not be used; or one filing gives it the larger of the two for the same period. Within a year of this
  * quarter one such period is enough. Further back it takes two, as Zscaler once filed a single wrong figure as Revenues, in
  * 2018; and only since the two tags last gave the same figure, as from then on both are the total.
+ * `beside` is which filings' larger figures count against it: another day's may be an older or a newer total.
  */
-function mayBePart(hit: Found, own: Seen[], other: Seen[]): boolean {
-  const largest = (rows: Seen[], span: readonly [number, number]) => Math.max(...rows.filter((row) => row.end === hit.end && within(days(row.start, row.end), span)).map((row) => row.val));
+function mayBePart(hit: Found, own: Seen[], other: Seen[], beside: (filed: string) => boolean): boolean {
+  const largest = (rows: Seen[], span: readonly [number, number]) => Math.max(...rows.filter((row) => row.end === hit.end && beside(row.filed) && within(days(row.start, row.end), span)).map((row) => row.val));
   if (largest(other, QUARTER_DAYS) > hit.figure.value) return true;
   const ownYear = largest(own, YEAR_DAYS);
   if (Number.isFinite(ownYear) && largest(other, YEAR_DAYS) > ownYear) return true;
@@ -313,12 +318,17 @@ function mayBePart(hit: Found, own: Seen[], other: Seen[]): boolean {
  * The company's last quarters, oldest first, at most eight. `accepted` is SEC's acceptance time by
  * accession (./filing-index.ts), used only to order two filings of one day.
  */
-export function quarterlyFigures(facts: CompanyFacts, accepted: Record<string, string> = {}, changed: Changed = differs): Quarter[] {
-  return readQuarters(facts, accepted, 'first', changed);
+export function quarterlyFigures(facts: CompanyFacts, accepted: Record<string, string> = {}): Quarter[] {
+  return readQuarters(facts, accepted, 'first', differs);
+}
+
+/** The same quarters, with sales from the report that gave them first, whichever tag it used (./first-newest.ts). */
+export function ownQuarters(facts: CompanyFacts, accepted: Record<string, string>, changed: Changed): Quarter[] {
+  return readQuarters(facts, accepted, 'own', changed);
 }
 
 /** The same quarters, each figure as the newest filing that gives it has it, even where the first one is not known (./first-newest.ts). */
-export function newestQuarters(facts: CompanyFacts, changed: Changed = differs): Quarter[] {
+export function newestQuarters(facts: CompanyFacts, changed: Changed): Quarter[] {
   return readQuarters(facts, {}, 'newest', changed);
 }
 
@@ -328,16 +338,17 @@ function readQuarters(facts: CompanyFacts, accepted: Record<string, string>, rea
   /** The tag may change between periods: of the tags that have the period, the first in the list gives it. */
   const pick = (measure: QuarterMeasure, end: string): Found | null => {
     const given = found[measure].flatMap((byEnd, tag) => (byEnd.has(end) ? [{ hit: byEnd.get(end)!, tag }] : []));
-    // A company can move its total to another tag. The newest figure is the newest report's, never a larger one it has since dropped.
-    const newestDay = given.map(({ hit }) => hit.figure.filed).sort().at(-1);
-    const hits = reading === 'newest' && measure === 'sales' ? given.filter(({ hit }) => hit.figure.filed === newestDay) : given;
+    // The newest figure is the newest report's, never a larger one it has since dropped; the first is the first report's.
+    const day = given.map(({ hit }) => hit.figure.filed).sort().at(reading === 'own' ? 0 : -1)!;
+    const hits = reading === 'first' || measure !== 'sales' ? given : given.filter(({ hit }) => hit.figure.filed === day);
+    const beside = (filed: string) => reading === 'first' || (reading === 'own' ? filed <= day : filed >= day);
     if (measure !== 'sales' || !hits.length) return hits[0]?.hit ?? null;
     // Two tags that start the quarter on different days: which span is the quarter is not known.
     if (hits.some(({ hit }) => hit.start !== hits[0]!.hit.start)) return null;
     // Of the sales figures for one span, the largest is the total; a smaller one is a part of it.
     const best = hits.reduce((a, b) => (b.hit.figure.value > a.hit.figure.value ? b : a));
     const silent = salesRows.filter((_, tag) => !hits.some((entry) => entry.tag === tag));
-    return silent.some((rows) => mayBePart(best.hit, salesRows[best.tag]!, rows)) ? null : best.hit;
+    return silent.some((rows) => mayBePart(best.hit, salesRows[best.tag]!, rows, beside)) ? null : best.hit;
   };
 
   const ends = new Set<string>();

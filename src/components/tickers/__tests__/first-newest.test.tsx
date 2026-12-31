@@ -65,6 +65,7 @@ describe('the words', () => {
   it('says which part of a last quarter was changed', () => {
     expect(changedWords(UNKNOWN_NEW)).toBe('The year was changed, not the quarter.');
     expect(changedWords({ ...UNKNOWN_NEW, changedBy: report('2026-11-23') })).toBe('Its first nine months were changed, not the year.');
+    expect(changedWords({ ...UNKNOWN_NEW, part: true })).toBe('A later report gives another amount, which may be only part of its sales.');
   });
 
   it('marks a scale with round figures that hold every figure between them and its ends', () => {
@@ -138,6 +139,19 @@ describe('one quarter opened', () => {
     const reports = within(screen.getByRole('region', { name: 'Where each came from' }));
     expect(reports.getAllByRole('link')).toHaveLength(2);
     expect(reports.getByText('Lyra does not.', { exact: false })).toBeTruthy();
+  });
+
+  it('puts two long figures one under the other, so that neither runs into the next', () => {
+    const sidesOf = (first: number, newest: number) => {
+      const { container, unmount } = open(3, pairs(SALES.map((pair, place) => (place === 3 ? { first: side(first, '2025-10-24'), newest: side(newest, '2026-10-23') } : pair))));
+      const classes = container.querySelector('section > div')!.className;
+      unmount();
+      return classes;
+    };
+    expect(sidesOf(4.6e9, 4.5e9)).toContain('grid-cols-2');
+    expect(sidesOf(4.6e9, 4.5e9)).not.toContain('border-t');
+    expect(sidesOf(102.5e9, 101.5e9)).toContain('max-[359px]:grid-cols-1');
+    expect(sidesOf(4_600_000_100, 4_600_000_200)).not.toContain('grid-cols-2');
   });
 
   it('says there is only a later figure when the first is not known, and never that it was changed', () => {

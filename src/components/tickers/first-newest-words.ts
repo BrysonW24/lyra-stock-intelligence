@@ -72,9 +72,13 @@ export function growthBoth(pair: FirstNewest | null, later: FirstNewest | null):
   return { first: words(first), newest: words(newest) };
 }
 
-/** Why the newest is not known: a last quarter is a year less nine months, and only one of the two was changed. */
+/**
+ * Why the newest is not known. A last quarter is a year less nine months, and only one of the two was changed; or a later
+ * report gives an amount that may be only a part of sales.
+ */
 export const changedWords = (pair: FirstNewest): string =>
-  pair.changedBy?.form.startsWith('10-K') ? 'The year was changed, not the quarter.' : 'Its first nine months were changed, not the year.';
+  pair.part ? 'A later report gives another amount, which may be only part of its sales.'
+  : pair.changedBy?.form.startsWith('10-K') ? 'The year was changed, not the quarter.' : 'Its first nine months were changed, not the year.';
 
 /** Round marks for a scale that need not start at nought, highest first, with room past the lowest and the highest figure. */
 export function marksFor(low: number, high: number): { marks: number[]; top: number; bottom: number } {
