@@ -5,6 +5,7 @@ import { AskedAbout } from '@/components/emerging-winner/AskedAbout';
 import { MoversStrip } from '@/components/radar/MoversStrip';
 import { Beside, OPENED_COLUMN, useBeside } from '@/components/radar/Beside';
 import { LateSheet, NotRanked, UpToDateLine } from '@/components/radar/LatePrices';
+import { Sentences } from '@/components/Sentences';
 import { TryAgain } from '@/components/TryAgain';
 import { LineRoom, LinedList } from '@/components/radar/LinedList';
 import { scanReasons } from '@/components/radar/scan-reasons';
@@ -577,7 +578,7 @@ export function RadarList({
     <div className="mx-auto max-w-3xl space-y-3 pb-28 xl:max-w-none xl:pb-6">
       {header}
       {!late || late.old ? null : late.of === null ? (
-        <p data-up-to-date className="text-sub text-ink-2">How many are up to date is not known. Check the day beside each price.</p>
+        <p data-up-to-date className="text-sub text-ink-2"><Sentences plain headline="How many are up to date is not known." lines={['Check the day beside each price.']} /></p>
       ) : (
         <UpToDateLine late={behind.length} of={late.of} onOpen={() => setLateOpen(true)} />
       )}
