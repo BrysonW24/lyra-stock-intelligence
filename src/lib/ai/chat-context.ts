@@ -17,6 +17,7 @@ import type { IpoDataset } from '@/lib/ipos-live';
 import { tradingCurrency } from '@/lib/fx';
 import type { DashboardData, PortfolioHolding, SignalRow } from '@/types/scanner';
 import type { MarketContextSnapshot } from '@/lib/market-context';
+import { scanDayLine } from '@/lib/ai/breadth';
 import { SAMPLE_MACRO_LINE, catalystListLines, scanBasisLine, screenLine } from '@/lib/ai/scan-basis';
 import { dataSourceWords } from '@/lib/data-source-words';
 import { isStrongSetup, strongSetups } from '@/lib/strong-setups';
@@ -531,6 +532,10 @@ export function buildGrounding(
       lines.push(`- ${w.symbol}: ${scorePhrase(w.signalScore, w.scoreDelta)}, ${w.triggerState}${distance}`);
     }
   }
+
+  // How many names rose and fell. Solo has its own count, in MARKET READ above, so only one is ever given.
+  const day = soloMode ? null : scanDayLine(data);
+  if (day) lines.push(day);
 
   const topSignals = [...data.signals].sort(byScoreDesc).slice(0, 8);
   // What Lyra wants, from the same constants the scorecard uses, so the answer to "what RSI do you want?" and the

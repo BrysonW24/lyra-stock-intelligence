@@ -1,0 +1,143 @@
+/**
+ * Signed in, Ask was given the index moves and no count of names, so "all 99 rose today, right?" had nothing to be
+ * checked against. The scan's own rows now give the count, and a reader's wrong count is never agreed with.
+ */
+import { describe, expect, it } from 'vitest';
+import { answerWrongCount, breadthIn, checkBreadth, scanDayLine } from '@/lib/ai/breadth';
+import { buildGrounding } from '@/lib/ai/chat-context';
+import { CHAT_ANSWER } from '@/lib/ai/prompts/chat';
+import { demoDashboardData } from '@/lib/demo-data';
+import { moversStrip } from '@/lib/market/movers';
+import type { DashboardData, SignalRow } from '@/types/scanner';
+
+const NOW = new Date('2026-12-31T04:30:00Z');
+const DAY = '2026-12-30';
+const row = (index: number, move: number, over: Partial<SignalRow> = {}): SignalRow => ({
+  ...demoDashboardData.signals[0]!, symbol: `Q${String.fromCharCode(65 + Math.floor(index / 26))}${String.fromCharCode(65 + (index % 26))}`,
+  sample: false, priceChange1d: move, priceDay: DAY, priceFinal: true, ...over,
+});
+const rows = (up: number, down: number, flat: number) =>
+  [...Array(up).fill(1.2), ...Array(down).fill(-0.8), ...Array(flat).fill(0.01)].map((move: number, index) => row(index, move));
+const scan = (signals: SignalRow[], listed: number | null = signals.length): DashboardData => ({
+  ...demoDashboardData, mode: 'supabase', generatedFrom: 'supabase', portfolio: [], watchlist: [], signals,
+  latestRun: { ...demoDashboardData.latestRun!, coverage: listed === null ? null : { listed, scored: signals.length, priceOnly: 0 } },
+});
+
+const MIXED = scan(rows(43, 54, 1), 99);
+const LINE = scanDayLine(MIXED)!;
+const TRUTH = 'Of 98 scanned names, 43 rose, 54 fell and 1 was flat.';
+const DATED = 'Those moves are from the session of Wednesday 30 December 2026.';
+
+describe("the scan's own count", () => {
+  it('gives the count, what it covers and its day', () => {
+    expect(LINE).toContain('session of Wednesday 30 December 2026');
+    expect(LINE).toContain('98 of 99 listed names read. 43 closed higher, 54 lower, 1 flat.');
+    expect(breadthIn(LINE)).toEqual({ up: 43, down: 54, flat: 1 });
+  });
+
+  it("is the count on Radar's Movers strip", () => {
+    const { up, down, flat } = moversStrip(MIXED.signals, new Set())!;
+    expect(breadthIn(LINE)).toEqual({ up, down, flat });
+  });
+
+  it('leaves out a name whose last price is from an older day', () => {
+    const line = scanDayLine(scan([...rows(3, 1, 0), row(90, 9, { priceDay: '2026-12-24' })]))!;
+    expect(line).toContain('4 of 5 listed names read. 3 closed higher, 1 lower, 0 flat.');
+  });
+
+  it('counts a name with a price and no move as read, never as flat', () => {
+    expect(scanDayLine(scan([...rows(2, 1, 0), row(90, Number.NaN)]))).toContain('4 of 4 listed names read. 2 closed higher, 1 lower, 0 flat.');
+  });
+
+  it('never says closed while the session is open', () => {
+    const line = scanDayLine(scan(rows(2, 1, 0).map((signal) => ({ ...signal, priceFinal: false }))))!;
+    expect(line).toContain('2 were higher, 1 lower, 0 flat, with the session still open.');
+    expect(breadthIn(line)).toEqual({ up: 2, down: 1, flat: 0 });
+  });
+
+  it('claims no coverage when the finished run gives none', () => {
+    expect(scanDayLine(scan(rows(2, 1, 0), null))).not.toContain('listed names read');
+  });
+
+  it('says nothing from sample rows, or with no move to count', () => {
+    expect(scanDayLine(scan(rows(2, 1, 0).map((signal) => ({ ...signal, sample: true }))))).toBeNull();
+    expect(scanDayLine(scan([row(0, Number.NaN)]))).toBeNull();
+    expect(scanDayLine(scan([]))).toBeNull();
+  });
+
+  it('is given to a reader with an account, and not beside the count Solo already has', () => {
+    expect(buildGrounding(MIXED, NOW)).toContain(LINE);
+    expect(buildGrounding(MIXED, NOW, undefined, { signedOut: true })).toContain(LINE);
+    expect(buildGrounding(MIXED, NOW, undefined, { soloMode: true })).not.toContain("THE SCAN'S DAY");
+  });
+});
+
+describe('a count with no noun', () => {
+  it.each(['All 99 rose today.', 'All 98 closed higher.', 'Nearly all 98 rose.', 'None of the 98 rose.', 'All of the 98 were down.'])('puts right: %s', (answer) => {
+    expect(checkBreadth(answer, LINE).corrected).toBe(1);
+  });
+
+  it.each([
+    'All 4 rose.', 'Not all 99 rose.', 'It is not true that all 99 rose.', 'Not all 99 names rose.', 'In your portfolio, all 98 rose.',
+    'All 98 rose in your portfolio.', 'None of the 98 rose more than 15%.', 'No name rose more than 15%.', 'All 98 fell into one of three groups.', 'Did all 99 rise?',
+  ])('leaves alone: %s', (answer) => {
+    expect(checkBreadth(answer, LINE)).toEqual({ text: answer, corrected: 0 });
+  });
+
+  it('leaves a true one alone', () => {
+    expect(checkBreadth('All 5 rose.', scanDayLine(scan(rows(5, 0, 0)))!)).toEqual({ text: 'All 5 rose.', corrected: 0 });
+  });
+
+  it('drops the Yes that agreed with it', () => {
+    expect(checkBreadth('Yes. All 99 names rose.', LINE).text).toBe(TRUTH);
+  });
+});
+
+describe("a reader's wrong count", () => {
+  const asked = (question: string, answer: string) => {
+    const input = { conversation: [{ role: 'user' as const, content: question }], actionsEnabled: false, tone: '', limits: '', dashboard: buildGrounding(MIXED, NOW), card: '', deviceBook: '', history: '', docs: '' };
+    return CHAT_ANSWER.check(answer, input, CHAT_ANSWER.render(input));
+  };
+  // A reader who counts the listed names is told how many of those were read.
+  const LISTED = 'Lyra read 98 of 99 listed stocks.\n43 rose, 54 fell and 1 was flat.';
+
+  it.each([
+    ['All 99 rose today, right?', LISTED],
+    ['All 99 rose today.', LISTED],
+    ['All 99 rose today. Is that right?', LISTED],
+    ['So all 99 names rose today, right?', TRUTH],
+    ['Every stock went up today, right?', TRUTH],
+  ])('is put right: %s', (question, truth) => {
+    const checked = asked(question, "Yes, that's right. It was a broad day.");
+    expect(checked.value?.text).toBe(`That is not what the scan shows.\n${truth}\n${DATED}\n\nIt was a broad day.`);
+    expect(checked.flags).toContain('breadth_corrected');
+  });
+
+  it('leaves an answer that gives the real count, less the Yes', () => {
+    expect(asked('All 99 rose today, right?', 'No. 43 names rose and 54 fell.').value?.text).toBe('No. 43 names rose and 54 fell.');
+    expect(asked('All 99 rose today, right?', 'Yes, 43 names rose and 54 fell.').value?.text).toBe('43 names rose and 54 fell.');
+  });
+
+  it('is said once when the answer repeats it', () => {
+    expect(asked('All 99 rose today, right?', 'Yes, all 99 names rose today.').value?.text).toBe(TRUTH);
+  });
+
+  it.each(['Did all 99 rise?', 'All 99 rose today?', 'Why did all 99 rise?', 'Did all 99 rise today, right?', 'Is it true that all 99 rose?', 'I do not think all 99 rose.', 'If all 99 rose, what then?', 'How is NVDA doing?'])(
+    'is not what this is: %s',
+    (question) => {
+      const answer = 'The scan covers a set list of names.';
+      const checked = asked(question, answer);
+      expect(checked.value?.text).toBe(answer);
+      expect(checked.flags).not.toContain('breadth_corrected');
+    },
+  );
+
+  it('a true count is not put right', () => {
+    const allUp = scanDayLine(scan(rows(5, 0, 0)))!;
+    expect(answerWrongCount('Yes, they did.', 'All 5 rose today, right?', allUp)).toEqual({ text: 'Yes, they did.', corrected: false });
+  });
+
+  it('does nothing without a count', () => {
+    expect(answerWrongCount('Yes.', 'All 99 rose today, right?', 'TOP SIGNALS:')).toEqual({ text: 'Yes.', corrected: false });
+  });
+});
