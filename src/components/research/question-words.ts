@@ -1,5 +1,7 @@
+import { formatSharePrice } from '@/lib/format';
 import { dayLabel, localDayIso } from '@/lib/local-day';
-import { newOnes, tickerNow, type Evidence, type Figures, type ResearchQuestion } from '@/lib/research-questions';
+import { newOnes, tickerNow, type Crossed, type Evidence, type Figures, type ResearchQuestion } from '@/lib/research-questions';
+import { tradeCurrency } from '@/lib/symbols';
 import type { Look } from '@/lib/use-research-questions';
 import type { CurrentSnapshot } from '@/components/research/ResearchQueueView';
 
@@ -63,3 +65,13 @@ export function figuresOf(current: CurrentSnapshot | undefined): Figures {
     ...(typeof current.score === 'number' && Number.isFinite(current.score) ? { score: current.score, ...(current.scoreDay ? { scoreDay: current.scoreDay } : {}) } : {}),
   };
 }
+
+/** The scan's score for each company it read, with its day. A sample name has none. */
+export const scoresOf = (signals: readonly { symbol: string; score: number | null; scoredDay?: string | null; sample?: boolean }[]): Record<string, Figures> =>
+  Object.fromEntries(signals.flatMap(({ symbol, score, scoredDay, sample }) =>
+    (sample || typeof score !== 'number' || !Number.isFinite(score) ? [] : [[symbol, { score, ...(scoredDay ? { scoreDay: scoredDay } : {}) }] as const])));
+
+export const UNDER_LIMIT = 'Went under your limit';
+/** "Closed at US$188.40 on Tue 29 Dec" */
+export const crossedWords = ({ kind, hit }: Crossed, symbol: string): string =>
+  (kind === 'price' ? `Closed at ${formatSharePrice(hit.at, tradeCurrency(symbol))} on ${dayLabel(hit.day)}` : `Scored ${hit.at} at the close of ${dayLabel(hit.day)}`);

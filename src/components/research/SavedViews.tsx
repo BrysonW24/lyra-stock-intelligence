@@ -37,7 +37,7 @@ export function SavedViews({ show, question, current, watchlist, mode, unavailab
           {/* A failed read keeps the saved names, which live on the device, and draws no figure for them. */}
           {side === 'names'
             ? <ResearchQueueView current={current} watchlist={watchlist} mode={mode} unavailable={unavailable} />
-            : <QuestionsList current={unavailable ? {} : current} />}
+            : <QuestionsList current={unavailable ? null : current} />}
         </>
       )}
     </div>
