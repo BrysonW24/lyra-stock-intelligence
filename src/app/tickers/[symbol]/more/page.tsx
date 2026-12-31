@@ -12,6 +12,7 @@ import { MoreRow } from '@/components/tickers/MoreRow';
 import { NextCatalyst, earningsLine } from '@/components/tickers/TickerInsightsPanel';
 import { FundamentalsPanel } from '@/components/tickers/TickerFundamentals';
 import { CompanyHealth } from '@/components/tickers/CompanyHealth';
+import { PriceAgainstFiledProfit } from '@/components/tickers/PriceAgainstFiledProfit';
 import { PriceAgainstOthers } from '@/components/tickers/PriceAgainstOthers';
 import { InsiderFilingsPanel } from '@/components/tickers/InsiderFilingsPanel';
 import { InsiderCount } from '@/components/tickers/InsiderCount';
@@ -27,6 +28,7 @@ import { getInsiderFilings, getInsiderFilingsKept } from '@/lib/emerging-winner/
 import { getTickerFundamentals } from '@/lib/fundamentals-live';
 import { readDailyScores } from '@/lib/daily-scores';
 import { localDayIso } from '@/lib/local-day';
+import { sourceName } from '@/lib/price-context';
 import { isRetired } from '@/lib/retired-symbols';
 import { EODHD_ASX_SOURCE, readAsxFundamentals } from '@/lib/market/eodhd-asx';
 import { listedByNameOnly } from '@/lib/market/listed-company';
@@ -196,6 +198,19 @@ export default async function TickerMorePage({ params, searchParams }: MorePageP
             <ul>
               <MoreRow id="figures" name="Company figures" line={figures.status === 'ok' ? `${figuresLine(figures)} · stored ${dayWords(figures.fundamentals.snapshotDate.slice(0, 10))}` : figuresLine(figures)} tone={figuresFailed ? 'trouble' : 'flat'} symbol={signal.symbol} open={open} view={view}>
                 <FundamentalsPanel symbol={signal.symbol} read={figures} />
+                {/* The P/E Lyra works out itself, with what makes it: the supplier's above cannot be traced. A made-up row has no filings. */}
+                {open.includes('figures') && !signal.sample ? (
+                  <Suspense fallback={<p className="mt-3 text-xs text-ink-3">Reading its filed profit.</p>}>
+                    <PriceAgainstFiledProfit
+                      symbol={signal.symbol}
+                      price={signal.close}
+                      priceDay={priceDayOf(signal)}
+                      tickers={data.tickers}
+                      signals={data.signals}
+                      supplier={figures.status === 'ok' && figures.fundamentals.pe !== null ? sourceName(figures.fundamentals.source?.name) ?? 'a data supplier' : null}
+                    />
+                  </Suspense>
+                ) : null}
                 {/* Read from SEC only once the row is open; it follows the stored figures, so neither waits on the other. */}
                 {open.includes('figures') ? (
                   <Suspense fallback={null}>

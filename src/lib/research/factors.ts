@@ -28,6 +28,7 @@
  * NO VALUE IS NEVER NOUGHT. It comes with its reason, and `not-read` (the store did not answer) is kept apart from
  * `not-collected` (it answered, and Lyra holds none).
  */
+import { hasEndedBy } from '@/lib/ended-listings';
 import { oldestCountingPeriod } from '@/lib/world-radar';
 import { FACT_DAYS, INSIDER_DAYS, MIN_PEERS } from '@/lib/ingestion/company-facts';
 import type { FilingRow } from '@/lib/investor-filings';
@@ -453,7 +454,9 @@ export async function readStoredFactors(
   };
   const tickers = await all<{ symbol: string }>('stock_tickers', 'symbol', ['symbol'], (q) => q.eq('is_active', true).eq('scan_enabled', true));
   if (!tickers) return null;
-  const symbols = tickers.map((row) => row.symbol);
+  // A company that has left the market is not ranked from its last figures, even while the scan's list still has it.
+  const today = nyParts(now).date;
+  const symbols = tickers.map((row) => row.symbol).filter((symbol) => !hasEndedBy(symbol, today));
   const since = (days: number) => new Date(now.getTime() - days * DAY_MS).toISOString();
   const until = now.toISOString();
 

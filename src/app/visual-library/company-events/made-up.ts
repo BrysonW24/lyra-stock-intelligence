@@ -1,5 +1,6 @@
 import { doingViews, type Closes } from '@/components/tickers/how-it-is-doing';
 import { whatIsNew, type NewItem, type NewReason } from '@/components/tickers/what-is-new';
+import type { CorporateActions } from '@/lib/market/corporate-actions';
 import { isTradingDayOn } from '@/lib/market-calendar';
 
 /** Northwind Robotics is made up, and so is every close, filing and award here. One close is missing, as a source can leave one out. */
@@ -22,3 +23,12 @@ const REASONS: NewReason[] = [
 const RESULTS: NewItem = { id: 'results', kind: 'results', title: 'Sales up 22% on a year earlier', meta: 'Results to 31 Oct · announced 10 Dec', value: 'US$412m', href: 'https://www.sec.gov/', day: '2026-12-10', dated: { kind: 'published', at: '2026-12-10T21:20:00Z' } };
 
 export const ITEMS = whatIsNew(REASONS, RESULTS);
+
+const paid = (exDate: string, amount: number) => ({ exDate, amount });
+const NONE_YET: CorporateActions = { currency: 'USD', dividends: [], splits: [], readAt: '2026-12-30T22:00:00Z' };
+/** What each address of the page shows: `?state=none`, `?state=failed`, or four dividends and a split without one. */
+export const ACTIONS: Record<string, CorporateActions | null> = {
+  data: { ...NONE_YET, dividends: [paid('2026-03-20', 0.575), paid('2026-06-22', 0.575), paid('2026-09-21', 0.65), paid('2026-12-21', 0.65)], splits: [{ date: '2026-08-06', factor: 4, label: '4-for-1' }] },
+  none: NONE_YET,
+  failed: null,
+};

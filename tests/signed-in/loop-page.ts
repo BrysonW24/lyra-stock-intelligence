@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { Locator, Page, TestInfo } from '@playwright/test';
+import type { Locator, Page, Request, TestInfo } from '@playwright/test';
 import { STAND_IN } from '../../playwright.signed-in.config';
 import { expect } from '../e2e/support';
 // @ts-expect-error a plain Node file, loaded as it is before the app's server starts
@@ -43,4 +43,21 @@ export async function pictures(page: Page, info: TestInfo, name: string) {
 /** Waits until the app has started on this part of the page. Typed or pressed sooner, an amount is wiped and a button does nothing (run 51686578103). */
 export async function started(control: Locator) {
   await expect.poll(() => control.evaluate((element) => Object.keys(element).some((key) => key.startsWith('__reactProps')))).toBe(true);
+}
+
+/**
+ * Presses a button that saves, and waits for what the page asks for next: itself again, with the change in it. Leaving
+ * before that answer is in makes Safari's engine call it failed, and Next.js then opens the page a second time by itself.
+ * The page can stop reading an answer once it has what it needs. Playwright calls that failed and its `finished()` never
+ * returns, so either end will do, and the answer must have been a good one.
+ */
+export async function pressAndSettle(page: Page, button: Locator, said: string) {
+  const readAgain = (request: Request) => {
+    const url = new URL(request.url());
+    return url.pathname === '/holdings' && url.searchParams.has('_rsc') && !request.headers()['next-router-prefetch'];
+  };
+  const ended = Promise.race([page.waitForEvent('requestfinished', readAgain), page.waitForEvent('requestfailed', readAgain)]);
+  await button.click();
+  await expect(page.getByText(said)).toBeVisible();
+  expect((await (await ended).response())?.status(), 'the holdings were not read again').toBe(200);
 }

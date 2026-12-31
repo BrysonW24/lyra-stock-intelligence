@@ -106,6 +106,17 @@ describe('the strip', () => {
     expect(container.firstChild).toBeNull();
   });
 
+  it('says how many names have no new price once that is more than one in ten, and nothing below it', () => {
+    const run = (count: number) => ({ status: 'success', finishedAt: before(0.2), late: { names: Array.from({ length: count }, (_, i) => `N${i}`), of: 99 } });
+    const { container, rerender } = render(<ScanAgeStrip run={run(9)} />);
+    expect(container.firstChild).toBeNull();
+    rerender(<ScanAgeStrip run={run(37)} />);
+    expect(words(screen.getByTestId('scan-age'))).toContain('37 of 99 names are not up to date.');
+    expect(words(screen.getByTestId('scan-age'))).toContain('Lists are missing them for now.');
+    expect(screen.getByRole('link', { name: 'See which' }).getAttribute('href')).toBe('/radar?show=behind');
+    expect(renderToString(<ScanAgeStrip run={run(37)} start={scanAge(run(37), NOW)} />)).toContain('37 of 99');
+  });
+
   it('is for widths under 640px only, where the header mark is not drawn', () => {
     render(<ScanAgeStrip run={{ status: 'success', finishedAt: before(30) }} />);
     expect(screen.getByTestId('scan-age').className.split(/\s+/)).toContain('sm:hidden');

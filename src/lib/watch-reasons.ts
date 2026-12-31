@@ -109,13 +109,13 @@ function inOrder(a: SignalRow, b: SignalRow): number {
  * listed. The score orders the list and is never shown with it.
  *
  * `unread` counts the names left out only because their row is the hourly scan's, so no reason could be read
- * for them. With no names and some unread, "nothing to watch" would not be true, and the card must not say it.
+ * for them, or because they have no new price (`late`). With no names and some unread, "nothing to watch" would not be true, and the card must not say it.
  */
 export function onesToWatch(signals: readonly SignalRow[], mine: readonly string[], solo = false): { ones: OneToWatch[]; unread: number } {
   const have = new Set(mine);
   const strong = signals.filter((signal) => !signal.sample && isStrongSetup(signal.status) && isKnown(signal.score) && !have.has(signal.symbol)).sort(inOrder);
   return {
-    ones: strong.map((signal) => ({ signal, reasons: watchReasons(signal, solo) })).filter((one) => one.reasons.length > 0),
-    unread: strong.filter((signal) => isStoredRead(signal, solo)).length,
+    ones: strong.filter((signal) => !signal.late).map((signal) => ({ signal, reasons: watchReasons(signal, solo) })).filter((one) => one.reasons.length > 0),
+    unread: strong.filter((signal) => signal.late || isStoredRead(signal, solo)).length,
   };
 }

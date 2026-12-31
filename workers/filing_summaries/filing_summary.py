@@ -154,8 +154,8 @@ def cik_map(get: Callable[[str], bytes]) -> dict[str, int]:
 
 
 def another_company(symbol: str, cik: int, submissions: dict[str, Any]) -> bool:
-    """True when the SEC's reply gives another company's number, or lists tickers and not this one."""
-    if "cik" in submissions and str(submissions["cik"]).strip().lstrip("0") != str(cik):
+    """True when the SEC's reply gives another company's number or none at all, or lists tickers and not this one."""
+    if str(submissions.get("cik") or "").strip().lstrip("0") != str(cik):
         return True
     listed = {str(t).upper().replace(".", "-") for t in submissions.get("tickers") or [] if t}
     return bool(listed) and symbol.upper().replace(".", "-") not in listed
@@ -332,7 +332,7 @@ def run(
         try:
             submissions = json.loads(get(SUBMISSIONS.format(cik=cik)))
             if another_company(symbol, cik, submissions):
-                raise ValueError("the reply is another company's")
+                raise ValueError("the reply is another company's, or names none")
             candidates += recent_filings(symbol, cik, submissions, since)
         except Exception as exc:  # noqa: BLE001 - one company failing must not stop the rest
             LOGGER.warning("filing summaries: %s submissions unread (%s)", symbol, type(exc).__name__)

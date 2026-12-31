@@ -16,6 +16,7 @@
  */
 import { Fragment, useId, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
 import Link from 'next/link';
+import { CircleDollarSign } from 'lucide-react';
 import { SKELETON } from '@/components/phone/Figure';
 import { loadsAhead } from '@/components/kitLink';
 import { LogoTile } from '@/components/LogoTile';
@@ -237,7 +238,7 @@ export function LinesChart({
  * dark part, as explore-emerging-winners-v3.html draws "Ranked" beside "Not ranked".
  * A `DayMark` names the days of a `DatesLine` ("Tonight", "An edition", "None").
  */
-export type ChartKey = { name: string; value?: string } & ({ slot: SeriesSlot | StatusTone | DayMark | 'index' | 'own' | 'ring' } | { slot: 'number'; number: number });
+export type ChartKey = { name: string; value?: string } & ({ slot: SeriesSlot | StatusTone | DayMark | 'index' | 'own' | 'ring' | 'coin' } | { slot: 'number'; number: number });
 
 /**
  * A day that stands for itself on a `DatesLine`, not for a holding, as explore-briefing-v3.html draws a week of
@@ -267,12 +268,14 @@ export function ChartKeys({ keys, label }: { keys: ChartKey[]; label: string }) 
             <NumberDot number={key.number} />
           ) : slot === 'index' ? (
             <span aria-hidden className="w-[16px] shrink-0 border-t-2 border-dashed border-ink-3" />
+          ) : slot === 'coin' ? (
+            <DividendCoin small />
           ) : slot === 'ring' ? (
             <span aria-hidden data-key-ring className="h-[12px] w-[12px] shrink-0 rounded-full border-[3px] border-ink bg-panel" />
           ) : (
             <span aria-hidden className={`${key.slot === 'own' ? ownDot : 'h-[10px] w-[10px]'} shrink-0 rounded-full ${key.slot === 'own' ? 'bg-ink' : isStatus(key.slot) ? STATUS[key.slot] : isDayMark(key.slot) ? DAY_MARK[key.slot] : look(key.slot as SeriesSlot).bg}`} />
           )}
-          <span className={slot === 'index' || slot === 'number' || isStatus(slot) || isDayMark(slot) ? undefined : 'font-semibold text-ink'}>{name}</span>
+          <span className={slot === 'index' || slot === 'number' || slot === 'coin' || isStatus(slot) || isDayMark(slot) ? undefined : 'font-semibold text-ink'}>{name}</span>
           {value ? <span className="tabular-nums">{value}</span> : null}
         </li>
         );
@@ -647,6 +650,7 @@ export function AgainstIndexChart({
   openPin = null,
   onPin,
   pinWords = true,
+  over,
   wash = true,
 }: {
   own: Array<number | null>;
@@ -659,6 +663,8 @@ export function AgainstIndexChart({
   onPin?: (pin: number | null) => void;
   /** `false` draws no words beside the open mark, where the page opens a panel with them under the chart. */
   pinWords?: boolean;
+  /** Anything else drawn in the plot, placed by percent of its width: a split's upright line, its tag in the 40px left above. */
+  over?: ReactNode;
   /** `false` leaves the space between the lines bare, on a page that takes neither side (`MoneyPairChart`). */
   wash?: boolean;
 }) {
@@ -721,7 +727,7 @@ export function AgainstIndexChart({
     return dots.reduce((best, dot) => (away(dot) < away(best) ? dot : best)).place;
   };
   return (
-    <div className="pb-[24px] pr-[48px]">
+    <div className={`pb-[24px] pr-[48px] ${over ? 'pt-[40px]' : ''}`}>
       <div className="relative isolate h-[112px]">
         <svg role="img" aria-label={label} viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 h-full w-full overflow-visible">
           {between ? (
@@ -753,6 +759,7 @@ export function AgainstIndexChart({
           </span>
         ))}
         <FootDays days={days} />
+        {over}
         {inOrder.map(({ pin, place }) => {
           const value = own[pin.at];
           if (!finite(value)) return null;
@@ -1040,6 +1047,18 @@ export function NumberDot({ number, on = false }: { number: number; on?: boolean
 }
 
 const PIN_WORD: Record<PinKind, string> = { buy: 'Bought', sell: 'Sold', dividend: 'Dividend', results: 'Results', insider: 'Insider buying' };
+
+/**
+ * A dividend on the row under a chart (mockups/company-page-dots-v3.html): a coin, 28px, or `small` in the legend. `on` rings
+ * the one that is open. It is silent: its button or the legend's word says what it is.
+ */
+export function DividendCoin({ on = false, small = false }: { on?: boolean; small?: boolean }) {
+  return (
+    <span aria-hidden data-coin className={`grid shrink-0 place-items-center rounded-full border border-line-strong bg-panel text-ink-2 ${small ? 'h-[20px] w-[20px]' : 'h-[28px] w-[28px]'} ${on ? 'ring-[3px] ring-blue' : ''}`}>
+      <CircleDollarSign className={small ? 'h-[12px] w-[12px]' : 'h-[16px] w-[16px]'} />
+    </span>
+  );
+}
 
 /**
  * A mark's shape, 12px, in ink: a triangle pointing up for a buy and down for a sale, a filled dot for a

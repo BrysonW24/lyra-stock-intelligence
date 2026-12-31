@@ -202,7 +202,7 @@ export default async function TickerPage({ params, searchParams }: TickerPagePro
               ) : (
                 bookSentence
               )}
-              {signal.sample ? null : <QuestionsOnStock symbol={signal.symbol} />}
+              {signal.sample ? null : <QuestionsOnStock symbol={signal.symbol} score={signal.sample ? null : signal.score} scoreDay={signal.scoredDay} />}
             </>
           }
           // From stored rows about every scanned company, shared by all readers. A sample row has no evidence behind it.
