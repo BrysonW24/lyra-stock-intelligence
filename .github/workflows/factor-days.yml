@@ -1,0 +1,76 @@
+name: Factor Days
+
+# Once a US trading day, after the scan of the closing bar: the app works out the nine ranking factors of every
+# scanned company and keeps the day in ranking_factor_days (migration 166), so the ranking can later be tested on
+# what Lyra knew then. The app does the work (POST /api/ingestion/factor-days, src/lib/research/factor-day.ts).
+#
+# OFF. The job does not start until the repository variable FACTOR_DAYS_ENABLED is 1, and the app saves nothing
+# until its own FACTOR_DAYS_ENABLED is 1. Only the founder sets either. Migration 166 must be applied first.
+#
+# The scan failed or covered only some names, or the migration is not applied: nothing is saved, the run is red and
+# its answer says why. The second firing is the same New York day, so it saves what the first could not, and changes
+# nothing the first saved. A store that did not answer holds the first firing back. The second, and a run started by
+# hand, save the day with that factor marked not read, and the answer names the store.
+#
+# Free runner, no AI, nothing personal. This repository is public, so its logs are: counts and labels only.
+on:
+  schedule:
+    # 5:25pm in New York in winter, 6:25pm in summer: the closing bar is scanned by 4:47pm there.
+    - cron: '25 22 * * 1-5'
+    # The second try: 7:55pm in New York in winter, 8:55pm in summer. Still the same day there.
+    - cron: '55 0 * * 2-6'
+  workflow_dispatch:
+
+# Least privilege. `actions: write` is only for the keepalive step (see its action for why).
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: factor-days
+  cancel-in-progress: false
+
+jobs:
+  save:
+    if: ${{ vars.FACTOR_DAYS_ENABLED == '1' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: Production
+    env:
+      APP_BASE_URL: ${{ vars.APP_BASE_URL || secrets.APP_BASE_URL }}
+      NOTIFICATION_DISPATCH_SECRET: ${{ secrets.NOTIFICATION_DISPATCH_SECRET }}
+      # The day's last try is every run but the first firing.
+      LAST_TRY: ${{ github.event.schedule == '25 22 * * 1-5' && '0' || '1' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Keep the day's factors
+        run: |
+          if [ -z "$APP_BASE_URL" ] || [ -z "$NOTIFICATION_DISPATCH_SECRET" ]; then
+            echo "::error::APP_BASE_URL or NOTIFICATION_DISPATCH_SECRET is not set, so nothing was saved."
+            exit 1
+          fi
+          STATUS=$(curl -s -m 90 -o "$RUNNER_TEMP/factor-days-body" -w '%{http_code}' \
+            -X POST "$APP_BASE_URL/api/ingestion/factor-days?last=$LAST_TRY" \
+            -H "x-notification-secret: $NOTIFICATION_DISPATCH_SECRET") || true
+          echo "factor days HTTP $STATUS"
+          # Named counts and labels only, never the answer itself.
+          jq -c '{status, day, reason, detail, companies, added, already, ranked, measured, unread}' "$RUNNER_TEMP/factor-days-body" 2>/dev/null || echo "no counts in the answer"
+          if [ "$STATUS" != "200" ]; then exit 1; fi
+
+      - name: Keepalive (reset the 60-day cron auto-disable clock)
+        if: always()
+        uses: ./.github/actions/keepalive
+        with:
+          token: ${{ github.token }}
+
+      # The first firing can be early for a late scan. Only the day's last try, or a run started by hand, pages.
+      - name: Page the operator
+        if: ${{ failure() && github.event.schedule != '25 22 * * 1-5' }}
+        uses: ./.github/actions/notify-failure
+        with:
+          title: Lyra factor days - today's ranking factors were not kept
+          detail: Nothing was saved for the day. The run's answer says why. A day missed is not made up later.
+          telegram-bot-token: ${{ secrets.OPS_TELEGRAM_BOT_TOKEN }}
+          telegram-chat-id: ${{ secrets.OPS_TELEGRAM_CHAT_ID }}
+          slack-webhook: ${{ secrets.OPS_SLACK_WEBHOOK_URL }}
