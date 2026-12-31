@@ -69,7 +69,7 @@ export function FactorCard({ signal, solo }: { signal: SignalRow; solo: boolean 
       href={`/tickers/${signal.symbol}`}
       className="flex min-w-0 flex-col gap-1.5 rounded-cell border border-line bg-panel p-2 transition hover:border-line-hair"
     >
-      <div className="flex items-center gap-1.5">
+      <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
         <TickerLogo symbol={signal.symbol} companyName={signal.companyName} size={14} />
         <span className="truncate font-mono text-xs font-semibold text-ink">{signal.symbol}</span>
         <span className={`ml-auto shrink-0 font-mono text-xs tabular-nums ${toneClass(comparedDelta(signal))}`}>

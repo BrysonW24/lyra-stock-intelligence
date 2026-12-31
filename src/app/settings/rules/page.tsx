@@ -122,7 +122,7 @@ export default async function StrategyRulesPage() {
                 </ul>
               </OpeningRow>
             ))}
-            <PlainRow name="Rules in use" value={SCORE_RULES_VERSION.replaceAll("_", " ")} />
+            <PlainRow name="Rules in use" value={SCORE_RULES_VERSION.replace(/^.*_v/, "Version ")} />
           </ListCard>
         </div>
         <SourceLine words="Fixed rules, the same for everyone." href={howItWorks("score")} linkLabel="How the score works" />
