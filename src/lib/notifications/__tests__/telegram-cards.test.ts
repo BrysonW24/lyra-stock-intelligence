@@ -276,7 +276,7 @@ describe('a new strong setup', () => {
 });
 
 describe('which prices a printed score is from', () => {
-  const times = (text: string) => text.split(HOURLY.replace("'", '&#39;')).length + text.split(HOURLY).length - 2;
+  const times = (text: string) => text.split(HOURLY.replaceAll("'", '&#39;')).length + text.split(HOURLY).length - 2;
   const digestText = (body: string) =>
     buildTelegramTextForEvent(event({ type: 'daily_digest', title: 'Today', body, triggerReason: 'Scheduled daily digest', relatedEntityType: undefined, relatedEntityId: undefined, dedupeKey: 'daily_digest:u1:x', payload: {} }));
 
@@ -796,7 +796,7 @@ describe('sent through the dispatcher', () => {
   type Sent = { text: string; reply_markup?: { inline_keyboard: { text: string; url?: string }[][] } };
   let fetchMock: ReturnType<typeof vi.fn>;
   const sent = (): Sent[] =>
-    fetchMock.mock.calls.filter(([target]) => String(target).includes('api.telegram.org')).map(([, init]) => JSON.parse(String((init as RequestInit).body)) as Sent);
+    fetchMock.mock.calls.filter(([target]) => String(target).startsWith('https://api.telegram.org/')).map(([, init]) => JSON.parse(String((init as RequestInit).body)) as Sent);
 
   const tables = (): Record<string, Row[]> => ({
     user_alert_preferences: [{ user_id: 'u1', quiet_hours_enabled: false, telegram_enabled: true, min_signal_score: 40, alert_mode: 'live' }],
