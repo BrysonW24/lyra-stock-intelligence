@@ -362,6 +362,23 @@ class SupabaseRepository:
         ).execute()
         return len(records)
 
+    def keep_refusal(self, symbol: str, timeframe: str, kind: str, reason: str, bars: list[list], day: date) -> bool:
+        """Keep the first refused set of a kind for this company today (migration 177), so it can be looked at. It never
+        stops a scan: until the migration is applied, or if the save fails, the refusal is only in the run's log."""
+        if not self.client or not bars:
+            return False
+        try:
+            self.client.table("price_refusals").upsert(
+                {"symbol": symbol, "timeframe": timeframe, "day": day.isoformat(), "kind": kind, "reason": reason[:500], "bars": bars},
+                on_conflict="symbol,timeframe,day,kind",
+                ignore_duplicates=True,
+                returning=_NO_ECHO,
+            ).execute()
+            return True
+        except Exception as exc:  # noqa: BLE001 - a record of a scan must never stop one
+            logger.warning("A refused set of prices was not kept: %s", type(exc).__name__)
+            return False
+
     def save_indicator(self, indicator: IndicatorSnapshot) -> int:
         if not self.client:
             return 0
