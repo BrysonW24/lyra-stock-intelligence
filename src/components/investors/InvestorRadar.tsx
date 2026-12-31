@@ -200,7 +200,7 @@ function ManagerMoves({ inv, moves, year, smallCapSet, names }: { inv: Investor;
           </div>
         </section>
       ) : null}
-      <LinedList title="The names today" lines={priced.length > 0 && closes.status !== 'failed'} drawn={drawn.size > 0} range={range}>
+      <LinedList title="The names today" lines={priced.length > 0 && (closes.status !== 'failed' || drawn.size > 0)} drawn={drawn.size > 0} range={range}>
         {moves.map((move, i) => (
           <PositionRow
             key={`${move.symbol}-${move.action}-${i}`}
@@ -501,7 +501,7 @@ export function InvestorRadar({ investors, themesBySlug, smallCapSymbols, filing
           <>
             <LinedList
               title="Held by several"
-              lines={closes.status !== 'failed'}
+              lines={closes.status !== 'failed' || drawn.size > 0}
               drawn={drawn.size > 0}
               range={range}
               head={<p className="text-xs text-ink-3">{`Counts each manager's ${HOLDINGS_READ} largest holdings only${quarter ? `, for the quarter to ${dayWritten(quarter)}` : ''}.`}</p>}

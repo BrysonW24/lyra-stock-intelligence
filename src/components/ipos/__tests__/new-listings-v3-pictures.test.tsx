@@ -186,6 +186,12 @@ describe('the charts', () => {
     expect(document.querySelector('[data-date-dot]')).toBeNull();
     expect(rowNames()).toEqual(['NEW', 'NIL', 'TOP', 'UPP', 'DWN']);
     expect(said()).toContain('The daily closes could not be read just now, so the Return column is empty.');
+    // A phone has no Return column, so it has words of its own beside the button.
+    const again = screen.getByRole('button', { name: 'Try again to read the prices' });
+    const phone = screen.getByText('The daily closes could not be read just now.');
+    expect(phone.className).toContain('md:hidden');
+    expect(phone.className).not.toContain('max-md:hidden');
+    expect(phone.parentElement!.contains(again)).toBe(true);
   });
 
   it('fills the table with the same change, and says what it is measured from', async () => {

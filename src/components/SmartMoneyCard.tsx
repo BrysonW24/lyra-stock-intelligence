@@ -200,7 +200,7 @@ export function SmartMoneyCard({ items: given = EXAMPLE_ROWS, live = false, book
   const closes = useRowCloses(shown.filter(hasPrice).map((item) => item.ticker));
   const drawn = new Map(shown.filter(hasPrice).flatMap(({ ticker }) => (closes.rows[ticker] ? [[ticker, percentFromStart(closes.rows[ticker].line)] as const] : [])));
   const range = oneScale([...drawn.values()]);
-  const lines = shown.some(hasPrice) && closes.status !== 'failed';
+  const lines = shown.some(hasPrice) && (closes.status !== 'failed' || drawn.size > 0);
   // Both lines of a price keep their room while it is read, then say it was not. A name whose company is not confirmed has none to
   // wait for, and where the whole read failed the page says so once.
   const priceOf = (item: SmartMoneyItem) => {
