@@ -204,7 +204,7 @@ function periodFrom(start: string | null, length: number, exchange: Exchange): P
 const pctMove = (from: number, to: number): number => (to / from - 1) * 100;
 
 /** The ticker a company trades under on a day, following any change of ticker. Null once its listing has ended. */
-function tickerOn(symbol: string, day: string): string | null {
+export function tickerOn(symbol: string, day: string): string | null {
   let ticker = symbol;
   let since = '';
   for (;;) {
