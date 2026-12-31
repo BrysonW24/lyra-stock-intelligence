@@ -3,6 +3,7 @@ import { ChevronRight } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { LogoTile } from '@/components/LogoTile';
 import { Action, ICON, ListCard, Notice, SourceLine } from '@/components/ScreenKit';
+import { TryAgain } from '@/components/TryAgain';
 import { PageHeader } from '@/components/ScreenKitForms';
 import { FiledPrice } from '@/components/filings/OpenedFiling';
 import { ChangedCard } from '@/components/filings/ChangedCard';
@@ -41,7 +42,10 @@ export default async function FilingSummaryPage({ params }: { params: Promise<{ 
         <div className="mx-auto max-w-3xl space-y-3 pb-28 xl:pb-6">
           {report ? <ChangedCard comparison={report} /> : null}
           {summary === 'unread' ? (
-            <Notice kind="trouble" headline="Lyra could not check for a summary." lines={['Try again later.', 'The filing itself is on SEC EDGAR.']} />
+            <>
+              <Notice kind="trouble" headline="Lyra could not check for a summary." lines={['The filing itself is on SEC EDGAR.']} />
+              <TryAgain />
+            </>
           ) : <Notice headline="Lyra has not summarised this filing." lines={['Only new filings from the companies Lyra scans are summarised, and only when every line can be checked against the filing.', 'The filing itself is on SEC EDGAR.']} />}
           {report ? <Action wide external href={report.url}>Open on SEC EDGAR</Action> : (
             <Action wide external href={`https://www.sec.gov/edgar/search/#/q=%22${accession}%22`}>Find it on SEC EDGAR</Action>
@@ -75,7 +79,12 @@ export default async function FilingSummaryPage({ params }: { params: Promise<{ 
           />
         ) : null}
         <FiledPrice symbol={summary.symbol} form={summary.form} filed={summary.filed} covers={covers} />
-        {comparison === 'unread' && ['10-K', '10-Q'].includes(summary.form) ? <Notice headline="Lyra could not check what changed." lines={['Try again later.']} /> : null}
+        {comparison === 'unread' && ['10-K', '10-Q'].includes(summary.form) ? (
+          <>
+            <Notice headline="Lyra could not check what changed." />
+            <TryAgain />
+          </>
+        ) : null}
         {comparison && comparison !== 'unread' ? <ChangedCard comparison={comparison} /> : null}
         <ListCard title="What the filing says" sub={`AI summary · ${readMinutes(summary)} min read`} foot={['Each line opens the passage it came from.']}>
           {summary.lines.map((line) => (
