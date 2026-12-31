@@ -367,7 +367,8 @@ function WeightFlip({ weights }: { weights: NonNullable<Evidence['weights']> }) 
 
 function LeakageChart({ steps }: { steps: NonNullable<Evidence['leakage']> }) {
   if (!steps.length) return null;
-  const W = 720;
+  // Its card is 688 wide on a small laptop: any wider and the last label starts cut off.
+  const W = 680;
   const H = 230;
   const padT = 22;
   const padB = 50;
