@@ -90,9 +90,10 @@ it('gives the newest correction, or the first save when asked for it', async () 
 it('reads every company of one day past the first page, ready to rank', async () => {
   const names = Array.from({ length: 1001 }, (_, i) => `Z${String(i).padStart(4, '0')}`);
   const client = database([...names.map((name, i) => row(name, '2026-12-01', 0, i / 1001)), row('AAA', '2026-12-02')]);
-  const days = daysOf(await readFactorDay('2026-12-01', { client }));
-  expect(days).toHaveLength(1001);
-  expect(rank(days as Exclude<typeof days, string>, 'recovery')[0]).toMatchObject({ symbol: 'Z1000', rank: 1 });
+  const answer = await readFactorDay({ day: '2026-12-01', client });
+  if (answer.status !== 'read') throw new Error(answer.status);
+  expect(answer.companies).toHaveLength(1001);
+  expect(rank(answer.companies, 'recovery')[0]).toMatchObject({ symbol: 'Z1000', rank: 1 });
 });
 
 it('never calls a failed read an empty one', async () => {
@@ -103,5 +104,30 @@ it('never calls a failed read an empty one', async () => {
   expect(await ask(database([], { page: 0, code: '57014' }))).toEqual({ status: 'not-read' });
   expect(await ask({ from: () => { throw new Error('down'); } })).toEqual({ status: 'not-read' });
   const long = Array.from({ length: 1001 }, (_, i) => row(`Z${i}`, '2026-12-01'));
-  expect(await readFactorDay('2026-12-01', { client: database(long, { page: 1, code: '57014' }) })).toEqual({ status: 'not-read' });
+  expect(await readFactorDay({ day: '2026-12-01', client: database(long, { page: 1, code: '57014' }) })).toEqual({ status: 'not-read' });
+});
+
+it('gives the newest day when none is named, whole, with the companies nothing was read for', async () => {
+  const bare = { ...row('BBB', '2026-12-02', 0, null), missing: Array(9).fill('not-read') };
+  const client = database([row('AAA', '2026-12-01'), row('CCC', '2026-12-01'), row('AAA', '2026-12-02'), bare]);
+  const answer = await readFactorDay({ expect: ['AAA', 'bbb', 'CCC'], client });
+  expect(answer).toMatchObject({ status: 'read', day: '2026-12-02', rulesVersion: 'factors-1 weights-1', lacking: ['CCC'], companies: [{ symbol: 'AAA' }, { symbol: 'BBB' }] });
+  if (answer.status !== 'read') throw new Error(answer.status);
+  // Kept as saved: "did not load" is never turned into "none held".
+  expect(answer.companies[1]!.readings.map((one) => one.missing)).toEqual(Array(9).fill('not-read'));
+});
+
+it('says a day has mixed rules, and corrects every company or none', async () => {
+  const client = database([row('AAA', '2026-12-01'), row('BBB', '2026-12-01', 0, 0.5), { ...row('BBB', '2026-12-01', 1, 0.25), rules_version: 'factors-2 weights-1' }]);
+  expect(await readFactorDay({ client })).toMatchObject({ rulesVersion: null, companies: [{ correction: null }, { correction: 'reason 1' }] });
+  expect(await readFactorDay({ corrected: false, client })).toMatchObject({ rulesVersion: 'factors-1 weights-1', companies: [{ correction: null }, { correction: null }] });
+});
+
+it('keeps no day saved apart from a newest day that could not be read', async () => {
+  expect(await readFactorDay({ client: database([]) })).toEqual({ status: 'none-saved' });
+  expect(await readFactorDay({ day: '2026-12-05', client: database([row('AAA', '2026-12-01')]) })).toEqual({ status: 'none-saved' });
+  expect(await readFactorDay({ client: null })).toEqual({ status: 'no-database' });
+  expect(await readFactorDay({ client: database([], { page: 0, code: 'PGRST205' }) })).toEqual({ status: 'not-applied' });
+  expect(await readFactorDay({ client: database([row('AAA', '2026-12-01')], { page: 0, code: '57014' }) })).toEqual({ status: 'not-read' });
+  expect(await readFactorDay({ client: database([row('AAA', '2026-12-01')], { page: 1, code: '57014' }) })).toEqual({ status: 'not-read' });
 });
