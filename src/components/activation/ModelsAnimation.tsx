@@ -94,7 +94,7 @@ export function ModelsAnimation({ onComplete }: ModelsAnimationProps) {
                   <span className="truncate font-mono text-[11px] uppercase tracking-[0.06em] text-ink-3">{d.label}</span>
                   <span className="font-mono text-[11px] font-semibold text-ink">{d.value}</span>
                 </div>
-                <div className="h-1 overflow-hidden rounded-full bg-well">
+                <div className="h-1 overflow-hidden rounded-full bg-track">
                   <div
                     className="h-full rounded-full bg-gradient-to-r from-blue-deep to-positive"
                     style={{

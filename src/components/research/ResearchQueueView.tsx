@@ -1,10 +1,11 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Bookmark } from 'lucide-react';
-import { loadQueue, QUEUE_EVENT, removeSaved, updateNote, type SavedItem } from '@/lib/research-queue';
+import { hasEarlierList, loadQueue, QUEUE_EVENT, queueState, removeSaved, updateNote, type SavedItem } from '@/lib/research-queue';
 import { Action, IconTile, ListCard, Notice, RowActions, SourceLine, TextAction, TickerRow, kitChipClass, kitChipOnClass, type Reason } from '@/components/ScreenKit';
 import { compactFieldClass, fieldLabelClass } from '@/components/ScreenKitForms';
+import { TryAgain } from '@/components/TryAgain';
 import { RowLine, SavedChart, savedLines, useSavedCloses } from '@/components/research/SavedLines';
 import { companyLine } from '@/lib/group-names';
 import { tradeCurrency } from '@/lib/symbols';
@@ -20,6 +21,7 @@ import { howItWorks } from '@/lib/how-it-works-links';
 import { isKnown } from '@/lib/score-words';
 import { useWatchlistAdd } from '@/lib/use-watchlist-add';
 import { ScoreLabel } from '@/components/track-record/ScoreLabel';
+import { notStoredWords } from '@/components/research/SaveButton';
 
 export interface CurrentSnapshot {
   /** null = no score yet. */
@@ -57,16 +59,29 @@ const NOTE_TAG_LETTERS = 32;
  */
 export function ResearchQueueView({ current, watchlist, mode, unavailable = false }: { current: Record<string, CurrentSnapshot>; watchlist: string[]; mode: DashboardData['mode']; unavailable?: boolean }) {
   const [items, setItems] = useState<SavedItem[] | null>(null);
+  // The list could not be read, so an empty one is not called empty. Names already on screen stay, unless their reader has gone.
+  const [unread, setUnread] = useState(false);
+  const [earlier, setEarlier] = useState(false);
   // Split history for the saved names, read once the list is known. Until it is, no price change is
   // shown. A name whose history could not be read is absent from the record once the read has ended.
   const [splits, setSplits] = useState<Record<string, Split[]> | null>(null);
   const [splitReadEnded, setSplitReadEnded] = useState(false);
 
   useEffect(() => {
-    setItems(loadQueue());
-    const sync = () => setItems(loadQueue());
+    const sync = () => {
+      const state = queueState();
+      setUnread(state !== 'read');
+      setEarlier(hasEarlierList());
+      setItems((shown) => (state === 'unread' ? shown ?? [] : loadQueue()));
+    };
+    sync();
     window.addEventListener(QUEUE_EVENT, sync);
-    return () => window.removeEventListener(QUEUE_EVENT, sync);
+    // Another tab changed the list.
+    window.addEventListener('storage', sync);
+    return () => {
+      window.removeEventListener(QUEUE_EVENT, sync);
+      window.removeEventListener('storage', sync);
+    };
   }, []);
 
   // One read for every saved name, after the rows are drawn: their 30-day lines and the opened name's chart.
@@ -121,9 +136,18 @@ export function ResearchQueueView({ current, watchlist, mode, unavailable = fals
     );
   }
 
+  const listNotices = (
+    <>
+      {unread ? <div className="grid gap-[8px]"><Notice kind="trouble" headline="Your saved names could not be read." lines={['Nothing saved was changed.']} /><TryAgain /></div> : null}
+      {earlier ? <Notice headline="Some names saved here earlier are not shown." lines={['Lyra cannot tell who saved them.', 'They are still on this device.']} /> : null}
+    </>
+  );
+
   if (items.length === 0) {
+    if (unread) return listNotices;
     return (
       <>
+        {listNotices}
         <section className="terminal-panel grid justify-items-center rounded-panel p-[24px] text-center">
           <IconTile icon={Bookmark} />
           <p className="mt-[10px] text-body font-semibold text-ink">Nothing saved yet.</p>
@@ -166,6 +190,7 @@ export function ResearchQueueView({ current, watchlist, mode, unavailable = fals
         <li className={`${COUNT} ${kitChipOnClass}`}>{`${items.length} saved`}</li>
         {higher === null ? null : <li className={`${COUNT} ${kitChipClass}`}>{`${higher} scoring higher`}</li>}
       </ul>
+      {listNotices}
       {unavailable ? <Notice kind="caution" headline="Prices could not be read just now." lines={['Your saved names are still here.']} /> : null}
       <ListCard title="Your saved names">
         {/* What the rows' small lines show, said once. It keeps its room before they are read, and goes where they go: under 360px a row drops its line. */}
@@ -207,24 +232,16 @@ export function ResearchQueueView({ current, watchlist, mode, unavailable = fals
                   {unavailable ? null : (
                     <SavedChart symbol={item.symbol} closes={saved.closes} reading={saved.reading} savedAt={lineAt} savedDay={item.savedPriceDay ?? sessionDay(item.savedAt, item.symbol)} />
                   )}
-                  <Snapshot label={savedLabel(item)} symbol={item.symbol} score={item.savedScore} price={item.savedPrice} scoreDay={item.savedScoreDay} />
+                  <Snapshot label={savedLabel(item)} symbol={item.symbol} score={item.savedScore} price={item.savedPrice} priceDay={item.savedPriceDay} scoreDay={item.savedScoreDay} />
                   {!unavailable && (
                     cur && (isKnown(cur.score) || hasPrice(cur.close)) ? (
-                      <Snapshot label={nowLabel(item.symbol, cur, closeDay)} symbol={item.symbol} score={cur.score ?? undefined} price={cur.close} scoreDay={cur.scoreDay} change={priceSince} />
+                      <Snapshot label={nowLabel(item.symbol, cur, closeDay)} symbol={item.symbol} score={cur.score ?? undefined} price={cur.close} priceDay={cur.priceDay} scoreDay={cur.scoreDay} change={priceSince} />
                     ) : <p className="text-ink-3">Current figures unavailable</p>
                   )}
                   {priceSince != null && splitSinceSaved(item.symbol, item.savedAt, history, cur?.closeAt) && (
                     <p className="text-xs text-ink-3">A share split since then is counted in the change, not in these two prices.</p>
                   )}
-                  <label className="my-1 min-w-0">
-                    <span className={fieldLabelClass}>Note</span>
-                    <input
-                      defaultValue={item.note ?? ''}
-                      placeholder="Add a note..."
-                      onBlur={(e) => updateNote(item.symbol, e.target.value)}
-                      className={compactFieldClass}
-                    />
-                  </label>
+                  <NoteField symbol={item.symbol} note={item.note ?? ''} />
                   <SavedActions symbol={item.symbol} watching={watchlist.includes(item.symbol.toUpperCase())} mode={mode} canAdd={!unavailable} />
                 </>
               }
@@ -287,20 +304,82 @@ function savedLabel(item: SavedItem): string {
 }
 
 /**
+ * The reader's note. It is stored when they leave the box, or leave the app with the box still open. What they typed
+ * stays in the box when it was not stored.
+ */
+function NoteField({ symbol, note }: { symbol: string; note: string }) {
+  const [failed, setFailed] = useState(false);
+  const box = useRef<HTMLInputElement>(null);
+  const stored = useRef(note);
+  const problem = useId();
+
+  const store = () => {
+    const words = box.current?.value;
+    // An untouched box never writes: another tab may have changed the note since.
+    if (words === undefined || words === stored.current) return setFailed(false);
+    const kept = updateNote(symbol, words);
+    if (kept) stored.current = words;
+    setFailed(!kept);
+  };
+  const latest = useRef(store);
+  useEffect(() => {
+    latest.current = store;
+  });
+
+  // The note changed somewhere else: a box nobody has typed in shows it.
+  useEffect(() => {
+    if (box.current && box.current.value === stored.current) box.current.value = note;
+    stored.current = note;
+  }, [note]);
+
+  useEffect(() => {
+    const leaving = () => {
+      if (document.visibilityState === 'hidden') latest.current();
+    };
+    document.addEventListener('visibilitychange', leaving);
+    return () => document.removeEventListener('visibilitychange', leaving);
+  }, []);
+
+  return (
+    <>
+      <label className="my-1 min-w-0">
+        <span className={fieldLabelClass}>Note</span>
+        <input
+          ref={box}
+          defaultValue={note}
+          placeholder="Add a note..."
+          onBlur={store}
+          aria-describedby={failed ? problem : undefined}
+          className={compactFieldClass}
+        />
+      </label>
+      {failed ? (
+        <div className="flex flex-wrap items-center gap-x-3">
+          <p id={problem} role="alert" className="text-sm text-negative">This note was not saved.</p>
+          <TextAction label="Try again" ariaLabel={`Try saving the note on ${symbol} again`} onClick={store} />
+        </div>
+      ) : null}
+    </>
+  );
+}
+
+/**
  * Open, Add to Watchlist and Remove. A name already on the list links to it instead. Without `canAdd` the reader's
  * list could not be read, so nothing says whether the name is on it: there is no add and no link.
  */
 function SavedActions({ symbol, watching: onAccountList, mode, canAdd = true }: { symbol: string; watching: boolean; mode: DashboardData['mode']; canAdd?: boolean }) {
   const { watching, busy, problem, add, place, said } = useWatchlistAdd(symbol, onAccountList, mode);
+  const [stillSaved, setStillSaved] = useState(false);
   return (
     // No box of its own: it only marks where the add's button and link are, for focus to follow.
     <div ref={place} className="contents">
       <RowActions>
         <TextAction label={`Open ${symbol}`} href={`/tickers/${symbol}/more?view=setup`} />
         {!canAdd ? null : watching ? <TextAction label="On Watchlist" href="/watchlist" /> : <TextAction label="Add to Watchlist" onClick={add} disabled={busy} />}
-        <TextAction label="Remove" ariaLabel={`Remove ${symbol}`} danger onClick={() => removeSaved(symbol)} />
+        <TextAction label="Remove" ariaLabel={`Remove ${symbol}`} danger onClick={() => setStillSaved(!removeSaved(symbol))} />
       </RowActions>
       {problem && <p role="alert" className="text-sm text-negative">{problem}</p>}
+      {stillSaved ? <p role="alert" className="text-sm text-negative">{notStoredWords(true)}</p> : null}
       {/* For a screen reader: the button has just become a link. Always here, so the words are heard when they arrive. */}
       <p role="status" className="sr-only">{said}</p>
     </div>
@@ -313,10 +392,15 @@ function shortDay(stamp: string) {
     : 'date unavailable';
 }
 
-/** One line of the opened name: when, then the score and the price. `change` is the price change since the save, on the line for now. */
-function Snapshot({ label, symbol, score, price, scoreDay, change }: { label: string; symbol: string; score?: number; price?: number; scoreDay?: string | null; change?: number | null }) {
+/**
+ * One line of the opened name: when, then the score and the price. The label gives the price's day, so the score's is
+ * said only where it is another day, or there is no dated price. `change` is the price change since the save, on the
+ * line for now.
+ */
+function Snapshot({ label, symbol, score, price, priceDay, scoreDay, change }: { label: string; symbol: string; score?: number; price?: number; priceDay?: string | null; scoreDay?: string | null; change?: number | null }) {
+  const ownDay = scoreDay && !(hasPrice(price) && scoreDay === priceDay) ? ` (${dayLabel(scoreDay)} close)` : '';
   const figures = [
-    Number.isFinite(score) ? `score ${score}${scoreDay ? ` (${dayLabel(scoreDay)} close)` : ''}` : null,
+    Number.isFinite(score) ? `score ${score}${ownDay}` : null,
     hasPrice(price) ? formatSharePrice(price, tradeCurrency(symbol)) : null,
   ].filter(Boolean);
   return (

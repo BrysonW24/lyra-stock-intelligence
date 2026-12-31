@@ -430,9 +430,10 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ id: holding.id }),
         });
-        const result = (await res.json()) as { ok: boolean; error?: string };
+        const result = (await res.json()) as { ok: boolean; error?: string; unsure?: boolean };
         if (!result.ok) {
           setRemoveError(result.error || `Could not remove ${holding.symbol}. Try again.`);
+          if (result.unsure) router.refresh();
           return;
         }
         setHoldings((prev) => prev.filter((h) => h.id !== holding.id));
@@ -447,8 +448,9 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
         // Not while the sample is drawn: a removal started on Mine may end here, and the sample keeps its row.
         if (!readOnly) setHoldings((prev) => prev.filter((h) => h.symbol !== holding.symbol));
       }
-    } catch (err) {
-      setRemoveError(err instanceof Error ? err.message : `Could not remove ${holding.symbol}.`);
+    } catch {
+      setRemoveError(holding.id ? `Could not reach Lyra, so check whether ${holding.symbol} is still in your holdings.` : `Could not remove ${holding.symbol}.`);
+      if (holding.id) router.refresh();
     } finally {
       setRemoving(null);
     }
@@ -1167,7 +1169,7 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
                         <td className={`px-3 py-2 font-semibold text-ink ${FIXED_KEY_CELL}`}>
                           <Link prefetch={false} href={`/tickers/${holding.symbol}`} className="inline-flex min-h-7 items-center gap-1.5 [@media(pointer:coarse)]:min-h-11">
                             <TickerLogo symbol={holding.symbol} size={16} />
-                            {holding.symbol} <ArrowUpRight size={11} />
+                            {holding.symbol} <ArrowUpRight aria-hidden size={11} />
                           </Link>
                           {!readOnly && alerts.bell(holding.symbol)}
                           {holding.splitNote && <p className="mt-1 max-w-xs whitespace-normal font-sans text-xs font-normal leading-4 text-ink-3" data-testid="split-note">{holding.splitNote}</p>}
@@ -1252,7 +1254,7 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
                             aria-label={`Remove ${holding.symbol}`}
                             className="inline-grid h-11 w-11 place-items-center rounded-cell text-ink-dim transition hover:bg-negative/10 hover:text-negative disabled:opacity-40"
                           >
-                            <Trash2 size={14} />
+                            <Trash2 aria-hidden size={14} />
                           </button>}
                         </td>
                       </tr>

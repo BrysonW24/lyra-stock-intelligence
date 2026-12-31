@@ -25,7 +25,7 @@ export function StepTile({ kind, quiet = false, size = 'full' }: { kind: StepKin
   const [Icon, colour] = LOOK[kind];
   return (
     <span aria-hidden data-kind={kind} data-quiet={quiet || undefined} className={`grid shrink-0 place-items-center ${size === 'line' ? 'shrink' : ''} ${SIZE[size][0]} ${quiet ? QUIET : colour}`}>
-      <Icon className={SIZE[size][1]} strokeWidth={ICON.stroke} />
+      <Icon aria-hidden className={SIZE[size][1]} strokeWidth={ICON.stroke} />
     </span>
   );
 }

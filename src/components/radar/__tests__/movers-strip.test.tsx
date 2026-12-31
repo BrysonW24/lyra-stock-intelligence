@@ -42,7 +42,7 @@ afterEach(cleanup);
 describe('the places', () => {
   it('counts every name once, and says which were not read', () => {
     const strip = moversStrip(SCAN, none)!;
-    expect(strip).toMatchObject({ total: 21, up: 13, down: 6, flat: 1, unread: 1, end: 6, past: [] });
+    expect(strip).toMatchObject({ total: 21, up: 13, down: 6, flat: 1, unread: 1, unreadNames: ['GONE'], end: 6, past: [] });
     expect(strip.dots).toHaveLength(20);
     expect(strip.dots.some(({ symbol }) => symbol === 'GONE')).toBe(false);
   });
@@ -148,6 +148,17 @@ describe('on Today\'s scan', () => {
     expect(screen.getByRole('list', { name: 'Your names' })).toBeTruthy();
     more();
     expect(rest.some(shows)).toBe(false);
+  });
+
+  it('names what it could not read, one tap down, and says nothing when every move was read', () => {
+    const { unmount } = render(page());
+    const words = screen.getByText('No move was read for GONE.');
+    expect(words.closest('[hidden]')).not.toBeNull();
+    more();
+    expect(words.closest('[hidden]')).toBeNull();
+    unmount();
+    render(page({ signals: SCAN.filter(({ symbol }) => symbol !== 'GONE') }));
+    expect(screen.queryByText(/No move was read for/)).toBeNull();
   });
 
   it('rings the names held and watched, and gives each its move', () => {

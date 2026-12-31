@@ -169,7 +169,7 @@ export function AccountHub({ yourFeedback = false, viewMode, goal }: { /** Feedb
               {knowsWho ? (
                 <>
                   <span aria-hidden className="grid h-[56px] w-[56px] shrink-0 place-items-center rounded-full bg-well text-[34px] leading-none text-ink-3">
-                    {demoTour || nameFailed || unchecked ? <User size={28} strokeWidth={ICON.stroke} /> : device?.avatar}
+                    {demoTour || nameFailed || unchecked ? <User aria-hidden size={28} strokeWidth={ICON.stroke} /> : device?.avatar}
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block break-words text-body font-semibold text-ink">{name}</span>

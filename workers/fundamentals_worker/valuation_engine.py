@@ -27,9 +27,9 @@ class ValuationMetrics:
     pe_ratio: float | None
     ev_to_revenue: float | None
     fcf_margin: float | None  # percent
-    rule_of_40: float | None  # revenue growth % + fcf margin %
+    rule_of_40: float | None  # revenue growth % + fcf margin %; None when either is missing
     valuation_flag: str  # 'rich' | 'fair' | 'cheap'
-    growth_durability_flag: str  # 'growth_durable' | 'challenged' | 'unsustainable'
+    growth_durability_flag: str | None  # 'growth_durable' | 'challenged' | 'unsustainable'; None without a Rule of 40
     quality_score: float | None  # 0-80, the same blend as src/lib/fundamentals.ts; None when a part is missing
 
 
@@ -44,12 +44,12 @@ def compute_valuation(fundamentals: Fundamentals) -> ValuationMetrics:
     - FCF margin clamped to 0–100 range.
 
     Valuation Flag (3-way rule):
-    Only positive P/S values count toward the flag. Keep the raw multiple in the result.
+    Only positive P/S and P/E values count toward the flag. Keep the raw multiple in the result.
     - 'rich': EV/EBITDA > 30 OR P/E > (EPS growth * 1.2) OR P/S > 10
     - 'cheap': EV/EBITDA < 12 OR P/E < (EPS growth * 0.7) OR P/S < 2
     - 'fair': Everything else
 
-    Growth Durability Flag:
+    Growth Durability Flag (None when the Rule of 40 is not known):
     - 'growth_durable': Rule of 40 >= 40 (revGrowth + fcfMargin >= 40)
     - 'challenged': Rule of 40 < 20 (growth + profitability both weak)
     - 'unsustainable': Rule of 40 20-40 but negative FCF (growth on debt/equity, not cash)
@@ -99,10 +99,10 @@ def compute_valuation(fundamentals: Fundamentals) -> ValuationMetrics:
         fcf_margin = (fundamentals.free_cash_flow / fundamentals.revenue) * 100
 
     # === Rule of 40 (Growth + FCF Margin) ===
+    # A missing part is not a zero. The live source gives no free cash flow, so this was only sales growth under another name.
     rule_of_40 = None
-    rev_growth = fundamentals.revenue_growth_yoy or 0.0
-    fcf_m = fcf_margin or 0.0
-    rule_of_40 = rev_growth + fcf_m
+    if fundamentals.revenue_growth_yoy is not None and fcf_margin is not None:
+        rule_of_40 = fundamentals.revenue_growth_yoy + fcf_margin
 
     # === Quality Score ===
     # Components: revenue growth (capped 50), gross margin (capped 100), fcf margin (0-100). The growth
@@ -137,7 +137,8 @@ def compute_valuation(fundamentals: Fundamentals) -> ValuationMetrics:
         is_cheap = True
     if pe_ratio is not None and fundamentals.eps_growth is not None:
         eps_g = fundamentals.eps_growth
-        if eps_g > 0 and pe_ratio < (eps_g * 0.7):
+        # A P/E of nought or below is a loss or a gap, never a low price.
+        if eps_g > 0 and 0 < pe_ratio < (eps_g * 0.7):
             is_cheap = True
     if price_to_sales is not None and 0 < price_to_sales < 2:
         is_cheap = True
@@ -151,7 +152,7 @@ def compute_valuation(fundamentals: Fundamentals) -> ValuationMetrics:
 
     # === Growth Durability Flag ===
     # Rule of 40 benchmark: revenue growth + FCF margin should exceed 40 for durable growth
-    growth_durability_flag = "challenged"
+    growth_durability_flag = None
 
     if rule_of_40 is not None:
         if rule_of_40 >= 40:

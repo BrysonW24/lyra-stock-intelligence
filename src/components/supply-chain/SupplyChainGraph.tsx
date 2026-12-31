@@ -81,7 +81,7 @@ export function SupplyChainGraph({ initialSlug }: { initialSlug?: string } = {})
 
   return (
     <div className="space-y-[12px]">
-      <PageHeader title="Who supplies whom" sub={plainThemeName(theme.name)} backFallback="/" />
+      <PageHeader title="Supply chains" sub={plainThemeName(theme.name)} backFallback="/" />
       <Chips oneRow label="Choose a theme" options={themes.map((t) => ({ value: t.slug, label: themeChipLabel(t.slug, t.name) }))} value={theme.slug} onChange={pick} />
       <div className="grid gap-[12px] xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] xl:items-start xl:gap-[16px]">
         <section aria-label="Links in this chain" className={`${CARD} min-w-0`}>

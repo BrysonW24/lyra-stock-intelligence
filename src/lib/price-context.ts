@@ -38,6 +38,12 @@ export interface PriceContext {
 
 /** Fewer than this and a middle says more about which names are missing. */
 export const MIN_OTHERS = 20;
+/** A multiple stored longer ago than this is off today's price: it is neither compared nor shown. */
+const MULTIPLE_MAX_AGE_DAYS = 7;
+
+/** The oldest day a stored multiple still counts from, YYYY-MM-DD. */
+export const multiplesSince = (now: Date) => new Date(now.getTime() - MULTIPLE_MAX_AGE_DAYS * 86_400_000).toISOString().slice(0, 10);
+
 /** Dearer (or cheaper) than at least this share of the others before the words say so. */
 const MOST = 0.7;
 

@@ -61,7 +61,7 @@ export function WelcomeHero({ onChoosePath }: WelcomeHeroProps) {
               <span className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-ink/25 to-transparent" />
               <div className="flex items-center gap-2">
                 <span className="grid h-7 w-7 shrink-0 place-items-center rounded-cell bg-gradient-to-br from-blue-deep via-positive to-accent text-white shadow-[0_4px_12px_-4px_rgba(59,91,219,0.6)]">
-                  <feature.icon size={15} />
+                  <feature.icon aria-hidden size={15} />
                 </span>
                 <h3 className="text-[13px] font-semibold text-ink">{feature.title}</h3>
               </div>
@@ -72,7 +72,7 @@ export function WelcomeHero({ onChoosePath }: WelcomeHeroProps) {
       </div>
 
       <div className="flex items-center gap-2 rounded-cell border border-positive/30 bg-positive-tint px-3 py-2">
-        <ShieldCheck size={14} className="shrink-0 text-positive" />
+        <ShieldCheck aria-hidden size={14} className="shrink-0 text-positive" />
         <p className="text-[11px] leading-snug text-positive">
           {soloMode
             ? 'Solo saves your setup on this device only - no account or cloud profile.'

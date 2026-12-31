@@ -139,13 +139,13 @@ export function NavCustomizer({ items, buckets, value, min, max, onChange, onRes
             const Icon = it.icon;
             return (
               <div key={href} className="flex min-w-0 flex-1 flex-col items-center gap-1 rounded px-0.5 py-1 text-[9px] text-ink-3">
-                <Icon size={16} style={{ color: colorOf(href) }} />
+                <Icon aria-hidden size={16} style={{ color: colorOf(href) }} />
                 <span className="max-w-full truncate leading-none">{it.short}</span>
               </div>
             );
           })}
           <div className="flex min-w-0 flex-1 flex-col items-center gap-1 rounded px-0.5 py-1 text-[9px] text-ink-dim">
-            <LayoutGrid size={16} />
+            <LayoutGrid aria-hidden size={16} />
             <span className="leading-none">Explore</span>
           </div>
         </div>
@@ -168,7 +168,7 @@ export function NavCustomizer({ items, buckets, value, min, max, onChange, onRes
               isDefault ? 'cursor-not-allowed border-line text-ink-dim' : 'border-line-strong text-ink-2 hover:text-ink'
             }`}
           >
-            <RotateCcw size={11} /> Reset
+            <RotateCcw aria-hidden size={11} /> Reset
           </button>
         </div>
         {/* Reset waits for a change to the bar; it says so (row 583). */}
@@ -205,9 +205,9 @@ export function NavCustomizer({ items, buckets, value, min, max, onChange, onRes
                   style={{ touchAction: 'none' }}
                   className="grid h-8 w-7 shrink-0 cursor-grab place-items-center rounded text-ink-dim transition hover:text-ink-2 active:cursor-grabbing"
                 >
-                  <GripVertical size={16} />
+                  <GripVertical aria-hidden size={16} />
                 </button>
-                <Icon size={16} className="shrink-0" style={{ color: colorOf(href) }} />
+                <Icon aria-hidden size={16} className="shrink-0" style={{ color: colorOf(href) }} />
                 <span className="min-w-0 flex-1 truncate text-[12px] text-ink-title">{it.label}</span>
                 <button
                   type="button"
@@ -219,7 +219,7 @@ export function NavCustomizer({ items, buckets, value, min, max, onChange, onRes
                     atMin ? 'cursor-not-allowed text-ink-dim' : 'text-ink-3 hover:text-negative-soft'
                   }`}
                 >
-                  <X size={15} />
+                  <X aria-hidden size={15} />
                 </button>
               </li>
             );
@@ -259,9 +259,9 @@ export function NavCustomizer({ items, buckets, value, min, max, onChange, onRes
                         onClick={() => add(it.href)}
                         className="flex items-center gap-2 rounded-cell border border-line bg-panel-deep px-2.5 py-2 text-[12px] text-ink-2 transition hover:border-line-strong hover:bg-panel"
                       >
-                        <Icon size={15} className="shrink-0" style={{ color: bucket.color, opacity: 0.9 }} />
+                        <Icon aria-hidden size={15} className="shrink-0" style={{ color: bucket.color, opacity: 0.9 }} />
                         <span className="min-w-0 flex-1 truncate text-left">{it.label}</span>
-                        <Plus size={13} className="shrink-0 text-positive" />
+                        <Plus aria-hidden size={13} className="shrink-0 text-positive" />
                       </button>
                     );
                   })}

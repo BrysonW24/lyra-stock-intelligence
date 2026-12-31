@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { readSave, BOOK_SAVE_BYTES } from '@/lib/api/body';
-import { saveRefused } from '@/lib/api/save-refused';
+import { definitelyRefused, saveRefused } from '@/lib/api/save-refused';
 import { saveSales } from '@/lib/portfolio-import/save-sales';
 import { lotKey, MAX_IMPORT_ROWS, rowProblem, type IfHeld, type ImportRow } from '@/lib/portfolio-import/parse';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
@@ -21,9 +21,7 @@ import { isSoldLot, MAX_SOLD_LOTS, type SoldLot } from '@/lib/true-return/sold-l
 /** A transport failure can lose the answer after a committed write. */
 const NOT_CONFIRMED = 'Lyra could not confirm this holding was saved, so check your portfolio before you try again.';
 const notSaved = (error: { code?: string | null }) =>
-  !error.code || ['ECONNRESET', 'ETIMEDOUT', 'ECONNABORTED', 'EPIPE'].includes(error.code)
-    ? NOT_CONFIRMED
-    : 'Lyra could not save this holding, so it was left as it was.';
+  definitelyRefused(error) ? 'Lyra could not save this holding, so it was left as it was.' : NOT_CONFIRMED;
 
 interface StoredLot {
   id: string;
@@ -69,6 +67,8 @@ const currencyFits = (symbol: string, saved: string | null | undefined): boolean
   saved === undefined || (symbol.endsWith('.AX') ? ['AUD', 'USD', ''].includes(saved ?? '') : saved === 'USD');
 
 export async function POST(request: NextRequest) {
+  /** A write has been sent, so a failure after it no longer means nothing changed. */
+  let sentAny = false;
   try {
     const supabase = await createSupabaseServerClient();
     if (!supabase) {
@@ -116,7 +116,8 @@ export async function POST(request: NextRequest) {
     /** Names the market lists under another code, so the code and currency their sales were read with are wrong. */
     const renamed = new Set<string>();
     for (const [typed, rows] of wanted) {
-      const ticker = await ensureTickerExists(typed);
+      // One name's look-up failing never stops the names after it, or hides what was saved before it.
+      const ticker = await ensureTickerExists(typed).catch(() => ({ ok: false as const, error: 'Lyra could not look up this share, so it was left as it was.' }));
       if (!ticker.ok) {
         failed.push({ symbol: typed, reason: ticker.error });
         continue;
@@ -143,6 +144,7 @@ export async function POST(request: NextRequest) {
       // let the existing account lock recheck it and save all its lots together.
       if (!lots.length || (!active.length && rows.some((row) => !row.purchaseDate))) {
         let result;
+        sentAny = true;
         try {
           result = await supabase.rpc('add_holdings_if_absent', {
             p_holdings: rows.map((row) => ({
@@ -213,6 +215,7 @@ export async function POST(request: NextRequest) {
         continue;
       }
       let result;
+      sentAny = true;
       try {
         result = await supabase.rpc('replace_imported_holding', {
           p_symbol: symbol, p_seen: lots, p_rows: changes,
@@ -245,7 +248,10 @@ export async function POST(request: NextRequest) {
     const kept = sent.length > MAX_SOLD_LOTS ? null : good.length ? await saveSales(supabase, user.id, good) : { added: 0, already: 0 };
     const lost = [...new Set([...bad, ...(kept ? ('uncertain' in kept ? kept.uncertain ?? [] : []) : good.map(({ symbol }) => symbol))])].filter(Boolean);
     return NextResponse.json({ ok: failed.length === 0, added, held, failed, checkLevels, ...look, sales: { added: 0, already: 0, ...kept, lost } });
-  } catch (err) {
-    return NextResponse.json({ ok: false, error: err instanceof Error ? err.message : 'Unknown error' }, { status: 500 });
+  } catch {
+    console.error(JSON.stringify({ at: 'portfolio.import', event: 'save_failed', sentAny }));
+    return NextResponse.json(sentAny
+      ? { ok: false, unsure: true, error: 'Lyra could not confirm this file was saved, so check your portfolio before you try again.' }
+      : { ok: false, error: 'Lyra could not save this file, so nothing was changed.' }, { status: 500 });
   }
 }

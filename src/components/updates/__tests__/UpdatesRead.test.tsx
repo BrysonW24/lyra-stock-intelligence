@@ -42,6 +42,13 @@ describe('Updates as one read (updates-one-read-b-v3.html)', () => {
     expect(within(pulse).getByRole('img', { name: '26 higher, 35 lower, 1 flat' })).toBeTruthy();
   });
 
+  it('says how many of the listed names it read, and leaves that out when it read them all', () => {
+    const { rerender } = render(<PulseCard view={{ ...view, listed: 99 }} />);
+    expect(screen.getByText('62 of 99 names read · 1 flat')).toBeTruthy();
+    rerender(<PulseCard view={{ ...view, listed: 62 }} />);
+    expect(screen.getByText('62 names read · 1 flat')).toBeTruthy();
+  });
+
   it('distinguishes flat prices from names without a comparable close', () => {
     render(<PulseCard view={{ ...view, names: 5, up: 1, down: 2, flat: 1 }} />);
     expect(screen.getByText('5 names read · 1 flat · 1 without a move reading')).toBeTruthy();

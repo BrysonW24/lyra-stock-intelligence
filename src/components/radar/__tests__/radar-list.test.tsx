@@ -153,6 +153,26 @@ describe('coming back to the list', () => {
     window.history.replaceState(null, '', '/radar');
     expect(tickers(draw({ signals: [...level].reverse() }).container)).toEqual(order);
   });
+
+  it('puts a name with no volume read last on the volume sort, wherever the scan had it', async () => {
+    const read = [row('LOW', 90, 'strong_setup', { volumeRatio: 0.5 }), row('GAP', 80, 'no_signal', { volumeRatio: Number.NaN }), row('TOP', 70, 'no_signal', { volumeRatio: 3 }), row('MID', 60, 'no_signal', { volumeRatio: 1.2 })];
+    const order = ['/tickers/TOP', '/tickers/MID', '/tickers/LOW', '/tickers/GAP'];
+    for (const signals of [read, [...read].reverse(), [read[1]!, read[3]!, read[0]!, read[2]!]]) {
+      window.history.replaceState(kept('volume'), '', '/radar');
+      const view = draw({ signals });
+      await waitFor(() => expect(tickers(view.container)).toEqual(order));
+      view.unmount();
+    }
+  });
+
+  it('says which score the order is by, how many rows use the other one, and what settles a tie', () => {
+    const words = () => [...document.querySelectorAll('[data-order-words] p')].map((line) => line.textContent);
+    const daily = draw();
+    expect(words()).toEqual(['Ordered by the score from daily closes.', 'Names level on the score go A to Z.']);
+    daily.unmount();
+    draw({ signals: [row('HRS', 95, 'strong_setup', { scoredOn: undefined }), ...SIGNALS] });
+    expect(words()).toEqual(['Ordered by the score from daily closes.', '1 of 9 uses the hourly scan’s score instead.', 'Names level on the score go A to Z.']);
+  });
 });
 
 describe("Today's scan, drawn to its render", () => {
