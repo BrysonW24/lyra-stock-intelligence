@@ -32,7 +32,7 @@ insert into public.profiles (id, email, display_name) values
   ('71640000-0000-4000-8000-000000000002', 'step-b@example.test', 'Step B')
 on conflict (id) do nothing;
 insert into public.stock_tickers (symbol, provider_symbol, company_name)
-select s, s, 'Fixture' from unnest(array['ZZAUS.AX', 'ZZUSA', 'ZZTWO']) as s;
+select s, s, 'Fixture' from unnest(array['ZZAUS.AX', 'ZZOLD.AX', 'ZZUSA', 'ZZTWO']) as s;
 
 -- What Supabase grants a signed-in account on these tables; the plain database here has to be told.
 grant select, insert, update on public.portfolio_positions, public.paper_accounts, public.paper_positions, public.paper_trades, public.paper_orders to authenticated;
@@ -101,6 +101,60 @@ begin
   end;
   perform set_config('request.jwt.claim.sub', a::text, true);
   if (select count(*) from public.portfolio_positions where symbol = 'ZZUSA' and is_active) <> 2 then raise exception 'another account changed a holding'; end if;
+end $$;
+
+-- An ASX lot saved before 164 is marked with the old default, US dollars, or with nothing. It can be corrected while
+-- held, and brought back once removed. Its mark stays as it was; a new lot beside it is in Australian dollars.
+do $$
+declare
+  a constant uuid := '71640000-0000-4000-8000-000000000001';
+  mark text;
+  seen jsonb;
+  lot uuid;
+  n integer;
+begin
+  foreach mark in array array['USD', null, ''] loop
+    update public.portfolio_positions set is_active = false where symbol = 'ZZOLD.AX';
+    insert into public.portfolio_positions (user_id, symbol, quantity, average_buy_price, brokerage_fee, purchase_date, is_active, currency)
+      values (a, 'ZZOLD.AX', 10, case when mark is null then 41 when mark = '' then 42 else 40 end, 5, '2026-01-05', true, mark)
+      returning id into lot;
+
+    select jsonb_agg(to_jsonb(p) order by p.id) into seen from public.portfolio_positions p where p.symbol = 'ZZOLD.AX';
+    n := public.replace_imported_holding('ZZOLD.AX', seen, jsonb_build_array(
+      (select jsonb_build_object('id', p.id, 'quantity', 12, 'average_buy_price', p.average_buy_price, 'brokerage_fee', 6, 'purchase_date', p.purchase_date) from public.portfolio_positions p where p.id = lot),
+      (select jsonb_build_object('id', null, 'quantity', 3, 'average_buy_price', p.average_buy_price + 10, 'brokerage_fee', 0, 'purchase_date', '2026-02-05') from public.portfolio_positions p where p.id = lot)));
+    if n <> 2 then raise exception 'mark %: expected 2 lots written, got %', mark, n; end if;
+    if (select (quantity, brokerage_fee, is_active) from public.portfolio_positions where id = lot) is distinct from (12::numeric, 6::numeric, true) then raise exception 'mark %: the older lot was not corrected', mark; end if;
+    if (select currency from public.portfolio_positions where id = lot) is distinct from mark then raise exception 'mark %: a saved currency was rewritten', mark; end if;
+    if (select array_agg(currency) from public.portfolio_positions where symbol = 'ZZOLD.AX' and is_active and id <> lot) is distinct from array['AUD'] then raise exception 'mark %: the new lot is not in Australian dollars', mark; end if;
+
+    -- Removed, then the same lot imported again.
+    update public.portfolio_positions set is_active = false where symbol = 'ZZOLD.AX';
+    select jsonb_agg(to_jsonb(p) order by p.id) into seen from public.portfolio_positions p where p.symbol = 'ZZOLD.AX';
+    n := public.replace_imported_holding('ZZOLD.AX', seen, jsonb_build_array(
+      (select jsonb_build_object('id', p.id, 'quantity', 10, 'average_buy_price', p.average_buy_price, 'brokerage_fee', 5, 'purchase_date', p.purchase_date) from public.portfolio_positions p where p.id = lot)));
+    if n <> 1 or (select array_agg(id) from public.portfolio_positions where symbol = 'ZZOLD.AX' and is_active) is distinct from array[lot] then raise exception 'mark %: the removed lot did not come back once', mark; end if;
+  end loop;
+
+  -- A currency someone put there is not the old default.
+  update public.portfolio_positions set currency = 'GBP' where id = lot;
+  select jsonb_agg(to_jsonb(p) order by p.id) into seen from public.portfolio_positions p where p.symbol = 'ZZOLD.AX';
+  begin
+    perform public.replace_imported_holding('ZZOLD.AX', seen, '[{"quantity":1,"average_buy_price":1,"purchase_date":"2026-01-06"}]');
+    raise exception 'a holding in pounds was replaced as Australian dollars' using errcode = 'ZZ001';
+  exception when sqlstate '22023' then null;
+  end;
+  if (select array_agg(id) from public.portfolio_positions where symbol = 'ZZOLD.AX' and is_active) is distinct from array[lot] then raise exception 'a refused correction changed a holding'; end if;
+
+  -- Nor is another currency on a US holding.
+  update public.portfolio_positions set currency = 'AUD' where symbol = 'ZZUSA' and is_active;
+  select jsonb_agg(to_jsonb(p) order by p.id) into seen from public.portfolio_positions p where p.symbol = 'ZZUSA';
+  begin
+    perform public.replace_imported_holding('ZZUSA', seen, '[{"quantity":1,"average_buy_price":1,"purchase_date":"2026-01-06"}]');
+    raise exception 'a US holding marked in Australian dollars was replaced' using errcode = 'ZZ001';
+  exception when sqlstate '22023' then null;
+  end;
+  update public.portfolio_positions set currency = 'USD' where symbol = 'ZZUSA' and is_active;
 end $$;
 
 -- Imported sales.
