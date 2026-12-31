@@ -9,7 +9,7 @@ vi.mock('@/lib/cache', () => ({
 }));
 
 import { SCANNED_NAMES } from '../names';
-import { readSecCompany, readSecFundamentals } from '../read';
+import { keptFundamentals, readSecCompany, readSecFundamentals } from '../read';
 
 const NOW = Date.parse('2026-12-07T00:00:00Z');
 const FACTS = { facts: { 'us-gaap': { Revenues: { units: { USD: [{ start: '2025-01-01', end: '2025-12-31', val: 1000, filed: '2026-02-03', form: '10-K', fp: 'FY' }] } } } } };
@@ -61,6 +61,22 @@ describe('SEC fundamentals', () => {
   it('leaves names it had no time for as pending', async () => {
     const board = await readSecFundamentals({ nowMs: NOW, budgetMs: 0, fetchImpl: sec(() => json(FACTS)), spacingMs: 0 });
     expect(board.pending).toBe(SCANNED_NAMES.length);
+  });
+
+  it('gives what is kept without waiting for a pass still running, and leaves that pass its readings', async () => {
+    let answer = () => {};
+    const waiting = new Promise<void>((resolve) => { answer = resolve; });
+    const slow = vi.fn(async (url: string | URL | Request) => {
+      if (String(url).endsWith('company_tickers.json')) return json(TICKERS);
+      await waiting;
+      return numbered(String(url), json(FACTS));
+    });
+    const running = readSecFundamentals({ nowMs: NOW, fetchImpl: slow, spacingMs: 0 });
+    expect((await keptFundamentals(NOW)).pending).toBe(SCANNED_NAMES.length);
+    expect(store.has('sec:fundamentals:v1')).toBe(false);
+    answer();
+    await running;
+    expect((await keptFundamentals(NOW)).rows[0]).toMatchObject({ state: 'ok', figures: { revenue: 1000 } });
   });
 
   it('calls a request cut off by its own budget not yet read, never refused', async () => {

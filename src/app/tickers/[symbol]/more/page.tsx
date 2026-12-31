@@ -201,11 +201,13 @@ export default async function TickerMorePage({ params, searchParams }: MorePageP
                 <FundamentalsPanel symbol={signal.symbol} read={figures} />
                 {/* The P/E Lyra works out itself, with what makes it: the supplier's above cannot be traced. A made-up row has no filings. */}
                 {open.includes('figures') && !signal.sample ? (
-                  <Suspense fallback={null}>
+                  <Suspense fallback={<p className="mt-3 text-xs text-ink-3">Reading its filed profit.</p>}>
                     <PriceAgainstFiledProfit
                       symbol={signal.symbol}
                       price={signal.close}
                       priceDay={priceDayOf(signal)}
+                      tickers={data.tickers}
+                      signals={data.signals}
                       supplier={figures.status === 'ok' && figures.fundamentals.pe !== null ? sourceName(figures.fundamentals.source?.name) ?? 'a data supplier' : null}
                     />
                   </Suspense>

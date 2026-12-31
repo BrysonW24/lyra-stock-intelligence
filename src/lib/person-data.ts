@@ -54,6 +54,8 @@ export const PERSON_TABLES: readonly PersonTable[] = [
     'account_fall_limits',
     // Migration 161 (how confident a reader was in a holding), applied by hand; a missing table is skipped.
     'holding_check_ins',
+    // Migration 175 (every purchase and every change to one), applied by hand; a missing table is skipped.
+    'holding_changes',
     // Migration 134 (why a pretend trade was made), applied by hand; a missing table is skipped.
     'paper_trade_ideas',
     // Migration 170 (part of a pretend buy that was sold), applied by hand; a missing table is skipped.

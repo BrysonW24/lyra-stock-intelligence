@@ -231,8 +231,8 @@ def test_only_determined_labels_and_unambiguous_identifiers_count():
 
 
 def test_incomplete_read_cannot_earn_a_positive_recommendation():
-    preds = [{"id": i, "symbol": "SYN", "probability": int(i < 20), "volatility": 0.2 + i % 7 / 10} for i in range(200)]
-    rows = [outcome(i, "SYN", i < 20) for i in range(200)]
+    preds = [{"id": i, "symbol": f"SYN{i}", "probability": int(i < 20), "volatility": 0.2 + i % 7 / 10} for i in range(200)]
+    rows = [outcome(i, f"SYN{i}", i < 20) for i in range(200)]
     complete = monitor.model_health(preds, rows)
     assert "candidate" in complete["verdict"]
     partial = monitor.model_health(preds, rows + [outcome("lost", "SYN", False)])
@@ -287,8 +287,9 @@ def test_older_predictions_have_a_bounded_projection(monkeypatch):
 
 @pytest.mark.parametrize("symbol", [None, "", "  ", " SYN ", "OTHER", 42])
 def test_missing_or_mismatched_company_identity_excludes_the_pair_and_blocks_recommendation(symbol):
-    valid = [{"id": i, "symbol": "SYN", "probability": int(i < 20), "volatility": 0.2 + i % 7 / 10} for i in range(200)]
-    known = [outcome(i, "SYN", i < 20) for i in range(200)]
+    valid = [{"id": i, "symbol": f"SYN{i}", "probability": int(i < 20), "volatility": 0.2 + i % 7 / 10} for i in range(200)]
+    known = [outcome(i, f"SYN{i}", i < 20) for i in range(200)]
+    assert "candidate" in monitor.model_health(valid, known)["verdict"]
     invalid = {"id": "missing", "symbol": symbol, "probability": 0.3}
     report = monitor.model_health(valid + [invalid], known + [outcome("missing", "SYN", False)])
     assert report["matured"] == 200

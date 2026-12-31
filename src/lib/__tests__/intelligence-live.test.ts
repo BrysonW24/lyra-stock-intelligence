@@ -10,8 +10,12 @@ import { asCategory, asSentiment, asRelevance, asTrend, endCutSummary, sourceTyp
 describe('intelligence-live field validators', () => {
   it('keeps known values and defaults unknown ones', () => {
     expect(asCategory('Earnings')).toBe('Earnings');
-    expect(asCategory('garbage')).toBe('Macro');
-    expect(asCategory(undefined)).toBe('Macro');
+    expect(asCategory('garbage')).toBe('Unclassified');
+    expect(asCategory(undefined)).toBe('Unclassified');
+    // What the news worker stores when no category fits.
+    expect(asCategory('News')).toBe('Unclassified');
+    expect(asCategory('Macro')).toBe('Macro');
+    expect(sourceTypeFor('Unclassified')).toBe('news');
 
     expect(asSentiment('positive')).toBe('positive');
     expect(asSentiment('neutral')).toBe('neutral');
