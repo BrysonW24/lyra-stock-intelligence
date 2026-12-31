@@ -532,7 +532,7 @@
     "exposure": "direct",
     "whyItMatters": "Redwire builds spacecraft for customers planning missions in orbit.",
     "evidence": 60,
-    "evidenceSummary": "The company announced a contract to supply a Mako spacecraft for the US Space Force Tetra-6 mission.",
+    "evidenceSummary": "A US defence research agency awarded Redwire US$20 million to test a smaller version of its SabreSat spacecraft.",
     "financialQuality": 35,
     "liquidity": 50,
     "crowding": 40,
@@ -543,8 +543,9 @@
       "Thin margins on government cost-plus work",
       "Dilution has funded acquisitions"
     ],
-    "sourceDate": "2025-02-11",
-    "sourceUrl": "https://ir.rdw.com/news-events/press-releases/detail/154/redwire-wins-follow-on-contract-to-deliver-third-mako"
+    "sourceDate": "2026-11-05",
+    "sourceUrl": "https://ir.rdw.com/news-events/press-releases/detail/251/redwire-awarded-20-million-contract-for-additional-otter",
+    "roleChecked": "2026-12-31"
   },
   {
     "symbol": "ASTS",
@@ -636,7 +637,7 @@
     "exposure": "direct",
     "whyItMatters": "BlackSky supplies both satellite imagery and spacecraft.",
     "evidence": 60,
-    "evidenceSummary": "BlackSky announced multi-year contracts in India covering access to imagery and a planned satellite delivery.",
+    "evidenceSummary": "BlackSky signed a contract to sell one satellite to an international customer, then run it and supply images for several years.",
     "financialQuality": 30,
     "liquidity": 35,
     "crowding": 25,
@@ -647,8 +648,9 @@
       "Persistent cash burn",
       "Government contract recompete risk"
     ],
-    "sourceDate": "2025-02-13",
-    "sourceUrl": "https://blacksky.com/press-releases/blacksky-wins-multiple-multi-year-contracts-with-a-combined-value-of-eight-figures-to-accelerate-the-development-of-indias-commercial-earth-observation-capabilities/"
+    "sourceDate": "2026-02-17",
+    "sourceUrl": "https://blacksky.com/press-releases/blacksky-signs-new-eight-figure-international-contract-for-accelerated-delivery-of-gen-3-sovereign-space-based-intelligence-solution/",
+    "roleChecked": "2026-12-31"
   },
   {
     "symbol": "PWR",
@@ -870,7 +872,7 @@
     "exposure": "direct",
     "whyItMatters": "Financing affects whether the Elk Creek project can proceed.",
     "evidence": 25,
-    "evidenceSummary": "NioCorp said the US Export-Import Bank moved its application to technical review. Funding remained undecided.",
+    "evidenceSummary": "The US Export-Import Bank said it still aims to lend about 65% of the building cost of Elk Creek. Its checks were not finished and the loan was not approved.",
     "financialQuality": 15,
     "liquidity": 25,
     "crowding": 15,
@@ -881,8 +883,9 @@
       "Persistent shareholder dilution to fund overheads",
       "Single-asset development risk"
     ],
-    "sourceDate": "2025-02-04",
-    "sourceUrl": "https://www.niocorp.com/exim-advances-niocorp-elk-creek-critical-minerals-project-to-independent-technical-review/"
+    "sourceDate": "2026-10-15",
+    "sourceUrl": "https://www.niocorp.com/exim-reiterates-target-to-finance-approximately-65-of-elk-creek-project-upfront-capex/",
+    "roleChecked": "2026-12-31"
   },
   {
     "symbol": "ONTO",
@@ -922,7 +925,7 @@
     "exposure": "supplier",
     "whyItMatters": "More complex chip packaging requires inspection at more steps.",
     "evidence": 72,
-    "evidenceSummary": "Camtek announced more than US$50 million in initial orders for its Hawk inspection systems.",
+    "evidenceSummary": "A leading maker of high-bandwidth memory ordered more than US$50 million of Camtek’s Hawk inspection systems, for delivery in 2027.",
     "financialQuality": 72,
     "liquidity": 48,
     "crowding": 42,
@@ -933,8 +936,9 @@
       "Geopolitical risk around Israeli operations",
       "Competition from KLA and Onto in packaging"
     ],
-    "sourceDate": "2024-11-27",
-    "sourceUrl": "https://www.camtek.com/news-and-events/camtek-receives-orders-for-over-50-million-for-its-new-product-line-hawk/"
+    "sourceDate": "2026-06-02",
+    "sourceUrl": "https://www.prnewswire.com/news-releases/camtek-receives-over-105-million-multi-system-orders-from-a-tier-1-osat-and-a-leading-hbm-manufacturer-302788351.html",
+    "roleChecked": "2026-12-31"
   },
   {
     "symbol": "LHX",
@@ -1060,7 +1064,7 @@
     "exposure": "supplier",
     "whyItMatters": "Laser sensors help autonomous machines judge the distance to objects.",
     "evidence": 72,
-    "evidenceSummary": "At CES 2025, MOVA demonstrated a robotic mower that used Hesai’s JT16 sensor.",
+    "evidenceSummary": "Hesai said it won an order for 10 million laser sensors for robotic lawn mowers made by Dreame and MOVA.",
     "financialQuality": 55,
     "liquidity": 50,
     "crowding": 40,
@@ -1071,8 +1075,9 @@
       "Lidar price erosion is structural",
       "Camera-only autonomy approaches reduce TAM"
     ],
-    "sourceDate": "2025-01-08",
-    "sourceUrl": "https://www.hesaitech.com/ces-2025-hesais-3d-lidars-to-empower-movas-robotic-lawn-mowers/",
+    "sourceDate": "2026-03-26",
+    "sourceUrl": "https://www.hesaitech.com/skyrocketing-demand-hesai-to-supply-10-million-lidars-to-dreames-robotic-lawn-mowing-ecosystem/",
+    "roleChecked": "2026-12-31",
     "scoredAs": {
       "exposure": "direct"
     }
@@ -1238,7 +1243,7 @@
     "exposure": "direct",
     "whyItMatters": "Planet adds satellites to collect more images of Earth.",
     "evidence": 75,
-    "evidenceSummary": "Planet reported launching Pelican-2 and 36 SuperDoves. Pelican-2 had begun its in-orbit checks.",
+    "evidenceSummary": "Planet launched its Tanager-2 satellite on 1 October 2026. It took its first pictures six days later.",
     "financialQuality": 50,
     "liquidity": 65,
     "crowding": 55,
@@ -1249,8 +1254,9 @@
       "Government contract concentration",
       "Heavy stock-based compensation dilutes holders"
     ],
-    "sourceDate": "2025-01-14",
-    "sourceUrl": "https://www.planet.com/pulse/planet-launches-high-resolution-pelican-2-satellite-36-superdoves/"
+    "sourceDate": "2026-10-20",
+    "sourceUrl": "https://www.planet.com/pulse/sharing-first-light-images-from-tanager-2-and-superdove-flock-4j/",
+    "roleChecked": "2026-12-31"
   },
   {
     "symbol": "ATI",
@@ -1838,7 +1844,7 @@
     "exposure": "supplier",
     "whyItMatters": "Companies can start with Arm’s building blocks when designing a custom chip.",
     "evidence": 85,
-    "evidenceSummary": "Arm announced Neoverse CSS N2 for custom infrastructure chips in 2023.",
+    "evidenceSummary": "Arm said royalties from data centre chips more than doubled in a year. Shipments of its Neoverse designs passed 1.5 billion cores.",
     "financialQuality": 85,
     "liquidity": 85,
     "crowding": 80,
@@ -1849,8 +1855,9 @@
       "SoftBank ownership concentrates the float and creates overhang",
       "RISC-V adoption as a royalty-free alternative"
     ],
-    "sourceDate": "2023-08-28",
-    "sourceUrl": "https://newsroom.arm.com/news/arm-neoverse-subsystems",
+    "sourceDate": "2026-07-29",
+    "sourceUrl": "https://newsroom.arm.com/news/arm-q1-fye27-results",
+    "roleChecked": "2026-12-31",
     "scoredAs": {
       "exposure": "direct"
     }
@@ -2179,7 +2186,7 @@
     "exposure": "direct",
     "whyItMatters": "Perpetua needs financing to develop Stibnite.",
     "evidence": 55,
-    "evidenceSummary": "The US Export-Import Bank expressed interest in lending up to US$1.8 billion. The letter was nonbinding.",
+    "evidenceSummary": "The US Export-Import Bank’s board approved a loan of US$2.9 billion in May 2026. The final agreements were still being written, and Perpetua expected to close in early 2027.",
     "financialQuality": 20,
     "liquidity": 55,
     "crowding": 50,
@@ -2190,8 +2197,9 @@
       "Project economics are dominated by gold with antimony as by-product",
       "Financing package not yet complete"
     ],
-    "sourceDate": "2024-04-08",
-    "sourceUrl": "https://perpetuaresources.com/perpetua-resources-receives-indication-for-up-to-1-8-billion-financing-from-expo/"
+    "sourceDate": "2026-11-13",
+    "sourceUrl": "https://www.prnewswire.com/news-releases/perpetua-resources-announces-third-quarter-2026-financial-results-and-provides-project-update-302939402.html",
+    "roleChecked": "2026-12-31"
   },
   {
     "symbol": "METC",
@@ -2466,7 +2474,7 @@
     "exposure": "direct",
     "whyItMatters": "Government selection gives a drone maker a route to future orders.",
     "evidence": 55,
-    "evidenceSummary": "Red Cat said the US Army selected its Teal system. The announcement gave no confirmed order value.",
+    "evidenceSummary": "The US Air Force ordered US$2.49 million of Red Cat’s Black Widow drones to test. Red Cat says the US Army has also chosen Black Widow.",
     "financialQuality": 25,
     "liquidity": 50,
     "crowding": 60,
@@ -2477,8 +2485,9 @@
       "Single-program revenue concentration",
       "Production scaling unproven at Army volumes"
     ],
-    "sourceDate": "2024-11-19",
-    "sourceUrl": "https://ir.redcatholdings.com/news-events/press-releases/detail/160/red-cat-announces-production-selection-for-u-s-army-short-range-reconnaissance-program"
+    "sourceDate": "2026-07-30",
+    "sourceUrl": "https://ir.redcatholdings.com/news-events/press-releases/detail/235/red-cat-receives-2-49-million-u-s-air-force-order-for-black-widow-systems",
+    "roleChecked": "2026-12-31"
   },
   {
     "symbol": "UMAC",
@@ -2885,7 +2894,7 @@
     "exposure": "direct",
     "whyItMatters": "GlobalFoundries makes chips for other companies, including carmakers and defence suppliers.",
     "evidence": 80,
-    "evidenceSummary": "GlobalFoundries announced a US government award of up to US$1.5 billion for its New York and Vermont plants.",
+    "evidenceSummary": "The US government moved up to US$955 million of an existing award to the company’s New York and Vermont plants. The total award did not grow.",
     "financialQuality": 68,
     "liquidity": 80,
     "crowding": 30,
@@ -2896,8 +2905,8 @@
       "No leading-edge exposure caps the growth narrative",
       "Fab utilisation swings with auto and industrial cycles"
     ],
-    "sourceDate": "2024-11-20",
-    "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1709048/000170904824000066/a112024chipsdfa-cleanfinal.htm",
+    "sourceDate": "2026-10-14",
+    "sourceUrl": "https://www.nist.gov/news-events/news/2026/10/department-commerce-announces-agreement-globalfoundries-amend-its-existing",
     "roleChecked": "2026-12-31",
     "scoredAs": {
       "exposure": "supplier"
