@@ -132,6 +132,21 @@ describe('buildScoreHistory', () => {
     expect(await buildScoreLine('NVDA', 30, CLOSED)).toBeNull();
   });
 
+  it('tells a name with too few closes for a score from prices that could not be read', async () => {
+    const chart = yahooChart('2026-11-05', { periodDay: '2026-11-05' });
+    const [result] = chart.chart.result;
+    result!.timestamp = result!.timestamp.slice(-34);
+    const quote = result!.indicators.quote[0]!;
+    for (const key of ['close', 'high', 'low', 'volume'] as const) quote[key] = quote[key].slice(-34);
+    stubYahoo(chart);
+    const line = (await buildScoreLine('NVDA', 98, CLOSED))!;
+    expect(line.days).toEqual([]);
+    expect(line.since).toBe('2026-10-03');
+    // It still has no score anywhere else.
+    expect(await buildScoreHistory('NVDA', 98, CLOSED)).toEqual([]);
+    expect(await buildLiveSession('NVDA', CLOSED)).toBeNull();
+  });
+
   it("calls each of the same sessions strong or not by the engine's own rule", async () => {
     stubYahoo(yahooChart('2026-11-05', { periodDay: '2026-11-05' }));
     const [strong, scores, live] = [await buildStrongDays('NVDA', 30, CLOSED), await buildScoreHistory('NVDA', 30, CLOSED), (await buildLiveSession('NVDA', CLOSED))!];

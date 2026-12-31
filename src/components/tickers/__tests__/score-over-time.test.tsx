@@ -81,6 +81,15 @@ describe('the score over time', () => {
     expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
   });
 
+  it('draws a card for a name with no score only when it is too new for one', () => {
+    show({ read: TOO_NEW, today: null });
+    expect(screen.getByTestId('score-over-time-none').textContent).toContain('Too few closes for a line.');
+    for (const over of [{ read: null }, { read: READ }]) {
+      cleanup();
+      expect(show({ ...over, today: null }).container.innerHTML).toBe('');
+    }
+  });
+
   it('keeps the page standing when the read throws', async () => {
     read.mockRejectedValueOnce(new Error('no answer'));
     render(await ScoreOverTime({ symbol: 'NWR', today: 68, edges: EDGES }));
