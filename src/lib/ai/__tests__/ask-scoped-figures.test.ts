@@ -107,3 +107,26 @@ it.each([
 ])('stops %s', (claim, reason) => {
   expect(companyContradiction(claim, short)).toBe(reason);
 });
+
+// A sector or a country is not the company whose name starts with that word.
+const sectors = companyEvidence([
+  { ...base, symbol: 'UUUU', companyName: 'Energy Fuels', close: 18.4, priceChange1d: -3.1 },
+  { ...base, symbol: 'QUBT', companyName: 'Quantum Computing Inc', close: 12.6, priceChange1d: -4.2 },
+  { ...base, symbol: 'USAR', companyName: 'USA Rare Earth', close: 21.7, priceChange1d: -1.6 },
+], []);
+
+it.each([
+  'Tech fell 1%, while energy rose 2%.', 'Energy rose 2%.', 'Quantum rose 5%.', 'Tech fell 1%, while quantum computing rose 5%.',
+  'The market was mixed: the UK fell 1%, while USA rose 0.5%.', 'Energy Fuels fell 3.1%.', 'QUBT fell 4.2%.',
+])('leaves alone %s', (claim) => {
+  expect(companyContradiction(claim, sectors)).toBeUndefined();
+});
+
+it.each([
+  ['Energy Fuels rose 2%.', 'move contradicts this company\u2019s daily change'],
+  ['Quantum Computing Inc rose 5%.', 'move contradicts this company\u2019s daily change'],
+  ['USA Rare Earth rose 0.5%.', 'move contradicts this company\u2019s daily change'],
+  ['UUUU closed at US$12.60.', 'close belongs to another company'],
+])('stops %s', (claim, reason) => {
+  expect(companyContradiction(claim, sectors)).toBe(reason);
+});

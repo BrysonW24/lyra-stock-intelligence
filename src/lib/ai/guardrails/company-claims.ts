@@ -28,8 +28,8 @@ interface GrowthReport {
 
 const normal = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
-/** An index or a material that is also the start of a company's name: "Dow fell 1%" is the index, not Dow Inc. */
-const MARKET_WORDS = new Set(['nasdaq', 's p', 'dow', 'dow jones', 'russell', 'bitcoin', 'ethereum', 'oil', 'brent', 'gas', 'gold', 'silver', 'copper', 'uranium', 'lithium']);
+/** An index, a material, a sector or a country that is also the start of a company's name: "Dow fell 1%" is the index, not Dow Inc, and "energy rose 2%" is not Energy Fuels. */
+const MARKET_WORDS = new Set(['nasdaq', 's p', 'dow', 'dow jones', 'russell', 'bitcoin', 'ethereum', 'oil', 'brent', 'gas', 'gold', 'silver', 'copper', 'uranium', 'lithium', 'energy', 'quantum', 'quantum computing', 'usa']);
 
 export function companyEvidence(signals: SignalRow[], entries: CompanyResearch[]): Company[] {
   const bySymbol = new Map(entries.map((e) => [e.symbol, e.lines]));
