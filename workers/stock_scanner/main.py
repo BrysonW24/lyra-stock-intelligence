@@ -27,7 +27,7 @@ from workers.stock_scanner.market_data import create_provider
 from workers.stock_scanner.models import IndicatorSnapshot, SignalResult, Ticker
 from workers.stock_scanner.notification_dispatch import dispatch_notification
 from workers.stock_scanner.portfolio_engine import calculate_portfolio_overlays
-from workers.stock_scanner.price_batch import batch_fault, behind_reason, market_session_reader, missing_hours
+from workers.stock_scanner.price_batch import behind_reason, checked_bars, market_session_reader, missing_hours
 from workers.stock_scanner.same_company import saved_names
 from workers.stock_scanner.small_names import is_small, own_symbols
 from workers.stock_scanner.splits import YahooSplits, adjust_positions_for_splits, adjust_watchlist_for_splits
@@ -71,6 +71,7 @@ class _TickerScan:
     reading_figures: dict = field(default_factory=dict)
     # What the read itself was like: bars that came with no close, and hours the last few sessions are short of.
     bars_read: int = 0
+    bars_left_out: int = 0
     bars_without_close: int = 0
     hours_missing: int = 0
 
@@ -100,11 +101,15 @@ def _scan_ticker(repository: SupabaseRepository, provider, settings, ticker: Tic
         LOGGER.warning("No candles returned for %s", ticker.symbol)
         return _TickerScan(not_scored="the provider returned no data")
 
+    sent = len(candles)
+    candles, fault = checked_bars(candles, now)
+    if len(candles) < sent:
+        LOGGER.warning("%s: %d old bars left out, as their figures cannot be right", ticker.symbol, sent - len(candles))
     priced_candles = [c for c in candles if c.close is not None and isfinite(c.close) and c.close > 0]
     listings = getattr(provider, "listings", None)
     listing = listings.get(provider_symbol) if isinstance(listings, dict) else None
     # A recent row with no close cannot make an old price look current.
-    reason = unhealthy_reason(ticker, priced_candles or candles, listing, now) or batch_fault(candles, now)
+    reason = unhealthy_reason(ticker, priced_candles or candles, listing, now) or fault
     if not reason and market_session:
         # A name the market has traded without is not up to date, however well the read went.
         reason = behind_reason(provider_symbol, timeframe, priced_candles, now, market_session)
@@ -121,7 +126,7 @@ def _scan_ticker(repository: SupabaseRepository, provider, settings, ticker: Tic
         return _TickerScan(not_scored=reason)
 
     # A bar with no close is never stored: a later read must not find it and take it for a price.
-    read = {"bars_read": len(candles), "bars_without_close": len(candles) - len(priced_candles), "hours_missing": missing_hours(provider_symbol, timeframe, priced_candles)}
+    read = {"bars_read": sent, "bars_left_out": sent - len(candles), "bars_without_close": len(candles) - len(priced_candles), "hours_missing": missing_hours(provider_symbol, timeframe, priced_candles)}
     indicators = calculate_indicators(candles)
     if len(indicators) < 3:
         # Too little history to score yet - still store what exists so the baseline accrues.
@@ -398,7 +403,7 @@ def main() -> None:
         company_names = {letters.upper(): ticker.company_name for ticker in tickers for letters in (ticker.symbol, ticker.provider_symbol)}
         split_events = YahooSplits(company_names).splits
         market_session = market_session_reader(provider, lambda: datetime.now(timezone.utc))
-        bars_read = bars_without_close = names_missing_hours = 0
+        bars_read = bars_left_out = bars_without_close = names_missing_hours = 0
         price_only_symbols: list[str] = []
         alert_errors = 0
 
@@ -415,6 +420,7 @@ def main() -> None:
             indicators_saved += scan.indicators_saved
             tickers_with_history += scan.has_history
             bars_read += scan.bars_read
+            bars_left_out += scan.bars_left_out
             bars_without_close += scan.bars_without_close
             names_missing_hours += scan.hours_missing > 0
             if scan.not_scored:
@@ -687,7 +693,7 @@ def main() -> None:
             problems.append(f"{alert_errors} alert(s) failed")
 
         # Counts only: this log is public. Missing hours are said and hold nothing back.
-        LOGGER.info("Price reads: bars=%s without_close=%s names_missing_hours=%s held_back=%s", bars_read, bars_without_close, names_missing_hours, len(stale_symbols))
+        LOGGER.info("Price reads: bars=%s left_out=%s without_close=%s names_missing_hours=%s held_back=%s", bars_read, bars_left_out, bars_without_close, names_missing_hours, len(stale_symbols))
         if stale_symbols:
             print("::warning::Not scored (stale, missing, no longer that company or price out of line): "
                   + "; ".join(f"{symbol} - {not_scored_reasons[symbol]}" for symbol in stale_symbols[:NOT_SCORED_REASONS_SHOWN]))
