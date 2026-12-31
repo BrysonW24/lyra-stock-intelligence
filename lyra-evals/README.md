@@ -63,9 +63,13 @@ per data source, the same sources when they hold nothing, joining two or three s
 the six guards. Each has a good answer that must pass and bad answers that must fail, checked on every
 push with no model (`src/lib/ai/eval/__tests__/ask-cases.test.ts`).
 
-Three more requests are answered by the app itself and never reach a model, such as a guest asking to add
-a name to a watchlist (told to sign in). They sit under `byCode`, are checked against the app's own
-function on every push, and have their own lines in the scorecard.
+Nine more requests are answered by the app itself and never reach a model. Three are requests to add a
+name to a watchlist, such as a guest's (told to sign in). Six are ranking questions: every company ranked
+and one company's place (each must say it is research, how much of the weight was measured and where the
+figures came from, and must never say to buy or sell), then the ones that get no list at all - which to
+buy, what will return most, a measure Lyra does not rank by, and a company Lyra does not scan. They sit
+under `byCode`, are checked against the app's own function on every push, and have their own lines in the
+scorecard.
 
 Some questions are marked **proposed**: they hand the model a source Ask is not given today (filing
 summaries, commodity prices, theme notes for a theme question). They show what a model could do with it,
