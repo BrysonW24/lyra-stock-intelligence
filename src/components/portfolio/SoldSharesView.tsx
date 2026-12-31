@@ -198,12 +198,7 @@ export function SoldSharesView() {
                 </li>
               ))}
             </ListCard>
-            <p className="px-1 text-small text-ink-3"><Sentences plain headline="This is your saved sale history." lines={[
-              'A sale with unknown purchase cost or date is excluded from gains and tax estimates for those shares.',
-              'Sales with known purchase cost and date can count.',
-              'A missing sale price leaves proceeds unavailable here.',
-              'Portfolio shows which sales count towards your return while you hold shares.',
-            ]} /></p>
+            <p className="px-1 text-small text-ink-3">While you hold shares, your return on Portfolio counts these sales and names any it leaves out.</p>
           </div>
         </div>
       )}

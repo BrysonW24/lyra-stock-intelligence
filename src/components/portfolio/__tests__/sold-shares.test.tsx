@@ -63,8 +63,7 @@ describe('the list', () => {
     expect([...document.querySelectorAll('[data-import]')].map((row) => row.textContent)).toEqual([
       expect.stringContaining('CommSec · 2 sales'), expect.stringMatching(/[ap]m1 sale/),
     ]);
-    expect(screen.getByText(/Sales with known purchase cost and date can count/)).toBeTruthy();
-    expect(screen.getByText(/Portfolio shows which sales count towards your return while you hold shares/)).toBeTruthy();
+    expect(screen.getByText('While you hold shares, your return on Portfolio counts these sales and names any it leaves out.')).toBeTruthy();
   });
 
   it('explains missing purchase information on the affected sales only', async () => {
