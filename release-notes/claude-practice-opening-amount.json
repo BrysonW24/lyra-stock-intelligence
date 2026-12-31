@@ -1,0 +1,8 @@
+{
+  "title": "Your practice account starts with an amount you pick",
+  "highlights": [
+    "Practice lets you change the pretend money you start with, until your first pretend trade or order.",
+    "Trying an idea with pretend money now says how much you have before the trade, as well as after it."
+  ],
+  "bump": "patch"
+}

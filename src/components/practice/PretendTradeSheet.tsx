@@ -407,7 +407,7 @@ function Ready({ offer, goalQuote, picked, onPick, shares, levels, buying, troub
               <KeyValueRow label="Currency cost" value={size.currencyCost === null ? 'Not counted' : moneyNamed(size.currencyCost, account)} second={size.currencyCost === null ? "Lyra can't tell your account's currency" : 'To change money, in the total below'} />
             )}
             {size.mostShares ? <KeyValueRow label="Most shares in one trade" value={PAPER_BOT_MAX_SHARES.toLocaleString('en-AU')} /> : null}
-            <KeyValueRow label="Practice cash left" value={pricing ? '...' : whole(size.cashLeft)} second={offer.rate ? undefined : 'After the price and its costs'} />
+            <KeyValueRow label="Practice cash left" value={pricing ? '...' : whole(size.cashLeft)} second={`From ${whole(offer.cash)}, after the price and its costs`} />
           </ListCard>
         </div>
         <ExchangeNote offer={offer} size={size} pricing={pricing} onOpen={onDollar} cameBack={cameBack} />

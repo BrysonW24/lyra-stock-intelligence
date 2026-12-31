@@ -30,6 +30,7 @@ import { buyBecame, buyDay, exchangeDay, heldInLaterShares, soldBuyBecame, type 
 import { planPracticeSale, pricePracticeSale } from './practice-fifo';
 import { readTradeSplits } from './trade-splits-read';
 import { orderDays } from './order-rules';
+import { openingAllowed, type OpeningChange } from './opening-amount';
 import { SELL_KINDS, setAsideFor, usesStop, type SellKind, type WaitingLine } from './waiting-orders';
 import type { OrderIntent } from './types';
 import type { PaperFill } from './paper-bot';
@@ -407,6 +408,36 @@ export async function getOrCreateAccount(supabase: ServerClient, userId: string)
 }
 
 // ---- Public API (auth-aware; safe to call from any request) ----------------
+
+/**
+ * Change what the reader's practice account starts with, while nothing has been bought or ordered in it. It looks and
+ * then saves, so a buy saved from another tab between the two is not seen. No step in the database holds both.
+ */
+export async function changeOpeningAmount(amount: number): Promise<OpeningChange> {
+  const writer = await resolveWriter();
+  if (!writer || writer === 'not_saved') return 'unread';
+  const { supabase, userId } = writer;
+  const account = await getOrCreateAccount(supabase, userId);
+  if (!account) return 'unread';
+  if (account === 'no_currency') return account;
+  if (!openingAllowed(amount, account.currency)) return 'not_allowed';
+  const [trades, holdings, waiting] = await Promise.all([
+    supabase.from('paper_trades').select('id').eq('paper_account_id', account.id).limit(1),
+    supabase.from('paper_positions').select('quantity').eq('paper_account_id', account.id),
+    readWaiting(supabase, account.id),
+  ]);
+  if (trades.error || holdings.error || !waiting) return 'unread';
+  const holds = ((holdings.data ?? []) as Array<{ quantity: number }>).some((row) => Number(row.quantity) > 0);
+  if (trades.data?.length || holds || waiting.length) return 'started';
+  const { data, error } = await supabase
+    .from('paper_accounts')
+    .update({ starting_cash: amount, current_cash: amount, updated_at: new Date().toISOString() })
+    .eq('id', account.id)
+    .eq('user_id', userId)
+    .select('id');
+  if (error) return afterError(error);
+  return data?.length ? 'changed' : 'not_saved';
+}
 
 /** Add a point to the equity curve. The curve is a drawing of the account, so a missed point does not undo a trade. */
 async function snapshotEquity(supabase: ServerClient, userId: string, account: PaperAccount): Promise<void> {
