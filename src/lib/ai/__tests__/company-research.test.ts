@@ -285,6 +285,39 @@ describe('Behind the read', () => {
     expect(line([filing('2026-12-11', 'javascript:alert(1)')])?.url).toBeUndefined();
   });
 
+  it('names a grant or an exercise as what it is, never as a purchase or a sale', () => {
+    const at = 'https://www.sec.gov/Archives/edgar/data/1045810/000104581026000130/form4.xml';
+    const grant = { filed: '2026-12-15', url: at, date: '2026-12-14', code: 'A', meaning: 'Grant or award', direction: 'in' as const, shares: 1000 };
+    const line = (other: (typeof grant)[], withIdentity = true) => companyLines('NVDA', now, {
+      ...(withIdentity ? { accounts } : {}), insiders: { ...insiders('2026-12-20T00:00:00Z'), origin: 'sec', other },
+    }).find((item) => item.title.startsWith('SEC insider'));
+    expect(line([grant])).toEqual({
+      title: 'SEC insider filings, read 2026-12-20', detail: 'No purchases or sales found in the last 90 days.',
+      more: ['Not a purchase or a sale, filed 2026-12-15: Grant or award (A): 1,000 shares received.'], url: at,
+    });
+    // Newest filing first, and what was left out is counted.
+    const days = ['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05'];
+    const many = line(days.map((filed) => ({ ...grant, filed })))?.more;
+    expect(many).toHaveLength(5);
+    expect(many?.[0]).toContain('filed 2026-12-05');
+    expect(many?.at(-1)).toBe('Lyra left out 1 older line like these.');
+    // Another company's folder, a filing from after the read, an old one, or no matched company: nothing is said of it.
+    for (const wrong of [{ url: at.replace('/1045810/', '/1234/') }, { filed: '2026-12-21' }, { filed: '2026-08-01' }]) expect(line([{ ...grant, ...wrong }])?.more).toBeUndefined();
+    expect(line([grant], false)?.more).toBeUndefined();
+  });
+
+  it('asked about a grant, says the nightly scan does not keep them, and says it only then', async () => {
+    own.accounts.mockResolvedValue(accounts);
+    const said = async (question: string, origin: 'scan' | 'sec') => {
+      own.insiders.mockResolvedValue({ ...insiders('2026-12-20T00:00:00Z'), origin });
+      return researchText(await addStoredResearch([{ symbol: 'NVDA', lines: [] }], new Date(now), question));
+    };
+    const words = 'It does not hold grants, option exercises, gifts or shares withheld for tax';
+    expect(await said('Did an NVDA director get a stock grant?', 'scan')).toContain(words);
+    expect(await said('Did an NVDA director buy?', 'scan')).not.toContain(words);
+    expect(await said('Did an NVDA director get a stock grant?', 'sec')).not.toContain(words);
+  });
+
   it('leaves out another company\'s accounts and an old insider read', () => {
     expect(companyLines('AMD', now, { accounts, price: null, insiders: insiders('2026-11-01T00:00:00Z') })).toEqual([]);
     expect(companyLines('AMD', now, { accounts: { symbol: 'NVDA', name: 'Nvidia', state: 'failed' }, insiders: { status: 'unavailable' } })).toEqual([]);

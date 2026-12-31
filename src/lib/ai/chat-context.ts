@@ -573,7 +573,7 @@ export function buildGrounding(
     for (const p of prime) lines.push(`- ${p.signal.symbol}: ${p.confirming}/4 confirming - ${p.reasons.join(', ') || 'structure forming'}`);
   }
 
-  // Dated events come from the stored calendar first: the reader's names, then scanned names, then market-wide dates.
+  // Dated events come from the stored calendar first: the company asked about, the reader's names, then scanned names, then market-wide dates.
   const calendar = calendarGrounding(calendarRead, {
     now,
     zone: timeZone ?? null,
@@ -581,6 +581,7 @@ export function buildGrounding(
     // Anywhere else data.portfolio is the sample book, and a sample stock is never called the reader's.
     names: [...(data.mode === 'supabase' ? [...data.portfolio.map((h) => h.symbol), ...data.watchlist.map((w) => w.symbol)] : []), ...deviceNames],
     scanned: data.signals.map((s) => s.symbol),
+    asked,
   });
   if (calendar) lines.push(calendar);
   // The catalyst list is kept by hand: its date and age go with it, and an empty list never reads as "nothing is coming".
