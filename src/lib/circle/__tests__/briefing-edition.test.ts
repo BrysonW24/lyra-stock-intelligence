@@ -254,6 +254,9 @@ describe('through the real sender', () => {
 });
 
 describe('private delivery', () => {
+  // A setting one test turns on is never left on for the next.
+  afterEach(() => vi.unstubAllEnvs());
+
   it('holds the slot claim after Telegram accepts but the receipt insert fails', async () => {
     const { io, tables } = setup();
     io.now = () => morning;
