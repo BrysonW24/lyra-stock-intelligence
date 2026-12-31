@@ -552,6 +552,7 @@
         "src/lib/chain-tier.ts",
         "src/lib/world-radar.ts",
         "src/lib/theme-library.ts",
+        "src/lib/new-evidence.ts",
         "src/lib/sec/",
         "src/lib/holding-splits.ts",
         "src/lib/holding-splits-server.ts",
