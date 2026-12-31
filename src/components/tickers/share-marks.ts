@@ -65,8 +65,11 @@ export interface ShareMarks {
 }
 
 const NOTHING: MarksOn = { splits: [], dividends: [] };
-/** A split's tag is about 100px wide on a line of 206px, so two closer than this would lie on each other. */
-const TAG_TOO_CLOSE = 0.5;
+/**
+ * A split's tag is about 100px wide on a line of 206px, and slides left by its own place so it stays on the line. Two
+ * then share only what the line has over one tag, so they are clear of each other at 100 / (206 - 100) of it and no less.
+ */
+const TAG_TOO_CLOSE = 0.95;
 
 const longDay = (day: string) => new Intl.DateTimeFormat('en-AU', { day: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`));
 const count = (value: number) => value.toLocaleString('en-US', { maximumFractionDigits: 4 });
@@ -182,6 +185,6 @@ export function shareMarks(read: CorporateActions | null, own: Closes, currency:
     bars: bars.map(({ slots }) => marksOn((day) => { const at = slots.findIndex((slot) => slot.from <= day && day <= slot.to); return at < 0 ? null : ((at + 0.5) / slots.length) * 100; })),
     stories: Object.fromEntries([...dayOf.values()].map(({ story }) => [story.id, story])),
     none: read.splitsKnown !== false && splits.length + dividends.length === 0 ? 'No dividends or splits in the past year' : null,
-    unread: read.splitsKnown === false ? ['Splits did not load.', 'The dividends and prices are complete.'] : [],
+    unread: read.splitsKnown !== false ? [] : ['Splits did not load.', ...(read.readAt.slice(0, 10) < through ? [`The dividends were last read on ${formatSessionDay(read.readAt.slice(0, 10))}, so a newer one can be missing.`, 'The prices are complete.'] : ['The dividends and prices are complete.'])],
   };
 }

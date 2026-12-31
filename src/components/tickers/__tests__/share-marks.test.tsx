@@ -50,6 +50,18 @@ describe('where they sit and what they say', () => {
     expect((Object.values(marks.stories)[0] as DividendStory).total).toBe('4, adding to US$2.45 a share');
   });
 
+  it('two splits whose tags would lie on each other share one, however far apart their days are', () => {
+    const { splits } = year(marksOf(read({ splits: [split('2026-01-20', '2-for-1'), split('2026-12-10', '4-for-1')] })));
+    expect(splits).toHaveLength(1);
+    expect(splits[0]).toMatchObject({ words: '2 splits', says: '2 splits, newest 4-for-1 split, 10 December' });
+    // Each day keeps its own line on the chart.
+    expect(splits[0]!.lefts).toHaveLength(2);
+  });
+
+  it('gives the day the dividends were read when that is before the last close, and never calls them complete', () => {
+    expect(marksOf(read({ splitsKnown: false, readAt: '2026-12-21T22:00:00Z' })).unread).toEqual(['Splits did not load.', 'The dividends were last read on Mon 21 Dec, so a newer one can be missing.', 'The prices are complete.']);
+  });
+
   it('none is said only when both were read', () => {
     expect(marksOf(read({}))).toMatchObject({ none: 'No dividends or splits in the past year', unread: [] });
     expect(marksOf(read({ splitsKnown: false }))).toMatchObject({ none: null, unread: ['Splits did not load.', 'The dividends and prices are complete.'] });
