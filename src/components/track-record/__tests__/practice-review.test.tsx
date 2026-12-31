@@ -32,6 +32,15 @@ describe('the reason, checked', () => {
     return onSave;
   };
 
+  it('says a failed read lost nothing, and asks again', () => {
+    const again = vi.fn();
+    render(<TradeReview trade={trade()} notes={{ state: 'failed' }} prices={null} pricesWait={false} onRetry={again} onSave={vi.fn(async () => true)} now={NOW} />);
+    expect(text()).toContain('Your reason and review did not load.');
+    expect(text()).toContain('Nothing was lost.');
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(again).toHaveBeenCalledTimes(1);
+  });
+
   it('puts their words beside what happened', () => {
     show(trade(), ready({ reasons: { a: REASON } }));
     const card = screen.getByRole('heading', { name: 'Your reason, checked' }).closest('section') as HTMLElement;

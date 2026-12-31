@@ -2,7 +2,7 @@
 
 import { Check, Minus, X } from 'lucide-react';
 import { useState } from 'react';
-import { Action, EmptyState, ICON, ListCard, Notice, TextAction } from '@/components/ScreenKit';
+import { Action, EmptyState, ICON, ListCard, Notice } from '@/components/ScreenKit';
 import { Chips, TextArea } from '@/components/ScreenKitForms';
 import { LookAgainDays } from '@/components/practice/LookAgainDays';
 import { WordsRow } from '@/components/practice/ReasonQuestions';
@@ -100,11 +100,10 @@ export function TradeReview({ trade, notes, prices, pricesWait, onRetry, onSave,
   const [opened, setOpened] = useState(false);
   if (notes.state === 'failed') {
     return (
-      <div className="text-sub text-ink-3">
-        <p>Your reason and review did not load.</p>
-        <p>Nothing was lost.</p>
-        <TextAction label="Try again" onClick={onRetry} />
-      </div>
+      <>
+        <Notice kind="trouble" headline="Your reason and review did not load." lines={['Nothing was lost.']} />
+        <Action block quiet onClick={onRetry}>Try again</Action>
+      </>
     );
   }
   // Loading says nothing: most trades have no reason, and the answer above does not wait for one.
