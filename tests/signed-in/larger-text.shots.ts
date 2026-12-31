@@ -1,12 +1,13 @@
 import type { Page } from '@playwright/test';
 import { biggest, faults } from '../e2e/larger-text-faults';
-import { expect, expectNoCrash, test } from '../e2e/support';
+import { STAND_IN } from '../../playwright.signed-in.config';
+import { expect, expectNoCrash, started, test } from '../e2e/support';
 import { CHARTS } from '../../src/lib/world-today/registry';
 import { reader, signIn } from './session';
 
 /**
  * Twice the usual text on the pages only an account can open: World on a busy made-up day, and Goal's form, limits and
- * message. The visitor's pages are in tests/e2e/larger-text.e2e.ts. Pictures: signed-in-pictures/larger-text.
+ * message. Then the way in, which only the build that knows about accounts draws. The visitor's pages are in tests/e2e/larger-text.e2e.ts. Pictures: signed-in-pictures/larger-text.
  */
 test.use({ launchOptions: { args: ['--blink-settings=defaultFontSize=32'] } });
 
@@ -67,4 +68,36 @@ test("Home's Market mood row is as tall as its words", async ({ page }) => {
   await expect(row).toContainText('close');
   await page.screenshot({ path: 'signed-in-pictures/larger-text/home-320.png', fullPage: true });
   expect(await row.evaluate((one) => [one.scrollWidth - one.clientWidth, one.scrollHeight - one.clientHeight].map((over) => over > 1))).toEqual([false, false]);
+});
+
+for (const width of [320, 375, 1280]) for (const [name, path] of [['sign-in', '/auth/login'], ['join', '/auth/signup'], ['forgot-pin', '/auth/forgot-pin']] as const) {
+  test(`${name} holds twice the text at ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: width < 700 ? 812 : 900 });
+    await page.goto(path);
+    await expect(page.locator('html')).toHaveAttribute('data-larger-text', '');
+    await expect(page.locator('[data-follows-text] input[name="email"]')).toBeVisible();
+    await expectNoCrash(page);
+    await page.screenshot({ path: `signed-in-pictures/larger-text/${name}-${width}.png`, fullPage: true });
+    expect(await biggest(page, 'label')).toBeGreaterThanOrEqual(28);
+    expect(await faults(page)).toEqual([]);
+  });
+}
+
+test('a slow sign-in has room for its words and its button on the shortest phone', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  // The answer never comes, so the wait is there to look at.
+  await page.route((url) => url.origin === STAND_IN && url.pathname === '/auth/v1/token', () => {});
+  await page.goto('/auth/login');
+  const send = page.getByRole('button', { name: 'Sign in', exact: true });
+  await started(send);
+  await page.locator('input[name="email"]').fill(reader(WORLD).email);
+  await page.locator('input[name="pin"]').fill('246813');
+  await send.click();
+  const wait = page.getByTestId('sign-in-waiting');
+  const again = wait.getByRole('button', { name: 'Try again' });
+  await expect(again).toBeVisible();
+  await page.screenshot({ path: 'signed-in-pictures/larger-text/sign-in-slow-320.png', animations: 'disabled' });
+  const [words, button] = [(await wait.getByRole('status').boundingBox())!, (await again.boundingBox())!];
+  expect(words.y + words.height).toBeLessThanOrEqual(button.y);
+  expect(button.y + button.height).toBeLessThanOrEqual(568);
 });
