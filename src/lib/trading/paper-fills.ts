@@ -283,9 +283,11 @@ export async function executeBotRun(intent: OrderIntent, owner: string | null, i
 
   // The account's currency is read where the trade is saved, so the cost is added there and comes back with it.
   const simulatedBuy = simulatePaperFill(intent, referencePrice, null);
+  // An idea only ever comes from someone signed in, whose alerts are off, so there `owner` is null.
+  const signedIn = siteHasAccounts() && (owner !== null || Boolean(idea));
   if (intent.side === 'buy') {
     const day = intent.signalSnapshot?.priceDay;
-    const placed = await placeOpenBuy({ intent, fill: simulatedBuy, price: referencePrice, priceDay: typeof day === 'string' ? day : signal && priceDayOf(signal), idea, reason });
+    const placed = await placeOpenBuy({ signedIn, intent, fill: simulatedBuy, price: referencePrice, priceDay: typeof day === 'string' ? day : signal && priceDayOf(signal), idea, reason });
     if (typeof placed === 'object') return { status: 'waits_for_open', intent, report, fill: simulatedBuy, waits: placed, ...(data && signal ? { price: orderPriceFrom(data, intent.symbol) } : {}) };
     if (placed === 'too_many') return { status: 'error', error: `You have ${MOST_WAITING} pretend orders waiting, so cancel one first.` };
     if (placed !== 'off') return { status: 'error', error: FILL_NOT_KEPT[placed], saved: placed };
@@ -295,8 +297,7 @@ export async function executeBotRun(intent: OrderIntent, owner: string | null, i
   const kept = await persistFillIfAuthed(simulatedBuy, intent, idea);
   if (typeof kept === 'string') return { status: 'error', error: FILL_NOT_KEPT[kept], saved: kept };
   // Signed in when the request began, and not when it came to save: nothing was kept, so it is not filled.
-  // An idea only ever comes from someone signed in, whose alerts are off, so there `owner` is null.
-  if (!kept && siteHasAccounts() && (owner !== null || idea)) return { status: 'error', error: FILL_NOT_KEPT.not_saved, saved: 'not_saved' };
+  if (!kept && signedIn) return { status: 'error', error: FILL_NOT_KEPT.not_saved, saved: 'not_saved' };
   const fill = kept ? kept.fill : simulatedBuy;
   // The session store is shared by everyone on this server, so it is only for a site with no accounts.
   if (!kept && !siteHasAccounts()) recordPaperFill({ symbol: fill.symbol, side: fill.side, quantity: fill.quantity, fillPrice: fill.fillPrice, simulatedFee: fill.simulatedFee });

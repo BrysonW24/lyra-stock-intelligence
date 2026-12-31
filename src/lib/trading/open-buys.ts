@@ -9,7 +9,7 @@
 import { createHash } from 'node:crypto';
 import { exchangeOf } from '@/lib/market-calendar';
 import { nextOpen, type NextOpen } from './order-rules';
-import { resolveWriter, getOrCreateAccount, orderSaved, readPersistedSummary, type FillNotKept } from './paper-account-repo';
+import { resolveWriter, getOrCreateAccount, orderSaved, readPersistedSummary, type FillNotKept, type PaperWriter } from './paper-account-repo';
 import type { PaperFill } from './paper-fills';
 import type { PaperIdea } from './paper-idea';
 import { currencyCostOn, isOverCash, practiceRoom } from './paper-money';
@@ -36,12 +36,15 @@ export async function openBuysKept(): Promise<'waits' | 'off' | 'unread'> {
   try {
     const writer = await resolveWriter();
     if (!writer) return 'off';
-    if (writer === 'not_saved') return 'unread';
-    const { error } = await writer.supabase.from('paper_orders').select('placed').limit(1);
-    return !error ? 'waits' : NO_COLUMN.has(error.code) ? 'off' : 'unread';
+    return writer === 'not_saved' ? 'unread' : await placeForOne(writer);
   } catch {
     return 'unread';
   }
+}
+
+async function placeForOne({ supabase }: PaperWriter): Promise<'waits' | 'off' | 'unread'> {
+  const { error } = await supabase.from('paper_orders').select('placed').limit(1);
+  return !error ? 'waits' : NO_COLUMN.has(error.code) ? 'off' : 'unread';
 }
 
 /** The order a buy became, and its status now. Null: there is none. */
@@ -68,17 +71,20 @@ export type OpenBuyPlaced = WaitsForOpen | 'off' | 'too_many' | FillNotKept;
 const asPlaced = (order: { id: string; status: string; placedAt: string }, symbol: string, now: Date): OpenBuyPlaced =>
   order.status === 'open' ? { id: order.id, opens: nextOpen(symbol, order.placedAt, now) } : order.status === 'filled' ? 'already_filled' : 'not_saved';
 
-/** `fill` is what the shares would cost at `price`, the share's price now: about what is set aside. Never throws. */
-export async function placeOpenBuy(input: { intent: OrderIntent; fill: PaperFill; price: number; /** The day `price` is from. */ priceDay?: string | null; idea?: PaperIdea; reason?: ReasonGiven; now?: Date }): Promise<OpenBuyPlaced> {
+/**
+ * `fill` is what the shares would cost at `price`, the share's price now: about what is set aside. `signedIn`: someone
+ * was when the request began, so if nobody is now their buy is not made as a visitor's would be. Never throws.
+ */
+export async function placeOpenBuy(input: { signedIn: boolean; intent: OrderIntent; fill: PaperFill; price: number; /** The day `price` is from. */ priceDay?: string | null; idea?: PaperIdea; reason?: ReasonGiven; now?: Date }): Promise<OpenBuyPlaced> {
   const { intent, fill, price, idea, reason } = input;
   const now = input.now ?? new Date();
   let sent = false;
   try {
     const writer = await resolveWriter();
-    if (!writer) return 'off';
+    if (!writer) return input.signedIn ? 'not_saved' : 'off';
     if (writer === 'not_saved') return writer;
     const { supabase, userId } = writer;
-    const kept = await openBuysKept();
+    const kept = await placeForOne(writer);
     if (kept !== 'waits') return kept === 'off' ? kept : 'not_saved';
     const id = openBuyId(userId, intent.id);
     const before = await openBuyFor(intent.id);
