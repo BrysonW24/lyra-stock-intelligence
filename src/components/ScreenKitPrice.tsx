@@ -132,7 +132,7 @@ export function PriceChart({ points, marks, markWords, levels = [], alerts = [],
   }
   return (
     <div className="pb-[24px] pr-[60px]">
-      <div className={`relative ${short ? 'h-[72px]' : tall === 112 ? 'h-[112px]' : tall === 176 ? 'h-[176px]' : 'h-[200px]'}`} data-price-chart>
+      <div className={`relative isolate ${short ? 'h-[72px]' : tall === 112 ? 'h-[112px]' : tall === 176 ? 'h-[176px]' : 'h-[200px]'}`} data-price-chart>
         <svg role="img" aria-label={label} viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 h-full w-full overflow-visible">
           {areas.map(({ side, from, high }, place) => (
             <rect key={`${side}-${place}`} data-alert-area={side} x="0" width="100" y={from.toFixed(2)} height={high.toFixed(2)} className="fill-blue-tint" />

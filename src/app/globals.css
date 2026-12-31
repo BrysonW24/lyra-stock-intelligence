@@ -756,3 +756,10 @@ html[data-setup~='finished']:not([data-setup~='basics']) [data-setup-visitor] > 
   backdrop-filter: none;
   box-shadow: 0 6px 16px -10px rgba(14, 31, 52, 0.24);
 }
+
+/* On a phone Your position is under the price, so its place lower down may hold nothing else: it then takes no gap. */
+@media (max-width: 1023.98px) {
+  [data-book]:not(:has(> :not([data-book-cards]))):not(:has(> [data-book-cards] > :not([data-laptop-copy]))) {
+    display: none;
+  }
+}
