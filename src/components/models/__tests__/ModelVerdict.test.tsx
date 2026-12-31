@@ -2,7 +2,8 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { render, cleanup, screen, fireEvent } from '@testing-library/react';
 import { ModelVerdict } from '../ModelVerdict';
-import { loadModelEvidence, normaliseModelEvidence } from '@/lib/models/evidence';
+import { CALIBRATION_LINE, loadModelEvidence, normaliseModelEvidence } from '@/lib/models/evidence';
+import record from '../../../../lyra-evals/model-registry.json';
 
 /**
  * The Model Verdict is the post-run reveal - the light-glass "does this model predict success?"
@@ -109,6 +110,41 @@ describe('ModelVerdict (post-run evidence surface)', () => {
     expect(screen.queryByText(ev.promotion!.reason!)).toBeNull();
     fireEvent.click(screen.getByText('Promotion justification'));
     expect(screen.getByText(ev.promotion!.reason!)).toBeTruthy();
+  });
+
+  it('says calibration fails when its error is over the record\'s line, and gives the letter when it is not', () => {
+    const line = record.north_star.guardrails.find((rule) => rule.id === 'ece')!;
+    expect(CALIBRATION_LINE).toBe(line.threshold);
+    const ev = loadModelEvidence();
+    const letter = ev.grades!.dimensions.find((d) => d.dimension === 'Calibration')!.grade;
+    const show = (ece: number) => {
+      cleanup();
+      const { container } = render(<ModelVerdict evidence={{ ...ev, verdict: ev.verdict.map((v) => (v.model === 'champion' ? { ...v, ece } : v)) }} />);
+      const card = screen.getByText('Calibration').closest('.terminal-panel')!;
+      return { card: card.textContent!, page: container.textContent! };
+    };
+    const over = show(0.084);
+    expect(over.card).toMatch(/^CalibrationFails0\.084 is over the record's line of 0\.05\./);
+    expect(over.card).toContain(`The report card gave it ${letter}`);
+    expect(over.page).toContain("Over the record's line of 0.05, so calibration fails.");
+    const within = show(0.05);
+    expect(within.card.startsWith(`Calibration${letter}`)).toBe(true);
+    expect(within.page).not.toContain('calibration fails');
+    // The figure on the page today is the one the record marks as failing.
+    expect(ev.verdict.find((v) => v.model === 'champion' && v.split === 'holdout')!.ece! > CALIBRATION_LINE).toBe(true);
+  });
+
+  it('dates the promotion note and names the newer test the figures at the top are from', () => {
+    render(<ModelVerdict />);
+    fireEvent.click(screen.getByText('Promotion justification'));
+    expect(screen.getByText('Written when this model was trained, on 31 Jul 2026.')).toBeTruthy();
+    expect(screen.getByText('The figures at the top are from a newer test, on 3 Aug 2026: 1.69×, ECE 0.084.')).toBeTruthy();
+  });
+
+  it('says which stocks each base rate is of', () => {
+    const { container } = render(<ModelVerdict />);
+    expect(container.textContent).toContain('22.7% doublers vs 13.4% random, in the test period from 1 Jan 2024');
+    expect(container.textContent).toContain('10.2%base rate · all rows');
   });
 
   it('footers the corpus provenance and evidence docs as plain code text', () => {
