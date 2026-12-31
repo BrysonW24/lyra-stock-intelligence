@@ -647,6 +647,8 @@
         "contracts/world/",
         ".github/workflows/world-sessions.yml",
         "supabase/migrations/063_world_sessions.sql",
+        "supabase/migrations/167_world_session_versions.sql",
+        "scripts/world-session-versions.sql",
         "workers/market_events/",
         "contracts/market-events.json",
         "supabase/migrations/080_market_events.sql"

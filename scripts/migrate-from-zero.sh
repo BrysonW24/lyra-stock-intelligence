@@ -88,6 +88,8 @@ $PSQL -f scripts/saves-in-one-step.sql
 echo "migrate-from-zero: asserting a chat's read slot is kept once, given back only by its holder, and by the server only (scripts/circle-destination-slots.sql)"
 $PSQL -f supabase/migrations/165_circle_destination_slots.sql
 $PSQL -f scripts/circle-destination-slots.sql
+echo "migrate-from-zero: asserting a rewritten future's close keeps the first one and when it was read (scripts/world-session-versions.sql)"
+$PSQL -f scripts/world-session-versions.sql
 
 tables=$($PSQL -t -A -c "select count(*) from information_schema.tables where table_schema = 'public'")
 echo ""
