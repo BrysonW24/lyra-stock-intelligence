@@ -7,7 +7,11 @@ const NOW = new Date('2026-12-24T03:00:00Z');
 const hoursAgo = (hours: number) => new Date(NOW.getTime() - hours * 3_600_000).toISOString();
 
 let sends: ReturnType<typeof vi.fn>;
+// The Slack sender remembers what it sent, so each test's alert needs its own id.
+let made = 0;
+let id = '';
 beforeEach(() => {
+  id = `evt-${++made}`;
   sends = vi.fn(async () => new Response('ok', { status: 200 }));
   vi.stubGlobal('fetch', sends);
 });
@@ -15,9 +19,9 @@ afterEach(() => vi.unstubAllGlobals());
 
 function held(hours: number, event: Row = {}, delivery: Row = {}) {
   const tables = baseTables();
-  tables.notification_events.push(eventRow('evt-1', { created_at: hoursAgo(hours), ...event }));
+  tables.notification_events.push(eventRow(id, { created_at: hoursAgo(hours), ...event }));
   tables.notification_deliveries.push({
-    event_id: 'evt-1', user_id: 'u1', channel: 'held', status: 'held', idempotency_key: 'evt-1:held', created_at: hoursAgo(hours), ...delivery,
+    event_id: id, user_id: 'u1', channel: 'held', status: 'held', idempotency_key: `${id}:held`, created_at: hoursAgo(hours), ...delivery,
   });
   const row = () => tables.notification_deliveries.find((one) => one.channel === 'held');
   return { tables, db: fakeSupabase(tables), row };
@@ -85,7 +89,7 @@ it('leaves another reader\'s held alert alone', async () => {
 
 it('does not send twice when a sender stopped after sending and before saying so', async () => {
   const { tables, db, row } = held(3, LEVEL, { status: 'releasing', attempted_at: hoursAgo(1) });
-  tables.notification_deliveries.push({ event_id: 'evt-1', user_id: 'u1', channel: 'slack', status: 'sent', idempotency_key: 'evt-1:slack:ch-1', created_at: hoursAgo(1) });
+  tables.notification_deliveries.push({ event_id: id, user_id: 'u1', channel: 'slack', status: 'sent', idempotency_key: `${id}:slack:ch-1`, created_at: hoursAgo(1) });
   await sweepNotifications(db, NOW);
   expect(sends).not.toHaveBeenCalled();
   expect(row()?.status).toBe('released');
