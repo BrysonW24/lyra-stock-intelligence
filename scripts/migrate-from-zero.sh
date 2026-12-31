@@ -89,7 +89,7 @@ echo "migrate-from-zero: asserting one headline from several outlets counts once
 $PSQL -f scripts/count-story-days-once.sql
 echo "migrate-from-zero: asserting two stories one outlet ran under one headline are both kept, each with its own companies (scripts/two-stories-one-headline.sql)"
 $PSQL -f scripts/two-stories-one-headline.sql
-echo "migrate-from-zero: asserting a correction, an import of sales and a part sale are saved whole or not at all, by their owner only (scripts/saves-in-one-step.sql)"
+echo "migrate-from-zero: asserting a correction, an import of sales, a part sale and a whole one are saved whole or not at all, by their owner only (scripts/saves-in-one-step.sql)"
 $PSQL -f scripts/saves-in-one-step.sql
 echo "migrate-from-zero: asserting a chat's read slot is kept once, given back only by its holder, and by the server only (scripts/circle-destination-slots.sql)"
 $PSQL -f supabase/migrations/165_circle_destination_slots.sql

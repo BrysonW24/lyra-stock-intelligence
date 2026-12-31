@@ -1,6 +1,8 @@
 import { ChartOutline } from '@/components/ScreenKitCharts';
 import { readDayBars } from '@/lib/market/day-bars';
+import { tradingCurrency } from '@/lib/fx';
 import { candlesFrom } from './candles';
+import { dotStories } from './dot-story';
 import { HowItIsDoingCard } from './HowItIsDoingCard';
 import { pinsOn } from './numbered-dots';
 import { dotsFor, readDoing } from './read-doing';
@@ -37,9 +39,10 @@ export async function HowItIsDoing({ symbol }: { symbol: string }) {
     );
   }
   const { views, indexName, own } = doing;
-  const { dots } = dotsFor(symbol, doing, items);
+  const numbered = dotsFor(symbol, doing, items);
+  const { dots } = numbered;
   const candles = candlesFrom(days, dots);
   // Under a month of closes there is no line yet, only the bars of the days so far.
   if (views.length === 0 && (candles.status === 'unread' || candles.views.length === 0)) return null;
-  return <HowItIsDoingCard symbol={symbol} indexName={indexName} views={views} pins={views.map((view) => pinsOn(view, dots, own.dates))} candles={candles} />;
+  return <HowItIsDoingCard symbol={symbol} indexName={indexName} views={views} pins={views.map((view) => pinsOn(view, dots, own.dates))} stories={dotStories(items, numbered, own, symbol, days.status === 'read' ? days.currency : tradingCurrency(symbol))} candles={candles} />;
 }

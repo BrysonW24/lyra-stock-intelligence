@@ -1,0 +1,7 @@
+{
+  "title": "One story from two outlets shows once more often",
+  "highlights": [
+    "When two outlets run the same headline within six hours, Lyra now shows it once even if the news feed gave its own link for the story. Each outlet's link is still there under it."
+  ],
+  "bump": "patch"
+}

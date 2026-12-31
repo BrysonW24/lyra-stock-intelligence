@@ -1,0 +1,10 @@
+{
+  "title": "Ask keeps the company through later follow-ups, and gives each compared company its other side",
+  "highlights": [
+    "Ask about a company, then keep asking with \"its\" or \"and\": the third and fourth questions are still answered from that company's own accounts and filings.",
+    "When a question in between is about something else, Ask no longer carries the earlier company past it.",
+    "Compare two or three companies and each gets its own line on what goes the other way, from Lyra's stored evidence, and what to check next.",
+    "Where Lyra holds nothing against one of the compared companies, it says that is a gap in what it holds, not a good sign."
+  ],
+  "bump": "patch"
+}
