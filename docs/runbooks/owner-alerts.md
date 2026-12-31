@@ -63,6 +63,11 @@ One message a night, however many parts failed. The first words say which part.
 | `schedule_watch` | A timed job Lyra expects has not run, or a scheduled read was not recorded or not delivered. | Now. Open the step "Check the scheduled jobs ran". It names the job and when it last ran. |
 | `price_watch` | The check for old prices could not run. | Open the step "Check every scanned name has a recent price". |
 | `no-price-for-` | A company Lyra scans has had no new price for that many trading days. The ticker follows. | Look the ticker up. It may have stopped trading or changed its name. |
+| `leaving_watch` | The check for companies leaving the market could not run. | Open the step "Check no scanned company is leaving the market". |
+| `notice-of-leaving-the-market-` | An exchange or the company has filed with SEC to end a listing. The form and the ticker follow. | Read the notice, then follow [When a company leaves the market](#when-a-company-leaves-the-market). It can also be about a bond, or a move to another exchange: then there is nothing to do. |
+| `ended-but-still-switched-on:` | The company is on the list of endings, and its row in the database still says it is scanned. | Nothing is wrong on screen. Switch the row off when a live database change is next approved. |
+| `new-ticker-not-scanned:` | A company changed its ticker and Lyra does not scan the new one. | Add the new ticker. |
+| `switched-off-with-no-reason-on-the-list:` | That many companies are switched off, and their pages cannot say why. | Find them in `stock_tickers`, then follow the steps below. |
 | `events`, `fundamentals`, `intelligence`, `dividends`, `scout`, `insider_buys` or `crossover` | That job did not finish. | Open its step in the run. If only one failed, wait one night: it runs again. |
 | `emerging_winner`, `emerging_winner_outcomes` or `emerging_winner_monitor` | A step of the emerging winner record did not finish. | Open its step in the part named emerging-winner. |
 
@@ -172,3 +177,14 @@ Found while writing this page. No wording was changed.
 | `Lyra nightly FAILED:` with `failed workers: none` | It says this when the step that failed was the results marking, the daily digest, the trimming of old rows or the delivery sweep. |
 | `Lyra nightly FAILED:` with `schedule_watch` | It does not name the job that did not run. The run does. |
 | `Lyra delivery watch - a message was not delivered` | It says this even when the check itself stopped and no message is known to be missing. |
+
+## When a company leaves the market
+
+It was bought, it failed, or its shares now trade under other letters.
+
+1. Read the company's own notice, or the exchange's. A news story is not enough.
+2. On or after the day it ends, add one entry to `contracts/ended-listings.json`: the ticker, the day, the short words, the sentence, the source, and the new ticker if there is one. If the notice says what each share became in cash, add it as `final`. Leave out what no source says.
+3. Release it. From then on the scan, the scores and the alerts leave the company out, its future dates go from the calendar, and its page, Portfolio, Watchlist and Practice say what happened. Nothing stored is deleted.
+4. Look at the next scan: the company is not in it, and the count is one lower.
+
+To stop it before a release, set `is_active` to false on its row in `stock_tickers`. That is a live database change and needs the owner's yes.

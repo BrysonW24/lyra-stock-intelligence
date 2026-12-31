@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { PieChart, BarChart2, TrendingUp, Globe } from 'lucide-react';
 import { TickerLogo } from '@/components/TickerLogo';
+import { endedListing } from '@/lib/ended-listings';
 import { formatSessionDay } from '@/lib/format';
 import { dayLabel, localDayIso } from '@/lib/local-day';
 import { moneyNamed, wholeMoneyNamed } from '@/lib/money-named';
@@ -193,7 +194,7 @@ function PnlBars({ positions, colors, currency }: { positions: Position[]; color
                 <TickerLogo symbol={p.symbol} size={14} />
                 <span className="font-mono text-xs font-bold text-ink-title">{p.symbol}</span>
               </div>
-              <span className="text-xs text-ink-3">{p.splitsUnread ? 'Not known' : 'No price yet'}</span>
+              <span className="text-xs text-ink-3">{endedListing(p.symbol) ? 'Not priced' : p.splitsUnread ? 'Not known' : 'No price yet'}</span>
             </div>
             <div className="h-2 w-full rounded-full bg-panel" />
             <div className="flex justify-between mt-0.5 tabular-nums">

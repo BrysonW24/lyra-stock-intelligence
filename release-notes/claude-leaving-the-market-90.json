@@ -1,0 +1,9 @@
+{
+  "title": "Your watchlist says why a company has gone",
+  "highlights": [
+    "If a company you watch was bought or changed its ticker, its row now says what happened and when.",
+    "Practice says so too, instead of saying a price is coming.",
+    "The calendar no longer shows results days for companies that have left the market."
+  ],
+  "bump": "patch"
+}

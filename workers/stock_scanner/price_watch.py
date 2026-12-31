@@ -20,6 +20,7 @@ from typing import Any
 
 from workers.stock_scanner.config import load_settings
 from workers.stock_scanner.daily_read import NEW_YORK, SESSION_CLOSE, _parse_time
+from workers.stock_scanner.ended_listings import has_ended
 from workers.stock_scanner.logger import get_logger
 from workers.stock_scanner.morning_guide import NYSE_HOLIDAYS
 from workers.stock_scanner.supabase_repo import SupabaseRepository
@@ -74,7 +75,7 @@ def run(now: datetime | None = None) -> list[str]:
         .data
         or []
     )
-    quiet = quiet_names(rows, now)
+    quiet = quiet_names([row for row in rows if not has_ended(str(row["symbol"]))], now)
     for symbol, count in quiet.items():
         LOGGER.warning("price watch: %s has had no price for %d trading days", symbol, count)
     LOGGER.info("price watch: names=%d quiet=%d", len(rows), len(quiet))

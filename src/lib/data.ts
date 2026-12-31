@@ -3,6 +3,7 @@ import { WATCHLIST_ALERTS_SENT } from '@/lib/notifications/watchlist-sending';
 import { cache } from 'react';
 import { cookies } from 'next/headers';
 import { isListed, readOwnNames } from '@/lib/added-names';
+import { endedListing } from '@/lib/ended-listings';
 import { demoDashboardData } from '@/lib/demo-data';
 import { isStoredRead } from '@/lib/bar-basis';
 import { byScoreDesc, isKnown } from '@/lib/score-words';
@@ -939,8 +940,10 @@ async function loadDashboardData(history?: DashboardPriceHistory): Promise<Dashb
     }
 
     const retired = new Set(universe.retired ?? []);
-    const tickers = mapTickers(universe.tickers);
-    const signals = latestSignals(universe.signals, tickers);
+    // A name on the list of endings is retired whatever the database says: it is in no list, and an old score of it is no price.
+    for (const { symbol } of universe.tickers) if (endedListing(symbol)) retired.add(symbol);
+    const tickers = mapTickers(universe.tickers.filter((ticker) => !endedListing(ticker.symbol)));
+    const signals = latestSignals(universe.signals.filter((signal) => !endedListing(signal.symbol)), tickers);
     const pickedRun = pickLatestRun((runsResult.data ?? []) as unknown as RunRecord[]);
     const latestRun = { ...mapRun(pickedRun.record), ...(pickedRun.scanning ? { scanning: true } : {}) };
     const alerts = mapAlerts((alertsResult.data ?? []) as unknown as AlertRecord[]);
@@ -995,6 +998,7 @@ async function loadDashboardData(history?: DashboardPriceHistory): Promise<Dashb
       ...((positionsResult.data ?? []) as PortfolioPositionRecord[]).map((row) => row.symbol),
       ...((watchlistItemsResult.data ?? []) as WatchlistItemRecord[]).map((row) => row.symbol),
     ];
+    for (const symbol of ownSymbols) if (endedListing(symbol)) retired.add(symbol);
     // The companies this reader added themselves, which the list above leaves out for everyone.
     const listed = new Set([...tickers.map((ticker) => ticker.symbol), ...retired]);
     for (const row of userId ? await readOwnNames(ownSymbols.filter((symbol) => !listed.has(symbol))) : []) {

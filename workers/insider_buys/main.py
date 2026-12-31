@@ -29,6 +29,7 @@ from workers.emerging_winner.form4_source import FORM4_DOC_URL, form4_issuer_mat
 from workers.emerging_winner.submissions_source import compact_submissions, fetch_submissions
 from workers.emerging_winner.universe_source import DEFAULT_UA, cik_by_symbol
 from workers.stock_scanner.config import load_settings
+from workers.stock_scanner.leaving_watch import leaving_notice
 from workers.stock_scanner.log_safety import describe_error
 from workers.stock_scanner.logger import get_logger
 from workers.stock_scanner.supabase_repo import SupabaseRepository
@@ -259,8 +260,17 @@ def main() -> None:
         def pause() -> None:
             time.sleep(SPACING_SECONDS)
 
+        leaving: dict[str, dict[str, str]] = {}
         for symbol in names:
-            found, unread = purchases_for(symbol, ciks[symbol], since, fetch_submissions, fetch_text, pause)
+            def filings(cik: int, symbol: str = symbol) -> dict[str, Any] | None:
+                # The same list says when an exchange ends the listing (leaving_watch.py names it later tonight).
+                submissions = fetch_submissions(cik)
+                notice = leaving_notice(submissions, datetime.now(timezone.utc))
+                if notice:
+                    leaving[symbol] = notice
+                return submissions
+
+            found, unread = purchases_for(symbol, ciks[symbol], since, filings, fetch_text, pause)
             rows += found
             failed += unread
             if unread:
@@ -273,6 +283,8 @@ def main() -> None:
         # A night when SEC refused most reads must not look like a night when nobody bought.
         status = "failed" if failed > len(names) / 2 else "success"
         payload: dict[str, Any] = {"names": len(names), "purchases": len(unique), "reads_failed": failed}
+        if leaving:
+            payload["leaving"] = leaving
         if unread_names:
             payload["incomplete"] = {"since": since, "left": unread_names}
         missed = missed_after_a_stop(last, since, today, names) if status == "success" else None
