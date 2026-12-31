@@ -93,9 +93,11 @@ describe('A name with no new price', () => {
 
   it('shows no score from the old prices, and the rest as usual', async () => {
     mocks.data.mode = 'supabase';
-    mocks.data.amd = late;
+    // An old price is what the notice above the score's rows is about, and a kept link still asks for those rows.
+    mocks.data.amd = { ...late, lastUpdated: '2026-01-05T21:00:00Z', priceDay: '2026-01-05' };
     await open({ open: 'read,metrics' });
     noScore();
+    expect(screen.queryByTestId('more-score-notice')).toBeNull();
   });
 
   it('keeps what is stored about one whose last scan is over five days old, though it is in no list', async () => {

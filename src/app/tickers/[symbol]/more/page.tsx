@@ -143,7 +143,8 @@ export default async function TickerMorePage({ params, searchParams }: MorePageP
   const failed = [figuresFailed ? 'Company figures' : null, insiderFailed ? 'insider trades' : null].filter((name): name is string => name !== null);
   // The score's two rows moved here from the stock page, where they sat under its red notice. An open row prints the
   // score and its figures, so the same notice comes with them: the live read failed, or the prices are out of date.
-  const scoreNotice = open.includes('read') || open.includes('metrics') ? readNotice(signal, data.mode) : null;
+  // A late company has neither row, even from a kept link that asks for one.
+  const scoreNotice = !signal.late && (open.includes('read') || open.includes('metrics')) ? readNotice(signal, data.mode) : null;
 
   return (
     <AppShell data={data}>
