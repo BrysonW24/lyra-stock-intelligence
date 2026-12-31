@@ -3,6 +3,7 @@
 import { Action, HeadlineFigure, ListCard, Notice, SourceLine } from '@/components/ScreenKit';
 import { ChartKeys, SplitBar } from '@/components/ScreenKitCharts';
 import { Chips } from '@/components/ScreenKitForms';
+import { TryAgain } from '@/components/TryAgain';
 import { SCANNED_NAMES } from '@/lib/sec/names';
 import { useBookSymbols } from '@/components/briefing/useDeviceSymbols';
 import { useOpenedRow } from '@/components/data/useOpenedRow';
@@ -30,6 +31,14 @@ const STEP = 15;
 /** What a chip that finds nothing says. */
 const NONE: Record<string, string> = { mine: 'No filings for your companies', results: 'No results filed', annual: 'No annual reports filed' };
 
+/** Which of the two lists were not read in full. */
+export interface Unchecked {
+  summaries: boolean;
+  comparisons: boolean;
+}
+
+const uncheckedWords = ({ summaries, comparisons }: Unchecked) => `Lyra could not check for ${[summaries ? 'summaries' : '', comparisons ? 'what changed in reports' : ''].filter(Boolean).join(' or ')}.`;
+
 /** One row's own name. GOOGL and GOOG are one company, so SEC's one filing is listed under each ticker: the name needs both. */
 const filingId = (filing: LiveFiling) => `${filing.symbol}:${accessionFromUrl(filing.url) ?? filing.url}`;
 
@@ -45,6 +54,7 @@ export function LiveFilingsSection({
   book,
   summarised = [],
   compared = [],
+  unchecked,
   groups = {},
   read,
   prices = {},
@@ -55,6 +65,8 @@ export function LiveFilingsSection({
   summarised?: string[];
   /** The accessions of the reports set against the one a year before. */
   compared?: string[];
+  /** Said once above the list: a row with no page in Lyra may have one. */
+  unchecked?: Unchecked;
   /** Each scanned name's group, for the opened filing's second line: "AMAT · Applied Materials · Semiconductors". */
   groups?: Record<string, string>;
   /** When the list was read, in the reader's zone: "5:35pm, 13 Dec". */
@@ -177,6 +189,12 @@ export function LiveFilingsSection({
           </div>
           {every.length > 0 ? (
             <Chips label="Show filings" options={options} value={chip} onChange={(value) => { setSelected(value); setShown(FIRST); }} />
+          ) : null}
+          {every.length > 0 && (unchecked?.summaries || unchecked?.comparisons) ? (
+            <div className="space-y-[8px]">
+              <Notice kind="caution" headline={uncheckedWords(unchecked)} lines={['Some may be missing from this list.', 'The links to SEC EDGAR still work.']} />
+              <TryAgain />
+            </div>
           ) : null}
           {every.length === 0 ? null : visible.length === 0 ? (
             <Notice
