@@ -94,3 +94,52 @@ describe('on Solo, the chat answers from the close Updates shows (row 560, 13 De
   });
 });
 
+describe('a company with no new price while the rest of the scan has one', () => {
+  // Updates counts only names on the session most names share, so a late name is in neither list of strong setups.
+  const late = (symbol: string, status: SignalRow['status'], score: number): SignalRow => ({ ...row(symbol, status, score), sample: false, late: true });
+  const signals = [row('MSFT', 'strong_setup', 80), late('WOLF', 'strong_setup', 91), row('AAPL', 'neutral' as SignalRow['status'], 40)];
+  const data = {
+    ...demoDashboardData, signals, portfolio: [], watchlist: [],
+    late: [{ symbol: 'WOLF', companyName: 'Wolfspeed', priceDay: '2026-12-04' }, { symbol: 'DELL', companyName: 'Dell', priceDay: null }],
+    latestRun: { ...demoDashboardData.latestRun, late: { names: ['WOLF', 'DELL'], of: 180 } },
+  };
+  const text = buildGrounding(data, NOW);
+  /** The rows under TOP SIGNALS, up to the first line that is not a row. */
+  const rows = text.slice(text.indexOf('TOP SIGNALS:\n')).split('\n').slice(1);
+  const top = rows.slice(0, rows.findIndex((line) => !line.startsWith('- '))).join('\n');
+
+  it('leaves it out of the strong setups, as Updates does, and says why it is not there', () => {
+    expect(text).toContain('STRONG SETUPS (1, every name the engine calls a strong setup - the same count Updates shows): MSFT score 80');
+    expect(text).toContain('WOLF was a strong setup at that last price: asked why it is not in the list, say there is no new price to judge it by.');
+    // The only strong setup is late: the list says none, in the words the guard reads.
+    const only = buildGrounding({ ...data, signals: [late('WOLF', 'strong_setup', 91), row('AAPL', 'neutral' as SignalRow['status'], 40)] }, NOW);
+    expect(only).toContain('STRONG SETUPS: none on the scan right now.');
+  });
+
+  it('leaves it out of the ranked top signals, though its score is the highest', () => {
+    expect(top).toContain('- MSFT:');
+    expect(top).toContain('- AAPL:');
+    expect(top).not.toContain('WOLF');
+  });
+
+  it('names every late company with the day of its last price, and says Lyra still scans it', () => {
+    expect(text).toContain('LATE PRICES (2 of the 180 US names the hourly scan covers have no new price while the rest do): WOLF (last price Friday 4 December 2026), DELL (day of its last price not known).');
+    expect(text).toContain('Lyra still scans each late name: never say it does not.');
+  });
+
+  it('says so on the line of a late company the reader asks about', () => {
+    const asked = buildGrounding(data, NOW, undefined, { asked: ['WOLF', 'MSFT'] });
+    expect(asked).toMatch(/- WOLF: [^\n]*It has no new price while the rest of the scan does, so this score is from an older price/);
+    expect(asked).not.toMatch(/- MSFT: [^\n]*no new price/);
+  });
+
+  it('gives the count alone past twelve names, and no line at all when none is late', () => {
+    const many = Array.from({ length: 14 }, (_, at) => ({ symbol: `L${at}`, companyName: `L${at} Inc`, priceDay: '2026-12-04' }));
+    const long = buildGrounding({ ...data, signals: [row('MSFT', 'strong_setup', 80)], late: many, latestRun: { ...data.latestRun, late: { names: many.map((name) => name.symbol), of: 180 } } }, NOW);
+    expect(long).toMatch(/LATE PRICES \(14 of the 180 [^\n]*L11 \(last price Friday 4 December 2026\), and 2 more\./);
+    expect(long).not.toContain('at that last price');
+    const none = buildGrounding({ ...demoDashboardData, signals: [row('MSFT', 'strong_setup', 80)], portfolio: [], watchlist: [] }, NOW);
+    expect(none).not.toContain('LATE PRICES');
+    expect(none).toContain('- MSFT:');
+  });
+});
