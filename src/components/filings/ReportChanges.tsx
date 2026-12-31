@@ -9,7 +9,7 @@ import { ChartKeys } from '@/components/ScreenKitCharts';
 import { SheetHead } from '@/components/ScreenKitForms';
 import { noYear, writtenDay } from '@/lib/local-day';
 import type { ComparedPart, FilingComparison, PassageChange, Run, Source } from '@/lib/sec/filing-comparison';
-import { againstWords, changeWords, countWords, counts, shareWords, unmatchedWords, yearOf } from './changes-words';
+import { againstWords, changeWords, countWords, shareWords, unmatchedWords, yearOf } from './changes-words';
 
 const DASHES = 40;
 const ACROSS = 8;
@@ -42,14 +42,12 @@ const PAGE = 'grid h-full place-items-center border-x border-line-strong py-[9px
 
 function PartsCard({ comparison, picked, onOpen }: { comparison: FilingComparison; picked?: string; onOpen: (id: string) => void }) {
   const { parts, form, filed, earlier } = comparison;
-  const { all, changed, unmatched } = counts(parts);
+  const { figure, words } = countWords(parts);
   return (
     <section aria-label="Each part" className="terminal-panel rounded-panel">
       <div className="px-[16px] pb-[8px] pt-[12px]">
-        <HeadlineFigure label={`Since ${againstWords(form)}`} value={changed ? `${changed} of ${all}` : 'No words changed'} />
-        <p className="mt-[2px] text-sub text-ink-2">
-          {changed ? countWords(parts) : `${all - unmatched} of ${all} parts matched`}
-        </p>
+        <HeadlineFigure label={`Since ${againstWords(form)}`} value={figure} />
+        <p className="mt-[2px] text-sub text-ink-2">{words}</p>
       </div>
       <div className={`${COLUMNS} px-[16px]`}>
         {[earlier!.filed, filed].map((day, at) => (

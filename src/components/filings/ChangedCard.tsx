@@ -1,6 +1,6 @@
 import { HeadlineFigure, ListCard, PlainRow } from '@/components/ScreenKit';
 import type { ComparedPart, FilingComparison } from '@/lib/sec/filing-comparison';
-import { againstWords, counts } from './changes-words';
+import { againstWords, countWords, counts } from './changes-words';
 
 const BAR = 46;
 /** Something changed, so something is coloured: never less than this. */
@@ -28,17 +28,18 @@ function Sheet({ parts, side, x }: { parts: ComparedPart[]; side: 'removed' | 'a
 /** On a yearly or quarterly report's page: how many parts changed since the one a year before (filing-compare-v3.html, frame 1). */
 export function ChangedCard({ comparison }: { comparison: FilingComparison }) {
   const { parts, form, accession, state } = comparison;
-  const { all, changed, unmatched } = counts(parts);
+  const { unmatched } = counts(parts);
+  const { figure, short } = countWords(parts);
   const compared = state === 'compared';
   return (
     <ListCard title={form === '10-K' ? 'Against last year’s report' : 'Against the same quarter last year'}>
       {compared ? (
         <li className="flex items-center gap-[12px] py-[12px] min-[360px]:gap-[16px]">
-          <svg role="img" aria-label={`Two reports side by side: ${changed} of ${all} parts changed${unmatched ? `, ${unmatched} not matched` : ''}`} viewBox={`0 0 136 ${parts.length * 12 + 10}`} className="w-[119px] shrink-0 min-[360px]:w-[153px]">
+          <svg role="img" aria-label={`Two reports side by side: ${short === 'parts' || short === 'matched parts' ? `${figure} ${short} changed` : figure}${unmatched ? `, ${unmatched} not matched` : ''}`} viewBox={`0 0 136 ${parts.length * 12 + 10}`} className="w-[119px] shrink-0 min-[360px]:w-[153px]">
             <Sheet parts={parts} side="removed" x={0} />
             <Sheet parts={parts} side="added" x={76} />
           </svg>
-          <HeadlineFigure label="Changed" value={`${changed} of ${all}`} note="parts" />
+          <HeadlineFigure label="Changed" value={figure} note={short} />
         </li>
       ) : null}
       <PlainRow

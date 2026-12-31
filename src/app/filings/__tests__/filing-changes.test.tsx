@@ -77,9 +77,35 @@ it('says when no words changed', async () => {
 });
 
 it('says when a corrected report is the one compared', async () => {
-  await open({ ...COMPARISON_ROW, corrected: [{ filed: '2026-03-12', parts: [[null, '1A']] }] });
+  await open({ ...COMPARISON_ROW, corrected: [{ filed: '2026-03-12', parts: ['1A', '3', '7A', '9A'].map((item) => [null, item]) }] });
   expect(screen.getByText('A corrected report was filed on 12 Mar.')).toBeTruthy();
   expect(screen.getByText('This compares the corrected one.')).toBeTruthy();
+  cleanup();
+  await open({ ...COMPARISON_ROW, corrected: [{ filed: '2026-03-12', parts: [[null, '1A']] }] });
+  expect(screen.getByText('The parts it holds are compared.')).toBeTruthy();
+  expect(screen.queryByText('This compares the corrected one.')).toBeNull();
+});
+
+it('does not say that no words changed when a part could not be matched', async () => {
+  const row = { ...COMPARISON_ROW, sections: [COMPARISON_ROW.sections[2], { ...COMPARISON_ROW.sections[3], state: 'ends_differ' }] };
+  await open(row);
+  expect(screen.queryByText('No words changed')).toBeNull();
+  expect(screen.getByText('None of 1')).toBeTruthy();
+  expect(screen.getByText('matched parts changed, and 1 could not be matched')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: /Checks on its accounts/ }));
+  expect(screen.getByText('It stops at a different heading in each report.')).toBeTruthy();
+  cleanup();
+  reads.summary.mockResolvedValue(null);
+  render(<>{await FilingSummaryPage({ params })}</>);
+  expect(within(screen.getByRole('region', { name: 'Against last year’s report' })).getByText('None of 1')).toBeTruthy();
+});
+
+it('says when only punctuation or a symbol changed, and not that the words did', async () => {
+  const changes = [{ kind: 'changed', before: [['Sales rose', false], [',', true], [' again.', false]], after: [['Sales rose', false], [';', true], [' again.', false]] }];
+  await open({ ...COMPARISON_ROW, sections: [{ ...COMPARISON_ROW.sections[0], words: { before: 3, after: 3, removed: 0, added: 0 }, changes_total: 1, changes }] });
+  fireEvent.click(screen.getByRole('button', { name: /What could go wrong Punctuation or symbols only/ }));
+  expect(screen.getByText('Only punctuation or symbols changed.')).toBeTruthy();
+  expect(screen.queryByText('The words changed.')).toBeNull();
 });
 
 it.each([

@@ -164,9 +164,44 @@ def test_a_list_that_contradicts_itself_about_a_report_is_left_alone():
 
 
 def test_a_long_passage_is_cut_with_its_first_difference_still_in_it():
-    runs = nightly.shortened([["a" * 5_000, False], ["new words", True], ["b" * 5_000, False]])
+    _, runs = nightly.shortened(None, [["a" * 5_000, False], ["new words", True], ["b" * 5_000, False]])
     assert runs[0] == ["..." + "a" * nightly.LEAD_IN, False] and runs[1] == ["new words", True] and runs[-1] == ["...", False]
-    assert sum(len(text) for text, _ in runs) <= nightly.MOST_LETTERS + 3
+    assert sum(len(text) for text, _ in runs) <= nightly.MOST_LETTERS + 6
+
+
+@pytest.mark.parametrize("only_added", [True, False])
+def test_both_versions_of_a_long_passage_are_cut_at_the_same_place(only_added):
+    start, end = " ".join(f"word{n}" for n in range(600)), " ".join(f"later{n}" for n in range(600))
+    sides = [f"{start} {end}.", f"{start} brand new {end}."]
+    before, after = nightly.shortened(*marked(*(sides if only_added else sides[::-1])))
+    assert before[0][0][:150] == after[0][0][:150] and before[0][0].startswith("...word")
+    assert [text for text, differs in (after if only_added else before) if differs] == ["brand new"]
+
+
+def test_a_correction_to_last_years_report_is_compared_again():
+    documents = {"d1.htm": annual(i1A="<p>We buy from two suppliers.</p>"), "d2.htm": annual(i1A="<p>We buy from one supplier.</p>"), "d3.htm": "<p>Item 1A. Risk Factors</p><p>We buy from two suppliers.</p><p>Item 15. Exhibits</p>"}
+    _, first, _ = run([THIS, LAST], documents)
+    counts, rows, _ = run([filing(3, "10-K/A", "2026-12-10", "2025-09-30"), THIS, LAST], documents, stored=list(first.values()))
+    assert counts["compared"] == 1 and rows[A + "1"]["corrected_by"] == [A + "3"] and part(rows[A + "1"], "1A")["state"] == "same"
+
+
+def test_a_pair_that_cannot_be_decided_takes_no_place():
+    counts, rows, _ = run([THIS, LAST, filing(4, "10-K", "2025-11-22", "2025-09-28")], {})
+    assert (counts["earlier_unknown"], counts["waiting"], counts["chosen"]) == (1, 0, 0) and rows == {}
+
+
+def test_a_pair_that_fails_is_kept_as_withheld_and_tried_after_the_others(monkeypatch):
+    documents = {"d1.htm": annual(), "d2.htm": annual()}
+
+    def fail(*_):
+        raise RuntimeError("made up")
+
+    with monkeypatch.context() as broken:
+        broken.setattr(nightly, "compare_reports", fail)
+        counts, rows, _ = run([THIS, LAST], documents)
+    assert counts["error"] == 1 and (rows[A + "1"]["state"], rows[A + "1"]["reason"], rows[A + "1"]["sections"]) == ("withheld", "error", [])
+    _, rows, _ = run([THIS, LAST], documents, stored=list(rows.values()))
+    assert rows[A + "1"]["state"] == "compared"
 
 
 def test_an_unchanged_pair_says_the_same():

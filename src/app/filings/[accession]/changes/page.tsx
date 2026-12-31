@@ -16,6 +16,12 @@ import { SCANNED_NAMES } from '@/lib/sec/names';
 export const metadata = { title: 'What changed' };
 export const revalidate = 3600;
 
+const CORRECTED = {
+  all: ['This compares the corrected one.'],
+  some: ['The parts it holds are compared.', 'The rest come from the first one.'],
+  none: ['It has none of the parts compared here.'],
+};
+
 /** What there is to say when the two reports were not compared. */
 function NotCompared({ comparison }: { comparison: FilingComparison }) {
   const { state, form, filed, url, earlier, notLoaded } = comparison;
@@ -34,7 +40,7 @@ function NotCompared({ comparison }: { comparison: FilingComparison }) {
   if (state === 'not_loaded') {
     return (
       <>
-        <Notice kind="trouble" headline={`The ${yearOf(notLoaded === 'before' ? earlier.filed : filed)} report did not load.`} lines={['Lyra needs both to compare them.', 'It tries again each night.']} />
+        <Notice kind="trouble" headline={`The ${yearOf(notLoaded === 'before' ? earlier.filed : filed)} report did not load.`} lines={['Lyra needs both to compare them.', 'It tries again while the report is new.']} />
         {notLoaded === 'before' ? thisOne : before}
       </>
     );
@@ -80,7 +86,7 @@ export default async function FilingChangesPage({ params }: { params: Promise<{ 
             {header}
             {corrected ? (
               <div className="mb-3">
-                <Notice kind="caution" headline={`A corrected report was filed on ${noYear(corrected.filed)}.`} lines={[corrected.used ? 'This compares the corrected one.' : 'It has none of the parts compared here.']} />
+                <Notice kind="caution" headline={`A corrected report was filed on ${noYear(corrected.filed)}.`} lines={CORRECTED[corrected.used]} />
               </div>
             ) : null}
           </ReportChanges>

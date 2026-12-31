@@ -5,10 +5,10 @@ Run: python -m workers.filing_compare.nightly   (a step of .github/workflows/fil
 Which reports: every 10-K and 10-Q the scanned companies filed in the last LOOKBACK_DAYS, newest first, at most
 MAX_PER_RUN a night. An annual report is set against the annual report before it, and a quarterly one against the
 same quarter a year earlier. When it is not clear which report that is, no row is
-written. A list read far enough back with none in it is kept as `no_earlier`.
+written, and it takes none of the night's places. A list read far enough back with none in it is kept as `no_earlier`.
 
 A corrected report (10-K/A, 10-Q/A) is compared where it holds a part, with the rest taken from the first version.
-A row is written again when a correction arrives, when METHOD changes, or when one of the two did not load.
+A row is written again when a correction to either report arrives, when METHOD changes, or when one of the two did not load.
 
 No model and no key. SEC's rules are kept: a declared User-Agent, at most four requests a second, and the first
 refusal ends the run. Public logs: symbols, forms, states and counts only, never a passage.
@@ -70,23 +70,35 @@ def year_before(rows: list[Row], row: Row) -> tuple[str, Row | None]:
     return ("unknown", None) if fits else ("none", None)
 
 
-def shortened(runs: list[list[Any]]) -> list[list[Any]]:
-    """The passage, cut to what is kept, with the first words that differ still in it. A cut is shown as '...'."""
-    if sum(len(text) for text, _ in runs) <= MOST_LETTERS:
-        return runs
+def _cut(runs: list[list[Any]], skip: int) -> list[list[Any]]:
     out: list[list[Any]] = []
     runs = [list(run) for run in runs]
-    if len(runs) > 1 and not runs[0][1] and len(runs[0][0]) > LEAD_IN:
-        runs[0][0] = "..." + runs[0][0][-LEAD_IN:]
+    if skip:
+        text = runs[0][0]
+        space = text.find(" ", skip, skip + LEAD_IN)
+        runs[0][0] = "..." + text[space + 1 if space >= 0 else skip:]
     left = MOST_LETTERS
     for text, mark in runs:
         if left <= 0:
+            out.append(["...", False])
             break
         out.append([text[:left], mark])
         left -= len(text)
-    if left < 0:
-        out.append(["...", False])
+    else:
+        if left < 0:
+            out.append(["...", False])
     return out
+
+
+def shortened(before: list[list[Any]] | None, after: list[list[Any]] | None) -> tuple[list[list[Any]] | None, list[list[Any]] | None]:
+    """Both versions of a passage, cut to what is kept from the same place, just before the first words that differ.
+    A cut is shown as '...'."""
+    given = [side for side in (before, after) if side]
+    if all(sum(len(text) for text, _ in side) <= MOST_LETTERS for side in given):
+        return before, after
+    alike = min(0 if side[0][1] else len(side[0][0]) for side in given)
+    skip = max(0, alike - LEAD_IN)
+    return _cut(before, skip) if before else None, _cut(after, skip) if after else None
 
 
 def kept(section: dict[str, Any]) -> dict[str, Any]:
@@ -98,10 +110,11 @@ def kept(section: dict[str, Any]) -> dict[str, Any]:
         else:
             before = [[change["before"], True]] if change["before"] is not None else None
             after = [[change["after"], True]] if change["after"] is not None else None
+        before, after = shortened(before, after)
         changes.append({
             "kind": change["kind"],
-            "before": shortened(before) if before else None,
-            "after": shortened(after) if after else None,
+            "before": before,
+            "after": after,
             **{name: change[name] for name in ("moved_from", "moved_to") if name in change},
         })
     names = ("part", "item", "state", "before_url", "after_url", "before_report", "after_report", "words", "moved", "tables_left_out")
@@ -113,14 +126,16 @@ def kept(section: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def compared(symbol: str, cik: int, row: Row, rows: list[Row], get: Callable[[str], bytes], now: datetime) -> dict[str, Any] | None:
-    """The row to keep for one report, or None when which report to set it against is not known."""
-    found, earlier = year_before(rows, row)
-    if found == "unknown":
-        return None
+def corrected_ids(rows: list[Row], row: Row, earlier: Row | None) -> list[str]:
+    """Every correction to either report: one more than when they were compared means compare again."""
+    return [other["accession"] for of in (row, earlier) if of for other in corrections(rows, of)]
+
+
+def compared(symbol: str, cik: int, row: Row, earlier: Row | None, rows: list[Row], get: Callable[[str], bytes], now: datetime) -> dict[str, Any]:
+    """The row to keep for one report."""
     base = {
         "accession": row["accession"], "symbol": symbol, "form": row["form"], "period": row["period"], "filed": row["filed"],
-        "url": address(cik, row), "corrected_by": [other["accession"] for other in corrections(rows, row)], "corrected": [],
+        "url": address(cik, row), "corrected_by": corrected_ids(rows, row, earlier), "corrected": [],
         "earlier": None, "state": "no_earlier", "reason": None, "sections": [], "method": METHOD, "read_at": now.isoformat(),
     }
     if earlier is None:
@@ -142,18 +157,23 @@ def compared(symbol: str, cik: int, row: Row, rows: list[Row], get: Callable[[st
             raise
         except Exception:  # noqa: BLE001 - said on the screen, and tried again the next night
             return {**base, "state": "not_loaded", "reason": name}
-    result = compare_reports(sides["before"], sides["after"])
+    try:
+        result = compare_reports(sides["before"], sides["after"])
+        parts = [kept(section) for section in result["sections"]]
+    except Exception as error:  # noqa: BLE001 - one report failing must not stop the rest, or go first every night
+        LOGGER.warning("filing compare: %s %s failed (%s)", symbol, row["form"], type(error).__name__)
+        return {**base, "state": "withheld", "reason": "error"}
     return {
         **base,
         "state": result["state"],
         "reason": result["reason"],
-        "sections": [kept(section) for section in result["sections"]],
+        "sections": parts,
         "corrected": result["after"].get("corrected", []),
     }
 
 
 def done(stored: dict[str, Any] | None, corrected_by: list[str]) -> bool:
-    return stored is not None and stored["state"] != "not_loaded" and stored["method"] == METHOD and list(stored["corrected_by"] or []) == corrected_by
+    return stored is not None and stored["state"] != "not_loaded" and stored["reason"] != "error" and stored["method"] == METHOD and list(stored["corrected_by"] or []) == corrected_by
 
 
 def run(client: Any, *, get: Callable[[str], bytes] = http_get, now: datetime | None = None, symbols: list[str] | None = None, clock: Callable[[], float] = time.monotonic) -> dict[str, int]:
@@ -164,11 +184,11 @@ def run(client: Any, *, get: Callable[[str], bytes] = http_get, now: datetime | 
     lists = Lists(ask, (now.date() - timedelta(days=LIST_DAYS)).isoformat())
     stored = {
         str(entry["accession"]): entry
-        for entry in client.table(TABLE).select("accession,state,method,corrected_by").gte("filed", since).execute().data or []
+        for entry in client.table(TABLE).select("accession,state,reason,method,corrected_by").gte("filed", since).execute().data or []
     }
     counts = {"companies": 0, "unread": 0, "waiting": 0, "chosen": 0}
     ciks = cik_map(ask)
-    waiting: list[tuple[str, int, Row]] = []
+    waiting: list[tuple[str, int, Row, Row | None]] = []
     for symbol in symbols if symbols is not None else scanned_symbols():
         cik = ciks.get(symbol.replace(".", "-"))
         if not cik:
@@ -186,26 +206,25 @@ def run(client: Any, *, get: Callable[[str], bytes] = http_get, now: datetime | 
             counts["disputed"] = counts.get("disputed", 0) + 1
             continue
         for row in rows:
-            if row["form"] in FORMS and row["filed"] >= since and not done(stored.get(row["accession"]), [other["accession"] for other in corrections(rows, row)]):
-                waiting.append((symbol, cik, row))
+            if row["form"] not in FORMS or row["filed"] < since:
+                continue
+            found, earlier = year_before(rows, row)
+            if found == "unknown":  # not one of the night's few: it would be asked about again every night
+                counts["earlier_unknown"] = counts.get("earlier_unknown", 0) + 1
+            elif not done(stored.get(row["accession"]), corrected_ids(rows, row, earlier)):
+                waiting.append((symbol, cik, row, earlier))
     # Two listed tickers can be one company: its report is compared once, under the first.
-    first = {row["accession"]: (symbol, cik, row) for symbol, cik, row in reversed(waiting)}
+    first = {each[2]["accession"]: each for each in reversed(waiting)}
     # One that did not load goes last, so it never holds back a report not tried yet.
     order = sorted(first.values(), key=lambda each: (each[2]["accession"] not in stored, each[2]["filed"], each[2]["accession"]), reverse=True)
     counts["waiting"] = len(order)
-    for symbol, cik, row in order[:MAX_PER_RUN]:
+    for symbol, cik, row, earlier in order[:MAX_PER_RUN]:
         if clock() - started > BUDGET_SECONDS:
             break
         counts["chosen"] += 1
-        try:
-            entry = compared(symbol, cik, row, lists.of(cik), ask, now)
-            label = entry["state"] if entry else "earlier_unknown"
-        except Refused:
-            raise
-        except Exception as error:  # noqa: BLE001 - one report failing must not stop the rest
-            entry, label = None, f"error_{type(error).__name__}"
-        if entry is not None:
-            client.table(TABLE).upsert(entry, on_conflict="accession").execute()
+        entry = compared(symbol, cik, row, earlier, lists.of(cik), ask, now)
+        label = "error" if entry["reason"] == "error" else entry["state"]
+        client.table(TABLE).upsert(entry, on_conflict="accession").execute()
         counts[label] = counts.get(label, 0) + 1
         LOGGER.info("filing compare %s %s %s: %s", symbol, row["form"], row["filed"], label)
     return counts
@@ -239,6 +258,8 @@ def main() -> None:
     LOGGER.info("Filing comparisons: %s", counts)
     if counts["companies"] and counts["unread"] > counts["companies"] // 2:
         raise SystemExit(f"filing comparisons: more than half the companies could not be read from SEC EDGAR ({counts})")
+    if counts["chosen"] >= 3 and counts.get("error", 0) + counts.get("not_loaded", 0) == counts["chosen"]:
+        raise SystemExit(f"filing comparisons: every report tried tonight failed or did not load ({counts})")
 
 
 if __name__ == "__main__":

@@ -24,6 +24,7 @@ it.each([
   ['no parts', { ...COMPARISON_ROW, sections: [] }],
   ['a part it does not know', withSection({ item: '99' })],
   ['more new words than words', withSection({ words: { before: 100, after: 10, removed: 1, added: 11 } })],
+  ['a part called the same that lists a change', { ...COMPARISON_ROW, sections: [{ ...COMPARISON_ROW.sections[2], changes_total: 1 }] }],
   ['a changed part with no changes', withSection({ changes: [] })],
   ['an added passage with an older version', withSection({ changes: [{ kind: 'added', before: [['Old', true]], after: [['New', true]] }] })],
   ['a report to set it against where it says there is none', { ...COMPARISON_ROW, state: 'no_earlier', sections: [] }],
@@ -31,8 +32,9 @@ it.each([
   expect(comparisonFromRow(row)).toBeNull();
 });
 
-it('says whether a corrected report holds any of these parts', () => {
+it('says how many of these parts a corrected report holds', () => {
   const corrected = (parts: unknown[]) => comparisonFromRow({ ...COMPARISON_ROW, corrected: [{ filed: '2026-03-12', parts }] })?.corrected;
-  expect(corrected([[null, '1A']])).toEqual({ filed: '2026-03-12', used: true });
-  expect(corrected([])).toEqual({ filed: '2026-03-12', used: false });
+  expect(corrected([[null, '1A']])).toEqual({ filed: '2026-03-12', used: 'some' });
+  expect(corrected([[null, '1A'], [null, '3'], [null, '7A'], [null, '9A']])).toEqual({ filed: '2026-03-12', used: 'all' });
+  expect(corrected([])).toEqual({ filed: '2026-03-12', used: 'none' });
 });

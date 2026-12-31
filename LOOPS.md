@@ -818,7 +818,7 @@ answering.
 The same workflow then sets each new 10-K and 10-Q against the company's report of a year before, part by part
 (`workers/filing_compare/nightly.py`), at most 12 a night, no model, one row a report in `filing_comparisons`. The
 report's page shows which parts have new words. A report it cannot pair for certain gets no row. One that did not
-load is tried again the next night, and one that is corrected later is compared again. It does nothing until
+load is tried again the next night, and when either of the two is corrected later they are compared again. It does nothing until
 migration 173 is applied.
 A small company's page never asks SEC. `filing-summaries.yml` has a further step, off until the variable
 ENABLE_SMALL_FILINGS is 'true', that saves the last 30 days' filing list of every company with a page at

@@ -5,6 +5,7 @@ Pure functions, no network, no model, no opinion. Nothing here says whether a ch
 What it will not do:
   * compare two forms that are not the same kind, two companies, or reports in the wrong order;
   * call a section new or gone because its heading was not found: it says the heading was not found;
+  * compare a section that stops at another heading in the other report: it may hold the next section's words too;
   * give a changed figure when the words around it changed too: it counts the passage in `figures_not_matched`;
   * give a figure a period or a unit the sentence does not state: both are None then.
 """
@@ -65,6 +66,8 @@ def _parts(report: Report) -> tuple[dict[Key, tuple[Section, Report]], set[Key],
     for amendment in report.amendments:
         theirs, doubtful = sections(amendment.html, report.form)
         held = {key: (section, amendment) for key, section in theirs.items() if section.paragraphs}
+        for section, _ in held.values():
+            section.ends = None  # it often holds one part only, so what comes next says nothing
         placed.update(held)
         unclear = (unclear - held.keys()) | doubtful
         corrected.append({**amendment.as_source(), "parts": [list(key) for key in TITLES[report.form] if key in held]})
@@ -190,7 +193,8 @@ def compare_passages(before: list[str], after: list[str]) -> tuple[list[dict[str
     folded = [fold(text) for text in before], [fold(text) for text in after]
     raw: list[tuple[str | None, str | None]] = []
     for tag, i, i2, j, j2 in SequenceMatcher(None, *folded, autojunk=False).get_opcodes():
-        if tag != "equal":
+        # The same words with the paragraphs cut in other places, as a page break can do, are not a change.
+        if tag != "equal" and fold(" ".join(before[i:i2])) != fold(" ".join(after[j:j2])):
             raw += _pairs(before[i:i2], after[j:j2])
     gone = [fold(old) for old, new in raw if old is not None and new is None]
     moved = 0
@@ -239,6 +243,8 @@ def _section(key: Key, title: str, was: tuple[Section, Report] | None, now: tupl
     if old is None or new is None or not old.paragraphs or not new.paragraphs:
         missing = [name for name, side in (("before", old), ("after", new)) if side is None or not side.paragraphs]
         return {**out, "state": "not_found", "not_found_in": missing}
+    if old.ends and new.ends and old.ends != new.ends:
+        return {**out, "state": "ends_differ"}
     changes, moved = compare_passages(old.paragraphs, new.paragraphs)
     return {**out, "state": "changed" if changes else "same", "changes": changes, "moved": moved, "words": _word_counts(old, new, changes)}
 

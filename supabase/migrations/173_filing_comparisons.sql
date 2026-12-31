@@ -19,7 +19,7 @@ create table if not exists public.filing_comparisons (
   period date not null,
   filed date not null,
   url text not null,
-  -- The accession numbers of its corrected versions when it was compared: a new one means compare again.
+  -- The accession numbers of the corrections to it and to the earlier report when they were compared: a new one means compare again.
   corrected_by jsonb not null default '[]'::jsonb,
   -- [{accession, form, period, filed, url, parts}]: the corrected versions, and the parts taken from each.
   corrected jsonb not null default '[]'::jsonb,
@@ -39,5 +39,7 @@ create table if not exists public.filing_comparisons (
 create index if not exists idx_filing_comparisons_filed on public.filing_comparisons (filed desc);
 
 alter table public.filing_comparisons enable row level security;
+revoke all on public.filing_comparisons from public, anon, authenticated;
+grant select on public.filing_comparisons to anon, authenticated;
 drop policy if exists filing_comparisons_read on public.filing_comparisons;
 create policy filing_comparisons_read on public.filing_comparisons for select to anon, authenticated using (true);

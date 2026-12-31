@@ -3,7 +3,8 @@
  * filing_comparisons, migration 173), written nightly by workers/filing_compare/nightly.py with no model.
  *
  * It says which words are new and which were taken out. It never says why, or whether that is good. A part whose
- * heading was not found once in both reports is "not matched": never new, taken out or the same.
+ * heading was not found once in both reports, or that stops at different headings, is "not matched": never new, taken
+ * out or the same.
  */
 import { READ_MS, client, withTimeout } from './filing-summaries';
 import { isAccession } from './filing-accession';
@@ -31,7 +32,7 @@ export interface ComparedPart {
   official: string;
   state: 'changed' | 'same' | 'unmatched';
   /** Why it was not matched. */
-  missing?: 'before' | 'after' | 'both' | 'repeated';
+  missing?: 'before' | 'after' | 'both' | 'repeated' | 'end';
   before: Source | null;
   after: Source | null;
   /** New words over all words in the newer version, and taken-out words over all words in the older one: 0 to 1. */
@@ -52,8 +53,8 @@ export interface FilingComparison {
   /** For `not_loaded`: which of the two. */
   notLoaded?: 'before' | 'after';
   earlier: Source | null;
-  /** The newest corrected version, and whether any part here is taken from one. */
-  corrected?: { filed: string; used: boolean };
+  /** The newest corrected version, and how many of the parts here are taken from one. */
+  corrected?: { filed: string; used: 'all' | 'some' | 'none' };
   parts: ComparedPart[];
   readAt: string;
 }
@@ -119,12 +120,13 @@ function partOf(value: unknown, form: FilingComparison['form']): ComparedPart | 
     added: 0, removed: 0, total: 0, changes: [],
   };
   if (raw.state === 'unclear') return { ...base, state: 'unmatched', missing: 'repeated' };
+  if (raw.state === 'ends_differ') return { ...base, state: 'unmatched', missing: 'end' };
   if (raw.state === 'not_found') {
     const where = Array.isArray(raw.not_found_in) ? raw.not_found_in : [];
     return { ...base, state: 'unmatched', missing: where.length === 1 && (where[0] === 'before' || where[0] === 'after') ? where[0] : 'both' };
   }
   if (!base.before || !base.after) return null;
-  if (raw.state === 'same') return { ...base, state: 'same' };
+  if (raw.state === 'same') return raw.changes_total === 0 ? { ...base, state: 'same' } : null;
   const words = object(raw.words);
   const [before, after, removed, added, total] = [words?.before, words?.after, words?.removed, words?.added, raw.changes_total].map(count);
   if (raw.state !== 'changed' || !before || !after || removed == null || added == null || !total || removed > before || added > after) return null;
@@ -148,10 +150,12 @@ export function comparisonFromRow(row: unknown): FilingComparison | null {
   if ((state === 'compared') !== parts.length > 0 || parts.includes(null)) return null;
   const versions = Array.isArray(raw.corrected) ? raw.corrected.map(object) : [];
   const newest = versions.at(-1)?.filed;
+  const held = new Set(versions.flatMap((version) => (Array.isArray(version?.parts) ? version.parts : [])).map((part) => (Array.isArray(part) ? idOf(part[0], part[1]) : '')));
+  const taken = parts.filter((part) => part && held.has(part.id)).length;
   return {
     accession, symbol, form, filed, url, state, earlier, readAt, parts: parts as ComparedPart[],
     ...(state === 'not_loaded' ? { notLoaded: raw.reason === 'before' ? ('before' as const) : ('after' as const) } : {}),
-    ...(isFilingDay(newest) ? { corrected: { filed: newest, used: versions.some((version) => Array.isArray(version?.parts) && version.parts.length > 0) } } : {}),
+    ...(isFilingDay(newest) ? { corrected: { filed: newest, used: taken === 0 ? ('none' as const) : taken === parts.length ? ('all' as const) : ('some' as const) } } : {}),
   };
 }
 
