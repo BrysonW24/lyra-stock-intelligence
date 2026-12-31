@@ -146,6 +146,50 @@ describe('a sale now', () => {
     expect(button(/^Close/)).toBeNull();
   });
 
+  it('lets a keyboard reader sell fewer shares and rejects zero or too many', async () => {
+    replies.sell_now = [{ body: { ok: true, symbol: 'NWR', shares: 2, price: 149.85, currency: 'USD', made: -2.3 } }];
+    await kind(/^Market/);
+    const quantity = screen.getByRole('textbox', { name: 'Shares to sell' });
+    fireEvent.change(quantity, { target: { value: '0' } });
+    expect(button(/^Sell|^Close/)?.hasAttribute('disabled')).toBe(true);
+    fireEvent.change(quantity, { target: { value: '7' } });
+    expect(button(/^Sell|^Close/)?.hasAttribute('disabled')).toBe(true);
+    expect(screen.getByText('Sells')).toBeTruthy();
+    fireEvent.change(quantity, { target: { value: '' } });
+    expect(screen.getByText('Sells')).toBeTruthy();
+    fireEvent.change(quantity, { target: { value: '2' } });
+    expect(screen.getByText('4 shares would remain.')).toBeTruthy();
+    expect(screen.getByText('Not known')).toBeTruthy();
+    expect(screen.queryByText('Against what you paid')).toBeNull();
+    fireEvent.click(button('Sell 2 shares with pretend money')!);
+    await waitFor(() => expect(said()).toContain('2 NWR sold with pretend money.'));
+    expect(sent.at(-1)).toEqual({ action: 'sell_now', symbol: 'NWR', shares: 6, quantity: 2, selectionId: expect.stringMatching(/^[0-9a-f-]{36}$/i), price: 150 });
+  });
+
+  it('does not offer a second partial sale after an ambiguous lost answer', async () => {
+    replies.sell_now = ['lost'];
+    await kind(/^Market/);
+    type('Shares to sell', '2');
+    fireEvent.click(button('Sell 2 shares with pretend money')!);
+    await waitFor(() => expect(said()).toContain('Check your practice account before you try again.'));
+    expect((screen.getByRole('textbox', { name: 'Shares to sell' }) as HTMLInputElement).value).toBe('2');
+    expect(button(/^Sell 2 shares/)).toBeNull();
+    expect(button('Back to your practice account')).toBeTruthy();
+    expect(sent.filter(({ action }) => action === 'sell_now')).toHaveLength(1);
+    expect(sent.at(-1)).toMatchObject({ shares: 6, quantity: 2, selectionId: expect.any(String) });
+  });
+
+  it('keeps a partial draft after a definitive refusal, allowing only an explicit retry', async () => {
+    replies.sell_now = [{ body: { ok: false, reason: 'Nothing was sold yet.', lines: ['The sale was refused.'] } }];
+    await kind(/^Market/);
+    type('Shares to sell', '2');
+    fireEvent.click(button('Sell 2 shares with pretend money')!);
+    await waitFor(() => expect(said()).toContain('The sale was refused.'));
+    expect((screen.getByRole('textbox', { name: 'Shares to sell' }) as HTMLInputElement).value).toBe('2');
+    expect(button('Sell 2 shares with pretend money')).toBeTruthy();
+    expect(sent.filter(({ action }) => action === 'sell_now')).toHaveLength(1);
+  });
+
   it('does not offer a second sale when no answer came', async () => {
     replies.sell_now = ['lost'];
     await kind(/^Market/);
@@ -277,7 +321,7 @@ describe("a sale's own screen", () => {
 
   it('says the day opened past the stop, with the gap and what it lost', async () => {
     await opened({ ...SALE, held: 0, paid: null, bars: [...BARS, GAP], outcome: { state: 'filled', on: '2026-12-10', price: 125.87, made: -144.78, day: GAP.range } }, 'NWR stop');
-    for (const words of ['Sold Thu 10 Dec', 'US$125.87', '-US$144.78 on this trade', 'US$14.13 a share below your stop.', 'It opened at US$126.00, past your stop.']) expect(screen.getByText(words)).toBeTruthy();
+    for (const words of ['Sold Thu 10 Dec', 'US$125.87', '-US$144.78 price change before fees', 'US$14.13 a share below your stop.', 'It opened at US$126.00, past your stop.']) expect(screen.getByText(words)).toBeTruthy();
     expect(document.querySelector('[data-gap]')!.textContent).toBe('Gap');
     expect(document.querySelector('[data-bought="Sold"]')).toBeTruthy();
     expect(button(/cancel/i)).toBeNull();

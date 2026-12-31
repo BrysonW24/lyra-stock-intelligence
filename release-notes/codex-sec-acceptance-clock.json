@@ -1,0 +1,5 @@
+{
+  "title": "Clearer dates for SEC filings",
+  "highlights": ["Recent filings keep their SEC filing day even when the acceptance time is missing or invalid. Saved lists use the same date checks."],
+  "bump": "patch"
+}

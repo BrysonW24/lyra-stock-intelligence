@@ -1,5 +1,6 @@
 'use client';
 
+import { Sentences } from '@/components/Sentences';
 import { useState } from 'react';
 import { File } from 'lucide-react';
 import { Action, EmptyState, Notice, SourceLine, TickerRow } from '@/components/ScreenKit';
@@ -27,10 +28,24 @@ const FILTERS = [
 ];
 const PAGE = 12;
 
-/** The last 30 days in two pictures: bought against sold by value, and a mark for each day either was filed. */
+/**
+ * The last 30 days in two pictures: bought against sold by value, and a mark for each day either was filed. With filings
+ * still unread (`partial`) it draws the ones that were, and its title says so.
+ */
 function ThirtyDaysCard({ trades, scanned, read, partial }: { trades: InsiderTrade[]; scanned: string; /** Whose filings were read. */ read: string; partial: boolean }) {
+  if (partial && !trades.length) {
+    return (
+      <section aria-label="Insider filings in the last 30 days" className="terminal-panel min-w-0 rounded-panel p-[16px] pt-[12px]">
+        <h2 className="text-body font-[650] text-ink">Insider filings in the last 30 days</h2>
+        <p className="mt-[8px] text-sub text-ink-2"><Sentences plain headline="Some trades may be missing." lines={['Only the filings checked are shown.']} /></p>
+        <p className="mt-[8px] text-xs text-ink-3">{read}</p>
+      </section>
+    );
+  }
   const { bought, sold, dots, ticks, said } = thirtyDays(scanned, trades);
-  const title = `${trades.length.toLocaleString('en-AU')} insider ${trades.length === 1 ? 'trade' : 'trades'} in 30 days`;
+  const title = `${trades.length.toLocaleString('en-AU')} insider ${trades.length === 1 ? 'trade' : 'trades'} in ${partial ? 'the filings read' : '30 days'}`;
+  // A side with no trade is left out while filings are unread: US$0 would say there was none.
+  const sides = ([{ name: 'Bought', did: 'bought', slot: BOUGHT, ...bought }, { name: 'Sold', did: 'sold', slot: SOLD, ...sold }] as const).filter(({ count }) => count > 0 || !partial);
   return (
     <section aria-label={title} className="terminal-panel min-w-0 rounded-panel p-[16px] pt-[12px]">
       <h2 className="text-body font-[650] text-ink">{title}</h2>
@@ -39,11 +54,11 @@ function ThirtyDaysCard({ trades, scanned, read, partial }: { trades: InsiderTra
           <p className="mb-[8px] text-xs text-ink-3">By value, then by the day filed</p>
           {/* Two series colours, never green and red: an insider's sale is not bad news. */}
           <SplitBar
-            label={`${usd(bought.value)} bought, ${usd(sold.value)} sold`}
-            parts={[{ name: 'Bought', share: bought.value, tone: BOUGHT }, { name: 'Sold', share: sold.value, tone: SOLD }]}
+            label={sides.map(({ value, did }) => `${usd(value)} ${did}`).join(', ')}
+            parts={sides.map(({ name, value, slot }) => ({ name, share: value, tone: slot }))}
           />
           <div className="mt-[8px]">
-            <ChartKeys label="By value" keys={[{ name: 'Bought', value: usd(bought.value), slot: BOUGHT }, { name: 'Sold', value: usd(sold.value), slot: SOLD }]} />
+            <ChartKeys label="By value" keys={sides.map(({ name, value, slot }) => ({ name, value: usd(value), slot }))} />
           </div>
           <DatesLine dots={dots} ticks={ticks} label={said} />
           <div className="flex flex-wrap items-center gap-x-[12px]">
@@ -56,8 +71,8 @@ function ThirtyDaysCard({ trades, scanned, read, partial }: { trades: InsiderTra
           </div>
         </>
       ) : null}
+      {partial ? <p className="mt-[8px] text-sub text-ink-2">Some trades may be missing.</p> : null}
       <p className="mt-[8px] text-xs text-ink-3">{read}</p>
-      {partial ? <p className="text-xs text-ink-3">Records with incomplete details are excluded.</p> : null}
     </section>
   );
 }
@@ -116,7 +131,7 @@ export function CapitalFlowsView({ feed = { status: 'empty' }, companies = {}, i
   // Lyra's own name for a scanned company, else the issuer's name as SEC lists it on the filing.
   const nameOf = (symbol: string) => companies[symbol] ?? trades.find((trade) => trade.symbol === symbol && trade.company)?.company;
   const openedView = (className: string) => openRow ? (
-    <InsiderRowView key={openRow.id} row={openRow} trades={trades} name={nameOf(openRow.symbol)} industry={industries[openRow.symbol]} zone={zone} onBack={close} view={view} className={className} />
+    <InsiderRowView key={openRow.id} row={openRow} trades={trades} notRead={ready.notReadBySymbol[openRow.symbol] ?? null} name={nameOf(openRow.symbol)} industry={industries[openRow.symbol]} zone={zone} onBack={close} view={view} className={className} />
   ) : null;
   if (openRow && !beside) return openedView('mx-auto max-w-3xl pb-28 xl:pb-6');
 
@@ -139,6 +154,9 @@ export function CapitalFlowsView({ feed = { status: 'empty' }, companies = {}, i
   }));
   const range = oneScale([...drawn.values()]);
   const read = readWords(ready.scanned, zone);
+  const checked = ready.partial
+    ? `The scan has complete records for ${ready.covered} of the ${ready.candidates} companies.`
+    : `Filings read for ${ready.covered} of the ${ready.candidates} companies in the Rising names scan`;
   const priced = shown.some(({ symbol }) => prices.rows[symbol]);
   return (
     <div className={frame}>
@@ -147,12 +165,14 @@ export function CapitalFlowsView({ feed = { status: 'empty' }, companies = {}, i
       <div className="grid gap-3 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] xl:grid-rows-[auto_1fr] xl:items-start xl:gap-[16px]">
         {openedView(`${OPENED_COLUMN} xl:col-start-2 xl:row-span-2 xl:row-start-1`) ?? (
           <div className="min-w-0 xl:col-start-2 xl:row-start-1">
-            <ThirtyDaysCard trades={trades} scanned={ready.scanned} partial={ready.partial} read={`Filings read for ${ready.covered} of the ${ready.candidates} companies in the Rising names scan`} />
+            <ThirtyDaysCard trades={trades} scanned={ready.scanned} partial={ready.partial} read={checked} />
           </div>
         )}
         <div ref={list} className="min-w-0 space-y-3 xl:col-start-1 xl:row-span-2 xl:row-start-1">
           {rows.length === 0 ? (
-            <p role="status" className="text-sub text-ink-2">No matching trades in the filings Lyra read.</p>
+            <p role="status" className="text-sub text-ink-2">
+              {ready.partial ? 'No matching trades could be confirmed from the available filings.' : 'No matching trades in the filings Lyra read.'}
+            </p>
           ) : (
             <>
               <LinedList title="Newest first" lines drawn={drawn.size > 0} range={range}>

@@ -16,7 +16,7 @@ import { useKeptOpen } from '@/components/themes/use-kept-open';
 import { ArrowUpRight, ChevronDown } from 'lucide-react';
 import { ScoreLabel } from '@/components/track-record/ScoreLabel';
 import { TickerLogo } from '@/components/TickerLogo';
-import { RESEARCH_AS_OF } from '@/lib/research-as-of';
+import { RESEARCH_AS_OF, RESEARCH_MONTH } from '@/lib/research-as-of';
 import { ResearchCheck } from '@/components/themes/ResearchCheck';
 import { writtenDay } from '@/lib/local-day';
 import { noScoreReading, type NoScore } from '@/lib/no-score';
@@ -49,12 +49,12 @@ const publicationDay = new Intl.DateTimeFormat('en-AU', {
 export function themePublication(url: string | undefined, date: string | undefined): string | null {
   if (!url || !date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
   const day = new Date(`${date}T00:00:00Z`);
-  if (!Number.isFinite(day.getTime()) || day.toISOString().slice(0, 10) !== date) return null;
+  if (!Number.isFinite(day.getTime()) || day.toISOString().slice(0, 10) !== date || day.getTime() > Date.now()) return null;
   try {
     const parsed = new URL(url);
     const host = parsed.hostname.toLowerCase();
     if (parsed.protocol !== 'https:' || parsed.username || parsed.password || parsed.port ||
-        !reviewedPublicationHost(host) || parsed.pathname === '/') return null;
+        !reviewedPublicationHost(host) || !decodeURIComponent(parsed.pathname).split('/').some((part) => part.trim())) return null;
     return parsed.href;
   } catch { return null; }
 }
@@ -263,6 +263,7 @@ export function ThemeDossier({ theme, backHref = '/themes', nodes, companies, ev
           const what = whatItDoes(company);
           const closes = read.rows[company.symbol];
           const publication = themePublication(company.sourceUrl, company.sourceDate);
+          const futureSource = company.sourceDate && Date.parse(company.sourceDate) > Date.now();
           const published = publication && company.sourceDate
             ? publicationDay.format(new Date(company.sourceDate))
             : null;
@@ -300,11 +301,18 @@ export function ThemeDossier({ theme, backHref = '/themes', nodes, companies, ev
                     <p className="text-sub text-ink-2">{noTickerPageWords(company.symbol, tickerPage, noScore)}</p>
                   )}
                   <DetailBlock label="Why it matters" body={company.whyItMatters} tone="text-pending" />
-                  <DetailBlock label="Evidence" body={company.evidenceSummary} tone="text-positive" />
+                  <DetailBlock
+                    label="Evidence"
+                    body={futureSource ? 'The cited publication is dated in the future.' : company.evidenceSummary}
+                    tone={futureSource ? 'text-ink-3' : 'text-positive'}
+                  />
                   {publication && published && (
                     <a href={publication} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1 text-sm text-blue-info underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-info" aria-label={`Read original publication for ${company.symbol}, ${published}`}>
                       Original publication · {published} <ArrowUpRight size={16} aria-hidden="true" />
                     </a>
+                  )}
+                  {publication && company.sourceDate && company.sourceDate.slice(0, 7) > RESEARCH_MONTH && (
+                    <p className="text-xs text-ink-3"><Sentences plain headline={`Published after Lyra’s ${RESEARCH_AS_OF} role assessment.`} lines={['Review this later source separately.']} /></p>
                   )}
                   <div>
                     <KeyValueLine label="Research score" value={`${company.score.total} of 100`} />

@@ -261,7 +261,8 @@ def pct_move_from_reference(current_price: float | None, reference_price: Any) -
 
 
 def normalise_thresholds(thresholds: Any = None) -> list[int]:
-    if not thresholds:
+    # A saved or filtered list can be empty. Only an absent list gets the default steps.
+    if thresholds is None:
         thresholds = DEFAULT_MOVE_STEPS
     out: set[int] = set()
     for raw in thresholds:

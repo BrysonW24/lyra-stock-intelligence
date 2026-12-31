@@ -76,7 +76,27 @@ export function InvestigationGraph({ findings, industries = {} }: {
 
   // With no findings yet it is the example map, which says so on every screen.
   const isLive = Boolean(findings?.length);
-  const graph = useMemo(() => buildInvestigationGraph(isLive ? findings : undefined), [findings, isLive]);
+  const graph = useMemo(() => {
+    const result = buildInvestigationGraph(isLive ? findings : undefined);
+    // Resolve names on the whole map before filtering. An entity ID is a label here, never a price symbol.
+    const counts = new Map<string, number>();
+    for (const node of result.nodes) {
+      if (node.type === 'company' && !node.ref) counts.set(node.name, (counts.get(node.name) ?? 0) + 1);
+    }
+    const nodes = result.nodes.map((node) =>
+      node.type === 'company' && !node.ref && (counts.get(node.name) ?? 0) > 1
+        ? { ...node, name: `${node.name} (${node.id})` }
+        : node,
+    );
+    // The drawer resolves entities from the merged finding, not graph.nodes. Carry the same
+    // display names through by ID so its breadcrumb and inner heading identify the opened name.
+    const names = new Map(nodes.map((node) => [node.id, node.name]));
+    const merged = {
+      ...result.merged,
+      entities: result.merged.entities.map((entity) => ({ ...entity, name: names.get(entity.id) ?? entity.name })),
+    };
+    return { ...result, nodes, merged };
+  }, [findings, isLive]);
   const [kind, setKind] = useState('all');
   const [picked, setPicked] = useState<string | null>(null);
 

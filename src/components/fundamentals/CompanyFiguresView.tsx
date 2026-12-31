@@ -3,7 +3,7 @@
 import type { ReactNode, Ref } from 'react';
 import { ArrowUpRight } from 'lucide-react';
 import { HealthChecks } from '@/components/fundamentals/HealthChecks';
-import { changeWords, percent, quality, qualityWords, secFilingsUrl, usd, yearBefore, yearTo, type FiledRow } from '@/components/fundamentals/company-figures';
+import { changeWords, filingMargins, percent, quality, qualityWords, secFilingsUrl, usd, yearBefore, yearTo, type FiledRow } from '@/components/fundamentals/company-figures';
 import { formatDay } from '@/components/LocalTime';
 import { LogoTile } from '@/components/LogoTile';
 import { SKELETON } from '@/components/phone/Figure';
@@ -69,8 +69,8 @@ const FigureBar = ({ name, figure, share, tone = 'own' }: { name: string; figure
 );
 
 /** What is left of each dollar of revenue. Less than nothing is a loss, so its bar is red. */
-const MarginBar = ({ name, value }: { name: string; value: number | null }) => (
-  <FigureBar name={name} figure={value === null ? NOT_FILED : percent(value)} share={value === null ? null : Math.min(1, Math.abs(value) / 100)} tone={value !== null && value < 0 ? 'negative' : 'own'} />
+const MarginBar = ({ name, value, unverified }: { name: string; value: number | null; unverified: boolean }) => (
+  <FigureBar name={name} figure={value === null ? (unverified ? 'Not verified' : NOT_FILED) : percent(value)} share={value === null ? null : Math.min(1, Math.abs(value) / 100)} tone={value !== null && value < 0 ? 'negative' : 'own'} />
 );
 
 /** An amount on a tile. A dash alone under a debt could be read as none, so a missing one says why. */
@@ -110,6 +110,7 @@ export function CompanyFiguresView({ row, tickers, industry, zone, onBack, onExp
   className?: string;
 }) {
   const { figures } = row;
+  const { gross, operating } = filingMargins(row);
   const score = quality(row);
   return (
     <div ref={view} tabIndex={-1} data-company-figures={row.symbol} className={`min-w-0 space-y-3 outline-none ${className}`}>
@@ -118,8 +119,8 @@ export function CompanyFiguresView({ row, tickers, industry, zone, onBack, onExp
       <Revenue row={row} />
       <FiguresCard title="What it keeps of each dollar">
         <div className="mt-[12px] grid gap-[12px]">
-          <MarginBar name="Gross margin" value={figures.grossMargin} />
-          <MarginBar name="Operating margin" value={figures.operatingMargin} />
+          <MarginBar name="Gross margin" value={gross} unverified={figures.grossMargin !== null} />
+          <MarginBar name="Operating margin" value={operating} unverified={figures.operatingMargin !== null} />
         </div>
         <div className="mt-[16px] grid gap-[8px]">
           <StatTiles tiles={[amount('Net income', figures.netIncome), amount('Free cash flow', figures.freeCashFlow)]} />
@@ -128,7 +129,7 @@ export function CompanyFiguresView({ row, tickers, industry, zone, onBack, onExp
         <ul className="mt-[4px]">
           <PlainRow tall chevron name="Quality" second="How it is worked out" value={score === null ? 'No score' : qualityWords(score)} onClick={onExplain} />
           <OpeningRow name="Company health" second={healthWords(companyHealth(figures))}>
-            <HealthChecks figures={figures} />
+            <HealthChecks figures={{ ...figures, grossMargin: gross, operatingMargin: operating }} />
           </OpeningRow>
         </ul>
       </FiguresCard>

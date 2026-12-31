@@ -157,6 +157,56 @@ describe('scored names and comparable moves', () => {
   });
 });
 
+describe('Ask counts for six listed names with four comparable closes', () => {
+  // A and F rose, B fell, C was flat. D and E have no prior close.
+  const input = {
+    conversation: [{ role: 'user' as const, content: 'What does the market look like today?' }],
+    actionsEnabled: false, tone: '', limits: '', card: '', deviceBook: '', history: '', docs: '',
+    dashboard: '- The session: 4 of 6 listed names read. 2 closed higher, 1 lower, 1 flat. Middle move +1.0%.',
+  };
+  const check = (text: string) => CHAT_ANSWER.check(text, input, CHAT_ANSWER.render(input));
+  const listed = 'Lyra read 4 of 6 listed stocks.\n2 rose, 1 fell and 1 was flat.';
+  const measured = 'Of 4 scanned names, 2 rose, 1 fell and 1 was flat.';
+
+  it.each([
+    ['4 of 6 rose.', listed],
+    ['All four comparable names rose.', measured],
+    ['2 of 4 fell.', measured],
+  ])('corrects %s through the answer checker', (claim, truth) => {
+    const result = check(claim);
+    expect(result.flags).toContain('breadth_corrected');
+    expect(result.value?.text).toBe(truth);
+  });
+
+  it.each([
+    '2 of 4 rose.', '1 of 4 fell.', 'No name in your holdings rose.', 'All measured semiconductor stocks rose.',
+  ])('preserves %s', (claim) => {
+    expect(check(claim).value?.text).toBe(claim);
+  });
+
+  it('corrects once without using the market count to judge another group', () => {
+    const subset = 'In your holdings, 4 of 6 rose.';
+    expect(checkBreadth(`${subset} 4 of 6 rose. All four comparable names rose.`, input.dashboard))
+      .toEqual({ corrected: 2, text: `${subset} ${listed}` });
+    for (const claim of [
+      '4 of 6 holdings rose.', 'All four comparable semiconductor stocks rose.', 'All comparable stocks rose in the energy sector.',
+      'All four comparable names in your holdings rose.', 'In my holdings, all four comparable names rose.',
+      'All four comparable names rose in your portfolio.', '1 of 2 rose.', '4 of 6 rose above the threshold.',
+    ]) {
+      expect(checkBreadth(claim, input.dashboard)).toEqual({ corrected: 0, text: claim });
+    }
+  });
+
+  it('distinguishes comparable moves from read and listed counts in the other coverage format', () => {
+    const context = 'Prices for 6 of the 9 names Lyra lists. 4 closed higher, 0 lower, 0 flat.';
+    for (const claim of ['All four comparable names rose.', '4 of 4 rose.']) {
+      expect(checkBreadth(claim, context)).toEqual({ text: claim, corrected: 0 });
+    }
+    expect(checkBreadth('4 of 6 rose.', context).text).toBe('Of 6 names read, 4 had a comparable move.\n4 rose, 0 fell and 0 were flat.');
+    expect(checkBreadth('4 of 9 rose.', context).text).toBe('Lyra read 6 of 9 listed stocks.\nOnly 4 had a comparable move.\n4 rose, 0 fell and 0 were flat.');
+  });
+});
+
 describe('price coverage and the entire list', () => {
   const allUp = '6 of 9 listed names read. 6 closed higher, 0 lower, 0 flat.';
   const partial = '6 of 9 listed names read. 2 closed higher, 1 lower, 1 flat.';
@@ -200,5 +250,35 @@ describe('price coverage and the entire list', () => {
       expect(checkBreadth(claim, allUp)).toEqual({ text: claim, corrected: 0 });
     }
     expect(checkBreadth('Every listed stock rose.', '6 of 6 listed names read. 6 closed higher, 0 lower, 0 flat.').corrected).toBe(0);
+  });
+});
+
+
+describe('mixed measured and narrower market claims', () => {
+  const session = '6 of 9 listed names read. 2 closed higher, 3 lower, 1 flat.';
+  it('corrects the whole-market claim without erasing the energy subset', () => {
+    const claim = 'All measured stocks rose in the energy sector. All scanned stocks rose.';
+    const result = checkBreadth(claim, session);
+    expect(result.corrected).toBe(1);
+    expect(result.text).toContain('All measured stocks rose in the energy sector.');
+    expect(result.text).toContain('Of 6 scanned names, 2 rose, 3 fell and 1 was flat.');
+  });
+  it('leaves narrower comparable and measured groups alone', () => {
+    for (const claim of ['All comparable energy stocks fell.', 'All measured stocks rose in the energy sector.']) {
+      expect(checkBreadth(claim, session)).toEqual({ text: claim, corrected: 0 });
+    }
+  });
+  it.each(['comparable listed', 'measured listed', 'listed', 'scanned'])('respects a trailing sector qualifier on %s stocks', (group) => {
+    const statement = `All ${group} stocks rose in the energy sector.`;
+    expect(checkBreadth(statement, session)).toEqual({ text: statement, corrected: 0 });
+    expect(checkBreadth(`All ${group} stocks rose.`, session).corrected).toBe(1);
+  });
+  it('corrects unsupported whole-market rise and fall separately', () => {
+    for (const claim of ['All scanned stocks rose.', 'All listed stocks fell.']) {
+      const result = checkBreadth(claim, session);
+      expect(result.corrected).toBe(1);
+      expect(result.text).toContain(claim.includes('listed') ? 'Lyra read 6 of 9 listed stocks.' : 'Of 6 scanned names, 2 rose, 3 fell and 1 was flat.');
+      expect(result.text).not.toContain(claim);
+    }
   });
 });

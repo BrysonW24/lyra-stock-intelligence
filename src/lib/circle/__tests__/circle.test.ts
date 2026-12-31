@@ -892,7 +892,8 @@ describe('circle broadcast', () => {
       circleOn: true,
       groupChatId: null,
       updatesUrl: null,
-      ...extra,
+      destinationSlots: { reserve: async () => 'ticket', release: async () => {} },
+    ...extra,
     };
   }
 

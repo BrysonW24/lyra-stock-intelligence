@@ -82,6 +82,7 @@ export const days = (from: string, to: string) => (Date.parse(`${to}T00:00:00Z`)
 /** A concept's annual points, one per period end, oldest first. */
 export function annual(facts: CompanyFacts, concept: string, unit = 'USD'): Point[] {
   const byEnd = new Map<string, Point>();
+  const conflicted = new Set<string>();
   for (const row of facts.facts?.['us-gaap']?.[concept]?.units?.[unit] ?? []) {
     const { start, end, val, filed = '', form = '', accn } = row;
     if (!ANNUAL_FORMS.has(form) || row.fp !== 'FY' || !end || typeof val !== 'number' || !Number.isFinite(val)) continue;
@@ -90,9 +91,17 @@ export function annual(facts: CompanyFacts, concept: string, unit = 'USD'): Poin
       if (!(length >= 330 && length <= 400)) continue;
     }
     const kept = byEnd.get(end);
-    if (!kept || filed >= kept.filed) byEnd.set(end, { end, filed, form, val, ...(accn ? { accn } : {}) });
+    // Keep the winning date and form rank even in a dispute. Otherwise a late-arriving
+    // older row can silently replace a newer filing with conflicting amounts.
+    const amended = form.endsWith('/A');
+    if (!kept || filed > kept.filed || (filed === kept.filed && amended && !kept.form.endsWith('/A'))) {
+      byEnd.set(end, { end, filed, form, val, ...(accn ? { accn } : {}) });
+      conflicted.delete(end);
+    } else if (filed === kept.filed && amended === kept.form.endsWith('/A') && val !== kept.val) {
+      conflicted.add(end);
+    }
   }
-  return [...byEnd.values()].sort((a, b) => a.end.localeCompare(b.end));
+  return [...byEnd.values()].filter((point) => !conflicted.has(point.end)).sort((a, b) => a.end.localeCompare(b.end));
 }
 
 /** The concept that reaches the newest period - issuers move between tags; ties go to list order. */
@@ -118,17 +127,34 @@ export function isPart(facts: CompanyFacts, own: string, other: string): boolean
   return newest !== undefined && newest.val! > mine.get(id(newest))!;
 }
 
-/**
- * The sales tag that reaches the newest year, and of those that do, the one with the largest figure for it. None when
- * that tag is only a part of another, which stopped sooner: the total for the newest year is not known.
- */
+/** First select the latest report for this end across all sales tags. An amendment
+ * outranks the original on the same day, just as it does within one tag in annual(). */
+export function latestSalesRows(points: Array<Point | undefined>): Array<Point | null> {
+  const latest = points.reduce((day, point) => (point && point.filed > day ? point.filed : day), '');
+  const amended = points.some((point) => point?.filed === latest && point.form.endsWith('/A'));
+  return points.map((point) => point && point.filed === latest && (!amended || point.form.endsWith('/A')) ? point : null);
+}
+
+/** The newest total and its comparison year. A restatement can move the total to
+ * another tag and lower it. Compare sizes only after selecting the report. */
 function totalSales(facts: CompanyFacts): Point[] {
-  const all = REVENUE.map((concept) => ({ concept, series: annual(facts, concept) })).filter(({ series }) => series.length > 0);
-  const newest = all.map(({ series }) => series.at(-1)!.end).sort().at(-1);
+  const series = REVENUE.map((concept) => annual(facts, concept));
+  const newest = series.flat().map((point) => point.end).sort().at(-1);
   if (!newest) return [];
-  const current = all.filter(({ series }) => series.at(-1)!.end === newest);
-  const best = current.reduce((a, b) => (b.series.at(-1)!.val > a.series.at(-1)!.val ? b : a));
-  return all.some((entry) => !current.includes(entry) && isPart(facts, best.concept, entry.concept)) ? [] : best.series;
+  const totalAt = (end: string) => {
+    const rows = latestSalesRows(series.map((tag) => tag.find((point) => point.end === end)));
+    const best = rows.reduce<Point | null>((a, b) => (b && (!a || b.val > a.val) ? b : a), null);
+    if (!best) return null;
+    const index = rows.indexOf(best);
+    if (rows.some((row, i) => !row && series[i]!.length && isPart(facts, REVENUE[index]!, REVENUE[i]!))) return null;
+    return { point: best, index };
+  };
+  const current = totalAt(newest);
+  if (!current) return [];
+  // Keep the same-tag comparison window, but never use a superseded amount for that period.
+  const prior = series[current.index]!.find((point) => days(point.end, newest) >= 330 && days(point.end, newest) <= 430);
+  const before = prior && totalAt(prior.end);
+  return before ? [before.point, current.point] : [current.point];
 }
 
 /** The value for the fiscal year ending `end` (a few days' slack for 52/53-week calendars), or null. */
@@ -195,7 +221,7 @@ export function parseCompanyFacts(facts: CompanyFacts, nowMs: number): AnnualFig
 
   const revenue = anchorSeries === revenueSeries ? anchor.val : null;
   const marginFiling = revenue === null ? undefined : matchedMargins(facts, anchor, nowMs);
-  const prior = revenue === null ? undefined : revenueSeries.find((point) => days(point.end, anchor.end) >= 330 && days(point.end, anchor.end) <= 430);
+  const prior = revenueSeries.at(-2);
   const cost = at(facts, COST, anchor.end);
   const gross = at(facts, ['GrossProfit'], anchor.end) ?? (revenue !== null && cost !== null ? revenue - cost : null);
   const operatingCash = at(facts, OPERATING_CASH, anchor.end);

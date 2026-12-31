@@ -312,6 +312,32 @@ describe('a row opened', () => {
     expect(fact('Stored')).toBe('Stored11 Dec');
   });
 
+  it('withholds nonpositive P/S in an opened valuation row and retains small positives', () => {
+    const shown = (price_to_sales: number | string | null) => {
+      // Opening a row changes the address. Return to the list before each fresh mount.
+      window.history.replaceState(null, '', '/data');
+      const tables = live(0);
+      tables[3] = { ...tables[3]!, rows: [{ symbol: 'SYN', pe_ratio: 20, price_to_sales, computed_at: READ }] };
+      const view = render(<StoredDataView tables={tables} zone="UTC" />);
+      pick('Valuations');
+      fireEvent.click(screen.getByRole('button', { name: /SYN/ }));
+      const value = fact('Price / sales');
+      view.unmount();
+      return value;
+    };
+    expect(shown(null)).toBe('Price / sales-');
+    expect(shown(0)).toBe('Price / salesNot meaningful');
+    expect(shown(-1)).toBe('Price / salesNot meaningful');
+    expect(shown(0.004)).toBe('Price / sales0.0040');
+    expect(shown(12.98765)).toBe('Price / sales12.99');
+    expect(shown('0')).toBe('Price / salesNot meaningful');
+    expect(shown('-0.37')).toBe('Price / salesNot meaningful');
+    expect(shown('0.004')).toBe('Price / sales0.0040');
+    expect(shown('12.98765')).toBe('Price / sales12.99');
+    expect(shown('  ')).toBe('Price / sales-');
+    expect(shown('0x10')).toBe('Price / sales-');
+  });
+
   it('never links an address that is not a web address, and says when none is stored', () => {
     const { unmount } = render(<StoredDataView tables={withEvents([move(0, { source_url: 'javascript:alert(1)' })])} zone="UTC" />);
     fireEvent.click(screen.getByRole('button', { name: /Semiconductors/ }));

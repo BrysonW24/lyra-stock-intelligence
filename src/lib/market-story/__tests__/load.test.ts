@@ -73,6 +73,28 @@ describe('news is fetched a day at a time', () => {
   });
 });
 
+describe('news permalink versions', () => {
+  it('keeps changed titles for correction review but drops exact copies', async () => {
+    const url = 'https://north.example/articles/11';
+    const rows = [
+      { title: 'Correction: AZZ shipment was 8 units', source: 'North', url, published_at: '2026-12-29T12:10:00Z' },
+      { title: 'AZZ shipment was 80 units', source: 'North', url, published_at: '2026-12-29T12:00:00Z' },
+      { title: 'AZZ shipment was 80 units', source: 'North', url, published_at: '2026-12-29T11:59:00Z' },
+      { title: 'AZZ shipment was 80 units', source: 'South', url, published_at: '2026-12-29T11:58:00Z' },
+    ];
+    for (const input of [rows, [...rows].reverse()]) {
+      const query = async (from: string, to: string, limit: number) => input.filter(r => r.published_at >= from && r.published_at < to)
+        .sort((a, b) => b.published_at.localeCompare(a.published_at)).slice(0, limit);
+      const result = await fetchNewsByDay(query, '2026-12-29T11:00:00Z', new Date('2026-12-29T13:00:00Z'));
+      expect(result.rows.map(r => [r.source, r.title])).toEqual([
+        ['North', 'Correction: AZZ shipment was 8 units'],
+        ['North', 'AZZ shipment was 80 units'],
+        ['South', 'AZZ shipment was 80 units'],
+      ]);
+    }
+  });
+});
+
 describe('headlinesForStory', () => {
   const row = { title: 'NVIDIA beats', source: 'Reuters', url: 'https://example.com/a', published_at: '2026-12-10T01:00:00Z' };
   it('keeps a headline with an https link', () => {

@@ -22,9 +22,21 @@ export function changeWords(value: number): string {
   return `${value > 0 ? 'up' : 'down'} ${percent(Math.abs(value))}`;
 }
 
+// Both the ranking and the opened company must use the same annual filing.
+export function filingMargins({ figures }: FiledRow) {
+  const margin = figures.marginFiling;
+  const sameFiling = margin && /^\d{10}-\d{2}-\d{6}$/.test(margin.accession) &&
+    margin.periodEnd === figures.periodEnd && margin.filed === figures.filed;
+  return {
+    gross: sameFiling && Number.isFinite(margin.gross) && margin.gross === figures.grossMargin ? figures.grossMargin : null,
+    operating: sameFiling && Number.isFinite(margin.operating) && margin.operating === figures.operatingMargin ? figures.operatingMargin : null,
+  };
+}
+
 /** Lyra's blend, or null when the filing leaves out a figure it needs. */
-export function quality({ figures }: FiledRow): number | null {
-  const { revenue, revenueGrowth, grossMargin, freeCashFlow } = figures;
+export function quality(row: FiledRow): number | null {
+  const { revenue, revenueGrowth, freeCashFlow } = row.figures;
+  const grossMargin = filingMargins(row).gross;
   if (revenue === null || revenue <= 0 || revenueGrowth === null || grossMargin === null || freeCashFlow === null) return null;
   return qualityScore({ revenueGrowthYoY: revenueGrowth, grossMargin, freeCashFlow, revenue });
 }
@@ -90,9 +102,13 @@ export const RANKS: Record<RankName, Rank> = {
     chip: 'Margin',
     title: 'Highest gross margin',
     bars: 'Bars show gross margin for the latest full year',
-    value: (row) => row.figures.grossMargin,
+    value: (row) => filingMargins(row).gross,
     end: 100,
-    line: (row) => withRevenue(row.figures.grossMargin === null ? 'No gross margin reported' : percent(row.figures.grossMargin), row),
+    line: (row) => {
+      if (row.figures.grossMargin === null) return withRevenue('No gross margin reported', row);
+      const { gross } = filingMargins(row);
+      return withRevenue(gross === null ? 'No verified gross margin' : percent(gross), row);
+    },
   },
   quality: {
     chip: 'Quality',

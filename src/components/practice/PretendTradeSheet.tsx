@@ -59,7 +59,7 @@ export type Refused = Partial<PaperTryNoOffer> & { ok: false; signIn?: boolean }
 const Small = ({ children }: { children: ReactNode }) => <p className="text-center text-xs text-ink-3">{children}</p>;
 
 /** "7 shares", "1 share", "1,200 shares". */
-export const sharesWords = (count: number) => `${count.toLocaleString('en-AU')} ${count === 1 ? 'share' : 'shares'}`;
+export const sharesWords = (count: number) => `${count.toLocaleString('en-AU', { maximumFractionDigits: 6 })} ${count === 1 ? 'share' : 'shares'}`;
 /** "23 Dec". */
 const dayAndMonth = (day: string) => dayInWords(day).replace(/^\S+ /, '');
 

@@ -260,7 +260,7 @@ function Stories({ symbol, rows, linksRead, total, asked, named, open, alone }: 
     >
       {rows.map(({ tag, story }) => {
         const outlet = safeSourceUrl(story?.sourceUrl);
-        return <HeadlineRow key={`${tag.headline}|${tag.source}`} title={tag.headline} meta={line(tag)} metaWraps href={outlet ?? (story ? storyHref(story.id, symbol, false, true) : undefined)} external={outlet !== null} />;
+        return <HeadlineRow key={JSON.stringify([tag.headline, tag.source, tag.published_at])} title={tag.headline} meta={line(tag)} metaWraps href={outlet ?? (story ? storyHref(story.id, symbol, false, true) : undefined)} external={outlet !== null} />;
       })}
       {open ? (
         <li className="flex min-h-[52px] items-center"><TextAction label={alone ? 'Close these stories' : `Back to the newest ${NEWEST}`} href={alone ? newsPageHref(symbol) : `${newsPageHref(symbol)}#stories`} /></li>

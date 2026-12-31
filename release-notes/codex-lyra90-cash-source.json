@@ -1,0 +1,7 @@
+{
+  "title": "Portfolio imports and progress on Home",
+  "highlights": [
+    "Home shows what your priced shares are worth. If your cash balance, a price or an exchange rate is missing, it waits to say how far ahead or behind you are. A saved zero counts.",
+    "If Lyra can't confirm an import, it asks you to check the holding before trying again."
+  ]
+}

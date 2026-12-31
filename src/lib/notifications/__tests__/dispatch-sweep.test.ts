@@ -44,7 +44,7 @@ describe('sweepNotifications', () => {
     expect(sent).toBeTruthy();
   });
 
-  it('retries a failed chat delivery exactly once', async () => {
+  it('retries a proven temporary refusal exactly once', async () => {
     const tables = baseTables();
     tables.notification_events.push(eventRow('evt-fail-1'));
     tables.notification_deliveries.push({
@@ -52,6 +52,7 @@ describe('sweepNotifications', () => {
       user_id: 'u1',
       channel: 'slack',
       status: 'failed',
+      error_message: '[refused_retry] fixture never connected',
       idempotency_key: 'evt-fail-1:slack:ch-1',
       created_at: new Date().toISOString(),
     });
@@ -78,6 +79,7 @@ describe('sweepNotifications', () => {
         user_id: 'u1',
         channel: 'slack',
         status: 'failed',
+        error_message: '[refused_retry] fixture never connected',
         idempotency_key: 'evt-fail-2:slack:ch-1',
         created_at: new Date().toISOString(),
       },
@@ -115,6 +117,7 @@ describe('sweepNotifications', () => {
       user_id: 'u1',
       channel: 'slack',
       status: 'failed',
+      error_message: '[refused_retry] fixture never connected',
       idempotency_key: 'evt-fail-3:slack:ch-1',
       created_at: new Date().toISOString(),
     });
@@ -152,7 +155,8 @@ describe('the day budget of scheduled messages', () => {
         user_id: 'u1',
         channel: 'slack',
         status: 'failed',
-        idempotency_key: `evt-f-${n}:slack`,
+        error_message: '[refused_retry] fixture never connected',
+        idempotency_key: `evt-f-${n}:slack:ch-1`,
         created_at: stamp,
       });
     }
@@ -293,11 +297,20 @@ describe('the day budget of scheduled messages', () => {
     });
   });
 
-  it('with recovery off, retries a failure whatever its reason, as before', async () => {
-    const tables = baseTables();
-    tables.notification_events.push(eventRow('evt-old-1'));
-    tables.notification_deliveries.push({ event_id: 'evt-old-1', user_id: 'u1', channel: 'slack', status: 'failed', error_message: 'slack timed out', idempotency_key: 'evt-old-1:slack:ch-1', created_at: new Date().toISOString() });
-    expect((await sweepNotifications(fakeSupabase(tables), new Date())).retried).toBe(1);
-    expect(String(vi.mocked(fetch).mock.calls[0]![1]!.body)).not.toContain('Delayed');
+  it.each(['off', undefined] as const)('keeps uncertain history out of the retry queue with recovery %s', async mode => {
+    vi.stubEnv('DELIVERY_RECOVERY', mode);
+    try {
+      const tables = baseTables();
+      for (const [i, reason] of ['slack timed out', 'telegram sendMessage 429', '[unknown] no reply', '[refused_final] denied'].entries()) {
+        const id = 'old-' + i;
+        tables.notification_events.push(eventRow(id));
+        tables.notification_deliveries.push({ event_id: id, user_id: 'u1', channel: 'slack', status: 'failed', error_message: reason, idempotency_key: id + ':slack:ch-1', created_at: new Date().toISOString() });
+      }
+      expect((await sweepNotifications(fakeSupabase(tables), new Date())).retried).toBe(0);
+      expect(fetch).not.toHaveBeenCalled();
+      expect(tables.notification_deliveries).toHaveLength(4);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });

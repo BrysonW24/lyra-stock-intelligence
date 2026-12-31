@@ -108,6 +108,7 @@ function circle(data: Record<string, Row[]> = market()) {
   const io = (ms: number, west: string, east = west, extra: Partial<BroadcastIo> = {}): BroadcastIo => ({
     store,
     send,
+    destinationSlots: { reserve: async () => 'ticket', release: async () => {} },
     snapshot: async () => board(ms, west, east),
     headlines: async () => [],
     ipos: async () => [],
@@ -270,9 +271,9 @@ describe('the friends read, switched on', () => {
     ...market(),
     user_alert_preferences: [{ user_id: 'u9', frequency: 'briefings_only', timezone: 'Australia/Sydney', telegram_enabled: true, alert_mode: 'all', mute_all: false, muted_until: null, quiet_hours_enabled: false, quiet_start: '22:00', quiet_end: '07:00' }],
     notification_channels: [{ user_id: 'u9', channel_type: 'telegram', destination: '9000', is_verified: true, is_active: true }],
-    telegram_chat_proofs: [{ chat_id: '9000', user_id: 'u9' }],
+    telegram_chat_proofs: [{ chat_id: '9000', user_id: 'u9', proven_at: '2026-10-30T00:00:00Z' }],
     notification_events: [{ id: 'e1', user_id: 'u9', type: 'market_read', dedupe_key: 'sydney-read/2026-12-22/morning' }],
-    notification_deliveries: [{ event_id: 'e1', user_id: 'u9', channel: 'telegram', status }],
+    notification_deliveries: [{ event_id: 'e1', user_id: 'u9', channel: 'telegram', idempotency_key: 'sydney-read/e1:telegram', attempt: 1, status }],
   });
 
   it('leaves out the chat that already has today’s Sydney read, so nobody gets a morning twice', async () => {
@@ -293,6 +294,7 @@ describe('the friends read, switched on', () => {
       [],
       [{ status: 'failed', error_message: tagReason('unknown', 'timeout') }],
       [{ status: 'failed', error_message: 'telegram sendMessage 429' }],
+      [{ status: 'failed', idempotency_key: 'sydney-read/e1:telegram:part2', error_message: tagReason('refused_retry', 'later part') }],
       [{ status: 'failed', error_message: tagReason('refused_retry', 'temporary') }, { status: 'retrying' }],
     ]) {
       const data = sydney('failed');
@@ -387,6 +389,14 @@ describe('the friends read, switched on', () => {
     expect(isShort(h.sent[0]!)).toBe(true);
     expect(words(h.sent[0]!)).toContain('Shares under US$5');
     expect(words(h.sent[0]!)).toContain('PNNY');
+  });
+
+  it('never sends a group copy to a positive private chat ID, even when it is the same member', async () => {
+    const h = circle();
+    await h.store.saveMember(member());
+    const result = await sendCircleRead('morning', TUE_MORNING, h.io(TUE_MORNING, '2026-12-21', '2026-12-21', { groupChatId: '1001' }));
+    expect(result).toMatchObject({ recipients: 1, delivered: 1 });
+    expect(h.sent.map((message) => message.chatId)).toEqual(['1001']);
   });
 
   it('gives the group the copy with nobody’s names in it, and no buttons', async () => {
@@ -497,7 +507,7 @@ function accounts(people: Array<{ id: string; pref?: Row; profile?: Row | null }
   return {
     ...market(),
     notification_channels: people.map(({ id }) => ({ user_id: id, channel_type: 'telegram', destination: `10${id}`, is_active: true, is_verified: true })),
-    telegram_chat_proofs: people.map(({ id }) => ({ chat_id: `10${id}`, user_id: id })),
+    telegram_chat_proofs: people.map(({ id }) => ({ chat_id: `10${id}`, user_id: id, proven_at: '2026-10-30T00:00:00Z' })),
     user_alert_preferences: people.map(({ id, pref }) => ({ user_id: id, ...pref })),
     preference_profiles: people.filter((person) => person.profile !== null).map(({ id, profile }) => ({ user_id: id, profile: profile ?? TOLD })),
     portfolio_positions: people.map(({ id }) => ({ user_id: id, symbol: 'KSTL', is_active: true })),
@@ -512,6 +522,7 @@ function account(data: Record<string, Row[]>) {
   const store = new CircleStore(fakeRedis().redis);
   const io = (ms: number, west: string, east = west): AccountReadsIo => ({
     client,
+    destinationSlots: { reserve: async () => 'account-ticket', release: async () => {} },
     store,
     send: async (chatId, text, _key, options) => {
       sent.push({ chatId, text, options });

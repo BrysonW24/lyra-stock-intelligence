@@ -20,6 +20,10 @@ export interface GovAward {
   kind: AwardKind;
   agency: string;
   recipient: string;
+  /** USAspending recipient, agency and award ID, independent of the ticker used to search. */
+  recipientAwardKey?: string;
+  /** Original local ID when Lyra issued a separate detail ID for each provider record. */
+  splitFromId?: string;
   /** Public tickers with exposure (may be empty for private recipients). */
   tickers: string[];
   /** World Radar theme this feeds. */

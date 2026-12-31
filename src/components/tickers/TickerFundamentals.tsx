@@ -13,6 +13,7 @@ interface Line {
 const pct = (value: number) => `${value > 0 ? '+' : ''}${value.toFixed(1)}%`;
 const plainPct = (value: number) => `${value.toFixed(1)}%`;
 const times = (value: number) => `${value.toFixed(1)}x`;
+const salesMultiple = (value: number) => value <= 0 ? 'Not meaningful' : value < 0.05 ? `${value.toPrecision(2)}x` : times(value);
 
 /** A price-to-earnings figure only means something while the company earns: a loss makes it not meaningful. */
 function earningsMultiple(value: number): string {
@@ -30,7 +31,7 @@ export function fundamentalsLines(f: Figures): Line[] {
     f.epsGrowthPct !== null ? { label: 'Earnings growth', hint: 'Earnings per share over 12 months against the 12 before.', value: pct(f.epsGrowthPct) } : null,
     f.pe !== null ? { label: 'P/E', hint: 'Share price divided by the last 12 months of earnings per share.', value: earningsMultiple(f.pe) } : null,
     f.forwardPe !== null ? { label: 'Forward P/E', hint: 'Share price divided by the earnings expected over the next 12 months.', value: earningsMultiple(f.forwardPe) } : null,
-    f.priceToSales !== null ? { label: 'Price / sales', hint: 'Market cap divided by the last 12 months of sales.', value: times(f.priceToSales) } : null,
+    f.priceToSales !== null ? { label: 'Price / sales', hint: 'Market cap divided by the last 12 months of sales.', value: salesMultiple(f.priceToSales) } : null,
     f.evToEbitda !== null ? { label: 'EV / EBITDA', hint: 'Company value including debt, divided by operating earnings before non-cash costs.', value: times(f.evToEbitda) } : null,
   ];
   return lines.filter((line): line is Line => line !== null);

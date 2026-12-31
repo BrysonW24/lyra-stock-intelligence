@@ -6,6 +6,7 @@ import { PriceChart } from '@/components/ScreenKitPrice';
 import { markWords, priceMarks } from '@/components/tickers/candles';
 import { useChartLevel } from '@/components/tickers/useChartLevel';
 import { formatSharePrice, formatSignedPercent } from '@/lib/format';
+import { chartEventMap, type ChartEventInput } from '@/lib/chart-event-map';
 import type { DailyPriceSeries } from '@/lib/live-signals';
 import { PRICE_RANGES, canDrawAnyRange, rangeRead, type PriceRange } from '@/lib/price-range';
 
@@ -27,7 +28,7 @@ function dayWords(date: string, newest: string): string {
  * Another page that opens a name draws the same chart with one price of its own (`marked`): Saved dashes the
  * price a name was saved at, and opens on the range that holds the day it was saved (`opensOn`).
  */
-export function TickerLeadChart({ symbol, series, solo = false, accountLevel, paid, marked, dayChangePct, opensOn = OPENS_ON }: {
+export function TickerLeadChart({ symbol, series, solo = false, accountLevel, paid, marked, chartEvent, dayChangePct, opensOn = OPENS_ON }: {
   symbol: string;
   series?: DailyPriceSeries;
   solo?: boolean;
@@ -38,6 +39,8 @@ export function TickerLeadChart({ symbol, series, solo = false, accountLevel, pa
   paid?: number | null;
   /** One more price dashed across the chart and named under it, in the closes' currency: "Saved at". */
   marked?: { name: string; value: number } | null;
+  /** Verified event with original publication and session timing. */
+  chartEvent?: ChartEventInput & { kind: 'earnings' | 'split' } | null;
   /** The range the chart opens on. One this chart does not offer opens a month. */
   opensOn?: PriceRange;
 }) {
@@ -47,6 +50,14 @@ export function TickerLeadChart({ symbol, series, solo = false, accountLevel, pa
   const chosen = LEAD_RANGES.find((option) => option.value === range) ?? LEAD_RANGES[0]!;
   const read = rangeRead(series, chosen.days);
   const money = (value: number) => formatSharePrice(value, series.currency);
+  const mappedEvent = read.kind === 'line' && chartEvent && (chartEvent.timing === 'before-close' || chartEvent.timing === 'after-close') && (chartEvent.kind !== 'split' || chartEvent.timing === 'before-close')
+    ? chartEventMap(read.points.map((point) => point.date), chartEvent) : null;
+  const eventDay = (date: string) => new Date(`${date}T00:00:00Z`).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+  const eventWords = mappedEvent && chartEvent
+    ? chartEvent.kind === 'split'
+      ? `Split ex-date ${eventDay(chartEvent.eventDate)}, marked on its close`
+      : `Earnings reported ${chartEvent.timing === 'after-close' ? 'after' : 'before'} close ${eventDay(chartEvent.eventDate)}, marked on ${eventDay(mappedEvent.session)} close`
+    : null;
   const lines = [
     ...(level != null && Number.isFinite(level) && level > 0 ? [{ name: 'Your level', value: level }] : []),
     ...(paid != null && Number.isFinite(paid) && paid > 0 ? [{ name: 'You paid', value: paid }] : []),
@@ -80,7 +91,8 @@ export function TickerLeadChart({ symbol, series, solo = false, accountLevel, pa
         markWords={(mark) => markWords(mark, marks)}
         levels={near.map((line) => line.value)}
         days={[dayWords(read.points[0]!.date, newest), dayWords(middle, newest), dayWords(newest, newest)]}
-        label={`${symbol} daily closes ${read.since ? `since ${read.since}` : `over ${chosen.words}`}, from ${money(closes[0]!)} to ${money(closes.at(-1)!)}${said ? `, with ${said}` : ''}`}
+        label={`${symbol} daily closes ${read.since ? `since ${read.since}` : `over ${chosen.words}`}, from ${money(closes[0]!)} to ${money(closes.at(-1)!)}${said ? `, with ${said}` : ''}${eventWords ? `; ${eventWords}` : ''}`}
+        event={mappedEvent && chartEvent ? { at: mappedEvent.barIndex, title: chartEvent.kind === 'split' ? 'Split' : 'Earnings', detail: dayWords(mappedEvent.session, newest) } : undefined}
       />
     );
   }
@@ -93,6 +105,11 @@ export function TickerLeadChart({ symbol, series, solo = false, accountLevel, pa
         </p>
       ) : null}
       {chart}
+      {eventWords && mappedEvent ? (
+        <a className="mt-[4px] inline-flex min-h-[44px] items-center rounded-cell text-sub text-accent underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2" href={mappedEvent.sourceUrl} target="_blank" rel="noopener noreferrer">
+          {eventWords}. Read original source
+        </a>
+      ) : null}
       {lines.length > 0 ? (
         <dl className="mt-[4px] flex flex-wrap gap-x-[16px] gap-y-[4px] text-sub" data-chart-lines>
           {lines.map((line) => (

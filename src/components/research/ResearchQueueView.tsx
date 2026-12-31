@@ -145,14 +145,14 @@ export function ResearchQueueView({ current, watchlist, mode, unavailable = fals
       : null;
     return { item, cur, scoreSince };
   });
-  // The scores shown come from one scan; the source line names its close when every shown name shares it.
-  const closeDay = sharedCloseDay(rows.filter(({ cur }) => cur?.closeAt).map(({ item, cur }) => ({ stamp: cur?.closeAt, symbol: item.symbol, priceDay: cur?.priceDay, priceFinal: cur?.priceFinal })));
+  // A shared price close only describes rows with a usable current price.
+  const closeDay = sharedCloseDay(rows.filter(({ cur }) => cur && Number.isFinite(cur.close) && cur.close > 0).map(({ item, cur }) => ({ stamp: cur?.closeAt, symbol: item.symbol, priceDay: cur?.priceDay, priceFinal: cur?.priceFinal })));
   // With no one close to name, the prices and the scores each say their own days: while a session is open the prices
   // are from it and the scores count to the close before it. A row whose move was not read has no day of its own.
-  const pricesFrom = markSourceWords(sessionsBehind(rows.flatMap(({ item, cur }) => (cur && cur.close > 0 ? [{ symbol: item.symbol, priceDay: cur.priceDay, priceFinal: cur.priceFinal, lastUpdated: cur.closeAt }] : []))));
+  const pricesFrom = markSourceWords(sessionsBehind(rows.flatMap(({ item, cur }) => (cur && Number.isFinite(cur.close) && cur.close > 0 ? [{ symbol: item.symbol, priceDay: cur.priceDay, priceFinal: cur.priceFinal, lastUpdated: cur.closeAt }] : []))));
   const scored = rows.flatMap(({ item, cur }) => (cur && isKnown(cur.score) ? [{ symbol: item.symbol, score: cur.score, scoredDay: cur.scoreDay }] : []));
   const scoresFrom = scored.length > 0 ? scoreDayWords(scored) ?? 'Scores: Lyra, not every close was recorded' : null;
-  const figuresFrom = closeDay ? `Scores at the last close, ${closeDay}, from Yahoo Finance prices.` : [pricesFrom, scoresFrom].flatMap((words) => (words ? [`${words}.`] : [])).join(' ');
+  const figuresFrom = [closeDay ? `Prices: Yahoo Finance, ${closeDay} close` : pricesFrom, scoresFrom].flatMap((words) => (words ? [`${words}.`] : [])).join(' ');
   // Never advertise a partial count when a saved score or the corresponding scan is missing.
   const higher = rows.every(({ scoreSince }) => scoreSince !== null)
     ? rows.filter(({ scoreSince }) => scoreSince !== null && scoreSince > 0).length
@@ -207,9 +207,11 @@ export function ResearchQueueView({ current, watchlist, mode, unavailable = fals
                   {unavailable ? null : (
                     <SavedChart symbol={item.symbol} closes={saved.closes} reading={saved.reading} savedAt={lineAt} savedDay={item.savedPriceDay ?? sessionDay(item.savedAt, item.symbol)} />
                   )}
-                  <Snapshot label={savedLabel(item)} symbol={item.symbol} score={item.savedScore} price={item.savedPrice} scoreDay={otherDay(item.savedScoreDay, item.savedPriceFinal)} />
-                  {unavailable ? null : (
-                    <Snapshot label={nowLabel(item.symbol, cur, closeDay)} symbol={item.symbol} score={cur?.score ?? undefined} price={cur?.close} scoreDay={otherDay(cur?.scoreDay, cur?.priceFinal)} change={priceSince} />
+                  <Snapshot label={savedLabel(item)} symbol={item.symbol} score={item.savedScore} price={item.savedPrice} priceDay={item.savedPriceDay} scoreDay={item.savedScoreDay} />
+                  {!unavailable && (
+                    cur && (isKnown(cur.score) || hasPrice(cur.close)) ? (
+                      <Snapshot label={nowLabel(item.symbol, cur, closeDay)} symbol={item.symbol} score={cur.score ?? undefined} price={cur.close} priceDay={cur.priceDay} scoreDay={cur.scoreDay} change={priceSince} />
+                    ) : <p className="text-ink-3">Current figures unavailable</p>
                   )}
                   {priceSince != null && splitSinceSaved(item.symbol, item.savedAt, history, cur?.closeAt) && (
                     <p className="text-xs text-ink-3">A share split since then is counted in the change, not in these two prices.</p>
@@ -256,6 +258,8 @@ function rowHead(symbol: string, cur: CurrentSnapshot): { price: string | undefi
   return { price, move: { text: `${formatSignedPercent(pct)} ${day}`, tone: pct > 0 ? 'up' : pct < 0 ? 'down' : 'flat' } };
 }
 
+const hasPrice = (price: number | undefined): price is number => Number.isFinite(price) && (price ?? 0) > 0;
+
 /** Saved is kept on the device whether or not the reader is signed in. */
 const ON_THIS_DEVICE = 'Saved on this device.';
 
@@ -264,14 +268,12 @@ const ON_THIS_DEVICE = 'Saved on this device.';
  * A price that is not at a recent close is never called Now: a name whose scan has stopped keeps an
  * old price, and it says its own time ("Fri 4 Dec close"), as a session still open does ("15:42 New York").
  */
-function nowLabel(symbol: string, cur: CurrentSnapshot | undefined, listDay: string | null): string {
-  // No time came with the figures, so nothing says they are today's.
-  if (!cur?.closeAt) return 'Latest';
+function nowLabel(symbol: string, cur: CurrentSnapshot, listDay: string | null): string {
+  if (!hasPrice(cur.close)) return cur.scoreDay ? 'Recorded score' : 'Score date unavailable';
   const price = { stamp: cur.closeAt, symbol, priceDay: cur.priceDay, priceFinal: cur.priceFinal };
-  // One name's close by the same rule as the line under the list (a single price shares its own day).
   const day = sharedCloseDay([price]);
-  if (!day) return sourceTimeWords(price) ?? 'Latest';
-  return listDay ? 'Now' : `Now, ${day}`;
+  if (!day) return sourceTimeWords(price) ?? 'Price date unavailable';
+  return listDay === day ? 'Now' : `Now, ${day}`;
 }
 
 /**
@@ -283,9 +285,6 @@ function savedLabel(item: SavedItem): string {
   const session = item.savedPriceFinal === undefined ? '' : item.savedPriceFinal ? ' close' : ' session';
   return `When saved, ${dayLabel(item.savedPriceDay)}${session}`;
 }
-
-/** The score's own close, said only beside a price from a session still open: a finished one is the score's too. */
-const otherDay = (scoreDay: string | null | undefined, priceFinal: boolean | undefined) => (priceFinal === false && scoreDay ? scoreDay : undefined);
 
 /**
  * Open, Add to Watchlist and Remove. A name already on the list links to it instead. Without `canAdd` the reader's
@@ -314,11 +313,16 @@ function shortDay(stamp: string) {
     : 'date unavailable';
 }
 
-/** One line of the opened name: when, then the score and the price. `change` is the price change since the save, on the line for now. */
-function Snapshot({ label, symbol, score, price, scoreDay, change }: { label: string; symbol: string; score?: number; price?: number; scoreDay?: string; change?: number | null }) {
+/**
+ * One line of the opened name: when, then the score and the price. The label gives the price's day, so the score's is
+ * said only where it is another day, or there is no dated price. `change` is the price change since the save, on the
+ * line for now.
+ */
+function Snapshot({ label, symbol, score, price, priceDay, scoreDay, change }: { label: string; symbol: string; score?: number; price?: number; priceDay?: string | null; scoreDay?: string | null; change?: number | null }) {
+  const ownDay = scoreDay && !(hasPrice(price) && scoreDay === priceDay) ? ` (${dayLabel(scoreDay)} close)` : '';
   const figures = [
-    Number.isFinite(score) ? `score ${score}${scoreDay ? ` (${dayLabel(scoreDay)} close)` : ''}` : null,
-    price && price > 0 ? formatSharePrice(price, tradeCurrency(symbol)) : null,
+    Number.isFinite(score) ? `score ${score}${ownDay}` : null,
+    hasPrice(price) ? formatSharePrice(price, tradeCurrency(symbol)) : null,
   ].filter(Boolean);
   return (
     <p className="flex flex-wrap items-baseline justify-between gap-x-3">

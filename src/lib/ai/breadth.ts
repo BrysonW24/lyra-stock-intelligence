@@ -65,6 +65,9 @@ const CLAIM = new RegExp(
   String.raw`\b${AMOUNT}\b(?:\s+of)?(?:\s+the)?(?:\s+(\d+))?((?:\s+[a-z-]+){0,3}?)\s+${NOUN}\b([^.;:,]{0,40}?)\b(${VERB_UP}|${VERB_DOWN})\b`,
   'gi',
 );
+// Only an unqualified sentence. A portfolio, sector or threshold needs its own evidence.
+const BARE_COUNT = /^\s*(\d+)\s+of\s+(\d+)\s+(rose|fell)[.!]?\s*$/i;
+const MEASURED = new Set(['measured', 'comparable']);
 /** Words that leave the group as the whole read: "the scanned names", "all tracked stocks", "covered names", "listed here". */
 const NEUTRAL = new Set(['scanned', 'tracked', 'covered', 'listed', 'here', 'read']);
 
@@ -107,6 +110,36 @@ function sessionCoverage(context: string): Coverage | undefined {
 type Correction = 'listed' | 'read' | false;
 
 function correctionFor(sentence: string, b: Breadth, coverage: Coverage | undefined): Correction {
+  if (sentence.trimEnd().endsWith('?')) return false;
+  const measured = b.up + b.down + b.flat;
+  const comparable = /^\s*(\d+) of (\d+) (?:comparable|measured) (?:names|stocks|shares) (rose|fell)[.!]?\s*$/i.exec(sentence);
+  if (comparable && Number(comparable[2]) === measured)
+    return measured > 0 && Number(comparable[1]) === (comparable[3]!.toLowerCase() === 'rose' ? b.up : b.down) ? false : 'read';
+  const allComparable = /^\s*Of the (\w+) (?:comparable|measured) (?:names|stocks|shares), all (rose|fell)[.!]?\s*$/i.exec(sentence);
+  if (allComparable) {
+    const n = /^\d+$/.test(allComparable[1]!) ? Number(allComparable[1]) : wordsOfCount(allComparable[1]!.toLowerCase().split('-'));
+    if (n === measured) return measured > 0 && (allComparable[2]!.toLowerCase() === 'rose' ? b.up : b.down) === measured ? false : 'read';
+  }
+  const compared = /^\s*All (\d+) (?:names|stocks|shares) had a comparable move[.!]?\s*$/i.exec(sentence);
+  if (compared && coverage && Number(compared[1]) === coverage.read)
+    return measured === coverage.read ? false : 'read';
+  const listedRead = /^\s*(?:Lyra )?read prices for all (\d+) listed (?:names|stocks|shares)[.!]?\s*$/i.exec(sentence);
+  if (listedRead && coverage && Number(listedRead[1]) === coverage.listed)
+    return coverage.read === coverage.listed ? false : 'listed';
+  const count = BARE_COUNT.exec(sentence);
+  if (count) {
+    const total = Number(count[2]);
+    const measured = b.up + b.down + b.flat;
+    if (total === measured) {
+      const actual = count[3]!.toLowerCase() === 'rose' ? b.up : b.down;
+      return measured > 0 && Number(count[1]) === actual ? false : 'read';
+    }
+    // A denominator for the whole list or read includes names with no comparable move.
+    // Other denominators may refer to a smaller group.
+    if (total === coverage?.listed) return 'listed';
+    if (total === coverage?.read) return 'read';
+    return false;
+  }
   let correction: Correction = false;
   for (const match of sentence.matchAll(CLAIM)) {
     const scope = claimCorrection(match, b, coverage);
@@ -124,8 +157,13 @@ function claimCorrection(match: RegExpMatchArray, b: Breadth, coverage: Coverage
   if (SCOPE.test(before ?? '') || SCOPE.test(qualifiers)) return false;
   const words = (before ?? '').toLowerCase().split(/\s+/).filter(Boolean);
   const named = counted ? Number(counted) : wordsOfCount(words);
-  const measuredOnly = words.includes('measured');
-  if (!words.every((w) => w === 'measured' || NEUTRAL.has(w))) return false;
+  const measuredOnly = words.some((w) => MEASURED.has(w));
+  if (!words.every((w) => MEASURED.has(w) || NEUTRAL.has(w))) return false;
+  // A sector or portfolio can move differently from the scan, even for listed stocks.
+  const prefix = match.input?.slice(0, match.index) ?? '';
+  const suffix = match.input?.slice((match.index ?? 0) + match[0].length) ?? '';
+  if (/\b(?:holdings?|portfolio|watchlist|sector|industry)\s*[:,]?\s*$/i.test(prefix)) return false;
+  if (/^\s+(?:in|on|within|among|from)\s+(?:(?:the|a|your|my|our)\s+)?(?:[\w-]+\s+){0,3}(?:sector|industry|holdings?|portfolio|watchlist)\b/i.test(suffix)) return false;
   // "No name closed more than 15% higher" describes a threshold, not participation.
   if (/[\d%]|\b(?:more|less|over|under|than)\b/i.test(between ?? '')) return false;
 
@@ -177,15 +215,20 @@ export function checkBreadth(text: string, context: string): { text: string; cor
   const b = breadthIn(context);
   if (!b) return { text, corrected: 0 };
   const coverage = sessionCoverage(context);
-  const wrong = splitSentences(text)
-    .map((sentence) => ({ sentence, scope: correctionFor(sentence, b, coverage) }))
-    .filter(({ scope }) => scope);
+  const sentences = splitSentences(text).map((sentence) => ({ sentence, scope: correctionFor(sentence, b, coverage) }));
+  const wrong = sentences.filter(({ scope }) => scope);
   if (wrong.length === 0) return { text, corrected: 0 };
   const truth = coverage && wrong.some(({ scope }) => scope === 'listed')
     ? listedSentence(b, coverage)
     : breadthSentence(b, coverage?.read);
-  const out = wrong
-    .reduce((rest, { sentence }, index) => rest.replace(sentence.trim(), index === 0 && !text.includes(truth) ? truth : ''), text)
+  // Replace only the sentence we checked. The same words can end an earlier, scoped claim.
+  const out = sentences
+    .map((part) => {
+      if (!part.scope) return part.sentence;
+      if (part !== wrong[0] || text.includes(truth)) return '';
+      return part.sentence.replace(part.sentence.trim(), truth);
+    })
+    .join('')
     .replace(/[ \t]{2,}/g, ' ')
     .trim();
   return { text: out, corrected: wrong.length };

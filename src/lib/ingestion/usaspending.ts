@@ -40,13 +40,27 @@ export function usaspendingWatchlist(): WatchlistRecipient[] {
   return getSmallCapCompanies().map((c) => ({ symbol: c.symbol, recipient: c.name, theme: c.theme }));
 }
 
+/** The federal feed is denominated in USD. Never relabel an explicitly different unit. */
+export interface AwardAmount {
+  'Award Amount'?: number;
+  Currency?: string;
+  'Currency Code'?: string;
+}
+
+export function reportedAwardUsd(row: AwardAmount): number | null {
+  const amount = row['Award Amount'];
+  for (const code of [row.Currency, row['Currency Code']]) {
+    if (code !== undefined && (typeof code !== 'string' || code.trim().toUpperCase() !== 'USD')) return null;
+  }
+  return typeof amount === 'number' && Number.isFinite(amount) ? amount : null;
+}
+
 /** The subset of the USAspending `spending_by_award` result row we consume. */
-interface UsaspendingRow {
+interface UsaspendingRow extends AwardAmount {
   'Award ID'?: string;
   'Recipient Name'?: string;
   'Recipient UEI'?: string;
   'Awarding Agency'?: string;
-  'Award Amount'?: number;
   'Start Date'?: string;
   'Description'?: string;
   'Award Type'?: string;
@@ -128,8 +142,10 @@ export function isSameRecipient(rowName: string, wanted: string): boolean {
  */
 export function normaliseAward(row: UsaspendingRow, entry: WatchlistRecipient): GovAward {
   const awardId = row['Award ID'] || row.generated_internal_id || `${entry.symbol}-unknown`;
-  const amount = typeof row['Award Amount'] === 'number' ? row['Award Amount'] : 0;
+  const amount = reportedAwardUsd(row);
   const agency = row['Awarding Agency']?.trim() || 'US Federal (awarding agency n/a)';
+  const uei = row['Recipient UEI']?.trim();
+  const shortId = row['Award ID']?.trim();
   const recipient = row['Recipient Name']?.trim() || entry.recipient;
   const date = (row['Start Date'] || '').slice(0, 10) || isoDate(new Date(0));
   const description = row['Description']?.trim() || `${agency} contract award to ${recipient}.`;
@@ -139,10 +155,13 @@ export function normaliseAward(row: UsaspendingRow, entry: WatchlistRecipient): 
     kind: 'contract',
     agency,
     recipient,
+    ...(uei && shortId && row['Awarding Agency']?.trim()
+      ? { recipientAwardKey: JSON.stringify([uei, agency, shortId]) }
+      : {}),
     tickers: [entry.symbol],
     theme: entry.theme,
-    amount: formatUsd(amount),
-    amountUsd: typeof row['Award Amount'] === 'number' && Number.isFinite(amount) ? amount : null,
+    amount: formatUsd(amount ?? 0),
+    amountUsd: amount,
     date,
     summary: description.length > 240 ? `${description.slice(0, 237)}...` : description,
     why: `Federal contract naming ${recipient} - official demand is an early, pre-consensus read on the ${entry.theme} thesis.`,
@@ -156,11 +175,16 @@ export function normaliseAward(row: UsaspendingRow, entry: WatchlistRecipient): 
  * transient failure; returns [] on a permanent error, an HTTP error, or no results. Never throws.
  */
 export async function fetchAwardsForRecipient(entry: WatchlistRecipient, options: FetchAwardsOptions = {}): Promise<GovAward[]> {
-  return (await readAwardsForRecipient(entry, options)).awards;
+  return reconcileRecipients([await readAwardsForRecipient(entry, options)]);
 }
 
-interface RecipientRead {
+interface RecipientPage {
   awards: GovAward[];
+  /** Original matches when filtering, merging or the display limit would hide evidence. */
+  observations?: GovAward[];
+}
+
+interface RecipientRead extends RecipientPage {
   succeeded: boolean;
   truncated?: boolean;
 }
@@ -213,14 +237,54 @@ async function readAwardsForRecipient(entry: WatchlistRecipient, options: FetchA
     const awards = data.results
       .filter((r) => isSameRecipient(r['Recipient Name'] ?? '', entry.recipient))
       .filter((r) => !NAMESAKE_UEIS.has(r['Recipient UEI'] ?? ''))
-      .map((r) => normaliseAward(r, entry));
-    const distinct = distinctAwards(awards, { positiveOnly: true });
+      .map((r) => normaliseAward(r, entry))
+      // An absent amount is not a zero-dollar amendment.
+      .filter((award) => award.amountUsd != null);
+    // Only positives claim a display slot. A zero may dispute one later, after all
+    // recipient searches have supplied the record links needed to disambiguate it.
+    const distinct = distinctAwards(awards.filter((a) => (a.amountUsd ?? 0) > 0));
+    const selected = distinct.slice(0, limit);
+    // Keep the matched page for reconciliation when even one record would be lost.
+    const observations = awards.length > selected.length || selected.some((a) => a.amountIssue) ? awards : undefined;
     // Keep the single-page budget. A full page without a final-page flag cannot rule out more matches.
     const morePages = data.page_metadata?.hasNext ?? data.results.length >= body.limit;
-    return { awards: distinct.slice(0, limit), succeeded: true, truncated: morePages || distinct.length > limit };
+    return { awards: selected, observations, succeeded: true, truncated: morePages || distinct.length > limit };
   } catch {
     return { awards: [], succeeded: false };
   }
+}
+
+/**
+ * The recipient cap selects what can be shown. Reconcile the evidence from the fetched
+ * pages together first, so a zero cannot disappear or dispute the wrong sibling record.
+ */
+function reconcileRecipients(pages: readonly (RecipientPage & { readAt?: string })[]): GovAward[] {
+  const records = new Set<string>();
+  const unlinked = new Map<string, Set<string>>();
+  const candidates: GovAward[] = [];
+  const retained: GovAward[] = [];
+  const scope = (award: GovAward) => award.recipientAwardKey ?? award.id;
+  for (const { awards, observations, readAt } of pages) {
+    for (const award of awards) {
+      // Keep page-local unmatched IDs and older cache entries without their raw observations.
+      if (award.amountIssue === 'unverified' || (!observations && award.amountUsd == null)) {
+        retained.push(readAt ? { ...award, readAt } : award);
+      } else if (award.source.url === USASPENDING_SOURCE.url) {
+        const searches = unlinked.get(scope(award)) ?? new Set<string>();
+        searches.add(award.tickers[0] ?? '');
+        unlinked.set(scope(award), searches);
+      } else records.add(award.source.url);
+    }
+    for (const row of observations ?? awards) candidates.push(readAt ? { ...row, readAt } : row);
+  }
+  const selected = distinctAwards(candidates, { positiveOnly: true }).filter((award) => {
+    // One selected unlinked contract may become ambiguous across searches. Its revisions
+    // must not create extra rows, nor let a linked sibling through the original cap.
+    const searches = unlinked.get(scope(award));
+    if (award.amountIssue === 'unverified') return searches?.delete(award.tickers[0] ?? '') ?? false;
+    return records.has(award.source.url) || (!award.splitFromId && searches !== undefined);
+  });
+  return retained.length ? distinctAwards([...selected, ...retained]) : selected;
 }
 
 export interface LiveGovAwards {
@@ -243,7 +307,7 @@ export interface LiveGovAwards {
 export async function fetchLiveGovAwardsUncached(options: FetchAwardsOptions = {}): Promise<LiveGovAwards> {
   const watchlist = usaspendingWatchlist();
   const now = options.now ?? new Date();
-  const awards: GovAward[] = [];
+  const pages: RecipientPage[] = [];
   let recipientsWithAwards = 0;
   let recipientsSucceeded = 0;
   const missingRecipients: string[] = [];
@@ -257,12 +321,12 @@ export async function fetchLiveGovAwardsUncached(options: FetchAwardsOptions = {
       else missingRecipients.push(batch[index]!.symbol);
       if (result.truncated) truncatedRecipients.push(batch[index]!.symbol);
       if (result.awards.length > 0) recipientsWithAwards += 1;
-      awards.push(...result.awards);
+      pages.push(result);
     }
   }
 
   return {
-    awards: awards.sort((a, b) => b.date.localeCompare(a.date)),
+    awards: reconcileRecipients(pages).sort((a, b) => b.date.localeCompare(a.date)),
     fetchedAt: now.toISOString(),
     recipientsQueried: watchlist.length,
     recipientsSucceeded,
@@ -292,10 +356,9 @@ const SILENT_KEY = 'ingestion:gov-awards:silent:v1';
 const FAILED_KEY = 'ingestion:gov-awards:failed:v1';
 
 /** One company's last good answer. An empty list is an answer too: nothing matched. */
-interface CompanyAwards {
+interface CompanyAwards extends RecipientPage {
   readAt: string;
   truncated?: boolean;
-  awards: GovAward[];
 }
 type Kept = Record<string, CompanyAwards>;
 
@@ -337,7 +400,10 @@ function startPass(kept: Kept, due: WatchlistRecipient[], options: FetchAwardsOp
         continue;
       }
       answered += 1;
-      kept[entry.symbol] = { readAt: new Date().toISOString(), awards: read.awards, ...(read.truncated ? { truncated: true } : {}) };
+      kept[entry.symbol] = {
+        readAt: new Date().toISOString(), awards: read.awards, observations: read.observations,
+        ...(read.truncated ? { truncated: true } : {}),
+      };
     }
   };
   const finished = inTurn(due, kept).then((queue) => Promise.all(Array.from({ length: CONCURRENCY }, () => worker(queue)))).then(async () => {
@@ -396,11 +462,10 @@ export interface ResolvedGovAwards {
 }
 
 function shape(live: LiveGovAwards): ResolvedGovAwards {
-  const { recipientsSucceeded, recipientsQueried } = live;
-  const awards = distinctAwards(live.awards);
+  const { awards, recipientsSucceeded, recipientsQueried } = live;
   return {
     awards,
-    source: live.awards.length === 0 ? 'none' : 'live',
+    source: awards.length === 0 ? 'none' : 'live',
     fetchedAt: live.fetchedAt,
     liveAwardCount: awards.length,
     recipientsQueried,
@@ -419,7 +484,7 @@ function fromKept(watchlist: WatchlistRecipient[], kept: Kept): ResolvedGovAward
   const times = held.map((company) => company.readAt).sort();
   return {
     ...shape({
-      awards: held.flatMap((company) => company.awards.map((award) => ({ ...award, readAt: company.readAt }))).sort((a, b) => b.date.localeCompare(a.date)),
+      awards: reconcileRecipients(held).sort((a, b) => b.date.localeCompare(a.date)),
       fetchedAt: times[0] ?? new Date().toISOString(),
       recipientsQueried: watchlist.length,
       recipientsSucceeded: held.length,

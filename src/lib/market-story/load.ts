@@ -124,11 +124,10 @@ export async function fetchNewsByDay(
   const seen = new Set<string>();
   const rows = days.flat().filter((row) => {
     if (!row.url) return false;
-    // One rolling page can publish several events. A permalink still counts once,
-    // but a live page needs its publisher and headline to identify the report.
+    // Preserve changed-title versions of one permalink for correction review.
+    // Exact copies still count once; a rolling page also keeps distinct posts.
     const url = reportAddress(row.url);
-    const rolling = url && /(?:^|[\W_])(?:live|liveblog|timeline|rolling)(?:$|[\W_])/i.test(url.pathname);
-    const key = JSON.stringify([url?.href ?? row.url, row.source, rolling ? row.title : '']);
+    const key = JSON.stringify([url?.href ?? row.url, row.source, row.title]);
     if (seen.has(key)) return false;
     seen.add(key);
     return true;

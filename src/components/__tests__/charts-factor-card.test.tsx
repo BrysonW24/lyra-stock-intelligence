@@ -20,7 +20,12 @@ import { demoDashboardData } from '@/lib/demo-data';
 import type { SignalRow } from '@/types/scanner';
 
 const base = demoDashboardData.signals[0];
-const row = (over: Partial<SignalRow>): SignalRow => ({ ...base, ...over });
+const row = (over: Partial<SignalRow>): SignalRow => ({
+  ...base,
+  scoredDay: '2026-12-11',
+  dailyComparison: { symbol: over.symbol ?? base.symbol, from: '2026-12-10', to: '2026-12-11', before: base.scoreBreakdown },
+  ...over,
+});
 
 afterEach(cleanup);
 
@@ -69,7 +74,7 @@ describe('a factor card on the Charts page', () => {
 
 describe('the Charts page', () => {
   it('shows the words on every holding and watchlist card', () => {
-    const signals = demoDashboardData.signals.map((signal, index) => ({ ...signal, scoreDelta: index % 2 ? 4 : -2, scoredOn: 'daily' as const }));
+    const signals = demoDashboardData.signals.map((signal, index) => row({ ...signal, scoredDay: '2026-12-11', scoreDelta: index % 2 ? 4 : -2, scoredOn: 'daily' }));
     render(<ChartsView data={{ ...demoDashboardData, mode: 'supabase', signals }} />);
     const bySymbol = new Map(signals.map((signal) => [signal.symbol, signal]));
     const cards = screen.getAllByRole('link').filter((link) => link.getAttribute('href')?.startsWith('/tickers/'));
@@ -79,6 +84,7 @@ describe('the Charts page', () => {
     for (const card of cards) {
       const symbol = card.getAttribute('href')!.replace('/tickers/', '');
       const delta = bySymbol.get(symbol)!.scoreDelta;
+      if (delta === null) throw new Error('Every holding in this fixture should have a known change');
       const words = `${delta > 0 ? 'up' : 'down'} ${Math.abs(delta)} since the previous trading day`;
       expect(within(card).getByText(words)).toBeTruthy();
     }

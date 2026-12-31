@@ -1,3 +1,4 @@
+import { isPreviousTradingDay } from '@/lib/score-comparison';
 import { Sentences } from '@/components/Sentences';
 import { writtenDay } from '@/lib/local-day';
 import { SCORE_COMPONENTS } from '@/lib/score-breakdown';
@@ -16,8 +17,8 @@ const signed = (n: number) => n > 0 ? `+${n}` : String(n);
 /** Only explain a move when all five contributions reconcile to both displayed scores. */
 export function scoreChanges(signal: Pick<SignalRow, 'symbol' | 'score' | 'scoreDelta' | 'scoredOn' | 'scoredDay' | 'sample' | 'scoreBreakdown' | 'dailyComparison'>) {
   const pair = signal.dailyComparison;
-  if (!pair || signal.sample || signal.scoredOn !== 'daily' || pair.symbol !== signal.symbol ||
-      pair.to !== signal.scoredDay || pair.from >= pair.to || signal.score === null || signal.scoreDelta === null) return null;
+  if (!pair || signal.sample || signal.scoredOn !== 'daily' || !isPreviousTradingDay(signal) ||
+      signal.score === null || signal.scoreDelta === null) return null;
 
   const changes = [];
   let sum = 0;

@@ -4,7 +4,8 @@
  * them out again when the order is placed and each time the account is read, so both use this file.
  * Pure: safe in a page as well as on the server.
  */
-import { commissionFor, currencyCostFor, PAPER_SLIPPAGE_RATE } from '@/lib/edge/costs';
+import { practiceCurrencyCost } from './practice-decimal';
+import { commissionFor, PAPER_SLIPPAGE_RATE } from '@/lib/edge/costs';
 import { PAPER_BOT_MAX_SHARES } from './paper-bot-link';
 
 export interface LimitMoney {
@@ -22,7 +23,7 @@ const cents = (amount: number) => Math.round(amount * 100) / 100;
 /** The most these shares can cost, with the fee and any currency cost, in the account's currency: a limit never pays more than its price. */
 export function setAsideFor(shares: number, limit: number, { perUnit, changes }: LimitMoney): number {
   const notional = cents(shares * limit);
-  return cents((notional + commissionFor(notional) + currencyCostFor(notional, changes)) * perUnit);
+  return cents((notional + commissionFor(notional) + practiceCurrencyCost(notional, changes)) * perUnit);
 }
 
 /** The most whole shares whose whole cost at the limit stays inside the amount. */

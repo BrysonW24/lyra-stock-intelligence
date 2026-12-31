@@ -102,7 +102,7 @@ export function SmallCapName({ detail, tickerPage, news = [], coverage, latest, 
           </Action>
         ) : null}
         <Action quiet wide href={`/supply-chain?theme=${detail.themeSlug}`}>
-          Its value chain
+          {detail.place ? 'Its value chain' : 'The theme’s supply chain'}
         </Action>
       </div>
       <SourceLine words={[`Lyra research, written ${RESEARCH_AS_OF}`, ...(typeof latest === 'object' ? [`Prices: ${ONCE_A_DAY_PRICES}`] : []), ...sourcesOf(news)].join(' · ')} />

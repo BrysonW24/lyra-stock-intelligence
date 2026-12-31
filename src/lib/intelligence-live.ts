@@ -8,6 +8,7 @@
  * configured it never stands in - a failed read is 'unavailable', and empty tables are a
  * live feed with nothing in it. Never a throw to the page.
  */
+import { indexStoredArticles, storedArticleKey } from '@/lib/news/stored-article';
 import { fetchAllRows } from '@/lib/supabase/paging';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { reportAddress } from '@/lib/market-story/distinct-reports';
@@ -104,6 +105,7 @@ export interface NewsRow {
 type SnapshotArticle = NewsRow & { id: string; tickers: string[] };
 
 interface TickerMapRow {
+  published_at?: string | null;
   ticker?: string | null;
   headline?: string | null;
   source?: string | null;
@@ -181,7 +183,7 @@ const FEED_STORIES = 240;
 const TIMES_ASKED = 60;
 
 /** Preserve existing story addresses unless two reports would open the same detail page. */
-function distinctStories(items: IntelligenceItem[]): IntelligenceItem[] {
+export function distinctStories(items: IntelligenceItem[]): IntelligenceItem[] {
   const groups = new Map<string, Map<string, IntelligenceItem>>();
   for (const item of items) {
     const group = groups.get(item.id) ?? new Map<string, IntelligenceItem>();
@@ -207,7 +209,6 @@ export async function getIntelligenceLive(): Promise<IntelligenceDataset> {
     ]);
     const articles = snapshot.data?.articles as SnapshotArticle[] | undefined;
     const tickersByKey = new Map<string, Set<string>>();
-    const keyFor = (headline: string, source: string) => JSON.stringify([headline, source]);
     let newsRows: (NewsRow | SnapshotArticle)[];
     if (Array.isArray(articles)) {
       newsRows = articles;
@@ -216,21 +217,21 @@ export async function getIntelligenceLive(): Promise<IntelligenceDataset> {
       if (snapshot.error && !['42P01', 'PGRST205'].includes(snapshot.error.code)) return noRows('unavailable');
       const news = await supabase.from('news_items').select('*').order('published_at', { ascending: false }).order('id').limit(FEED_STORIES);
       if (news.error) return noRows('unavailable');
-      newsRows = (news.data ?? []) as NewsRow[];
-      const keys = new Set(newsRows.flatMap((row) => row.headline && row.source ? [keyFor(row.headline, row.source)] : []));
+      const stored = indexStoredArticles((news.data ?? []) as NewsRow[]);
+      newsRows = [...stored.values()];
       // Avoid one long URL and page every matching association in a stable order. Asked for by time and matched by
       // headline below: one headline with a quote and a comma in it would break the request, and lose the whole feed.
       const times = [...new Set(newsRows.flatMap((row) => row.published_at ? [row.published_at] : []))];
       for (let offset = 0; offset < times.length; offset += TIMES_ASKED) {
         const { rows, complete } = await fetchAllRows<TickerMapRow>((from, to) =>
-          supabase.from('ticker_news_map').select('ticker, headline, source')
+          supabase.from('ticker_news_map').select('ticker, headline, source, published_at')
             .in('published_at', times.slice(offset, offset + TIMES_ASKED)).order('id').range(from, to),
         );
         if (!complete) return noRows('unavailable');
         for (const row of rows) {
           if (!row.ticker || !row.headline || !row.source) continue;
-          const key = keyFor(row.headline, row.source);
-          if (!keys.has(key)) continue;
+          const key = storedArticleKey(row);
+          if (!stored.has(key)) continue;
           const tickers = tickersByKey.get(key) ?? new Set<string>();
           tickers.add(row.ticker);
           tickersByKey.set(key, tickers);
@@ -255,8 +256,8 @@ export async function getIntelligenceLive(): Promise<IntelligenceDataset> {
     const tagged: IntelligenceItem[] = [];
     for (const row of newsRows) {
       if (!row.headline || !row.source || !row.published_at) continue;
-      // Published tags belong to this article. Only legacy storage needs a headline/source join.
-      const tags = 'tickers' in row ? new Set(row.tickers) : tickersByKey.get(keyFor(row.headline, row.source));
+      // Published tags belong to this article. Legacy tags also need an exact publication time.
+      const tags = 'tickers' in row ? new Set(row.tickers) : tickersByKey.get(storedArticleKey(row));
       if (!tags?.size) continue;
       const tickers = [...tags].sort();
       const item = storyItem(row, tickers);

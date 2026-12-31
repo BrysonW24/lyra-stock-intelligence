@@ -181,7 +181,7 @@ describe('More about a name', () => {
     await open();
     for (const [id, name, line] of [
       ['read', 'The setup read', 'What triggered it, what is missing and the risks'],
-      ['metrics', 'The figures behind the score', 'RSI, MACD, moving averages and the change since yesterday'],
+      ['metrics', 'The figures behind the score', 'RSI, MACD, moving averages and any score change'],
     ] as const) {
       const link = within(row(id)).getByRole('link');
       expect(link.textContent).toContain(name);

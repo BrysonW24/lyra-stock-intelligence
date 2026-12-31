@@ -97,3 +97,26 @@ describe('store and read', () => {
     expect(list.status === 'ok' && list.coverageShort.length).toBeLessThanOrEqual(65);
   });
 });
+
+it('keeps one weekly snapshot per record and withholds conflicting revisions before filtering', async () => {
+  const base = row({ 'Award Amount': 100, 'Transaction Amount': -40, 'Potential Award Amount': 900 });
+  const other = row({ generated_internal_id: 'OTHER', 'Recipient Name': 'Other Works', 'Award Amount': 25 });
+  const amounts = async (...rows: unknown[]) => {
+    const read = await fetchNewContracts(COMPANIES, { now, fetchImpl: reply(rows) });
+    return read.ok && read.contracts.map((c) => c.amountUsd);
+  };
+  expect(await amounts(base, base, other)).toEqual([100, 25]);
+  for (const change of [-40, 0, 125]) {
+    const revised = row({ 'Award Amount': change });
+    expect(await amounts(base, revised, other)).toEqual([25]);
+    expect(await amounts(revised, base, other)).toEqual([25]);
+  }
+  expect(await amounts(base, { ...base, 'Recipient Name': 'Other Works' })).toEqual([]);
+  expect(await amounts(base, { ...other, Currency: 'AUD' })).toEqual([100]);
+  expect(await amounts(row({ 'Award Amount': undefined, 'Potential Award Amount': 900 }))).toEqual([]);
+});
+
+it('does not pick a listed winner when two names match the same weekly record', async () => {
+  const read = await fetchNewContracts([...COMPANIES, { symbol: 'TWO', name: 'Lockheed Martin LLC' }], { now, fetchImpl: reply([row()]) });
+  expect(read.ok && read.contracts[0]?.tickers).toEqual([]);
+});

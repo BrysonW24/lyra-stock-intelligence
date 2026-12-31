@@ -24,7 +24,7 @@ import { directionsKnown } from '@/lib/emerging-winner/explanation';
 import { rankedByTheme, rowOf, type EmergingWinnerList, type EWListRow } from '@/lib/emerging-winner/list';
 import { requestEmergingName, type NameAnswer } from '@/lib/emerging-winner/request-name';
 import { runDay, runTime } from '@/lib/emerging-winner/run-time';
-import { areaSourceWords, areaWords, effectWords, isUnclassified, labelWords, missingAreas, strengthWord } from '@/lib/emerging-winner/words';
+import { areaSourceWords, areaWords, effectWords, isUnclassified, labelWords, missingAreas, strengthWord, subsignalWords } from '@/lib/emerging-winner/words';
 import { RESEARCH_AS_OF } from '@/lib/research-as-of';
 
 /**
@@ -147,7 +147,7 @@ function DomainRow({ domain, effect }: { domain: EWDomain; effect?: number }) {
         <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-ink-3">
           {domain.subsignals.map((s) => (
             <span key={s.name}>
-              {s.name.replace(/_/g, ' ')} {fmtVal(s.value)}
+              {subsignalWords(s.name)} {fmtVal(s.value)}
               {s.score !== null && <span> · {Math.round(s.score)}</span>}
             </span>
           ))}
@@ -532,10 +532,10 @@ export function TrainedOnWords({ demo }: { demo: boolean }) {
       <p>
         <span className="font-semibold text-ink">What is still illustrative or missing.</span>{' '}
         The analogue library is unchanged: names marked &quot;(ref)&quot; are illustrative reference
-        archetypes, not real tickers, until the real point-in-time snapshot store lands. The deep
-        domains (government contracts, insider flow and sponsorship, adoption) are still unwired, so
-        coverage is partial and reads &quot;not yet assessed&quot; rather than a guessed value. And
-        nothing is promoted: the worst quarterly cohort precision is still weak and the
+        archetypes, not real tickers, until the real point-in-time snapshot store lands. A partial government
+        record may show awards while the net amount remains unknown: net obligations include
+        funding changes and reversals, while payments and contract ceilings are separate figures.
+        Nothing is promoted: the worst quarterly cohort precision is still weak and the
         live-calibration gate has no matured ledger pairs yet, so nothing here is surfaced as truth,
         advice, or a price target.
       </p>

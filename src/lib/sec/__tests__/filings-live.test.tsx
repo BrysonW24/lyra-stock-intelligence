@@ -16,7 +16,7 @@ vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(w
 // A company the scan has no price for asks for its public closes: none answer here.
 vi.mock('@/lib/request-holding-closes', () => ({ requestHoldingCloses: async () => null }));
 
-import { filingCovers, keptFilingsOf, keptRecentFilings, readSecFilings, recentFilings } from '@/lib/sec/filings-live';
+import { filingCovers, keptFilingIndex, keptFilingsOf, keptRecentFilings, readSecFilings, recentFilings, type LiveFiling } from '@/lib/sec/filings-live';
 import { SCANNED_NAMES } from '@/lib/sec/names';
 import { FilingsView } from '@/components/filings/FilingsView';
 
@@ -127,6 +127,61 @@ describe('reading the scanned names from SEC', () => {
     const board = await readSecFilings({ nowMs: NOW, fetchImpl: refused, spacingMs: 0 });
     expect(board.unavailable).toBe(true);
     expect(board.rows).toEqual([]);
+  });
+});
+
+describe('saved SEC accessions', () => {
+  const readAt = new Date(NOW).toISOString();
+  const report = {
+    symbol: 'ADBE', form: '10-Q', filed: '2026-12-03', period: '2026-09-30', covers: 'Quarterly report', readAt,
+    accession: '0000000077-26-000001', url: 'https://www.sec.gov/Archives/edgar/data/77/000000007726000001/q.htm',
+  };
+  const savedBoard = (filings: Omit<LiveFiling, 'name'>[]) => {
+    // Every ticker was checked, so a pending or unmatched ticker cannot cause the partial state.
+    store.set('sec:filings:v1', Object.fromEntries(SCANNED_NAMES.map(([symbol]) =>
+      [symbol, { readAt, filings: symbol === report.symbol ? filings : [] }])));
+    return readSecFilings({ nowMs: NOW, fetchImpl: async () => { throw new Error('nothing is due'); } });
+  };
+
+  it('distinguishes a genuinely empty board from an older conflict identified only by the archive URL', async () => {
+    const clear = await savedBoard([]);
+    const { rerender } = render(<FilingsView live={clear} />);
+    expect(screen.getByRole('heading', { name: 'No matching filings in the past 30 days' })).toBeTruthy();
+    expect(screen.queryByText(/conflicting SEC records/)).toBeNull();
+
+    const older = { ...report, accession: undefined, filed: '2026-08-03', period: '2026-06-30' };
+    const disputed = await savedBoard([report, older, report]);
+    expect(disputed).toMatchObject({ total: 0, pending: 0, conflicting: ['ADBE'], rows: [] });
+    rerender(<FilingsView live={disputed} />);
+    expect(screen.getByRole('heading', { name: 'No confirmed filings in the past 30 days' })).toBeTruthy();
+    expect(screen.getByText(/conflicting SEC records for Adobe \(ADBE\)/)).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'No matching filings in the past 30 days' })).toBeNull();
+  });
+
+  it.each([false, true])('keeps the other accession once when a saved issuer disagrees (reverse=%s)', async (reverse) => {
+    const other = { ...report, accession: '0000000077-26-000002', url: report.url.replace('000001/', '000002/') };
+    const rows = [report, { ...report, symbol: 'AMD' }, other, { ...other, readAt: '2026-12-12T23:00:00Z' }];
+    const board = await savedBoard(reverse ? rows.reverse() : rows);
+    expect(board.conflicting).toEqual(['ADBE']);
+    expect(board.rows.map(({ symbol, accession, url }) => [symbol, accession, url])).toEqual([['ADBE', other.accession, other.url]]);
+    expect(await keptFilingsOf('ADBE', NOW)).toBeNull();
+    expect(await keptRecentFilings(NOW)).toMatchObject({ rows: [], read: SCANNED_NAMES.length - 1 });
+  });
+
+  it('rebuilds saved amendment links without the disputed filing or a duplicate link', async () => {
+    const original = { accession: report.accession, form: report.form, filed: report.filed, period: report.period, acceptedAt: null, doc: 'q.htm' };
+    const amendment = { ...original, accession: '0000000077-26-000002', form: '10-Q/A', filed: '2026-12-06', doc: 'a.htm' };
+    const separate = { ...amendment, accession: '0000000077-26-000003' };
+    store.set('sec:filing-index:v1:ADBE', {
+      cik: 77, readAt, reach: '2024-01-01',
+      filings: [original, amendment, separate, { ...amendment, filed: '2026-12-07' }, { ...separate, amends: amendment.accession }],
+    });
+    const index = await keptFilingIndex('ADBE');
+    expect(index?.reach).toBeNull();
+    expect(index?.filings).toEqual([
+      { ...separate, amends: original.accession },
+      { ...original, amendedBy: [separate.accession] },
+    ]);
   });
 });
 

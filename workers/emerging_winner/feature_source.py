@@ -194,7 +194,7 @@ def assemble_features(
         feats["sponsorship"] = sponsorship
 
     # Government: same shape as the corpus assembler (history_source) - award presence +
-    # magnitude from USAspending, v1 totals are a documented floor (subsidiary booking).
+    # signed flow for the matched recipients when the transaction window is covered.
     if government is not None and government.get("available"):
         feats["government"] = {
             "award_count": government.get("award_count_2y"),

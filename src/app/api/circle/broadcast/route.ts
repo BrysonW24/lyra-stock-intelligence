@@ -1,3 +1,4 @@
+import { destinationSlots } from '@/lib/circle/destination-slot';
 import { NextRequest, NextResponse } from 'next/server';
 import { readTextCapped } from '@/lib/api/size-limit';
 import { getBriefings } from '@/lib/briefing-live';
@@ -145,6 +146,7 @@ export async function POST(request: NextRequest) {
           client,
           store: accountStore,
           claims: durableReadClaims(accountStore, client),
+          destinationSlots: destinationSlots(client),
           send: sendTelegramMessage,
           count: (metric) => record({ type: 'market_read', channel: 'telegram', metric }),
           snapshot: () => getWorldSnapshot(),
@@ -177,6 +179,7 @@ export async function POST(request: NextRequest) {
         },
         store: friendsStore,
         claims: durableReadClaims(friendsStore, accounts),
+        destinationSlots: destinationSlots(accounts),
         send: sendTelegramMessage,
         count: (read, metric) => record({ type: `circle_${read}`, channel: 'telegram', metric }),
         snapshot: () => getWorldSnapshot(),

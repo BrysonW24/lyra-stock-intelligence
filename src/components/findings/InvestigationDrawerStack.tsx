@@ -478,13 +478,31 @@ function SourceRecordBody({ finding, evidenceId }: { finding: Finding; evidenceI
 function EntityBody({ finding, entityId, onPush }: { finding: Finding; entityId: string; onPush: (i: DrawerStackItem) => void }) {
   const entity = finding.entities.find((e) => e.id === entityId);
   if (!entity) return <Missing />;
+  // Same-name companies still need distinct destinations when read out of context.
+  const connectionName = (item: Finding['entities'][number]) => {
+    if (item.type !== 'company') return item.name;
+    const peers = finding.entities.filter((e) => e.type === 'company' && e.name === item.name);
+    if (peers.length < 2) return item.name;
+    const codes = peers.map((e) => e.ref?.trim() || e.id);
+    const code = new Set(codes).size === peers.length ? item.ref?.trim() || item.id : item.id;
+    return `${item.name} (${code})`;
+  };
+  const focusName = connectionName(entity);
   // Connected entities via relationships (either direction).
   const connections = finding.relationships
     .filter((r) => r.fromEntityId === entityId || r.toEntityId === entityId)
     .map((r) => {
       const otherId = r.fromEntityId === entityId ? r.toEntityId : r.fromEntityId;
       const other = finding.entities.find((e) => e.id === otherId);
-      return other ? { other, rel: r.relationshipType } : null;
+      if (!other) return null;
+      // A connection may be announced without the drawer heading. Keep both ends in the sentence.
+      const peerName = connectionName(other);
+      const supply = r.relationshipType === 'supplies'
+        ? r.fromEntityId === entityId
+          ? `${focusName} supplies ${peerName}`
+          : `${focusName} is supplied by ${peerName}`
+        : undefined;
+      return { other, rel: r.relationshipType, supply, peerName };
     })
     .filter((c): c is NonNullable<typeof c> => Boolean(c));
   // Evidence that touches this entity - the proof attached to the node, walkable from the graph too.
@@ -528,9 +546,15 @@ function EntityBody({ finding, entityId, onPush }: { finding: Finding; entityId:
         <Section title="Connected">
           <div className="space-y-1">
             {connections.map((c, i) => (
-              <button key={i} type="button" onClick={() => onPush({ type: drawerTypeForEntity(c.other.type), id: c.other.id, title: c.other.name })} className="flex min-h-11 md:min-h-7 md:[@media(pointer:coarse)]:min-h-11 w-full items-center justify-between rounded-cell border border-line px-2 py-1 text-left transition hover:border-line-strong">
-                <span className="text-xs text-ink-title">{c.other.name}</span>
-                <span className="text-xs uppercase tracking-[0.08em] text-ink-3">{c.rel.replace(/_/g, ' ')} -&gt;</span>
+              <button
+                key={i}
+                type="button"
+                aria-label={c.supply ? `Open ${c.peerName}. ${c.supply}` : undefined}
+                onClick={() => onPush({ type: drawerTypeForEntity(c.other.type), id: c.other.id, title: c.other.name })}
+                className="flex min-h-11 md:min-h-7 md:[@media(pointer:coarse)]:min-h-11 w-full items-center justify-between gap-2 rounded-cell border border-line px-2 py-1 text-left transition hover:border-line-strong"
+              >
+                <span className="min-w-0 break-words text-xs text-ink-title">{c.supply ?? c.other.name}</span>
+                <span className="text-xs uppercase tracking-[0.08em] text-ink-3">{!c.supply && c.rel.replace(/_/g, ' ')} -&gt;</span>
               </button>
             ))}
           </div>

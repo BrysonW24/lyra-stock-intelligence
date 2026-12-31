@@ -286,6 +286,14 @@ describe('/small-caps', () => {
 });
 
 describe('/small-caps/<symbol>', () => {
+  it('names the theme destination when the chain has no step for SERV', () => {
+    const detail = buildSmallCapDetail('SERV', [])!;
+    expect(detail.place).toBeUndefined();
+    render(<SmallCapName detail={detail} tickerPage="not-scanned" />);
+    expect(screen.getByRole('link', { name: 'The theme’s supply chain' }).getAttribute('href')).toBe('/supply-chain?theme=robotics-automation');
+    expect(screen.queryByRole('link', { name: 'Its value chain' })).toBeNull();
+  });
+
   it('keeps the rest of a longer explanation available in a collapsed row', () => {
     const why = 'First sentence. Second sentence. Last detail.';
     render(<SmallCapName detail={{ ...buildSmallCapDetail('POWL', [])!, why }} tickerPage="scanned" />);

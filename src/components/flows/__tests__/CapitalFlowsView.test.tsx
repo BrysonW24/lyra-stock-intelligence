@@ -29,7 +29,7 @@ const doc = {
 };
 /** Another filing: its number, its day and what is on it. */
 const form = (n: number, filed: string, transactions: unknown[] = [buy], extra: Record<string, unknown> = {}) => ({ ...doc, url: doc.url.replace('222', String(n)), filed, transactions, ...extra });
-const feedOf = (filings: unknown, symbol = 'EXA') => buildInsiderFeed(scanned, 1, [{ symbol, filings }]);
+const feedOf = (filings: unknown, symbol = 'EXA') => buildInsiderFeed(scanned, 1, [{ symbol, filings, notRead: 0 }]);
 
 /** Finished daily closes to a day, as /api/holdings/closes sends them: each a dollar over the one before. */
 function closesTo(last = '2026-12-15', count = 100) {
@@ -100,7 +100,7 @@ describe('with nothing to show', () => {
 
 describe('the last 30 days', () => {
   it('sets bought against sold by value, marks each day one was filed, and counts every trade', () => {
-    const feed = buildInsiderFeed(scanned, 2, [{ symbol: 'EXA', filings: [doc, form(3, '2026-12-01'), form(4, '2026-12-01')] }, { symbol: 'EXB', filings: null }]);
+    const feed = buildInsiderFeed(scanned, 2, [{ symbol: 'EXA', notRead: 0, filings: [doc, form(3, '2026-12-01'), form(4, '2026-12-01')] }, { symbol: 'EXB', filings: [], notRead: 0 }]);
     render(<CapitalFlowsView feed={feed} zone={SYDNEY} />);
     const month = card('4 insider trades in 30 days');
     expect(within(month).getByText('By value, then by the day filed')).toBeTruthy();
@@ -111,14 +111,78 @@ describe('the last 30 days', () => {
     expect([...month.querySelectorAll('[data-date-dot] [data-shape]')].map((mark) => mark.getAttribute('data-shape'))).toEqual(['insider', 'insider', 'sell']);
     expect(within(within(month).getByRole('list', { name: 'By the day filed' })).getAllByRole('listitem').map((key) => key.textContent)).toEqual(['3 bought', '1 sold']);
     expect(within(month).getByText('One mark for each day')).toBeTruthy();
-    expect(within(month).getByText('Filings read for 1 of the 2 companies in the Rising names scan')).toBeTruthy();
+    expect(within(month).getByText('Filings read for 2 of the 2 companies in the Rising names scan')).toBeTruthy();
     expect(within(month).queryByText('Records with incomplete details are excluded.')).toBeNull();
   });
 
-  it('says when a record was left out, and names no kind that has none', () => {
+  it('draws the picture from the filings read when some were not, and says trades may be missing', () => {
+    const feed = buildInsiderFeed(scanned, 2, [{ symbol: 'EXA', notRead: 3, filings: [doc, form(3, '2026-12-01')] }, { symbol: 'EXB', filings: [], notRead: 0 }]);
+    render(<CapitalFlowsView feed={feed} zone={SYDNEY} />);
+    const month = card('3 insider trades in the filings read');
+    expect(within(month).getByRole('img', { name: 'US$500 bought, US$200 sold' })).toBeTruthy();
+    expect(within(month).getByRole('img', { name: 'By the day filed, 17 Nov to 16 Dec: 2 buys on 1 Dec and 15 Dec; 1 sale on 15 Dec' })).toBeTruthy();
+    expect(within(month).getByText('Some trades may be missing.')).toBeTruthy();
+    expect(shownText(month)).toContain('1 of the 2 companies');
+    // The card says it once: a row says only what was traded, as the drawing has it.
+    expect(rows().map((row) => shownText(row))).toEqual([expect.stringMatching(/Bought US\$250$/), expect.stringMatching(/Sold US\$200$/), expect.stringMatching(/Bought US\$250$/)]);
+  });
+
+  it('keeps a valid sibling without counting a damaged record', () => {
     render(<CapitalFlowsView feed={feedOf([form(1, '2026-12-15', [buy, { ...buy, shares: 0 }])])} zone={SYDNEY} />);
-    expect(screen.getByText('Records with incomplete details are excluded.')).toBeTruthy();
-    expect(within(screen.getByRole('list', { name: 'By the day filed' })).getAllByRole('listitem').map((key) => key.textContent)).toEqual(['1 bought']);
+    const month = card('1 insider trade in the filings read');
+    expect(shownText(month)).toContain('Some trades may be missing.');
+    // No sale was read, which is not the same as none: the picture names the buy alone.
+    expect(within(month).getByRole('img', { name: 'US$250 bought' })).toBeTruthy();
+    expect(shownText(month)).not.toMatch(/Sold|US\$0/);
+    expect(shownText(rows()[0])).toContain('Bought US$250');
+  });
+
+  it('never gives a 30-day total when a company is missing, and keeps the fully checked company’s own figures', async () => {
+    const feed = buildInsiderFeed(scanned, 2, [
+      { symbol: 'EXA', filings: [form(1, '2026-12-15')], notRead: 0 },
+      { symbol: 'EXB', filings: null, notRead: 0 },
+    ]);
+    render(<CapitalFlowsView feed={feed} zone={SYDNEY} />);
+    const month = card('1 insider trade in the filings read');
+    expect(shownText(month)).toContain('1 of the 2 companies');
+    expect(shownText()).not.toContain('in 30 days');
+    fireEvent.click(rows()[0]!);
+    await settle();
+    expect(shownText()).toContain('1 buy filed, no sales');
+  });
+
+  it('keeps six purchases and their sources without a complete total or a claim that no sale occurred', async () => {
+    const filings = Array.from({ length: 6 }, (_, i) => form(10 + i, `2026-12-${10 + i}`));
+    const feed = buildInsiderFeed(scanned, 1, [{ symbol: 'EXA', filings, notRead: 1 }]);
+    expect(feed).toMatchObject({ status: 'ready', covered: 0, partial: true, notReadBySymbol: { EXA: 1 } });
+    render(<CapitalFlowsView feed={feed} zone={SYDNEY} />);
+    const month = card('6 insider trades in the filings read');
+    expect(within(month).getByRole('img', { name: 'US$1.5K bought' })).toBeTruthy();
+    expect(shownText()).not.toMatch(/in 30 days|US\$0/);
+    fireEvent.click(rows()[0]!);
+    await settle();
+    expect(shownText()).toContain('did not check 1 Form 4 filing in the 90-day scan');
+    expect(shownText()).toContain('Other trades may be missing.');
+    expect(shownText()).not.toMatch(/no sales/i);
+    expect([...card('6 filings').querySelectorAll('a')].map((link) => link.getAttribute('href'))).toEqual(filings.map(({ url }) => url).reverse());
+  });
+
+  it('qualifies a legacy sale without a count on the opened laptop row', async () => {
+    laptop(true);
+    const feed = buildInsiderFeed(scanned, 1, [{ symbol: 'EXA', filings: [form(1, '2026-12-15', [sell])] }]);
+    render(<CapitalFlowsView feed={feed} zone={SYDNEY} />);
+    fireEvent.click(rows()[0]!);
+    await settle();
+    expect(shownText()).toContain('Lyra could not confirm full filing coverage.');
+    expect(shownText()).not.toMatch(/no buys/i);
+    expect(screen.getByRole('link', { name: /Open the Form 4/ }).getAttribute('href')).toBe(doc.url.replace('222', '1'));
+  });
+
+  it.each([1, null, undefined, -1, false, '0', 0.5])('never claims zero trades from an empty list with unchecked or unknown coverage (%s)', (notRead) => {
+    const feed = buildInsiderFeed(scanned, 1, [{ symbol: 'EXA', filings: [], notRead }]);
+    render(<CapitalFlowsView feed={feed} zone={SYDNEY} />);
+    expect(shownText(card('Insider filings in the last 30 days'))).toContain('Some trades may be missing.');
+    expect(shownText()).not.toContain('0 insider trades');
   });
 });
 
@@ -161,7 +225,7 @@ describe('the trades', () => {
   });
 
   it('shows twelve at a time, and says so when their prices could not be read', async () => {
-    const feed = buildInsiderFeed(scanned, 13, Array.from({ length: 13 }, (_, at) => ({ symbol: `EX${at}`, filings: [form(at + 1, '2026-12-15')] })));
+    const feed = buildInsiderFeed(scanned, 13, Array.from({ length: 13 }, (_, at) => ({ symbol: `EX${at}`, notRead: 0, filings: [form(at + 1, '2026-12-15')] })));
     render(<CapitalFlowsView feed={feed} zone={SYDNEY} />);
     await settle();
     expect(rows()).toHaveLength(12);
@@ -283,7 +347,7 @@ describe('a trade opened', () => {
 
   it('opens from its address, on a row past the first twelve too, and an address with no such row is the list', async () => {
     laptop(true);
-    const feed = buildInsiderFeed(scanned, 13, Array.from({ length: 13 }, (_, at) => ({ symbol: `EX${at}`, filings: [form(at + 1, '2026-12-15')] })));
+    const feed = buildInsiderFeed(scanned, 13, Array.from({ length: 13 }, (_, at) => ({ symbol: `EX${at}`, notRead: 0, filings: [form(at + 1, '2026-12-15')] })));
     window.history.replaceState(null, '', '/flows?row=EX12-buy-2026-12-15');
     render(<CapitalFlowsView feed={feed} zone={SYDNEY} />);
     await settle();
@@ -305,7 +369,7 @@ it('keeps a filing\'s trades if its company name is bad', () => {
 
 it('counts by filing day, deduplicates documents and drops bad lines without losing valid siblings', () => {
   const other = (filed: string) => ({ ...doc, filed, url: doc.url.replace('ownership', filed), transactions: [buy] });
-  const feed = buildInsiderFeed(scanned, 1, [{ symbol: 'EXA', filings: [
+  const feed = buildInsiderFeed(scanned, 1, [{ symbol: 'EXA', notRead: 0, filings: [
     other('2026-11-16'), other('2026-11-17'), other('2026-12-17'),
     { ...doc, url: 'https://www.sec.gov.example.com/Archives/edgar/data/111/222/ownership.xml' },
     { ...doc, transactions: [sell, { ...buy, shares: 0, price_usd: 0, value_usd: 0 }] }, doc,
@@ -329,7 +393,7 @@ it('keeps how the trades are read, and the two other SEC pages, in How it works'
 });
 
 it('keeps a trade whose stored role does not read, and calls it "Insider"', () => {
-  const feed = buildInsiderFeed(scanned, 1, [{ symbol: 'EXA', filings: [{ ...doc, transactions: [buy], role: { kind: 'chief of everything' } }, { ...doc, url: doc.url.replace('222', '9'), transactions: [buy], role: 'director' }] }]);
+  const feed = buildInsiderFeed(scanned, 1, [{ symbol: 'EXA', notRead: 0, filings: [{ ...doc, transactions: [buy], role: { kind: 'chief of everything' } }, { ...doc, url: doc.url.replace('222', '9'), transactions: [buy], role: 'director' }] }]);
   expect(feed.status === 'ready' ? feed.trades.map((tx) => [tx.value_usd, tx.role]) : feed.status).toEqual([[250, undefined], [250, undefined]]);
   expect(feed.status === 'ready' && feed.partial).toBe(false);
 });

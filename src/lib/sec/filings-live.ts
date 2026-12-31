@@ -11,8 +11,8 @@
 import { cacheGet, cacheSet } from '@/lib/cache';
 import { SCANNED_NAMES } from './names';
 import { archiveUrl, secCikMap, secGetter, SecRefused, submissionsUrl, SPACING_MS, type Submissions } from './client';
-import { isAccession } from './filing-accession';
-import { reachedIndex, type IndexedFiling } from './filing-index';
+import { accessionFromUrl, isAccession, reconcileAccessions } from './filing-accession';
+import { acceptanceKey, isAcceptanceTime, isFilingDay, linkedReports, reachedIndex, type IndexedFiling } from './filing-index';
 import { companyNumber, sameCompany } from './identity';
 
 const CACHE_KEY = 'sec:filings:v1';
@@ -123,6 +123,42 @@ function windowStart(nowMs: number): string {
   return new Date(nowMs - WINDOW_DAYS * 86_400_000).toISOString().slice(0, 10);
 }
 
+type RecentRow = CompanyFilings['filings'][number];
+
+/** Keep the filing-day groups. Within one ticker, use the index's display order for equal clocks.
+ * Two rows without a clock retain their source order. */
+function recentOrder(a: RecentRow, b: RecentRow): number {
+  const group = b.filed.localeCompare(a.filed) || (a.symbol ?? '').localeCompare(b.symbol ?? '');
+  if (group) return group;
+  if (!a.acceptedAt || !b.acceptedAt) return Number(Boolean(b.acceptedAt)) - Number(Boolean(a.acceptedAt));
+  return acceptanceKey(b.acceptedAt).localeCompare(acceptanceKey(a.acceptedAt))
+    || (b.accession ?? b.url).localeCompare(a.accession ?? a.url);
+}
+
+/** Recheck v1 rows too. SEC's written filing day sets the window, even for an evening acceptance.
+ * Match reachedIndex's next-day allowance. A bad optional time or period leaves the filing usable. */
+function inWindow(rows: CompanyFilings['filings'], nowMs: number): CompanyFilings['filings'] {
+  const start = windowStart(nowMs);
+  const end = new Date(nowMs + 86_400_000).toISOString().slice(0, 10);
+  const seen = new Set<string>();
+  return rows.flatMap(({ acceptedAt, period, ...row }) => {
+    if (!isFilingDay(row.filed) || row.filed <= start || row.filed > end) return [];
+    const time = isAcceptanceTime(acceptedAt) ? acceptedAt : undefined;
+    if (time && time.slice(0, 10) > end) return [];
+    // Old cache entries can repeat a row. Never merge two tickers, documents or distinct accessions.
+    if (row.accession) {
+      const key = JSON.stringify([row.symbol, row.accession, row.url, row.form, row.filed, row.covers, period, acceptedAt, row.readAt]);
+      if (seen.has(key)) return [];
+      seen.add(key);
+    }
+    return [{
+      ...row,
+      ...(isFilingDay(period) && period <= row.filed ? { period } : {}),
+      ...(time ? { acceptedAt: time } : {}),
+    }];
+  }).sort(recentOrder);
+}
+
 /** Pure: one company's filings of the kinds above in the window, newest first. */
 export function recentFilings(symbol: string, cik: number, submissions: Submissions, nowMs: number, readAt: string): CompanyFilings['filings'] {
   return recentList(symbol, cik, submissions, nowMs, readAt).filings;
@@ -132,15 +168,7 @@ function recentList(symbol: string, cik: number, submissions: Submissions, nowMs
   const recent = submissions.filings?.recent;
   const start = windowStart(nowMs);
   const out: CompanyFilings['filings'] = [];
-  // Compare before filtering. A conflicting copy may itself fall outside the window or name a different form.
-  const first = new Map<string, number>();
-  const disputed = new Set<string>();
-  recent?.accessionNumber?.forEach((accession, index) => {
-    const prior = first.get(accession);
-    if (prior === undefined) first.set(accession, index);
-    else if ([recent.form, recent.filingDate, recent.primaryDocument, recent.reportDate, recent.acceptanceDateTime, recent.items]
-      .some((column) => column?.[prior] !== column?.[index])) disputed.add(accession);
-  });
+  const { first, disputed } = reconcileAccessions(submissions);
   let conflicting = false;
   (recent?.form ?? []).forEach((form, index) => {
     const filed = recent?.filingDate?.[index];
@@ -157,11 +185,41 @@ function recentList(symbol: string, cik: number, submissions: Submissions, nowMs
     out.push({
       symbol, form, filed, covers: filingCovers(form, recent?.items?.[index]), url: archiveUrl(cik, accession, doc), readAt,
       ...(isAccession(accession) ? { accession } : {}),
-      ...(period && /^\d{4}-\d\d-\d\d$/.test(period) && period <= filed ? { period } : {}),
-      ...(acceptedAt && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d/.test(acceptedAt) ? { acceptedAt } : {}),
+      period, acceptedAt,
     });
   });
-  return { readAt, filings: out.sort((a, b) => b.filed.localeCompare(a.filed)), ...(conflicting ? { conflicting: true } : {}) };
+  return { readAt, filings: inWindow(out, nowMs), ...(conflicting ? { conflicting: true } : {}) };
+}
+
+/** Reconcile source fields per saved company, before trimming old rows or rebuilding links.
+ * Repeated reads and old derived links are not new evidence. A dispute survives further copies. */
+function savedRows<T>(rows: T[], identify: (row: T) => [string, string | null]) {
+  const byId = new Map<string, { row: T; source: string } | null>();
+  for (const row of rows) {
+    const [id, source] = identify(row);
+    const prior = byId.get(id);
+    if (source === null || prior === null || (prior && prior.source !== source)) byId.set(id, null);
+    else if (!prior) byId.set(id, { row, source });
+  }
+  const filings = [...byId.values()].flatMap((copy) => copy ? [copy.row] : []);
+  return { filings, disputed: filings.length !== byId.size };
+}
+
+function checkedCompany(symbol: string, company: CompanyFilings | undefined, nowMs: number): CompanyFilings | undefined {
+  if (!company) return undefined;
+  if (company.unclear || company.notListed) return { ...company, filings: [] };
+  // Keep the existing next-day allowance and discard impossible future copies. A genuine
+  // older filing can contradict an in-window copy, even if only its archive URL carries the ID.
+  const end = new Date(nowMs + 86_400_000).toISOString().slice(0, 10);
+  const candidates = company.filings.filter(({ filed, acceptedAt }) => isFilingDay(filed) && filed <= end &&
+    (!isAcceptanceTime(acceptedAt) || acceptedAt.slice(0, 10) <= end));
+  const { filings, disputed } = savedRows(candidates, (row) => {
+    const linked = accessionFromUrl(row.url);
+    const id = row.accession ?? linked ?? row.url;
+    if (row.symbol !== symbol || (linked && linked !== id)) return [id, null];
+    return [id, JSON.stringify([row.form, row.filed, row.url, row.period, row.acceptedAt, row.covers])];
+  });
+  return { ...company, filings, ...(disputed ? { conflicting: true } : {}) };
 }
 
 /**
@@ -171,7 +229,14 @@ function recentList(symbol: string, cik: number, submissions: Submissions, nowMs
 export async function keptFilingIndex(symbol: string): Promise<CompanyFilingIndex | null> {
   const ticker = symbol.toUpperCase();
   if (!SCANNED_NAMES.some(([scanned]) => scanned === ticker)) return null;
-  return (await cacheGet<CompanyFilingIndex>(INDEX_KEY(ticker))) ?? null;
+  const index = await cacheGet<CompanyFilingIndex>(INDEX_KEY(ticker));
+  // Legacy links and ordering may already depend on an invalid clock. Wait for the next normal refresh.
+  if (index?.filings.some(({ acceptedAt }) => acceptedAt != null && !isAcceptanceTime(acceptedAt))) return null;
+  if (!index) return null;
+  const { filings, disputed } = savedRows(index.filings, (row) => [
+    row.accession, JSON.stringify([row.form, row.filed, row.period, row.acceptedAt, row.doc]),
+  ]);
+  return { ...index, filings: linkedReports(filings), ...(disputed ? { reach: null } : {}) };
 }
 
 export interface KeptFilings {
@@ -187,11 +252,13 @@ export interface KeptFilings {
 /** What is kept for the scanned names, asking SEC nothing. Null when nothing has been read: that is not "no filings". */
 export async function keptRecentFilings(nowMs: number = Date.now()): Promise<KeptFilings | null> {
   const kept = await cacheGet<Record<string, CompanyFilings>>(CACHE_KEY);
-  const companies = SCANNED_NAMES.flatMap(([symbol]) => { const company = kept?.[symbol]; return company && !company.unclear && !company.notListed && !company.conflicting ? [company] : []; });
+  const companies = SCANNED_NAMES.flatMap(([symbol]) => {
+    const company = checkedCompany(symbol, kept?.[symbol], nowMs);
+    return company && !company.unclear && !company.notListed && !company.conflicting ? [company] : [];
+  });
   if (!companies.length) return null;
-  const start = windowStart(nowMs);
   return {
-    rows: companies.flatMap((company) => company.filings).filter((filing) => filing.filed > start).sort((a, b) => b.filed.localeCompare(a.filed) || a.symbol.localeCompare(b.symbol)),
+    rows: inWindow(companies.flatMap((company) => company.filings), nowMs),
     read: companies.length,
     of: SCANNED_NAMES.length,
     readAt: companies.map((company) => company.readAt).sort()[0]!,
@@ -271,18 +338,20 @@ async function pass({ budgetMs = 6_000, nowMs = Date.now(), fetchImpl = fetch, s
   const read = SCANNED_NAMES.filter(([symbol]) => kept[symbol]).length;
   // The window is applied again as the page is read, not only when each company was last read (up to
   // twelve hours apart), so the count moves only when SEC's own list does.
-  const start = windowStart(nowMs);
-  const all = Object.values(kept)
-    .flatMap((company) => company.filings)
-    .filter((filing) => names.has(filing.symbol) && filing.filed > start)
-    .map((filing) => ({ ...filing, name: names.get(filing.symbol)! }))
-    .sort((a, b) => b.filed.localeCompare(a.filed) || a.symbol.localeCompare(b.symbol));
+  const conflicting: string[] = [];
+  const checked = SCANNED_NAMES.flatMap(([symbol]) => {
+    const company = checkedCompany(symbol, kept[symbol], nowMs);
+    if (company?.conflicting) conflicting.push(symbol);
+    return company?.filings ?? [];
+  });
+  const all = inWindow(checked, nowMs)
+    .filter((filing) => names.has(filing.symbol))
+    .map((filing) => ({ ...filing, name: names.get(filing.symbol)! }));
   const rows = all.slice(0, MAX_ROWS);
   // ISO times sort as they read, so the first is the oldest.
   const [readAt] = SCANNED_NAMES.flatMap(([symbol]) => (kept[symbol] ? [kept[symbol].readAt] : [])).sort();
   const unclear = SCANNED_NAMES.flatMap(([symbol]) => (kept[symbol]?.unclear ? [symbol] : []));
   const notListed = SCANNED_NAMES.flatMap(([symbol]) => (kept[symbol]?.notListed ? [symbol] : []));
-  const conflicting = SCANNED_NAMES.flatMap(([symbol]) => (kept[symbol]?.conflicting ? [symbol] : []));
   return { rows, older: all.slice(MAX_ROWS), total: all.length, read, pending: SCANNED_NAMES.length - read, unavailable: read === 0, readAt, ...(unclear.length ? { unclear } : {}), ...(notListed.length ? { notListed } : {}), ...(conflicting.length ? { conflicting } : {}) };
 }
 
@@ -293,8 +362,8 @@ async function pass({ budgetMs = 6_000, nowMs = Date.now(), fetchImpl = fetch, s
 export async function keptFilingsOf(symbol: string, nowMs: number = Date.now()): Promise<{ readAt: string; filings: Omit<LiveFiling, 'name'>[] } | null> {
   const ticker = symbol.toUpperCase();
   if (!SCANNED_NAMES.some(([scanned]) => scanned === ticker)) return null;
-  const company = (await cacheGet<Record<string, CompanyFilings>>(CACHE_KEY))?.[ticker];
+  const kept = await cacheGet<Record<string, CompanyFilings>>(CACHE_KEY);
+  const company = checkedCompany(ticker, kept?.[ticker], nowMs);
   if (!company || company.unclear || company.notListed || company.conflicting) return null;
-  const start = windowStart(nowMs);
-  return { readAt: company.readAt, filings: company.filings.filter((filing) => filing.filed > start) };
+  return { readAt: company.readAt, filings: inWindow(company.filings, nowMs) };
 }

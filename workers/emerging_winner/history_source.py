@@ -564,8 +564,7 @@ def assemble_features_asof(
 
     # Government domain: point-in-time federal-contract flow from the pre-fetched USAspending
     # cache (usaspending_source with cached_only) - action_date <= T disciplined; an unmatched
-    # or uncached name stays absent so the domain reads honestly unavailable. v1 totals are a
-    # FLOOR (subsidiary booking) - the domain scorer sees presence + magnitude, never a ceiling.
+    # or uncached name stays absent. Only covered windows supply the signed recipient flow.
     if government is not None and government.get("available"):
         feats["government"] = {
             "award_count": government.get("award_count_2y"),

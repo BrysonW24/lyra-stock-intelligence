@@ -71,6 +71,27 @@ const some = (names: string[], most: number) => {
 /** "Cisco" for Cisco Systems, "Arista" for Arista Networks: what a person calls the company. */
 const everyday = (name: string) => shortName(name).replace(/\s+(?:Networks|Systems)$/, '');
 export const dots = (parts: Array<string | null | undefined | false>) => parts.filter(Boolean).join(' · ');
+/** Keep a price and its move together. Wrap between facts before Telegram needs to. */
+export function phoneRows(parts: Array<string | null | undefined | false>): string {
+  const lines: string[] = [];
+  for (const part of parts) {
+    if (!part) continue;
+    const last = lines.at(-1);
+    const pair = dots([last, part]);
+    if (last && visibleText(pair).length <= 32) lines[lines.length - 1] = pair;
+    else lines.push(part);
+  }
+  return lines.join('\n');
+}
+
+/** Lead with the publisher so it cannot be stranded after the link. */
+export function newsLine({ text, url, source }: { text: string; url: string; source: string }): string {
+  const publisher = source.trim();
+  const match = /^(.*\S)\s+[-–—|]\s+(.+?)$/u.exec(text.trim());
+  const title = publisher && match?.[2]?.toLowerCase() === publisher.toLowerCase() ? match[1]! : text;
+  return '• ' + dots([publisher ? esc(publisher) : 'Source unavailable', link(url, title)]);
+}
+
 const rows = <T>(items: T[], size: number) => Array.from({ length: Math.ceil(items.length / size) }, (_, i) => items.slice(i * size, (i + 1) * size));
 /** "AI software", "chip equipment": lower case, but for a word that is all capitals. */
 export const industryWords = (industry: string | null | undefined) => (industry ? esc(industry.split(' ').map((w) => (/^[A-Z0-9&-]{2,}$/.test(w) ? w : w.toLowerCase())).join(' ')) : null);
@@ -147,12 +168,12 @@ function region(world: WorldSnapshot, { region: id, emoji, name, lead }: Place):
   return {
     head: `${emoji} ${bold(name)} - ${esc(dayLabel(session))}${trading ? ', trading now' : ' close'}`,
     lines: [
-      dots(first.map((m) => gauge(m, session))),
+      ...first.map((m) => gauge(m, session)),
       small.map((m) => `Small caps: ${gauge(m, session)}${m.change5d !== null ? `, 5 sessions ${formatChange(m.change5d)}` : ''}`).join('\n'),
-      dots(others.map((m) => chip(m, session))),
-      tech.length ? `Tech: ${dots(tech.map((m) => chip(m, session)))}` : '',
-      centres.length ? `Data centres: ${dots(centres.map((m) => chip(m, session)))}` : '',
-      ...futures.map((f) => `${f.live ? 'Futures now' : `Futures, ${esc(dayLabel(f.session))}`}: ${dots(f.moves.map((m) => `${esc(m.label.replace(/ futures$/, ''))} ${formatChange(m.change1d, m.unit)}`))}`),
+      ...others.map((m) => chip(m, session)),
+      tech.length ? `Tech: ${tech.map((m) => chip(m, session)).join('\n')}` : '',
+      centres.length ? `Data centres: ${centres.map((m) => chip(m, session)).join('\n')}` : '',
+      ...futures.map((f) => `${f.live ? 'Futures now' : `Futures, ${esc(dayLabel(f.session))}`}\n${f.moves.map((m) => `${esc(m.label.replace(/ futures$/, ''))} ${formatChange(m.change1d, m.unit)}`).join('\n')}`),
     ].filter(Boolean),
   };
 }
@@ -235,7 +256,7 @@ function macro(world: WorldSnapshot, ms: number): Section | null {
   const session = mostSession(read.flat());
   if (!session) return null;
   // Gold, currencies and bitcoin trade on past the day in the heading, so they give the time of their price.
-  const lines = read.flatMap((group) => byTime(group, new Date(ms)).map(({ lead, moves }) => `${esc(lead)}${dots(moves.map((m) => gaugeAt(m, session, ms, lead !== '')))}`));
+  const lines = read.flatMap((group) => byTime(group, new Date(ms)).map(({ lead, moves }) => `${lead ? esc(lead.trim()) + '\n' : ''}${moves.map((m) => gaugeAt(m, session, ms, lead !== '')).join('\n')}`));
   return { head: `🧭 ${bold('Macro')} - ${esc(dayLabel(session))}`, lines };
 }
 
@@ -277,7 +298,7 @@ function themes(input: Inputs): Section | null {
     .flatMap((t) => (t.count >= 3 && t.avg5d !== null && Number.isFinite(t.avg5d) ? [{ label: t.label, avg5d: t.avg5d }] : []))
     .sort((a, b) => b.avg5d - a.avg5d);
   const to = input.themesTo ?? usSession(input.world);
-  return list.length ? { head: `🧩 ${bold('Themes over five sessions')}${to ? `, US shares to ${esc(dayLabel(to))}` : ''}`, lines: rows(list, 3).map((group) => dots(group.map((t) => `${esc(t.label)} ${formatChange(t.avg5d)}`))) } : null;
+  return list.length ? { head: `🧩 ${bold('Themes over five sessions')}${to ? `, US shares to ${esc(dayLabel(to))}` : ''}`, lines: rows(list, 3).map((group) => phoneRows(group.map((t) => `${esc(t.label)} ${formatChange(t.avg5d)}`))) } : null;
 }
 
 /** Company moves, each with the headline that names it. That the headline caused the move is not known, so it is not said. */
@@ -328,7 +349,28 @@ function scored({ symbol, scan }: Name): string {
   return `score ${from}${Math.round(scan.score)}, ${state}`;
 }
 
-export const titled = (n: Name) => (n.company ? `${bold(n.company.slice(0, 40))} (${esc(n.symbol)})` : bold(n.symbol));
+export const titled = (n: Name) => (n.company && n.company.trim().toUpperCase() !== n.symbol.toUpperCase() ? `${bold(n.company.slice(0, 40))} (${esc(n.symbol)})` : bold(n.symbol));
+// Keep score commentary in the dedicated scan and watchlist sections.
+// The heading names the most common price day. Do not date an undated price by implication.
+export function holdingSection(held: Name[], details: (n: Name) => Array<string | false | null>, marker: (n: number | null) => string = mark): Section | null {
+  if (!held.length) return null;
+  const pricedNames = held.filter((n) => n.last !== null);
+  const on = pricedNames.every((n) => n.session) ? mostSession(pricedNames) : null;
+  return {
+    head: `💼 ${bold('Your names')}${on ? ` · ${esc(dayLabel(on))}` : ''}`,
+    lines: held.map((n) => {
+      const heading = `${marker(n.change)} ${titled(n)}`;
+      const when = n.session && n.session !== on ? ` (${dayLabel(n.session)})` : '';
+      const quote = n.last === null ? 'no price read' : dots([
+        price(n.symbol, n.last), n.change !== null && formatChange(n.change),
+      ]) + (n.trading ? ' so far' : '') + when;
+      const title = phoneRows([heading, industryWords(n.industry)]);
+      const change = phoneRows([quote, ...details(n)]);
+      return n.last === null || title.includes('\n') || change.includes('\n') ? `${title}\n${change}` : phoneRows([title, change]);
+    }),
+  };
+}
+
 /** "US$52.40 · -2.1%", with its day when the heading gives another. */
 const priced = (n: Name, against: string | null) =>
   n.last === null ? 'no price read' : dots([price(n.symbol, n.last), n.change !== null && `${formatChange(n.change)}${n.trading ? ' so far' : ''}${n.session && n.session !== against ? ` (${dayLabel(n.session)})` : ''}`]);
@@ -377,7 +419,8 @@ export const clock = (ms: number) => new Date(ms).toLocaleTimeString('en-US', { 
  */
 export function calendarLine(row: CalendarItem): { on: string; at: number | null; text: string } {
   const on = row.event_date.slice(0, 10);
-  const from = row.source_name?.replace(/^(RBA|Federal Reserve)\b.*/, '$1');
+  const source = row.source_name?.replace(/^(RBA|Federal Reserve)\b.*/, '$1');
+  const from = source === 'RBA' && /^RBA\b/.test(row.title) ? null : source;
   const [whole, hour, minute, half, zone] = /\s*\((\d{1,2}):(\d{2})(am|pm) (Sydney|ET)\)$/.exec(row.title) ?? [];
   if (!whole) return { on, at: null, text: dots([esc(row.title), from && esc(from)]) };
   const title = esc(row.title.slice(0, -whole.length).replace(/^FOMC\b/, 'US Fed'));
@@ -388,7 +431,7 @@ export function calendarLine(row: CalendarItem): { on: string; at: number | null
 }
 
 /** What is due, soonest first. What was due earlier today has happened, so it is left out. `none` is said of a day with nothing left on it. */
-export function comingUp(input: Inputs, date: string, ms: number, own: Set<string>, name: (symbol: string) => string, most = 10, none = 'nothing on the calendars Lyra reads'): Section | null {
+export function comingUp(input: Inputs, date: string, ms: number, own: Set<string>, name: (symbol: string) => string, most = 10, none = 'no events listed'): Section | null {
   const until = addDays(date, 14);
   const items: Array<{ on: string; rank: number; text: string }> = [];
   const reporting = new Map<string, string[]>();
@@ -412,8 +455,8 @@ export function comingUp(input: Inputs, date: string, ms: number, own: Set<strin
     if (on < date || on > until || (at !== null && at <= ms) || (on === rba && /^RBA\b.*\bdecision\b/i.test(e.title))) continue;
     items.push({ on, rank: 1, text });
   }
-  if (rba) items.push({ on: rba, rank: 1, text: 'RBA cash rate decision, 2:30pm · RBA' });
-  for (const [release, text] of [['cpi', 'Australian inflation, 11:30am · ABS'], ['labourForce', 'Australian jobs, 11:30am · ABS']] as const) {
+  if (rba) items.push({ on: rba, rank: 1, text: 'RBA rate decision, 2:30pm' });
+  for (const [release, text] of [['cpi', 'ABS inflation, 11:30am'], ['labourForce', 'ABS jobs, 11:30am']] as const) {
     const on = next((from) => nextAbsRelease(release, from), 11 * 60 + 30);
     if (on) items.push({ on, rank: 1, text });
   }
@@ -422,7 +465,7 @@ export function comingUp(input: Inputs, date: string, ms: number, own: Set<strin
   // that could not be read is not an empty one, and the list then says that something may be missing.
   const unread = input.calendarUnread || input.earningsUnread;
   const today = unread ? ['• A calendar could not be read, so something may be missing here'] : !none || sorted.some((i) => i.on === date) ? [] : [`• Today: ${none}`];
-  return sorted.length || unread ? { head: `🗓️ ${bold('Coming up')}`, lines: [...today, ...sorted.map((i) => `• ${i.on === date ? bold('Today') : esc(dayLabel(i.on))}: ${i.text}`)] } : null;
+  return sorted.length || unread ? { head: `🗓️ ${bold('Coming up')}`, lines: [...today, ...sorted.map((i) => `• ${i.on === date ? bold('Today') : esc(dayLabel(i.on).replace(/^\w+ /, ''))}: ${i.text}`)] } : null;
 }
 
 /** "Nov" for 2026-11, "Sep quarter" for 2026-Q3. */
@@ -439,8 +482,8 @@ function economy(indicators: readonly EconomyIndicator[] | undefined): Section |
     return one ? words(id === 'cashRate' ? one.value.toFixed(2) : one.value.toFixed(1), one.period ? ` (${shortPeriod(one.period)})` : '') : null;
   };
   const lines = [
-    dots([read('cashRate', (v, p) => `Cash rate ${v}%${p}`), read('cpi', (v, p) => `inflation ${v}% a year${p}`)]),
-    dots([read('unemployment', (v, p) => `Unemployment ${v}%${p}`), read('wages', (v, p) => `wages ${v}% a year${p}`)]),
+    phoneRows([read('cashRate', (v, p) => `Cash rate ${v}%${p}`), read('cpi', (v, p) => `inflation ${v}% a year${p}`)]),
+    phoneRows([read('unemployment', (v, p) => `Unemployment ${v}%${p}`), read('wages', (v, p) => `wages ${v}% a year${p}`)]),
   ].filter(Boolean);
   return lines.length ? { head: `📈 ${bold('Australian economy')}, latest figures`, lines } : null;
 }
@@ -472,7 +515,7 @@ function split(section: Section, room: number): Section[] {
 }
 /** The sections as messages: the title and the opening words on the first, the link and the footer on the last. */
 /** " · score 71", as scored() and standing() print it, and a setup's own line, "Score 38 to 70". Every one is the hourly scan's. */
-const SCORED = /(?: · s|\n +S)core \d/;
+const SCORED = /(?: · s|\n *[Ss])core \d/;
 
 export function inMessages(name: string, emoji: string, date: string, intro: string, parts: Section[][], app: string): MorningNote {
   const messages = pack(parts, intro);
@@ -502,7 +545,7 @@ export function composeMorning(date: string, ms: number, raw: MorningInputs, app
   // --- The markets ---
   const all = [...days.values()].filter((d) => d.change !== null).sort((a, b) => b.change! - a.change!) as Array<NameDay & { change: number }>;
   const mid = all.length ? (all[Math.floor((all.length - 1) / 2)]!.change + all[Math.ceil((all.length - 1) / 2)]!.change) / 2 : 0;
-  const movers = (list: typeof all) => dots(list.map((d) => `${esc(d.symbol)} ${formatChange(d.change)}`));
+  const movers = (list: typeof all) => phoneRows(list.map((d) => `${esc(d.symbol)} ${formatChange(d.change)}`));
   const up = all.filter((d) => d.change > 0);
   const down = all.filter((d) => d.change < 0);
   const scanned: Section | null =
@@ -526,7 +569,6 @@ export function composeMorning(date: string, ms: number, raw: MorningInputs, app
   ];
 
   // --- The reader's own names ---
-  const heldDay = mostSession(held);
   const watchedDay = mostSession(watched);
   const day1 = (on: string | null) => (on ? ` - ${esc(dayLabel(on))} close` : '');
   const near = watched.filter((n) => levelGap(n) !== null && Math.abs(levelGap(n)!) <= 5);
@@ -561,8 +603,8 @@ export function composeMorning(date: string, ms: number, raw: MorningInputs, app
   const contracts = (input.govContracts?.items ?? []).filter((g) => https(g.url) && g.amountUsd > 0 && g.date <= date && !input.previous.has(`gov/${g.id}`));
 
   const yours: Array<Section | null> = [
-    held.length ? { head: `💼 ${bold('Your names')}${day1(heldDay)}`, lines: held.map((n) => `${mark(n.change)} ${dots([titled(n), industryWords(n.industry)])}\n${dots([priced(n, heldDay), n.week !== null && `5 sessions ${formatChange(n.week)}`, scored(n)])}`) } : null,
-    watched.length ? { head: `👀 ${bold('Names you watch')}${day1(watchedDay)}`, lines: watched.map((n) => `${mark(n.change)} ${dots([titled(n), industryWords(n.industry)])}\n${dots([priced(n, watchedDay), againstLevel(n), scored(n)])}`) } : null,
+    holdingSection(held, (n) => [n.week !== null && `5 sessions ${formatChange(n.week)}`]),
+    watched.length ? { head: `👀 ${bold('Names you watch')}${day1(watchedDay)}`, lines: watched.map((n) => phoneRows([`${mark(n.change)} ${titled(n)}`, industryWords(n.industry), priced(n, watchedDay), againstLevel(n), scored(n)])) } : null,
     setups.length && session
       ? {
           head: `🎯 ${bold('Setups turning up')} · ${esc(dayLabel(session))}`,
@@ -593,7 +635,7 @@ export function composeMorning(date: string, ms: number, raw: MorningInputs, app
     contracts.length
       ? { head: `🏛️ ${bold('Government contracts')}`, lines: [...contracts.map((g) => `• ${esc(g.recipient.slice(0, 40))}: ${link(https(g.url)!.href, dollars(g.amountUsd))}, ${esc(g.agency.slice(0, 40))}, ${esc(dayLabel(g.date))}${g.purpose ? ` · ${esc(g.purpose)}` : ''}`), `<i>${esc(input.govContracts!.covers)}</i>`], keys: contracts.map((g) => `gov/${g.id}`) }
       : null,
-    { head: `📰 ${bold('In the news')}`, lines: news.length ? news.map((a) => `• ${link(a.url, a.text)} - ${esc(a.source)}`) : ['Nothing new since yesterday.'], keys: news.flatMap((a) => [a.title, a.key]) },
+    { head: `📰 ${bold('In the news')}`, lines: news.length ? news.map(newsLine) : ['Nothing new since yesterday.'], keys: news.flatMap((a) => [a.title, a.key]) },
   ];
 
   const parts = [markets, yours].map((list) => list.filter((s): s is Section => Boolean(s && s.lines.length)));

@@ -309,6 +309,54 @@ function rollingId(text: string): string {
   return `${(first >>> 0).toString(16).padStart(8, '0')}${(second >>> 0).toString(16).padStart(8, '0')}`;
 }
 
+/**
+ * A publisher may omit the leading ticker when correcting a figure. Withhold
+ * the superseded quote, or both versions on a tie. Never infer a ticker.
+ */
+function supersededFigures(
+  headlines: StoryHeadline[], moved: Set<string>, inTime: (symbol: string, at: string) => boolean,
+  namesIssuer: (text: string) => boolean,
+): Set<StoryHeadline> {
+  const stale = new Set<StoryHeadline>();
+  const label = /^\s*(?:correction|corrected|corrects)\s*[:–—-]\s*/i;
+  if (!headlines.some((h) => label.test(h.headline))) return stale;
+
+  const articles = new Map<string, StoryHeadline[]>();
+  for (const h of headlines) {
+    const publisher = h.source?.trim().toLowerCase();
+    const url = reportAddress(h.url);
+    if (!publisher || !url || url.username || url.password ||
+        !/\/(?:articles?|stories|story|posts?|news)\/[^/]*\d[^/]*$/i.test(url.pathname) ||
+        /(?:^|[\W_])(?:live|liveblog|timeline|rolling)(?:$|[\W_])/i.test(url.pathname)) continue;
+    const key = JSON.stringify([publisher, url.href]);
+    const versions = articles.get(key) ?? [];
+    versions.push(h);
+    articles.set(key, versions);
+  }
+
+  for (const versions of articles.values()) {
+    // More versions could refer to different issuers at the same address.
+    if (versions.length !== 2) continue;
+    const old = versions.find((h) => !label.test(h.headline));
+    const next = versions.find((h) => label.test(h.headline));
+    if (!old || !next || Date.parse(next.at) < Date.parse(old.at)) continue;
+    const lead = old.headline.trim().match(/^([A-Z][A-Z0-9.-]*)(?:\s+|:\s*)(.+)$/);
+    if (!lead || !moved.has(lead[1]) || !inTime(lead[1], next.at)) continue;
+    const before = lead[2].trim();
+    const after = next.headline.replace(label, '').trim();
+    if (/\b[A-Z]{2,}\b/.test(after)) continue;
+    const figure = /\b\d+(?:[.,]\d+)*\b/g;
+    const a = before.match(figure);
+    const b = after.match(figure);
+    if (a?.length !== 1 || b?.length !== 1 || a[0] === b[0]) continue;
+    if (before.replace(figure, '#').toLowerCase() !== after.replace(figure, '#').toLowerCase()) continue;
+    if (namesIssuer(after)) continue;
+    stale.add(old);
+    if (Date.parse(next.at) === Date.parse(old.at)) stale.add(next);
+  }
+  return stale;
+}
+
 /** Beat 2: why - only a quoted, dated, linked source. */
 function whyFacts(input: StoryInputs, moved: Fact[], asset: CrossAsset | undefined): Fact[] {
   // A single report window cannot explain two different dates. Keep the dated moves themselves.
@@ -333,14 +381,13 @@ function whyFacts(input: StoryInputs, moved: Fact[], asset: CrossAsset | undefin
   const escape = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   // The whole company name (less a suffix like Inc or Corp) or the ticker, each on word boundaries:
   // "Meta" never matches "metals" and "Advanced" never matches "advanced economies".
-  const nameFor = (sym: string): string =>
-    (input.signals.find((s) => s.symbol.toUpperCase() === sym)?.companyName ?? '').replace(/[,.]/g, ' ').replace(/\b(inc|corp|corporation|co|company|ltd|limited|plc|holdings|group|class [a-c])\b/gi, ' ').replace(/\s+/g, ' ').trim();
+  const names = (text: string, sym: string, companyName: string): boolean => {
+    if (new RegExp(`\\b${escape(sym)}\\b`).test(text)) return true;
+    const name = (companyName ?? '').replace(/[,.]/g, ' ').replace(/\b(inc|corp|corporation|co|company|ltd|limited|plc|holdings|group|class [a-c])\b/gi, ' ').replace(/\s+/g, ' ').trim();
+    return name.length >= 4 && name.toUpperCase() !== sym && new RegExp(`\\b${escape(name)}\\b`, 'i').test(text);
+  };
   const mentions = (text: string): string[] =>
-    [...movedSymbols].filter((sym) => {
-      if (new RegExp(`\\b${escape(sym)}\\b`).test(text)) return true;
-      const name = nameFor(sym);
-      return name.length >= 4 && name.toUpperCase() !== sym && new RegExp(`\\b${escape(name)}\\b`, 'i').test(text);
-    });
+    [...movedSymbols].filter((sym) => names(text, sym, input.signals.find((s) => s.symbol.toUpperCase() === sym)?.companyName ?? ''));
   // Friday reports can still be relevant after a holiday Monday. Only use the age cap without a prior close.
   const fromMs = input.previousCloseAt ? Date.parse(input.previousCloseAt) : input.now.getTime() - HEADLINE_MAX_AGE_HOURS * 3_600_000;
   // Recheck both ends for official releases and for payloads read before the query was bounded.
@@ -351,7 +398,11 @@ function whyFacts(input: StoryInputs, moved: Fact[], asset: CrossAsset | undefin
   };
   const out: Fact[] = [];
   const fresh = input.headlines.filter((h) => withinWindow(h.at) && /^https:\/\//.test(h.url));
+  const superseded = supersededFigures(fresh, movedSymbols, inTime, (text) =>
+    input.signals.some((s) => names(text, s.symbol.toUpperCase(), s.companyName)),
+  );
   for (const h of fresh) {
+    if (superseded.has(h)) continue;
     const syms = mentions(h.headline);
     if (syms.some((s) => !inTime(s, h.at))) continue;
     // A mention of someone's stock alone says nothing about an index move.

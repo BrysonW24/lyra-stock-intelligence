@@ -13,6 +13,7 @@
  * reported as unavailable. Never a stale constant in its place.
  */
 import { withRetry } from '@/lib/ai/resilience';
+import { localDayIso } from '@/lib/local-day';
 import type { FetchImpl } from './abs';
 import type { AbsSeriesSpec, RbaSeriesSpec } from './series';
 import { yearEarlier } from './period';
@@ -140,6 +141,12 @@ export function parseRbaPublished(csv: string, seriesId: string): string | null 
   return null;
 }
 
+// A revision can keep every observation date. The table dates its column to a Sydney day,
+// without an intraday release time. Some columns supply no publication date.
+export function rbaPublishedBy(published: string | null, at: Date): boolean {
+  return published === null || (new Date(published).toJSON()?.slice(0, 10) === published && published <= localDayIso(at, 'Australia/Sydney'));
+}
+
 /** One column as read: its observations, and the day the RBA published them. */
 export interface RbaColumn {
   observations: EconomyObservation[];
@@ -163,6 +170,7 @@ export async function fetchRbaColumn(spec: RbaSeriesSpec, options: RbaFetchOptio
   const doFetch: FetchImpl =
     options.fetchImpl ?? ((url, init) => fetch(url, init) as unknown as ReturnType<FetchImpl>);
   const timeoutMs = options.timeoutMs ?? 8000;
+  const requestedAt = new Date();
 
   try {
     const { observations, published } = await withRetry(
@@ -176,9 +184,11 @@ export async function fetchRbaColumn(spec: RbaSeriesSpec, options: RbaFetchOptio
             throw new Error(`RBA ${spec.table} HTTP ${res.status}`);
           }
           const csv = await res.text();
+          const published = parseRbaPublished(csv, spec.seriesId);
+          if (!rbaPublishedBy(published, requestedAt)) return { observations: [], published };
           return {
             observations: withYearChange(parseRbaSeries(csv, spec.seriesId, spec.frequency), spec),
-            published: parseRbaPublished(csv, spec.seriesId),
+            published,
           };
         } catch (err) {
           if (controller.signal.aborted) throw new Error(`RBA ${spec.table} timeout`);

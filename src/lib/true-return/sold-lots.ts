@@ -156,6 +156,8 @@ function takesOver(sales: SoldLot[][], matches: Map<SoldLot[], StoredLot[]>, kep
 }
 
 export interface SalesPlan {
+  /** An unmatched saved sale may be another version of an incoming sale. */
+  review?: string[];
   insert: SoldLot[];
   /** Ids of the rows a fuller file replaces. They are marked undone, never deleted. */
   undo: string[];
@@ -168,6 +170,16 @@ export interface SalesPlan {
 
 /** What to save so that each sale counts once. `kept` is every row of these names that has not been undone. */
 export function planSales(sent: SoldLot[], kept: StoredLot[]): SalesPlan {
+  return matchSales(sent, kept, false);
+}
+
+/** Separate broker files can disagree about an unnumbered sale. Keep the
+ * plain matcher for callers combining trades they already identified. */
+export function planBrokerImport(sent: SoldLot[], kept: StoredLot[]): SalesPlan {
+  return matchSales(sent, kept, true);
+}
+
+function matchSales(sent: SoldLot[], kept: StoredLot[], reviewPriceChanges: boolean): SalesPlan {
   const incoming = bySale(sent);
   const stored = bySale(kept);
   const waiting = new Set(stored);
@@ -192,6 +204,25 @@ export function planSales(sent: SoldLot[], kept: StoredLot[]): SalesPlan {
   pair(true, (_sale, stored, _factsAgree, close) => stored.tradeNumber === null && close);
   pair(false, (_sale, _stored, _factsAgree, close) => close);
 
+  // Match the complete file before looking for conflicts. If both prices are
+  // listed, the original consumes its match and the second fill is independent.
+  const review = new Set<string>();
+  if (reviewPriceChanges) for (const sale of incoming) {
+    if (matches.has(sale)) continue;
+    const first = sale[0];
+    for (const prior of waiting) {
+      const old = prior[0];
+      if (first.tradeNumber !== null && old.tradeNumber !== null) continue;
+      if (first.symbol !== old.symbol || first.soldOn !== old.soldOn) continue;
+      const quantity = (pieces: SoldLot[]) => pieces.reduce((sum, piece) => sum + piece.quantity, 0);
+      if (Math.abs(quantity(sale) - quantity(prior)) <= TINY) review.add(first.symbol);
+    }
+  }
+  // Keep the ambiguous names untouched. Other companies can still be saved.
+  if (review.size) {
+    const rest = planSales(sent.filter(lot => !review.has(lot.symbol)), kept.filter(lot => !review.has(lot.symbol)));
+    return { ...rest, review: [...review] };
+  }
   const plan: SalesPlan = { insert: [], undo: [], added: 0, already: 0 };
   const bare = (lot: SoldLot) => lot.boughtOn === null && lot.cost === null;
   const shares = new Map<string, SoldLot[][]>();

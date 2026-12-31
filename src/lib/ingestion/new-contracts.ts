@@ -3,7 +3,7 @@
  *
  * "New" is USAspending's own `new_awards_only`: the contract was first signed inside the window, so a
  * years-old contract that was amended this week is not listed. Kept in `gov_awards` as kind `new_contract`
- * (migration 122 adds `amount_usd`). The amount is the money committed so far, not a ceiling.
+ * (migration 122 adds `amount_usd`). The feed supplies only the reported award amount.
  *
  * Defense contracts (including the Army Corps of Engineers) are published about 90 days late, so a
  * seven-day list is the other departments only. Checked 21 Dec 2026: Defense totalled US$0.1M for
@@ -11,7 +11,7 @@
  *
  * No model writes any of it: the one-line description is the record's own words, tidied.
  */
-import { formatUsd, isSameRecipient, NAMESAKE_UEIS, type FetchImpl } from '@/lib/ingestion/usaspending';
+import { formatUsd, isSameRecipient, NAMESAKE_UEIS, reportedAwardUsd, type AwardAmount, type FetchImpl } from '@/lib/ingestion/usaspending';
 
 const ENDPOINT = 'https://api.usaspending.gov/api/v2/search/spending_by_award/';
 export const NEW_CONTRACT_KIND = 'new_contract';
@@ -42,11 +42,10 @@ export interface NewContract {
   tickers: string[];
 }
 
-interface Row {
+interface Row extends AwardAmount {
   'Recipient Name'?: string;
   'Recipient UEI'?: string;
   'Awarding Agency'?: string;
-  'Award Amount'?: number;
   'Base Obligation Date'?: string;
   Description?: string;
   PSC?: { description?: string } | null;
@@ -94,7 +93,7 @@ function normalise(row: Row, companies: Company[]): NewContract | null {
   const id = row.generated_internal_id;
   const recipient = row['Recipient Name']?.trim();
   const agency = row['Awarding Agency']?.trim();
-  const amountUsd = row['Award Amount'];
+  const amountUsd = reportedAwardUsd(row);
   const awardedOn = (row['Base Obligation Date'] ?? '').slice(0, 10);
   // Every listed figure needs its record, its date and a positive amount.
   if (!id || !recipient || !agency || !awardedOn || typeof amountUsd !== 'number' || !(amountUsd > 0)) return null;
@@ -108,7 +107,7 @@ function normalise(row: Row, companies: Company[]): NewContract | null {
     awardedOn,
     description: ownWords(row.Description, row.PSC?.description),
     sourceUrl: `https://www.usaspending.gov/award/${encodeURIComponent(id)}`,
-    tickers,
+    tickers: tickers.length === 1 ? tickers : [],
   };
 }
 
@@ -141,7 +140,21 @@ export async function fetchNewContracts(
     if (!res.ok) return { ok: false };
     const data = (await res.json()) as { results?: Row[] };
     if (!Array.isArray(data.results)) return { ok: false };
-    return { ok: true, contracts: data.results.map((r) => normalise(r, companies)).filter((c): c is NewContract => c !== null) };
+    // Compare snapshots before positive filtering. An award date cannot order revisions.
+    const records = new Map<string, Row | null>();
+    for (const row of data.results) {
+      const id = row.generated_internal_id;
+      if (!id) continue;
+      const prior = records.get(id);
+      if (prior === undefined) records.set(id, row);
+      else if (prior && (
+        reportedAwardUsd(prior) !== reportedAwardUsd(row) ||
+        prior['Recipient UEI'] !== row['Recipient UEI'] || prior['Recipient Name'] !== row['Recipient Name'] ||
+        prior['Awarding Agency'] !== row['Awarding Agency'] || prior['Base Obligation Date'] !== row['Base Obligation Date']
+      )) records.set(id, null);
+    }
+    const contracts = [...records.values()].map((row) => row && normalise(row, companies));
+    return { ok: true, contracts: contracts.filter((c): c is NewContract => c !== null) };
   } catch {
     return { ok: false };
   }
@@ -204,7 +217,7 @@ export async function readNewContracts(db: Db, now: Date = new Date(), limit = 5
         awardedOn: r.award_date,
         description: plainDescription(r.summary, undefined),
         sourceUrl: r.source_url,
-        tickers: r.tickers ?? [],
+        tickers: Array.isArray(r.tickers) && r.tickers.length === 1 ? r.tickers : [],
         readAt: r.read_at,
       })),
     };

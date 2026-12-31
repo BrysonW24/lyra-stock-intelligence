@@ -121,6 +121,7 @@
       "section": "Signal + scoring libs",
       "paths": [
         "src/lib/live-signals.ts",
+        "src/lib/score-comparison.ts",
         "src/lib/day-move.ts",
         "src/lib/engine-read.ts",
         "src/lib/outcomes.ts",
@@ -254,6 +255,8 @@
         "src/lib/world/",
         "src/app/api/circle/",
         "scripts/circle-read.mjs",
+        "scripts/circle-destination-slots.sql",
+        "supabase/migrations/165_circle_destination_slots.sql",
         ".github/workflows/circle-reads.yml",
         ".github/workflows/account-reads.yml"
       ],
@@ -996,6 +999,7 @@
         "src/lib/price-as-of.ts",
         "src/lib/quote-change.ts",
         "src/lib/date-words.ts",
+        "src/lib/chart-event-map.ts",
         "src/lib/looking-around.ts",
         "src/lib/looking-around-server.ts",
         "src/lib/price-range.ts",

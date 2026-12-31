@@ -7,6 +7,7 @@
  * the board is read live, exactly as before.
  */
 import { env } from '@/lib/env';
+import { validTimezone } from '@/lib/timezone';
 import { keptRead, type KeptAnswer } from '@/lib/reads/kept-read';
 import type { DailyBars } from './compute';
 import contract from '../../../contracts/world/instruments.json';
@@ -22,6 +23,8 @@ interface Row {
   symbol: string;
   session_date: string;
   close: number | string;
+  read_at?: string;
+  timezone?: string;
 }
 
 interface Market {
@@ -179,6 +182,29 @@ export function recordedClosesKeptForTests(): number {
   return recordedMemo.size;
 }
 
+const isCalendarDay = (day: string) => /^\d{4}-\d{2}-\d{2}$/.test(day) && new Date(day).toJSON()?.slice(0, 10) === day;
+
+/** The recorder keeps a round-the-clock future only after its local day ends.
+ * read_at dates the stored version. A later rewrite cannot prove an earlier price. */
+function recordedFutureBy(row: Row, nowMs: number, replay: boolean): boolean {
+  if (!isCalendarDay(row.session_date) || typeof row.read_at !== 'string' || typeof row.timezone !== 'string' || !row.timezone) return false;
+  // The worker also writes 'UTC' when the provider omitted its zone. A historical replay
+  // cannot distinguish that fallback from a supplied UTC. Preserve current reads.
+  if (replay && (row.timezone === 'UTC' || !validTimezone(row.timezone))) return false;
+  const stamp = /^(\d{4}-\d\d-\d\d)T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.(\d{1,6}))?(?:Z|[+-]\d\d:\d\d)$/.exec(row.read_at);
+  if (!stamp || !isCalendarDay(stamp[1]!)) return false;
+  const at = Date.parse(row.read_at);
+  // Postgres retains microseconds. Date.parse drops digits after milliseconds.
+  if (!Number.isFinite(at) || at > nowMs || (at === nowMs && /[1-9]/.test(stamp[2]?.slice(3) ?? ''))) return false;
+  try {
+    const clock = new Intl.DateTimeFormat('en-CA', { timeZone: row.timezone, year: 'numeric', month: '2-digit', day: '2-digit' });
+    const day = Object.fromEntries(clock.formatToParts(at).map(({ type, value }) => [type, value]));
+    return row.session_date < `${day.year}-${day.month}-${day.day}`;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * The last fortnight of recorded closes for a few symbols (Home's World markets card asks for each
  * region's indices), in one small read. Unlike readStoredSessions it says when the read failed, so
@@ -193,14 +219,21 @@ export async function readRecordedCloses(
   key: string | undefined = env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
   /** How many calendar days back to read. The card needs two sessions; a 30-session line asks for more. */
   windowDays: number = RECORDED_WINDOW_DAYS,
+  /** Only commodity futures supply a UTC cap and require a finished local day at read_at. */
+  throughDay?: string,
+  reuse: 'recent' | 'exact' = 'recent',
 ): Promise<RecordedCloses> {
   if (!url || !key) return { status: 'unconfigured' };
-  const memoKey = `${windowDays}:${symbols.join(',')}`;
+  const memoKey = `${reuse}:${throughDay ?? ''}:${windowDays}:${symbols.join(',')}`;
   const kept = recordedMemo.get(memoKey);
-  if (kept && nowMs - kept.at >= 0 && nowMs - kept.at < MEMO_MS) return { status: 'ok', series: kept.series };
+  if (kept && (reuse === 'exact' ? nowMs === kept.at : nowMs >= kept.at && nowMs - kept.at < MEMO_MS)) return { status: 'ok', series: kept.series };
   const since = new Date(nowMs - windowDays * 86_400_000).toISOString().slice(0, 10);
   const list = encodeURIComponent(`(${symbols.map((symbol) => `"${symbol}"`).join(',')})`);
-  const query = `select=symbol,session_date,close&symbol=in.${list}&session_date=gte.${since}&order=symbol,session_date&limit=${PAGE}`;
+  const fields = throughDay ? 'symbol,session_date,close,read_at,timezone' : 'symbol,session_date,close';
+  const upper = throughDay
+    ? `&session_date=lte.${encodeURIComponent(throughDay)}&read_at=lte.${encodeURIComponent(new Date(nowMs).toISOString())}`
+    : '';
+  const query = `select=${fields}&symbol=in.${list}&session_date=gte.${since}${upper}&order=symbol,session_date&limit=${PAGE}`;
   try {
     const res = await fetchImpl(`${url}/rest/v1/world_sessions?${query}`, {
       headers: { apikey: key, Authorization: `Bearer ${key}` },
@@ -210,7 +243,12 @@ export async function readRecordedCloses(
     if (!res.ok) return { status: 'failed' };
     const rows = (await res.json()) as unknown;
     if (!Array.isArray(rows)) return { status: 'failed' };
-    const series = toSeries(rows as Row[]);
+    // Check returned rows before selecting the latest two, even if the store ignored its filters.
+    const eligible = throughDay
+      ? (rows as Row[]).filter((row) => typeof row?.session_date === 'string'
+        && row.session_date >= since && row.session_date <= throughDay && recordedFutureBy(row, nowMs, reuse === 'exact'))
+      : rows as Row[];
+    const series = toSeries(eligible);
     // A read too old to be handed back is dropped, so the kept reads never outgrow the questions asked lately.
     for (const [question, read] of recordedMemo) if (nowMs - read.at >= MEMO_MS || nowMs - read.at < 0) recordedMemo.delete(question);
     recordedMemo.set(memoKey, { at: nowMs, series });

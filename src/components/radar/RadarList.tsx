@@ -1,5 +1,6 @@
 'use client';
 
+import { hasComparableScore } from '@/components/radar/comparable-score';
 import { AskedAbout } from '@/components/emerging-winner/AskedAbout';
 import { MoversStrip } from '@/components/radar/MoversStrip';
 import { Beside, OPENED_COLUMN, useBeside } from '@/components/radar/Beside';
@@ -320,6 +321,7 @@ export function RadarList({
   const from = useRef<Place | null>(null);
   const view = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
+  const filterActions = useRef<HTMLDivElement>(null);
   useEffect(() => {
     // The address says which name is open. It moves when a row opens one, on Back, on a reload, and when a link
     // leads to this page again; every one of those lands here.
@@ -348,9 +350,7 @@ export function RadarList({
   const besideNow = useRef(beside);
   besideNow.current = beside;
   const closes = useScanLines(lines);
-  // The name last open and the names on screen: the cursor goes back to that name's row, wherever a new sort put it.
   const lastOpened = useRef<string | null>(null);
-  const shownNames = useRef<string[]>([]);
   useEffect(() => {
     if (opened) {
       // Beside the list the name stays in view as the page scrolls, so the list keeps its place.
@@ -359,17 +359,9 @@ export function RadarList({
       if (view.current) view.current.scrollTop = 0;
       lastOpened.current = opened;
       view.current?.focus({ preventScroll: true });
-      return;
     }
-    if (!from.current) return;
-    scrollPage(from.current.top);
-    const at = shownNames.current.indexOf(lastOpened.current ?? '');
-    list.current?.querySelectorAll<HTMLButtonElement>('li > button')[at === -1 ? from.current.row : at]?.focus({ preventScroll: true });
-    from.current = null;
   }, [opened, beside]);
-  // Back from the ticker page draws this list afresh. The entry it lands on still carries the choices the reader
-  // had made and the row they opened, so the next Back returns to the list as they left it. This runs after the
-  // effect above, which would otherwise spend the place before the name is drawn.
+  // Back from the ticker page draws this list afresh. Its entry keeps the choices and the place to return to.
   const restored = useRef(false);
   // Whether this entry already carried the reader's choices when the list was drawn: a return, not a first visit.
   const returned = useRef(false);
@@ -470,7 +462,11 @@ export function RadarList({
   useEffect(() => setZone(Intl.DateTimeFormat().resolvedOptions().timeZone || 'Australia/Sydney'), []);
 
   const rows = useMemo(() => {
-    const shown = signals.filter((signal) => {
+    // Apply the same comparison as the opened score, once per name before sorting. Keep the original row intact.
+    const candidates = only === 'score_up' || sort === 'change'
+      ? signals.map((signal) => hasComparableScore(signal, solo) ? signal : { ...signal, scoreDelta: null })
+      : signals;
+    const shown = candidates.filter((signal) => {
       if (show === 'strong' && signal.status !== 'strong_setup') return false;
       if (show === 'forming' && signal.status !== 'watchlist_setup') return false;
       if (show === 'your_list' && !saved.has(signal.symbol)) return false;
@@ -490,7 +486,28 @@ export function RadarList({
       return byScoreDesc(a, b);
     });
     return sort === 'mine' ? bySizeChoice(sorted, (row) => row.symbol, tiers, chosenSizes, (row) => isPennyPrice(row.symbol, row.close, usdPer)) : sorted;
-  }, [band, bandEdges, chosenSizes, held, inSetups, only, prime, saved, show, signals, sort, tiers, usdPer]);
+  }, [band, bandEdges, chosenSizes, held, inSetups, only, prime, saved, show, signals, solo, sort, tiers, usdPer]);
+
+  useEffect(() => {
+    if (opened || !from.current || !lastOpened.current) return;
+    // Find the symbol in the full filtered order. After a sort the saved index can belong to a different name.
+    const at = rows.findIndex((signal) => signal.symbol === lastOpened.current);
+    if (!all && at >= TOP) {
+      // Keep the return pending until Show all has mounted the target button.
+      setAll(true);
+      return;
+    }
+    const place = from.current;
+    from.current = null;
+    lastOpened.current = null;
+    scrollPage(place.top);
+    if (at < 0) {
+      // The filter hid the name. Return to Filter and sort, or Show all when no names match.
+      filterActions.current?.querySelector('button')?.focus();
+      return;
+    }
+    list.current?.querySelectorAll<HTMLButtonElement>('li > button')[at]?.focus({ preventScroll: at === place.row });
+  }, [all, opened, rows]);
 
   const examples = signals.length > 0 && signals.every((signal) => signal.sample);
   const total = formatNumber(signals.length, 0);
@@ -543,7 +560,6 @@ export function RadarList({
   const forming = real.filter((signal) => signal.status === 'watchlist_setup').length;
   const neither = real.length - strong - forming;
   const visible = all ? rows : rows.slice(0, TOP);
-  shownNames.current = visible.map((signal) => signal.symbol);
   // Percent changes on one scale for the rows on screen, so a name that went twice as far is drawn twice as tall.
   const drawn = new Map(visible.filter((signal) => !signal.sample && closes[signal.symbol]).map(({ symbol }) => [symbol, percentFromStart(closes[symbol]!.closes)] as const));
   const range = oneScale([...drawn.values()]);
@@ -646,7 +662,7 @@ export function RadarList({
           ) : null}
           {rows.length === 0 ? (
             // As the drawing's empty frame: one card, the two lines in the middle and the way back under them.
-            <div className={panelClass}>
+            <div ref={filterActions} className={panelClass}>
               <EmptyState
                 icon={Search}
                 line="No names match"
@@ -691,7 +707,7 @@ export function RadarList({
                 </LinedList>
               </div>
               {/* Side by side, as drawn; Filter and sort keeps the width when the whole list is out. */}
-              <div className={more ? 'grid grid-cols-2 gap-2' : undefined}>
+              <div ref={filterActions} className={more ? 'grid grid-cols-2 gap-2' : undefined}>
                 <Action quiet wide onClick={() => setSheetOpen(true)}>
                   <SlidersHorizontal aria-hidden size={ICON.small} strokeWidth={ICON.stroke} className="shrink-0" />
                   Filter and sort

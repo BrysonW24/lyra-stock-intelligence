@@ -13,6 +13,8 @@ import { MIN_OTHERS, priceLines, type PriceContext } from '@/lib/price-context';
 import { companyHealth, DEBT_YEARS, healthWords, type CompanyHealth, type HealthResult } from '@/lib/sec/health';
 import type { AnnualFigures } from '@/lib/sec/parse';
 import { readSecCompany, type FundamentalsRow } from '@/lib/sec/read';
+import { keptFilingIndex, type CompanyFilingIndex } from '@/lib/sec/filings-live';
+import { archiveUrl } from '@/lib/sec/client';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { insiderLine } from '@/lib/ticker-more';
 import { currentAnnualFiling, FILING_DATES_UNVERIFIED, knownDay, sourceText, usdInWords, type ResearchLine, type CompanyResearch } from './company-research';
@@ -82,6 +84,7 @@ export interface CompanyFacts {
   accounts?: FundamentalsRow | null;
   price?: PriceContext | null;
   insiders?: InsiderFilingsRead | null;
+  filingIndex?: CompanyFilingIndex | null;
 }
 
 const ANSWER: Record<HealthResult, string> = { pass: 'yes', fail: 'no', unknown: 'not in the filing' };
@@ -132,7 +135,7 @@ function annualMargins({ marginFiling, periodEnd, filed, grossMargin, operatingM
       : []);
 }
 
-export function companyLines(symbol: string, now: number, { accounts, price, insiders }: CompanyFacts): ResearchLine[] {
+export function companyLines(symbol: string, now: number, { accounts, price, insiders, filingIndex }: CompanyFacts): ResearchLine[] {
   const lines: ResearchLine[] = [];
   if (accounts && accounts.symbol === symbol && accounts.state !== 'ok') {
     lines.push({ title: 'SEC annual accounts', detail: NO_ACCOUNTS[accounts.state] });
@@ -154,7 +157,17 @@ export function companyLines(symbol: string, now: number, { accounts, price, ins
         ...(business ? [business.change] : []),
       ],
       business,
-      ...(accounts.cik ? { url: 'https://www.sec.gov/edgar/browse/?CIK=' + accounts.cik } : {}),
+      ...(accounts.cik ? { url: (() => {
+        const proof = accounts.figures.marginFiling;
+        const report = filingIndex?.cik === accounts.cik && proof && annualMargins(accounts.figures).length > 0
+          ? filingIndex.filings.find((item) => item.accession === proof.accession &&
+              item.filed === proof.filed && item.period === proof.periodEnd && item.form === accounts.figures.form &&
+              (item.form === '10-K' || item.form === '10-K/A') &&
+              /^[a-zA-Z0-9._-]+$/.test(item.doc))
+          : undefined;
+        return report ? archiveUrl(accounts.cik!, report.accession, report.doc)
+          : 'https://www.sec.gov/edgar/browse/?CIK=' + accounts.cik;
+      })() } : {}),
     });
   }
   if (price) {
@@ -169,12 +182,14 @@ export function companyLines(symbol: string, now: number, { accounts, price, ins
       // The newest filing that carries a trade, so the count can be checked at SEC. The company page lists every one.
       const newest = [...insiders.filings].sort((a, b) => b.filed.localeCompare(a.filed)).find((filing) => filing.transactions.length > 0);
       const cik = accounts?.state === 'ok' && accounts.symbol === symbol ? accounts.cik : undefined;
+      if (newest && !cik) return lines;
       const read = Date.parse(insiders.predictedAt);
       // One misattributed or future filing also invalidates the aggregate trade count.
       // The accession prefix can identify the reporting person. Compare only the issuer directory.
       if (insiders.filings.some((filing) => !knownDay(filing.filed, read)
         || (cik !== undefined && filingLink(filing.url) && !filingLink(filing.url, cik)))) return lines;
-      const url = filingLink(newest?.url, cik);
+      // Without a verified issuer CIK, a syntactically valid archive URL could belong to another company.
+      const url = cik !== undefined ? filingLink(newest?.url, cik) : undefined;
       const more = newest && url ? filingDetails(newest, read) : [];
       lines.push({ title: 'SEC insider filings, read ' + new Date(insiders.predictedAt).toISOString().slice(0, 10), detail: insiderLine(insiders) + '.', ...(more.length ? { more } : {}), ...(url ? { url } : {}) });
     }
@@ -239,7 +254,7 @@ export async function bounded<T, L = undefined>(read: () => Promise<T>, late?: L
 export async function addStoredResearch(entries: CompanyResearch[], now: Date, question = ''): Promise<CompanyResearch[]> {
   if (!entries.length) return [];
   const sinceResults = asksSinceResults(question);
-  const [shared, own, contracts, companies, facts, dated] = await Promise.all([
+  const [shared, own, contracts, companies, facts, filingIndexes, dated] = await Promise.all([
     bounded(getIntelligenceLive),
     // The shared read holds only the newest stories of every company, so a quieter one is read by its own name too.
     Promise.all(entries.map(({ symbol }) => bounded(() => readCompanyNews(symbol)))),
@@ -258,6 +273,7 @@ export async function addStoredResearch(entries: CompanyResearch[], now: Date, q
       ]);
       return { accounts, price, insiders };
     })),
+    Promise.all(entries.map(({ symbol }) => bounded(() => keptFilingIndex(symbol)))),
     // The rows its page shows under What is new, read only when the question is about them.
     Promise.all(entries.map(({ symbol }) => (sinceResults ? bounded(() => readNewRows(symbol)) : undefined))),
   ]);
@@ -266,6 +282,6 @@ export async function addStoredResearch(entries: CompanyResearch[], now: Date, q
     return { feed, source };
   };
   return entries.map(({ symbol, lines }, index) => ({
-    symbol, lines: [...(sinceResults ? [sinceResultsLine(dated[index])] : []), ...lines, ...companyLines(symbol, now.getTime(), facts[index]!), ...storedLines(symbol, now.getTime(), newsOf(symbol, index), companies[index], contracts)],
+    symbol, lines: [...(sinceResults ? [sinceResultsLine(dated[index])] : []), ...lines, ...companyLines(symbol, now.getTime(), { ...facts[index]!, filingIndex: filingIndexes[index] }), ...storedLines(symbol, now.getTime(), newsOf(symbol, index), companies[index], contracts)],
   }));
 }

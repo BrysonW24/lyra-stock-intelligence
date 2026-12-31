@@ -88,6 +88,25 @@ describe('ResearchQueueView', () => {
     expect(screen.getByText('1 saved')).toBeTruthy();
   });
 
+  it('dates the priced close separately from the zero score on a row without a price', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2026-12-22T23:00:00Z'));
+      save('AAA');
+      save('ZZZ');
+      const current: Record<string, CurrentSnapshot> = {
+        AAA: { ...now.AAA, score: null, closeAt: '2026-12-22T21:05:00Z', priceDay: '2026-12-22', priceFinal: true },
+        ZZZ: { ...now.AAA, score: 0, close: 0, closeAt: '2026-12-21T21:05:00Z', priceDay: '2026-12-21', priceFinal: true, scoreDay: '2026-12-21' },
+      };
+      render(<ResearchQueueView current={current} watchlist={[]} mode="solo" />);
+      expect(screen.getByText(/Prices: Yahoo Finance, Tue 22 Dec close\./)).toBeTruthy();
+      expect(screen.getByText(/Scores: Lyra, .*Monday's close/)).toBeTruthy();
+      expect(screen.queryByText(/Scores at the last close/)).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('keeps a note and removes a name on request', () => {
     save('AAA');
     render(<ResearchQueueView current={now} watchlist={[]} mode="solo" />);
@@ -102,5 +121,47 @@ describe('ResearchQueueView', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Remove AAA' }));
     expect(loadQueue()).toEqual([]);
     expect(screen.getByText('Nothing saved yet.')).toBeTruthy();
+  });
+});
+
+
+describe('opened Saved figures with unusable current data', () => {
+  it('does not call a dated zero price and missing score Now', () => {
+    save('AAA');
+    render(<ResearchQueueView current={{ AAA: { score: null, scoreDelta: null, close: 0, closeAt: '2026-12-21T21:00:00Z', companyName: 'Triple A', status: 'watch' } }} watchlist={[]} mode="solo" />);
+    fireEvent.click(screen.getByRole('button', { name: 'AAA details' }));
+    expect(screen.queryByText('Unavailable')).toBeNull();
+    expect(screen.getByText('Current figures unavailable')).toBeTruthy();
+  });
+  it('keeps saved figures when the current snapshot is missing', () => {
+    save('AAA');
+    render(<ResearchQueueView current={{}} watchlist={[]} mode="solo" />);
+    fireEvent.click(screen.getByRole('button', { name: 'AAA details' }));
+    expect(screen.getByText('score 60 · US$100.00')).toBeTruthy();
+    expect(screen.getByText('Current figures unavailable')).toBeTruthy();
+  });
+
+  it('dates a zero score by its own close when no price can be shown', () => {
+    save('AAA');
+    render(<ResearchQueueView current={{ AAA: { ...now.AAA, score: 0, close: 0, closeAt: '2026-12-22T21:05:00Z', priceDay: '2026-12-22', priceFinal: true, scoreDay: '2026-12-21' } }} watchlist={[]} mode="solo" />);
+    fireEvent.click(screen.getByRole('button', { name: 'AAA details' }));
+    expect(screen.getByText('Recorded score')).toBeTruthy();
+    expect(screen.getByText(/^score 0 .*21 Dec.*close/)).toBeTruthy();
+  });
+
+  it('does not claim freshness for a price without a date', () => {
+    save('AAA');
+    render(<ResearchQueueView current={{ AAA: { ...now.AAA, score: null } }} watchlist={[]} mode="solo" />);
+    fireEvent.click(screen.getByRole('button', { name: 'AAA details' }));
+    expect(screen.getByText('Price date unavailable')).toBeTruthy();
+    expect(screen.getByText('US$110.00', { selector: 'b' })).toBeTruthy();
+  });
+
+  it('keeps a real zero score and a positive current price visible', () => {
+    save('AAA');
+    render(<ResearchQueueView current={{ AAA: { score: 0, scoreDelta: null, close: 188, closeAt: '2026-12-21T21:00:00Z', companyName: 'Triple A', status: 'watch' } }} watchlist={[]} mode="solo" />);
+    fireEvent.click(screen.getByRole('button', { name: 'AAA details' }));
+    expect(screen.getByText(/score 0 · US\$188\.00/)).toBeTruthy();
+    expect(screen.queryByText('Current figures unavailable')).toBeNull();
   });
 });

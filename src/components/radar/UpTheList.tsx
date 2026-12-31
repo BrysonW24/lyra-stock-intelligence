@@ -95,7 +95,7 @@ export function UpTheListBody({ list, sample = false }: { list: UpTheList | null
       </ul>
       <div className="text-sub text-ink-2">
         <p>List filters don’t change this chart.</p>
-        <p>Scores on the right show the top eight at the last close.</p>
+        <p>The scores on the right are for the last close shown.</p>
         {leftOut.length ? <p>{missingScores(leftOut)}</p> : null}
       </div>
       <SourceLine words={`Scores: Lyra's Radar, five closes, ${spanWords(days, true)}${sample ? ' · Sample figures' : ''}`} />
@@ -109,7 +109,7 @@ const Arrived = ({ list }: { list: Promise<UpTheList | null> }) => <UpTheListBod
 export function UpTheListRow({ list }: { list: Promise<UpTheList | null> }) {
   return (
     <ListCard label="Up the list">
-      <OpeningRow name="Up the list" second="How the top eight changed over five closes">
+      <OpeningRow name="Up the list" second="Compare stocks with scores at all five closes" secondWraps>
         <Suspense fallback={<div role="status" aria-label="Reading five closes" className={`h-[320px] ${SKELETON}`} />}>
           <Arrived list={list} />
         </Suspense>

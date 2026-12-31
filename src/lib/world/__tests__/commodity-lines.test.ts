@@ -12,7 +12,9 @@ const KEY = 'anon-key';
 const NOW = Date.parse('2026-12-24T03:00:00Z'); // 2:00 pm Sydney, 24 Dec
 
 /** world_sessions rows as PostgREST returns them: a numeric column can arrive as text. */
-const rows = (symbol: string, closes: [string, number | string][]) => closes.map(([session_date, close]) => ({ symbol, session_date, close }));
+const rows = (symbol: string, closes: [string, number | string][]) => closes.map(([session_date, close]) => ({
+  symbol, session_date, close, timezone: 'Etc/UTC', read_at: new Date(Date.parse(session_date) + 86_400_000).toISOString(),
+}));
 const answering = (body: unknown) => vi.fn().mockResolvedValue(new Response(JSON.stringify(body)));
 
 beforeEach(() => resetRecordedClosesForTests());

@@ -8,6 +8,7 @@
  */
 import type { Closes } from '@/components/tickers/how-it-is-doing';
 import { finished, placeAt } from '@/components/tickers/how-it-is-doing';
+import { reportAddress } from '@/lib/market-story/distinct-reports';
 import { isTradingDayOn } from '@/lib/market-calendar';
 
 /** How far back one read reaches: `fetch_company_news(..., days=7)` in workers/intelligence_worker/main.py. */
@@ -22,6 +23,9 @@ export const FADING = 0.8;
 
 /** One stored story: a headline, who ran it and when. */
 export interface StoryTag {
+  ticker?: string;
+  /** Only when supplied with the report. The legacy ticker map does not store a link. */
+  url?: string | null;
   headline: string;
   source: string;
   published_at: string;
@@ -66,15 +70,38 @@ export function daysRead(readAt: string, now: Date): string[] {
   return days;
 }
 
-/** The stories of the days read, newest first, each headline once an outlet. A story after the last read is left out: that day was not read whole. */
+/** A zone is required. Reject calendar overflow before Date can turn 31 November into 1 December. */
+function publicationDay(stamp: string): string | null {
+  if (!/^\d{4}-\d\d-\d\d[T ](?:[01]\d|2[0-3]):\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d:?\d\d)$/i.test(stamp)) return null;
+  const date = stamp.slice(0, 10);
+  const calendar = new Date(date);
+  if (!Number.isFinite(calendar.getTime()) || calendar.toISOString().slice(0, 10) !== date) return null;
+  return newYorkDay(stamp);
+}
+
+/** Newest first. For copies at the same instant prefer the shorter original link. */
+function storyOrder(a: StoryTag, b: StoryTag): number {
+  return Date.parse(b.published_at) - Date.parse(a.published_at) ||
+    a.headline.localeCompare(b.headline) || b.source.localeCompare(a.source) ||
+    (a.ticker ?? '').localeCompare(b.ticker ?? '') ||
+    (a.url?.length ?? 0) - (b.url?.length ?? 0) ||
+    (a.url ?? '').localeCompare(b.url ?? '') || b.published_at.localeCompare(a.published_at);
+}
+
+/** Count dated reports, not events. Keep changed headlines, including corrections, on their published day. */
 export function storiesRead(tags: readonly StoryTag[], read: readonly string[]): Array<StoryTag & { day: string }> {
   const days = new Set(read);
   const once = new Map<string, StoryTag & { day: string }>();
   for (const tag of tags) {
-    const day = newYorkDay(tag.published_at);
-    if (day && days.has(day)) once.set(JSON.stringify([tag.headline, tag.source]), { ...tag, day });
+    const day = publicationDay(tag.published_at);
+    if (!day || !days.has(day)) continue;
+    // The stored tag has no URL. Preserve its full timestamp so two bulletins on one day can both count.
+    const identity = reportAddress(tag.url)?.href ?? tag.published_at;
+    const key = JSON.stringify([tag.ticker, tag.source, tag.headline, day, identity]);
+    const prior = once.get(key);
+    if (!prior || storyOrder(tag, prior) < 0) once.set(key, { ...tag, day });
   }
-  return [...once.values()].sort((a, b) => Date.parse(b.published_at) - Date.parse(a.published_at) || a.headline.localeCompare(b.headline));
+  return [...once.values()].sort(storyOrder);
 }
 
 /** A figure for every day read, nought included: the read was asked about each of them. */

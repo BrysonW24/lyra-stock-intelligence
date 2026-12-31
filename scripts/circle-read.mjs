@@ -17,6 +17,7 @@
  * production app). Prints the counts the app returns; never a member, a ticker or a secret.
  * Exits 1 when the app refuses, errors, some sends failed, or the world board could not be read on
  * the retry firing (30+ minutes after the read's Sydney time) - so the schedule's failure pager fires.
+ * Copies whose send slot could not be reserved are reported as skipped, not sent, and exit 1.
  * A firing before the read's Sydney time (too_early), a read already sent, and a circle switched off
  * (no invite code) are quiet exits.
  * A shared store that does not answer (`store_unreachable`) leaves the read unfinished (some copies
@@ -57,7 +58,7 @@ const res = await fetch(`${base}/api/circle/broadcast`, {
 const TRIES_AGAIN = 'Only unclaimed copies can go at a later scheduled firing. Check uncertain delivery before taking action.';
 
 const result = await res.json().catch(() => ({}));
-const { readId, status, rehearsal, recipients, delivered, failed, blocked, skipped, held, unanswered, sydneyUncertain, sydneyUnreadable, note, short, missing, lateBy, announced, waiting, ideas, ideasUnread, reason, step, page } = result ?? {};
+const { readId, status, rehearsal, recipients, delivered, failed, blocked, skipped, held, unanswered, sydneyUncertain, sydneyUnreadable, unreserved, note, short, missing, lateBy, announced, waiting, ideas, ideasUnread, reason, step, page } = result ?? {};
 
 // A completed goal firing used to say "sent" even if its only copy was skipped. The transport,
 // history and company data are independent. Only public counts and fixed labels belong in Actions.
@@ -82,7 +83,8 @@ if (goal && res.status === 200) {
   const covered = salesLimited && status === 'sent' && delivered > 0 && ideas === delivered &&
     recipients === delivered && !failed && !waiting && !blocked && !claimHeld && !uncertain && !refused &&
     !retryable && !unrecorded && !rehearsal && !flags.has('--rehearsal') && page == null;
-  const summary = { http: res.status, day, salesLimited, rehearsal: rehearsal === true, ...totals, ideasUnread: ideasUnread === true, missingSources, page: typeof page === 'boolean' ? page : undefined };
+  const sourceDiagnosis = ideasUnread ? (missingSources.length ? 'named' : 'unknown') : 'none';
+  const summary = { http: res.status, day, salesLimited, rehearsal: rehearsal === true, ...totals, ideasUnread: ideasUnread === true, missingSources, sourceDiagnosis, page: typeof page === 'boolean' ? page : undefined };
   let outcome = status;
   if (status === 'sent') {
     if (failed) outcome = delivered ? 'partial' : uncertain ? 'uncertain' : 'failed';
@@ -109,12 +111,12 @@ if (goal && res.status === 200) {
   } else if (ideasUnread) {
     const deferred = status === 'ideas_unreadable';
     const detail = deferred ? 'Deferred to the next firing.' : delivered ? (ideas ? 'Company data incomplete. Check the counts before any action.' : 'Telegram accepted a message without a company.') : 'No new acceptance.';
-    console.log(`::${deferred || priorOnly ? 'warning' : 'error'} title=Goal company data::Check ${missingSources.join(', ') || 'company inputs'}. ${detail}`);
+    console.log(`::${deferred || priorOnly ? 'warning' : 'error'} title=Goal company data::Check ${missingSources.join(', ') || 'unknown source or eligibility (legacy response)'}. ${detail}`);
     if (!deferred && !priorOnly) process.exit(1);
   }
   if (unrecorded || failed) process.exit(1);
 } else {
-  console.log(JSON.stringify({ http: res.status, readId, status, rehearsal, recipients, delivered, failed, blocked, skipped, held, unanswered, sydneyUncertain, sydneyUnreadable, note, short, missing, lateBy, announced, waiting, ideas, ideasUnread, reason, step, page }));
+  console.log(JSON.stringify({ http: res.status, readId, status, rehearsal, recipients, delivered, failed, blocked, skipped, held, unanswered, sydneyUncertain, sydneyUnreadable, unreserved, note, short, missing, lateBy, announced, waiting, ideas, ideasUnread, reason, step, page }));
 }
 if (status === 'off') {
   if (goal) {
@@ -188,6 +190,12 @@ if (status === 'board_unreadable') {
     process.exit(1);
   }
   console.log('::warning::circle-read: the world board could not be read - no read sent; the retry firing tries again.');
+}
+// The slot reservation did not answer (its database function or its key is missing, or the database is away). Those
+// copies were skipped, so this run must never look like a read that went out.
+if (typeof unreserved === 'number' && unreserved > 0) {
+  console.log(`::error::circle-read: skipped, not sent: ${unreserved} copies. Their send slot could not be reserved. Check migration 165 and CIRCLE_DESTINATION_SLOT_KEY on the app. A later scheduled firing tries them again.`);
+  process.exit(1);
 }
 // A Sydney read may already have arrived. Do not encourage a manual replay.
 if ((typeof sydneyUncertain === 'number' && sydneyUncertain > 0) || (typeof sydneyUnreadable === 'number' && sydneyUnreadable > 0)) {

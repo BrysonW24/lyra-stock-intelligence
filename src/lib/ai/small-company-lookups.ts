@@ -144,7 +144,7 @@ function reasonLine(reason: SourcedReason): string {
   }
   const agency = sourceText(reason.agency, 110) ?? 'a US federal agency';
   const purpose = sourceText(reason.purpose, 220);
-  return `a contract with ${agency}${reason.amountUsd ? `, ${usd(reason.amountUsd)} committed so far` : ', amount not on the record'}, ${reason.dateIs === 'started' ? 'work from' : 'signed'} ${reason.date}${purpose ? `, for: ${purpose}` : ''} (USAspending)`;
+  return `a contract with ${agency}${reason.amountUsd ? `, ${usd(reason.amountUsd)} reported` : ', amount not on the record'}, ${reason.dateIs === 'started' ? 'work from' : 'signed'} ${reason.date}${purpose ? `, for: ${purpose}` : ''} (USAspending)`;
 }
 
 type Headline = { day: string; line: string };
@@ -300,7 +300,7 @@ export function buildLookups({ plan, data, reads, goalSaved, solo = false, now }
         const recipient = sourceText(contract.recipient, 110);
         if (!recipient) continue;
         const what = sourceText(contract.description, 220);
-        lines.push(`- ${contract.awardedOn}: ${agency} to ${recipient}, ${usd(contract.amountUsd)} committed so far${what ? `, for: ${what}` : ''} (${contract.tickers.length ? `listed as ${contract.tickers.join(', ')}` : 'not matched to a listed company'}).`);
+        lines.push(`- ${contract.awardedOn}: ${agency} to ${recipient}, ${usd(contract.amountUsd)} reported${what ? `, for: ${what}` : ''} (${contract.tickers.length ? `listed as ${contract.tickers.join(', ')}` : 'not matched to a listed company'}).`);
         contract.tickers.forEach((symbol) => risk(symbol));
       }
     } else {

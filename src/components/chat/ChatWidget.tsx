@@ -35,7 +35,8 @@ import { askAgain, feedbackAsked } from '@/lib/feedback/asked';
 import { readChannel } from '@/lib/feedback/channel';
 import { rememberAccount } from '@/lib/feedback/own';
 import { loadOnboardingSummary } from '@/lib/onboarding-summary';
-import { loadSavedPrompts, tryToggleSavedPrompt } from '@/lib/saved-prompts';
+import { loadSavedPrompts, readSavedPrompts, tryToggleSavedPrompt } from '@/lib/saved-prompts';
+import { savedQuestionKey } from '@/lib/device-owner';
 import type { ChatProfile } from '@/lib/ai/chat-context';
 import { usePathname } from 'next/navigation';
 import { isSupabaseConfigured } from '@/lib/supabase/client';
@@ -503,7 +504,14 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
   };
 
   const [saveFailure, setSaveFailure] = useState<'save' | 'remove' | null>(null);
+  const savedOwnerKey = useRef<string | null>(null);
   const toggleSave = (q: string) => {
+    if (savedQuestionKey() !== savedOwnerKey.current) {
+      // This page still shows another reader's questions. Require a fresh view before saving.
+      setSaved([]);
+      setSaveFailure(null);
+      return;
+    }
     const result = tryToggleSavedPrompt(q, saved);
     setSaved(result.list);
     setSaveFailure(result.persisted ? null : result.action);
@@ -514,6 +522,20 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
     setAi(loadAi());
     setRuntime(null);
     setSaved(loadSavedPrompts());
+    const savedKey = savedQuestionKey();
+    savedOwnerKey.current = savedKey;
+    const restoreOwner = () => {
+      const currentKey = savedQuestionKey();
+      if (currentKey !== savedKey) { setSaved([]); setSaveFailure(null); return; }
+      if (!currentKey) return;
+      const prompts = readSavedPrompts(currentKey);
+      if (prompts !== null) setSaved(prompts);
+    };
+    const restoreSaved = (event: StorageEvent) => {
+      if (event.key === savedKey || savedQuestionKey() !== savedKey) restoreOwner();
+    };
+    window.addEventListener('storage', restoreSaved);
+    window.addEventListener('focus', restoreOwner);
     setSaveFailure(null);
     setShareBook(loadShareBook());
     const acct = loadProfile();
@@ -537,6 +559,8 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
 
     return () => {
       cancelled = true;
+      window.removeEventListener('storage', restoreSaved);
+      window.removeEventListener('focus', restoreOwner);
     };
   }, [open]);
 

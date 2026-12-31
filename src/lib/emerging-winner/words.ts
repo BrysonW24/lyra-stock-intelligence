@@ -31,6 +31,13 @@ export function areaWords(key: string, label?: string): string {
   return AREA_WORDS[key] ?? label ?? key.replace(/_/g, ' ');
 }
 
+/** A count may cover only the visible page. Signed obligations can include reversals. */
+export function subsignalWords(name: string): string {
+  if (name === 'award_count') return 'Awards observed';
+  if (name === 'contract_value_usd') return 'Net obligations (USD)';
+  return name.replace(/_/g, ' ');
+}
+
 /** An area the engine wrote by its label ("Capital / survivability"), in everyday words. */
 export function labelWords(label: string, domains: ReadonlyArray<{ key: string; label: string }>): string {
   const domain = domains.find((d) => d.label === label);

@@ -14,7 +14,7 @@ import { WORLD_INSTRUMENTS } from '@/lib/world/instruments';
 import { notableHtml } from '@/lib/world/text';
 import { articles, companyReports, day, hour, inPast, link, stamp, type Edition } from './briefing-edition';
 import { forReader, reachedSince, usOpen } from './daily-read';
-import { againstLevel, arrow, bold, chip, clock, comingUp, DATA_CENTRES, dayLabel, dots, formatChange, gauge, gaugeAt, GAUGES, industryWords, inMessages, instant, label, level, levelGap, mostSession, price, readerNames, REGIONS, SETUP, TECH, TECH_NAMES, titled, type MorningInputs, type MorningNote, type Name, type Place, type Section, type Watched } from './morning-note';
+import { againstLevel, arrow, bold, chip, clock, comingUp, DATA_CENTRES, dayLabel, dots, formatChange, gauge, gaugeAt, GAUGES, holdingSection, industryWords, inMessages, newsLine, phoneRows, instant, label, level, levelGap, mostSession, price, readerNames, REGIONS, SETUP, TECH, TECH_NAMES, titled, type MorningInputs, type MorningNote, type Name, type Place, type Section, type Watched } from './morning-note';
 import { pulse, pulseSentence } from './pulse';
 import { usSession } from './pulse-inputs';
 import contract from '../../../contracts/world/instruments.json';
@@ -60,7 +60,7 @@ function countedFrom(m: InstrumentMove, us: string | null): string | null {
 const shares = (moves: InstrumentMove[], text: (m: InstrumentMove) => string) => {
   const tech = moves.filter((m) => m.kind === 'stock' && !m.themeOnly).sort((a, b) => Math.abs(b.change1d!) - Math.abs(a.change1d!)).slice(0, TECH_NAMES);
   const centres = moves.filter((m) => DATA_CENTRES.includes(m.symbol));
-  return [tech.length ? `Tech: ${dots(tech.map(text))}` : '', centres.length ? `Data centres: ${dots(centres.map(text))}` : ''];
+  return [tech.length ? `Tech: ${tech.map(text).join('\n')}` : '', centres.length ? `Data centres: ${centres.map(text).join('\n')}` : ''];
 };
 const mainIndices = (world: WorldSnapshot, { region, lead }: Place) =>
   world.moves.filter((m) => m.region === region && m.change1d !== null && lead.includes(m.symbol)).sort((a, b) => lead.indexOf(a.symbol) - lead.indexOf(b.symbol));
@@ -68,7 +68,7 @@ const mainIndices = (world: WorldSnapshot, { region, lead }: Place) =>
 /** What is open in a region now, by its main indices. */
 function openNow(world: WorldSnapshot, at: Place, after = ''): Section | null {
   const open = world.moves.filter((m) => m.region === at.region && m.trading && m.change1d !== null);
-  const lines = [dots(mainIndices(world, at).filter((m) => m.trading).map((m) => gauge(m, null, ''))), ...shares(open, (m) => chip(m, null, '')), after].filter(Boolean);
+  const lines = [...mainIndices(world, at).filter((m) => m.trading).map((m) => gauge(m, null, '')), ...shares(open, (m) => chip(m, null, '')), after].filter(Boolean);
   return lines.length ? { head: `${at.emoji} ${bold(`${at.name} now`)}`, lines } : null;
 }
 
@@ -79,7 +79,7 @@ function closedToday(world: WorldSnapshot, at: Place, date: string): Section | n
   const today = world.moves.filter((m) => m.region === at.region && m.session === date && m.change1d !== null);
   return {
     head: `${at.emoji} ${bold(at.name)} - ${esc(dayLabel(date))} close`,
-    lines: [dots(indices.filter((m) => !m.trading).map((m) => gauge(m, date))), dots(indices.filter((m) => m.trading).map((m) => gauge(m, date))), ...shares(today, (m) => chip(m, date))].filter(Boolean),
+    lines: [...indices.filter((m) => !m.trading).map((m) => gauge(m, date)), ...indices.filter((m) => m.trading).map((m) => gauge(m, date)), ...shares(today, (m) => chip(m, date))].filter(Boolean),
   };
 }
 
@@ -102,7 +102,7 @@ function europeAhead(world: WorldSnapshot, date: string, ms: number): Section | 
   const session = mostSession(indices);
   const opens = opening('DE', date);
   if (!session || opens <= ms - JUST_OPENED) return null;
-  return { head: `${at.emoji} ${bold(at.name)} - ${esc(dayLabel(session))} close, usually opens at ${clock(opens)}`, lines: [dots(indices.map((m) => gauge(m, session)))] };
+  return { head: `${at.emoji} ${bold(at.name)} - ${esc(dayLabel(session))} close`, lines: [...indices.map((m) => gauge(m, session)), `Usually opens at ${clock(opens)}.`] };
 }
 
 function america(world: WorldSnapshot | null, slot: Slot, date: string, ms: number): Section | null {
@@ -111,12 +111,20 @@ function america(world: WorldSnapshot | null, slot: Slot, date: string, ms: numb
   const opens = usOpen(ms);
   const wall = opens ? `Wall Street opens at ${opens}.` : 'Wall Street is shut tonight.';
   const futures = (world?.moves ?? []).filter((m) => m.kind === 'future' && live(m, ms));
-  const from = futures[0] ? countedFrom(futures[0], usSession(world)) : null;
-  const moves = futures.length ? `${dots(futures.map((m) => `${esc(m.label.replace(/ futures$/, ''))} ${formatChange(m.change1d, m.unit)}`))}${from ? `, since ${dayLabel(from)}` : ''}` : '';
-  if (slot === 'noon') return { head: `${emoji} ${bold(moves ? 'US futures now' : name)}`, lines: [moves, wall].filter(Boolean) };
-  return moves && opens
-    ? { head: `${emoji} ${bold(`${name} tonight`)} - opens at ${opens}`, lines: [`Futures now: ${moves}`] }
-    : { head: `${emoji} ${bold(`${name} tonight`)}`, lines: [moves && `Futures now: ${moves}`, wall].filter(Boolean) };
+  const us = usSession(world);
+  // The baseline belongs to the move, not the time of publication.
+  const since = (m: InstrumentMove) => countedFrom(m, us);
+  const common = futures.length && futures.every((m) => since(m) === since(futures[0]!)) ? since(futures[0]!) : null;
+  const heading = `US futures now${common ? ` · since ${dayLabel(common)}` : ''}`;
+  const moves = futures.map((m) => {
+    const from = since(m);
+    return `${esc(m.label.replace(/ futures$/, ''))} ${formatChange(m.change1d, m.unit)}${from && !common ? ` · since ${dayLabel(from)}` : ''}`;
+  });
+  if (slot === 'noon') return { head: `${emoji} ${bold(moves.length ? heading : name)}`, lines: [...moves, wall] };
+  return {
+    head: `${emoji} ${bold('US tonight')}${moves.length && opens ? ` · opens at ${opens}` : ''}`,
+    lines: [...(moves.length ? [bold(heading), ...moves] : []), ...(!moves.length || !opens ? [wall] : [])],
+  };
 }
 
 /** What trades round the clock, and by evening the last close of the two US gauges beside it. */
@@ -125,15 +133,26 @@ function macroNow(world: WorldSnapshot, slot: Slot, ms: number): Section | null 
   const read = GAUGES.map((group) => group.flatMap((symbol) => world.moves.find((m) => m.symbol === symbol && m.change1d !== null) ?? []));
   const open = read.flat().filter((m) => live(m, ms));
   const working = open.some((m) => m.kind !== 'crypto');
-  const lines = read.map((group) =>
-    dots(
-      group.flatMap((m) => {
+  const lines = read.flatMap((group) => {
+    // When both US gauges have closed on the same date, print that close once.
+    if (slot === 'evening' && working && group.length > 1 &&
+        group.every((m) => (m.kind === 'volatility' || m.kind === 'rate') && !m.trading &&
+          m.session === group[0]!.session && gaugeAt(m, 'now', ms) === gauge(m, 'now'))) {
+      const day = group[0]!.session;
+      return [bold(`${dayLabel(day)} close`), ...group.map((m) => gauge(m, day))];
+    }
+    const moving = group.filter((m) => open.includes(m));
+    const first = moving[0] && countedFrom(moving[0], us);
+    const common = moving.length > 1 && first && moving.every((m) => countedFrom(m, us) === first);
+    return [
+      ...(common ? [bold(`Since ${dayLabel(first)}`)] : []),
+      ...group.flatMap((m) => {
         if (!open.includes(m)) return slot === 'evening' && working && (m.kind === 'volatility' || m.kind === 'rate') ? [gaugeAt(m, 'now', ms)] : [];
         const from = countedFrom(m, us);
-        return [`${label(m)} ${level(m)} (${formatChange(m.change1d, m.unit)}${from ? `, since ${dayLabel(from)}` : ''})`];
+        return [`${label(m)} ${level(m)} (${formatChange(m.change1d, m.unit)}${from && !common ? `, since ${dayLabel(from)}` : ''})`];
       }),
-    ),
-  ).filter(Boolean);
+    ];
+  });
   return open.length ? { head: `🧭 ${bold('Macro now')}`, lines } : null;
 }
 
@@ -155,12 +174,6 @@ function asiaTech(world: WorldSnapshot, date: string): Section | null {
   };
 }
 
-/** "US$52.40 · +6.5% (Fri 18 Dec)": a move says today, or its own day. */
-function pricedToday(n: Name, date: string): string {
-  if (n.last === null) return 'no price read';
-  const when = n.trading ? ` so far${n.session === date ? ' today' : ''}` : n.session === date ? ' today' : n.session ? ` (${dayLabel(n.session)})` : '';
-  return dots([price(n.symbol, n.last), n.change !== null && `${formatChange(n.change)}${when}`]);
-}
 /** "score 71, a watch setup". How it changed was in the morning read. */
 function standing({ scan }: Name): string {
   if (!scan) return '';
@@ -205,33 +218,41 @@ export function composeDay(slot: Slot, date: string, ms: number, raw: Omit<Morni
 
   // --- The reader's own names ---
   const soon = new Map((input.earnings ?? []).filter((e) => e.date >= date && Date.parse(e.date) - Date.parse(date) <= 7 * day).sort((a, b) => b.date.localeCompare(a.date)).map((e) => [e.symbol, e.date]));
-  const line = (n: Name, state: string) => {
+  const details = (n: Name) => {
     const due = slot === 'evening' ? soon.get(n.symbol) : undefined;
-    // The five sessions were in the morning read, and only a name that has traded since has new ones.
-    const week = n.week !== null && n.session === date && `5 sessions ${formatChange(n.week)}`;
-    return `${arrow(n.change)} ${dots([titled(n), industryWords(n.industry)])}\n${dots([pricedToday(n, date), week, state, due && `results ${due === date ? 'today' : dayLabel(due)}`, inNews.has(n.symbol) && 'new headline below'])}`;
+    return [
+      n.week !== null && n.session === date && `5 sessions ${formatChange(n.week)}`,
+      due ? `results ${due === date ? 'today' : dayLabel(due)}` : '',
+      inNews.has(n.symbol) && 'new headline below',
+    ];
   };
-  const again = slot === 'noon' && usOpen(ms) && [...held, ...watched].some((n) => n.scan) ? ['US scores change again after Wall Street opens.'] : [];
-  const watching = (n: Watched) => line(n, levelGap(n) === null ? standing(n) : againstLevel(n));
+  const watchedDay = watched.every((n) => n.last === null || n.session) ? mostSession(watched.filter((n) => n.last !== null)) : null;
+  const watching = (n: Watched) => {
+    const when = n.session && n.session !== watchedDay ? ` (${dayLabel(n.session)})` : '';
+    const quote = n.last === null ? 'no price read' : dots([price(n.symbol, n.last), n.change !== null && formatChange(n.change)]) + (n.trading ? ' so far' : '') + when;
+    const state = levelGap(n) === null ? standing(n) : againstLevel(n);
+    return phoneRows([`${arrow(n.change)} ${titled(n)}`, industryWords(n.industry), quote, state, ...details(n)]);
+  };
+  const again = slot === 'noon' && usOpen(ms) && watched.some((n) => n.scan && levelGap(n) === null && n.scan.score !== null) ? ['US scores update after the open.'] : [];
 
   const low = [...days.values()].filter((d) => allowed(d.symbol) && d.status in SETUP && d.low !== null && d.low >= 0 && d.low <= 5).sort((a, b) => a.low! - b.low!);
   const busy = low.filter((d) => d.volume !== null && d.volume >= 2).length;
   const noted = world ? notableHtml({ ...world, notable: (world.notable ?? []).filter((m) => allowed(m.symbol) && m.session === date && (m.region === 'asia' || m.region === 'australia')) }) : '';
 
   const yours: Array<Section | null> = [
-    held.length ? { head: `💼 ${bold('Your names')}`, lines: [...held.map((n) => line(n, standing(n))), ...(watched.length ? [] : again)] } : null,
-    watched.length ? { head: `👀 ${bold('Names you watch')}`, lines: [...watched.map(watching), ...again] } : null,
+    holdingSection(held, details, arrow),
+    watched.length ? { head: `👀 ${bold('Names you watch')}${watchedDay ? ` · ${esc(dayLabel(watchedDay))}` : ''}`, lines: [...watched.map(watching), ...again] } : null,
     slot === 'noon' && low.length && session
       ? {
-          head: `🎯 ${bold('Setups near their lows')} - ${esc(dayLabel(session))} close`,
+          head: `🎯 ${bold('Near their lows')} · ${esc(dayLabel(session))}`,
           lines: [
-            `${low.length} ${low.length === 1 ? 'setup' : 'setups'} within 5% of the 60-bar low${busy ? ` · ${busy} at twice average volume or more` : ''}`,
+            `${low.length} within 5% of the 60-bar low`, ...(busy ? [`${busy} at 2× average volume or more`] : []),
             ...low.slice(0, 3).map((d) => {
               const company = companies.get(d.symbol)?.company_name;
-              const name = `${company ? `${bold(company.slice(0, 40))} (${esc(d.symbol)})` : bold(d.symbol)}${mine.has(d.symbol) ? ', yours' : ''}`;
-              return `• ${dots([name, d.close !== null && price(d.symbol, d.close), d.change !== null && formatChange(d.change), `${d.low!.toFixed(1)}% above the low`, d.volume !== null && d.volume > 0 && `volume ${d.volume.toFixed(1)}×`])}`;
+              const name = `${company && company.trim().toUpperCase() !== d.symbol ? `${bold(company.slice(0, 40))} (${esc(d.symbol)})` : bold(d.symbol)}${mine.has(d.symbol) ? ', yours' : ''}`;
+              return phoneRows([`• ${name}`, dots([d.close !== null && price(d.symbol, d.close), d.change !== null && formatChange(d.change)]), dots([`${d.low!.toFixed(1)}% above low`, d.volume !== null && d.volume > 0 && `volume ${d.volume.toFixed(1)}×`])]);
             }),
-            'Near a low is where Lyra looks, not a forecast.',
+            'A low alone tells us little.',
           ],
         }
       : null,
@@ -240,14 +261,14 @@ export function composeDay(slot: Slot, date: string, ms: number, raw: Omit<Morni
       ? {
           head: `📰 ${bold(`Since ${after}`)}`,
           lines: [
-            ...news.map((a) => `• ${link(a.url, a.text)} - ${esc(a.source)}`),
+            ...news.map(newsLine),
             ...(stories.length > news.length ? [`• And ${stories.length - news.length} more`] : []),
             ...filed.map((r) => `• ${esc(called(r.symbols[0]!))} ${esc(r.said)}, ${esc(stamp(r.at))} · ${link(r.key, 'SEC filing')}`),
           ],
           keys: [...news.flatMap((a) => [a.title, a.key]), ...filed.map((r) => r.key)],
         }
       : null,
-    comingUp(input, date, ms, mine, called, 5, slot === 'noon' ? 'nothing more on the calendars Lyra reads' : ''),
+    comingUp(input, date, ms, mine, called, 5, slot === 'noon' ? 'no more events listed' : ''),
   ];
 
   const parts = [markets, yours].map((list) => list.filter((s): s is Section => Boolean(s && s.lines.length)));

@@ -8,7 +8,7 @@ import { disconnectChat } from '@/lib/notifications/telegram-pairing';
 import { visibleText } from '@/lib/notifications/telegram-templates';
 import { currentEdition, type Inputs, type Scan } from '../briefing-edition';
 import { NOTE_CHARS } from '../morning-note';
-import { sendEdition, readWait } from '../send-edition';
+import { possiblyShown, readWait, sendEdition, sydneyReadForChat } from '../send-edition';
 import { loadAccountReaders } from '../account-reads';
 import owed from '../../../../tests/fixtures/scheduled_read_owed.json';
 
@@ -169,7 +169,7 @@ describe('three Sydney reads: when', () => {
 });
 
 /** Holdings with nothing on file. They make the morning read long enough for a second message, which the delivery rules below are about. */
-const LONG_BOOK = Array.from({ length: 24 }, (_, i) => `Q${String.fromCharCode(65 + i)}Z`);
+const LONG_BOOK = Array.from({ length: 48 }, (_, i) => `Q${String.fromCharCode(65 + Math.floor(i / 26), 65 + (i % 26))}Z`);
 
 function setup() {
   const pref = {
@@ -193,8 +193,8 @@ function setup() {
       destination: String(41 + i),
     })),
     telegram_chat_proofs: [
-      { user_id: 'only', chat_id: '41' },
-      { user_id: 'ordinary', chat_id: '42' },
+      { user_id: 'only', chat_id: '41', proven_at: '2026-11-01T00:00:00Z' },
+      { user_id: 'ordinary', chat_id: '42', proven_at: '2026-11-01T00:00:00Z' },
     ],
     user_alert_preferences: [pref, { ...pref, user_id: 'ordinary', frequency: 'hourly' }],
     stock_signals: [...scans, ...prior].map((s) => ({ ...s, timeframe: '1h' })),
@@ -207,6 +207,7 @@ function setup() {
     company_events: fixtures.earnings!.map((e) => ({ ticker: e.symbol, symbol: null, event_type: 'earnings', event_date: e.date, source_name: e.source })),
   };
   const io = {
+    destinationSlots: { reserve: vi.fn().mockResolvedValue('owned'), release: vi.fn().mockResolvedValue(undefined) },
     client: fakeSupabase(tables),
     now: () => noon,
     app,
@@ -387,9 +388,34 @@ describe('private delivery', () => {
       vi.stubEnv('DELIVERY_RECOVERY', 'on');
       const rig = setup();
       rig.io.now = () => morning;
-      return rig;
+      // Independent synthetic approval for this fixture only. Never infer it from the current channel.
+      const matchesFirstPairing = async (eventId: string, user: string, chat: string) =>
+        eventId === rig.tables.notification_events?.[0]?.id && user === 'only' && chat === '41';
+      return { ...rig, io: { ...rig.io, matchesFirstPairing } };
     };
     afterEach(() => vi.unstubAllEnvs());
+
+    it.each(['replacement', 're-paired', 'missing binding', 'unreadable binding', 'missing attempt'])(
+      'holds the original event without claiming a retry for %s', async (scenario) => {
+        const { io, tables } = start();
+        io.send.mockResolvedValueOnce(refused);
+        await expect(sendEdition(io)).rejects.toThrow('check_delivery');
+        io.now = () => tenPast;
+        if (scenario === 'replacement') {
+          tables.notification_channels![0]!.destination = '43';
+          tables.telegram_chat_proofs![0]!.chat_id = '43';
+        }
+        if (scenario === 'missing attempt') tables.notification_deliveries![0]!.attempt = null;
+        if (scenario === 're-paired') io.matchesFirstPairing = async () => false;
+        if (scenario === 'unreadable binding') io.matchesFirstPairing = async () => { throw new Error('unavailable'); };
+        const { matchesFirstPairing, ...withoutBinding } = io;
+        const next = scenario === 'missing binding' ? withoutBinding : { ...withoutBinding, matchesFirstPairing };
+        expect(await sendEdition(next)).toBe('already_claimed');
+        expect(io.send.mock.calls.map(([chat]) => chat)).toEqual(['41']);
+        expect(tables.notification_events).toHaveLength(1);
+        expect(tables.notification_deliveries).toHaveLength(1);
+      },
+    );
 
     it('sends a refused read once more at ten past, and never a third time', async () => {
       const { tables, io } = start();
@@ -427,6 +453,56 @@ describe('private delivery', () => {
       expect(await sendEdition(io)).toBe('already_claimed');
       expect(io.send).toHaveBeenCalledTimes(2);
       expect(tables.notification_deliveries.map((row) => row.status)).toEqual(['failed', 'failed']);
+    });
+
+    it.each([refused, timedOut])('holds a multipart read when only the second receipt remains ($failureKind)', async (later) => {
+      const { tables, io } = start();
+      io.send.mockResolvedValueOnce({ status: 'sent', providerMessageId: '77' }).mockResolvedValueOnce(later);
+      await expect(sendEdition(io)).rejects.toThrow('check_delivery');
+      const event = tables.notification_events![0]!;
+      const reads = [{ id: String(event.id), dedupe_key: String(event.dedupe_key) }];
+      const second = tables.notification_deliveries![1]!;
+      expect(second.idempotency_key).toBe(`sydney-read/${event.id}:telegram:part2`);
+      // Simulate an incomplete receipt history after the first part was accepted.
+      tables.notification_deliveries = [second];
+      io.now = () => tenPast;
+      expect(await sendEdition(io)).toBe('already_claimed');
+      expect(io.send).toHaveBeenCalledTimes(2);
+      expect(await sydneyReadForChat(io.client, '41', 'morning', currentEdition(morning)!.date)).toBe('uncertain');
+      expect(await possiblyShown(io.client, reads)).toEqual(reads);
+    });
+
+    it.each([
+      { issue: 'missing key', patch: { idempotency_key: null } },
+      { issue: 'different event', patch: { idempotency_key: 'sydney-read/other:telegram' } },
+      { issue: 'second attempt', patch: { attempt: 2 } },
+      { issue: 'provider acknowledgement', patch: { provider_message_id: '77' } },
+      { issue: 'delivery timestamp', patch: { delivered_at: new Date(morning).toISOString() } },
+    ])('does not reopen a contradictory first refusal ($issue)', async ({ patch }) => {
+      const { tables, io } = start();
+      io.send.mockResolvedValueOnce(refused);
+      await expect(sendEdition(io)).rejects.toThrow('check_delivery');
+      Object.assign(tables.notification_deliveries![0]!, patch);
+      io.now = () => tenPast;
+      expect(await sendEdition(io)).toBe('already_claimed');
+      expect(io.send).toHaveBeenCalledOnce();
+      expect(await sydneyReadForChat(io.client, '41', 'morning', currentEdition(morning)!.date)).toBe('uncertain');
+    });
+
+    it('recognises two complete refusals in either order but holds a retry receipt on its own', async () => {
+      const { tables, io } = start();
+      io.send.mockResolvedValue(refused);
+      await expect(sendEdition(io)).rejects.toThrow('check_delivery');
+      io.now = () => tenPast;
+      await expect(sendEdition(io)).rejects.toThrow('check_delivery');
+      const [first, retry] = tables.notification_deliveries!;
+      const slot = () => sydneyReadForChat(io.client, '41', 'morning', currentEdition(morning)!.date);
+      tables.notification_deliveries = [retry!, first!];
+      expect(await slot()).toBe('clear');
+      tables.notification_deliveries = [retry!];
+      expect(await slot()).toBe('uncertain');
+      expect(await sendEdition(io)).toBe('already_claimed');
+      expect(io.send).toHaveBeenCalledTimes(2);
     });
 
     it('never sends again a read that timed out, because it may have arrived', async () => {
@@ -496,7 +572,7 @@ describe('private delivery', () => {
       const long = () => {
         const rig = start();
         rig.tables.ipos = [{ symbol: 'QRYL', company_name: 'Quarry Labs', ipo_date: '2026-12-15', exchange: 'NYSE', status: 'priced', offer_price: '18' }];
-        rig.tables.portfolio_positions = Array.from({ length: 110 }, (_, i) => ({ user_id: 'only', is_active: true, symbol: `H${String.fromCharCode(65 + (i % 26))}${String.fromCharCode(65 + Math.floor(i / 26))}` }));
+        rig.tables.portfolio_positions = Array.from({ length: 190 }, (_, i) => ({ user_id: 'only', is_active: true, symbol: `QZH${String.fromCharCode(65 + (i % 26))}${String.fromCharCode(65 + Math.floor(i / 26))}` }));
         return rig;
       };
       const shown = (rig: ReturnType<typeof long>) => (rig.tables.notification_events![0]!.payload as { editionKeys: string[] }).editionKeys.join();
@@ -517,12 +593,14 @@ describe('private delivery', () => {
         expect(rig.io.send).toHaveBeenCalledOnce();
       });
 
-      it.each(['chat', 'account'])('pauses if the proven %s changes before the third part', async (changed) => {
+      it.each(['chat', 'account', 'pairing'])('pauses if the proven %s changes before the third part', async (changed) => {
         const rig = long();
         rig.io.send.mockResolvedValueOnce({ status: 'sent' }).mockImplementationOnce(async () => {
           if (changed === 'chat') {
             rig.tables.notification_channels![0]!.destination = '43';
             rig.tables.telegram_chat_proofs![0]!.chat_id = '43';
+          } else if (changed === 'pairing') {
+            rig.tables.telegram_chat_proofs![0]!.proven_at = new Date(morning + 1_000).toISOString();
           } else {
             rig.pref.user_id = 'replacement';
             rig.tables.notification_channels![0]!.user_id = 'replacement';
@@ -830,6 +908,17 @@ describe('private delivery', () => {
     expect(io.send).not.toHaveBeenCalled();
   });
 
+  it('holds a fresh pairing of the same chat during composition before claiming', async () => {
+    const { tables, io } = setup();
+    io.world.mockImplementation(async () => {
+      tables.telegram_chat_proofs![0]!.proven_at = new Date(noon).toISOString();
+      return world();
+    });
+    expect(await sendEdition(io)).toBe('paused');
+    expect(tables.notification_events ?? []).toHaveLength(0);
+    expect(io.send).not.toHaveBeenCalled();
+  });
+
   it('rechecks proof after collecting data', async () => {
     const { tables, io } = setup();
     io.world.mockImplementation(async () => {
@@ -861,5 +950,37 @@ describe('a read is owed: one rule for the app and for the watch', () => {
     const outcome = await sendEdition(io).catch(() => 'refused');
     expect(outcome).toBe(shared.owed ? 'sent' : shared.readers.length > 1 ? 'refused' : 'paused');
     expect(io.send).toHaveBeenCalledTimes(!shared.owed ? 0 : shared.slot === 'morning' ? 2 : 1);
+  });
+});
+
+describe('destination protection across senders', () => {
+  it.each(['unavailable', 'error', 'stop', 'relink'])('withholds the first part on %s', async (scenario) => {
+    const { io, pref, tables } = setup();
+    io.destinationSlots.reserve.mockImplementation(async () => {
+      if (scenario === 'error') throw new Error('unavailable');
+      if (scenario === 'unavailable') return null;
+      if (scenario === 'stop') pref.telegram_enabled = false;
+      if (scenario === 'relink') tables.telegram_chat_proofs![0]!.proven_at = '2026-12-15T00:00:00Z';
+      return 'owned';
+    });
+    await expect(sendEdition(io)).rejects.toThrow('check_delivery');
+    expect(io.destinationSlots.reserve).toHaveBeenCalledWith('41', '2026-12-16', 'noon');
+    expect(io.send).not.toHaveBeenCalled();
+    expect(io.destinationSlots.release).not.toHaveBeenCalled();
+  });
+  it.each(['unknown', 'refused_final', 'refused_retry'])('only releases on proven retryable refusal (%s)', async (failureKind) => {
+    const { io } = setup();
+    io.send.mockResolvedValue({ status: 'failed', failureKind });
+    await expect(sendEdition(io)).rejects.toThrow('check_delivery');
+    if (failureKind === 'refused_retry') expect(io.destinationSlots.release).toHaveBeenCalledWith('owned');
+    else expect(io.destinationSlots.release).not.toHaveBeenCalled();
+  });
+  it('retains one reservation when the second part is refused', async () => {
+    const { io } = setup();
+    io.send.mockResolvedValueOnce({ status: 'sent' }).mockResolvedValueOnce({ status: 'failed', failureKind: 'refused_retry' });
+    await expect(sendEdition({ ...io, now: () => morning })).rejects.toThrow('check_delivery');
+    expect(io.send).toHaveBeenCalledTimes(2);
+    expect(io.destinationSlots.reserve).toHaveBeenCalledTimes(1);
+    expect(io.destinationSlots.release).not.toHaveBeenCalled();
   });
 });

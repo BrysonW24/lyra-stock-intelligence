@@ -13,7 +13,7 @@ import re
 from collections import Counter
 from datetime import datetime, timezone
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 from workers.finnhub_http import skip_without_key
 from workers.intelligence_worker.company_names import MESSAGE_NAMES, SAME_COMPANY, Names, companies_from
@@ -303,6 +303,75 @@ def _one_revision(scored: list[dict], failures: list[str]) -> list[dict]:
     return selected
 
 
+def _news_keys(query: Any, column: str, values: list[str]) -> Any:
+    # The Python client wraps commas but does not escape quotes inside the value.
+    if not any('"' in value or '\\' in value for value in values):
+        return query.in_(column, values)
+    quoted = ['"' + value.replace('\\', '\\\\').replace('"', '\\"') + '"' for value in values]
+    return query.filter(column, "in", "(" + ",".join(quoted) + ")")
+
+
+def _news_batches(keys: list[tuple], *, mismatches: dict[tuple, str] | None = None):
+    # Reserve 128 bytes for /rest/v1/news_items, select, both IN wrappers and limit.
+    # Each value allows for encoded quotes and a separator. Never shorten a key.
+    budget = 4800 - 128
+    batch: list[tuple] = []
+    size = 0
+    for key in keys:
+        # Reject obviously oversized keys before allocating their encoded form.
+        cost = sum(len(field) for field in key)
+        if cost <= budget:
+            cost = sum(len(quote(field, safe="")) + 3 * (field.count('"') + field.count('\\')) + 9 for field in key)
+        if cost > budget:
+            if mismatches is not None:
+                mismatches[key] = "key_too_long"
+            continue
+        if batch and (len(batch) >= 40 or size + cost > budget):
+            yield batch
+            batch = []
+            size = 0
+        batch.append(key)
+        size += cost
+    if batch:
+        yield batch
+
+
+def _news_key_rows(client: Any, keys: list[tuple]) -> list[dict]:
+    query = client.table("news_items").select("headline, source, published_at, url, summary")
+    query = _news_keys(query, "headline", list(dict.fromkeys(key[0] for key in keys)))
+    query = _news_keys(query, "source", list(dict.fromkeys(key[1] for key in keys)))
+    return query.limit(1000).execute().data
+
+
+def _snapshot_keys_safe(client: Any, articles: dict[tuple, dict], failures: list[str]) -> bool:
+    """105 joins by headline/source after ignoring conflicts. Keep the previous snapshot on a known collision."""
+    rejected: dict[tuple, str] = {}
+    for keys in _news_batches(list(articles), mismatches=rejected):
+        try:
+            rows = _news_key_rows(client, keys)
+            if not isinstance(rows, list) or len(rows) >= 1000:
+                rejected.update(dict.fromkeys(keys, "truncated"))
+                continue
+            wanted = set(keys)
+            for row in rows:
+                key = _article_key(row)
+                if key not in wanted:
+                    continue  # Two IN predicates can also return unrelated pairs.
+                article = articles[key]
+                if _address(row["url"]) != _address(article["url"]):
+                    rejected[key] = "links"
+                elif row["summary"] != article["summary"]:
+                    rejected[key] = "summaries"
+                elif datetime.fromisoformat(row["published_at"]) != datetime.fromisoformat(article["published_at"]):
+                    rejected[key] = "times"
+        except Exception:  # A failed lookup cannot prove that the stored row belongs to this report.
+            rejected.update(dict.fromkeys(keys, "read_failed"))
+    if rejected:
+        failures.append(f"news tag snapshot kept: {len(rejected)} unverified keys ({_reason_counts(Counter(rejected.values()))})")
+        logger.error(failures[-1])
+    return not rejected
+
+
 def _verified_articles(client: Any, records: list[dict], inserted: set[tuple], failures: list[str]) -> set[tuple]:
     """Ignore-duplicates proves only the legacy key matched, not which URL owns the tags.
 
@@ -332,13 +401,39 @@ def _verified_articles(client: Any, records: list[dict], inserted: set[tuple], f
                 else:
                     del pending[key]
         except Exception as error:  # noqa: BLE001 - no tags for a row we could not verify
-            failures.append(f"news_items: could not check {len(pending)} existing stories ({error})")
+            failures.append(f"news_items: could not check {len(pending)} existing stories ({type(error).__name__})")
             logger.error(failures[-1])
             break
     else:
+        # Resolve only keys missed by the time read. Batch exact headline/source
+        # predicates; never issue one request per article or certify a truncated page.
+        unresolved = [key for key in pending if key not in mismatches]
+        for keys in _news_batches(unresolved, mismatches=mismatches):
+            try:
+                rows = _news_key_rows(client, keys)
+                if not isinstance(rows, list) or len(rows) >= 1000:
+                    for key in keys:
+                        mismatches[key] = "truncated"
+                    continue
+                by_key = {_article_key(row): row for row in rows}
+                for key in keys:
+                    row = by_key.get(key)
+                    if row is None:
+                        mismatches[key] = "not_returned"
+                    elif row.get("summary") != pending[key]["summary"]:
+                        mismatches[key] = "summaries"
+                    elif _address(row.get("url")) != _address(pending[key]["url"]):
+                        mismatches[key] = "links"
+                    elif datetime.fromisoformat(row["published_at"]) != datetime.fromisoformat(pending[key]["published_at"]):
+                        mismatches[key] = "times"
+                    else:
+                        del pending[key]
+            except Exception as error:  # noqa: BLE001 - never turn an uncertain read green
+                failures.append(f"news_items: could not check {len(keys)} existing keys ({type(error).__name__})")
+                logger.error(failures[-1])
+                for key in keys:
+                    mismatches[key] = "read_failed"
         if pending:
-            # The bounded time lookup cannot tell missing rows from a different
-            # publication time or a truncated response. Report only what we saw.
             reasons = Counter(mismatches.get(key, "not_returned") for key in pending)
             failures.append("news_items: the database accepted the stories but does not have them "
                             f"as submitted in this read ({len(pending)} unmatched, {_reason_counts(reasons)})")
@@ -396,6 +491,8 @@ def _persist_news_to_supabase(
         records = list(articles.values())
 
         if snapshot:
+            if not _snapshot_keys_safe(client, articles, failures):
+                return 0
             tickers_by_article: dict[tuple, set[str]] = {}
             for item in scored_items:
                 key = (item["headline"], item["source"])

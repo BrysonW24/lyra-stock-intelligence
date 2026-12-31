@@ -45,6 +45,33 @@ describe('the chart the stock page leads with', () => {
     expect(screen.getAllByRole('radio').map((option) => option.textContent)).toEqual(['1M', '3M', '1Y']);
   });
 
+  it('shows a sourced split on its actual close with a keyboard link from unsorted closes', () => {
+    const split = { kind: 'split' as const, eventDate: '2026-03-13', timing: 'before-close' as const, sourceUrl: 'https://issuer.example/events/split' };
+    const series = { currency: 'USD', points: [
+      { date: '2026-03-16', value: 103 }, { date: '2026-03-12', value: 101 }, { date: '2026-03-13', value: 102 },
+    ] };
+    const { container } = render(<TickerLeadChart symbol="NVDA" series={series} chartEvent={split} />);
+    expect(container.querySelector('[data-event]')).toBeTruthy();
+    expect(screen.getByRole('img').getAttribute('aria-label')).toContain('Split ex-date 13 Mar 2026, marked on its close');
+    const source = screen.getByRole('link', { name: /Split ex-date 13 Mar 2026.*Read original source/ });
+    expect(source.getAttribute('href')).toBe(split.sourceUrl);
+    source.focus();
+    expect(document.activeElement).toBe(source);
+  });
+
+  it('withholds a marker and source link when its close is missing or its date is a holiday', () => {
+    const split = { kind: 'split' as const, eventDate: '2026-03-13', timing: 'before-close' as const, sourceUrl: 'https://issuer.example/events/split' };
+    const series = { currency: 'USD', points: [
+      { date: '2026-03-12', value: 101 }, { date: '2026-03-16', value: 103 },
+    ] };
+    const { container, rerender } = render(<TickerLeadChart symbol="NVDA" series={series} chartEvent={split} />);
+    expect(container.querySelector('[data-event]')).toBeNull();
+    expect(screen.queryByRole('link', { name: /original source/ })).toBeNull();
+    rerender(<TickerLeadChart symbol="NVDA" series={series} chartEvent={{ ...split, eventDate: '2026-01-01' }} />);
+    expect(container.querySelector('[data-event]')).toBeNull();
+    expect(screen.queryByRole('link', { name: /original source/ })).toBeNull();
+  });
+
   it('draws the range the reader picks, with the year on a day from another year', () => {
     const { container } = render(<TickerLeadChart symbol="NVDA" series={usd} />);
     fireEvent.click(screen.getByRole('radio', { name: '1Y' }));
@@ -95,6 +122,57 @@ describe('the chart the stock page leads with', () => {
     expect(render(<TickerLeadChart symbol="NVDA" />).container.innerHTML).toBe('');
     expect(render(<TickerLeadChart symbol="NVDA" series={{ currency: 'USD', points: points.slice(-1) }} />).container.innerHTML).toBe('');
     expect(render(<TickerLeadChart symbol="NVDA" series={{ currency: '', points }} />).container.innerHTML).toBe('');
+  });
+});
+
+describe('sourced event marker limits in both markets', () => {
+  const sourceUrl = 'https://issuer.example.test/news/dated-release';
+  const close = (date: string, value: number) => ({ date, value });
+
+  it.each([
+    ['US March split', '2026-03-13', [close('2026-03-16', 103), close('2026-03-12', 101), close('2026-03-13', 102)]],
+    ['US June split', '2026-06-12', [close('2026-06-15', 103), close('2026-06-11', 101), close('2026-06-12', 102)]],
+  ] as [string, string, { date: string; value: number }[]][])('%s stays on the open Friday ex-date, not the following Monday', (_name, eventDate, points) => {
+    const { container } = render(<TickerLeadChart symbol="NVDA" series={{ currency: 'USD', points }} chartEvent={{ kind: 'split', eventDate, timing: 'before-close', sourceUrl }} />);
+    expect(container.querySelectorAll('[data-event]')).toHaveLength(1);
+    const label = screen.getByRole('img').getAttribute('aria-label') ?? '';
+    expect(label).toContain(`Split ex-date ${new Date(`${eventDate}T00:00:00Z`).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })}`);
+    const link = screen.getByRole('link', { name: /Read original source/ });
+    expect(link.getAttribute('href')).toBe(sourceUrl);
+    expect(link.getAttribute('tabindex')).not.toBe('-1');
+    link.focus();
+    expect(document.activeElement).toBe(link);
+  });
+
+  it.each([
+    ['US missing Friday', '2026-03-13', [close('2026-03-12', 101), close('2026-03-16', 103)]],
+    ['US New Year holiday', '2026-01-01', [close('2025-12-31', 101), close('2026-01-02', 103)]],
+    ['AU Boxing Day holiday', '2026-12-28', [close('2026-12-24', 101), close('2026-12-29', 103)]],
+  ] as [string, string, { date: string; value: number }[]][])('%s withholds marker, linked claim and spoken event', (_name, eventDate, points) => {
+    const { container } = render(<TickerLeadChart symbol="BHP.AX" series={{ currency: 'AUD', points }} chartEvent={{ kind: 'split', eventDate, timing: 'before-close', sourceUrl }} />);
+    expect(container.querySelector('[data-event]')).toBeNull();
+    expect(screen.queryByRole('link', { name: /Read original source/ })).toBeNull();
+    expect(screen.getByRole('img').getAttribute('aria-label')).not.toContain('Split ex-date');
+  });
+
+  it('names after-close report date and the separate next AU close for visual and keyboard readers', () => {
+    const { container } = render(<TickerLeadChart symbol="BHP.AX" series={{ currency: 'AUD', points: [
+      close('2026-12-23', 101), close('2026-12-24', 102), close('2026-12-29', 103),
+    ] }} chartEvent={{ kind: 'earnings', eventDate: '2026-12-24', timing: 'after-close', nextSession: '2026-12-29', sourceUrl }} />);
+    expect(container.querySelectorAll('[data-event]')).toHaveLength(1);
+    expect(screen.getByRole('img').getAttribute('aria-label')).toContain('Earnings reported after close 24 Dec 2026, marked on 29 Dec 2026 close');
+    expect(screen.getByRole('link', { name: /Earnings reported after close 24 Dec 2026.*29 Dec 2026.*Read original source/ }).getAttribute('href')).toBe(sourceUrl);
+  });
+
+  it('does not infer an after-close session or accept unsupported timing with a supplied session', () => {
+    const series = { currency: 'AUD', points: [close('2026-12-24', 102), close('2026-12-29', 103)] };
+    const event = { kind: 'earnings' as const, eventDate: '2026-12-24', timing: 'after-close' as const, sourceUrl };
+    const { container, rerender } = render(<TickerLeadChart symbol="BHP.AX" series={series} chartEvent={event} />);
+    expect(container.querySelector('[data-event]')).toBeNull();
+    expect(screen.queryByRole('link', { name: /Read original source/ })).toBeNull();
+    rerender(<TickerLeadChart symbol="BHP.AX" series={series} chartEvent={{ ...event, timing: 'unknown' as 'after-close', nextSession: '2026-12-29' }} />);
+    expect(container.querySelector('[data-event]')).toBeNull();
+    expect(screen.queryByRole('link', { name: /Read original source/ })).toBeNull();
   });
 });
 

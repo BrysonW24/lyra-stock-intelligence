@@ -3,7 +3,7 @@
  * from, a sale at the latest price, and a limit, a stop or a stop-limit that waits. Waiting ones are then filled, shown
  * and cancelled in practice-orders.ts. All of it is pretend money: nothing here can reach a broker or asks a model.
  *
- * A sale is of every share held of one company, so there is no number to type. A waiting one is on the shares held when
+ * A market sale may close part of one position. Waiting sales cover the whole position. A waiting one is on the shares held when
  * it was placed. Any bought later are not in it.
  */
 import { getDashboardData } from '@/lib/data';
@@ -146,15 +146,23 @@ export type SoldNow =
 
 const NOT_SOLD = 'Nothing was sold';
 
-/** Sell everything held at the latest price. `seen` is what the ticket showed: anything else is looked at again first. */
-export async function sellPracticeNow(input: { symbol: string; shares: number; price: number; owner: string | null; now?: Date }): Promise<SoldNow> {
+/** Sell the selected practice shares at the latest checked price. `seen` is what the ticket showed: anything else is looked at again first. */
+export async function sellPracticeNow(input: { symbol: string; shares: number; quantity?: number; selectionId?: string; price: number; owner: string | null; now?: Date }): Promise<SoldNow> {
   const checked = await check(input.symbol, input.now ?? new Date());
   if (!('offer' in checked)) return { ok: false, reason: checked.reason };
   const { offer } = checked;
   if (offer.price !== input.price || Math.abs(offer.shares - input.shares) > 1e-6) {
     return { ok: false, checkAgain: true, reason: `${NOT_SOLD} yet.`, lines: ['The price or your shares have changed since you opened this.', "Today's figures are here now."] };
   }
-  const run = await runClose(offer.symbol, input.owner);
+  // SellTicket omits both fields for a full close. Never drop a partial sale's request ID.
+  if (input.quantity !== undefined || input.selectionId !== undefined) {
+    const quantity = input.quantity;
+    if (!input.selectionId || quantity === undefined || !Number.isFinite(quantity) ||
+        quantity <= 0 || quantity >= input.shares || quantity >= offer.shares) {
+      return { ok: false, look: true, reason: 'Check your practice account and open a new sale to choose shares again.' };
+    }
+  }
+  const run = await runClose(offer.symbol, input.owner, undefined, input.quantity === undefined ? undefined : { quantity: input.quantity, expectedShares: input.shares, selectionId: input.selectionId, expectedPrice: input.price });
   if (run.status === 'closed' && run.fill) {
     return { ok: true, symbol: offer.symbol, shares: run.fill.quantity, price: run.fill.fillPrice, currency: run.fill.currency ?? null, made: run.realisedPnl ?? null };
   }

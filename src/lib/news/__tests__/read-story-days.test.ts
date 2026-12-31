@@ -29,7 +29,7 @@ describe("every stored story of one company's last days read", () => {
 
   it("takes a second share class's read from the class it is counted under", async () => {
     held.client = fakeSupabase({ hype_scores: [read('GOOGL')], ticker_news_map: [tag('GOOG', 'Alphabet story', 5)] });
-    expect(await readStoryTags('GOOG')).toMatchObject({ status: 'read', tags: [{ headline: 'Alphabet story' }] });
+    expect(await readStoryTags('GOOG')).toMatchObject({ status: 'read', tags: [{ ticker: 'GOOG', headline: 'Alphabet story' }] });
   });
 
   it('is a failed read when either table does not answer, never a count of nought', async () => {

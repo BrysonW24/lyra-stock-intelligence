@@ -42,15 +42,20 @@ export function buildInvestigationGraph(findings: Finding[] = DEMO_FINDINGS): In
   const entityMap = new Map<string, Entity>();
   for (const f of findings) for (const e of f.entities) if (!entityMap.has(e.id)) entityMap.set(e.id, e);
 
+  const knownEvidence = new Set(findings.flatMap((f) => f.evidence.map((ev) => ev.id)));
+
   // 2. Dedup directed relationships by from|to|type; merge evidence + keep the strongest confidence.
   const edgeMap = new Map<string, GraphEdge>();
   for (const f of findings) {
     for (const r of f.relationships) {
       if (!entityMap.has(r.fromEntityId) || !entityMap.has(r.toEntityId)) continue;
-      const key = `${r.fromEntityId}|${r.toEntityId}|${r.relationshipType}`;
+      const evidenceIds = r.evidenceIds.filter((id) => knownEvidence.has(id));
+      if (r.evidenceIds.length > 0 && evidenceIds.length === 0) continue;
+      // IDs may contain delimiters. Keep both endpoints and the declared relationship distinct.
+      const key = JSON.stringify([r.fromEntityId, r.toEntityId, r.relationshipType]);
       const existing = edgeMap.get(key);
       if (existing) {
-        existing.evidenceIds = Array.from(new Set([...existing.evidenceIds, ...r.evidenceIds]));
+        existing.evidenceIds = Array.from(new Set([...existing.evidenceIds, ...evidenceIds]));
         existing.confidence = Math.max(existing.confidence, r.confidence);
       } else {
         edgeMap.set(key, {
@@ -58,7 +63,7 @@ export function buildInvestigationGraph(findings: Finding[] = DEMO_FINDINGS): In
           to: r.toEntityId,
           relationshipType: r.relationshipType,
           confidence: r.confidence,
-          evidenceIds: [...r.evidenceIds],
+          evidenceIds: [...evidenceIds],
         });
       }
     }

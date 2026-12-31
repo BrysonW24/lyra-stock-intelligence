@@ -61,7 +61,10 @@ const HOLIDAYS: Record<Exchange, ReadonlySet<string>> = { US: US_MARKET_HOLIDAYS
 /** YYYY-MM-DD is a day the exchange trades: not a weekend, not on its holiday list. */
 export function isTradingDayOn(date: string, exchange: Exchange): boolean {
   const [y, m, d] = date.split('-').map(Number);
-  const dow = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+  const day = new Date(Date.UTC(y, m - 1, d));
+  // Date.UTC rolls impossible dates into another month. Never call those sessions.
+  if (!Number.isFinite(day.getTime()) || day.toISOString().slice(0, 10) !== date) return false;
+  const dow = day.getUTCDay();
   return dow !== 0 && dow !== 6 && !HOLIDAYS[exchange].has(date);
 }
 

@@ -849,6 +849,28 @@ describe('a sale that waits, once its price is reached', () => {
     expect(order.bars.map((bar) => bar.day)).toEqual(['2026-12-08', '2026-12-09', '2026-12-10']);
   });
 
+  it('closes two pre-order fee-bearing lots once', async () => {
+    buyRow(2, 160, '2026-12-08T21:50:00Z', '2026-12-08');
+    expect(rowsOf('paper_positions')[0]).toMatchObject({ quantity: 8 });
+    await wait({ sells: 'stop', stop: 140 });
+    expect(orderRow()).toMatchObject({ quantity: 8 });
+    comes(GAP);
+    await account();
+    const closed = sold();
+    expect(closed).toHaveLength(2);
+    expect(closed.reduce((n, row) => n + Number(row.quantity), 0)).toBe(8);
+    expect(rowsOf('paper_positions')).toEqual([]);
+    const net = closed.reduce((n, row) => n + Number(row.realised_pnl), 0);
+    const order = await sale();
+    expect(order.outcome).toMatchObject({ state: 'filled', made: expect.any(Number) });
+    const gross = Number((order.outcome as { made: number }).made);
+    expect(gross).toBeGreaterThan(net);
+    await account();
+    expect(sold()).toHaveLength(2);
+    expect((await sale()).outcome).toMatchObject({ state: 'filled', made: gross });
+    expect(sold().reduce((n, row) => n + Number(row.realised_pnl), 0)).toBe(net);
+  });
+
   it('is a stop that sells at the stop when the day falls through it', async () => {
     await wait({ sells: 'stop', stop: 140 });
     comes(SLIDE);
@@ -906,6 +928,11 @@ describe('a sale that waits, once its price is reached', () => {
     await account();
     expect(sold()).toHaveLength(1);
     expect(orderRow().status).toBe('filled');
+    const first = structuredClone(sold()[0]);
+    expect(first.realised_pnl).toBe(-150.78);
+    expect((await sale(ID)).outcome).toMatchObject({ state: 'filled' });
+    await account(); // another request after the order has been read back
+    expect(sold()).toEqual([first]); // one close and one charge, no second fee
   });
 
   it('does nothing once it is cancelled', async () => {

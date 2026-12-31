@@ -114,23 +114,26 @@ describe('whether a linked account holds a friends read back', () => {
 describe('a database fault and the last known answer', () => {
   const stoppedTables = { notification_channels: [link('1001')], user_alert_preferences: [pref({ mute_all: true })] };
 
-  it('uses the last answer that worked: a chat that had stopped is held, every other chat is sent', async () => {
+  it('honours a remembered stop and distinguishes a successful unlinked lookup from a fault', async () => {
     const store = new CircleStore(fakeRedis().redis);
     const working = holdWithMemory(database(stoppedTables), store);
     expect(await working('1001', NOW_MS)).toBe('stopped');
     expect(await working('1002', NOW_MS)).toBeNull();
     const faulty = holdWithMemory(database(stoppedTables, 'telegram_chat_proofs'), store);
     expect(await faulty('1001', RETRY_MS)).toBe('stopped');
-    expect(await faulty('1002', RETRY_MS)).toBeNull();
-    // A friend who joined since the last good lookup is not on the list: sent as before.
-    expect(await faulty('1003', RETRY_MS)).toBeNull();
+    expect(await faulty('1002', RETRY_MS)).toBe('unreadable');
+    // The store's shared marker can exist even when this chat has never been checked.
+    expect(await faulty('1003', RETRY_MS)).toBe('unreadable');
+    expect(await working('1003', RETRY_MS)).toBeNull();
   });
 
   it('forgets a stop once a later lookup that works says the account started again', async () => {
     const store = new CircleStore(fakeRedis().redis);
     await holdWithMemory(database(stoppedTables), store)('1001', NOW_MS);
-    await holdWithMemory(database({ notification_channels: [link('1001')], user_alert_preferences: [pref()] }), store)('1001', NOW_MS);
-    expect(await holdWithMemory(database({}, 'telegram_chat_proofs'), store)('1001', RETRY_MS)).toBeNull();
+    const resumed = { notification_channels: [link('1001')], user_alert_preferences: [pref({ mute_all: false })] };
+    expect(await holdWithMemory(database(resumed), store)('1001', NOW_MS)).toBeNull();
+    expect(await store.lastKnownStop('1001')).toBe(false);
+    expect(await holdWithMemory(database({}, 'telegram_chat_proofs'), store)('1001', RETRY_MS)).toBe('unreadable');
   });
 
   it('still remembers on Monday morning what it learned on Friday evening', async () => {
@@ -143,16 +146,30 @@ describe('a database fault and the last known answer', () => {
     for (const seconds of lives) expect(seconds).toBeGreaterThan(weekend);
   });
 
-  it('answers unreadable only when nothing is remembered either', async () => {
+  it('answers unreadable when there is no memory', async () => {
     const store = new CircleStore(fakeRedis().redis);
     expect(await holdWithMemory(database({}, 'telegram_chat_proofs'), store)('1001', NOW_MS)).toBe('unreadable');
   });
 
-  it('does not remember quiet hours: in a fault, a chat that was only quiet is sent', async () => {
+  it('keeps quiet separate from Stop and retries a failed read until the window ends', async () => {
     const store = new CircleStore(fakeRedis().redis);
-    const london = { notification_channels: [link('1001')], user_alert_preferences: [pref({ timezone: 'Europe/London' })] };
+    const tables = { notification_channels: [link('1001')], user_alert_preferences: [pref({ quiet_end: '09:00:00' })] };
+    const first = NOW_MS - 30 * 60_000;
+    const retry = NOW_MS - 15 * 60_000;
+    expect(await holdWithMemory(database(tables), store)('1001', first)).toBe('quiet');
+    expect(await store.lastKnownStop('1001')).toBeNull();
+    expect(await holdWithMemory(database(tables, 'user_alert_preferences'), store)('1001', retry)).toBe('unreadable');
+    expect(await holdWithMemory(database(tables), store)('1001', NOW_MS)).toBeNull();
+  });
+
+  it('a prior clear lookup cannot override quiet hours during a later outage', async () => {
+    const store = new CircleStore(fakeRedis().redis);
+    const channels = [link('1001')];
+    const clear = { notification_channels: channels, user_alert_preferences: [pref()] };
+    const london = { notification_channels: channels, user_alert_preferences: [pref({ timezone: 'Europe/London' })] };
+    expect(await holdWithMemory(database(clear), store)('1001', NOW_MS)).toBeNull();
     expect(await holdWithMemory(database(london), store)('1001', NOW_MS)).toBe('quiet');
-    expect(await holdWithMemory(database(london, 'user_alert_preferences'), store)('1001', RETRY_MS)).toBeNull();
+    expect(await holdWithMemory(database(london, 'user_alert_preferences'), store)('1001', RETRY_MS)).toBe('unreadable');
   });
 
   it('keeps nothing about a friend who has left', async () => {
@@ -200,6 +217,7 @@ function circle() {
     groupChatId: null,
     updatesUrl: null,
     held,
+    destinationSlots: { reserve: async () => 'ticket', release: async () => {} },
     ...extra,
   });
   return { store, sent, io };
