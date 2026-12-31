@@ -10,6 +10,7 @@ import { removeOrderClaims } from '@/lib/ai/order-claims';
 import { guardWatchlistClaims, plainChips } from '@/lib/ai/watchlist-claims';
 import { guardStrongSetupClaims } from '@/lib/ai/strong-setup-claims';
 import { checkBreadth, plainHyphens } from '@/lib/ai/breadth';
+import { withBottleneckMonth } from '@/lib/ai/bottleneck-month';
 import { datedCatalystAnswer, removeSampleClaims } from '@/lib/ai/scan-basis';
 import { withSmallCompanyRisk } from '@/lib/ai/small-company-risk';
 import type { PromptSpec } from '@/lib/ai/model';
@@ -273,8 +274,10 @@ export const CHAT_ANSWER: PromptSpec<ChatInput, ChatAnswer> = {
     const dated = datedCatalystAnswer(honest.text, rendered.system);
     // "All 62 names rose" against a read of 43 up and 17 down: code puts the read's own count in its place.
     const breadth = checkBreadth(dated.text, rendered.system);
+    // A bottleneck score is June's, beside prices that are not: an answer that quotes one says so.
+    const month = withBottleneckMonth(breadth.text, rendered.system);
     // The accounts never back a score, and not while a stored check on them failed: code says which one.
-    const accounts = guardAccountsClaims(breadth.text, rendered.system, input.conversation.at(-1)?.content ?? '');
+    const accounts = guardAccountsClaims(month.text, rendered.system, input.conversation.at(-1)?.content ?? '');
     // Trading is off: a sentence that says an order was placed is replaced with the truth.
     const orders = removeOrderClaims(accounts.text, input.conversation.filter((m) => m.role === 'user').map((m) => m.content));
     // A small company is never named without what could go wrong with it: code adds the risk an answer left out.
@@ -305,6 +308,7 @@ export const CHAT_ANSWER: PromptSpec<ChatInput, ChatAnswer> = {
         ...(dated.noted ? ['catalyst_list_dated'] : []),
         ...(dated.corrected ? ['catalyst_nothing_coming'] : []),
         ...(breadth.corrected ? ['breadth_corrected'] : []),
+        ...(month.added ? ['bottleneck_month_added'] : []),
         ...(accounts.corrected ? ['accounts_claim'] : []),
         ...(orders.removed ? ['order_claim'] : []),
         ...(risk.added.length ? ['small_company_risk_added'] : []),

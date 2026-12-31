@@ -25,6 +25,7 @@ import {
 } from '@/lib/world-radar';
 import { GOV_AWARDS, GOV_AWARDS_SAMPLE } from '@/lib/gov-awards';
 import { SMART_MONEY, isExampleRow } from '@/lib/smart-money';
+import { RESEARCH_AS_OF } from '@/lib/research-as-of';
 import { backingFor, stageFor, type BackingOptions, type LifecycleStage } from '@/lib/small-cap-lifecycle';
 
 export type SignalKind =
@@ -155,11 +156,11 @@ function gatherPoints(company: ThemeCompany, momentum: number | undefined, nowMs
     push({ kind: 'institutional', headline: `${move.fund} ${move.action}`, detail: `${move.firm} reported ${move.action === 'new' ? 'a new' : 'a larger'} position in its ${move.form} for ${quarterEnded(move.periodEnd)}${move.comparedWith ? `, compared with ${quarterEnded(move.comparedWith)}` : ', since its previous filing'}`, date: move.filingDate, impact: move.action === 'new' ? 74 : 66, source: `${move.form}, ${quarterEnded(move.periodEnd)}`, freshness: 'live' });
   }
 
-  // Supply-chain bottleneck exposure (derived, undated).
+  // Supply-chain bottleneck exposure (derived; the score was set by hand, so its source says the month).
   const nodes = company.nodes.map(getNode).filter((n): n is NonNullable<ReturnType<typeof getNode>> => Boolean(n));
   const topNode = nodes.reduce<typeof nodes[number] | undefined>((best, n) => (!best || n.bottleneck > best.bottleneck ? n : best), undefined);
   if (topNode && topNode.bottleneck >= 60) {
-    push({ kind: 'bottleneck', headline: `${topNode.name} bottleneck (${topNode.bottleneck})`, detail: topNode.whyItMatters, impact: clamp(topNode.bottleneck * 0.8), source: 'supply-chain map', freshness: 'derived' });
+    push({ kind: 'bottleneck', headline: `${topNode.name} bottleneck (${topNode.bottleneck})`, detail: topNode.whyItMatters, impact: clamp(topNode.bottleneck * 0.8), source: `supply-chain map, scored by hand in ${RESEARCH_AS_OF}`, freshness: 'derived' });
   }
 
   // Technical momentum turning (derived from the live scanner - genuinely live when covered).

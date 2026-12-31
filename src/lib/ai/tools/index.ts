@@ -24,6 +24,8 @@ import { onePerName } from '@/lib/portfolio-totals';
 import { byScoreDesc, changeText, isKnown, knownScores, NO_SCORE_YET } from '@/lib/score-words';
 import { oneNameLimit } from '@/lib/size-limit';
 import { changesMoney } from '@/lib/symbols';
+import { RESEARCH_AS_OF } from '@/lib/research-as-of';
+import { handScored } from '@/lib/ai/bottleneck-month';
 
 /** Matches the agent registry's evidenceItemSchema: { id, text }. */
 export interface EvidenceItem {
@@ -35,13 +37,13 @@ export interface EvidenceItem {
 const CORPUS: EvidenceItem[] = (() => {
   const items: EvidenceItem[] = [];
   for (const t of THEMES) {
-    items.push({ id: `theme:${t.slug}`, text: `${t.name} theme (${t.maturity}, momentum ${Math.round(t.momentum)}/100): ${t.thesis} Bottlenecks: ${t.bottlenecks.join(', ')}. Falsifier: ${t.falsifier}` });
+    items.push({ id: `theme:${t.slug}`, text: `${t.name} theme (${t.maturity}, momentum ${Math.round(t.momentum)}/100, written in ${RESEARCH_AS_OF}): ${t.thesis} Bottlenecks: ${t.bottlenecks.join(', ')}. Falsifier: ${t.falsifier}` });
   }
   for (const c of THEME_COMPANIES) {
     items.push({ id: `company:${c.symbol}`, text: `${c.name} (${c.symbol}) - ${c.theme} theme, ${c.exposure} exposure: ${c.whyItMatters}` });
   }
   for (const n of SUPPLY_CHAIN_NODES) {
-    items.push({ id: `node:${n.id}`, text: `${n.name} (${n.theme} supply chain, bottleneck ${n.bottleneck}/100, scarcity ${n.scarcity}/100): ${n.whyItMatters}` });
+    items.push({ id: `node:${n.id}`, text: `${n.name} (${n.theme} supply chain, scarcity ${n.scarcity}/100, bottleneck ${handScored(n.bottleneck)}): ${n.whyItMatters}` });
   }
   // No IPO lines here: the bundled listings are samples. The stored table is added by the tool runtime (ai/ipo-facts.ts).
   for (const f of FINANCE_FACTS) {
@@ -305,6 +307,7 @@ export function readThemes(slug?: string) {
     maturity: t.maturity,
     momentum: Math.round(t.momentum),
     bottlenecks: t.bottlenecks,
+    writtenIn: RESEARCH_AS_OF,
     falsifier: t.falsifier,
   }));
 }

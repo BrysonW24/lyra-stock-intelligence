@@ -31,6 +31,7 @@ import { NEAR_LOW_PCT, RSI_BAND, VOLUME_CONFIRMS, rsiBandWord } from '@/lib/read
 import { formatCurrency, formatNumber, formatSignedPercent, formatVolumeRatio } from '@/lib/format';
 import { notedRisk, riskLine } from '@/lib/ai/small-company-risk';
 import { RESEARCH_AS_OF } from '@/lib/research-as-of';
+import { handScored } from '@/lib/ai/bottleneck-month';
 import { WATCHLIST_UNSEEN } from '@/lib/ai/watchlist-claims';
 import { THEME_COMPANIES, getTheme, getNodesForTheme, quarterEnded, fundStatusWords, type FundFilingsStatus, type StoredFundMove } from '@/lib/world-radar';
 import { buildEmergenceShortlist, LIFECYCLE_LABEL, REAL_BACKING_ONLY } from '@/lib/small-cap-lifecycle';
@@ -63,12 +64,12 @@ function buildThematicContext(symbols: string[]): string {
     if (company) {
       const theme = getTheme(company.theme);
       if (theme) {
-        parts.push(`theme "${theme.name}" (${theme.maturity}, momentum ${Math.round(theme.momentum)}/100): ${theme.thesis}`);
+        parts.push(`theme "${theme.name}" (${theme.maturity}, momentum ${Math.round(theme.momentum)}/100 in ${RESEARCH_AS_OF}): ${theme.thesis}`);
         const topNode = getNodesForTheme(company.theme)
           .slice()
           .sort((a, b) => b.bottleneck - a.bottleneck)[0];
         if (topNode && topNode.bottleneck >= 55) {
-          parts.push(`Key bottleneck - ${topNode.name} (${topNode.bottleneck}/100): ${topNode.whyItMatters}`);
+          parts.push(`Key bottleneck - ${topNode.name} (${handScored(topNode.bottleneck)}): ${topNode.whyItMatters}`);
         }
         if (theme.falsifier) parts.push(`Falsifier: ${theme.falsifier}`);
         parts.push(`exposure: ${company.exposure}.`);
@@ -76,7 +77,7 @@ function buildThematicContext(symbols: string[]): string {
     }
     if (parts.length) lines.push(`- ${symbol}: ${parts.join(' ')}`);
   }
-  return lines.length ? `THEMATIC CONTEXT (editorial, for your symbols):\n${lines.join('\n')}` : '';
+  return lines.length ? `THEMATIC CONTEXT (editorial, written in ${RESEARCH_AS_OF} and not today, for your symbols; say the month with any score here):\n${lines.join('\n')}` : '';
 }
 
 /**
