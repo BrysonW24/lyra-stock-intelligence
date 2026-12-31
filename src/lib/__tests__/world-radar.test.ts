@@ -158,6 +158,17 @@ describe('capital news happened when, and to whom, the row says', () => {
     expect(one('RDW')).toEqual([['US Air Force Research Laboratory', '2024-12-10', 45]]);
     expect(one('LEU')).toEqual([['US Department of Energy', '2025-06-20', 110]]);
   });
+  it('puts the enrichment money on the day it was awarded, not on the day four companies could start to bid', () => {
+    const fuel = events.filter(({ actor, node, symbol }) => actor === 'US Department of Energy' && node === 'nuc-enrichment-fuel' && !symbol);
+    expect(fuel.map(({ date, amountUsdM }) => [date, capitalAmount(amountUsdM)])).toEqual([['2026-01-05', 'US$2.7B'], ['2024-10-17', null]]);
+  });
+  it('gives what a purchase cost when it finished, and no total where the filing gives none', () => {
+    const paid = (id: string) => capitalAmount(events.find((event) => event.id === id)!.amountUsdM);
+    expect(paid('ce-2026-03-google-wiz-completed')).toBe('US$29.5B');
+    expect(paid('ce-2026-02-panw-cyberark-completed')).toBe('US$21.1B');
+    expect(paid('ce-2025-07-synopsys-ansys-close')).toBe('US$34.9B');
+    expect(paid('ce-2025-09-ionq-oxford-ionics')).toBeNull();
+  });
   it('never writes a notice as a contract, a conditional loan as money paid, or shares bought as a supply deal', () => {
     const title = (symbol: string) => events.filter((event) => event.symbol === symbol && event.sourceUrl).map((event) => [capitalAmount(event.amountUsdM), capitalEventWords(event)]);
     expect(title('OKLO')).toEqual([[null, 'notice of a contract with Oklo']]);
