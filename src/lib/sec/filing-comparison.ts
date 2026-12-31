@@ -161,7 +161,7 @@ export function comparisonFromRow(row: unknown): FilingComparison | null {
 
 const COLUMNS = 'accession,symbol,form,filed,url,earlier,corrected,state,reason,sections,read_at';
 /** The table is not there until migration 173 is applied. That is "no comparison", not a failed read. */
-const NO_TABLE = new Set(['PGRST205', '42P01']);
+export const NO_TABLE = new Set(['PGRST205', '42P01']);
 
 /** One report's comparison. Null when there is none; 'unread' when the store did not answer or holds one that cannot be shown. */
 export async function readFilingComparison(accession: string): Promise<FilingComparison | null | 'unread'> {
