@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Action, EmptyState, ListCard, Notice, PlainRow, SampleTag, SourceLine } from '@/components/ScreenKit';
 import { PageHeader } from '@/components/ScreenKitForms';
@@ -8,12 +8,12 @@ import { EvidenceTimeline } from '@/components/research/EvidenceTimeline';
 import { TryAgain } from '@/components/TryAgain';
 import { QuestionRow, SOURCES } from '@/components/research/QuestionRow';
 import { SaveQuestionSheet } from '@/components/research/QuestionSheets';
-import { figuresOf, lookWords, questionHref } from '@/components/research/question-words';
+import { figuresOf, lookWords, questionHref, UNDER_LIMIT } from '@/components/research/question-words';
 import type { CurrentSnapshot } from '@/components/research/ResearchQueueView';
 import { howItWorks } from '@/lib/how-it-works-links';
 import { localDayIso, noYear } from '@/lib/local-day';
-import { newOnes, OUTCOME_WORDS, tickerNow, type ResearchQuestion } from '@/lib/research-questions';
-import { useEvidence, useQuestions } from '@/lib/use-research-questions';
+import { crossedOnes, newOnes, OUTCOME_WORDS, tickerNow, type ResearchQuestion } from '@/lib/research-questions';
+import { useEvidence, useLimits, useQuestions } from '@/lib/use-research-questions';
 
 const Outline = () => (
   <div aria-hidden data-questions-outline className="terminal-panel grid gap-[12px] rounded-panel p-[16px]">
@@ -37,11 +37,13 @@ const EXAMPLE: ResearchQuestion = {
 };
 const EXAMPLE_END = new Date('2026-12-31T01:00:00Z');
 
-/** Saved, the Questions side (frame 1), with the archive one tap down. */
-export function QuestionsList({ current }: { current: Record<string, CurrentSnapshot> }) {
+/** Saved, the Questions side (frame 1), with the archive one tap down. `current` is null when the scan was not read. */
+export function QuestionsList({ current }: { current: Record<string, CurrentSnapshot> | null }) {
   const router = useRouter();
   const read = useQuestions();
   const { looks, looking, keeps, again } = useEvidence(read);
+  const scores = useMemo(() => current && Object.fromEntries(Object.entries(current).map(([symbol, row]) => [symbol, figuresOf(row)])), [current]);
+  const { limits, unchecked, unscored, checking, again: lookAtLimits } = useLimits(read, scores);
   const [saving, setSaving] = useState(false);
   if (read === null) return <Outline />;
 
@@ -50,7 +52,7 @@ export function QuestionsList({ current }: { current: Record<string, CurrentSnap
   const save = (
     <SaveQuestionSheet
       open={saving}
-      figuresFor={(symbol) => figuresOf(current[symbol])}
+      figuresFor={(symbol) => figuresOf(current?.[symbol])}
       onClose={() => setSaving(false)}
       onSaved={(id) => { setSaving(false); router.push(questionHref(id)); }}
     />
@@ -81,7 +83,7 @@ export function QuestionsList({ current }: { current: Record<string, CurrentSnap
 
   const rows = open.map((item) => {
     const symbol = tickerNow(item.symbol);
-    return { item, fresh: newOnes(item).length, words: lookWords(item, symbol ? looks.get(symbol) : undefined, looking || looks.size === 0) };
+    return { item, fresh: newOnes(item).length, under: crossedOnes(limits.get(item.id) ?? item.limits).length > 0, words: lookWords(item, symbol ? looks.get(symbol) : undefined, looking || looks.size === 0) };
   });
   // Said once over the list. A row whose own look failed never says "Nothing new".
   const missed = rows.filter(({ words }) => words.kind === 'trouble');
@@ -89,18 +91,28 @@ export function QuestionsList({ current }: { current: Record<string, CurrentSnap
     <>
       {read.state !== 'read' ? <NotRead /> : null}
       {keeps ? null : <Notice kind="trouble" headline="New evidence was not saved." lines={['This device would not store it.', 'What you had is still here.']} />}
-      {missed.length > 0 ? (
+      {missed.length > 0 || unchecked.size > 0 ? (
         <div className="grid gap-[8px]">
-          <Notice kind="caution" headline={missed.length === 1 ? missed[0]!.words.headline : 'New evidence did not load for every question.'} lines={missed.length === 1 && missed[0]!.words.line ? [missed[0]!.words.line] : undefined} />
-          <Action quiet wide onClick={again} disabled={looking}>{looking ? 'Checking' : 'Try again'}</Action>
+          {unchecked.size > 0 ? <Notice kind="caution" headline={unchecked.size === 1 ? 'The limits on one question were not checked.' : `The limits on ${unchecked.size} questions were not checked.`} lines={['Prices or scores did not load.']} /> : null}
+          {missed.length === 0 ? null : <Notice kind="caution" headline={missed.length === 1 ? missed[0]!.words.headline : 'New evidence did not load for every question.'} lines={missed.length === 1 && missed[0]!.words.line ? [missed[0]!.words.line] : undefined} />}
+          <Action quiet wide onClick={() => { again(); lookAtLimits(); if (scores === null) router.refresh(); }} disabled={looking || checking.size > 0}>{looking || checking.size > 0 ? 'Checking' : 'Try again'}</Action>
         </div>
       ) : null}
       <ListCard label="Your questions">
-        {rows.map(({ item, fresh, words }) => {
+        {rows.map(({ item, fresh, under, words }) => {
           const now = tickerNow(item.symbol);
           const moved = now && now !== item.symbol ? `${item.symbol} is now ${now}` : undefined;
-          const label = fresh > 0 ? `${fresh} new` : { looking: 'Checking', trouble: 'Not known if anything is new', none: 'Not looked for', nothing: words.short ?? 'Nothing new', found: 'Nothing new' }[words.kind];
-          return <QuestionRow key={item.id} item={item} second={fresh > 0 ? moved : [moved, label].filter(Boolean).join(' · ')} tag={fresh > 0 ? { label } : undefined} />;
+          const nothing = words.short ?? 'Nothing new';
+          const looked = { looking: 'Checking', trouble: 'Not known if anything is new', none: 'Not looked for', nothing, found: nothing }[words.kind];
+          // "Nothing new" is said only once the limits were looked at too, and never beside one that was crossed.
+          const quiet = looked === nothing;
+          const said = fresh > 0 ? null
+            : !quiet ? looked
+              : checking.has(item.id) ? 'Checking'
+                : unchecked.has(item.id) || unscored.has(item.id) ? nothing.replace(/^Nothing new/, 'No new evidence')
+                  : under ? null : looked;
+          const tag = [fresh > 0 ? `${fresh} new` : null, under ? UNDER_LIMIT : null].filter(Boolean).join(' · ');
+          return <QuestionRow key={item.id} item={item} second={[moved, said, unchecked.has(item.id) ? 'Limit not checked' : null, unscored.has(item.id) ? 'No score to check' : null].filter(Boolean).join(' · ') || undefined} tag={tag ? { label: tag } : undefined} />;
         })}
       </ListCard>
       <Action wide onClick={() => setSaving(true)}>Save a question</Action>
