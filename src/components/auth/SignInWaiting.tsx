@@ -80,7 +80,7 @@ export function SignInWaiting({ stage, tries, from, onTryAgain }: {
     <div data-testid="sign-in-waiting" className={up ? look.screen : `${look.screen} ${look.leaving}`} aria-hidden={up ? undefined : true}>
       <div aria-hidden className={look.band}>
         <div className={look.run}>
-          <svg className={look.tape} viewBox="0 0 1440 208">
+          <svg aria-hidden className={look.tape} viewBox="0 0 1440 208">
             <defs>
               {/* The brand's own colours, as BrandLogo has them: a stop's colour takes no token. */}
               <linearGradient id={`${id}-line`} x1="0" y1="0" x2="480" y2="0" gradientUnits="userSpaceOnUse" spreadMethod="repeat">
@@ -102,7 +102,7 @@ export function SignInWaiting({ stage, tries, from, onTryAgain }: {
       {/* The mark of BrandLogo, with its arrow in three strokes so it can draw itself. */}
       <div aria-hidden ref={mark} data-testid="sign-in-waiting-mark" className={look.mark}>
         <div className={look.fly}>
-          <svg viewBox="0 0 32 32">
+          <svg aria-hidden viewBox="0 0 32 32">
             <defs>
               <linearGradient id={`${id}-mark`} x1="0" y1="32" x2="32" y2="0" gradientUnits="userSpaceOnUse">
                 <stop stopColor="#3b5bdb" />

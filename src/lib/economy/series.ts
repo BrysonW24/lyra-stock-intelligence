@@ -66,7 +66,7 @@ export interface EconomySeriesDef {
 const ANA_RELEASE =
   'https://www.abs.gov.au/statistics/economy/national-accounts/australian-national-accounts-national-income-expenditure-and-product/latest-release';
 const CPI_RELEASE =
-  'https://www.abs.gov.au/statistics/economy/price-indexes-and-inflation/monthly-consumer-price-index-indicator/latest-release';
+  'https://www.abs.gov.au/statistics/economy/price-indexes-and-inflation/consumer-price-index-australia/latest-release';
 const LF_RELEASE =
   'https://www.abs.gov.au/statistics/labour/employment-and-unemployment/labour-force-australia/latest-release';
 const LF_UNDER_RELEASE =

@@ -9,7 +9,7 @@ import { SpanSwitch } from '@/components/ScreenKitForms';
 import { writtenDay } from '@/lib/local-day';
 import { currencyWord } from '@/lib/money-named';
 import { changeWords, markWords, priceMarks, priceWords, sharesWords, type Candles, type CandleSlot, type CandleView } from './candles';
-import type { Span } from './how-it-is-doing';
+import { ADJUSTED, type Span } from './how-it-is-doing';
 
 type Read = Extract<Candles, { status: 'read' }>;
 
@@ -64,6 +64,7 @@ export function CandlesBody({ symbol, candles, view, onSpan, chosen, onChoose, r
       </div>
       <p className="text-xs text-ink-3">
         Yahoo Finance daily prices, to {writtenDay(candles.through)}
+        <span className="block">{ADJUSTED}</span>
         {newest.soFar ? <span className="block">The last bar is the {view.each} so far.</span> : null}
       </p>
     </>
@@ -90,7 +91,7 @@ export function CandleDetails({ candles, view, chosen, reading, onLine }: { cand
             ) : null}
             <PlainRow tall strong name={closeWord(slot)} value={money(slot.close)} valueNote={change ? `${change.text} ${view.each === 'day' ? 'on the day' : 'in the week'}` : undefined} valueNoteTone={change?.tone} />
             {slot.shares === null ? null : <PlainRow tall strong name="Shares traded" second={view.usual ? `${view.usual.label}: ${sharesWords(view.usual.shares)}` : undefined} value={sharesWords(slot.shares)} />}
-            {pin ? <PlainRow tall number={pin.number} name={pin.title} second={pin.detail} /> : null}
+            {pin ? <PlainRow tall number={pin.number} name={pin.title} second={pin.detail} href={pin.href} external={pin.href !== undefined} /> : null}
           </ListCard>
         </div>
       ) : null}

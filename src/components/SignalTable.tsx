@@ -35,7 +35,7 @@ import { isPennyPrice } from '@/lib/preferences/penny';
 import { RsiFigureSource } from '@/components/RsiFigureSource';
 import { loadDeviceProfile } from '@/lib/preferences/device';
 import type { CapTier } from '@/lib/preferences/profile';
-import { byChangeDesc, byScoreDesc, changeText, isKnown, scoreText } from '@/lib/score-words';
+import { byChangeDesc, byScoreThenTicker, byTicker, changeText, isKnown, knownAsc, knownDesc, scoreText } from '@/lib/score-words';
 
 // Per-column plain-English help + the academy module it deep-links to. Native title=
 // tooltips read this on hover; the header "?" drawer renders the same set so the two
@@ -321,16 +321,17 @@ export function SignalTable({
 
         return true;
       })
+      // By ticker first, as Radar's list does, so names level on any sort come out A to Z.
+      .sort(byTicker)
       .sort((a, b) => {
         // Biggest rise first; a first scan has no change, so it goes last.
         if (sort === 'delta') return byChangeDesc(a, b);
-        if (sort === 'ticker') return a.symbol.localeCompare(b.symbol);
-        if (sort === 'rsi') return a.rsi - b.rsi;
-        if (sort === 'low') return a.distanceFromLow - b.distanceFromLow;
-        if (sort === 'volume') return b.volumeRatio - a.volumeRatio;
-        if (sort === 'size') return (tiers.get(b.symbol)?.marketCapUsdM ?? -1) - (tiers.get(a.symbol)?.marketCapUsdM ?? -1) || byScoreDesc(a, b);
-        // Match RadarList on equal scores. Size preferences keep their existing order.
-        return byScoreDesc(a, b) || (sort === 'score' ? a.symbol.localeCompare(b.symbol) : 0);
+        if (sort === 'ticker') return byTicker(a, b);
+        if (sort === 'rsi') return knownAsc(a.rsi, b.rsi);
+        if (sort === 'low') return knownAsc(a.distanceFromLow, b.distanceFromLow);
+        if (sort === 'volume') return knownDesc(a.volumeRatio, b.volumeRatio);
+        if (sort === 'size') return (tiers.get(b.symbol)?.marketCapUsdM ?? -1) - (tiers.get(a.symbol)?.marketCapUsdM ?? -1) || byScoreThenTicker(a, b);
+        return byScoreThenTicker(a, b);
       });
     return sort === 'mine' ? bySizeChoice(sorted, (row) => row.symbol, tiers, chosenSizes, (row) => isPennyPrice(row.symbol, row.close, usdPer)) : sorted;
   }, [chosenSizes, filter, portfolioSet, search, signals, sort, tiers, usdPer, watchlistSet]);
@@ -357,7 +358,7 @@ export function SignalTable({
         {!compact && (
           <div className="flex flex-wrap items-center gap-2">
             <label className="flex h-[44px] items-center gap-2 rounded-cell border border-line-strong bg-panel px-2 text-[11px] max-md:text-xs text-ink-3 sm:h-8">
-              <Search size={14} />
+              <Search aria-hidden size={14} />
               <input
                 className="w-32 bg-transparent font-mono text-base text-ink-title outline-none placeholder:text-ink-dim sm:text-xs"
                 aria-label="Search by ticker or company"
@@ -367,7 +368,7 @@ export function SignalTable({
               />
             </label>
             <label className="flex h-[44px] items-center gap-2 rounded-cell border border-line-strong bg-panel px-2 text-[11px] max-md:text-xs text-ink-3 sm:h-8">
-              <ListFilter size={14} />
+              <ListFilter aria-hidden size={14} />
               <select aria-label="Sort signals by" className="bg-transparent font-mono text-base text-ink-title outline-none sm:text-xs" value={sort} onChange={(event) => setSort(event.target.value as SortMode)}>
                 <option value="score">Score</option>
                 <option value="delta">Score Delta</option>
@@ -393,7 +394,7 @@ export function SignalTable({
               className="hidden h-8 items-center gap-2 rounded-cell border border-line-strong bg-panel px-2 text-[11px] max-md:text-xs text-ink-2 transition hover:text-ink md:flex"
               onClick={() => setDense((value) => !value)}
             >
-              <Rows3 size={14} />
+              <Rows3 aria-hidden size={14} />
               {dense ? 'Compact' : 'Comfort'}
             </button>
           </div>
@@ -466,7 +467,7 @@ export function SignalTable({
           <thead className="sticky top-0 z-10 bg-chrome font-mono uppercase text-ink-3">
             <tr>
               <th className={`${rowPadding} ${head('ticker')} sticky left-0 z-20 bg-chrome font-semibold`}>
-                <span className="inline-flex items-center gap-1"><Pin size={12} /> Ticker</span>
+                <span className="inline-flex items-center gap-1"><Pin aria-hidden size={12} /> Ticker</span>
               </th>
               <th className={`${rowPadding} ${head('company')} font-semibold`}>Company</th>
               <th className={`${rowPadding} ${head('price')} font-semibold`}>Price</th>
@@ -515,7 +516,7 @@ export function SignalTable({
                   <Link prefetch={false} href={`/tickers/${signal.symbol}`} className="group inline-flex items-center gap-1.5 max-lg:min-h-11">
                     <TickerLogo symbol={signal.symbol} companyName={signal.companyName} size={16} />
                     {signal.symbol}
-                    <ArrowUpRight className="opacity-0 transition group-hover:opacity-100" size={12} />
+                    <ArrowUpRight aria-hidden className="opacity-0 transition group-hover:opacity-100" size={12} />
                   </Link>
                 </td>
                 <td className={`${rowPadding} ${cell('company')} truncate text-ink-2`}>
@@ -536,7 +537,7 @@ export function SignalTable({
                     title="Explain this signal and its figure sources"
                     className="grid h-11 w-11 place-items-center rounded-cell border border-line-strong bg-panel text-ink-3 transition hover:border-line-hair hover:text-ink"
                   >
-                    <Info size={13} />
+                    <Info aria-hidden size={13} />
                   </button>
                 </td>
                 <td className={`${rowPadding} ${cell('action')} text-accent`}>

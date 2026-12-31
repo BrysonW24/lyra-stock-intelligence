@@ -50,6 +50,8 @@ export interface EconomyObservation {
   /** Period exactly as the agency labels it: "2026-Q2", "2026-09". Never reformatted away. */
   period: string;
   value: number;
+  /** The agency's own mark on this figure, when it gives one. A forecast is never an observation (abs.ts). */
+  status?: 'preliminary' | 'revised';
 }
 
 /** A single indicator, ready to render and ready to audit. */
@@ -71,11 +73,15 @@ export interface EconomyIndicator {
    * `via` is the RBA table it was read from ("G4") when the agency's own figure came through the RBA (stand-ins.ts).
    */
   kept?: { readAt: string; newerDue?: string; via?: string };
+  /** The agency's own mark on `value`, when it gives one. */
+  status?: EconomyObservation['status'];
+  /** The day the RBA dated the table `value` was read from (ISO). The ABS gives no such day with its figures. */
+  published?: string;
   /** What this measures - one sentence, read once, no jargon. */
   measures: string;
   /** Publishing agency. */
-  agency: 'ABS' | 'RBA';
-  /** The exact dataflow + series key (ABS) or table + series id (RBA) behind `value`. */
+  agency: 'ABS' | 'RBA' | 'BLS';
+  /** The exact dataflow + series key (ABS), table + series id (RBA) or series id (BLS) behind `value`. */
   seriesKey: string;
   /** The agency's own release page for this series. */
   sourceUrl: string;

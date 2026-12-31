@@ -57,7 +57,7 @@ const DEALS = [
   { title: 'Wiz', second: 'By Google, March 2026', value: 'US$32B', tag: { label: 'Finished', kind: 'good' }, from: ['wiz-deal', 'wiz-done'] },
   { title: 'CyberArk', second: 'By Palo Alto, February 2026', value: 'US$25B', tag: { label: 'Finished', kind: 'good' }, from: ['cyberark-deal', 'cyberark-done'] },
   { title: 'Armis', second: 'By ServiceNow, April 2026', value: 'US$7.75B', tag: { label: 'Finished', kind: 'good' }, from: ['armis-deal'] },
-  { title: 'Varonis', second: 'By Proofpoint', value: 'US$6.3B', tag: { label: 'Not finished', kind: 'caution' }, from: ['varonis-deal'] },
+  { title: 'Varonis', second: 'By Proofpoint, December 2026', value: 'US$6.3B', tag: { label: 'Finished', kind: 'good' }, from: ['varonis-deal', 'varonis-done'] },
   { title: 'Dragos, runZero, NetRise', second: 'By Accenture, most of Dragos', value: 'US$4.175B', tag: { label: 'Finished', kind: 'good' }, from: ['accenture-deals'] },
   { title: 'Securiti AI', second: 'By Veeam, December 2025', value: 'US$1.725B', tag: { label: 'Finished', kind: 'good' }, from: ['securiti-deal'] },
 ] as const satisfies readonly FactRow<string>[];
@@ -131,6 +131,7 @@ export const cybersecurity = themeFacts({
     'cyberark-done': { name: 'Palo Alto Networks, on finishing CyberArk', url: 'https://www.paloaltonetworks.com/company/press/2026/palo-alto-networks-completes-acquisition-of-cyberark-to-secure-the-ai-era', dated: '11 February 2026' },
     'armis-deal': { name: 'ServiceNow, on Armis', url: 'https://www.stocktitan.net/news/NOW/service-now-completes-armis-acquisition-closing-the-gap-between-mmozb1agzgx6.html', dated: '20 April 2026', how: 'reprinted' },
     'varonis-deal': { name: 'Proofpoint, on Varonis', url: 'https://www.proofpoint.com/us/newsroom/press-releases/proofpoint-acquire-varonis-creating-global-leader-data-and-ai-security', dated: '15 October 2026' },
+    'varonis-done': { name: 'Proofpoint, on finishing Varonis', url: 'https://www.globenewswire.com/news-release/2026/12/28/3427723/0/en/proofpoint-completes-acquisition-of-varonis.html', dated: '28 December 2026' },
     'accenture-deals': { name: 'Accenture, on Dragos, runZero and NetRise', url: 'https://newsroom.accenture.com/news/2026/accenture-to-strengthen-critical-infrastructure-defense-with-end-to-end-cybersecurity-platform-in-age-of-ai-driven-cyber-threats-and-geopolitical-risk', dated: '18 June 2026, with a later note' },
     'securiti-deal': { name: 'SecurityBrief, on Securiti AI', url: 'https://securitybrief.co.uk/story/veeam-completes-usd-1-725b-ai-security-takeover', dated: '17 December 2025', how: 'news report' },
     'cyera-dec': { name: 'Cyera', url: 'https://www.cyera.com/press-releases/cyera-raises-1-billion-to-deliver-the-intelligent-platform-needed-to-secure-the-agentic-enterprise', dated: '16 December 2026' },
@@ -343,13 +344,14 @@ export const cybersecurity = themeFacts({
             {
               kind: 'card', label: 'The biggest is not finished', figure: 'US$43.9B', note: 'CrowdStrike for Zscaler, paid in shares',
               foot: ['Agreed deals still need approval.', 'Joined a stock market in 2026: none found.'],
-              from: ['zscaler-deal', 'varonis-deal', 'wiz-deal', 'wiz-done', 'cyberark-deal', 'cyberark-done', 'armis-deal'],
+              from: ['zscaler-deal', 'varonis-deal', 'varonis-done', 'wiz-deal', 'wiz-done', 'cyberark-deal', 'cyberark-done', 'armis-deal'],
               chart: { kind: 'bubbles', groups: [
                 { name: 'Agreed, not finished', finished: false, items: [
-                  { value: 43.9, text: '$43.9B', name: 'Zscaler, by CrowdStrike' }, { value: 6.3, text: '$6.3B', name: 'Varonis, by Proofpoint' },
+                  { value: 43.9, text: '$43.9B', name: 'Zscaler, by CrowdStrike' },
                 ] },
                 { name: 'Finished in 2026', finished: true, items: [
                   { value: 32, text: '$32B', name: 'Wiz, by Google' }, { value: 25, text: '$25B', name: 'CyberArk, by Palo Alto' }, { value: 7.75, text: '$7.75B', name: 'Armis, by ServiceNow' },
+                  { value: 6.3, text: '$6.3B', name: 'Varonis, by Proofpoint' },
                 ] },
               ] },
             },
@@ -403,7 +405,6 @@ export const cybersecurity = themeFacts({
         },
         {
           kind: 'rows', title: "What's next", rows: [
-            { title: 'Varonis deal', second: 'Expected by then', when: { top: 'Jun', bottom: '2027', sure: false }, from: ['varonis-deal'] },
             // Worked out: "the second half of CrowdStrike's 2028 financial year", which ends in January 2028.
             { title: 'Zscaler deal', second: 'Expected by then', when: { top: 'Jan', bottom: '2028', sure: false }, from: ['zscaler-deal'] },
           ],

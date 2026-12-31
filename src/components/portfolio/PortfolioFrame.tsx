@@ -5,7 +5,7 @@ import { HeadlineFigure, kitLabelClass } from '@/components/ScreenKit';
 import { Sentences } from '@/components/Sentences';
 import { formatSharePrice, formatPercent } from '@/lib/format';
 import type { DailyRates } from '@/lib/market/aud-per-usd';
-import { compareWithIndex, coverWords, gapWords, leftOutWords, notCompared, notComparedWords, spread, type IndexSeries, type Share } from '@/lib/portfolio-frame';
+import { compareWithIndex, coverWords, gapWords, leftOutWords, notCompared, notComparedWords, spread, themeRows, type IndexSeries, type Share } from '@/lib/portfolio-frame';
 import { isPriced, splitsUnchecked, uniqueNames } from '@/lib/portfolio-totals';
 import { holdingsKey, requestHoldingActions, type ActionsBySymbol } from '@/lib/request-holding-actions';
 import { dayWords } from '@/lib/track-record';
@@ -95,7 +95,7 @@ export function PortfolioFrame({ holdings, account = false, salesKept = false, b
 
   if (market === null) return <StateFrame title="Your portfolio as a whole" state={{ kind: 'loading' }}>{null}</StateFrame>;
   const known = market === 'unreadable' ? null : market;
-  const { totalAud, byName, byTheme, byCurrency, leftOut } = spread(holdings, known?.audPerUsd ?? null);
+  const { totalAud, byName, byTheme, severalThemesPct, byCurrency, leftOut } = spread(holdings, known?.audPerUsd ?? null);
   const compared = known ? compareWithIndex(holdings, known.indices, known.funds, actions) : [];
   // A read that failed outright leaves every currency without its index, and each is told so.
   const missing = notCompared(holdings, compared, known?.indices ?? {});
@@ -134,13 +134,17 @@ export function PortfolioFrame({ holdings, account = false, salesKept = false, b
               <p className="text-xs uppercase tracking-[0.12em] text-ink-3">By name</p>
               {unchecked !== 'pending' && <PartOfWholeBar currency="AUD" parts={byName.map((row) => ({ label: row.name, value: totalAud * row.percent / 100 }))} />}
             </div>
-            <Shares title="By theme" rows={byTheme} pending={unchecked === 'pending'} />
+            <Shares title="By theme" rows={themeRows(byTheme, TOP)} pending={unchecked === 'pending'} />
             <div>
               <p className="text-xs uppercase tracking-[0.12em] text-ink-3">By currency</p>
               {unchecked !== 'pending' && <PartOfWholeBar currency="AUD" parts={byCurrency.map((row) => ({ label: row.name, value: totalAud * row.percent / 100 }))} />}
             </div>
           </div>
-          <p className="mt-2 text-[12px] text-ink-3">A company can sit in more than one theme.</p>
+          <p className="mt-2 text-[12px] text-ink-3">
+            {severalThemesPct > 0 && unchecked !== 'pending'
+              ? `${severalThemesPct < 1 ? 'Under 1%' : share(severalThemesPct)} is in more than one theme, so it is counted in each.`
+              : 'A company can sit in more than one theme.'}
+          </p>
         </>
       )}
       {leftOut.length > 0 && (

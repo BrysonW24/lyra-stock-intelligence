@@ -87,7 +87,7 @@ export function Insight() {
               Insight
             </button>
             <button type="button" onClick={toggle} aria-label="Switch insight view" className={`inline-flex h-11 w-11 items-center justify-center text-ink-dim transition hover:text-ink-2 max-sm:min-w-[28px] ${TAP}`}>
-              <Settings2 size={11} />
+              <Settings2 aria-hidden size={11} />
             </button>
           </>
         }
@@ -117,7 +117,7 @@ export function Insight() {
     >
       <div className="flex items-center gap-1.5 flex-wrap">
         <span className="grid h-6 w-6 shrink-0 place-items-center rounded-cell border border-line-strong bg-panel text-accent">
-          <Lightbulb size={13} />
+          <Lightbulb aria-hidden size={13} />
         </span>
         <button type="button" onClick={toggle} title="Switch to slider" className="inline-flex min-h-[44px] items-center text-xs font-semibold uppercase tracking-[0.16em] text-ink-3 transition hover:text-ink">
           Insight
@@ -146,7 +146,7 @@ export function Insight() {
           <span className="ml-auto font-mono text-xs text-ink-3">tap for another</span>
         )}
         <button type="button" onClick={toggle} aria-label="Switch insight view" title="Switch view" className={`inline-flex h-11 w-11 items-center justify-center text-ink-dim transition hover:text-ink-2 ml-2 max-sm:min-w-[28px] ${TAP}`}>
-          <Settings2 size={12} />
+          <Settings2 aria-hidden size={12} />
         </button>
       </div>
       <button type="button" onClick={() => order.length && setPos((p) => p + 1)} className="mt-2 block w-full text-left">

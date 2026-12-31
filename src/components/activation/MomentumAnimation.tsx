@@ -69,7 +69,7 @@ export function MomentumAnimation({ onComplete }: MomentumAnimationProps) {
           </div>
         </div>
         <div className="relative">
-          <svg viewBox="0 0 600 190" width="100%" height="120" preserveAspectRatio="none" className="w-full" shapeRendering="geometricPrecision">
+          <svg aria-hidden viewBox="0 0 600 190" width="100%" height="120" preserveAspectRatio="none" className="w-full" shapeRendering="geometricPrecision">
             <defs>
               <linearGradient id="momLine" x1="0" y1="0" x2="600" y2="0" gradientUnits="userSpaceOnUse">
                 <stop offset="0%" stopColor="var(--lyra-blue-focus)" />
@@ -131,7 +131,7 @@ export function MomentumAnimation({ onComplete }: MomentumAnimationProps) {
             <p className="text-sm text-pending">46 <span className="text-positive">↑</span></p>
           </div>
           <div className="relative">
-          <svg viewBox="0 0 280 86" width="100%" height="64" className="block w-full" shapeRendering="geometricPrecision">
+          <svg aria-hidden viewBox="0 0 280 86" width="100%" height="64" className="block w-full" shapeRendering="geometricPrecision">
             <rect x="0" y="0" width="280" height="22" fill="var(--lyra-positive)" opacity="0.05" />
             <rect x="0" y="64" width="280" height="22" fill="var(--lyra-negative)" opacity="0.06" />
             {[['70', 22], ['50', 43], ['30', 64]].map(([lbl, y]) => (
@@ -167,7 +167,7 @@ export function MomentumAnimation({ onComplete }: MomentumAnimationProps) {
             <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-ink-3">MACD (12,26,9)</p>
             <p className="text-sm text-positive">-0.03 ↑</p>
           </div>
-          <svg viewBox="0 0 280 86" width="100%" height="64" className="w-full" shapeRendering="geometricPrecision">
+          <svg aria-hidden viewBox="0 0 280 86" width="100%" height="64" className="w-full" shapeRendering="geometricPrecision">
             <line x1="0" x2="280" y1="50" y2="50" stroke="var(--lyra-hairline)" strokeWidth="1" shapeRendering="crispEdges" />
             {[-26, -22, -17, -12, -7, -3, 1, 4].map((h, i) => {
               const x = 12 + i * 33;

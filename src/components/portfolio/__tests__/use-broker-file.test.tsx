@@ -81,6 +81,21 @@ describe('a broker file', () => {
     expect(onDevice()).toEqual([['NVDA', 3]]);
   });
 
+  it.each([['no answer'], ['an answer that could not say']])('%s keeps its rows, says it may have been saved, and has the holdings read again', async (how) => {
+    configured.value = true;
+    const { result, onSaved } = await opened();
+    vi.stubGlobal('fetch', async () => {
+      if (how === 'no answer') throw new TypeError('Failed to fetch');
+      return new Response(JSON.stringify({ ok: false, unsure: true, error: 'Lyra could not confirm this file was saved.' }));
+    });
+    await act(() => result.current.save());
+    expect(result.current.trouble).toEqual({ kind: 'unreachable' });
+    expect(result.current.outcome).toBeNull();
+    expect([...result.current.byName.keys()]).toEqual(['CBA.AX', 'BHP.AX']);
+    expect(onSaved).toHaveBeenCalledTimes(1);
+    expect(onDevice()).toEqual([]);
+  });
+
   it('the account refused keeps its rows on screen to try again', async () => {
     configured.value = true;
     answer = { ok: false, error: 'Not now.' };

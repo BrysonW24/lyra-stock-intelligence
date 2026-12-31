@@ -259,7 +259,7 @@ export function CommandLayout({ sections, leading, afterHeader, afterBook, asked
           title="Refresh - re-pull the latest scan"
           className="grid h-11 w-11 shrink-0 place-items-center rounded-control border border-line-strong bg-panel text-ink-3 transition hover:border-line-hair hover:text-ink disabled:opacity-60"
         >
-          <RefreshCw size={ICON.small} strokeWidth={ICON.stroke} className={refreshing ? 'animate-spin' : ''} />
+          <RefreshCw aria-hidden size={ICON.small} strokeWidth={ICON.stroke} className={refreshing ? 'animate-spin' : ''} />
         </button>
         <Action quiet className="shrink-0" onClick={() => setOpen(true)}>
           <SlidersHorizontal size={ICON.small} strokeWidth={ICON.stroke} aria-hidden /> Customise

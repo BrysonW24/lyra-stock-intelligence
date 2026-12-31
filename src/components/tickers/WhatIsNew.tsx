@@ -46,7 +46,8 @@ export async function WhatIsNew({ symbol }: { symbol: string }) {
 }
 
 /**
- * Results have no dot on the price line, so the other rows keep their numbers when it joins them. Older quarters came with
+ * The line was numbered before these results were read, so they join with no dot and the other rows keep their numbers.
+ * The next view has them from the start, with a dot when SEC's time for the report is known. Older quarters came with
  * them, so the full list is looked at again. When that second look fails, in whole or in part, the first answer stands:
  * the row never goes away because a read did not come back.
  */

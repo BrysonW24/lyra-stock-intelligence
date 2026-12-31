@@ -91,6 +91,13 @@ describe('HoldingsEditor', () => {
     render(<HoldingsEditor data={{ ...account([]), unavailable: true } as unknown as DashboardData} />);
     expect(await screen.findByText('Could not read your holdings.')).toBeTruthy();
     expect(screen.queryByText('No holdings yet.')).toBeNull();
+    // One blue button on a screen: Try again. Add holding is quiet until the read works.
+    const blue = () => screen.getAllByRole('button').filter((button) => button.className.includes('--lyra-brand-gradient')).map((button) => button.textContent);
+    expect(blue()).toEqual(['Try again']);
+    cleanup();
+    render(<HoldingsEditor data={account([])} />);
+    await screen.findByText('No holdings yet.');
+    expect(blue()).toEqual(['Add holding']);
   });
 
   it('retries a failed holdings read, reports another failed snapshot, and writes nothing', async () => {
@@ -230,6 +237,32 @@ describe('HoldingsEditor', () => {
     press('Add holding');
     await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Saved ZZZ.'));
     expect(loadLocalHoldings()).toEqual([{ symbol: 'ZZZ', quantity: 1000, averageBuyPrice: 12.5 }]);
+  });
+
+  it.each([['no answer came'], ['Lyra could not confirm it']])('when %s, reads the holdings again, so a new one that was saved cannot be added twice', async (how) => {
+    refresh.mockReset();
+    const unsure = 'Lyra could not confirm ZZZ was saved, so check your portfolio before you try again.';
+    let sent = 0;
+    vi.stubGlobal('fetch', async (url: string) => {
+      // Only a save is counted: typing a code can look names up too.
+      if (url !== '/api/portfolio') return { ok: true, json: async () => ({}) };
+      sent += 1;
+      if (how === 'no answer came') throw new TypeError('Failed to fetch');
+      return { json: async () => ({ ok: false, unsure: true, error: unsure }) };
+    });
+    const view = render(<HoldingsEditor data={account([])} />);
+    press('Add holding');
+    type(/ticker/i, 'zzz');
+    type(/quantity/i, '2');
+    type(/average buy price/i, '3');
+    press('Add holding');
+    expect((await screen.findByRole('alert')).textContent).toContain(how === 'no answer came' ? 'Could not reach Lyra, so check your holdings before you try again.' : unsure);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    // What the account says now: it had been saved.
+    view.rerender(<HoldingsEditor data={account([{ id: 'new', symbol: 'ZZZ', quantity: 2, averagePrice: 3 }])} />);
+    expect(await screen.findByText(/ZZZ is already in your holdings/)).toBeTruthy();
+    press('Add holding');
+    expect(sent).toBe(1);
   });
 
   it('changes a holding and keeps its note and fee', async () => {

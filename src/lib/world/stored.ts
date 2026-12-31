@@ -169,6 +169,8 @@ export type RecordedCloses = { status: 'unconfigured' } | { status: 'failed' } |
 
 /** Two weeks of calendar days: at least two recorded sessions for every market, holidays included. */
 const RECORDED_WINDOW_DAYS = 14;
+/** Pages of kept readings one earlier view may ask for: six futures over six months are under one page, before any rewrite. */
+const REPLAY_PAGES = 5;
 
 /** One kept read per question asked (the symbols and how far back): the card's fortnight and the tiles' 30 sessions do not push each other out. */
 const recordedMemo = new Map<string, { at: number; series: Map<string, StoredSeries> }>();
@@ -185,7 +187,7 @@ export function recordedClosesKeptForTests(): number {
 const isCalendarDay = (day: string) => /^\d{4}-\d{2}-\d{2}$/.test(day) && new Date(day).toJSON()?.slice(0, 10) === day;
 
 /** The recorder keeps a round-the-clock future only after its local day ends.
- * read_at dates the stored version. A later rewrite cannot prove an earlier price. */
+ * read_at dates the stored version. A later rewrite cannot prove an earlier price: that is in world_session_versions. */
 function recordedFutureBy(row: Row, nowMs: number, replay: boolean): boolean {
   if (!isCalendarDay(row.session_date) || typeof row.read_at !== 'string' || typeof row.timezone !== 'string' || !row.timezone) return false;
   // The worker also writes 'UTC' when the provider omitted its zone. A historical replay
@@ -203,6 +205,17 @@ function recordedFutureBy(row: Row, nowMs: number, replay: boolean): boolean {
   } catch {
     return false;
   }
+}
+
+/** The newest reading of each session. A close that was rewritten has a row for each reading made by the cutoff. */
+function newestReadings(rows: Row[]): Row[] {
+  const newest = new Map<string, Row>();
+  for (const row of rows) {
+    const key = `${row.symbol} ${row.session_date}`;
+    const seen = newest.get(key);
+    if (!seen || Date.parse(row.read_at!) >= Date.parse(seen.read_at!)) newest.set(key, row);
+  }
+  return [...newest.values()];
 }
 
 /**
@@ -233,20 +246,36 @@ export async function readRecordedCloses(
   const upper = throughDay
     ? `&session_date=lte.${encodeURIComponent(throughDay)}&read_at=lte.${encodeURIComponent(new Date(nowMs).toISOString())}`
     : '';
-  const query = `select=${fields}&symbol=in.${list}&session_date=gte.${since}${upper}&order=symbol,session_date&limit=${PAGE}`;
+  const replay = throughDay !== undefined && reuse === 'exact';
+  // A session can have several readings, so their time settles the order and no page repeats or misses one.
+  const query = `select=${fields}&symbol=in.${list}&session_date=gte.${since}${upper}&order=symbol,session_date${replay ? ',read_at' : ''}&limit=${PAGE}`;
+  const signal = AbortSignal.timeout(TIMEOUT_MS);
+  const ask = (table: string, page = 0) => fetchImpl(`${url}/rest/v1/${table}?${query}${page ? `&offset=${page * PAGE}` : ''}`, {
+    headers: { apikey: key, Authorization: `Bearer ${key}` },
+    cache: 'no-store',
+    signal,
+  });
   try {
-    const res = await fetchImpl(`${url}/rest/v1/world_sessions?${query}`, {
-      headers: { apikey: key, Authorization: `Bearer ${key}` },
-      cache: 'no-store',
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
+    // An earlier moment is read from every reading kept (migration 167). Until that is applied there is only the last one.
+    let table = replay ? 'world_session_versions' : 'world_sessions';
+    let res = await ask(table);
+    if (replay && res.status === 404) res = await ask((table = 'world_sessions'));
     if (!res.ok) return { status: 'failed' };
     const rows = (await res.json()) as unknown;
     if (!Array.isArray(rows)) return { status: 'failed' };
+    for (let page = 1, full = rows.length >= PAGE; replay && full; page += 1) {
+      // Past the last page allowed the newest closes may be missing, and an old one must not pass for the last.
+      if (page === REPLAY_PAGES) return { status: 'failed' };
+      const next = await ask(table, page);
+      const more = next.ok ? ((await next.json()) as unknown) : null;
+      if (!Array.isArray(more)) return { status: 'failed' };
+      rows.push(...more);
+      full = more.length >= PAGE;
+    }
     // Check returned rows before selecting the latest two, even if the store ignored its filters.
     const eligible = throughDay
-      ? (rows as Row[]).filter((row) => typeof row?.session_date === 'string'
-        && row.session_date >= since && row.session_date <= throughDay && recordedFutureBy(row, nowMs, reuse === 'exact'))
+      ? newestReadings((rows as Row[]).filter((row) => typeof row?.session_date === 'string'
+        && row.session_date >= since && row.session_date <= throughDay && recordedFutureBy(row, nowMs, reuse === 'exact')))
       : rows as Row[];
     const series = toSeries(eligible);
     // A read too old to be handed back is dropped, so the kept reads never outgrow the questions asked lately.

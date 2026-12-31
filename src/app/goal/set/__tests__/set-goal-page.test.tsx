@@ -72,6 +72,31 @@ describe('/goal/set', () => {
     fireEvent.change(screen.getByLabelText('Have now'), { target: { value: '95,000' } });
     expect(text()).not.toContain('Not in this total');
   });
+  it('says the filled amount is shares alone when no cash balance was saved, and not after a saved 0', async () => {
+    at.data = { mode: 'supabase', portfolio: [{ symbol: 'BHP.AX', quantity: 100, averagePrice: 30, currency: 'AUD', currentPrice: 40, marketValue: 4_000 }] };
+    at.money = { baseCurrency: 'AUD', cashAvailable: null };
+    render(await SetGoalPage());
+    expect((screen.getByLabelText('Have now') as HTMLInputElement).value).toBe('A$4,000');
+    expect(text()).toContain('Shares only: no cash balance is saved.');
+    fireEvent.change(screen.getByLabelText('Have now'), { target: { value: '9,000' } });
+    expect(text()).not.toContain('Shares only');
+    cleanup();
+    at.money = { baseCurrency: 'AUD', cashAvailable: 0 };
+    render(await SetGoalPage());
+    expect((screen.getByLabelText('Have now') as HTMLInputElement).value).toBe('A$4,000');
+    expect(text()).not.toContain('Shares only');
+  });
+  it.each([[null], [0]])('never fills A$0 when no holding has a price and cash is %j: it keeps the amount they gave, or stays blank', async (cashAvailable) => {
+    at.data = { mode: 'supabase', portfolio: [{ symbol: 'BHP.AX', quantity: 10, averagePrice: 40, currency: 'AUD', currentPrice: Number.NaN, marketValue: Number.NaN }] };
+    at.money = { baseCurrency: 'AUD', cashAvailable };
+    render(await SetGoalPage());
+    expect((screen.getByLabelText('Have now') as HTMLInputElement).value).toBe('A$82,000');
+    expect(text()).not.toContain('Not in this total');
+    cleanup();
+    at.saved = { state: 'none' };
+    render(await SetGoalPage());
+    expect((screen.getByLabelText('Have now') as HTMLInputElement).value).toBe('');
+  });
   it('never opens an empty form over a goal it could not read', async () => {
     at.saved = { state: 'unread' };
     render(await SetGoalPage());

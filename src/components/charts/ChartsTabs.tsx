@@ -173,7 +173,7 @@ function StoredTab({ tab, stored, kind, after, source }: { tab: 'Markets' | 'Com
  * server) plus macro tabs: Economy (growth/inflation/labour), Markets (curves, credit,
  * volatility, indices, policy rates), and Commodities. Mobile-first: swipe the tab row.
  */
-export function ChartsTabs({ portfolio, signals = [], pageMode = 'demo', defaultTab = 'Portfolio', economy, stored }: { portfolio: ReactNode; signals?: SignalRow[]; pageMode?: 'demo' | 'solo' | 'supabase'; defaultTab?: Tab; economy?: EconomyIndicator[]; stored?: ChartedRead }) {
+export function ChartsTabs({ portfolio, signals = [], pageMode = 'demo', defaultTab = 'Portfolio', economy, usReadOn, stored }: { portfolio: ReactNode; signals?: SignalRow[]; pageMode?: 'demo' | 'solo' | 'supabase'; defaultTab?: Tab; economy?: EconomyIndicator[]; usReadOn?: string; stored?: ChartedRead }) {
   const [tab, setTab] = useState<Tab>(defaultTab);
   const [chosenTab, setChosenTab] = useState(false);
   // Solo's device book arrives after the first render. Follow its real empty/full
@@ -194,7 +194,7 @@ export function ChartsTabs({ portfolio, signals = [], pageMode = 'demo', default
 
       {tab === 'Portfolio' && portfolio}
 
-      {tab === 'Economy' && !showSampleBoards && (hasEconomyCharts(economy) ? <EconomyCharts indicators={economy} /> : <NoCharts tab="Economy" />)}
+      {tab === 'Economy' && !showSampleBoards && (hasEconomyCharts(economy) ? <EconomyCharts indicators={economy} usReadOn={usReadOn} /> : <NoCharts tab="Economy" />)}
       {tab === 'Economy' && showSampleBoards && (
         <section className="terminal-panel space-y-2 rounded-panel p-3">
           <Heading>Growth, inflation & labour</Heading>

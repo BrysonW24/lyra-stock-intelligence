@@ -1,11 +1,10 @@
 'use client';
 
-import { useSyncExternalStore, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { LocalTime } from '@/components/LocalTime';
 import { Sentences } from '@/components/Sentences';
 import { scanAge, type ScanAge } from '@/lib/scan-freshness';
-
-const never = () => () => {};
+import { useMinute } from '@/lib/use-minute';
 
 /**
  * Under 640px the header has no room for its Live / Stale mark, so a phone said nothing when the scan
@@ -15,10 +14,10 @@ const never = () => () => {};
  *
  * `start` is the server's answer (AppShell), so the strip is in the first HTML. It used to be worked out only
  * once the browser took over, so on a phone it arrived late and pushed every page down. After that the browser's
- * own clock decides: only a scan crossing the two-hour line in that moment can change what is drawn.
+ * own clock decides, each minute: a page left open past the two-hour line says so without being loaded again.
  */
 export function ScanAgeStrip({ run, start = null }: { run: { status: string; finishedAt: string }; start?: ScanAge | null }) {
-  const inBrowser = useSyncExternalStore(never, () => true, () => false);
+  const inBrowser = useMinute() !== null;
   const age = inBrowser ? scanAge(run) : start;
   if (!age) return null;
   // One sentence to a line, through the kit. Not a live region: the strip is there from the first read of the

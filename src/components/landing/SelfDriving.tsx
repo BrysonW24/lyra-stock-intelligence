@@ -12,7 +12,7 @@ function LevelPicture({ id, off }: { id: Level['id']; off: boolean }) {
   switch (id) {
     case 'scans':
       return (
-        <svg viewBox="0 0 360 120" className={drawing}>
+        <svg aria-hidden viewBox="0 0 360 120" className={drawing}>
           <g fill="none" stroke="#1E63FF" strokeOpacity=".28">
             <circle cx="180" cy="118" r="34" />
             <circle cx="180" cy="118" r="68" />
@@ -34,7 +34,7 @@ function LevelPicture({ id, off }: { id: Level['id']; off: boolean }) {
             className="absolute right-1 top-[46px] flex items-center gap-[5px] whitespace-nowrap rounded-[12px_12px_3px_12px] px-2 py-1 text-[12px] font-semibold shadow-[0_8px_18px_-10px_rgba(14,30,58,0.5)] lg:right-3 lg:top-[60px] lg:px-3 lg:py-[6px] lg:text-[13px]"
             style={{ background: '#fff', color: '#1650d0' }}
           >
-            <Sparkles size={16} strokeWidth={1.8} className="hidden lg:block" />
+            <Sparkles aria-hidden size={16} strokeWidth={1.8} className="hidden lg:block" />
             Selling eased
           </span>
         </>
@@ -52,7 +52,7 @@ function LevelPicture({ id, off }: { id: Level['id']; off: boolean }) {
       );
     case 'practises':
       return (
-        <svg viewBox="0 0 200 120" className={drawing}>
+        <svg aria-hidden viewBox="0 0 200 120" className={drawing}>
           <path d="M10 96H40V82H70V86H100V62H130V48H160V28H190" fill="none" stroke="#189a66" strokeWidth="2.5" />
           {/* Two practice buys, as marks: a word this small could not be read on the card. */}
           <g fill="#189a66">
@@ -63,7 +63,7 @@ function LevelPicture({ id, off }: { id: Level['id']; off: boolean }) {
       );
     case 'winners':
       return (
-        <svg viewBox="0 0 200 120" className={drawing}>
+        <svg aria-hidden viewBox="0 0 200 120" className={drawing}>
           <g stroke="#8b6be0" strokeOpacity=".55" strokeWidth="1.5">
             <path d="M40 30L100 60M40 60H100M40 90L100 60M100 60L160 40M100 60L160 80" />
           </g>
@@ -78,13 +78,13 @@ function LevelPicture({ id, off }: { id: Level['id']; off: boolean }) {
         </svg>
       );
     case 'trades':
-      return <KeyRound size={44} strokeWidth={1.8} style={{ color: STATUS_COLOUR.off }} />;
+      return <KeyRound aria-hidden size={44} strokeWidth={1.8} style={{ color: STATUS_COLOUR.off }} />;
   }
 }
 
 function Car() {
   return (
-    <svg viewBox="0 0 64 34" width="64" height="34">
+    <svg aria-hidden viewBox="0 0 64 34" width="64" height="34">
       <path d="M6 22c0-6 4-7 9-8l7-8c1-1 3-2 5-2h13c3 0 5 1 7 3l6 7c5 1 8 3 8 8v3H6z" fill="#1E63FF" />
       <path d="M24 8h8v7H18zM35 8h5l6 7H35z" fill="#cfe2ff" />
       <circle cx="18" cy="26" r="6" fill="#0e1e3a" />

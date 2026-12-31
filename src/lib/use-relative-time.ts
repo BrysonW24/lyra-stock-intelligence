@@ -1,16 +1,14 @@
 'use client';
 
-import { useSyncExternalStore } from 'react';
 import { relativeTime } from '@/lib/format';
-
-const never = () => () => {};
+import { useMinute } from '@/lib/use-minute';
 
 /**
  * `relativeTime` for a client component the server also renders. The server and the browser read the
  * clock at different moments, so "40 seconds ago" and "41 seconds ago" broke hydration. Both first
- * render the same placeholder; the wording follows once the browser has taken over.
+ * render the same placeholder; the wording follows once the browser has taken over, and again each minute.
  */
 export function useRelativeTime(): (isoDate: string | null) => string {
-  const inBrowser = useSyncExternalStore(never, () => true, () => false);
+  const inBrowser = useMinute() !== null;
   return (isoDate) => (inBrowser || !isoDate ? relativeTime(isoDate) : '…');
 }
