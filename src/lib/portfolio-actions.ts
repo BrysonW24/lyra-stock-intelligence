@@ -16,6 +16,7 @@ import { lossMark, lossMarkFrom, lossRead } from '@/lib/loss-mark';
 import { NO_COST, hasCost, isPriced, onePerName } from '@/lib/portfolio-totals';
 import type { ActionState, PortfolioHolding } from '@/types/scanner';
 import { FIRST_SCAN, isKnown, NO_SCORE_YET, SCORE_UNTESTED } from '@/lib/score-words';
+import { WATCH_SCORE } from '@/lib/score-bands';
 import { oneNameLimit } from '@/lib/size-limit';
 
 export type PortfolioActionKind =
@@ -128,6 +129,29 @@ function scoreRead(h: PortfolioHolding): string {
   // Nor does a change left out because it is on other prices than the score.
   const delta = h.changeLeftOut ? '' : !isKnown(h.scoreDelta) ? ` (${FIRST_SCAN})` : h.scoreDelta ? ` (${h.scoreDelta > 0 ? '+' : ''}${h.scoreDelta})` : '';
   return `Score ${h.signalScore}${delta}.`;
+}
+
+/** Both engines write this on every score. It says what a score leaves out, and never why a holding was flagged. */
+const STANDING_NOTE = /^Signal is technical only\b/;
+
+/**
+ * Why a holding is flagged, from the rule that flagged it (`risk_state_for` in portfolio_engine.py, `soloRiskState`
+ * here): a score that fell more than 8 points, a strong setup now under 60, or a gain over 20% with an RSI over 70.
+ * A figure is given only where the holding's own figures still bear it out.
+ */
+export function riskReason(h: PortfolioHolding): string {
+  const own = h.explanation.riskNotes.find((note) => !STANDING_NOTE.test(note));
+  if (own) return own;
+  const score = isKnown(h.signalScore) ? h.signalScore : null;
+  if (h.riskState === 'elevated_risk' && score !== null) {
+    const fell = !h.changeLeftOut && isKnown(h.scoreDelta) && h.scoreDelta < 0 ? -h.scoreDelta : null;
+    return fell === null ? `The setup is weakening: its score is ${score}.` : `The setup is weakening: its score fell ${fell} ${fell === 1 ? 'point' : 'points'} to ${score}.`;
+  }
+  if (h.riskState === 'invalidated' && score !== null && score < WATCH_SCORE) return `It was a strong setup, and its score has fallen to ${score}.`;
+  if (h.riskState === 'overextended' && h.unrealisedPnlPercent > 20 && h.rsi > 70) {
+    return `It is up ${Math.round(h.unrealisedPnlPercent)}% on what you paid, and its RSI is high at ${Math.round(h.rsi)}.`;
+  }
+  return scoreRead(h);
 }
 
 /**

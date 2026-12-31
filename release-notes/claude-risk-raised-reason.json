@@ -1,0 +1,5 @@
+{
+  "title": "Risk raised now says why",
+  "highlights": ["A holding marked Risk raised, Setup broken or Extended gives its own reason, such as how far its score fell. It used to show the same general note every time."],
+  "bump": "patch"
+}
