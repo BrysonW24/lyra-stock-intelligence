@@ -62,6 +62,24 @@ describe('sourced reasons for a list of names', () => {
     expect(calls.find((c) => c.table === 'gov_awards')).toMatchObject({ overlaps: ['NVDA', 'AMD', 'MSFT'], gte: ['award_date', '2026-08-26'], limit: 60 });
   });
 
+  it('drops a contract its company\'s last search left out, even when that answer has nothing recent enough to be read', async () => {
+    const searched = (patch: Row) => won({ kind: 'contract', ...patch });
+    const { db, calls } = fakeDb({ insider_buys: [], gov_awards: [
+      searched({ id: 'usa-old', award_date: '2026-10-20', read_at: '2026-12-15T13:00:00Z' }),
+      searched({ id: 'usa-now', award_date: '2022-01-10', source_url: `${award}2`, read_at: READ }),
+    ] });
+    expect(await readSourcedReasons(db, ['NVDA'], { now: NOW })).toEqual({});
+    expect(calls.map((c) => c.table).sort()).toEqual(['gov_awards', 'gov_awards', 'insider_buys']);
+  });
+
+  it('keeps a contract from the last search, and one it cannot check because the second read failed', async () => {
+    const { db } = fakeDb({ insider_buys: [], gov_awards: [won({ kind: 'contract' })] });
+    expect((await readSourcedReasons(db, ['NVDA'], { now: NOW })).NVDA).toHaveLength(1);
+    let asked = 0;
+    const once = { from: (table: string) => db.from(table === 'gov_awards' && ++asked > 1 ? 'down' : table) };
+    expect((await readSourcedReasons(once, ['NVDA'], { now: NOW })).NVDA).toHaveLength(1);
+  });
+
   it('never carries a person: only the role class, the figures, the date and the filing link', async () => {
     const { db } = fakeDb({ insider_buys: [buy({ owner_name: 'Jane Doe', officer_title: 'CEO' })], gov_awards: [] });
     const [reason] = (await readSourcedReasons(db, ['NVDA'], { now: NOW })).NVDA;

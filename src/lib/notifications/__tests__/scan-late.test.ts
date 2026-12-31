@@ -173,6 +173,48 @@ describe('the silent check at night', () => {
   });
 });
 
+describe('a bar that is due', () => {
+  const night = { silent: true };
+  const at = (time: string) => Date.parse(`2026-12-22T${time}:00Z`); // the US market is open 14:30 to 21:00
+
+  it('is noted once no scan has finished since, well before three hours', async () => {
+    const { client } = database(at('15:24')); // the first bar is due at 15:30
+    expect(await checkScanIsCurrent(client, at('16:25'), night)).toBe('current');
+    expect(await checkScanIsCurrent(client, at('16:55'), night)).toBe('told_late');
+    expect(await checkScanIsCurrent(client, at('17:25'), night)).toBe('already_told');
+    expect(messages().map((message) => message.disable_notification)).toEqual([true]);
+  });
+
+  it('says nothing when a scan finished after it, or after the longest gap seen between two scans', async () => {
+    expect(await checkScanIsCurrent(database(at('15:31')).client, at('16:55'), night)).toBe('current');
+    const { db, client } = database(at('15:29'));
+    expect(await checkScanIsCurrent(client, at('16:25'), night)).toBe('current');
+    db.finishedAt = at('16:47');
+    expect(await checkScanIsCurrent(client, at('16:55'), night)).toBe('current');
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('counts the last bar of a full day and of a short one', async () => {
+    expect(await checkScanIsCurrent(database(at('21:20')).client, at('22:55'), night)).toBe('told_late');
+    const christmasEve = (time: string) => Date.parse(`2026-12-24T${time}:00Z`); // shuts at 18:00
+    expect(await checkScanIsCurrent(database(christmasEve('18:20')).client, christmasEve('19:55'), night)).toBe('told_late');
+    expect(await checkScanIsCurrent(database(christmasEve('18:40')).client, christmasEve('20:55'), night)).toBe('current');
+  });
+
+  it('is not called back by a morning check while the bar is still unread', async () => {
+    const { db, client } = database(at('19:05'));
+    expect(await checkScanIsCurrent(client, at('20:55'), night)).toBe('told_late');
+    expect(await checkScanIsCurrent(client, at('21:00'))).toBe('told_late');
+    db.finishedAt = at('21:05');
+    expect(await checkScanIsCurrent(client, at('21:10'))).toBe('told_back');
+    expect(messages().map((message) => !message.disable_notification)).toEqual([false, true, true]);
+  });
+
+  it('leaves a daytime check with nothing noted on three hours', async () => {
+    expect(await checkScanIsCurrent(database(at('19:05')).client, at('21:00'))).toBe('current');
+  });
+});
+
 describe('days the US market is shut', () => {
   it.each([{ day: 'a Saturday', now: SATURDAY }, { day: 'a holiday', now: CHRISTMAS }])('never rings on $day', async ({ now }) => {
     const { db, client } = database(now - 20 * HOUR);
