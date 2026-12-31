@@ -37,6 +37,13 @@ describe('the card', () => {
     expect(container.querySelector('[data-company="AMD"]')!.closest('[data-column]')!.getAttribute('data-column')).toBe('4');
   });
 
+  it('lines a wide end figure up with the edge of the picture, clear of the one beside it on a small phone', () => {
+    render(<AgainstIndustryCard symbol="AMD" answer={{ state: 'ready', industry: 'Semiconductors', latest: true, views: [{ ...close, mine: 240, ahead: 234, others: [...others, { symbol: 'LOW', tenths: -90 }] }] }} />);
+    expect(screen.getByText('-1% or less').style.left).toMatch(/^0(px)?$/);
+    expect(screen.getByText('+3% or more').style.right).toMatch(/^0(px)?$/);
+    expect(parseFloat(screen.getByText('+1%').style.left)).toBe(50);
+  });
+
   it('names the day when it is not the last close, and says behind', () => {
     render(<AgainstIndustryCard symbol="ON" answer={{ state: 'ready', industry: 'Semiconductors', latest: false, views: [{ ...close, to: '2026-12-29', mine: -11, middle: 8, ahead: -19 }] }} />);
     expect(within(card()).getByText('Close on Tue 29 Dec')).toBeTruthy();

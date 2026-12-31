@@ -3,6 +3,13 @@ import { SplitBar } from '@/components/ScreenKitCharts';
 import { breadth, type Move } from '@/lib/market/moves';
 import { breadthWords, moveText, stackOf } from './against-industry';
 
+/** A figure sits under its join. One with "or less" or "or more" is wider than its column, so it lines up with that edge of the picture. */
+function joinPlace(join: string, at: number, columns: number) {
+  if (join.endsWith('less')) return { left: 0 };
+  if (join.endsWith('more')) return { right: 0 };
+  return { left: `${(((at + 1) / columns) * 100).toFixed(1)}%`, transform: 'translateX(-50%)' };
+}
+
 /**
  * Every company in the industry stacked by how far it moved, as stock-against-industry-v3.html draws it: a column a percentage
  * point, the stock ringed in blue and a dashed line at the middle of the others.
@@ -27,7 +34,7 @@ export function IndustryStack({ symbol, mine, middle, others }: { symbol: string
         </div>
         <div className="relative h-[20px]">
           {joins.map((join, at) => (
-            <span key={join} className="absolute bottom-0 -translate-x-1/2 whitespace-nowrap text-small tabular-nums text-ink-3" style={{ left: `${(((at + 1) / columns.length) * 100).toFixed(1)}%` }}>{join}</span>
+            <span key={join} className="absolute bottom-0 whitespace-nowrap text-small tabular-nums text-ink-3" style={joinPlace(join, at, columns.length)}>{join}</span>
           ))}
         </div>
       </div>
