@@ -23,10 +23,11 @@ const EXAMPLE_CHIPS = ['RSI 41 ↑', 'Volume 1.4×', 'Score 78'];
 const PANEL = `${GLASS} px-4 pb-[14px] pt-4`;
 const PANEL_TITLE = `mb-3 text-[17px] font-bold tracking-[-0.01em] ${INK}`;
 
+/** A maker's mark on a tile that is white in both themes, so a name in place of a logo keeps its dark ink in both. */
 function Logo({ mark }: { mark: SourceMark }) {
   return (
     <span title={mark.name} className="inline-grid h-[30px] w-[30px] shrink-0 place-items-center overflow-hidden rounded-[8px] shadow-[0_3px_8px_-3px_rgba(14,30,58,0.4)]" style={{ background: '#fff' }}>
-      {mark.logo ? <Image src={mark.logo} alt={mark.name} width={30} height={30} unoptimized className="h-[30px] w-[30px] object-contain" /> : <span className="px-1 text-[12px] font-bold text-[#0e1e3a]">{mark.name}</span>}
+      {mark.logo ? <Image src={mark.logo} alt={mark.name} width={30} height={30} unoptimized className="h-[30px] w-[30px] object-contain" /> : <span className="px-1 text-[12px] font-bold" style={{ color: '#0e1e3a' }}>{mark.name}</span>}
     </span>
   );
 }
