@@ -435,6 +435,11 @@ export function startStandIn({ port = STAND_IN_PORT, rowsFile = join(HERE, 'rows
         note(`rpc ${name} kept`);
         return send(200, savePretendBuy(data.tables, reader, JSON.parse(body)));
       }
+      if (name === 'save_practice_close') {
+        // As a database without migration 174: the app then saves the sale in the older steps, which this one keeps.
+        note(`rpc ${name} not there`);
+        return send(404, { code: 'PGRST202', message: `no function ${name} here`, details: null, hint: null });
+      }
       if ((name === 'log_buy_trade' || name === 'log_buy_trade_day_unknown') && reader && data.tables.user_trade_logs) {
         const saved = saveBuy(data.tables, reader, JSON.parse(body), { dayUnknown: name === 'log_buy_trade_day_unknown' });
         note(`rpc ${name} ${saved.status === 200 ? 'kept' : 'refused'}`);

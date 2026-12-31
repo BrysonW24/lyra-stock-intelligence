@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { readSave, SETTINGS_SAVE_BYTES } from '@/lib/api/body';
+import { definitelyRefused } from '@/lib/api/save-refused';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { ensureTickerExists } from '@/lib/supabase/ticker';
 import { stateAtAdd } from '@/lib/twin/state-at-add';
@@ -262,6 +263,8 @@ export async function DELETE(request: NextRequest) {
       .eq('user_id', user.id);
 
     if (error) {
+      // Any answer but the database's own refusal can follow a removal that went through.
+      if (!definitelyRefused(error)) return NextResponse.json({ ok: false, unsure: true, error: plain('Lyra could not confirm that name was removed, so check your watchlist.', error) }, { status: 502 });
       return NextResponse.json({ ok: false, error: plain('Could not remove that name, try again.', error) }, { status: 400 });
     }
 

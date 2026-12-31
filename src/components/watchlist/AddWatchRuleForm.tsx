@@ -344,6 +344,8 @@ export function AddWatchRuleForm({ scored, watched, onTour = false }: { scored?:
                 <button
                   key={s.symbol}
                   type="button"
+                  // The arrow keys and Return choose. Tab goes on to the next box: this list closes as the ticker is left.
+                  tabIndex={-1}
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => pickSuggestion(s.symbol)}
                   onMouseEnter={() => setActiveIdx(i)}

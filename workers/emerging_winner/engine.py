@@ -76,6 +76,8 @@ class EmergingWinnerResult:
     # The company's name, industry and exchange as the SEC has them on file, for the page to name. Never scored.
     # None = not a US filer, or the file could not be read.
     company: dict | None = None
+    # Yearly volatility over the three months before the pick. Never scored: monitor.py ranks by it alone, to compare.
+    volatility: float | None = None
 
     def to_dict(self) -> dict:
         return {
@@ -114,6 +116,7 @@ class EmergingWinnerResult:
             "insider_other": self.insider_other,
             "insider_other_not_kept": self.insider_other_not_kept,
             "company": self.company,
+            "volatility": None if self.volatility is None else round(self.volatility, 4),
         }
 
 
@@ -227,6 +230,7 @@ def run_engine(symbol: str, features: dict, *, generated_at: str | None = None) 
         insider_other=insider_other,
         insider_other_not_kept=insider_other_not_kept,
         company=features.get("company"),
+        volatility=features.get("volatility"),
     )
 
 

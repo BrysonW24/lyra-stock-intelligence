@@ -98,7 +98,8 @@ vi.mock('@/lib/supabase/server', () => ({
       },
     },
     from: table,
-    rpc: async (_name: string, args: Record<string, unknown>) => db.saveStep?.(args) ?? { data: null, error: { code: 'PGRST202' } },
+    // A whole sale in one step (migration 174) is not there: this file covers the older steps, practice-orders.test.ts the one.
+    rpc: async (name: string, args: Record<string, unknown>) => (name === 'save_practice_close' ? null : db.saveStep?.(args)) ?? { data: null, error: { code: 'PGRST202' } },
   }),
 }));
 /** What the scan has for a name, when a test says it is something other than the demo row. */

@@ -197,7 +197,7 @@ def test_ties_across_quantile_cutoffs_get_proportional_credit():
     for y in ([1, 0] * 10, [1] * 10 + [0] * 10):
         assert train.expected_calibration_error(y, [0.5] * 20) == 0
     assert train.expected_calibration_error([], []) is None
-    assert "candidate" not in monitor._verdict({"lift_at_k": 4, "calibration": []})
+    assert "candidate" not in monitor._read({"lift_at_k": 4, "calibration": []})[1]
 
 
 @pytest.mark.parametrize("value", [None, float("nan"), "0.7", -0.1, 1.2, True])
@@ -231,12 +231,12 @@ def test_only_determined_labels_and_unambiguous_identifiers_count():
 
 
 def test_incomplete_read_cannot_earn_a_positive_recommendation():
-    preds = [{"id": i, "symbol": "SYN", "probability": int(i < 4)} for i in range(20)]
-    rows = [outcome(i, "SYN", i < 4) for i in range(20)]
+    preds = [{"id": i, "symbol": "SYN", "probability": int(i < 20), "volatility": 0.2 + i % 7 / 10} for i in range(200)]
+    rows = [outcome(i, "SYN", i < 20) for i in range(200)]
     complete = monitor.model_health(preds, rows)
     assert "candidate" in complete["verdict"]
     partial = monitor.model_health(preds, rows + [outcome("lost", "SYN", False)])
-    assert partial["live"]["n_matured_pairs"] == 20
+    assert partial["live"]["n_matured_pairs"] == 200
     assert partial["coverage"]["unmatched_ids"] == 1
     assert "candidate" not in partial["verdict"]
 
@@ -260,7 +260,7 @@ def test_older_predictions_have_a_bounded_projection(monkeypatch):
             return self
 
         def select(self, fields):
-            assert fields == "id, symbol, probability"
+            assert fields == "id, symbol, probability, volatility:payload->volatility"
             return self
 
         def in_(self, key, ids):
@@ -287,11 +287,11 @@ def test_older_predictions_have_a_bounded_projection(monkeypatch):
 
 @pytest.mark.parametrize("symbol", [None, "", "  ", " SYN ", "OTHER", 42])
 def test_missing_or_mismatched_company_identity_excludes_the_pair_and_blocks_recommendation(symbol):
-    valid = [{"id": i, "symbol": "SYN", "probability": int(i < 4)} for i in range(20)]
-    known = [outcome(i, "SYN", i < 4) for i in range(20)]
+    valid = [{"id": i, "symbol": "SYN", "probability": int(i < 20), "volatility": 0.2 + i % 7 / 10} for i in range(200)]
+    known = [outcome(i, "SYN", i < 20) for i in range(200)]
     invalid = {"id": "missing", "symbol": symbol, "probability": 0.3}
     report = monitor.model_health(valid + [invalid], known + [outcome("missing", "SYN", False)])
-    assert report["matured"] == 20
+    assert report["matured"] == 200
     assert report["coverage"]["excluded"] == 1
     assert "candidate" not in report["verdict"]
     if symbol != "OTHER":

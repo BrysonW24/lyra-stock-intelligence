@@ -115,3 +115,34 @@ describe('the box at the top of every page', () => {
     expect(push).toHaveBeenCalledWith('/tickers/GOAL');
   });
 });
+
+describe('the keyboard after a search', () => {
+  const box = () => screen.getByLabelText('Search a ticker');
+  const page = () => render(<><TickerQuickSearch /><main id="main" tabIndex={-1} /></>);
+  const search = (words: string) => {
+    fireEvent.focus(box());
+    fireEvent.change(box(), { target: { value: words } });
+  };
+
+  it('is on the page the search opened, and stays put on the next page', () => {
+    page();
+    search('AMD');
+    fireEvent.keyDown(box(), { key: 'Enter' });
+    expect(push).toHaveBeenCalledWith('/tickers/AMD');
+    cleanup();
+    page();
+    expect(document.activeElement).toBe(document.getElementById('main'));
+    cleanup();
+    page();
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it('never goes into the list, which closes as the box is left', () => {
+    at.found = [{ symbol: 'GOAL', name: 'Goal Corp' }];
+    page();
+    search('goal');
+    const rows = [...document.querySelectorAll('button')];
+    expect(rows).toHaveLength(2);
+    expect(rows.every((row) => row.tabIndex === -1)).toBe(true);
+  });
+});

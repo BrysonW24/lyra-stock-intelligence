@@ -5,7 +5,7 @@ import { researchFor, researchText } from '@/lib/ai/company-research';
 import { searchEvidence } from '@/lib/ai/tools';
 import { demoDashboardData } from '@/lib/demo-data';
 import { roleSourceWords } from '@/lib/theme-library';
-import { getThemeCompanies, type ThemeCompany } from '@/lib/world-radar';
+import { getThemeCompanies, themeTie, type ThemeCompany } from '@/lib/world-radar';
 import type { DashboardData } from '@/types/scanner';
 
 const TODAY = '2026-12-31';
@@ -48,6 +48,18 @@ describe('every way Ask is given a role', () => {
       expect(found?.text, company.symbol).toContain(company.sourceUrl ? 'Source for this role: ' : OWN_VIEW);
     }
   });
+  it('the search names each tie in the words the theme page uses, with the research’s own note where it has one', () => {
+    for (const company of getThemeCompanies()) {
+      const text = searchEvidence(`${company.name} ${company.symbol}`, 5000).find(({ id }) => id === `company:${company.symbol}`)!.text;
+      expect(text, company.symbol).toContain(`Tie to the theme: ${themeTie(company).replace(/\.$/, '')}. ${company.whyItMatters}`);
+      expect(text, company.symbol).not.toContain(`${company.exposure} exposure`);
+    }
+  });
+  it('the words for a tie never decide what the search finds', () => {
+    // "Indirectly" is in the words for a tie, and a company is found by it only where its own research says it.
+    const own = getThemeCompanies().filter(({ whyItMatters }) => /indirectly/i.test(whyItMatters)).map(({ symbol }) => `company:${symbol}`);
+    expect(searchEvidence('indirectly', 5000).map(({ id }) => id).filter((id) => id.startsWith('company:')).sort()).toEqual(own.sort());
+  });
   it('the words about a source never decide what the search finds', () => {
     // Every company line has these words once it is sent, and none was found by them.
     expect(searchEvidence('assessed', 5000).filter(({ id }) => id.startsWith('company:'))).toEqual([]);
@@ -60,6 +72,6 @@ describe('every way Ask is given a role', () => {
   it('the notes on the reader’s own names carry it', () => {
     const nvda = getThemeCompanies().find(({ symbol }) => symbol === 'NVDA')!;
     const data = { ...demoDashboardData, portfolio: [{ ...demoDashboardData.portfolio[0]!, symbol: 'NVDA' }], watchlist: [] } as DashboardData;
-    expect(buildGrounding(data, new Date())).toContain(`exposure: ${nvda.exposure}. ${roleSourceWords(nvda)}`);
+    expect(buildGrounding(data, new Date())).toContain(`Tie to the theme: ${themeTie(nvda)}. ${roleSourceWords(nvda)}`);
   });
 });

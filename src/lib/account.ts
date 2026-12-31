@@ -203,6 +203,7 @@ export const CLEAR_LOCAL_REMOVES = [
   'Any AI key you entered',
   'Your community voting key',
   'The tickers you recently opened or searched',
+  'When you last opened the news',
   'Your preferences, alert settings and screen layout',
   'Saved prompts, research notes and setup answers',
   'Your lesson progress',
@@ -228,6 +229,8 @@ const LOCAL_COPY_KEYS: Readonly<Record<string, 'all' | readonly string[]>> = {
   'lyra.changes': 'all',
   'lyra.recent.tickers.v1': 'all',
   'lyra.recent.off': 'all',
+  // The news pages' last visit (src/lib/news/last-look.ts): times only, never which stories were opened.
+  'lyra.news.seen': 'all',
   // Learn's lesson progress (src/lib/learn-progress.ts): lessons and the days they were finished.
   'lyra.learn.progress': 'all',
   // The level chosen on Your learning path (src/lib/learn-level.ts): one of three words.
