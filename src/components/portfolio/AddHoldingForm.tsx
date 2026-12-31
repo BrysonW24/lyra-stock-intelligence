@@ -337,7 +337,7 @@ export function AddHoldingForm({ onAdded, quiet = false }: { onAdded?: (message:
       <FieldError id="add-holding-symbol-error" message={problems.symbol} />
       </div>
       {/* Side by side, as portfolio.html draws them; one above the other where "Average buy price" would wrap. */}
-      <div className="grid gap-[12px] min-[360px]:grid-cols-2 min-[360px]:gap-[8px]">
+      <div data-stack className="grid gap-[12px] min-[360px]:grid-cols-2 min-[360px]:gap-[8px]">
       <div className="min-w-0">
       <label className="grid min-w-0">
         <span className={LABEL}>Quantity</span>

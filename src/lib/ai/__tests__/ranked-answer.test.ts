@@ -157,7 +157,8 @@ describe('a ranking question that asks for more than a place', () => {
     for (const { text, suggestions } of [forecast, measure]) {
       expect(text).toContain('nine measured factors: recovery score, sales growth and margin, fund filings, insider trades, federal contracts, supply chain neighbours, theme neighbours, headline tone and deepest fall in 180 days.');
       expect(text).toContain('It is research with untested weights, not advice.');
-      expect(text).not.toMatch(/\d|Micron|highest first/);
+      // The only number is the span one factor is named by: no score, no place and no company.
+      expect(text.replace('deepest fall in 180 days', 'deepest fall')).not.toMatch(/\d|Micron|highest first/);
       expect(suggestions).toEqual(['Rank the companies over three years', 'Rank the companies over six months']);
     }
     expect(rankingRefusal('advice', 'What are the best stocks to buy for the long term?', false).text).toContain('Lyra is research only, so I will not tell you whether to buy, sell or hold.');

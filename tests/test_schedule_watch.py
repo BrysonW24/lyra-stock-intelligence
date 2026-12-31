@@ -71,12 +71,13 @@ class _Query:
         return SimpleNamespace(data=self.rows)
 
 
-def _run(monkeypatch, rows, *, briefings=None, events=(), now=NOW):
+def _run(monkeypatch, rows, *, briefings=None, events=(), held=(), now=NOW):
     """rows: stock_scanner_runs. briefings: a reader on briefings_only when truthy. events: sent edition keys."""
     tables = {
         "stock_scanner_runs": rows,
         "user_alert_preferences": [{"user_id": "user-1"}] if briefings else [],
         "notification_events": [{"dedupe_key": key} for key in events],
+        "read_claims": [{"claim_hash": mark} for mark in held],
     }
     monkeypatch.setattr(sw, "load_settings", lambda: SimpleNamespace())
     monkeypatch.setattr(sw, "SupabaseRepository", lambda _s: SimpleNamespace(client=SimpleNamespace(table=lambda n: _Query(tables[n]))))
@@ -145,6 +146,27 @@ def test_a_briefing_that_really_stops_fails_the_run(monkeypatch, caplog):
     with caplog.at_level("ERROR"):
         assert _run(monkeypatch, rows, briefings=True, events=(), now=CHECK) == 1
     assert caplog.text.count("scheduled briefing: no ") == 3
+
+
+def test_a_slot_held_on_purpose_is_not_a_missed_one_and_the_public_log_does_not_say_why(monkeypatch, caplog):
+    rows = [
+        {"job_name": "hourly_stock_scanner", "started_at": (CHECK - timedelta(hours=1)).isoformat()},
+        {"job_name": "morning_guide", "started_at": (CHECK - timedelta(minutes=25)).isoformat()},
+    ]
+    noon = "sydney-read/2026-12-18/noon"
+    others = ALL_THREE - {noon}
+    with caplog.at_level("INFO"):
+        assert _run(monkeypatch, rows, briefings=True, events=others, held=[sw.held_mark(noon, "muted")], now=CHECK) == 0
+    assert "muted" not in caplog.text
+    # A fault is still a miss, and so is a slot with no mark while another has one.
+    for fault in ("not_ready", "changed", "proof_unread"):
+        assert _run(monkeypatch, rows, briefings=True, events=others, held=[sw.held_mark(noon, fault)], now=CHECK) == 1
+    assert _run(monkeypatch, rows, briefings=True, events=(), held=[sw.held_mark(noon, "muted")], now=CHECK) == 1
+
+
+def test_the_mark_is_the_one_the_sender_writes():
+    # The same hash is held in src/lib/circle/__tests__/briefing-edition.test.ts.
+    assert sw.held_mark("sydney-read/2026-12-16/noon", "muted") == "05fcdd035c2142172c8ebd5d66d7b419e3c6cb64328c747b9518586f57102a28"
 
 
 def test_briefings_are_not_watched_when_no_reader_is_on_them(monkeypatch):
