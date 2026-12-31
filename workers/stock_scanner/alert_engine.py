@@ -45,6 +45,20 @@ def signal_alert_decision(signal: SignalResult, previous_signal: dict[str, Any] 
     return AlertDecision(False, signal.symbol, "none", "telegram", "No meaningful alert state change.", 6, signal.raw_payload, user_id=None)
 
 
+def _side(before: float, now: float, level: float) -> str | None:
+    """Which way a close reached or passed the level, or None. A close exactly on the level has reached it, so
+    the hour after it is not a second crossing. Compared to four decimals: a source can send 41.20 as 41.2000008."""
+    before, now, level = round(before, 4), round(now, 4), round(level, 4)
+    return "below" if before > level >= now else "above" if before < level <= now else None
+
+
+def _where(side: str, now: float, level: float, symbol: str) -> str:
+    """", below the US$120.00 level", or ", down to the US$120.00 level" when both print the same."""
+    said = _price(level, symbol)
+    word = side if _price(now, symbol) != said else "down to" if side == "below" else "up to"
+    return f"{word} the {said} level"
+
+
 def _set_on(overlay: WatchlistOverlay) -> str:
     """" on 3 December" (Sydney date, with the year once it is not this one), or "" when no date is held."""
     try:
@@ -66,20 +80,6 @@ def _price(value: float, symbol: str) -> str:
     upper = symbol.upper()
     prefix = "A$" if upper.endswith(".AX") else "US$" if _US_SYMBOL.match(upper) else "$"
     return f"{prefix}{value:,.2f}"
-
-
-def _side(before: float, now: float, level: float) -> str | None:
-    """Which way a close reached or passed the level, or None. A close exactly on the level has reached it, so
-    the hour after it is not a second crossing. Compared to four decimals: a source can send 41.20 as 41.2000008."""
-    before, now, level = round(before, 4), round(now, 4), round(level, 4)
-    return "below" if before > level >= now else "above" if before < level <= now else None
-
-
-def _where(side: str, now: float, level: float, symbol: str) -> str:
-    """", below the US$120.00 level", or ", down to the US$120.00 level" when both print the same."""
-    said = _price(level, symbol)
-    word = side if _price(now, symbol) != said else "down to" if side == "below" else "up to"
-    return f"{word} the {said} level"
 
 
 def reader_level_decisions(
