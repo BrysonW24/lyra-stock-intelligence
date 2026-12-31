@@ -162,7 +162,7 @@ describe('dated evidence, separately from the research scores', () => {
     expect(moreReports.every((report) => report.supplier)).toBe(true);
     const view = render(<MoreRelationships id="def-primes" />);
     // The F135 contract's source names no buyer, so none is said.
-    expect(view.container.querySelector('summary')!.textContent).toBe('Pratt & WhitneyEngine contract · 31 Mar 2026Agreed, delivery not shown');
+    expect(view.container.querySelector('summary')!.textContent).toBe('Pratt & WhitneyEngine contract · 31 Mar 2026Agreed, delivery not shown · period not stated');
   });
 
   it('leaves a further record out before the day it was published', () => {
@@ -175,7 +175,7 @@ describe('dated evidence, separately from the research scores', () => {
   it.each([
     ['nuc-uranium-miners', /Agreed, delivery not shown · due through 2040$/],
     ['nuc-enrichment-fuel', /Delivered$/],
-    ['nuc-reactors-smr', /Agreed, delivery not shown$/],
+    ['nuc-reactors-smr', /Agreed, delivery not shown · period not stated$/],
   ] as const)('gives %s its first named supply', (id, stage) => {
     expect(render(<RelationshipCheck id={id} inputs={[]} />).container.querySelector('summary')!.textContent).toMatch(stage);
   });
