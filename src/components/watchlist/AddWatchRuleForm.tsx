@@ -44,7 +44,7 @@ const SAVE_WAIT_MS = 20_000;
 const NOT_CONFIRMED = 'Lyra could not confirm this was saved, so check your connection and your list before trying again.';
 
 /** `scored` is Solo's own list of the names its scan scores. Without one, the form says nothing about scoring. */
-export function AddWatchRuleForm({ scored, watched, onTour = false }: { scored?: readonly string[]; /** The account's own rows: a name handed over that is already watched opens as an edit of its row. */ watched?: readonly WatchlistRow[]; /** Look around: a name is kept on this device, as a holding is, and comes along when an account is made. */ onTour?: boolean }) {
+export function AddWatchRuleForm({ scored, watched, onTour = false, onOpen, folded = false }: { scored?: readonly string[]; /** The account's own rows: a name handed over that is already watched opens as an edit of its row. */ watched?: readonly WatchlistRow[]; /** Look around: a name is kept on this device, as a holding is, and comes along when an account is made. */ onTour?: boolean; /** Called when an edit or a name handed over needs the form: it may be folded (AddName). */ onOpen?: () => void; /** The form is folded away, so its More is not on the screen. */ folded?: boolean }) {
   const router = useRouter();
   const outsideScan = (symbol: string) => scored !== undefined && outsideList(symbol, scored);
   // The alert sheet has its own gradient button, so Add goes quiet behind it: one gradient on the screen.
@@ -76,11 +76,11 @@ export function AddWatchRuleForm({ scored, watched, onTour = false }: { scored?:
   const [activeIdx, setActiveIdx] = useState(-1);
   // While More is open the line under the list names the score bands (the render's "Adding" frame).
   useEffect(() => {
-    window.dispatchEvent(new CustomEvent(WATCH_FORM_MORE_EVENT, { detail: { open: more } }));
+    window.dispatchEvent(new CustomEvent(WATCH_FORM_MORE_EVENT, { detail: { open: more && !folded } }));
     return () => {
       window.dispatchEvent(new CustomEvent(WATCH_FORM_MORE_EVENT, { detail: { open: false } }));
     };
-  }, [more]);
+  }, [more, folded]);
   // A level that would be thrown away is refused in words beside its box, never saved as no level.
   const [errors, setErrors] = useState<{ symbol?: string; targetPrice?: string; targetSignalScore?: string }>({});
 
@@ -93,7 +93,8 @@ export function AddWatchRuleForm({ scored, watched, onTour = false }: { scored?:
     setErrors({});
     setStatus({ type: 'idle' });
     setEdits((count) => count + 1);
-  }, []);
+    onOpen?.();
+  }, [onOpen]);
 
   useEffect(() => {
     const edit = (event: Event) => {
