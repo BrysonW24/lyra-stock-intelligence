@@ -782,6 +782,13 @@ describe('POST /api/ai/chat with the free pool', () => {
       expect(reply.action).toMatchObject({ type: 'set_level', symbol: 'NVDA', level: 1.5 });
       expect(reply.action).not.toHaveProperty('watch');
 
+      // Scanned, but its last price is too old for a row: said as that, with no card and no question the scan cannot answer.
+      mocks.data = { ...(mocks.data as DashboardData), signals: demoDashboardData.signals.filter((row) => row.symbol !== 'NVDA'), late: [{ symbol: 'NVDA', companyName: 'NVIDIA', priceDay: '2026-12-08' }] };
+      const late = await ask(question);
+      expect(late.text).toBe('Lyra has had no new price for NVDA since Tue 8 Dec.\nA price alert needs new prices to check.\nNothing was set.');
+      expect(late.suggestions).toEqual([]);
+      expect(late.action).toBeUndefined();
+
       // An account that could not be read is never offered a card built from the sample names.
       mocks.data = { ...demoDashboardData, mode: 'demo' } as DashboardData;
       expect((await ask(question)).action).toBeUndefined();

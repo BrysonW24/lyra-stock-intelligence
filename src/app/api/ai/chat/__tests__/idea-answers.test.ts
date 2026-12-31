@@ -60,6 +60,17 @@ describe('an answer about one name', () => {
     expect(mocks.answerWith).not.toHaveBeenCalled();
   });
 
+  it('says a scanned name has no new price, never that it was not scanned', async () => {
+    mocks.data = { ...(mocks.data as DashboardData), late: [{ symbol: 'SNOW', companyName: 'Snowflake', priceDay: '2026-12-08' }] };
+    const reply = await ask('Should I buy SNOW?');
+    expect(reply.text).toBe('Lyra does not say what to buy or sell.\nLyra has had no new price for SNOW since Tue 8 Dec.\nSo there is no evidence for or against it today.');
+    expect(reply.tryStep).toBeUndefined();
+    expect(reply.logStep?.symbol).toBe('SNOW');
+    expect(mocks.answerWith).not.toHaveBeenCalled();
+    // Another listed name with no row is still said as it was.
+    expect((await ask('Should I buy PLTR?')).text).toContain('Lyra has not scanned PLTR');
+  });
+
   it('never says that of a sample or a failed read', async () => {
     const real = mocks.data as DashboardData;
     for (const over of [{ mode: 'demo' }, { unavailable: true }]) {
