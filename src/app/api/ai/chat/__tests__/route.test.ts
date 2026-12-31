@@ -1182,6 +1182,15 @@ describe('Ask on Solo is given what the company page shows', () => {
       expect(reply.research?.map((entry) => entry.symbol)).toEqual(['NVDA', 'AMD', 'AVGO']);
       expect(reply.made?.notChecked).toContain('Accounts, news and filings for TSLA: ask about it next');
     });
+
+    it('says so for every one past the third, a seventh and eighth too', async () => {
+      const eight = ['NVDA', 'AMD', 'AVGO', 'TSLA', 'INTC', 'CSCO', 'ADBE', 'NFLX'];
+      mocks.data = { ...solo(), signals: eight.map((symbol) => ({ ...nvda, symbol, companyName: names[symbol] ?? `Made Up ${symbol}` })) };
+      const reply = await ask(`How do the accounts of ${eight.join(', ')} compare?`);
+      expect(shown()).toContain('Not read for this answer: TSLA, INTC, CSCO, ADBE, NFLX.');
+      expect(reply.made?.notChecked).toContain('Accounts, news and filings for TSLA, INTC, CSCO, ADBE and NFLX: ask about them next');
+      expect(reply.research?.map((entry) => entry.symbol)).toEqual(['NVDA', 'AMD', 'AVGO']);
+    });
   });
 
   it('says nothing about accounts for a name Lyra does not scan', async () => {

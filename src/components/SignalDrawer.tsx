@@ -27,7 +27,8 @@ import { RsiFigureSource } from '@/components/RsiFigureSource';
 import { SignalFigureSource } from '@/components/SignalFigureSource';
 import { MacdFigureSource } from '@/components/MacdFigureSource';
 import { isSupabaseConfigured } from '@/lib/supabase/client';
-import { changeText, isKnown, NO_SCORE_YET } from '@/lib/score-words';
+import { comparedDelta, comparedText } from '@/lib/score-comparison';
+import { isKnown, NO_SCORE_YET } from '@/lib/score-words';
 
 // Plain-English "what is this" for the metrics that drive the score.
 const HELP = {
@@ -213,7 +214,7 @@ export function SignalDrawer({ signal: snapshot, onClose, solo = !isSupabaseConf
         <span className="mb-1 inline-flex flex-wrap items-center gap-1.5">
           <TickerLogo symbol={signal.symbol} companyName={signal.companyName} size={16} />
           <StatusBadge status={signal.status} signal={signal} />
-          <span className={`font-mono text-xs ${toneClass(signal.scoreDelta)}`}>{changeText(signal.scoreDelta, signal.score)}</span>
+          <span className={`font-mono text-xs ${toneClass(comparedDelta(signal))}`}>{comparedText(signal)}</span>
           <AsOfMark open={signal.priceFinal === false} scoredThrough={signal.scoredThrough} />
           <SignalFigureSource id="A25" signal={signal} solo={solo} />
         </span>

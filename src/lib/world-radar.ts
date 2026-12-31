@@ -125,7 +125,7 @@ export interface CapitalEvent {
   id: string;
   /** ISO date. */
   date: string;
-  /** 'capex' | 'contract' | 'grant' | 'ppa' | 'offtake' | 'ma' | 'investment' | 'expansion' | 'contract-notice' | 'conditional-loan' | 'commitment'. */
+  /** 'capex' | 'contract' | 'grant' | 'ppa' | 'offtake' | 'ma' | 'investment' | 'expansion' | 'contract-notice' | 'conditional-loan' | 'proposed-grant' | 'loan' | 'commitment'. */
   type: string;
   /** Who is committing the capital (company or government body). */
   actor: string;
@@ -139,8 +139,8 @@ export interface CapitalEvent {
   geography?: string;
   summary: string;
   sourceName: string;
-  /** The publication the row rests on. It does not say anyone compared the row with the page. A row without one has not been traced. */
-  sourceUrl?: string;
+  /** The publication the row rests on. It does not say anyone compared the row with the page. */
+  sourceUrl: string;
   relevance: number;
   smallCapRelevance: number;
 }
@@ -427,7 +427,7 @@ export function scoreCompany(
   const momentumMeasured = typeof momentum === 'number' && Number.isFinite(momentum);
   const mom = clamp(momentumMeasured ? (momentum as number) : 50);
 
-  const isBeneficiary = events.some((e) => e.symbol === company.symbol);
+  const isBeneficiary = events.some((e) => e.symbol === company.symbol && isAgreed(e));
   const capitalFlow = clamp((theme?.capitalFlow ?? 50) + (isBeneficiary ? 12 : 0));
 
   const riskPenalty = clamp((company.crowding + company.hypeRisk + company.dilutionRisk) / 3) * 0.25;
@@ -552,6 +552,8 @@ const EVENT_WORDS: Record<string, [string, string?]> = {
   // Meant, not yet signed: a notice is never written as a contract, nor a loan with conditions as money paid.
   'contract-notice': ['notice of a contract', 'with'],
   'conditional-loan': ['conditional loan', 'to'],
+  'proposed-grant': ['proposed grant', 'to'],
+  loan: ['loan', 'to'],
   commitment: ['commitment', 'to'],
   grant: ['grant', 'to'],
   ppa: ['power purchase agreement', 'with'],
@@ -566,11 +568,12 @@ const EVENT_WORDS: Record<string, [string, string?]> = {
   'government-program': ['government programme', 'for'],
 };
 
-/**
- * What happened, in a few plain words, as a news row's title: "contract with Redwire". Who put the money
- * in is the row's second line, so a company spending on itself is not named twice. The amount, when the
- * event has one, goes before these words.
- */
+/** Kinds that are not final: a notice, preliminary terms, or a loan with conditions still to meet. */
+const NOT_AGREED: ReadonlySet<string> = new Set(['contract-notice', 'conditional-loan', 'proposed-grant']);
+
+/** True once both sides have agreed the deal. Only then is the money behind a company. */
+export const isAgreed = ({ type }: Pick<CapitalEvent, 'type'>): boolean => !NOT_AGREED.has(type);
+
 /**
  * Crowding and News in words, as the opened theme draws them ("Low", "Rising"). The cut points are the
  * ones the company scoring already uses for crowding: 40 and under is low, 70 and over is crowded.
@@ -582,6 +585,11 @@ export function newsWord(score: number): string {
   return score >= 70 ? 'Rising' : score <= 40 ? 'Quiet' : 'Steady';
 }
 
+/**
+ * What happened, in a few plain words, as a news row's title: "contract with Redwire". Who put the money
+ * in is the row's second line, so a company spending on itself is not named twice. The amount, when the
+ * event has one, goes before these words.
+ */
 export function capitalEventWords(event: CapitalEvent): string {
   const [word, joiner] = EVENT_WORDS[event.type] ?? [event.type.replace(/-/g, ' ')];
   const to = event.beneficiary && event.beneficiary !== event.actor ? event.beneficiary : undefined;

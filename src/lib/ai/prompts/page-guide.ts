@@ -60,6 +60,7 @@ export function pageGuide(path: string, reader: PageReader): [label: string, fac
     case '/saved':
       return ['Saved', [
         'Bookmarks are saved on this device. Find a name opens Radar when the list is empty. Tap a saved row to compare its original figures with the latest available scan, edit a note, add the name to Watchlist or remove the bookmark.',
+        'Questions keeps a question about one company with the filings and headlines found since. The reader sorts each as backs it, weakens it or neither: never judge one for them. An archived question keeps the outcome the reader chose.',
         'A score change is not a return. A missing price comparison does not mean the price stayed flat. Never infer saved names, notes or holdings from the page path.',
       ].join(' ')];
     case '/twin':

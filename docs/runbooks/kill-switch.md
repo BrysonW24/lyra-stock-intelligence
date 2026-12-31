@@ -129,7 +129,7 @@ Checked on 25 December 2026 with `gh variable list` (names only; no value was re
 | `ENABLE_SMALL_FILINGS` | Off: filing-summaries.yml asks SEC for the small companies' filing lists only while it is `true`. Turned off again, each page keeps the last list saved and its day |
 | `ENABLE_READER_GUIDE`, `ENABLE_SCHEDULED_UPDATES`, `ENABLE_DELIVERY_CANARY`, `ENABLE_GOAL_STANDING` | Off: the workflows pass `false` |
 | `ENABLE_NEWS_TAG_SNAPSHOT` | Off: daily-news.yml and nightly-maintenance.yml pass it through, and `workers/intelligence_worker/main.py` keeps the snapshot only while it is `true`. Keep it off for now: while it is on, the worker stops writing `ticker_news_map`, so stock pages would get no new stories of their own |
-| `ENABLE_COMPANY_STORY_DAYS` | Off: daily-news.yml and nightly-maintenance.yml pass it through, and `workers/intelligence_worker/main.py` counts each company's stories by day only while it is `true`. It needs migration 162. Turned off again, the days already counted stay and later days have no row, which is "not read" and never "quiet" |
+| `ENABLE_COMPANY_STORY_DAYS` | Off: daily-news.yml and nightly-maintenance.yml pass it through, and `workers/intelligence_worker/main.py` counts each company's stories by day only while it is `true`. It needs migrations 162 and 171. Turned off again, the days already counted stay and later days have no row, which is "not read" and never "quiet" |
 | `ENABLE_MORNING_GUIDE` | On: the workflows pass `true` |
 | `ENABLE_TELEGRAM_ALERTS` | The scanner is passed `true`, and nothing acts on it (section 1) |
 | `ENABLE_AI_BRIEFING`, `ENABLE_DAILY_READ`, `ENABLE_CONTENT_JUDGE` | The three paid workflows would pass `true`, but they are disabled at GitHub and their components are `open` (section 2) |

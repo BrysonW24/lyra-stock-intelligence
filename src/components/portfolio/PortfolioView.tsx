@@ -1142,7 +1142,7 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
               {/* relative: keeps the header's screen-reader label inside this scroll box, not past the page edge */}
               <div ref={tableBox} className={FIT_BOX}>
               <div data-view="table" className={`relative ${simple ? 'hidden' : TABLE_FROM} overflow-x-auto`}>
-                <table className={`w-full table-fixed text-left text-xs ${showAll ? 'min-w-[108rem]' : ''}`}>
+                <table className={`w-full table-fixed text-left text-xs ${showAll ? 'min-w-[108rem] [--table-min:108rem]' : ''}`}>
                   <thead className="bg-chrome font-mono uppercase text-ink-3">
                     <tr>
                       <TableHeading label="Ticker" help="Holding symbol. Opens the name page." className={`${head('ticker')} ${FIXED_KEY_HEAD}`} sortKey="ticker" sort={tableSort} onSort={toggleTableSort} />

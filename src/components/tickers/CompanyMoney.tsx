@@ -5,11 +5,14 @@ import { CheckDots } from '@/components/ScreenKitCharts';
 import { PlainRow } from '@/components/ScreenKit';
 import { Sentences } from '@/components/Sentences';
 import type { DividendRow } from '@/components/tickers/dividend-row';
+import { firstNewestHref } from '@/components/tickers/first-newest-href';
+import { pairWords } from '@/components/tickers/first-newest-words';
 import type { NextResultsRow } from '@/components/tickers/next-results';
 import { moneyWords } from '@/components/tickers/money-words';
 import { shareWords } from '@/components/tickers/share-words';
 import { edgarFilingUrl } from '@/lib/investor-filings';
 import { writtenDay } from '@/lib/local-day';
+import { quartersToSee, standingOf, type QuarterPair } from '@/lib/sec/first-newest';
 import { companyHealth, healthWords, MIN_KNOWN } from '@/lib/sec/health';
 import type { SalesYear } from '@/lib/sec/history';
 import type { AgainstYearEarlier, Filing } from '@/lib/sec/money';
@@ -103,6 +106,24 @@ function Card({ children }: { children: ReactNode }) {
   );
 }
 
+/**
+ * The way to each figure as first reported, beside the newest (figure-first-and-newest-v3.html). Drawn only when a figure
+ * was changed or one side is not known; the first row only when the year-earlier quarter above is one that was changed.
+ */
+function FirstNewestRows({ symbol, pairs, beforeEnd }: { symbol: string; pairs: QuarterPair[]; beforeEnd: string | undefined }) {
+  const count = quartersToSee(pairs);
+  if (!count) return null;
+  const before = pairs.find((pair) => pair.periodEnd === beforeEnd);
+  const changed = (['sales', 'netIncome'] as const).find((measure) => standingOf(before?.[measure] ?? null) === 'changed');
+  const words = pairWords(before && changed ? before[changed] : null, 'now');
+  return (
+    <ul className="border-t border-line">
+      {before && changed ? <PlainRow tall chevron name="A year earlier was changed" second={changed === 'sales' ? words : words.replace('First', 'Profit first')} href={firstNewestHref(symbol, changed, before.periodEnd)} /> : null}
+      <PlainRow tall chevron name="First and newest figures" second={`${count} of ${pairs.length} quarters ${count === 1 ? 'differs or is' : 'differ or are'} not known`} href={firstNewestHref(symbol)} />
+    </ul>
+  );
+}
+
 const Said = ({ children }: { children: ReactNode }) => <p className="text-sub text-ink-3">{children}</p>;
 
 /** The card for a read that has already happened (pure, so it can be tested). */
@@ -157,6 +178,7 @@ export function CompanyMoneyCard({ read, dividend, results }: { read: Read; divi
             </>
           ) : null}
           {quarter && missing.length ? <Said>Not clear from its filings: {missing.join(', ')}.</Said> : null}
+          <FirstNewestRows symbol={read.symbol} pairs={money.pairs ?? []} beforeEnd={quarter?.beforeEnd} />
 
           <h3 className={HEAD}>Sales by year</h3>
           {known.length ? (

@@ -40,7 +40,7 @@ const OTHERS: Record<string, { user: SampleUser; before?: (page: Page) => Promis
   '/twin': { user: reader('bolder-reader@example.test') },
 };
 /** The company with something stored for every card its page has. */
-const ADDRESSES: Record<string, string> = { ...DYNAMIC, '/tickers/[symbol]': '/tickers/PLTR', '/tickers/[symbol]/events': '/tickers/PLTR/events', '/tickers/[symbol]/evidence': '/tickers/PLTR/evidence', '/tickers/[symbol]/fair-value': '/tickers/PLTR/fair-value', '/tickers/[symbol]/more': '/tickers/PLTR/more', '/tickers/[symbol]/news': '/tickers/PLTR/news', '/tickers/[symbol]/coverage': '/tickers/AVGO/coverage' };
+const ADDRESSES: Record<string, string> = { ...DYNAMIC, '/tickers/[symbol]': '/tickers/PLTR', '/tickers/[symbol]/events': '/tickers/PLTR/events', '/tickers/[symbol]/evidence': '/tickers/PLTR/evidence', '/tickers/[symbol]/fair-value': '/tickers/PLTR/fair-value', '/tickers/[symbol]/first-and-newest': '/tickers/PLTR/first-and-newest', '/tickers/[symbol]/industry': '/tickers/PLTR/industry', '/tickers/[symbol]/more': '/tickers/PLTR/more', '/tickers/[symbol]/news': '/tickers/PLTR/news', '/tickers/[symbol]/coverage': '/tickers/AVGO/coverage' };
 
 /** Two frames for the new width to be laid out, and a moment for what loads or redraws when it comes into view. */
 const settle = async (page: Page, ms: number) => {

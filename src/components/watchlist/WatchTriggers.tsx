@@ -37,7 +37,8 @@ import { companyLine } from '@/lib/group-names';
 import { dayLabel } from '@/lib/local-day';
 import type { RowNewsMark } from '@/lib/news/against-usual';
 import { scanTimeWords, priceSources, priceStampOf, sharedCloseDay, sourceTimeWords } from '@/lib/price-as-of';
-import { changeText, isKnown, NO_SCORE_YET } from '@/lib/score-words';
+import { changeFields, watchedChange } from '@/lib/score-comparison';
+import { isKnown, NO_SCORE_YET } from '@/lib/score-words';
 
 interface Props {
   /** Account rows from the server; ignored in Solo, where the rules live in this browser. */
@@ -133,7 +134,7 @@ function watchOnlyRow(item: LocalWatchItem, signal: SignalRow | undefined, quote
     distanceToTarget: Number.NaN,
     // Unscored stays unscored: a 0 here drew "0" and "flat" for a name the engine never scored.
     signalScore: signal?.score ?? null,
-    scoreDelta: signal?.scoreDelta ?? null,
+    ...(signal ? changeFields(signal) : { scoreDelta: null }),
     ...(signal?.priceFinal === false ? { scoreOpen: true, scoredThrough: signal.scoredThrough ?? null } : {}),
     signalStatus: (signal?.status ?? 'no_signal') as SignalStatus,
     triggerState: 'not_ready',
@@ -450,7 +451,7 @@ export function WatchTriggers(props: Props) {
                     <td className={cell}>{item.dayChangePct == null ? <span className="font-sans text-ink-3">{NO_DAY_CHANGE}</span> : <span className={toneClass(item.dayChangePct)}>{formatSignedPercent(item.dayChangePct)}</span>}</td>
                     <td className={`${cell} whitespace-normal`} data-level-gap>{levelGapText(item)}</td>
                     <td className={cell}>
-                      {item.scanned === false ? '-' : <>{isKnown(item.signalScore) ? <>{item.signalScore} <span className={toneClass(item.scoreDelta)}>{changeText(item.scoreDelta, item.signalScore)}</span></> : NO_SCORE_YET} {hourly(item)}<AsOfMark open={item.scoreOpen} scoredThrough={item.scoredThrough} className="block font-sans" />{(item.alertScanScore != null || item.scanScoreOnly) && <span className="block text-xs text-ink-3">{item.scanScoreOnly ? 'Personal alert scan' : `Alert scan ${item.alertScanScore}`}</span>}</>}
+                      {item.scanned === false ? '-' : <>{isKnown(item.signalScore) ? <>{item.signalScore} <span className={toneClass(item.scoreDelta)}>{watchedChange(item)}</span></> : NO_SCORE_YET} {hourly(item)}<AsOfMark open={item.scoreOpen} scoredThrough={item.scoredThrough} className="block font-sans" />{(item.alertScanScore != null || item.scanScoreOnly) && <span className="block text-xs text-ink-3">{item.scanScoreOnly ? 'Personal alert scan' : `Alert scan ${item.alertScanScore}`}</span>}</>}
                     </td>
                     <td className={cell}>
                       {item.scanned === false ? <span className="text-ink-3">Not scored yet</span> : <StatusBadge status={item.signalStatus} />}
@@ -565,7 +566,7 @@ export function WatchTriggers(props: Props) {
                   {readingsLine(item, '')}
                   {scanned && (
                     <p className="font-mono text-xs text-ink-2">
-                      <span className={toneClass(item.scoreDelta)}>{isKnown(item.signalScore) && isKnown(item.scoreDelta) ? `Score change ${changeText(item.scoreDelta, item.signalScore)}` : `Score: ${changeText(item.scoreDelta, item.signalScore)}`}</span>
+                      <span className={toneClass(item.scoreDelta)}>{isKnown(item.signalScore) && isKnown(item.scoreDelta) ? `Score change ${watchedChange(item)}` : `Score: ${watchedChange(item)}`}</span>
                       <AsOfMark open={item.scoreOpen} scoredThrough={item.scoredThrough} className="block font-sans" />
                       {(item.alertScanScore != null || item.scanScoreOnly) && <span className="block text-ink-3">{item.scanScoreOnly ? 'Personal alert scan' : `Alert scan ${item.alertScanScore}`}</span>}
                     </p>

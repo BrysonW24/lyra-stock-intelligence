@@ -9,7 +9,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {} }), usePathname: () => '/', useSearchParams: () => new URLSearchParams() }));
 
-import { readLine } from '@/components/HoldingsMomentumBoard';
+import { readLine, rowReadLine } from '@/components/HoldingsMomentumBoard';
 import { scoreChangeWords } from '@/components/charts/ChartsView';
 import { SAMPLE_READ_NOTE, readBasis, sinceRead } from '@/components/tickers/ScanDeltaPanel';
 import { demoDashboardData } from '@/lib/demo-data';
@@ -100,6 +100,28 @@ describe("the home board's line under a holding", () => {
     expect(readLine(-5, 0, DAILY)).toMatch(/^Cooling off - /);
     expect(readLine(1, 0, DAILY)).toMatch(/^Holding steady - /);
     for (const [score, hist] of cases) expect(readLine(score, hist, DAILY)).not.toContain('—');
+  });
+});
+
+describe('a score with no trading day before it', () => {
+  const MOVES = /rising|higher|slipped|steady|up \d|down \d|since/i;
+
+  it('is not called rising, slipping or steady, beside a row that says "not compared"', () => {
+    for (const scoreDelta of [8, 0, -8]) {
+      const gap = row({ score: 60, scoreDelta, scoredOn: 'daily', dailyComparison: null });
+      for (const solo of [true, false]) {
+        expect(rowReadLine(gap, solo)).toBe('Not compared - there is no previous trading day to compare it with.');
+        expect(scoreChangeWords(gap, solo)).toBe('no previous trading day to compare it with');
+        for (const words of [rowReadLine(gap, solo), scoreChangeWords(gap, solo)]) expect(words).not.toMatch(MOVES);
+      }
+    }
+  });
+
+  it('leaves every other row as it was', () => {
+    expect(rowReadLine(row({ score: 60, scoreDelta: 8, histDelta: 0.2, scoredOn: 'daily' }), false)).toBe(readLine(8, 0.2, DAILY));
+    expect(rowReadLine(row({ score: 60, scoreDelta: 8, histDelta: 0.2, scoredOn: 'hourly', dailyComparison: null }), false)).toBe(readLine(8, 0.2, SCAN));
+    expect(rowReadLine(row({ score: 60, scoreDelta: null, scoredOn: 'daily', dailyComparison: null }), false)).toMatch(/^First scan/);
+    expect(rowReadLine(row({ sample: true, scoreDelta: 8, scoredOn: 'daily', dailyComparison: null }), false)).toBe(SAMPLE_READ_NOTE);
   });
 });
 

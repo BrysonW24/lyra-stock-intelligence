@@ -14,11 +14,11 @@ import { PanelCarousel } from '@/components/PanelCarousel';
 import { TradingViewChart, DEFAULT_CHART_INDICATORS, type ChartIndicators } from '@/components/TradingViewChart';
 import { HoldingSetupSlide } from '@/components/HoldingSetupSlide';
 import { HoldingIntelSlide, type HoldingIntel } from '@/components/HoldingIntelSlide';
-import { readLine } from '@/components/HoldingsMomentumBoard';
-import { sinceRead } from '@/components/tickers/ScanDeltaPanel';
+import { rowReadLine } from '@/components/HoldingsMomentumBoard';
 import { formatSharePrice, formatSignedPercent } from '@/lib/format';
 import { NO_COST, currencyOf, hasCost, onePerName, rowWeightText, splitCaveat } from '@/lib/portfolio-totals';
-import { changeText, isKnown, NO_SCORE_YET, scoreText } from '@/lib/score-words';
+import { comparedText } from '@/lib/score-comparison';
+import { isKnown, NO_SCORE_YET, scoreText } from '@/lib/score-words';
 
 /** Rows on Home: three at most (home-widgets-money.html). The rest are a tap away on Portfolio. */
 export const HOLDINGS_ON_HOME = 3;
@@ -124,14 +124,14 @@ function Opened({
       )}
       <KeyValueLine
         label="Setup score"
-        value={signal && isKnown(signal.score) ? `${scoreText(signal.score)} ${changeText(signal.scoreDelta, signal.score)}`.trim() : NO_SCORE_YET}
+        value={signal && isKnown(signal.score) ? `${scoreText(signal.score)} ${comparedText(signal)}`.trim() : NO_SCORE_YET}
       />
       {hourlyMark(signal)}
       <KeyValueLine label="Risk" value={holding.riskState.replaceAll('_', ' ')} />
       <KeyValueLine label="Read" value={holding.suggestedAction} />
       {signal ? (
         <>
-          <p className="text-ink-2">{readLine(signal.scoreDelta, signal.histDelta, sinceRead(signal, pageMode === 'solo'))}</p>
+          <p className="text-ink-2">{rowReadLine(signal, pageMode === 'solo')}</p>
           <WhenOpened>
             <div className="mt-1 space-y-2">
               <Indicators value={indicators} onToggle={onToggle} />

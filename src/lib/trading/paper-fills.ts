@@ -15,7 +15,8 @@ import { commissionFor, PAPER_SLIPPAGE_RATE } from '@/lib/edge/costs';
 import { getDashboardData } from '@/lib/data';
 import { markPrice, oldPriceDay, orderPriceFrom, type OrderPriceFrom } from '@/lib/mark-price';
 import { priceDayOf } from '@/lib/price-as-of';
-import { changeText, isKnown, NO_SCORE_YET } from '@/lib/score-words';
+import { comparedText } from '@/lib/score-comparison';
+import { isKnown, NO_SCORE_YET } from '@/lib/score-words';
 import type { SignalRow } from '@/types/scanner';
 import { recordPaperFill, closePaperPosition } from './paper-account-store';
 import { recordFlag } from './notifications-store';
@@ -79,7 +80,7 @@ export function snapshotOf(signal: SignalRow) {
   return {
     symbol: signal.symbol,
     score: isKnown(signal.score) ? signal.score : NO_SCORE_YET,
-    scoreChange: changeText(signal.scoreDelta, signal.score),
+    scoreChange: comparedText(signal),
     rsi: Math.round(signal.rsi),
     macdState: signal.macdState,
     status: signal.status,

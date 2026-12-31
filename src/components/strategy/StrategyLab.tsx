@@ -24,7 +24,8 @@ import { DIRECTION_LINE, ruleBand, ruleDirection } from '@/components/strategy/r
 import { DataMark } from '@/components/phone/DataLabel';
 import { FIXED_KEY_HEAD, FIXED_KEY_CELL } from '@/components/tables/fit';
 import { TableHeading, sortedTableRows, useTableSort } from '@/components/tables/heading';
-import { changeText, isKnown, scoreText } from '@/lib/score-words';
+import { comparedDelta, comparedText } from '@/lib/score-comparison';
+import { isKnown, scoreText } from '@/lib/score-words';
 import { ScoreLabel } from '@/components/track-record/ScoreLabel';
 
 interface StrategyLabProps {
@@ -310,7 +311,7 @@ export function StrategyLab({ signals: read, industries = {}, failed = false }: 
                           {/* A sample row says so, as on Radar: the Solo banner promises samples are labelled. */}
                           {signal.sample ? <span className="ml-2"><DataMark kind="sample" /></span> : <span className="ml-2">{hourlyMark(signal)}</span>}
                         </td>
-                        <td className="px-3 py-2">{scoreText(signal.score)} <span className={toneClass(signal.scoreDelta)}>{isKnown(signal.score) ? changeText(signal.scoreDelta, signal.score) : ''}</span> <AsOfMark open={signal.priceFinal === false} scoredThrough={signal.scoredThrough} className="block font-sans" /></td>
+                        <td className="px-3 py-2">{scoreText(signal.score)} <span className={toneClass(comparedDelta(signal))}>{isKnown(signal.score) ? comparedText(signal) : ''}</span> <AsOfMark open={signal.priceFinal === false} scoredThrough={signal.scoredThrough} className="block font-sans" /></td>
                         <td className="px-3 py-2">{formatNumber(signal.rsi)}</td>
                         <td className="px-3 py-2">{formatNumber(signal.histDelta, 2)}</td>
                         <td className="px-3 py-2">{formatNumber(signal.volumeRatio, 2)}x</td>

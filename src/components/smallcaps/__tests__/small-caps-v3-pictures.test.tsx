@@ -279,6 +279,19 @@ describe('the names', () => {
     expect(names()).toEqual(['AAA', 'BBB', 'CCC', 'DDD', 'EEE']);
     expect(screen.queryByRole('region', { name: 'The day, by theme' })).toBeNull();
   });
+
+  it('reads the prices again when asked, and keeps the reader on the page', async () => {
+    const all = read.closes;
+    read.closes = null;
+    await draw();
+    const before = asked.length;
+    read.closes = all;
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Try again to read the prices' })));
+    expect(asked).toHaveLength(before + 1);
+    expect(screen.queryByText('Prices could not be read just now')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Try again/ })).toBeNull();
+    expect(document.activeElement).not.toBe(document.body);
+  });
 });
 
 describe('one theme', () => {

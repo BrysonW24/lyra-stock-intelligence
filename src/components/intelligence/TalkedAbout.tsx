@@ -15,7 +15,7 @@ const COUNTED_ONCE = ['Each story now counts once for each company it names.', '
  */
 export function TalkedAbout({ names, companies, prices, sub, leftOut = 0 }: { names: readonly TickerHype[]; companies: Record<string, string>; prices: Record<string, NamePrice>; sub: string; leftOut?: number }) {
   const most = Math.max(...names.map(({ recentCount }) => recentCount));
-  const foot = leftOut > 0 ? [`${leftOut} ${leftOut === 1 ? 'company has' : 'companies have'} no count from this read, so ${leftOut === 1 ? 'it is' : 'they are'} left out.`, ...COUNTED_ONCE] : COUNTED_ONCE;
+  const foot = leftOut > 0 ? [`${leftOut} ${leftOut === 1 ? 'company has' : 'companies have'} only an older count, so ${leftOut === 1 ? 'it is' : 'they are'} left out.`, ...COUNTED_ONCE] : COUNTED_ONCE;
   return (
     <ListCard title="Most talked about" sub={sub} foot={foot}>
       {names.map(({ ticker, recentCount }) => (

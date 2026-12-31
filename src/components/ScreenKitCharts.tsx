@@ -14,7 +14,7 @@
  * Portfolio's pictures (portfolio-v3.html) close the file: marks on your line with the label a touch opens,
  * a tile a holding, dates along a line, and a dot a check.
  */
-import { Fragment, useId, type CSSProperties, type MouseEvent } from 'react';
+import { Fragment, useId, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
 import Link from 'next/link';
 import { SKELETON } from '@/components/phone/Figure';
 import { loadsAhead } from '@/components/kitLink';
@@ -284,8 +284,10 @@ export function ChartKeys({ keys, label }: { keys: ChartKey[]; label: string }) 
 /**
  * One bar of `MoveBars`: `value` sets its side and length, `text` is the figure as printed ("+A$410", "-1.4%").
  * `plain` draws the bar and its figure in grey, for a figure that prints as nought or cannot be vouched for.
+ * `lead` is a small mark before the name, such as a company's logo, and `picked` tints the row the others are set against, both as
+ * stock-against-industry-v3.html draws them.
  */
-export type MoveBar = { name: string; value: number; text: string; slot?: SeriesSlot; plain?: boolean };
+export type MoveBar = { name: string; value: number; text: string; slot?: SeriesSlot; plain?: boolean; lead?: ReactNode; picked?: boolean };
 
 /**
  * Bars that run up and down from one line, as the renders draw "What moved your portfolio today" and "Biggest
@@ -308,12 +310,13 @@ export function MoveBars({ rows, label, words = false, whole = false }: { rows: 
   const nought = span > 0 ? (fall / span) * 100 : 0;
   return (
     <ul aria-label={label} className={`grid gap-x-[8px] gap-y-[4px] text-sub ${words ? 'grid-cols-[96px_minmax(0,1fr)_minmax(64px,auto)]' : 'grid-cols-[84px_minmax(0,1fr)_minmax(64px,auto)]'}`}>
-      {shown.map(({ name, value, text, slot, plain }) => {
+      {shown.map(({ name, value, text, slot, plain, lead, picked }) => {
         const width = span > 0 ? (Math.abs(value) / span) * 100 : 0;
         const tone = plain ? 'text-ink' : value > 0 ? 'text-positive' : value < 0 ? 'text-negative-soft' : 'text-ink';
         return (
-          <li key={name} className="col-span-full grid min-h-[28px] grid-cols-subgrid items-center">
+          <li key={name} data-picked={picked || undefined} className={`col-span-full grid min-h-[28px] grid-cols-subgrid items-center${picked ? ' rounded-[4px] bg-blue-tint' : ''}`}>
             <span className="inline-flex min-w-0 items-center gap-[6px] font-semibold text-ink">
+              {lead}
               {slot === undefined ? null : <span aria-hidden className={`h-[10px] w-[10px] shrink-0 rounded-full ${look(slot).bg}`} />}
               {whole ? <span className="min-w-0 break-words">{name}</span> : <span className="truncate" title={name}>{name}</span>}
             </span>
@@ -1120,7 +1123,7 @@ export function HoldingTiles({ tiles, label }: { tiles: HoldingTile[]; label: st
   const range = oneScale(tiles.map(({ values }) => values));
   const waits = tiles.some(({ reading, values }) => reading && !values);
   const list = (
-    <ul aria-label={label} aria-busy={waits || undefined} className="grid grid-cols-2 gap-[8px]">
+    <ul data-strip aria-label={label} aria-busy={waits || undefined} className="grid grid-cols-2 gap-[8px]">
       {tiles.map(({ symbol, company, since, sinceTone, price, day, dayTone = 'flat', values, reading = false, start, days, note, slot, href, onOpen, openKey }, place) => {
         const inside = (
           <>

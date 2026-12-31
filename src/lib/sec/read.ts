@@ -16,6 +16,7 @@ import { SCANNED_NAMES } from './names';
 import { salesYears, type SalesYear } from './history';
 import { nineMonthReports, profitAShare, QUARTER_MAX_AGE_DAYS, quarterMoney, type Filing, type PerShare, type QuarterMoney } from './money';
 import { profitYears, type ProfitYear } from './profit-steps';
+import { firstAndNewest, type QuarterPair } from './first-newest';
 import { reportedYears, type ReportedYear } from './first-reported';
 import { newestPeriodEnd, quarterlyFigures, type Quarter } from './quarters';
 import { MAX_AGE_DAYS, parseCompanyFacts, type AnnualFigures, type CompanyFacts } from './parse';
@@ -80,6 +81,8 @@ export interface CompanyQuarters {
   profit?: ProfitYear[];
   /** Each of the last years as first reported, beside the newest report's figures, newest first. Kept for a screen that is not drawn yet. Missing on a reading kept from before 31 Dec 2026. */
   reported?: ReportedYear[];
+  /** Each of the last quarters as first reported, beside the newest figure for it, oldest first. Missing as `reported` is. */
+  pairs?: QuarterPair[];
   /** Profit a share against a year earlier, or null when no one filing gives both. Missing as `years` is. */
   perShare?: PerShare | null;
   /** The nine-month reports the last quarters were worked out from, by accession. Missing as `years` is. */
@@ -92,13 +95,15 @@ export interface CompanyQuarters {
  */
 async function keepQuarters(symbol: string, cik: number, readAt: string, facts: CompanyFacts | null): Promise<CompanyQuarters> {
   let quarters: Quarter[] = [];
+  let pairs: QuarterPair[] = [];
   if (facts) {
     // SEC's acceptance times, where the filing index holds them, order two filings of one day.
     const index = await keptFilingIndex(symbol);
     const accepted = Object.fromEntries((index?.filings ?? []).flatMap((filing) => (filing.acceptedAt ? [[filing.accession, filing.acceptedAt]] : [])));
     quarters = quarterlyFigures(facts, accepted);
+    pairs = firstAndNewest(facts, accepted);
   }
-  const kept: CompanyQuarters = { readAt, cik, quarters, newestEnd: facts && newestPeriodEnd(facts), years: facts ? salesYears(facts) : [], profit: facts ? profitYears(facts) : [], reported: facts ? reportedYears(facts) : [], perShare: facts && profitAShare(facts), nineMonths: facts ? nineMonthReports(facts, quarters) : {} };
+  const kept: CompanyQuarters = { readAt, cik, quarters, pairs, newestEnd: facts && newestPeriodEnd(facts), years: facts ? salesYears(facts) : [], profit: facts ? profitYears(facts) : [], reported: facts ? reportedYears(facts) : [], perShare: facts && profitAShare(facts), nineMonths: facts ? nineMonthReports(facts, quarters) : {} };
   await keep(QUARTERS_KEY(symbol), kept, KEEP_SECONDS);
   return kept;
 }
@@ -332,7 +337,7 @@ async function companyRead(symbol: string, { nowMs = Date.now(), fetchImpl = fet
     // SEC has no accounts for it, or not for one company: quarters kept from before that answer are not its own.
     if (!known.figures && !known.cik) return { row: rowOf(known), kept: null };
     // The quarters can be older than the yearly reading, which the board reads too, so they are looked at on their own.
-    if (!money || (kept && !quartersAreDue(kept, nowMs) && (!known.figures || (kept.years && kept.profit)))) return { row: rowOf(known), kept };
+    if (!money || (kept && !quartersAreDue(kept, nowMs) && (!known.figures || (kept.years && kept.profit && kept.pairs)))) return { row: rowOf(known), kept };
   }
   // The last reading, under its own date, beats none.
   const last = (): FundamentalsRow => (known ? rowOf(known) : { symbol: asked, name, state: 'failed' });
@@ -441,7 +446,7 @@ export type CompanyMoney =
       /** The latest yearly accounts, for the health checks. */
       figures: AnnualFigures;
       /** Null when neither this company's quarters nor its years could be read this time: not read, which is not none. */
-      money: { quarter: QuarterMoney | null; perShare: PerShare | null; years: SalesYear[]; profit?: ProfitYear[] } | null;
+      money: { quarter: QuarterMoney | null; perShare: PerShare | null; years: SalesYear[]; profit?: ProfitYear[]; pairs?: QuarterPair[] } | null;
     }
   /** `elsewhere`: not listed in the US, so the SEC has no accounts for it and is not asked. */
   | { state: 'none' | 'unclear' | 'failed' | 'elsewhere'; symbol: string };
@@ -466,7 +471,7 @@ export async function readCompanyMoney(symbol: string, options: CompanyReadOptio
   return {
     state: 'ok', symbol: row.symbol, cik: row.cik ?? kept?.cik ?? null, readAt: row.readAt, figures: row.figures,
     money: kept?.years
-      ? { quarter: quarterMoney(kept.quarters, kept.newestEnd, nowMs, kept.nineMonths), perShare: recent(kept.perShare ?? null, nowMs), years: kept.years, ...(kept.profit ? { profit: kept.profit } : {}) }
+      ? { quarter: quarterMoney(kept.quarters, kept.newestEnd, nowMs, kept.nineMonths), perShare: recent(kept.perShare ?? null, nowMs), years: kept.years, ...(kept.profit ? { profit: kept.profit } : {}), ...(kept.pairs ? { pairs: kept.pairs } : {}) }
       : null,
   };
 }

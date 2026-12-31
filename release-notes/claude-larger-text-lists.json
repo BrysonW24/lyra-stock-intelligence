@@ -1,0 +1,8 @@
+{
+  "title": "Radar, Portfolio and the watchlist follow your text size",
+  "highlights": [
+    "If you set larger text on your iPhone or in your browser, Radar, Portfolio and the watchlist now use it too.",
+    "At a larger size, the watchlist's add form and Radar's short lists stack, so nothing is squeezed."
+  ],
+  "bump": "patch"
+}

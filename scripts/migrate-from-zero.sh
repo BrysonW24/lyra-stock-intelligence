@@ -81,15 +81,23 @@ echo "migrate-from-zero: asserting a reader's own check-ins are theirs alone (sc
 $PSQL -f scripts/holding-check-ins-owner-only.sql
 echo "migrate-from-zero: asserting a pretend trade is saved once, whole, and only by its owner (scripts/paper-trade-ideas-owner-only.sql)"
 $PSQL -f scripts/paper-trade-ideas-owner-only.sql
+echo "migrate-from-zero: asserting a pretend trade's reason and review are kept once, as written, for their owner alone (scripts/paper-trade-reasons-owner-only.sql)"
+$PSQL -f scripts/paper-trade-reasons-owner-only.sql
 echo "migrate-from-zero: asserting stories are counted by New York day, a missing company is never a quiet one, and no reader can read or run it (scripts/count-story-days.sql)"
 $PSQL -f scripts/count-story-days.sql
+echo "migrate-from-zero: asserting one headline from several outlets counts once a day, and a short or late one still counts (scripts/count-story-days-once.sql)"
+$PSQL -f scripts/count-story-days-once.sql
 echo "migrate-from-zero: asserting a correction, an import of sales and a part sale are saved whole or not at all, by their owner only (scripts/saves-in-one-step.sql)"
 $PSQL -f scripts/saves-in-one-step.sql
 echo "migrate-from-zero: asserting a chat's read slot is kept once, given back only by its holder, and by the server only (scripts/circle-destination-slots.sql)"
 $PSQL -f supabase/migrations/165_circle_destination_slots.sql
 $PSQL -f scripts/circle-destination-slots.sql
+echo "migrate-from-zero: asserting an assessment of the nine factors is saved whole, corrected only by a new row, and out of every reader's reach (scripts/ranking-factor-days.sql)"
+$PSQL -f scripts/ranking-factor-days.sql
 echo "migrate-from-zero: asserting a rewritten future's close keeps the first one and when it was read (scripts/world-session-versions.sql)"
 $PSQL -f scripts/world-session-versions.sql
+echo "migrate-from-zero: asserting a session's Radar scores come back in Radar's order, are never changed or deleted, and are out of every reader's reach (scripts/radar-score-days.sql)"
+$PSQL -f scripts/radar-score-days.sql
 echo "migrate-from-zero: asserting a kept close stands after ten days, a gap says why, and no reader can reach either (scripts/price-history.sql)"
 $PSQL -f scripts/price-history.sql
 

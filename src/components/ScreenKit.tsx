@@ -572,7 +572,7 @@ export function ScoreChip({
   const inside = word === 'inside' && band !== 'none';
   // As every render's .score: 28px high, 44px at least, 8px in, 8px corners.
   const chip = (
-    <span className={`relative inline-grid h-[28px] min-w-11 grid-flow-col place-items-center gap-[6px] overflow-hidden rounded-[8px] px-[8px] font-mono text-sm font-bold tabular-nums ${look}`}>
+    <span className={`relative inline-grid min-h-[28px] min-w-11 grid-flow-col place-items-center gap-[6px] overflow-hidden rounded-[8px] px-[8px] font-mono text-sm font-bold tabular-nums ${look}`}>
       <span className="sr-only">Score </span>
       {score == null ? '-' : Math.round(score)}
       {inside ? <span>{said}</span> : null}
@@ -1195,16 +1195,18 @@ export function TickerRow({
   ) : (
     inside
   );
+  // At larger text a row of one line lets its figure go under the name (globals.css), so a ticker is never cut.
+  const oneLine = twoLines ? undefined : '';
   const head = onOpen ? (
-    <button type="button" onClick={onOpen} aria-current={picked || undefined} className={`${frame} w-full text-left transition${picked ? '' : ' hover:bg-panel'}`}>
+    <button type="button" data-name-row={oneLine} onClick={onOpen} aria-current={picked || undefined} className={`${frame} w-full text-left transition${picked ? '' : ' hover:bg-panel'}`}>
       {body}
     </button>
   ) : href ? (
-    <Link href={href} prefetch={prefetch} aria-current={picked || undefined} className={`${frame} transition${picked ? '' : ' hover:bg-panel'}`}>
+    <Link href={href} data-name-row={oneLine} prefetch={prefetch} aria-current={picked || undefined} className={`${frame} transition${picked ? '' : ' hover:bg-panel'}`}>
       {body}
     </Link>
   ) : (
-    <div className={frame}>{body}</div>
+    <div data-name-row={oneLine} className={frame}>{body}</div>
   );
   // The line between rows sits on the li: on the head, the row's only child, `last:` always matched it.
   if (!extra) return <li data-picked={picked || undefined} className={`border-b border-line last:border-b-0${picked ? PICKED : ''}`}>{head}</li>;

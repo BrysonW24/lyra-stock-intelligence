@@ -142,6 +142,61 @@ def test_the_role_reaches_the_reader_payload_and_an_older_cached_filing_has_none
     assert result.to_dict()["insider_filings"] == filings
 
 
+def _coded(code: str, shares: str = "1,000", direction: str = "A", day: str = "2026-12-09") -> str:
+    return (FORM4.replace(">P<", f">{code}<").replace("<value>200<", f"<value>{shares}<")
+            .replace("<value>A<", f"<value>{direction}<").replace("2026-12-09", day))
+
+
+def test_a_grant_is_kept_apart_and_is_never_a_trade():
+    for code in "ACDEFGHIJKLMOUVWXZ":
+        parsed = parse_form4_xml(_coded(code))
+        assert (parsed["transactions"], parsed["n_transactions"], parsed["net_usd"]) == ([], 0, 0.0)
+        assert parsed["other"] == [{"date": "2026-12-09", "code": code, "direction": "in", "shares": 1000.0}]
+    assert parse_form4_xml(FORM4)["other"] == []
+    # A purchase or sale that cannot be used is not turned into something else.
+    assert parse_form4_xml(_coded("P", direction="D"))["other"] == []
+    assert parse_form4_xml(_coded("F", shares="", direction=""))["other"] == [{"date": "2026-12-09", "code": "F", "direction": None, "shares": None}]
+
+
+def test_grants_reach_the_payload_and_change_no_score(tmp_path):
+    bundle = _window(tmp_path, 3)
+    texts = {"01": FORM4, "02": _coded("A"), "03": _coded("F", "300", "D", "2026-12-20")}
+    for day, text in texts.items():
+        path = tmp_path / "form4" / f"0001260000{day}.json"
+        path.write_text(json.dumps({**json.loads(path.read_text()), **parse_form4_xml(text)}))
+    sponsorship = sponsorship_features(1234, bundle, str(tmp_path), as_of="2026-12-11")
+    at = "2026-12-11T01:00:00+00:00"
+    payload = run_engine("TEST", {"sponsorship": sponsorship}, generated_at=at).to_dict()
+    url = "https://www.sec.gov/Archives/edgar/data/1234/0001260000{}/form4.xml"
+    # The day after its own filing cannot be right, so it is left empty. The line is still what the form says.
+    assert payload.pop("insider_other") == [
+        {"date": None, "code": "F", "direction": "out", "shares": 300.0, "filed": "2026-12-03", "url": url.format("03")},
+        {"date": None, "code": "A", "direction": "in", "shares": 1000.0, "filed": "2026-12-02", "url": url.format("02")},
+    ]
+    assert payload.pop("insider_other_not_kept") == 0
+    assert len(payload["insider_filings"]) == 1 and sponsorship["insider_net_buy_usd"] == 2500.0
+
+    without = {key: value for key, value in sponsorship.items() if key not in ("recent_other", "other_not_kept")}
+    plain = run_engine("TEST", {"sponsorship": without}, generated_at=at).to_dict()
+    assert (plain.pop("insider_other"), plain.pop("insider_other_not_kept")) == (None, None)
+    assert plain == payload
+
+
+def test_a_filing_cached_before_grants_were_kept_is_counted_as_not_known(tmp_path):
+    bundle = _window(tmp_path, 2)
+    path = tmp_path / "form4" / "000126000001.json"
+    older = json.loads(path.read_text())
+    del older["other"]
+    path.write_text(json.dumps(older))
+    sponsorship = sponsorship_features(1234, bundle, str(tmp_path), as_of="2026-12-11")
+    payload = run_engine("TEST", {"sponsorship": sponsorship}, generated_at="2026-12-11T01:00:00+00:00").to_dict()
+    assert (payload["insider_other"], payload["insider_other_not_kept"]) == ([], 1)
+    assert len(payload["insider_filings"]) == 2  # its trades are still read
+    empty = sponsorship_features(1234, {"form4_index": []}, str(tmp_path), as_of="2026-12-11")
+    payload = run_engine("TEST", {"sponsorship": empty}, generated_at="2026-12-11T01:00:00+00:00").to_dict()
+    assert (payload["insider_other"], payload["insider_other_not_kept"]) == ([], 0)
+
+
 def test_the_company_on_file_reaches_the_payload_and_changes_no_score():
     company = {"name": "NORTHWIND ROBOTICS CORP", "sic": 3674, "industry": "Semiconductors & Related Devices", "exchange": "Nasdaq"}
     features = {"market_cap": 540_000_000, "liquidity": {"avg_dollar_volume": 7_380_000}}

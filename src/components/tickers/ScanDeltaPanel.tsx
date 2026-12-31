@@ -72,14 +72,15 @@ export const SAMPLE_READ_NOTE = 'Sample figures - no price could be read for thi
 
 /**
  * The words for "compared with what", for any sentence about a row's score, RSI or histogram
- * change: the previous available close for a daily read, the last scan for a stored hourly scan. A
- * sample row compares nothing, so it gets no words (an empty string): the caller says
- * SAMPLE_READ_NOTE instead of describing a change.
+ * change: the previous available close for a daily read, the last scan for a stored hourly scan, and
+ * that a trading day was missed in between when one was. A sample row compares nothing, so it gets
+ * no words (an empty string): the caller says SAMPLE_READ_NOTE instead of describing a change.
  */
 export function sinceRead(signal: SignalRow, solo: boolean): string {
   const basis = readBasis(signal, solo);
   if (basis === 'sample') return '';
-  return basis === 'daily' ? (isPreviousTradingDay(signal) ? 'since the previous trading day' : 'since the previous available close') : 'since the last scan';
+  if (basis === 'stored') return signal.scanComparison?.skipped ? 'since the last scan, before a missed trading day' : 'since the last scan';
+  return isPreviousTradingDay(signal) ? 'since the previous trading day' : 'since the previous available close';
 }
 
 export function ScanDeltaPanel({ signal, solo = false }: { signal: SignalRow; solo?: boolean }) {

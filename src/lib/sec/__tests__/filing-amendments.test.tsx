@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** An amended filing is never a second trade, never listed as an original, and never passed over in silence. Made-up filings. */
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const store = new Map<string, unknown>();
 vi.mock('@/lib/cache', () => ({
@@ -72,4 +72,45 @@ it('stops naming it once the amendment is older than the window, though the list
   }])));
   const board = await readSecFilings({ nowMs: NOW, spacingMs: 0, fetchImpl: async () => { throw new Error('nothing is due'); } });
   expect(board.amended).toBeUndefined();
+});
+
+describe('a trade that was later corrected', () => {
+  const line = (code: string, shares: number, direction = 'A') => `<nonDerivativeTransaction><transactionDate><value>2026-12-01</value></transactionDate>
+    <transactionCode>${code}</transactionCode><transactionShares>${shares}</transactionShares><transactionPricePerShare>10</transactionPricePerShare>
+    <transactionAcquiredDisposedCode>${direction}</transactionAcquiredDisposedCode></nonDerivativeTransaction>`;
+  const form = (owner: number, lines: string) => `<ownershipDocument><rptOwnerCik>${owner}</rptOwnerCik>${lines}</ownershipDocument>`;
+  /** The amended form is the newer of the two and is for the same day. `null` stands for a document SEC does not give. */
+  const readBoth = async (original: string, amendment: string | null) => {
+    const read = await readForm4FromSec('TEST', { nowMs: NOW, spacingMs: 0, fetchImpl: (async (input: string | URL | Request) => {
+      const url = String(input);
+      if (url.endsWith('company_tickers.json')) return Response.json({ 0: { ticker: 'TEST', cik_str: 77 } });
+      if (url.includes('/submissions/')) return Response.json({ cik: 77, tickers: ['TEST'], filings: { recent: {
+        form: ['4/A', '4'], filingDate: ['2026-12-05', '2026-12-02'], reportDate: ['2026-12-01', '2026-12-01'],
+        accessionNumber: ['0000000077-26-000001', '0000000077-26-000002'], primaryDocument: ['fix.xml', 'own.xml'],
+      } } });
+      if (url.endsWith('/own.xml')) return new Response(original);
+      return amendment === null ? new Response('', { status: 404 }) : new Response(amendment);
+    }) as typeof fetch });
+    if (read.status !== 'available') throw new Error(read.status);
+    return { trades: read.filings.flatMap(({ transactions }) => transactions.map(({ side, shares }) => `${side} ${shares}`)), other: (read.other ?? []).map(({ code, shares }) => `${code} ${shares}`), notRead: read.notRead };
+  };
+  const nothing = { trades: [], other: [], notRead: 2 };
+
+  it('does not show a sale that was corrected to an award', async () => {
+    expect(await readBoth(form(1, line('S', 402, 'D')), form(1, line('A', 402)))).toEqual(nothing);
+  });
+  it('does not show an award at the share count that was corrected', async () => {
+    expect(await readBoth(form(1, line('A', 900)), form(1, line('A', 800)))).toEqual(nothing);
+  });
+  it('holds the first form back when the amended one cannot be read', async () => {
+    expect(await readBoth(form(1, line('P', 5)), null)).toEqual(nothing);
+  });
+  it('keeps a trade another insider corrected, one that is only repeated, and one beside a change to options', async () => {
+    const kept = { trades: ['buy 5'], other: [], notRead: 1 };
+    expect(await readBoth(form(1, line('P', 5)), form(2, line('P', 6)))).toEqual(kept);
+    store.clear();
+    expect(await readBoth(form(1, line('P', 5)), form(1, line('P', 5)))).toEqual(kept);
+    store.clear();
+    expect(await readBoth(form(1, line('P', 5)), form(1, '<derivativeTransaction></derivativeTransaction>'))).toEqual(kept);
+  });
 });

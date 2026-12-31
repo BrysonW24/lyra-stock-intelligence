@@ -87,7 +87,9 @@ describe('one rule for the tie to a theme', () => {
 
 describe('the company list', () => {
   it('does not list a company whose shares have stopped trading', () => {
-    expect(getThemeCompanies().map(({ symbol }) => symbol)).not.toContain('VRNS');
+    const listed = getThemeCompanies().map(({ symbol }) => symbol);
+    // Varonis was bought by Proofpoint on 28 December 2026, and Iridium by Rocket Lab on 17 December 2026.
+    for (const gone of ['VRNS', 'IRDM']) expect(listed).not.toContain(gone);
   });
   it('names each company once in a theme, and a role with no publication says whose view it is', () => {
     const all = getThemeCompanies();

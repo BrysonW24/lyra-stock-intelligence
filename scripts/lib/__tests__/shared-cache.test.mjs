@@ -27,6 +27,17 @@ describe('the shared cache line of a release', () => {
     expect(cacheWarning(health)).toBe('health did not say whether the shared cache works');
   });
 
+  it('warns once four fifths of the month\'s requests are used, and not before', () => {
+    const at = (requests) => cacheWarning({ cache: 'upstash', cacheUse: { month: '2027-01', requests, limit: 500_000 } });
+    expect(at(399_999)).toBeNull();
+    expect(at(400_000)).toBe('the shared cache has used about 80% of the requests its plan allows this month');
+    expect(at(510_000)).toMatch(/about 102%/);
+  });
+
+  it.each([[undefined], [null], [{ requests: '::error::', limit: 500_000 }], [{ requests: 450_000, limit: 0 }], [{ requests: -1, limit: 5 }]])('says nothing of a count it cannot read: %j', (cacheUse) => {
+    expect(cacheWarning({ cache: 'upstash', cacheUse })).toBeNull();
+  });
+
   it('warns when no shared cache is set up, and for a version that does not say why', () => {
     expect(cacheWarning({ cache: 'memory' })).toMatch(/not set up/);
     expect(cacheWarning({ cache: 'upstash-unreachable' })).toMatch(/does not say why/);

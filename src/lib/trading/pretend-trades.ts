@@ -22,7 +22,7 @@ export type ResultDays = (typeof RESULT_DAYS)[number];
 const COLUMNS =
   'paper_trade_id, symbol, bought_at, reason, currency, entry_price, stop_price, target_price, index_symbol, index_entry_price, index_exit_price, ' +
   'stop_reached_on, target_reached_on, levels_checked_to, return_5d, return_20d, return_60d, index_return_5d, index_return_20d, index_return_60d, ' +
-  'paper_trades(quantity, entry_price, price_day:signal_snapshot->>priceDay, reasons:signal_snapshot->reasons, exit_time, exit_price)';
+  'paper_trades(quantity, entry_price, price_day:signal_snapshot->>priceDay, reasons:signal_snapshot->reasons, opened_from:signal_snapshot->>openedFrom, exit_time, exit_price)';
 
 interface TradeRow {
   entry_price: number | null;
@@ -30,6 +30,8 @@ interface TradeRow {
   price_day?: string | null;
   /** The reason tags Lyra's scan showed when it was bought, as kept with the trade. Missing on a trade saved before they were kept. */
   reasons?: unknown;
+  /** 'message_link' on a trade made on the practice form a message's link opened (practice-form.ts). Missing on every other. */
+  opened_from?: string | null;
   /** How many shares the pretend money bought. Missing from a reply made before it was read. */
   quantity?: number | null;
   exit_time: string | null;
@@ -375,7 +377,7 @@ export async function readPretendTrade(client: SupabaseClient, userId: string, i
       state: 'ready',
       trade: pretendTrade(row, now, splitsOf),
       shares: Number.isFinite(shares) && shares > 0 ? shares : null,
-      cameFrom: row.came_from ?? null,
+      cameFrom: row.paper_trades?.opened_from ?? row.came_from ?? null,
       fundPaid: row.index_entry_price !== null && Number.isFinite(fundPaid) && fundPaid > 0 ? fundPaid : null,
       ...(sold.length ? { parts: sold } : {}),
       ...(parts === null ? { partsUnread: true as const } : {}),

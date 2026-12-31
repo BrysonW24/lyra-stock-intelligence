@@ -6,6 +6,7 @@ import { MarketStoryCard } from '@/components/market-story/MarketStoryCard';
 import { SimpleCheckNext } from '@/components/simple/SimpleCheckNext';
 import { PrimeSetupsBoard } from '@/components/PrimeSetupsBoard';
 import { NextForYou } from '@/components/simple/NextForYou';
+import { QuestionsOnHome } from '@/components/research/QuestionWaysIn';
 import { getNextReader } from '@/lib/next-reader';
 import { SimpleNotLoaded } from '@/components/simple/SimpleNotLoaded';
 import { CatalystCountdown } from '@/components/CatalystCountdown';
@@ -313,6 +314,8 @@ export default async function OverviewPage({ searchParams }: { searchParams?: Pr
               account={{ telegramConnected: account.telegramConnected, setupDone: next.setupDone, failedMessage: next.failedMessage, testResults: next.testResults }}
             />
           )}
+          {/* Only a copy that stores filings and headlines has anything new to find. */}
+          {sampleBook || data.mode !== 'supabase' ? null : <QuestionsOnHome />}
         </>
       ),
     },
@@ -416,7 +419,7 @@ export default async function OverviewPage({ searchParams }: { searchParams?: Pr
     <AppShell data={data}>
       {/* Outside the column: in it, the open tour counts as a card and its gap pushes the whole of Home down. */}
       <ProductTour feedback={issuesOn} loaded={!data.unavailable} />
-      <div className="mx-auto max-w-[1072px] space-y-[12px] pb-28 min-[1100px]:space-y-[16px] xl:pb-6">
+      <div data-follows-text className="mx-auto max-w-[1072px] space-y-[12px] pb-28 min-[1100px]:space-y-[16px] xl:pb-6">
         {soloMode ? (
           <SoloCommandLayout
             sourceData={data}

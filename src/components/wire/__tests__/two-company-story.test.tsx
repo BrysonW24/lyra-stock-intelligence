@@ -46,7 +46,7 @@ describe('a story about two companies', () => {
 });
 
 describe('what the page leaves off', () => {
-  const NEWEST = /^News is the newest 240 stories across every company/;
+  const NEWEST = /^News comes from the newest 240 stored stories/;
 
   it('says the news stops at the newest stories only when the read was full', async () => {
     const stored = (count: number) => {
@@ -68,9 +68,17 @@ describe('what the page leaves off', () => {
     const feed = [story('Micron ships 80 units today', ['MU']), story('Correction: Micron ships 8 units today', ['MU'])];
     expect(wire(...feed)).toEqual([]);
     const disputed = disputedStories(feed);
-    expect(disputed).toEqual([{ name: 'North', url: 'https://north.example/articles/11', publishedAt: `${DAY}T01:00:00Z` }]);
+    expect(disputed).toEqual([{ name: 'North', url: 'https://north.example/articles/11', publishedAt: `${DAY}T01:00:00Z`, symbols: ['MU'] }]);
+    const shown = (symbol: string) => {
+      cleanup();
+      render(<LiveWire items={wire(story('A bakery opens in Hobart', ['BKRY'], '12'))} disputed={disputed} book={{ mode: 'account', symbols: [symbol] }} {...PAGE} />);
+      fireEvent.click(screen.getByRole('button', { name: 'My names' }));
+      return screen.queryByText(/^A report is left out here:/) !== null;
+    };
+    expect([shown('MU'), shown('BKRY')]).toEqual([true, false]);
+    cleanup();
     render(<LiveWire items={wire(story('A bakery opens in Hobart', ['BKRY'], '12'))} disputed={disputed} {...PAGE} />);
     expect(screen.getByText(/^A report is left out here:/)).toBeTruthy();
-    expect(screen.getByRole('link', { name: /^North/ }).getAttribute('href')).toBe('https://north.example/articles/11');
+    expect(screen.getByRole('link', { name: /^MU · North/ }).getAttribute('href')).toBe('https://north.example/articles/11');
   });
 });

@@ -370,7 +370,7 @@ export function CommodityOpened({
           ) : null}
         </>
       ) : null}
-      <SourceLine words={`The line under the name is sample commentary · ${companies.length > 0 ? `Not read: whether each company makes, buys or hedges it · Companies come from Lyra's own supply-chain research, not from filings${pricedBy ? ` · Their prices: ${pricedBy}` : ''}` : 'Source countries are reference data'}`} />
+      <SourceLine words={`The line under the name is sample commentary · ${companies.length > 0 ? `Companies come from Lyra's own supply-chain research, not from filings${pricedBy ? ` · Their prices: ${pricedBy}` : ''}` : 'Source countries are reference data'}`} />
     </section>
   );
 }

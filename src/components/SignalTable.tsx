@@ -35,7 +35,8 @@ import { isPennyPrice } from '@/lib/preferences/penny';
 import { RsiFigureSource } from '@/components/RsiFigureSource';
 import { loadDeviceProfile } from '@/lib/preferences/device';
 import type { CapTier } from '@/lib/preferences/profile';
-import { byChangeDesc, byScoreThenTicker, byTicker, changeText, isKnown, knownAsc, knownDesc, scoreText } from '@/lib/score-words';
+import { comparedDelta, comparedText } from '@/lib/score-comparison';
+import { byChangeDesc, byScoreThenTicker, byTicker, isKnown, knownAsc, knownDesc, scoreText } from '@/lib/score-words';
 
 // Per-column plain-English help + the academy module it deep-links to. Native title=
 // tooltips read this on hover; the header "?" drawer renders the same set so the two
@@ -317,15 +318,15 @@ export function SignalTable({
         if (filter === 'macd_rising') return signal.histDelta > 0;
         if (filter === 'near_low') return signal.distanceFromLow <= 10;
         if (filter === 'above_200') return signal.priceVsSma200 >= 0;
-        if (filter === 'delta_gt_8') return isKnown(signal.scoreDelta) && signal.scoreDelta > 8;
+        if (filter === 'delta_gt_8') return (comparedDelta(signal) ?? 0) > 8;
 
         return true;
       })
       // By ticker first, as Radar's list does, so names level on any sort come out A to Z.
       .sort(byTicker)
       .sort((a, b) => {
-        // Biggest rise first; a first scan has no change, so it goes last.
-        if (sort === 'delta') return byChangeDesc(a, b);
+        // Biggest rise first; a first scan, or one with no trading day before it, has no change, so it goes last.
+        if (sort === 'delta') return byChangeDesc({ scoreDelta: comparedDelta(a) }, { scoreDelta: comparedDelta(b) });
         if (sort === 'ticker') return byTicker(a, b);
         if (sort === 'rsi') return knownAsc(a.rsi, b.rsi);
         if (sort === 'low') return knownAsc(a.distanceFromLow, b.distanceFromLow);
@@ -527,7 +528,7 @@ export function SignalTable({
                 <td className={rowPadding}>{formatCurrency(signal.close)}<PriceAsOf stamp={signal.lastUpdated} symbol={signal.symbol} priceDay={signal.priceDay} priceFinal={signal.priceFinal} className="block" /></td>
                 <td className={`${rowPadding} ${toneClass(signal.priceChange1d)}`}>{formatSignedPercent(signal.priceChange1d)}</td>
                 <td className={`${rowPadding} text-lg font-semibold text-ink`}>{scoreText(signal.score)}</td>
-                <td className={`${rowPadding} ${cell('delta')} ${toneClass(signal.scoreDelta)}`}>{changeText(signal.scoreDelta, signal.score)}</td>
+                <td className={`${rowPadding} ${cell('delta')} ${toneClass(comparedDelta(signal))}`}>{comparedText(signal)}</td>
                 <td className={rowPadding}><StatusBadge status={signal.status} signal={signal} /></td>
                 <td className={rowPadding}>
                   <button
@@ -611,9 +612,9 @@ export function SignalTable({
                 <span className="sr-only">Score </span>
                 {scoreText(signal.score)}
               </span>
-              <span className={`block text-xs ${toneClass(signal.scoreDelta)}`}>
+              <span className={`block text-xs ${toneClass(comparedDelta(signal))}`}>
                 <span className="sr-only">Change </span>
-                {isKnown(signal.score) && isKnown(signal.scoreDelta) && Math.round(signal.scoreDelta) !== 0 ? `${changeText(signal.scoreDelta, signal.score)} pts` : changeText(signal.scoreDelta, signal.score)}
+                {isKnown(signal.score) && Math.round(comparedDelta(signal) ?? 0) !== 0 ? `${comparedText(signal)} pts` : comparedText(signal)}
               </span>
             </span>
           </button>

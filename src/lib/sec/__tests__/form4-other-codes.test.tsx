@@ -70,6 +70,16 @@ it('shows an award under what is not counted, while the answer stays no purchase
   expect(screen.getByText('Withheld for tax or an exercise price (F): 300 shares given up')).toBeTruthy();
 });
 
+it('says how many filings the scan read before it kept these lines', () => {
+  const read: InsiderFilingsRead = { status: 'available', origin: 'scan', predictedAt: '2026-12-12T02:00:00Z', notRead: 0, filings: [], other: [] };
+  const { rerender } = render(<InsiderFilingsPanel read={{ ...read, otherNotKept: 1 }} />);
+  expect(screen.getByText('Lyra did not check 1 filing for these.').closest('details')).toBeTruthy();
+  rerender(<InsiderFilingsPanel read={read} />);
+  expect(screen.queryByText(/did not check/)).toBeNull();
+  // With or without a list, the page never lets an unread options table pass for no option grants.
+  expect(screen.getByText('Lyra doesn’t read the options table, so option grants may be missing.').closest('details')).toBeTruthy();
+});
+
 it('has no such list when the filings hold only trades', async () => {
   const read = await readForm4FromSec('TEST', { nowMs: NOW, spacingMs: 0, fetchImpl: sec(form(tx('P', '5', 'A'))) });
   expect(read).not.toHaveProperty('other');

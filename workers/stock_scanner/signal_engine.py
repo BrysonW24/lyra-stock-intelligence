@@ -124,7 +124,7 @@ def calculate_score(latest: IndicatorSnapshot, previous: IndicatorSnapshot | Non
         trend_reason=_reason(trend_reasons),
         volume_reason=_reason(volume_reasons),
         score_payload={
-            "strategy": "momentum_recovery_v1",
+            "strategy": SCORE_RULES_VERSION,
             "components": {
                 "rsi": rsi_reasons,
                 "macd": macd_reasons,
@@ -223,6 +223,27 @@ def structured_explanation(latest: IndicatorSnapshot, score: SignalScoreResult, 
     }
 
 
+SCORE_RULES_VERSION = "momentum_recovery_v1"
+"""The name of the rules in calculate_score, stored on every scan as signal_type. The app holds the same
+word (src/lib/score-model.ts): change both when a rule or a weight changes, so old and new are never compared."""
+
+_PARTS = ("rsi", "macd", "price_location", "trend", "volume")
+
+
+def compared_with(previous_signal: dict[str, Any] | None) -> dict[str, Any] | None:
+    """The earlier scan this score is measured against, kept so its change can be explained later.
+    None on a first scan. `parts` is None when the earlier row did not keep all five."""
+    if not previous_signal or not previous_signal.get("candle_time"):
+        return None
+    parts = {part: previous_signal.get(f"{part}_score") for part in _PARTS}
+    whole = all(isinstance(value, (int, float)) for value in parts.values())
+    return {
+        "at": str(previous_signal["candle_time"]),
+        "rules": previous_signal.get("signal_type"),
+        "parts": parts if whole else None,
+    }
+
+
 def calculate_signal(
     ticker: Ticker,
     latest: IndicatorSnapshot,
@@ -268,6 +289,7 @@ def calculate_signal(
             "price_location_score": score.price_location_score,
             "trend_score": score.trend_score,
             "volume_score": score.volume_score,
+            "compared_with": compared_with(previous_signal),
         }
     )
 
@@ -275,7 +297,7 @@ def calculate_signal(
         symbol=ticker.symbol,
         timeframe=latest.timeframe,
         candle_time=latest.candle_time,
-        signal_type="momentum_recovery_v1",
+        signal_type=SCORE_RULES_VERSION,
         signal_status=signal_status,
         signal_score=score.final_score,
         previous_signal_score=previous_score,

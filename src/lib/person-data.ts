@@ -58,6 +58,8 @@ export const PERSON_TABLES: readonly PersonTable[] = [
     'paper_trade_ideas',
     // Migration 170 (part of a pretend buy that was sold), applied by hand; a missing table is skipped.
     'paper_part_sales',
+    // Migration 172 (the reason for a pretend trade and its review), applied by hand; a missing table is skipped.
+    'paper_trade_reasons', 'paper_trade_reviews',
   ),
   // Migration 069, applied to the live database on 10 Dec 2026; a missing table is skipped.
   { table: 'people', column: 'auth_user_id', erase: 'cascade' },
@@ -99,6 +101,8 @@ const ORDER_COLUMNS: Record<string, string[]> = {
   holding_check_ins: ['symbol', 'day'],
   paper_trade_ideas: ['paper_trade_id'],
   paper_part_sales: ['paper_trade_id'],
+  paper_trade_reasons: ['paper_trade_id'],
+  paper_trade_reviews: ['paper_trade_id'],
   holding_plans: ['symbol'],
   trade_reasons: ['trade_log_id'],
   send_queue: ['kind', 'slot', 'slot_date'],

@@ -129,6 +129,22 @@ def test_a_newer_row_with_no_close_does_not_make_an_added_name_look_current(monk
     assert repo.save_portfolio_overlays.call_args.args[0] == []
 
 
+def test_an_added_name_with_an_impossible_price_is_not_scored_and_not_named(monkeypatch, caplog) -> None:
+    class UpsideDown(_Provider):
+        def fetch_ohlcv(self, symbol, timeframe, lookback_days):
+            bars = super().fetch_ohlcv(symbol, timeframe, lookback_days)
+            return [*bars[:-1], replace(bars[-1], high=1.0)] if symbol == HELD else bars
+
+    repo = _book()
+    with caplog.at_level(logging.DEBUG):
+        _run(monkeypatch, repo, provider=UpsideDown(), settings=_on())
+
+    assert repo.save_portfolio_overlays.call_args.args[0] == []
+    assert "Added names: scored=0 not_scored=1" in caplog.text and HELD not in caplog.text
+    # The shared names were read properly, so they are scored as usual.
+    assert _finished(repo)["status"] == "success" and _finished(repo)["tickers_scanned"] == len(SYMBOLS)
+
+
 def _alerted(repo) -> list[str]:
     return sorted(call.kwargs.get("alert_type") or call.args[2] for call in repo.save_alert.call_args_list)
 
