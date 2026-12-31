@@ -207,14 +207,14 @@ export function ImportHoldings({ held, onView, onSaving }: {
             {!!outcome.sales?.uncertain?.length && (
               <div>
                 <p><Sentences plain headline={`Lyra couldn’t confirm the sales of ${outcome.sales.uncertain.join(', ')}.`} lines={['Check your saved sales before trying again.']} /></p>
-                <Action wide href="/portfolio/sold">View sales</Action>
+                <Action quiet wide href="/portfolio/sold" className="mt-[8px]">View sales</Action>
               </div>
             )}
             {!!outcome.sales?.review?.length && (
               <div>
                 <p><Sentences plain headline={`Check ${outcome.sales.review.join(', ')}.`} lines={['A sale has the same date and quantity but a different price.', 'We kept your saved sales.']} /></p>
                 <p><Sentences plain headline="For a correction, remove the old sale first." lines={['For two separate sales, import a file that lists both.']} /></p>
-                <Action wide href="/portfolio/sold">Check saved sales</Action>
+                <Action quiet wide href="/portfolio/sold" className="mt-[8px]">Check saved sales</Action>
               </div>
             )}
             {refusedSales.length > 0 && (

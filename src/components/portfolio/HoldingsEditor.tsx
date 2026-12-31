@@ -411,9 +411,11 @@ export function HoldingsEditor({ data }: { data: DashboardData }) {
   const groups = groupsBySymbol(data.tickers ?? []);
   const companies = new Map([...(data.signals ?? []), ...(data.tickers ?? [])].filter((item) => item.companyName && item.companyName !== item.symbol).map((item) => [item.symbol, item.companyName]));
   const readSucceeded = !data.unavailable && (fromAccount || soloMode || data.lookAround);
+  // After a failed read, Try again is the one blue button.
+  const readAgain = rows.length === 0 && !readSucceeded;
   const actions = (
     <div className="w-full text-center">
-      <Action wide onClick={startAdd}>Add holding</Action>
+      <Action wide quiet={readAgain} onClick={startAdd}>Add holding</Action>
       {importLink}
     </div>
   );
@@ -429,7 +431,7 @@ export function HoldingsEditor({ data }: { data: DashboardData }) {
             line={readSucceeded ? 'No holdings yet.' : 'Could not read your holdings.'}
             second={readSucceeded ? 'Add one to see what it is worth.' : 'Check your connection and try again.'}
             action={<>
-              {!readSucceeded && <Action wide disabled={retrying} onClick={retryRead}>{retrying ? 'Reading…' : 'Try again'}</Action>}
+              {readAgain && <Action wide className="mb-[8px]" disabled={retrying} onClick={retryRead}>{retrying ? 'Reading…' : 'Try again'}</Action>}
               {actions}
             </>}
           />

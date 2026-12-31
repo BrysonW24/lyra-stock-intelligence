@@ -22,8 +22,10 @@ export interface Share {
 /** The part of the book in none of the wide themes. */
 export const NO_THEME = 'No theme listed';
 /** The biggest themes and, last, the part with none, which is said however small: a list cut short must not hide what it does not cover. */
-export const themeRows = (byTheme: Share[], most: number): Share[] =>
-  [...byTheme.filter((row) => row.name !== NO_THEME).slice(0, most - 1), ...byTheme.filter((row) => row.name === NO_THEME)];
+export const themeRows = (byTheme: Share[], most: number): Share[] => {
+  const none = byTheme.filter((row) => row.name === NO_THEME);
+  return [...byTheme.filter((row) => row.name !== NO_THEME).slice(0, most - none.length), ...none];
+};
 
 export interface Spread {
   totalAud: number;

@@ -15,6 +15,8 @@ import { markConfirmedAddUndone, recordConfirmedAdd } from '@/lib/changes/server
  */
 
 interface AddPortfolioRequest {
+  /** Made by the screen and sent again on another try, so a try whose answer was lost is never saved twice. */
+  id?: string;
   symbol: string;
   quantity: number | string;
   /** What was paid per share. Null or empty keeps the holding with no cost saved (shown as "No cost saved", never as a free position). */
@@ -75,6 +77,8 @@ async function readBack(supabase: Client, userId: string, id: string) {
   }
 }
 
+const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
 const unauthenticated = () =>
   NextResponse.json({ ok: false, error: 'Sign in to save your portfolio.' }, { status: 401 });
 
@@ -127,7 +131,8 @@ export async function POST(request: NextRequest) {
     const symbol = tickerResult.symbol;
 
     // Named here and not by the database, so this very holding can be looked for if its answer is lost.
-    const id = randomUUID();
+    const again = typeof body.id === 'string' && UUID.test(body.id) ? body.id.toLowerCase() : null;
+    const id = again ?? randomUUID();
     sent = true;
     const { data: answered, error } = await supabase
       .from('portfolio_positions')
@@ -155,8 +160,18 @@ export async function POST(request: NextRequest) {
       data = await readBack(supabase, user.id, id);
       if (!data) return failed('portfolio.add', true, `Lyra could not confirm ${symbol} was saved, so check your portfolio before you try again.`);
     } else if (error) {
+      // The same try sent again: the first one was saved, though its answer never came.
+      const first = again && error.code === '23505' ? await readBack(supabase, user.id, again) : null;
+      const same = first?.is_active && first.symbol === symbol && Number(first.quantity) === quantity
+        && (first.average_buy_price === null ? null : Number(first.average_buy_price)) === averageBuyPrice
+        && Number(first.brokerage_fee ?? 0) === brokerageFee && (first.purchase_date ?? null) === (body.purchaseDate || null);
+      if (same) {
+        return NextResponse.json({ ok: true, data: first });
+      }
       let friendlyError = saveRefused(error, 'portfolio.add', 'Lyra could not save this holding, so check your portfolio before you try again.');
-      if (error.message?.includes('unique') || error.code === '23505') {
+      if (first?.is_active) {
+        friendlyError = `Lyra already saved ${symbol} from your earlier try, so change it in your portfolio.`;
+      } else if (error.message?.includes('unique') || error.code === '23505') {
         friendlyError = `This holding was not saved, because Lyra already has ${symbol} saved at this price on this day, perhaps one you removed.`;
       } else if (error.message?.includes('foreign key') || error.code === '23503') {
         friendlyError = `Lyra could not add ${symbol} to its list of stocks, so this holding was not saved.`;
