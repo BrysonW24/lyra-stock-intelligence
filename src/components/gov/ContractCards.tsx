@@ -59,10 +59,15 @@ export function WinnersCard({ winners, names, prices, all, onAll, onOpen }: { wi
       <ListCard
         title="Who is winning them"
         sub={shown.some(({ symbol }) => lineOf(prices.rows[symbol])) ? 'Lines show 30 days' : undefined}
-        foot={prices.status === 'failed' ? [shown.some(({ symbol }) => prices.rows[symbol]) ? SOME_NOT_READ : NOT_READ] : undefined}
-        actions={winners.length > FIRST_COMPANIES || prices.again ? (
+        actions={winners.length > FIRST_COMPANIES || prices.status === 'failed' ? (
           <>
-            <RetryPrices again={prices.again} />
+            {/* The card draws its foot under its buttons, so what failed is said here, right over Try again. */}
+            {prices.status === 'failed' ? (
+              <div>
+                <p className="text-small leading-[1.4] text-ink-3">{shown.some(({ symbol }) => prices.rows[symbol]) ? SOME_NOT_READ : NOT_READ}</p>
+                <RetryPrices again={prices.again} />
+              </div>
+            ) : null}
             {winners.length > FIRST_COMPANIES ? <Action quiet wide onClick={() => onAll(!all)}>{all ? 'Show fewer' : `Show all ${winners.length} companies`}</Action> : null}
           </>
         ) : undefined}

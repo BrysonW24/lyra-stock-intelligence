@@ -143,6 +143,8 @@ describe('who is winning them', () => {
     expect(closesRead).toHaveBeenCalledWith('AMSC,FEIM,RCAT,UMAC', '1y');
     await settle();
     expect(winners().textContent).toContain('Prices could not be read just now.');
+    // What failed is said first, Try again comes straight after it, then the rest of the companies.
+    expect(winners().textContent).toContain('Prices could not be read just now.Try againShow all 4 companies');
     expect(winners().textContent).not.toContain('Lines show 30 days');
     expect(document.body.textContent).not.toContain('Prices: Yahoo Finance');
   });
