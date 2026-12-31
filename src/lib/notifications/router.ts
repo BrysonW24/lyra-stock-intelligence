@@ -199,6 +199,14 @@ export function isWithinQuietHours(now: Date, quietStart: string, quietEnd: stri
   return minutesNow >= start || minutesNow < end;
 }
 
+/** When the quiet window `at` falls in ends, or `at` itself when it falls in none. */
+export function quietHoursEndAfter(at: Date, quietStart: string, quietEnd: string, timeZone?: string): Date {
+  const end = parseTimeToMinutes(quietEnd);
+  if (end === null || !isWithinQuietHours(at, quietStart, quietEnd, timeZone)) return at;
+  const minutes = (end - minutesSinceMidnightInZone(at, timeZone) + 1440) % 1440;
+  return new Date(at.getTime() + minutes * 60_000);
+}
+
 /** Enabled delivery channels in a stable order (native push first). */
 function enabledChannels(prefs: NotificationPreferences): ChannelType[] {
   const channels: ChannelType[] = [];

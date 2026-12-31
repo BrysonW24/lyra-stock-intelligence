@@ -90,3 +90,26 @@ it('does not send twice when a sender stopped after sending and before saying so
   expect(sends).not.toHaveBeenCalled();
   expect(row()?.status).toBe('released');
 });
+
+// Quiet from 10pm to 10am in Sydney. The daily full sweep runs at 9:05am there in summer, inside those hours.
+it.each([
+  ['the 9:05am sweep that day, still quiet', '2026-12-24T09:05:00+11:00', 0, 'held'],
+  ['an hour after quiet hours end', '2026-12-24T11:00:00+11:00', 1, 'released'],
+  ['the 9:05am sweep a day later, over 24 hours old and quiet again', '2026-12-25T09:05:00+11:00', 0, 'held'],
+  ['a day after quiet hours ended', '2026-12-25T10:00:00+11:00', 1, 'released'],
+  ['more than a day after they ended', '2026-12-25T10:01:00+11:00', 0, 'suppressed'],
+])('an alert made at 6am in quiet hours that end at 10am: %s', async (_, at, sent, status) => {
+  const { tables, db, row } = held(0, { ...LEVEL, created_at: '2026-12-24T06:00:00+11:00' });
+  Object.assign(tables.user_alert_preferences[0]!, { quiet_hours_enabled: true, quiet_start: '22:00', quiet_end: '10:00', timezone: 'Australia/Sydney' });
+  await sweepNotifications(db, new Date(at));
+  expect(sends).toHaveBeenCalledTimes(sent);
+  expect(row()?.status).toBe(status);
+});
+
+it('switching instant alerts on again does not bring back weeks of alerts made overnight', async () => {
+  const { tables, db, row } = held(0, { ...LEVEL, created_at: '2026-12-03T02:00:00+11:00' });
+  Object.assign(tables.user_alert_preferences[0]!, { alerts_enabled: true, quiet_hours_enabled: true, quiet_start: '22:00', quiet_end: '07:00', timezone: 'Australia/Sydney' });
+  await sweepNotifications(db, NOW);
+  expect(sends).not.toHaveBeenCalled();
+  expect(row()?.status).toBe('suppressed');
+});
