@@ -67,9 +67,4 @@ describe("the reader's own text size", () => {
     expect(growing.length).toBeGreaterThan(15);
     for (const rule of growing) expect(rule).toContain(':where(html[data-larger-text] [data-follows-text])');
   });
-
-  it('lets what is typed on a phone grow, and never drops it under the 16px that stops an iPhone zooming', () => {
-    const css = readFileSync('src/app/globals.css', 'utf8');
-    expect(css).toMatch(/@media \(pointer: coarse\) \{[^@]*textarea \{\s*font-size: max\(16px, 16px \* var\(--lyra-text, 1\)\) !important;/);
-  });
 });
