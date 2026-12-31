@@ -106,13 +106,33 @@ async function savePaperFill(args: Row) {
   return { data: [{ saved_trade_id: trade.id, already_saved: false }], error: null };
 }
 
+/** What save_practice_sale does (migration 164): one order line under the request's own id, the lots it sold and the position, all at one instant. No splits here. */
+async function savePracticeSale(args: Row) {
+  if (rowsOf('paper_orders').some((row) => row.id === args.p_request)) return { data: null, error: { code: '23505' } };
+  const now = new Date().toISOString();
+  add('paper_orders', { id: args.p_request, user_id: db.user, paper_account_id: args.p_account, symbol: args.p_symbol, side: 'sell', order_type: 'market', quantity: args.p_quantity, status: 'filled', reason_code: 'manual_close', filled_at: now });
+  for (const piece of args.p_pieces as Array<{ id: string; sold_original: number; purchase_fee: number; pnl: number }>) {
+    const lot = rowsOf('paper_trades').find((row) => row.id === piece.id)!;
+    const closed = { exit_time: now, exit_price: args.p_price, realised_pnl: piece.pnl, exit_reason: 'manual_close' };
+    if (piece.sold_original === Number(lot.quantity)) Object.assign(lot, closed);
+    else {
+      add('paper_trades', { ...lot, id: `row-${db.nextId++}`, source_order_id: null, quantity: piece.sold_original, fees: piece.purchase_fee, ...closed });
+      Object.assign(lot, { quantity: Number(lot.quantity) - piece.sold_original, fees: Number((Number(lot.fees) - piece.purchase_fee).toFixed(2)) });
+    }
+  }
+  const position = rowsOf('paper_positions').find((row) => row.symbol === args.p_symbol)!;
+  position.quantity = Number(position.quantity) - Number(args.p_quantity);
+  if (db.saveLost) return { data: null, error: { code: '' } };
+  return { data: { saved: true, quantity: args.p_quantity, request: args.p_request }, error: null };
+}
+
 vi.mock('@/lib/supabase/server', () => ({
   getSessionUser: async () => (db.user ? { id: db.user } : null),
   createSupabaseServiceClient: () => ({ from: table }),
   createSupabaseServerClient: async () => ({
     auth: { getUser: async () => ({ data: { user: db.user ? { id: db.user } : null }, error: db.signInError }) },
     from: table,
-    rpc: (_name: string, args: Row) => savePaperFill(args),
+    rpc: (name: string, args: Row) => (name === 'save_practice_sale' ? savePracticeSale(args) : savePaperFill(args)),
   }),
 }));
 vi.mock('@/lib/data', () => ({
@@ -780,6 +800,152 @@ describe('selling at the latest price', () => {
     db.tables.paper_trades = [];
     db.tables.paper_positions = [];
     expect(await wait({ sells: 'stop', stop: 140, id: other(2) })).toMatchObject({ ok: false });
+  });
+});
+
+describe('selling some of the shares', () => {
+  beforeEach(holding);
+  const part = (over: object = {}) => sellNow({ quantity: 2, selectionId: other(1), ...over });
+
+  it('answers the same sale sent again with the sale it made, and sells nothing more', async () => {
+    const first = await part();
+    // 2 x (149.85 - 150), less a third of the US$3 paid to buy six and the US$3 to sell.
+    expect(first).toMatchObject({ ok: true, symbol: 'AAPL', shares: 2, price: 149.85, currency: 'USD', made: -4.3 });
+    // The price has moved since, and the answer is still the price it was sold at.
+    market.price = 151;
+    expect(await part()).toEqual(first);
+    expect(sold()).toHaveLength(1);
+    expect(rowsOf('paper_positions')).toMatchObject([{ quantity: 4 }]);
+  });
+
+  it('finds a sale that was saved when only its answer was lost', async () => {
+    db.saveLost = true;
+    expect(await part()).toMatchObject({ ok: true, shares: 2, price: 149.85, made: -4.3 });
+    expect(sold()).toHaveLength(1);
+  });
+
+  it('never shows one reader the sale of another', async () => {
+    await part();
+    for (const row of [...rowsOf('paper_orders'), ...trades()]) row.user_id = 'someone-else';
+    expect(await part()).toMatchObject({ ok: false });
+  });
+});
+
+/**
+ * Fifty practice journeys that differ in what happens and not only in size. Every figure on the right was worked out
+ * apart from the app, in decimals: the fee is the larger of US$3 and 0.1%, a sale is 0.1% under the price, and part of
+ * a buy takes its share of the buy's fee. `sells` is each part sale: shares, what it made, shares left, cash after.
+ */
+interface Bought {
+  how: 'reached' | 'gap' | 'christmas' | 'new year';
+  shares: number; limit: number; /** Where the day opened, under the limit. */ open?: number; close: number;
+  paid: number; fee: number; each: number; sells: Array<[number, number, number, number]>;
+}
+const BOUGHT: Bought[] = [
+  { how: 'reached', shares: 2, limit: 188, close: 191.2, paid: 188, fee: 3, each: 191.01, sells: [[1, -1.49, 1, 4809.01]] },
+  { how: 'reached', shares: 3, limit: 187.5, close: 176.4, paid: 187.5, fee: 3, each: 176.22, sells: [[2, -27.56, 1, 4783.94]] },
+  { how: 'reached', shares: 4, limit: 186, close: 201.35, paid: 186, fee: 3, each: 201.15, sells: [[1, 11.4, 3, 4451.15], [2, 25.8, 1, 4850.45]] },
+  { how: 'reached', shares: 5, limit: 185.25, close: 185.3, paid: 185.25, fee: 3, each: 185.11, sells: [[4, -5.96, 1, 4808.19]] },
+  { how: 'reached', shares: 6, limit: 184, close: 160.7, paid: 184, fee: 3, each: 160.54, sells: [[5, -122.8, 1, 4692.7]] },
+  { how: 'reached', shares: 7, limit: 183.4, close: 199.9, paid: 183.4, fee: 3, each: 199.7, sells: [[3, 44.61, 4, 4309.3], [3, 44.62, 1, 4905.4]] },
+  { how: 'reached', shares: 8, limit: 182, close: 182.2, paid: 182, fee: 3, each: 182.02, sells: [[1, -3.36, 7, 3720.02]] },
+  { how: 'reached', shares: 9, limit: 181.75, close: 170.05, paid: 181.75, fee: 3, each: 169.88, sells: [[8, -100.63, 1, 4717.29]] },
+  { how: 'reached', shares: 10, limit: 180, close: 210.6, paid: 180, fee: 3, each: 210.39, sells: [[4, 117.36, 6, 4035.56], [5, 147.45, 1, 5084.51]] },
+  { how: 'reached', shares: 11, limit: 179.5, close: 179.1, paid: 179.5, fee: 3, each: 178.92, sells: [[6, -8.12, 5, 4093.02]] },
+  { how: 'reached', shares: 12, limit: 178, close: 150.8, paid: 178, fee: 3, each: 150.65, sells: [[7, -196.2, 5, 3912.55]] },
+  { how: 'reached', shares: 13, limit: 177.1, close: 188.7, paid: 177.1, fee: 3, each: 188.51, sells: [[12, 131.15, 1, 4953.82]] },
+  { how: 'reached', shares: 14, limit: 176, close: 176.3, paid: 176, fee: 3, each: 176.12, sells: [[2, -3.19, 12, 2882.24], [9, -3.85, 3, 4464.32]] },
+  { how: 'reached', shares: 15, limit: 175.6, close: 193.45, paid: 175.6, fee: 3, each: 193.26, sells: [[14, 241.44, 1, 5065.64]] },
+  { how: 'reached', shares: 16, limit: 174, close: 120.9, paid: 174, fee: 3, each: 120.78, sells: [[8, -430.26, 8, 3176.24]] },
+  { how: 'reached', shares: 17, limit: 173.2, close: 260.15, paid: 173.2, fee: 3, each: 259.89, sells: [[5, 429.57, 12, 3349.05], [11, 948.65, 1, 6204.84]] },
+  { how: 'gap', shares: 3, limit: 180, open: 171.3, close: 175.2, paid: 171.47, fee: 3, each: 175.02, sells: [[1, -0.45, 2, 4654.61]] },
+  { how: 'gap', shares: 5, limit: 179, open: 166.4, close: 150.7, paid: 166.57, fee: 3, each: 150.55, sells: [[2, -36.24, 3, 4462.25]] },
+  { how: 'gap', shares: 7, limit: 178.5, open: 170.2, close: 185.3, paid: 170.37, fee: 3, each: 185.11, sells: [[3, 39.93, 4, 4356.74], [2, 25.62, 2, 4723.96]] },
+  { how: 'gap', shares: 9, limit: 177, open: 160.9, close: 161.3, paid: 161.06, fee: 3, each: 161.14, sells: [[8, -5.03, 1, 4833.58]] },
+  { how: 'gap', shares: 12, limit: 176.4, open: 151.7, close: 140.6, paid: 151.85, fee: 3, each: 140.46, sells: [[5, -61.2, 7, 3874.1]] },
+  { how: 'gap', shares: 15, limit: 175, open: 140.4, close: 190.2, paid: 140.54, fee: 3, each: 190.01, sells: [[7, 341.89, 8, 4215.97], [7, 341.89, 1, 5543.04]] },
+  { how: 'gap', shares: 18, limit: 174.2, open: 130.8, close: 131.1, paid: 130.93, fee: 3, each: 130.97, sells: [[17, -5.15, 1, 4863.75]] },
+  { how: 'gap', shares: 20, limit: 173, open: 125.3, close: 99.8, paid: 125.43, fee: 3, each: 99.7, sells: [[9, -235.92, 11, 3382.7]] },
+  { how: 'gap', shares: 22, limit: 172.5, open: 172.45, close: 176.3, paid: 172.5, fee: 3.8, each: 176.12, sells: [[11, 34.92, 11, 3135.52]] },
+  { how: 'gap', shares: 24, limit: 171, open: 110.6, close: 115.7, paid: 110.71, fee: 3, each: 115.58, sells: [[6, 25.47, 18, 3030.44], [12, 53.94, 6, 4414.4]] },
+  { how: 'gap', shares: 26, limit: 170.3, open: 101.9, close: 88.4, paid: 102, fee: 3, each: 88.31, sells: [[25, -348.13, 1, 4549.75]] },
+  { how: 'gap', shares: 28, limit: 169, open: 168.95, close: 172.8, paid: 169, fee: 4.73, each: 172.63, sells: [[13, 41.99, 15, 2504.46]] },
+  { how: 'christmas', shares: 4, limit: 186.5, close: 190.4, paid: 186.5, fee: 3, each: 190.21, sells: [[1, -0.04, 3, 4438.21]] },
+  { how: 'christmas', shares: 6, limit: 181, close: 150.3, paid: 181, fee: 3, each: 150.15, sells: [[5, -159.75, 1, 4658.75]] },
+  { how: 'christmas', shares: 10, limit: 179.8, close: 188.2, paid: 179.8, fee: 3, each: 188.01, sells: [[3, 20.73, 7, 3760.03], [3, 20.73, 4, 4321.06]] },
+  { how: 'christmas', shares: 20, limit: 170, close: 171.4, paid: 170, fee: 3.4, each: 171.23, sells: [[19, 16.89, 1, 4846.72]] },
+  { how: 'new year', shares: 3, limit: 187.2, close: 180.7, paid: 187.2, fee: 3, each: 180.52, sells: [[2, -18.36, 1, 4793.44]] },
+  { how: 'new year', shares: 8, limit: 183, close: 199.6, paid: 183, fee: 3, each: 199.4, sells: [[1, 13.02, 7, 3729.4], [6, 93.15, 1, 4922.8]] },
+  { how: 'new year', shares: 12, limit: 175.4, close: 160.2, paid: 175.4, fee: 3, each: 160.04, sells: [[6, -96.66, 6, 3849.44]] },
+  { how: 'new year', shares: 25, limit: 165, close: 166.8, paid: 165, fee: 4.13, each: 166.63, sells: [[24, 31.16, 1, 4865.99]] },
+];
+const SHORT = [{ shares: 27, limit: 186 }, { shares: 28, limit: 179 }, { shares: 30, limit: 167 }, { shares: 40, limit: 125 }, { shares: 50, limit: 100 }, { shares: 100, limit: 49.98 }];
+const NEVER = [{ shares: 1, limit: 150, cash: 4847 }, { shares: 5, limit: 149.5, cash: 4249.5 }, { shares: 16, limit: 148, cash: 2629 }, { shares: 33, limit: 150.4, cash: 31.84 }];
+/** The day it was placed, a day that does not reach the limit, the day that does, and the day of the sale. The exchange is shut on 25 December and 1 January. */
+const WHEN: Record<Bought['how'], [string, string, string, string]> = {
+  reached: ['2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11'],
+  gap: ['2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11'],
+  christmas: ['2026-12-23', '2026-12-24', '2026-12-28', '2026-12-29'],
+  'new year': ['2026-12-30', '2026-12-31', '2027-01-04', '2027-01-05'],
+};
+const openMarket = (date: string, price: number, ...days: DayBar[]) => {
+  at(`${date}T22:00:00Z`);
+  Object.assign(market, { price, scanned: `${date}T21:30:00Z`, days: { AAPL: days } });
+};
+
+describe('fifty different practice ledgers', () => {
+  it.each(BOUGHT)('$how: $shares shares at a limit of $limit, sold in parts at $close', async ({ how, shares, limit, open, close, paid, fee, each, sells }) => {
+    const [ticketDay, quiet, hit, saleDay] = WHEN[how];
+    const ticket = day(ticketDay, 189, 191, 187, 190);
+    openMarket(ticketDay, 190, ticket);
+    expect(await place({ shares, limit })).toMatchObject({ ok: true });
+
+    const reached = open === undefined ? day(hit, limit + 3, limit + 5, limit - 2, limit + 1) : day(hit, open, open + 2, open - 3, open + 1);
+    openMarket(saleDay, close, ticket, day(quiet, limit + 8, limit + 9, limit + 3, limit + 4), reached, day(saleDay, close, close + 2, close - 2));
+    expect((await account()).positions).toMatchObject([{ symbol: 'AAPL', quantity: shares }]);
+    expect(trades()).toMatchObject([{ entry_price: paid, fees: fee, quantity: shares }]);
+
+    let held = shares;
+    for (const [index, [quantity, made, left, cash]] of sells.entries()) {
+      const request = { shares: held, quantity, price: close, selectionId: other(index + 1) };
+      const answer = await sellNow(request);
+      expect(answer).toMatchObject({ ok: true, shares: quantity, price: each, made });
+      expect(await sellNow(request)).toEqual(answer);
+      const now = await account();
+      expect(now.positions).toMatchObject([{ symbol: 'AAPL', quantity: left }]);
+      expect(free(now)).toBeCloseTo(cash, 2);
+      expect(sold()).toHaveLength(index + 1);
+      held = left;
+    }
+  });
+
+  it.each(SHORT)('short of cash: $shares shares at $limit are refused and nothing is kept', async (asked) => {
+    expect(await place(asked)).toMatchObject({ ok: false });
+    expect(rowsOf('paper_orders')).toEqual([]);
+    expect(free(await account())).toBe(5000);
+  });
+
+  it.each(NEVER)('never reached: $shares shares at $limit keep their cash back and cannot be sold', async ({ shares, limit, cash }) => {
+    expect(await place({ shares, limit })).toMatchObject({ ok: true });
+    openMarket('2026-12-11', 181, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY);
+    const now = await account();
+    expect(now.positions).toEqual([]);
+    expect(free(now)).toBeCloseTo(cash, 2);
+    expect(await sellNow({ shares, quantity: 0.5, price: 181, selectionId: other(1) })).toMatchObject({ ok: false });
+    expect(trades()).toEqual([]);
+  });
+
+  it.each([
+    ['the same request with other shares on it', { quantity: 3, selectionId: other(1) }],
+    ['a new request that still counts the shares sold', { quantity: 2, selectionId: other(2) }],
+    ['more shares than are left', { shares: 4, quantity: 5, selectionId: other(2) }],
+    ['a price that has gone', { shares: 4, quantity: 2, price: 149, selectionId: other(2) }],
+  ])('disputed: %s sells nothing more', async (_what, asked) => {
+    holding();
+    expect(await sellNow({ quantity: 2, selectionId: other(1) })).toMatchObject({ ok: true });
+    expect(await sellNow(asked)).toMatchObject({ ok: false });
+    expect(sold()).toHaveLength(1);
+    expect(rowsOf('paper_positions')).toMatchObject([{ quantity: 4 }]);
   });
 });
 
