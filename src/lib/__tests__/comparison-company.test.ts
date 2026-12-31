@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 
-const kept = vi.hoisted(() => ({ values: vi.fn(), yearly: vi.fn() }));
+const kept = vi.hoisted(() => ({ values: vi.fn(), yearly: vi.fn(), database: vi.fn() }));
 vi.mock('@/lib/sec/company-value', async (own) => ({ ...(await own<typeof import('@/lib/sec/company-value')>()), readCompanyValues: kept.values }));
 vi.mock('@/lib/sec/read', () => ({ keptYearly: kept.yearly }));
+vi.mock('@/lib/supabase/server', () => ({ createSupabaseServerClient: kept.database }));
 import { comparedCompanies, readComparedCompanies } from '@/lib/comparison-company';
 import type { CompanyValueRow } from '@/lib/sec/company-value';
 import type { CompanyReading } from '@/lib/sec/read';
@@ -42,6 +43,7 @@ describe('the company figures on Compare', () => {
   });
 
   it('tells a read that failed from one that kept nothing, and still gives the P/E', async () => {
+    kept.database.mockResolvedValue({});
     kept.values.mockResolvedValue({ AAA: filed('AAA') });
     kept.yearly.mockRejectedValueOnce(new Error('store down'));
     const failed = await readComparedCompanies([at('AAA')], NOW);
@@ -54,6 +56,13 @@ describe('the company figures on Compare', () => {
     expect((await readComparedCompanies([at('AAA')], NOW)).unread).toBe('P/E');
     kept.yearly.mockRejectedValueOnce(new Error('store down'));
     expect((await readComparedCompanies([at('AAA')], NOW)).unread).toBe('P/E, sales growth and margin');
+  });
+
+  it('does not say the P/E did not load where there is no database to read it from', async () => {
+    kept.database.mockResolvedValue(null);
+    kept.values.mockResolvedValue({});
+    kept.yearly.mockResolvedValueOnce({ own: null, all: {} });
+    expect(await readComparedCompanies([at('AAA')], NOW)).toEqual({ companies: {}, unread: null });
   });
 
   it('has no entry for a made-up row, a name with nothing kept, or one SEC does not tie to one company', () => {

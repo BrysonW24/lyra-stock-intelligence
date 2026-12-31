@@ -6,6 +6,7 @@ import { filingMargins } from '@/components/fundamentals/company-figures';
 import { figuresAt, readCompanyValues, type CompanyValueRow } from '@/lib/sec/company-value';
 import { secTicker } from '@/lib/sec/identity';
 import { keptYearly, type CompanyReading } from '@/lib/sec/read';
+import { createSupabaseServerClient } from '@/lib/supabase/server';
 import type { SignalRow } from '@/types/scanner';
 
 export interface ComparedCompany {
@@ -46,10 +47,17 @@ export function comparedCompanies(signals: readonly Priced[], values: Record<str
 /** The figures that could not be read, as a sentence starts with them. Not the same as none kept. */
 export type UnreadFigures = 'P/E' | 'Sales growth and margin' | 'P/E, sales growth and margin';
 
-/** It never throws. The read of profit and shares gives an empty answer when it fails, so an empty one counts as failed. */
+/**
+ * It never throws. The read of profit and shares gives an empty answer when it fails, so an empty one counts as failed, except
+ * where there is no database (Solo): nothing is kept there, and asking again would not help.
+ */
 export async function readComparedCompanies(signals: readonly Priced[], now = new Date()): Promise<{ companies: ComparedCompanies; unread: UnreadFigures | null }> {
-  const [values, yearly] = await Promise.all([readCompanyValues(), keptYearly('', now.getTime()).then(({ all }) => all, () => null)]);
-  const noProfits = Object.keys(values).length === 0;
+  const [values, yearly, stored] = await Promise.all([
+    readCompanyValues(),
+    keptYearly('', now.getTime()).then(({ all }) => all, () => null),
+    createSupabaseServerClient().then((db) => db !== null, () => true),
+  ]);
+  const noProfits = stored && Object.keys(values).length === 0;
   const unread = noProfits ? (yearly ? 'P/E' : 'P/E, sales growth and margin') : yearly ? null : 'Sales growth and margin';
   return { companies: comparedCompanies(signals, values, yearly ?? {}, now), unread };
 }
