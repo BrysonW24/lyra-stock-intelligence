@@ -112,13 +112,14 @@ describe('dated evidence, separately from the research scores', () => {
   it('says a period is not stated only where the source was read for one, and only of a supply still to come', () => {
     const all = [...chainReports, ...moreReports];
     const said = all.filter((report) => 'noPeriod' in report && report.noPeriod);
-    expect(said.map(({ supplier }) => supplier).sort()).toEqual(['Apptronik', 'BAE Systems', 'Boeing', 'GE Hitachi', 'Pratt & Whitney']);
+    expect(said.map(({ supplier }) => supplier).sort()).toEqual(['Apptronik', 'BAE Systems', 'Boeing', 'Pratt & Whitney']);
     for (const report of said) {
       expect(report.stage).toBe('agreed');
       expect(report.period).toBeUndefined();
     }
     const words = (id: string) => render(<RelationshipCheck id={id} inputs={[]} />).container.querySelector('summary')!.textContent;
-    expect(words('nuc-reactors-smr')).toMatch(/Agreed, delivery not shown · period not stated$/);
+    expect(words('def-primes')).toMatch(/Agreed, delivery not shown · period not stated$/);
+    expect(words('nuc-reactors-smr')).toMatch(/Agreed, delivery not shown · due over six years$/);
     expect(words('agi-hyperscalers')).toMatch(/Agreed, delivery not shown · due over five years$/);
     // ASML's page could not be opened, so nothing is said of its period either way.
     expect(words('agi-semicap-equipment')).toMatch(/Agreed, delivery not shown$/);

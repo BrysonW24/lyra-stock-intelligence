@@ -179,8 +179,8 @@
     "published": "2023-01-27",
     "url": "https://www.gevernova.com/news/press-releases/ge-hitachi-signs-contract-for-the-first-north-american-small-modular-reactor",
     "finding": "GE Hitachi Nuclear Energy signed a contract with Ontario Power Generation to deploy a BWRX-300 reactor at Darlington.",
-    "limit": "SNC-Lavalin and Aecon signed the same contract. It does not show a finished reactor.",
+    "limit": "SNC-Lavalin and Aecon signed the same contract. It does not show a finished reactor. The six years come from Aecon's own release.",
     "stage": "agreed",
-    "noPeriod": true
+    "period": "over six years"
   }
 ]
