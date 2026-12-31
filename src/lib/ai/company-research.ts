@@ -4,6 +4,7 @@ import { knownGroupName } from '@/lib/group-names';
 import { partsAfter } from '@/lib/score-change';
 import { comparedDelta } from '@/lib/score-comparison';
 import { RESEARCH_AS_OF } from '@/lib/research-as-of';
+import { roleSourceWords } from '@/lib/theme-library';
 import { companyChainPosition } from '@/lib/value-chain';
 import { getTheme, THEME_COMPANIES } from '@/lib/world-radar';
 import { detectInjectionAttempt } from '@/lib/ai/guardrails/injection';
@@ -128,7 +129,7 @@ function editorialLines(symbol: string): ResearchLine[] {
   const subjects = [...new Set(nodes.map((p) => p.themeName))].slice(0, 3);
   const label = subjects.length ? subjects.join(', ') : theme?.name;
   const lines: ResearchLine[] = [];
-  if (label) lines.push({ title: 'Theme notes, ' + RESEARCH_AS_OF, detail: label + '.', more: [business.whatItDoes || business.whyItMatters] });
+  if (label) lines.push({ title: 'Theme notes, ' + RESEARCH_AS_OF, detail: label + '.', more: [business.whatItDoes || business.whyItMatters, roleSourceWords(business)] });
   const tight = nodes.slice().sort((a, b) => b.node.bottleneck - a.node.bottleneck)[0]?.node;
   if (tight) {
     const adjacent = THEME_COMPANIES.filter((c) => c.symbol !== symbol && c.nodes.includes(tight.id)).slice(0, 2).map((c) => c.symbol);

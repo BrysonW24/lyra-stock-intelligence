@@ -32,6 +32,7 @@ import { formatCurrency, formatNumber, formatSignedPercent, formatVolumeRatio } 
 import { notedRisk, riskLine } from '@/lib/ai/small-company-risk';
 import { RESEARCH_AS_OF } from '@/lib/research-as-of';
 import { handScored } from '@/lib/ai/bottleneck-month';
+import { roleSourceWords } from '@/lib/theme-library';
 import { WATCHLIST_UNSEEN } from '@/lib/ai/watchlist-claims';
 import { THEME_COMPANIES, getTheme, getNodesForTheme, quarterEnded, fundStatusWords, type FundFilingsStatus, type StoredFundMove } from '@/lib/world-radar';
 import { buildEmergenceShortlist, LIFECYCLE_LABEL, REAL_BACKING_ONLY } from '@/lib/small-cap-lifecycle';
@@ -74,7 +75,7 @@ function buildThematicContext(symbols: string[]): string {
           parts.push(`Key bottleneck - ${topNode.name} (${handScored(topNode.bottleneck)}): ${topNode.whyItMatters}`);
         }
         if (theme.falsifier) parts.push(`Falsifier: ${theme.falsifier}`);
-        parts.push(`exposure: ${company.exposure}.`);
+        parts.push(`exposure: ${company.exposure}. ${roleSourceWords(company)}`);
       }
     }
     if (parts.length) lines.push(`- ${symbol}: ${parts.join(' ')}`);
