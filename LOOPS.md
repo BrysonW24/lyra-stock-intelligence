@@ -1336,6 +1336,8 @@ means no code reads it back. A pull request opened before this check is covered 
 | `indicator_days` | 14 | one row per chart per new bar (200 charts, 44 funds); the job keeps 35 days (migration 120, hand-applied) |
 | `indicator_summaries` | 14 | the day's compiled summary and its checked read; the job keeps 400 days (migration 120, hand-applied) |
 | `indicator_connections` | 14 | how the charts connect and what tended to follow: 49 rows, replaced in place each weekday (migration 141, hand-applied) |
+| `ranking_factor_days` | none | nothing writes or reads it yet: one packed row a company a trading day, the nine ranking factors as Lyra knew them, kept for a forward test of the ranking; add only, a trigger refuses any change (migration 166, applied nowhere yet) |
+| `ranking_source_sets` | none | nothing writes or reads it yet: the nine sources of a saved row, kept once and pointed at by `ranking_factor_days`; add only (migration 166) |
 <!-- loops-tables:end -->
 
 ---
