@@ -76,7 +76,7 @@ export async function scanAt(client: SupabaseLike, before: number): Promise<Scan
   return every<Scan>(() =>
     client
       .from('stock_signals')
-      .select('symbol,candle_time,signal_status,signal_score,raw_payload')
+      .select('symbol,candle_time,signal_type,signal_status,signal_score,raw_payload')
       .eq('timeframe', '1h')
       .eq('candle_time', bar.candle_time)
       .order('symbol')

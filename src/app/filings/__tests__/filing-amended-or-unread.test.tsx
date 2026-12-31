@@ -40,6 +40,7 @@ it('says it could not check when the summary was not read, and not that there is
   expect(screen.getByRole('alert').textContent).toContain('Lyra could not check for a summary.');
   expect(screen.queryByText(/has not summarised/)).toBeNull();
   expect(screen.getByRole('link', { name: 'Find it on SEC EDGAR' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
 });
 
 it('says there is none when there is none', async () => {

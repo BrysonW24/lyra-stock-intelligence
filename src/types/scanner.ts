@@ -225,7 +225,7 @@ export interface PortfolioHolding {
   portfolioWeight: number;
   /** The score is the scan's own, from hourly prices, not the daily one the name's page shows. */
   hourlyScore?: true;
-  /** A change was read and cannot be shown: it is a daily score's beside an hourly one, or it spans a missing trading day. Not a first scan. */
+  /** A change was read and cannot be shown: it is a daily score's beside an hourly one, or it spans a missing trading day or a change of scoring rules. Not a first scan. */
   changeLeftOut?: true;
   /** Set instead of portfolioWeight when two currencies are held: the weight within this holding's own. */
   currencyWeight?: number;
@@ -302,7 +302,7 @@ export interface WatchlistRow {
   alertScanScore?: number;
   /** A hand-added account name can have only its personal scan overlay, with no shared name-page score. */
   scanScoreOnly?: boolean;
-  /** A change was read, but it spans a missing trading day. Not a first scan. */
+  /** A change was read, but it spans a missing trading day or a change of scoring rules. Not a first scan. */
   changeLeftOut?: true;
   /** null = a first scan, or no score: never "+0" or "flat". */
   scoreDelta: number | null;
