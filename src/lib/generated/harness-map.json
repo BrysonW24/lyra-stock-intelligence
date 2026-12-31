@@ -520,6 +520,7 @@
         "src/lib/catalysts.ts",
         "src/lib/home-events.ts",
         "src/lib/commodities.ts",
+        "src/lib/material-roles.ts",
         "src/lib/feed.ts",
         "src/lib/filings.ts",
         "src/lib/finance-facts.ts",

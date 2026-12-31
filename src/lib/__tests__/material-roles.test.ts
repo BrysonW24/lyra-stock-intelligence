@@ -1,0 +1,72 @@
+/** Who makes, buys or hedges a material: what earns a place on the board, and what never does. */
+import { describe, expect, it } from 'vitest';
+import { COMMODITIES } from '@/lib/commodities';
+import rows from '@/lib/generated/material-roles.json';
+import { DEAL_STEPS, hasSource, isHedged, shownRoles, sidesOf, type HedgeKind, type MaterialRole } from '@/lib/material-roles';
+
+const ALL = rows as MaterialRole[];
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const row = (over: Partial<MaterialRole> = {}): MaterialRole => ({
+  symbol: 'AAA', name: 'Made Up Metals', material: 'Copper', makes: true, says: 'Mines copper',
+  source: { kind: 'release', day: '2026-01-02', url: 'https://example.com/a' }, readOn: '2026-12-30', openedAgainOn: '2026-12-31', ...over,
+});
+
+describe('a row on the list', () => {
+  it.each(ALL.map((each) => [`${each.name}, ${each.material}, ${each.source.day}`, each] as const))('%s names a side, a tracked material and a dated page', (_, each) => {
+    expect(COMMODITIES.map(({ name }) => name)).toContain(each.material);
+    expect(each.makes || each.buys).toBe(true);
+    expect(each.says.trim()).not.toBe('');
+    expect(each.source.url).toMatch(/^https:\/\//);
+    expect(each.source.day).toMatch(DAY);
+    // Nobody can read a page before it is out, nor open it again before it was first read.
+    expect(each.readOn >= each.source.day).toBe(true);
+    if (each.openedAgainOn) expect(each.openedAgainOn >= each.readOn).toBe(true);
+    if (each.source.kind === 'yearly-report') {
+      expect(new URL(each.source.url).hostname).toBe('www.sec.gov');
+      expect(each.source.covers).toMatch(/^Year to \d{1,2} \w{3} \d{4}$/);
+    }
+    if (each.deal) expect(DEAL_STEPS).toContain(each.deal.step);
+  });
+
+  it('is there once for a company, a material and a page', () => {
+    const keys = ALL.map((each) => `${each.symbol} ${each.material} ${each.source.url}`);
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+});
+
+describe('what a reader sees', () => {
+  it('leaves out a page only one lane has opened', () => {
+    expect(shownRoles([row({ openedAgainOn: null })])).toEqual([]);
+    expect(shownRoles([row()])).toHaveLength(1);
+    expect(shownRoles().every((each) => each.openedAgainOn)).toBe(true);
+  });
+
+  it('keeps the newest page of a company read twice, whichever comes first, but not one still unopened', () => {
+    const older = row();
+    const newer = row({ says: 'Newer', source: { ...older.source, day: '2026-02-13', url: 'https://example.com/b' } });
+    expect(shownRoles([older, newer])).toEqual([newer]);
+    expect(shownRoles([newer, older])).toEqual([newer]);
+    expect(shownRoles([older, { ...newer, openedAgainOn: null }])).toEqual([older]);
+  });
+
+  it('gives the padlock only where this material has a price fixed ahead or a floor', () => {
+    const kinds: [HedgeKind | undefined, boolean][] = [['ahead', true], ['floor', true], ['market', false], ['unclear', false], [undefined, false]];
+    for (const [hedge, wanted] of kinds) expect(isHedged({ hedge }), String(hedge)).toBe(wanted);
+    const sides = sidesOf('Copper', [], [row({ hedge: 'market' }), row({ symbol: 'BBB', makes: undefined, buys: true, hedge: 'ahead' })]);
+    expect(sides.hedges.map(({ symbol }) => symbol)).toEqual(['BBB']);
+  });
+
+  it('counts each linked company with no page read once, and never one that has been read', () => {
+    const linked = [{ symbol: 'AAA' }, { symbol: 'BBB' }, { symbol: 'CCC' }, { symbol: 'CCC' }];
+    expect(sidesOf('Copper', linked, [row()]).unread).toBe(2);
+    // Read, but not opened again yet: to a reader it is still not read.
+    expect(sidesOf('Copper', linked, [row({ openedAgainOn: null })]).unread).toBe(3);
+  });
+
+  it('never makes a maker a buyer, and keeps each material to itself', () => {
+    const sides = sidesOf('Copper', [], [row(), row({ symbol: 'BBB', material: 'Nickel' })]);
+    expect([sides.makes.length, sides.buys.length]).toEqual([1, 0]);
+    expect(hasSource(sides)).toBe(true);
+    expect(hasSource(sidesOf('Platinum', [], [row()]))).toBe(false);
+  });
+});

@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import CommoditiesLoading from '@/app/commodities/(list)/loading';
+import { COMMODITIES } from '@/lib/commodities';
 
 afterEach(cleanup);
 
@@ -30,6 +31,8 @@ describe('Commodities while it loads', () => {
     const outlines = [...container.querySelectorAll('[data-skeleton]')];
     expect(outlines).toHaveLength(2);
     for (const outline of outlines) expect(outline.closest('[aria-hidden="true"]')).not.toBeNull();
+    // The board above them keeps a row for each material, so the page does not jump when it lands.
+    expect(container.querySelectorAll('[data-board-outline][aria-hidden="true"] .terminal-panel > span')).toHaveLength(COMMODITIES.length);
     expect(container.textContent).not.toMatch(/\$\s?\d|[+-]\d+(\.\d+)?%/);
   });
 });

@@ -2,13 +2,15 @@ import { notFound } from 'next/navigation';
 import { PageHeader } from '@/components/ScreenKitForms';
 import { AppShell } from '@/components/AppShell';
 import { CommoditiesFailed, CommodityOpened, type ExposedRow } from '@/components/CommoditiesCard';
+import { MaterialSides } from '@/components/commodities/MaterialRoles';
 import { SentencesText } from '@/components/Sentences';
 import { commodityBySlug, MONTHLY_SERIES } from '@/lib/commodities';
 import { getDashboardData } from '@/lib/data';
 import { formatListingPrice, formatSignedPercent } from '@/lib/format';
 import { besideAName, DAY_NOT_KNOWN, moveDayWords, moveSession } from '@/lib/home-words';
 import { dayLabel } from '@/lib/local-day';
-import { scannedCompaniesExposedTo } from '@/lib/value-chain';
+import { sidesOf } from '@/lib/material-roles';
+import { companiesExposedTo, scannedCompaniesExposedTo } from '@/lib/value-chain';
 import { readCommodityLines } from '@/lib/world/commodity-lines';
 import { readCommodityPrices } from '@/lib/world/commodity-prices';
 import { readMonthlyPrices } from '@/lib/world/monthly-prices';
@@ -64,6 +66,8 @@ export default async function CommodityPage({ params }: { params: Promise<{ slug
       <div className="mx-auto max-w-3xl space-y-[12px] pb-28 xl:pb-6">
         {/* The line under the name is the material's commentary, one sentence to a line. */}
         <PageHeader title={commodity.name} sub={failed ? 'Could not load' : <SentencesText text={commodity.note} />} backHref="/commodities" />
+        {/* Read from Lyra's own list, so it stands whether or not the prices loaded. */}
+        <MaterialSides sides={sidesOf(commodity.name, companiesExposedTo(commodity.name))} />
         {failed ? (
           <CommoditiesFailed />
         ) : (
