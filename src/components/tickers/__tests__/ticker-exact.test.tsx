@@ -106,14 +106,17 @@ describe('the ticker page, as its render draws it', () => {
     const html = page(read, { intel: { news: [newsFor('NVDA')], newsSource: 'live', pageMode: 'supabase' } });
     const doc = new DOMParser().parseFromString(html, 'text/html');
     const piece = (id: string) => doc.querySelector(`[data-testid="${id}"]`)!;
-    expect(piece('ticker-who').className).toContain('lg:col-span-2 lg:row-start-1');
-    expect(piece('ticker-quote').className).toContain('lg:col-start-1 lg:row-span-2 lg:row-start-2');
-    expect(piece('ticker-actions').closest('[class*="lg:col-start-"]')!.className).toContain('lg:col-start-2 lg:row-start-2');
-    expect(piece('ticker-reading').className).toContain('lg:col-start-1 lg:row-start-4');
-    expect(piece('ticker-yours').className).toContain('lg:col-start-2 lg:row-span-2 lg:row-start-3');
+    // Who and the row of jumps are above the two columns, not in them: a sticky grid item stays inside its own cell.
+    expect(piece('ticker-screen').contains(piece('ticker-who'))).toBe(false);
+    expect(piece('ticker-who').nextElementSibling).toBe(piece('ticker-jumps'));
+    expect(piece('ticker-jumps').nextElementSibling).toBe(piece('ticker-screen'));
+    expect(piece('ticker-quote').className).toContain('lg:col-start-1 lg:row-span-2 lg:row-start-1');
+    expect(piece('ticker-actions').closest('[class*="lg:col-start-"]')!.className).toContain('lg:col-start-2 lg:row-start-1');
+    expect(piece('ticker-reading').className).toContain('lg:col-start-1 lg:row-start-3');
+    expect(piece('ticker-yours').className).toContain('lg:col-start-2 lg:row-span-2 lg:row-start-2');
     // The last row takes what is left over, so neither a tall price card nor a tall right column pushes the other
     // column's cards apart (the price card's side is measured at 1280 in tests/e2e/ticker-width.e2e.ts).
-    expect(piece('ticker-screen').className).toContain('lg:grid-rows-[auto_auto_auto_1fr]');
+    expect(piece('ticker-screen').className).toContain('lg:grid-rows-[auto_auto_1fr]');
     for (const id of ['ticker-score', 'ticker-news']) expect(piece('ticker-reading').contains(piece(id)), id).toBe(true);
     for (const id of ['book-slot', 'ticker-about-row', 'ticker-source']) expect(piece('ticker-yours').contains(piece(id)), id).toBe(true);
   });

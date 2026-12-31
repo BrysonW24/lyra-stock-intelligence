@@ -180,6 +180,7 @@ export default async function TickerPage({ params, searchParams }: TickerPagePro
           }
           chartLevel={data.mode === 'supabase' && watch && !watch.levelUnchecked ? watch.targetBuyZone ?? undefined : undefined}
           paid={data.mode === 'supabase' ? pricePaid(held, signal.symbol, history.series?.currency) : null}
+          yours={data.mode === 'supabase' && (held.length > 0 || Boolean(watch))}
           // With a position the card says what is held, and the sentence under it is left to the watch rule.
           book={
             <>
