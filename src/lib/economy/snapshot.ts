@@ -15,17 +15,19 @@
  *
  * refresh.ts reads every ABS series once a day and stores both, so a page finds the figure here and does not wait on
  * the ABS. With no copy of its own, a page that takes kept figures gets the six the RBA republishes (stand-ins.ts),
- * marked 'kept' too. Order, always: the ABS's own answer, then the last one Lyra read from it, then the RBA's table.
+ * marked 'kept' too. Each lasting copy also holds its earlier readings (vintages.ts), so `asOfMs` gives back the figure
+ * as it stood before a revision. Order, always: the ABS's own answer, then the last one Lyra read from it, then the RBA's table.
  */
 import { cacheGet, cacheSet } from '@/lib/cache';
 import { createHold } from '@/lib/server-hold';
 import { absSeriesUrl, fetchAbsSeries, type FetchImpl } from './abs';
 import { yearEarlier, periodEndMonth } from './period';
-import { fetchRbaColumn, fetchRbaSeries, rbaPublishedBy, rbaTableUrl, withYearChange } from './rba';
+import { fetchRbaColumn, rbaPublishedBy, rbaTableUrl, withYearChange } from './rba';
 import { ABS_SWITCHED_OFF, absSwitchedOff, newerDueSince, nextAbsReleaseAt } from './release-dates';
 import { CONTEXT_SERIES, ECONOMY_SERIES, seriesKeyLabel, type EconomySeriesDef, type EconomySourceSpec } from './series';
 import { RBA_TABLES_PAGE, STAND_INS } from './stand-ins';
 import type { EconomyDirection, EconomyIndicator, EconomyObservation } from './types';
+import { asHeldAt, capturedAt, datesOf, type DatedSeries } from './vintages';
 
 export const ECONOMY_CACHE_TTL_SECONDS = 6 * 60 * 60;
 
@@ -51,18 +53,18 @@ export interface EconomySnapshotOptions {
   kept?: boolean;
 }
 
-/** The last full read of one series, with where it came from, its latest period and when it was read. */
-interface KeptSeries {
+/** The last full read of one series, with where it came from, its latest period, when it was read and what it said before. */
+interface KeptSeries extends DatedSeries {
   source: string;
   period: string;
-  readAt: string;
-  observations: EconomyObservation[];
 }
 
 interface LoadedSeries {
   observations: EconomyObservation[];
   /** Set when the agency did not answer and these are the last ones read. */
   readAt?: string;
+  /** The day the RBA dated the table. */
+  published?: string | null;
 }
 
 /** One of the RBA's columns standing in for an ABS series, with the day the RBA published it. */
@@ -82,13 +84,6 @@ export async function loadKept(source: string): Promise<KeptSeries | null> {
   return whole(await cacheGet<KeptSeries>(`economy:au:kept:${CACHE_VERSION}:${source}`), source);
 }
 
-// Reject local clock strings: their instant would change with the host timezone.
-function capturedAt(value: string): number {
-  if (typeof value !== 'string' || !/^\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,3})?(?:Z|[+-]\d\d:\d\d)$/.test(value)) return NaN;
-  const day = value.slice(0, 10);
-  return new Date(day).toJSON()?.slice(0, 10) === day ? Date.parse(value) : NaN;
-}
-
 /** A stored copy, when it is this series' own and complete. */
 function whole<T extends KeptSeries>(kept: T | null, source: string): T | null {
   if (!kept || kept.source !== source || !Array.isArray(kept.observations)) return null;
@@ -100,7 +95,7 @@ function whole<T extends KeptSeries>(kept: T | null, source: string): T | null {
 
 /** A shorter reply can revise an exact suffix of the same series. Keep the earlier history and
  * never renew a copy on a truncated repeat, a gap in the overlap or a move backwards in time. */
-async function keep(source: string, observations: EconomyObservation[]): Promise<{ history: EconomyObservation[]; stored: boolean } | null> {
+async function keep(source: string, observations: EconomyObservation[], published?: string | null): Promise<{ history: EconomyObservation[]; stored: boolean } | null> {
   const period = observations[observations.length - 1]!.period;
   const before = await loadKept(source);
   if (before && period < before.period) return null;
@@ -109,10 +104,11 @@ async function keep(source: string, observations: EconomyObservation[]): Promise
     const start = before.observations.length - observations.length;
     const suffix = before.observations.slice(start);
     if (observations.some((point, index) => point.period !== suffix[index]!.period || !Number.isFinite(point.value))) return null;
-    if (observations.every((point, index) => point.value === suffix[index]!.value)) return null;
+    if (observations.every((point, index) => point.value === suffix[index]!.value && point.status === suffix[index]!.status)) return null;
     history = [...before.observations.slice(0, start), ...observations];
   }
-  const copy: KeptSeries = { source, period, readAt: new Date().toISOString(), observations: history };
+  const read: DatedSeries = { readAt: new Date().toISOString(), published, observations: history };
+  const copy: KeptSeries = { source, period, ...read, ...datesOf(before, read) };
   const stored = await cacheSet(`economy:au:kept:${CACHE_VERSION}:${source}`, copy, ECONOMY_KEPT_TTL_SECONDS);
   return { history, stored };
 }
@@ -159,13 +155,16 @@ export async function loadStandIn(id: string, options: EconomySnapshotOptions): 
   const copy = whole(cached, source);
   const held = copy && rbaPublishedBy(copy.published, new Date(copy.readAt)) ? copy : null;
   if (options.asOfMs !== undefined) {
-    return held && Number.isFinite(options.asOfMs) && capturedAt(held.readAt) <= options.asOfMs ? held : null;
+    const then = held && asHeldAt(held, options.asOfMs);
+    return then && rbaPublishedBy(then.published ?? null, new Date(then.readAt))
+      ? { source, period: then.observations[then.observations.length - 1]!.period, readAt: then.readAt, observations: then.observations, published: then.published ?? null } : null;
   }
   if (held && Date.now() - Date.parse(held.readAt) < ECONOMY_CACHE_TTL_SECONDS * 1000) return held;
   const { observations, published } = await fetchRbaColumn(standIn.spec, { fetchImpl: options.fetchImpl, sleep: options.sleep });
   const latest = observations[observations.length - 1];
   if (!latest) return held;
-  const read: StandInSeries = { source, period: latest.period, readAt: new Date().toISOString(), observations, published };
+  const dated = { readAt: new Date().toISOString(), published, observations };
+  const read: StandInSeries = { source, period: latest.period, ...dated, ...datesOf(copy, dated) };
   if (useCache) await cacheSet(cacheKey, read, ECONOMY_KEPT_TTL_SECONDS);
   return read;
 }
@@ -178,7 +177,7 @@ export async function loadStandIn(id: string, options: EconomySnapshotOptions): 
 const HELD_SECONDS = 5 * 60;
 const HELD_RESTING_SECONDS = 60;
 // Keep the read instant with new RBA copies. ABS and older cache entries are arrays.
-type CachedFigures = EconomyObservation[] | { readAt: number; observations: EconomyObservation[] };
+type CachedFigures = EconomyObservation[] | { readAt: number; observations: EconomyObservation[]; published?: string | null };
 const figures = createHold<CachedFigures>();
 const resting = createHold<true>();
 const lastRead = createHold<KeptSeries>();
@@ -203,8 +202,7 @@ async function loadSeries(id: string, spec: EconomySourceSpec, options: EconomyS
   if (options.asOfMs !== undefined) {
     // The short-lived arrays have no capture timestamp. Replay only the dated copy.
     const copy = useCache ? await loadKept(source) : null;
-    return copy && Number.isFinite(options.asOfMs) && capturedAt(copy.readAt) <= options.asOfMs
-      ? { observations: copy.observations, readAt: copy.readAt } : { observations: [] };
+    return (copy && asHeldAt(copy, options.asOfMs)) ?? { observations: [] };
   }
   const cacheKey = `economy:au:${CACHE_VERSION}:${source}`;
   // An ABS that has just not answered is left alone for a while, so the next reader does not wait on it too. A message
@@ -221,7 +219,7 @@ async function loadSeries(id: string, spec: EconomySourceSpec, options: EconomyS
       const observations = Array.isArray(hit) ? hit : hit.observations;
       if (observations?.length) {
         if (!held) figures.set(cacheKey, hit, heldSeconds(id, spec, now));
-        return { observations };
+        return { observations, published: Array.isArray(hit) ? null : hit.published };
       }
     }
   }
@@ -230,17 +228,18 @@ async function loadSeries(id: string, spec: EconomySourceSpec, options: EconomyS
   const leftAlone = knownResting || (mayRest && (await askStore<boolean>(restKey)) === true);
   if (leftAlone && !knownResting) resting.set(cacheKey, true, HELD_RESTING_SECONDS);
   let unanswered = false;
-  const observations = leftAlone ? []
-    : spec.agency === 'ABS' ? await fetchAbsSeries(spec, { ...fetchOpts, onNoAnswer: () => { unanswered = true; }, ...(off ? { maxAttempts: 1 } : {}) }) : await fetchRbaSeries(spec, fetchOpts);
+  const { observations, published }: LoadedSeries = leftAlone ? { observations: [] }
+    : spec.agency === 'RBA' ? await fetchRbaColumn(spec, fetchOpts)
+    : { observations: await fetchAbsSeries(spec, { ...fetchOpts, onNoAnswer: () => { unanswered = true; }, ...(off ? { maxAttempts: 1 } : {}) }) };
   if (observations.length > 0) {
-    if (!useCache) return { observations };
-    const saved = await keep(source, observations);
+    if (!useCache) return { observations, published };
+    const saved = await keep(source, observations, published);
     if (saved) {
       // A valid revision has the same history on this page, the next page and the kept copy.
       const ttl = spec.agency === 'ABS' ? freshSeconds(id, ECONOMY_CACHE_TTL_SECONDS, now) : ECONOMY_CACHE_TTL_SECONDS;
-      const copy: CachedFigures = spec.agency === 'RBA' ? { readAt: Date.now(), observations: saved.history } : saved.history;
+      const copy: CachedFigures = spec.agency === 'RBA' ? { readAt: Date.now(), observations: saved.history, published } : saved.history;
       await cacheSet(cacheKey, copy, ttl);
-      return { observations: saved.history };
+      return { observations: saved.history, published };
     }
     // A rejected partial reply takes the ordinary kept or unavailable path.
   }
@@ -251,7 +250,7 @@ async function loadSeries(id: string, spec: EconomySourceSpec, options: EconomyS
   }
   // Outside that shutdown it rests only where there is something to show: a figure with nothing in its place is asked for again.
   if (unanswered && useCache && (off || last || (options.kept && id in STAND_INS))) await cacheSet(restKey, true, restSeconds(now));
-  return last ? { observations: last.observations, readAt: last.readAt } : { observations: [] };
+  return last ? { observations: last.observations, readAt: last.readAt, published: last.published } : { observations: [] };
 }
 
 const round1 = (v: number) => Math.round(v * 10) / 10;
@@ -302,7 +301,7 @@ function standInIndicator(def: EconomySeriesDef, read: StandInSeries): EconomyIn
   const table = spec.table.toUpperCase();
   const newerDue = newerDueSince(def.id, new Date(read.published ? `${read.published}T12:00:00Z` : read.readAt), new Date());
   return {
-    ...buildIndicator({ ...def, unit: unit ?? def.unit, measures: measures ?? def.measures, levels: undefined }, read.observations, [], read.readAt),
+    ...buildIndicator({ ...def, unit: unit ?? def.unit, measures: measures ?? def.measures, levels: undefined }, read.observations, [], read.readAt, read.published),
     kept: { readAt: read.readAt, via: table, ...(newerDue ? { newerDue } : {}) },
     seriesKey: `ABS, through RBA table ${table} ${spec.seriesId}`,
     sourceUrl: RBA_TABLES_PAGE,
@@ -317,7 +316,7 @@ const olderRead = (a?: string, b?: string) => (a && b ? (Date.parse(a) < Date.pa
  * so across a gap it is older than the period just before: every line that compares the two reads
  * `gapPeriod` (period.ts) and names the earlier period when they are not neighbours.
  */
-function buildIndicator(def: EconomySeriesDef, series: EconomyObservation[], levels: EconomyObservation[], readAt?: string): EconomyIndicator {
+function buildIndicator(def: EconomySeriesDef, series: EconomyObservation[], levels: EconomyObservation[], readAt?: string, published?: string | null): EconomyIndicator {
   const latest = series[series.length - 1];
   const prior = series[series.length - 2];
   const value = latest?.value ?? Number.NaN;
@@ -334,6 +333,8 @@ function buildIndicator(def: EconomySeriesDef, series: EconomyObservation[], lev
     direction: readAt ? undefined : directionOf(def, value, previous),
     provenance: !latest ? 'unavailable' : readAt ? 'kept' : 'live',
     ...(latest && readAt ? { kept: keptNote(def.id, readAt) } : {}),
+    ...(latest?.status ? { status: latest.status } : {}),
+    ...(latest && published ? { published } : {}),
     measures: def.measures,
     agency: def.source.agency,
     seriesKey: seriesKeyLabel(def),
@@ -448,7 +449,7 @@ export async function getEconomySnapshot(options: EconomySnapshotOptions = {}): 
       // A year's change never mixes the two: a live figure takes live levels only, and a kept one none newer than itself.
       const levels = kept ? loadedLevels.observations.filter((o) => o.period <= latest) : loadedLevels.readAt ? [] : loadedLevels.observations;
       const readAt = kept ? olderRead(loadedSeries.readAt, loadedLevels.readAt) : undefined;
-      const indicator = buildIndicator(def, series, levels, readAt);
+      const indicator = buildIndicator(def, series, levels, readAt, loadedSeries.published);
       if (options.charts && series.length > indicator.history.length) indicator.chartHistory = series.slice(-121);
       const line = options.charts ? lineHistoryOf(def, indicator, series, levels) : undefined;
       if (line) indicator.lineHistory = line;

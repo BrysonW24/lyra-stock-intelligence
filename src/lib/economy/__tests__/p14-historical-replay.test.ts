@@ -50,7 +50,9 @@ it('never asks today’s IMF feed on a cold or stale historical read', async () 
   assert.equal(calls, 1);
   const revised = await read();
   assert.equal(revised.status === 'ok' && revised.prices.Nickel?.price, 180);
-  assert.deepEqual(await read(now), { status: 'failed' });
+  // Before the revision, the price as it stood then: not the later one, and no longer nothing.
+  assert.deepEqual(await read(now), original);
+  assert.deepEqual(await read(now - 1), { status: 'failed' });
   assert.equal(calls, 2);
 });
 
