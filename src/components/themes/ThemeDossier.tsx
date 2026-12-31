@@ -410,7 +410,7 @@ export function ThemeDossier({ theme, backHref = '/themes', nodes, companies, ev
                         {!open && <p className="text-xs text-ink-3">{node.description}</p>}
                       </div>
                     </div>
-                    <ChevronDown size={14} className={`shrink-0 text-ink-3 transition-transform ${open ? 'rotate-180' : ''}`} />
+                    <ChevronDown aria-hidden size={14} className={`shrink-0 text-ink-3 transition-transform ${open ? 'rotate-180' : ''}`} />
                   </button>
                   {open && (
                     <div className="space-y-2 border-t border-line px-2.5 py-2">

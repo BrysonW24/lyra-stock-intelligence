@@ -1169,7 +1169,7 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
                         <td className={`px-3 py-2 font-semibold text-ink ${FIXED_KEY_CELL}`}>
                           <Link prefetch={false} href={`/tickers/${holding.symbol}`} className="inline-flex min-h-7 items-center gap-1.5 [@media(pointer:coarse)]:min-h-11">
                             <TickerLogo symbol={holding.symbol} size={16} />
-                            {holding.symbol} <ArrowUpRight size={11} />
+                            {holding.symbol} <ArrowUpRight aria-hidden size={11} />
                           </Link>
                           {!readOnly && alerts.bell(holding.symbol)}
                           {holding.splitNote && <p className="mt-1 max-w-xs whitespace-normal font-sans text-xs font-normal leading-4 text-ink-3" data-testid="split-note">{holding.splitNote}</p>}
@@ -1254,7 +1254,7 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
                             aria-label={`Remove ${holding.symbol}`}
                             className="inline-grid h-11 w-11 place-items-center rounded-cell text-ink-dim transition hover:bg-negative/10 hover:text-negative disabled:opacity-40"
                           >
-                            <Trash2 size={14} />
+                            <Trash2 aria-hidden size={14} />
                           </button>}
                         </td>
                       </tr>

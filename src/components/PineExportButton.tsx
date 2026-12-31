@@ -36,7 +36,7 @@ export function PineExportButton({ symbol }: { symbol: string }) {
           : 'border-line-strong bg-panel text-ink-3 hover:border-line-hair hover:text-ink',
       ].join(' ')}
     >
-      {copied ? <Check size={12} /> : <Code2 size={12} />}
+      {copied ? <Check aria-hidden size={12} /> : <Code2 aria-hidden size={12} />}
       {copied ? 'Copied' : 'Pine'}
     </button>
   );

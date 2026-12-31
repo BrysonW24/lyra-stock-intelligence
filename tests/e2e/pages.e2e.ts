@@ -1,4 +1,5 @@
 import { sampleAddresses } from './addresses';
+import { screenReaderFaults } from './named';
 import { appRoutes, DYNAMIC } from './routes';
 import { asReturningVisitor, expect, expectNoCrash, test } from './support';
 
@@ -37,6 +38,13 @@ test('every sample address in the browser tests opens a real page', async ({ pag
   expect(missing, 'addresses that open no page').toEqual([]);
 });
 
+test('the screen reader check can still tell a fault', async ({ page }) => {
+  await page.setContent('<html><body><main><button><svg aria-hidden="true"></svg></button><img src="data:,"><input aria-labelledby="gone"><h2>Two</h2></main></body></html>');
+  expect((await screenReaderFaults(page)).map((fault) => fault.split(':')[0])).toEqual([
+    'button with no name', 'textbox with no name', 'img with no name', 'aria-labelledby points at nothing', 'the page does not say its language', 'no main heading',
+  ]);
+});
+
 for (const route of routes) {
   test(`loads cleanly: ${route}`, async ({ page, problems, isMobile }) => {
     // /onboarding must be visited as a newcomer; everything else as someone already set up.
@@ -59,6 +67,8 @@ for (const route of routes) {
     });
     expect(inspected).toBeGreaterThan(0);
     expect(namedAfterShares, 'an id or a class holds the name of a share: use a number or useId()').toEqual([]);
+
+    expect(await screenReaderFaults(page), 'what a screen reader could not make sense of').toEqual([]);
 
     const known = KNOWN_ERRORS[route];
     expect(problems.filter((problem) => !known?.test(problem))).toEqual([]);

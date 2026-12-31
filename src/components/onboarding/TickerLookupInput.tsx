@@ -121,7 +121,7 @@ export function TickerLookupInput({
     <div className="space-y-1.5">
       <div className="flex gap-2">
         <div className="relative flex-1">
-          <Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-dim" />
+          <Search aria-hidden size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-dim" />
           <input
             aria-label="Ticker or company name"
             value={input}
@@ -186,13 +186,13 @@ export function TickerLookupInput({
           disabled={loading || !input.trim()}
           className="inline-flex min-h-11 min-w-[60px] items-center justify-center gap-1.5 rounded-cell bg-blue px-3 text-xs font-semibold text-white transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
         >
-          {loading ? <Loader2 size={13} className="animate-spin" /> : ctaLabel}
+          {loading ? <Loader2 aria-hidden size={13} className="animate-spin" /> : ctaLabel}
         </button>
       </div>
 
       {error ? (
         <p role="status" className="flex items-center gap-1 text-xs text-negative">
-          <X size={12} className="shrink-0" /> {error}
+          <X aria-hidden size={12} className="shrink-0" /> {error}
         </p>
       ) : showFetchHint ? (
         <p data-lookup-hint className="text-xs text-ink-2">Press Add to look up {query}.</p>

@@ -358,7 +358,7 @@ export function SignalTable({
         {!compact && (
           <div className="flex flex-wrap items-center gap-2">
             <label className="flex h-[44px] items-center gap-2 rounded-cell border border-line-strong bg-panel px-2 text-[11px] max-md:text-xs text-ink-3 sm:h-8">
-              <Search size={14} />
+              <Search aria-hidden size={14} />
               <input
                 className="w-32 bg-transparent font-mono text-base text-ink-title outline-none placeholder:text-ink-dim sm:text-xs"
                 aria-label="Search by ticker or company"
@@ -368,7 +368,7 @@ export function SignalTable({
               />
             </label>
             <label className="flex h-[44px] items-center gap-2 rounded-cell border border-line-strong bg-panel px-2 text-[11px] max-md:text-xs text-ink-3 sm:h-8">
-              <ListFilter size={14} />
+              <ListFilter aria-hidden size={14} />
               <select aria-label="Sort signals by" className="bg-transparent font-mono text-base text-ink-title outline-none sm:text-xs" value={sort} onChange={(event) => setSort(event.target.value as SortMode)}>
                 <option value="score">Score</option>
                 <option value="delta">Score Delta</option>
@@ -394,7 +394,7 @@ export function SignalTable({
               className="hidden h-8 items-center gap-2 rounded-cell border border-line-strong bg-panel px-2 text-[11px] max-md:text-xs text-ink-2 transition hover:text-ink md:flex"
               onClick={() => setDense((value) => !value)}
             >
-              <Rows3 size={14} />
+              <Rows3 aria-hidden size={14} />
               {dense ? 'Compact' : 'Comfort'}
             </button>
           </div>
@@ -467,7 +467,7 @@ export function SignalTable({
           <thead className="sticky top-0 z-10 bg-chrome font-mono uppercase text-ink-3">
             <tr>
               <th className={`${rowPadding} ${head('ticker')} sticky left-0 z-20 bg-chrome font-semibold`}>
-                <span className="inline-flex items-center gap-1"><Pin size={12} /> Ticker</span>
+                <span className="inline-flex items-center gap-1"><Pin aria-hidden size={12} /> Ticker</span>
               </th>
               <th className={`${rowPadding} ${head('company')} font-semibold`}>Company</th>
               <th className={`${rowPadding} ${head('price')} font-semibold`}>Price</th>
@@ -516,7 +516,7 @@ export function SignalTable({
                   <Link prefetch={false} href={`/tickers/${signal.symbol}`} className="group inline-flex items-center gap-1.5 max-lg:min-h-11">
                     <TickerLogo symbol={signal.symbol} companyName={signal.companyName} size={16} />
                     {signal.symbol}
-                    <ArrowUpRight className="opacity-0 transition group-hover:opacity-100" size={12} />
+                    <ArrowUpRight aria-hidden className="opacity-0 transition group-hover:opacity-100" size={12} />
                   </Link>
                 </td>
                 <td className={`${rowPadding} ${cell('company')} truncate text-ink-2`}>
@@ -537,7 +537,7 @@ export function SignalTable({
                     title="Explain this signal and its figure sources"
                     className="grid h-11 w-11 place-items-center rounded-cell border border-line-strong bg-panel text-ink-3 transition hover:border-line-hair hover:text-ink"
                   >
-                    <Info size={13} />
+                    <Info aria-hidden size={13} />
                   </button>
                 </td>
                 <td className={`${rowPadding} ${cell('action')} text-accent`}>

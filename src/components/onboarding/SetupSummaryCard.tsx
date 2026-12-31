@@ -112,7 +112,7 @@ export function SetupSummaryCard({ state, onFinish, isSaving }: SetupSummaryCard
         disabled={isSaving}
         className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-cell bg-[image:var(--lyra-cta-gradient)] px-4 py-2.5 text-sm font-semibold uppercase tracking-[0.12em] text-white shadow-[0_10px_24px_-10px_rgba(67,209,139,0.55)] transition hover:brightness-110 disabled:opacity-70 disabled:cursor-not-allowed"
       >
-        {isSaving && <Loader2 size={16} className="animate-spin" />}
+        {isSaving && <Loader2 aria-hidden size={16} className="animate-spin" />}
         {isSaving ? (soloMode ? 'Opening...' : 'Starting scanner...') : 'Open command centre'}
       </button>
     </div>

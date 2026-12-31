@@ -1,0 +1,10 @@
+{
+  "title": "Steadier loading and clearer labels",
+  "highlights": [
+    "Track Record, Lyra on Telegram and Appearance keep their shape while they load.",
+    "The test page says its marks are questions passed.",
+    "On Account, someone signed out is offered a free account once.",
+    "A screen reader reads the words and skips the small pictures beside them."
+  ],
+  "bump": "patch"
+}
