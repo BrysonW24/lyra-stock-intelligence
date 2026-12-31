@@ -142,18 +142,34 @@ function editorialLines(symbol: string): ResearchLine[] {
   return lines;
 }
 
-/** Explicit names take priority over an unrelated open page or a previous question. */
-export function researchFor(data: DashboardData, symbols: readonly string[]): CompanyResearch[] {
+/** Each company is several reads, some of them at SEC, and all of them start together. */
+export const RESEARCHED_AT_ONCE = 3;
+
+/** The named companies that have a real row in the scan, once each. */
+function scannedNames(data: DashboardData, symbols: readonly string[]): SignalRow[] {
   if (data.unavailable || data.mode === 'demo') return [];
-  return [...new Set(symbols)].slice(0, 2).flatMap((symbol) => {
-    const signal = data.signals.find((s) => s.symbol === symbol && !s.sample);
-    if (!signal) return [];
-    const lines = [...peerLines(data, signal), ...editorialLines(symbol)];
-    return [{ symbol, lines }];
-  });
+  return [...new Set(symbols)].flatMap((symbol) => data.signals.find((s) => s.symbol === symbol && !s.sample) ?? []);
 }
 
-export function researchText(research: CompanyResearch[]): string {
-  return research.filter((entry) => entry.lines.length).map(({ symbol, lines }) =>
-    [symbol, ...lines.map((line) => line.title + ': ' + [line.detail, ...(line.more ?? [])].join(' '))].join('\n')).join('\n\n');
+/** Explicit names take priority over an unrelated open page or a previous question. */
+export function researchFor(data: DashboardData, symbols: readonly string[]): CompanyResearch[] {
+  return scannedNames(data, symbols).slice(0, RESEARCHED_AT_ONCE)
+    .map((signal) => ({ symbol: signal.symbol, lines: [...peerLines(data, signal), ...editorialLines(signal.symbol)] }));
+}
+
+/** Named, scanned, and past the most that are read for one answer. Said to the model and the reader, never dropped quietly. */
+export function researchLeftOut(data: DashboardData, symbols: readonly string[]): string[] {
+  return scannedNames(data, symbols).slice(RESEARCHED_AT_ONCE).map(({ symbol }) => symbol);
+}
+
+export function researchText(research: CompanyResearch[], leftOut: readonly string[] = []): string {
+  return [
+    ...research.filter((entry) => entry.lines.length).map(({ symbol, lines }) =>
+      [symbol, ...lines.map((line) => line.title + ': ' + [line.detail, ...(line.more ?? [])].join(' '))].join('\n')),
+    ...(leftOut.length ? [[
+      `Not read for this answer: ${leftOut.join(', ')}.`,
+      'No accounts, news or filings are given for them here.',
+      "Never use another company's for them.",
+    ].join('\n')] : []),
+  ].join('\n\n');
 }

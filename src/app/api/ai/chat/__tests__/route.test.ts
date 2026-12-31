@@ -1131,6 +1131,59 @@ describe('Ask on Solo is given what the company page shows', () => {
     }
   });
 
+  describe('after advice is refused', () => {
+    it.each(['What do its accounts show?', 'How does the scan read NVDA?'])('answers the next fair question: %s', async (next) => {
+      const first = await ask('Should I sell NVDA?');
+      expect(first.text).toContain('I will not tell you whether to buy, sell or hold');
+      expect(mocks.answerWith).not.toHaveBeenCalled();
+      const reply = await ask('', { messages: [{ role: 'user', content: 'Should I sell NVDA?' }, { role: 'assistant', content: first.text }, { role: 'user', content: next }] });
+      expect(mocks.answerWith).toHaveBeenCalledTimes(1);
+      expect(reply).toMatchObject({ ok: true, text: 'It passes most of its checks.' });
+      // "Its" is still NVDA: the refused question stays in the conversation, so the evidence is NVDA's.
+      expect(shown()).toContain('SEC annual accounts, year to 2026-01-25');
+      expect(reply.research?.map((entry) => entry.symbol)).toEqual(['NVDA']);
+    });
+
+    it('refuses again when the next question asks for advice too', async () => {
+      const reply = await ask('', { messages: [{ role: 'user', content: 'Should I sell NVDA?' }, { role: 'assistant', content: 'Lyra is research only.' }, { role: 'user', content: 'Is NVDA worth holding?' }] });
+      expect(reply.text).toContain('I will not tell you whether to buy, sell or hold');
+      expect(mocks.answerWith).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('several companies named', () => {
+    const YEAR_ENDS: Record<string, string> = { NVDA: '2026-01-25', AMD: '2026-02-28', AVGO: '2026-03-31', TSLA: '2026-04-30' };
+    const names: Record<string, string> = { NVDA: 'NVIDIA Corporation', AMD: 'Advanced Micro Devices', AVGO: 'Broadcom Inc', TSLA: 'Tesla Inc' };
+    beforeEach(() => {
+      mocks.data = { ...solo(), signals: Object.keys(YEAR_ENDS).map((symbol) => ({ ...nvda, symbol, companyName: names[symbol]! })) };
+      mocks.accounts.mockImplementation(async (symbol: string) => ({ ...accounts, symbol, name: names[symbol], figures: { ...figures, periodEnd: YEAR_ENDS[symbol], filed: '2026-06-25' } }));
+      mocks.insiders.mockResolvedValue(null);
+    });
+    const yearsIn = (text: string) => [...text.matchAll(/SEC annual accounts, year to (\d{4}-\d\d-\d\d)/g)].map((match) => match[1]);
+
+    it('gives each of three its own accounts, under its own name', async () => {
+      const reply = await ask('How do the accounts of NVDA, AMD and AVGO compare?');
+      for (const symbol of ['NVDA', 'AMD', 'AVGO']) {
+        const own = reply.research?.find((entry) => entry.symbol === symbol);
+        expect(yearsIn(own?.lines.map((line) => line.title).join('\n') ?? ''), symbol).toEqual([YEAR_ENDS[symbol]]);
+        // In the prompt a company's lines follow its symbol, up to the next blank line.
+        const block = shown().split('\n\n').find((part) => part.split('\n').includes(symbol) && part.includes('SEC annual accounts'));
+        expect(yearsIn(block ?? ''), symbol).toEqual([YEAR_ENDS[symbol]]);
+      }
+      expect(shown()).not.toContain('Not read for this answer');
+      expect(reply.made?.notChecked.join(' ')).not.toContain('ask about');
+    });
+
+    it('says which one it had no room for, to the model and to the reader', async () => {
+      const reply = await ask('How do the accounts of NVDA, AMD, AVGO and TSLA compare?');
+      expect(mocks.accounts.mock.calls.map(([symbol]) => symbol)).not.toContain('TSLA');
+      expect(shown()).toContain('Not read for this answer: TSLA.');
+      expect(shown()).not.toContain(YEAR_ENDS.TSLA);
+      expect(reply.research?.map((entry) => entry.symbol)).toEqual(['NVDA', 'AMD', 'AVGO']);
+      expect(reply.made?.notChecked).toContain('Accounts, news and filings for TSLA: ask about it next');
+    });
+  });
+
   it('says nothing about accounts for a name Lyra does not scan', async () => {
     mocks.accounts.mockResolvedValue(null);
     await ask(QUESTION);
