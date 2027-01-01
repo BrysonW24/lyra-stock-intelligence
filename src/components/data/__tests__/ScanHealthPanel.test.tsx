@@ -84,7 +84,7 @@ describe('a new bar has closed and the scan that scores it has not finished', ()
 
   it('says the next scan is due, and never that it is late or current', () => {
     expect(heading(waiting)).toBe('US hourly scan · Next scan due');
-    expect(screen.getByText('A new hourly bar has closed. The next scan will score it, usually within half an hour.')).toBeTruthy();
+    expect(screen.getByText('The next scan will score the newest hourly bar, usually within half an hour.')).toBeTruthy();
     expect(screen.queryByText(/behind|delayed|current/i)).toBeNull();
     expect(screen.getByText(/Price bar opened/).querySelector('time')?.dateTime).toBe(waiting.barAt);
   });

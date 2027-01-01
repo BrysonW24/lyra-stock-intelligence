@@ -25,7 +25,7 @@ function isDue({ status, barAt, expectedBarAt, completedAt, checkedAt }: ScanHea
 
 export function ScanHealthPanel({ scan }: { scan: ScanHealth }) {
   const [label, said] = isDue(scan)
-    ? ['Next scan due', 'A new hourly bar has closed. The next scan will score it, usually within half an hour.']
+    ? ['Next scan due', 'The next scan will score the newest hourly bar, usually within half an hour.']
     : labels[scan.status];
   const tooNew = scan.tooNew ?? 0;
   const message = scan.status === 'current' && tooNew
