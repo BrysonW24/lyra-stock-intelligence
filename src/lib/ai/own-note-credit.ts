@@ -18,8 +18,12 @@ export function ownNotesGiven(system: string): string[] {
 }
 
 const wordsOf = (text: string): string[] => text.toLowerCase().replace(/[\u2018\u2019]/g, "'").match(/[a-z0-9$%']+/g) ?? [];
-/** The fewest words in a row, shared with the note, that make a sentence a use of it. */
-const RUN = 4;
+/**
+ * The fewest words in a row, shared with the note, that make a sentence a use of it. Four was too few: "The company
+ * reported a sustained cut in costs over the year" shares four with a note and is the company's own true statement,
+ * and it was replaced by the note (a reader's finding, 1 January 2027).
+ */
+const RUN = 6;
 
 /** The words of a sentence that stand before and after its use of the note, or null when it does not use it. */
 function beside(sentence: string, note: string): string | null {

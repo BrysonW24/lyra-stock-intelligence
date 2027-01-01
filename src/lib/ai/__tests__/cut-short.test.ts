@@ -16,6 +16,15 @@ describe('a reply that ran out of room', () => {
     expect(out.text).not.toContain('read 20');
   });
 
+  it('loses a numbered row whole, and never leaves its bare number', () => {
+    const numbered = Array.from({ length: 19 }, (_, at) => `${at + 1}. SEC annual accounts, period to 2026-09-30, sales US$215,938,000,000.`);
+    const out = withoutCutLine(['HLDN fell 2.1% on Thu 31 Dec.', ...numbered, '20. SEC insider filings, read 20'].join('\n'), false);
+    expect(out.text).toBe(`${['HLDN fell 2.1% on Thu 31 Dec.', ...numbered].join('\n')}\n\n${CUT_SHORT}`);
+    // A finished sentence inside the cut row is kept, its number with it.
+    const partly = withoutCutLine(['HLDN fell 2.1% on Thu 31 Dec.', ...numbered, '20. Sales rose 12% in the year. Profit fe'].join('\n'), false);
+    expect(partly.text.endsWith(`\n20. Sales rose 12% in the year.\n\n${CUT_SHORT}`)).toBe(true);
+  });
+
   it('goes back to the last finished sentence when it stopped inside a paragraph', () => {
     const prose = `${'HLDN fell 2.1% on Thu 31 Dec. '.repeat(40)}Its score of 61.5 is the lowest since the accounts for the per`;
     const out = withoutCutLine(prose, false);
