@@ -357,6 +357,14 @@ export function PaperBotView({ isTour, guest = false, start }: {
     // The idea is the link's only while the order is for the company the link named.
     const cameFrom = (approved.intent.symbol === start?.symbol && start.cameFrom) || 'own_idea';
     const filled = await call('execute', { intent: approved.intent, token: approved.token, ...(tour ? {} : { idea: { cameFrom } }) });
+    // Nothing is bought until the market opens, so the order's own screen says what waits.
+    if (filled.waits) {
+      setForm(false);
+      resetProposal();
+      setOrder(filled.waits.id);
+      void loadAccount();
+      return;
+    }
     setRun(filled);
     setToken(null);
     if (!tour) {
@@ -413,7 +421,7 @@ export function PaperBotView({ isTour, guest = false, start }: {
     void loadAccount();
   };
   if (order) {
-    return <div className="mx-auto max-w-xl pb-8"><PracticeOrder key={order} id={order} onClose={closeOrder} onAgain={(start) => { setOrder(null); setTicket(start); void loadAccount(); }} /></div>;
+    return <div className="mx-auto max-w-xl pb-8 lg:has-[[data-open-bought]]:max-w-[1160px]"><PracticeOrder key={order} id={order} onClose={closeOrder} onAgain={(start) => { setOrder(null); setTicket(start); void loadAccount(); }} /></div>;
   }
   if (ticket) return <div className="mx-auto max-w-xl pb-8"><PracticeTicket start={ticket === true ? undefined : ticket} held={account?.positions} onPlaced={openOrder} onClose={closeTicket} onExample={startTour} signedOut={unsaved} needsCurrency={needsCurrency} /></div>;
 

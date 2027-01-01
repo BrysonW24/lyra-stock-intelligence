@@ -29,9 +29,9 @@ function DeltaRow({
   words?: string;
 }) {
   return (
-    <div className="flex items-center justify-between gap-3 rounded-cell border border-line bg-panel px-3 py-2">
+    <div data-name-row className="flex items-center justify-between gap-3 rounded-cell border border-line bg-panel px-3 py-2">
       <span className="text-[12px] text-ink-2">{label}</span>
-      <span className="flex items-center gap-2 font-mono text-[12px] tabular-nums">
+      <span data-name-row className="flex items-center gap-2 font-mono text-[12px] tabular-nums">
         <span className="text-ink-3">{formatNumber(prev, digits)}</span>
         <span className="text-ink-dim">→</span>
         <span className="font-semibold text-ink-title">{formatNumber(now, digits)}</span>

@@ -66,6 +66,8 @@ interface TickerDetailProps {
   /** "Fair-value estimate" (stock-fair-value-marks-v3.html), drawn after it; absent while its switch is off. */
   fairValue?: ReactNode;
   money?: ReactNode;
+  /** "The score over time" (company-page-dots-v3.html), under the score; absent for a sample row, and not drawn while the name has no new price. */
+  scoreLine?: ReactNode;
   /** The "How it is doing" card (ticker-v3.html), read by the page; absent for a sample row, which has no real closes. */
   doing?: ReactNode;
   /** "News this week" (news-against-usual-v3.html): this week's stories against the name's usual week. It draws nothing for a name that is not counted. */
@@ -88,7 +90,7 @@ interface TickerDetailProps {
   sourceLine?: ReactNode;
 }
 
-export function TickerDetail({ signal, intel, book, position, results, yours = false, watching = false, tradeCheck = false, now, series, chartLevel, paid, risks = [], goal, evidence, whatItDoes, whoRunsIt, whereItSits, fairValue, money, doing, newsUsual, newsTalk, whatIsNew, watchTags, lesson, ask, sourceLine }: TickerDetailProps) {
+export function TickerDetail({ signal, intel, book, position, results, yours = false, watching = false, tradeCheck = false, now, series, chartLevel, paid, risks = [], goal, evidence, whatItDoes, whoRunsIt, whereItSits, fairValue, money, scoreLine, doing, newsUsual, newsTalk, whatIsNew, watchTags, lesson, ask, sourceLine }: TickerDetailProps) {
   const mode = intel.pageMode;
   const unread = unreadPrice(signal, mode);
   // No new price: said first, before the price, and no move is shown, because it would be an older day's.
@@ -116,7 +118,7 @@ export function TickerDetail({ signal, intel, book, position, results, yours = f
     // A column and not a grid, so the row of jumps can stay in view past its own place. Every place to land stops clear of
     // the top bar (65px), that row (45px) and the 12px between cards.
     <section className="flex flex-col gap-[12px] [&_[data-jump]]:scroll-mt-[calc(122px+env(safe-area-inset-top))] [&_[data-jump]]:outline-none">
-      {/* ticker-v3.html's order on a phone: who, the row of jumps (v4-13), the price with its dated chart (v3 review) and the next results day, your position (v4-06), what could go wrong, the two buttons, the pretend trade, why it is one to watch with the score,
+      {/* ticker-v3.html's order on a phone: who, the row of jumps (v4-13), the price with its dated chart (v3 review) and the next results day, your position (v4-06), what could go wrong, the two buttons, the pretend trade, why it is one to watch with the score, the score over time,
           how much Lyra has read, what the company does, who runs it, where it sits, its fair-value estimate, how it makes money, how it is doing, news this week against usual, news, what is new, the rest of your book, More about, the source line. That is the DOM order, so
           the keyboard and a screen reader meet it as a phone shows it. On a laptop it is two columns under the
           name: the price and the reading on the left; the buttons, your position, who runs it, where it sits, its fair-value estimate, how it makes money, More about and the source line on
@@ -178,6 +180,8 @@ export function TickerDetail({ signal, intel, book, position, results, yours = f
               }
             />
           </div>
+          {/* A late name has no score for now, so its past ones are not drawn under those words. */}
+          {late ? null : scoreLine}
           {evidence ? <div className="min-w-0 empty:hidden" data-testid="ticker-evidence">{evidence}</div> : null}
           {goal ? <div className="min-w-0 lg:hidden" data-testid="ticker-goal-phone">{goal}</div> : null}
           {whatItDoes ? <div className="min-w-0 empty:hidden" data-jump="business">{whatItDoes}</div> : null}

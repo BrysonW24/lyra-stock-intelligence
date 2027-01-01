@@ -70,7 +70,7 @@ export function FundamentalsPanel({ symbol, read }: { symbol: string; read: Fund
             ? ['The stored ratios have no exact price date or reporting period attached.'] : []
         } />
       </p>
-      <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+      <dl data-stack className="grid grid-cols-2 gap-2 sm:grid-cols-3">
         {fundamentalsLines(f).map((line) => (
           <div key={line.label} className={statCellClass}>
             <dt className={statLabelClass}>{line.label}</dt>

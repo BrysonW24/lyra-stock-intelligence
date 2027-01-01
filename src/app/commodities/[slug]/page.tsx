@@ -63,7 +63,7 @@ export default async function CommodityPage({ params }: { params: Promise<{ slug
 
   return (
     <AppShell data={data}>
-      <div className="mx-auto max-w-3xl space-y-[12px] pb-28 xl:pb-6">
+      <div data-follows-text className="mx-auto max-w-3xl space-y-[12px] pb-28 xl:pb-6">
         {/* The line under the name is the material's commentary, one sentence to a line. */}
         <PageHeader title={commodity.name} sub={failed ? 'Could not load' : <SentencesText text={commodity.note} />} backHref="/commodities" />
         {/* Read from Lyra's own list, so it stands whether or not the prices loaded. */}

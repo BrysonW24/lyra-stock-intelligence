@@ -1,8 +1,0 @@
-{
-  "title": "A lost connection no longer says an undo failed",
-  "highlights": [
-    "If the connection drops while you undo a trade, Lyra reads your trade log again and tells you if it was undone.",
-    "If it drops while you remove a name from your watchlist, Lyra says it could not confirm it, where it used to say it failed."
-  ],
-  "bump": "patch"
-}

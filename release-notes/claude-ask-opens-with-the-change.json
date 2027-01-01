@@ -1,5 +1,0 @@
-{
-  "title": "Ask starts with what changed",
-  "highlights": ["Ask about a stock and the first line now says what changed. Its score comes after that."],
-  "bump": "patch"
-}

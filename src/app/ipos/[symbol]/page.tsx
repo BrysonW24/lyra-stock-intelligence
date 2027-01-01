@@ -65,7 +65,7 @@ export default async function IpoDetailPage({ params }: { params: Promise<{ symb
   if (lookup.source === 'unavailable') {
     return (
       <AppShell data={data}>
-        <div className="space-y-3 pb-28 xl:pb-6">
+        <div data-follows-text className="space-y-3 pb-28 xl:pb-6">
           <PageHeader title={askedTicker(symbol) ?? 'New listings'} backFallback="/ipos" />
           <Notice kind="trouble" icon={CircleAlert} headline="Data unavailable" lines={['Lyra could not read the IPO calendar.', 'Nothing is shown in its place.']} />
           <TryAgain />
@@ -122,7 +122,7 @@ export default async function IpoDetailPage({ params }: { params: Promise<{ symb
 
   return (
     <AppShell data={data}>
-      <div className="space-y-3 pb-28 xl:pb-6">
+      <div data-follows-text className="space-y-3 pb-28 xl:pb-6">
         <PageHeader title={ipo.symbol} sub={[ipo.companyName, sector].filter(Boolean).join(' · ')} backFallback="/ipos" />
 
         {/* Sample records carry real company names beside made-up figures, so they say so before anything else. */}
@@ -185,7 +185,7 @@ export default async function IpoDetailPage({ params }: { params: Promise<{ symb
           {est ? (
             <OpeningRow name="Price band">
               <div className="space-y-2">
-                <div className="grid grid-cols-3 gap-2 text-center">
+                <div data-stack className="grid grid-cols-3 gap-2 text-center">
                   <p><span className="block text-xs text-ink-3">Bear</span><span className="font-mono text-sub text-negative">{listingPrice(est.bearPrice)}</span></p>
                   <p><span className="block text-xs text-ink-3">Base</span><span className="font-mono text-sub text-ink">{listingPrice(est.basePrice)}</span></p>
                   <p><span className="block text-xs text-ink-3">Bull</span><span className="font-mono text-sub text-positive">{listingPrice(est.bullPrice)}</span></p>

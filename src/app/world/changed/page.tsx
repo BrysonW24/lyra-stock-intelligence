@@ -20,7 +20,7 @@ export default async function WorldChangedPage() {
   const world = read.status === 'ok' && read.full ? worldOf(read.full) : null;
   return (
     <AppShell data={data}>
-      <div className="mx-auto max-w-3xl space-y-[12px] pb-28 xl:pb-6">
+      <div data-follows-text className="mx-auto max-w-3xl space-y-[12px] pb-28 xl:pb-6">
         <PageHeader title={TITLE} sub={world ? `${world.changed.charts} changed of ${world.read} charts read · to ${dayLabel(world.day)}` : read.status === 'failed' ? 'Could not load' : undefined} backHref="/world" />
         {world && read.status === 'ok' && read.old ? <LastGood headline="The newest charts did not load" day={dayLabel(world.day)} /> : null}
         {world ? <WhatChanged world={world} page /> : null}

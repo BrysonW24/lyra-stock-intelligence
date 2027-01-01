@@ -100,7 +100,7 @@ function NothingDrawn({ section }: { section: PackSection }) {
 function SectionPage({ section, ...figures }: { section: PackSection } & Figures) {
   const drawn = drawnIn(section);
   return (
-    <div className={PAGE}>
+    <div data-follows-text className={PAGE}>
       <PageHeader title={section.title} sub={`${drawn} of ${plural(section.charts.length, 'chart')} drawn by Lyra`} backFallback="/economy/chart-pack" />
       {drawn === 0 ? <NothingDrawn section={section} /> : (
         <div className={COLUMNS}>
@@ -179,7 +179,7 @@ export function ChartPackView({ read: held, asked, today, section }: {
   const opened = CHART_PACK.find((s) => s.slug === section);
   if (opened) return <SectionPage section={opened} {...figures} />;
   return (
-    <div className={PAGE}>
+    <div data-follows-text className={PAGE}>
       <PageHeader title="Chart Pack" sub={`RBA · released ${dateWords(CHART_PACK_EDITION.released)}`} backFallback="/economy" />
       <div className={COLUMNS}>
         <div className="min-w-0 space-y-[12px]">

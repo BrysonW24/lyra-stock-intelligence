@@ -1,7 +1,0 @@
-{
-  "title": "A clearer count on Radar",
-  "highlights": [
-    "Radar shows how many names it scanned and how many moves were flat or unread without opening the chart details."
-  ],
-  "bump": "patch"
-}

@@ -135,16 +135,18 @@ function CompaniesCard({ view }: { view: FairValueView }) {
   return (
     <CompanyCard title="The similar companies">
       <p className={SAYS}>{`Price ${what}.`}</p>
-      <table className={`w-full border-collapse text-ink ${three ? 'text-sub' : 'text-body'}`}>
-        <caption className="sr-only">{`Price ${what}`}</caption>
-        <thead>
-          <tr className="align-bottom text-small text-ink-3"><td />{compared.map((one) => <th key={one} scope="col" className={`pb-[4px] font-normal ${cell}`}>{MEASURE[one]}</th>)}</tr>
-        </thead>
-        <tbody>
-          {own ? row(own, view.name, true) : null}
-          {named.map((peer) => row(peer, peer.name))}
-        </tbody>
-      </table>
+      <div className="overflow-x-auto">
+        <table data-room-for-names className={`w-full border-collapse text-ink ${three ? 'text-sub' : 'text-body'}`}>
+          <caption className="sr-only">{`Price ${what}`}</caption>
+          <thead>
+            <tr className="align-bottom text-small text-ink-3"><td />{compared.map((one) => <th key={one} scope="col" className={`pb-[4px] font-normal ${cell}`}>{MEASURE[one]}</th>)}</tr>
+          </thead>
+          <tbody>
+            {own ? row(own, view.name, true) : null}
+            {named.map((peer) => row(peer, peer.name))}
+          </tbody>
+        </table>
+      </div>
       <p className={`${ACROSS} pt-[12px] ${SAYS}`}><Sentences plain headline={foot[0]} lines={foot.slice(1)} /></p>
     </CompanyCard>
   );

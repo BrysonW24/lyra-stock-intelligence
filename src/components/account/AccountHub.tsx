@@ -3,7 +3,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Bell, ChevronRight, Clock, Eye, History, Mail, Newspaper, ShieldCheck, SlidersHorizontal, Sparkles, Sun, User, type LucideIcon } from 'lucide-react';
+import { Bell, ChevronRight, Clock, Eye, History, Mail, Newspaper, Send, ShieldCheck, SlidersHorizontal, Sparkles, Sun, User, type LucideIcon } from 'lucide-react';
 import { GitHubMark } from '@/components/GitHubMark';
 import { forgetCardChats } from '@/components/chat/card-answers';
 import { loadsAhead } from '@/components/kitLink';
@@ -234,6 +234,7 @@ export function AccountHub({ yourFeedback = false, viewMode, goal }: { /** Feedb
         </div>
         <div className="grid grid-cols-[minmax(0,1fr)] gap-[12px]">
           <ListCard label="More">
+            <PlainRow name="What Lyra sends" second="And when" href="/account/sends" icon={Send} chevron />
             <PlainRow name="Messages" second="What Lyra sent you" href="/account/messages" icon={Mail} chevron />
             <PlainRow name="What Lyra knows" href="/account/knows" icon={Eye} chevron />
             <PlainRow name="Your read" second="Not in use yet" href="/account/read" icon={Newspaper} chevron />

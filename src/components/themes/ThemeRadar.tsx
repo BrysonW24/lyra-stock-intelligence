@@ -3,6 +3,7 @@
 import { Suspense, use, useState, type ReactNode } from 'react';
 import { Banknote, CalendarClock, CircleAlert, RotateCw } from 'lucide-react';
 import { Action, HeadlineFigure, ICON, IconTile, Notice } from '@/components/ScreenKit';
+import { oneOf, onOrOff, useKeptChoice } from '@/components/use-kept-choice';
 import { ChartKeys, DatesLine, SplitBar, type SeriesSlot } from '@/components/ScreenKitCharts';
 import { Chips, PageHeader, Segmented } from '@/components/ScreenKitForms';
 import { SeriesTiles, type SeriesTile } from '@/components/ScreenKitSeriesTiles';
@@ -81,6 +82,10 @@ type Sort = 'confidence' | 'capitalFlow' | 'crowdingRisk';
 const OPTIONS: { value: Sort; label: string }[] = [
   { value: 'confidence', label: 'Highest score' }, { value: 'capitalFlow', label: 'Most capital' }, { value: 'crowdingRisk', label: 'Least crowded' },
 ];
+const VIEWS = ['list', 'turning'] as const;
+type View = (typeof VIEWS)[number];
+const keptView = oneOf(VIEWS);
+const keptSort = oneOf(OPTIONS.map((option) => option.value));
 
 /** What the closes said, once they are in. */
 function WithDay({ day, children }: { day?: Promise<ThemesDay | null>; children: (read: ThemesDay | null) => ReactNode }) {
@@ -188,9 +193,11 @@ export function ThemeRadar({ themes, day, newest = [], turning = { status: 'none
   /** The way in to New evidence, first under the page's name. The page writes it, as it knows the reader's day. */
   evidence?: ReactNode;
 }) {
-  const [view, setView] = useState<'list' | 'turning'>('list');
-  const [sort, setSort] = useState<Sort>('confidence');
-  const [allNews, setAllNews] = useState(false);
+  // Kept with the page's place in history, so Back from a theme's page finds the list as it was left. With no
+  // database (Solo) there is no switch, so no view is kept or read.
+  const [view, setView] = useKeptChoice<View>(turning.status === 'none' ? null : 'themes.view', 'list', keptView);
+  const [sort, setSort] = useKeptChoice<Sort>('themes.sort', 'confidence', keptSort);
+  const [allNews, setAllNews] = useKeptChoice('themes.news', false, onOrOff);
   const beside = useBeside();
   const [pressed, setPressed] = useState<string | null>(null);
   const sorted = [...themes].sort((a, b) => sort === 'crowdingRisk' ? a[sort] - b[sort] : b[sort] - a[sort]);

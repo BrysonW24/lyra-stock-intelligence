@@ -22,7 +22,7 @@ import { deviceBookNames, sanitiseSoloContext } from '@/lib/ai/solo-context';
 import { readerInterests } from '@/lib/ai/reader-interests';
 import { withoutTradeTurns } from '@/lib/ai/trade-turns';
 import { briefLines, figuresAbout, figuresOnlyAnswer, scanCounts } from '@/lib/ai/figures-answer';
-import { askedTopic, calendarAnswer, closeAnswer, lessonAnswer, NO_MARKET, NONE_WATCHED, SMALL_COMPANIES, type TopicAnswer } from '@/lib/ai/figures-topics';
+import { askedTopic, calendarAnswer, closeAnswer, hoursAnswer, lessonAnswer, NO_LESSON, NO_MARKET, NONE_WATCHED, SMALL_COMPANIES, type TopicAnswer } from '@/lib/ai/figures-topics';
 import { explicitlyAsked, isOfferable, offerText, tradeOfferText } from '@/lib/ai/action-offer';
 import { addReply, addRequest } from '@/lib/ai/add-request';
 import { asksWhereGoalIsSet, goalWayIn } from '@/lib/ai/goal-question';
@@ -30,6 +30,7 @@ import { alertReply, alertRequest } from '@/lib/ai/alert-request';
 import { LEVEL_HELD } from '@/lib/alert-status';
 import { getLevelHold } from '@/lib/home-account';
 import { adviceRefusal, asksForAdvice } from '@/lib/ai/advice-question';
+import { asksAboutOwnBook, ownBookReply } from '@/lib/ai/own-book-question';
 import { buyReply, newIdeaReply, nothingNewReply, notScannedReply, withGoal, type IdeaReply } from '@/lib/ai/idea-answer';
 import { lessonFor } from '@/lib/learn-nudges';
 import { whyNotTry } from '@/lib/trading/can-try';
@@ -55,6 +56,7 @@ import { askedNames, everyAskedName, followedQuestions, setBeside } from '@/lib/
 import { mayAskForRanking, rankedCompanies, rankedReply, rankingAsk, rankingRefusal } from '@/lib/ai/ranked-answer';
 import { readRankingFactors } from '@/lib/ai/ranked-live';
 import {
+  bookDayLines,
   buildGrounding,
   buildSoloDeviceGrounding,
   type ChatProfile,
@@ -457,6 +459,11 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ ok: true, ...adviceRefusal(last.content, Boolean(soloContext?.withheld)) });
     }
 
+    // "How is my portfolio doing?", with the book kept on the device: only the switch can answer it, so no model is asked.
+    if (soloContext?.withheld && last?.role === 'user' && asksAboutOwnBook(last.content)) {
+      return NextResponse.json({ ok: true, ...ownBookReply() });
+    }
+
     // "Rank the companies over three years" and "Where does Micron rank?": every scanned company on the nine stored
     // factors, written by code with how much was measured. No model is asked. A ranking question that asks for more
     // than a place gets a plain answer to that and never the list: which to buy, what will return most, a measure
@@ -569,6 +576,8 @@ export async function POST(request: NextRequest) {
       if (!topic || topic === 'watchlist') return null;
       if (typeof topic === 'object') return lessonAnswer(topic);
       if (topic === 'small') return SMALL_COMPANIES;
+      if (topic === 'term') return NO_LESSON;
+      if (topic === 'hours') return hoursAnswer(new Date(), readerZone, zonePlace(readerZone), last?.content);
       const live = data.signals.filter((signal) => !signal.sample);
       if (topic === 'calendar') return calendarAnswer(await readCalendarForAi(), { now: new Date(), zone: readerZone, own, scanned: live.map((signal) => signal.symbol) });
       const close = soloMode ? closeAnswer(await soloCloseSetups(), topic) : null;
@@ -854,6 +863,9 @@ export async function POST(request: NextRequest) {
       addStoredResearch(entries, new Date(), questions.at(-1)).catch(() => entries),
     ]);
     const research = evidence.filter((entry) => entry.lines.length);
+    // "What moved my portfolio today?": the bars under that answer are drawn by code, and these are the same sum in
+    // words, under the same test, so the answer cannot give another figure than its own picture.
+    const bookDay = card?.holdings && last?.role === 'user' && asksHowBookWent(last.content) ? bookDayLines(withoutSplitDoubt(data, card), market) : null;
     const completion = await askModel(
       CHAT_ANSWER,
       {
@@ -861,7 +873,10 @@ export async function POST(request: NextRequest) {
         actionsEnabled: Boolean(agentActions),
         tone: toneFor(profileForTone),
         limits: constraintsBlock,
-        dashboard: buildGrounding(withoutSplitDoubt(data, card), new Date(), market, { cardOwnsBook: cardOwnsBook(card), screen, timeZone: readerZone, soloMode, closeSetups, fundMoves, fundStatus, ipoRead, calendarRead, economyRead, deviceNames: deviceBookNames(soloContext), asked, signedOut: !authenticated && !soloMode, shortlist: shortlistNeeded(questions, screen, plan), typed: questions.join('\n') }),
+        dashboard: [
+          buildGrounding(withoutSplitDoubt(data, card), new Date(), market, { cardOwnsBook: cardOwnsBook(card), screen, timeZone: readerZone, soloMode, closeSetups, fundMoves, fundStatus, ipoRead, calendarRead, economyRead, deviceNames: deviceBookNames(soloContext), asked, signedOut: !authenticated && !soloMode, shortlist: shortlistNeeded(questions, screen, plan), typed: questions.join('\n') }),
+          ...(bookDay ? [bookDay] : []),
+        ].join('\n'),
         research: researchText(research, leftOut),
         companies: companyEvidence(data.signals, research),
         sides: sidesOf(research),

@@ -265,7 +265,7 @@ export function BandBar({ from, to, marks = [], head, label }: {
     <div data-band-bar>
       <p data-range-head className="mb-[8px] flex flex-wrap items-baseline justify-between gap-x-[12px] text-sub text-ink-2">
         <span data-band-words className="min-w-0 break-words">{head.name}</span>
-        {head.figure ? <>{' '}<span data-band-figure className="whitespace-nowrap font-semibold tabular-nums text-ink">{head.figure}</span></> : null}
+        {head.figure ? <>{' '}<span data-band-figure data-whole-line className="whitespace-nowrap font-semibold tabular-nums text-ink">{head.figure}</span></> : null}
       </p>
       <div role="img" aria-label={label} className="relative h-[8px] rounded-full bg-track">
         {end > start ? <span data-band className="absolute inset-y-0 min-w-[2px] rounded-full bg-series-1" style={{ left: percent(start), width: percent(end - start) }} /> : null}

@@ -57,7 +57,7 @@ export function ChartPage({ facts }: { facts: ChartFacts }) {
         <section className="terminal-panel rounded-card p-[16px]">
           <HeadlineFigure label={label} value={level} note={move && !move.signed ? `${move.text} in 20 trading days` : undefined} change={move?.signed ? `${move.text} in 20 trading days` : undefined} tone={move?.tone} />
         </section>
-        <dl className="grid grid-cols-3 gap-[8px]">
+        <dl data-stack className="grid grid-cols-3 gap-[8px]">
           {FRAMES.map(({ value, label: frame }) => {
             const trend = trends[value];
             return (

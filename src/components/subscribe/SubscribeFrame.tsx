@@ -22,7 +22,7 @@ export function SubscribeMark() {
  */
 export function SubscribeFrame({ mark = true, wide = false, children }: { mark?: boolean; wide?: boolean; children: ReactNode }) {
   return (
-    <div className={`mx-auto flex w-full max-w-md flex-col gap-[12px] ${wide ? 'xl:max-w-[960px]' : ''}`}>
+    <div data-follows-text className={`mx-auto flex w-full max-w-md flex-col gap-[12px] ${wide ? 'xl:max-w-[960px]' : ''}`}>
       {mark ? <SubscribeMark /> : null}
       {children}
       <p className="text-xs text-ink-3">

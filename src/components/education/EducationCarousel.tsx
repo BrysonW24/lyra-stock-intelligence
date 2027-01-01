@@ -124,7 +124,7 @@ function LessonSlide({ lesson, index }: { lesson: Lesson; index: number }) {
   return (
     <div className="terminal-panel glass-hero rounded-lg p-4">
       <div className="flex items-center gap-2">
-        <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full border border-[#3b5bdb] bg-[#0d1530] font-mono text-xs font-semibold text-[#8aa2ff]">
+        <span className="grid min-h-7 min-w-7 shrink-0 place-items-center rounded-full border border-[#3b5bdb] bg-[#0d1530] font-mono text-xs font-semibold text-[#8aa2ff]">
           {index + 1}
         </span>
         <h2 className="text-base font-semibold text-[#eef3f8] md:text-lg">{lesson.title}</h2>

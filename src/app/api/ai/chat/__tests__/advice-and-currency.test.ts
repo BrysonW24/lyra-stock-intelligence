@@ -40,6 +40,7 @@ vi.mock('@/lib/data', async () => {
 
 import { asksForAdvice } from '@/lib/ai/advice-question';
 import { guardProse } from '@/lib/ai/guardrails/prose';
+import { SHARE_SWITCH } from '@/lib/ai/own-book-question';
 import { POST } from '../route';
 
 interface Reply {
@@ -85,6 +86,23 @@ describe('a question that asks for advice', () => {
     'is not this: %s',
     (question) => expect(asksForAdvice(question)).toBe(false),
   );
+});
+
+describe('a question about holdings that stayed on the device', () => {
+  const withheld = { soloContext: { withheld: true, holdings: [], watchlist: [] } };
+
+  it('is answered by code with the switch that shares them, and no model is asked', async () => {
+    const reply = await ask('How is my portfolio doing?', withheld);
+    expect(reply.text).toContain(`Switch on "${SHARE_SWITCH}" under the message box`);
+    expect(mocks.answerWith).not.toHaveBeenCalled();
+  });
+
+  it('still goes to a model once they are shared, and when it names a company', async () => {
+    mocks.answerWith.mockResolvedValue({ ok: true, text: 'Here is what the scan shows.', provider: 'groq', model: 'openai/gpt-oss-120b', usage: null, costUsd: 0, via: 'free_pool' });
+    await ask('How is my portfolio doing?', { soloContext: { holdings: [{ symbol: 'NVDA', quantity: 2, averageBuyPrice: 100 }], watchlist: [] } });
+    await ask('How is NVDA doing?', withheld);
+    expect(mocks.answerWith).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe('logging an ASX buy with cash held in US dollars', () => {

@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { holdInView } from '@/components/hold-in-view';
 import { Clock, SlidersHorizontal } from 'lucide-react';
+import { AskAboutCard } from '@/components/chat/AskAbout';
 import { HandsOver } from '@/components/HandsOver';
 import { HoldingDividends } from '@/components/portfolio/DividendsPanel';
 import { useOnceOpen } from '@/components/portfolio/HoldingLine';
@@ -18,6 +19,7 @@ import { BackRow, OpeningRow } from '@/components/ScreenKitForms';
 import { SourceLink } from '@/components/SourceLink';
 import { TickerLogo } from '@/components/TickerLogo';
 import type { TradeLogRead } from '@/components/trades/useTradeLogs';
+import type { CardAsk } from '@/lib/launcher-events';
 import type { PortfolioHolding } from '@/types/scanner';
 
 const PHONE = '(max-width: 639px)';
@@ -259,6 +261,7 @@ export function HoldingPage({
   noOpen,
   checkIn,
   whatIf,
+  ask = null,
   onBack,
   onLog,
   logHref,
@@ -290,6 +293,8 @@ export function HoldingPage({
   checkIn?: ReactNode;
   /** The way into "What if you sold some?" (`WhatIfRow`), under the plan, dividends and trades. Left out for the sample. */
   whatIf?: ReactNode;
+  /** "Ask about this" (`askHolding`), under the what-if. Null where Ask has nothing on the name, or it is nobody's holding. */
+  ask?: CardAsk | null;
   onBack: () => void;
   onLog?: () => void;
   /** An account's trades are logged on the trade log page: its address. The name is handed over, never in the address. */
@@ -328,6 +333,7 @@ export function HoldingPage({
       <HoldingRecord holding={holding} account={account} plan={plan} trades={trades} tradesNote={tradesNote} sample={sample} />
 
       {whatIf}
+      <AskAboutCard ask={ask} />
 
       {/* A button must lead somewhere: the ticker page only for a name the scan carries. */}
       {canOpen ? <Action wide quiet={quiet} href={`/tickers/${symbol}`}>Open {symbol}</Action>

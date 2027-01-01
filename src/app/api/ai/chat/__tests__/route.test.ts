@@ -1078,9 +1078,15 @@ describe("POST /api/ai/chat and the reader's card", () => {
     expect(reply.book).toMatchObject({ bars: [{ name: 'AMD', text: '+US$20' }], names: ['AMD'] });
     expect(reply.sources?.[0]).toMatchObject({ kind: 'holdings', name: 'Your holdings' });
     expect(reply.goStep).toEqual({ label: 'Open my Portfolio', href: '/portfolio' });
+    // The model is given the same sum in words, so its answer and the bars under it are one figure.
+    expect(shown()).toContain("YOUR PORTFOLIO'S DAY (worked out by code");
+    expect(shown()).toMatch(/- The whole portfolio: up 2\.0% .*\(\+US\$20\)\./);
+    expect(shown()).toMatch(/- AMD: \+US\$20 of that, its price \+2\.0% /);
     expect((await ask('What is the biggest risk in my portfolio?')).book).toBeUndefined();
+    expect(shown()).not.toContain("YOUR PORTFOLIO'S DAY");
     mocks.loadReaderCard.mockResolvedValue({ ...madeUpCard, holdings: null });
     expect((await ask('How is my portfolio doing?')).book).toBeUndefined();
+    expect(shown()).not.toContain("YOUR PORTFOLIO'S DAY");
   });
 
   it('reads no card for a reader who is signed out or sends a device book', async () => {

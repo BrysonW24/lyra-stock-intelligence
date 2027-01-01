@@ -27,7 +27,7 @@ const DOT = 'block h-[12px] w-[12px] rounded-full bg-series-1';
 /** Which figure the page is on. Each is an address, so a screen can be kept or sent. */
 function Figures({ symbol, given, on }: { symbol: string; given: Paired[]; on: Paired }) {
   return (
-    <nav aria-label="Figure" className="grid !auto-cols-[minmax(min-content,1fr)] grid-flow-col gap-[4px] rounded-control bg-well p-[4px]">
+    <nav aria-label="Figure" data-segments className="grid !auto-cols-[minmax(min-content,1fr)] grid-flow-col gap-[4px] rounded-control bg-well p-[4px]">
       {given.map((measure) => (
         <Link key={measure} href={firstNewestHref(symbol, measure)} replace scroll={false} prefetch={false} aria-current={measure === on ? 'page' : undefined}
           className={`grid min-h-11 place-items-center rounded-[7px] px-[6px] py-[4px] text-center text-sub ${measure === on ? 'bg-panel font-semibold text-ink shadow-[0_1px_2px_rgba(0,0,0,0.15)]' : 'text-ink-2'}`}>
@@ -230,7 +230,7 @@ export function FirstNewestQuarter({ cik, quarters, quarter, measure }: { cik: n
   return (
     <div className="grid min-w-0 content-start gap-[12px]" data-testid="first-newest-quarter">
       <section aria-label={`${PAIRED_NAMES[measure]}, ${quarterWords(quarter)}`} className="terminal-panel grid gap-[12px] rounded-panel p-[16px]">
-        <div className={`grid [&>div+div]:border-line ${longest > 10 ? STACKED : longest > 9 ? `${BESIDE} ${STACKED_NARROW}` : BESIDE}`}>
+        <div data-stack="lined" className={`grid [&>div+div]:border-line ${longest > 10 ? STACKED : longest > 9 ? `${BESIDE} ${STACKED_NARROW}` : BESIDE}`}>
           <SidePart label="First" look={RING} side={pair.first} words={pair.first ? words[0] : undefined} note={pair.first ? filed(pair.first) : 'No first report found'} />
           <SidePart label="Newest" look={DOT} side={pair.newest} words={pair.newest ? words.at(-1) : undefined} note={pair.newest ? filed(pair.newest) : `Changed ${writtenDay(pair.changedBy!.filed)}`} />
         </div>

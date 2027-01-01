@@ -10,7 +10,7 @@ night, to the source the scan already reads. Nothing a reader sees is changed.
   run never got to has nothing written, and the day reached waits for it.
 - A company with no answer in the last three weeks, or none ever, is asked for everything since the start until it answers.
 - A company that leaves the scan is still followed, because the ranking may have picked it. One that was bought or failed
-  is followed to the day before its ending in contracts/ended-listings.json.
+  is followed to the day before its ending in contracts/ended-listings.json, and until each of those days has a row.
 - `price_read_to` moves only over days where every followed company has a row, and never back.
 
 The log is public, so it holds counts only. Without the tables nothing is read.
@@ -119,12 +119,19 @@ def finished_sessions(symbol: str, now: datetime) -> list[str]:
     return trading_days(symbol, START, last.isoformat())
 
 
-def followed(scanned: Iterable[str], kept: Iterable[str], read_to: dict[str, str]) -> list[str]:
+def owes_days(symbol: str, kept: Iterable[str]) -> bool:
+    """Whether a company that ended still has a trading day, from its first to the one before its ending, with no row."""
+    have = set(kept)
+    last = date.fromisoformat(ended_day(symbol)) - timedelta(days=1)
+    return any(day not in have for day in trading_days(symbol, min(have, default=START), last.isoformat()))
+
+
+def followed(scanned: Iterable[str], kept: Iterable[str], read_to: dict[str, str], owing: Iterable[str] = ()) -> list[str]:
     """The scanned names, the funds, every name with a recent row, and names that ended or changed letters since the start."""
     recent = [row for row in ENDED.values() if row["ended"] >= START]
     names = {*scanned, *kept, *INDEX_FUNDS.values(), *(row["symbol"] for row in recent), *(row["now"] for row in recent if row["now"])}
     # Once every day up to an ending is kept there is nothing left to ask.
-    return sorted(name for name in names if ended_day(name) > max(START, read_to.get(exchange(name), "")))
+    return sorted(name for name in names if name in owing or ended_day(name) > max(START, read_to.get(exchange(name), "")))
 
 
 def day_rows(symbol: str, answer: Answer | None, sessions: list[str], settled: set[str], busy: set[str]) -> list[dict[str, Any]]:
@@ -189,14 +196,20 @@ def record(
         for row in every_row(lambda: client.table("share_events").select("symbol,day,kind,value").gte("day", oldest).order("symbol").order("day").order("kind"))
     }
 
-    names = followed(scanned, kept, read_to)
+    def every_kept_row(symbols: list[str]) -> None:
+        for at in range(0, len(symbols), SYMBOLS_A_READ):
+            some = symbols[at : at + SYMBOLS_A_READ]
+            for row in every_row(lambda some=some: client.table("price_closes").select("symbol,day,close,state").in_("symbol", some).order("symbol").order("day")):
+                kept.setdefault(row["symbol"], {})[row["day"]] = row
+
+    left = [symbol for symbol, row in ENDED.items() if row["ended"] >= START]
+    if oldest > START:
+        every_kept_row(left)
+    names = followed(scanned, kept, read_to, {symbol for symbol in left if owes_days(symbol, kept.get(symbol, ()))})
     # Nothing but gaps in the days just read: the days it owes may be older than those, so all of its rows are needed.
     unanswered = [name for name in names if all(row["state"] == "missing" for row in kept.get(name, {}).values())]
     if oldest > START:
-        for at in range(0, len(unanswered), SYMBOLS_A_READ):
-            some = unanswered[at : at + SYMBOLS_A_READ]
-            for row in every_row(lambda some=some: client.table("price_closes").select("symbol,day,close,state").in_("symbol", some).order("symbol").order("day")):
-                kept.setdefault(row["symbol"], {})[row["day"]] = row
+        every_kept_row(unanswered)
     ask_from = {name: since[exchange(name)] for name in names} | dict.fromkeys(unanswered, START)
     counts: Counter[str] = Counter(followed=len(names))
     answers: dict[str, Answer | None] = {}
@@ -231,8 +244,9 @@ def record(
         first: dict[str, str] = {}
         for name in here:
             answer, old = answers[name], kept.get(name, {})
-            # A company listed since the start has no days before its first one.
-            first[name] = min([*old, *(answer.closes if answer else ())], default=START)
+            # A company listed since the start has no days before its first one. One that has ended is not new: an answer that
+            # starts late has lost its days.
+            first[name] = min([*old, *(answer.closes if answer and name not in ENDED else ())], default=START)
             have[name] = set(old)
             asked = [] if name in not_asked else [day for day in sessions if max(first[name], ask_from[name]) <= day < ended_day(name)]
             for row in day_rows(name, answer, asked, settled, busy):

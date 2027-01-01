@@ -29,7 +29,7 @@ export function PortfolioDonut({ slices, size = 128 }: { slices: DonutSlice[]; s
   let cumulative = 0;
 
   return (
-    <div className="flex items-center gap-4">
+    <div data-name-row className="flex items-center gap-4">
       <svg aria-hidden width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="shrink-0 -rotate-90">
         <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#17202a" strokeWidth={stroke} />
         {segments.map((seg) => {
@@ -56,7 +56,7 @@ export function PortfolioDonut({ slices, size = 128 }: { slices: DonutSlice[]; s
         {segments.map((seg) => (
           <div key={seg.label} className="flex items-center gap-1.5 font-mono text-xs">
             <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: seg.color }} />
-            <span className="min-w-0 flex-1 truncate text-ink-title">{seg.label}</span>
+            <span data-whole-line className="min-w-0 flex-1 truncate text-ink-title">{seg.label}</span>
             <span className="text-ink-3">{Math.round((seg.value / total) * 100)}%</span>
           </div>
         ))}

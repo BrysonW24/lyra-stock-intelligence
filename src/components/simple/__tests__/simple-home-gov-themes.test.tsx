@@ -45,6 +45,12 @@ describe('Government money and themes', () => {
     expect(card().textContent).not.toMatch(/this week/);
   });
 
+  it.each([[{ AMSC: 48 }, 'At least 3 awards on record · USAspending'], [undefined, '3 awards on record · USAspending']])('a finished read is a floor where a company has more than are held (%o)', async (foundCounts, words) => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ ok: true, readStatus: 'complete', foundCounts, source: 'live', awards: [{ id: 'a' }, { id: 'b' }, { id: 'c' }] }) }));
+    render(<SimpleGovernment backed={18} leaders={['Power Grid']} />);
+    expect(await screen.findByText(words)).toBeTruthy();
+  });
+
   it.each([[4, 'At least 4 awards on record · USAspending'], [1, 'At least 1 award on record · USAspending'], [0, 'Not every company read yet']])('a part of the answer is neither the count nor a "none" (%i awards)', async (count, words) => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ ok: true, readStatus: 'partial', source: count ? 'live' : 'none', awards: Array.from({ length: count }, (_, i) => ({ id: `usa-${i}` })) }) }));
     render(<SimpleGovernment backed={0} leaders={[]} />);

@@ -273,7 +273,7 @@ export function AuthForm({ mode, linkProblem }: { mode: 'login' | 'signup'; /** 
   // join-in-five-v3.html, frames 1 and 2: the first two of the five joining screens. Setup goes on from the third.
   if (signup && !demo) {
     return (
-      <div data-setup-column className="mx-auto w-full max-w-[430px] pb-[max(24px,env(safe-area-inset-bottom))] pt-[max(10px,env(safe-area-inset-top))] lg:max-w-[1040px]">
+      <div data-follows-text data-setup-column className="mx-auto w-full max-w-[430px] pb-[max(24px,env(safe-area-inset-bottom))] pt-[max(10px,env(safe-area-inset-top))] lg:max-w-[1040px]">
         {sentTo ? (
           <JoinLayout key="sent" step={2} of={5} title="Check your email" onBack={() => setSentTo(null)} picture={<WhatYouGet />} laptopOnly>
             <Notice
@@ -291,7 +291,7 @@ export function AuthForm({ mode, linkProblem }: { mode: 'login' | 'signup'; /** 
             {brought && <Notice headline={brought.headline} lines={[brought.line]} />}
             <form ref={form} onSubmit={handleSubmit} noValidate className="grid gap-[12px]">
               <div className="terminal-panel grid gap-[12px] rounded-panel p-4">
-                <div className="grid grid-cols-2 items-start gap-2">
+                <div data-stack className="grid grid-cols-2 items-start gap-2">
                   <TextField label="First name" value={firstName} onChange={setFirstName} error={problems.firstName} input={{ name: 'firstName', autoComplete: 'given-name', autoCapitalize: 'words' }} />
                   <TextField label="Last name" value={lastName} onChange={setLastName} error={problems.lastName} input={{ name: 'lastName', autoComplete: 'family-name', autoCapitalize: 'words' }} />
                 </div>
@@ -314,7 +314,7 @@ export function AuthForm({ mode, linkProblem }: { mode: 'login' | 'signup'; /** 
   const beside = !demo && !signup;
   // While the waiting screen is up the form is under it with everything typed, and cannot be reached.
   const column = (
-    <div className={beside ? PIN_SCREEN : `${PIN_SCREEN} sm:my-auto`} inert={stage !== null}>
+    <div data-follows-text={beside ? undefined : ''} className={beside ? PIN_SCREEN : `${PIN_SCREEN} sm:my-auto`} inert={stage !== null}>
       {/* As the renders draw it: back and the mark in a row, the name on its own line at 34px. */}
       <PageHeader large title={signup ? 'Create your account' : 'Sign in'} backHref="/welcome" mark={<span ref={markAt} className="inline-flex"><BrandLogo size={32} /></span>} />
 
@@ -355,7 +355,7 @@ export function AuthForm({ mode, linkProblem }: { mode: 'login' | 'signup'; /** 
   if (!beside) return column;
   // auth-sign-in-v3.html, the laptop: the form on the left, and a labelled sample of what Lyra draws on the right.
   return (
-    <div className="mx-auto flex w-full flex-1 flex-col sm:my-auto sm:flex-none lg:grid lg:max-w-[960px] lg:grid-cols-[2fr_3fr] lg:items-start lg:gap-[16px]">
+    <div data-follows-text className="mx-auto flex w-full flex-1 flex-col sm:my-auto sm:flex-none lg:grid lg:max-w-[960px] lg:grid-cols-[2fr_3fr] lg:items-start lg:gap-[16px]">
       {column}
       <div className="hidden min-w-0 lg:block">
         <SignInSample />

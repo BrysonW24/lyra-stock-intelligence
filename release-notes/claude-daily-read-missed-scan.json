@@ -1,7 +1,0 @@
-{
-  "title": "The daily read no longer compares across a missed day",
-  "highlights": [
-    "If Lyra missed a trading day, the daily read says how setups stand now and leaves out what changed, instead of calling an older score the previous close."
-  ],
-  "bump": "patch"
-}
