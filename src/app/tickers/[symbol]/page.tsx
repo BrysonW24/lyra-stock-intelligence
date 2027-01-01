@@ -12,6 +12,7 @@ import { ForYourGoal, ForYourGoalLoading, GoalNotRead, SetAGoalRow } from '@/com
 import { AheadOrBehind, AheadOrBehindLoading } from '@/components/tickers/AheadOrBehind';
 import { AgainstIndustry, AgainstIndustryLoading } from '@/components/tickers/AgainstIndustry';
 import { HowItIsDoing, HowItIsDoingLoading } from '@/components/tickers/HowItIsDoing';
+import { closesBefore } from '@/components/tickers/read-doing';
 import { ScoreOverTime, ScoreOverTimeLoading } from '@/components/tickers/ScoreOverTime';
 import { NewsAgainstUsual } from '@/components/tickers/NewsAgainstUsual';
 import { newsCountsOn } from '@/components/tickers/news-page-href';
@@ -173,6 +174,8 @@ export default async function TickerPage({ params, searchParams }: TickerPagePro
           // Portfolio shows the trade check beside an account's holdings, so the link is offered only when there is one.
           tradeCheck={data.mode === 'supabase' && data.lookAround !== true && data.portfolio.length > 0}
           series={history.series}
+          // Not waited for: the chart opens on a month, and its year takes its first close when this arrives.
+          earlier={history.series && signal.sample !== true ? closesBefore(signal.symbol, history.series) : undefined}
           risks={risks}
           // A goal belongs to an account, and a made-up row means nothing for one.
           goal={

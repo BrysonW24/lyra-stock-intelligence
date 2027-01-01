@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /** The dated chart the stock page leads with (v3 review, money screens, 2), and the price paid drawn on it. */
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { TickerLeadChart } from '@/components/tickers/TickerLeadChart';
 import { pricePaid } from '@/components/tickers/price-paid';
@@ -29,6 +29,21 @@ describe('the chart the stock page leads with', () => {
       expect(screen.getByText('1 day +1.1%')).toBeTruthy();
       expect(screen.getByText(`${range} closes ${change}`)).toBeTruthy();
     }
+  });
+
+  it('measures its year from the close a year back once that arrives, and from its first close until then', async () => {
+    const series = { currency: 'USD', points: [{ date: '2026-01-02', value: 125 }, { date: '2026-11-30', value: 100 }, { date: '2026-12-01', value: 99 }, { date: '2026-12-31', value: 90 }] };
+    let arrive: (points: typeof series.points) => void = () => undefined;
+    const earlier = new Promise<typeof series.points>((resolve) => { arrive = resolve; });
+    const { container } = render(<TickerLeadChart symbol="NWR" series={series} earlier={earlier} />);
+    // A month back from 31 December is 30 November, as How it is doing has it, and not 1 December.
+    expect(screen.getByText('1M closes -10.0%')).toBeTruthy();
+    fireEvent.click(screen.getByRole('radio', { name: '1Y' }));
+    expect(screen.getByText('1Y closes -28.0%')).toBeTruthy();
+    await act(async () => arrive([{ date: '2025-12-31', value: 120 }]));
+    expect(screen.getByText('1Y closes -25.0%')).toBeTruthy();
+    expect(days(container)[0]).toBe('31 Dec 2025');
+    expect(screen.getByRole('radio', { name: '1Y' }).getAttribute('aria-checked')).toBe('true');
   });
 
   it('opens on the range last chosen for the stock, unless the page says which range to open on', () => {
