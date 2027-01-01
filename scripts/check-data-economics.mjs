@@ -92,7 +92,7 @@ const MONITORED = [
   { table: 'ranking_factor_days', ageColumn: 'day', horizonDays: null, budgetMb: 30, prunedBy: 'keep', awaitingApply: true, feeds: 'nothing yet - the test of the company ranking on what was known at the time' },
   // The score Radar's list is ordered by, for each name after each session (migration 168, applied by hand): one ~110-byte
   // row a name a weekday, about 3 MB a year for 99 names. Kept: a past list can't be rebuilt without it.
-  { table: 'radar_score_days', ageColumn: 'day', horizonDays: null, budgetMb: 10, prunedBy: 'keep', awaitingApply: true, feeds: 'the recovery score in the company ranking, and rebuilding a past Radar list from what it showed' },
+  { table: 'radar_score_days', ageColumn: 'day', horizonDays: null, budgetMb: 10, prunedBy: 'keep', awaitingApply: true, feeds: 'the recovery score in the company ranking, every daily score on screen once its day is saved (src/lib/market/saved-scores.ts), and rebuilding a past Radar list from what it showed' },
   // How many stories each theme had in each session (migration 179, applied by hand): one row under 1 KB a session. Kept:
   // the stories go at 10 days and a usual share needs 20 sessions.
   { table: 'news_theme_days', ageColumn: 'session', horizonDays: null, budgetMb: 2, prunedBy: 'keep', awaitingApply: true, feeds: 'nothing a reader sees yet - each theme\'s share of the news against its usual' },
