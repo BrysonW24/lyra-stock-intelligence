@@ -1,0 +1,7 @@
+{
+  "title": "Practice alerts: a fault that stopped the site from building is mended",
+  "highlights": [
+    "The practice alerts feed reads each request as it did before. One line was written in a way the site's build refused, so the release did not go out; it is written plainly now and nothing you see changes."
+  ],
+  "bump": "patch"
+}
