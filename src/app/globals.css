@@ -586,6 +586,8 @@ html[data-larger-text] [data-follows-text] :is([data-strip], [data-one-line], [d
    the width it names in --table-min, or from its box's. */
 html[data-larger-text] [data-follows-text] .text-figure { white-space: normal; }
 html[data-larger-text] [data-follows-text] .overflow-x-auto > table.table-fixed { min-width: calc(var(--table-min, 100%) * var(--lyra-text)); }
+/* A tile on a heat map is as big as the company, not as its words, so a map's words keep their size: a ticker is never cut to dots. */
+[data-follows-text] :is([data-heat-tile], [data-sector-box]) { --lyra-text: 1; }
 /* A row's figure goes under its name where both do not fit, and a source's line wraps: neither is cut to dots. */
 html[data-larger-text] [data-follows-text] [data-name-row] { flex-wrap: wrap; row-gap: 4px; }
 html[data-larger-text] [data-follows-text] [data-name-row] > :nth-child(2) { min-width: min-content; }
