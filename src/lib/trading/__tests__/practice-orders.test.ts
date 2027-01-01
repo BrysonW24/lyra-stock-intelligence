@@ -558,6 +558,8 @@ describe('while it waits', () => {
     expect(free(summary)).toBe(5000);
     expect(summary.waiting).toBeUndefined();
     expect(summary.finished).toBeUndefined();
+    // Nothing on the page shows the order any more, so the account says there was one: what it starts with is fixed.
+    expect(summary.ordered).toBe(true);
     market.days.AAPL = [TUESDAY, WEDNESDAY, THURSDAY, FRIDAY];
     at('2026-12-13T02:00:00Z');
     await account();
@@ -632,6 +634,7 @@ describe('when its 90 days are over', () => {
     expect(trades()).toEqual([]);
     expect(free(summary)).toBe(5000);
     expect(summary.finished).toEqual([{ id: ID, symbol: 'AAPL', end: 'ended', on: '2027-03-08' }]);
+    expect(summary.ordered).toBe(true);
     const { outcome } = await view();
     expect(outcome).toMatchObject({ state: 'ended', unreadDay: null });
     if (outcome.state !== 'ended') throw new Error('it did not end');
