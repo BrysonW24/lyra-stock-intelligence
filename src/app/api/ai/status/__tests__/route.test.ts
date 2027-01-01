@@ -200,7 +200,7 @@ describe('GET /api/ai/status', () => {
     });
   });
 
-  describe('whether the reader watches anything, for the questions Ask opens on', () => {
+  describe('whether the reader watches or holds anything, for the questions Ask opens on', () => {
     /** Live rows by table, and what was asked for: the reader's own, live, and only a count. */
     function rowsClient(rows: Record<string, number | Error>) {
       const reads: unknown[] = [];
@@ -228,16 +228,23 @@ describe('GET /api/ai/status', () => {
     }
 
     it('says yes or no from the reader\'s own live rows, and reads no row itself', async () => {
-      const reads = rowsClient({ watchlist_items: 0 });
-      expect(await (await GET()).json()).toMatchObject({ authenticated: true, watches: false });
-      expect(reads).toEqual([{ table: 'watchlist_items', options: { count: 'exact', head: true }, filters: { user_id: 'u5', is_active: true } }]);
+      const reads = rowsClient({ watchlist_items: 0, portfolio_positions: 3 });
+      expect(await (await GET()).json()).toMatchObject({ authenticated: true, watches: false, owns: true });
+      // A count of each, and nothing else: which names, and how many, never leave the database.
+      expect(reads).toEqual(['watchlist_items', 'portfolio_positions'].map((table) => ({ table, options: { count: 'exact', head: true }, filters: { user_id: 'u5', is_active: true } })));
+    });
+
+    it('says no holding is saved when none is', async () => {
+      rowsClient({ watchlist_items: 2, portfolio_positions: 0 });
+      expect(await (await GET()).json()).toMatchObject({ watches: true, owns: false });
     });
 
     it('leaves out what it could not read, never a "no"', async () => {
-      rowsClient({ watchlist_items: new Error('timeout') });
+      rowsClient({ watchlist_items: new Error('timeout'), portfolio_positions: new Error('timeout') });
       const body = await (await GET()).json();
       expect(body).toMatchObject({ authenticated: true });
       expect(body).not.toHaveProperty('watches');
+      expect(body).not.toHaveProperty('owns');
     });
   });
 });

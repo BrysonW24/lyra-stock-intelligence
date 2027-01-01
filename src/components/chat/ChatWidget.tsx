@@ -52,7 +52,7 @@ import { cardChatReader, forgetCardChat, keepCardChat, keptCardChat, sameAsk } f
 import { ASK_PATH, rememberPage } from '@/components/chat/ask-from';
 import type { CameFrom } from '@/components/chat/came-from';
 import { forgetChat, joinChat, keepChat, keptChat, newChatId, onKeptChat, reopenChat, settleChat, withLate, type KeptChat } from '@/components/chat/kept-chat';
-import { figureStarters, learnStarters, pageStarters, starterQuestions } from '@/components/chat/starters';
+import { figureStarters, learnStarters, pageStarters, starterQuestions, startersFor } from '@/components/chat/starters';
 import { ASK_WAIT_MS, STATUS_WAIT_MS, askBody, failureLines, lostReason, refusedReason, type AskFailure } from '@/components/chat/ask-request';
 import { factsAsText } from '@/components/chat/card-facts';
 import { CompanyRows } from '@/components/chat/CompanyRows';
@@ -322,6 +322,8 @@ interface AiRuntimeStatus {
   account?: string;
   // Whether a signed-in reader watches anything. Absent when it could not be read.
   watches?: boolean;
+  // Whether a signed-in reader has a saved holding. Absent when it could not be read.
+  owns?: boolean;
   // The day's free answers are spent. Then also the names the scan has figures for, one of them the reader watches, and
   // whether they hold any of them, for what figures can still say.
   freeUsedUp?: boolean;
@@ -1203,16 +1205,19 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
   const watchedInScan = deviceBook ? loadLocalWatchlist().find(({ symbol }) => inScan(symbol))?.symbol : runtime?.watched;
   // Opened from Learn, Ask is the tutor: four ways in, none of which asks an AI.
   const learning = (page ? page.screen : pathname)?.startsWith('/education') === true;
+  // What Ask can read for this reader. A book or list kept on the device is given to Ask without the day's moves or
+  // the distance to a level, so the questions about those are for an account alone.
+  const ownAccount = runtime?.authenticated === true && !bookless;
+  const reader = bookless
+    ? { watches: false }
+    : soloMode
+      ? { watches: loadLocalWatchlist().length > 0 }
+      : { watches: runtime?.watches !== false, holds: ownAccount && runtime?.owns === true };
+  const usual = (onPage ? pageStarters : starterQuestions)(reader);
   const starters = learning ? learnStarters({ holds: !visitor }) : freeSpent ? figureStarters({
     symbol: [page?.from?.symbol, watchedInScan, 'NVDA', scanned[0]].find(inScan) ?? null,
     holds: canAskHoldings,
-  }) : (onPage ? pageStarters : starterQuestions)(
-    bookless
-      ? { watches: false }
-      : soloMode
-        ? { watches: loadLocalWatchlist().length > 0 }
-        : { watches: runtime?.watches !== false },
-  );
+  }) : ownAccount ? startersFor(page ? page.screen : pathname, usual, reader) : usual;
   // Under the title: the card a question came from, else what Ask can be asked about, once that is known.
   const under = onCard ? `From ${onCard.card}` : learning && empty && !visitor ? 'Learn with what you hold' : runtime == null ? null : `About any name or ${bookless ? 'the market' : 'your portfolio'}`;
   const topics = categories
