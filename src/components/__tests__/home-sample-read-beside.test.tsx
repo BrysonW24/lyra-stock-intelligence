@@ -5,7 +5,7 @@
  * The real page with only its reads stubbed, as home-first-card-wait.test.tsx does it.
  */
 import { isValidElement, type ReactNode } from 'react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { demoDashboardData } from '@/lib/demo-data';
 
 /** What each case steers: who is reading, what the sample gives, and when the news answers. */
@@ -54,10 +54,19 @@ const SAMPLE_BOOK = [{
 /** Another made-up company, for the sample watchlist: a name with a price and no level of anyone's. Home hands the row on and reads nothing in it. */
 const SAMPLE_NAMES = [{ symbol: 'QRTZ', companyName: 'Quartz Lane (made up)', category: 'Sample', targetBuyZone: null, currentPrice: 40 }];
 
-async function home(): Promise<ReactNode> {
-  const page = (await import('@/app/page')) as unknown as { default: (props: object) => Promise<ReactNode> };
-  return page.default({ searchParams: Promise.resolve({}) });
-}
+/**
+ * The page is loaded once, before any case. Loading it takes seconds the first time, and a case that times what Home
+ * asks for must not count that: the first case used to give up while the page was still loading.
+ */
+let Home: (props: object) => Promise<ReactNode>;
+beforeAll(async () => {
+  // The same settings each case has, so the page loads as it would inside one.
+  vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://example.supabase.co');
+  vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', 'test-anon-key');
+  vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})));
+  Home = ((await import('@/app/page')) as unknown as { default: typeof Home }).default;
+});
+const home = (): Promise<ReactNode> => Home({ searchParams: Promise.resolve({}) });
 
 /** Every element Home hands on, however deep in its props. */
 function everyElement(root: unknown): { type: unknown; props: Record<string, unknown> }[] {
@@ -102,10 +111,15 @@ describe('a visitor\'s sample on Home', () => {
     let answerNews = (_: null) => {};
     reads.news = () => new Promise<null>((answer) => { answerNews = answer; });
     const drawn = home();
-    await vi.waitFor(() => expect([...reads.asked].sort()).toEqual(['book', 'names']));
-    // Home is still waiting on the news, so it has not said its wait yet.
-    expect(waitLines()).toHaveLength(0);
-    answerNews(null);
+    try {
+      await vi.waitFor(() => expect([...reads.asked].sort()).toEqual(['book', 'names']), { timeout: 3_000 });
+      // Home is still waiting on the news, so it has not said its wait yet.
+      expect(waitLines()).toHaveLength(0);
+    } finally {
+      // Whatever happened above, this Home is finished here, so it says nothing during the next case.
+      answerNews(null);
+      await drawn.catch(() => null);
+    }
     const page = await drawn;
     // The sample reaches the page as it was read: the portfolio to its card, the names to theirs.
     expect(handsOn(page, SAMPLE_BOOK)).toBe(true);
