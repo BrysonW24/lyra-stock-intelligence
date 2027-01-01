@@ -1357,7 +1357,7 @@ export function Notice({
    * One place to go, as the notice's last line at 12px (desk-plan.html: "Your money, in setup"). Blue
    * and underlined, as the source line's link is, and 44px to tap without moving the line.
    */
-  link?: { label: string; href: string; /** Another site, such as the post on GitHub: a new tab, with the arrow out. */ external?: boolean };
+  link?: { label: ReactNode; href: string; /** Another site, such as the post on GitHub: a new tab, with the arrow out. */ external?: boolean };
 }) {
   const role = kind === 'trouble' ? 'alert' : 'status';
   const words = (

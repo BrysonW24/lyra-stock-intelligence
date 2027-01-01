@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Action } from '@/components/ScreenKit';
 import { SUPPORT_EMAIL } from './rows';
+import { SupportAddress } from './SupportAddress';
 
 const SAYS = {
   idle: 'Copy the address',
@@ -43,7 +44,7 @@ export function CopyAddress() {
       <span role="status" className="sr-only">
         {said === 'idle' ? '' : SAYS[said]}
       </span>
-      <p className="text-center text-sub text-ink-3 [overflow-wrap:anywhere]">{SUPPORT_EMAIL}</p>
+      <p className="text-center text-sub text-ink-3 [overflow-wrap:anywhere]"><SupportAddress /></p>
     </div>
   );
 }

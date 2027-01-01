@@ -1,10 +1,10 @@
 import type { Page } from '@playwright/test';
-import { biggest, faults, pastCard, rowFaults } from './larger-text-faults';
+import { biggest, faults, pastCard, pastGlass, rowFaults } from './larger-text-faults';
 import { asReturningVisitor, expect, expectNoCrash, test } from './support';
 
 /**
  * A browser whose reader set its text to twice the usual size. Home, a stock's page and every page under it, Market, How Lyra's AI works, Plan a trade, Sold shares, What's new, Charts, Setup, Radar, Portfolio, the watchlist, Ask,
- * Saved, Updates, Account, Settings, Calculators, Guides, Goal, New listings, Calendar, Small caps, World, Economy, Commodities, signing in, Support, the legal pages, the briefing sign-up, Track record, Well-known investors, Smart Money, Company filings, Supply chains, Themes, New evidence, Compare names, What Lyra found, Insiders and expansion, Company figures and two of Portfolio's own pages grow their words with it, and nothing runs off the side or is cut off by its box. A page that does not follow the setting yet is as it was.
+ * Saved, Updates, Account, Settings, Calculators, Guides, Goal, New listings, Calendar, Small caps, World, Economy, Commodities, Welcome, signing in, Support, the legal pages, the briefing sign-up, Lyra on Telegram, Track record, Well-known investors, Smart Money, Company filings, Supply chains, Themes, New evidence, Compare names, What Lyra found, Insiders and expansion, Company figures and two of Portfolio's own pages grow their words with it, and nothing runs off the side or is cut off by its box. A page that does not follow the setting yet is as it was.
  * An iPhone's own setting is read another way (text-size.test.ts), and needs a real iPhone to check.
  */
 test.use({ launchOptions: { args: ['--blink-settings=defaultFontSize=32'] } });
@@ -393,6 +393,55 @@ for (const [name, path, open] of [
     // The sheet scrolls down by itself, so what runs off its side would not move the page.
     expect(await sheet.evaluate((one) => one.scrollWidth - one.clientWidth), 'nothing runs off the side of the sheet').toBeLessThanOrEqual(1);
     expect(await faults(page)).toEqual([]);
+  });
+}
+
+// Welcome's title is its largest words, and its cards are glass: words that leave one do not move the page, so their edges are read here.
+for (const width of [320, 375, 430, 768, 1280]) {
+  test(`Welcome holds twice the text at ${width}`, async ({ page }, info) => {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto('/welcome');
+    await expect(page.locator('html')).toHaveAttribute('data-larger-text', '');
+    await page.waitForTimeout(1000);
+    await expectNoCrash(page);
+    await page.screenshot({ path: `import-shots/larger-text-welcome-${info.project.name}-${width}.png`, fullPage: true });
+    expect(await largest(page, '.text-base')).toBe(32);
+    expect(await biggest(page, 'h1')).toBeGreaterThanOrEqual(await biggest(page, 'h2'));
+    expect(await faults(page)).toEqual([]);
+    expect(await pastGlass(page)).toEqual([]);
+    for (const more of await page.getByRole('button', { name: /^Show \d+ more in / }).filter({ visible: true }).all()) await more.click({ timeout: 2000 }).catch(() => {});
+    expect(await faults(page), 'with every tool shown').toEqual([]);
+    expect(await pastGlass(page), 'with every tool shown').toEqual([]);
+  });
+
+  test(`Lyra on Telegram holds twice the text at ${width}`, async ({ page }, info) => {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto('/telegram');
+    for (const tab of ['Start', 'Alerts', 'Commands']) {
+      await page.getByRole('navigation', { name: 'Setup type' }).getByRole('link', { name: tab }).click();
+      await expect(page.getByRole('navigation', { name: 'Setup type' }).getByRole('link', { name: tab })).toHaveAttribute('aria-current', 'page');
+      await page.evaluate(() => document.querySelectorAll('details').forEach((one) => { one.open = true; }));
+      await page.screenshot({ path: `import-shots/larger-text-telegram-${tab}-${info.project.name}-${width}.png`, fullPage: true });
+      expect(await biggest(page, 'h1'), tab).toBeGreaterThan(29);
+      expect(await largest(page, '.text-sm'), tab).toBe(28);
+      expect(await faults(page), tab).toEqual([]);
+    }
+  });
+}
+
+for (const path of ['/support', '/terms']) {
+  test(`the support address on ${path} breaks only after its @`, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 844 });
+    await page.goto(path);
+    await expect(page.locator('html')).toHaveAttribute('data-larger-text', '');
+    const gap = page.locator('[data-follows-text] wbr').first();
+    await expect(gap).toBeAttached();
+    // Each half of the address is drawn on one line of its own.
+    expect(await gap.evaluate((one) => [one.previousSibling, one.nextSibling].map((half) => {
+      const words = document.createRange();
+      words.selectNodeContents(half!);
+      return new Set([...words.getClientRects()].map((line) => Math.round(line.top))).size;
+    }))).toEqual([1, 1]);
   });
 }
 

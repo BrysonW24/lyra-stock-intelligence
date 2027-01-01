@@ -75,7 +75,7 @@ export function TheModels({ run }: { run: EngineRunState }) {
       </h2>
 
       <div className="grid gap-[14px] lg:grid-cols-2 lg:items-center lg:gap-[22px]">
-        <div className="hidden lg:block">
+        <div data-keeps-size className="hidden lg:block">
           <BrandHeroGlass />
         </div>
         <OpensSheet
@@ -103,19 +103,19 @@ export function TheModels({ run }: { run: EngineRunState }) {
             </>
           }
         >
-          <span className="mb-4 flex items-center justify-between gap-3">
+          <span data-card-head className="mb-4 flex items-center justify-between gap-3">
             <span className="flex items-center gap-2">
               <span className={CARD_TITLE}>{SCORE_TITLE}</span>
               <DataMark kind="example" />
             </span>
             <Status kind="on">{recoveryScoreLabel()}</Status>
           </span>
-          <span className="grid grid-cols-[112px_1fr] items-center gap-4 lg:grid-cols-[150px_1fr] lg:gap-6">
+          <span data-example-score className="grid grid-cols-[112px_1fr] items-center gap-4 lg:grid-cols-[150px_1fr] lg:gap-6">
             <Ring score={EXAMPLE_SCORE} className="h-[112px] w-[112px] lg:h-[150px] lg:w-[150px]" />
             <span className="sr-only">Example score {EXAMPLE_SCORE} out of 100</span>
             <span className="block">
               {EXAMPLE_BARS.map((bar) => (
-                <span key={bar.label} className={`grid grid-cols-[58px_1fr] items-center py-[5px] text-[14px] ${INK}`}>
+                <span key={bar.label} data-example-bar className={`grid grid-cols-[58px_1fr] items-center py-[5px] text-[14px] ${INK}`}>
                   <span>{bar.label}</span>
                   <span aria-hidden className="block h-[10px] overflow-hidden rounded-[9px] bg-[#1E63FF]/10">
                     <span className="block h-full rounded-[9px]" style={{ width: `${bar.pct}%`, background: bar.colour }} />
@@ -165,11 +165,11 @@ export function TheModels({ run }: { run: EngineRunState }) {
             </>
           }
         >
-          <span className="mb-4 flex items-center justify-between gap-3">
+          <span data-card-head className="mb-4 flex items-center justify-between gap-3">
             <span className={CARD_TITLE}>{WINNER_TITLE}</span>
             <Status kind={winner}>{PART_STATE_WORDS[winner]}</Status>
           </span>
-          <span className="flex h-[150px] justify-center gap-[54px]">
+          <span data-test-bars className="flex h-[150px] justify-center gap-[54px]">
             {[
               { label: 'All stocks', figure: '1×', height: ALL_STOCKS_BAR_PCT, fill: '#b9c9e2' },
               { label: "Lyra's top 5%", figure: times(WINNER_TEST.lift).replace('.00', ''), height: 100, fill: 'linear-gradient(180deg,#8b6be0,#1E63FF)' },
@@ -189,7 +189,7 @@ export function TheModels({ run }: { run: EngineRunState }) {
 
         <div className={`${GLASS} p-[22px]`}>
           <h3 className={`mb-4 ${CARD_TITLE}`}>Six parts</h3>
-          <ul className="mt-1 grid list-none grid-cols-3 gap-y-[18px]">
+          <ul data-name-tiles className="mt-1 grid list-none grid-cols-3 gap-y-[18px]">
             {MODEL_PARTS.map((part, index) => {
               const state = states[index];
               const Icon = part.icon;
