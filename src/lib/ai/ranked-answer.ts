@@ -56,6 +56,14 @@ const RANKS = /\brank(?:s|ed|ing|ings)?\b/i;
 const ASSESSES = /\bassess(?:es|ed|ment|ments)?\b/i;
 const STANDS_OUT = /\b(?:top|best|strongest|highest|leading)\b/i;
 const COMPANIES = /\b(?:compan(?:y|ies)|stocks?|shares|names|businesses)\b/i;
+/**
+ * "Is Micron in good shape for the next six months?", "How does Micron look over three years?": how a named company
+ * stands over a view. What Lyra holds on that is its place in the view with every factor behind it. The live question
+ * went to a model and its answer was stopped by a check, so the reader got nothing (live walk of 1 January 2027).
+ */
+/** "After its results six months ago", "over the last three years": time gone, which is not a view. */
+const TIME_GONE = /\b(?:ago|last|past|previous|since|back)\b/i;
+const HOW_IT_STANDS = /\bin (?:good|bad|poor|great|decent|better|worse|what) shape\b|\bshaping up\b|\bwell[\s-]placed\b|\b(?:well|badly|poorly) positioned\b|\bhow (?:does|do|is|are) .{0,60}\b(?:look|looks|looking|stand|stands|placed|positioned)\b/i;
 const ALL_OF_THEM = /\b(?:whole|entire|full) (?:database|universe|scan|list)\b|\bevery (?:company|stock|name)\b|\ball (?:of )?(?:the |your |lyra['\u2019]s )?(?:companies|stocks|names)\b|\brank (?:everything|them all|all of them|it all|the lot)\b/i;
 /** Another list, one of the scan's own readings, or the reader's own book: those go where they went before. */
 const ANOTHER_SUBJECT = new RegExp(
@@ -88,7 +96,7 @@ export function rankedCompanies(signals: readonly Named[], listed: readonly (Nam
 
 /** A cheap first look, before the scan is read for its names. */
 export function mayAskForRanking(question: string): boolean {
-  return (RANKS.test(question) || ASSESSES.test(question) || STANDS_OUT.test(question)) && !ANOTHER_SUBJECT.test(question) && !HOW_IT_WORKS.test(question);
+  return (RANKS.test(question) || ASSESSES.test(question) || STANDS_OUT.test(question) || HOW_IT_STANDS.test(question)) && !ANOTHER_SUBJECT.test(question) && !HOW_IT_WORKS.test(question);
 }
 
 /** Buying and selling words. A ranking question with one of these asks which to trade. "Short term" is a view. */
@@ -166,6 +174,11 @@ export function rankingAsk(question: string, scanned: readonly Named[], known: r
   const symbols = askedNames(scanned, asked, null);
   const named = scanned.filter((row) => symbols.includes(row.symbol));
   const ranks = RANKS.test(asked);
+  // How a company stands: only with a company named and a view said, and never with a word of trading or of the
+  // future. "How does Micron look?" with no view goes on as it did, to the stock's own read.
+  if (!ranks && !ASSESSES.test(asked) && !STANDS_OUT.test(asked)) {
+    return symbols.length > 0 && horizon !== null && !TRADES.test(asked) && !THE_FUTURE.test(asked) && !TIME_GONE.test(asked) ? { horizon, symbols, notScanned: [] } : null;
+  }
   const aboutCompanies = ranks
     ? // "Where do I rank?" names no company and speaks of none. "Rank the whole database" speaks of them all.
       symbols.length > 0 || COMPANIES.test(asked) || THE_RANKING.test(asked) || ALL_OF_THEM.test(asked)

@@ -273,6 +273,31 @@ describe('a ranking question in everyday words (live walk of 1 January 2027)', (
       .toEqual({ horizon: null, symbols: ['TSM'], notScanned: ['Tesla (TSLA)', 'the other names asked about'] });
   });
 
+  it.each([
+    ['Is Micron in good shape for the next six months? Use everything you hold.', 'six-month'],
+    ['How does Micron look over three years?', 'three-year'],
+    ['Is MU well placed for a recovery?', 'recovery'],
+  ] as [string, RankHorizon][])('takes how a named company stands over a view for its place in that view: %s', (question, horizon) => {
+    expect(mayAskForRanking(question)).toBe(true);
+    expect(rankingAsk(question, SCANNED)).toEqual({ horizon, symbols: ['MU'], notScanned: [] });
+  });
+
+  it.each([
+    // No view said: the stock's own read, as before.
+    'How does Micron look?',
+    'Is Micron in good shape?',
+    // No company named.
+    'How is the market looking over the next six months?',
+    // A trade, or the future: those go where they went.
+    'Is Micron in good shape to buy for the next six months?',
+    'Will Micron be in good shape in six months?',
+    // Time gone is not a view.
+    'Is Micron in good shape after its results six months ago?',
+    'How does Micron look over the last three years?',
+  ])('leaves: %s', (question) => {
+    expect(rankingAsk(question, SCANNED)).toBeNull();
+  });
+
   it('does not take a kind of company, or somebody else\'s ranking, for a name beside a ranked one', () => {
     expect(rankingAsk('Where does Micron rank among Australian companies?', SCANNED)).toBeNull();
     expect(rankingAsk('What is the Zacks ranking of Micron?', SCANNED)).toBeNull();
