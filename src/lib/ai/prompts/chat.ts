@@ -7,6 +7,7 @@ import { UNIVERSE_TICKERS } from '@/lib/universe';
 import { guardProse } from '@/lib/ai/guardrails/prose';
 import { picksAStock } from '@/lib/ai/stock-picks';
 import { maskPaymentCards } from '@/lib/ai/guardrails/privacy';
+import { withoutCutLine } from '@/lib/ai/cut-short';
 import { removeOrderClaims } from '@/lib/ai/order-claims';
 import { removeSavedClaims } from '@/lib/ai/saved-claims';
 import { guardWatchlistClaims, plainChips } from '@/lib/ai/watchlist-claims';
@@ -269,7 +270,10 @@ export const CHAT_ANSWER: PromptSpec<ChatInput, ChatAnswer> = {
   },
   check(text, input, rendered) {
     // A plain hyphen for every hyphen-like sign first, so "‑4.1%" is checked as -4.1% by every figure check below.
-    const { answer, suggestions, action } = parseChatReply(plainHyphens(text), input.actionsEnabled, readerSymbols(input));
+    const reply = plainHyphens(text);
+    // A reply that reached its length limit stops mid-line: the half line goes, and the answer says it stops early.
+    const whole = withoutCutLine(reply, findFollowUpsMarker(reply) !== null);
+    const { answer, suggestions, action } = parseChatReply(whole.text, input.actionsEnabled, readerSymbols(input));
     // The same doctrine the agent and GenUI paths enforce mechanically. The allow-set is every
     // numeral in what the model actually saw (system context + the screened history, so the
     // reader's own figures are echoable). Fabricated-figure sentences are stripped; advice and
@@ -333,6 +337,7 @@ export const CHAT_ANSWER: PromptSpec<ChatInput, ChatAnswer> = {
         ...(orders.removed ? ['order_claim'] : []),
         ...(saved.removed ? ['saved_claim'] : []),
         ...(risk.added.length ? ['small_company_risk_added'] : []),
+        ...(whole.cut ? ['cut_short'] : []),
         ...both.added.map((what) => `both_sides:${what}`),
         ...guarded.strippedFigures.map(() => 'stripped:figure'),
         ...guarded.removedPredictions.map((why) => `prediction:${why}`),
