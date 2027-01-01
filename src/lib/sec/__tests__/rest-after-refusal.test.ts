@@ -4,7 +4,7 @@ import { resetCacheForTests } from '@/lib/cache';
 import { secGetter, SecRefused } from '@/lib/sec/client';
 import { readSecFilings } from '@/lib/sec/filings-live';
 import { readForm4FromSec } from '@/lib/sec/form4';
-import { refreshCompanies } from '@/lib/sec/read';
+import { readSecFundamentals, refreshCompanies } from '@/lib/sec/read';
 
 const URL_ASKED = 'https://data.sec.gov/submissions/CIK0000000001.json';
 const answers = (status: number) => vi.fn(async () => new Response('{}', { status }));
@@ -57,5 +57,23 @@ it('rests the filings list when the company figures were refused, and calls noth
   await refreshCompanies(['ZZZQ'], { fetchImpl: answers(403) });
   const next = answers(200);
   expect(await readSecFilings({ fetchImpl: next, spacingMs: 0 })).toMatchObject({ read: 0, unavailable: true });
+  expect(next).not.toHaveBeenCalled();
+});
+
+it('rests the Company figures list when the filings list was refused, and says it did not load', async () => {
+  await readSecFilings({ fetchImpl: answers(429), spacingMs: 0 });
+  const next = answers(200);
+  const { rows } = await readSecFundamentals({ fetchImpl: next, spacingMs: 0 });
+  expect(next).not.toHaveBeenCalled();
+  expect(new Set(rows.map(({ state }) => state))).toEqual(new Set(['failed']));
+});
+
+it('stops the Company figures list at its own refusal, and rests the filings list after it', async () => {
+  const refusing = answers(403);
+  await readSecFundamentals({ fetchImpl: refusing, spacingMs: 0 });
+  expect(refusing).toHaveBeenCalledTimes(1);
+  const next = answers(200);
+  await readSecFundamentals({ fetchImpl: next, spacingMs: 0 });
+  await readSecFilings({ fetchImpl: next, spacingMs: 0 });
   expect(next).not.toHaveBeenCalled();
 });
