@@ -17,7 +17,7 @@ const SYMBOLS = ['A', 'B', 'C', 'D', 'E', 'F', 'G'];
 /** G has no score and no closes, so nothing at all is read for it. */
 const WHOLE: StoredFactors = {
   symbols: SYMBOLS,
-  scores: SYMBOLS.slice(0, 6).map((symbol, i) => ({ symbol, candle_time: '2026-12-30T20:30:00Z', final_score: i })),
+  scores: SYMBOLS.slice(0, 6).map((symbol, i) => ({ symbol, scored_day: '2026-12-30', score: i })),
   company: [], funds: [], insiders: [], research: [], sessions: new Map(), news: [], industries: [], closes: [],
 };
 const signedIn = (profile: unknown) => ({

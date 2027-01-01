@@ -10,7 +10,7 @@ vi.mock('@/lib/sec/read', () => ({ keptQuarters: async () => { if (mocks.quarter
 vi.mock('@/lib/sec/filings-live', () => ({ keptFilingIndex: async () => null }));
 
 const quarter = (periodEnd: string, value: number, filed: string, at: number) => ({
-  periodStart: periodEnd, periodEnd, fiscalYear: 2026, fiscalQuarter: 1, grossProfit: null, operatingProfit: null, netIncome: null,
+  periodStart: periodEnd, periodEnd, fiscalYear: 2026, fiscalQuarter: 1 as const, grossProfit: null, operatingProfit: null, netIncome: null,
   sales: { value, accession: `0000000001-26-00000${at}`, filed, form: '10-Q' },
 });
 const kept = { cik: 1, newestEnd: '2026-09-30', quarters: [
