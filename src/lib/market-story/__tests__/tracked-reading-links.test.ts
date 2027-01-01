@@ -3,6 +3,7 @@ import { it } from 'vitest';
 import { buildLiveWire } from '@/lib/feed';
 import { demoIntelligenceFeed } from '@/lib/intelligence';
 import { composeStory } from '@/lib/market-story/compose';
+import { headlinesForStory } from '@/lib/market-story/load';
 import { sourceCount } from '@/lib/market-story/source-count';
 import type { StoryHeadline } from '@/lib/market-story/build-facts';
 
@@ -56,4 +57,39 @@ for (const [name, read] of Object.entries(readers)) {
 
 it('alternate reading links do not increase the count of independent sources', () => {
   deepStrictEqual(story(rows).map(sourceCount), [1, 1]);
+});
+
+it('attributes the Market Story source to the verified outlet and preserves the exact links', () => {
+  const target = 'https://finnhub.io/api/news?id=12';
+  const second = 'https://wire.example/articles/41?utm_source=article';
+  const headlines = headlinesForStory([
+    { title, source: 'Yahoo', source_domain: 'www.tikr.com', url: target, published_at: lead!.at },
+    { title, source: 'Wire', url: second, published_at: others[0]!.at },
+  ]);
+  const [fact] = story(headlines);
+  deepStrictEqual(fact!.source, {
+    name: 'TIKR, by way of Yahoo', distributor: 'Yahoo', outlet: 'TIKR', url: target, publishedAt: lead!.at,
+  });
+  deepStrictEqual(fact!.headlineLinks, [{ name: 'Wire', url: second, publishedAt: others[0]!.at }]);
+
+  const [unknown] = story(headlinesForStory([{ title, source: 'Yahoo', url: target, published_at: lead!.at }]));
+  deepStrictEqual(unknown!.source.name, 'Publisher unknown, by way of Yahoo');
+});
+
+it('does not assign a headline to a company outside the verified article tags', () => {
+  deepStrictEqual(story([{ ...lead!, tickers: ['OTHER'] }]), []);
+  deepStrictEqual(story([{ ...lead!, tickers: ['LVQ'] }]).map(fact => fact.symbols), [['LVQ']]);
+});
+
+it('passes the stored original credit through Market Story and groups a credited rewrite', () => {
+  const original = { title, source: 'Wire', url: 'https://wire.example/notes/81', published_at: others[0]!.at };
+  const copy = {
+    title: 'LVQ starts operations at the Perth test centre', source: 'Desk',
+    url: 'https://desk.example/articles/42', published_at: lead!.at, payload: { original_url: original.url },
+  };
+  const facts = story(headlinesForStory([original, copy]));
+  deepStrictEqual(facts.map(f => f.source.url), [copy.url]);
+  deepStrictEqual(facts[0]!.headlineLinks, [{
+    relatedTitle: original.title, credit: 'Credited original', name: original.source, url: original.url, publishedAt: original.published_at,
+  }]);
 });

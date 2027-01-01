@@ -2,6 +2,7 @@
  * The stored stories behind "In the news" for one company: every story of the last days read, and the links of the
  * ones the page lists. `company-news.ts` reads six for the stock page's card; this page counts them all.
  */
+import { reportInstant } from '@/lib/market-story/distinct-reports';
 import { cache } from 'react';
 import type { IntelligenceItem } from '@/lib/intelligence';
 import { storyItem, type NewsRow } from '@/lib/intelligence-live';
@@ -33,12 +34,15 @@ export const readStoryTags = cache(async (symbol: string): Promise<StoryRead | n
     if (count.error) return { status: 'unavailable' };
     const readAt = count.data?.[0]?.computed_at as string | undefined;
     if (!readAt) return { status: 'never' };
+    if (!Number.isFinite(reportInstant(readAt))) return { status: 'unavailable' };
     // A day early, so the first day is whole in New York; the counting keeps to the days read.
     const since = new Date(Date.parse(readAt) - (DAYS_BACK + 2) * DAY_MS).toISOString();
     const { rows, complete } = await fetchAllRows<StoryTag>((from, to) =>
       db.from('ticker_news_map').select('ticker, headline, source, published_at').eq('ticker', symbol).gte('published_at', since)
         .order('published_at', { ascending: false }).order('headline').order('source').range(from, to));
-    return complete ? { status: 'read', tags: rows.filter((row) => row.headline && row.source && row.published_at), readAt } : { status: 'unavailable' };
+    if (!complete || rows.some(row => row.ticker !== symbol || !row.headline?.trim() || !row.source?.trim() ||
+        !Number.isFinite(reportInstant(row.published_at)))) return { status: 'unavailable' };
+    return { status: 'read', tags: rows, readAt };
   } catch {
     return { status: 'unavailable' };
   }
@@ -49,6 +53,7 @@ export const readStoryTags = cache(async (symbol: string): Promise<StoryRead | n
  * place with none, so the list never holds fewer than its count. Null when the read failed.
  */
 export async function readStories(symbol: string, tags: readonly StoryTag[]): Promise<Array<{ tag: StoryTag; story: IntelligenceItem | null }> | null> {
+  if (tags.some(tag => tag.ticker && tag.ticker !== symbol)) return null;
   if (tags.length === 0) return [];
   try {
     const db = await createSupabaseServerClient();

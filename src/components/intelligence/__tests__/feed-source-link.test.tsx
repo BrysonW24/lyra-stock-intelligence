@@ -23,6 +23,45 @@ const item = (over: Partial<IntelligenceItem>): IntelligenceItem => ({
   headline: 'Chip maker beats', summary: 's', publishedAt: '2026-12-09T10:00:00Z', sentiment: 'positive', relevance: 'high', hypeImpact: 'steady', ...over,
 }) as IntelligenceItem;
 
+
+it('labels publication separately from an unknown event date without repeating read time', () => {
+  render(<IntelligenceStory item={item({ publishedAt: '2026-12-09T10:00:00Z', sourceReadAt: '2026-12-10T01:00:00Z' })}
+    source="live" names={{}} zone="UTC" />);
+  const dates = screen.getByLabelText('Story dates');
+  expect(dates.textContent).toContain('Event date: Not available in Lyra’s story data.');
+  expect(dates.textContent).toContain('Published: Wed 9 Dec, 10am');
+  expect(dates.textContent).not.toContain('Lyra read');
+  expect(document.body.textContent?.match(/Read Thu 10 Dec, 1am/g)).toHaveLength(1);
+});
+
+it('rejects impossible calendar dates and publication later than the story read', () => {
+  const { rerender } = render(<IntelligenceStory item={item({ publishedAt: '2026-02-30T10:00:00Z', sourceReadAt: '2026-03-02T12:00:00Z' })}
+    source="live" names={{}} zone="UTC" />);
+  expect(screen.getByLabelText('Story dates').textContent).toContain('Published: Time not known.');
+  rerender(<IntelligenceStory item={item({ publishedAt: '2026-12-11T10:00:00Z', sourceReadAt: '2026-12-10T01:00:00Z' })}
+    source="live" names={{}} zone="UTC" />);
+  expect(screen.getByLabelText('Story dates').textContent).toContain('Published: Time conflicts with the story read.');
+  expect(screen.getByLabelText('Story dates').textContent).not.toContain('Fri 11 Dec');
+});
+
+it('withholds a future publication when the feed update is the only known observation', () => {
+  render(<IntelligenceStory item={item({ publishedAt: '2026-12-11T10:00:00Z', sourceReadAt: undefined })}
+    source="live" names={{}} zone="UTC" updatedAt="2026-12-10T01:00:00Z" />);
+  expect(screen.getByLabelText('Story dates').textContent).toContain('Time conflicts with the feed update.');
+  expect(document.body.textContent).not.toContain('Fri 11 Dec');
+});
+
+it('uses feed updated wording only when no story-specific read exists', () => {
+  render(<IntelligenceStory item={item({ sourceReadAt: undefined })} source="live" names={{}} zone="UTC" updatedAt="2026-12-10T01:00:00Z" />);
+  expect(document.body.textContent).toContain('Feed updated Thu 10 Dec, 1am');
+  expect(document.body.textContent).not.toContain('Read Thu 10 Dec, 1am');
+});
+
+it('does not present sample dates as real chronology', () => {
+  render(<IntelligenceStory item={item({})} source="sample" names={{}} zone="UTC" />);
+  expect(screen.queryByLabelText('Story dates')).toBeNull();
+});
+
 describe('an opened story carries its source', () => {
   it('a live story with a stored address opens it in a new tab from one primary button, with its read time below', () => {
     render(<IntelligenceStory item={item({ sourceUrl: 'https://www.reuters.com/a', sourceReadAt: '2026-12-10T01:00:00Z' })} source="live" names={{}} zone="UTC" />);
@@ -34,7 +73,7 @@ describe('an opened story carries its source', () => {
   it('a live story with no stored address says so and links nothing', () => {
     render(<IntelligenceStory item={item({})} source="live" names={{}} zone="UTC" updatedAt="2026-12-10T01:00:00Z" />);
     expect(screen.queryByRole('link', { name: /Read at/ })).toBeNull();
-    expect(document.body.textContent).toContain('Read Thu 10 Dec, 1am · No link stored for this story');
+    expect(document.body.textContent).toContain('Feed updated Thu 10 Dec, 1am · No link stored for this story');
   });
   it('an address that is not a web address is never a link', () => {
     render(<IntelligenceStory item={item({ sourceUrl: 'javascript:alert(1)' })} source="live" names={{}} zone="UTC" />);
@@ -163,4 +202,15 @@ it('goes back to the newest 20 when the reader switches between All and Most tal
   fireEvent.click(screen.getByRole('button', { name: 'Most talked about' }));
   fireEvent.click(screen.getByRole('button', { name: 'All' }));
   expect(screen.getAllByText(/^Story number/)).toHaveLength(20);
+});
+
+it('keeps an observed edit separate from the publisher update and event', () => {
+  const article = item({ eventAt: '2026-12-08T09:00:00Z', publisherUpdatedAt: '2026-12-09T11:00:00Z',
+    editSeenAt: '2026-12-09T12:00:00Z', sourceUrl: 'https://desk.example/story/1' });
+  render(<IntelligenceStory item={article} source="live" names={{}} zone="UTC" />);
+  const dates = screen.getByLabelText('Story dates').textContent;
+  expect(dates).toContain('Event date: Tue 8 Dec, 9am');
+  expect(dates).toContain('Published: Wed 9 Dec, 10am');
+  expect(dates).toContain('Publisher update: Wed 9 Dec, 11am');
+  expect(dates).toContain('Lyra first saw an edit Wed 9 Dec, 12pm');
 });

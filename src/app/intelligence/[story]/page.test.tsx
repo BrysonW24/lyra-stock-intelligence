@@ -9,10 +9,10 @@ import type { IntelligenceDataset } from '@/lib/intelligence-live';
 import StoryPage, { metadata } from './page';
 import FeedPage from '../page';
 
-const mocks = vi.hoisted(() => ({ stored: vi.fn(), news: vi.fn(), live: { current: null as null | Record<string, unknown> } }));
+const mocks = vi.hoisted(() => ({ stored: vi.fn(), linked: vi.fn(), news: vi.fn(), live: { current: null as null | Record<string, unknown> } }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }), useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/intelligence-live', () => ({ getIntelligenceLive: mocks.news }));
-vi.mock('@/lib/news/stored-story', () => ({ readStoredStory: mocks.stored }));
+vi.mock('@/lib/news/stored-story', () => ({ readStoredStory: mocks.stored, readStoredDevelopment: mocks.linked }));
 vi.mock('@/lib/local-day-server', () => ({ savedZone: async () => 'Australia/Sydney' }));
 vi.mock('@/lib/data', async () => {
   const { demoDashboardData } = await import('@/lib/demo-data');
@@ -34,6 +34,7 @@ const fields = (form: HTMLFormElement | null) => [...new FormData(form ?? undefi
 beforeEach(() => {
   mocks.news.mockResolvedValue(live([story()]));
   mocks.stored.mockReset().mockResolvedValue({ status: 'read', story: null });
+  mocks.linked.mockReset().mockResolvedValue([]);
 });
 afterEach(() => {
   cleanup();
@@ -231,4 +232,18 @@ describe('whose the prices are', () => {
     const { container } = render(<>{await FeedPage({})}</>);
     expect(container.textContent).not.toContain('Yahoo');
   });
+});
+
+it('shows a retained correction in the timeline and withholds the superseded headline', async () => {
+  const old = story({ headline: 'Chip maker ships 800 units', sourceUrl: 'https://www.reuters.com/articles/22' });
+  const corrected = story({
+    id: 'live-correction', headline: 'Correction: Chip maker ships 80 units',
+    sourceUrl: old.sourceUrl + '/correction', publishedAt: '2026-12-10T22:30:00Z',
+  });
+  mocks.news.mockResolvedValue(live([old]));
+  mocks.linked.mockResolvedValue([corrected]);
+  await open(old.id);
+  const timeline = screen.getByLabelText('Story timeline');
+  expect(within(timeline).getByRole('link', { name: /Correction: Chip maker ships 80 units/ }).getAttribute('href')).toBe(corrected.sourceUrl);
+  expect(screen.queryByText(old.headline)).toBeNull();
 });

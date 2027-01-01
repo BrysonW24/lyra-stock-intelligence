@@ -77,3 +77,24 @@ describe("a company's own stored stories", () => {
     expect(withCompanyNews('OKTA', null, null)).toEqual({ news: [], newsSource: 'unavailable' });
   });
 });
+
+it('never counts missing or ambiguous article records as quiet company news', async () => {
+  const claimed = story('Same headline', 3);
+  held.client = fakeSupabase({
+    news_items: [claimed, { ...claimed, url: 'https://x.test/different', id: 'other' }, story('Same headline', 4)],
+    ticker_news_map: [tag('OKTA', 'Same headline', 3), tag('MU', 'Same headline', 4)],
+    hype_scores: [read('OKTA', 1)],
+  });
+  expect(await readCompanyNews('OKTA')).toEqual({ status: 'unavailable' });
+});
+
+it('keeps verified company articles and describes missing articles as incomplete', async () => {
+  held.client = fakeSupabase({
+    news_items: [story('Confirmed article', 2)],
+    ticker_news_map: [tag('OKTA', 'Confirmed article', 2), tag('OKTA', 'Missing article', 3)],
+    hype_scores: [read('OKTA', 2)],
+  });
+  const own = await readCompanyNews('OKTA');
+  expect(own).toMatchObject({ status: 'read', incomplete: true, stories: [{ headline: 'Confirmed article' }] });
+  expect(withCompanyNews('OKTA', null, own)).toMatchObject({ newsIncomplete: true });
+});

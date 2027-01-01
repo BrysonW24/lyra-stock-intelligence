@@ -1,3 +1,4 @@
+import { openingOutlet, publisherUnknown } from '@/lib/news/outlet-name';
 import { moveSession } from '@/lib/home-words';
 import { dayLabel } from '@/lib/local-day';
 import { reportAddress } from '@/lib/market-story/distinct-reports';
@@ -81,7 +82,7 @@ export function newsSince(now: Date, marginHours = 2): string {
   return new Date(new Date(previousUsClose(now)).getTime() - marginHours * 3_600_000).toISOString();
 }
 
-export interface NewsRow { title: string | null; source: string | null; url: string | null; published_at: string | null }
+export interface NewsRow { payload?: { original_url?: string } | null; tickers?: string[]; title: string | null; source: string | null; source_domain?: string | null; url: string | null; published_at: string | null }
 /** UTC-day windows from `since` to `now`, newest first, at most `maxDays`. */
 export function newsDayWindows(since: string, now: Date, maxDays = 10): Array<{ from: string; to: string }> {
   const out: Array<{ from: string; to: string }> = [];
@@ -196,18 +197,25 @@ export function catalystsForStory(calendar: CalendarDataset | null): StoryCataly
 }
 
 /** Only an https link is kept: a headline with no safe page to open cannot be traced, so it is not told. */
-export function headlinesForStory(rows: Array<{ title: string | null; source: string | null; url: string | null; published_at: string | null }>): StoryHeadline[] {
+export function headlinesForStory(rows: readonly NewsRow[]): StoryHeadline[] {
   const out: StoryHeadline[] = [];
   for (const row of rows) {
     const { title, source, url, published_at: at } = row;
     if (!title || !source || !url || !at) continue;
     try {
       const parsed = new URL(url);
-      if (parsed.protocol !== 'https:') continue;
+      if (parsed.protocol !== 'https:' || parsed.username || parsed.password) continue;
     } catch {
       continue;
     }
-    out.push({ headline: title, source, url, at });
+    const opensAt = openingOutlet(source, row.source_domain, url);
+    out.push({
+      headline: title, source, url, at,
+      ...(row.tickers ? { tickers: row.tickers } : {}),
+      ...(typeof row.payload?.original_url === 'string' ? { originalUrl: row.payload.original_url } : {}),
+      ...(opensAt ? { opensAt } : {}),
+      ...(publisherUnknown(source, row.source_domain, url) ? { publisherUnknown: true } : {}),
+    });
   }
   return out;
 }

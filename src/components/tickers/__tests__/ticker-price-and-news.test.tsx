@@ -110,9 +110,11 @@ const story = (id: string, at: string, extra: Partial<IntelligenceItem> = {}): I
 });
 
 describe('the In the news card', () => {
+  const articleRows = () => screen.getAllByRole('listitem').filter(row => !within(row).queryByRole('link', { name: 'How loud it is, day by day' }));
   it('has a last row to the page that counts its stories by day, for a US company, only while that page is switched on', () => {
     const way = () => screen.queryByRole('link', { name: 'How loud it is, day by day' });
     const show = (symbol: string) => { cleanup(); render(<TickerNews signal={{ ...signal, symbol }} news={[story('a', '2026-12-23T19:20:00Z', { tickers: [symbol] })]} newsSource="live" pageMode="supabase" />); };
+    vi.stubEnv('NEWS_COUNTS_ENABLED', '0');
     show('NVDA');
     expect(way()).toBeNull();
     vi.stubEnv('NEWS_COUNTS_ENABLED', '1');
@@ -134,7 +136,8 @@ describe('the In the news card', () => {
     ];
     render(<TickerNews signal={signal} news={news} newsSource="live" pageMode="supabase" />);
     const card = screen.getByRole('region', { name: 'In the news' });
-    const rows = within(card).getAllByRole('listitem');
+    const rows = articleRows();
+    expect(within(card).getByRole('link', { name: 'How loud it is, day by day' })).toBeTruthy();
     // 19:20 UTC on 23 Dec is 2:20pm in New York, whatever zone the machine is in.
     expect(rows.map((row) => row.textContent)).toEqual([
       'Headline aReuters · 23 Dec, 2:20pm New York time',
@@ -153,11 +156,11 @@ describe('the In the news card', () => {
   it('gives the day in New York, not the day in UTC', () => {
     // 03:30 UTC on 24 Dec is still 10:30pm on 23 Dec in New York.
     render(<TickerNews signal={signal} news={[story('late', '2026-12-24T03:30:00Z')]} newsSource="live" pageMode="supabase" />);
-    expect(screen.getByRole('listitem').textContent).toBe('Headline lateReuters · 23 Dec, 10:30pm New York time');
+    expect(articleRows()[0]!.textContent).toBe('Headline lateReuters · 23 Dec, 10:30pm New York time');
     cleanup();
     // In July New York is four hours behind UTC, not five.
     render(<TickerNews signal={signal} news={[story('summer', '2026-07-01T13:30:00Z')]} newsSource="live" pageMode="supabase" />);
-    expect(screen.getByRole('listitem').textContent).toBe('Headline summerReuters · 1 Jul, 9:30am New York time');
+    expect(articleRows()[0]!.textContent).toBe('Headline summerReuters · 1 Jul, 9:30am New York time');
   });
 
   it('never links to a stored value that is not a web address: that story opens Lyra\'s own story page', () => {
@@ -179,14 +182,20 @@ describe('the In the news card', () => {
   it('draws the three newest stories, as the render does, whatever order they are stored in', () => {
     const news = [story('old', '2026-12-12T10:00:00Z'), story('newest', '2026-12-14T08:41:00Z'), story('oldest', '2026-12-10T10:00:00Z'), story('second', '2026-12-13T10:00:00Z')];
     render(<TickerNews signal={signal} news={news} newsSource="live" pageMode="supabase" />);
-    const hrefs = within(screen.getByRole('region', { name: 'In the news' })).getAllByRole('link').map((link) => link.getAttribute('href'));
+    const hrefs = articleRows().map(row => within(row).getByRole('link').getAttribute('href'));
     expect(hrefs).toEqual(['newest', 'second', 'old'].map((id) => `https://www.reuters.com/${id}`));
   });
 
-  it('leaves the time out, and keeps the outlet, for a story whose time cannot be read', () => {
-    render(<TickerNews signal={signal} news={[story('a', 'not a time')]} newsSource="live" pageMode="supabase" />);
-    expect(screen.getByRole('listitem').textContent).toBe('Headline aReuters');
-  });
+  it.each(['not a time', '2027-01-19T09:30:00', '2027-01-19T09:30:00+25:00', '2027-02-29T12:00:00Z'])(
+    'leaves the time out, and keeps the outlet, for a story whose time cannot be read (%s)',
+    (stamp) => {
+      render(<TickerNews signal={signal} news={[story('a', stamp)]} newsSource="live" pageMode="supabase" />);
+      const row = articleRows()[0]!;
+      expect(row.textContent).toBe('Headline aReuters · Publication time unavailable');
+      expect(row.querySelector('time')).toBeNull();
+      expect(within(row).getByRole('link').getAttribute('href')).toBe('https://www.reuters.com/a');
+    },
+  );
 
   it('is not drawn when nothing is tagged for the name, or a live page has only sample stories', () => {
     const { container } = render(<TickerNews signal={signal} news={[story('other', '2026-12-14T09:00:00Z', { tickers: ['AMD'] })]} newsSource="live" pageMode="supabase" />);
@@ -198,11 +207,11 @@ describe('the In the news card', () => {
   it('says it found no story it was sure of, with the days read, once its news has been read', () => {
     // 23:40 UTC on 25 Dec is 6:40pm in New York.
     render(<TickerNews signal={signal} news={[story('other', '2026-12-14T09:00:00Z', { tickers: ['AMD'] })]} newsSource="live" newsReadAt="2026-12-25T23:40:00Z" pageMode="supabase" />);
-    expect(screen.getByRole('listitem').textContent).toBe(`Lyra found no story it could be sure is about ${signal.symbol} in the 7 days to 25 Dec, 6:40pm, New York time.`);
+    expect(articleRows()[0]!.textContent).toBe(`Lyra found no story it could be sure is about ${signal.symbol} in the 7 days to 25 Dec, 6:40pm, New York time.`);
     cleanup();
     // "Snap" alone is never taken as the company, so a page may not say that no story named it.
     render(<TickerNews signal={{ ...signal, symbol: 'SNAP' }} news={[story('Snap Shares Slide 12%', '2026-12-25T09:00:00Z', { tickers: [] })]} newsSource="live" newsReadAt="2026-12-25T23:40:00Z" pageMode="supabase" />);
-    expect(screen.getByRole('listitem').textContent).toContain('no story it could be sure is about SNAP');
+    expect(articleRows()[0]!.textContent).toContain('no story it could be sure is about SNAP');
     cleanup();
     // A read time that cannot be read gives no days to name, so nothing is claimed.
     const { container } = render(<TickerNews signal={signal} news={[]} newsSource="live" newsReadAt="not a time" pageMode="supabase" />);

@@ -10,7 +10,7 @@ import type { SignalChange, SignalChangeRead } from '@/types/scanner';
 import type { IntelligenceItem } from '@/lib/intelligence';
 import { type CalendarEvent, eventTypeLabel } from '@/lib/calendar';
 import { groupReports, type HeadlineLink } from '@/lib/market-story/distinct-reports';
-import { outletWords } from '@/lib/news/outlet-name';
+import { outletBadge, outletWords } from '@/lib/news/outlet-name';
 import { localDayIso } from '@/lib/local-day';
 
 export type FeedKind = 'signal' | 'news' | 'event';
@@ -110,7 +110,7 @@ export function buildLiveWire(
   });
 
   const news = intelligenceIsSample ? intelligence.map((primary) => ({ primary, headlineLinks: [] })) : groupReports(intelligence, (item) => ({
-    title: item.headline, publisher: item.sourceName, opensAt: item.opensAt, url: item.sourceUrl, publishedAt: item.publishedAt, symbols: item.tickers, summary: item.summary,
+    title: item.headline, publisher: item.sourceName, opensAt: outletBadge(item), url: item.sourceUrl, originalUrl: item.originalUrl, publishedAt: item.publishedAt, symbols: item.tickers, summary: item.summary,
   }));
   news.forEach(({ primary: n, headlineLinks }, i) => {
     items.push({

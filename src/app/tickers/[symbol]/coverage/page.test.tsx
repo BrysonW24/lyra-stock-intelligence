@@ -27,7 +27,7 @@ const { demoDashboardData } = await import('@/lib/demo-data');
 const open = async (symbol = 'amd') => render((<Suspense>{await CoveragePage({ params: Promise.resolve({ symbol }) })}</Suspense>) as ReactElement);
 
 beforeEach(() => {
-  vi.stubEnv('NEWS_COUNTS_ENABLED', '1');
+  vi.stubEnv('NEWS_COUNTS_ENABLED', undefined);
   mocks.data = { mode: 'supabase', signals: demoDashboardData.signals.map((signal) => ({ ...signal, sample: undefined })) };
 });
 afterEach(() => { cleanup(); vi.clearAllMocks(); vi.unstubAllEnvs(); });
@@ -42,7 +42,7 @@ describe('all coverage, as a page', () => {
     expect(await generateMetadata({ params: Promise.resolve({ symbol: 'amd' }) })).toEqual({ title: 'All coverage of AMD' });
   });
 
-  it('opens the stock page unless its switch is exactly 1, and reads nothing', async () => {
+  it('opens the stock page with an explicit setting other than 1, and reads nothing', async () => {
     for (const value of ['', '0', 'true']) {
       vi.stubEnv('NEWS_COUNTS_ENABLED', value);
       await expect(open()).rejects.toThrow('sent to /tickers/AMD');

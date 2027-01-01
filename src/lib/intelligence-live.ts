@@ -9,10 +9,10 @@
  * live feed with nothing in it. Never a throw to the page.
  */
 import { indexStoredArticles, storedArticleKey } from '@/lib/news/stored-article';
-import { openingOutlet } from '@/lib/news/outlet-name';
+import { openingOutlet, publisherUnknown } from '@/lib/news/outlet-name';
 import { fetchAllRows } from '@/lib/supabase/paging';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
-import { reportAddress } from '@/lib/market-story/distinct-reports';
+import { reportAddress, reportOrder } from '@/lib/market-story/distinct-reports';
 import {
   demoIntelligenceFeed,
   demoTickerHypeMap,
@@ -95,6 +95,7 @@ export function sourceTypeFor(category: IntelligenceCategory): IntelligenceItem[
 }
 
 export interface NewsRow {
+  payload?: { event_at?: string; publisher_updated_at?: string; original_url?: string; edited?: { seen_at?: string; published_at?: string } } | null;
   headline?: string | null;
   summary?: string | null;
   source?: string | null;
@@ -163,12 +164,19 @@ export function storyItem(row: NewsRow, tickers: string[]): IntelligenceItem | n
   const category = asCategory(row.category);
   const opensAt = openingOutlet(row.source, row.source_domain, row.url);
   return {
-    id: slugId(row.headline, row.source),
+    // The same headline can point at different articles across company history and the feed.
+    id: slugId(row.headline, row.source, reportAddress(row.url)?.href ?? row.url ?? row.published_at),
     tickers,
     sourceType: sourceTypeFor(category),
     sourceName: row.source,
     ...(opensAt ? { opensAt } : {}),
+    ...(publisherUnknown(row.source, row.source_domain, row.url) ? { publisherUnknown: true } : {}),
     ...(row.url ? { sourceUrl: row.url } : {}),
+    ...(typeof row.payload?.event_at === 'string' ? { eventAt: row.payload.event_at } : {}),
+    ...(typeof row.payload?.original_url === 'string' ? { originalUrl: row.payload.original_url } : {}),
+    ...(typeof row.payload?.publisher_updated_at === 'string' ? { publisherUpdatedAt: row.payload.publisher_updated_at } : {}),
+    ...(typeof row.payload?.edited?.seen_at === 'string' ? { editSeenAt: row.payload.edited.seen_at } : {}),
+    ...(typeof row.payload?.edited?.published_at === 'string' ? { revisedPublication: row.payload.edited.published_at } : {}),
     ...(row.updated_at ? { sourceReadAt: row.updated_at } : {}),
     sourceDomain: row.source_domain || `${row.source.toLowerCase().replace(/[^a-z0-9]+/g, '')}.com`,
     category,
@@ -198,7 +206,7 @@ export function distinctStories(items: IntelligenceItem[]): IntelligenceItem[] {
     const group = groups.get(item.id) ?? new Map<string, IntelligenceItem>();
     const identity = JSON.stringify([reportAddress(item.sourceUrl)?.href ?? item.sourceUrl, item.tickers]);
     const previous = group.get(identity);
-    if (!previous || Date.parse(item.publishedAt) > Date.parse(previous.publishedAt)) group.set(identity, item);
+    if (!previous || reportOrder(item.publishedAt) > reportOrder(previous.publishedAt)) group.set(identity, item);
     groups.set(item.id, group);
   }
   return [...groups.values()].flatMap((group) => [...group].map(([identity, item]) =>

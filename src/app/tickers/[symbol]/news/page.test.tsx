@@ -27,7 +27,7 @@ const open = async (query: Record<string, string | string[]> = {}, symbol = 'amd
   render(await NewsPage({ params: Promise.resolve({ symbol }), searchParams: Promise.resolve(query) }));
 const shown = () => mocks.shown.mock.lastCall![0] as { symbol: string; pick: unknown; mine: unknown; risks: unknown[]; ask: { question: string } | null; group: { name: string; symbols: string[] } | null };
 
-beforeEach(() => { vi.stubEnv('NEWS_COUNTS_ENABLED', '1'); mocks.data = { mode: 'supabase', signals: real, portfolio: [], watchlist: [] }; mocks.limits.mockResolvedValue(null); });
+beforeEach(() => { vi.stubEnv('NEWS_COUNTS_ENABLED', undefined); mocks.data = { mode: 'supabase', signals: real, portfolio: [], watchlist: [] }; mocks.limits.mockResolvedValue(null); });
 afterEach(() => { cleanup(); vi.clearAllMocks(); vi.unstubAllEnvs(); });
 
 describe('one company in the news, as a page', () => {
@@ -40,7 +40,7 @@ describe('one company in the news, as a page', () => {
     expect(await generateMetadata({ params: Promise.resolve({ symbol: 'amd' }), searchParams: Promise.resolve({}) })).toEqual({ title: 'AMD in the news' });
   });
 
-  it('opens the stock page unless its switch is exactly 1, and counts nothing', async () => {
+  it('opens the stock page with an explicit setting other than 1, and counts nothing', async () => {
     for (const value of ['', '0', 'true', 'on']) {
       vi.stubEnv('NEWS_COUNTS_ENABLED', value);
       await expect(open()).rejects.toThrow('sent to /tickers/AMD');

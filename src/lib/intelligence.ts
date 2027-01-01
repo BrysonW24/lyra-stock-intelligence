@@ -36,6 +36,12 @@ export interface IntelligenceItem {
   sourceUrl?: string;
   /** When Lyra last read it (ISO). */
   sourceReadAt?: string;
+  /** Only explicitly supplied event and publication metadata. */
+  eventAt?: string;
+  publisherUpdatedAt?: string;
+  editSeenAt?: string;
+  revisedPublication?: string;
+  originalUrl?: string;
   category: IntelligenceCategory;
   headline: string;
   summary: string; // One line
