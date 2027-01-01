@@ -1,0 +1,7 @@
+{
+  "title": "Radar and Updates are checked against each other",
+  "highlights": [
+    "Lyra's makers can now check that Radar and Updates count the same companies the same way on a real market day. They did for 31 December: 11 up, 49 down and 1 flat."
+  ],
+  "bump": "patch"
+}
