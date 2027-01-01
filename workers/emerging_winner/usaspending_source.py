@@ -62,6 +62,7 @@ logger = logging.getLogger("emerging_winner.usaspending")
 USASPENDING_API = "https://api.usaspending.gov/api/v2"
 RECIPIENT_SEARCH_URL = f"{USASPENDING_API}/recipient/"
 TRANSACTION_SEARCH_URL = f"{USASPENDING_API}/search/spending_by_transaction/"
+TOTAL_URL = f"{USASPENDING_API}/search/spending_over_time/"
 
 # Contract award types only (A/B/C/D = definitive contracts + purchase orders); IDVs, grants and
 # loans are out of scope for the government domain's v1 read.
@@ -467,6 +468,30 @@ def awards_asof(recipient_id: str, cache_dir: str, as_of: str, *, window_days: i
     return aggregates_from_transactions(blob, as_of, window_days=window_days)
 
 
+def net_from_source(recipient_id: str, as_of: str, *, window_days: int = 730, timeout: int = 30,
+                    ua: Optional[str] = None) -> Optional[float]:
+    """USAspending's own net for the recipient over the same window, for a company with more contract changes than
+    the capped list holds (Palantir, 1 Jan 2027: 300 changes read came to $2.46B, and the whole was $3.77B).
+    None when it did not answer in full. Never cached: it is a figure for one day."""
+    end = date.fromisoformat(str(as_of)[:10])
+    # The window is (as_of - window_days, as_of]. USAspending counts both the days it is given.
+    first = end - timedelta(days=window_days - 1)
+    try:
+        reply = _post_json(TOTAL_URL, {
+            "group": "fiscal_year", "subawards": False,
+            "filters": {
+                "recipient_id": recipient_id,
+                "award_type_codes": list(CONTRACT_AWARD_TYPE_CODES),
+                "time_period": [{"start_date": first.isoformat(), "end_date": end.isoformat()}],
+            },
+        }, timeout=timeout, ua=ua)
+        amounts = [float(row["aggregated_amount"]) for row in reply["results"]]
+    except Exception:  # noqa: BLE001 - no whole answer, so the net stays unknown
+        logger.warning("usaspending total failed for %s - net left unknown", recipient_id)
+        return None
+    return round(sum(amounts), 2) if amounts and all(map(math.isfinite, amounts)) else None
+
+
 # --- composition: the government domain's context ------------------------------------------------
 
 def government_features(cik: int, company_name: str, cache_dir: str, as_of: str, *,
@@ -480,7 +505,8 @@ def government_features(cik: int, company_name: str, cache_dir: str, as_of: str,
     Matched          -> {"available": True, "recipient_id", "uei", "matched_name",
                          "award_count_2y", "obligations_2y_usd", "first_award_date", "as_of",
                          "truncated"} - only observed award IDs count when a cap cuts the window.
-                         Missing changes leave net obligations unknown.
+                         When the cap hides changes, the net is USAspending's own total for the window;
+                         under cached_only, or if it does not answer, the net is unknown.
     None             -> transient: some needed piece could not be resolved THIS RUN (or, under
                         cached_only, is absent from the cache). All-or-nothing: a matched bridge
                         with unavailable awards is None, never a fake partial."""
@@ -494,6 +520,9 @@ def government_features(cik: int, company_name: str, cache_dir: str, as_of: str,
                              cached_only=cached_only, timeout=timeout, ua=ua)
     if aggregates is None or aggregates["award_count_2y"] is None:
         return None
+    if aggregates["obligations_2y_usd"] is None and aggregates["truncated"] and not cached_only:
+        aggregates["obligations_2y_usd"] = net_from_source(
+            bridge["recipient_id"], as_of, window_days=window_days, timeout=timeout, ua=ua)
     return {
         "available": True,
         "recipient_id": bridge["recipient_id"],
