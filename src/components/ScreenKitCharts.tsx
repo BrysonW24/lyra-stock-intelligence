@@ -317,7 +317,7 @@ export function MoveBars({ rows, label, words = false, whole = false }: { rows: 
         const width = span > 0 ? (Math.abs(value) / span) * 100 : 0;
         const tone = plain ? 'text-ink' : value > 0 ? 'text-positive' : value < 0 ? 'text-negative-soft' : 'text-ink';
         return (
-          <li key={name} data-picked={picked || undefined} className={`col-span-full grid min-h-[28px] grid-cols-subgrid items-center${picked ? ' rounded-[4px] bg-blue-tint' : ''}`}>
+          <li key={name} data-pair-row data-picked={picked || undefined} className={`col-span-full grid min-h-[28px] grid-cols-subgrid items-center${picked ? ' rounded-[4px] bg-blue-tint' : ''}`}>
             <span className="inline-flex min-w-0 items-center gap-[6px] font-semibold text-ink">
               {lead}
               {slot === undefined ? null : <span aria-hidden className={`h-[10px] w-[10px] shrink-0 rounded-full ${look(slot).bg}`} />}
@@ -1040,7 +1040,7 @@ export type ChartPin = { at: number; title: string; detail?: string; href?: stri
  */
 export function NumberDot({ number, on = false }: { number: number; on?: boolean }) {
   return (
-    <span aria-hidden data-number-dot={number} className={`grid h-[20px] min-w-[20px] shrink-0 place-items-center rounded-full border-2 border-panel bg-ink px-[2px] text-small font-semibold leading-none tabular-nums text-panel ${on ? 'ring-[3px] ring-blue' : ''}`}>
+    <span aria-hidden data-number-dot={number} data-keeps-size className={`grid h-[20px] min-w-[20px] shrink-0 place-items-center rounded-full border-2 border-panel bg-ink px-[2px] text-small font-semibold leading-none tabular-nums text-panel ${on ? 'ring-[3px] ring-blue' : ''}`}>
       {number}
     </span>
   );

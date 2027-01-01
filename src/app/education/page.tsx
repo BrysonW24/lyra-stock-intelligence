@@ -32,7 +32,7 @@ export default async function EducationPage({ searchParams }: Props) {
 
   return (
     <AppShell data={data}>
-      <div className="mx-auto grid max-w-xl grid-cols-[minmax(0,1fr)] gap-[12px] pb-28 xl:max-w-[1160px] xl:pb-6">
+      <div data-follows-text className="mx-auto grid max-w-xl grid-cols-[minmax(0,1fr)] gap-[12px] pb-28 xl:max-w-[1160px] xl:pb-6">
         <PageHeader title="Guides" sub={<TodayLine />} backFallback="/" />
         <LearnHome>
           <LookSomethingUp glossaryCount={GLOSSARY_TERM_COUNT} topicCount={EDUCATION_MODULES.length} />

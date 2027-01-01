@@ -19,7 +19,7 @@ export default async function PracticePage() {
   const [data, client] = await Promise.all([getDashboardData(), createSupabaseServerClient().catch(() => null)]);
   return (
     <AppShell data={data}>
-      <div className="mx-auto max-w-xl pb-28 xl:pb-6">
+      <div data-follows-text className="mx-auto max-w-xl pb-28 xl:pb-6">
         <Suspense fallback={<PracticePending />}>
           <PastCharts db={client as unknown as PracticeDb | null} solo={!client || data.lookAround === true} />
         </Suspense>

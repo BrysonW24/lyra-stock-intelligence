@@ -46,7 +46,7 @@ export function RoadSource({ road, noWayOut }: { road: DrawnRoad; /** Setup says
 /** The drawing's row: a name with its line under it, and a 16px figure level with the pair. */
 export function FigureRow({ name, second, value }: { name: string; second?: ReactNode; /** Left out where the row is only words. */ value?: string }) {
   return (
-    <li className="flex min-h-[52px] items-center justify-between gap-3 border-b border-line py-1.5 last:border-b-0">
+    <li data-name-row={value ? '' : undefined} className="flex min-h-[52px] items-center justify-between gap-3 border-b border-line py-1.5 last:border-b-0">
       <span className="min-w-0">
         <span className="block break-words text-body font-semibold text-ink">{name}</span>
         {second ? <span className="block text-xs text-ink-3">{second}</span> : null}

@@ -18,7 +18,7 @@ export default async function IposPage() {
 
   return (
     <AppShell data={data}>
-      <div className="space-y-3 pb-28 xl:pb-6">
+      <div data-follows-text className="space-y-3 pb-28 xl:pb-6">
         {(ipoData.source === 'unavailable' || !ipoData.ipos.length) && (
           <PageHeader title="New listings" sub="Recent and coming listings" backHref="/" />
         )}

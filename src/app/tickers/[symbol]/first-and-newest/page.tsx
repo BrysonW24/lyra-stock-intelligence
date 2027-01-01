@@ -51,7 +51,7 @@ export default async function FirstNewestPage(props: FirstNewestPageProps) {
   const head = <PageHeader title="First and newest" sub={`${symbol} · as the SEC has them`} backHref={`/tickers/${encodeURIComponent(symbol)}`} backPrefetch={false} />;
   return (
     <AppShell data={data}>
-      <div className="grid gap-[12px] pb-28 xl:pb-6" data-testid="first-newest-screen">
+      <div className="grid gap-[12px] pb-28 xl:pb-6" data-follows-text data-testid="first-newest-screen">
         {asked && measure ? (
           <>
             <div className="xl:hidden">

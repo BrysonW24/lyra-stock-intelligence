@@ -60,7 +60,7 @@ const ROUND = 2 * Math.PI * 17;
 /** A ring for each part, filled to its rounded score. A part with no score keeps its place: a broken outline, never a nought. */
 export function MoodRings({ parts }: { parts: Mood['parts'] }) {
   return (
-    <ul aria-label="Each part's score" className="mx-auto grid w-full max-w-[311px] grid-cols-5 text-center text-small text-ink-3">
+    <ul data-keeps-size aria-label="Each part's score" className="mx-auto grid w-full max-w-[311px] grid-cols-5 text-center text-small text-ink-3">
       {parts.map(({ part, score }) => {
         const shown = score === null ? null : Math.round(score);
         const { short, name } = PART_WORDS[part];

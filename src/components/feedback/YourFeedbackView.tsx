@@ -110,7 +110,7 @@ export function YourFeedbackView({ issuesOn }: { /** Feedback becomes a GitHub i
   ) : null;
 
   return (
-    <div className={`mx-auto max-w-[720px] space-y-[12px] ${count ? 'lg:max-w-[1160px]' : ''}`}>
+    <div data-follows-text className={`mx-auto max-w-[720px] space-y-[12px] ${count ? 'lg:max-w-[1160px]' : ''}`}>
       <PageHeader title="Your feedback" sub={sub} backFallback="/" />
 
       {!settled && rows.length === 0 ? <SettingsLoading rows={3} label="Loading your feedback" /> : null}

@@ -82,7 +82,7 @@ function TwoRuns({ range, money }: { range: ReadyRange; money: (value: number) =
         <p>Same scale, one point a year.</p>
         <p>Worst fall, month to month.</p>
       </div>
-      <div className="grid grid-cols-2 gap-[8px] px-[16px] pb-[12px]">
+      <div data-stack className="grid grid-cols-2 gap-[8px] px-[16px] pb-[12px]">
         {runs.map(({ name, run }) => {
           const end = run.points[run.points.length - 1]!;
           const fall = formatRate(run.worstFallPct);
