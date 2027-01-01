@@ -310,12 +310,16 @@ export function datedCatalystAnswer(text: string, context: string, catalysts: Ca
     }, text)
     .replace(/[ \t]{2,}/g, ' ')
     .trim();
-  // The list's date is never the calendar's: the calendar's own read goes in its place, once.
-  const wrong = updated ? splitSentences(out).map((sentence) => sentence.trim()).filter((sentence) => givesListDateToCalendar(sentence, updated)) : [];
+  // The list's date is never the calendar's: the calendar's own read goes in its place, once. Read line by line, with
+  // a row's mark left out: rows with no full stop are one sentence to splitSentences, so a true row beside the
+  // wrong one went with it and a whole list was wiped (a reader's finding, 1 January 2027).
+  const rows = out.split('\n').flatMap(splitSentences).map((sentence) => sentence.trim().replace(/^(?:[-*\u2022]|\d+[.)])\s+/, ''));
+  const wrong = updated ? rows.filter((sentence) => sentence && givesListDateToCalendar(sentence, updated)) : [];
   const readTruth = calendarReadSentence(context) ?? `Lyra's hand-kept catalyst list was last updated ${updated}, and that list is not a calendar.`;
   for (const [at, sentence] of wrong.entries()) out = out.replace(sentence, at === 0 && !out.includes(readTruth) ? readTruth : '');
   const listDate = wrong.length > 0;
-  if (listDate) out = out.replace(/[ \t]{2,}/g, ' ').replace(/[ \t]+$/gm, '').trim();
+  // A second wrong row leaves only its mark: the row goes whole.
+  if (listDate) out = out.replace(/[ \t]{2,}/g, ' ').replace(/[ \t]+$/gm, '').replace(/^(?:[-*\u2022]|\d+[.)])\n/gm, '').trim();
   // An answer from Lyra's calendar says when the calendar was read.
   out = calendarReadNote(out, context).text;
   if (!updated) return { text: out, noted: false, corrected, listDate };

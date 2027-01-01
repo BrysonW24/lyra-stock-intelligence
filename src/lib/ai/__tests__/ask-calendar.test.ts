@@ -335,6 +335,14 @@ describe('the ABS and RBA dates Lyra holds, as the Calendar page adds them', () 
     expect(live1).toMatchObject({ text: "There are no events on the calendar for the next 14 days. Lyra's calendar was last read 9:12am today.", listDate: true });
     expect(datedCatalystAnswer(`${SAID} The calendar was last updated June 13, 2026.`, context).text)
       .toBe(`${SAID} Lyra's calendar was last read 9:12am today.\n\nDates from the ABS release calendar are as Lyra read them on 18 Dec 2026.`);
+    // In a list, only the wrong row is mended: the true row beside it stays, and so do the rows' marks.
+    expect(datedCatalystAnswer('On the calendar:\n- Australian inflation figures on Wed 6 Jan\n- The calendar was last updated 13 June 2026\n\nAnything else?', context).text)
+      .toBe("On the calendar:\n- Australian inflation figures on Wed 6 Jan\n- Lyra's calendar was last read 9:12am today.\n\nAnything else?\n\nDates from the ABS release calendar are as Lyra read them on 18 Dec 2026.");
+    expect(datedCatalystAnswer('1. Australian inflation figures on Wed 6 Jan\n2. The calendar was last updated 13 June 2026', context).text)
+      .toBe("1. Australian inflation figures on Wed 6 Jan\n2. Lyra's calendar was last read 9:12am today.\n\nDates from the ABS release calendar are as Lyra read them on 18 Dec 2026.");
+    // Two wrong rows: one is mended, the other goes whole, mark and all.
+    expect(datedCatalystAnswer('- The calendar was last updated 13 June 2026\n- The calendar was refreshed on 13 June 2026\n- HLDN scores 64', context).text)
+      .toBe("- Lyra's calendar was last read 9:12am today.\n- HLDN scores 64");
     // Said twice, it is put right once.
     expect(datedCatalystAnswer('The calendar was updated on 13 June 2026. The calendar was last refreshed 13 June.', context).text).toBe("Lyra's calendar was last read 9:12am today.");
     // The list's date, given as the list's, is true.
