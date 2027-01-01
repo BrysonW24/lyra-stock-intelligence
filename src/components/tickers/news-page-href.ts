@@ -1,6 +1,5 @@
-/** Shared server switch for both history pages and the stock, Home and Portfolio coverage cards.
- * Enabled by default. An explicit setting still needs to be 1. */
-export const newsCountsOn = (): boolean => (process.env.NEWS_COUNTS_ENABLED ?? '1').trim() === '1';
+/** The history collector runs independently. Only expose counts once the first complete day has been verified. */
+export const newsCountsOn = (): boolean => process.env.NEWS_COUNTS_ENABLED?.trim() === '1';
 
 /** What a tap on "In the news" picks: one day's stories, one outlet's, or every one. */
 export type Pick = { day: string } | { outlet: string } | { all: true } | null;

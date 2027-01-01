@@ -13,7 +13,7 @@ import type { IntelligenceItem } from '@/lib/intelligence';
 const refresh = vi.hoisted(() => vi.fn());
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh }), usePathname: () => '/tickers/NVDA' }));
 
-afterEach(cleanup);
+afterEach(() => { cleanup(); vi.unstubAllEnvs(); });
 
 // A close every calendar day through 11 Dec 2026: 100 a year back, rising by one a day.
 const points = Array.from({ length: 366 }, (_, i) => ({ date: new Date(Date.UTC(2025, 11, 11 + i)).toISOString().slice(0, 10), value: 100 + i }));
@@ -114,6 +114,9 @@ describe('the In the news card', () => {
   it('has a last row to the page that counts its stories by day, for a US company, only while that page is switched on', () => {
     const way = () => screen.queryByRole('link', { name: 'How loud it is, day by day' });
     const show = (symbol: string) => { cleanup(); render(<TickerNews signal={{ ...signal, symbol }} news={[story('a', '2026-12-23T19:20:00Z', { tickers: [symbol] })]} newsSource="live" pageMode="supabase" />); };
+    vi.stubEnv('NEWS_COUNTS_ENABLED', undefined);
+    show('NVDA');
+    expect(way()).toBeNull();
     vi.stubEnv('NEWS_COUNTS_ENABLED', '0');
     show('NVDA');
     expect(way()).toBeNull();
@@ -123,10 +126,10 @@ describe('the In the news card', () => {
     show('CBA.AX');
     expect(screen.getByText('Headline a')).toBeTruthy();
     expect(way()).toBeNull();
-    vi.unstubAllEnvs();
   });
 
   it('lists the name\'s three newest stories, each with its outlet and New York time, and opens each at the outlet', () => {
+    vi.stubEnv('NEWS_COUNTS_ENABLED', '1');
     const news = [
       story('a', '2026-12-23T19:20:00Z'),
       story('b', '2026-12-23T16:05:00Z', { sourceName: 'The Verge', sourceUrl: 'https://www.theverge.com/b' }),
