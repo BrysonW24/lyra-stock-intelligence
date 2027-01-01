@@ -114,7 +114,7 @@ export function AccountsPerformance({ performance, reported, symbol, cik, accoun
         ) : null}
         <Periods rows={quarters} span="Quarter" bank={bank} cik={cik} />
         <Periods rows={years} span="Year" bank={bank} cik={cik} />
-        {bank ? <p className="text-small text-ink-3"><Sentences plain headline="Return on assets divides annual net income by average opening and closing assets." lines={["Bank deposits are shown separately from other borrowings."]} /></p> : (
+        {bank ? <p className="text-small text-ink-3"><Sentences plain headline="Return on assets divides annual net income by average opening and closing assets." lines={["We show bank deposits separately from other borrowings."]} /></p> : (
           <p className="text-small text-ink-3"><Sentences plain headline="Cash conversion is free cash flow divided by positive net income." lines={["Free cash flow is operating cash less capital spending classified as investing cash flow.", "When cash flow or fourth-quarter growth uses cumulative figures, both filings are listed."]} /></p>
         )}
         {changes.length ? (
