@@ -51,7 +51,7 @@ export function NewsReadCard({ days, timeZone }: { days: CutDay[]; timeZone: str
       ]}
     >
       {named.map(([day, limit]) => (
-        <li key={day} data-cut-day className="flex min-h-[52px] items-center gap-[12px] py-[8px]">
+        <li key={day} data-cut-day className="flex min-h-[52px] items-center gap-[12px] border-b border-line py-[8px] last:border-b-0">
           <span className="min-w-0 flex-1">
             <span className="block text-body font-semibold text-ink">{day}</span>
             <span className="block text-small text-ink-3">{`Latest ${limit} headlines`}</span>
