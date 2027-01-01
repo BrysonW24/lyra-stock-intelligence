@@ -134,7 +134,7 @@ export interface StoredFactors {
   funds: readonly (Pick<FilingRow, 'manager_id' | 'period_end' | 'filing_date' | 'positions'> & { fetched_at: string | null })[] | null;
   insiders: readonly { symbol: string; as_of: string; read_at: string; value: unknown }[] | null;
   /** The nightly research run, which holds the two-year contract totals. */
-  research: readonly { symbol: string; predicted_at: string; market_cap: Numeric; domains: unknown }[] | null;
+  research: readonly { symbol: string; predicted_at: string; market_cap: Numeric; domains: unknown; contract_search?: string | null }[] | null;
   sessions: ReadonlyMap<string, StoredSeries> | null;
   news: readonly { ticker: string | null; published_at: string; created_at: string | null; sentiment_score: Numeric }[] | null;
   /** Finnhub's industry for each company, from the weekly list. */
@@ -282,9 +282,12 @@ function awards({ research }: StoredFactors, now: Date): Finder {
   if (!research) return unread;
   // The newest run that knew the total: a run that could not match the company says nothing against an earlier one.
   const rows = newest(research.filter((r) => awardDollars(r.domains) !== null && (num(r.market_cap) ?? 0) > 0), (r) => r.symbol, (r) => r.predicted_at);
+  // A search that ran and found no record keeps its day. Without one the company has not been read, which is never "no match".
+  const searched = newest(research.filter((r) => r.contract_search === 'no-match' && ageDays(r.predicted_at, now) <= FACT_DAYS), (r) => r.symbol, (r) => r.predicted_at);
   return (symbol) => {
     const row = rows.get(symbol);
-    if (!row) return NONE;
+    const none = searched.get(symbol);
+    if (!row) return none ? { ...NONE, asOf: dayOf(none.predicted_at) } : NONE;
     const dates = { asOf: dayOf(row.predicted_at), publicOn: null, readAt: null };
     // Totals over two years move slowly, so they keep as long as the company facts do.
     if (ageDays(row.predicted_at, now) > FACT_DAYS) return { missing: 'too-old', ...dates };
@@ -561,7 +564,7 @@ export async function readStoredFactors(
     all<NonNullable<StoredFactors['company']>[number]>('fundamental_snapshots', 'symbol,snapshot_date,read_at,revenue_growth_yoy,operating_margin', ['snapshot_date', 'symbol'], (q) => q.gte('snapshot_date', dayOf(since(NIGHTLY_DAYS * 2))).lte('snapshot_date', dayOf(until))),
     all<NonNullable<StoredFactors['funds']>[number]>('investor_filings', 'manager_id,period_end,filing_date,fetched_at,positions', ['period_end', 'manager_id'], (q) => q.gte('period_end', oldestCountingPeriod(now))),
     all<NonNullable<StoredFactors['insiders']>[number]>('company_facts', 'symbol,as_of,read_at,value', ['symbol'], (q) => q.eq('fact', 'insiders').lte('read_at', until)),
-    all<NonNullable<StoredFactors['research']>[number]>('emerging_winner_predictions', 'symbol,predicted_at,market_cap:payload->market_cap,domains:payload->domains', ['predicted_at', 'symbol'], (q) => q.in('symbol', symbols).gte('predicted_at', since(FACT_DAYS * 2)).lte('predicted_at', until)),
+    all<NonNullable<StoredFactors['research']>[number]>('emerging_winner_predictions', 'symbol,predicted_at,market_cap:payload->market_cap,domains:payload->domains,contract_search:payload->>contract_search', ['predicted_at', 'symbol'], (q) => q.in('symbol', symbols).gte('predicted_at', since(FACT_DAYS * 2)).lte('predicted_at', until)),
     all<NonNullable<StoredFactors['news']>[number]>('ticker_news_map', 'ticker,published_at,created_at,sentiment_score', ['published_at', 'id'], (q) => q.gte('published_at', since(NEWS_DAYS)).lte('published_at', until)),
     all<NonNullable<StoredFactors['industries']>[number]>('reference_stocks', 'symbol,industry', ['symbol'], (q) => q.in('symbol', symbols)),
     storedCloses(),
