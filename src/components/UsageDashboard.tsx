@@ -98,7 +98,7 @@ export function UsageDashboard() {
 
   if (!read) {
     return (
-      <div className={PAGE}>
+      <div data-follows-text className={PAGE}>
         {header}
         <div aria-hidden data-outline className="grid gap-[12px] xl:grid-cols-2 xl:items-start xl:gap-x-[16px]">
           <div className="grid gap-[12px]">
@@ -125,7 +125,7 @@ export function UsageDashboard() {
   // A record that could not be read is not a record with nothing in it: it says so, and offers another try.
   if (read.unread) {
     return (
-      <div className="mx-auto max-w-xl space-y-[12px]">
+      <div data-follows-text className="mx-auto max-w-xl space-y-[12px]">
         {header}
         <section aria-label="Your activity could not be read" className="terminal-panel rounded-panel">
           <EmptyState icon={Clock} line="Your activity could not be read" second="What this browser keeps did not open." action={<Action onClick={() => setRead(readUsage())}>Try again</Action>} />
@@ -137,7 +137,7 @@ export function UsageDashboard() {
   const empty = summary.sessions === 0 && summary.surfaces.length === 0;
   if (empty) {
     return (
-      <div className="mx-auto max-w-xl space-y-[12px]">
+      <div data-follows-text className="mx-auto max-w-xl space-y-[12px]">
         {header}
         <section aria-label="No activity yet" className="terminal-panel rounded-panel">
           <EmptyState icon={Clock} line="No activity yet" action={<Action href="/">Go to Home</Action>} />
@@ -153,7 +153,7 @@ export function UsageDashboard() {
   const shown = all ? summary.surfaces : summary.surfaces.slice(0, FIRST);
   const pageRow = (s: { label: string; visits: number }) => (
     <>
-      <span className="flex items-baseline justify-between gap-3">
+      <span data-name-row="first" className="flex items-baseline justify-between gap-3">
         <span className="min-w-0 break-words text-sm font-semibold text-ink">{s.label}</span>
         <span className="shrink-0 font-mono text-sm tabular-nums text-ink-2">
           {`${s.visits} visit${s.visits === 1 ? '' : 's'}`}
@@ -167,7 +167,7 @@ export function UsageDashboard() {
   );
 
   return (
-    <div className={PAGE}>
+    <div data-follows-text className={PAGE}>
       {header}
 
       <div className="grid grid-cols-[minmax(0,1fr)] gap-[12px] xl:grid-cols-2 xl:grid-rows-[auto_1fr] xl:gap-x-[16px]">
@@ -184,7 +184,7 @@ export function UsageDashboard() {
           </section>
 
           <section aria-label="Your counts">
-            <ul className="grid grid-cols-2 gap-[8px]">
+            <ul data-part-tiles className="grid grid-cols-2 gap-[8px]">
               {[
                 { name: 'Sessions', value: String(summary.sessions) },
                 { name: 'Average session', value: averageWords(summary.sessions, summary.avgSessionMinutes) },

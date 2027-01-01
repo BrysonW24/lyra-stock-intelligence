@@ -66,7 +66,7 @@ export function RunBoard({
 function VizCard({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
   return (
     <section className="terminal-panel-soft rounded-2xl p-3">
-      <div className="mb-2 flex items-baseline justify-between gap-2">
+      <div data-name-row={hint ? 'first' : undefined} className="mb-2 flex items-baseline justify-between gap-2">
         <h3 className="text-[12px] font-semibold text-ink-title">{title}</h3>
         {hint ? <span className="text-xs text-ink-dim">{hint}</span> : null}
       </div>

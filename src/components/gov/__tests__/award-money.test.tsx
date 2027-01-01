@@ -9,8 +9,10 @@ import type { GovAward } from '@/lib/gov-awards';
 import { isSameRecipient, usaspendingWatchlist } from '@/lib/ingestion/usaspending';
 
 const asked = vi.hoisted(() => vi.fn());
+/** The contract's changes are their own read, with their own tests in award-changes.test.tsx: here they never answer. */
+const changesAsked = vi.hoisted(() => vi.fn(() => new Promise(() => undefined)));
 vi.mock('@/lib/request-holding-closes', () => ({ requestHoldingCloses: () => Promise.resolve(null) }));
-vi.mock('@/lib/request-portfolio-json', () => ({ requestPortfolioJson: asked }));
+vi.mock('@/lib/request-portfolio-json', () => ({ requestPortfolioJson: (url: string) => (url.startsWith('/api/gov-awards/changes') ? changesAsked() : asked(url)) }));
 
 const URL_OF = (id: string) => `https://www.usaspending.gov/award/CONT_AWD_${id}`;
 const award = (extra: Partial<GovAward> = {}): GovAward => ({

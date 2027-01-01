@@ -34,6 +34,25 @@ describe('the score of a name outside the top eight', () => {
     expect(text).toMatch(/- NVDA: score 57 .*Points: RSI 20 of 25, MACD 20 of 30, Price location 0 of 15, Trend 12 of 15, Volume 5 of 15/);
   });
 
+  it('says how far the price is above its low, as the screens do, and nothing when that was not read', () => {
+    const about = (distanceFromLow: number) => buildGrounding({ ...data, signals: [...higher, { ...nvda, distanceFromLow }] }, NOW, undefined, { asked: ['NVDA'] }).split('\n').find((line) => line.startsWith('- NVDA: score'))!;
+    expect(about(5.84)).toMatch(/Volume 5 of 15\. 5\.8% above its 60-bar low \(within ~10% of the low\)\. /);
+    expect(about(18.6)).toMatch(/\. 18\.6% above its 60-bar low \(wants within ~10%\)\. /);
+    expect(about(Number.NaN)).not.toContain('60-bar low');
+  });
+
+  it('calls the low by one name, days on a daily row and bars on a stored hourly one', () => {
+    const about = (row: Partial<SignalRow>) => buildGrounding({ ...data, signals: [...higher, { ...nvda, distanceFromLow: 5.84, ...row }] }, NOW, undefined, { asked: ['NVDA'] }).split('\n').find((line) => line.startsWith('- NVDA: score'))!;
+    const daily = about({ scoredOn: 'daily', status: 'strong_setup' });
+    expect(daily).toContain('5.8% above its 60-day low');
+    expect(daily).toContain('One to watch because: ');
+    expect(daily).toContain('6% above its 60-day low');
+    expect(daily).not.toContain('60-bar');
+    const hourly = about({ scoredOn: undefined, sample: false, status: 'strong_setup' });
+    expect(hourly).toContain('5.8% above its 60-bar low');
+    expect(hourly).not.toContain('60-day');
+  });
+
   it('reaches Ask for a name the scan covers and the built-in list does not', () => {
     expect(UNIVERSE_TICKERS.some((t) => t.symbol === 'DELL')).toBe(false);
     expect(given('Why does DELL score 44?')).toMatch(/- DELL: score 44/);
@@ -132,6 +151,19 @@ describe('finding the names a question is about', () => {
     'I googled it and found nothing', 'What is in the metadata?', 'Is the Taiwan market open?',
   ])('finds none in "%s"', (question) => {
     expect(inScan(question)).toEqual([]);
+  });
+
+  it.each([
+    ['How is Lilly doing?', ['LLY']],
+    ['What about Mercado Libre?', ['MELI']],
+    ['compare lilly\u2019s score and mercado libre\u2019s', ['LLY', 'MELI']],
+    ['How is MercadoLibre doing?', ['MELI']],
+    ['Is Eli Lilly a strong setup?', ['LLY']],
+    ['What is the mercado doing, and is libre a word?', []],
+    ['Which names are free, or libre, of debt in the Mercado?', []],
+  ])('knows Lilly and Mercado Libre by the names people use: %s', (question, names) => {
+    const two = [{ symbol: 'LLY', companyName: 'Eli Lilly' }, { symbol: 'MELI', companyName: 'MercadoLibre' }];
+    expect(askedNames(two, question, null).sort()).toEqual(names);
   });
 
   it('never makes up a name the scan does not cover', () => {

@@ -400,7 +400,7 @@ async function companyRead(symbol: string, { nowMs = Date.now(), fetchImpl = fet
 }
 
 /**
- * What is kept for these names, asking SEC nothing: a list of holdings is read on every view of Portfolio, and one
+ * What is kept for these names, asking SEC nothing: a page must not wait on SEC each time it is opened, and one
  * company's file is a few megabytes. Undefined for a name not read yet; null for one the SEC does not cover.
  */
 export async function keptCompanies(symbols: ReadonlyArray<string>, nowMs = Date.now()): Promise<Record<string, CompanyReading | null | undefined>> {

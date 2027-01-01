@@ -12,7 +12,7 @@ export function InCharge({ cards }: { cards: InChargeCard[] }) {
       <h2 id="welcome-charge" className={`mb-[18px] ${H2}`}>
         You stay in charge
       </h2>
-      <ul className="grid list-none grid-cols-2 gap-[10px] lg:grid-cols-5 lg:gap-[14px]">
+      <ul data-name-tiles className="grid list-none grid-cols-2 gap-[10px] lg:grid-cols-5 lg:gap-[14px]">
         {cards.map((card) => {
           const Icon = ICONS[card.id];
           return (

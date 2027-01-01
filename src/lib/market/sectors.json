@@ -120,6 +120,10 @@
       "sector": "industrials",
       "why": "Spacecraft"
     },
+    "MELI": {
+      "sector": "consumer",
+      "why": "Online shopping across Latin America, like Amazon; it also lends and takes payments"
+    },
     "NB": {
       "sector": "materials",
       "why": "Mining"

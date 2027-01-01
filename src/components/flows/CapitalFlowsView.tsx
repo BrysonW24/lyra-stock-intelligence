@@ -111,7 +111,7 @@ export function CapitalFlowsView({ feed = { status: 'empty' }, companies = {}, i
   const header = (sub: string) => <PageHeader title={TITLE} sub={sub} backHref="/" />;
   if (feed.status === 'unavailable') {
     return (
-      <div className={frame}>
+      <div data-follows-text className={frame}>
         {header('Could not load')}
         <Notice kind="trouble" headline="This page did not load." lines={['Nothing is shown rather than something out of date.']} />
         <Action quiet wide onClick={() => window.location.reload()}>Try again</Action>
@@ -121,7 +121,7 @@ export function CapitalFlowsView({ feed = { status: 'empty' }, companies = {}, i
   }
   if (!ready) {
     return (
-      <div className={frame}>
+      <div data-follows-text className={frame}>
         {header(SUB)}
         <Notice headline="No data yet." lines={['Insider and expansion records are not connected.']} />
         <SourceLine words="Nothing is shown here until it is real" href={howItWorks('insiders')} />
@@ -139,7 +139,7 @@ export function CapitalFlowsView({ feed = { status: 'empty' }, companies = {}, i
   const chips = <Chips label="Filter activity" value={filter} options={FILTERS} onChange={(next) => { setFilter(next); setLimit(PAGE); }} />;
   if (filter === 'expansion') {
     return (
-      <div className={frame}>
+      <div data-follows-text className={frame}>
         {header(SUB)}
         {chips}
         <section aria-label="Expansion" className="terminal-panel rounded-panel"><EmptyState icon={File} group="research" line="Expansion has no source yet" /></section>
@@ -160,7 +160,7 @@ export function CapitalFlowsView({ feed = { status: 'empty' }, companies = {}, i
     : `Filings read for ${ready.covered} of the ${ready.candidates} companies in the Rising names scan`;
   const priced = shown.some(({ symbol }) => prices.rows[symbol]);
   return (
-    <div className={frame}>
+    <div data-follows-text className={frame}>
       {header(SUB)}
       {chips}
       <div className="grid gap-3 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] xl:grid-rows-[auto_1fr] xl:items-start xl:gap-[16px]">

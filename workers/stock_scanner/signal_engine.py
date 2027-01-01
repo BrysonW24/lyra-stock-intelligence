@@ -223,6 +223,8 @@ def structured_explanation(latest: IndicatorSnapshot, score: SignalScoreResult, 
     }
 
 
+# Settled prices (#3320, from the day it merged) kept this name: no rule or weight moved, and about 1 hourly bar in
+# 6,000 scores differently.
 SCORE_RULES_VERSION = "momentum_recovery_v1"
 """The name of the rules in calculate_score, stored on every scan as signal_type. The app holds the same
 word (src/lib/score-model.ts): change both when a rule or a weight changes, so old and new are never compared."""

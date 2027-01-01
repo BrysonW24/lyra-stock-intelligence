@@ -249,6 +249,8 @@ const LOCAL_COPY_KEYS: Readonly<Record<string, 'all' | readonly string[]>> = {
   [KEYS.notifications]: ['telegramEnabled', 'telegramChatId', 'whatsappPhone'],
   [KEYS.agent]: 'all',
   'lyra.preferences.v1': 'all',
+  // Which horizon's places the lists show (src/lib/preferences/place-view-save.ts): one of three words.
+  'lyra.places.view': 'all',
   'lyra.alertPrefs': 'all',
   'lyra.notificationPrefs.v1': 'all',
   'lyra.chartIndicators.v2': 'all',

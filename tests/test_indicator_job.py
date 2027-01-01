@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import json
 import math
 import random
 import re
@@ -488,6 +489,25 @@ def test_a_chart_on_an_exchange_that_did_trade_is_still_behind():
     _, summary = compile_day(two_market_registry(), raw, ["M1", "M2", "M3"], CONTRACT, MONDAY_RUN, 5, {})
     assert summary["not_current"] == [{"chart": "Aussie two", "why": "behind"}]  # its market traded the 24th; it did not
     assert summary["exchanges_closed"][0]["status"] == "closed"
+
+
+@pytest.mark.parametrize(("newest", "why"), [(date(2026, 12, 16), "weekly"), (date(2026, 12, 15), "behind")])
+def test_a_file_published_once_a_week_is_behind_only_when_one_was_missed(newest, why):
+    # The RBA's yields: a Friday file with closes to Wednesday 16 December is the newest there is on Thursday the 24th.
+    registry = two_market_registry()
+    registry["charts"][-1]["published"] = "weekly"
+    raw = two_market_raw(date(2026, 12, 28), date(2026, 12, 24), a2_last=newest)
+    rows, summary = compile_day(registry, raw, ["M1", "M2", "M3"], CONTRACT, MONDAY_RUN, 5, {})
+    assert summary["not_current"] == [{"chart": "Aussie two", "why": why}]
+    assert summary["current"] == 8  # a week-old figure is never counted as today's
+    row = next(row for row in rows if row["chart_id"] == "A2")
+    assert row["stale"] == "behind" and row["changed_today"] == []
+
+
+def test_the_rbas_two_yields_are_marked_weekly_and_nothing_else_is():
+    registry = json.loads((Path(__file__).parent.parent / "lyra-harness" / "indicators.json").read_text())
+    assert {chart["name"] for chart in registry["charts"] if chart.get("published") == "weekly"} == {
+        "Australian 2 year yield", "Australian 10 year yield"}
 
 
 def test_an_exchange_still_empty_three_weekdays_back_is_named_closed_or_stopped():

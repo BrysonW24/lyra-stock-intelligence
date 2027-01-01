@@ -2,7 +2,7 @@
 
 _Last updated 28 December 2026_
 
-Lyra (Stock Momentum Radar) is research software for tracking US technology-stock momentum.
+Lyra (Stock Momentum Radar) is research software for tracking the momentum of US-listed stocks.
 It is **not a broker**, does not hold funds, and never places trades. This policy explains
 what the app collects, why, and the control you have over it. It mirrors the in-app privacy
 page at `/privacy`.

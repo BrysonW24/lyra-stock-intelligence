@@ -199,7 +199,7 @@ export function ResultsView({
         <div className="grid gap-3">
           <p>{subtitle}</p>
           {results.length > 0 ? (
-            <div className="flex items-center justify-between gap-2">
+            <div data-name-row="first" className="flex items-center justify-between gap-2">
               <span className={`shrink-0 ${kitLabelClass}`}>Sort by</span>
               <div className="w-52 max-w-full">
                 <LabSelect compact value={sort} options={sortOptions} onChange={(v) => setSort(v as SortKey)} ariaLabel="Sort candidates" />
@@ -412,7 +412,7 @@ function CandidateCard({ result, rank, focus, source, sample, scanned }: { resul
 
       {/* Stat cells */}
       {/* A phone cannot fit three of the long labels side by side: probability takes its own row there. */}
-      <div className={`mt-2.5 grid gap-1.5 ${ew ? 'grid-cols-2 sm:grid-cols-3' : 'grid-cols-3'}`}>
+      <div data-part-tiles className={`mt-2.5 grid gap-1.5 ${ew ? 'grid-cols-2 sm:grid-cols-3' : 'grid-cols-3'}`}>
         {ew ? (
           <>
             <StatCell big value={pctOf(ew.probability)} label="Winner probability" className="col-span-2 sm:col-span-1" />
@@ -452,7 +452,7 @@ function CandidateCard({ result, rank, focus, source, sample, scanned }: { resul
       ) : null}
 
       {/* Primary risk */}
-      <div className="mt-2.5 flex items-start justify-between gap-2 rounded-lg border border-ink/8 bg-ink/[0.02] px-2.5 py-1.5">
+      <div data-name-row={riskVerdict ? 'first' : undefined} className="mt-2.5 flex items-start justify-between gap-2 rounded-lg border border-ink/8 bg-ink/[0.02] px-2.5 py-1.5">
         <span className="flex min-w-0 items-start gap-1.5 text-xs text-ink-2">
           <AlertTriangle aria-hidden size={12} className="mt-0.5 shrink-0 text-accent" />
           <span className="min-w-0">
@@ -472,7 +472,7 @@ function CandidateCard({ result, rank, focus, source, sample, scanned }: { resul
       </div>
 
       {/* Actions */}
-      <div className="mt-3 grid grid-cols-3 gap-1.5">
+      <div data-part-tiles className="mt-3 grid grid-cols-3 gap-1.5">
         <button
           type="button"
           onClick={() => setDetailOpen((v) => !v)}
@@ -484,7 +484,7 @@ function CandidateCard({ result, rank, focus, source, sample, scanned }: { resul
         <SaveGhost result={r} />
         <GhostLink href="/comparison" icon={<GitCompare aria-hidden size={12} />} label="Compare" />
       </div>
-      <div className="mt-1.5 grid grid-cols-2 gap-1.5">
+      <div data-part-tiles className="mt-1.5 grid grid-cols-2 gap-1.5">
         <AskGhost symbol={r.symbol} sample={sample} scanned={scanned} />
         <GhostLink href="/paper-bot" icon={<Bot aria-hidden size={12} />} label="Practice account" />
       </div>
@@ -523,7 +523,7 @@ function Bar({ label, value, cap, tone = 'sky' }: { label: string; value: number
   return (
     // The name sits on its own line so a long one wraps instead of being cut.
     <div>
-      <div className="flex items-baseline justify-between gap-2 text-small">
+      <div data-name-row="first" className="flex items-baseline justify-between gap-2 text-small">
         <span className="min-w-0 break-words text-ink-3">{label}</span>
         <span className="shrink-0 font-mono text-ink-3" {...(value === null ? { 'aria-label': 'not available' } : {})}>{value === null ? '-' : Math.round(value)}</span>
       </div>
@@ -694,7 +694,7 @@ function EwDetail({ r, focus }: { r: EmergingWinnerResult; focus: string[] }) {
         <div className="space-y-2">
           {r.domains.map((d) => (
             <div key={d.key}>
-              <div className="flex items-baseline justify-between gap-2 text-small">
+              <div data-name-row="first" className="flex items-baseline justify-between gap-2 text-small">
                 <span className={`min-w-0 break-words ${focus.includes(d.key) ? 'font-semibold text-blue-info' : 'text-ink-3'}`}>{d.label}</span>
                 <span className="shrink-0 text-ink-dim">{d.coverage}</span>
               </div>
@@ -715,11 +715,11 @@ function EwDetail({ r, focus }: { r: EmergingWinnerResult; focus: string[] }) {
             {funds.map((f, i) => f.text ? (
               <p key={i} className="text-[12px] text-ink-2">{f.text}</p>
             ) : (
-              <div key={i} className="flex items-baseline justify-between gap-2 text-xs">
+              <div key={i} data-name-row="first" className="flex items-baseline justify-between gap-2 text-xs">
                 <span className="min-w-0 break-words text-ink-2">{f.label}</span>
                 <span className="flex shrink-0 items-baseline gap-2">
                   <span className="font-mono text-ink-2">{f.value}</span>
-                  {f.score != null ? <span className="w-8 text-right font-mono text-xs text-ink-dim">{Math.round(f.score)}</span> : null}
+                  {f.score != null ? <span className="min-w-8 text-right font-mono text-xs text-ink-dim">{Math.round(f.score)}</span> : null}
                 </span>
               </div>
             ))}
@@ -728,7 +728,7 @@ function EwDetail({ r, focus }: { r: EmergingWinnerResult; focus: string[] }) {
       ) : null}
 
       <Section title="Modelled outlook (real-v1 derived, research only)">
-        <div className="grid grid-cols-2 gap-2 text-xs">
+        <div data-part-tiles className="grid grid-cols-2 gap-2 text-xs">
           <Stat k="Double / 12m" v={pct(r.outcome_distribution.p_2x_12m)} />
           <Stat k="Double / 24m" v={pct(r.outcome_distribution.p_2x_24m)} />
           <Stat k="5x / 36m" v={pct(r.outcome_distribution.p_5x_36m)} />

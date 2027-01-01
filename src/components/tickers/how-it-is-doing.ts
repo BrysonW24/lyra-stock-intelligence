@@ -7,6 +7,10 @@
  * before it, so the series must reach back past that day: a one-year read starts a day too late, which is why
  * the page asks for the five-year one.
  */
+import { monthsBefore } from '@/lib/price-range';
+
+export { monthsBefore };
+
 /** Said under the How it is doing chart: the source takes splits out of older prices and leaves dividends in. */
 export const ADJUSTED = 'Adjusted for share splits, not for dividends.';
 
@@ -67,15 +71,6 @@ const two = (value: number) => Math.round(value * 100) / 100 || 0;
 export function finished(series: Closes): { dates: string[]; closes: number[] } {
   const drop = series.lastDayFinished ? 0 : 1;
   return { dates: series.dates.slice(0, series.dates.length - drop), closes: series.closes.slice(0, series.closes.length - drop) };
-}
-
-/** The same day of the month, that many months earlier; the month's last day when it has no such day. */
-export function monthsBefore(day: string, months: number): string {
-  const [year, month, date] = day.split('-').map(Number) as [number, number, number];
-  const first = new Date(Date.UTC(year, month - 1 - months, 1));
-  const lastOfMonth = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
-  first.setUTCDate(Math.min(date, lastOfMonth));
-  return first.toISOString().slice(0, 10);
 }
 
 /** The place of the close on that day, or of the last one before it. -1 when the series starts later. */

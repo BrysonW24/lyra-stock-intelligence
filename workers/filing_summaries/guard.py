@@ -4,6 +4,7 @@ A summary line is kept only when:
   * its quote is a real passage of the filing (after folding case, whitespace and curly quotes),
   * its quote is long enough to mean something and short enough to be a passage, not the filing,
   * every number in the line also appears in its quote (so a figure cannot be made up or moved),
+  * a figure the passage gives "net of" something is not given as if it were the whole,
   * it reads as a report of what the filing says, not advice, a forecast or an opinion.
 Duplicates are dropped and at most MAX_LINES are kept. The model judge (filing_summary.py) then reads
 what survives; neither step ever sees or logs anything but labels and counts in public.
@@ -29,6 +30,9 @@ _ADVICE = re.compile(
     r"upside|downside|price target|we (think|believe|expect)|likely to|will (rise|fall|grow|drop)|opportunity)\b",
     re.IGNORECASE,
 )
+# A figure after something is taken off, and the words a line may say that with.
+_NET_OF = re.compile(r"\bnet of\b", re.IGNORECASE)
+_SAYS_NET = re.compile(r"\b(net|after|less|minus|exclud\w*|without|not counting)\b", re.IGNORECASE)
 _FOLD = str.maketrans({"‘": "'", "’": "'", "“": '"', "”": '"', "–": "-", "—": "-", " ": " "})
 
 
@@ -65,6 +69,8 @@ def reason_to_drop(line: Line, folded_filing: str) -> str | None:
         return "quote_not_in_filing"
     if not numbers(text) <= numbers(quote):
         return "number_not_in_quote"
+    if numbers(text) and _NET_OF.search(quote) and not _SAYS_NET.search(text):
+        return "net_left_out"
     if _ADVICE.search(text):
         return "advice"
     return None

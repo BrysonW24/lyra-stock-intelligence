@@ -75,7 +75,7 @@ export function StoredDataView({ tables, readAt, zone = DEFAULT_DAY_ZONE, names 
   const prices = useRowCloses(items.flatMap(({ ticker }) => (ticker ? [ticker] : [])));
 
   const header = (sub: string) => <PageHeader title={TITLE} sub={sub} backHref="/" />;
-  const frame = (body: ReactNode) => <div className="mx-auto max-w-3xl space-y-3 pb-28 xl:max-w-none xl:pb-6">{body}{after}</div>;
+  const frame = (body: ReactNode) => <div data-follows-text className="mx-auto max-w-3xl space-y-3 pb-28 xl:max-w-none xl:pb-6">{body}{after}</div>;
   if (!current) return frame(header(SUB));
 
   const chips = (

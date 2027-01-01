@@ -32,7 +32,7 @@ describe('place', () => {
 
 describe('the nine factors', () => {
   it('come in the order rank.ts weighs them, and go straight into it', () => {
-    const rows = companyFactors({ ...EMPTY, scores: each([10, 20, 30, 40, 50, 60], (symbol, final_score) => ({ symbol, candle_time: '2026-12-30T20:30:00Z', final_score })) }, NOW);
+    const rows = companyFactors({ ...EMPTY, scores: each([10, 20, 30, 40, 50, 60], (symbol, score) => ({ symbol, scored_day: '2026-12-30', score })) }, NOW);
     expect(rows[0]!.readings.map((reading) => reading.factor)).toEqual(['technical', 'financial', 'funds', 'insiders', 'awards', 'chain', 'theme', 'news', 'downside']);
     const ranked = rank(rows, 'recovery');
     expect(ranked[0]).toMatchObject({ symbol: 'F', score: 77.5, coverage: 55 });
@@ -44,18 +44,30 @@ describe('the nine factors', () => {
   });
 
   it('gives no value when too few companies can be compared, and keeps the figure', () => {
-    const scores = each([10, 20], (symbol, final_score) => ({ symbol, candle_time: '2026-12-30T20:30:00Z', final_score }));
+    const scores = each([10, 20], (symbol, score) => ({ symbol, scored_day: '2026-12-30', score }));
     expect(readingsOf('technical', { scores }).A).toMatchObject({ value: null, missing: 'not-collected', figures: { score: 10 } });
   });
 
-  it('technical: the newest score with its market day, and none past a week', () => {
-    const scores = each([10, 20, 30, 40, 50, 60], (symbol, final_score) => ({ symbol, candle_time: '2026-12-30T20:30:00Z', final_score }));
-    const old = [{ symbol: 'A', candle_time: '2026-12-29T20:30:00Z', final_score: 99 }];
+  it('technical: the newest daily score with its own day, and none past a week', () => {
+    const scores = each([10, 20, 30, 40, 50, 60], (symbol, score) => ({ symbol, scored_day: '2026-12-30', score }));
+    const old = [{ symbol: 'A', scored_day: '2026-12-29', score: 99 }];
     expect(valuesOf('technical', { scores: [...scores, ...old] })).toEqual(LADDER.map((v) => expect.closeTo(v, 10)));
-    const stale = readingsOf('technical', { symbols: [...SYMBOLS, 'G'], scores: [...scores, { symbol: 'G', candle_time: '2026-12-21T20:30:00Z', final_score: 99 }] });
-    expect(stale.G).toMatchObject({ value: null, missing: 'too-old', asOf: '2026-12-21' });
+    const stale = readingsOf('technical', { symbols: [...SYMBOLS, 'G'], scores: [...scores, { symbol: 'G', scored_day: '2026-12-22', score: 99 }] });
+    expect(stale.G).toMatchObject({ value: null, missing: 'too-old', asOf: '2026-12-22' });
     // The old figure takes no place from the others.
     expect(stale.F!.value).toBe(1);
+    // A week old to the day still counts.
+    expect(readingsOf('technical', { scores: [...scores.slice(1), { symbol: 'A', scored_day: '2026-12-23', score: 99 }] }).A).toMatchObject({ value: 1, asOf: '2026-12-23', publicOn: '2026-12-23', readAt: null });
+  });
+
+  it('technical: a day with no score, or behind, is no score, and takes none from an earlier day', () => {
+    const scores = each([10, 20, 30, 40, 50, 60], (symbol, score) => ({ symbol, scored_day: '2026-12-29', score }));
+    const gaps = [{ symbol: 'A', scored_day: null, score: null }, { symbol: 'B', scored_day: '2026-12-30', score: null }];
+    const read = readingsOf('technical', { symbols: [...SYMBOLS, 'G'], scores: [...scores, ...gaps, { symbol: 'G', scored_day: '2026-12-30', score: null }] });
+    expect(read.A).toMatchObject({ asOf: '2026-12-29', figures: { score: 10 } });
+    expect(read.B).toMatchObject({ asOf: '2026-12-29', figures: { score: 20 } });
+    expect(read.G).toMatchObject({ value: null, missing: 'not-collected', asOf: null, figures: {} });
+    expect(read.F!.value).toBe(1);
   });
 
   it('financial: the mean of the two places, and none from half of it', () => {
@@ -127,6 +139,12 @@ describe('the nine factors', () => {
     expect(read.G).toMatchObject({ value: null, missing: 'not-collected', asOf: null });
   });
 
+  it('awards: a search that found no record keeps its day, and one never run, or run too long ago, has none', () => {
+    const row = (symbol: string, contract_search: string | null, predicted_at: string) => ({ symbol, predicted_at, market_cap: 1000, domains: [], contract_search });
+    const read = readingsOf('awards', { research: [row('A', 'no-match', '2026-12-28T22:24:00Z'), row('A', null, '2026-12-29T22:24:00Z'), row('B', null, '2026-12-29T22:24:00Z'), row('C', 'no-match', '2026-11-01T22:24:00Z')] });
+    expect(['A', 'B', 'C', 'D'].map((symbol) => [read[symbol]!.missing, read[symbol]!.asOf])).toEqual([['not-collected', '2026-12-28'], ['not-collected', null], ['not-collected', null], ['not-collected', null]]);
+  });
+
   describe('chain and theme', () => {
     const stock = (symbol: string, themes: string[]) => ({ symbol, kind: 'stock', themes }) as unknown as WorldInstrument;
     const instruments = [...SYMBOLS.map((symbol) => stock(symbol, ['chips', 'ai-memory'])), stock('X', ['quantum'])];
@@ -141,7 +159,8 @@ describe('the nine factors', () => {
       // Placed by the others' moves, the one that rose most would be last.
       expect(SYMBOLS.map((symbol) => read[symbol]!.figures.groupMovedPct)).toEqual(SYMBOLS.map(() => 25));
       expect(SYMBOLS.map((symbol) => read[symbol]!.value)).toEqual(SYMBOLS.map(() => 0));
-      expect(read.X).toMatchObject({ value: null, missing: 'not-applicable' });
+      // X is in the list on no link, and Z is not in the list. Nobody has looked, so neither is a true absence.
+      for (const symbol of ['X', 'Z']) expect(read[symbol]).toMatchObject({ value: null, missing: 'not-collected', figures: {} });
       expect(readingsOf('theme', { symbols: ['X'], sessions }, instruments).X).toMatchObject({ value: null, missing: 'not-collected' });
     });
 
@@ -251,7 +270,7 @@ describe('the nine factors', () => {
   });
 
   it('counts who has each factor, and why the rest do not', () => {
-    const scores = each([10, 20, 30, 40, 50, 60], (symbol, final_score) => ({ symbol, candle_time: '2026-12-30T20:30:00Z', final_score }));
+    const scores = each([10, 20, 30, 40, 50, 60], (symbol, score) => ({ symbol, scored_day: '2026-12-30', score }));
     const coverage = factorCoverage(companyFactors({ ...EMPTY, symbols: [...SYMBOLS, 'G'], scores, news: null }, NOW));
     expect(coverage[0]).toEqual({ factor: 'technical', measured: 6, missing: { 'not-collected': 1 } });
     expect(coverage[7]).toEqual({ factor: 'news', measured: 0, missing: { 'not-read': 7 } });
@@ -287,7 +306,7 @@ describe('readStoredFactors', () => {
 
   it('reads only the scanned companies, and nothing later than now', async () => {
     const db = database({ stock_tickers: [{ symbol: 'A' }, { symbol: 'B' }], ticker_news_map: Array.from({ length: 1500 }, () => ({ ticker: 'A', published_at: '2026-12-20T10:00:00Z', sentiment_score: 1 })) });
-    const stored = await readStoredFactors(db, NOW, noSessions);
+    const stored = await readStoredFactors(db, NOW, noSessions, db);
     expect(stored).toMatchObject({ symbols: ['A', 'B'], scores: [], closes: [], funds: [], sessions: null });
     expect(stored!.news).toHaveLength(1500);
     expect(db.asked).toContainEqual(['stock_tickers', 'eq', 'scan_enabled', true]);
@@ -298,6 +317,26 @@ describe('readStoredFactors', () => {
     expect(Math.min(...bars.map((at) => Date.parse(at)))).toBeGreaterThanOrEqual(NOW.getTime() - 180 * 86_400_000);
   });
 
+  it('reads the daily scores with the server\'s own client, never the hourly ones and never with the reader\'s', async () => {
+    const hourly = [{ symbol: 'A', candle_time: '2026-12-30T20:30:00Z', final_score: 85 }];
+    const reader = database({ stock_tickers: [{ symbol: 'A' }], stock_signal_scores: hourly, radar_score_days: 'fails' });
+    const server = database({ radar_score_days: [{ symbol: 'A', scored_day: '2026-12-30', score: 30 }] });
+    // 9:50pm in New York on the 30th, already the 31st in Greenwich: the days asked for are New York's.
+    const at = new Date('2026-12-31T02:50:00Z');
+    const stored = (await readStoredFactors(reader, at, noSessions, server))!;
+    expect(stored.scores).toEqual([{ symbol: 'A', scored_day: '2026-12-30', score: 30 }]);
+    expect(companyFactors(stored, at)[0]!.readings[0]).toMatchObject({ figures: { score: 30 }, asOf: '2026-12-30' });
+    expect(server.asked).toContainEqual(['radar_score_days', 'lte', 'day', '2026-12-30']);
+    expect(server.asked).toContainEqual(['radar_score_days', 'gte', 'day', '2026-12-16']);
+    expect(new Set(server.asked.map(([table]) => table))).toEqual(new Set(['radar_score_days']));
+    expect(reader.asked.filter(([table]) => table === 'radar_score_days' || table === 'stock_signal_scores')).toEqual([]);
+  });
+
+  it('says the scores were not read when the server has no client of its own, and keeps the rest', async () => {
+    const db = database({ stock_tickers: [{ symbol: 'A' }], radar_score_days: [{ symbol: 'A', scored_day: '2026-12-30', score: 30 }] });
+    expect(await readStoredFactors(db, NOW, noSessions, null)).toMatchObject({ symbols: ['A'], scores: null, closes: [], news: [] });
+  });
+
   it('leaves out a company from the New York day it left the market', async () => {
     // Qorvo left on 5 Oct 2026. Both instants are 5 Oct in UTC; the first is still 4 Oct in New York.
     const symbolsAt = async (at: string) => (await readStoredFactors(database({ stock_tickers: [{ symbol: 'A' }, { symbol: 'QRVO' }] }), new Date(at), noSessions))!.symbols;
@@ -306,7 +345,8 @@ describe('readStoredFactors', () => {
   });
 
   it('keeps a failed part apart from the rest, and gives up only without the list', async () => {
-    const stored = await readStoredFactors(database({ stock_tickers: [{ symbol: 'A' }], stock_candles: 'fails' }), NOW, noSessions);
+    const db = database({ stock_tickers: [{ symbol: 'A' }], stock_candles: 'fails' });
+    const stored = await readStoredFactors(db, NOW, noSessions, db);
     expect(stored).toMatchObject({ closes: null, scores: [] });
     expect(await readStoredFactors(database({ stock_tickers: 'fails' }), NOW, noSessions)).toBeNull();
   });

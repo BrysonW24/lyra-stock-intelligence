@@ -13,6 +13,7 @@
 import { cacheGet, cacheSet } from '@/lib/cache';
 import { chartAddress } from '@/lib/market/chart-address';
 import { chartIsForAnotherCompany } from '@/lib/market/same-company';
+import { monthsBefore } from '@/lib/price-range';
 import { isRetired } from '@/lib/retired-symbols';
 import { currencyForSymbol } from '@/lib/symbols';
 import { dayIn, type DailyBars } from '@/lib/world/compute';
@@ -137,13 +138,6 @@ function parseDays(symbol: string, body: unknown): { bars: DailyBars; year: Omit
       firstTraded: isNumber(meta.firstTradeDate) ? dayIn(meta.firstTradeDate, timezone) : null,
     },
   };
-}
-
-/** The same day of the month, `months` earlier; the month's last day when it has no such day (31 March back to 28 February). */
-function monthsBefore(date: string, months: number): string {
-  const [year, month, day] = date.split('-').map(Number) as [number, number, number];
-  const lastOfMonth = new Date(Date.UTC(year, month - months, 0)).getUTCDate();
-  return new Date(Date.UTC(year, month - 1 - months, Math.min(day, lastOfMonth))).toISOString().slice(0, 10);
 }
 
 function cut(year: YearOfDays, period: DayBarPeriod): DayBarsRead {

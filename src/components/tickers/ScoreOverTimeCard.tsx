@@ -7,6 +7,7 @@ import { PriceChart } from '@/components/ScreenKitPrice';
 import { Sentences } from '@/components/Sentences';
 import { formatSessionDay } from '@/lib/format';
 import type { BandEdges } from '@/lib/score-bands';
+import { namePlace, type NamePlace } from './name-place';
 import { daysBeside, dayTitle, signedScore, type ScoreOverTimeRead, type ScoreRow, type ScoreSpan } from './score-over-time';
 
 /**
@@ -74,9 +75,12 @@ export function ScoreOverTimeCard({ read, today, edges }: { read: ScoreOverTimeR
   );
 }
 
+const SIDE: Record<NamePlace, string> = { left: 'left-0', middle: 'left-1/2 -translate-x-1/2', right: 'right-0' };
+
 /**
- * The bands' names on their lines, and one control over the whole line: three months of days are 3px apart on a phone, so
- * a press or a drag takes the nearest day and the arrow keys walk along them, as on the candles.
+ * The bands' names on their lines, where the score's own line is not behind them, and one control over the whole line:
+ * three months of days are 3px apart on a phone, so a press or a drag takes the nearest day and the arrow keys walk
+ * along them, as on the candles.
  */
 function Days({ rows, marks, edges, at, onDay }: { rows: Array<ScoreRow & { score: number }>; marks: number[]; edges: BandEdges; at: number | null; onDay: (place: number) => void }) {
   const [top, bottom] = [marks[0]!, marks[marks.length - 1]!];
@@ -91,9 +95,11 @@ function Days({ rows, marks, edges, at, onDay }: { rows: Array<ScoreRow & { scor
   };
   return (
     <>
-      {[{ name: 'Strong setup', edge: edges.alert }, { name: 'Worth watching', edge: edges.watchlist }].map(({ name, edge }) => (
-        <span key={name} aria-hidden className="pointer-events-none absolute left-0 -translate-y-full text-small text-ink-2" style={{ top: down(edge) }}>{name}</span>
-      ))}
+      {[{ name: 'Strong setup', edge: edges.alert }, { name: 'Worth watching', edge: edges.watchlist }].map(({ name, edge }) => {
+        const place = namePlace(rows.map(({ score }) => score), edge, top, bottom);
+        // With the line behind every place, the name keeps its own and has the card's colour behind it, thin enough to see the line.
+        return <span key={name} aria-hidden data-name-place={place ?? 'covered'} className={`pointer-events-none absolute -translate-y-full text-small text-ink-2 ${place ? SIDE[place] : 'left-0 bg-panel/75 pr-[4px]'}`} style={{ top: down(edge) }}>{name}</span>;
+      })}
       {left === null ? null : (
         <>
           <span aria-hidden className="pointer-events-none absolute inset-y-0 border-l border-line-strong" style={{ left }} />

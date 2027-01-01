@@ -6,7 +6,7 @@ This is the first walkthrough in the series. It explains what Lyra is, how to th
 
 ## The one idea
 
-Lyra is an **oversold-recovery scanner**. It watches a universe of US tech stocks on a twice-hourly schedule and asks one question per stock: "has this name been beaten down, and is it now showing the first mechanical signs of turning back up?"
+Lyra is an **oversold-recovery scanner**. It watches a universe of US-listed stocks on a twice-hourly schedule and asks one question per stock: "has this name been beaten down, and is it now showing the first mechanical signs of turning back up?"
 
 That is a **mean-reversion** style (buying weakness that is starting to recover), and it is explicitly **not** buy-strength momentum (buying things that are already going up). A stock at all-time highs with a screaming RSI scores badly in Lyra on purpose. The stocks Lyra surfaces look ugly on a chart - that is the point.
 

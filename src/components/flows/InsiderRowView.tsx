@@ -15,7 +15,7 @@ import { insiderRoleLine, insiderWord } from '@/lib/emerging-winner/insider-word
 import { formatSharePrice, formatSignedPercent } from '@/lib/format';
 import { howItWorks } from '@/lib/how-it-works-links';
 import { noYear, withWeekday, writtenDay } from '@/lib/local-day';
-import { PRICE_RANGES, rangeRead, type PriceRange } from '@/lib/price-range';
+import { PRICE_RANGES, measuredRange, type PriceRange } from '@/lib/price-range';
 import { companyWords, DID, filedWords, listed, lotWords, MARK, sharesWords, titleOf, tradedWords, usd, type InsiderRow, type InsiderTrade } from './insider-figures';
 
 /** The ranges the drawing offers, opening on three months. */
@@ -61,7 +61,7 @@ function MarkedPrice({ row, days, closes, range }: { row: InsiderRow; days: stri
   }
   if (closes.kind === 'failed') return <ClosesNotRead again={closes.again} />;
   const chosen = RANGES.find(({ value }) => value === range) ?? RANGES[0]!;
-  const read = rangeRead(closes.series, chosen.days);
+  const read = measuredRange(closes.series, chosen.value);
   if (read.kind !== 'line') return <p className="flex h-[120px] items-center text-sub text-ink-2">Too few closes to draw this range.</p>;
   const { points } = read;
   const first = points[0]!;

@@ -314,7 +314,7 @@ export function AiOpsDashboard({ data, record }: { data: AiOpsData; record: Reac
     : `${data.truncated ? 'Newest ' : ''}${runs(report.runs)} ${data.scope === 'database' ? `in the last ${data.historyDays} days` : 'on this server'}`;
 
   return (
-    <main className="mx-auto max-w-xl space-y-3 p-4 lg:max-w-6xl">
+    <main data-follows-text className="mx-auto max-w-xl space-y-3 p-4 lg:max-w-6xl">
       <div className={view ? 'hidden lg:block' : undefined}>
         <PageHeader title="AI Ops" sub={sub} />
       </div>

@@ -34,7 +34,7 @@ describe('a listed name Lyra does not score', () => {
     expect(screen.getByTestId('ticker-price').textContent).toContain('A$158.20');
     expect(screen.getByTestId('ticker-price').textContent).toContain('ASX close, Fri 11 Dec');
     expect(within(score()).getByText('-')).toBeTruthy();
-    expect(score().textContent).toContain('Lyra has no score, RSI or chart for this listing.');
+    expect(score().textContent).toContain('Lyra has no score or RSI for this listing.');
     expect(score().textContent).not.toMatch(/\d/);
     // The price it shows is never also called unread.
     expect(container.textContent).not.toContain('could not be read');

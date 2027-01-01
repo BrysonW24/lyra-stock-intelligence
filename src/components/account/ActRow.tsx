@@ -4,7 +4,7 @@ import { useId, type ReactNode, type Ref } from 'react';
 import { ChevronRight, type LucideIcon } from 'lucide-react';
 import { ICON, IconTile, type TileGroup } from '@/components/ScreenKit';
 
-const LOOK = 'flex min-h-11 w-full items-center gap-3 py-2 text-left transition hover:bg-panel disabled:opacity-40';
+const LOOK = 'flex min-h-[52px] w-full items-center gap-3 py-2 text-left transition hover:bg-panel disabled:opacity-40';
 
 /**
  * A list row that does something here (a button) or hands over a file (a plain link), drawn as the
@@ -50,8 +50,8 @@ export function ActRow({
     <>
       {icon ? <IconTile icon={icon} group={group} row /> : null}
       <span className="flex min-w-0 flex-1 flex-col justify-center">
-        {/* With a tile it matches PlainRow's menu rows (16px semibold); without, SwitchRow's names. */}
-        <span id={nameId} className={icon ? 'text-[16px] font-semibold leading-6 text-ink' : 'text-body font-medium text-ink'}>
+        {/* As PlainRow's menu rows, with a tile or without: account-data-v3.html draws both semibold at 16px. */}
+        <span id={nameId} className="text-[16px] font-semibold leading-6 text-ink">
           {name}
         </span>
         {second ? (

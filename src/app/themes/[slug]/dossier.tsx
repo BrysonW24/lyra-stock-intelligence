@@ -40,7 +40,7 @@ export async function DossierPage({ theme, backHref }: { theme: Theme; backHref?
 
   return (
     <AppShell data={data}>
-      <div className="space-y-3 pb-28 xl:pb-6">
+      <div data-follows-text className="space-y-3 pb-28 xl:pb-6">
         <TwinCaptureBeacon eventType="theme_open" entityType="theme" entityId={slug} />
         <ThemeDossier theme={theme} filings={filings} backHref={backHref} nodes={nodes} companies={companies} accounts={accounts && { read: accounts.rows.length, total: accounts.total }} events={events} tickerPages={tickerPages} noScores={noScores} investors={investors} investorsFailed={read.failed} scanFailed={data.unavailable === true} filingsConnected={Boolean(env.NEXT_PUBLIC_SUPABASE_URL && env.NEXT_PUBLIC_SUPABASE_ANON_KEY)} />
 

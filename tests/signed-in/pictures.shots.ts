@@ -7,6 +7,7 @@ import { CHARTS } from '../../playwright.signed-in.config';
 import { ASK_CARD_STATES } from './ask-card-states';
 import { expect, expectNoCrash, test } from '../e2e/support';
 import { AFTER_TAX_STATES } from './after-tax-states';
+import { HISTORY_STATES } from './history-states';
 import { AI_LOGO_STATES } from './ai-logo-states';
 import { ALERT_CHART_STATES } from './alert-chart-states';
 import { FALL_STATES, phoneFit } from './fall-states';
@@ -150,6 +151,8 @@ const SCREENS: Screen[] = [
   { name: 'test-an-idea', path: '/visual-library/test-an-idea', only: ['alerts-on'] },
   // A goal message and what became of its idea, from made-up ones: drawn in full, words only, and a day with no company.
   { name: 'goal-message', path: '/visual-library/goal-message', only: ['alerts-on'] },
+  // The Telegram reads and an alert with a score, printed by the code that sends them: no page of the app shows a message.
+  { name: 'telegram-messages', path: '/visual-library/telegram-messages', only: ['alerts-on'], darkAt320: true },
   // Made-up contracts: on the real page they depend on the week.
   { name: 'this-weeks-contracts', path: '/visual-library/this-weeks-contracts?state=many', only: ['alerts-on'], darkAt320: true },
   { name: 'portfolio', path: '/portfolio', darkAt320: true },
@@ -455,6 +458,8 @@ const CARD_STATES: (Screen & { user: SampleUser; before?: (page: Page) => Promis
   ...HOLDING_STATES,
   // The one return on Portfolio, held and sold shares together.
   ...RETURN_STATES, ...AFTER_TAX_STATES,
+  // The history of a holding, one change opened, and All changes.
+  ...HISTORY_STATES,
   // Index fund or stocks, every state, from a visitor's own made-up book.
   ...INDEX_OR_STOCKS_STATES,
   // The Model Lab, from the question to a finished run.

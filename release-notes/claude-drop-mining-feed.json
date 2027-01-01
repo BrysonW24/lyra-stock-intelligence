@@ -1,0 +1,7 @@
+{
+  "title": "Lyra no longer asks a news site that turns it away",
+  "highlights": [
+    "Lyra's nightly news scout has stopped asking Mining.com, which refused all seven nightly reads checked and has given Lyra no story it keeps. It now asks 35 free news feeds."
+  ],
+  "bump": "patch"
+}

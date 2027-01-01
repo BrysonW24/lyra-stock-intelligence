@@ -106,7 +106,7 @@ const MOVE_TONE: Record<InvestorAction, string> = {
 
 function SectionTitle({ title, meta }: { title: string; meta?: string }) {
   return (
-    <div className="flex items-baseline justify-between gap-2">
+    <div data-name-row="first" className="flex items-baseline justify-between gap-2">
       <h2 className="text-xs font-semibold uppercase tracking-[0.14em] text-ink-title">{title}</h2>
       {meta ? <span className="font-mono text-xs uppercase tracking-[0.08em] text-ink-3">{meta}</span> : null}
     </div>
@@ -312,6 +312,7 @@ export function ThemeDossier({ theme, filings, backHref = '/themes', nodes, comp
                 type="button"
                 onClick={() => keepOpen({ company: open ? null : company.symbol })}
                 aria-expanded={open}
+                data-name-row
                 className="flex min-h-[52px] w-full items-center gap-[12px] py-[10px] text-left"
               >
                 <TickerLogo symbol={company.symbol} companyName={company.name} size={36} drawn />
@@ -413,7 +414,7 @@ export function ThemeDossier({ theme, filings, backHref = '/themes', nodes, comp
                     className="flex w-full items-center justify-between gap-2 px-2.5 py-2 text-left transition hover:bg-panel max-md:min-h-11"
                   >
                     <div className="flex min-w-0 items-center gap-2">
-                      <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full border border-blue-deep bg-blue-tint font-mono text-xs font-semibold text-pending">
+                      <span data-keeps-size className="grid h-5 w-5 shrink-0 place-items-center rounded-full border border-blue-deep bg-blue-tint font-mono text-xs font-semibold text-pending">
                         {node.layer}
                       </span>
                       <div className="min-w-0">
@@ -434,7 +435,7 @@ export function ThemeDossier({ theme, filings, backHref = '/themes', nodes, comp
                     <div className="space-y-2 border-t border-line px-2.5 py-2">
                       <p className="text-xs leading-snug text-ink-3">{node.description}</p>
                       <DetailBlock label="Why it matters" body={node.whyItMatters} tone="text-pending" />
-                      <div className="grid gap-1.5 sm:grid-cols-3">
+                      <div data-stack className="grid gap-1.5 sm:grid-cols-3">
                         <MiniBar label="Scarcity" value={node.scarcity} color="var(--lyra-blue-info)" />
                         <MiniBar label="Bottleneck" value={node.bottleneck} color="var(--lyra-accent)" />
                         <MiniBar label="Pricing power" value={node.pricingPower} color="var(--lyra-positive)" />

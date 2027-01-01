@@ -1,8 +1,0 @@
-{
-  "title": "Ask gives the ABS and RBA dates the Calendar page shows",
-  "highlights": [
-    "Asked what is on the calendar, Ask could say nothing was dated while the Calendar page showed Australian inflation figures. Ask now reads the same published ABS and RBA dates, each with its source and the day it was read.",
-    "Ask no longer gives the date its hand-kept catalyst list was last updated as the date the calendar was read."
-  ],
-  "bump": "patch"
-}
