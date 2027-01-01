@@ -1,9 +1,0 @@
-{
-  "title": "Ask opens a company read with how its score moved",
-  "highlights": [
-    "When an answer about one company starts with its score and leaves out how the score moved, Ask now puts the stored change first, or says the score held steady.",
-    "A question about the score itself still gets the score first.",
-    "When a score fell and the change names the parts that moved, Ask again sets the fall beside what went right, such as sales that rose."
-  ],
-  "bump": "patch"
-}

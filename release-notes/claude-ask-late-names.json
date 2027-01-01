@@ -1,5 +1,0 @@
-{
-  "title": "Ask knows a company with a late price is one Lyra scans",
-  "highlights": ["Ask about buying a company, or an alert on it, when Lyra has no new price for it. Ask now says that and gives the day of the last price. It used to say Lyra does not scan the company."],
-  "bump": "patch"
-}

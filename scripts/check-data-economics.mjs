@@ -97,6 +97,11 @@ const MONITORED = [
   // about 0.2 MB a month for 99 companies and two funds. Kept: the ranking is tested over 756 trading days, again and again.
   { table: 'price_closes', ageColumn: 'day', horizonDays: null, budgetMb: 20, prunedBy: 'keep', awaitingApply: true, feeds: 'nothing yet - the forward test of the company ranking (20, 126 and 756 trading days)' },
   { table: 'share_events', ageColumn: 'day', horizonDays: null, budgetMb: 2, prunedBy: 'keep', awaitingApply: true, feeds: 'nothing yet - puts two closes from price_closes on the same footing' },
+  // What happened to a saved price (migration 177, applied by hand): one row a save that changed a company's prices, about
+  // 900 bytes, and one a refused set. scripts/price-trail.sql puts the very most at 26 MB a month, with all 99 companies
+  // corrected at every scan. Over this budget means the source is changing its past, which is itself worth a look.
+  { table: 'price_corrections', ageColumn: 'found_at', horizonDays: null, budgetMb: 10, prunedBy: 'keep', awaitingApply: true, feeds: 'nothing yet - a look at what a price was before the source changed it' },
+  { table: 'price_refusals', ageColumn: 'day', horizonDays: null, budgetMb: 5, prunedBy: 'keep', awaitingApply: true, feeds: 'nothing yet - a look at the prices the scan refused' },
   // Tonight's crossovers, rewritten each night (migration 101, applied by hand): a few dozen rows.
   { table: 'crossover_signals', ageColumn: 'read_at', horizonDays: null, budgetMb: 2, prunedBy: 'rewritten nightly (departed rows deleted)', awaitingApply: true, feeds: 'nothing yet - a ranked crossover view, once built' },
   // Insiders' open-market purchases (migration 125, applied by hand): one ~250-byte row a filing, a few hundred a year.

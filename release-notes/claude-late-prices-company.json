@@ -1,9 +1,0 @@
-{
-  "title": "A company with no new price says so first",
-  "highlights": [
-    "Its page gives the day of its last price, and how many times the market has opened since.",
-    "Its old score is not shown until a new price arrives.",
-    "It no longer reads as a company Lyra does not score."
-  ],
-  "bump": "patch"
-}

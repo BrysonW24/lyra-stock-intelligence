@@ -1,7 +1,0 @@
-{
-  "title": "Ask checks more of the prices it gives you",
-  "highlights": [
-    "Ask now checks a closing price or the day's rise or fall when it uses a company's short name, such as Micron, and when it names two companies in one sentence. A wrong one is held back.",
-    "A move before or after the trading day is no longer mistaken for the day's own move."
-  ]
-}

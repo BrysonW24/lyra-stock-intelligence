@@ -7,6 +7,7 @@ import { alertOwner, SIGN_IN_UNREAD } from '@/lib/trading/paper-account-repo';
 import { PaperIdeaInput } from '@/lib/trading/paper-idea';
 import { PAPER_BOT_MAX_SHARES } from '@/lib/trading/paper-bot-link';
 import { dollarLine } from '@/lib/trading/paper-dollar';
+import { ReasonInput } from '@/lib/trading/paper-reasons';
 import { reasonDays } from '@/lib/trading/paper-reasons-repo';
 import { fillPaperTry, offerPaperTry, wasBought } from '@/lib/trading/paper-try';
 
@@ -20,7 +21,7 @@ const Asked = z.discriminatedUnion('action', [
   z.object({ action: z.literal('offer'), symbol, shares: shares.optional() }).strict(),
   z.object({ action: z.literal('bought'), symbol, quantity: shares, id: z.string().max(60), token: z.string().max(200) }).strict(),
   z.object({ action: z.literal('dollar') }).strict(),
-  z.object({ action: z.literal('buy'), symbol, quantity: shares, id: z.string().max(60), token: z.string().max(200), upTo: z.number().positive().finite().optional(), idea: PaperIdeaInput }).strict(),
+  z.object({ action: z.literal('buy'), symbol, quantity: shares, id: z.string().max(60), token: z.string().max(200), upTo: z.number().positive().finite().optional(), idea: PaperIdeaInput, reason: ReasonInput.optional() }).strict(),
 ]);
 
 const NOT_READ = 'Enter a name and a whole number of shares.';
@@ -62,7 +63,7 @@ export async function POST(request: NextRequest) {
         const offer = await offerPaperTry({ symbol: data.symbol, shares: data.shares, caller: guard.identity });
         if (!offer.ok) return NextResponse.json(offer);
         // The three questions are shown only where their answers can be kept (migration 172).
-        const days = await createSupabaseServerClient().then((client) => reasonDays(client, offer.symbol, offer.priceDay)).catch(() => null);
+        const days = await createSupabaseServerClient().then((client) => reasonDays(client, offer.symbol, offer.opens?.day ?? offer.priceDay)).catch(() => null);
         return NextResponse.json(days?.length ? { ...offer, reasonDays: days } : offer);
       }
       // What became of a buy the sheet has no answer for. It reads, and buys nothing.

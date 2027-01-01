@@ -88,7 +88,7 @@ export function TalkBars({ bars, stops, at, onChoose, usual, label, tall = false
   };
   return (
     <div className={`pb-[24px] pr-[44px] ${whole ? 'pt-[24px]' : 'pt-[8px]'}`}>
-      <div className={`relative ${tall ? 'h-[96px] lg:h-[130px]' : 'h-[72px] lg:h-[110px]'}`} data-talk-bars={bars.length}>
+      <div className={`relative isolate ${tall ? 'h-[96px] lg:h-[130px]' : 'h-[72px] lg:h-[110px]'}`} data-talk-bars={bars.length}>
         <svg role="img" aria-label={label} viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 h-full w-full overflow-visible">
           {gapsOf(bars).map(({ from, count }) => (
             <rect key={from} data-not-read={count} x={((from / bars.length) * 100).toFixed(2)} y="0" width={((count / bars.length) * 100).toFixed(2)} height="100" className="fill-well" />
@@ -107,6 +107,7 @@ export function TalkBars({ bars, stops, at, onChoose, usual, label, tall = false
         {countedBars(bars, tip).map((place) => (
           <span key={place} aria-hidden data-count={bars[place]!.stories} className={`absolute -translate-y-full text-small font-semibold leading-[1.2] tabular-nums text-ink ${x(place) > 97 ? '-translate-x-full' : x(place) < 3 ? '' : '-translate-x-1/2'}`} style={{ left: `${x(place).toFixed(2)}%`, top: `${y(bars[place]!.stories!).toFixed(1)}%` }}>{bars[place]!.stories}</span>
         ))}
+        {/* The picture is `isolate`, so the label is over its bars and never over the row of jumps that stays in view. */}
         {/* The label of the picked bar never leaves the picture: it leans further to one side the nearer it is to that edge. */}
         {tipBar && tipBar.stories !== null ? (
           <span aria-hidden data-picked={tipBar.from} className="pointer-events-none absolute inset-x-0 z-20 flex" style={{ bottom: `min(calc(${((tipBar.stories / top) * 100).toFixed(1)}% + 4px), calc(100% - ${whole ? 18 : 14}px))` }}>

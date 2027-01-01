@@ -11,7 +11,9 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }), usePathname: () => '/tickers/NVDA', useSearchParams: () => new URLSearchParams() }));
 
 import { TickerDetail } from '@/components/TickerDetail';
+import { PriceChart } from '@/components/ScreenKitPrice';
 import { JumpRow } from '@/components/tickers/JumpRow';
+import { TalkBars } from '@/components/tickers/TalkBars';
 import { demoDashboardData } from '@/lib/demo-data';
 
 const signal = { ...demoDashboardData.signals[0]!, sample: false };
@@ -77,4 +79,16 @@ it('takes a phone to Your position under the price, and a laptop, where that cop
   render(<>{row}<div id="under-price" data-jump="position" data-height="0" /><div id="book" data-jump="yours" data-height="90" /></>);
   fireEvent.click(screen.getByRole('button', { name: 'Yours' }));
   expect(landed).toEqual(['under-price', 'book']);
+});
+
+it('stays over the words a chart opens: each plot keeps its own layers', () => {
+  const day = (from: string, stories: number, loud: boolean) => ({ from, to: from, stories, loud });
+  const { container } = render(
+    <>
+      <PriceChart points={[1, 2, 3]} marks={[3, 1]} markWords={String} label="Price" event={{ at: 1, title: '2 Dec', detail: 'Contract' }} />
+      <TalkBars bars={[day('2026-12-01', 3, true), day('2026-12-02', 1, false)]} stops={[0]} at={0} onChoose={() => {}} usual={null} label="Stories" />
+    </>,
+  );
+  expect(container.querySelector('[data-pin-label]')!.closest('.isolate')).not.toBeNull();
+  expect(container.querySelector('[data-picked]')!.closest('.isolate')).not.toBeNull();
 });

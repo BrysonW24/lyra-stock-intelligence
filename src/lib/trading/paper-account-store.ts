@@ -205,7 +205,9 @@ export interface PaperAccountSummary {
   needsCurrency?: true;
   /** The session the positions' prices are from, one for each exchange. Absent when none is priced. */
   priceSessions?: MarkSession[];
-  /** Limit buys still waiting, oldest first, and the practice cash they keep back. Absent when there are none. */
+  /** A practice buy waits for the market to open here (migration 178). Only the practice account's own page asks. */
+  buysWait?: true;
+  /** Orders still waiting, oldest first, and the practice cash they keep back. Absent when there are none. */
   waiting?: WaitingLine[];
   setAside?: number;
   /** Limit buys that were bought or ended in the last month, newest first. Only the practice account's own page asks for them. */

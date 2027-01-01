@@ -24,6 +24,7 @@ import { getPaperAccountSummaryAuthAware as getPaperAccountSummary } from './pap
 import { listFlags } from './notifications-store';
 import { activeChannels } from './notify-delivery';
 import { claimFor, signClaim, verifyClaim, type IntentStage } from './intent-signing';
+import { opensAt } from './open-words';
 import { siteHasAccounts } from './site-accounts';
 import type { OrderIntent, PreTradeCheck } from './types';
 
@@ -218,6 +219,10 @@ export async function runPaperBotCommand(rawLine: string, creds: AiCreds, identi
       if (run.saved) {
         // Only an order known to be unsaved is kept to try again. Any other could buy it twice.
         return { ok: false, kind: run.saved, lines: [run.error ?? 'This pretend trade was not saved.'], ...(run.saved === 'unsure' || run.saved === 'already_filled' ? { draft: null } : {}) };
+      }
+      if (run.waits && run.fill) {
+        const { time, zone } = opensAt(run.waits.opens);
+        return { ok: true, kind: 'waits_for_open', lines: [`Paper buy of ${run.fill.quantity} ${run.fill.symbol} waits for the open: ${time}, ${zone}.`, `About ${moneyNamed(run.fill.notional, run.fill.currency)} before costs.`, 'The open can cost more or less.'], draft: null };
       }
       if (run.status !== 'paper_executed' || !run.fill) {
         return { ok: false, kind: run.status, lines: [`Execution ${run.status.replace(/_/g, ' ')}${run.error ? `: ${run.error}` : ''}.`] };

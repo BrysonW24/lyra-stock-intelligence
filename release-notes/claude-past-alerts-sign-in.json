@@ -1,8 +1,0 @@
-{
-  "title": "Past alerts give you a way to sign in",
-  "highlights": [
-    "If you are signed out, past alerts on a company now has a Sign in link.",
-    "The list keeps its place on the page while it loads."
-  ],
-  "bump": "patch"
-}

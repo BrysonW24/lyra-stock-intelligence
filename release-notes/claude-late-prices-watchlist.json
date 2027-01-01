@@ -1,9 +1,0 @@
-{
-  "title": "Your watchlist says when a price is late",
-  "highlights": [
-    "A company with no new price shows the day of its last one, in place of a move.",
-    "It is not counted as strong or near your level until a new price comes.",
-    "The line under the list says how many of your names moved, and which did not."
-  ],
-  "bump": "patch"
-}

@@ -1,7 +1,0 @@
-{
-  "title": "Past alerts for one company",
-  "highlights": [
-    "Open the alerts for a company and tap Past alerts to see the last three Lyra sent about it, and any that did not arrive."
-  ],
-  "bump": "patch"
-}

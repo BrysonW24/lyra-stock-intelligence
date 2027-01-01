@@ -1,6 +1,8 @@
 /**
  * The two-tap pretend trade through its own address, for a signed-in reader on a site with accounts. The
  * database, the network and the models are stood in for, so a test can say what was touched and what was not.
+ * The database here is without migration 178, so a buy is filled at once. One that waits for the market to open goes
+ * through this address too, in src/lib/trading/__tests__/practice-orders.test.ts.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { demoDashboardData } from '@/lib/demo-data';
@@ -45,8 +47,10 @@ function client(log: Call[], failure: () => { code: string } | null) {
       const call: Call = { table, action: 'select', where: {} };
       const days = { from: '', to: '9999' };
       let one = false;
+      let missing = false;
       const settle = async () => {
         log.push(call);
+        if (missing) return { data: null, error: { code: '42703' } };
         if (failure()) return { data: null, error: failure() };
         if (table === 'company_events') return { data: db.results && db.results >= days.from && db.results <= days.to ? [{ event_date: db.results, source_name: 'Finnhub' }] : [], error: null };
         if (table === 'paper_trades' && 'source_order_id' in call.where) return { data: db.trades, error: db.trades ? null : { code: '57014' } };
@@ -54,7 +58,7 @@ function client(log: Call[], failure: () => { code: string } | null) {
         return { data: table === 'paper_accounts' ? (one ? account : [account]) : one ? null : [], error: null };
       };
       const query = {
-        select: () => query,
+        select: (columns = '') => ((missing = table === 'paper_orders' && columns === 'placed'), query),
         insert: (values: unknown) => (Object.assign(call, { action: 'insert', values }), query),
         update: (values: unknown) => (Object.assign(call, { action: 'update', values }), query),
         upsert: (values: unknown) => (Object.assign(call, { action: 'upsert', values }), query),

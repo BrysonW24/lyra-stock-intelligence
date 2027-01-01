@@ -1,1 +1,0 @@
-{"bump":"patch","title":"Keep future scores out of historical tests","highlights":["Historical checks now stop when a score is dated after the last day of the dataset."]}

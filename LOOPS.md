@@ -918,7 +918,8 @@ next proposals
 What closes it: the human approval IS the loop's hinge - the bot never trades unapproved, and
 the flag feed is per-user. (Active development lane - see CHANGELOG for current state.)
 
-A limit buy, or a sale of shares held (a limit, a stop or a stop-limit), waits first, and nothing watches it:
+A market buy waits for the next open, whichever screen or command made it, so none is filled at a price that had
+already gone. A limit buy, or a sale of shares held (a limit, a stop or a stop-limit), waits as well. Nothing watches them:
 
 ```text
 reader places one -> one `open` row in paper_orders. A buy's most cost is set aside; a sale keeps nothing back
@@ -926,6 +927,8 @@ reader places one -> one `open` row in paper_orders. A buy's most cost is set as
   v
 reader opens the practice account -> settle: finished days' open, high and low, splits
   |
+  +--> the market opened: a market buy is made at that opening price, with the idea, reason and score kept in `placed` -> `filled`
+  +--> the open cost more than the practice cash: nothing is bought -> `ended`, with the figures in `placed`
   +--> a buy's price reached: one pretend buy under the order's id, dated the day it was reached -> `filled`
   +--> a sale's price reached: the shares held when it was placed are closed that day, with the order's id as the reason -> `filled`
   +--> its shares were sold by hand: `cancelled`
@@ -1320,6 +1323,8 @@ means no code reads it back. A pull request opened before this check is covered 
 | `company_values` | 7 | nightly: `workers/company_value` reads each scanned US company's SEC company-facts file (one a second at most, longest waiting first) and keeps one row a company: its last year of profit and its share counts, each with its dates, or the reason there is none; a failed read keeps the last good row; `src/lib/sec/company-value.ts` puts today's price on it for the scan list; open half-loop: no screen draws it yet |
 | `daily_scores` | 1 | nightly, only while the variable ENABLE_DAILY_SCORES is 'true': `workers/daily_scores` scores each listed company outside the half-hourly scan once, after the close, and writes over its one row; read by Small companies and by the page of a stock outside the scan (`src/lib/daily-scores.ts`). Never in the market test, the alerts or the messages (migration 154, hand-applied) |
 | `crossover_signals` | 7 | nightly: `workers/crossover` finds names (and themes) that two or more independent families (awards, insider purchases, market moves, news; never Lyra's own scan) are unusually active on, each against the name's own history, and rewrites one row per crossover with its sources and links; open half-loop: no screen ranks by it yet and no back-test reads it against `signal_outcomes` |
+| `price_corrections` | 1 | every save that changes a price already in `stock_candles`: a trigger keeps the first price beside the new one, one row a company a save, never changed (migration 177, hand-applied); open half-loop: read by hand when a score looks wrong, no screen or job reads it |
+| `price_refusals` | 1 | the scan keeps the first set of prices it refused for a company each UTC day, of each kind, with the hours at fault (migration 177, hand-applied); the refusal itself is told in the run and on Stored data; open half-loop: the kept prices are read by hand |
 | `price_closes` | 2 | nightly: `workers/price_history` keeps each followed company's close as it traded, and the two index funds', with the reason when a day has none (migration 169, hand-applied); a close stands after ten days; read once a month by the forward test of the company ranking (`forward-test.yml`), which no page shows yet |
 | `share_events` | 2 | nightly, in the same run: each followed company's splits and dividends by the day they took effect, so two closes from `price_closes` can be compared |
 | `price_read_to` | 2 | nightly, in the same run: for each exchange, the last day by which every followed company has a row; a test period past it is not finished |
@@ -1340,7 +1345,7 @@ means no code reads it back. A pull request opened before this check is covered 
 | `interaction_events` | 8, 5 | read by the twin reflection; recently opened and searched tickers via `recentTickers` (no screen or answer calls it yet), pruned to 100 and 90 days by migration 111 |
 | `paper_accounts` | 9 |  |
 | `paper_equity_snapshots` | 9 |  |
-| `paper_orders` | 9 | a limit buy or a sale waits here and is read each time the practice account opens; a market line is a record beside its trade |
+| `paper_orders` | 9 | a buy at the next open, a limit buy or a sale waits here and is read each time the practice account opens (`placed` keeps what a buy at the open needs until there is a trade); any other market line is a record beside its trade |
 | `paper_positions` | 9 |  |
 | `paper_trades` | 9 |  |
 | `emerging_winner_outcomes` | 13 |  |

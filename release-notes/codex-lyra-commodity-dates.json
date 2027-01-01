@@ -1,5 +1,0 @@
-{
-  "title": "Commodity dates",
-  "highlights": ["Commodity prices and daily moves now ignore closes dated after the day you check them."],
-  "bump": "patch"
-}

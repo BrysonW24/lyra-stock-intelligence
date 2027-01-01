@@ -1,7 +1,0 @@
-{
-  "title": "The morning message says when a fund move is left out",
-  "highlights": [
-    "When a fund's reported move does not fit in the morning message, one line now says so and links to that manager's filed moves."
-  ],
-  "bump": "patch"
-}

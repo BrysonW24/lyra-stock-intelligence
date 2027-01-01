@@ -1,9 +1,0 @@
-{
-  "title": "Clearer dates on market reads and daily moves",
-  "highlights": [
-    "If only an older market read loads and the backup check fails, Updates dates the figures and offers Try again.",
-    "A slow repeat request keeps the last successful read time and matching figures for the same edition.",
-    "Small companies, themes, findings and new listings show a daily change only when the previous trading day's close is available."
-  ],
-  "bump": "patch"
-}

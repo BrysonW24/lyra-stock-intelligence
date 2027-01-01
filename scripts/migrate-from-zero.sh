@@ -87,6 +87,8 @@ echo "migrate-from-zero: asserting stories are counted by New York day, a missin
 $PSQL -f scripts/count-story-days.sql
 echo "migrate-from-zero: asserting one headline from several outlets counts once a day, and a short or late one still counts (scripts/count-story-days-once.sql)"
 $PSQL -f scripts/count-story-days-once.sql
+echo "migrate-from-zero: asserting two stories one outlet ran under one headline are both kept, each with its own companies (scripts/two-stories-one-headline.sql)"
+$PSQL -f scripts/two-stories-one-headline.sql
 echo "migrate-from-zero: asserting a correction, an import of sales, a part sale and a whole one are saved whole or not at all, by their owner only (scripts/saves-in-one-step.sql)"
 $PSQL -f scripts/saves-in-one-step.sql
 echo "migrate-from-zero: asserting a chat's read slot is kept once, given back only by its holder, and by the server only (scripts/circle-destination-slots.sql)"
@@ -100,6 +102,8 @@ echo "migrate-from-zero: asserting a session's Radar scores come back in Radar's
 $PSQL -f scripts/radar-score-days.sql
 echo "migrate-from-zero: asserting a kept close stands after ten days, a gap says why, and no reader can reach either (scripts/price-history.sql)"
 $PSQL -f scripts/price-history.sql
+echo "migrate-from-zero: asserting a corrected price leaves the first one behind, and a broken trail never stops a save (scripts/price-trail.sql)"
+$PSQL -f scripts/price-trail.sql
 echo "migrate-from-zero: asserting a purchase and every change to it are kept, before and after, for their owner alone (scripts/holding-changes.sql)"
 $PSQL -f scripts/holding-changes.sql
 
