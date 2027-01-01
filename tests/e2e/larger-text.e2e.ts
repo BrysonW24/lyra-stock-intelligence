@@ -407,6 +407,13 @@ for (const width of [320, 375, 430, 768, 1280]) {
     await page.screenshot({ path: `import-shots/larger-text-welcome-${info.project.name}-${width}.png`, fullPage: true });
     expect(await largest(page, '.text-base')).toBe(32);
     expect(await biggest(page, 'h1')).toBeGreaterThanOrEqual(await biggest(page, 'h2'));
+    // The way in says its words on one line.
+    const way = page.locator('section').first().locator('[data-stack] > a').first();
+    expect(await way.evaluate((one) => {
+      const words = document.createRange();
+      words.selectNodeContents(one.firstChild!);
+      return new Set([...words.getClientRects()].map((line) => Math.round(line.top))).size;
+    })).toBe(1);
     expect(await faults(page)).toEqual([]);
     expect(await pastGlass(page)).toEqual([]);
     for (const more of await page.getByRole('button', { name: /^Show \d+ more in / }).filter({ visible: true }).all()) await more.click({ timeout: 2000 }).catch(() => {});

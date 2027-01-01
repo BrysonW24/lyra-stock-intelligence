@@ -6,9 +6,8 @@
 export const WELCOME_TEXT_CSS = `
 html[data-larger-text] #welcome-title { font-size: calc(clamp(1.875rem, 9.6vw, 36px) * min(var(--lyra-text), 1.2)); }
 html[data-larger-text] .welcome-page .text-\\[18px\\] { font-size: calc(18px * min(var(--lyra-text), 1.75)); }
-/* Built in the open: the button goes under the words. */
-html[data-larger-text] .welcome-page [data-open-bar] { flex-wrap: wrap; }
-html[data-larger-text] .welcome-page [data-open-bar] > b { flex: 1 1 calc(100% - 48px); }
+/* The bar at the top is as wide as the phone, so its words grow less. */
+.welcome-page header { --lyra-text: min(var(--lyra-phone-text, 1), 1.5); }
 html[data-larger-text] .welcome-page [data-card-head],
 html[data-larger-text] .welcome-page [data-card-head] > span { flex-wrap: wrap; row-gap: 4px; }
 /* As many parts, and promises, to a row as have room for their names. */
@@ -25,6 +24,10 @@ html[data-larger-text] .welcome-page [data-test-bars] > * { flex: 1 1 0%; height
 html[data-larger-text] .welcome-page [data-tool-group] { grid-template-columns: minmax(0, 1fr); }
 html[data-larger-text] .welcome-page [data-tools] { grid-template-columns: repeat(auto-fill, minmax(calc(84px * var(--lyra-text)), 1fr)); }
 @media (max-width: 639px) {
+  /* The first button's words need the arrow's room, and Built in the open's button goes under its words. */
+  html[data-larger-text] .welcome-page [data-stack] > a > svg { display: none; }
+  html[data-larger-text] .welcome-page [data-open-bar] { flex-wrap: wrap; }
+  html[data-larger-text] .welcome-page [data-open-bar] > b { flex: 1 1 calc(100% - 48px); }
   html[data-larger-text] .welcome-page :is([data-sources], [data-outs], [data-doors], [data-tools]) { grid-template-columns: minmax(0, 1fr); }
   /* Each tool is a line of its own: its picture, then its name. */
   html[data-larger-text] .welcome-page [data-tools] > li:not(.hidden),
