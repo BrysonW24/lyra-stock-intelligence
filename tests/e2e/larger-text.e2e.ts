@@ -1,9 +1,9 @@
 import type { Page } from '@playwright/test';
-import { biggest, faults } from './larger-text-faults';
+import { biggest, faults, pastCard } from './larger-text-faults';
 import { asReturningVisitor, expect, expectNoCrash, test } from './support';
 
 /**
- * A browser whose reader set its text to twice the usual size. Home, a stock's page and every page under it, Market, How Lyra's AI works, Radar, Portfolio, the watchlist, Ask,
+ * A browser whose reader set its text to twice the usual size. Home, a stock's page and every page under it, Market, How Lyra's AI works, Plan a trade, Radar, Portfolio, the watchlist, Ask,
  * Saved, Updates, Account, Settings, Calculators, Guides, Goal, New listings, Calendar, Small caps, World, Economy, Commodities, signing in, Support, the legal pages, the briefing sign-up and two of Portfolio's own pages grow their words with it, and nothing runs off the side or is cut off by its box. A page that does not follow the setting yet is as it was.
  * An iPhone's own setting is read another way (text-size.test.ts), and needs a real iPhone to check.
  */
@@ -115,7 +115,7 @@ const GOAL = ['/goal', '/goal/pictures', '/goal/why', '/portfolio/after-tax', '/
 for (const [paths, widths] of [
   [['/ask', '/saved', '/updates', '/updates/read', '/account', '/settings', '/settings/rules'], [320, 375, 430, 1280]],
   [['/calculators', '/education', '/education/topics/rsi', '/education/lesson/reading-a-chart/4'], [320, 375, 430, 1280]],
-  [['/ipos', '/calendar', '/small-caps'], [320, 375, 430, 1280]],
+  [['/ipos', '/calendar', '/small-caps', '/plan', '/plan?names=all'], [320, 375, 430, 1280]],
   // A visitor has no counted stories, so tests/signed-in/larger-text.shots.ts opens the news and its coverage in full.
   [['events', 'evidence', 'fair-value', 'first-and-newest', 'industry', 'news', 'coverage', 'more', 'more?open=read,metrics,figures,insider,prices,outcomes'].map((page) => `/tickers/NVDA/${page}`), [320, 375, 1280]],
   [['/economy', '/economy/cpi', '/economy/chart-pack', '/economy/how-to-read', '/commodities', '/commodities/copper'], [320, 375, 430, 1280]],
@@ -146,6 +146,29 @@ for (const [paths, widths] of [
       expect(await faults(page)).toEqual([]);
     });
   }
+}
+
+for (const width of [320, 375, 1280]) {
+  test(`a plan with its figures holds twice the text at ${width}`, async ({ page }, info) => {
+    await page.setViewportSize({ width, height: 844 });
+    await asReturningVisitor(page);
+    await page.addInitScript(() => localStorage.setItem('lyra.tourSeen', 'true'));
+    await page.goto('/plan');
+    await page.getByRole('textbox', { name: 'Ticker or company' }).fill('NVDA');
+    await page.getByRole('textbox', { name: 'Ticker or company' }).press('Enter');
+    await page.getByRole('textbox', { name: 'Price you would buy at' }).fill('100');
+    // With only a buy price, a row asks for the rest in words.
+    await expect(page.getByText('Add a stop and a target').first()).toBeVisible();
+    expect(await faults(page)).toEqual([]);
+    expect(await pastCard(page)).toEqual([]);
+    await page.getByRole('textbox', { name: 'Get out at (stop)' }).fill('90');
+    await page.getByRole('textbox', { name: 'Hope to sell at' }).fill('125');
+    await expect(page.locator('[data-plan-line]')).toBeVisible();
+    await page.locator('main summary').filter({ hasText: /^More/ }).click();
+    await page.screenshot({ path: `import-shots/larger-text-a-plan-${info.project.name}-${width}.png`, fullPage: true });
+    expect(await faults(page)).toEqual([]);
+    expect(await pastCard(page)).toEqual([]);
+  });
 }
 
 for (const name of ['Compound interest', 'Dividends', 'Position size', 'Growth rate', 'Dollar-cost averaging', 'Profit target']) {
