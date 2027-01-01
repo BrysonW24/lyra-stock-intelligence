@@ -88,7 +88,8 @@ it('reconciles Microsoft Q4 revenue growth using the comparatives in the same 10
   const nine = filing('0001193125-26-191507', '2026-04-29');
   const annual = [flow(year, '2026-06-30', 331_839 * million, '2025-07-01'), flow(year, '2025-06-30', 281_724 * million, '2024-07-01')];
   const currentNine = flow(nine, '2026-03-31', 241_832 * million, '2025-07-01');
-  const priorNine = flow(nine, '2025-03-31', 205_283 * million, '2024-07-01');
+  const priorNineTotal = 205_283 * million;
+  const priorNine = flow(nine, '2025-03-31', priorNineTotal, '2024-07-01');
   const facts = factsOf({ RevenueFromContractWithCustomerExcludingAssessedTax: [...annual, currentNine, priorNine] });
   const quarters = quarterlyFigures(facts);
   const [q4] = quarterlyPerformance(facts, quarters, false);
@@ -96,7 +97,7 @@ it('reconciles Microsoft Q4 revenue growth using the comparatives in the same 10
   expect(q4?.growth).toBeCloseTo((90_007 / 76_441 - 1) * 100, 8);
 
   const differentReport = { ...priorNine, accn: q1.accession, filed: q1.filed };
-  const conflicted = { ...priorNine, val: priorNine.val + million };
+  const conflicted = { ...priorNine, val: priorNineTotal + million };
   const noPriorQuarter = { ...priorNine, val: annual[1]!.val };
   for (const prior of [[differentReport], [priorNine, conflicted], [noPriorQuarter]]) {
     const changed = factsOf({ RevenueFromContractWithCustomerExcludingAssessedTax: [...annual, currentNine, ...prior] });
