@@ -17,7 +17,9 @@
  *   No trades is nought: the filings were read.
  * - awards: net US federal contract dollars over two years, against the company's market value. None won is nought, but
  *   only for a company that was matched to a contract record.
- * - chain: how far its links of the AI supply chain have moved over about three months.
+ * - chain: how far its links of the AI supply chain have moved over about three months. A person put each company on its
+ *   links (contracts/world/instruments.json), and no filing was read for it. So a company on no link is one Lyra holds
+ *   nothing for, never one with no suppliers or customers.
  * - theme: the same for its wider themes, or for its industry when it is in no theme.
  *   In both, everyone in a group has the group's one figure, so equal places. Without its own price each would have a
  *   slightly different one, in the exact reverse of how they did: the company that fell most would have the best others.
@@ -325,7 +327,8 @@ function neighbours({ sessions }: StoredFactors, now: Date, wanted: (theme: stri
   return (symbol) => {
     const own = instrumentOf(symbol, stocks);
     const themes = (own?.themes ?? []).filter(wanted);
-    if (!themes.length) return { missing: 'not-applicable' };
+    // Nobody has placed it. That is a gap in Lyra's list, not a fact about the company.
+    if (!themes.length) return NONE;
     const groups = themes
       .map((theme) => {
         const members = stocks.filter((i) => i.themes?.includes(theme));

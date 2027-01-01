@@ -118,7 +118,8 @@ describe('the nine factors', () => {
       // Placed by the others' moves, the one that rose most would be last.
       expect(SYMBOLS.map((symbol) => read[symbol]!.figures.groupMovedPct)).toEqual(SYMBOLS.map(() => 25));
       expect(SYMBOLS.map((symbol) => read[symbol]!.value)).toEqual(SYMBOLS.map(() => 0));
-      expect(read.X).toMatchObject({ value: null, missing: 'not-applicable' });
+      // X is in the list on no link, and Z is not in the list. Nobody has looked, so neither is a true absence.
+      for (const symbol of ['X', 'Z']) expect(read[symbol]).toMatchObject({ value: null, missing: 'not-collected', figures: {} });
       expect(readingsOf('theme', { symbols: ['X'], sessions }, instruments).X).toMatchObject({ value: null, missing: 'not-collected' });
     });
 
