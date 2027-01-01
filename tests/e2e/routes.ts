@@ -48,6 +48,7 @@ export const DYNAMIC: Record<string, string> = {
   '/tickers/[symbol]/evidence': '/tickers/NVDA/evidence',
   '/tickers/[symbol]/fair-value': '/tickers/NVDA/fair-value',
   '/tickers/[symbol]/industry': '/tickers/NVDA/industry',
+  '/tickers/[symbol]/counted': '/tickers/NVDA/counted',
   '/tickers/[symbol]/first-and-newest': '/tickers/NVDA/first-and-newest',
   '/tickers/[symbol]/more': '/tickers/NVDA/more',
   '/tickers/[symbol]/news': '/tickers/NVDA/news',

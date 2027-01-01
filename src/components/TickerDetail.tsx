@@ -67,6 +67,8 @@ interface TickerDetailProps {
   whereItSits?: ReactNode;
   /** "Fair-value estimate" (stock-fair-value-marks-v3.html), drawn after it; absent while its switch is off. */
   fairValue?: ReactNode;
+  /** The price among the other companies' (free-cash-and-price-spread-v3.html), after what it is worth; absent for a name that is not compared. */
+  priceSpread?: ReactNode;
   money?: ReactNode;
   /** "The score over time" (company-page-dots-v3.html), under the score; absent for a sample row, and not drawn while the name has no new price. */
   scoreLine?: ReactNode;
@@ -92,7 +94,7 @@ interface TickerDetailProps {
   sourceLine?: ReactNode;
 }
 
-export function TickerDetail({ signal, intel, book, position, results, yours = false, watching = false, tradeCheck = false, now, series, earlier, chartLevel, paid, risks = [], goal, evidence, whatItDoes, whoRunsIt, whereItSits, fairValue, money, scoreLine, doing, newsUsual, newsTalk, whatIsNew, watchTags, lesson, ask, sourceLine }: TickerDetailProps) {
+export function TickerDetail({ signal, intel, book, position, results, yours = false, watching = false, tradeCheck = false, now, series, earlier, chartLevel, paid, risks = [], goal, evidence, whatItDoes, whoRunsIt, whereItSits, fairValue, priceSpread, money, scoreLine, doing, newsUsual, newsTalk, whatIsNew, watchTags, lesson, ask, sourceLine }: TickerDetailProps) {
   const mode = intel.pageMode;
   const unread = unreadPrice(signal, mode);
   // No new price: said first, before the price, and no move is shown, because it would be an older day's.
@@ -121,9 +123,9 @@ export function TickerDetail({ signal, intel, book, position, results, yours = f
     // the top bar (65px), that row (45px) and the 12px between cards.
     <section className="flex flex-col gap-[12px] [&_[data-jump]]:scroll-mt-[calc(122px+env(safe-area-inset-top))] [&_[data-jump]]:outline-none">
       {/* ticker-v3.html's order on a phone: who, the row of jumps (v4-13), the price with its dated chart (v3 review) and the next results day, your position (v4-06), what could go wrong, the two buttons, the pretend trade, why it is one to watch with the score, the score over time,
-          how much Lyra has read, what the company does, who runs it, where it sits, its fair-value estimate, how it makes money, how it is doing, news this week against usual, news, what is new, the rest of your book, More about, the source line. That is the DOM order, so
+          how much Lyra has read, what the company does, who runs it, where it sits, its fair-value estimate, its price among the others, how it makes money, how it is doing, news this week against usual, news, what is new, the rest of your book, More about, the source line. That is the DOM order, so
           the keyboard and a screen reader meet it as a phone shows it. On a laptop it is two columns under the
-          name: the price and the reading on the left; the buttons, your position, who runs it, where it sits, its fair-value estimate, how it makes money, More about and the source line on
+          name: the price and the reading on the left; the buttons, your position, who runs it, where it sits, its fair-value estimate, its price among the others, how it makes money, More about and the source line on
           the right. The price card spans the buttons' row and the one under it, so a tall price card grows that
           row and never the buttons', and each column's cards stay 12px apart. */}
       {/* The who row opens More about this name, with the kit's chevron; Back there returns here. */}
@@ -191,6 +193,7 @@ export function TickerDetail({ signal, intel, book, position, results, yours = f
           {whoRunsIt ? <div className="min-w-0 empty:hidden lg:hidden" data-testid="ticker-who-runs-phone" data-jump="who-runs">{whoRunsIt}</div> : null}
           {whereItSits ? <div className="min-w-0 empty:hidden lg:hidden" data-testid="ticker-where-phone">{whereItSits}</div> : null}
           {fairValue ? <div className="min-w-0 empty:hidden lg:hidden" data-testid="ticker-fair-value-phone">{fairValue}</div> : null}
+          {priceSpread ? <div className="min-w-0 empty:hidden lg:hidden" data-testid="ticker-price-spread-phone">{priceSpread}</div> : null}
           {money ? <div className="min-w-0 empty:hidden lg:hidden" data-testid="ticker-money-phone" data-jump="money">{money}</div> : null}
           {doing}
           <div className="grid min-w-0 gap-[12px] empty:hidden" data-jump="news">
@@ -209,6 +212,7 @@ export function TickerDetail({ signal, intel, book, position, results, yours = f
           {whoRunsIt ? <div className="min-w-0 empty:hidden max-lg:hidden" data-testid="ticker-who-runs-laptop" data-jump="who-runs">{whoRunsIt}</div> : null}
           {whereItSits ? <div className="min-w-0 empty:hidden max-lg:hidden" data-testid="ticker-where-laptop">{whereItSits}</div> : null}
           {fairValue ? <div className="min-w-0 empty:hidden max-lg:hidden" data-testid="ticker-fair-value-laptop">{fairValue}</div> : null}
+          {priceSpread ? <div className="min-w-0 empty:hidden max-lg:hidden" data-testid="ticker-price-spread-laptop">{priceSpread}</div> : null}
           {money ? <div className="min-w-0 empty:hidden max-lg:hidden" data-testid="ticker-money-laptop" data-jump="money">{money}</div> : null}
           <div data-testid="ticker-about-row" data-jump="more">
             <ListCard label={`More about ${signal.symbol}`}>
