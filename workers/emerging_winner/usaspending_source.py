@@ -98,9 +98,6 @@ GENERIC_SINGLE_TOKENS = frozenset({
 })
 _MIN_SINGLE_TOKEN_LEN = 8
 
-# No-match reasons given without asking USAspending.
-_NEVER_SEARCHED = frozenset({"generic_single_token", "empty_normalized_name"})
-
 # EDGAR state-of-incorporation markers ("/DE/", "/MD", "/NEW/") that ride on registrant titles.
 _STATE_MARKER_RE = re.compile(r"/[A-Z]{2,4}/?")
 _NON_ALNUM_RE = re.compile(r"[^A-Z0-9]+")
@@ -496,6 +493,10 @@ def net_from_source(recipient_id: str, as_of: str, *, window_days: int = 730, ti
 
 
 # --- composition: the government domain's context ------------------------------------------------
+
+# No-match reasons given without asking USAspending.
+_NEVER_SEARCHED = frozenset({"generic_single_token", "empty_normalized_name"})
+
 
 def government_features(cik: int, company_name: str, cache_dir: str, as_of: str, *,
                         window_days: int = 730, cached_only: bool = False, timeout: int = 30,
