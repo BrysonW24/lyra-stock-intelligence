@@ -10,6 +10,7 @@ import {
   type ThemeCompany,
 } from '@/lib/world-radar';
 import type { SignalRow } from '@/types/scanner';
+import { comparedDelta } from '@/lib/score-comparison';
 import { isKnown, knownScores } from '@/lib/score-words';
 
 export type SmallCapSourceTier = 'official-primary' | 'market-data' | 'news-alt' | 'social-risk';
@@ -167,7 +168,7 @@ function governmentHighlights(company: ScoredCompany): string[] {
 }
 
 function governmentScore(company: ScoredCompany): number {
-  const theme = getTheme(company.theme);
+  const theme = getTheme(company.scoredAs?.theme ?? company.theme);
   // Highlights are listed for the reader and add no points: most award and smart-money rows are curated examples.
   return clamp(company.evidence * 0.55 + (theme?.policySupport ?? 50) * 0.25);
 }
@@ -176,7 +177,8 @@ function buyerVolumeScore(signal?: SignalRow): number {
   if (!signal) return 45;
   const volumeRatio = Math.min(3, Math.max(0, signal.volumeRatio || 0));
   const volumeComponent = (volumeRatio / 3) * 70;
-  const deltaComponent = Math.max(0, Math.min(30, signal.scoreDelta || 0) * 2);
+  // A change that spans a missing trading day is not one day's rise, so it adds nothing.
+  const deltaComponent = Math.max(0, Math.min(30, comparedDelta(signal) || 0) * 2);
   return clamp(volumeComponent + deltaComponent);
 }
 
@@ -191,7 +193,7 @@ function technicalScore(signal?: SignalRow): number {
 }
 
 function verticalScore(company: ScoredCompany): number {
-  const theme = getTheme(company.theme);
+  const theme = getTheme(company.scoredAs?.theme ?? company.theme);
   return clamp(company.score.themeFit * 0.35 + (theme?.smallCapOpportunity ?? 50) * 0.35 + (theme?.capitalFlow ?? 50) * 0.2 + (theme?.policySupport ?? 50) * 0.1);
 }
 

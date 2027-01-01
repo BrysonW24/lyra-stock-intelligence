@@ -495,3 +495,65 @@ def test_full_unmarked_page_does_not_establish_a_complete_net(monkeypatch):
     assert us._fetch_transactions("synthetic")["truncated"] is True
     response["page_metadata"] = {"hasNext": False}
     assert us._fetch_transactions("synthetic")["truncated"] is False
+
+
+# --- a company with more changes than the capped list holds ----------------------------------------
+
+def _busy_company(total):
+    """More changes than the cap in the window, and the source's own answer for the whole of it."""
+    asked = []
+
+    def post(url, payload, **_):
+        asked.append((url, payload))
+        if url == us.RECIPIENT_SEARCH_URL:
+            return _recipient_response([{"id": "halden-P", "uei": "HALDENUEI001", "name": "HALDEN COMPUTE INC",
+                                         "recipient_level": "P", "amount": 900.0}])
+        if isinstance(total, Exception):
+            raise total
+        return total
+    return asked, post
+
+
+def _one_change_read(monkeypatch, *, truncated):
+    monkeypatch.setattr(us, "_fetch_transactions", lambda rid, **_: {
+        "recipient_id": rid, "fetched_through": "2026-12-31", "truncated": truncated,
+        "transactions": [{"action_date": "2026-12-01", "amount_usd": 10.0, "award_id": "A1", "replay_checked": True}]})
+
+
+def _read(tmp_path, **kwargs):
+    return government_features(1, "Halden Compute Inc", str(tmp_path), "2026-12-31", **kwargs)
+
+
+def test_a_cut_list_takes_the_sources_own_total_for_the_same_days(monkeypatch, tmp_path):
+    asked, post = _busy_company({"results": [{"aggregated_amount": 900.5}, {"aggregated_amount": -100.25}, {"aggregated_amount": 0}]})
+    monkeypatch.setattr(us, "_post_json", post)
+    _one_change_read(monkeypatch, truncated=True)
+    got = _read(tmp_path)
+    assert got["obligations_2y_usd"] == 800.25
+    url, payload = asked[-1]
+    assert url == us.TOTAL_URL
+    assert payload["filters"]["recipient_id"] == "halden-P"
+    # 730 days, both ends counted: the day 730 before the last is outside, as in the list's own sum.
+    assert payload["filters"]["time_period"] == [{"start_date": "2025-01-01", "end_date": "2026-12-31"}]
+
+
+@pytest.mark.parametrize("total", [RuntimeError("403"), {"results": []}, {}, {"results": [{"aggregated_amount": None}]},
+                                   {"results": [{"aggregated_amount": float("nan")}]}])
+def test_no_whole_answer_leaves_the_net_unknown_and_never_the_part_read(monkeypatch, tmp_path, total):
+    _, post = _busy_company(total)
+    monkeypatch.setattr(us, "_post_json", post)
+    _one_change_read(monkeypatch, truncated=True)
+    got = _read(tmp_path)
+    assert got["available"] is True and got["award_count_2y"] == 1
+    assert got["obligations_2y_usd"] is None
+    # A rebuild from stored files never asks.
+    _no_network(monkeypatch)
+    assert _read(tmp_path, cached_only=True)["obligations_2y_usd"] is None
+
+
+def test_a_list_read_to_its_end_asks_for_no_total(monkeypatch, tmp_path):
+    asked, post = _busy_company(AssertionError("asked for a total"))
+    monkeypatch.setattr(us, "_post_json", post)
+    _one_change_read(monkeypatch, truncated=False)
+    assert _read(tmp_path)["obligations_2y_usd"] == 10.0
+    assert [url for url, _ in asked] == [us.RECIPIENT_SEARCH_URL]

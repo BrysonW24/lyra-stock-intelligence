@@ -79,13 +79,13 @@ describe('an opened holding on an account', () => {
   });
 
   it('is two columns on a laptop: the worth, line and state, then the figures, plan, dividends, trades, Open and More', async () => {
-    const area = one(withHolding({ riskState: 'elevated_risk', explanation: { ...holding.explanation, riskNotes: ['Setup score fell from 71 to 55.'] } }));
+    const area = one(withHolding({ riskState: 'elevated_risk', scoreDelta: -16 }));
     const columns = area.querySelector('[data-holding-columns]') as HTMLElement;
     expect(columns.className.split(/\s+/)).toEqual(expect.arrayContaining(['gap-[16px]', 'lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]']));
     const [left, right] = [...columns.children] as HTMLElement[];
     expect(columns.children).toHaveLength(2);
     expect(left!.querySelector('[data-holding-worth]')).toBeTruthy();
-    expect(within(left!).getByTestId('state-notice').textContent).toContain('Setup score fell from 71 to 55.');
+    expect(within(left!).getByTestId('state-notice').textContent).toContain('Its score fell 16 to 50.');
     await waitFor(() => expect(right!.textContent).toContain('No plan written yet'));
     const words = right!.textContent!;
     const places = ['You hold', 'Your plan', 'Dividends', 'Trades', 'Open NVDA', 'More'].map((part) => words.indexOf(part));

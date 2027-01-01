@@ -1,15 +1,17 @@
 'use client';
 
 import { reviewedPublicationHost } from '@/lib/theme-publication-hosts';
-import { Sentences } from '@/components/Sentences';
+import { Sentences, SentencesText } from '@/components/Sentences';
 import { Action, KeyValueLine, ListCard, Notice, PlainRow } from '@/components/ScreenKit';
 import { oneScale, percentFromStart } from '@/components/ScreenKitCharts';
 import { DataUnavailable } from '@/components/DataUnavailable';
+import { SourceLink } from '@/components/SourceLink';
 import { OpeningRow, PageHeader } from '@/components/ScreenKitForms';
 import { LineRoom, LinedList } from '@/components/radar/LinedList';
 import type { RowCloses } from '@/components/radar/useRowCloses';
 import { useSmallCapCloses } from '@/components/smallcaps/useSmallCapCloses';
 import { ThemeScores } from '@/components/themes/ThemeScores';
+import { listedAbroad } from '@/components/themes/listed-abroad';
 import { ThemeToday } from '@/components/themes/ThemeToday';
 import { useState } from 'react';
 import { useKeptOpen } from '@/components/themes/use-kept-open';
@@ -18,11 +20,13 @@ import { ScoreLabel } from '@/components/track-record/ScoreLabel';
 import { TickerLogo } from '@/components/TickerLogo';
 import { RESEARCH_AS_OF, RESEARCH_MONTH } from '@/lib/research-as-of';
 import { ResearchCheck } from '@/components/themes/ResearchCheck';
-import { writtenDay } from '@/lib/local-day';
+import type { FilingQuestions } from '@/lib/theme-filings';
+import { localDayIso, writtenDay } from '@/lib/local-day';
 import { noScoreReading, type NoScore } from '@/lib/no-score';
+import { roleBasis, themeDefinition, type ThemeDefinition } from '@/lib/theme-library';
+import { formatSharePrice } from '@/lib/format';
 import { noTickerPageWords, type TickerPageState } from '@/lib/scan-coverage';
 import {
-  EXPOSURE_WORDS,
   FILING_CAVEAT,
   SIZE_WORDS,
   STATE_WORDS,
@@ -39,6 +43,7 @@ import {
   capitalEventSource,
   capitalEventWords,
   scoreParts,
+  themeTie,
 } from '@/lib/world-radar';
 
 const publicationDay = new Intl.DateTimeFormat('en-AU', {
@@ -61,6 +66,8 @@ export function themePublication(url: string | undefined, date: string | undefin
 
 interface ThemeDossierProps {
   theme: Theme;
+  /** What new SEC filings put in question here. Null when none could be read. */
+  filings?: FilingQuestions | null;
   /** Where Back goes: the theme's own page when this is its longer idea, else the theme list. */
   backHref?: string;
   nodes: SupplyChainNode[];
@@ -164,6 +171,30 @@ function DetailBlock({ label, body, tone = 'text-ink-3' }: { label: string; body
   );
 }
 
+/** What the theme covers and what it leaves out, under the longer idea. */
+function WhatCounts({ definition }: { definition: ThemeDefinition }) {
+  const { includes, excludes, aliases, example, version, reviewed } = definition;
+  const list = (items: string[]) => <ul className="text-sub text-ink-2">{items.map((item) => <li key={item}>{item}</li>)}</ul>;
+  return (
+    <div className="mt-3 space-y-2">
+      <div><p className="text-xs font-semibold text-ink">What counts</p>{list(includes)}</div>
+      <div><p className="text-xs font-semibold text-ink">What is left out</p>{list(excludes)}</div>
+      <div><p className="text-xs font-semibold text-ink">A clear example</p><p className="text-sub text-ink-2">{example.why}</p></div>
+      <div><p className="text-xs font-semibold text-ink">Also called</p><p className="text-sub text-ink-2">{aliases.join(', ')}</p></div>
+      <p className="text-xs text-ink-3">A theme is Lyra’s own grouping.</p>
+      <p className="text-xs text-ink-3">It is not the industry a company files under.</p>
+      <p className="text-xs text-ink-3">Definition {version} · checked {writtenDay(reviewed)}</p>
+    </div>
+  );
+}
+
+/** Whether a dated publication stands behind a company's role, and when the role is due another look. */
+function RoleSource({ company }: { company: ScoredCompany }) {
+  const basis = roleBasis(company, localDayIso(new Date(Date.now())));
+  if (basis.kind === 'lyra-view') return <p className="text-xs text-ink-3"><Sentences plain headline="Lyra’s own view." lines={['No dated source.']} /></p>;
+  return <p className="text-xs text-ink-3">{basis.overdue ? 'Role review overdue since' : 'Role review due'} {writtenDay(basis.due)}</p>;
+}
+
 function RiskList({ risks }: { risks: string[] }) {
   return (
     <ul className="mt-0.5 space-y-0.5">
@@ -197,19 +228,20 @@ const HELD_OPEN = '\u00a0';
 const MOVE_COLOUR = { up: 'text-positive', down: 'text-negative-soft', flat: 'text-ink-2' } as const;
 
 /** A company's last close over that day's move, at the end of its row. One with no close says so. */
-function RowFigure({ closes, reading }: { closes?: RowCloses; reading: boolean }) {
+function RowFigure({ closes, reading, abroad }: { closes?: RowCloses; reading: boolean; /** For a listing outside the US and Australia: its price in its own money, and where it trades. */ abroad?: { price: string; place: string } }) {
   if (!closes && !reading) return <span className="shrink-0 text-right text-sub text-ink-3">Price not read</span>;
   return (
     <span className="shrink-0 text-right font-mono tabular-nums">
-      <span className="block text-body font-semibold text-ink">{closes?.price.value ?? HELD_OPEN}</span>{' '}
-      <span className={`block text-sub font-semibold ${MOVE_COLOUR[closes?.price.tone ?? 'flat']}`}>{closes ? closes.price.sub : HELD_OPEN}</span>
+      <span className="block text-body font-semibold text-ink">{closes ? abroad?.price ?? closes.price.value : HELD_OPEN}</span>{' '}
+      <span className={`block text-sub font-semibold ${MOVE_COLOUR[closes?.price.tone ?? 'flat']}`}>{closes ? `${abroad ? `${abroad.place}, ` : ''}${closes.price.sub}` : HELD_OPEN}</span>
     </span>
   );
 }
 
-export function ThemeDossier({ theme, backHref = '/themes', nodes, companies, events, tickerPages = {}, noScores = {}, investors: allInvestors, investorsFailed = false, filingsConnected = true, scanFailed = false }: ThemeDossierProps) {
+export function ThemeDossier({ theme, filings, backHref = '/themes', nodes, companies, events, tickerPages = {}, noScores = {}, investors: allInvestors, investorsFailed = false, filingsConnected = true, scanFailed = false }: ThemeDossierProps) {
   // Only managers whose filing is stored are shown, each with its quarter. A hand-typed list is never passed off as a filing.
   const investors = allInvestors.filter((i) => i.source === 'sec');
+  const definition = themeDefinition(theme.slug);
   const [openNode, setOpenNode] = useState<string | null>(null);
   const [{ company: openCompany, all: allCompanies }, keepOpen] = useKeptOpen();
 
@@ -244,9 +276,10 @@ export function ThemeDossier({ theme, backHref = '/themes', nodes, companies, ev
             <KeyValueLine label="Years it covers" value={theme.horizon.replace('-', ' to ')} />
             <KeyValueLine label="Stage in the research" value={researchStage(theme.maturity)} />
           </div>
+          {definition ? <WhatCounts definition={definition} /> : null}
         </details>
       </section>
-      <ResearchCheck slug={theme.slug} />
+      <ResearchCheck slug={theme.slug} filings={filings} />
       <ThemeScores theme={theme} />
       {theme.bottlenecks.length > 0 && (
         <ListCard title="Bottlenecks">
@@ -262,6 +295,8 @@ export function ThemeDossier({ theme, backHref = '/themes', nodes, companies, ev
           const open = openCompany === company.symbol;
           const what = whatItDoes(company);
           const closes = read.rows[company.symbol];
+          const abroad = listedAbroad(company.symbol);
+          const lastClose = read.closes[company.symbol]?.points.at(-1)?.value;
           const publication = themePublication(company.sourceUrl, company.sourceDate);
           const futureSource = company.sourceDate && Date.parse(company.sourceDate) > Date.now();
           const published = publication && company.sourceDate
@@ -283,15 +318,29 @@ export function ThemeDossier({ theme, backHref = '/themes', nodes, companies, ev
                   <span data-company className="block break-words text-xs text-ink-3">{company.name}</span>
                 </span>{' '}
                 {lines ? <LineRoom values={drawn.get(company.symbol)} range={range} /> : null}
-                <RowFigure closes={closes} reading={read.status === 'reading'} />
+                <RowFigure closes={closes} reading={read.status === 'reading'} abroad={abroad && lastClose !== undefined ? { price: formatSharePrice(lastClose, abroad.currency), place: abroad.place } : undefined} />
               </button>
               {open && (
                 <div className="mb-3 space-y-2 rounded-control bg-ground p-[12px]">
                   <div className="space-y-1 text-sub">
                     <KeyValueLine label="Company size" value={SIZE_WORDS[company.sizeBucket]} />
-                    <KeyValueLine label="Tie to the theme" value={company.themeTieNote ?? EXPOSURE_WORDS[company.exposure]} />
+                    <KeyValueLine label="Tie to the theme" value={themeTie(company)} />
                   </div>
-                  <p className="text-xs text-ink-3">Lyra assessed this role in {RESEARCH_AS_OF}.</p>
+                  {abroad ? (
+                    <div className="text-xs text-ink-3">
+                      <p>{`It trades in ${abroad.place}, in ${abroad.money}.`}</p>
+                      <p>{`Lyra does not keep ${abroad.place}'s trading days, so it gives no day's move.`}</p>
+                      <p>It is not in the theme&apos;s average.</p>
+                    </div>
+                  ) : null}
+                  <p className="text-xs text-ink-3">{company.roleChecked ? `Lyra checked this role on ${writtenDay(company.roleChecked)}.` : `Lyra assessed this role in ${RESEARCH_AS_OF}.`}</p>
+                  <RoleSource company={company} />
+                  {company.openQuestion ? (
+                    <div>
+                      <p className="text-xs font-semibold uppercase tracking-[0.12em] text-ink-3">Open question</p>
+                      <p className="mt-0.5 text-xs leading-snug text-ink-title"><SentencesText text={company.openQuestion} /></p>
+                    </div>
+                  ) : null}
                   {what ? <DetailBlock label="What it does" body={what} /> : null}
                   <DetailBlock label="The research so far" body={STATE_WORDS[company.score.state]} />
                   {/* A button must lead somewhere: the stock page only for a name the scan carries, and otherwise the words that say why not. */}
@@ -311,7 +360,7 @@ export function ThemeDossier({ theme, backHref = '/themes', nodes, companies, ev
                       Original publication · {published} <ArrowUpRight size={16} aria-hidden="true" />
                     </a>
                   )}
-                  {publication && company.sourceDate && company.sourceDate.slice(0, 7) > RESEARCH_MONTH && (
+                  {publication && company.sourceDate && !(company.roleChecked && company.roleChecked >= company.sourceDate) && company.sourceDate.slice(0, 7) > RESEARCH_MONTH && (
                     <p className="text-xs text-ink-3"><Sentences plain headline={`Published after Lyra’s ${RESEARCH_AS_OF} role assessment.`} lines={['Review this later source separately.']} /></p>
                   )}
                   <div>
@@ -335,10 +384,10 @@ export function ThemeDossier({ theme, backHref = '/themes', nodes, companies, ev
           );
         })}
         {companies.length > shownCompanies.length ? <PlainRow tall chevron name={`Show all ${companies.length}`} onClick={() => keepOpen({ all: true })} /> : null}
-        <PlainRow tall chevron name="See who supplies whom" href={`/supply-chain?theme=${theme.slug}`} />
+        <PlainRow tall chevron name="See the supply chain" href={`/supply-chain?theme=${theme.slug}`} />
       </LinedList>
 
-      {/* The render stops at See who supplies whom. The rest of the dossier waits one tap deeper, a row each. */}
+      {/* The render stops at See the supply chain. The rest of the dossier waits one tap deeper, a row each. */}
       <ListCard label="More about this theme">
         <OpeningRow name={`The case in ${RESEARCH_AS_OF}`}>
           <p className="text-sub text-ink-2">{theme.whyNow}</p>
@@ -376,7 +425,7 @@ export function ThemeDossier({ theme, backHref = '/themes', nodes, companies, ev
                         {!open && <p className="text-xs text-ink-3">{node.description}</p>}
                       </div>
                     </div>
-                    <ChevronDown size={14} className={`shrink-0 text-ink-3 transition-transform ${open ? 'rotate-180' : ''}`} />
+                    <ChevronDown aria-hidden size={14} className={`shrink-0 text-ink-3 transition-transform ${open ? 'rotate-180' : ''}`} />
                   </button>
                   {open && (
                     <div className="space-y-2 border-t border-line px-2.5 py-2">
@@ -424,7 +473,7 @@ export function ThemeDossier({ theme, backHref = '/themes', nodes, companies, ev
                   <p className="text-sub font-semibold text-ink">{amount ? `${amount} ${words}` : `${words.charAt(0).toUpperCase()}${words.slice(1)}`}</p>
                   <p className="text-xs text-ink-3">{event.actor} · {writtenDay(event.date)}</p>
                   <p className="mt-1 text-sub text-ink-2">{event.summary}</p>
-                  <p className="mt-1 text-xs text-ink-3">{capitalEventSource(event)}</p>
+                  <SourceLink name={capitalEventSource(event)} href={event.sourceUrl} className="mt-1" />
                 </li>
               );
             })}

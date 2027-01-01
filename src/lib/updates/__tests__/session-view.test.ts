@@ -32,6 +32,11 @@ describe('the figures Updates draws as rows', () => {
     expect(symbols(view.left)).toEqual(['DDD']);
   });
 
+  it('carries how many names are listed, read or not', () => {
+    expect(sessionView({ rows, listed: 99 }, 'worker').listed).toBe(99);
+    expect(sessionView({ rows }, 'worker').listed).toBeUndefined();
+  });
+
   it('does not turn missing or non-comparable closes into market breadth', () => {
     const complete = rows[0]!;
     const missing = { ...complete, symbol: 'MISSING', stock_candles: [] };

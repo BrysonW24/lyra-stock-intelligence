@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getInsiderFilings, getInsiderFilingsKept } from '../insider-filings';
 import { insiderLine } from '@/lib/ticker-more';
 
@@ -15,7 +15,9 @@ const sell = { ...buy, url: 'https://www.sec.gov/Archives/edgar/data/77/2/b.xml'
   transactions: [{ date: '2026-12-09', side: 'sell', shares: 1, price_usd: 10, value_usd: 10 }] };
 const stored = (payload: Record<string, unknown>) => mocks.rows.mockResolvedValue({ data: [{ predicted_at: '2026-12-12T00:00:00Z', payload }], error: null });
 
-beforeEach(() => vi.clearAllMocks());
+// The scans below were saved on 12 Dec: read three days later, they are recent.
+beforeEach(() => { vi.clearAllMocks(); vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-15T00:00:00Z') }); });
+afterEach(() => { vi.useRealTimers(); });
 
 describe('stored Form 4 disclosure', () => {
   it('labels detailed buy and sale as partial when one capped filing was not read', async () => {

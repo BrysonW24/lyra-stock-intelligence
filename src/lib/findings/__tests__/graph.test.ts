@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildInvestigationGraph } from '../graph';
+import { buildInvestigationGraph, supplyLinks } from '../graph';
 import type { Entity, EvidenceItem, Finding, Relationship } from '../types';
 
 /**
@@ -66,6 +66,20 @@ describe('buildInvestigationGraph', () => {
       expect(edge.evidenceIds).toEqual(['e1']);
       expect(edge.confidence).toBe(0.4);
     }
+  });
+
+  it('does not raise confidence from a claim that cites no record, in either input order', () => {
+    const rel = (confidence: number, evidenceIds: string[]): Relationship => ({ fromEntityId: 'NVDA', toEntityId: 'theme:ai', relationshipType: 'supplies', confidence, evidenceIds });
+    const supported = mkFinding('supported', [NVDA, THEME], [rel(0.4, ['e1'])]);
+    supported.evidence = [{ id: 'e1', sourceType: 'filing', sourceName: 'fixture', eventDate: '2026-07-20', freshness: 'recent', confidence: 'medium', summary: 'supported', whyItMatters: 'supported', whatItDoesNotProve: 'Current supply', linkedEntityIds: ['NVDA', 'theme:ai'] }];
+    const bare = mkFinding('bare', [NVDA, THEME], [rel(0.95, [])]);
+    for (const rows of [[supported, bare], [bare, supported]]) {
+      const { edges } = buildInvestigationGraph(rows);
+      expect(edges.map((edge) => [edge.confidence, edge.evidenceIds])).toEqual([[0.4, ['e1']]]);
+      expect(supplyLinks('NVDA', edges)).toEqual([{ id: 'theme:ai', way: 'supplies', sourced: true }]);
+      expect(supplyLinks('theme:ai', edges)).toEqual([{ id: 'NVDA', way: 'supplied-by', sourced: true }]);
+    }
+    expect(supplyLinks('NVDA', buildInvestigationGraph([bare]).edges)).toEqual([{ id: 'theme:ai', way: 'supplies', sourced: false }]);
   });
 
   it('drops a relationship that points at an entity not present in any finding', () => {

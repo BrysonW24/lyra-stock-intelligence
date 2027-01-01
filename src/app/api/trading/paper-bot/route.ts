@@ -5,12 +5,15 @@ import { proposeBotRun, executeBotRun } from '@/lib/trading/paper-bot';
 import { readPracticeEvidence } from '@/lib/trading/practice-evidence';
 import type { OrderIntent } from '@/lib/trading/types';
 import { proposalCredentials } from '@/lib/trading/proposal-credentials';
-import { guardAiRoute } from '@/lib/api/ai-guard';
+import { guardAiRoute, type AiGuardOk } from '@/lib/api/ai-guard';
+import { answerWithBook, practiceRequestLimit } from '@/lib/trading/device-book';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { dispatchNotificationEvent } from '@/lib/notifications/dispatch';
 import { buildPaperOrderIntent } from '@/lib/trading/order-intent-builder';
 import { claimFor, signClaim, verifyClaim } from '@/lib/trading/intent-signing';
 import { alertOwner, SIGN_IN_UNREAD } from '@/lib/trading/paper-account-repo';
+import { PaperIdeaInput } from '@/lib/trading/paper-idea';
+import { buyFromForm } from '@/lib/trading/practice-form';
 
 interface PaperBotRequest {
   action: 'propose' | 'approve' | 'execute';
@@ -19,10 +22,14 @@ interface PaperBotRequest {
   /** The reader's own stop. Only for the loss shown before they approve: nothing is sold at it. */
   stopPrice?: unknown;
   intent?: OrderIntent;
+  /** Where the idea came from, sent with `execute` and kept with a signed-in reader's trade, so Track Record can follow it. */
+  idea?: unknown;
   /** Server-signed capability from the previous step (proposed -> approve, approved -> execute). */
   token?: unknown;
   ai?: { provider: AiProvider; apiKey: string; model?: string };
   tour?: boolean;
+  /** The practice trades this browser keeps, on a site with no accounts. */
+  book?: unknown;
 }
 
 /** A proposal the engine could not make, in words the screen can show. */
@@ -91,9 +98,13 @@ async function dispatchPaperBotNotification(params: {
  * Any attempt to execute a non-approved intent is rejected: AI can never reach a fill.
  */
 export async function POST(request: NextRequest) {
+  const guard = await guardAiRoute<PaperBotRequest>(request, { scope: 'paper-bot', maxBytes: practiceRequestLimit() });
+  if (!guard.ok) return guard.response;
+  return answerWithBook(guard.body.book, () => answer(guard));
+}
+
+async function answer(guard: AiGuardOk<PaperBotRequest>): Promise<NextResponse> {
   try {
-    const guard = await guardAiRoute<PaperBotRequest>(request, { scope: 'paper-bot' });
-    if (!guard.ok) return guard.response;
     const { action, symbol, quantity, intent, token, ai } = guard.body;
     const tour = Boolean(guard.body.tour);
     // caller binds the signed capability so one user's token cannot be replayed by another.
@@ -142,6 +153,7 @@ export async function POST(request: NextRequest) {
         creds: { provider: creds.provider, apiKey: creds.apiKey, model: creds.model, source: creds.source },
         owner: flagOwner,
         identity: caller,
+        kept: guard.authenticated,
         ...(stopPrice === undefined ? {} : { stopPrice }),
       });
       // No verdict means no draft: say why in words, and issue nothing that could be approved.
@@ -201,7 +213,10 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ ok: true, ...run });
       }
 
-      const run = await executeBotRun(intent, flagOwner);
+      const idea = guard.body.idea === undefined ? null : PaperIdeaInput.safeParse(guard.body.idea);
+      if (idea && !idea.success) return NextResponse.json({ ok: false, reason: 'bad_request' });
+      // An idea is only kept in an account, so a visitor's order fills for the page alone, as before.
+      const run = idea && guard.authenticated ? await buyFromForm(intent, flagOwner, idea.data) : await executeBotRun(intent, flagOwner);
       // The account did not keep it: say so in words, with no fill to show and no message sent.
       if (run.status === 'error') return NextResponse.json({ ok: false, reason: run.error ?? 'error' });
       await dispatchPaperBotNotification({ action: 'execute', symbol: intent.symbol, run });

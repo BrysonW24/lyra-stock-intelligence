@@ -24,7 +24,7 @@ export type From<K extends string> = readonly [K, ...K[]];
 export type Slot = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 'quiet';
 
 export type FactIcon =
-  | 'atom' | 'backup' | 'box' | 'broken-lock' | 'bulb' | 'chip' | 'cloud' | 'cog' | 'cross' | 'down' | 'eye' | 'factory' | 'landmark' | 'laptop' | 'link' | 'lock' | 'mail' | 'page' | 'people' | 'spark';
+  | 'atom' | 'backup' | 'box' | 'broken-lock' | 'bulb' | 'calendar' | 'car' | 'chip' | 'clock' | 'cloud' | 'cog' | 'cross' | 'disc' | 'down' | 'eye' | 'factory' | 'globe' | 'landmark' | 'laptop' | 'link' | 'lock' | 'mail' | 'medical' | 'memory' | 'page' | 'pen' | 'people' | 'plus' | 'robot' | 'spark' | 'switch' | 'truck' | 'unknown' | 'up' | 'warning' | 'wave';
 
 export type Chart =
   | { kind: 'split'; parts: readonly { name: string; share: number; icon: FactIcon; slot: Slot }[] }
@@ -45,7 +45,8 @@ export type Chart =
     }
   /** Two figures for one company: its full accounts, and its own figure, which is drawn as an outline. */
   | { kind: 'pair'; full: { value: number; name: string }; own: { value: number; name: string } }
-  | { kind: 'bubbles'; groups: readonly { name: string; finished: boolean; items: readonly { value: number; text: string; name: string }[] }[] }
+  /** A group with its own colour is neither: a licence paid for, say, which is not a purchase. */
+  | { kind: 'bubbles'; groups: readonly { name: string; finished: boolean; slot?: Slot; items: readonly { value: number; text: string; name: string }[] }[] }
   | { kind: 'squares'; count: number; across: number; each: string }
   /** Two amounts as two areas on one scale, for when one is hundreds of times the other. */
   | { kind: 'areas'; big: { value: number; name: string }; small: { value: number; name: string } }
@@ -62,6 +63,41 @@ export type Chart =
   /** How far prices fell, hanging from a line, in per cent. */
   | { kind: 'falls'; rows: readonly { name: string; when: string; pct: number }[] }
   | { kind: 'drawing'; drawing: 'rented-machine' }
+  /** Shares of a whole as blocks: each inner list is one column, as wide as its shares add to. The names are in the rows under it. */
+  | { kind: 'shares'; columns: readonly (readonly { name: string; share: number; icon: FactIcon; slot: Slot }[])[] }
+  /** One figure a year. A year below the one before is orange. `soFar` is an unfinished year, drawn as an outline. */
+  | { kind: 'years'; unit: string; steps: readonly number[]; rows: readonly (readonly [number, number])[]; soFar?: { year: number; value: number; note: string } }
+  /** What was sold, what is forecast next, and several guesses for one later year. `older` is a firm's earlier guess, a ring. */
+  | {
+      kind: 'guesses';
+      years: readonly [number, number];
+      at: number;
+      top: number;
+      unit: string;
+      sold: readonly (readonly [number, number])[];
+      ahead: readonly (readonly [number, number])[];
+      /** `short` is the name on a phone narrower than 375, where the full one would run into the scale. */
+      guesses: readonly { name: string; short?: string; value: number; older?: true }[];
+    }
+  /** One company's same figure in two years, per $100 of sales. */
+  | { kind: 'swing'; rows: readonly [{ name: string; value: number }, { name: string; value: number }] }
+  /** Each year's change on the year before, in per cent, worked out from the yearly figures. */
+  | { kind: 'changes'; rows: readonly (readonly [number, number])[] }
+  /** Out of the same number each time: in the top five of how many funds. */
+  | { kind: 'counts'; of: number; rows: readonly { name: string; count: number; slot: Slot }[] }
+  /** A crowd of squares beside a few, each square the same number of things: 86 to 1. */
+  | { kind: 'crowd'; many: { name: string; count: number; slot: Slot }; few: { name: string; count: number; slot: Slot }; each: string }
+  /** Money by the month it went in, a line a kind. `at` is "2026-02"; `words` is where the name sits so none cover each other. */
+  | {
+      kind: 'timeline';
+      from: string;
+      to: string;
+      /** The months written under it. */
+      marks: readonly string[];
+      lanes: readonly { name: string; slot: Slot; items: readonly { at: string; value: number; text: string; name: string; words: 'left' | 'right' | 'over' | 'under'; finished?: false }[] }[];
+    }
+  /** Growth in per cent against the line it must stay above. A forecast is striped. */
+  | { kind: 'growth'; line: number; rows: readonly { name: string; pct: number; forecast?: true }[] }
   | { kind: 'beats'; count: number; words: string };
 
 export interface Measure { value: number; text: string }
@@ -70,6 +106,10 @@ export interface FactRow<K extends string> {
   title: string;
   second?: Said;
   icon?: FactIcon;
+  /** The colour this row's thing has in the picture above it. */
+  slot?: Slot;
+  /** So many squares of the row's colour, each worth what a square is in the picture above. */
+  squares?: number;
   /** Money that went up or down: an arrow in its own colour before the name, in place of an icon. */
   way?: 'up' | 'down';
   /** A day tile before the name. Not `sure`: expected by then, so its edge is dashed. */
@@ -101,7 +141,8 @@ export interface FactFund<K extends string> {
   name: string;
   /** What the manager charges a year, in per cent. The page writes it as a cost on each $1,000. */
   costPct: number;
-  companies: number;
+  /** Null where the manager's page does not say. */
+  companies: number | null;
   topFivePct?: number;
   /** The day the holdings are for: "23 Dec". */
   holdingsOn: string;
@@ -113,9 +154,12 @@ export interface FactFund<K extends string> {
   from: From<K>;
 }
 
+/** `whole`: the figure is for the whole company, which does much more than this theme, so its dot is hollow. */
+export interface SpreadDot<K extends string> { company: string; kept: number; was?: string; whole?: true; text?: string; from: From<K> }
+
 export type Block<K extends string = string> =
-  | { kind: 'picture'; picture: 'shield' | 'bits'; keys: readonly { name: string; tone: 'bad' | Slot }[]; sentence: Said; from: From<K> }
-  /** The two ways on from What it is: who supplies whom, and the longer idea. */
+  | { kind: 'picture'; picture: 'shield' | 'bits' | 'chip' | 'arm'; keys: readonly { name: string; tone: 'bad' | 'ink' | Slot }[]; sentence: Said; from: From<K> }
+  /** The two ways on from What it is: the supply chain, and the longer idea. */
   | { kind: 'ways' }
   | { kind: 'sentence'; text: Said; from: From<K> }
   | { kind: 'card'; title?: string; label?: string; figure?: string; note?: Said; chart?: Chart; line?: Said; foot?: Said; more?: true; from: From<K> }
@@ -127,7 +171,10 @@ export type Block<K extends string = string> =
       title: string;
       /** The scale runs this far either side of nought. */
       reach: number;
-      rows: readonly { name: string; icon: FactIcon; dots: readonly { company: string; kept: number; from: From<K> }[] }[];
+      /** Every loss sits at one end under "Loss", for when some are bigger than the sales themselves. The scale is then for gains only. */
+      losses?: 'edge';
+      /** `was` is an earlier year of a company already on the line, drawn as a ring. `text` is said in place of a figure too small to give. */
+      rows: readonly { name: string; icon: FactIcon; slot?: Slot; dots: readonly SpreadDot<K>[] }[];
     }
   | { kind: 'companies'; title: string; companies: readonly FactCompany<K>[]; more?: true }
   /** What a claim means beside what it does not, as two small pictures. */
@@ -159,6 +206,8 @@ export interface Part<K extends string = string> {
   tile?: string;
   /** The tile's picture is the first chart on the part's longer list, not one on the part itself. */
   tileFromAll?: true;
+  /** The tile's picture is the part's first chart, where the tile's line is about that and not the fuller picture under it. */
+  tileFromFirst?: true;
   blocks: readonly Block<K>[];
   /** Small print under the part. */
   notes?: readonly string[];

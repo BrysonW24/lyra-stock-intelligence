@@ -51,9 +51,9 @@ async function requestQuote(symbol: string): Promise<Quote | null> {
     }
     unread.delete(symbol);
     silent.delete(symbol);
-    const body = (await response.json()) as { valid?: boolean; notFound?: boolean; retired?: boolean; price?: number | null; currency?: string | null; changePercent?: number | null; asOf?: string | null; sessionDate?: string; source?: string };
+    const body = (await response.json()) as { valid?: boolean; notFound?: boolean; retired?: boolean; name?: string | null; price?: number | null; currency?: string | null; changePercent?: number | null; asOf?: string | null; sessionDate?: string; source?: string };
     if (body.retired) return { currency: null, retired: true };
-    const quote: Quote | null = body.valid && typeof body.price === 'number' ? { price: body.price, currency: body.currency ?? null, changePercent: body.changePercent ?? null, asOf: body.asOf ?? null, ...(body.sessionDate ? { sessionDate: body.sessionDate, source: body.source } : {}) } : null;
+    const quote: Quote | null = body.valid && typeof body.price === 'number' ? { ...(body.name?.trim() ? { name: body.name.trim() } : {}), price: body.price, currency: body.currency ?? null, changePercent: body.changePercent ?? null, asOf: body.asOf ?? null, ...(body.sessionDate ? { sessionDate: body.sessionDate, source: body.source } : {}) } : null;
     // `notFound` is the route's word for "the source has nothing under this symbol": a name with no listing.
     if (!quote && !body.notFound) silent.add(symbol);
     return quote;

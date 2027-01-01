@@ -20,6 +20,18 @@ describe('public facts for a named company', () => {
   const asked = ['TESTCO'];
   const close = 'Lyra scan close on 2026-12-10: USD 12.50 per share';
 
+  it.each([
+    [134.850006, 'USD 134.85 per share'],
+    [1234.5, 'USD 1,234.50 per share'],
+    [12.499999, 'USD 12.50 per share'],
+    [0.124999998, 'USD 0.125 per share'],
+    [0.0042, 'USD 0.0042 per share'],
+  ])('writes a close of %s to the cent, as its card does, and a price under a dollar to four places', (price, words) => {
+    const read = buildGrounding({ ...base, signals: [{ ...row, close: price }] }, new Date('2026-12-11T14:31:00Z'), undefined, { asked, signedOut: true });
+    expect(read).toContain(`Lyra scan close on 2026-12-10: ${words}`);
+    expect(read).not.toContain('850006');
+  });
+
   it('changes the eligible US close only after the exchange finishes the next session', () => {
     const read = (at: string, signal = row) => buildGrounding({ ...base, signals: [signal] },
       new Date(at), undefined, { asked, signedOut: true });

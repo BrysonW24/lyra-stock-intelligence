@@ -149,6 +149,10 @@ export function SoloCommandLayout({
   const book = bookTotals(holdings, baseCurrency, cashAvailable, sourceData.fx ?? null);
   const inBase = book.currency === baseCurrency;
   const equity = book.value + cashAvailable;
+  // As on a signed-in Home: with a holding left out of the total, cash is no known share of everything.
+  const incomplete = !(book.whole ?? !book.note);
+  // No cash balance was ever saved, which is not a saved 0.
+  const sharesOnly = bookRead && baseCurrency !== null && typeof capital?.cashAvailable !== 'number' && book.valued.length > 0;
   const goal = computeGoalProgress({
     equity,
     investedBasis: book.cost,
@@ -165,8 +169,8 @@ export function SoloCommandLayout({
   });
   const portfolioActions = computePortfolioActions({
     holdings,
-    cashAvailable,
-    equity,
+    cashAvailable: incomplete ? null : cashAvailable,
+    equity: incomplete ? null : equity,
     riskComfort: summary?.riskComfort ?? null,
     maxPositionPct: capital?.maxPositionSizePct ?? null,
     // Solo keeps no goal, so the goal panel has nothing to change: no goal-pace action here.
@@ -224,7 +228,7 @@ export function SoloCommandLayout({
         currency={book.currency}
         bookValue={book.value}
         cash={cashAvailable}
-        totalsNote={[book.note, book.gainNote].filter(Boolean).join('. ') || null}
+        totalsNote={[sharesOnly && 'Shares only.', sharesOnly && 'No cash balance saved.', [book.note, book.gainNote].filter(Boolean).join('. ')].filter(Boolean).join(' ') || null}
         noTarget="solo"
         isEmptyState={holdings.length === 0 && cashAvailable <= 0}
         noHoldings={holdings.length === 0}

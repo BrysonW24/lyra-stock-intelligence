@@ -1,8 +1,10 @@
 import type { ReactNode } from 'react';
 import { Plus } from 'lucide-react';
+import { CURRENCY_SETUP_HREF } from '@/components/CurrencyNotSet';
 import { Action, EmptyState, HeadlineFigure, ListCard, NOTICE_LINK, Notice, PlainRow, SourceLine } from '@/components/ScreenKit';
 import { RoadFan } from '@/components/goal/RoadFan';
 import { monthWords, roundly } from '@/lib/goal-chart';
+import type { RoadStart } from '@/lib/goal-now';
 import { HISTORY_CREDIT, MARKETS, PRICES_CREDIT } from '@/lib/goal-range';
 import { writtenDay } from '@/lib/local-day';
 import { ADD_MONTHLY, FIRST_YEARS, lengthWords, type GoalRoad } from '@/lib/goal-road';
@@ -44,7 +46,7 @@ export function RoadSource({ road, noWayOut }: { road: DrawnRoad; /** Setup says
 /** The drawing's row: a name with its line under it, and a 16px figure level with the pair. */
 export function FigureRow({ name, second, value }: { name: string; second?: ReactNode; /** Left out where the row is only words. */ value?: string }) {
   return (
-    <li className="flex min-h-[52px] items-center justify-between gap-3 border-b border-line py-1.5 last:border-b-0">
+    <li data-name-row={value ? '' : undefined} className="flex min-h-[52px] items-center justify-between gap-3 border-b border-line py-1.5 last:border-b-0">
       <span className="min-w-0">
         <span className="block break-words text-body font-semibold text-ink">{name}</span>
         {second ? <span className="block text-xs text-ink-3">{second}</span> : null}
@@ -163,6 +165,10 @@ export function RoadFailed({ headline = 'The market history did not load.', then
     </div>
   );
 }
+
+/** The one button that would let the road be drawn. Cash is saved on the same setup step as the currency it is in. */
+export const roadFix = (fix: Extract<RoadStart, { lines: string[] }>['fix']): { button: string; href?: string } =>
+  fix === 'holdings' ? { button: 'Open your holdings', href: '/holdings' } : fix === 'cash' ? { button: 'Add your cash', href: CURRENCY_SETUP_HREF } : { button: 'Change your goal' };
 
 /** Why there is no road, with the way to change the goal. */
 export function NothingToDraw({ lines, button, href = '/goal/set' }: { lines: string[]; /** The one thing that would let it be drawn. */ button: string; href?: string }) {

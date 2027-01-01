@@ -16,9 +16,11 @@ import {
   type EventType,
 } from '@/lib/calendar';
 import { CalendarEventDrawer } from '@/components/calendar/CalendarEventDrawer';
+import { RetryPrices } from '@/components/radar/RetryPrices';
 import { Action, ListCard, Notice, PlainRow, SourceLine, TickerRow, kitChipClass, kitChipOnClass } from '@/components/ScreenKit';
 import { ChartKeys, SeriesDot, lineRangeWords, oneScale, percentFromStart } from '@/components/ScreenKitCharts';
 import { ChoiceList, OpeningRow, Sheet } from '@/components/ScreenKitForms';
+import { onOrOff, useKeptChoice, type Fit } from '@/components/use-kept-choice';
 import { LineRoom } from '@/components/radar/LinedList';
 import { useRowCloses } from '@/components/radar/useRowCloses';
 import { useScanLines } from '@/components/radar/useScanLines';
@@ -64,6 +66,11 @@ interface CalendarViewProps {
 const chip = (on: boolean) => `inline-flex min-h-11 items-center rounded-full px-4 text-sm max-md:min-h-11 ${on ? kitChipOnClass : kitChipClass}`;
 
 const DAY = 86_400_000;
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+/** A kept type the list still offers, or none. */
+const keptType: Fit<string> = (kept) => (kept === '' || (typeof kept === 'string' && Object.keys(TYPES).includes(kept)) ? kept : undefined);
+/** A kept pick of the month or the week; null is no pick, so the window's width decides. */
+const keptMonth: Fit<boolean | null> = (kept) => (kept === null || typeof kept === 'boolean' ? kept : undefined);
 /** The room a price keeps while it is read, so no row grows when it arrives. */
 const HELD_OPEN = '\u00a0';
 /** How many names the scan does not price are asked for with every date on show: one read's worth. A chosen day asks for all of its own. */
@@ -105,7 +112,7 @@ function WeekStrip({ today, events, selected, onSelect }: {
     // One week in a card, as explore-calendar-v3.html draws it, swiped to the next: a dot a kind under each day, and what the colours mean.
     // On a very narrow screen the card gives up its sides, so seven 44px days still fit.
     <div data-week-card className="terminal-panel min-w-0 rounded-panel pb-[8px] max-[344px]:-mx-[12px] xl:hidden">
-      <div aria-label="Weeks with upcoming events" role="group"
+      <div data-day-grid aria-label="Weeks with upcoming events" role="group"
         className="no-scrollbar flex min-w-0 snap-x snap-mandatory overflow-x-auto overscroll-x-contain py-[8px]">
         {Array.from({ length: Math.ceil((30 + before) / 7) }, (_, week) => (
           <div key={week} className="grid w-full min-w-[308px] shrink-0 snap-start snap-always grid-cols-7 min-[360px]:px-[8px]">
@@ -119,7 +126,7 @@ function WeekStrip({ today, events, selected, onSelect }: {
                   onClick={() => onSelect(selected === day ? null : day)}
                   className="min-h-[58px] min-w-11 rounded-control py-[4px] text-center text-xs text-ink-3 enabled:hover:bg-panel">
                   <span className="block">{'MTWTFSS'[index]}</span>
-                  <span className={`block ${dayNumber((selected ?? today) === day)}`}>{Number(day.slice(-2))}</span>
+                  <span data-day-number className={`block ${dayNumber((selected ?? today) === day)}`}>{Number(day.slice(-2))}</span>
                   <span className="flex min-h-[12px] flex-wrap content-start justify-center gap-[2px]"><DayDots events={dayEvents} /></span>
                 </button>
               );
@@ -137,22 +144,30 @@ function WeekStrip({ today, events, selected, onSelect }: {
 
 export function CalendarView({ signals, mode = 'supabase', lines, names, events: allEvents, source, updatedAt, todayIso, marketToday, ownSymbols, solo, zone, holdingSymbols, watchSymbols, partial = false, economyCovered = true }: CalendarViewProps) {
   // Before the browser reports its width, CSS shows the week or the month. The list starts in its final column.
-  const [month, setMonth] = useState<boolean | null>(null);
+  const [wide, setWide] = useState<boolean | null>(null);
+  // What the reader chose is kept with the page's place in history, so Back from a stock's page finds the calendar as
+  // it was left. The month or the week is kept only when they picked it: with no pick the window's width decides.
+  const [picked, setMonth] = useKeptChoice<boolean | null>('calendar.month', null, keptMonth);
+  const month = picked ?? wide;
   const includeMonth = month !== false;
   const [typesOpen, setTypesOpen] = useState(false);
-  const [filterType, setFilterType] = useState<string>('');
-  const [showPortfolioOnly, setShowPortfolioOnly] = useState(false);
-  const [selectedDay, setSelectedDay] = useState<string | null>(null);
+  const [filterType, setFilterType] = useKeptChoice<string>('calendar.type', '', keptType);
+  const [showPortfolioOnly, setShowPortfolioOnly] = useKeptChoice('calendar.mine', false, onOrOff);
+  // A kept day counts only while it is a day, and still inside the 30 days the list covers.
+  const [selectedDay, setSelectedDay] = useKeptChoice<string | null>('calendar.day', null, (kept) =>
+    kept === null || (typeof kept === 'string' && ISO_DAY.test(kept) && kept >= todayIso && kept <= new Date(Date.parse(todayIso) + 29 * DAY).toISOString().slice(0, 10)) ? kept : undefined);
   const [selectedEvent, setSelectedEvent] = useState<CalendarEvent | null>(null);
   const today = new Date(todayIso + 'T00:00:00Z');
   const [local, setLocal] = useState<{ held: string[]; watched: string[] }>({ held: [], watched: [] });
   useEffect(() => {
-    const wide = window.matchMedia?.('(min-width: 1280px)');
-    const follow = () => setMonth(wide?.matches ?? window.innerWidth >= 1280);
-    follow();
-    wide?.addEventListener?.('change', follow);
-    return () => wide?.removeEventListener?.('change', follow);
-  }, []);
+    const query = window.matchMedia?.('(min-width: 1280px)');
+    const read = () => query?.matches ?? window.innerWidth >= 1280;
+    setWide(read());
+    // A window that crosses the width starts again from its own view, as it did before a pick was kept.
+    const follow = () => { setWide(read()); setMonth(null); };
+    query?.addEventListener?.('change', follow);
+    return () => query?.removeEventListener?.('change', follow);
+  }, [setMonth]);
   useEffect(() => {
     if (!solo) return;
     const sync = () => setLocal({
@@ -344,7 +359,10 @@ export function CalendarView({ signals, mode = 'supabase', lines, names, events:
           ))}
           {/* Said once for every card. The words keep a row of their own while there is no line, so nothing moves when the lines arrive. */}
           {pricesFailed ? (
-            <p data-price-source className="text-small text-ink-3">The prices could not be read just now.</p>
+            <div>
+              <p data-price-source className="text-small text-ink-3">The prices could not be read just now.</p>
+              <RetryPrices again={others.again} />
+            </div>
           ) : live && tickers.length > 0 ? (
             <p data-lines-span aria-hidden={drawn.size ? undefined : true} className="text-small text-ink-3 max-[359px]:hidden">
               {drawn.size ? `Lines show 30 days${range ? `, ${lineRangeWords(range)}` : ''}` : HELD_OPEN}
@@ -425,7 +443,7 @@ function MonthCalendar({
 
   return (
     <section aria-label={`${monthLabel}, by day`} className={`terminal-panel min-w-0 overflow-hidden rounded-panel ${desktopOnly ? 'hidden xl:block' : ''}`}>
-      <div className="flex items-center justify-between gap-2 px-[14px] pt-[8px]">
+      <div data-name-row className="flex items-center justify-between gap-2 px-[14px] pt-[8px]">
         <h2 className="flex min-w-0 items-center gap-2 text-body font-semibold text-ink">
           {monthLabel}
           {source === 'sample' && (
@@ -440,7 +458,7 @@ function MonthCalendar({
             aria-label="Previous month"
             className="grid h-11 w-11 place-items-center rounded-control text-ink-2 transition hover:bg-panel hover:text-ink disabled:opacity-30 md:h-7 md:w-7 md:min-h-11 md:min-w-11"
           >
-            <ChevronLeft size={18} />
+            <ChevronLeft aria-hidden size={18} />
           </button>
           <button
             type="button"
@@ -449,13 +467,13 @@ function MonthCalendar({
             aria-label="Next month"
             className="grid h-11 w-11 place-items-center rounded-control text-ink-2 transition hover:bg-panel hover:text-ink disabled:opacity-30 md:h-7 md:w-7 md:min-h-11 md:min-w-11"
           >
-            <ChevronRight size={18} />
+            <ChevronRight aria-hidden size={18} />
           </button>
         </div>
       </div>
 
       <div className="overflow-x-auto px-[8px]">
-        <table className="w-full table-fixed text-xs md:min-w-[560px] xl:min-w-0">
+        <table data-day-grid className="w-full table-fixed text-xs [--table-min:0px] md:min-w-[560px] xl:min-w-0">
           <thead className="text-ink-3">
             <tr>
               {WEEK_DAYS.map((day) => (
@@ -472,7 +490,7 @@ function MonthCalendar({
                   return (
                     <td key={day} aria-current={day === todayIso ? 'date' : undefined} className="p-[1px] align-top">
                       <div className="relative min-h-[52px] pb-[4px]">
-                        <div className={dayNumber((selected ?? todayIso) === day, !day.startsWith(shownMonth))}>{Number(day.slice(-2))}</div>
+                        <div data-day-number className={dayNumber((selected ?? todayIso) === day, !day.startsWith(shownMonth))}>{Number(day.slice(-2))}</div>
                         {dayEvents.length > 0 && (
                           <>
                             <span className="flex min-h-[12px] flex-wrap content-start justify-center gap-[2px] md:hidden"><DayDots events={dayEvents} /></span>

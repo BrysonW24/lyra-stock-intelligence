@@ -5,6 +5,7 @@
  * 20 trading days (from the track record, read once on the first opening and never on load), and Open,
  * which goes to the ticker page. Back returns to the list as it was.
  */
+import { SCORE_RULES_VERSION } from '@/lib/score-model';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { AnchorHTMLAttributes } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -102,11 +103,29 @@ describe('a name opened on the radar', () => {
     expect(screen.queryByText('What changed in the score')).toBeNull();
   });
 
+  it('says how it moved against its industry once that is read, and opens the comparison', async () => {
+    const moves = Promise.resolve({ NVDA: { ahead: 18, rose: 8, of: 12, day: '2026-12-30', latest: true } });
+    render(<RadarList signals={[{ ...signal, sample: false }]} groups={{}} industryMoves={moves} portfolioSymbols={[]} watchlistSymbols={[]} solo={false} readAt={signal.lastUpdated} readToday />);
+    fireEvent.click(rowOf('NVDA'));
+    const row = await screen.findByRole('link', { name: /Against its industry/ });
+    expect(row.getAttribute('href')).toBe('/tickers/NVDA/industry');
+    expect(words(row)).toContain('1.8 points ahead at the last close');
+    expect(words(row)).toContain('8 of 12 rose');
+  });
+
+  it('names the day of an older close, and has no row for a name with no fair comparison', () => {
+    const { rerender } = render(<WhyItScored signal={signal} record={null} industry={{ ahead: -19, rose: 9, of: 12, day: '2026-12-29', latest: false }} />);
+    expect(screen.getByText('1.9 points behind at the close on Tue 29 Dec')).toBeTruthy();
+    rerender(<WhyItScored signal={signal} record={null} />);
+    expect(screen.queryByText('Against its industry')).toBeNull();
+  });
+
   it('shows offsetting factors in a comparable pair without treating a score as a return', () => {
     const daily = {
       ...signal, sample: false, scoredOn: 'daily' as const, scoredDay: '2026-12-11',
       dailyComparison: { symbol: signal.symbol, from: '2026-12-10', to: '2026-12-11',
-        before: { ...signal.scoreBreakdown, macdScore: 19, volumeScore: 15 } },
+        before: { ...signal.scoreBreakdown, macdScore: 19, volumeScore: 15 },
+        rules: { before: SCORE_RULES_VERSION, after: SCORE_RULES_VERSION } },
     };
     const { rerender } = render(<WhyItScored signal={daily} record={null} />);
     const open = screen.getByText('What changed in the score');

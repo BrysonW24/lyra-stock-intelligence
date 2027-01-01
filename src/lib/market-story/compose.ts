@@ -1,4 +1,5 @@
 import { buildFacts, type NewsNote, type StoryInputs } from './build-facts';
+import type { HeadlineLink } from './distinct-reports';
 import { formatSessionDay } from './zone';
 import { BEATS, type Beat, type Fact, type FactSource, type Story } from './types';
 
@@ -28,7 +29,8 @@ export const SOLO_PRICE_SOURCE_NAME = 'Yahoo Finance prices';
 
 export function composeStory(input: StoryInputs): Story {
   const rename = (src: FactSource): FactSource => (input.solo && src.name === 'Lyra scan' ? { ...src, name: SOLO_PRICE_SOURCE_NAME } : src);
-  const facts = buildFacts(input).map((f) => ({ ...f, source: rename(f.source), ...(f.moreSources ? { moreSources: f.moreSources.map(rename) } : {}) }));
+  const disputed: HeadlineLink[] = [];
+  const facts = buildFacts(input, disputed).map((f) => ({ ...f, source: rename(f.source), ...(f.moreSources ? { moreSources: f.moreSources.map(rename) } : {}) }));
   const beats = BEATS.map((beat) => ({
     beat,
     facts: facts.filter((f) => f.beat === beat),
@@ -50,6 +52,7 @@ export function composeStory(input: StoryInputs): Story {
     sources,
     sourceCount: sources.length,
     notes: [...new Set((input.newsNotes ?? []).map((n) => noteText(n, input.timeZone)))],
+    ...(disputed.length ? { disputed } : {}),
     enough: beats.filter((b) => b.facts.length > 0).length >= 2,
   };
 }

@@ -4,7 +4,7 @@ Each of the 84 companies outside the message names has a headline that names it 
 """
 
 import json
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -13,6 +13,7 @@ import pytest
 from workers.intelligence_worker import main as worker
 from workers.intelligence_worker.company_names import MESSAGE_NAMES, companies_from, names_of
 from workers.intelligence_worker.relevance_engine import map_news_to_tickers
+from workers.intelligence_worker.sentiment_engine import score_sentiment
 
 NOW = datetime.now(timezone.utc)
 
@@ -239,6 +240,39 @@ def test_the_count_is_of_stories_and_a_company_read_with_none_is_nought():
     stories = [item("Micron earnings beat"), item("Micron earnings beat"), item("Google earnings beat")]
     worker._compute_and_persist_hype(SimpleNamespace(enabled=True, client=saved), stories, COMPANIES, ["MU", "GOOG", "OKTA"])
     assert {row["ticker"]: row["recent_count"] for row in saved.rows["hype_scores"]} == {"MU": 1, "GOOGL": 1, "OKTA": 0}
+
+
+LONG = "Micron earnings beat estimates on memory chip demand"
+
+
+def outlet(headline: str, source: str, hours_ago: float = 0, url: str | None = None):
+    story = item(headline, source)
+    story.url = url or f"https://{source.lower().replace(' ', '-')}.test/a"
+    story.published_at = NOW - timedelta(hours=hours_ago)
+    return story
+
+
+@pytest.mark.parametrize("stories, count", [
+    # One headline run by three outlets inside six hours, however each one writes its capitals and full stop.
+    ([outlet(LONG, "First Wire", 5), outlet(LONG.upper() + ".", "Second Wire", 2), outlet(LONG, "Third Wire")], 1),
+    # The next day's story under the same headline is another story.
+    ([outlet(LONG, "First Wire", 25), outlet(LONG, "Second Wire")], 2),
+    # A short headline can be about anything, so it proves nothing.
+    ([outlet("Micron earnings beat", "First Wire"), outlet("Micron earnings beat", "Second Wire")], 2),
+    # One outlet's two pages are its own two stories.
+    ([outlet(LONG, "First Wire", url="https://first.test/a"), outlet(LONG, "First Wire", url="https://first.test/b")], 2),
+])
+def test_the_same_headline_from_several_outlets_is_one_story(stories, count):
+    for given in (stories, stories[::-1]):
+        saved = Saved()
+        worker._compute_and_persist_hype(SimpleNamespace(enabled=True, client=saved), given, COMPANIES, ["MU"])
+        assert [row["recent_count"] for row in saved.rows["hype_scores"]] == [count]
+
+
+def test_a_story_with_no_listed_word_has_an_unknown_tone_not_a_neutral_one():
+    assert score_sentiment("Micron opens an office") == ("unknown", 0.0)
+    assert score_sentiment("Micron holds steady")[0] == "neutral"
+    assert score_sentiment("Micron shares: strong demand, weak outlook, lawsuit")[0] == "mixed"
 
 
 def test_names_cut_to_one_word_are_never_trusted_unchecked():

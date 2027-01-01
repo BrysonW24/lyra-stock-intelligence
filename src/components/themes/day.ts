@@ -26,15 +26,37 @@ export type ThemeFigures = {
   counted: number;
 };
 
+/** The companies in a theme's average: those with a move on the day and closes all through the line. */
+const countedIn = (listed: string[], closes: ClosesByName, on: SmallCapsDay): string[] =>
+  [...overTheRange(listed.filter((symbol) => on.moves[symbol] !== undefined), closes, on.day, LINE_DAYS).keys()];
+
 /** One theme on the day. Null where too few of its companies have closes for an average to stand for it. */
 export function themeFigures(symbols: readonly string[], closes: ClosesByName, on: SmallCapsDay): ThemeFigures | null {
   const listed = usListed(symbols);
-  const whole = [...overTheRange(listed.filter((symbol) => on.moves[symbol] !== undefined), closes, on.day, LINE_DAYS).keys()];
+  const whole = countedIn(listed, closes, on);
   if (whole.length < Math.max(LEAST, SHARE * listed.length)) return null;
   const average = averageMove(whole, on);
   const line = averageLine(whole, closes, null, on.day, LINE_DAYS, LEAST);
   // Two decimal places is finer than the line can show, and keeps eleven of them small on a phone.
   return average && line ? { move: average.move, line: line.own.map((value) => Math.round(value * 100) / 100), counted: whole.length } : null;
+}
+
+/** One company is named when leaving it out takes this share of the theme's move away, and at least this many points. */
+const CARRIED_SHARE = 1 / 3;
+const CARRIED_POINTS = 0.5;
+
+/** The one company that is much of a theme's move on the day, with the average of the others. Null when the move is shared. */
+export function carriedBy(symbols: readonly string[], closes: ClosesByName, on: SmallCapsDay): { symbol: string; move: number; others: number } | null {
+  const whole = countedIn(usListed(symbols), closes, on);
+  const average = averageMove(whole, on);
+  if (!average || whole.length <= LEAST) return null;
+  const [most] = whole
+    .map((symbol) => ({ symbol, move: on.moves[symbol]!, others: averageMove(whole.filter((other) => other !== symbol), on)!.move }))
+    .sort((a, b) => Math.abs(average.move - b.others) - Math.abs(average.move - a.others));
+  // The biggest pull of all, or none: where that one held the average back, no other "moved it most".
+  if (!most || (average.move - most.others) * average.move <= 0) return null;
+  const took = Math.abs(average.move - most.others);
+  return took >= CARRIED_POINTS && took >= CARRIED_SHARE * Math.abs(average.move) ? most : null;
 }
 
 /** One theme's average over a longer or a shorter time, of the companies with closes all through it. */

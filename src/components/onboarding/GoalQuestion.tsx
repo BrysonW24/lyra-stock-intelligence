@@ -330,7 +330,7 @@ export function GoalQuestion({ onNext }: { /** On to the next question. */ onNex
             onChange={(kind) => kind !== draft.kind && change({ kind, target: '' })}
             options={[{ value: 'amount', label: 'An amount' }, { value: 'yearly_rate', label: 'A rate a year' }]}
           />
-          <div className="grid grid-cols-2 items-start gap-[12px]">
+          <div data-stack className="grid grid-cols-2 items-start gap-[12px]">
             <TextField label={rate ? 'Growth a year' : 'Target'} placeholder={rate ? 'e.g. 8%' : 'e.g. 120,000'} inputMode="decimal" {...box('target')} />
             <DayField
               label="By"

@@ -26,11 +26,14 @@ import type { SignalRow } from '@/types/scanner';
 import { whyNotTry } from './can-try';
 import { signClaim, verifyClaim, type IntentClaim } from './intent-signing';
 import { buildPaperOrderIntent } from './order-intent-builder';
+import { openBuyFor, openBuysKept, type WaitsForOpen } from './open-buys';
+import { nextOpen, type NextOpen } from './order-rules';
 import { orderSaved } from './paper-account-repo';
 import { PAPER_BOT_MAX_SHARES } from './paper-bot-link';
-import { checkPracticeBuy, executeBotRun, NO_CURRENCY, readRoom, simulatePaperFill, snapshotOf, type BotRun, type PaperFill } from './paper-fills';
+import { checkPracticeBuy, executeBotRun, NO_CURRENCY, readRoom, simulatePaperFill, snapshotOf, UNREAD, type BotRun, type PaperFill } from './paper-fills';
 import { indexFor, type PaperIdea } from './paper-idea';
 import { costIn, paperRates, shareOfAccount, type PracticeRoom } from './paper-money';
+import type { ReasonGiven } from './paper-reasons';
 import { readPaperRisk, type PaperRisk } from './paper-risk';
 import { RESULT_DAYS, tradingDayAfter, type ResultDays } from './pretend-trades';
 import { siteHasAccounts } from './site-accounts';
@@ -81,6 +84,9 @@ export interface PaperTryOffer {
   priceFrom: string;
   /** The exchange's day the price is from (YYYY-MM-DD). It can be today's, so it is not always a close. A price with no day is refused, so an offer always has one. */
   priceDay: string;
+  /** The price's own time stamp, and whether it is a finished day's close: what sets it apart from another price of the same day. */
+  priceAt?: string;
+  priceFinal?: boolean;
   /** The session that price is from, so the practice ticket can name its day. */
   from?: OrderPriceFrom;
   /** The share's own currency. */
@@ -99,6 +105,10 @@ export interface PaperTryOffer {
   /** The smallest amount there is. With less practice cash than that, `sizes` is empty. */
   smallest: number;
   sizes: PaperTrySize[];
+  /** The days a reason can be looked at again. Left out where no reason can be kept, and then none is asked for. */
+  reasonDays?: PaperTryChecks['days'];
+  /** The open a buy pressed now waits for. Left out where it is bought at once. */
+  opens?: NextOpen;
 }
 
 /** No offer, and why. `wait`: trying again now cannot help. `needsCurrency`: the person has to choose their currency first. */
@@ -116,7 +126,8 @@ export interface PaperTryChecks {
 }
 
 export type PaperTryFill =
-  | { ok: true; order: PaperTryOrder; checks: PaperTryChecks | null }
+  /** `waits`: nothing is bought yet. It is saved, and `order` is about what it will be. */
+  | { ok: true; order: PaperTryOrder; checks: PaperTryChecks | null; waits?: WaitsForOpen }
   | { ok: false; reason: string; checkAgain?: true; saved?: BotRun['saved']; blocking?: PreTradeCheck[] };
 
 const claimOf = (order: { id: string; symbol: string; quantity: number }, caller: string): IntentClaim => ({
@@ -218,7 +229,10 @@ export async function offerPaperTry(input: { symbol: string; shares?: number; ca
   const built = await buildOrder(input.symbol, input.shares ?? 1, now, now);
   if ('reason' in built) return { ok: false, ...built };
   const { intent, signal, price, currency, priceDay } = built;
-  const first = checkDays(intent.symbol, priceDay)[0]?.on ?? null;
+  const kept = await openBuysKept();
+  if (kept === 'unread') return { ok: false, reason: UNREAD };
+  const opens = kept === 'waits' ? nextOpen(intent.symbol, now.toISOString(), now) : null;
+  const first = checkDays(intent.symbol, opens?.day ?? priceDay)[0]?.on ?? null;
   const [room, risk] = await Promise.all([
     readRoom(intent.symbol),
     readPaperRisk({ symbol: intent.symbol, today: localDayIso(now, exchangeOf(intent.symbol) === 'ASX' ? MARKET_DAY_ZONE.au : MARKET_DAY_ZONE.us), checkDay: first, prices: built.prices }),
@@ -234,7 +248,10 @@ export async function offerPaperTry(input: { symbol: string; shares?: number; ca
     price,
     priceFrom: priceSources([{}]),
     priceDay,
+    ...(signal.lastUpdated ? { priceAt: signal.lastUpdated } : {}),
+    ...(signal.priceFinal ? { priceFinal: true } : {}),
     from: orderPriceFrom({ signals: [signal] }, intent.symbol),
+    ...(opens ? { opens } : {}),
     currency,
     move: moveOf(signal, now),
     dayChangePct: Number.isFinite(signal.priceChange1d) ? signal.priceChange1d : null,
@@ -255,14 +272,16 @@ export async function offerPaperTry(input: { symbol: string; shares?: number; ca
  * Whether an order the browser has no answer for was bought. It buys nothing. `notYours`: the order was not checked for
  * this reader, as when someone else has signed in since, so it says nothing about their account.
  */
-export async function wasBought(input: { id: string; symbol: string; quantity: number; token: unknown; caller: string }): Promise<{ ok: true; bought: boolean } | { ok: false; reason: string; notYours?: true }> {
+export async function wasBought(input: { id: string; symbol: string; quantity: number; token: unknown; caller: string }): Promise<{ ok: true; bought: boolean; waits?: WaitsForOpen } | { ok: false; reason: string; notYours?: true }> {
   if (!verifyClaim(claimOf(input, input.caller), input.token)) return { ok: false, notYours: true, reason: 'This order was not checked, so nothing was bought.' };
-  const saved = await orderSaved(input.id);
-  return saved === 'unread' ? { ok: false, reason: 'Lyra could not check your last buy just now.' } : { ok: true, bought: saved };
+  const [saved, order] = await Promise.all([orderSaved(input.id), openBuyFor(input.id)]);
+  if (order && order !== 'unread' && order.status === 'open') return { ok: true, bought: false, waits: { id: order.id, opens: nextOpen(input.symbol.trim().toUpperCase(), order.placedAt, new Date()) } };
+  if (order && order !== 'unread') return { ok: true, bought: order.status === 'filled' };
+  return saved === 'unread' || order === 'unread' ? { ok: false, reason: 'Lyra could not check your last buy just now.' } : { ok: true, bought: saved };
 }
 
 /** The second tap: the same order, checked again and filled on paper, with the idea kept beside it. */
-export async function fillPaperTry(input: { id: string; symbol: string; quantity: number; token: unknown; caller: string; idea: PaperIdea; /** The most it may cost with its fee and currency cost, in the share's own currency. */ upTo?: number; now?: Date }): Promise<PaperTryFill> {
+export async function fillPaperTry(input: { id: string; symbol: string; quantity: number; token: unknown; caller: string; idea: PaperIdea; /** The most it may cost with its fee and currency cost, in the share's own currency. */ upTo?: number; /** What they wrote about it. It is kept here only while the buy waits: for one filled at once the sheet sends it after. */ reason?: ReasonGiven; now?: Date }): Promise<PaperTryFill> {
   const checkedAt = Number(/_(\d{13})$/.exec(input.id)?.[1]);
   if (!verifyClaim(claimOf(input, input.caller), input.token) || !Number.isFinite(checkedAt)) {
     return { ok: false, reason: 'This order was not checked, so nothing was bought.', checkAgain: true };
@@ -286,9 +305,9 @@ export async function fillPaperTry(input: { id: string; symbol: string; quantity
   }
 
   // No owner is passed for alerts: the reader is looking at the answer, and nothing is sent anywhere.
-  const run = await executeBotRun({ ...built.intent, reasonCode: 'paper_try', status: 'approved' }, null, input.idea, built.price);
+  const run = await executeBotRun({ ...built.intent, reasonCode: 'paper_try', status: 'approved' }, null, input.idea, built.price, input.reason);
   if (run.status === 'blocked_by_risk') return { ok: false, reason: 'This order did not pass the checks.', blocking: run.report?.blocking };
-  if (run.status !== 'paper_executed' || !run.fill) return { ok: false, reason: run.error ?? 'Nothing was bought.', ...(run.saved ? { saved: run.saved } : {}) };
-  const { fill } = run;
-  return { ok: true, order: { id: built.intent.id, symbol: fill.symbol, quantity: fill.quantity, price: fill.fillPrice, total: fill.notional, fee: fill.simulatedFee, currency: built.currency }, checks: siteHasAccounts() ? { days: checkDays(fill.symbol, built.priceDay), index: indexFor(fill.symbol) } : null };
+  if ((run.status !== 'paper_executed' && !run.waits) || !run.fill) return { ok: false, reason: run.error ?? 'Nothing was bought.', ...(run.saved ? { saved: run.saved } : {}) };
+  const { fill, waits } = run;
+  return { ok: true, ...(waits ? { waits } : {}), order: { id: built.intent.id, symbol: fill.symbol, quantity: fill.quantity, price: fill.fillPrice, total: fill.notional, fee: fill.simulatedFee, currency: built.currency }, checks: siteHasAccounts() ? { days: checkDays(fill.symbol, waits?.opens.day ?? built.priceDay), index: indexFor(fill.symbol) } : null };
 }

@@ -23,6 +23,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import type { DashboardData } from '@/types/scanner';
 import { LegalLinks } from '@/components/LegalLinks';
 import type { ScanAge } from '@/lib/scan-freshness';
+import { FreshScan } from '@/components/FreshScan';
 import { ScanAgeStrip } from '@/components/ScanAgeStrip';
 import { ScanWords } from '@/components/ScanWords';
 import { APP_VERSION } from '@/lib/version';
@@ -39,11 +40,11 @@ import { SIGN_IN, keepSignInReturn } from '@/lib/auth/sign-in-return';
 import { NavCustomizer } from '@/components/NavCustomizer';
 import { getPrimaryHrefs, setPrimaryHrefs, clearPrimaryHrefs, sanitizePrimaries } from '@/lib/nav-prefs';
 import { ExploreMenu } from '@/components/ExploreMenu';
-import { GOAL_PAGE, menuPages, NAV_BUCKETS, NAV_ITEMS, type NavItem } from '@/lib/nav-pages';
+import { GOAL_PAGE, menuPages, NAV_BUCKETS, NAV_ITEMS, searchPages, type NavItem } from '@/lib/nav-pages';
 import { DEFAULT_VIEW_MODE, SHORT_NAV_HREFS, SHORT_NAV_NAMES, SIMPLE_NAV_HREFS, SIMPLE_NAV_NAMES, type ViewMode } from '@/lib/view-mode';
 import type { LookingAround } from '@/lib/looking-around';
 import { isSupabaseConfigured } from '@/lib/supabase/client';
-import { openLauncher } from '@/lib/launcher-events';
+import { askHere, openLauncher } from '@/lib/launcher-events';
 import { briefingNavLabel } from '@/lib/nav-labels';
 import { ICON } from '@/components/ScreenKit';
 import { dataSourceWords } from '@/lib/data-source-words';
@@ -180,6 +181,8 @@ export function AppShellClient({ data, children, viewMode = DEFAULT_VIEW_MODE, s
   const exploreItems = NAV_ITEMS.filter(({ href }) => (showBriefingInExplore || href !== '/briefing') && !(soloMode && href === GOAL_PAGE));
   // The menu is the same in Simple and Full view: every page, under its plain name.
   const menuItems = menuPages(showBriefingInExplore, soloMode).map(named);
+  // What the box in the top bar can open by name: the menu's pages, and the few kept off it.
+  const findablePages = searchPages(showBriefingInExplore, soloMode).map(named);
   const primaryItems = primaryHrefs.map((href) => NAV_BY_HREF.get(href)).filter((i): i is NavItem => Boolean(i)).map(named);
 
   const phoneHrefs = short ? primaryHrefs : !isSimple && customPrimaries ? customPrimaries : PHONE_NAV_HREFS;
@@ -336,7 +339,7 @@ export function AppShellClient({ data, children, viewMode = DEFAULT_VIEW_MODE, s
                   isActive(item.href) ? 'bg-accent-tint text-accent ring-1 ring-accent/40' : 'hover:bg-panel'
                 }`}
               >
-                <item.icon size={18} style={isActive(item.href) ? undefined : { color: rampColor(i) }} className={isActive(item.href) ? undefined : 'opacity-75 transition group-hover:opacity-100'} />
+                <item.icon aria-hidden size={18} style={isActive(item.href) ? undefined : { color: rampColor(i) }} className={isActive(item.href) ? undefined : 'opacity-75 transition group-hover:opacity-100'} />
                 <span data-rail-label className="max-w-full truncate text-xs leading-none">{item.short}</span>
               </Link>
             ))}
@@ -360,7 +363,7 @@ export function AppShellClient({ data, children, viewMode = DEFAULT_VIEW_MODE, s
                 exploreActive ? 'bg-accent-tint text-accent ring-1 ring-accent/40' : 'text-ink-2 hover:bg-panel'
               }`}
             >
-              <LayoutGrid size={18} className={exploreActive ? undefined : 'opacity-75 transition group-hover:opacity-100'} />
+              <LayoutGrid aria-hidden size={18} className={exploreActive ? undefined : 'opacity-75 transition group-hover:opacity-100'} />
               <span data-rail-label className="max-w-full truncate text-xs leading-none">{short ? exploreName : 'Explore'}</span>
             </button>
           </nav>
@@ -385,7 +388,12 @@ export function AppShellClient({ data, children, viewMode = DEFAULT_VIEW_MODE, s
             <Link href="/" aria-label="Lyra home" className={`-mx-[6px] flex min-h-11 min-w-11 shrink-0 items-center justify-center ${daily ? '' : 'xl:hidden'}`}>
               <BrandLogo size={32} />
             </Link>
-            <TickerQuickSearch daily={daily} />
+            {/* One search (v4-03): companies, the pages the words name, and a question handed to Ask. On Ask itself the words go in the page's own box. */}
+            <TickerQuickSearch
+              daily={daily}
+              pages={findablePages}
+              onAsk={(words) => (pathname === ASK_PATH ? askHere(words) : openLauncher('chat', { question: words, card: 'Search' }))}
+            />
             {daily && (
               <nav aria-label="Sections" className="hidden flex-1 items-center lg:flex min-[1180px]:mx-[4px]">
                 {phoneItems.map((item) => (
@@ -434,7 +442,7 @@ export function AppShellClient({ data, children, viewMode = DEFAULT_VIEW_MODE, s
         )}
 
         {/* The header's scan mark is hidden under 640px: there the same thing is said in words. */}
-        {!signedOut && data.generatedFrom !== 'demo' && !data.unavailable ? <ScanAgeStrip run={data.latestRun} start={scanAgeAtStart} /> : null}
+        {!signedOut && data.generatedFrom !== 'demo' && !data.unavailable ? <><FreshScan run={data.latestRun} /><ScanAgeStrip run={data.latestRun} start={scanAgeAtStart} /></> : null}
 
         <OfflineBanner />
 
@@ -484,7 +492,7 @@ export function AppShellClient({ data, children, viewMode = DEFAULT_VIEW_MODE, s
                       : 'border-line-strong bg-panel text-ink-2 hover:text-ink'
                   }`}
                 >
-                  <Pin size={12} />
+                  <Pin aria-hidden size={12} />
                   {customizing ? 'Done' : 'Customise'}
                 </button>
                 )}
@@ -495,7 +503,7 @@ export function AppShellClient({ data, children, viewMode = DEFAULT_VIEW_MODE, s
                   aria-label="Close"
                   className="grid h-11 w-11 place-items-center rounded-full border border-line-strong bg-panel text-ink-2 transition hover:text-ink"
                 >
-                  <X size={ICON.body} />
+                  <X aria-hidden size={ICON.body} />
                 </button>
               </div>
             </div>
@@ -518,6 +526,7 @@ export function AppShellClient({ data, children, viewMode = DEFAULT_VIEW_MODE, s
                   isActive={isActive}
                   pinned={isSimple ? [] : primaryHrefs}
                   onNavigate={closeExplore}
+                  solo={soloMode}
                   yourFeedback={showYourFeedback}
                   onFeedback={() => {
                     closeExplore();

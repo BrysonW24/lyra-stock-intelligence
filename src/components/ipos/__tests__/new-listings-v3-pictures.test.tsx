@@ -186,6 +186,12 @@ describe('the charts', () => {
     expect(document.querySelector('[data-date-dot]')).toBeNull();
     expect(rowNames()).toEqual(['NEW', 'NIL', 'TOP', 'UPP', 'DWN']);
     expect(said()).toContain('The daily closes could not be read just now, so the Return column is empty.');
+    // A phone has no Return column, so it has words of its own beside the button.
+    const again = screen.getByRole('button', { name: 'Try again to read the prices' });
+    const phone = screen.getByText('The daily closes could not be read just now.');
+    expect(phone.className).toContain('md:hidden');
+    expect(phone.className).not.toContain('max-md:hidden');
+    expect(phone.parentElement!.contains(again)).toBe(true);
   });
 
   it('fills the table with the same change, and says what it is measured from', async () => {
@@ -335,7 +341,7 @@ describe('a listing opened on its own page', () => {
     rerender(price('2026-12-21'));
     expect(said()).not.toContain('+41.0%');
     await act(async () => {});
-    expect(said()).toBe('2026-12-21Its daily closes could not be read just now.');
+    expect(said()).toBe('2026-12-21Its daily closes could not be read just now.Try again');
   });
 
   it('reports a failed expansion without losing the previously dated returns', async () => {
@@ -346,6 +352,11 @@ describe('a listing opened on its own page', () => {
     expect(said()).toContain('Some daily closes could not be read.');
     expect(said()).toContain('+41.0%');
     expect(said()).not.toContain('Return column is empty');
+    read.closes = CLOSES;
+    fireEvent.click(screen.getByRole('button', { name: 'Try again to read the prices' }));
+    await act(async () => {});
+    expect(said()).not.toContain('Some daily closes could not be read.');
+    expect(screen.queryByRole('button', { name: 'Try again to read the prices' })).toBeNull();
   });
 
   it('leads with the change since its first close, over a dated chart with that close dashed', async () => {
@@ -366,6 +377,6 @@ describe('a listing opened on its own page', () => {
     expect(await open('NIL', '2026-12-10')).toBe('Listed 2026-12-10Lyra cannot measure it from its listing day.');
     cleanup();
     read.closes = null;
-    expect(await open('TOP', '2026-11-19')).toBe('Listed 2026-11-19Its daily closes could not be read just now.');
+    expect(await open('TOP', '2026-11-19')).toBe('Listed 2026-11-19Its daily closes could not be read just now.Try again');
   });
 });

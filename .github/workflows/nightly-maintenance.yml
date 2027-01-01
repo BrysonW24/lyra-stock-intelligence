@@ -7,12 +7,13 @@ name: Nightly Maintenance
 # held events, retry-once failed sends). Every job is demo-safe: with no secrets
 # configured each step no-ops cleanly.
 #
-# Five jobs, on purpose. Each one answers a different question, and one being red must never
+# Six jobs, on purpose. Each one answers a different question, and one being red must never
 # stop another from being asked:
 #   schema-drift     does production match the migrations, and is the database inside its budgets?
 #   maintain         did tonight's data loops run (workers, outcome labels, digest, delivery sweep)?
 #   emerging-winner  did the model's shadow-live loop run (score, mature outcomes, monitor)?
 #   daily-scores     did the companies scored once a day get tonight's score? (off by default)
+#   price-history    were tonight's closes, splits and dividends kept for the test of the ranking?
 #   notify           if anything above failed, did a person hear about it?
 # Before this split one known failure (three unapplied tables) kept the whole run red for
 # 59 nights, and that single red hid a database 12 MB from its act-now line.
@@ -262,6 +263,12 @@ jobs:
         if: ${{ !cancelled() }}
         run: python -m workers.stock_scanner.price_watch >> "$RUNNER_TEMP/worker-failures" || echo "price_watch" >> "$RUNNER_TEMP/worker-failures"
 
+      # The exchange files a notice the day a company leaves. This names it that night, from the filing lists the insider
+      # job has just read, and on Fridays any name left half switched off (workers/stock_scanner/leaving_watch.py).
+      - name: Check no scanned company is leaving the market
+        if: ${{ !cancelled() }}
+        run: python -m workers.stock_scanner.leaving_watch >> "$RUNNER_TEMP/worker-failures" || echo "leaving_watch" >> "$RUNNER_TEMP/worker-failures"
+
       # Retention, after tonight's outcomes are measured and the digest has read its week. OFF unless
       # the repository variable PRUNE_OLD_ROWS is set: 'dry-run' prints counts, 'on' deletes.
       # PRUNE_SCORES_NEWS is the separate switch for the two rules audited on 18 Dec (stock_signal_scores
@@ -414,10 +421,25 @@ jobs:
       - name: Daily scores (one a company, written over each time)
         run: python -m workers.daily_scores.main
 
+  # Each followed company's close, splits and dividends, kept for good (workers/price_history, migration 169). Until the
+  # migration is applied it reads nothing. In its own job so a slow night here can never cost readers the digest.
+  price-history:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: Production
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup-worker
+      - name: Price history (closes, splits and dividends -> price_closes, share_events)
+        run: python -m workers.price_history.main
+
   # One page per failed night, naming what failed. The old step lived inside `maintain` only -
   # so a schema-drift failure never paged at all - and read secrets that were never set.
   notify:
-    needs: [schema-drift, maintain, emerging-winner, daily-scores]
+    needs: [schema-drift, maintain, emerging-winner, daily-scores, price-history]
     if: ${{ failure() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -432,12 +454,14 @@ jobs:
           MAINTAIN: ${{ needs.maintain.result }}
           WINNER: ${{ needs.emerging-winner.result }}
           DAILY: ${{ needs.daily-scores.result }}
+          PRICES: ${{ needs.price-history.result }}
         run: |
           bad=""
           [ "$DRIFT" != "success" ] && [ "$DRIFT" != "skipped" ] && bad="$bad schema-drift"
           [ "$MAINTAIN" != "success" ] && [ "$MAINTAIN" != "skipped" ] && bad="$bad maintain(workers/digest)"
           [ "$WINNER" != "success" ] && [ "$WINNER" != "skipped" ] && bad="$bad emerging-winner"
           [ "$DAILY" != "success" ] && [ "$DAILY" != "skipped" ] && bad="$bad daily-scores"
+          [ "$PRICES" != "success" ] && [ "$PRICES" != "skipped" ] && bad="$bad price-history"
           bad="${bad# }"
           if [ "$bad" = "schema-drift" ]; then
             echo "title=Lyra nightly: schema-drift ONLY (workers, digest and the winner loop passed)" >> "$GITHUB_OUTPUT"
@@ -451,7 +475,8 @@ jobs:
             schema-drift=${{ needs.schema-drift.result }} (${{ needs.schema-drift.outputs.summary || 'no detail' }});
             maintain=${{ needs.maintain.result }} (failed workers: ${{ needs.maintain.outputs.failed || 'none' }});
             emerging-winner=${{ needs.emerging-winner.result }} (failed steps: ${{ needs.emerging-winner.outputs.failed || 'none' }});
-            daily-scores=${{ needs.daily-scores.result }}
+            daily-scores=${{ needs.daily-scores.result }};
+            price-history=${{ needs.price-history.result }}
           telegram-bot-token: ${{ secrets.OPS_TELEGRAM_BOT_TOKEN }}
           telegram-chat-id: ${{ secrets.OPS_TELEGRAM_CHAT_ID }}
           slack-webhook: ${{ secrets.OPS_SLACK_WEBHOOK_URL }}

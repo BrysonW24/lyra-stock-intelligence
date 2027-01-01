@@ -24,6 +24,7 @@ import { getPaperAccountSummaryAuthAware as getPaperAccountSummary } from './pap
 import { listFlags } from './notifications-store';
 import { activeChannels } from './notify-delivery';
 import { claimFor, signClaim, verifyClaim, type IntentStage } from './intent-signing';
+import { opensAt } from './open-words';
 import { siteHasAccounts } from './site-accounts';
 import type { OrderIntent, PreTradeCheck } from './types';
 
@@ -95,11 +96,11 @@ const HELP: string[] = [
 ];
 
 const money = (n: number) => `$${n.toLocaleString()}`;
-/** A share's price in its own currency. The session store does not name one, so its prices stay plain. */
+/** A share's price in its own currency. An account that names none has plain prices. */
 const ownPrice = (n: number, currency: string | null | undefined) => (currency === undefined ? `${n}` : moneyNamed(n, currency));
 const signed = (n: number) => `${n >= 0 ? '+' : ''}${n}`;
 
-/** An account's own total, with its currency named. The session store does not name one. */
+/** An account's own total, with its currency named when it has one. */
 const total = (n: number, currency: string | undefined) => (currency === undefined ? money(n) : moneyNamed(n, currency));
 const checkLines = (checks: PreTradeCheck[] = []) => checks.map((check) => `  - ${check.label}: ${check.detail}`);
 const NO_CURRENCY: CommandResult = { ok: false, kind: 'no_currency', lines: ["Your currency isn't set, so set it in Your money before you start."] };
@@ -218,6 +219,10 @@ export async function runPaperBotCommand(rawLine: string, creds: AiCreds, identi
       if (run.saved) {
         // Only an order known to be unsaved is kept to try again. Any other could buy it twice.
         return { ok: false, kind: run.saved, lines: [run.error ?? 'This pretend trade was not saved.'], ...(run.saved === 'unsure' || run.saved === 'already_filled' ? { draft: null } : {}) };
+      }
+      if (run.waits && run.fill) {
+        const { time, zone } = opensAt(run.waits.opens);
+        return { ok: true, kind: 'waits_for_open', lines: [`Paper buy of ${run.fill.quantity} ${run.fill.symbol} waits for the open: ${time}, ${zone}.`, `About ${moneyNamed(run.fill.notional, run.fill.currency)} before costs.`, 'The open can cost more or less.'], draft: null };
       }
       if (run.status !== 'paper_executed' || !run.fill) {
         return { ok: false, kind: run.status, lines: [`Execution ${run.status.replace(/_/g, ' ')}${run.error ? `: ${run.error}` : ''}.`] };

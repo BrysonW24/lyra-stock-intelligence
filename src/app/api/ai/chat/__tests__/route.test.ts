@@ -164,6 +164,44 @@ describe('POST /api/ai/chat with the free pool', () => {
     expect(shown()).not.toContain('NAMES ASKED ABOUT');
   });
 
+  it('keeps the company through a third and a fourth follow-up, and lets it go when the subject changes', async () => {
+    const higher = Array.from({ length: 9 }, (_, i) => ({ ...live, symbol: `TOP${i}`, companyName: `Higher ${i}`, score: 90 - i }));
+    const nvda = { ...live, symbol: 'NVDA', companyName: 'NVIDIA Corporation', status: 'no_signal', score: 57, scoreDelta: 2 } as SignalRow;
+    mocks.data = { ...demoDashboardData, mode: 'solo', portfolio: [], watchlist: [], signals: [...higher, nvda] } as DashboardData;
+    const row = /NAMES ASKED ABOUT[^\n]*\n- NVDA: score 57/;
+    const turns = (...questions: string[]) => ({ messages: questions.flatMap((content, i) => [...(i ? [{ role: 'assistant', content: 'Its RSI is in the band.' }] : []), { role: 'user', content }]) });
+
+    const third = await ask('', turns('Why does Nvidia score 57?', 'What about its RSI?', 'And what would lift it?'));
+    expect(shown()).toMatch(row);
+    expect(third).toMatchObject({ research: [{ symbol: 'NVDA', lines: expect.any(Array) }] });
+    await ask('', turns('Why does Nvidia score 57?', 'What about its RSI?', 'Is it above its average?', 'And what would lift it?'));
+    expect(shown()).toMatch(row);
+    // A question about something else on the way back: "it" is no longer Nvidia.
+    await ask('', turns('Why does Nvidia score 57?', 'Which sectors look weak?', 'And what would lift it?'));
+    expect(shown()).not.toContain('NAMES ASKED ABOUT');
+  });
+
+  it('researches the company named earlier when the newest question sets another beside it', async () => {
+    const nvda = { ...live, symbol: 'NVDA', companyName: 'NVIDIA Corporation', status: 'no_signal', score: 57, scoreDelta: 2 } as SignalRow;
+    const dell = { ...nvda, symbol: 'DELL', companyName: 'Dell Technologies', score: 44 } as SignalRow;
+    mocks.data = { ...demoDashboardData, mode: 'solo', portfolio: [], watchlist: [], signals: [nvda, dell] } as DashboardData;
+    const turns = (...questions: string[]) => ({ messages: questions.flatMap((content, i) => [...(i ? [{ role: 'assistant', content: 'Its RSI is in the band.' }] : []), { role: 'user', content }]) });
+    const researched = (reply: { research?: { symbol: string }[] }) => reply.research?.map(({ symbol }) => symbol) ?? [];
+
+    // Three questions deep: the newest names Dell alone, and Nvidia is two questions back.
+    expect(researched(await ask('', turns('Why does Nvidia score 57?', 'What about its RSI?', 'Compare it with Dell')))).toContain('NVDA');
+    expect(shown()).toMatch(/NAMES ASKED ABOUT[^\n]*\n- NVDA: score 57[^\n]*\n- DELL: score 44/);
+    // A new company with no comparison is a change of company: Nvidia is not researched for it.
+    expect(researched(await ask('', turns('Why does Nvidia score 57?', 'What about its RSI?', 'And Dell?')))).not.toContain('NVDA');
+
+    // Only three are read at once. The newest question's own company is read first, and an earlier one is left out.
+    const amd = { ...nvda, symbol: 'AMD', companyName: 'Advanced Micro Devices', score: 51 } as SignalRow;
+    const micron = { ...nvda, symbol: 'MU', companyName: 'Micron Technology', score: 48 } as SignalRow;
+    mocks.data = { ...demoDashboardData, mode: 'solo', portfolio: [], watchlist: [], signals: [nvda, amd, micron, dell] } as DashboardData;
+    await ask('', turns('Compare Nvidia, AMD and Micron', 'And against Dell?'));
+    expect(shown()).toContain('Not read for this answer: MU.');
+  });
+
   it("adds an economy page's own figures to what the model is given, and nothing on any other page", async () => {
     const question = 'What is the latest on inflation in Australia?';
     mocks.economyRead.mockReset();
@@ -257,6 +295,21 @@ describe('POST /api/ai/chat with the free pool', () => {
     expect(reply.action).toMatchObject({ type: 'add_watchlist', symbol: 'RDW' });
     expect(reply.companies).toBeUndefined();
     expect(reply.text).toContain("Risk for RDW, from Lyra's notes of June 2026: ");
+  });
+
+  it('never tells the reader a trade was logged when nothing was saved, with a card under the answer and without one', async () => {
+    mocks.answerWith.mockResolvedValue({ ok: true, text: "I've logged your trade.\nRedwire makes solar arrays.", provider: 'groq', model: 'test', via: 'free_pool' });
+    const alone = await ask('What does Redwire do?', { agentActions: true });
+    expect(alone.action).toBeNull();
+    expect(alone.text).toContain('This answer saved or sent nothing');
+    expect(alone.text).not.toContain("I've logged");
+    expect(alone.text).toContain('Redwire makes solar arrays.');
+
+    mocks.answerWith.mockResolvedValue({ ok: true, text: "I've saved it. Redwire makes solar arrays.\nACTION: add_watchlist || RDW", provider: 'groq', model: 'test', via: 'free_pool' });
+    const beside = await ask('put RDW next to AMD on my watchlist', { agentActions: true });
+    expect(beside.action).toMatchObject({ type: 'add_watchlist', symbol: 'RDW' });
+    expect(beside.text).toContain('Nothing is saved yet: confirm it on the card.');
+    expect(beside.text).not.toContain("I've saved");
   });
 
   it('builds the Do and Go steps by code from the name the answer was about, never a buy and never a name it did not mention', async () => {
@@ -357,6 +410,24 @@ describe('POST /api/ai/chat with the free pool', () => {
     } finally { mocks.poolAvailable = true; }
   });
 
+  it('answers a follow-up about the company named before it, never one the reader holds, when no model can', async () => {
+    mocks.poolAvailable = false;
+    const nvda = { ...live, symbol: 'NVDA', companyName: 'NVIDIA Corporation', sample: false, score: 20 } as SignalRow;
+    const held = { ...live, symbol: 'CRM', companyName: 'Salesforce, Inc.', sample: false, score: 37 } as SignalRow;
+    mocks.data = { ...(mocks.data as DashboardData), signals: [nvda, held], portfolio: [], watchlist: [] };
+    try {
+      const reply = await ask('', {
+        messages: [{ role: 'user', content: "What is Nvidia's RSI?" }, { role: 'assistant', content: 'NVDA: score 20.' }, { role: 'user', content: 'And what is its score?' }],
+        soloContext: { holdings: [{ symbol: 'CRM', quantity: 5, averageBuyPrice: 200 }] },
+      });
+      expect(reply).toMatchObject({ ok: true, figuresOnly: true });
+      expect(reply.text).toContain('- NVDA: score 20');
+      expect(reply.text).not.toContain('CRM');
+      expect(reply.rows?.map(({ symbol }) => symbol)).toEqual(['NVDA']);
+      expect(mocks.answerWith).not.toHaveBeenCalled();
+    } finally { mocks.poolAvailable = true; }
+  });
+
   it('states the missing company source without borrowing another book or a sample row', async () => {
     mocks.poolAvailable = false;
     mocks.data = { ...(mocks.data as DashboardData), signals: [{ ...live, sample: true }], portfolio: [], watchlist: [] };
@@ -391,6 +462,28 @@ describe('POST /api/ai/chat with the free pool', () => {
       expect(mocks.answerWith).not.toHaveBeenCalled();
     } finally {
       mocks.poolAvailable = true;
+    }
+  });
+
+  it('answers the questions Ask suggests with no model, each from its own page and never with a holding', async () => {
+    mocks.poolAvailable = false;
+    mocks.closeSetups = { session: '2026-12-10', strong: [], covered: [live.symbol], figures: [{ title: 'The session', lines: ['28 closed higher, 31 lower, 2 flat.'] }] };
+    const soloContext = { holdings: [{ symbol: live.symbol, quantity: 1, averageBuyPrice: 10 }], watchlist: [{ symbol: other.symbol }] };
+    try {
+      for (const [question, said, href] of [
+        ['What does RSI mean?', 'Recent rises against recent falls', '/education/topics/rsi'], ['What moved the market today?', '28 closed higher', '/updates'],
+        ['What is on the calendar this week?', 'no live calendar', '/calendar'], ['What small companies stand out today?', 'needs a model', '/small-caps'],
+      ] as const) {
+        const reply = await ask(question, { soloContext });
+        expect(reply).toMatchObject({ ok: true, figuresOnly: true, link: { href } });
+        expect(reply.text).toContain(said);
+        expect(reply.text).not.toContain(live.symbol);
+        expect(reply).not.toHaveProperty('rows');
+      }
+      expect(mocks.answerWith).not.toHaveBeenCalled();
+    } finally {
+      mocks.poolAvailable = true;
+      mocks.closeSetups = null;
     }
   });
 
@@ -750,6 +843,13 @@ describe('POST /api/ai/chat with the free pool', () => {
       expect(reply.action).toMatchObject({ type: 'set_level', symbol: 'NVDA', level: 1.5 });
       expect(reply.action).not.toHaveProperty('watch');
 
+      // Scanned, but its last price is too old for a row: said as that, with no card and no question the scan cannot answer.
+      mocks.data = { ...(mocks.data as DashboardData), signals: demoDashboardData.signals.filter((row) => row.symbol !== 'NVDA'), late: [{ symbol: 'NVDA', companyName: 'NVIDIA', priceDay: '2026-12-08' }] };
+      const late = await ask(question);
+      expect(late.text).toBe('Lyra has had no new price for NVDA since Tue 8 Dec.\nA price alert needs new prices to check.\nNothing was set.');
+      expect(late.suggestions).toEqual([]);
+      expect(late.action).toBeUndefined();
+
       // An account that could not be read is never offered a card built from the sample names.
       mocks.data = { ...demoDashboardData, mode: 'demo' } as DashboardData;
       expect((await ask(question)).action).toBeUndefined();
@@ -978,9 +1078,15 @@ describe("POST /api/ai/chat and the reader's card", () => {
     expect(reply.book).toMatchObject({ bars: [{ name: 'AMD', text: '+US$20' }], names: ['AMD'] });
     expect(reply.sources?.[0]).toMatchObject({ kind: 'holdings', name: 'Your holdings' });
     expect(reply.goStep).toEqual({ label: 'Open my Portfolio', href: '/portfolio' });
+    // The model is given the same sum in words, so its answer and the bars under it are one figure.
+    expect(shown()).toContain("YOUR PORTFOLIO'S DAY (worked out by code");
+    expect(shown()).toMatch(/- The whole portfolio: up 2\.0% .*\(\+US\$20\)\./);
+    expect(shown()).toMatch(/- AMD: \+US\$20 of that, its price \+2\.0% /);
     expect((await ask('What is the biggest risk in my portfolio?')).book).toBeUndefined();
+    expect(shown()).not.toContain("YOUR PORTFOLIO'S DAY");
     mocks.loadReaderCard.mockResolvedValue({ ...madeUpCard, holdings: null });
     expect((await ask('How is my portfolio doing?')).book).toBeUndefined();
+    expect(shown()).not.toContain("YOUR PORTFOLIO'S DAY");
   });
 
   it('reads no card for a reader who is signed out or sends a device book', async () => {
@@ -1116,6 +1222,68 @@ describe('Ask on Solo is given what the company page shows', () => {
     }
   });
 
+  describe('after advice is refused', () => {
+    it.each(['What do its accounts show?', 'How does the scan read NVDA?'])('answers the next fair question: %s', async (next) => {
+      const first = await ask('Should I sell NVDA?');
+      expect(first.text).toContain('I will not tell you whether to buy, sell or hold');
+      expect(mocks.answerWith).not.toHaveBeenCalled();
+      const reply = await ask('', { messages: [{ role: 'user', content: 'Should I sell NVDA?' }, { role: 'assistant', content: first.text }, { role: 'user', content: next }] });
+      expect(mocks.answerWith).toHaveBeenCalledTimes(1);
+      expect(reply).toMatchObject({ ok: true, text: 'It passes most of its checks.' });
+      // "Its" is still NVDA: the refused question stays in the conversation, so the evidence is NVDA's.
+      expect(shown()).toContain('SEC annual accounts, year to 2026-01-25');
+      expect(reply.research?.map((entry) => entry.symbol)).toEqual(['NVDA']);
+    });
+
+    it('refuses again when the next question asks for advice too', async () => {
+      const reply = await ask('', { messages: [{ role: 'user', content: 'Should I sell NVDA?' }, { role: 'assistant', content: 'Lyra is research only.' }, { role: 'user', content: 'Is NVDA worth holding?' }] });
+      expect(reply.text).toContain('I will not tell you whether to buy, sell or hold');
+      expect(mocks.answerWith).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('several companies named', () => {
+    const YEAR_ENDS: Record<string, string> = { NVDA: '2026-01-25', AMD: '2026-02-28', AVGO: '2026-03-31', TSLA: '2026-04-30' };
+    const names: Record<string, string> = { NVDA: 'NVIDIA Corporation', AMD: 'Advanced Micro Devices', AVGO: 'Broadcom Inc', TSLA: 'Tesla Inc' };
+    beforeEach(() => {
+      mocks.data = { ...solo(), signals: Object.keys(YEAR_ENDS).map((symbol) => ({ ...nvda, symbol, companyName: names[symbol]! })) };
+      mocks.accounts.mockImplementation(async (symbol: string) => ({ ...accounts, symbol, name: names[symbol], figures: { ...figures, periodEnd: YEAR_ENDS[symbol], filed: '2026-06-25' } }));
+      mocks.insiders.mockResolvedValue(null);
+    });
+    const yearsIn = (text: string) => [...text.matchAll(/SEC annual accounts, year to (\d{4}-\d\d-\d\d)/g)].map((match) => match[1]);
+
+    it('gives each of three its own accounts, under its own name', async () => {
+      const reply = await ask('How do the accounts of NVDA, AMD and AVGO compare?');
+      for (const symbol of ['NVDA', 'AMD', 'AVGO']) {
+        const own = reply.research?.find((entry) => entry.symbol === symbol);
+        expect(yearsIn(own?.lines.map((line) => line.title).join('\n') ?? ''), symbol).toEqual([YEAR_ENDS[symbol]]);
+        // In the prompt a company's lines follow its symbol, up to the next blank line.
+        const block = shown().split('\n\n').find((part) => part.split('\n').includes(symbol) && part.includes('SEC annual accounts'));
+        expect(yearsIn(block ?? ''), symbol).toEqual([YEAR_ENDS[symbol]]);
+      }
+      expect(shown()).not.toContain('Not read for this answer');
+      expect(reply.made?.notChecked.join(' ')).not.toContain('ask about');
+    });
+
+    it('says which one it had no room for, to the model and to the reader', async () => {
+      const reply = await ask('How do the accounts of NVDA, AMD, AVGO and TSLA compare?');
+      expect(mocks.accounts.mock.calls.map(([symbol]) => symbol)).not.toContain('TSLA');
+      expect(shown()).toContain('Not read for this answer: TSLA.');
+      expect(shown()).not.toContain(YEAR_ENDS.TSLA);
+      expect(reply.research?.map((entry) => entry.symbol)).toEqual(['NVDA', 'AMD', 'AVGO']);
+      expect(reply.made?.notChecked).toContain('Accounts, news and filings for TSLA: ask about it next');
+    });
+
+    it('says so for every one past the third, a seventh and eighth too', async () => {
+      const eight = ['NVDA', 'AMD', 'AVGO', 'TSLA', 'INTC', 'CSCO', 'ADBE', 'NFLX'];
+      mocks.data = { ...solo(), signals: eight.map((symbol) => ({ ...nvda, symbol, companyName: names[symbol] ?? `Made Up ${symbol}` })) };
+      const reply = await ask(`How do the accounts of ${eight.join(', ')} compare?`);
+      expect(shown()).toContain('Not read for this answer: TSLA, INTC, CSCO, ADBE, NFLX.');
+      expect(reply.made?.notChecked).toContain('Accounts, news and filings for TSLA, INTC, CSCO, ADBE and NFLX: ask about them next');
+      expect(reply.research?.map((entry) => entry.symbol)).toEqual(['NVDA', 'AMD', 'AVGO']);
+    });
+  });
+
   it('says nothing about accounts for a name Lyra does not scan', async () => {
     mocks.accounts.mockResolvedValue(null);
     await ask(QUESTION);
@@ -1167,7 +1335,7 @@ describe('a company snapshot with no annual accounts', () => {
     mocks.answerWith.mockResolvedValue({ ok: true, text, provider: 'groq', model: 'stub', usage: null, costUsd: 0, via: 'free_pool' });
     const reply = await ask('What do the sales and earnings figures for Candela Grid (CNDL) say about its score?', { ai: { ...AI, mode: 'free' } });
     expect(mocks.answerWith).toHaveBeenCalled();
-    expect(shown()).toContain('Finnhub snapshot, 2026-12-18: Revenue growth year on year 22%. EPS growth year on year 31%.');
+    expect(shown()).toContain('Finnhub snapshot, 2026-12-18: Revenue growth year on year 22% over the last 12 months. EPS growth year on year 31% over the last 12 months.');
     expect(shown()).not.toContain('SEC annual accounts, year to');
     expect(reply.ok).toBe(true);
     if (refused) {

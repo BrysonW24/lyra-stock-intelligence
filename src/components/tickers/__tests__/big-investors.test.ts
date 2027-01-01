@@ -41,6 +41,12 @@ describe('what a big investor did', () => {
     expect(rows(positions[0]!, { positions: [...positions].reverse() })).toHaveLength(1);
   });
 
+  it('opens the later filing for a holding added there, and no filing when its page is not known', () => {
+    const later = { filed_later: '2026-11-20', filed_later_accession: '0000000123-26-000009' };
+    expect(rows(line('unknown', 5_000, null, later))[0]?.href).toBe('https://www.sec.gov/Archives/edgar/data/123/000000012326000009/0000000123-26-000009-index.htm');
+    expect(rows(line('unknown', 5_000, null, { ...later, filed_later_accession: null }))[0]).not.toHaveProperty('href');
+  });
+
   it('only says it held when the filing before is more than a quarter older', () => {
     expect(rows(line('increase', 1_200, 1_000), {}, { comparedWithPeriod: '2025-12-31' })[0]).toMatchObject({ title: 'Harbourline Capital held', value: '1,200 shares' });
   });

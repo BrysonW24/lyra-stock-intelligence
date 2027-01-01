@@ -8,6 +8,7 @@ import { lineRangeWords, oneScale } from '@/components/ScreenKitCharts';
 import { ChoiceList, PageHeader, Sheet, type Choice } from '@/components/ScreenKitForms';
 import { Sentences } from '@/components/Sentences';
 import { LoggedWords, LogTradeForm, type LoggedTrade, type TradeDraft } from '@/components/trades/LogTradeForm';
+import { PracticeReviewRow, PractisedFirst, usePractice } from '@/components/trades/PractisedFirst';
 import { TradeLine, TradeRow, type TradeLog } from '@/components/trades/TradeRow';
 import { TradesCard, TradesWaiting } from '@/components/trades/TradesCard';
 import { sinceTrade, tradeDayOf } from '@/components/trades/trade-lines';
@@ -27,6 +28,7 @@ import type { ClosesBySymbol } from '@/lib/portfolio-lines';
 import { holdingsKey } from '@/lib/request-holding-actions';
 import { requestHoldingCloses } from '@/lib/request-holding-closes';
 import { SOLO_TRADE_SENT } from '@/lib/solo-trade-words';
+import { isSupabaseConfigured } from '@/lib/supabase/client';
 import type { DashboardData } from '@/types/scanner';
 
 /**
@@ -61,6 +63,35 @@ function undoMoves(log: TradeLog): string[] {
   if (!local.cash_moved) return [`${shares}.`, 'Your saved cash stays as it is.'];
   const cash = cashAmount(Math.abs(local.cash_moved), local.cash_currency ?? '');
   return [`${shares} and ${cash} ${buying ? 'goes back to' : 'comes off your'} cash.`];
+}
+
+/** The account's log as it is saved now, or null when it could not be read. */
+async function readAccountLog(): Promise<TradeLog[] | null> {
+  try {
+    const response = await fetch('/api/trades');
+    const data = (await response.json()) as { ok?: boolean; logs?: TradeLog[] };
+    return response.ok && data.ok ? (data.logs ?? []) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Undo on the account. Null is an answer that never came, or one that cannot say: the trade may have been undone all the same. */
+async function undoOnAccount(id: string): Promise<{ ok: true; note?: string } | { ok: false; error: string } | null> {
+  try {
+    const response = await fetch('/api/trades', {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id }),
+    });
+    const data = (await response.json()) as { ok?: boolean; error?: string; unsure?: boolean; data?: { note?: unknown } };
+    if (data.unsure || response.status >= 500) return null;
+    if (!response.ok || !data.ok) return { ok: false, error: data.error || 'Undo failed.' };
+    // Migration 115: undo says when it kept a lot the reader changed since, or did not bring back a removed one.
+    return { ok: true, note: typeof data.data?.note === 'string' ? data.data.note : undefined };
+  } catch {
+    return null;
+  }
 }
 
 type Order = 'newest' | 'oldest' | 'ticker';
@@ -120,6 +151,8 @@ export function TradeLogView({ solo = false, names = {}, data }: { solo?: boolea
   const [reversed, setReversed] = useState<(Pick<TradeLog, 'id' | 'symbol'> & { note?: string }) | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const closes = useCloses(logs);
+  // Practice is kept on an account only, so a log on this device, or none that could be read, asks for none.
+  const practice = usePractice(logs, !solo && !demo && !unread && Boolean(logs?.length) && isSupabaseConfigured());
 
   const load = useCallback(async () => {
     setError(null);
@@ -194,22 +227,23 @@ export function TradeLogView({ solo = false, names = {}, data }: { solo?: boolea
           setLogs(loadLocalTradeLogs());
           return;
         }
-        const res = await fetch('/api/trades', {
-          method: 'DELETE',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ id }),
-        });
-        const data = await res.json();
-        if (!res.ok || !data.ok) {
-          setError(data.error || 'Undo failed.');
+        const answer = await undoOnAccount(id);
+        if (answer?.ok) {
+          await load();
+          setReversed({ id, symbol, note: answer.note });
           return;
         }
-        await load();
-        // Migration 115: undo says when it kept a lot the reader changed since, or did not bring back a removed one.
-        const note = typeof data.data?.note === 'string' ? data.data.note : undefined;
-        setReversed({ id, symbol, note });
-      } catch (e) {
-        setError(e instanceof Error ? e.message : 'Undo failed.');
+        if (answer) {
+          setError(answer.error);
+          return;
+        }
+        // No answer, so the saved row says what happened. A log that cannot be read leaves the list as it is.
+        const fresh = await readAccountLog();
+        if (fresh) setLogs(fresh);
+        const status = fresh?.find((log) => log.id === id)?.status;
+        if (status === 'undone') setReversed({ id, symbol, note: 'Check your shares and cash in Portfolio.' });
+        else if (status === 'applied') setError(`Lyra read your log again and the ${symbol} trade is not undone, so you can try again.`);
+        else setError(`Lyra could not confirm the ${symbol} trade was undone, so check your trade log before you try again.`);
       } finally {
         undoing.current = false;
         setBusyId(null);
@@ -281,6 +315,7 @@ export function TradeLogView({ solo = false, names = {}, data }: { solo?: boolea
           room={since.has(log.id)}
           range={range}
           undo={<TextAction label={busyId === log.id ? 'Undoing...' : 'Undo trade'} disabled={busyId !== null} onClick={() => setUndoId(log.id)} />}
+          practised={practice.byTrade.has(log.id) ? <PractisedFirst trade={practice.byTrade.get(log.id)!} /> : null}
         />
       ))}
     </ListCard>
@@ -356,7 +391,7 @@ export function TradeLogView({ solo = false, names = {}, data }: { solo?: boolea
         // On a phone: the line, the trades, the small print. On a laptop the small print sits under the line, beside the trades.
         <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:grid-rows-[auto_1fr] lg:gap-x-4">
           <div className="min-w-0"><TradesCard trades={logs} data={data} /></div>
-          <div className="min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-1">{list}</div>
+          <div className="min-w-0 space-y-3 lg:col-start-2 lg:row-span-2 lg:row-start-1">{list}<PracticeReviewRow finished={practice.finished} /></div>
           <div className="min-w-0 lg:col-start-1 lg:row-start-2">{foot}</div>
         </div>
       )}

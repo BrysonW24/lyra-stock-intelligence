@@ -44,7 +44,7 @@ function SaleWords({ sale }: { sale: SavedSale }) {
       </span>
       <span className="block text-small text-ink-3">
         <span className="whitespace-nowrap">{writtenDay(sale.soldOn)}</span>
-        {sale.brokerage !== null && <> · <span className="whitespace-nowrap">{money(sale.brokerage, sale.currency)} brokerage</span></>}
+        {sale.brokerage !== null && <> · <span data-whole-line className="whitespace-nowrap">{money(sale.brokerage, sale.currency)} brokerage</span></>}
       </span>
     </span>
   );
@@ -125,7 +125,7 @@ export function SoldSharesView() {
   const them = asking && asking.sales.length > 1 ? 'them' : 'it';
 
   return (
-    <div data-sold-shares className="mx-auto max-w-[960px] space-y-3 pb-28 xl:pb-6">
+    <div data-sold-shares data-follows-text className="mx-auto max-w-[960px] space-y-3 pb-28 xl:pb-6">
       <PageHeader backHref="/portfolio" title="Shares you sold" sub={sales.length ? `${salesCount(sales.length)} saved` : undefined} />
 
       <div ref={start} tabIndex={-1} className="outline-none empty:hidden">
@@ -177,7 +177,7 @@ export function SoldSharesView() {
         <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
           <ListCard title="Newest first">
             {sales.map((sale) => (
-              <li key={sale.id} data-sale className={ROW}>
+              <li key={sale.id} data-sale data-name-row="first" className={ROW}>
                 <div className="min-w-0 flex-1">
                   <SaleWords sale={sale} />
                   {sale.missingPurchase && <p className="mt-1 text-small text-ink-2"><Sentences plain headline={purchaseNote[sale.missingPurchase][0]} lines={purchaseNote[sale.missingPurchase].slice(1)} /></p>}
@@ -189,7 +189,7 @@ export function SoldSharesView() {
           <div className="grid gap-3">
             <ListCard title="By import">
               {imports.map((from) => (
-                <li key={from.savedAt} data-import className={ROW}>
+                <li key={from.savedAt} data-import data-name-row="first" className={ROW}>
                   <span className="min-w-0 flex-1">
                     <b className="block text-body font-semibold text-ink">{savedWhen(from.savedAt)}</b>
                     <span className="block text-small text-ink-3">{[from.brokers, salesCount(from.sales.length)].filter(Boolean).join(' · ')}</span>

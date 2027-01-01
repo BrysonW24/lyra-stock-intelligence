@@ -122,7 +122,7 @@ export function BriefAiNarration({ brief, marketBrief }: { brief: DailyBrief; ma
           onClick={() => request(true)}
           className="inline-flex min-h-[44px] items-center gap-1.5 text-xs font-semibold text-pending transition hover:underline"
         >
-          <Sparkles size={13} /> Write this brief in plain English
+          <Sparkles aria-hidden size={13} /> Write this brief in plain English
         </button>
         <p className="-mt-1 pb-1 text-[10px] leading-snug text-ink-dim">
           {bookStaysHome

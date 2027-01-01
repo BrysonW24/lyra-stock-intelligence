@@ -13,6 +13,7 @@
  * small-cap research) into one investigable shape. Net-new persistence is deferred to a later phase;
  * Phase 1 runs on demo data to prove the interaction model.
  */
+import type { SupplyStep } from './supply-stage';
 
 /** Where a finding sits in its research lifecycle. Findings accrete evidence and get promoted. */
 export type FindingState =
@@ -148,6 +149,8 @@ export interface Relationship {
   /** 0-1. */
   confidence: number;
   evidenceIds: string[];
+  /** A supply only: how far it got, one entry for each record that says. Absent when no record says. */
+  steps?: SupplyStep[];
 }
 
 export interface TimelineEvent {

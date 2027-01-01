@@ -1,8 +1,0 @@
-{
-  "title": "Keep muted price alerts quiet",
-  "highlights": [
-    "When Lyra checks a failed price alert and sees you have muted it, turning alerts back on will no longer bring that old alert back.",
-    "A new price crossing can still reach you. Quiet hours continue to delay eligible alerts."
-  ],
-  "bump": "patch"
-}

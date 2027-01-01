@@ -1,7 +1,8 @@
 import { storySession } from '@/lib/market-story/load';
 import { closeOn, exchangeOf, US_MARKET_CALENDAR_END, US_MARKET_CALENDAR_START, nyParts } from '@/lib/market-calendar';
-import { readScanCoverage } from '@/lib/scan-coverage';
+import { namesBehind, readScanCoverage } from '@/lib/scan-coverage';
 import { scanFreshness } from '@/lib/scan-freshness';
+import { hasEndedBy } from '@/lib/ended-listings';
 
 const HOUR = 3_600_000;
 // The database's clock and the app's are not the same clock. A finish time this far ahead is a
@@ -37,6 +38,8 @@ export type ScanHealth = {
   savedBarAt?: string;
   verifiedScores: number | null;
   enabled: number | null;
+  /** On a partial scan: listed names it held back or could not read, or whose newest bar is behind the rest. */
+  notUpToDate?: number;
   /** Names the run priced but could not score yet: too little history. Covered, not missed. */
   tooNew?: number;
 };
@@ -80,6 +83,21 @@ export function emptyScan(status: State, now: number): ScanHealth {
 function names(input: unknown): string[] | null {
   if (!Array.isArray(input) || !input.every((v) => typeof v === 'string' && v.trim())) return null;
   return input.map((v: string) => v.trim().toUpperCase());
+}
+
+/**
+ * The list without companies that have left the market: the worker leaves them out on contracts/ended-listings.json
+ * alone, so a row still switched on in the database is not a name the run missed. One the run did speak of stays, as
+ * the run began before the ending was known. A cut-off answer is passed on untouched, so it still reads as partial.
+ */
+export function withoutEnded(run: Run | null, rows: Listing[], count: number | null, now: number): { rows: Listing[]; count: number | null } {
+  if (count !== rows.length) return { rows, count };
+  const payload = run?.payload;
+  const coverage = payload?.scan_coverage as Record<string, unknown> | undefined;
+  const spokenOf = new Set([payload?.symbols_scanned, payload?.symbols_not_scored, payload?.symbols_failed, coverage?.price_only_symbols].flatMap((list) => names(list) ?? []));
+  const today = new Date(now).toISOString();
+  const kept = rows.filter((row) => spokenOf.has(row.symbol.trim().toUpperCase()) || !hasEndedBy(row.symbol, today));
+  return { rows: kept, count: kept.length };
 }
 
 // A partial write can leave different latest bars. Look for an actual shared
@@ -141,31 +159,35 @@ export function assessScan(run: Run | null, rows: Listing[], count: number | nul
   if (!scored.length) return result;
   // A name the run priced but is too new to score is covered: it will be scored once it has
   // history. Only a name the run failed to read, or held back, makes the scan partial.
-  if (failed.length || omitted.length || coverage.listed !== count ||
-      roster.some((name) => !recorded.has(name))) return fail('partial');
+  const missed = new Set([...failed, ...omitted, ...roster.filter((name) => !recorded.has(name))]);
   const tooNew = new Set(priceOnly);
+  const late = namesBehind(rows, missed, tooNew, Date.parse(result.completedAt)).length;
+  const partial = (): ScanHealth => {
+    if (late) result.notUpToDate = late;
+    return fail('partial');
+  };
+  if (missed.size || coverage.listed !== count) return partial();
 
   const expected = expectedScanBar(now);
   if (expected === null) return fail('invalid');
   result.expectedBarAt = new Date(expected).toISOString();
-  const bars = new Set<number>();
-  let unscored = false;
+  const bars: number[] = [];
   for (const row of rows) {
     if (!Array.isArray(row.stock_signals)) return fail('invalid');
     if (tooNew.has(row.symbol.trim().toUpperCase())) continue;
     const [latest, previous] = row.stock_signals;
-    if (!latest || latest.signal_score == null) { unscored = true; continue; }
+    if (!latest || latest.signal_score == null) continue;
     if (!Number.isFinite(latest.signal_score) || latest.signal_score < 0 || latest.signal_score > 100 ||
         !timestamp(latest.candle_time)) return fail('invalid');
     const at = Date.parse(latest.candle_time);
     if (at + HOUR > Date.parse(result.completedAt) || at > expected ||
         (previous && (!timestamp(previous.candle_time) || Date.parse(previous.candle_time) >= at))) return fail('invalid');
-    bars.add(at);
+    bars.push(at);
   }
-  if (!bars.size) return result;
-  if (bars.size !== 1 || unscored) return fail('partial');
+  if (!bars.length) return result;
+  const at = Math.max(...bars);
+  if (late) return partial();
 
-  const [at] = bars;
   if (expectedScanBar(at + HOUR) !== at) return fail('invalid');
   const { stale, hoursAgo } = scanFreshness(result.completedAt, Math.max(now, Date.parse(result.completedAt)));
   // Allow a single cadence for the worker to catch up after a new bar matures.

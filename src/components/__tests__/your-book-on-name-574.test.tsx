@@ -24,10 +24,10 @@ describe('your book on a name', () => {
     expect(container.textContent).toBe('');
   });
 
-  it('a held name alone does not claim a watch rule', () => {
+  it('a held name alone does not claim a watched name', () => {
     render(<YourBookOnName symbol="AMD" mode="supabase" heldLots={1} watching={false} />);
     expect(screen.getByText(/You hold AMD\./)).toBeTruthy();
-    expect(screen.queryByText(/watch rule/)).toBeNull();
+    expect(screen.queryByText(/on your watchlist/)).toBeNull();
   });
 
   it('in Solo it reads the book on this device', async () => {
@@ -35,7 +35,7 @@ describe('your book on a name', () => {
     addLocalWatchItem({ symbol: 'NVDA', targetBuyPrice: 90 });
     render(<YourBookOnName symbol="nvda" mode="solo" heldLots={0} watching={false} />);
     await waitFor(() => expect(screen.getByText(/You hold nvda\./)).toBeTruthy());
-    expect(screen.getByText(/You have a watch rule on nvda\./)).toBeTruthy();
+    expect(screen.getByText(/nvda is on your watchlist\./)).toBeTruthy();
   });
 
   it('in Solo, a name that is not in the device book says nothing', async () => {
@@ -44,7 +44,7 @@ describe('your book on a name', () => {
     await waitFor(() => expect(container.textContent).toBe(''));
   });
 
-  it('tells a visitor on Look around what they hold on this device, as soon as it is logged, and claims no watch rule', async () => {
+  it('tells a visitor on Look around what they hold on this device, as soon as it is logged, and claims no watched name', async () => {
     addLocalWatchItem({ symbol: 'AAPL', targetBuyPrice: 90 });
     // What Production serves a visitor: the live market, and nothing in the account's lists.
     const { container } = render(<YourBookOnName symbol="AAPL" mode="supabase" lookAround heldLots={0} watching={false} />);
@@ -52,7 +52,7 @@ describe('your book on a name', () => {
     act(() => void addLocalHolding({ symbol: 'AAPL', quantity: 2, averageBuyPrice: 250 }));
     await waitFor(() => expect(container.textContent).toContain('You hold AAPL.'));
     expect(screen.getByRole('link', { name: 'See it in Portfolio' }).getAttribute('href')).toBe('/portfolio');
-    expect(container.textContent).not.toContain('watch rule');
+    expect(container.textContent).not.toContain('on your watchlist');
   });
 
   it('never tells a signed-in reader that they hold a name which is only on this device', async () => {

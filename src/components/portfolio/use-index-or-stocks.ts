@@ -47,7 +47,7 @@ export function useOwnBook(data: DashboardData) {
   );
   // The price read writes an entry for every held name when it ends, priced or not.
   const waiting = !account && (local === null || (!waited && (local.some(({ symbol }) => !quotes[symbol]) || holdings.some(({ splitCheck }) => splitCheck === 'pending'))));
-  return { account, holdings, base: data.baseCurrency ?? deviceCurrency ?? null, waiting };
+  return { account, holdings, base: data.baseCurrency ?? deviceCurrency ?? null, waiting, /** Which shares are held is known, priced or not. */ known: account || local !== null };
 }
 
 interface Read {
@@ -61,14 +61,15 @@ interface Read {
 
 /** What the page shows, null while it is being read, with the holdings behind it and a way to read again. */
 export function useIndexOrStocks(data: DashboardData): { page: IndexOrStocksPage | null; holdings: PortfolioHolding[]; again: () => void } {
-  const { account, holdings, base, waiting } = useOwnBook(data);
+  const { account, holdings, base, waiting, known } = useOwnBook(data);
   const signedIn = data.mode === 'supabase';
   const held = holdingsKey(holdings);
   const [read, setRead] = useState<Read | null>(null);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    if (waiting || data.unavailable) return;
+    // The names are all these reads need, so they are asked for beside today's prices and not after them.
+    if (!known || data.unavailable) return;
     let live = true;
     // All of it before anything is drawn, so no figure changes its basis on screen.
     const load = async (): Promise<Read> => {
@@ -85,7 +86,7 @@ export function useIndexOrStocks(data: DashboardData): { page: IndexOrStocksPage
     return () => {
       live = false;
     };
-  }, [account, attempt, data.unavailable, held, signedIn, waiting]);
+  }, [account, attempt, data.unavailable, held, known, signedIn]);
 
   const again = useCallback(() => {
     forgetPortfolioFrame();

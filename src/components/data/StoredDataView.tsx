@@ -1,12 +1,14 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { Database } from 'lucide-react';
+import { RetryPrices } from '@/components/radar/RetryPrices';
 import { Action, EmptyState, ListCard, Notice, PlainRow, SourceLine, TickerRow } from '@/components/ScreenKit';
 import { Chips, PageHeader } from '@/components/ScreenKitForms';
 import { RowBar } from '@/components/ScreenKitPlan';
 import { OPENED_COLUMN, useBeside } from '@/components/radar/Beside';
 import { useRowCloses, type RowClosesRead } from '@/components/radar/useRowCloses';
+import { onOrOff, useKeptChoice } from '@/components/use-kept-choice';
 import { DEFAULT_DAY_ZONE, withWeekday } from '@/lib/local-day';
 import type { IndexNames } from '@/lib/stored-subject';
 import type { StoredTableData } from '@/lib/stored-tables';
@@ -59,8 +61,10 @@ export function StoredDataView({ tables, readAt, zone = DEFAULT_DAY_ZONE, names 
 }) {
   const kept = tables.map((table) => ({ ...table, items: storedItems(table, zone, names, indexes, readAt) }));
   const beside = useBeside();
-  const [picked, setPicked] = useState<string | null>(null);
-  const [older, setOlder] = useState(false);
+  // Kept with the page's place in history, so Back from a company's page finds the table and its older days as they
+  // were left. An opened row is an entry of its own: the choices are put on it on the next draw.
+  const [picked, setPicked] = useKeptChoice<string | null>('data.table', null, (found) => (found === null ? null : tables.find(({ spec }) => spec.table === found)?.spec.table));
+  const [older, setOlder] = useKeptChoice('data.older', false, onOrOff);
   // The rows on screen are known only once the open one is, so the hook is given them through this list.
   const shownIds: string[] = [];
   const { opened, open, close, list, view } = useOpenedRow(beside, shownIds);
@@ -135,7 +139,8 @@ export function StoredDataView({ tables, readAt, zone = DEFAULT_DAY_ZONE, names 
                   ))}
                 </ListCard>
               ))}
-              {prices.status === 'failed' ? <p role="status" className="text-xs text-ink-3">Prices could not be read just now.</p> : null}
+              {prices.status === 'failed' ? <p role="status" className="text-xs text-ink-3">{items.some(({ ticker }) => ticker && prices.rows[ticker]) ? 'Some prices could not be read just now.' : 'Prices could not be read just now.'}</p> : null}
+              <RetryPrices again={prices.again} />
               {!all && days.length > newest ? <Action quiet wide onClick={() => setOlder(true)}>Show older</Action> : null}
             </>
           )}

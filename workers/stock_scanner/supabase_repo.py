@@ -9,6 +9,7 @@ from supabase import Client, create_client
 
 from workers.stock_scanner.config import Settings
 from workers.stock_scanner.delivery_kind import recovery_on, tag_reason
+from workers.stock_scanner.ended_listings import has_ended
 from workers.stock_scanner.provenance_columns import upsert_with_provenance
 from workers.stock_scanner.reader_day import remember_zone
 from workers.stock_scanner.models import (
@@ -196,6 +197,15 @@ class SupabaseRepository:
             returning=_NO_ECHO,
         ).eq("id", run_id).execute()
 
+    def load_left_symbols(self) -> list[str]:
+        """Every ticker on record that is not scanned now. One that never was has no stored prices."""
+        if not self.client:
+            return []
+        rows = _every_row(
+            lambda: self.client.table("stock_tickers").select("symbol").or_("is_active.eq.false,scan_enabled.eq.false").order("symbol")
+        )
+        return [str(row["symbol"]) for row in rows]
+
     def load_active_tickers(self) -> list[Ticker]:
         universe = universe_by_symbol()
         if self.settings.ticker_symbols:
@@ -233,6 +243,7 @@ class SupabaseRepository:
                 scan_timeframe=row.get("scan_timeframe") or self.settings.default_timeframe,
             )
             for row in data
+            if not has_ended(row["symbol"])  # bought, failed or renamed: the list is enough, with no switch in the database
         ]
 
     def load_added_tickers(self, universe: set[str], *, unowned_only: bool) -> list[Ticker]:
@@ -246,7 +257,7 @@ class SupabaseRepository:
                 return base.is_("user_id", "null") if unowned_only else base.not_.is_("user_id", "null")
 
             symbols |= {row["symbol"] for row in _every_row(query) if row.get("symbol")}
-        wanted = sorted(symbols - universe)
+        wanted = sorted(symbol for symbol in symbols - universe if not has_ended(symbol))
         tickers: list[Ticker] = []
         for start in range(0, len(wanted), 100):
             result = (
@@ -351,6 +362,23 @@ class SupabaseRepository:
         ).execute()
         return len(records)
 
+    def keep_refusal(self, symbol: str, timeframe: str, kind: str, reason: str, bars: list[list], day: date) -> bool:
+        """Keep the first refused set of a kind for this company today (migration 177), so it can be looked at. It never
+        stops a scan: until the migration is applied, or if the save fails, the refusal is only in the run's log."""
+        if not self.client or not bars:
+            return False
+        try:
+            self.client.table("price_refusals").upsert(
+                {"symbol": symbol, "timeframe": timeframe, "day": day.isoformat(), "kind": kind, "reason": reason[:500], "bars": bars},
+                on_conflict="symbol,timeframe,day,kind",
+                ignore_duplicates=True,
+                returning=_NO_ECHO,
+            ).execute()
+            return True
+        except Exception as exc:  # noqa: BLE001 - a record of a scan must never stop one
+            logger.warning("A refused set of prices was not kept: %s", type(exc).__name__)
+            return False
+
     def save_indicator(self, indicator: IndicatorSnapshot) -> int:
         if not self.client:
             return 0
@@ -384,6 +412,8 @@ class SupabaseRepository:
         "price_location_score", "trend_score",
         # The trend state, so the app reads the engine's own state instead of working one out.
         "trend_state",
+        # The earlier scan the score was compared with: its bar, its rules and its five parts.
+        "compared_with",
     })
 
     def save_signal(self, signal: SignalResult) -> str | None:
@@ -403,15 +433,22 @@ class SupabaseRepository:
         return None
 
     def get_previous_signal(self, symbol: str, timeframe: str, candle_time: datetime) -> dict[str, Any] | None:
+        """The scan before this one, whatever rules scored it. Its own rules come with it (signal_type), so the
+        caller can leave out a change between two sets. Kept to one set, a new set would be measured against
+        the last scan of the old one for good."""
         if not self.client:
             return None
 
         result = (
             self.client.table("stock_signals")
-            .select("signal_score, signal_status, action_state, lifecycle_state, candle_time")
+            .select(
+                "signal_score, signal_status, action_state, lifecycle_state, candle_time, signal_type, "
+                "rsi_score:raw_payload->rsi_score, macd_score:raw_payload->macd_score, "
+                "price_location_score:raw_payload->price_location_score, "
+                "trend_score:raw_payload->trend_score, volume_score:raw_payload->volume_score"
+            )
             .eq("symbol", symbol)
             .eq("timeframe", timeframe)
-            .eq("signal_type", "momentum_recovery_v1")
             .lt("candle_time", candle_time.isoformat())
             .order("candle_time", desc=True)
             .limit(1)
@@ -978,6 +1015,30 @@ class SupabaseRepository:
             return None
         return datetime.fromisoformat(str(rows[0]["candle_time"]).replace("Z", "+00:00")), float(rows[0]["close"])
 
+    def candles_at(self, timeframe: str, times: list[datetime]) -> list[Candle]:
+        """Every name's saved bars that opened at these moments. The scan asks for the last two hours of a day that
+        closed early, once a run (price_batch.early_close_reader)."""
+        if not self.client or not times:
+            return []
+        rows = every_row(
+            lambda: self.client.table("stock_candles")
+            .select("symbol, candle_time, open, high, low, close, volume")
+            .eq("timeframe", timeframe)
+            .in_("candle_time", [when.astimezone(timezone.utc).isoformat() for when in times])
+            .gt("close", 0)
+            .order("candle_time")
+            .order("symbol")
+        )
+        figure = lambda value: None if value is None else float(value)  # noqa: E731
+        return [
+            Candle(
+                symbol=row["symbol"], timeframe=timeframe, candle_time=datetime.fromisoformat(str(row["candle_time"]).replace("Z", "+00:00")),
+                open=figure(row["open"]), high=figure(row["high"]), low=figure(row["low"]), close=figure(row["close"]),
+                adjusted_close=None, volume=figure(row["volume"]), source="saved",
+            )
+            for row in rows
+        ]
+
     def latest_close(self, symbol: str, timeframe: str) -> float | None:
         """Close of the newest stored candle, when it is recent enough to be what the name is worth now. None when
         never scanned, or when the name stopped: a review to 31 December must not end on October's last price."""
@@ -1124,12 +1185,14 @@ class SupabaseRepository:
 
     def load_latest_signals_snapshot(self, timeframe: str, since: datetime) -> list[dict[str, Any]]:
         """Most recent signal row per symbol within the window (client-side dedupe). `statuses` is every status
-        the symbol had at any reading in the window, so a week can be told from its last hour."""
+        the symbol had at any reading in the window, so a week can be told from its last hour. `scan_before` is
+        the time of the reading before the latest one and `rules_before` the scoring rules it used, or None when
+        the window holds no earlier one."""
         if not self.client:
             return []
         rows = _every_row(
             lambda: self.client.table("stock_signals")
-            .select("symbol, candle_time, signal_status, signal_score, signal_score_delta")
+            .select("symbol, candle_time, signal_type, signal_status, signal_score, signal_score_delta")
             .eq("timeframe", timeframe)
             .gte("candle_time", since.isoformat())
             .order("candle_time", desc=True)
@@ -1139,7 +1202,10 @@ class SupabaseRepository:
         for row in rows:
             symbol = str(row["symbol"])
             if symbol not in latest_by_symbol:
-                latest_by_symbol[symbol] = {**row, "statuses": []}
+                latest_by_symbol[symbol] = {**row, "statuses": [], "scan_before": None, "rules_before": None}
+            elif latest_by_symbol[symbol]["scan_before"] is None:
+                latest_by_symbol[symbol]["scan_before"] = row["candle_time"]
+                latest_by_symbol[symbol]["rules_before"] = row.get("signal_type")
             seen = latest_by_symbol[symbol]["statuses"]
             if row["signal_status"] not in seen:
                 seen.append(row["signal_status"])

@@ -5,6 +5,7 @@ import { CURRENCY_SETUP_HREF, CurrencyNotSet } from '@/components/CurrencyNotSet
 import { LoadingBar } from '@/components/LoadingBars';
 import { ANSWER_LIMIT_MS, Bought, breakBeforeDay, NAME_WHOLE, percentWords, post, rateWords, sharesWords, TooDear, saysHowItEnded, whatBecameOf, WhatCouldGoWrong, type Refused } from '@/components/practice/PretendTradeSheet';
 import { forgetBuy, keepBuy, unansweredBuy, untilSettled } from '@/components/practice/unanswered-buy';
+import { BuysAtOpen } from '@/components/practice/OpenBuy';
 import { LimitTicket } from '@/components/practice/LimitTicket';
 import { KindRow, type OrderKind } from '@/components/practice/OrderPictures';
 import { Selling, type HeldShares, type SaleStart } from '@/components/practice/SellTicket';
@@ -17,13 +18,14 @@ import { orderPriceWords } from '@/lib/mark-price';
 import { moneyNamed, wholeMoneyNamed } from '@/lib/money-named';
 import { PAPER_BOT_MAX_SHARES } from '@/lib/trading/paper-bot-link';
 import type { PaperTryChecks, PaperTryFill, PaperTryOffer, PaperTrySize } from '@/lib/trading/paper-try';
+import { isSupabaseConfigured } from '@/lib/supabase/client';
 import type { PracticeLimitOffer } from '@/lib/trading/practice-orders';
 import type { UniverseTicker } from '@/lib/universe';
 import { useUniverseSearch } from '@/lib/use-universe-search';
 
 /**
  * "Practice trade", opened by "Propose a practice trade" on the practice account (practice-account-orders-v3.html,
- * frames 2, 4, 17 and 18): pick a company, pick how it should buy, pick an amount. Market buys at the latest price,
+ * frames 2, 4, 17 and 18): pick a company, pick how it should buy, pick an amount. Market buys at the next open,
  * through the same address as "Try it with pretend money"; Limit waits for the reader's own price (LimitTicket). No
  * model is asked and no real order can be placed, and the trade is kept as the reader's own idea. Selling is the other
  * side of the switch (SellTicket). A short is not here until it works.
@@ -49,8 +51,8 @@ type Step =
 
 const NoRealMoney = () => <p className="text-center text-xs text-ink-3">No real money and no real order.</p>;
 
-/** An order placed again: a limit buy, or a sale. */
-export type TicketStart = { symbol: string; limit: number; sells?: undefined } | SaleStart;
+/** An order placed again: a buy, or a sale. */
+export type TicketStart = { symbol: string; limit: number; market?: undefined; sells?: undefined } | { symbol: string; /** At the market, with the amount picked again. */ market: true; limit?: undefined; sells?: undefined } | SaleStart;
 
 export function PracticeTicket({ onClose, onExample, onPlaced, start, held, signedOut = false, needsCurrency = false }: {
   /** Back to the practice account, which reads itself again: a trade may have been bought. */
@@ -100,7 +102,7 @@ export function PracticeTicket({ onClose, onExample, onPlaced, start, held, sign
         ) : side === 'sell' ? (
           <Selling held={held} start={start?.sells ? start : undefined} busy={buying} setBusy={setBuying} onBuy={() => { setSide('buy'); go(null); }} onMoved={focus} onPlaced={onPlaced} onClose={onClose} />
         ) : company ? (
-          <Chosen key={company.symbol} {...company} start={again?.symbol === company.symbol ? again.limit : undefined} buying={buying} setBuying={setBuying} onChange={() => go(null)} onKindPicked={focus} onPlaced={onPlaced} onClose={onClose} />
+          <Chosen key={company.symbol} {...company} start={again?.symbol === company.symbol ? again.limit : undefined} market={again?.symbol === company.symbol && again.market} buying={buying} setBuying={setBuying} onChange={() => go(null)} onKindPicked={focus} onPlaced={onPlaced} onClose={onClose} />
         ) : (
           <PickCompany onPick={go} />
         )}
@@ -152,30 +154,32 @@ function PickCompany({ onPick }: { onPick: (company: { symbol: string; name: str
 }
 
 /** One company, from how it should buy to the ticket for that. The price is read while the reader picks, so the limit ticket has it. */
-function Chosen({ symbol, name, start, buying, setBuying, onChange, onKindPicked, onPlaced, onClose }: {
-  symbol: string; name?: string; start?: number; buying: boolean; setBuying: (on: boolean) => void; onChange: () => void; onKindPicked: () => void; onPlaced: (id: string) => void; onClose: () => void;
+function Chosen({ symbol, name, start, market = false, buying, setBuying, onChange, onKindPicked, onPlaced, onClose }: {
+  symbol: string; name?: string; start?: number; /** Opens on the market ticket. */ market?: boolean; buying: boolean; setBuying: (on: boolean) => void; onChange: () => void; onKindPicked: () => void; onPlaced: (id: string) => void; onClose: () => void;
 }) {
-  const [kind, setKind] = useState<OrderKind | null>(start === undefined ? null : 'limit');
+  const [kind, setKind] = useState<OrderKind | null>(market ? 'market' : start === undefined ? null : 'limit');
   const { read, again } = useOffer<PracticeLimitOffer>('offer', symbol);
   const pick = (to: OrderKind | null) => {
     setKind(to);
     onKindPicked();
   };
-  if (kind === 'market') return <Order symbol={symbol} buying={buying} setBuying={setBuying} onChange={onChange} onKind={() => pick(null)} onClose={onClose} />;
+  if (kind === 'market') return <Order symbol={symbol} buying={buying} setBuying={setBuying} onChange={onChange} onKind={() => pick(null)} onPlaced={onPlaced} onClose={onClose} />;
   if (kind === 'limit') return <LimitTicket read={read} again={again} start={start} placing={buying} setPlacing={setBuying} onKind={() => pick(null)} onCompany={onChange} onPlaced={onPlaced} onClose={onClose} />;
   const offer = read.at === 'ready' ? read.offer : null;
+  // A copy of Lyra with no accounts turns a waiting order away before it asks for a price, so none is said to be missing.
+  const unread = read.at === 'reading' ? 'Reading...' : isSupabaseConfigured() ? 'No price read' : 'Price not read yet';
   return (
     <>
       <div className={NAME_WHOLE}>
         <ListCard label="The company">
           {/* The kinds can be picked before the price has come, and without one: each ticket says what it could not read. */}
           {offer ? <TickerRow symbol={offer.symbol} company={offer.company} value={moneyNamed(offer.price, offer.currency)} sub={breakBeforeDay(offer.move.text)} subTone={offer.move.tone} />
-            : <TickerRow symbol={symbol} company={name ?? symbol} value={read.at === 'reading' ? 'Reading...' : 'No price read'} />}
+            : <TickerRow symbol={symbol} company={name ?? symbol} value={unread} />}
         </ListCard>
       </div>
       <TextAction label="Change company" onClick={onChange} />
       <ListCard title="How should it buy?">
-        <KindRow kind="market" onClick={() => pick('market')} />
+        <KindRow kind="market" opens={Boolean(offer?.opens)} onClick={() => pick('market')} />
         <KindRow kind="limit" onClick={() => pick('limit')} />
       </ListCard>
       {offer ? <p className="text-xs text-ink-3">{orderPriceWords(offer.from)}</p> : null}
@@ -183,7 +187,7 @@ function Chosen({ symbol, name, start, buying, setBuying, onChange, onKindPicked
   );
 }
 
-function Order({ symbol, buying, setBuying, onChange, onKind, onClose }: { symbol: string; buying: boolean; setBuying: (on: boolean) => void; onChange: () => void; /** Back to how it should buy. */ onKind: () => void; onClose: () => void }) {
+function Order({ symbol, buying, setBuying, onChange, onKind, onPlaced, onClose }: { symbol: string; buying: boolean; setBuying: (on: boolean) => void; onChange: () => void; /** Back to how it should buy. */ onKind: () => void; /** It waits for the open: its own screen is next. */ onPlaced: (id: string) => void; onClose: () => void }) {
   const [step, setStep] = useState<Step>({ at: 'reading' });
   const [picked, setPicked] = useState<number | null>(null);
   /** What the last press of buy came to, when it bought nothing. `look`: it may have, so buying again is not offered. */
@@ -192,6 +196,9 @@ function Order({ symbol, buying, setBuying, onChange, onKind, onClose }: { symbo
   /** The ticket is still up, so what comes back is seen. */
   const here = useRef(true);
   const done = useRef<HTMLDivElement>(null);
+
+  const placed = useRef(onPlaced);
+  placed.current = onPlaced;
 
   const read = useCallback(async () => {
     const turn = ++asked.current;
@@ -205,6 +212,7 @@ function Order({ symbol, buying, setBuying, onChange, onKind, onClose }: { symbo
       if (turn !== asked.current) return;
       if (became.end === 'not known') return setStep({ at: 'stopped', signIn: became.signIn, said: became.said });
       if (became.end !== 'not yours') forgetBuy(symbol);
+      if (became.end === 'waits') return placed.current(became.waits.id);
       if (became.end === 'bought') return setStep({ at: 'done', shares: sent.quantity, symbol });
       setStep({ at: 'reading' });
     }
@@ -255,6 +263,10 @@ function Order({ symbol, buying, setBuying, onChange, onKind, onClose }: { symbo
     if (!here.current) return;
     if (reply?.answer.ok) {
       forgetBuy(offer.symbol);
+      if (reply.answer.waits) {
+        setBuying(false);
+        return onPlaced(reply.answer.waits.id);
+      }
       setStep({ at: 'done', shares: reply.answer.order.quantity, symbol: reply.answer.order.symbol, checks: reply.answer.checks });
     } else if (!reply || !(reply.answer as Refused).reason) {
       // Without words of Lyra's own it may have been saved: a timeout can come after the save.
@@ -327,7 +339,7 @@ function Order({ symbol, buying, setBuying, onChange, onKind, onClose }: { symbo
       </div>
       {trouble?.look ? null : <TextAction label="Change company" onClick={onChange} disabled={buying} />}
       <WhatCouldGoWrong risk={offer.risk} />
-      <ListCard label="The kind of order"><KindRow kind="market" picked disabled={buying || trouble?.look} onClick={onKind} /></ListCard>
+      <ListCard label="The kind of order"><KindRow kind="market" opens={Boolean(offer.opens)} picked disabled={buying || trouble?.look} onClick={onKind} /></ListCard>
       {size ? (
         <div>
           <p className="mb-1 text-sub font-medium text-ink">How much pretend money</p>
@@ -346,6 +358,12 @@ function Order({ symbol, buying, setBuying, onChange, onKind, onClose }: { symbo
       ) : (
         <Cost offer={offer} size={size} />
       )}
+      {offer.opens && size?.shares && !size.refused ? (
+        <>
+          <BuysAtOpen opens={offer.opens} />
+          <p className="text-xs text-ink-3">The open can cost more or less.</p>
+        </>
+      ) : null}
       <PriceFrom offer={offer} />
       {trouble ? <Notice kind="caution" headline={trouble.said.headline} lines={trouble.said.lines} /> : null}
       {trouble?.look || !size || (size.shares === 0 && !enough) || size.refused ? (
@@ -354,7 +372,7 @@ function Order({ symbol, buying, setBuying, onChange, onKind, onClose }: { symbo
         <Action block onClick={() => pick(enough.amount)}>Use {whole(enough.amount ?? 0)} instead</Action>
       ) : (
         <Action block disabled={buying} onClick={() => void buy(offer, size)}>
-          {buying ? 'Buying...' : `Buy ${size.shares.toLocaleString('en-AU')} with pretend money`}
+          {buying ? (offer.opens ? 'Placing...' : 'Buying...') : `Buy ${size.shares.toLocaleString('en-AU')} ${offer.opens ? 'at the open' : 'with pretend money'}`}
         </Action>
       )}
     </>
@@ -367,7 +385,7 @@ function Cost({ offer, size }: { offer: PaperTryOffer; size: PaperTrySize }) {
   return (
     <div className="[&_[data-key-value]>b]:shrink-0 [&_[data-key-value]>b]:whitespace-nowrap">
       <ListCard label="What it costs">
-        <KeyValueRow label={`Buys ${sharesWords(size.shares)}`} second={costs} value={moneyNamed(size.cost, offer.account)} />
+        <KeyValueRow label={offer.opens ? `${sharesWords(size.shares)}, about` : `Buys ${sharesWords(size.shares)}`} second={costs} value={moneyNamed(size.cost, offer.account)} />
         {size.mostShares ? <KeyValueRow label="Most shares in one trade" value={PAPER_BOT_MAX_SHARES.toLocaleString('en-AU')} /> : null}
       </ListCard>
     </div>

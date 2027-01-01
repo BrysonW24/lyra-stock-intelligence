@@ -15,7 +15,7 @@ import { closeOn } from '@/lib/market-story/load';
 import { computeSessionFacts, currentSession, SETTLE_MS, type SessionFacts, type SessionRow } from '@/lib/updates/facts';
 import { pricesOfListed } from '@/lib/scan-coverage';
 import { describeMove, formatMove, moveSide } from '@/lib/updates/flat-band';
-import { sessionView, type SessionView } from '@/lib/updates/session-view';
+import { percent, sessionView, type SessionView } from '@/lib/updates/session-view';
 import type { FigureBlock, PublishedRead } from '@/lib/updates/store';
 
 /**
@@ -27,6 +27,8 @@ export interface CloseSetups {
   /** The New York day of the session (YYYY-MM-DD). */
   session: string;
   strong: Array<{ symbol: string; score: number }>;
+  /** How many names were a watchlist setup. Not in a read kept before 27 December 2026. */
+  watchlist?: number;
   /** Every name the read computed a session for: what "on the scan" means on Solo's Updates. */
   covered: string[];
   /** The read's figures, the ones Updates shows, so a market question is answered from them. */
@@ -53,7 +55,8 @@ const RETRY_AFTER = 300;
 const SETTLE_LIMIT_MS = 4 * 3_600_000;
 const NAMES_SHOWN = 12;
 
-const change = (row: SessionRow) => (row.stock_candles[0]!.close / row.stock_candles[1]!.close - 1) * 100;
+/** None without a positive previous close: dividing by nought would count the name as a rise. */
+const change = (row: SessionRow) => percent(row.stock_candles[0]!.close, row.stock_candles[1]!.close);
 const names = (rows: SessionRow[]) => {
   const shown = rows.slice(0, NAMES_SHOWN).map((row) => row.symbol);
   return rows.length > shown.length ? `${shown.join(', ')} and ${rows.length - shown.length} more` : shown.join(', ');
@@ -67,7 +70,10 @@ function median(values: number[]): number {
 }
 
 export function soloFigures(facts: SessionFacts): FigureBlock[] {
-  const moves = facts.rows.map((row) => ({ row, move: change(row) })).sort((a, b) => b.move - a.move);
+  const moves = facts.rows.flatMap((row) => {
+    const move = change(row);
+    return move === null ? [] : [{ row, move }];
+  }).sort((a, b) => b.move - a.move);
   // Up, down or flat by the same band as the written read (flat-band.ts): a move inside it is
   // flat, so the two sites count one session the same way and no name is listed as "-0.0%".
   const up = moves.filter((item) => moveSide(item.move) === 'up');
@@ -81,7 +87,7 @@ export function soloFigures(facts: SessionFacts): FigureBlock[] {
       lines: [
         pricesOfListed(facts.rows.length, facts.listed),
         `${up.length} closed higher, ${down.length} lower, ${moves.length - up.length - down.length} flat.`,
-        `Middle move ${formatMove(median(moves.map((item) => item.move)))}.`,
+        ...(moves.length ? [`Middle move ${formatMove(median(moves.map((item) => item.move)))}.`] : []),
       ],
     },
     {
@@ -102,7 +108,8 @@ export function closeSetupsOf(facts: SessionFacts): CloseSetups {
   const strong = strongSetups(facts.rows, (row) => row.stock_signals[0]!.signal_status)
     .map((row) => ({ symbol: row.symbol, score: Math.round(row.stock_signals[0]!.signal_score) }))
     .sort((a, b) => b.score - a.score || a.symbol.localeCompare(b.symbol));
-  return { session: facts.session, strong, covered: facts.rows.map((row) => row.symbol).sort() };
+  const watchlist = facts.rows.filter((row) => row.stock_signals[0]!.signal_status === 'watchlist_setup').length;
+  return { session: facts.session, strong, watchlist, covered: facts.rows.map((row) => row.symbol).sort() };
 }
 
 export function composeSoloRead(facts: SessionFacts): SoloRead {

@@ -220,7 +220,7 @@ export async function InTheNews({ symbol, pick, mine, risks, ask, group = null, 
           {listing ? (
             <div id="stories" className="min-w-0 scroll-mt-[76px] lg:col-span-7">
               <Stories
-                symbol={symbol} rows={links ?? listed.map((tag) => ({ tag, story: null }))} linksRead={links !== null} total={stories.length} asked={asked.length}
+                symbol={symbol} rows={links ?? listed.map((tag) => ({ tag, story: null }))} linksRead={links !== null} total={stories.length} asked={asked.length} counted={pickedDay ? days.find((day) => day.day === pickedDay)!.stories : asked.length}
                 named={pickedDay ? dayWords(pickedDay) : pickedOutlet} open={open} alone={onePicture}
               />
             </div>
@@ -238,13 +238,15 @@ export async function InTheNews({ symbol, pick, mine, risks, ask, group = null, 
 }
 
 /** 9. What are they saying? Headline, outlet, time and link, never the story's own text. */
-function Stories({ symbol, rows, linksRead, total, asked, named, open, alone }: {
+function Stories({ symbol, rows, linksRead, total, asked, counted, named, open, alone }: {
   symbol: string;
   rows: NonNullable<Awaited<ReturnType<typeof readStories>>>;
   linksRead: boolean;
   /** Every story counted on the page, and how many the pick asks for. */
   total: number;
   asked: number;
+  /** A day's bar counts one headline from several outlets once, and this list shows each. */
+  counted: number;
   /** The day or the outlet picked, in words. */
   named: string | null;
   open: boolean;
@@ -255,7 +257,7 @@ function Stories({ symbol, rows, linksRead, total, asked, named, open, alone }: 
   return (
     <ListCard
       title="What are they saying?"
-      sub={named ? `${named}: ${storiesWords(asked)}, newest first` : 'Newest first, times in New York'}
+      sub={named ? `${named}: ${storiesWords(counted)}${counted < asked ? `, ${asked} with other outlets' copies` : ''}, newest first` : 'Newest first, times in New York'}
       foot={[...(rows.length < asked && open ? [`The newest ${rows.length} of ${asked}.`] : []), ...(linksRead ? [] : ['The links did not load, so these do not open just now.'])]}
     >
       {rows.map(({ tag, story }) => {

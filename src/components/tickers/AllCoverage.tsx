@@ -10,6 +10,7 @@ import type { TalkStory } from '@/components/tickers/talk-stories';
 import { dayWords, shortDayWords, storiesWords } from '@/lib/news/words';
 import type { Outlet } from '@/lib/news/story-days';
 import { dayBars, TALK_SPANS, weekBars, type TalkBar, type TalkDay, type TalkSpan } from '@/lib/news/talk';
+import { oneOf, onOrOff, useKeptChoice } from '@/components/use-kept-choice';
 
 const CARD = 'terminal-panel min-w-0 rounded-panel px-[16px]';
 const TITLE = 'pt-[12px] text-body font-[650] text-ink';
@@ -18,6 +19,7 @@ const LABEL: Record<TalkSpan, string> = { '1M': '1 month', '3M': '3 months', '1Y
 const FEW = 3;
 const DAYS_LISTED = 5;
 const OUTLETS_NAMED = 5;
+const keptSpan = oneOf(Object.keys(TALK_SPANS) as TalkSpan[]);
 
 /** The last row of a list that has more: a press shows the rest in place. */
 function MoreRow({ name, second, onPress }: { name: string; second?: string; onPress: () => void }) {
@@ -67,9 +69,11 @@ function DayRow({ bar, stories, held, linked, open, onPress }: { bar: TalkBar; s
  * one of them already.
  */
 function OverTime({ symbol, days, closes, stories, firstHeld, linked, usualSaid }: { symbol: string; days: readonly TalkDay[]; closes: ReadonlyArray<number | null> | null; stories: readonly TalkStory[]; firstHeld: string | null; linked: boolean; usualSaid: string }) {
-  const [span, setSpan] = useState<TalkSpan>('3M');
-  const [picked, setPicked] = useState<string | null>(null);
-  const [every, setEvery] = useState(false);
+  // Kept with the page's place in history, so Back from a story finds the time shown, the day picked and the list as
+  // they were left. A kept day counts only while it is one of the days counted here.
+  const [span, setSpan] = useKeptChoice<TalkSpan>('coverage.span', '3M', keptSpan);
+  const [picked, setPicked] = useKeptChoice<string | null>('coverage.day', null, (kept) => (kept === null ? null : days.find(({ day }) => day === kept)?.day));
+  const [every, setEvery] = useKeptChoice('coverage.every', false, onOrOff);
   const week = span === '1Y';
   const from = days.length - TALK_SPANS[span];
   const shown = days.slice(from);
@@ -126,7 +130,7 @@ function OverTime({ symbol, days, closes, stories, firstHeld, linked, usualSaid 
 
 /** "Stories, newest first" (frame 2b): every headline Lyra still holds. */
 function Stories({ stories, total, linked, days }: { stories: readonly TalkStory[]; total: number; linked: boolean; days: string }) {
-  const [all, setAll] = useState(false);
+  const [all, setAll] = useKeptChoice('coverage.stories', false, onOrOff);
   const shown = all ? stories : stories.slice(0, FEW);
   return (
     <section aria-label="Stories, newest first" data-testid="talk-stories" className={CARD}>
@@ -142,7 +146,7 @@ function Stories({ stories, total, linked, days }: { stories: readonly TalkStory
 
 /** "Who is talking about it" (frame 2b): the outlets with the most stories, then how many more there are. */
 function Outlets({ outlets, days }: { outlets: readonly Outlet[]; days: string }) {
-  const [all, setAll] = useState(false);
+  const [all, setAll] = useKeptChoice('coverage.outlets', false, onOrOff);
   if (outlets.length === 0) return null;
   const most = outlets[0]!.stories;
   const shown = all ? outlets : outlets.slice(0, OUTLETS_NAMED);
@@ -158,7 +162,7 @@ function Outlets({ outlets, days }: { outlets: readonly Outlet[]; days: string }
               <span className="min-w-0 break-words">{name}</span>
               <b className="shrink-0 font-semibold tabular-nums text-ink">{stories}</b>
             </span>
-            <span aria-hidden className="mt-[4px] block h-[8px] overflow-hidden rounded-full bg-well"><span className="block h-full rounded-full bg-series-1" style={{ width: `${(stories / most) * 100}%` }} /></span>
+            <span aria-hidden className="mt-[4px] block h-[8px] overflow-hidden rounded-full bg-track"><span className="block h-full rounded-full bg-series-1" style={{ width: `${(stories / most) * 100}%` }} /></span>
           </li>
         ))}
       </ul>

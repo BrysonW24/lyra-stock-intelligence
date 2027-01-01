@@ -48,15 +48,12 @@ describe('quote source clock and exchange date boundary', () => {
     const quote = await lookupMarketQuoteUncached('AAPL');
     expect(quote).toMatchObject({ valid: false, price: null });
     expect(quote.notFound).toBeUndefined();
-    expect(fetchMock).toHaveBeenCalledTimes(2); // 1d then 5d; neither invents an instant.
+    expect(fetchMock).toHaveBeenCalledTimes(2); // Asked twice; neither answer invents an instant.
   });
 
-  it('uses a trusted dated 5d bar after an invalid 1d clock, without a current move', async () => {
-    const fetchMock = vi.fn(async (url: string) => Response.json(
-      String(url).includes('range=1d')
-        ? chart('AAPL', '2026-12-14T24:00:00Z')
-        : chart('AAPL', '2026-12-14T24:00:00Z', [us], [101]),
-    ));
+  it('uses a trusted dated bar from the second answer after an invalid clock, without a current move', async () => {
+    const fetchMock = vi.fn(async () => Response.json(chart('AAPL', '2026-12-14T24:00:00Z', [us], [101])));
+    fetchMock.mockImplementationOnce(async () => Response.json(chart('AAPL', '2026-12-14T24:00:00Z')));
     vi.stubGlobal('fetch', fetchMock);
     const quote = await lookupMarketQuoteUncached('AAPL');
     expect(quote).toMatchObject({ valid: true, price: 101, sessionDate: '2026-12-10', source: 'Yahoo Finance' });

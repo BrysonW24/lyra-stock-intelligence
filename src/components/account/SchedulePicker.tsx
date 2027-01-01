@@ -111,7 +111,7 @@ function SlotCard({
         <legend className="sr-only">{`${SLOT_LABELS[slot]} days`}</legend>
         {/* Seven across from 375px wide, four on a smaller phone, so a day is never under 44px to tap. The 6px between two
             days is part of both buttons, which is what makes seven fit. */}
-        <div className="-mx-[3px] grid grid-cols-4 gap-y-[8px] min-[375px]:grid-cols-7">
+        <div data-days className="-mx-[3px] grid grid-cols-4 gap-y-[8px] min-[375px]:grid-cols-7">
           {WEEK.map((day) => {
             const on = !off && form[key].includes(day.id);
             return (
@@ -354,7 +354,7 @@ export function SchedulePicker() {
                     />
                   </ul>
                   {form.quietHoursEnabled ? (
-                    <div className="grid grid-cols-2 gap-[12px] pb-[16px] pt-[4px]">
+                    <div data-stack className="grid grid-cols-2 gap-[12px] pb-[16px] pt-[4px]">
                       {(
                         [
                           ["quietStart", "From"],
@@ -379,7 +379,7 @@ export function SchedulePicker() {
                       ))}
                       {/* Someone could expect silence: the scheduled reads are not held (briefings-only skips them instead). */}
                       {fixed || !accounts ? null : (
-                        <p className="col-span-2 text-xs text-ink-3">
+                        <p className="col-span-full text-xs text-ink-3">
                           Scheduled summaries still arrive in these hours.
                         </p>
                       )}

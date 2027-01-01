@@ -7,8 +7,8 @@ import { changeWords, filingMargins, percent, quality, qualityWords, secFilingsU
 import { formatDay } from '@/components/LocalTime';
 import { LogoTile } from '@/components/LogoTile';
 import { SKELETON } from '@/components/phone/Figure';
-import { useCloses } from '@/components/radar/OpenedPrice';
-import { Action, HeadlineFigure, ICON, Notice, PlainRow, SourceLine } from '@/components/ScreenKit';
+import { ClosesNotRead, useCloses } from '@/components/radar/OpenedPrice';
+import { Action, HeadlineFigure, ICON, PlainRow, SourceLine } from '@/components/ScreenKit';
 import { StatTiles } from '@/components/ScreenKitCards';
 import { OpeningRow, PageHeader } from '@/components/ScreenKitForms';
 import { RangeBar, type RangeFill } from '@/components/ScreenKitPlan';
@@ -17,6 +17,8 @@ import { withWeekday, writtenDay } from '@/lib/local-day';
 import { companyHealth, healthWords } from '@/lib/sec/health';
 
 const NOT_FILED = 'Not in the filing';
+/** Lyra leaves it out on purpose: loans and deposits run through a bank's cash. */
+const NOT_FOR_A_BANK = 'Not worked out for a bank';
 
 /**
  * The last finished close and its change from the close before it. A close is never called today's: its day is under it.
@@ -26,7 +28,7 @@ function LastClose({ symbol, label }: { symbol: string; label: string }) {
   const closes = useCloses(symbol, true);
   const points = closes.kind === 'read' ? closes.series.points : [];
   const last = points.at(-1);
-  if (closes.kind !== 'reading' && !last) return <Notice kind="trouble" headline="Data unavailable" lines={['The daily closes could not be read just now.']} />;
+  if (closes.kind !== 'reading' && !last) return <section aria-label={label}><ClosesNotRead again={closes.kind === 'failed' ? closes.again : undefined} /></section>;
   const before = points.at(-2);
   let figure: ReactNode = (
     <div aria-busy data-price-reading>
@@ -74,7 +76,7 @@ const MarginBar = ({ name, value, unverified }: { name: string; value: number | 
 );
 
 /** An amount on a tile. A dash alone under a debt could be read as none, so a missing one says why. */
-const amount = (label: string, value: number | null) => ({ label, figure: usd(value), second: value === null ? NOT_FILED : undefined });
+const amount = (label: string, value: number | null, missing = NOT_FILED) => ({ label, figure: usd(value), second: value === null ? missing : undefined });
 
 function Revenue({ row }: { row: FiledRow }) {
   const { revenue, revenueGrowth } = row.figures;
@@ -123,7 +125,7 @@ export function CompanyFiguresView({ row, tickers, industry, zone, onBack, onExp
           <MarginBar name="Operating margin" value={operating} unverified={figures.operatingMargin !== null} />
         </div>
         <div className="mt-[16px] grid gap-[8px]">
-          <StatTiles tiles={[amount('Net income', figures.netIncome), amount('Free cash flow', figures.freeCashFlow)]} />
+          <StatTiles tiles={[amount('Net income', figures.netIncome), amount('Free cash flow', figures.freeCashFlow, figures.bank ? NOT_FOR_A_BANK : NOT_FILED)]} />
           <StatTiles tiles={[amount('Cash', figures.cash), amount('Long-term debt', figures.longTermDebt)]} />
         </div>
         <ul className="mt-[4px]">
@@ -137,7 +139,7 @@ export function CompanyFiguresView({ row, tickers, industry, zone, onBack, onExp
         {`Open the ${figures.form}`}
         <ArrowUpRight aria-hidden size={ICON.small} strokeWidth={ICON.stroke} />
       </Action>
-      <SourceLine source={`${figures.form} filed ${writtenDay(figures.filed)} · SEC EDGAR, read ${formatDay(row.readAt, zone)}`} />
+      <SourceLine source={`${figures.form} filed ${writtenDay(figures.filed)} · SEC EDGAR, read ${formatDay(row.readAt, zone)} · figures in US dollars`} />
     </div>
   );
 }

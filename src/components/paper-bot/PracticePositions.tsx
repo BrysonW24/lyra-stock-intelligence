@@ -6,6 +6,7 @@ import { HoldingTiles, seriesSlots } from '@/components/ScreenKitCharts';
 import { Sheet } from '@/components/ScreenKitForms';
 import { Sentences } from '@/components/Sentences';
 import { TickerLogo } from '@/components/TickerLogo';
+import { endedListing } from '@/lib/ended-listings';
 import { noYear, withinTheWeek } from '@/lib/local-day';
 import { oldPriceDayWords } from '@/lib/mark-price';
 import { wholeMoneyNamed } from '@/lib/money-named';
@@ -26,6 +27,7 @@ function OpenedPosition({ position: p, account, held, closing, onClose }: { posi
   // The day an old price is from, "26 Oct". Null for a price from the last session, which needs no day said.
   const old = p.oldPriceDay && !p.priceMissing ? oldPriceDayWords(p.oldPriceDay) : null;
   const buys = held?.buys ?? [];
+  const ended = endedListing(p.symbol);
   const [only] = buys;
   const made = p.notCounted ? signedMoney(p.unrealisedPnl, 2, p.currency ?? 'unknown') : signedMoney(p.unrealisedPnl, 2, account.currency);
   return (
@@ -43,7 +45,10 @@ function OpenedPosition({ position: p, account, held, closing, onClose }: { posi
       {!p.priceMissing && !(old && asking) && <p>Last price {sharePrice(p.currentPrice, p.currency)}{` · ${made} unrealised, ${signedPct(p.unrealisedPnlPct)} after fees`}</p>}
       {p.priceMissing && <p>{unpricedWords(p)}</p>}
       {p.beforeCurrencyCost && <p className="text-ink-3">{beforeCurrencyCostWords(p.beforeCurrencyCost)}</p>}
-      {p.priceMissing && !p.splitsUnread ? (
+      {p.priceMissing && ended ? (
+        // No price is coming, so nothing here says "yet".
+        <Notice kind="caution" headline={`${ended.short}.`} lines={[ended.sentence, 'Practice has no price to close it at, so it stays as it is.']} />
+      ) : p.priceMissing && !p.splitsUnread ? (
         // No price at all: the sale would be refused, so the row says so and offers no button that cannot work.
         <Notice kind="caution" headline="Lyra has no price for this share right now." lines={["It can't be sold yet.", 'Your holding is unchanged.']} />
       ) : asking ? <>
@@ -82,7 +87,7 @@ export function PracticePositions({ account, held, reading = false, closing, onC
         <section aria-label="Open positions" className="terminal-panel rounded-panel p-4">
           <h2 className="text-body font-[650] text-ink">Open positions</h2>
           <p className="mt-[2px] text-xs text-ink-3">
-            <Sentences plain headline="Since each fill, before fees." lines={tiles.some(({ values, reading: waits }) => values || waits) ? ['The dashed line is your fill price.'] : []} />
+            <Sentences plain headline="Since each fill, before dividends and fees." lines={tiles.some(({ values, reading: waits }) => values || waits) ? ['The dashed line is your fill price.'] : []} />
           </p>
           <div className="mt-[12px]">
             <HoldingTiles tiles={tiles} label="Open positions, a small chart for each" />

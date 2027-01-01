@@ -2,6 +2,7 @@ import { AppShell } from '@/components/AppShell';
 import { Tag } from '@/components/ScreenKit';
 import { PageHeader } from '@/components/ScreenKitForms';
 import { MarketStoryCard } from '@/components/market-story/MarketStoryCard';
+import { OtherReads, ReadSub } from '@/components/updates/DayReads';
 import { getDashboardData } from '@/lib/data';
 import { getMarketContextLive } from '@/lib/market-context-live';
 import { figuresSession } from '@/lib/market-story/figure-day';
@@ -24,9 +25,12 @@ export default async function StoryPage() {
       <div className="mx-auto max-w-3xl pb-28 xl:max-w-[1160px] xl:pb-6">
         {/* As market-story-v3.html: back to Home, the title, the session it tells, and the Sample mark on sample data. */}
         <div className="mb-3">
-          <PageHeader title="Today in the market" sub={session ? sessionLine(session) : undefined} backHref="/" mark={data.mode === 'demo' ? <Tag kind="caution">Sample</Tag> : undefined} />
+          <PageHeader title="Today in the market" sub={<ReadSub page="story" day={session ? sessionLine(session) : undefined} />} backHref="/" mark={data.mode === 'demo' ? <Tag kind="caution">Sample</Tag> : undefined} />
         </div>
         <MarketStoryCard full />
+        <div className="mt-[12px]">
+          <OtherReads page="story" without={data.mode === 'solo' ? ['full'] : []} />
+        </div>
       </div>
     </AppShell>
   );

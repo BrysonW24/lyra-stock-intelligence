@@ -10,7 +10,7 @@ import { readMarketMood, type MoodRead } from '@/lib/market-mood/read';
 /** The row's edge: the link, its tile and its arrow are there from the first paint and never replaced. */
 function Edge({ children }: { children: ReactNode }) {
   return (
-    <Link href="/world/mood" data-mood-row className="-mx-[16px] flex h-[76px] items-center gap-[12px] border-t border-line px-[16px]">
+    <Link href="/world/mood" data-mood-row data-name-row className="-mx-[16px] flex h-[76px] items-center gap-[12px] border-t border-line px-[16px]">
       <IconTile icon={Activity} group="discover" row />
       {children}
       <ChevronRight aria-hidden size={ICON.small} strokeWidth={ICON.stroke} className="shrink-0 text-ink-3" />
@@ -29,9 +29,9 @@ function Words({ read }: { read?: MoodRead }) {
   return (
     <>
       <span className="min-w-0 flex-1">
-        <span className="block whitespace-nowrap text-body font-semibold text-ink">Market mood</span>
+        <span data-whole-line className="block whitespace-nowrap text-body font-semibold text-ink">Market mood</span>
         <span className="block text-small text-ink-3">US shares{mood && reading !== null ? `, ${sourcesOf(mood).replace('Yahoo Finance', 'Yahoo')}` : null}</span>
-        <span className="block whitespace-nowrap text-small text-ink-3">{when}</span>
+        <span data-whole-line className="block whitespace-nowrap text-small text-ink-3">{when}</span>
       </span>
       {reading === null ? null : (
         <>

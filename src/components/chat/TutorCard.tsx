@@ -129,7 +129,7 @@ function Trial({ card: { trial }, main }: { card: Of<'trial'>; main: boolean }) 
           <LogoTile symbol={symbol} name={company} />
           <p className="min-w-0 flex-1">
             <span className="block text-body font-semibold text-ink">Practice trade in {symbol}</span>{' '}
-            <span className="block text-small text-ink-2">{`${shares} shares at about ${price}: ${total} of pretend money`}</span>
+            <span className="block text-small text-ink-2">{`${shares} ${shares === 1 ? 'share' : 'shares'} at about ${price}: ${total} of pretend money`}</span>
           </p>
         </div>
         {/* Neither page is loaded ahead: its address names the company, and nobody has chosen it yet. */}

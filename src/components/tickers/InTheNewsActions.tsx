@@ -11,7 +11,7 @@ import { openLauncher, type CardAsk } from '@/lib/launcher-events';
  */
 export function InTheNewsActions({ symbol, ask }: { symbol: string; ask: CardAsk | null }) {
   return (
-    <div className={`grid gap-[8px] ${ask ? 'grid-cols-2' : ''}`}>
+    <div data-stack className={`grid gap-[8px] ${ask ? 'grid-cols-2' : ''}`}>
       <HandsOver to="price-level" symbol={symbol}>
         <Action wide href="/watchlist#watch-rule">Watch</Action>
       </HandsOver>

@@ -58,6 +58,24 @@ describe('the morning read in full', () => {
     expect(own).not.toContain('now a');
   });
 
+  it('sets no score or setup beside one from other scoring rules, and still gives the price move', () => {
+    const base = { ...monday(), holdings: [], watched: [{ symbol: 'KSTL', target_price: null }] };
+    const by = (before: string | null, now: string | null) => {
+      const scans = base.scans.map((s) => ({ ...s, signal_type: now, ...(s.symbol === 'KSTL' ? { signal_status: 'watchlist_setup', signal_score: 71 } : {}) }));
+      const prior = base.scans.map((s) => ({ ...s, candle_time: '2026-12-17T20:30:00Z', signal_type: before, signal_status: 'no_signal', signal_score: 40, raw_payload: { close: 50 } }));
+      const text = words({ ...base, scans, prior });
+      return { own: part(text, 'Names you watch'), setups: part(text, 'Setups turning up') };
+    };
+    const other = by('rules_one', 'rules_two');
+    expect(other.own).toContain('score 71, a watch setup');
+    expect(other.own).not.toMatch(/40 to|now a/);
+    expect(other.setups).not.toMatch(/Score \d+ to|Losing strength/);
+    for (const [before, now] of [['rules_one', 'rules_one'], [null, 'rules_two'], ['rules_one', null]] as const) {
+      expect(by(before, now).own).toContain('score 40 to 71, now a watch setup');
+      expect(by(before, now).setups).toContain('Score 40 to 71');
+    }
+  });
+
   it('says the day of a name priced on another session, and that an open market is not finished', () => {
     const prices = new Map([share('KSTL', 52.4, 6.5, 4.8), share('BWCL', 118.2, -0.8, 2.3), share('HQB.AX', 38.6, 0.4, 1.2, { session: '2026-12-17' })]);
     expect(words({ ...monday(), holdings: ['KSTL', 'BWCL', 'HQB.AX'], prices })).toContain('A$38.60 · +0.4% (Thu 17 Dec)');
@@ -298,7 +316,15 @@ describe('the morning read in full', () => {
   it('gives the Australian figures with their month, and leaves out one that was not read', () => {
     const figure = (id: string, value: number, period: string, provenance = 'live') => ({ id, value, period, provenance }) as unknown as EconomyIndicator;
     const economy = [figure('cashRate', 3.6, '2026-11'), figure('cpi', NaN, '', 'unavailable'), figure('unemployment', 4.3, '2026-11'), figure('wages', 3.4, '2026-Q3')];
-    expect(part(words({ ...monday(), economy }), 'Australian economy')).toBe('📈 Australian economy, latest figures\nCash rate 3.60% (Nov)\nUnemployment 4.3% (Nov)\nwages 3.4% a year (Sep quarter)');
+    expect(part(words({ ...monday(), economy }), 'Australian economy')).toBe('📈 Australian economy, latest figures\nCash rate 3.60% (Nov)\nUnemployment 4.3% (Nov)\nWages 3.4% a year (Sep quarter)');
+    expect(part(words({ ...monday(), economy: [figure('cpi', 3.4, '2026-11')] }), 'Australian economy')).toBe('📈 Australian economy, latest figures\nInflation 3.4% a year (Nov)');
+  });
+
+  it('starts a line with the price of every name, however short the name is', () => {
+    const prices = new Map([share('AAAA', 10, 0.4, 1), share('NVRB', 42.72, -3.4, 1)]);
+    const own = words({ ...monday(), holdings: ['AAAA'], watched: [{ symbol: 'NVRB', target_price: null }], prices });
+    expect(part(own, 'Your names')).toContain('🟢 AAAA\nUS$10.00 · +0.4%');
+    expect(part(own, 'Names you watch')).toMatch(/\nUS\$42\.72 · -3\.4%/);
   });
 
   it('leaves out what the reader muted', () => {

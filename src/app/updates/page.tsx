@@ -22,6 +22,7 @@ import { getDashboardData } from '@/lib/data';
 import { knownGroupName } from '@/lib/group-names';
 import { getTelegramConnected } from '@/lib/home-account';
 import { checkInOn } from '@/lib/preferences/check-in';
+import { strongOnRadar } from '@/lib/strong-setups';
 import { bookFor } from '@/lib/updates/book';
 import { latestReadForPage } from '@/lib/updates/last-read';
 import { withSavedFigures } from '@/lib/updates/saved-facts';
@@ -59,16 +60,19 @@ export default async function UpdatesPage() {
     </Suspense>
   );
   // One setup, with its price, its 30 days and one fact that could go wrong. The closes are read behind the card.
+  // Solo's read covers every listed name and its Radar scores fewer: the row that opens Radar gives Radar's own count.
+  const onRadar = solo ? strongOnRadar(data.signals) : undefined;
   const worth = (view: SessionView) => {
     const pick = view.strong.find((name) => name.isNew);
     const quote = pick ? quotes[pick.symbol.toUpperCase()] : undefined;
     return (
-      <Suspense fallback={<WorthALook view={view} quote={quote} label={<ScoreLabel />} />}>
-        <WorthALookLoader view={view} quote={quote} label={<ScoreLabel />} />
+      <Suspense fallback={<WorthALook view={view} quote={quote} label={<ScoreLabel />} onRadar={onRadar} />}>
+        <WorthALookLoader view={view} quote={quote} label={<ScoreLabel />} onRadar={onRadar} />
       </Suspense>
     );
   };
-  const story = <StoryParts />;
+  // The first card may ask about one of the reader's own names: only for an account, never the sample or a visitor.
+  const story = <StoryParts page={{ mode: data.mode, ...(data.lookAround ? { lookAround: true as const } : {}) }} />;
   const rows = (
     <>
       <Suspense fallback={null}>

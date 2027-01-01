@@ -2,29 +2,28 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import { RetryPrices } from '@/components/radar/RetryPrices';
 import { ListCard, SourceLine, TickerRow } from '@/components/ScreenKit';
 import { ChartKeys } from '@/components/ScreenKitCharts';
 import { Chips, PageHeader } from '@/components/ScreenKitForms';
 import { RangeBar } from '@/components/ScreenKitPlan';
 import { Sentences } from '@/components/Sentences';
 import { useRowCloses } from '@/components/radar/useRowCloses';
-import { RelationshipCheck } from '@/components/themes/ResearchCheck';
+import { MoreRelationships, RelationshipCheck } from '@/components/themes/ResearchCheck';
 import { RESEARCH_AS_OF } from '@/lib/research-as-of';
 import { plainThemeName, themeChipLabel } from '@/lib/small-caps-view';
-import { getTheme, getThemes, type ExposureType, type ThemeCompany } from '@/lib/world-radar';
+import { getTheme, getThemes, themeTie, type ThemeCompany } from '@/lib/world-radar';
 import { asSentence, averageOf, chainHref, chainOf, companiesAtTightest, linkHref, linkPage, readingHref, type ChainLink } from './chain';
-import { PRICES_NOT_READ, TightestCompanies } from './TightestCompanies';
-
-const EXPOSURE_WORD: Record<ExposureType, string> = { direct: 'Direct', supplier: 'Supplier', 'second-order': 'Second-order' };
+import { pricesNotRead, TightestCompanies } from './TightestCompanies';
 
 /**
- * What a company at a link does, where the research says, and how it is exposed. One filed under another theme is marked
- * for that theme, which is named.
+ * What a company at a link does, where the research says, and its tie to its theme in the words the theme page uses. The
+ * tie names the theme, as "it" would read as the link. A note on a company from another theme has that theme before it.
  */
 function companyLine(company: ThemeCompany, themeSlug: string): string {
-  const word = EXPOSURE_WORD[company.exposure];
-  const other = company.theme === themeSlug ? undefined : getTheme(company.theme);
-  return [company.name, company.whatItDoes, other ? `${word} in ${plainThemeName(other.name)}` : word].filter(Boolean).join(' · ');
+  const theme = plainThemeName(getTheme(company.theme)?.name ?? company.theme);
+  const tie = themeTie(company, theme);
+  return [company.name, company.whatItDoes, company.themeTieNote && company.theme !== themeSlug ? `${theme}: ${tie}` : tie].filter(Boolean).join(' · ');
 }
 
 const CARD = 'terminal-panel rounded-panel px-[16px] pb-[12px] pt-[12px]';
@@ -81,7 +80,7 @@ export function SupplyChainGraph({ initialSlug }: { initialSlug?: string } = {})
 
   return (
     <div className="space-y-[12px]">
-      <PageHeader title="Who supplies whom" sub={plainThemeName(theme.name)} backFallback="/" />
+      <PageHeader title="Supply chains" sub={plainThemeName(theme.name)} backFallback="/" />
       <Chips oneRow label="Choose a theme" options={themes.map((t) => ({ value: t.slug, label: themeChipLabel(t.slug, t.name) }))} value={theme.slug} onChange={pick} />
       <div className="grid gap-[12px] xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] xl:items-start xl:gap-[16px]">
         <section aria-label="Links in this chain" className={`${CARD} min-w-0`}>
@@ -167,8 +166,10 @@ export function SupplyChainLink({ id }: { id: string }) {
           })}
         </ListCard>
       ) : null}
-      {closes.status === 'failed' ? <p role="status" className={CARD_LINE}>{PRICES_NOT_READ}</p> : null}
+      {closes.status === 'failed' ? <p role="status" className={CARD_LINE}>{pricesNotRead(priced)}</p> : null}
+      <RetryPrices again={closes.again} />
       <RelationshipCheck id={id} inputs={link.node.commodities} />
+      <MoreRelationships id={id} />
       <section aria-label="What would break this" className={CARD}>
         <h2 className={`${CARD_TITLE} pb-[4px]`}>What would break this</h2>
         <p className="text-sub text-ink-2">

@@ -115,23 +115,38 @@ describe('the last 30 days', () => {
     expect(within(month).queryByText('Records with incomplete details are excluded.')).toBeNull();
   });
 
-  it('keeps a valid sibling without totalling a damaged record', () => {
+  it('draws the picture from the filings read when some were not, and says trades may be missing', () => {
+    const feed = buildInsiderFeed(scanned, 2, [{ symbol: 'EXA', notRead: 3, filings: [doc, form(3, '2026-12-01')] }, { symbol: 'EXB', filings: [], notRead: 0 }]);
+    render(<CapitalFlowsView feed={feed} zone={SYDNEY} />);
+    const month = card('3 insider trades in the filings read');
+    expect(within(month).getByRole('img', { name: 'US$500 bought, US$200 sold' })).toBeTruthy();
+    expect(within(month).getByRole('img', { name: 'By the day filed, 17 Nov to 16 Dec: 2 buys on 1 Dec and 15 Dec; 1 sale on 15 Dec' })).toBeTruthy();
+    expect(within(month).getByText('Some trades may be missing.')).toBeTruthy();
+    expect(shownText(month)).toContain('1 of the 2 companies');
+    // The card says it once: a row says only what was traded, as the drawing has it. Newest first: the day filed, then
+    // the day traded, so the sale of 16 Nov leads the purchase of 5 Oct on the one filing.
+    expect(rows().map((row) => shownText(row))).toEqual([expect.stringMatching(/Sold US\$200$/), expect.stringMatching(/Bought US\$250$/), expect.stringMatching(/Bought US\$250$/)]);
+  });
+
+  it('keeps a valid sibling without counting a damaged record', () => {
     render(<CapitalFlowsView feed={feedOf([form(1, '2026-12-15', [buy, { ...buy, shares: 0 }])])} zone={SYDNEY} />);
-    const month = card('Insider filings in the last 30 days');
+    const month = card('1 insider trade in the filings read');
     expect(shownText(month)).toContain('Some trades may be missing.');
-    expect(within(month).queryByRole('img')).toBeNull();
+    // No sale was read, which is not the same as none: the picture names the buy alone.
+    expect(within(month).getByRole('img', { name: 'US$250 bought' })).toBeTruthy();
+    expect(shownText(month)).not.toMatch(/Sold|US\$0/);
     expect(shownText(rows()[0])).toContain('Bought US$250');
   });
 
-  it('withholds totals when a company is missing but keeps the fully checked company’s own figures', async () => {
+  it('never gives a 30-day total when a company is missing, and keeps the fully checked company’s own figures', async () => {
     const feed = buildInsiderFeed(scanned, 2, [
       { symbol: 'EXA', filings: [form(1, '2026-12-15')], notRead: 0 },
       { symbol: 'EXB', filings: null, notRead: 0 },
     ]);
     render(<CapitalFlowsView feed={feed} zone={SYDNEY} />);
-    const month = card('Insider filings in the last 30 days');
+    const month = card('1 insider trade in the filings read');
     expect(shownText(month)).toContain('1 of the 2 companies');
-    expect(within(month).queryByRole('img')).toBeNull();
+    expect(shownText()).not.toContain('in 30 days');
     fireEvent.click(rows()[0]!);
     await settle();
     expect(shownText()).toContain('1 buy filed, no sales');
@@ -142,9 +157,9 @@ describe('the last 30 days', () => {
     const feed = buildInsiderFeed(scanned, 1, [{ symbol: 'EXA', filings, notRead: 1 }]);
     expect(feed).toMatchObject({ status: 'ready', covered: 0, partial: true, notReadBySymbol: { EXA: 1 } });
     render(<CapitalFlowsView feed={feed} zone={SYDNEY} />);
-    const month = card('Insider filings in the last 30 days');
-    expect(within(month).queryByRole('img')).toBeNull();
-    expect(shownText()).not.toMatch(/6 insider trades in 30 days|US\$0 sold/);
+    const month = card('6 insider trades in the filings read');
+    expect(within(month).getByRole('img', { name: 'US$1.5K bought' })).toBeTruthy();
+    expect(shownText()).not.toMatch(/in 30 days|US\$0/);
     fireEvent.click(rows()[0]!);
     await settle();
     expect(shownText()).toContain('did not check 1 Form 4 filing in the 90-day scan');
@@ -217,10 +232,30 @@ describe('the trades', () => {
     expect(rows()).toHaveLength(12);
     expect(screen.getByText('Prices could not be read just now.')).toBeTruthy();
     expect(source().parentElement!.textContent).not.toContain('Yahoo');
+    // Another try asks again on the spot, and while it still fails the button stays.
+    const before = closesRead.mock.calls.length;
+    fireEvent.click(screen.getByRole('button', { name: 'Try again to read the prices' }));
+    expect(document.activeElement).not.toBe(document.body);
+    await settle();
+    expect(closesRead.mock.calls.length).toBe(before + 1);
+    expect(screen.getByRole('button', { name: 'Try again to read the prices' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Show more trades' }));
     await settle();
     expect(rows()).toHaveLength(13);
     expect(screen.queryByRole('button', { name: 'Show more trades' })).toBeNull();
+  });
+
+  it('says only some prices could not be read when the first twelve have theirs', async () => {
+    priced(closesTo());
+    const feed = buildInsiderFeed(scanned, 13, Array.from({ length: 13 }, (_, at) => ({ symbol: `EX${at}`, notRead: 0, filings: [form(at + 1, '2026-12-15')] })));
+    render(<CapitalFlowsView feed={feed} zone={SYDNEY} />);
+    await settle();
+    expect(screen.queryByText(/could not be read just now/)).toBeNull();
+    closesRead.mockResolvedValue(null);
+    fireEvent.click(screen.getByRole('button', { name: 'Show more trades' }));
+    await settle();
+    expect(screen.getByText('Some prices could not be read just now.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Try again to read the prices' })).toBeTruthy();
   });
 });
 

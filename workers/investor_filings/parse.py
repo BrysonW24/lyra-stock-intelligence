@@ -35,8 +35,11 @@ def _text(node: ET.Element, name: str) -> str:
     return ""
 
 
-def parse_info_table(xml_text: str, period_end: str, *, strict: bool = False) -> list[dict[str, Any]]:
-    """Every line: {cusip, name, kind: 'shares'|'put'|'call'|'debt', shares, value_usd}."""
+def parse_info_table(xml_text: str, period_end: str, *, strict: bool = False, thousands: bool | None = None) -> list[dict[str, Any]]:
+    """Every line: {cusip, name, kind: 'shares'|'put'|'call'|'debt', shares, value_usd}.
+
+    `thousands` says whether the values are in thousands against the rules, when another filing has settled it. Left
+    out, the filing's own prices tell (`in_thousands`), which needs a whole book: one or two lines prove nothing."""
     scale = 1000 if period_end < "2023-01-01" else 1
     root = ET.fromstring(xml_text)
     if strict and (_local(root.tag) != "informationTable" or not len(root) or "\ufffd" in xml_text):
@@ -70,11 +73,13 @@ def parse_info_table(xml_text: str, period_end: str, *, strict: bool = False) ->
         lines.append({"cusip": cusip, "name": _text(node, "nameOfIssuer"), "kind": kind, "shares": shares, "value_usd": value})
     if strict and (len(lines) != len(root) or any(_local(n.tag) != "infoTable" for n in root)):
         raise ValueError("unexpected 13F table layout")
-    return fix_units(lines)
+    if in_thousands(lines) if thousands is None else thousands:
+        return [{**l, "value_usd": l["value_usd"] * 1000} for l in lines]
+    return lines
 
 
-def fix_units(lines: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Rescale a filing whose values are in thousands although the rules say dollars.
+def in_thousands(lines: list[dict[str, Any]]) -> bool:
+    """Whether a filing's values are in thousands although the rules say dollars.
 
     Some filers (Duquesne Family Office, 2026-09-30, accession 0001536411-26-000011) still report in
     thousands. The share lines' median implied price (value / shares) tells: listed stocks do not
@@ -87,12 +92,12 @@ def fix_units(lines: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """
     prices = sorted(l["value_usd"] / l["shares"] for l in lines if l["kind"] == "shares" and l["shares"] > 0 and l["value_usd"] > 0)
     if not prices:
-        return lines
+        return False
     median = prices[len(prices) // 2]
     if median < 1.0 and 2.0 <= median * 1000 <= 5000:
         LOGGER.info("13F values rescaled x1000: median implied price was $%.4f a share (a filing in thousands)", median)
-        return [{**l, "value_usd": l["value_usd"] * 1000} for l in lines]
-    return lines
+        return True
+    return False
 
 
 def aggregate(lines: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:

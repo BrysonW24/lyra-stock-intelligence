@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
+import { RetryPrices } from '@/components/radar/RetryPrices';
 import { Action, HeadlineFigure, KeyValueLine, ListCard, Notice, PlainRow, ScoreChip, SourceLine, Tag, TickerRow, type Reason } from '@/components/ScreenKit';
 import { ChartKeys, CheckDots, SplitBar, oneScale, percentFromStart, type LineRange } from '@/components/ScreenKitCharts';
 import { Chips, OpeningRow, PageHeader } from '@/components/ScreenKitForms';
@@ -92,7 +93,7 @@ export function Explain({ label, children }: { label: string; children: React.Re
         className="-m-[14.5px] inline-flex h-11 w-11 shrink-0 items-center justify-center text-ink-3 hover:text-ink-title"
       >
         <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-line">
-          <Info size={10} />
+          <Info aria-hidden size={10} />
         </span>
       </button>
       {open && (
@@ -526,7 +527,7 @@ export function TrainedOnWords({ demo }: { demo: boolean }) {
         <span className="font-semibold text-ink">The backtest evidence, exactly.</span>{' '}
         The current exam is generation 3 (3 Aug 2026), on an untouched one-shot holdout: 1.69x lift at top-5% (90%
         range 1.39 to 2.10) and calibration error 0.084. Read it with three things: picking by volatility alone
-        scores 1.40x; the sample leaves out delisted companies; and a challenger that scored 2.13x was refused
+        scores 1.40x, and the model&apos;s lead over that is not clear of chance; the sample leaves out delisted companies; and a challenger that scored 2.13x was refused
         because its lead over the champion was not clear of chance.
       </p>
       <p>
@@ -545,7 +546,7 @@ export function TrainedOnWords({ demo }: { demo: boolean }) {
           : 'You are viewing beta output: real scores logged to an immutable ledger, not surfaced as truth until they earn it.'}
       </p>
       <Link href="/models" className="inline-flex min-h-11 md:min-h-7 md:[@media(pointer:coarse)]:min-h-11 items-center gap-1 text-sm text-blue-info hover:text-blue-focus">
-        Open Model Lab <ArrowRight size={13} />
+        Open Model Lab <ArrowRight aria-hidden size={13} />
       </Link>
     </div>
   );
@@ -784,7 +785,8 @@ export function EmergingWinnerView({ list: run }: { list: EmergingWinnerList }) 
                 {surfaced.map(row)}
               </LinedList>
             )}
-            {closes.status === 'failed' ? <p role="status" className="text-sub text-ink-2">Prices: data unavailable just now.</p> : null}
+            {closes.status === 'failed' ? <p role="status" className="text-sub text-ink-2">{drawn.size > 0 ? 'Some prices could not be read just now.' : 'Prices: data unavailable just now.'}</p> : null}
+            <RetryPrices again={closes.again} />
 
             {blocked.length > 0 && (
               <>

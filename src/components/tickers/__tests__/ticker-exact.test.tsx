@@ -12,7 +12,7 @@ import { TickerActions } from '@/components/tickers/TickerActions';
 import { ScoreFiguresPanel, SetupReadPanel } from '@/components/tickers/ScoreDetail';
 import { demoDashboardData } from '@/lib/demo-data';
 import { addLocalWatchItem, loadLocalWatchlist } from '@/lib/local-watchlist';
-import { readClock, priceTime } from '@/lib/ticker-screen';
+import { lateNotice, readClock, priceTime } from '@/lib/ticker-screen';
 import type { PaperTryOffer } from '@/lib/trading/paper-try';
 import type { SignalRow } from '@/types/scanner';
 import type { IntelligenceItem } from '@/lib/intelligence';
@@ -102,18 +102,38 @@ describe('the ticker page, as its render draws it', () => {
     expect(page(read)).not.toContain('What could go wrong');
   });
 
+  it('puts your position straight under the price on a phone only, ahead of what could go wrong', () => {
+    const doc = new DOMParser().parseFromString(page(read, { position: <div data-testid="position-slot" />, risks: [{ fact: 'NVDA is 26% of your portfolio', from: 'Above your limit of 20% in one name' }] }), 'text/html');
+    const phone = doc.querySelector('[data-testid="ticker-position-phone"]')!;
+    expect(phone.className.split(' ')).toContain('lg:hidden');
+    expect(phone.previousElementSibling!.getAttribute('data-testid')).toBe('ticker-price');
+    expect(phone.nextElementSibling!.getAttribute('aria-label')).toBe('What could go wrong');
+    expect(page(read)).not.toContain('ticker-position-phone');
+  });
+
+  it('says the next results day on the price card with where it is from, says when it was not read, and draws no row without one', () => {
+    const card = (results?: React.ComponentProps<typeof TickerDetail>['results']) => section(page(read, { results }), 'ticker-price');
+    const known = card({ value: 'About 25 Feb', second: "Yahoo's estimate", source: 'Next results: Yahoo Finance, read Sun 13 Dec, by the day in New York.' });
+    for (const words of ['Next results', 'About 25 Feb', 'Yahoo Finance, read Sun 13 Dec']) expect(known).toContain(words);
+    expect(card({ second: 'Not read just now' })).toContain('Not read just now');
+    expect(card()).not.toContain('Next results');
+  });
+
   it('is two columns under the name on a laptop: the price and the reading left; the buttons, your book, More about and the source right', () => {
     const html = page(read, { intel: { news: [newsFor('NVDA')], newsSource: 'live', pageMode: 'supabase' } });
     const doc = new DOMParser().parseFromString(html, 'text/html');
     const piece = (id: string) => doc.querySelector(`[data-testid="${id}"]`)!;
-    expect(piece('ticker-who').className).toContain('lg:col-span-2 lg:row-start-1');
-    expect(piece('ticker-quote').className).toContain('lg:col-start-1 lg:row-span-2 lg:row-start-2');
-    expect(piece('ticker-actions').closest('[class*="lg:col-start-"]')!.className).toContain('lg:col-start-2 lg:row-start-2');
-    expect(piece('ticker-reading').className).toContain('lg:col-start-1 lg:row-start-4');
-    expect(piece('ticker-yours').className).toContain('lg:col-start-2 lg:row-span-2 lg:row-start-3');
+    // Who and the row of jumps are above the two columns, not in them: a sticky grid item stays inside its own cell.
+    expect(piece('ticker-screen').contains(piece('ticker-who'))).toBe(false);
+    expect(piece('ticker-who').nextElementSibling).toBe(piece('ticker-jumps'));
+    expect(piece('ticker-jumps').nextElementSibling).toBe(piece('ticker-screen'));
+    expect(piece('ticker-quote').className).toContain('lg:col-start-1 lg:row-span-2 lg:row-start-1');
+    expect(piece('ticker-actions').closest('[class*="lg:col-start-"]')!.className).toContain('lg:col-start-2 lg:row-start-1');
+    expect(piece('ticker-reading').className).toContain('lg:col-start-1 lg:row-start-3');
+    expect(piece('ticker-yours').className).toContain('lg:col-start-2 lg:row-span-2 lg:row-start-2');
     // The last row takes what is left over, so neither a tall price card nor a tall right column pushes the other
     // column's cards apart (the price card's side is measured at 1280 in tests/e2e/ticker-width.e2e.ts).
-    expect(piece('ticker-screen').className).toContain('lg:grid-rows-[auto_auto_auto_1fr]');
+    expect(piece('ticker-screen').className).toContain('lg:grid-rows-[auto_auto_1fr]');
     for (const id of ['ticker-score', 'ticker-news']) expect(piece('ticker-reading').contains(piece(id)), id).toBe(true);
     for (const id of ['book-slot', 'ticker-about-row', 'ticker-source']) expect(piece('ticker-yours').contains(piece(id)), id).toBe(true);
   });
@@ -262,6 +282,42 @@ describe('the ticker page, as its render draws it', () => {
     // The render: the red notice above the price card, with the last good read as its small line.
     expect(html).toMatch(/role="alert"[^>]*>[\s\S]*These prices are out of\sdate\.[\s\S]*Last close Tue 8 Dec/);
     expect(html.indexOf('These prices are out of')).toBeLessThan(html.indexOf('data-testid="ticker-price"'));
+  });
+
+  // partial-on-pages-v3.html, frame 3.
+  it('says a name has no new price before its last one, with no move, chart or score', () => {
+    const old = { ...read, late: true as const, priceDay: '2026-12-08', scoredDay: '2026-12-08' };
+    const scoreLine = <p>Past scores, 72 of 100</p>;
+    expect(page(read, { scoreLine })).toContain('72 of 100');
+    const html = page(old, { scoreLine }).replace(/\u00a0/g, ' ');
+    expect(html).not.toContain('72 of 100');
+    expect(html).toMatch(/role="status"[^>]*>[\s\S]*No new price since Tue 8 Dec\.[\s\S]*The market has opened three times since\.[\s\S]*Lyra does not know why yet\./);
+    expect(html.indexOf('No new price since')).toBeLessThan(html.indexOf('data-testid="ticker-price"'));
+    expect(html).not.toContain('These prices are out of');
+    const price = section(html, 'ticker-price');
+    expect(price).toContain('$182.40');
+    expect(price).toContain('At the close, Tue 8 Dec');
+    expect(price).not.toMatch(/\([+-]\d/);
+    expect(price).not.toContain('<svg');
+    const score = section(html, 'ticker-score');
+    expect(score).toMatch(/No score for now\.[\s\S]*The last one used old prices\./);
+    expect(score).not.toContain('>61<');
+    expect(score).not.toContain('>Watch<');
+    // One warning, not two, when its daily read failed as well.
+    const stored = page({ ...old, scoredOn: undefined, priceDay: undefined, scoredDay: undefined, lastUpdated: '2026-12-09T01:30:00Z' });
+    expect(stored).toContain('No new price since Tue 8 Dec.');
+    expect(stored).not.toContain('could not be read just now');
+  });
+
+  it('counts a session once it has opened, and gives no count past the holiday list', () => {
+    const old = { ...read, late: true as const, priceDay: '2026-12-10' };
+    const said = (at: string) => lateNotice(old, new Date(at))!.lines[0];
+    expect(said('2026-12-11T14:00:00Z')).toBe('Lyra does not know why yet.');
+    expect(said('2026-12-11T15:00:00Z')).toBe('The market has opened once since.');
+    expect(said('2026-12-14T14:00:00Z')).toBe('The market has opened once since.');
+    expect(said('2026-12-14T15:00:00Z')).toBe('The market has opened twice since.');
+    expect(said('2099-01-05T15:00:00Z')).toBe('Lyra does not know why yet.');
+    expect(lateNotice(read, NOW)).toBeNull();
   });
 
   it('keeps what the page leaves off one tap deeper, on More about, with nothing dropped', () => {

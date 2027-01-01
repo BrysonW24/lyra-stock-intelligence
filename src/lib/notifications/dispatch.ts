@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { countSend, typeForNotification } from '@/lib/messaging/ledger';
 import { logSend } from '@/lib/messaging/log';
 import { sendWebPush, type StoredPushSubscription } from '@/lib/push/server';
-import { buildIdempotencyKey, isReaderLevel, routeNotification, readerLevelMuteReason, retryMuteReason, PERIODIC_REPORT_TYPES, SAFETY_CRITICAL_TYPES } from './router';
+import { buildIdempotencyKey, isReaderLevel, quietHoursEndAfter, routeNotification, readerLevelMuteReason, retryMuteReason, PERIODIC_REPORT_TYPES, SAFETY_CRITICAL_TYPES } from './router';
 import { ALERT_RETRY_WINDOW_MS, recoveryOn, taggedKind, tagReason, type FailureKind } from './delivery-kind';
 import { renderNotificationText, renderNotificationPushBody } from './templates';
 import { buildTelegramTextForEvent } from './telegram-templates';
@@ -221,6 +221,8 @@ async function insertDelivery(
     idempotencyKey?: string;
     failureKind?: FailureKind;
     eventType?: NotificationEvent['type'];
+    /** The row was written before the send (`markSending`), so the answer goes on that row. */
+    marked?: boolean;
   },
 ): Promise<void> {
   // Immediate chat alerts can be retried by the ordinary sweep even when recovery is off.
@@ -229,18 +231,49 @@ async function insertDelivery(
   const reason = classify && params.status === 'failed'
     ? tagReason(params.failureKind ?? 'unknown', params.errorMessage)
     : (params.errorMessage ?? null);
-  await supabase.from('notification_deliveries').insert({
-    event_id: params.eventId,
-    user_id: params.userId,
-    channel: params.channel,
+  const answer = {
     destination: params.destination ?? null,
     status: params.status,
     provider_message_id: params.providerMessageId ?? null,
     error_message: reason,
-    idempotency_key: params.idempotencyKey ?? null,
     delivered_at: params.status === 'sent' ? new Date().toISOString() : null,
-  });
+  };
+  if (params.marked) {
+    await supabase.from('notification_deliveries').update(answer).eq('idempotency_key', params.idempotencyKey).eq('user_id', params.userId);
+  } else {
+    await supabase.from('notification_deliveries').insert({
+      event_id: params.eventId,
+      user_id: params.userId,
+      channel: params.channel,
+      idempotency_key: params.idempotencyKey ?? null,
+      ...answer,
+    });
+  }
   await logSend(supabase, params);
+}
+
+/**
+ * Writes an alert's send down before it goes, as one whose outcome is not known. A sender that stops
+ * halfway then leaves a true record, and nothing sends that copy again. False when this copy is already
+ * on record. Throws when it could not be written: then nothing may go out.
+ */
+async function markSending(
+  supabase: SupabaseLike,
+  params: { eventId: string; userId: string; channel: string; destination?: string | null; idempotencyKey: string },
+): Promise<boolean> {
+  const { error } = await supabase.from('notification_deliveries').insert({
+    event_id: params.eventId,
+    user_id: params.userId,
+    channel: params.channel,
+    destination: params.destination ?? null,
+    status: 'failed',
+    // Messages reads only Telegram's reasons as a doubt. Elsewhere no reason is what says "not known".
+    error_message: params.channel === 'telegram' ? tagReason('unknown', 'the sender stopped before an answer came back') : null,
+    idempotency_key: params.idempotencyKey,
+  });
+  if (error?.code === '23505') return false;
+  if (error) throw new Error('Could not record a send, so it was not sent');
+  return true;
 }
 
 async function loadPushSubscriptions(supabase: SupabaseLike, userId: string): Promise<PushSubscriptionRow[]> {
@@ -302,6 +335,8 @@ async function deliverPush(
 
   for (const subscription of subscriptions) {
     const idempotencyKey = `${event.id}:push:${subscription.id}`;
+    const marked = ordinaryChatAlert(event.type);
+    if (marked && !(await markSending(supabase, { eventId: event.id, userId: event.userId, channel: 'push', destination: subscription.endpoint, idempotencyKey }))) continue;
     const result = await sendWebPush(subscription, {
       title: event.title,
       // Push carries the same substance as chat (data line + Why + disclaimer), not a bare title.
@@ -322,6 +357,7 @@ async function deliverPush(
       providerMessageId: result.providerMessageId,
       errorMessage: result.errorMessage,
       idempotencyKey,
+      marked,
     });
 
     if (result.expired) {
@@ -407,6 +443,10 @@ async function deliverChat(
 
   for (const destination of destinations) {
     const idempotencyKey = `${buildIdempotencyKey(event.id, channelType)}:${destination.id}${idempotencySuffix}`;
+    const marked = ordinaryChatAlert(event.type);
+    // A Slack address is the reader's secret: only the sender's redacted form is ever stored.
+    const stored = channelType === 'slack' ? null : destination.destination;
+    if (marked && !(await markSending(supabase, { eventId: event.id, userId: event.userId, channel: channelType, destination: stored, idempotencyKey }))) continue;
     const result =
       channelType === 'telegram'
         ? await sendTelegramMessage(
@@ -438,6 +478,7 @@ async function deliverChat(
       idempotencyKey,
       failureKind: result.failureKind,
       eventType: event.type,
+      marked,
     });
 
     // demo_logged = nothing actually sent; do not report it as delivered (false green / bad audit).
@@ -526,6 +567,58 @@ function eventFromRow(row: StoredEventRow): NotificationEvent {
 }
 
 /**
+ * An alert may wait a day from when it could first have been sent: when it was made or, if that was in the
+ * reader's quiet hours, when those ended. One held longer is old news.
+ */
+const HELD_ALERT_LIFE_MS = 24 * 60 * 60 * 1000;
+const HELD_TOO_LONG = 'held for more than a day';
+
+function heldTooLong(event: NotificationEvent, madeAt: string | null | undefined, prefs: NotificationPreferences, now: Date): boolean {
+  const made = new Date(madeAt ?? '');
+  if (!ordinaryChatAlert(event.type) || Number.isNaN(made.getTime())) return false;
+  const sendable = prefs.quietHoursEnabled ? quietHoursEndAfter(made, prefs.quietStart, prefs.quietEnd, prefs.timezone) : made;
+  return now.getTime() - sendable.getTime() > HELD_ALERT_LIFE_MS;
+}
+
+/** A send still unfinished after this long belongs to a sender that stopped. */
+const STOPPED_AFTER_MS = 15 * 60 * 1000;
+
+/**
+ * An alert that was made and then left with no record at all: its sender stopped before it began. Its key
+ * is taken, so it can never be made again. It is held, and goes out by the same rules as any held alert.
+ */
+async function holdUnstartedAlerts(supabase: SupabaseLike, now: Date, userId?: string): Promise<void> {
+  // A page that cannot be read could hide a send, so nothing is held on a part of the record.
+  const incomplete = () => { throw new Error('Could not read which alerts were started'); };
+  const made = await readAllRows<{ id: string; user_id: string; type: NotificationType }>(() => {
+    const query = supabase.from('notification_events').select('id,user_id,type,created_at')
+      .gte('created_at', new Date(now.getTime() - HELD_ALERT_LIFE_MS).toISOString())
+      .lt('created_at', new Date(now.getTime() - STOPPED_AFTER_MS).toISOString());
+    return userId ? query.eq('user_id', userId) : query;
+  }, incomplete);
+  const alerts = made.filter((event) => ordinaryChatAlert(event.type));
+  for (let at = 0; at < alerts.length; at += 100) {
+    const chunk = alerts.slice(at, at + 100);
+    const records = await readAllRows<{ event_id: string }>(
+      () => supabase.from('notification_deliveries').select('id,event_id,created_at').in('event_id', chunk.map((event) => event.id)),
+      incomplete,
+    );
+    const started = new Set(records.map((row) => row.event_id));
+    for (const event of chunk) {
+      if (started.has(event.id)) continue;
+      await insertDelivery(supabase, {
+        eventId: event.id,
+        userId: event.user_id,
+        channel: 'held',
+        status: 'held',
+        errorMessage: 'held: its sender stopped before it began',
+        idempotencyKey: `${event.id}:held`,
+      });
+    }
+  }
+}
+
+/**
  * Drain events that were HELD by quiet hours / instant-off, once the window has ended. Called at
  * the top of each dispatch (hourly cron tick): every held event is re-routed against the current
  * clock; if it is now deliverable (quiet window passed) it is sent to the live channels and the
@@ -561,17 +654,22 @@ export async function releaseHeldEvents(supabase: SupabaseLike, userId: string, 
     }
     const storedRow = row as StoredEventRow;
     const event = eventFromRow(storedRow);
+    // Only our still-held copy is retired. A competing release owns its claim.
+    const retire = async (reason: string) => {
+      const { error } = await supabase.from('notification_deliveries')
+        .update({ status: 'suppressed', error_message: reason })
+        .eq('event_id', eventId).eq('user_id', userId).eq('channel', 'held').eq('status', 'held');
+      if (error) throw new Error('Could not retire a held alert');
+    };
+    if (heldTooLong(event, storedRow.created_at, prefs, now)) {
+      await retire(HELD_TOO_LONG);
+      continue;
+    }
     const decision = routeNotification(event, prefs, { now });
     if (!decision.deliver) {
-      // Once a sweep observes the reader silencing a level, unmuting must not replay
-      // that crossing. Only retire our still-held copy. A competing release owns its claim.
-      const silence = readerLevelMuteReason(event, prefs);
-      if (silence) {
-        const { error } = await supabase.from('notification_deliveries')
-          .update({ status: 'suppressed', error_message: silence })
-          .eq('event_id', eventId).eq('user_id', userId).eq('channel', 'held').eq('status', 'held');
-        if (error) throw new Error('Could not retire a muted price alert');
-      }
+      // Once a sweep observes the reader muting an alert, unmuting must not replay it.
+      const silence = retryMuteReason(event, prefs);
+      if (silence) await retire(silence);
       continue;
     }
     if (decision.deferredToDigest) continue; // still inside quiet hours - keep holding
@@ -597,9 +695,26 @@ export async function releaseHeldEvents(supabase: SupabaseLike, userId: string, 
       symbol: storedRow.symbol ?? undefined,
       theme: storedRow.theme ?? undefined,
     };
-    for (const channel of decision.channels) {
-      if (channel === 'push') await deliverPush(supabase, event, releaseInput);
-      else await deliverChat(supabase, event, channels, channel, { voice: prefs.voice, name: displayName, timezone: prefs.timezone });
+    // A runner that stopped after sending leaves its own record of the attempt. That channel is not
+    // sent again: what it recorded as refused is the retry pass's to decide.
+    const { data: earlier, error: earlierError } = await supabase
+      .from('notification_deliveries').select('channel').eq('event_id', eventId).neq('channel', 'held');
+    if (earlierError) {
+      // Not known, so nothing goes out on a guess. The claim goes back for the next pass.
+      await supabase.from('notification_deliveries').update({ status: 'held' }).eq('event_id', eventId).eq('channel', 'held').eq('status', 'releasing');
+      throw new Error('Could not read earlier attempts of a held alert');
+    }
+    const attempted = new Set(((earlier as { channel: string }[] | null) || []).map((attempt) => attempt.channel));
+    try {
+      for (const channel of decision.channels) {
+        if (attempted.has(channel)) continue;
+        if (channel === 'push') await deliverPush(supabase, event, releaseInput);
+        else await deliverChat(supabase, event, channels, channel, { voice: prefs.voice, name: displayName, timezone: prefs.timezone });
+      }
+    } catch (error) {
+      // What went out is on record and is skipped next time. The rest waits for the next pass.
+      await supabase.from('notification_deliveries').update({ status: 'held' }).eq('event_id', eventId).eq('channel', 'held').eq('status', 'releasing');
+      throw error;
     }
     await supabase.from('notification_deliveries').update({ status: 'released' }).eq('event_id', eventId).eq('channel', 'held');
     released += 1;
@@ -742,7 +857,34 @@ async function readAllRows<T>(build: () => any, onIncomplete?: () => void): Prom
 
 const retryClaimKey = (event: string, channel: string) => event + ':' + channel + ':claim' + RETRY_SUFFIX;
 
-/** Retire an outstanding level refusal when a mute is saved, even if the next
+/** Retire every alert still held for later that a saved mute covers, so unmuting before the next
+ * sweep cannot bring it back. A release that already claimed a row keeps it. */
+async function retireMutedHolds(client: SupabaseLike, userId: string, prefs: NotificationPreferences): Promise<void> {
+  const incomplete = () => { throw new Error('Incomplete held alerts'); };
+  const held = await readAllRows<{ event_id: string }>(
+    () => client.from('notification_deliveries').select('id,event_id,created_at')
+      .eq('user_id', userId).eq('channel', 'held').eq('status', 'held'),
+    incomplete,
+  );
+  const ids = [...new Set(held.map(row => row.event_id))].filter(Boolean);
+  for (let offset = 0; offset < ids.length; offset += 100) {
+    const events = await readAllRows<Pick<StoredEventRow, 'id' | 'user_id' | 'type' | 'dedupe_key' | 'related_entity_id' | 'related_entity_type' | 'created_at'>>(
+      () => client.from('notification_events')
+        .select('id,user_id,type,dedupe_key,related_entity_id,related_entity_type,created_at')
+        .eq('user_id', userId).in('id', ids.slice(offset, offset + 100)),
+      incomplete,
+    );
+    for (const row of events) {
+      const reason = retryMuteReason(eventFromRow({ ...row, title: '', body: '' }), prefs);
+      if (!reason) continue;
+      const { error } = await client.from('notification_deliveries').update({ status: 'suppressed', error_message: reason })
+        .eq('event_id', row.id).eq('user_id', userId).eq('channel', 'held').eq('status', 'held');
+      if (error) throw new Error('Could not retire a held alert');
+    }
+  }
+}
+
+/** Retire an outstanding level refusal, and any held alert, when a mute is saved, even if the next
  * sweep sees restored preferences. Only a suppression competes with the retry. */
 export async function retireMutedLevelRetries(
   client: SupabaseLike, userId: string, saved: Record<string, unknown>, now: Date,
@@ -755,6 +897,7 @@ export async function retireMutedLevelRetries(
   if (!muteAll && levelAlerts && !mutedSymbols.length && !mutedThemes.length) return true;
   const prefs = { ...DEFAULT_NOTIFICATION_PREFERENCES, muteAll, mutedSymbols, mutedThemes, levelAlerts };
   try {
+    await retireMutedHolds(client, userId, prefs);
     const since = new Date(now.getTime() - ALERT_RETRY_WINDOW_MS).toISOString();
     const incomplete = () => { throw new Error('Incomplete level history'); };
     const failed = await readAllRows<Pick<RetryHistory, 'event_id' | 'user_id' | 'channel' | 'idempotency_key' | 'error_message'>>(
@@ -824,7 +967,7 @@ export async function sweepNotifications(supabase: SupabaseLike, now: Date = new
   // 0. Crash recovery: a runner that died between claiming a held row ('releasing', stamped via
   // attempted_at) and delivering would strand that event forever. Any claim older than the stale
   // window goes back to 'held' so this sweep re-releases it - late delivery over silent loss.
-  const staleClaimBefore = new Date(now.getTime() - 15 * 60 * 1000).toISOString();
+  const staleClaimBefore = new Date(now.getTime() - STOPPED_AFTER_MS).toISOString();
   try {
     await supabase
       .from('notification_deliveries')
@@ -834,6 +977,14 @@ export async function sweepNotifications(supabase: SupabaseLike, now: Date = new
       .lt('attempted_at', staleClaimBefore);
   } catch {
     /* recovery is best-effort - never blocks the sweep */
+  }
+
+  if (!options.retriesOnly) {
+    try {
+      await holdUnstartedAlerts(supabase, now);
+    } catch (error) {
+      errors.push(error instanceof Error ? error.message : 'unknown');
+    }
   }
 
   // 1. Held-event release across all users.
@@ -1016,6 +1167,11 @@ export async function dispatchNotificationEvent(
   // Drain any events held by an earlier quiet window before processing the new one. Best-effort:
   // a release failure must never block the incoming alert. Skipped for forced/test sends.
   if (!input.forceInstant) {
+    try {
+      await holdUnstartedAlerts(supabase, now, input.userId);
+    } catch {
+      /* the nightly sweep looks again */
+    }
     try {
       await releaseHeldEvents(supabase, input.userId, now);
     } catch {
@@ -1208,14 +1364,23 @@ export async function dispatchNotificationEvent(
     }
   }
 
-  for (const channel of decision.channels) {
-    const result =
-      channel === 'push'
-        ? await deliverPush(supabase, event, input)
-        : await deliverChat(supabase, event, channels, channel, { voice: prefs.voice, name: displayName, timezone: prefs.timezone });
-    deliveredChannels.push(...result.delivered);
-    suppressedChannels.push(...result.suppressed);
-    errors.push(...result.errors);
+  try {
+    for (const channel of decision.channels) {
+      const result =
+        channel === 'push'
+          ? await deliverPush(supabase, event, input)
+          : await deliverChat(supabase, event, channels, channel, { voice: prefs.voice, name: displayName, timezone: prefs.timezone });
+      deliveredChannels.push(...result.delivered);
+      suppressedChannels.push(...result.suppressed);
+      errors.push(...result.errors);
+    }
+  } catch (error) {
+    // Scheduled and safety messages are never marked, so for them this is not a failed mark.
+    if (!ordinaryChatAlert(event.type)) throw error;
+    errors.push(error instanceof Error ? error.message : 'unknown');
+    // What was not sent waits for the next pass. If this cannot be written either, an alert with no
+    // record at all is found by holdUnstartedAlerts.
+    await insertDelivery(supabase, { eventId: event.id, userId: event.userId, channel: 'held', status: 'held', errorMessage: 'held: the send could not be recorded', idempotencyKey: `${event.id}:held` });
   }
 
   return {

@@ -5,7 +5,8 @@
  * tools have no implementation at all, by design). Executed only through the fail-closed gate in
  * ./runtime so an agent can never call a tool it was not granted.
  */
-import { THEMES, THEME_COMPANIES, SUPPLY_CHAIN_NODES, getThemeCompanies } from '@/lib/world-radar';
+import { THEMES, THEME_COMPANIES, SUPPLY_CHAIN_NODES, getThemeCompanies, themeTie } from '@/lib/world-radar';
+import { roleSourceWords } from '@/lib/theme-library';
 import { FINANCE_FACTS } from '@/lib/finance-facts';
 import { EDUCATION_MODULES, getModuleCorpusText, getModuleHref } from '@/lib/education';
 import { getDashboardData } from '@/lib/data';
@@ -21,9 +22,13 @@ import { buildTradePlan, renderTradePlanText, withMeasuredExpectancyOnly } from 
 import { askRateWords, rateForAsk, type AskRate } from '@/lib/ai/total-rate';
 import { tradingCurrency } from '@/lib/fx';
 import { onePerName } from '@/lib/portfolio-totals';
-import { byScoreDesc, changeText, isKnown, knownScores, NO_SCORE_YET } from '@/lib/score-words';
+import { changeFacts } from '@/lib/score-change';
+import { comparedText } from '@/lib/score-comparison';
+import { byScoreDesc, isKnown, knownScores, NO_SCORE_YET } from '@/lib/score-words';
 import { oneNameLimit } from '@/lib/size-limit';
 import { changesMoney } from '@/lib/symbols';
+import { RESEARCH_AS_OF } from '@/lib/research-as-of';
+import { handScored } from '@/lib/ai/bottleneck-month';
 
 /** Matches the agent registry's evidenceItemSchema: { id, text }. */
 export interface EvidenceItem {
@@ -41,7 +46,7 @@ const CORPUS: EvidenceItem[] = (() => {
     items.push({ id: `company:${c.symbol}`, text: `${c.name} (${c.symbol}) - ${c.theme} theme, ${c.exposure} exposure: ${c.whyItMatters}` });
   }
   for (const n of SUPPLY_CHAIN_NODES) {
-    items.push({ id: `node:${n.id}`, text: `${n.name} (${n.theme} supply chain, bottleneck ${n.bottleneck}/100, scarcity ${n.scarcity}/100): ${n.whyItMatters}` });
+    items.push({ id: `node:${n.id}`, text: `${n.name} (${n.theme} supply chain, scarcity ${n.scarcity}/100, bottleneck ${n.bottleneck}/100): ${n.whyItMatters}` });
   }
   // No IPO lines here: the bundled listings are samples. The stored table is added by the tool runtime (ai/ipo-facts.ts).
   for (const f of FINANCE_FACTS) {
@@ -55,6 +60,23 @@ const CORPUS: EvidenceItem[] = (() => {
   }
   return items;
 })();
+
+/** A theme and a supply-chain step go out with the month they were written or scored. Added after the search, so those words never decide what is found. */
+function withResearchMonth(item: EvidenceItem): EvidenceItem {
+  if (item.id.startsWith('theme:')) return { ...item, text: item.text.replace(/momentum \d+\/100/, (momentum) => `${momentum}, written in ${RESEARCH_AS_OF}`) };
+  if (item.id.startsWith('node:')) return { ...item, text: item.text.replace(/bottleneck (\d+)\/100/, (_, score: string) => `bottleneck ${handScored(Number(score))}`) };
+  return item;
+}
+
+const COMPANY_BY_ID = new Map(THEME_COMPANIES.map((c) => [`company:${c.symbol}`, c]));
+
+/** A company's role goes out in the app's words, with its source and day. Written after the search, so the words never decide what is found. */
+function withRoleSource(item: EvidenceItem): EvidenceItem {
+  const company = COMPANY_BY_ID.get(item.id);
+  if (!company) return item;
+  const tie = `. Tie to the theme: ${themeTie(company).replace(/\.$/, '')}. `;
+  return { ...item, text: `${item.text.replace(`, ${company.exposure} exposure: `, () => tie)} ${roleSourceWords(company)}` };
+}
 
 /** Keyword search over the content layer. Deterministic, no embeddings. Symbol/id hits are boosted. */
 export function searchEvidence(query: string, limit = 6): EvidenceItem[] {
@@ -74,25 +96,35 @@ export function searchEvidence(query: string, limit = 6): EvidenceItem[] {
     .filter((s) => s.score > 0)
     .sort((a, b) => b.score - a.score)
     .slice(0, limit)
-    .map((s) => s.item);
+    .map((s) => withRoleSource(withResearchMonth(s.item)));
 }
 
-/** Deterministic signal snapshot for a symbol (or the top signals when no symbol given). */
+/** Said of a company with no new price while the rest of the scan has one: its score is from an older price. */
+export const LATE_PRICE = 'no new price while the rest of the scan has one, so this score is from an older price and is in no ranking';
+
+/**
+ * Deterministic signal snapshot for a symbol (or the top signals when no symbol given). The top signals are a
+ * ranking, so a company with no new price is left out of them, as it is on Radar. Asked for by symbol it is still
+ * given, with that said.
+ */
 export async function readSignals(symbol?: string) {
   const data = await getDashboardData();
   const signals = symbol
     ? data.signals.filter((s) => s.symbol === symbol.toUpperCase())
-    : [...data.signals].sort(byScoreDesc).slice(0, 10);
+    : data.signals.filter((s) => !s.late).sort(byScoreDesc).slice(0, 10);
   // Words, never a bare null: a model reads null as anything it likes (0, flat, missing). These are the
   // same words chat's context grounds on.
   return signals.map((s) => ({
     symbol: s.symbol,
     score: isKnown(s.score) ? s.score : NO_SCORE_YET,
-    scoreChange: changeText(s.scoreDelta, s.score),
+    scoreChange: comparedText(s),
+    // The stock page's own account of the change, or why it gives none.
+    whyScoreChanged: changeFacts(s) ?? undefined,
     rsi: Math.round(s.rsi),
     macdState: s.macdState,
     volumeRatio: Number(s.volumeRatio.toFixed(2)),
     status: s.status,
+    ...(s.late ? { price: LATE_PRICE } : {}),
   }));
 }
 
@@ -109,7 +141,8 @@ export async function readSignals(symbol?: string) {
  */
 export async function readConvergence(limit = 6, minKinds = 2) {
   const data = await getDashboardData();
-  const momentumBySymbol = knownScores(data.signals);
+  // A company with no new price lends this ranking no score: its score is from an older price.
+  const momentumBySymbol = knownScores(data.signals.filter((s) => !s.late));
   const funds = await getFundMovesRead(CHAT_READ_MS);
   const intel = buildSignalIntelligence(momentumBySymbol, undefined, funds.moves);
   const top = topConvergence(intel, limit, minKinds);
@@ -305,6 +338,7 @@ export function readThemes(slug?: string) {
     maturity: t.maturity,
     momentum: Math.round(t.momentum),
     bottlenecks: t.bottlenecks,
+    writtenIn: RESEARCH_AS_OF,
     falsifier: t.falsifier,
   }));
 }

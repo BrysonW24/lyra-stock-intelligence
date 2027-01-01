@@ -191,6 +191,24 @@ describe('the map', () => {
   });
 });
 
+describe('a supply link', () => {
+  it('says which way it runs, and that no record stands behind it, in the list and on the opened name', async () => {
+    render(<InvestigationGraph findings={[live]} />);
+    await act(async () => {});
+    const text = everyName().map(words);
+    expect(text.find((row) => row.startsWith('Alpha Co'))).toContain('Company. Supplies Bottleneck X.');
+    expect(text.find((row) => row.startsWith('Beta Co'))).toContain('Company. Supplies Bottleneck X (no source, unverified).');
+    expect(text.find((row) => row.startsWith('Bottleneck X'))).toContain('Supplied by Alpha Co and Beta Co (no source, unverified).');
+    cleanup();
+    inv = 'supply_chain_node:node:x';
+    render(<InvestigationGraph findings={[live]} />);
+    await act(async () => {});
+    const rows = within(screen.getByRole('region', { name: 'What Bottleneck X links to' })).getAllByRole('button').map(words);
+    expect(rows.find((row) => row.startsWith('Alpha Co'))).toMatch(/supplies Bottleneck X$/);
+    expect(rows.find((row) => row.startsWith('Beta Co'))).toMatch(/supplies Bottleneck X · no source, unverified$/);
+  });
+});
+
 describe('a name opened', () => {
   it('heads the page with the name, counts its links by kind, and says who shares each', () => {
     inv = 'company:XORB1';
@@ -310,6 +328,24 @@ describe('live findings', () => {
     expect(words(screen.getByRole('status'))).toBe('Prices could not be read just now.');
     expect(words(document.body)).not.toContain('Yahoo Finance');
     expect(document.querySelectorAll('svg g[data-node]')).toHaveLength(3);
+  });
+
+  it('says only some prices could not be read when another name on the map has its price', async () => {
+    closes.mockResolvedValue({ AAA: day([10, 11]), BBB: day([20, 21]) });
+    const page = render(<InvestigationGraph findings={[live]} />);
+    await settled();
+    expect(screen.queryByText(/could not be read just now/)).toBeNull();
+    // A newer finding brings a third company, and the read for its price fails.
+    closes.mockResolvedValue(null);
+    const newer: Finding = {
+      ...live, id: 'f2', entities: [company('CCC', 'Gamma Co'), live.entities[2]],
+      relationships: [{ ...live.relationships[1], fromEntityId: 'CCC' }],
+    };
+    page.rerender(<InvestigationGraph findings={[live, newer]} />);
+    await settled();
+    expect(closes.mock.calls.map(([asked]) => asked)).toEqual(['AAA,BBB', 'CCC']);
+    expect(words(screen.getByRole('status'))).toBe('Some prices could not be read just now.');
+    expect(words(document.body)).toContain('Prices: Yahoo Finance');
   });
 
   it('counts two reasons between the same two names as one link', async () => {

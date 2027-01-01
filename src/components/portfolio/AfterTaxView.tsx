@@ -61,7 +61,7 @@ export function AfterTaxView({ data }: { data: DashboardData }) {
   }, [read, typed]);
 
   const frame = (children: ReactNode, back?: () => void) => (
-    <div data-after-tax={page ?? 'main'} className="mx-auto max-w-[1160px] space-y-3 pb-28 xl:pb-6">
+    <div data-follows-text data-after-tax={page ?? 'main'} className="mx-auto max-w-[1160px] space-y-3 pb-28 xl:pb-6">
       <div ref={top} tabIndex={-1} className="scroll-mt-24 outline-none">
         {back ? <PageHeader title={TITLE} onBack={back} /> : <PageHeader title={TITLE} backHref="/portfolio" />}
       </div>
@@ -150,8 +150,14 @@ export function AfterTaxView({ data }: { data: DashboardData }) {
   const showing = canWork && answer && typed && !changing;
   const held = !unread && plain.held;
   // With the shares held not read, only the sales left out are named: the sales card still gives their tax.
-  const left = [...notCounted(book, unread ? plain.leftOut.filter(({ soldOn }) => soldOn) : plain.leftOut), ...averageRows(averaged)];
-  const notCountedCard = left.length > 0 ? <NotCountedCard rows={left} /> : null;
+  const left = [...notCounted(book, unread ? plain.leftOut.filter(({ soldOn }) => soldOn) : plain.leftOut, rates !== null), ...averageRows(averaged)];
+  // Some of it was counted and the rest waits only on the rates, so they can be asked for again. With nothing counted, the notice has that button.
+  const notCountedCard = left.length > 0 ? (
+    <>
+      <NotCountedCard rows={left} />
+      {held && ratesMissing ? <Action wide quiet onClick={again}>Try again</Action> : null}
+    </>
+  ) : null;
   // On a laptop the answer is beside the rest. With no answer to give, one column.
   const main = (
     <>

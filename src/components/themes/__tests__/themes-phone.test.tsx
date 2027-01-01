@@ -269,6 +269,17 @@ describe('/themes as explore-themes.html draws it', () => {
     expect(rows.map((row) => row.textContent).join(' ')).not.toMatch(/accelerating|crowded|emerging/i);
   });
 
+  it('says which themes have a page checked since the research was written, a line for each day', () => {
+    const themes = getThemes().slice(0, 3);
+    const [a, b, c] = themes as [(typeof themes)[0], (typeof themes)[0], (typeof themes)[0]];
+    const words = (name: string) => name.replace(/\s*&\s*/g, ' and ');
+    const view = render(<ThemeRadar themes={themes} checked={{ [a.slug]: '2026-12-25', [b.slug]: '2026-12-25', [c.slug]: '2026-12-30' }} />);
+    expect(view.getByText(`${words(a.name)} and ${words(b.name)} have newer pages, with sources checked 25 Dec 2026.`)).toBeTruthy();
+    expect(view.getByText(`${words(c.name)} has a newer page, with sources checked 30 Dec 2026.`)).toBeTruthy();
+    cleanup();
+    expect(render(<ThemeRadar themes={themes} />).queryByText(/newer page/)).toBeNull();
+  });
+
   it('opens on the count in words and the dated notice, with the score help one tap deeper, by How it scores', () => {
     const themes = getThemes();
     const three = render(<ThemeRadar themes={themes.slice(0, 3)} />);
@@ -400,7 +411,7 @@ describe('an opened theme as explore-themes.html draws it', () => {
     expect(view.queryByRole('button', { name: /^Show all/ })).toBeNull();
   });
 
-  it('keeps the rest of the dossier one tap deeper, a closed row each, after See who supplies whom', () => {
+  it('keeps the rest of the dossier one tap deeper, a closed row each, after See the supply chain', () => {
     const view = dossier('agi-infrastructure');
     expect(view.getByText('Written in June 2026. The chart updates separately.')).toBeTruthy();
     const more = view.getByRole('region', { name: 'More about this theme' });

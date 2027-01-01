@@ -77,7 +77,7 @@ describe('Your book on Home', () => {
     for (const market of [undefined, { ...live, source: 'unavailable' as const }, { ...live, sp500ChangePct: null }]) {
       const { container, unmount } = render(<SimpleBook data={data} market={market} />);
       await waitFor(() => expect(container.textContent).toContain('US$5,800'));
-      expect(container.textContent).toContain('S&P 500 not read');
+      expect(container.textContent).toContain('S&P 500 move not read');
       expect(container.textContent).not.toMatch(/S&P 500 [+-]?\d/);
       unmount();
     }

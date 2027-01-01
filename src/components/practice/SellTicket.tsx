@@ -19,6 +19,7 @@ import { sellWrong, soldAt, usesLimit, usesStop, type SellKind, type SellPrices 
 
 /** A sale placed again: its company, its kind and its prices are typed in, and nothing is placed until it is pressed. */
 export interface SaleStart extends SellPrices {
+  market?: undefined;
   symbol: string;
   sells: SellKind;
 }
@@ -211,7 +212,7 @@ function SellNow({ offer, again, busy, setBusy, company, onKind, onClose }: Tick
       {partial ? <p className="text-small text-ink-2"><Sentences plain headline="Lyra sells the oldest practice shares first." lines={['Their buy fees are shared by quantity, with one sale fee.']} /></p> : null}
       <div className={FIGURES_WHOLE}>
         <ListCard label="What it brings in">
-          <KeyValueRow label={`Sells ${validQuantity ? sharesWords(quantity) : '—'}`} second={partial ? 'Worked out after the sale' : now.currencyCost ? 'Less the fee and currency cost' : 'Less the fee'} value={partial || !validQuantity || now.bringsIn === null ? 'Not known' : moneyNamed(now.bringsIn, offer.account)} />
+          <KeyValueRow label={validQuantity ? `Sells ${sharesWords(quantity)}` : 'Sells'} second={partial ? 'Worked out after the sale' : now.currencyCost ? 'Less the fee and currency cost' : 'Less the fee'} value={partial || !validQuantity || now.bringsIn === null ? 'Not known' : moneyNamed(now.bringsIn, offer.account)} />
           {!partial && validQuantity ? <KeyValueRow label="Against what you paid" second="Before fees" value={signedMoneyNamed((now.price - offer.paid) * shares, currency)} /> : null}
         </ListCard>
       </div>

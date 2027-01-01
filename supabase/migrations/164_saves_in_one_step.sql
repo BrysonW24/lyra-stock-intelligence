@@ -4,7 +4,9 @@
 -- 1. add_holdings_if_absent (from 098): a new holding now saves its currency from its market. Before this it took
 --    the column's default, US dollars, so a new ASX holding was saved in the wrong currency. It also refuses an
 --    undated lot beside another lot of the same name, because that can be one purchase listed twice.
--- 2. replace_imported_holding: correct one name from a statement.
+-- 2. replace_imported_holding: correct one name from a statement. An ASX lot saved before this migration is marked with
+--    the old default, US dollars, or with nothing. Neither says what it was bought in, so neither stops the correction.
+--    Its mark is left as it is: only a new lot is given one.
 -- 3. save_imported_sales: save a statement's sales, and set aside the ones they replace.
 -- 4. save_practice_sale: sell part of a pretend holding, oldest purchase first. Practice money only.
 --
@@ -120,6 +122,8 @@ declare
  written integer := 0;
  ids uuid[] := '{}';
  unit text := case when right(p_symbol,3)='.AX' then 'AUD' when p_symbol ~ '^[A-Z][A-Z0-9-]*$' then 'USD' else null end;
+ -- What a saved lot may be marked with. Any other currency on it was put there by someone, and is refused.
+ marks text[] := case when unit='AUD' then array['AUD','USD',''] else array[unit] end;
 begin
  if u is null or unit is null or jsonb_typeof(p_seen) is distinct from 'array' or
     jsonb_typeof(p_rows) is distinct from 'array' or jsonb_array_length(p_rows)=0 then
@@ -137,7 +141,7 @@ begin
            (stored.id,stored.quantity,stored.average_buy_price,stored.brokerage_fee,stored.purchase_date,stored.is_active,stored.currency,
             stored.target_allocation_pct,stored.stop_loss_price,stored.take_profit_price,stored.notes)
    ) then raise exception 'Portfolio changed' using errcode='40001'; end if;
-   if stored.is_active and stored.currency is distinct from unit then
+   if stored.is_active and coalesce(stored.currency,'')<>all(marks) then
       raise exception 'Check original currency' using errcode='22023';
    end if;
  end loop;
@@ -163,7 +167,7 @@ begin
        target_allocation_pct=coalesce(incoming.target_allocation_pct,p.target_allocation_pct),
        stop_loss_price=coalesce(incoming.stop_loss_price,p.stop_loss_price),
        take_profit_price=coalesce(incoming.take_profit_price,p.take_profit_price),notes=coalesce(incoming.notes,p.notes)
-     where user_id=u and symbol=p_symbol and p.id=incoming.id and p.id=any(ids) and p.currency=unit
+     where user_id=u and symbol=p_symbol and p.id=incoming.id and p.id=any(ids) and coalesce(p.currency,'')=any(marks)
      and p.purchase_date is not distinct from incoming.purchase_date and p.average_buy_price is not distinct from incoming.average_buy_price;
      if not found then raise exception 'Lot identity changed' using errcode='40001'; end if;
    end if;

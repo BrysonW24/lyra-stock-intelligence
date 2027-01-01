@@ -122,7 +122,9 @@ def fundamentals_from_finnhub(symbol: str, profile: dict, metric: dict) -> Funda
         revenue_growth_yoy=_num(metric.get("revenueGrowthTTMYoy")),
         gross_margin=_num(metric.get("grossMarginTTM")),
         operating_margin=_num(metric.get("operatingMarginTTM")),
-        pe=_num(metric.get("peTTM")) or _num(metric.get("peBasicExclExtraTTM")),
+        # One P/E, never another in its place: a nought or a gap in peTTM used to be filled with peBasicExclExtraTTM, which
+        # counts profit another way, and nothing said so.
+        pe=_num(metric.get("peTTM")),
         price_to_sales=_num(metric.get("psTTM")),
         eps_growth=_num(metric.get("epsGrowthTTMYoy")),
     )

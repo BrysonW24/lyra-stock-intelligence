@@ -198,7 +198,7 @@ describe('/saved', () => {
       ]),
     );
     book.data = withSignals([live, sample]);
-    render(await SavedPage());
+    render(await SavedPage({}));
     expect(screen.getByRole('heading', { level: 1, name: 'Saved' })).toBeTruthy();
     const liveRow = (await screen.findByRole('link', { name: 'LIVE1' })).closest('li') as HTMLElement;
     const sampleRow = screen.getByRole('link', { name: 'SAMP1' }).closest('li') as HTMLElement;
@@ -231,7 +231,7 @@ describe('/saved', () => {
     const stored = { ...live, priceChange1d: Number.NaN, priceDay: '2026-12-11', priceFinal: true };
     const moved = { ...live, symbol: 'MOVE1', companyName: 'Move One', close: 52.5, priceChange1d: -1.2, priceDay: '2026-12-11', priceFinal: true };
     book.data = { ...withSignals([stored, moved]), mode: 'supabase', lookAround: true };
-    render(await SavedPage());
+    render(await SavedPage({}));
     const noMove = (await screen.findByRole('link', { name: 'LIVE1' })).closest('li') as HTMLElement;
     expect(noMove.textContent).toContain('$40.00');
     expect(noMove.textContent).toContain('Move not read');

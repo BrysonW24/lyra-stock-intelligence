@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { ChevronDown } from 'lucide-react';
 import {
   MODEL_GROUPS,
+  RAN_PHASES,
   ROADMAP,
   EMERGING_WINNER_RAN_BLURB,
   RAN_STAGE_LABEL,
@@ -65,7 +66,7 @@ function ModelRow({ entry, ran }: { entry: ModelEntry; ran: boolean }) {
           {entry.basis ? <span className="mt-1 block text-xs leading-relaxed text-ink-2">{entry.basis}</span> : null}
           {!open && !entry.basis ? <span className="mt-0.5 block text-xs text-ink-3">{entry.answers}</span> : null}
         </div>
-        <ChevronDown size={15} className={`shrink-0 text-ink-3 transition-transform ${open ? 'rotate-180' : ''}`} />
+        <ChevronDown aria-hidden size={15} className={`shrink-0 text-ink-3 transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
 
       {open ? (
@@ -154,7 +155,7 @@ export function ModelsView({ titled = true, engineRan = false }: { titled?: bool
           gates.
         </p>
         <ol className="mt-3 space-y-2">
-          {ROADMAP.map((p) => (
+          {ROADMAP.map((phase) => ({ ...phase, ...(engineRan ? RAN_PHASES[phase.phase] : undefined) })).map((p) => (
             <li
               key={p.phase}
               className="flex flex-wrap items-baseline gap-2 rounded-xl border border-ink/5 bg-ink/[0.03] px-3 py-2"

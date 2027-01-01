@@ -12,7 +12,7 @@ import MorePage from './page';
 
 const series = { currency: 'USD', points: Array.from({ length: 60 }, (_, i) => ({ date: new Date(Date.UTC(2026, 9, 13 + i)).toISOString().slice(0, 10), value: 100 + i })) };
 
-const mocks = vi.hoisted(() => ({ figures: vi.fn(), insider: vi.fn(), insiderKept: vi.fn(), quote: vi.fn(), retired: vi.fn(), data: { mode: 'demo' as 'demo' | 'solo' | 'supabase', amd: {} as Record<string, unknown>, series: null as unknown } }));
+const mocks = vi.hoisted(() => ({ figures: vi.fn(), insider: vi.fn(), insiderKept: vi.fn(), quote: vi.fn(), retired: vi.fn(), data: { mode: 'demo' as 'demo' | 'solo' | 'supabase', asked: null as Record<string, unknown> | null, amd: {} as Record<string, unknown>, series: null as unknown } }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => {}, push: () => {} }), usePathname: () => '/tickers/AMD/more' }));
 vi.mock('@/lib/data', async () => {
   const { demoDashboardData } = await import('@/lib/demo-data');
@@ -20,7 +20,7 @@ vi.mock('@/lib/data', async () => {
   const visitor = () => (mocks.data.mode === 'supabase' ? { mode: 'supabase' as const, portfolio: [], watchlist: [] } : {});
   // `mocks.data.amd` shapes AMD's row for one case: a stored scan, a daily read, an example row.
   const signals = () => demoDashboardData.signals.map((signal) => (signal.symbol === 'AMD' ? { ...signal, ...mocks.data.amd } : signal));
-  return { getDashboardData: async (history?: { receive?: (read: unknown) => void }) => (mocks.data.series && history?.receive?.(mocks.data.series), { ...demoDashboardData, signals: signals(), ...visitor(), ...(mocks.data.mode === 'solo' ? { mode: 'solo' as const } : {}), latestRun: { ...demoDashboardData.latestRun, coverage: { listed: 62, scored: 9, priceOnly: 0 } } }) };
+  return { getDashboardData: async (history?: { receive?: (read: unknown) => void }) => (mocks.data.series && history?.receive?.(mocks.data.series), { ...demoDashboardData, signals: signals(), ...(mocks.data.asked ? { signals: signals().filter((signal) => signal.symbol !== 'AMD'), asked: { ...demoDashboardData.signals.find((signal) => signal.symbol === 'AMD')!, ...mocks.data.asked } } : {}), ...visitor(), ...(mocks.data.mode === 'solo' ? { mode: 'solo' as const } : {}), latestRun: { ...demoDashboardData.latestRun, coverage: { listed: 62, scored: 9, priceOnly: 0 } } }) };
 });
 vi.mock('@/lib/calendar-live', () => ({ getCalendarEventsLive: async () => ({ events: [], source: 'live', unavailable: false }) }));
 vi.mock('@/lib/local-day-server', () => ({ savedZone: async () => null }));
@@ -34,6 +34,7 @@ vi.mock('@/components/AppShell', () => ({ AppShell: ({ children }: { children: R
 vi.mock('@/components/ScanCoverageLine', () => ({ ScanCoverageLine: () => <p>scan coverage line</p> }));
 vi.mock('@/components/research/SaveButton', () => ({ SaveButton: () => <button type="button">Save for research</button> }));
 vi.mock('@/components/TickerChartView', () => ({ TickerChartView: () => null }));
+vi.mock('@/components/tickers/PriceAgainstFiledProfit', () => ({ PriceAgainstFiledProfit: ({ supplier }: { supplier: string | null }) => <p>price against filed profit, beside {supplier}</p> }));
 vi.mock('@/components/tickers/PriceAgainstOthers', () => ({ PriceAgainstOthers: () => <p>price against others</p> }));
 vi.mock('@/components/tickers/CompanyHealth', () => ({ CompanyHealth: () => <p>company health</p> }));
 vi.mock('@/components/tickers/ResearchSummary', () => ({ ResearchSummary: () => null }));
@@ -66,6 +67,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.data.mode = 'demo';
   mocks.data.amd = {};
+  mocks.data.asked = null;
   mocks.data.series = null;
   mocks.figures.mockResolvedValue(OK_FIGURES);
   mocks.insiderKept.mockResolvedValue(TWO_SALES);
@@ -79,7 +81,48 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+describe('A name with no new price', () => {
+  const late = { late: true as const, sample: undefined, score: 81 };
+  const noScore = () => {
+    expect(document.querySelector('[data-no-score-for-now]')?.textContent).toMatch(/No score for now\..*The last one used old prices\./);
+    for (const id of ['read', 'metrics', 'outcomes']) expect(screen.queryByTestId(`more-row-${id}`)).toBeNull();
+    expect(row('figures')).toBeTruthy();
+    expect(row('prices')).toBeTruthy();
+    expect(document.body.textContent).not.toContain('81');
+  };
+
+  it('shows no score from the old prices, and the rest as usual', async () => {
+    mocks.data.mode = 'supabase';
+    // An old price is what the notice above the score's rows is about, and a kept link still asks for those rows.
+    mocks.data.amd = { ...late, lastUpdated: '2026-01-05T21:00:00Z', priceDay: '2026-01-05' };
+    await open({ open: 'read,metrics' });
+    noScore();
+    expect(screen.queryByTestId('more-score-notice')).toBeNull();
+  });
+
+  it('keeps what is stored about one whose last scan is over five days old, though it is in no list', async () => {
+    mocks.data.mode = 'supabase';
+    mocks.data.asked = late;
+    await open();
+    noScore();
+    expect(document.body.textContent).not.toMatch(/does not score|Names Lyra scores now/);
+  });
+});
+
 describe('More about a name', () => {
+  it("puts Lyra's own P/E under the supplier's once the row is open, and never on a made-up row", async () => {
+    mocks.data.amd = { sample: false };
+    await open({ open: 'figures' });
+    expect(within(row('figures')).getByText('price against filed profit, beside a data supplier')).toBeTruthy();
+    cleanup();
+    await open();
+    expect(screen.queryByText(/price against filed profit/)).toBeNull();
+    cleanup();
+    mocks.data.amd = { sample: true };
+    await open({ open: 'figures' });
+    expect(screen.queryByText(/price against filed profit/)).toBeNull();
+  });
+
   it('names what each company row holds while it is shut, and never asks SEC for a shut row', async () => {
     await open();
     expect(row('figures').textContent).toContain('Market cap $4.45T · P/E 52.3x · stored 11 Dec 2026');

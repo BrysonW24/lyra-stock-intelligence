@@ -51,7 +51,7 @@ export function SetupScreen({ label, step, of, done = false, reading = false, ba
   const total = of ?? 0;
   const at = done ? total : (step ?? 0);
   return (
-    <div className={`mx-auto w-full max-w-xl px-[16px] pb-[max(24px,env(safe-area-inset-bottom))] pt-[max(8px,env(safe-area-inset-top))] text-ink ${wide === 'list' ? 'xl:max-w-[1160px]' : wide ? 'xl:max-w-[960px]' : ''}`}>
+    <div data-follows-text className={`mx-auto w-full max-w-xl px-[16px] pb-[max(24px,env(safe-area-inset-bottom))] pt-[max(8px,env(safe-area-inset-top))] text-ink ${wide === 'list' ? 'xl:max-w-[1160px]' : wide ? 'xl:max-w-[960px]' : ''}`}>
       {step === undefined && !reading ? null : (
         <div className="mb-[8px] flex min-h-11 items-center gap-[12px]">
           {back ? (

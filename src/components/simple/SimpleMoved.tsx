@@ -67,7 +67,7 @@ function MovedCard({ day, foot, kept, ask = null, children }: { day: string; foo
   );
 }
 
-const footLines = (lines: Array<string | null>) => lines.filter(Boolean).map((line) => <p key={line} className="truncate">{line}</p>);
+const footLines = (lines: Array<string | null>) => lines.filter(Boolean).map((line) => <p key={line} data-whole-line className="truncate">{line}</p>);
 
 /**
  * Before the prices are in: a grey bar for each row, and an empty line for each line at the foot, in the room the real

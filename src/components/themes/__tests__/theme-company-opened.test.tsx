@@ -74,6 +74,34 @@ describe('a company opened inside a theme', () => {
     expect(within(prior).getByRole('link', { name: 'Read original publication for ZZGRID, 20 May 2026' })).toBeTruthy();
   });
 
+  it('says when a role was checked and when it is due again, or that it is Lyra’s own view', () => {
+    const checked = open(company({ sourceUrl: 'https://www.sec.gov/press/story', sourceDate: '2020-05-20', roleChecked: '2026-12-31', openQuestion: 'The plant was dropped. Does it still belong?' }));
+    expect(checked.textContent).toContain('Lyra checked this role on 31 Dec 2026.');
+    expect(checked.textContent).toContain('Role review overdue since 20 May 2021');
+    expect(within(checked).getByText('Open question')).toBeTruthy();
+    expect(within(checked).getByText('Does it still belong?')).toBeTruthy();
+    cleanup();
+    const view = open(company());
+    expect(within(view).getByText('Lyra’s own view.')).toBeTruthy();
+    expect(within(view).getByText('No dated source.')).toBeTruthy();
+    expect(view.textContent).not.toContain('Role review');
+    expect(within(view).queryByText('Open question')).toBeNull();
+  });
+
+  it('does not ask for a separate review of a later source the role was already checked against', () => {
+    const source = { sourceUrl: 'https://www.sec.gov/press/story', sourceDate: '2026-07-20' };
+    expect(open(company({ ...source, roleChecked: '2026-08-01' })).textContent).not.toContain('Published after Lyra');
+    cleanup();
+    expect(open(company({ ...source, roleChecked: '2026-07-01' })).textContent).toContain('Published after Lyra');
+  });
+
+  it('says what the theme covers and what it leaves out, under the longer idea', () => {
+    open(company());
+    for (const name of ['What counts', 'What is left out', 'A clear example', 'Also called']) expect(screen.getByText(name)).toBeTruthy();
+    expect(screen.getByText('Data centre owners')).toBeTruthy();
+    expect(screen.getByText('It is not the industry a company files under.')).toBeTruthy();
+  });
+
   it('says so, with no link, for a company Lyra does not scan, and does not guess when the scan was not read', () => {
     let opened = open(company(), { ZZGRID: 'not-scanned' });
     expect(within(opened).queryByRole('link')).toBeNull();

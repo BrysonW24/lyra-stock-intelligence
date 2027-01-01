@@ -26,14 +26,16 @@ from datetime import datetime, timedelta, timezone
 from statistics import median
 from typing import Any, Mapping
 
+from workers.stock_scanner.bought_out import BOUGHT_OUT, bought_out_results
 from workers.stock_scanner.call_outcomes import label_calls
 from workers.stock_scanner.config import Settings, load_settings
+from workers.stock_scanner.ended_listings import ended_on
 from workers.stock_scanner.log_safety import describe_error
 from workers.stock_scanner.logger import get_logger
 from workers.stock_scanner.market_data import MarketDataProvider, create_provider
 from workers.stock_scanner.notification_dispatch import dispatch_notification
 from workers.stock_scanner.outcome_baseline import INDEX_SYMBOL, CloseSeries, Yardsticks, is_us_name
-from workers.stock_scanner.outcome_days import HORIZON_DAYS, marked, price_time_on_day, read_by_day
+from workers.stock_scanner.outcome_days import HORIZON_DAYS, exchange_day, marked, price_time_on_day, read_by_day
 from workers.stock_scanner.outcome_engine import (
     WIN_THRESHOLD_PCT,
     OutcomeResult,
@@ -281,7 +283,26 @@ def load_yardsticks(
         LOGGER.warning("Outcome yardsticks skipped, labels kept: %s", describe_error(exc))
         return None
 
-    return Yardsticks(scanned, load_index(provider, timeframe, start, now), HORIZON_DAYS)
+    return Yardsticks(scanned, load_index(provider, timeframe, start, now), HORIZON_DAYS, load_left(repo, timeframe, start))
+
+
+def load_left(repo: SupabaseRepository, timeframe: str, start: datetime) -> dict[str, CloseSeries] | None:
+    """The stored closes of each US name that has left the scan, or None when they cannot be read.
+
+    A ticker can pass to another company, so a name's closes stop the day before its own listing ended.
+    """
+    try:
+        left: dict[str, CloseSeries] = {}
+        for symbol in repo.load_left_symbols():
+            if not is_us_name(symbol) or symbol == INDEX_SYMBOL:
+                continue
+            ended = ended_on(symbol)
+            closes = repo.load_closes_from(symbol, timeframe, start)
+            left[symbol] = CloseSeries.build((at, close) for at, close in closes if ended is None or exchange_day(symbol, at) < ended)
+        return left
+    except Exception as exc:  # noqa: BLE001 - the yardsticks are extra
+        LOGGER.warning("Names that left the scan could not be read: %s", describe_error(exc))
+        return None
 
 
 def load_index(provider: MarketDataProvider, timeframe: str, start: datetime, now: datetime) -> CloseSeries | None:
@@ -323,9 +344,12 @@ def outcome_records(
     yardsticks: Yardsticks | None,
     saved: Mapping[Key, Mapping[str, Any]] | None = None,
     off_scan: Mapping[str, CloseSeries] | None = None,
+    now: datetime | None = None,
 ) -> list[dict[str, Any]]:
     """The rows to store: each outcome, with its yardsticks where there are any. `saved` is what is stored already,
-    and `off_scan` the closes of the names that have left the scan."""
+    and `off_scan` the closes of the names that have left the scan. A Strong setup whose company was bought first also
+    gets what it came to (bought_out.py), apart from the ordinary results."""
+    now = now or datetime.now(timezone.utc)
     saved = saved or {}
     off_scan = off_scan or {}
     records = []
@@ -335,7 +359,12 @@ def outcome_records(
             standing_yardsticks(yardsticks, outcome.symbol, outcome.signal_candle_time, outcome.sample_horizon_bars, old, off_scan.get(outcome.symbol))
             if yardsticks else {}
         )
-        records.append({**outcome.to_record(), **measured})
+        record = {**outcome.to_record(), **measured}
+        closes = off_scan.get(outcome.symbol) or (yardsticks.closes_of(outcome.symbol) if yardsticks else None)
+        bought_out = bought_out_results(record, outcome.signal_candle_time, closes, yardsticks, now)
+        if bought_out:
+            record["sample_horizon_bars"] = {**record["sample_horizon_bars"], BOUGHT_OUT: bought_out}
+        records.append(record)
     return records
 
 
@@ -539,7 +568,7 @@ def main() -> None:
             load_yardsticks(repo, settings, create_provider(settings.market_data_provider), min(starts)) if starts else None
         )
         off_scan = closes_off_the_scan(repo, settings.default_timeframe, outcomes, yardsticks) if yardsticks else {}
-        saved = repo.save_signal_outcomes(outcome_records(outcomes, yardsticks, standing, off_scan))
+        saved = repo.save_signal_outcomes(outcome_records(outcomes, yardsticks, standing, off_scan, now))
         if older and yardsticks:
             relabelled = {(o.symbol, o.signal_candle_time, o.signal_type, o.signal_status) for o in outcomes}
             older = [

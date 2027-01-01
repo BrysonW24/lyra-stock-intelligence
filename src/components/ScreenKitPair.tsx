@@ -37,7 +37,7 @@ export interface PairSide {
  */
 export function PairFigures({ own, other, drawn }: { own: PairSide; other: PairSide; drawn: 'line' | 'bars' }) {
   return (
-    <dl className="grid grid-cols-2 gap-[12px]" data-pair-figures>
+    <dl data-stack className="grid grid-cols-2 gap-[12px]" data-pair-figures>
       {[own, other].map((side, place) => (
         <div key={side.name} className="min-w-0">
           <dt className="flex items-baseline gap-[6px] text-small text-ink-2">

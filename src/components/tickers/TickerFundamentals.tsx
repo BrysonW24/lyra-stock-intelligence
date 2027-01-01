@@ -1,6 +1,7 @@
 import { Sentences } from '@/components/Sentences';
 import { formatMarketCap, formatSessionDay } from '@/lib/format';
 import { getTickerFundamentals, type FundamentalsRead, type TickerFundamentals as Figures } from '@/lib/fundamentals-live';
+import { writtenDay } from '@/lib/local-day';
 import { panelClass, statCellClass, statLabelClass, statValueClass } from '@/lib/ui';
 
 interface Line {
@@ -32,7 +33,7 @@ export function fundamentalsLines(f: Figures): Line[] {
     f.pe !== null ? { label: 'P/E', hint: 'Share price divided by the last 12 months of earnings per share.', value: earningsMultiple(f.pe) } : null,
     f.forwardPe !== null ? { label: 'Forward P/E', hint: 'Share price divided by the earnings expected over the next 12 months.', value: earningsMultiple(f.forwardPe) } : null,
     f.priceToSales !== null ? { label: 'Price / sales', hint: 'Market cap divided by the last 12 months of sales.', value: salesMultiple(f.priceToSales) } : null,
-    f.evToEbitda !== null ? { label: 'EV / EBITDA', hint: 'Company value including debt, divided by operating earnings before non-cash costs.', value: times(f.evToEbitda) } : null,
+    f.evToEbitda !== null ? { label: 'EV / EBITDA', hint: 'Company value including debt, divided by operating earnings before non-cash costs.', value: f.evToEbitda > 0 ? times(f.evToEbitda) : 'Not meaningful' } : null,
   ];
   return lines.filter((line): line is Line => line !== null);
 }
@@ -51,7 +52,9 @@ export function FundamentalsPanel({ symbol, read }: { symbol: string; read: Fund
       <section className={`${panelClass} space-y-1 p-3`} aria-labelledby="fundamentals-title" data-testid="ticker-fundamentals">
         {title}
         <p className="text-[12px] text-ink-dim">
-          {read.status === 'none' ? `No company figures are stored for ${symbol} yet.` : 'Company figures could not be read just now.'}
+          {read.status === 'none' ? `No company figures are stored for ${symbol} yet.`
+            : read.status === 'old' ? `The last company figures stored for ${symbol} are from ${writtenDay(read.day)}, too old to show.`
+            : 'Company figures could not be read just now.'}
         </p>
       </section>
     );
@@ -67,7 +70,7 @@ export function FundamentalsPanel({ symbol, read }: { symbol: string; read: Fund
             ? ['The stored ratios have no exact price date or reporting period attached.'] : []
         } />
       </p>
-      <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+      <dl data-stack className="grid grid-cols-2 gap-2 sm:grid-cols-3">
         {fundamentalsLines(f).map((line) => (
           <div key={line.label} className={statCellClass}>
             <dt className={statLabelClass}>{line.label}</dt>

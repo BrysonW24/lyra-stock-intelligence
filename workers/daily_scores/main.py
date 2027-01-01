@@ -27,6 +27,7 @@ from workers.stock_scanner.log_safety import describe_error
 from workers.stock_scanner.logger import get_logger
 from workers.stock_scanner.market_data import create_provider
 from workers.stock_scanner.models import Ticker
+from workers.stock_scanner.price_batch import market_session_reader
 from workers.stock_scanner.supabase_repo import SupabaseRepository, every_row
 
 LOGGER = get_logger("daily_scores")
@@ -64,6 +65,8 @@ def score_companies(
     """Read each company, longest unasked first, and save as it goes. Returns the counts for the run log."""
     started, silent, scored, stopped = clock(), 0, 0, None
     seen, group, reasons = Recording(provider), [], Counter()
+    # Asked of the provider itself: through `seen` it would replace the prices kept for the company being read.
+    market_session = market_session_reader(provider, lambda: datetime.now(timezone.utc))
     asked = 0
     for row in sorted(rows, key=lambda row: (str(row["tried_at"] or ""), row["symbol"])):
         if clock() - started >= TIME_LIMIT_SECONDS:
@@ -74,14 +77,14 @@ def score_companies(
             symbol=row["symbol"], provider_symbol=row["provider_symbol"], company_name=row["company_name"],
             country=row["country"], currency=row["currency"],
         )
-        read = added_names.read_added_names(seen, settings, [ticker], now).get(ticker.symbol)
+        read = added_names.read_added_names(seen, settings, [ticker], now, market_session=market_session).get(ticker.symbol)
         asked += 1
         # Every row carries every column: a group is written in one request, which needs them alike.
         group.append({**row, "tried_at": now.isoformat(), **(reading(read, now) if read else {})})
         if read:
             scored += 1
         else:
-            reasons[why_not(ticker, seen, now)] += 1
+            reasons[why_not(ticker, seen, now, market_session)] += 1
         if len(group) == SAVE_EVERY:
             save(group)
             group = []

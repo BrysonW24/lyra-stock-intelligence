@@ -37,7 +37,7 @@ import { demoDashboardData } from '@/lib/demo-data';
 import { buildSignalIntelligence, topConvergence } from '@/lib/signal-intelligence';
 import { REAL_BACKING_ONLY, buildLifecycleCandidates } from '@/lib/small-cap-lifecycle';
 import { buildSmallCapDetail, buildSmallCapsView, plainThemeName, type SmallCapRow } from '@/lib/small-caps-view';
-import { THEME_COMPANIES, getTheme, getThemes, scoreThemeCompanies } from '@/lib/world-radar';
+import { THEME_COMPANIES, getCapitalEvents, getTheme, getThemes, isAgreed, scoreThemeCompanies } from '@/lib/world-radar';
 import type { SignalRow } from '@/types/scanner';
 
 afterEach(() => {
@@ -365,6 +365,18 @@ describe('/small-caps/<symbol>', () => {
     }
   });
 
+  it('opens the source of every deal not agreed yet, and never says a day it was checked', () => {
+    const open = getCapitalEvents().filter((deal) => !isAgreed(deal) && buildSmallCapDetail(deal.symbol ?? '', []));
+    for (const symbol of ['UUUU', 'NVX']) expect(open.map((deal) => deal.symbol)).toContain(symbol);
+    for (const deal of open) {
+      render(<SmallCapName detail={buildSmallCapDetail(deal.symbol!, [])!} tickerPage="not-scanned" />);
+      const links = screen.getAllByRole('link', { name: /^Source: / }).filter((a) => a.getAttribute('href') === deal.sourceUrl);
+      expect(links, deal.id).toHaveLength(1);
+      expect(links[0]!.textContent, deal.id).not.toMatch(/checked|\d{4}-\d{2}/);
+      cleanup();
+    }
+  });
+
   const NOT_SCANNED = 'Lyra does not scan POWL yet, so it has no score to open.';
   const UNREAD = 'Data unavailable: Lyra could not read its scan, so it cannot say whether it scans POWL.';
   const openPowl = async (data: Partial<Awaited<ReturnType<typeof getDashboardData>>>) => {
@@ -457,7 +469,7 @@ describe('/small-caps/<symbol>', () => {
 
 describe('/supply-chain?theme=', () => {
   it('opens on the theme a link names, and on the first theme otherwise', () => {
-    // The head names the theme under "Who supplies whom"; its thesis is behind How it works.
+    // The head names the theme under "Supply chains"; its thesis is behind How it works.
     const sub = () => screen.getByRole('heading', { level: 1 }).nextElementSibling?.textContent;
     render(<SupplyChainGraph initialSlug="power-grid" />);
     expect(sub()).toBe(plainThemeName(getTheme('power-grid')!.name));
@@ -472,8 +484,8 @@ describe('what a company does comes from its own research words', () => {
     const voyg = THEME_COMPANIES.find((company) => company.symbol === 'VOYG')!;
     expect(voyg.nodes).toEqual(['space-defence-payloads']);
     expect(voyg.whatItDoes).toBe('Commercial space station (Starlab) and defence technology');
-    expect(voyg.whyItMatters).toBe('Building a space station requires assembly and testing on Earth first.');
-    expect(voyg.evidenceSummary).toBe('Starlab named Leidos to lead US assembly, integration and testing for the planned station.');
+    expect(voyg.whyItMatters).toBe('Building a space station takes years of design and testing on Earth first.');
+    expect(voyg.evidenceSummary).toBe('Voyager said the planned Starlab station had passed 39 milestones by the end of September 2026. The release gives no launch date.');
     const row = buildSmallCapsView([]).rows.find((entry) => entry.symbol === 'VOYG');
     expect(row?.sub).toBe(voyg.whatItDoes);
   });

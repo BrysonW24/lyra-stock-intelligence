@@ -1,7 +1,0 @@
-{
-  "title": "Steadier pages while details load",
-  "highlights": [
-    "Calendar makes room for the month before the event list appears. Track Record and the Telegram guide reserve their laptop columns while loading."
-  ],
-  "bump": "patch"
-}

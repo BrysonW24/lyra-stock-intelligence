@@ -12,6 +12,7 @@ import { orderPriceWords, soldAtOldPriceWords, type OrderPriceFrom } from '@/lib
 import { wholeMoneyNamed } from '@/lib/money-named';
 import { PaperAccountPanel, cashText, hasPaperTrades, sharePrice } from './PaperAccountPanel';
 import { loadAi } from '@/lib/account';
+import { practiceFetch } from '@/lib/practice-on-device';
 import { PracticeOrder } from '@/components/practice/PracticeOrder';
 import { PracticeTicket, type TicketStart } from '@/components/practice/PracticeTicket';
 import { freeCash } from '@/lib/trading/waiting-orders';
@@ -21,9 +22,10 @@ import { levelOf, levelWrong } from '@/components/practice/level';
 import { Insight } from '@/components/Insight';
 import { HowItWorksPanel } from './HowItWorksPanel';
 import { readinessWords } from './readiness-words';
-import { FlagsPanel } from './FlagsPanel';
+import { alertsLine, FlagsPanel, type Alerts } from './FlagsPanel';
 import { CliPanel } from './CliPanel';
 import type { PaperBotStart } from '@/lib/trading/paper-bot-link';
+import type { PracticeFormStart } from '@/lib/trading/practice-form';
 import { runErrorText, type Account, type Action as PaperAction, type BotRun, type CliEntry, type Flag, type Intent, type MarketQuote } from './paper-bot-types';
 
 /**
@@ -96,7 +98,7 @@ export function PaperBotView({ isTour, guest = false, start }: {
    * The company and shares the page's address named (src/lib/trading/paper-bot-link.ts). The draft opens on them and
    * that is all: nothing is proposed until the person presses it. Read once, when the page opens.
    */
-  start?: PaperBotStart;
+  start?: PaperBotStart & Partial<Pick<PracticeFormStart, 'cameFrom' | 'noneFit'>>;
   /** Nobody is signed in on a site with accounts: position alerts are kept per account, so they are not asked for. */
   guest?: boolean;
 }) {
@@ -113,7 +115,6 @@ export function PaperBotView({ isTour, guest = false, start }: {
   const stop = typedStop.symbol === symbol ? typedStop.price : '';
   const [reviewedPrice, setReviewedPrice] = useState<OrderPriceFrom | null>(null);
   const [liveQuote, setLiveQuote] = useState<MarketQuote | null>(null);
-  const [alertsOn, setAlertsOn] = useState(true);
   const [tour, setTour] = useState(false);
   const [form, setForm] = useState(Boolean(start));
   /** "Propose a practice trade" opens the ticket, which asks no AI. The form is for the tour and for a link that names a company. */
@@ -151,7 +152,7 @@ export function PaperBotView({ isTour, guest = false, start }: {
   useEffect(() => {
     if (!showHow) setTypedInSheet(false);
   }, [showHow]);
-  const [flags, setFlags] = useState<Flag[]>([]);
+  const [flags, setFlags] = useState<Alerts>(guest ? 'signed-out' : 'checking');
   const [channels, setChannels] = useState<string[]>([]);
   const [cliLog, setCliLog] = useState<CliEntry[]>([]);
   const [cliInput, setCliInput] = useState('');
@@ -163,7 +164,7 @@ export function PaperBotView({ isTour, guest = false, start }: {
 
   const loadAccount = useCallback(async () => {
     try {
-      const res = await fetch('/api/trading/paper-account', { signal: AbortSignal.timeout(READ_LIMIT_MS) });
+      const res = await practiceFetch('/api/trading/paper-account', { signal: AbortSignal.timeout(READ_LIMIT_MS) });
       if (res.ok) {
         const read = (await res.json()) as Account;
         setSignedOut(read.signedOut === true);
@@ -183,16 +184,23 @@ export function PaperBotView({ isTour, guest = false, start }: {
   const noAlerts = useRef(guest);
   const loadNotifications = useCallback(async () => {
     if (noAlerts.current) return;
+    // A missed read leaves the last good list in place. With none yet, it says so and never that there are none.
+    const missed = (was: Alerts): Alerts => (typeof was === 'string' ? 'failed' : was);
     try {
-      const res = await fetch('/api/trading/notifications', { signal: AbortSignal.timeout(READ_LIMIT_MS) });
-      if (res.status === 401) noAlerts.current = true;
+      const res = await practiceFetch('/api/trading/notifications', { signal: AbortSignal.timeout(READ_LIMIT_MS) });
+      if (res.status === 401) {
+        noAlerts.current = true;
+        setFlags('signed-out');
+        return;
+      }
+      if (!res.ok) setFlags(missed);
       if (res.ok) {
-        const d = (await res.json()) as { flags: Flag[]; channels: string[] };
-        setFlags(d.flags ?? []);
+        const d = (await res.json()) as { flags?: Flag[]; channels?: string[] };
+        setFlags(Array.isArray(d.flags) ? d.flags : missed);
         setChannels(d.channels ?? []);
       }
     } catch {
-      // A missed flags poll leaves the last good reading in place.
+      setFlags(missed);
     }
   }, []);
 
@@ -242,7 +250,7 @@ export function PaperBotView({ isTour, guest = false, start }: {
     setSoldOld('');
     try {
       const ai = loadAi();
-      const result = await fetch('/api/trading/paper-bot/command', {
+      const result = await practiceFetch('/api/trading/paper-bot/command', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ line: `close ${symbol}`, ai: { provider: ai.provider, apiKey: ai.apiKey, model: ai.model } }),
@@ -268,7 +276,7 @@ export function PaperBotView({ isTour, guest = false, start }: {
     setCliInput('');
     try {
       const ai = loadAi();
-      const res = await fetch('/api/trading/paper-bot/command', {
+      const res = await practiceFetch('/api/trading/paper-bot/command', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ line: cmd, draft: cliDraft.current ?? undefined, ai: { provider: ai.provider, apiKey: ai.apiKey, model: ai.model } }),
@@ -288,7 +296,7 @@ export function PaperBotView({ isTour, guest = false, start }: {
   async function call(action: PaperAction, body: Record<string, unknown>) {
     setBusy(action);
     try {
-      const res = await fetch('/api/trading/paper-bot', {
+      const res = await practiceFetch('/api/trading/paper-bot', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ action, tour, ...body }),
@@ -347,7 +355,17 @@ export function PaperBotView({ isTour, guest = false, start }: {
       setRun({ ok: false, reason: approved.reason ?? 'The proposal could not be approved. Review it again.' });
       return;
     }
-    const filled = await call('execute', { intent: approved.intent, token: approved.token });
+    // The idea is the link's only while the order is for the company the link named.
+    const cameFrom = (approved.intent.symbol === start?.symbol && start.cameFrom) || 'own_idea';
+    const filled = await call('execute', { intent: approved.intent, token: approved.token, ...(tour ? {} : { idea: { cameFrom } }) });
+    // Nothing is bought until the market opens, so the order's own screen says what waits.
+    if (filled.waits) {
+      setForm(false);
+      resetProposal();
+      setOrder(filled.waits.id);
+      void loadAccount();
+      return;
+    }
     setRun(filled);
     setToken(null);
     if (!tour) {
@@ -361,6 +379,8 @@ export function PaperBotView({ isTour, guest = false, start }: {
   const ended = signedOut && !guest;
   // The starting money of an account nobody is signed in to is not this reader's, so it is not drawn.
   const notTheirs = ended && account?.signedOut === true;
+  /** Not even one share of the company the link named fits. It says nothing of another one typed over it. */
+  const noneFit = !tour && symbol === start?.symbol ? start.noneFit : undefined;
   const estimate = liveQuote?.price && quantity ? liveQuote.price * quantity : null;
   // With a share in no total, or a sale whose result is not known, what is free is not known.
   const free = account && !account.notCounted ? freeCash(account) : null;
@@ -402,7 +422,7 @@ export function PaperBotView({ isTour, guest = false, start }: {
     void loadAccount();
   };
   if (order) {
-    return <div className="mx-auto max-w-xl pb-8"><PracticeOrder key={order} id={order} onClose={closeOrder} onAgain={(start) => { setOrder(null); setTicket(start); void loadAccount(); }} /></div>;
+    return <div className="mx-auto max-w-xl pb-8 lg:has-[[data-open-bought]]:max-w-[1160px]"><PracticeOrder key={order} id={order} onClose={closeOrder} onAgain={(start) => { setOrder(null); setTicket(start); void loadAccount(); }} /></div>;
   }
   if (ticket) return <div className="mx-auto max-w-xl pb-8"><PracticeTicket start={ticket === true ? undefined : ticket} held={account?.positions} onPlaced={openOrder} onClose={closeTicket} onExample={startTour} signedOut={unsaved} needsCurrency={needsCurrency} /></div>;
 
@@ -426,7 +446,8 @@ export function PaperBotView({ isTour, guest = false, start }: {
           {liveQuote.price != null && ` ${quoteWhenWords(quoteWhen({ symbol: liveQuote.symbol, asOf: liveQuote.asOf, sessionDate: liveQuote.sessionDate }))}${liveQuote.source ? `, ${liveQuote.source}` : ''}`}</p>}
         {!tour && estimate !== null && <p className="text-sub">About {quoted(estimate)}. {free !== null && sameCurrency &&
           (estimate > free ? 'More than your cash.' : `Cash after: ${cashText(free - estimate, account?.currency)} before fees.`)}</p>}
-        <Action block disabled={!!busy || !quantity || !symbol.trim() || !!stopWrong} onClick={propose}>{busy ? 'Checking…' : 'Review practice trade'}</Action>
+        {noneFit && <Notice kind="caution" headline={`Not even one share of ${symbol} fits.`} lines={[noneFit, 'Type another ticker to try a different company.']} />}
+        <Action block disabled={!!busy || !quantity || !symbol.trim() || !!stopWrong || !!noneFit} onClick={propose}>{busy ? 'Checking…' : 'Review practice trade'}</Action>
       </section>}
       <div role="status" aria-live="polite" className="space-y-3">
         {error && (run.reason === 'fill_unconfirmed'
@@ -483,10 +504,10 @@ export function PaperBotView({ isTour, guest = false, start }: {
     </> : <>
       {guest && <Notice headline={VISITOR.headline} lines={VISITOR.lines} link={VISITOR.link} />}
       {ended && <Notice kind="caution" headline={SIGNED_OUT.headline} lines={[notTheirs ? 'Sign in to see your practice account.' : 'These figures are from the last reading.']} link={SIGNED_OUT.link} />}
-      {notTheirs ? <Action wide onClick={() => setTicket(true)}>Propose a practice trade</Action> : <PaperAccountPanel account={account} loading={loading} stale={stale} onPropose={() => setTicket(true)} onOpenOrder={openOrder} onReload={() => void loadAccount()} opened={opened} closing={closing}
+      {notTheirs ? <Action wide onClick={() => setTicket(true)}>Propose a practice trade</Action> : <PaperAccountPanel account={account} loading={loading} stale={stale} onPropose={() => setTicket(true)} onOpenOrder={openOrder} onReload={loadAccount} opened={opened} closing={closing}
         saleAnswer={closeError || soldOld ? <div ref={saleAnswer} className="scroll-mb-[96px] scroll-mt-[76px]">{closeError ? <Notice kind="trouble" headline={closeError} /> : <Notice kind="good" headline={soldOld} />}</div> : undefined} onClosePosition={closePosition}>
-        <OpeningRow name="Position alerts" icon={Bell} group="practice" second={alertsOn ? 'On' : 'Off'}>
-          <FlagsPanel flags={flags} channels={channels} alertsOn={alertsOn} onToggleAlerts={() => setAlertsOn(a => !a)} />
+        <OpeningRow name="Practice alerts" icon={Bell} group="practice" second={alertsLine(flags)}>
+          <FlagsPanel flags={flags} channels={channels} />
         </OpeningRow>
         {!typedInSheet && (
         <OpeningRow name="Command line" icon={Terminal} group="practice" second="For people who type commands">

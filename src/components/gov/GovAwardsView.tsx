@@ -6,6 +6,7 @@ import { NewThisWeekCard } from '@/components/NewThisWeekCard';
 import { Action, Notice } from '@/components/ScreenKit';
 import { PageHeader } from '@/components/ScreenKitForms';
 import { useRowCloses } from '@/components/radar/useRowCloses';
+import { oneOf, onOrOff, useKeptChoice } from '@/components/use-kept-choice';
 import { nameCase } from '@/components/simple/award-text';
 import { distinctAwards } from '@/lib/award-identity';
 import type { GovAward } from '@/lib/gov-awards';
@@ -47,11 +48,13 @@ function rowOf(id: string, winners: readonly { symbol: string }[]): HTMLElement 
   return [...document.querySelectorAll<HTMLElement>('button[data-award]')].find((row) => row.dataset.award === id);
 }
 
+const keptOrder = oneOf<ContractOrder>(['largest', 'newest']);
+
 /** A test DOM without scrolling skips it. */
 const scrollPage = (top: number) => document.documentElement.scrollTo?.({ top, behavior: 'instant' });
 
 export function GovAwardsView({
-  title = 'Government contracts', awards, companies = {}, industries = {}, themes = {}, fetchedAt = '', lastReadAt, missingRecipients, truncatedRecipients, readStatus, recipientsSucceeded = 0, recipientsQueried = 0, sourceSilent = false, stillReading = false, week, stockPages = [], sales = {}, watchThemes = [],
+  title = 'Government contracts', awards, companies = {}, industries = {}, themes = {}, fetchedAt = '', lastReadAt, missingRecipients, truncatedRecipients, foundCounts = {}, emptyCounts = {}, readStatus, recipientsSucceeded = 0, recipientsQueried = 0, sourceSilent = false, stillReading = false, week, stockPages = [], sales = {}, watchThemes = [],
 }: {
   /** The name the menu opens the page by. The view draws the header, since an opened award takes its place. */
   title?: string;
@@ -65,6 +68,10 @@ export function GovAwardsView({
   lastReadAt?: string;
   missingRecipients?: string[];
   truncatedRecipients?: string[];
+  /** By ticker, how many contracts a finished search found where only the largest are listed. */
+  foundCounts?: Record<string, number>;
+  /** By ticker, how many more have nothing committed on their record. */
+  emptyCounts?: Record<string, number>;
   liveAwardCount?: number;
   readStatus?: ReadStatus;
   recipientsSucceeded?: number;
@@ -82,11 +89,15 @@ export function GovAwardsView({
   /** The themes of every company searched for, so one with no contracts can say so. */
   watchThemes?: string[];
 }) {
-  const [order, setOrder] = useState<ContractOrder>('largest');
-  const [filter, setFilter] = useState('');
-  const [all, setAll] = useState(false);
-  const [allNew, setAllNew] = useState(false);
-  const [allCompanies, setAllCompanies] = useState(false);
+  // Kept with the page's place in history, so Back from a company's page finds the lists as they were left. An opened
+  // contract is an entry of its own: the choices are put on it on the next draw, beside what it names.
+  const [order, setOrder] = useKeptChoice<ContractOrder>('awards.order', 'largest', keptOrder);
+  // A kept theme counts only while a contract or a company searched for here is in it.
+  const [filter, setFilter] = useKeptChoice<string>('awards.theme', '', (kept) =>
+    kept === '' ? '' : [...(awards ?? []).map((award) => award.theme), ...watchThemes].find((theme) => theme === kept));
+  const [all, setAll] = useKeptChoice('awards.all', false, onOrOff);
+  const [allNew, setAllNew] = useKeptChoice('awards.new', false, onOrOff);
+  const [allCompanies, setAllCompanies] = useKeptChoice('awards.companies', false, onOrOff);
   const [openId, setOpenId] = useState<string | null>(null);
   const view = useRef<HTMLDivElement>(null);
   /** Each row pressed to get here: what was on screen, the row, and how far the page was scrolled, to put it all back. */
@@ -94,7 +105,7 @@ export function GovAwardsView({
   const wholeTheme = (theme: string) => themes[theme] ?? nameCase(theme.replaceAll('-', ' '));
   const names: AwardNames = { companies, industries, wholeTheme, themeName: (theme) => CHIP_NAME[wholeTheme(theme)] ?? wholeTheme(theme) };
   const live = readStatus === 'failed' ? [] : distinctAwards((awards ?? []).filter(isLiveAward));
-  const winners = winnersOf(live);
+  const winners = winnersOf(live).map((winner) => ({ ...winner, found: foundCounts[winner.symbol], empty: emptyCounts[winner.symbol] }));
   // Public closes asked for by ticker once the page is up. Every company here is on a public record.
   const prices = useRowCloses(winners.map(({ symbol }) => symbol));
   const opened = openId ? live.find((award) => award.id === openId) : undefined;
@@ -136,6 +147,8 @@ export function GovAwardsView({
     if (awardIn(window.history.state)) window.history.back();
     setOpenId(from.current.at(-1)?.at ?? null);
   };
+  // Every search can answer and one still hold more than a single read brings back. That gap has names, given beside it.
+  const allAnswered = recipientsSucceeded === recipientsQueried && Boolean(truncatedRecipients?.length);
   const coverage = `${recipientsSucceeded} of ${recipientsQueried} company searches succeeded`;
   const part = readStatus === 'partial';
   const soFar = `${recipientsSucceeded} of ${recipientsQueried} companies read so far`;
@@ -257,7 +270,7 @@ export function GovAwardsView({
       )}
       {part && (
         <div className="rounded-card bg-accent-tint px-[16px] py-[12px] text-sub text-ink">
-          <p role="status">{stillReading ? `${soFar}, so more awards may follow.` : `${coverage}, so some awards may be missing.`}</p>
+          <p role="status">{stillReading ? `${soFar}, so more awards may follow.` : allAnswered ? `All ${recipientsQueried} company searches answered.` : `${coverage}, so some awards may be missing.`}</p>
           {readTimes}
           {limited}
           {gaps}

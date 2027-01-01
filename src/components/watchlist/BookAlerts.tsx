@@ -10,6 +10,8 @@ import { PhoneRow, TelegramConnect, usePhonePush, verifiedDestination, type Noti
 import { TickerLogo } from '@/components/TickerLogo';
 import { Toggle } from '@/components/Toggle';
 import { AlertChart } from '@/components/watchlist/AlertChart';
+import { LevelChecked } from '@/components/watchlist/LevelChecked';
+import { PastAlerts } from '@/components/watchlist/PastAlerts';
 import { accountSave } from '@/lib/account-save';
 import { isSupabaseConfigured } from '@/lib/supabase/client';
 import { WATCHLIST_EDIT_EVENT } from '@/lib/local-watchlist';
@@ -22,7 +24,7 @@ import { sortMoves } from '@/lib/notifications/moves-used';
 import type { NotificationPreferences } from '@/lib/notifications/types';
 import { WATCHLIST_ALERTS_SENT } from '@/lib/notifications/watchlist-sending';
 
-type Name = { movementAlertPcts?: number[]; id?: string; symbol: string; targetSignalScore?: number; notes?: string; companyName?: string; targetBuyZone?: number | null; levelUnchecked?: boolean; /** What its moves are measured from: the price when it was added, or what was paid a share. */ startPrice?: number };
+type Name = { movementAlertPcts?: number[]; id?: string; symbol: string; targetSignalScore?: number; notes?: string; companyName?: string; targetBuyZone?: number | null; levelUnchecked?: boolean; levelBarAt?: string; levelSetAt?: string; /** What its moves are measured from: the price when it was added, or what was paid a share. */ startPrice?: number };
 type Book = { kind: 'portfolio' | 'watchlist'; names: Name[]; solo: boolean };
 type Setting = Pick<NotificationPreferences, 'mutedSymbols' | 'watchlistMovementAlerts' | 'portfolioMovementAlerts' | 'strongSetupAlerts' | 'levelAlerts'>;
 const settings = '/account/notifications';
@@ -268,12 +270,16 @@ export function useBookAlerts({ kind, names, solo }: Book) {
               <SwitchRow name="Crosses my price level" second={hasLevel ? `${levelText} \u00b7 all names` : levelText}
                 checked={hasLevel && prefs.levelAlerts !== false} disabled={busy || !hasLevel} quiet={!!setup && !levelsOnly}
                 onChange={(levelAlerts) => void save(() => ({ levelAlerts }))} />
+              {/* The scanner's own rule: reader_level_decisions in workers/stock_scanner/alert_engine.py. */}
+              {hasLevel && <li className="pt-1.5 text-xs text-ink-3">Comes when an hourly close reaches or passes your level, and again once the price has gone back and reached it again, at most once in 12 hours each way.</li>}
+              {hasLevel && <LevelChecked key={selected.symbol} symbol={selected.symbol} barAt={selected.levelBarAt} setAt={selected.levelSetAt} />}
               <li className="flex justify-end border-b border-line"><TextAction {...levelAction} /></li>
               {typeof prefs.strongSetupAlerts === 'boolean' ? (
                 <SwitchRow name="Strong setup" second={`Score reaches ${STRONG_SCORE} · all names`}
                   checked={prefs.strongSetupAlerts} disabled={busy} quiet={!!setup} onChange={(strongSetupAlerts) => void save(() => ({ strongSetupAlerts }))} />
               ) : <SwitchRow name="Strong setup" second={`Score reaches ${STRONG_SCORE}`} action={{ label: 'Settings', href: settings }} />}
             </ul>
+            <PastAlerts key={`past-${selected.symbol}`} symbol={selected.symbol} />
           </>
         ) : (
           <>

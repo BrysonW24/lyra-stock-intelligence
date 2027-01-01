@@ -122,6 +122,13 @@ export function doubtLine(doubt: Doubt | undefined, via: string): string {
   return 'No record that it arrived, and no reason was kept';
 }
 
+/** What went wrong, said first on the row. The opened row says it in full, and what a doubt is. */
+export function troubleWords(message: SentMessage): string | null {
+  if (message.outcome === 'failed') return 'Not delivered';
+  if (message.outcome === 'unconfirmed') return message.doubt === 'no_reason' ? 'No record that it arrived' : 'May not have arrived';
+  return null;
+}
+
 /** `router` and `held` are the router's own notes, not places a message can arrive. */
 const REAL = (channel: string) => channel !== 'router' && channel !== 'held';
 

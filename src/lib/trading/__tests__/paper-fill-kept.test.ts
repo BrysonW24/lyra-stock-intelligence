@@ -27,12 +27,15 @@ function table(name: string) {
   let action = 'select';
   let payload: Row[] = [];
   let one = false;
+  /** Migration 178 is not applied here, so a buy is filled at once. One that waits for the open: practice-orders.test.ts. */
+  let missing = false;
   /** The points on the account's line are the one read here with more rows than it asks for, so its order and its limit count. */
   let sort: { column: string; up: boolean } | null = null;
   let most = Infinity;
   const newest = (found: Row[]) => (sort ? [...found].sort((a, b) => String(a[sort!.column] ?? '').localeCompare(String(b[sort!.column] ?? '')) * (sort!.up ? 1 : -1)) : found).slice(0, most);
   const matches = () => rows().filter((row) => tests.every((test) => test(row)));
   const run = async () => {
+    if (missing) return { data: null, error: { code: '42703' } };
     const next: Failure | undefined = db.fail[`${name}.${action}`];
     const failure = next?.after ? undefined : next;
     if (next?.after) next.after -= 1;
@@ -68,7 +71,7 @@ function table(name: string) {
     return { data: one ? (result[0] ?? null) : result, error: null };
   };
   const query = {
-    select: () => query,
+    select: (columns = '') => ((missing = name === 'paper_orders' && columns === 'placed'), query),
     insert: (given: Row[]) => ((action = 'insert'), (payload = given), query),
     upsert: (given: Row[]) => ((action = 'upsert'), (payload = given), query),
     update: (given: Row) => ((action = 'update'), (payload = [given]), query),
@@ -98,7 +101,8 @@ vi.mock('@/lib/supabase/server', () => ({
       },
     },
     from: table,
-    rpc: async (_name: string, args: Record<string, unknown>) => db.saveStep?.(args) ?? { data: null, error: { code: 'PGRST202' } },
+    // A whole sale in one step (migration 174) is not there: this file covers the older steps, practice-orders.test.ts the one.
+    rpc: async (name: string, args: Record<string, unknown>) => (name === 'save_practice_close' ? null : db.saveStep?.(args)) ?? { data: null, error: { code: 'PGRST202' } },
   }),
 }));
 /** What the scan has for a name, when a test says it is something other than the demo row. */
@@ -125,6 +129,7 @@ import { NextRequest } from 'next/server';
 import { GET as readAccount } from '@/app/api/trading/paper-account/route';
 import { POST as typeCommand } from '@/app/api/trading/paper-bot/command/route';
 import { POST as pressButton } from '@/app/api/trading/paper-bot/route';
+import { withDeviceBook } from '../device-book';
 import { signClaim } from '../intent-signing';
 import { buildPaperOrderIntent } from '../order-intent-builder';
 import { listFlags } from '../notifications-store';
@@ -281,9 +286,11 @@ describe('a pretend buy by a signed-in reader', () => {
 });
 
 describe('a pretend buy by nobody', () => {
-  it('fills for the session as before: the page has already said it is not saved', async () => {
+  it('with no accounts on the site, goes in the book their own browser sent, and nowhere else', async () => {
     Object.assign(db, { user: null, signInError: { name: 'AuthSessionMissingError' } });
-    expect((await executeBotRun(order(), owner)).status).toBe('paper_executed');
+    const done = await withDeviceBook(undefined, () => executeBotRun(order(), owner));
+    expect(done!.answer.status).toBe('paper_executed');
+    expect(done!.book).toMatchObject({ fills: 1, positions: [{ quantity: 1 }] });
     expect(trades()).toHaveLength(0);
   });
 });
@@ -1197,6 +1204,27 @@ describe('partial practice sale uses one atomic save', () => {
     expect(pieces.reduce((sum, p) => sum + p.sale_fee, 0)).toBe(3);
     expect(result).toMatchObject({ soldQuantity: 4 });
     db.saveStep = null;
+  });
+  it('keeps the index price for the buy it sold in full, and beside the part it sold of the next', async () => {
+    expect((await executeBotRun(order(2), owner)).status).toBe('paper_executed');
+    vi.setSystemTime(new Date('2026-12-23T22:00:00Z'));
+    expect((await executeBotRun(order(3), owner)).status).toBe('paper_executed');
+    vi.setSystemTime(new Date('2026-12-24T22:00:00Z'));
+    const [whole, partly] = trades().map((trade) => trade.id);
+    // As the database does it: the first buy is closed, and the shares sold of the second are a new closed trade.
+    db.saveStep = (args) => {
+      const sale = { exit_time: '2026-12-24T22:00:00Z', exit_reason: 'manual_close' };
+      Object.assign(trades().find((trade) => trade.id === whole)!, sale);
+      db.tables.paper_trades!.push({ id: 'sold-part', user_id: owner, symbol: NAME, quantity: 2, ...sale });
+      (db.tables.paper_orders ??= []).push({ id: args.p_request, user_id: owner, filled_at: sale.exit_time });
+      return { data: { saved: true, quantity: args.p_quantity, request: args.p_request }, error: null };
+    };
+    db.tables.paper_trade_ideas = trades().map((trade) => ({ user_id: owner, paper_trade_id: trade.id, index_symbol: 'QQQ', index_entry_price: 600 }));
+    Object.assign(index, { closes: { '2026-12-24': 612.5 }, onRead: () => {} });
+    await saveClose({ supabase: (await createSupabaseServerClient())!, userId: owner }, { symbol: NAME, exitPrice: cheapest.close + 1, exitFee: 3, priceDay: '2026-12-24', quantity: 4, expectedShares: 5, selectionId: request });
+    // The idea stays with the shares still held, so its own sale price is not set by this one.
+    expect(db.tables.paper_trade_ideas.map((idea) => idea.index_exit_price)).toEqual([612.5, undefined]);
+    expect(db.tables.paper_part_sales).toMatchObject([{ paper_trade_id: 'sold-part', idea_trade_id: partly, user_id: owner, index_exit_price: 612.5 }]);
   });
   it('refuses a missing request ID and a stale share count without falling back to full close', async () => {
     expect((await executeBotRun(order(2), owner)).status).toBe('paper_executed');
