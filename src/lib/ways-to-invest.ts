@@ -27,7 +27,7 @@ export interface Way {
   what: Words;
   picture: WayPicture;
   how: [step: string, more: Words][];
-  look: [name: string, why: string][];
+  look: [name: string, why: Words][];
   examples: WayExample[];
   wrong: Words;
   also?: { title: string; words: Words };

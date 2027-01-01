@@ -1066,6 +1066,8 @@
         "src/lib/watch-reasons.ts",
         "src/lib/education.ts",
         "src/lib/lessons.ts",
+        "src/lib/ways-to-invest.ts",
+        "src/lib/ways-pictures.ts",
         "src/lib/lesson-charts.ts",
         "src/lib/lessons-orders.ts",
         "src/lib/lessons-more-instruments.ts",
