@@ -18,7 +18,7 @@ const SOURCE: Record<Factor, string> = {
   insiders: 'SEC Form 4 filings',
   awards: 'USAspending.gov',
   chain: 'Daily closes of the other companies on its supply chain links',
-  theme: 'Daily closes of the other companies in its themes',
+  theme: 'Daily closes of the companies in its themes, or in its industry when it is in no theme',
   news: 'Stored headlines, tone scored by Lyra',
   downside: 'Stored closing prices',
 };
@@ -43,7 +43,7 @@ const ALL = [
     insiders: { balance: 0.6, boughtUsd: 1_200_000, soldUsd: 300_000 },
     awards: { shareOfValuePct: 0.125, awardsUsd: 150_000_000 },
     chain: { othersMovedPct: 12.34 },
-    theme: { othersMovedPct: -3.2 },
+    theme: { groupMovedPct: -3.2, othersMovedPct: -4.1 },
     news: { averageTone: 0.214, headlines: 14 },
     downside: { deepestFallPct: -34.56 },
   }),
@@ -342,7 +342,9 @@ describe("one company's place", () => {
   it('gives the period a figure covers', () => {
     const text = said('Where does Micron rank?');
     expect(text).toContain('- Supply chain neighbours: 1, from the other companies on its links moved 12.3% over the stored price window (');
-    expect(text).toContain('- Theme neighbours: 1, from the other companies in its themes moved -3.2% over the stored price window (');
+    expect(text).toContain('- Theme neighbours: 1, from the companies in its themes moved -3.2% over the stored price window (');
+    const inNoTheme = ALL.map((one) => ({ ...one, readings: one.readings.map((r) => (r.factor === 'theme' ? { ...r, figures: { ...r.figures, industryOthers: 9 } } : r)) }));
+    expect(rankedReply(taken('Where does Micron rank?'), inNoTheme, SCANNED).text).toContain('from the companies in its industry moved -3.2% over');
   });
 
   it('names the companies it left out when more than two are asked', () => {

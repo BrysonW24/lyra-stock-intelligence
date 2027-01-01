@@ -1156,7 +1156,7 @@ surfacing slowly and honestly. All in `workers/emerging_winner/` (stdlib, CI-por
 ```
 
 - **What closes it:** `forward-test.yml`, once a month, under the same switch. The rows are what the forward test of the ranking reads: what each factor
-  said on the day, under the rules name `factors-1 weights-1`, with each figure's source, the day it was public and
+  said on the day, under the rules name `factors-2 weights-1`, with each figure's source, the day it was public and
   when Lyra read it. No page and no message reads them.
 - **Nothing is saved from a bad scan.** A scan that failed or covered only some names, a horizon that ranks nobody,
   or a migration not applied: nothing is saved, the run is red and its answer says why. A day missed is never made
