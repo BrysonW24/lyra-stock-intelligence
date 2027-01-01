@@ -32,6 +32,8 @@ export interface IntelligenceItem {
   sourceDomain: string;
   /** The outlet its link really opens at, where that is not `sourceName` (outlet-name.ts). For showing only: stories are matched by `sourceName`. */
   opensAt?: string;
+  /** Only a distributor was recorded. Never use the distributor as the publisher. */
+  publisherUnknown?: boolean;
   /** The stored address of the article, when the source gave one. Never invented. */
   sourceUrl?: string;
   /** When Lyra last read it (ISO). */
