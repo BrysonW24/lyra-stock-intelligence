@@ -141,14 +141,19 @@ function CompanyRetry({ unread }: { unread: UnreadFigures }) {
     </div>
   );
 }
-/** Whose figures those are and the time they cover. Two companies' years can end on different days, and then it says so. */
+/** Whose figures those are, the time they cover, and the report each company's are from. Two companies' years can end on different days, and then each says its own. */
 function companySource(names: SignalRow[], companies: ComparedCompanies): string[] {
   const read = names.flatMap((s) => companies[s.symbol] ?? []);
-  const years = new Set(read.flatMap((company) => (company.salesGrowth !== null || company.operatingMargin !== null) && company.yearTo ? [company.yearTo] : []));
+  const yearly = names.flatMap(({ symbol }) => {
+    const company = companies[symbol];
+    return company?.yearTo && (company.salesGrowth !== null || company.operatingMargin !== null) ? [{ symbol, yearTo: company.yearTo, report: company.report }] : [];
+  });
+  const years = new Set(yearly.map(({ yearTo }) => yearTo));
   const [only] = years;
   return [
     ...(read.some((company) => company.loss || company.priceToProfit !== null) ? ['P/E: SEC filings, last four quarters'] : []),
     ...(only ? [years.size > 1 ? 'Sales, margin: SEC, latest full years' : `Sales, margin: SEC, year to ${writtenDay(only)}`] : []),
+    ...yearly.flatMap(({ symbol, yearTo, report }) => (report ? [`${symbol}: ${years.size > 1 ? `year to ${writtenDay(yearTo)}, ` : ''}${report.form} filed ${writtenDay(report.filed)}`] : [])),
   ];
 }
 
