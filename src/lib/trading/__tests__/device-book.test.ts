@@ -25,6 +25,9 @@ vi.mock('@/lib/fx', async (real) => ({
   fxRate: async (from: string, to: string) => (market.rate === null ? null : { from, to, rate: market.rate, session: '2026-12-31' }),
 }));
 
+/** What is read here is a trade once it is made, so a buy is made at once. One that waits for the open: device-open-buys.test.ts. */
+vi.mock('../open-buys', async (real) => ({ ...(await real<object>()), placeOpenBuy: async () => 'off' }));
+
 import { GET as readAccount, POST as readAccountWith } from '@/app/api/trading/paper-account/route';
 import { POST as readAlertsWith } from '@/app/api/trading/notifications/route';
 import { POST as typeCommand } from '@/app/api/trading/paper-bot/command/route';

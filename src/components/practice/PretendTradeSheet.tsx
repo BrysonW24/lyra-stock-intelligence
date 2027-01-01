@@ -35,6 +35,8 @@ const TITLE = 'Try it with pretend money';
 /** The second view, one tap down: the exchange rate over three months, and the sum (practice-trade-currency-v3.html). */
 const DOLLAR_TITLE = 'The dollar and this trade';
 const ADDRESS = '/api/trading/paper-try';
+/** The same as `ORDERS_ADDRESS` in waiting-ticket.tsx, which is built on this file. */
+const ORDERS = '/api/trading/practice-orders';
 /** Where these trades are shown with their results. */
 const RESULTS = '/track-record#pretend-trades';
 const PRACTICE = '/paper-bot';
@@ -86,8 +88,8 @@ export const ANSWER_LIMIT_MS = 35_000;
 /** Null when no answer came back, or none came in time. One that is not Lyra's own, or was cut off, has no reason in it. */
 export async function post<T>(body: unknown, address = ADDRESS): Promise<{ status: number; answer: T | Refused } | null> {
   try {
-    // Only the sheet's own route works on the trades kept in this browser.
-    const response = await (address === ADDRESS ? practiceFetch : fetch)(address, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(ANSWER_LIMIT_MS) });
+    // These two work on the trades and the waiting buys kept in this browser.
+    const response = await (address === ADDRESS || address === ORDERS ? practiceFetch : fetch)(address, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(ANSWER_LIMIT_MS) });
     return { status: response.status, answer: ((await response.json().catch(() => null)) ?? { ok: false }) as T | Refused };
   } catch {
     return null;

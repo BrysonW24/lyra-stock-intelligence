@@ -4,12 +4,15 @@
  * at a price that had already gone when it was made. It is settled with the other waiting orders (practice-orders.ts).
  *
  * Where the line cannot keep what the trade needs (migration 178 is not applied) this answers 'off' and nothing is
- * written: the buy is then filled at once, as before. A visitor's trade is saved nowhere, so it never waits.
+ * written: the buy is then filled at once, as before. On a site with no accounts it waits in the book the reader's own
+ * browser sent (device-open-buys.ts). A visitor to a site with accounts has neither, so theirs never waits.
  */
 import { createHash } from 'node:crypto';
 import { exchangeOf } from '@/lib/market-calendar';
+import { deviceBook } from './device-book';
+import { addDeviceOrder, deviceOrder } from './device-open-buys';
 import { nextOpen, type NextOpen } from './order-rules';
-import { resolveWriter, getOrCreateAccount, orderSaved, readPersistedSummary, type FillNotKept, type PaperWriter } from './paper-account-repo';
+import { resolveWriter, getOrCreateAccount, getPaperAccountSummaryAuthAware, orderSaved, readPersistedSummary, type FillNotKept, type PaperWriter } from './paper-account-repo';
 import type { PaperFill } from './paper-fills';
 import type { PaperIdea } from './paper-idea';
 import { currencyCostOn, isOverCash, practiceRoom } from './paper-money';
@@ -21,6 +24,9 @@ import { MOST_WAITING } from './waiting-orders';
 
 /** The database has no such column, in either of the ways it is told. */
 const NO_COLUMN = new Set(['PGRST204', '42703']);
+
+/** Stands for the reader in an order's id where there are no accounts. */
+const DEVICE = 'device';
 
 /** The order's own id, worked out from the buy it was made for, so the same buy sent twice is one order. */
 export function openBuyId(userId: string, intentId: string): string {
@@ -35,7 +41,7 @@ export function openBuyId(userId: string, intentId: string): string {
 export async function openBuysKept(): Promise<'waits' | 'off' | 'unread'> {
   try {
     const writer = await resolveWriter();
-    if (!writer) return 'off';
+    if (!writer) return deviceBook() ? 'waits' : 'off';
     return writer === 'not_saved' ? 'unread' : await placeForOne(writer);
   } catch {
     return 'unread';
@@ -51,6 +57,10 @@ async function placeForOne({ supabase }: PaperWriter): Promise<'waits' | 'off' |
 export async function openBuyFor(intentId: string): Promise<{ id: string; status: string; placedAt: string } | null | 'unread'> {
   try {
     const writer = await resolveWriter();
+    if (!writer && deviceBook()) {
+      const kept = deviceOrder(openBuyId(DEVICE, intentId));
+      return kept && { id: kept.id, status: kept.status, placedAt: kept.created_at };
+    }
     if (!writer || writer === 'not_saved') return 'unread';
     const id = openBuyId(writer.userId, intentId);
     const { data, error } = await writer.supabase.from('paper_orders').select('id, status, created_at').eq('id', id).eq('user_id', writer.userId).maybeSingle();
@@ -71,6 +81,26 @@ export type OpenBuyPlaced = WaitsForOpen | 'off' | 'too_many' | FillNotKept;
 const asPlaced = (order: { id: string; status: string; placedAt: string }, symbol: string, now: Date): OpenBuyPlaced =>
   order.status === 'open' ? { id: order.id, opens: nextOpen(symbol, order.placedAt, now) } : order.status === 'filled' ? 'already_filled' : 'not_saved';
 
+/** The same, in the book the reader's browser sent. Only what its screens show is kept: a trade there holds no idea and no reading either. */
+async function placeOnDevice({ intent, fill, price, priceDay }: { intent: OrderIntent; fill: PaperFill; price: number; priceDay?: string | null }, now: Date): Promise<OpenBuyPlaced> {
+  const before = await openBuyFor(intent.id);
+  if (before === 'unread') return 'not_saved';
+  if (before) return asPlaced(before, fill.symbol, now);
+  const summary = await getPaperAccountSummaryAuthAware();
+  if (!summary) return 'not_saved';
+  if ((summary.waiting?.length ?? 0) >= MOST_WAITING) return 'too_many';
+  const room = await practiceRoom(summary, fill.symbol);
+  if (!room) return 'no_rate';
+  if (isOverCash(room, fill)) return 'over_cash';
+  const score = intent.signalSnapshot?.score;
+  const order = {
+    id: openBuyId(DEVICE, intent.id), symbol: fill.symbol, quantity: fill.quantity, status: 'open' as const, filled_at: null, created_at: now.toISOString(),
+    price, priceDay: priceDay ?? exchangeDay(now, exchangeOf(fill.symbol)), score: typeof score === 'number' ? score : null,
+  };
+  addDeviceOrder(order);
+  return { id: order.id, opens: nextOpen(fill.symbol, order.created_at, now) };
+}
+
 /**
  * `fill` is what the shares would cost at `price`, the share's price now: about what is set aside. `signedIn`: someone
  * was when the request began, so if nobody is now their buy is not made as a visitor's would be. Never throws.
@@ -81,7 +111,7 @@ export async function placeOpenBuy(input: { signedIn: boolean; intent: OrderInte
   let sent = false;
   try {
     const writer = await resolveWriter();
-    if (!writer) return input.signedIn ? 'not_saved' : 'off';
+    if (!writer) return input.signedIn ? 'not_saved' : deviceBook() ? await placeOnDevice(input, now) : 'off';
     if (writer === 'not_saved') return writer;
     const { supabase, userId } = writer;
     const kept = await placeForOne(writer);

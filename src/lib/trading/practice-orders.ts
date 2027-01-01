@@ -11,7 +11,8 @@
  * `filled_at` is written before either is saved, so an order whose price was reached can no longer be cancelled. On a
  * buy that `ended` it says the price was reached and the practice cash did not cover it.
  *
- * A market buy waits here as well, for the next open (open-buys.ts places it). It is bought at the opening price, as
+ * A market buy waits here as well, for the next open (open-buys.ts places it). Where there are no accounts that is the
+ * one order there is, and it is in the reader's own book (device-open-buys.ts). It is bought at the opening price, as
  * soon as that can be read, and the idea, the reason and Lyra's reading kept with the order are saved with the trade.
  *
  * A stop typed when a pretend trade is bought (paper_trade_ideas) is a note and never comes here: only an order sells.
@@ -24,15 +25,17 @@ import { orderPriceFrom, type OrderPriceFrom } from '@/lib/mark-price';
 import { readDayBars, type DayBar } from '@/lib/market/day-bars';
 import { changesMoney } from '@/lib/symbols';
 import { buildPaperOrderIntent } from './order-intent-builder';
+import { deviceBook, DEVICE_CURRENCY } from './device-book';
+import { deviceOrder, deviceOrders, deviceRowOf, endDeviceOrder, waitingOnDevice } from './device-open-buys';
 import { openBuysKept } from './open-buys';
 import { nextOpen, orderDays, workOutOrder, type NextOpen, type OrderAnswer, type OrderFill, type OrderRule } from './order-rules';
 import {
   boughtBy, BUY_COLUMNS, getOrCreateAccount, getPaperAccountSummaryAuthAware, inTime, isOrder, ORDER_COLUMNS, orderReason, orderRowOf, readAccount, readPersistedSummary, readWaiting, resolveWriter, saveClose, saveFill,
   type LimitRow, type OpenRow, type OrderRow, type PaperAccount, type PaperWriter, type SaleRow,
 } from './paper-account-repo';
-import type { PaperAccountSummary } from './paper-account-store';
+import { recordPaperFill, type PaperAccountSummary } from './paper-account-store';
 import { checkPracticeBuy, NO_CURRENCY, NO_RATE, UNREAD, type PaperFill } from './paper-fills';
-import { costIn, currencyCostOn, paperRates, practiceRoom, type PracticeRoom } from './paper-money';
+import { costIn, currencyCostOn, isOverCash, paperRates, practiceRoom, type PracticeRoom } from './paper-money';
 import { saveReason } from './paper-reasons-repo';
 import { buildOrder, moveOf, type PaperTryNoOffer, type PaperTryOffer } from './paper-try';
 import { OPEN_TICKET, readingOf, type PlacedBuy, type ShortBy } from './placed-buy';
@@ -302,6 +305,45 @@ async function stopsThatEnded(writer: PaperWriter, accountId: string): Promise<F
 }
 
 /**
+ * One that waits in the book the reader's browser sent, by the same rules. The trade and the order's end are written
+ * together with nothing awaited between, so no book holds one without the other.
+ */
+async function settleDeviceOne(row: OpenRow, now: Date): Promise<boolean> {
+  if (tooSoon(row, now)) return true;
+  let worked = await workOut(row, now);
+  if (worked.answer?.state === 'filled') worked = await workOut(row, now, true);
+  const { answer, splitsOf } = worked;
+  if (!answer || answer.state === 'unread') return false;
+  if (answer.state === 'waiting') return true;
+  const over_at = now.toISOString();
+  if (answer.state === 'ended') return endDeviceOrder(row.id, { status: 'ended', over_at });
+  const bought = boughtThatDay(row, answer.fill, splitsOf, now);
+  const summary = bought && (await getPaperAccountSummaryAuthAware());
+  const room = summary && (await practiceRoom(summary, row.symbol, row.id));
+  if (!bought || !room) return false;
+  const filled_at = tradedAt(row, answer.fill.on);
+  const notional = round2(bought.price * bought.quantity);
+  const costs = { notional, simulatedFee: commissionFor(notional), currencyCost: currencyCostOn(notional, row.symbol, room.accountCurrency) };
+  if (isOverCash(room, costs)) {
+    return endDeviceOrder(row.id, { status: 'ended', filled_at, over_at, short: { price: bought.price, cost: round2(costIn(room, costs)), cash: round2(room.cash), currency: room.currency } });
+  }
+  const fees = round2(costs.simulatedFee + (costs.currencyCost ?? 0));
+  if (!endDeviceOrder(row.id, { status: 'filled', filled_at, over_at, bought: { ...bought, fees } })) return false;
+  recordPaperFill({ symbol: row.symbol, side: 'buy', quantity: bought.quantity, fillPrice: bought.price, simulatedFee: fees, priceDay: answer.fill.on, at: filled_at });
+  return true;
+}
+
+async function settleOnDevice(now: Date): Promise<Settled> {
+  const rows = waitingOnDevice();
+  await Promise.all(rows.filter((row) => !tooSoon(row, now)).map((row) => readDayBars(row.symbol, '1y').catch(() => null)));
+  const notChecked: string[] = [];
+  for (const row of rows) if (!(await settleDeviceOne(row, now).catch(() => false))) notChecked.push(row.id);
+  const since = now.getTime() - FINISHED_DAYS * 86_400_000;
+  const over = deviceOrders().filter((order) => (order.status === 'filled' || order.status === 'ended') && Date.parse(order.over_at ?? order.created_at) >= since);
+  return { notChecked, finished: over.reverse().map(deviceRowOf).map(endOf) };
+}
+
+/**
  * Work out every waiting order of the signed-in reader and save what became of each. The saves go one after another,
  * so two buys of one share average in turn. Null: which orders are waiting could not be read. Never throws.
  */
@@ -309,7 +351,7 @@ export async function settlePracticeOrders(now: Date = new Date()): Promise<Sett
   const none = { notChecked: [], finished: [] };
   try {
     const writer = await resolveWriter();
-    if (!writer) return none;
+    if (!writer) return deviceBook() ? await settleOnDevice(now) : none;
     if (writer === 'not_saved') return null;
     const { data: account, error } = await readAccount(writer.supabase, writer.userId);
     if (error) return null;
@@ -681,22 +723,33 @@ async function viewOf(writer: PaperWriter, row: LimitRow, now: Date): Promise<Pr
   };
 }
 
-async function openView(writer: PaperWriter, row: OpenRow, now: Date): Promise<PracticeOpenView | 'unread'> {
-  const [{ answer, became, splitsOf }, { data: account }, { signals }] = await Promise.all([workOut(row, now), readAccount(writer.supabase, writer.userId), getDashboardData()]);
+/** What its screen needs from where the order is kept: an account, or the reader's own book. */
+interface OpenKept {
+  currency: () => Promise<string | undefined>;
+  score: unknown;
+  trade: () => Promise<SavedTrade | null | 'unread'>;
+}
+const keptInAccount = (writer: PaperWriter, row: OpenRow): OpenKept => ({
+  currency: async () => ((await readAccount(writer.supabase, writer.userId)).data as PaperAccount | null)?.currency.toUpperCase(),
+  score: row.placed && readingOf(row.id, row.placed)?.signal.score,
+  trade: () => tradeOf(writer, row.id),
+});
+
+async function openView(row: OpenRow, kept: OpenKept, now: Date): Promise<PracticeOpenView | 'unread'> {
+  const [{ answer, became, splitsOf }, into, { signals }] = await Promise.all([workOut(row, now), kept.currency(), getDashboardData()]);
   const { placedOn, firstDay, endsOn } = orderDays(row.symbol, row.created_at);
   const exchange = exchangeOf(row.symbol);
   const today = exchangeDay(now, exchange);
   const currency = tradingCurrency(row.symbol);
   const factor = became ?? 1;
-  const into = (account as PaperAccount | null)?.currency.toUpperCase();
   const perUnit = into ? (await paperRates([row.symbol], into)).perUnit(row.symbol) : null;
   const { placed } = row;
   const opens = nextOpen(row.symbol, row.created_at, now);
-  const score = placed && readingOf(row.id, placed)?.signal.score;
+  const { score } = kept;
 
   let outcome: PracticeOpenView['outcome'];
   if (row.status === 'filled' && row.filled_at) {
-    const trade = await tradeOf(writer, row.id);
+    const trade = await kept.trade();
     if (trade === 'unread' || !trade) return 'unread';
     const since = sharesBecame(row.symbol, exchangeDay(new Date(row.filled_at), exchange), today, splitsOf) ?? 1;
     const costs = Number(trade.fees ?? 0);
@@ -721,9 +774,26 @@ export type OrderRead = { ok: true; order: PracticeOrderView | PracticeSaleView 
 
 const ORDER_UNREAD: OrderRead = { ok: false, reason: 'Lyra could not read this order just now, so try again.' };
 
+const GONE: OrderRead = { ok: false, gone: true, reason: 'There is no such order in your practice account.' };
+
+/** The same for one kept in the book the reader's browser sent. */
+async function openOnDevice(id: string, cancel: boolean, now: Date): Promise<OrderRead> {
+  const before = deviceOrder(id);
+  if (!before) return GONE;
+  if (before.status === 'open') {
+    await settleDeviceOne(deviceRowOf(before), now).catch(() => false);
+    if (cancel) endDeviceOrder(id, { status: 'cancelled', over_at: now.toISOString() });
+  }
+  const order = deviceOrder(id) ?? before;
+  const trade: SavedTrade | null = order.bought ? { entry_price: order.bought.price, quantity: order.bought.quantity, fees: order.bought.fees } : null;
+  const view = await openView(deviceRowOf(order), { currency: async () => DEVICE_CURRENCY, score: order.score, trade: async () => trade }, now);
+  return view === 'unread' ? ORDER_UNREAD : { ok: true, order: view };
+}
+
 /** One order, brought up to date first. `cancel` ends it when it is still waiting after that: one already bought stays bought. */
 async function openOrder(id: string, cancel: boolean, now: Date): Promise<OrderRead> {
   const writer = await resolveWriter();
+  if (!writer && deviceBook()) return openOnDevice(id, cancel, now);
   if (!writer || writer === 'not_saved') return ORDER_UNREAD;
   let row = await readOrder(writer, id);
   if (row && row !== 'unread' && row.status === 'open') {
@@ -734,9 +804,9 @@ async function openOrder(id: string, cancel: boolean, now: Date): Promise<OrderR
     row = await readOrder(writer, id);
   }
   if (row === 'unread') return ORDER_UNREAD;
-  if (!row) return { ok: false, gone: true, reason: 'There is no such order in your practice account.' };
+  if (!row) return GONE;
   if (cancel && row.status === 'open' && !row.filled_at) return { ok: false, reason: 'Lyra could not cancel it just now, so try again.' };
-  const order = await (row.sells ? saleView(writer, row, now) : row.opens ? openView(writer, row, now) : viewOf(writer, row, now));
+  const order = await (row.sells ? saleView(writer, row, now) : row.opens ? openView(row, keptInAccount(writer, row), now) : viewOf(writer, row, now));
   return order === 'unread' ? ORDER_UNREAD : { ok: true, order };
 }
 

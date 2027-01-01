@@ -38,3 +38,11 @@ it('says it could not be read when it could not, never that there are none', asy
   expect(await screen.findByText('Could not be read just now')).toBeTruthy();
   expect(screen.queryByText('No practice trades yet')).toBeNull();
 });
+
+it('says a first buy is waiting, never that there are none', async () => {
+  localStorage.setItem('lyra.practice.book', JSON.stringify({ fills: 0, orderChanges: 1 }));
+  ask.mockResolvedValue(new Response(JSON.stringify({ ...emptyPaperAccountSummary(), currency: 'USD', waiting: [{ id: 'a', symbol: 'NWRB', quantity: 7, limit: null, currency: 'USD', setAside: 703.7, endsOn: '2027-01-08' }], setAside: 703.7 })));
+  render(<PracticeOnDevice />);
+  expect(await screen.findByText('1 pretend order waiting')).toBeTruthy();
+  expect(screen.queryByText('No practice trades yet')).toBeNull();
+});

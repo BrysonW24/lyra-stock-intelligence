@@ -1,0 +1,8 @@
+{
+  "title": "A practice buy on Solo waits for the open",
+  "highlights": [
+    "With no account, a practice buy is now made at the next opening price. It used to be made at once, at a price that had already gone.",
+    "While it waits you see when the market opens and the money set aside, and you can cancel it. It is kept in your browser."
+  ],
+  "bump": "minor"
+}
