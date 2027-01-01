@@ -100,6 +100,8 @@ echo "migrate-from-zero: asserting a rewritten future's close keeps the first on
 $PSQL -f scripts/world-session-versions.sql
 echo "migrate-from-zero: asserting a session's Radar scores come back in Radar's order, are never changed or deleted, and are out of every reader's reach (scripts/radar-score-days.sql)"
 $PSQL -f scripts/radar-score-days.sql
+echo "migrate-from-zero: asserting a session's count of stories by theme is replaced only by a whole one, never deleted, and out of every reader's reach (scripts/news-theme-days.sql)"
+$PSQL -f scripts/news-theme-days.sql
 echo "migrate-from-zero: asserting a kept close stands after ten days, a gap says why, and no reader can reach either (scripts/price-history.sql)"
 $PSQL -f scripts/price-history.sql
 echo "migrate-from-zero: asserting a corrected price leaves the first one behind, and a broken trail never stops a save (scripts/price-trail.sql)"
