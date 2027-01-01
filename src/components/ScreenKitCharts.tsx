@@ -596,6 +596,7 @@ const PRESS_AREA =
  * top half of the plot, over it in the lower half. They sit in a row across the plot, beside the mark and not inside
  * it: the room either side of them is shared in the mark's own proportion, so they stay over the mark, never leave the
  * plot, and a long line wraps at the plot's width (Lyra-marketing, 24 Dec 2026: at 320 they ran off the card).
+ * The plot is `isolate`: the words are over everything in it, and never over a bar that stays in view as the page moves.
  */
 export function MarkWords({ left, down, title, detail }: { left: number; down: number; title: string; detail?: string }) {
   const under = down < 50;
@@ -727,7 +728,7 @@ export function AgainstIndexChart({
   };
   return (
     <div className={`pb-[24px] pr-[48px] ${over ? 'pt-[40px]' : ''}`}>
-      <div className="relative h-[112px]">
+      <div className="relative isolate h-[112px]">
         <svg role="img" aria-label={label} viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 h-full w-full overflow-visible">
           {between ? (
             <defs>
