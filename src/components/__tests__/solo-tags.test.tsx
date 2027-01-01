@@ -54,6 +54,14 @@ describe('the Explore menu on Solo', () => {
     });
   });
 
+  it('keeps each tag to one line, so a tight tile never breaks it in two', () => {
+    menu(true);
+    const tags = [...document.querySelectorAll('section a[href] [data-solo-tag]')];
+    expect(tags.map((tag) => tag.textContent).sort()).toEqual([...Array(5).fill('Example'), ...Array(5).fill('Not on Solo')]);
+    // No layout runs here, so what is held is the rule that stops the break.
+    for (const tag of tags) expect(tag.className).toContain('whitespace-nowrap');
+  });
+
   it('still opens a tagged page: the tag says what is there, it closes nothing', () => {
     menu(true);
     const tile = document.querySelector('section a[href="/track-record"]')!;
