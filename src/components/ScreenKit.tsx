@@ -1169,8 +1169,10 @@ export function TickerRow({
   const frame = why.length ? 'block min-w-0 pb-[12px]' : companyBelow ? 'block min-h-[52px] min-w-0' : look;
   const body = twoLines ? (
     <>
-      {/* The symbol keeps its whole width: where both do not fit, the day of the move goes to a second line. */}
-      <span className="grid min-w-0 grid-cols-[auto_minmax(min-content,1fr)_minmax(0,auto)] items-center gap-x-[12px] gap-y-[4px] py-1.5 sm:gap-y-0">
+      {/* The symbol keeps its whole width: where both do not fit, the day of the move goes to a second line. At larger
+          text on a phone the figure takes a line of its own where it does not fit beside the symbol (data-head-row in
+          globals.css), so a price is never broken in two. That rule counts on this order: mark, symbol, company, figure. */}
+      <span data-head-row className="grid min-w-0 grid-cols-[auto_minmax(min-content,1fr)_minmax(0,auto)] items-center gap-x-[12px] gap-y-[4px] py-1.5 sm:gap-y-0">
         <span className="flex sm:row-span-2">
           <LogoTile symbol={symbol} name={company} />
         </span>

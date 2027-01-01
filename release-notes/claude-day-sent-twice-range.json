@@ -1,7 +1,0 @@
-{
-  "title": "A day sent twice keeps its own volume and low",
-  "highlights": [
-    "When the price source repeats a day as one trade, the score no longer reads that trade as the whole day."
-  ],
-  "bump": "patch"
-}

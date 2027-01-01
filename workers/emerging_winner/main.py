@@ -89,10 +89,11 @@ def load_real_candidates(*, limit: int) -> list[tuple[str, dict]]:
     from . import regime_source
     from .feature_source import assemble_features
     from .form4_source import sponsorship_features
-    from .fresh_events import fresh_names
+    from .fresh_events import fresh_names, ranked_names
     from .submissions_source import company_identity, load_submissions_bundle, theme_context_from_sic
     from .universe_source import (
         FIRST_PLACES,
+        RANKED_PLACES,
         cik_by_symbol,
         company_names_by_symbol,
         coverage_note,
@@ -116,10 +117,13 @@ def load_real_candidates(*, limit: int) -> list[tuple[str, dict]]:
         company_names: dict = company_names_by_symbol(source_cache)
     except Exception:  # noqa: BLE001 - no names -> government stays honestly unavailable
         company_names = {}
-    first = fresh_names(EmergingWinnerRepo().client, company_names)
-    symbols = load_candidate_symbols(limit=limit, pools=pools, first=first)
+    store = EmergingWinnerRepo().client
+    first = fresh_names(store, company_names)
+    ranked = ranked_names(store)
+    symbols = load_candidate_symbols(limit=limit, pools=pools, first=first, ranked=ranked)
     logger.info("universe: %s", coverage_note(pools, limit=limit))
     logger.info("something new in the last week: %d names, up to %d go first", len(first), FIRST_PLACES)
+    logger.info("ranked companies due a contract total: %d, up to %d go next", len(ranked), RANKED_PLACES)
 
     market_context = None
     try:

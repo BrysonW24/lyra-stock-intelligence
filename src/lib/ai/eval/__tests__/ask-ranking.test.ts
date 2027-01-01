@@ -75,6 +75,7 @@ const STORED: StoredFactors = {
   research: SYMBOLS.slice(0, 6).map((symbol, i) => ({ symbol, predicted_at: '2026-12-14T09:00:00Z', market_cap: 5_000_000_000, domains: [{ key: 'government', subsignals: [{ name: 'contract_value_usd', value: (6 - i) * 1_000_000 }] }] })),
   sessions: new Map(),
   news: SYMBOLS.slice(1).map((symbol, i) => ({ ticker: symbol, published_at: '2026-12-16T03:00:00Z', created_at: '2026-12-16T03:05:00Z', sentiment_score: 0.6 - i * 0.1 })),
+  industries: [],
   closes: SYMBOLS.flatMap((symbol, i) => [['2026-10-01', 100], ['2026-11-02', 96 - i * 4], ['2026-12-18', 99]].map(([day, close]) => ({ symbol, candle_time: `${day}T20:30:00Z`, close: close! }))),
 };
 const ROWS = companyFactors(STORED, ASK_NOW);

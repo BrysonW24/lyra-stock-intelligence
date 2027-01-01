@@ -1,7 +1,0 @@
-{
-  "title": "Company facts come only from a reply that names the company",
-  "highlights": [
-    "When SEC's reply does not say which company it is about, Lyra keeps the facts it has and tries again the next day."
-  ],
-  "bump": "patch"
-}
