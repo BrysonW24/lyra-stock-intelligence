@@ -1571,7 +1571,8 @@ export function CompareTable({
   /** Says what is compared; read out, not drawn. */
   caption: string;
   names: string[];
-  rows: { measure: string; values: { text: string; tone?: keyof typeof TONE }[] }[];
+  /** `picked` tints the one row the others are set around, as company-page-dots-v3.html draws a pressed day. */
+  rows: { measure: string; picked?: boolean; values: { text: string; tone?: keyof typeof TONE }[] }[];
   /** The measure the names are ordered by, and which way; the caller orders `names` and `values`. */
   sorted?: { measure: string; direction: 'ascending' | 'descending' };
   /** With it, a tap on a measure sorts the names by it (explore-comparison.html). */
@@ -1599,11 +1600,11 @@ export function CompareTable({
         </thead>
         <tbody>
           {rows.map((row) => (
-            <tr key={row.measure} className="border-t border-line">
+            <tr key={row.measure} data-picked={row.picked || undefined} className={`border-t border-line ${row.picked ? 'bg-blue-tint' : ''}`}>
               <th
                 scope="row"
                 aria-sort={sorted?.measure === row.measure ? sorted.direction : undefined}
-                className={`sticky left-0 bg-panel text-left font-normal text-ink-2 ${onSort ? 'p-0' : tight ? 'hyphens-auto py-3 pr-[2px] [overflow-wrap:anywhere]' : 'py-3 pr-3'}`}
+                className={`sticky left-0 text-left font-normal text-ink-2 ${row.picked ? 'bg-blue-tint' : 'bg-panel'} ${onSort ? 'p-0' : tight ? 'hyphens-auto py-3 pr-[2px] [overflow-wrap:anywhere]' : 'py-3 pr-3'}`}
               >
                 {onSort ? (
                   <button

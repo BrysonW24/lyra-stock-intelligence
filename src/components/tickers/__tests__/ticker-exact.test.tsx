@@ -287,7 +287,10 @@ describe('the ticker page, as its render draws it', () => {
   // partial-on-pages-v3.html, frame 3.
   it('says a name has no new price before its last one, with no move, chart or score', () => {
     const old = { ...read, late: true as const, priceDay: '2026-12-08', scoredDay: '2026-12-08' };
-    const html = page(old).replace(/\u00a0/g, ' ');
+    const scoreLine = <p>Past scores, 72 of 100</p>;
+    expect(page(read, { scoreLine })).toContain('72 of 100');
+    const html = page(old, { scoreLine }).replace(/\u00a0/g, ' ');
+    expect(html).not.toContain('72 of 100');
     expect(html).toMatch(/role="status"[^>]*>[\s\S]*No new price since Tue 8 Dec\.[\s\S]*The market has opened three times since\.[\s\S]*Lyra does not know why yet\./);
     expect(html.indexOf('No new price since')).toBeLessThan(html.indexOf('data-testid="ticker-price"'));
     expect(html).not.toContain('These prices are out of');

@@ -63,6 +63,8 @@ interface Ohlcv {
    * so the series ends at the day before. Null or absent when the newest bar was read (row 629).
    */
   unreadStamp?: number | null;
+  /** When the company first traded, in epoch seconds, or null when Yahoo did not say. */
+  firstTrade?: number | null;
 }
 
 interface Snap {
@@ -188,20 +190,24 @@ function sessionFinishedSince(symbol: string, readAtMs: number, nowMs: number): 
  * If the second ask fails, the old answer stands, dated by its own `readAt`. A list passes `asks`: after a few
  * failures, or `SECOND_ASK_MS` after its first second ask, the rest of its names are not asked for again.
  */
-async function fetchOhlcv(symbol: string, { askAgain = false, asks }: { askAgain?: boolean; asks?: ListAsks } = {}): Promise<Ohlcv | null> {
-  const cached = await readOhlcv(symbol, { next: { revalidate: 600 } }, asks && Math.min(YAHOO_TIMEOUT_MS, Math.max(CACHE_ONLY_MS, asks.by - Date.now())));
+async function fetchOhlcv(symbol: string, { askAgain = false, asks, least }: { askAgain?: boolean; asks?: ListAsks; least?: number } = {}): Promise<Ohlcv | null> {
+  const cached = await readOhlcv(symbol, { next: { revalidate: 600 } }, asks && Math.min(YAHOO_TIMEOUT_MS, Math.max(CACHE_ONLY_MS, asks.by - Date.now())), least);
   if (!cached || (asks && asks.missed >= SECOND_ASK_MISSES)) return cached;
   const now = Date.now();
   const readAt = Date.parse(cached.readAt);
   if (now - readAt <= CACHE_STALE_MS || !(askAgain || sessionFinishedSince(symbol, readAt, now))) return cached;
   const until = asks ? (asks.until ??= Math.min(now + SECOND_ASK_MS, asks.by)) : now + YAHOO_TIMEOUT_MS;
   if (now >= until) return cached;
-  const fresh = await readOhlcv(symbol, { cache: 'no-store' }, Math.min(YAHOO_TIMEOUT_MS, until - now));
+  const fresh = await readOhlcv(symbol, { cache: 'no-store' }, Math.min(YAHOO_TIMEOUT_MS, until - now), least);
   if (!fresh && asks) asks.missed += 1;
   return fresh ?? cached;
 }
 
-async function readOhlcv(symbol: string, caching: Pick<RequestInit, 'cache'> & { next?: { revalidate: number } }, timeoutMs: number = YAHOO_TIMEOUT_MS): Promise<Ohlcv | null> {
+/** Fewer closes than this and a name has no score. */
+const CLOSES_TO_SCORE = 35;
+
+/** Null when the read failed or sent fewer than `least` closes. */
+async function readOhlcv(symbol: string, caching: Pick<RequestInit, 'cache'> & { next?: { revalidate: number } }, timeoutMs: number = YAHOO_TIMEOUT_MS, least: number = CLOSES_TO_SCORE): Promise<Ohlcv | null> {
   try {
     const url = chartAddress(symbol, 'range=1y&interval=1d');
     const res = await fetch(url, {
@@ -226,6 +232,7 @@ async function readOhlcv(symbol: string, caching: Pick<RequestInit, 'cache'> & {
             currentTradingPeriod?: { regular?: { start?: number; end?: number } };
             regularMarketPrice?: number;
             regularMarketTime?: number;
+            firstTradeDate?: number | null;
           };
           indicators?: { quote?: Array<Record<string, (number | null)[]>> };
         }>;
@@ -277,7 +284,7 @@ async function readOhlcv(symbol: string, caching: Pick<RequestInit, 'cache'> & {
     // An empty bar for a day that has already been read is not a newer day.
     const newestStamp = typeof lastSent === 'number' && sameDay(time.at(-1), lastSent, zone) ? null : lastSent;
     const unreadStamp = n > 0 && lastClose == null && typeof newestStamp === 'number' && Number.isFinite(newestStamp) ? newestStamp : null;
-    return close.length >= 35 ? { close, high, low, volume, time, period, zone, readAt, unreadStamp, currency: result?.meta?.currency } : null;
+    return close.length >= least ? { close, high, low, volume, time, period, zone, readAt, unreadStamp, firstTrade: result?.meta?.firstTradeDate ?? null, currency: result?.meta?.currency } : null;
   } catch {
     return null;
   }
@@ -799,12 +806,20 @@ export interface ScoreDay {
   score: number;
 }
 
+interface FinishedScore {
+  day: string;
+  final: number;
+  close: number;
+}
+
 /** The engine's own score, unrounded, at each finished session of the last `days` calendar days, oldest first. */
-async function finishedScores(symbol: string, days: number, nowMs: number): Promise<Array<{ day: string; final: number }>> {
+async function finishedScores(symbol: string, days: number, nowMs: number): Promise<FinishedScore[]> {
   if (await isRetired(symbol)) return [];
   const ohlcv = await fetchOhlcv(symbol);
-  if (!ohlcv) return [];
+  return ohlcv ? scoresIn(ohlcv, days, nowMs) : [];
+}
 
+function scoresIn(ohlcv: Ohlcv, days: number, nowMs: number): FinishedScore[] {
   const { close } = ohlcv;
   const { rsi, macdLine, signal, hist } = indicatorsOf(close);
   const snapAt = (i: number) => buildSnap(ohlcv, rsi, macdLine, signal, hist, i);
@@ -813,12 +828,12 @@ async function finishedScores(symbol: string, days: number, nowMs: number): Prom
   if (!newest) return [];
   const cutoff = new Date(Date.parse(newest) - days * 86_400_000).toISOString().slice(0, 10);
 
-  const out: Array<{ day: string; final: number }> = [];
+  const out: FinishedScore[] = [];
   for (let i = end; i > 0; i--) {
     const day = sessionDayOf(ohlcv, i);
     const snap = snapAt(i);
     if (!day || day < cutoff || !snap) break;
-    out.push({ day, final: scoreSnap(snap, snapAt(i - 1)).final });
+    out.push({ day, final: scoreSnap(snap, snapAt(i - 1)).final, close: close[i]! });
   }
   return out.reverse();
 }
@@ -831,6 +846,42 @@ async function finishedScores(symbol: string, days: number, nowMs: number): Prom
  */
 export async function buildScoreHistory(symbol: string, days = 30, nowMs: number = Date.now()): Promise<ScoreDay[]> {
   return (await finishedScores(symbol, days, nowMs)).map(({ day, final }) => ({ day, score: Math.round(final) }));
+}
+
+/** A name's past scores with the close each was worked out at, for the line on its own page. */
+export interface ScoreRead {
+  days: Array<ScoreDay & { close: number }>;
+  /** The day of the first close the source sent. A year back for most names, and later for one that listed since. */
+  since: string | null;
+  currency: string | null;
+}
+
+/** How far the first close may sit after the first day of trading: a new listing's first days can come without a close. */
+const FIRST_DAYS_MS = 7 * 86_400_000;
+
+/** Too few closes for a score, from a company that was trading well before the first of them: Yahoo left the rest out. */
+function cutShort({ close, time, firstTrade }: Ohlcv): boolean {
+  const from = time[0];
+  return close.length < CLOSES_TO_SCORE && typeof firstTrade === 'number' && from !== undefined && (from - firstTrade) * 1000 > FIRST_DAYS_MS;
+}
+
+/**
+ * The scores of `buildScoreHistory` with their closes. Null when the prices could not be read or came back cut short,
+ * which is not the same as a company too new to have enough of them.
+ */
+export async function buildScoreLine(symbol: string, days: number, nowMs: number = Date.now()): Promise<ScoreRead | null> {
+  if (await isRetired(symbol)) return null;
+  let ohlcv = await fetchOhlcv(symbol, { least: 1 });
+  // A short answer is kept for ten minutes like any other, so it is asked for once more past the cache: without that, Try again reads the same one.
+  if (ohlcv && cutShort(ohlcv)) ohlcv = await readOhlcv(symbol, { cache: 'no-store' }, YAHOO_TIMEOUT_MS, 1);
+  if (!ohlcv || cutShort(ohlcv)) return null;
+  // A name too new for a score today has none on its past days either.
+  const scores = ohlcv.close.length < CLOSES_TO_SCORE ? [] : scoresIn(ohlcv, days, nowMs);
+  return {
+    days: scores.map(({ day, final, close }) => ({ day, score: Math.round(final), close })),
+    since: sessionDayOf(ohlcv, 0),
+    currency: ohlcv.currency ?? null,
+  };
 }
 
 /** Whether a name was a strong setup at one finished session, on the exchange's own day (YYYY-MM-DD). */
