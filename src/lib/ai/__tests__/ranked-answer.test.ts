@@ -240,6 +240,46 @@ describe('a company Lyra does not scan', () => {
   });
 });
 
+describe('a ranking question in everyday words (live walk of 1 January 2027)', () => {
+  const WITH_TSM = [...SCANNED, { symbol: 'TSM', companyName: 'Taiwan Semiconductor Manufacturing' }];
+
+  it.each([
+    ['Rank the whole database over three years', 'three-year'],
+    ['Rank the entire universe', null],
+    ['Rank everything over six months', 'six-month'],
+    ['Can you rank them all for a recovery?', 'recovery'],
+  ] as [string, RankHorizon | null][])('takes "%s" for every company', (question, horizon) => {
+    expect(rankingAsk(question, SCANNED)).toEqual({ horizon, symbols: [], notScanned: [] });
+  });
+
+  it('still leaves a question that asks for something else', () => {
+    expect(rankingAsk('Rank everything I hold', SCANNED)).toBeNull();
+    expect(rankingAsk('Where do I rank against everything?', SCANNED)).toBeNull();
+  });
+
+  it('knows a company by what people call it', () => {
+    expect(rankingAsk('Where does TSMC rank?', WITH_TSM)).toEqual({ horizon: null, symbols: ['TSM'], notScanned: [] });
+    expect(rankingAsk('Where does TSMC rank over three years?', WITH_TSM)).toEqual({ horizon: 'three-year', symbols: ['TSM'], notScanned: [] });
+  });
+
+  it('places the company it ranks and says the others have no place, without giving their words back', () => {
+    const asked = rankingAsk('Where do TSMC, MercadoLibre and Eli Lilly rank?', WITH_TSM);
+    expect(asked).toEqual({ horizon: null, symbols: ['TSM'], notScanned: ['the other names asked about'] });
+    const { text } = rankedReply(asked as RankingAsk, ALL, WITH_TSM);
+    expect(text).toContain("Lyra's scan does not cover the other names asked about, so they have no place in this ranking.");
+    expect(text).not.toMatch(/MercadoLibre|Lilly/);
+    // One Lyra has a name for is named, and the rest is said once.
+    expect(rankingAsk('Where do TSMC, Tesla and Eli Lilly rank?', WITH_TSM, [...WITH_TSM, { symbol: 'TSLA', companyName: 'Tesla' }]))
+      .toEqual({ horizon: null, symbols: ['TSM'], notScanned: ['Tesla (TSLA)', 'the other names asked about'] });
+  });
+
+  it('does not take a kind of company, or somebody else\'s ranking, for a name beside a ranked one', () => {
+    expect(rankingAsk('Where does Micron rank among Australian companies?', SCANNED)).toBeNull();
+    expect(rankingAsk('What is the Zacks ranking of Micron?', SCANNED)).toBeNull();
+    expect(rankingAsk('Where does Micron rank by Dividend Yield and Free Cash Flow Margin?', SCANNED)).not.toMatchObject({ symbols: ['MU'] });
+  });
+});
+
 describe('a ranking of every scanned company', () => {
   const said = (question: string, rows: readonly CompanyFactors[] | 'unread' = ALL) => rankedReply(taken(question), rows, SCANNED);
 
