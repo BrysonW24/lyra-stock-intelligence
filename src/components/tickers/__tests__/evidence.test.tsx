@@ -123,6 +123,11 @@ it('says no contract match only for a search that ran, and not read yet for a co
   expect(missingWords(awards(null))).toBe('Not read yet');
 });
 
+it('with no news, claims no number of days and not that there were no headlines', () => {
+  const news = evidence([company('MCHP', 0, { news: gone('not-collected') })], 'MCHP').horizons['six-month'].parts.find((part) => part.factor === 'news')!;
+  expect(missingWords(news)).toBe('No story Lyra is sure is about it');
+});
+
 it('never says buy, sell or a chance', () => {
   const { container } = render(<><EvidenceCard evidence={evidence()} /><EvidenceScreen evidence={evidence()} /></>);
   expect(words(container)).not.toMatch(/\b(buy|sell|chance|likely to|accura\w+|grade)\b/i);
