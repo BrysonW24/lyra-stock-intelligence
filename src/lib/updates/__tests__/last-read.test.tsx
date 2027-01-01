@@ -11,7 +11,7 @@ const store = vi.hoisted(() => ({ loadLatestRead: vi.fn(), loadFacts: vi.fn() })
 const database = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/supabase/server', () => ({ createSupabaseServiceClient: database }));
 vi.mock('@/lib/updates/store', () => store);
-vi.mock('@/lib/updates/session-view', () => ({ sessionView: (facts: { session: string }) => ({ drawnFrom: facts.session }) }));
+vi.mock('@/lib/updates/session-view', () => ({ sessionView: (facts: { session: string }) => ({ drawnFrom: facts.session }), stillListed: (facts: unknown) => facts }));
 
 import { MarketReadView } from '@/components/updates/MarketReadView';
 import { forgetLastReadForTests, latestReadForPage } from '@/lib/updates/last-read';
