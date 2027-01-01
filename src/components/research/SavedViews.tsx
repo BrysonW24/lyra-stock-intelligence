@@ -26,7 +26,7 @@ export function SavedViews({ show, question, current, watchlist, mode, unavailab
   // A list that was not read is not said to be empty either. Archived ones are saved too, and are not counted as open.
   const questions = asked && (asked.items.length > 0 || asked.state !== 'read') ? { open: asked.items.filter((item) => !item.closed).length, onShow: () => look('questions') } : undefined;
   if (question) {
-    return <div data-follows-text className="mx-auto max-w-5xl space-y-3 pb-28 xl:pb-6"><QuestionRecord id={question} current={current} unavailable={unavailable} /></div>;
+    return <div data-follows-text className="mx-auto max-w-5xl space-y-3 pb-28 xl:pb-6"><QuestionRecord id={question} current={current} mode={mode} unavailable={unavailable} /></div>;
   }
   return (
     <div data-follows-text className="mx-auto max-w-3xl space-y-3 pb-28 xl:pb-6">
@@ -42,7 +42,7 @@ export function SavedViews({ show, question, current, watchlist, mode, unavailab
           {/* A failed read keeps the saved names, which live on the device, and draws no figure for them. */}
           {side === 'names'
             ? <ResearchQueueView current={current} watchlist={watchlist} mode={mode} unavailable={unavailable} questions={questions} />
-            : <QuestionsList current={unavailable ? null : current} />}
+            : <QuestionsList current={unavailable ? null : current} mode={mode} />}
         </>
       )}
     </div>
