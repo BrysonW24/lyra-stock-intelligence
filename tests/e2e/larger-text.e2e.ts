@@ -132,7 +132,7 @@ for (const [paths, widths] of [
   [['/market', '/market/technology', '/transparency', ...['can-do', 'can-do/answer', 'can-do/answer/in-ask', 'parts/reads', 'routes', 'routes/ask', 'models', 'models/chat', 'limits', 'limits/trade', 'tests', 'built-first', 'rules', 'measures', 'helpers'].map((page) => `/transparency/${page}`)], [320, 1280]],
   // The forms themselves need the build that knows about accounts, so tests/signed-in/larger-text.shots.ts opens those.
   [['/auth/login', '/auth/signup', '/auth/forgot-pin', '/auth/new-pin', '/support', '/terms', '/privacy', '/disclaimer', '/feedback', '/subscribe'], [320, 1280]],
-  [['/track-record', '/track-record/practice-review', '/investors', '/smart-money', '/filings', '/supply-chain', '/supply-chain/how-to-read'], [320, 375, 430, 1280]],
+  [['/track-record', '/track-record/practice-review', '/investors', '/smart-money', '/filings', '/supply-chain', '/supply-chain/how-to-read', '/supply-chain/space-launch-providers', '/supply-chain/space-launch-providers/two-steps', '/supply-chain/space-launch-providers/two-steps/1'], [320, 375, 430, 1280]],
   [['/themes', '/themes/new-evidence', '/comparison', '/comparison?name=NVDA', '/findings', '/flows', '/fundamentals'], [320, 375, 430, 1280]],
   [THEMES, [320, 1280]],
   [['/intelligence', '/wire', '/briefing', '/story', '/awards', '/emerging-winners', '/emerging-winners/ASTS', '/graph', '/data', '/usage'], [320, 375, 430, 1280]],
