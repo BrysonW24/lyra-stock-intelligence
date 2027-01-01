@@ -126,7 +126,7 @@ export type ContractOrder = 'largest' | 'newest';
 const FIRST_CONTRACTS = 4;
 
 /** Every contract, the largest or the newest first, for all themes or one. A theme with none says so and offers the rest. */
-export function EveryContract({ awards, count, names, signed, order, onOrder, theme, themes, onTheme, all, onAll, onOpen, soFar, className = '' }: {
+export function EveryContract({ awards, count, names, signed, order, onOrder, theme, themes, onTheme, all, onAll, onOpen, soFar, hasUnlisted, className = '' }: {
   /** In order, for the chosen theme. */
   awards: GovAward[];
   /** How many there are for every theme. */
@@ -145,6 +145,7 @@ export function EveryContract({ awards, count, names, signed, order, onOrder, th
   onOpen: (award: GovAward) => void;
   /** Not every company has been read, so a theme with none may still have one. */
   soFar: boolean;
+  hasUnlisted?: boolean;
   className?: string;
 }) {
   return (
@@ -168,7 +169,8 @@ export function EveryContract({ awards, count, names, signed, order, onOrder, th
         <EmptyState
           icon={Landmark}
           group="discover"
-          line={soFar ? `No ${names.themeName(theme)} contracts read so far` : `No ${names.themeName(theme)} contracts on record`}
+          line={hasUnlisted ? `No ${names.themeName(theme)} contracts listed`
+            : soFar ? `No ${names.themeName(theme)} contracts read so far` : `No ${names.themeName(theme)} contracts on record`}
           action={<Action quiet onClick={() => { onTheme(''); onAll(true); }}>Show all {count}</Action>}
         />
       )}
@@ -186,7 +188,7 @@ export function CompanyContractsCard({ winner, names, prices, readAt, hasStockPa
     <section aria-label={title} className={CARD}>
       <h2 className={CARD_TITLE}>{title}</h2>
       <p className="px-[16px] pb-[4px] text-xs text-ink-3">{[contractsSaid(winner), total === null ? '' : `${usd(total)} in reported award amounts`, line ? 'line shows 30 days' : ''].filter(Boolean).join(' · ')}</p>
-      {empty > 0 ? <p className="px-[16px] pb-[4px] text-xs text-ink-3">{countOf(empty, 'more contract')} {empty === 1 ? 'has' : 'have'} nothing committed on record.</p> : null}
+      {empty > 0 ? <p className="px-[16px] pb-[4px] text-xs text-ink-3">{countOf(empty, 'more contract')} {empty === 1 ? 'has' : 'have'} no positive committed amount on record.</p> : null}
       <div className="px-[16px]"><ContractDates awards={awards} readAt={readAt} /></div>
       <ul className="px-[16px]">
         <TickerRow

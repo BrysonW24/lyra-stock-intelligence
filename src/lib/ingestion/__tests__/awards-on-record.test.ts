@@ -41,3 +41,16 @@ describe('contracts still on record', () => {
     expect(searchedCompanies(rows)).toEqual(['FEIM']);
   });
 });
+
+it('a cleared balance leaves current awards without displacing another contract or changing a signing', () => {
+  const kept = row('positive', ['AAA'], '2026-12-29T12:00:00Z');
+  const reversed = row('zero', ['AAA'], LAST, 'contract', '0.00');
+  const signed = row('signed', ['AAA'], LAST, 'new_contract', 0);
+  expect(stillOnRecord([kept, reversed, signed], NOW, [reversed])).toEqual([kept, signed]);
+});
+
+it('keeps the top-three threshold when an older fourth balance was also corrected', () => {
+  const full = [1000, 800, 600, 100].map((usd) => row(String(usd), ['FEIM'], LAST, 'contract', usd));
+  const prior = [500, 700].map((usd) => row(String(usd), ['FEIM'], '2026-12-21 13:00:28+00', 'contract', usd));
+  expect(ids(stillOnRecord(prior, NOW, full))).toEqual(['500']);
+});

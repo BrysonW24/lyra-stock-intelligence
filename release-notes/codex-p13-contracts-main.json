@@ -1,0 +1,9 @@
+{
+  "title": "Check contract changes against the committed total",
+  "highlights": [
+    "A saved contract can now show a revised balance even after it drops out of the three largest. A missing amount or one-cent discrepancy hides the running total.",
+    "Open the company list in Government contracts to see which searches returned no records, excluded other recipients or found a match without an amount.",
+    "Skyworks uses its verified Woburn recipient record. Equally ranked name matches need more evidence before Lyra assigns a balance."
+  ],
+  "bump": "patch"
+}

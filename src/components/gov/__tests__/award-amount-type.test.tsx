@@ -2,7 +2,7 @@
 /** Every amount on Government contracts says what kind it is, and a contract over years is not read as one year of sales. */
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { amountSays, endWords } from '@/components/gov/award-figures';
+import { amountSays, amountWithCode, endWords, totalOf, usd } from '@/components/gov/award-figures';
 import { GovAwardsView } from '@/components/gov/GovAwardsView';
 import { subsignalWords } from '@/lib/emerging-winner/words';
 import type { GovAward } from '@/lib/gov-awards';
@@ -73,4 +73,19 @@ it('says what the amount means for US awards only', () => {
 
 it("names the model's own total with its period, so the two are not read as one", () => {
   expect(subsignalWords('contract_value_usd')).toBe('Net obligations over 2 years (USD)');
+});
+
+it('keeps a tiny reported obligation distinct from an unreported value on cards and totals', () => {
+  const tiny = award({ amountUsd: 0.01 });
+  const unknown = award({ id: 'usa-2', amountUsd: null, source: { ...tiny.source, url: 'https://www.usaspending.gov/award/2' } });
+  const zero = award({ id: 'usa-3', amountUsd: 0, source: { ...tiny.source, url: 'https://www.usaspending.gov/award/3' } });
+  expect(amountWithCode(tiny)).toBe('Under US$1');
+  expect(amountWithCode(unknown)).toBe('Not reported');
+  expect(amountWithCode(zero)).toBe('US$0');
+  expect(totalOf([unknown])).toBeNull();
+  expect(totalOf([zero])).toBe(0);
+  expect(totalOf([tiny, unknown])).toBe(0.01);
+  expect(usd(totalOf([tiny, unknown])!)).toBe('Under US$1');
+  // One record with conflicting amounts stays unknown, even if two local IDs were assigned.
+  expect(totalOf([tiny, { ...unknown, source: tiny.source }])).toBeNull();
 });

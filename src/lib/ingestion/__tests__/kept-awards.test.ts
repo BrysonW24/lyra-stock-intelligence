@@ -287,6 +287,16 @@ describe('answers made by older rules', () => {
     expect(next.rest).toBeUndefined();
   });
 
+  it('replaces obsolete figures even if the previous rules just recorded an outage', async () => {
+    await waited(answers(500));
+    await keptBy(READ_RULES - 1);
+    await cacheSet('ingestion:gov-awards:silent:v1', true, 300);
+    const updated = await read(answers(700));
+    expect(updated.rest).toBeDefined();
+    await updated.rest;
+    expect((await read(silent)).awards.map((a) => a.amountUsd)).toEqual(all.map(() => 700));
+  });
+
   it('are the only ones asked for early: the same rules, or newer ones from another copy, wait their six hours', async () => {
     await waited(answers());
     for (const rules of [READ_RULES, READ_RULES + 1]) {
@@ -308,6 +318,8 @@ describe("a real answer: Intuitive Machines' search, read 1 January 2027", () =>
     });
     const whole = (await waited(fetchImpl)).result;
     expect(whole.emptyCounts).toEqual({ LUNR: 1 });
+    expect(whole.balanceUpdates?.filter((row) => row.usd === 0).map((row) => row.url)).toEqual(['https://www.usaspending.gov/award/CONT_AWD_80JSC027F0010_8000_80JSC027D0004_8000']);
+    expect(whole.balanceUpdates?.filter((row) => row.usd > 0)).toHaveLength(paid.length - 3);
     expect(whole.foundCounts).toEqual({ LUNR: paid.length });
     expect(whole.truncatedRecipients).toBeUndefined();
     expect(whole.awards.map((award) => award.amountUsd).sort((a, b) => b! - a!)).toEqual(paid.map((row) => row['Award Amount']).sort((a, b) => b - a).slice(0, 3));

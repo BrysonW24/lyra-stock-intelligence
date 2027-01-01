@@ -81,17 +81,19 @@ export interface ChangesRead {
   since: number;
   /** What the list comes to. */
   total: number;
-  /** The list comes to what the contract says, to the dollar. Only then is what was committed on each day known. */
+  /** The list comes to what the contract says, to the cent, with every amount known. Only then is what was committed on each day known. */
   addsUp: boolean;
 }
 
 export function readChanges({ changes, committedUsd }: Pick<AwardChanges, 'changes' | 'committedUsd'>): ChangesRead {
-  let total = 0;
+  let cents = 0;
   const steps = changes.map((change) => {
-    const before = total;
-    total += change.usd ?? 0;
-    return { ...change, before, after: total };
+    const before = cents / 100;
+    if (change.usd !== null) cents += Math.round(change.usd * 100);
+    return { ...change, before, after: cents / 100 };
   });
   const signed = steps[0] && isSigning(steps[0]) ? steps[0] : null;
-  return { steps, signed, since: steps.length - (signed ? 1 : 0), total, addsUp: Math.abs(total - committedUsd) < 1 };
+  const addsUp = steps.length > 0 && steps.every((step) => step.usd !== null) &&
+    Number.isSafeInteger(cents) && cents === Math.round(committedUsd * 100);
+  return { steps, signed, since: steps.length - (signed ? 1 : 0), total: cents / 100, addsUp };
 }

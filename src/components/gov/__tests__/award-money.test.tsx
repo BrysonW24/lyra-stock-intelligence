@@ -2,7 +2,7 @@
 /** An opened contract's ceiling and recorded payments, from its own record, and sales of another year left uncompared. */
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { againstSales, moneyRows, outsideSalesYear } from '@/components/gov/award-figures';
+import { againstSales, amountWithCode, moneyRows, outsideSalesYear } from '@/components/gov/award-figures';
 import { GovAwardsView } from '@/components/gov/GovAwardsView';
 import { AWARD_SUBSIDIARIES } from '@/lib/award-subsidiaries';
 import type { GovAward } from '@/lib/gov-awards';
@@ -31,6 +31,18 @@ beforeEach(() => asked.mockReset());
 afterEach(() => {
   cleanup();
   window.history.replaceState(null, '');
+});
+
+it('keeps zero on the list distinct from a changed commitment and an unknown payment', () => {
+  const listed = amountWithCode(award({ amountUsd: 0, amount: '$0' }));
+  expect(listed).toBe('US$0');
+  const record = { ...MONEY, paidUsd: null, changedOn: null };
+  const rows = moneyRows({ ...record, committedUsd: 75 }, listed);
+  expect(rows).toContainEqual(['Committed, on the record now', 'US$75']);
+  expect(rows).toContainEqual(['Payments on the record', 'Not given']);
+  expect(moneyRows({ ...record, committedUsd: 0 }, 'US$75')).toContainEqual(['Committed, on the record now', 'US$0']);
+  expect(moneyRows({ ...record, committedUsd: 0 }, listed)).toHaveLength(3);
+  expect(amountWithCode(award({ amountUsd: null }))).toBe('Not reported');
 });
 
 it('asks for the opened contract only, and gives its ceiling, the recorded payments and the day it changed', async () => {

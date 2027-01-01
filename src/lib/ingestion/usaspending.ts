@@ -11,6 +11,7 @@
  * it waits a short, fixed time. Errors are counted apart from successful empty reads and never replace an
  * answer. Research context, never advice.
  */
+import { awardIdOf } from '@/lib/award-money';
 import { distinctAwards } from '@/lib/award-identity';
 import { withRetry } from '@/lib/ai/resilience';
 import { cacheGet, cacheSet } from '@/lib/cache';
@@ -181,7 +182,17 @@ export async function fetchAwardsForRecipient(entry: WatchlistRecipient, options
   return reconcileRecipients([await readAwardsForRecipient(entry, options)]);
 }
 
+/** Counts of returned rows before deduplication and the three-contract limit. */
+export interface SearchCounts {
+  matched: number;
+  excluded: number;
+  unpriced: number;
+}
+
 interface RecipientPage {
+  counts?: SearchCounts;
+  /** A reversal may update storage only after an explicit last page. */
+  finalPage?: boolean;
   awards: GovAward[];
   /** Original matches when filtering, merging or the display limit would hide evidence. */
   observations?: GovAward[];
@@ -242,9 +253,11 @@ async function readAwardsForRecipient(entry: WatchlistRecipient, options: FetchA
       { policy: { maxAttempts: 3, baseDelayMs: 300, maxDelayMs: 2000 }, ...(options.retrySleep ? { sleep: options.retrySleep } : {}) },
     );
     if (!Array.isArray(data.results)) return { awards: [], succeeded: false };
-    const awards = data.results
+    if (data.results.some((row) => !row?.['Recipient Name']?.trim())) return { awards: [], succeeded: false };
+    const matching = data.results
       .filter((r) => isSameRecipient(r['Recipient Name'] ?? '', entry.recipient))
-      .filter((r) => !NAMESAKE_UEIS.has(r['Recipient UEI'] ?? ''))
+      .filter((r) => !NAMESAKE_UEIS.has(r['Recipient UEI']?.trim() ?? ''));
+    const awards = matching
       .map((r) => normaliseAward(r, entry))
       // An absent amount is not a zero-dollar amendment.
       .filter((award) => award.amountUsd != null);
@@ -259,7 +272,8 @@ async function readAwardsForRecipient(entry: WatchlistRecipient, options: FetchA
     // Keeping the largest few of a list read to its end is a choice, not a gap: it is counted, never called missing.
     // By record, so a nought beside an amount for the same contract is a dispute about it and not one of these.
     const empty = morePages ? 0 : distinctAwards(awards).filter((a) => a.amountUsd != null && a.amountUsd <= 0).length;
-    return { awards: selected, observations, succeeded: true, truncated: morePages, ...(!morePages && distinct.length > limit ? { found: distinct.length } : {}), ...(empty ? { empty } : {}) };
+    const counts = { matched: matching.length, excluded: data.results.length - matching.length, unpriced: matching.length - awards.length };
+    return { awards: selected, observations, counts, succeeded: true, finalPage: data.page_metadata?.hasNext === false, truncated: morePages, ...(!morePages && distinct.length > limit ? { found: distinct.length } : {}), ...(empty ? { empty } : {}) };
   } catch {
     return { awards: [], succeeded: false };
   }
@@ -312,6 +326,7 @@ export interface LiveGovAwards {
   foundCounts?: Record<string, number>;
   /** By ticker, how many a finished search returned with nothing committed on their record. They are not in `awards`. */
   emptyCounts?: Record<string, number>;
+  searchCounts?: Record<string, SearchCounts>;
 }
 
 /**
@@ -329,6 +344,7 @@ export async function fetchLiveGovAwardsUncached(options: FetchAwardsOptions = {
   const truncatedRecipients: string[] = [];
   const foundCounts: Record<string, number> = {};
   const emptyCounts: Record<string, number> = {};
+  const searchCounts: Record<string, SearchCounts> = {};
 
   for (let i = 0; i < watchlist.length; i += CONCURRENCY) {
     const batch = watchlist.slice(i, i + CONCURRENCY);
@@ -336,6 +352,7 @@ export async function fetchLiveGovAwardsUncached(options: FetchAwardsOptions = {
     for (const [index, result] of results.entries()) {
       if (result.succeeded) recipientsSucceeded += 1;
       else missingRecipients.push(batch[index]!.symbol);
+      if (result.counts) searchCounts[batch[index]!.symbol] = result.counts;
       if (result.truncated) truncatedRecipients.push(batch[index]!.symbol);
       if (result.found) foundCounts[batch[index]!.symbol] = result.found;
       if (result.empty) emptyCounts[batch[index]!.symbol] = result.empty;
@@ -350,6 +367,7 @@ export async function fetchLiveGovAwardsUncached(options: FetchAwardsOptions = {
     recipientsQueried: watchlist.length,
     recipientsSucceeded,
     recipientsWithAwards,
+    searchCounts,
     ...(missingRecipients.length ? { missingRecipients } : {}),
     ...(truncatedRecipients.length ? { truncatedRecipients } : {}),
     ...(Object.keys(foundCounts).length ? { foundCounts } : {}),
@@ -372,7 +390,6 @@ const SILENT_SECONDS = 5 * 60;
 const CONCURRENCY = 4;
 
 const KEPT_KEY = 'ingestion:gov-awards:companies:v1';
-const SILENT_KEY = 'ingestion:gov-awards:silent:v1';
 /** When each company last failed to answer, so it waits behind the ones that have not had a turn since. */
 const FAILED_KEY = 'ingestion:gov-awards:failed:v1';
 
@@ -381,7 +398,9 @@ const FAILED_KEY = 'ingestion:gov-awards:failed:v1';
  * differently: every answer older rules made is then asked for again on the next visit, not up to six hours on.
  * Until the new one comes, the old one still shows with its own time.
  */
-export const READ_RULES = 1;
+export const READ_RULES = 3;
+// An outage under old rules must not delay the first read after an upgrade.
+const SILENT_KEY = `ingestion:gov-awards:silent:v${READ_RULES}`;
 
 /** One company's last good answer. An empty list is an answer too: nothing matched. */
 interface CompanyAwards extends RecipientPage {
@@ -434,7 +453,7 @@ function startPass(kept: Kept, due: WatchlistRecipient[], options: FetchAwardsOp
       }
       answered += 1;
       kept[entry.symbol] = {
-        readAt: new Date().toISOString(), rules: READ_RULES, awards: read.awards, observations: read.observations,
+        readAt: new Date().toISOString(), rules: READ_RULES, counts: read.counts, finalPage: read.finalPage, awards: read.awards, observations: read.observations,
         ...(read.truncated ? { truncated: true } : {}),
         ...(read.found ? { found: read.found } : {}),
         ...(read.empty ? { empty: read.empty } : {}),
@@ -450,7 +469,11 @@ function startPass(kept: Kept, due: WatchlistRecipient[], options: FetchAwardsOp
     // Another server may have saved its own answers meanwhile: the newer one of each company stays.
     const latest = await loadKept();
     for (const [symbol, entry] of Object.entries(latest)) {
-      if (!kept[symbol] || entry.readAt > kept[symbol].readAt) kept[symbol] = entry;
+      const local = kept[symbol];
+      const rules = entry.rules ?? 0;
+      if (!local || rules > (local.rules ?? 0) || (rules === (local.rules ?? 0) && entry.readAt > local.readAt)) {
+        kept[symbol] = entry;
+      }
     }
     await cacheSet(KEPT_KEY, kept, KEEP_SECONDS);
   });
@@ -473,6 +496,8 @@ export function mergeAwards(live: GovAward[], sample: GovAward[]): GovAward[] {
 export type GovAwardsProvenance = 'live' | 'sample' | 'mixed' | 'none';
 
 export interface ResolvedGovAwards {
+  /** Balances outside the display limit. Only correct existing records, never insert new winners. */
+  balanceUpdates?: { url: string; symbol: string; readAt: string; usd: number; text: string }[];
   awards: GovAward[];
   /** 'live' when there are live awards, 'none' when there are none. */
   source: GovAwardsProvenance;
@@ -493,6 +518,7 @@ export interface ResolvedGovAwards {
   foundCounts?: Record<string, number>;
   /** By ticker, how many a finished search returned with nothing committed on their record. They are not in `awards`. */
   emptyCounts?: Record<string, number>;
+  searchCounts?: Record<string, SearchCounts>;
   readStatus: 'complete' | 'partial' | 'failed';
   /** The source was asked within the last few minutes and answered nothing, so these are the last good answers. */
   sourceSilent?: boolean;
@@ -510,6 +536,7 @@ function shape(live: LiveGovAwards): ResolvedGovAwards {
     recipientsQueried,
     recipientsSucceeded,
     recipientsWithAwards: live.recipientsWithAwards,
+    searchCounts: live.searchCounts,
     ...(live.missingRecipients?.length ? { missingRecipients: live.missingRecipients } : {}),
     ...(live.truncatedRecipients?.length ? { truncatedRecipients: live.truncatedRecipients } : {}),
     ...(live.foundCounts && Object.keys(live.foundCounts).length ? { foundCounts: live.foundCounts } : {}),
@@ -523,12 +550,31 @@ function fromKept(watchlist: WatchlistRecipient[], kept: Kept): ResolvedGovAward
   const held = watchlist.flatMap(({ symbol }) => (kept[symbol] ? [kept[symbol]] : []));
   // ISO times sort as they read.
   const times = held.map((company) => company.readAt).sort();
+  const awards = reconcileRecipients(held).sort((a, b) => b.date.localeCompare(a.date));
+  const displayed = new Set(awards.map((award) => award.source.url));
+  // Another award can displace a saved one even while its balance changes.
+  // Require a complete search and a single agreed recipient and amount.
+  const balanceUpdates = distinctAwards(held.flatMap((page) =>
+    (page.observations ?? page.awards).map((award) => ({ ...award, readAt: page.readAt }))))
+    .flatMap((award) => {
+      const symbol = award.tickers[0];
+      const url = award.source.url;
+      const usd = award.amountUsd;
+      return symbol && !displayed.has(url) && awardIdOf(url) && !award.amountIssue &&
+        usd != null && Number.isFinite(usd) && usd >= 0 && award.readAt &&
+        kept[symbol]?.finalPage && kept[symbol]?.rules === READ_RULES
+        ? [{ url, symbol, readAt: award.readAt, usd, text: award.amount }] : [];
+    });
   return {
     ...shape({
-      awards: reconcileRecipients(held).sort((a, b) => b.date.localeCompare(a.date)),
+      awards,
       fetchedAt: times[0] ?? new Date().toISOString(),
       recipientsQueried: watchlist.length,
       recipientsSucceeded: held.length,
+      searchCounts: Object.fromEntries(watchlist.flatMap(({ symbol }) => {
+        const counts = kept[symbol]?.counts;
+        return counts ? [[symbol, counts]] : [];
+      })),
       missingRecipients: watchlist.filter(({ symbol }) => !kept[symbol]).map(({ symbol }) => symbol),
       truncatedRecipients: watchlist.filter(({ symbol }) => kept[symbol]?.truncated).map(({ symbol }) => symbol),
       foundCounts: Object.fromEntries(watchlist.flatMap(({ symbol }) => (kept[symbol]?.found ? [[symbol, kept[symbol].found]] : []))),
@@ -536,6 +582,7 @@ function fromKept(watchlist: WatchlistRecipient[], kept: Kept): ResolvedGovAward
       recipientsWithAwards: held.filter((company) => company.awards.length > 0).length,
     }),
     lastReadAt: times[times.length - 1] ?? '',
+    ...(balanceUpdates.length ? { balanceUpdates } : {}),
   };
 }
 
