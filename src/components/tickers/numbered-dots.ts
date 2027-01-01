@@ -11,6 +11,8 @@ import { whereADotSits, type ChartSessions } from '@/components/tickers/where-a-
  *   keeps its row and has no number.
  * - Dots too close to press one without the other share one, and their rows carry its number. It is on the results' day when
  *   results are among them, so a quarter never loses its dot to a purchase beside it, and on the newest item's day when not.
+ * - Two quarters' results closer than that, about 54 sessions of a year, share one too, on the newer one's day. A year's
+ *   results announced in March and the next quarter's in May do. The dot lists both when it is opened.
  * - The dots are numbered from 1, the oldest, with none left out: a shared dot is one number.
  * - Numbers are worked out once, on the longest span, so a row's number does not change with the span. A shorter
  *   span shows the dots that fall in it.
