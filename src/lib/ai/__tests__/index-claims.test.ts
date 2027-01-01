@@ -26,6 +26,10 @@ describe('a claim about an index with no index figure', () => {
     'It was a quiet day at the index level.',
     'The whole market was up.',
     'Nothing moved the indices today.',
+    // Many companies under an index's name is the market, not one company: a reader's third round.
+    'Nasdaq stocks fell on Thursday.',
+    'S&P 500 companies mostly fell.',
+    'Nasdaq stocks fell across the board.',
   ])('is replaced with what the read covers: %s', (claim) => {
     expect(guardIndexClaims(claim, SOLO)).toEqual({ text: NO_INDEX_READ, corrected: true });
   });
