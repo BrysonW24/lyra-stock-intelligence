@@ -118,7 +118,7 @@ export function SecFundamentalsView({ rows, industries = {} }: { rows: Fundament
   const oneReadDay = oldestRead !== null && ranked.every((row) => formatDay(row.readAt, zone) === formatDay(oldestRead, zone));
   const priced = listed.flatMap((symbol) => prices.rows[symbol] ?? []);
   const source = [
-    `Figures: SEC EDGAR, in US dollars${oldestRead ? `, read ${formatDay(oldestRead, zone)}${oneReadDay ? '' : ' or later'}` : ''}`,
+    `Figures: SEC EDGAR, each company's latest yearly report, in US dollars${oldestRead ? `, read ${formatDay(oldestRead, zone)}${oneReadDay ? '' : ' or later'}` : ''}`,
     priced.length ? `Prices: Yahoo Finance, ${closeWords(priced)}` : '',
   ].filter(Boolean).join(' · ');
 
