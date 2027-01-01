@@ -248,7 +248,7 @@ const BEHIND: Record<Factor, (f: Record<string, number>) => string | null> = {
   funds: (f) => (has(f.netFunds) && has(f.fundsNaming) ? `${netFunds(Math.round(f.netFunds))}, among ${figure(f.fundsNaming, 0)} whose change could be checked` : null),
   insiders: (f) => (has(f.boughtUsd) && has(f.soldUsd) ? `insider purchases of ${dollars(f.boughtUsd)} and sales outside a plan of ${dollars(f.soldUsd)}, over the months Lyra holds` : null),
   awards: (f) => (has(f.awardsUsd) && has(f.shareOfValuePct) ? `net federal contracts of ${dollars(f.awardsUsd)} over two years, ${figure(f.shareOfValuePct, 2)}% of its market value` : null),
-  chain: (f) => (has(f.othersMovedPct) ? `the other companies on its links moved ${figure(f.othersMovedPct)}% over the stored price window` : null),
+  chain: (f) => (has(f.groupMovedPct) ? `the companies on its links moved ${figure(f.groupMovedPct)}% over the stored price window` : null),
   theme: (f) => (has(f.groupMovedPct) ? `the companies in its ${has(f.industryOthers) ? 'industry' : 'themes'} moved ${figure(f.groupMovedPct)}% over the stored price window` : null),
   news: (f) => (has(f.averageTone) && has(f.headlines) ? `an average tone of ${figure(f.averageTone, 2)} over ${figure(f.headlines, 0)} headlines in the last ${NEWS_DAYS} days` : null),
   downside: (f) => (has(f.deepestFallPct) ? `a deepest fall of ${figure(Math.abs(f.deepestFallPct))}% from a high` : null),

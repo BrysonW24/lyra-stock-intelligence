@@ -111,12 +111,13 @@ describe('the nine factors', () => {
     const series = (last: number, first = '2026-10-02', latest = '2026-12-30'): StoredSeries => ({ latest, bars: { closes: [100, 100 + last], times: [day(first), day(latest)], timezone: 'UTC', period: null } });
     const sessions = new Map(each([0, 10, 20, 30, 40, 50], (symbol, last) => [symbol, series(last)] as const));
 
-    it('are the others\' moves, never its own', () => {
+    it('give everyone in a group its one figure, with the others\' moves kept beside it', () => {
       const read = readingsOf('chain', { symbols: [...SYMBOLS, 'X', 'Z'], sessions }, instruments);
       expect(read.A!.figures.othersMovedPct).toBeCloseTo(30, 10);
       expect(read.F!.figures.othersMovedPct).toBeCloseTo(20, 10);
-      // The one that rose most has the weakest neighbours here.
-      expect(read.F!.value).toBe(-1);
+      // Placed by the others' moves, the one that rose most would be last.
+      expect(SYMBOLS.map((symbol) => read[symbol]!.figures.groupMovedPct)).toEqual(SYMBOLS.map(() => 25));
+      expect(SYMBOLS.map((symbol) => read[symbol]!.value)).toEqual(SYMBOLS.map(() => 0));
       expect(read.X).toMatchObject({ value: null, missing: 'not-applicable' });
       expect(readingsOf('theme', { symbols: ['X'], sessions }, instruments).X).toMatchObject({ value: null, missing: 'not-collected' });
     });

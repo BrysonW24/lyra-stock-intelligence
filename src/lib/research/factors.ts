@@ -17,11 +17,10 @@
  *   No trades is nought: the filings were read.
  * - awards: net US federal contract dollars over two years, against the company's market value. None won is nought, but
  *   only for a company that was matched to a contract record.
- * - chain: how far the other companies on its links of the AI supply chain have moved over about three months.
- *   The company's own price is not in it.
- * - theme: how far its wider themes have moved over the same months, or its industry when it is in no theme. Everyone in
- *   a theme has the theme's one figure, so equal places. Without its own price each would have a slightly different
- *   one, in the exact reverse of how they did: the company that fell most would have the best others.
+ * - chain: how far its links of the AI supply chain have moved over about three months.
+ * - theme: the same for its wider themes, or for its industry when it is in no theme.
+ *   In both, everyone in a group has the group's one figure, so equal places. Without its own price each would have a
+ *   slightly different one, in the exact reverse of how they did: the company that fell most would have the best others.
  * - news: the average tone of its headlines over ten days, as Lyra's own word count scored them. No longer, because
  *   the nightly clean-up keeps only those days of them (ticker_news_map in scripts/prune-old-rows.sql).
  * - downside: the deepest fall from a high, on closing prices over 180 days. The smallest fall is best. No longer,
@@ -96,7 +95,7 @@ const SOURCES: Record<Factor, string> = {
   funds: 'SEC 13F filings',
   insiders: 'SEC Form 4 filings',
   awards: 'USAspending.gov',
-  chain: 'Daily closes of the other companies on its supply chain links',
+  chain: 'Daily closes of the companies on its supply chain links',
   theme: 'Daily closes of the companies in its themes, or in its industry when it is in no theme',
   news: 'Stored headlines, tone scored by Lyra',
   downside: 'Stored closing prices',
@@ -437,7 +436,7 @@ const PLACED: Record<Factor, readonly string[]> = {
   funds: ['netFunds'],
   insiders: ['balance'],
   awards: ['shareOfValuePct'],
-  chain: ['othersMovedPct'],
+  chain: ['groupMovedPct'],
   theme: ['groupMovedPct'],
   news: ['averageTone'],
   downside: ['deepestFallPct'],
