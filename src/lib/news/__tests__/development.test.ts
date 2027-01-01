@@ -104,3 +104,16 @@ it('keeps a publisher date at calendar precision when it supplies no clock time'
   ]);
   expect(development({ ...article, eventAt: '2026-02-29' }, []).map(e => e.kind)).not.toContain('Event');
 });
+
+it('bounds edits by the article read at source precision, falling back to feed time only when needed', () => {
+  const read = '2026-11-11T20:00:00.000002Z';
+  const later = '2026-11-11T20:00:00.000003Z';
+  const kinds = (stamp: string, updated_at?: string, feed?: string) => development(story({
+    updated_at, payload: { publisher_updated_at: stamp, edited: { seen_at: stamp } },
+  }), [], feed).map(e => e.kind);
+  expect(kinds(later, read)).toEqual(['Report']);
+  expect(kinds(later, undefined, read)).toEqual(['Report']);
+  expect(kinds(read, read, '2026-11-11T19:15:00Z')).toEqual(['Report', 'Publisher update', 'Edit observed']);
+  expect(kinds('2026-11-12', read)).toEqual(['Report']);
+  expect(kinds('2026-11-11', read)).toEqual(['Report', 'Publisher update']);
+});

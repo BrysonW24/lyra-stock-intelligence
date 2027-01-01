@@ -5,7 +5,7 @@ import { StoryNames } from '@/components/intelligence/StoryNames';
 import { mostMoved, type NamePrice, type StoryMoves } from '@/components/intelligence/story-moves';
 import { namesWord, readWords, storyHref } from '@/components/intelligence/story-words';
 import { writtenDay } from '@/lib/local-day';
-import { creditedArticleAddress, reportDay } from '@/lib/market-story/distinct-reports';
+import { creditedArticleAddress, inReportWindow, reportDay, reportOrder } from '@/lib/market-story/distinct-reports';
 import type { development } from '@/lib/news/development';
 import type { IntelligenceItem } from '@/lib/intelligence';
 import type { ScanLines } from '@/lib/watch-lines';
@@ -83,16 +83,17 @@ export function IntelligenceStory({
   const read = readAt ? readWords(readAt, zone) : '';
   const published = storyInstant(item.publishedAt);
   const observed = storyRead ?? feedUpdated;
-  const reversed = published !== null && observed !== null && published > observed;
+  const reversed = published !== null && observed !== null && !!readAt && reportOrder(item.publishedAt) > reportOrder(readAt);
   const conflict = storyRead !== null ? 'Time conflicts with the story read.' : 'Time conflicts with the feed update.';
   const publishedWhen = published !== null && !reversed ? readWords(item.publishedAt, zone) : '';
   const afterPublication = (stamp?: string) => {
     const value = storyInstant(stamp);
-    return stamp && value !== null && published !== null && !reversed && value >= published ? readWords(stamp, zone) : null;
+    return stamp && value !== null && published !== null && inReportWindow(stamp, item.publishedAt, readAt)
+      ? readWords(stamp, zone) : null;
   };
   const edit = afterPublication(item.editSeenAt);
   const updatedDay = reportDay(item.publisherUpdatedAt);
-  const updated = updatedDay && published !== null && updatedDay >= item.publishedAt.slice(0, 10)
+  const updated = updatedDay && published !== null && inReportWindow(updatedDay, item.publishedAt, readAt)
     ? `${writtenDay(updatedDay)} (time unavailable)` : afterPublication(item.publisherUpdatedAt);
   const original = creditedArticleAddress(item.originalUrl) ? safeSourceUrl(item.originalUrl) : null;
   const eventDay = reportDay(item.eventAt);
@@ -114,6 +115,7 @@ export function IntelligenceStory({
               <p>Publisher update: {updated ?? 'Time not provided.'}</p>
               {edit && <p>Lyra first saw an edit {edit}.</p>}
               {edit && item.revisedPublication && item.revisedPublication !== item.publishedAt && storyInstant(item.revisedPublication) !== null &&
+                (!readAt || reportOrder(item.revisedPublication) <= reportOrder(readAt)) &&
                 <p>Revised publication time: {readWords(item.revisedPublication, zone)}</p>}
               <p>Times shown in {zone ?? 'Australia/Sydney'}.</p>
             </div>

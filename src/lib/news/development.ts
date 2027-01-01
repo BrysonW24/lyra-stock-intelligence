@@ -1,5 +1,5 @@
 import type { IntelligenceItem } from '@/lib/intelligence';
-import { creditedArticleAddress, correctedAddress, isCorrection, reportAddress, reportDay, reportOrder, sameCorrectionSubject } from '@/lib/market-story/distinct-reports';
+import { creditedArticleAddress, correctedAddress, inReportWindow, isCorrection, reportAddress, reportDay, reportOrder, sameCorrectionSubject } from '@/lib/market-story/distinct-reports';
 import { storiesOnce } from './one-story-once';
 import { outletWords } from './outlet-name';
 
@@ -26,11 +26,6 @@ function revision(a: IntelligenceItem, b: IntelligenceItem) {
 const scope = (item: IntelligenceItem) => JSON.stringify([...item.tickers].sort());
 const published = (item: IntelligenceItem) => reportOrder(item.publishedAt);
 
-function usable(item: IntelligenceItem) {
-  const read = item.sourceReadAt && reportOrder(item.sourceReadAt);
-  return published(item) && (!read || published(item) <= read);
-}
-
 function attribution(item: IntelligenceItem, related: IntelligenceItem[]) {
   const time = published(item);
   const updates = related.filter(e => revision(item, e));
@@ -47,10 +42,11 @@ function attribution(item: IntelligenceItem, related: IntelligenceItem[]) {
 }
 
 /** Reuse the list's groups. Earlier publication alone cannot establish authorship. */
-export function development(item: IntelligenceItem, feed: IntelligenceItem[]) {
+export function development(item: IntelligenceItem, feed: IntelligenceItem[], feedReadAt?: string | null) {
+  const read = (entry: IntelligenceItem) => entry.sourceReadAt && reportOrder(entry.sourceReadAt) ? entry.sourceReadAt : feedReadAt;
   const byId = new Map(feed.filter(e => scope(e) === scope(item)).map(e => [e.id, e]));
   byId.set(item.id, item);
-  const entries = [...byId.values()].filter(usable);
+  const entries = [...byId.values()].filter(e => inReportWindow(e.publishedAt, e.publishedAt, read(e)));
   const group = storiesOnce(entries).groups.find(g => g.primary.id === item.id ||
     g.headlineLinks.some(l => l.url === item.sourceUrl && l.publishedAt === item.publishedAt));
   const origin = creditedArticleAddress(item.originalUrl)?.href;
@@ -70,7 +66,7 @@ export function development(item: IntelligenceItem, feed: IntelligenceItem[]) {
     if (withheld) return [row];
     const steps = [row];
     const step = (at: string | undefined, label: string, title: string) => {
-      if (!at || !reportOrder(at) || reportOrder(at) < published(e)) return;
+      if (!at || !reportOrder(at) || !inReportWindow(at, e.publishedAt, read(e))) return;
       steps.push({ ...row, id: e.id + '-' + label, kind: label, title, at });
     };
     if (e.eventAt && reportOrder(e.eventAt) && reportOrder(e.eventAt) <= published(e)) {
@@ -82,7 +78,7 @@ export function development(item: IntelligenceItem, feed: IntelligenceItem[]) {
       }
     }
     const updateDay = reportDay(e.publisherUpdatedAt);
-    if (updateDay && updateDay >= e.publishedAt.slice(0, 10)) {
+    if (updateDay && inReportWindow(updateDay, e.publishedAt, read(e))) {
       steps.push({ ...row, id: e.id + '-publisher-update', kind: 'Publisher update', title: 'Article updated', at: updateDay, dayOnly: true });
     } else {
       step(e.publisherUpdatedAt, 'Publisher update', 'Article updated');

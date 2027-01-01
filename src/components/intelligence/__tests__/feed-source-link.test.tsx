@@ -214,3 +214,15 @@ it('keeps an observed edit separate from the publisher update and event', () => 
   expect(dates).toContain('Publisher update: Wed 9 Dec, 11am');
   expect(dates).toContain('Lyra first saw an edit Wed 9 Dec, 12pm');
 });
+
+it('hides changes outside the observed story window even within the same millisecond', () => {
+  const article = item({
+    publishedAt: '2026-12-09T10:00:00.000001Z', sourceReadAt: '2026-12-09T12:00:00.000002Z',
+    publisherUpdatedAt: '2026-12-09T10:00:00.000000Z', editSeenAt: '2026-12-09T12:00:00.000003Z',
+  });
+  render(<IntelligenceStory item={article} source="live" names={{}} zone="UTC" />);
+  const dates = screen.getByLabelText('Story dates').textContent;
+  expect(dates).toContain('Published: Wed 9 Dec, 10am');
+  expect(dates).toContain('Publisher update: Time not provided.');
+  expect(dates).not.toContain('Lyra first saw an edit');
+});

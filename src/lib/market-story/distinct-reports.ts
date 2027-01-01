@@ -36,6 +36,17 @@ export function reportOrder(stamp: string): string {
   return new Date(time).toISOString().slice(0, -1) + tail;
 }
 
+// Compare dates only at the precision the publisher supplied. Never infer midnight.
+export function inReportWindow(stamp: string, publication: string, readAt?: string | null): boolean {
+  const first = reportOrder(publication);
+  const last = readAt && reportOrder(readAt);
+  if (!first || (last && last < first)) return false;
+  const day = reportDay(stamp);
+  if (day) return day >= first.slice(0, 10) && (!last || day <= last.slice(0, 10));
+  const at = reportOrder(stamp);
+  return at >= first && (!last || at <= last);
+}
+
 /** Check a source's calendar day while retaining its date-only precision. */
 export function reportDay(value: string | undefined): string | null {
   return value && /^\d{4}-\d{2}-\d{2}$/.test(value) && reportOrder(value + 'T00:00:00Z') ? value : null;

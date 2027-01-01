@@ -54,7 +54,7 @@ export default async function IntelligenceStoryPage({
   const kept = intel.source === 'live' && !inFeed ? await readStoredStory(story) : null;
   const item = inFeed ?? (kept?.status === 'read' ? kept.story : null) ?? undefined;
   const linked = item && intel.source === 'live' ? await readStoredDevelopment(item) : [];
-  const timeline = item && intel.source === 'live' ? development(item, [...intel.feed, ...linked ?? []]) : [];
+  const timeline = item && intel.source === 'live' ? development(item, [...intel.feed, ...linked ?? []], intel.updatedAt) : [];
   const failed = intel.source === 'unavailable' || kept?.status === 'unavailable';
   const time = item ? timeOf(item.publishedAt, zone) : '';
   const sub = item
