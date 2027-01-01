@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SupabaseLike } from '@/lib/subscribe-store';
-import { checkScanIsCurrent, LATE_AFTER_MS, NOTED_ROW, SENDING_ROW, TOLD_ROW } from '../scan-late';
+import config from '../../../../vercel.json';
+import { BAR_GRACE_MS, checkScanIsCurrent, LATE_AFTER_MS, NOTED_ROW, SENDING_ROW, TOLD_ROW } from '../scan-late';
 
 const HOUR = 3_600_000;
 const NEXT_START = 10 * 60_000;
@@ -159,7 +160,7 @@ describe('the silent check at night', () => {
   it('makes no sound in the morning for one that ended in the night', async () => {
     const { db, client } = database(TUESDAY - 4 * HOUR);
     await checkScanIsCurrent(client, TUESDAY, night);
-    db.finishedAt = TUESDAY + HOUR;
+    db.finishedAt = TUESDAY + 1.6 * HOUR; // after the bar that was due at 18:30
     expect(await checkScanIsCurrent(client, TUESDAY + 2 * HOUR)).toBe('told_back');
     expect(await checkScanIsCurrent(client, TUESDAY + 2 * HOUR + NEXT_START)).toBe('current');
     expect(sounds()).toEqual([false, false]);
@@ -179,19 +180,51 @@ describe('a bar that is due', () => {
 
   it('is noted once no scan has finished since, well before three hours', async () => {
     const { client } = database(at('15:24')); // the first bar is due at 15:30
-    expect(await checkScanIsCurrent(client, at('16:25'), night)).toBe('current');
-    expect(await checkScanIsCurrent(client, at('16:55'), night)).toBe('told_late');
-    expect(await checkScanIsCurrent(client, at('17:25'), night)).toBe('already_told');
+    expect(await checkScanIsCurrent(client, at('15:35'), night)).toBe('current');
+    expect(await checkScanIsCurrent(client, at('16:05'), night)).toBe('told_late');
+    expect(await checkScanIsCurrent(client, at('16:35'), night)).toBe('already_told');
     expect(messages().map((message) => message.disable_notification)).toEqual([true]);
   });
 
-  it('says nothing when a scan finished after it, or after the longest gap seen between two scans', async () => {
-    expect(await checkScanIsCurrent(database(at('15:31')).client, at('16:55'), night)).toBe('current');
+  it('says nothing when a scan finished after it, or by the longest wait seen', async () => {
+    expect(await checkScanIsCurrent(database(at('15:31')).client, at('16:05'), night)).toBe('current');
     const { db, client } = database(at('15:29'));
-    expect(await checkScanIsCurrent(client, at('16:25'), night)).toBe('current');
-    db.finishedAt = at('16:47');
-    expect(await checkScanIsCurrent(client, at('16:55'), night)).toBe('current');
+    expect(await checkScanIsCurrent(client, at('15:35'), night)).toBe('current');
+    db.finishedAt = at('15:59');
+    expect(await checkScanIsCurrent(client, at('16:05'), night)).toBe('current');
     expect(send).not.toHaveBeenCalled();
+  });
+
+  it('is called back, without a sound, when one start was skipped and the next one finished', async () => {
+    const { db, client } = database(at('15:24'));
+    expect(await checkScanIsCurrent(client, at('16:05'), night)).toBe('told_late');
+    db.finishedAt = at('16:24');
+    expect(await checkScanIsCurrent(client, at('16:35'), night)).toBe('told_back');
+    db.finishedAt = at('16:54');
+    expect(await checkScanIsCurrent(client, at('17:05'), night)).toBe('current');
+    expect(messages().map((message) => message.disable_notification)).toEqual([true, true]);
+  });
+
+  it('makes no sound at 8am for one skipped start, and does not call it back early', async () => {
+    const { db, client } = database(at('20:24'));
+    expect(await checkScanIsCurrent(client, at('21:05'), night)).toBe('told_late');
+    expect(await checkScanIsCurrent(client, at('21:10'))).toBe('already_told');
+    db.finishedAt = at('21:24');
+    expect(await checkScanIsCurrent(client, at('21:35'), night)).toBe('told_back');
+    expect(messages().map((message) => message.disable_notification)).toEqual([true, true]);
+  });
+
+  it('still sounds the same morning when scans have really stopped', async () => {
+    const { client } = database(at('20:24'));
+    expect(await checkScanIsCurrent(client, at('21:05'), night)).toBe('told_late');
+    expect(await checkScanIsCurrent(client, at('22:00'))).toBe('told_late');
+    expect(messages().map((message) => !message.disable_notification)).toEqual([false, true]);
+  });
+
+  it('is asked just after the wait is over, and never just before', () => {
+    const { schedule } = config.crons.find((cron) => cron.path === '/api/notifications/scan-watch')!;
+    const sinceDue = schedule.split(' ')[0].split(',').map((minute) => (Number(minute) + 30) % 60);
+    expect(Math.min(...sinceDue.filter((minutes) => minutes * 60_000 >= BAR_GRACE_MS))).toBe(35);
   });
 
   it('counts the last bar of a full day and of a short one', async () => {

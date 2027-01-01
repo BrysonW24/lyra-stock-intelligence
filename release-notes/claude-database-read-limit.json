@@ -1,5 +1,0 @@
-{
-  "title": "Pages stop waiting for a database that does not answer",
-  "highlights": ["When Lyra's database does not answer, a page now stops waiting after about ten seconds a read and says the data could not be read. Before, it could keep loading with no end."],
-  "bump": "patch"
-}
