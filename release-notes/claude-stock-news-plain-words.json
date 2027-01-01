@@ -1,9 +1,0 @@
-{
-  "title": "News on a stock page says what it is counting",
-  "highlights": [
-    "Each story on a stock page now says its time is New York time.",
-    "News this week now names the four feeds it counts, so \"No stories\" no longer reads as no news at all.",
-    "Where a company has no news in the ranking, Lyra says it has no story it is sure is about it, instead of none in 10 days."
-  ],
-  "bump": "patch"
-}

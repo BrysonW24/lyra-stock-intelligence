@@ -1,7 +1,0 @@
-{
-  "title": "A test follows the daily score",
-  "highlights": [
-    "The test for a company's place in a list now uses the daily recovery score, as the ranking does. Nothing in the app changes."
-  ],
-  "bump": "patch"
-}

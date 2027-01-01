@@ -1,8 +1,0 @@
-{
-  "title": "Larger text in the Model Lab",
-  "highlights": [
-    "If your phone or browser asks for larger text, the Model Lab follows it: choosing a model, the run, its results and past runs.",
-    "At a larger size, a result's figures and buttons go to fewer in a row, so no word is cut."
-  ],
-  "bump": "patch"
-}

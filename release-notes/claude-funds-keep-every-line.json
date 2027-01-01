@@ -1,9 +1,0 @@
-{
-  "title": "The funds figure in the company ranking counts small purchases too",
-  "highlights": [
-    "The big-fund part of the company ranking now counts every holding the eight followed funds report in a company Lyra ranks, however small. It used to keep every complete sale but only the large purchases, so it leaned towards selling.",
-    "ASML, Spotify and other companies registered outside the US are now matched to their tickers, so a fund that bought or sold one is counted.",
-    "A share split no longer reads as funds buying, and two funds whose filings Lyra had been refusing can be read again."
-  ],
-  "bump": "patch"
-}

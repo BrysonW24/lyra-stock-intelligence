@@ -1,6 +1,0 @@
-{
-  "title": "Slack messages say which prices a score is from",
-  "highlights": [
-    "A Slack message with a score now says it is from hourly prices and can differ from the app's, as Telegram already does."
-  ]
-}

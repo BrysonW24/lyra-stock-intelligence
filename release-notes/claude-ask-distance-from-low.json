@@ -1,7 +1,0 @@
-{
-  "title": "Ask can say how far a stock is above its low",
-  "highlights": [
-    "Ask about a stock on the scan and Ask is now given how far its price is above its low over 60 bars, the same figure its own page shows. Before, it could answer that the scan does not show it."
-  ],
-  "bump": "patch"
-}

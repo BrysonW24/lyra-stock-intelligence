@@ -1,8 +1,0 @@
-{
-  "title": "See how a price compares, and who is counted",
-  "highlights": [
-    "A stock's page now draws its price beside the other companies Lyra scans, and says who is left out and why.",
-    "Company figures now say how much free cash there was for each dollar of profit."
-  ],
-  "bump": "patch"
-}

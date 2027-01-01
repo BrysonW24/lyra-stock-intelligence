@@ -1,8 +1,0 @@
-{
-  "title": "Foreign companies' insider filings are read the same day",
-  "highlights": [
-    "TSMC's page listed three insider purchases while What Lyra has read said its insiders were not read yet. The purchases and the ranking come from two separate reads, and the second was a week behind for six foreign companies.",
-    "Lyra now reads those six first, in its next run, and not a week on."
-  ],
-  "bump": "patch"
-}

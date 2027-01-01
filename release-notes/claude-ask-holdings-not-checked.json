@@ -1,7 +1,0 @@
-{
-  "title": "Ask says when some holdings were not checked",
-  "highlights": [
-    "Ask about your stops and targets with a long list of holdings, and the answer now says how many it did not check."
-  ],
-  "bump": "patch"
-}

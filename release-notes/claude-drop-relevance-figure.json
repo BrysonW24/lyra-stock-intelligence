@@ -1,6 +1,0 @@
-{
-  "title": "Alerts no longer show a second figure out of 100",
-  "highlights": [
-    "Slack and longer Telegram alerts showed how relevant they were out of 100, which looked like the stock's score. That figure is gone."
-  ]
-}

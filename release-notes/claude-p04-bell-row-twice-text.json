@@ -1,8 +1,0 @@
-{
-  "title": "Watchlist and Portfolio rows stay clear at a larger text size",
-  "highlights": [
-    "On a phone set to a larger text size, a price on your Watchlist or Portfolio is no longer drawn over its ticker. Where it does not fit beside the ticker it takes the next line, at the right.",
-    "The alert bell moves with the price, so it is never left on a line by itself."
-  ],
-  "bump": "patch"
-}

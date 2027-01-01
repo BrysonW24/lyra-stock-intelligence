@@ -1,8 +1,0 @@
-{
-  "title": "Government contracts names the companies it looks for",
-  "bump": "patch",
-  "highlights": [
-    "Government contracts now lists the small companies it looks for, and says it does not look for the larger ones Lyra scores.",
-    "When Lyra changes how it reads contracts, each company is read again on the next visit instead of up to six hours later."
-  ]
-}

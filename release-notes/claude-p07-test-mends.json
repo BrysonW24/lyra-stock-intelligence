@@ -1,8 +1,0 @@
-{
-  "title": "Lists load lighter, and a week is a week",
-  "highlights": [
-    "Saved and the watchlist ask for a stock's extra prices only when you open it.",
-    "A week's chart is no longer drawn from a price weeks before it."
-  ],
-  "bump": "patch"
-}

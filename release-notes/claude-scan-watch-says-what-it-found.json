@@ -1,5 +1,0 @@
-{
-  "title": "The check for late prices keeps a record",
-  "highlights": ["Each time Lyra checks that prices are still arriving, it now records when the last ones came in and what it found."],
-  "bump": "patch"
-}
