@@ -151,6 +151,8 @@ export interface GoalSet {
     noCash?: true;
     /** With `no_figure`: how many holdings have no closing price to count. Never which. */
     unpriced?: { holdings: number; of: number };
+    /** Closing prices from different session dates cannot support a same-date total. */
+    mixedCloses?: true;
     /** How much of an amount goal they have, in percent, for a goal with no path to stand against. */
     progress?: number;
   }) | null;
@@ -271,6 +273,9 @@ function goalLine(goal: GoalSet | { state: 'unread' }, date: string): GoalLine {
     const { holdings, of } = s.unpriced;
     const which = of === 1 ? 'your one holding' : holdings === of ? `any of your ${of} holdings` : `${holdings} of your ${of} holdings`;
     return only(`Your goal: ${aim}`, `Your total could not be worked out today: Lyra found no closing price for ${which}.`);
+  }
+  if (s?.status === 'no_figure' && s.mixedCloses) {
+    return only(`Your goal: ${aim}`, 'Your total could not be worked out today: your holdings have closing prices from different dates.');
   }
   if (!s || s.status === 'no_figure' || !dated(s, date, PRICE_DAYS)) return only(`Your goal: ${aim}`, 'Your total could not be worked out today.');
   if (s.status === 'date_passed') return only('The date you set for your goal has passed');

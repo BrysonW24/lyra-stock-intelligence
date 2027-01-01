@@ -195,10 +195,12 @@ export function closingDay(symbol: string, candleTime: string): string | null {
   const exchange = exchangeOf(symbol);
   if (exchange === 'ASX') {
     const { date, minutes } = sydneyParts(new Date(at));
-    return isTradingDayOn(date, 'ASX') && minutes + 60 >= asxClose(date) ? date : null;
+    const bell = asxClose(date);
+    return isTradingDayOn(date, 'ASX') && minutes <= bell && minutes + 60 >= bell ? date : null;
   }
   const { date } = nyParts(new Date(at));
-  return isTradingDayOn(date, 'US') && at + HOUR >= closeOn(date).getTime() ? date : null;
+  const bell = closeOn(date).getTime();
+  return isTradingDayOn(date, 'US') && at <= bell && at + HOUR >= bell ? date : null;
 }
 
 interface Bar {
@@ -280,11 +282,14 @@ export async function readStanding(io: StandingSources, userId: string, plan: Sa
   if (unpriced) return { status: 'no_figure', difference: null, dayChange: null, unpriced: { holdings: unpriced, of: priced.length }, source, on: date };
   const all = priced.flatMap((holding) => (holding && holding !== 'no_price' ? [holding] : []));
   if (all.length < priced.length) return null;
-  // Markets can have shut on different days. The older day is the one the total can be vouched for.
-  const on = all.map((holding) => holding.on).sort()[0]!;
+  const on = all[0]!.on;
+  // A later close cannot be used to state a total as of the older day.
+  if (all.some((holding) => holding.on !== on)) {
+    return { status: 'no_figure', difference: null, dayChange: null, mixedCloses: true, source, on: date };
+  }
   const total = all.reduce((sum, holding) => sum + holding.value, 0) + (cash ?? 0);
   // Shares bought that day did not make the whole day's move, and with no day saved the row's own is the latest it can be.
   const throughout = held.every((lot) => (lot.purchase_date ?? lot.created_at ?? '9999').slice(0, 10) < on);
-  const whole = throughout && all.every((holding) => holding.on === on && holding.moved !== null);
+  const whole = throughout && all.every((holding) => holding.moved !== null);
   return { ...against(plan, on, total), dayChange: whole ? all.reduce((sum, holding) => sum + holding.moved!, 0) : null, ...(cash === null ? { noCash: true as const } : null), source, on };
 }

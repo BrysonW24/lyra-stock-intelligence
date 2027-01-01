@@ -23,6 +23,15 @@ export interface Release {
 /** Newest first. The first entry is the current build; APP_VERSION + APP_VERSION_DATE derive from it. */
 export const RELEASES: Release[] = [
   {
+    version: '0.1278.19',
+    date: '2027-01-01',
+    title: 'Briefing dates and goal totals use one clear reference',
+    highlights: [
+      'The briefing date appears in the first message heading. A continuation shows its part number without repeating the date.',
+      'Goal notes explain when closing prices come from different dates and a same-date total cannot be given.',
+    ],
+  },
+  {
     version: '0.1278.18',
     date: '2027-01-01',
     title: 'Circle rebuilds keep the same Telegram send limits',

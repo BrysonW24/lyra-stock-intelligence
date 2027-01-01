@@ -135,7 +135,9 @@ describe('the midday read', () => {
   it('counts what is new, and tells a story once', () => {
     const { messages, keys } = note('noon', noon());
     const text = visibleText(messages.join('\n\n'));
-    expect(text.split('\n')[1]).toContain('Two new headlines since this morning, one on a name you hold.');
+    const lines = text.split('\n');
+    expect(lines[1]).toBe('Mon 21 Dec');
+    expect(lines[2]).toContain('Two new headlines since this morning, one on a name you hold.');
     expect(text).not.toContain('An older story');
     const again = words('noon', { ...noon(), previous: new Set(keys.flat()) });
     expect(again).toContain('Nothing new since this morning.');

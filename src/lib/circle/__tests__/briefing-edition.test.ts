@@ -282,6 +282,9 @@ describe('through the real sender', () => {
     expect(await sendEdition({ ...io, now: () => at, send: sendTelegramMessage })).toBe('sent');
     expect(telegram.bodies).toHaveLength(parts);
     const transcript = telegram.delivered.map((body) => visibleText(body.text)).join('\n');
+    const heading = visibleText(telegram.delivered[0]!.text).split('\n');
+    expect(heading[1]).toBe('Wed 16 Dec');
+    if (parts > 1) expect(visibleText(telegram.delivered[1]!.text).split('\n')[0]).toBe('☀️ Lyra morning read · 2 of 2');
     expect(transcript).toContain('15 Dec');
     expect(transcript).toContain('Scores here are from hourly prices.');
     expect(tables.notification_events).toMatchObject([{ user_id: 'only', dedupe_key: `sydney-read/2026-12-16/${slot === 'midday' ? 'noon' : slot}` }]);

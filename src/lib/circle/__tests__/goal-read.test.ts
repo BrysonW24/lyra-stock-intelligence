@@ -91,11 +91,13 @@ describe('the day an hourly price closed its market', () => {
   it('is the last bar of the session, on a short day too', () => {
     expect(closingDay('HLSX', CLOSE_23)).toBe('2026-12-23');
     expect(closingDay('HLSX', '2026-12-23T18:30:00Z')).toBeNull();
+    expect(closingDay('HLSX', '2026-12-23T21:30:00Z')).toBeNull();
     // Wall Street shuts at 1pm on Christmas Eve, and the ASX at 2:10pm.
     expect(closingDay('HLSX', '2026-12-24T17:30:00Z')).toBe('2026-12-24');
     expect(closingDay('HBL.AX', '2026-12-23T04:00:00Z')).toBe('2026-12-23');
     expect(closingDay('HBL.AX', '2026-12-23T03:00:00Z')).toBeNull();
     expect(closingDay('HBL.AX', '2026-12-24T03:00:00Z')).toBe('2026-12-24');
+    expect(closingDay('HBL.AX', '2026-12-24T04:00:00Z')).toBeNull();
   });
 });
 
