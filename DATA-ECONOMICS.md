@@ -38,7 +38,7 @@ limits are not restated here. The nightly gate's 250 MB and 300 MB lines are unc
 | Job | Schedule | Measured cadence | Duration | External calls per run | Rows written per run |
 |---|---|---|---|---|---|
 | Hourly stock scanner (GHA) | cron `:17` + `:47` hourly | **32 executed scans / 7 days** (~4.6/day - market-hours gated; off-hours fires exit early) | 5-8 min (measured) | ~99 yfinance symbol fetches | ~282 candles, ~22 alerts, ~15 signals + scores + indicators (measured avg) |
-| Nightly maintenance (GHA) | `22:05` UTC Mon-Fri | ~22 runs/mo | ~10 min full pass (est) | ~36 RSS fetches (scout), Finnhub 0 while key unset, 1 sweep POST to Vercel | scout items (~434 first night, est 50-150/night steady), ~70 outcomes, efficacy rebuild, digest events |
+| Nightly maintenance (GHA) | `22:05` UTC Mon-Fri | ~22 runs/mo | ~10 min full pass (est) | ~35 RSS fetches (scout), Finnhub 0 while key unset, 1 sweep POST to Vercel | scout items (~434 first night, est 50-150/night steady), ~70 outcomes, efficacy rebuild, digest events |
 | RBA decision alert (GHA) | `03:31`/`04:31` UTC weekdays, seasonal months | ~22 runs/mo | 1-2 min | 1-2 RBA page fetches | 0-2 notification events (decision days only) |
 | gov-awards ingestion (Vercel cron) | `13:00` UTC daily | 30/mo | seconds | 1 USASpending API call | small upserts |
 | CI + Deploy Smoke (GHA) | per push | ~6-10 pushes/day lately (two live sessions) | ~3 min + ~3-4 min | npm/pip registries | none |
@@ -80,7 +80,7 @@ One row per external dependency. "Headroom" is how far current usage sits from t
 | **Upstash Redis** (optional) | shared cache, rate limits and counters | in use on the live site; the public `/api/health` said it was over its limit on 26 Dec 2026 | 500,000 commands, 250 MB, 10 GB transfer a month | none on 26 Dec 2026 | each running copy falls back to its own memory; pay-as-you-go is US$0.20 per 100,000 commands |
 
 **The scout reads free sources only:** 35 open RSS feeds and 1 API on a free Finnhub key (some feeds
-refuse on a given night; Mining.com refused every night and was taken out on 1 Jan 2027). The 63 sources that needed a paid
+refuse on a given night; Mining.com refused all seven nightly reads checked and was taken out on 1 Jan 2027). The 63 sources that needed a paid
 Firecrawl key or X access were removed from the registry (row 635).
 
 ---
