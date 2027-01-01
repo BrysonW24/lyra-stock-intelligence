@@ -6,6 +6,28 @@ All notable changes to Lyra are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.1302.0] - 2027-01-01
+
+Full guides to ETFs, options, shorts, futures and borrowing.
+
+### Changed
+
+- Explore now lists eight guides under Learn: ETFs, options, calls, puts, shorts, futures, margin loans and borrowing on shares.
+- Each one says what it is, how it is done, what to look for and what goes wrong, with examples and a picture you can move.
+- ETFs side by side shows what 45 funds on the ASX and in the US have returned, paid out and fallen, by kind: dividends, growth, managed and more.
+- The same guides are at the top of Guides.
+
+## [0.1301.3] - 2027-01-01
+
+Market mood and Linked holdings are in the Explore menu.
+
+### Changed
+
+- Explore now lists Market mood, under Research. It opens the same page as the Market mood rows on Home and The world today.
+- You can search for it too, by its name or by words like fear, greed or sentiment.
+- Your desk now lists Linked holdings: which of your holdings are tied to the same companies.
+- On a phone, the links at the bottom of Explore are now a tidy list. Before, Your feedback dropped to a line by itself.
+
 ## [0.1301.2] - 2027-01-01
 
 Clearer company figures and portfolio history.
@@ -23951,7 +23973,9 @@ technology stocks. Runs on built-in demo data with zero setup.
 
 - Research software, not financial advice. See [`DISCLAIMER.md`](DISCLAIMER.md).
 
-[Unreleased]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1301.2...HEAD
+[Unreleased]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1302.0...HEAD
+[0.1302.0]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1301.3...v0.1302.0
+[0.1301.3]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1301.2...v0.1301.3
 [0.1301.2]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1301.1...v0.1301.2
 [0.1301.1]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1301.0...v0.1301.1
 [0.1301.0]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1300.0...v0.1301.0
