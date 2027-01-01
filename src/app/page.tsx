@@ -22,7 +22,8 @@ import { ProductTour } from '@/components/ProductTour';
 import { FeedbackCard } from '@/components/feedback/FeedbackCard';
 import { issuesAreOn } from '@/lib/feedback';
 import { MarketContextStrip } from '@/components/MarketContextStrip';
-import { MacroContextStrip } from '@/components/MacroContextStrip';
+import { MacroTapeLoader, MacroTapePending } from '@/components/MacroTape';
+import { homeWait } from '@/components/home-wait';
 import { IntelligenceTicker } from '@/components/IntelligenceTicker';
 import { SimpleSignals } from '@/components/simple/SimpleSignals';
 import { PracticeOnDevice } from '@/components/simple/PracticeOnDevice';
@@ -60,7 +61,7 @@ import { HOME_WIDE_COOKIE, parseHomeWide } from '@/lib/home-width';
 import { getDashboardData, getSampleBook, getSampleWatchlist } from '@/lib/data';
 import { TOUR_BOOK_COOKIE, TOUR_NAMES_COOKIE, tourShown } from '@/lib/looking-around';
 import { TourHomeBook, TourHomeDate, TourHomeFoot, TourHomeMoved, TourHomeNext, TourHomeSwitch, TourHomeWatching } from '@/components/simple/TourHome';
-import { getMarketContextLive, getMacroContextLive } from '@/lib/market-context-live';
+import { getMarketContextLive } from '@/lib/market-context-live';
 import { getSetupStatus } from '@/lib/setup-status';
 import { onTourNow } from '@/lib/looking-around-server';
 import { whyNotTry } from '@/lib/trading/can-try';
@@ -117,45 +118,45 @@ export default async function OverviewPage({ searchParams }: { searchParams?: Pr
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
   );
   // These reads are independent - fetch them concurrently instead of one-after-another
-  // so the server render waits on the slowest, not the sum.
+  // so the server render waits on the slowest, not the sum. Each is timed, and the wait goes to the log (home-wait.ts).
+  const wait = homeWait();
   const dashboard = getDashboardData();
   const goalRead = readSavedGoal();
   const money = getUserConstraints().catch(() => null);
-  const [data, marketContext, macroContext, setupStatus, paperAccount, constraints, calendar, intel, user, account, savedGoal, next, sourcedReasons, goalMonths, goalColour, homeIdea, talked] = await Promise.all([
-    dashboard,
-    getMarketContextLive(),
-    getMacroContextLive(),
-    getSetupStatus(),
+  const [data, marketContext, setupStatus, paperAccount, constraints, calendar, intel, user, account, savedGoal, next, sourcedReasons, goalMonths, goalColour, homeIdea, talked] = await Promise.all([
+    wait.read('lists', dashboard),
+    wait.read('markets', getMarketContextLive()),
+    wait.read('setup', getSetupStatus()),
     // With no accounts it is kept in the reader's own browser, and PracticeOnDevice reads it there.
-    soloMode ? null : getPaperAccountSummaryAuthAware(),
-    money,
+    soloMode ? null : wait.read('practice', getPaperAccountSummaryAuthAware()),
+    wait.read('money', money),
     // Live calendar feeds the countdown hero (RBA/FOMC/IPO/earnings). Degrades to the
     // sample set inside getCalendarEventsLive; a hard failure just means no live moments.
-    getCalendarEventsLive().catch(() => null),
+    wait.read('calendar', getCalendarEventsLive().catch(() => null)),
     // Live news feeds the orientation + holdings intel; source 'sample' means the bundled
     // demo feed, which may only render on the demo tour - never against a real book.
-    getIntelligenceLive().catch(() => null),
-    getSessionUser().catch(() => null),
-    getHomeAccount(),
-    goalRead,
-    getNextReader(),
+    wait.read('news', getIntelligenceLive().catch(() => null)),
+    wait.read('who', getSessionUser().catch(() => null)),
+    wait.read('account', getHomeAccount()),
+    wait.read('goal', goalRead),
+    wait.read('next', getNextReader()),
     // The contracts and insider purchases behind Ones to watch. Read before the page is drawn, so no row grows later.
-    dashboard.then((read) => readHomeWatchReasons(read)),
+    wait.read('reasons', dashboard.then((read) => readHomeWatchReasons(read))),
     // What the reader said about their monthly amount, so the goal card's one question is in the page as drawn.
-    readGoalMonths(),
+    wait.read('goal months', readGoalMonths()),
     // Amber or red in the goal card, read before the page is drawn so the card holds still. Only for a reader's own book with a goal saved.
     // It starts as soon as the holdings and the goal are read, with the day's rate that read carries (the one the totals use): the sales and the closes do not wait for the settings.
-    Promise.all([dashboard, goalRead]).then(([read, saved]) =>
+    wait.read('goal colour', Promise.all([dashboard, goalRead]).then(([read, saved]) =>
       saved.state === 'saved' && read.mode === 'supabase' && !read.unavailable ? readGoalColour({ holdings: read.portfolio, fx: read.fx ?? null, baseCurrency: money.then((own) => own?.baseCurrency ?? null), today: localDayIso(new Date()) }) : null,
-    ),
+    )),
     // The goal card's one idea, by the rule Test an idea uses. Read before the page is drawn, inside Home's own wait, and only for a reader with a goal.
-    goalRead.then((saved) => (saved.state === 'saved' ? readHomeIdea(Date.now()) : null)),
+    wait.read('idea', goalRead.then((saved) => (saved.state === 'saved' ? readHomeIdea(Date.now()) : null))),
     // The names talked about more than usual, for their own card and one reason under Ones to watch. Switched off, nothing is read.
-    newsCountsOn() ? dashboard.then((read) => (read.mode === 'supabase' && !read.unavailable ? readTalkedToday() : null)) : null,
+    newsCountsOn() ? wait.read('talked', dashboard.then((read) => (read.mode === 'supabase' && !read.unavailable ? readTalkedToday() : null))) : null,
   ]);
   const watchReasons = withTalk(sourcedReasons, talked);
   // Only a visitor on Look around has these: their Home opens on the sample.
-  const [sampleBook, sampleNames] = data.lookAround ? await Promise.all([getSampleBook().catch(() => null), getSampleWatchlist().catch(() => null)]) : [null, null];
+  const [sampleBook, sampleNames] = data.lookAround ? await wait.read('sample', Promise.all([getSampleBook().catch(() => null), getSampleWatchlist().catch(() => null)])) : [null, null];
   // The app's frame reads cookies on every page it draws, so this makes no page slower.
   const jar = await cookies();
   const tour = tourShown(sampleBook ? jar.get(TOUR_BOOK_COOKIE)?.value : undefined);
@@ -355,7 +356,15 @@ export default async function OverviewPage({ searchParams }: { searchParams?: Pr
     { id: 'news-tape', node: <IntelligenceTicker feed={orientationNews} source={intel?.source ?? 'sample'} pageMode={data.mode} /> },
     calmWidget('coming-up'),
     { id: 'alerts', node: user && !soloMode ? <SimpleAlerts alerts={account.alerts} data={data} /> : null },
-    { id: 'au-tape', node: <MacroContextStrip data={macroContext} /> },
+    // Home never waits on this tape: its cash rate asks the RBA and the ABS, for up to four seconds (v4-02).
+    {
+      id: 'au-tape',
+      node: (
+        <Suspense fallback={<MacroTapePending />}>
+          <MacroTapeLoader />
+        </Suspense>
+      ),
+    },
     { id: 'scores', node: <SimpleScores data={data} /> },
     { id: 'paper-bot', node: soloMode ? <PracticeOnDevice /> : <SimplePractice account={paperAccount} /> },
     { id: 'ai-offer', node: <SimpleAsk /> },
@@ -417,6 +426,8 @@ export default async function OverviewPage({ searchParams }: { searchParams?: Pr
     ),
   };
 
+  // The first card can be drawn from here. Who the reader is goes to the log as a kind only.
+  wait.done(soloMode ? 'solo' : data.lookAround ? 'look around' : user ? 'account' : 'signed out');
   return (
     <AppShell data={data}>
       {/* Outside the column: in it, the open tour counts as a card and its gap pushes the whole of Home down. */}
