@@ -4,6 +4,7 @@ import { Action } from '@/components/ScreenKit';
 import { PageHeader } from '@/components/ScreenKitForms';
 import { Sentences } from '@/components/Sentences';
 import { LookSomethingUp } from '@/components/education/LookSomethingUp';
+import { WaysCard } from '@/components/education/WaysCard';
 import { LearnHome, TodayLine } from '@/components/education/LearnHome';
 import { GLOSSARY_TERM_COUNT } from '@/lib/glossary';
 import { getDashboardData } from '@/lib/data';
@@ -34,6 +35,7 @@ export default async function EducationPage({ searchParams }: Props) {
     <AppShell data={data}>
       <div data-follows-text className="mx-auto grid max-w-xl grid-cols-[minmax(0,1fr)] gap-[12px] pb-28 xl:max-w-[1160px] xl:pb-6">
         <PageHeader title="Guides" sub={<TodayLine />} backFallback="/" />
+        <WaysCard />
         <LearnHome>
           <LookSomethingUp glossaryCount={GLOSSARY_TERM_COUNT} topicCount={EDUCATION_MODULES.length} />
         </LearnHome>
