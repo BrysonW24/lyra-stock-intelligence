@@ -177,20 +177,24 @@ function sessionFinishedSince(symbol: string, readAtMs: number, nowMs: number): 
  * If the second ask fails, the old answer stands, dated by its own `readAt`. A list passes `asks`: after a few
  * failures, or `SECOND_ASK_MS` after its first second ask, the rest of its names are not asked for again.
  */
-async function fetchOhlcv(symbol: string, { askAgain = false, asks }: { askAgain?: boolean; asks?: SecondAsks } = {}): Promise<Ohlcv | null> {
-  const cached = await readOhlcv(symbol, { next: { revalidate: 600 } });
+async function fetchOhlcv(symbol: string, { askAgain = false, asks, least }: { askAgain?: boolean; asks?: SecondAsks; least?: number } = {}): Promise<Ohlcv | null> {
+  const cached = await readOhlcv(symbol, { next: { revalidate: 600 } }, YAHOO_TIMEOUT_MS, least);
   if (!cached || (asks && asks.missed >= SECOND_ASK_MISSES)) return cached;
   const now = Date.now();
   const readAt = Date.parse(cached.readAt);
   if (now - readAt <= CACHE_STALE_MS || !(askAgain || sessionFinishedSince(symbol, readAt, now))) return cached;
   const until = asks ? (asks.until ??= now + SECOND_ASK_MS) : now + YAHOO_TIMEOUT_MS;
   if (now >= until) return cached;
-  const fresh = await readOhlcv(symbol, { cache: 'no-store' }, Math.min(YAHOO_TIMEOUT_MS, until - now));
+  const fresh = await readOhlcv(symbol, { cache: 'no-store' }, Math.min(YAHOO_TIMEOUT_MS, until - now), least);
   if (!fresh && asks) asks.missed += 1;
   return fresh ?? cached;
 }
 
-async function readOhlcv(symbol: string, caching: Pick<RequestInit, 'cache'> & { next?: { revalidate: number } }, timeoutMs: number = YAHOO_TIMEOUT_MS): Promise<Ohlcv | null> {
+/** Fewer closes than this and a name has no score. */
+const CLOSES_TO_SCORE = 35;
+
+/** Null when the read failed or sent fewer than `least` closes. */
+async function readOhlcv(symbol: string, caching: Pick<RequestInit, 'cache'> & { next?: { revalidate: number } }, timeoutMs: number = YAHOO_TIMEOUT_MS, least: number = CLOSES_TO_SCORE): Promise<Ohlcv | null> {
   try {
     const url = chartAddress(symbol, 'range=1y&interval=1d');
     const res = await fetch(url, {
@@ -264,7 +268,7 @@ async function readOhlcv(symbol: string, caching: Pick<RequestInit, 'cache'> & {
     // An empty bar for a day that has already been read is not a newer day.
     const newestStamp = typeof lastSent === 'number' && sameDay(time.at(-1), lastSent, zone) ? null : lastSent;
     const unreadStamp = n > 0 && lastClose == null && typeof newestStamp === 'number' && Number.isFinite(newestStamp) ? newestStamp : null;
-    return close.length >= 35 ? { close, high, low, volume, time, period, zone, readAt, unreadStamp, currency: result?.meta?.currency } : null;
+    return close.length >= least ? { close, high, low, volume, time, period, zone, readAt, unreadStamp, currency: result?.meta?.currency } : null;
   } catch {
     return null;
   }
@@ -839,10 +843,12 @@ export interface ScoreRead {
 /** The scores of `buildScoreHistory` with their closes. Null when the prices could not be read, which is not the same as too few of them. */
 export async function buildScoreLine(symbol: string, days: number, nowMs: number = Date.now()): Promise<ScoreRead | null> {
   if (await isRetired(symbol)) return null;
-  const ohlcv = await fetchOhlcv(symbol);
+  const ohlcv = await fetchOhlcv(symbol, { least: 1 });
   if (!ohlcv) return null;
+  // A name too new for a score today has none on its past days either.
+  const scores = ohlcv.close.length < CLOSES_TO_SCORE ? [] : scoresIn(ohlcv, days, nowMs);
   return {
-    days: scoresIn(ohlcv, days, nowMs).map(({ day, final, close }) => ({ day, score: Math.round(final), close })),
+    days: scores.map(({ day, final, close }) => ({ day, score: Math.round(final), close })),
     since: sessionDayOf(ohlcv, 0),
     currency: ohlcv.currency ?? null,
   };

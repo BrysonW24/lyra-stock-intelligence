@@ -41,7 +41,9 @@ describe('the score over time', () => {
   it('opens a pressed day with two trading days either side', () => {
     show();
     // 30, 29, 28, 24, 23, 22, 21, 18, 17, 16, 15, 14 and then 11 December: Christmas Day is no trading day.
+    expect(screen.getByTestId('score-said').textContent).toBe('Press a day to read its score.');
     pressBack(12);
+    expect(screen.getByTestId('score-said').textContent).toBe('Fri 11 Dec: 77, up 11');
     const day = screen.getByTestId('score-day');
     expect(within(day).getByRole('heading').textContent).toBe('Fri 11 Dec: 77, up 11');
     expect(slider().getAttribute('aria-valuetext')).toBe('Fri 11 Dec: 77, up 11');
@@ -79,6 +81,15 @@ describe('the score over time', () => {
     show({ read: null });
     expect(screen.getByTestId('score-over-time-none').textContent).toContain("Past scores did not load. Today's score is not affected.");
     expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+  });
+
+  it('draws a card for a name with no score only when it is too new for one', () => {
+    show({ read: TOO_NEW, today: null });
+    expect(screen.getByTestId('score-over-time-none').textContent).toContain('Too few closes for a line.');
+    for (const over of [{ read: null }, { read: READ }]) {
+      cleanup();
+      expect(show({ ...over, today: null }).container.innerHTML).toBe('');
+    }
   });
 
   it('keeps the page standing when the read throws', async () => {

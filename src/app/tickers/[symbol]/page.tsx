@@ -256,10 +256,11 @@ export default async function TickerPage({ params, searchParams }: TickerPagePro
             ) : undefined
           }
           // Worked out from the closes the name is scored from, already read for this page. A sample row has none.
+          // With no score there is a card only for a name too new to have one, so nothing holds its place.
           scoreLine={
-            data.mode !== 'demo' && signal.sample !== true && isKnown(signal.score) ? (
-              <Suspense fallback={<ScoreOverTimeLoading />}>
-                <ScoreOverTime symbol={signal.symbol} today={signal.score} edges={data.thresholds} />
+            data.mode !== 'demo' && signal.sample !== true ? (
+              <Suspense fallback={isKnown(signal.score) ? <ScoreOverTimeLoading /> : null}>
+                <ScoreOverTime symbol={signal.symbol} today={isKnown(signal.score) ? signal.score : null} edges={data.thresholds} />
               </Suspense>
             ) : undefined
           }

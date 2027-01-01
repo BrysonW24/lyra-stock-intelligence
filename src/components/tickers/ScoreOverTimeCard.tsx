@@ -42,6 +42,8 @@ export function ScoreOverTimeCard({ read, today, edges }: { read: ScoreOverTimeR
           tall={176}
           over={<Days rows={drawn} marks={span.marks} edges={edges} at={at < 0 ? null : at} onDay={(place) => setPressed(drawn[place]!.day)} />}
         />
+        {/* The day is said here too: on a phone the table under the card can be below the screen. */}
+        <p data-testid="score-said" className={`text-small ${day ? 'font-semibold text-ink' : 'text-ink-3'}`}>{day ? dayTitle(day) : 'Press a day to read its score.'}</p>
         <p className="text-small text-ink-3">
           <Sentences
             plain
