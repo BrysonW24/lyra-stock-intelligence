@@ -1,0 +1,25 @@
+{
+  "scanned": {
+    "AAPL": ["Apple"], "ABNB": ["Airbnb"], "ADBE": ["Adobe"], "ADI": ["Analog Devices"], "ADSK": ["Autodesk"], "AFRM": ["Affirm"], "AI": ["C3.ai"], "AKAM": ["Akamai"], "AMAT": ["Applied Materials"],
+    "AMD": ["AMD", "Advanced Micro Devices"], "AMZN": ["Amazon", "AWS"], "ANET": ["Arista"], "APP": ["AppLovin"], "ARM": ["Arm Holdings", "Arm Limited"], "ASML": ["ASML"], "AVGO": ["Broadcom"],
+    "CDNS": ["Cadence"], "COHR": ["Coherent Corp"], "COIN": ["Coinbase"], "CRM": ["Salesforce"], "CRWD": ["CrowdStrike"], "CRWV": ["CoreWeave"], "CSCO": ["Cisco"], "CTSH": ["Cognizant"], "DASH": ["DoorDash"],
+    "DBX": ["Dropbox"], "DDOG": ["Datadog"], "DELL": ["Dell"], "DOCN": ["DigitalOcean"], "DOCU": ["DocuSign", "Docusign"], "ENTG": ["Entegris"], "ESTC": ["Elasticsearch", "Elastic N.V."], "FTNT": ["Fortinet"],
+    "GFS": ["GlobalFoundries"], "GOOG": ["Google", "Alphabet"], "GOOGL": ["Google", "Alphabet"], "GTLB": ["GitLab"], "HOOD": ["Robinhood"], "HUBS": ["HubSpot"], "IBM": ["IBM", "International Business Machines"],
+    "INTC": ["Intel"], "INTU": ["Intuit"], "KLAC": ["KLA"], "LRCX": ["Lam Research"], "MAR": ["Marriott"], "MCHP": ["Microchip Technology"], "MDB": ["MongoDB"], "META": ["Meta Platforms", "Facebook"],
+    "MRVL": ["Marvell"], "MSFT": ["Microsoft"], "MU": ["Micron"], "NBIS": ["Nebius"], "NET": ["Cloudflare"], "NFLX": ["Netflix"], "NOW": ["ServiceNow"], "NTAP": ["NetApp"], "NVDA": ["NVIDIA", "Nvidia"],
+    "NXPI": ["NXP"], "OKTA": ["Okta"], "ON": ["onsemi", "ON Semiconductor"], "ORCL": ["Oracle"], "P": ["Everpure", "Pure Storage"], "PANW": ["Palo Alto Networks"], "PATH": ["UiPath"], "PINS": ["Pinterest"],
+    "PLTR": ["Palantir"], "PTC": ["PTC Inc"], "PYPL": ["PayPal"], "QCOM": ["Qualcomm"], "QLYS": ["Qualys"], "RBLX": ["Roblox"], "RDDT": ["Reddit"], "ROP": ["Roper"], "RPD": ["Rapid7"], "S": ["SentinelOne"],
+    "SHOP": ["Shopify"], "SMCI": ["Supermicro", "Super Micro"], "SNAP": ["Snapchat", "Snap Inc"], "SNOW": ["Snowflake"], "SNPS": ["Synopsys"], "SOFI": ["SoFi"], "SPOT": ["Spotify"], "SWKS": ["Skyworks"],
+    "TEAM": ["Atlassian"], "TENB": ["Tenable"], "TER": ["Teradyne"], "TSLA": ["Tesla"], "TSM": ["TSMC", "Taiwan Semiconductor Manufacturing"], "TWLO": ["Twilio"], "TXN": ["Texas Instruments"],
+    "UBER": ["Uber"], "VRT": ["Vertiv"], "WDAY": ["Workday"], "WDC": ["Western Digital"], "WOLF": ["Wolfspeed"], "XYZ": ["Block, Inc", "Square"], "ZM": ["Zoom"], "ZS": ["Zscaler"]
+  },
+  "others": [
+    "Samsung", "SK hynix", "SK Hynix", "Kioxia", "Sandisk", "SanDisk", "Seagate", "Foxconn", "Hon Hai", "Pegatron", "Wistron", "Wiwynn", "Quanta", "Compal", "Inventec", "Luxshare", "Flex Ltd", "Flextronics", "Jabil",
+    "Sanmina", "Celestica", "Fabrinet", "Benchmark Electronics", "Ablecom", "Compuware", "Amkor", "ASE Technology", "ASE Group", "Advanced Semiconductor Engineering", "Siliconware", "Powertech", "ChipMOS", "JCET",
+    "United Microelectronics", "UMC", "Tower Semiconductor", "Vanguard International Semiconductor", "SMIC", "Semiconductor Manufacturing International", "Carl Zeiss", "ZEISS", "Zeiss", "Cymer", "Tokyo Electron",
+    "Ibiden", "Unimicron", "Shin-Etsu", "SUMCO", "GlobalWafers", "Soitec", "Ingram Micro", "TD SYNNEX", "TD Synnex", "Tech Data", "SYNNEX", "Arrow Electronics", "Avnet", "WPG", "WT Microelectronics", "Exclusive Networks",
+    "Carahsoft", "Optiv", "CDW", "World Wide Technology", "Insight Enterprises", "Softchoice", "Equinix", "Digital Realty", "OpenAI", "Anthropic", "xAI", "Huawei", "Xiaomi", "OPPO", "vivo", "Lenovo", "Hewlett Packard Enterprise",
+    "HP Inc", "Ericsson", "Nokia", "Sony", "Nintendo", "LG Energy Solution", "LG Display", "Panasonic", "CATL", "Contemporary Amperex", "Bosch", "Continental AG", "Verizon", "AT&T", "T-Mobile", "Comcast", "Alibaba", "Tencent",
+    "ByteDance", "Baidu", "Stripe", "Adyen", "Worldpay", "Fiserv", "Cross River Bank", "Celtic Bank", "WebBank", "Visa", "Mastercard", "Walmart"
+  ]
+}
