@@ -8,7 +8,7 @@ import { LoadingWatchdog } from '@/components/LoadingWatchdog';
 export default function TelegramLoading() {
   return (
     <LoadingFrame>
-      <div className="pt-1">
+      <div data-follows-text className="pt-1">
         <div className="mx-auto max-w-[30rem] lg:grid lg:max-w-[58rem] lg:grid-cols-[minmax(0,30rem)_minmax(0,1fr)] lg:gap-x-10">
           <div className="min-w-0">
             <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Lyra on Telegram</h1>

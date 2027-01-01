@@ -54,7 +54,7 @@ export function LeaderboardHeatmap({
   const gridCols = `5.5rem repeat(${domainOrder.length}, minmax(1.7rem, 1fr))`;
 
   return (
-    <div className="overflow-x-auto">
+    <div data-keeps-size className="overflow-x-auto">
       <div className="min-w-[36rem]">
         {/* Header */}
         <div className="grid items-end gap-1 pb-1" style={{ gridTemplateColumns: gridCols }}>

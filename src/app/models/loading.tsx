@@ -23,7 +23,7 @@ export default function ModelLabLoading() {
           <Bar className="h-11 w-11 rounded-full" />
         </div>
       </div>
-      <main aria-busy="true" className="mx-auto grid max-w-xl gap-[12px] px-[16px] py-[12px] md:px-5 md:py-4 lg:max-w-5xl">
+      <main aria-busy="true" data-follows-text className="mx-auto grid max-w-xl gap-[12px] px-[16px] py-[12px] md:px-5 md:py-4 lg:max-w-5xl">
         <div aria-hidden className="grid min-h-[44px] content-center gap-[6px]">
           <Bar className="h-[20px] w-[120px]" />
           <Bar className="h-[12px] w-[64px]" />

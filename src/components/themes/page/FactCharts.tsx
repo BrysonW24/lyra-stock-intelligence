@@ -82,7 +82,7 @@ function Bars({ rows }: { rows: Extract<Chart, { kind: 'bars' }>['rows'] }) {
   return (
     <ul className="grid gap-[8px] text-sub">
       {rows.map(({ name, value, text, slot }) => (
-        <li key={name} className="grid grid-cols-[108px_minmax(0,1fr)_80px] items-center gap-[8px] leading-tight">
+        <li key={name} data-pair-row="bar" className="grid grid-cols-[108px_minmax(0,1fr)_80px] items-center gap-[8px] leading-tight">
           <span className="text-ink">{name}</span>
           {value === null ? <span aria-hidden className="block h-[12px] border border-dashed border-line-strong" /> : <span aria-hidden className={`block h-[12px] min-w-[2px] rounded-r-[4px] ${BG[slot]}`} style={{ width: `${(value / most) * 100}%` }} />}
           <b className="whitespace-nowrap text-right tabular-nums text-ink">{text}</b>
@@ -105,11 +105,11 @@ function Columns({ rows, small }: { rows: readonly Row[]; small: boolean }) {
     <ul className="grid auto-cols-fr grid-flow-col gap-[24px] px-[16px]">
       {rows.map(({ name, value, text, slot }) => (
         <li key={name} className="flex flex-col text-center">
-          <span className="flex h-[132px] flex-col justify-end border-b-2 border-ink-3">
+          <span data-keeps-size className="flex h-[132px] flex-col justify-end border-b-2 border-ink-3">
             <b className="text-sub tabular-nums text-ink">{text}</b>
             <span aria-hidden className={`mt-[2px] block rounded-t-[4px] ${BG[slot]}`} style={{ height: `${(value / most) * 78}%` }} />
           </span>
-          <span className="mt-[6px] text-small text-ink-3">{name}</span>
+          <span data-tight-words className="mt-[6px] text-small text-ink-3">{name}</span>
         </li>
       ))}
     </ul>
@@ -180,7 +180,7 @@ function Bubbles({ chart, small }: { chart: Extract<Chart, { kind: 'bubbles' }>;
           <h3 className="mb-[6px] flex items-center gap-[8px] text-sub font-semibold text-ink-2"><span aria-hidden className={`h-[12px] w-[12px] shrink-0 rounded-full ${look(group)}`} />{group.name}</h3>
           <ul className="flex flex-wrap items-end gap-x-[14px] gap-y-[8px]">
             {group.items.map((item) => (
-              <li key={item.name} style={{ width: `${Math.max(82, wide(item.value, 86))}px` }}>
+              <li key={item.name} data-keeps-size style={{ width: `${Math.max(82, wide(item.value, 86))}px` }}>
                 <span aria-hidden className={`block rounded-full ${look(group)}`} style={{ width: `${wide(item.value, 86)}px`, height: `${wide(item.value, 86)}px` }} />
                 <b className="mt-[4px] block whitespace-nowrap text-sub tabular-nums text-ink">{item.text}</b>
                 <span className="block text-small leading-tight text-ink-2">{item.name}</span>

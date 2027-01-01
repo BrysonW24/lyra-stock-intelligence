@@ -29,7 +29,7 @@ export function FilingRow({ filing, price, href, external = false, onOpen, picke
   const Arrow = external ? ArrowUpRight : ChevronRight;
   const inside = (
     <>
-      <span className="flex min-w-0 items-center gap-[12px]">
+      <span data-name-row className="flex min-w-0 items-center gap-[12px]">
         <LogoTile symbol={filing.symbol} name={filing.name} />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-body font-semibold text-ink">{filing.symbol}</span>

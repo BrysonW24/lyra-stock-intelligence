@@ -95,5 +95,16 @@ export const pastCard = (page: Page) => page.evaluate(() => [...document.querySe
   .filter((one) => one.getBoundingClientRect().right > one.closest('.terminal-panel')!.getBoundingClientRect().right + 1)
   .map((one) => one.outerHTML.slice(0, 160)));
 
+/** Words that leave their glass card on Welcome, which hides what runs off the page's side instead of scrolling to it. */
+export const pastGlass = (page: Page) => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('[data-follows-text] .w-glass *')]
+  .filter((one) => [...one.childNodes].some((part) => part.nodeType === 3 && part.textContent!.trim()) && one.offsetWidth > 1 && !one.closest('.sr-only, [role="img"], svg, .overflow-x-auto, [data-keeps-size]'))
+  .filter((one) => {
+    const words = document.createRange();
+    words.selectNodeContents(one);
+    const [drawn, card] = [words.getBoundingClientRect(), one.closest('.w-glass')!.getBoundingClientRect()];
+    return drawn.right > card.right + 1 || drawn.left < card.left - 1;
+  })
+  .map((one) => one.outerHTML.slice(0, 160)));
+
 /** The size the first of these words is drawn at. */
 export const biggest = (page: Page, look: string) => page.locator(`[data-follows-text] ${look}`).filter({ visible: true }).first().evaluate((one) => parseFloat(getComputedStyle(one).fontSize));

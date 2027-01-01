@@ -31,6 +31,7 @@ import { LegalLinks } from '@/components/LegalLinks';
 import { BRAND_NAME } from '@/lib/brand';
 import { showsLogoDevMarks } from '@/lib/ticker-logos';
 import { getWelcomeEntry } from '@/lib/welcome-entry';
+import { WELCOME_TEXT_CSS } from './welcome-text';
 import { WELCOME_DARK_CSS } from './welcome-theme';
 
 export const metadata: Metadata = {
@@ -65,8 +66,9 @@ export default async function WelcomePage() {
     worldEvents: supabaseConfigured && process.env.MARKET_STORY_WORLD_EVENTS_ENABLED === 'true',
   });
   return (
-    <main className="welcome-page relative min-h-screen overflow-hidden bg-[#F7F6F2] text-[#0E1E3A]">
+    <main data-follows-text className="welcome-page relative min-h-screen overflow-hidden bg-[#F7F6F2] text-[#0E1E3A]">
       <style>{WELCOME_DARK_CSS}</style>
+      <style>{WELCOME_TEXT_CSS}</style>
       {/* Ambient brand glow + light geometric texture - premium, never busy */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden">
         <div className="absolute -left-32 -top-32 h-96 w-96 rounded-full bg-[#1E63FF]/10 blur-3xl" />
@@ -125,7 +127,7 @@ export default async function WelcomePage() {
             </h1>
             <p className="mt-[14px] max-w-[400px] text-[18px] leading-normal text-[#4a5a72]">Self-driving research on US-listed stocks.</p>
 
-            <div className="mt-[22px] grid gap-2 min-[360px]:grid-cols-2">
+            <div data-stack className="mt-[22px] grid gap-2 min-[360px]:grid-cols-2">
               <Link href={setupHref} className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-control bg-gradient-to-r from-[#5b7cf0] via-[#43d18b] to-[#f3a33a] px-2 text-base font-semibold text-[#07090c] shadow-[0_8px_22px_-12px_rgba(30,99,255,0.55)] transition hover:brightness-105">
                 {setupLabel} <ArrowRight size={17} aria-hidden="true" />
               </Link>

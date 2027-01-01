@@ -293,7 +293,7 @@ export function HoldingsEditor({ data }: { data: DashboardData }) {
 
   if (screen.name === 'import') {
     return (
-      <div ref={top} tabIndex={-1} className={frame}>
+      <div ref={top} tabIndex={-1} data-follows-text className={frame}>
         <PageHeader title="Import from a broker" onBack={back} />
         <ImportHoldings held={rows} onView={back} onSaving={setBusy} />
       </div>
@@ -303,7 +303,7 @@ export function HoldingsEditor({ data }: { data: DashboardData }) {
   if (screen.name === 'remove') {
     const { row } = screen;
     return (
-      <div ref={top} tabIndex={-1} className={frame}>
+      <div ref={top} tabIndex={-1} data-follows-text className={frame}>
         <PageHeader title={`Remove ${row.symbol}?`} onBack={back} />
         <p className="text-body text-ink-2">
           {shares(row.quantity)} shares{row.price > 0 ? ` bought at ${money(row.price, row.symbol)}` : ', no cost saved'}. This takes it out of your holdings.
@@ -321,7 +321,7 @@ export function HoldingsEditor({ data }: { data: DashboardData }) {
     const title = editing ? `Edit ${symbol}` : 'Add holding';
     const notesAllowed = !editing?.id;
     return (
-      <div ref={top} tabIndex={-1} className={frame}>
+      <div ref={top} tabIndex={-1} data-follows-text className={frame}>
         <PageHeader title={title} onBack={back} />
         <form noValidate onSubmit={(event) => { event.preventDefault(); void save(); }}>
           <fieldset disabled={busy} className="grid min-w-0 gap-3">
@@ -343,7 +343,7 @@ export function HoldingsEditor({ data }: { data: DashboardData }) {
                   <div className="absolute top-full z-20 mt-1 w-full rounded-panel border border-line-strong bg-panel shadow-lg">
                     {suggestions.map((stock) => (
                       <button
-                        key={stock.symbol} type="button"
+                        key={stock.symbol} type="button" data-fact-row
                         className="flex min-h-11 w-full items-center gap-2 px-2 py-1.5 text-left hover:bg-well"
                         onMouseDown={(event) => event.preventDefault()}
                         onClick={() => {
@@ -354,7 +354,7 @@ export function HoldingsEditor({ data }: { data: DashboardData }) {
                       >
                         <TickerLogo symbol={stock.symbol} companyName={stock.name} size={24} />
                         <span className="text-sub font-semibold text-ink">{stock.symbol}</span>
-                        <span className="truncate text-xs text-ink-3">{stock.name}</span>
+                        <span data-row-words data-whole-line className="truncate text-xs text-ink-3">{stock.name}</span>
                         <SuggestionNote stock={stock} />
                       </button>
                     ))}
@@ -420,7 +420,7 @@ export function HoldingsEditor({ data }: { data: DashboardData }) {
     </div>
   );
   return (
-    <div ref={top} tabIndex={-1} className={frame}>
+    <div ref={top} tabIndex={-1} data-follows-text className={frame}>
       <PageHeader title="Your holdings" backHref="/portfolio" />
       {done && <p role="status" className="text-sub text-positive">{done}</p>}
       {readFeedback && <p role="status" className="text-sub text-ink-2">{readFeedback}</p>}

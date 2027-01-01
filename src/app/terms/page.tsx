@@ -3,6 +3,7 @@ import type { Metadata } from 'next';
 import { LegalFrame, LegalSection } from '@/components/legal/LegalFrame';
 import { BRAND_NAME } from '@/lib/brand';
 import { LEGAL_UPDATED } from '@/app/privacy/policy-date';
+import { SupportAddress } from '@/app/support/SupportAddress';
 
 export const metadata: Metadata = {
   title: 'Terms of Service',
@@ -83,7 +84,7 @@ export default function TermsPage() {
         <p>
           Questions about these terms:{' '}
           <a href={`mailto:${SUPPORT_EMAIL}`} className={CONTACT_LINK}>
-            {SUPPORT_EMAIL}
+            <span><SupportAddress /></span>
           </a>
         </p>
         <p className="flex flex-wrap gap-x-4 pt-1">

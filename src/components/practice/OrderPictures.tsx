@@ -95,9 +95,9 @@ export function KindRow({ picked = false, disabled, onClick, ...row }: KindRowPr
   const Mark = picked ? ChevronDown : ChevronRight;
   return (
     <li className="border-b border-line last:border-b-0">
-      <button type="button" onClick={onClick} disabled={disabled} aria-label={picked ? [`${name}.`, ...lines, 'Change the kind of order'].join(' ') : undefined} className="flex min-h-[88px] w-full items-center gap-3 py-2 text-left transition hover:bg-panel">
+      <button type="button" onClick={onClick} disabled={disabled} aria-label={picked ? [`${name}.`, ...lines, 'Change the kind of order'].join(' ') : undefined} data-fact-row className="flex min-h-[88px] w-full items-center gap-3 py-2 text-left transition hover:bg-panel">
         {row.kind === 'market' || !row.sale ? <KindPicture kind={row.kind as OrderKind} opens={row.opens} /> : <SalePicture kind={row.kind} />}
-        <span className="min-w-0 flex-1">
+        <span data-row-words className="min-w-0 flex-1">
           <span className="block text-[16px] font-semibold leading-6 text-ink">{name}</span>
           {lines.map((line) => <span key={line} className="block text-sub text-ink-2">{line}</span>)}
         </span>

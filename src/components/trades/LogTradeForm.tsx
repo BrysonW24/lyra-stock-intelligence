@@ -352,7 +352,7 @@ export function LogTradeForm({
         />
       )}
       {box(fields[0])}
-      <div className="grid grid-cols-2 items-start gap-[8px]">
+      <div data-stack className="grid grid-cols-2 items-start gap-[8px]">
         {box(fields[1])}
         {box(fields[2])}
       </div>

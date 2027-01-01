@@ -122,7 +122,7 @@ function NothingFinished({ trades, now }: { trades: readonly PretendTrade[]; now
 
 export function PracticeReviewView({ read, notes, open, onRetry, now = new Date() }: { read: PretendTradesState; notes: TradeNotesState; open: OpenGroup; onRetry: () => void; now?: Date }) {
   const frame = (sub: string, inside: ReactNode) => (
-    <div className="mx-auto max-w-[1160px] space-y-[12px] pb-28 xl:pb-6">
+    <div data-follows-text className="mx-auto max-w-[1160px] space-y-[12px] pb-28 xl:pb-6">
       <PageHeader title="Practice review" sub={`Pretend money · ${sub}`} backHref="/trades" />
       {inside}
     </div>
@@ -172,7 +172,7 @@ export function PracticeReviewView({ read, notes, open, onRetry, now = new Date(
   );
   if (!group) return frame(finishedWords(count), lists);
   return (
-    <div className="mx-auto max-w-[1160px] space-y-[12px] pb-28 xl:pb-6">
+    <div data-follows-text className="mx-auto max-w-[1160px] space-y-[12px] pb-28 xl:pb-6">
       {/* One name at a time: the group's own on a phone, where it is the whole screen, and the page's on a laptop. */}
       <div className="lg:hidden"><PageHeader title={group.name} sub={finishedWords(group.trades.length)} backHref={REVIEW_PAGE} /></div>
       <div className="max-lg:hidden"><PageHeader title="Practice review" sub={`Pretend money · ${finishedWords(count)}`} backHref="/trades" /></div>
