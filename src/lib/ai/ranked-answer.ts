@@ -16,7 +16,7 @@
  * goes on as it did.
  */
 import { adviceRefusal } from '@/lib/ai/advice-question';
-import { askedNames, writtenNames } from '@/lib/ai/asked-names';
+import { ALSO_CALLED, askedNames, writtenNames } from '@/lib/ai/asked-names';
 import { writtenDay } from '@/lib/local-day';
 import { stoppedModel } from '@/lib/models/standing';
 import { FACTORS, type CompanyFactors, type Factor, type FactorReading, type MissingReason } from '@/lib/research/factors';
@@ -56,7 +56,7 @@ const RANKS = /\brank(?:s|ed|ing|ings)?\b/i;
 const ASSESSES = /\bassess(?:es|ed|ment|ments)?\b/i;
 const STANDS_OUT = /\b(?:top|best|strongest|highest|leading)\b/i;
 const COMPANIES = /\b(?:compan(?:y|ies)|stocks?|shares|names|businesses)\b/i;
-const ALL_OF_THEM = /\b(?:whole|entire|full) (?:database|universe|scan|list)\b|\bevery (?:company|stock|name)\b|\ball (?:of )?(?:the |your |lyra['\u2019]s )?(?:companies|stocks|names)\b/i;
+const ALL_OF_THEM = /\b(?:whole|entire|full) (?:database|universe|scan|list)\b|\bevery (?:company|stock|name)\b|\ball (?:of )?(?:the |your |lyra['\u2019]s )?(?:companies|stocks|names)\b|\brank (?:everything|them all|all of them|it all|the lot)\b/i;
 /** Another list, one of the scan's own readings, or the reader's own book: those go where they went before. */
 const ANOTHER_SUBJECT = new RegExp(
   [
@@ -126,7 +126,9 @@ const wordsOf = (text: string): string[] => text.replace(/['\u2019]s\b/g, '').re
 
 /** The words left, as written, once the view, the ranking's own words and these companies are taken out. None left: it asks only the ranking. */
 function wordsBeside(asked: string, named: readonly Named[]): string[] {
-  const names = new Set(named.flatMap(({ symbol, companyName }) => [...wordsOf(symbol), ...writtenNames(companyName).flatMap(wordsOf)]).map((word) => word.toLowerCase()));
+  // What people call a company is its name too: "TSMC" found Taiwan Semiconductor, then stood here as a word the
+  // ranking had no use for, and "Where does TSMC rank?" went to a model that said it had no rank (live walk, 1 January 2027).
+  const names = new Set(named.flatMap(({ symbol, companyName }) => [...wordsOf(symbol), ...writtenNames(companyName).flatMap(wordsOf), ...(ALSO_CALLED[symbol] ?? []).flatMap(wordsOf)]).map((word) => word.toLowerCase()));
   // "US" in capitals is the country, not "show us".
   return wordsOf(without(asked, [ALL_OF_THEM, WHERE_IT_IS_KEPT, ...VIEW_SAID.map(([, said]) => said)])).filter((word) => word === 'US' || (!PLAIN.has(word.toLowerCase()) && !names.has(word.toLowerCase())));
 }
@@ -163,8 +165,8 @@ export function rankingAsk(question: string, scanned: readonly Named[], known: r
   const named = scanned.filter((row) => symbols.includes(row.symbol));
   const ranks = RANKS.test(asked);
   const aboutCompanies = ranks
-    ? // "Where do I rank?" names no company and speaks of none.
-      symbols.length > 0 || COMPANIES.test(asked) || THE_RANKING.test(asked)
+    ? // "Where do I rank?" names no company and speaks of none. "Rank the whole database" speaks of them all.
+      symbols.length > 0 || COMPANIES.test(asked) || THE_RANKING.test(asked) || ALL_OF_THEM.test(asked)
     : ASSESSES.test(asked)
       ? // "Assess Micron" is about one company. With no name it could be about anything.
         symbols.length > 0
