@@ -55,12 +55,24 @@ describe('counting the store\'s requests', () => {
     expect(sent.length - 2000).toBeLessThan(20);
   });
 
-  it('counts nothing off the live site, and nothing the store turned away', async () => {
+  it('counts Solo, which Vercel runs as a preview, in the same total', async () => {
     vi.spyOn(Math, 'random').mockReturnValue(0);
     vi.stubEnv('VERCEL_ENV', 'preview');
-    const preview = store();
+    const sent = store();
     await upstashCommand(['GET', 'x']);
-    expect(preview).toHaveLength(1);
+    expect(sent.filter(isCount).map(({ body }) => (body as unknown[][])[0])).toEqual([['INCRBY', 'lyra:store-use:2026-12', 502]]);
+  });
+
+  it.each(['development', ''])('counts nothing on a developer\'s machine (%s)', async (where) => {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    vi.stubEnv('VERCEL_ENV', where);
+    const sent = store();
+    await upstashCommand(['GET', 'x']);
+    expect(sent).toHaveLength(1);
+  });
+
+  it('counts nothing the store turned away', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
     vi.stubEnv('VERCEL_ENV', 'production');
     const refused = store(() => new Response('{"error":"ERR max requests limit exceeded."}', { status: 400 }));
     await expect(upstashCommand(['GET', 'x'])).rejects.toThrow();
