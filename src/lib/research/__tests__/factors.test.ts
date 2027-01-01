@@ -7,8 +7,8 @@ import { rank } from '../rank';
 const NOW = new Date('2026-12-30T22:30:00Z');
 const SYMBOLS = ['A', 'B', 'C', 'D', 'E', 'F'];
 /** Nothing stored, and every read answered. */
-const EMPTY: StoredFactors = { symbols: SYMBOLS, scores: [], company: [], funds: [], insiders: [], research: [], sessions: new Map(), news: [], closes: [] };
-const NOT_READ: StoredFactors = { symbols: SYMBOLS, scores: null, company: null, funds: null, insiders: null, research: null, sessions: null, news: null, closes: null };
+const EMPTY: StoredFactors = { symbols: SYMBOLS, scores: [], company: [], funds: [], insiders: [], research: [], sessions: new Map(), news: [], industries: [], closes: [] };
+const NOT_READ: StoredFactors = { symbols: SYMBOLS, scores: null, company: null, funds: null, insiders: null, research: null, sessions: null, news: null, industries: null, closes: null };
 
 const readingsOf = (factor: Factor, stored: Partial<StoredFactors>, instruments?: readonly WorldInstrument[]) =>
   Object.fromEntries(companyFactors({ ...EMPTY, ...stored }, NOW, instruments).map((row) => [row.symbol, row.readings[FACTORS.indexOf(factor)]!]));
@@ -111,12 +111,13 @@ describe('the nine factors', () => {
     const series = (last: number, first = '2026-10-02', latest = '2026-12-30'): StoredSeries => ({ latest, bars: { closes: [100, 100 + last], times: [day(first), day(latest)], timezone: 'UTC', period: null } });
     const sessions = new Map(each([0, 10, 20, 30, 40, 50], (symbol, last) => [symbol, series(last)] as const));
 
-    it('are the others\' moves, never its own', () => {
+    it('give everyone in a group its one figure, with the others\' moves kept beside it', () => {
       const read = readingsOf('chain', { symbols: [...SYMBOLS, 'X', 'Z'], sessions }, instruments);
       expect(read.A!.figures.othersMovedPct).toBeCloseTo(30, 10);
       expect(read.F!.figures.othersMovedPct).toBeCloseTo(20, 10);
-      // The one that rose most has the weakest neighbours here.
-      expect(read.F!.value).toBe(-1);
+      // Placed by the others' moves, the one that rose most would be last.
+      expect(SYMBOLS.map((symbol) => read[symbol]!.figures.groupMovedPct)).toEqual(SYMBOLS.map(() => 25));
+      expect(SYMBOLS.map((symbol) => read[symbol]!.value)).toEqual(SYMBOLS.map(() => 0));
       expect(read.X).toMatchObject({ value: null, missing: 'not-applicable' });
       expect(readingsOf('theme', { symbols: ['X'], sessions }, instruments).X).toMatchObject({ value: null, missing: 'not-collected' });
     });
@@ -124,6 +125,61 @@ describe('the nine factors', () => {
     it('leave out a neighbour with a short or old history', () => {
       const uneven = new Map(sessions).set('E', series(900, '2026-12-01')).set('F', series(900, '2026-10-02', '2026-12-10'));
       expect(readingsOf('chain', { sessions: uneven }, instruments).A!.figures.othersMovedPct).toBeCloseTo(20, 10);
+    });
+
+    it('theme: everyone in a theme has its one figure and place, however each did', () => {
+      const cyber = ['U', 'V', 'W', 'Y'];
+      const listed = [...instruments, ...cyber.map((symbol) => stock(symbol, ['cyber']))];
+      const both = new Map([...sessions, ...[30, 60, 40, 50].map((last, i) => [cyber[i]!, series(last)] as const)]);
+      const read = readingsOf('theme', { symbols: [...SYMBOLS, ...cyber], sessions: both }, listed);
+      expect(SYMBOLS.map((symbol) => read[symbol]!.figures.groupMovedPct)).toEqual(SYMBOLS.map(() => 25));
+      expect(new Set(SYMBOLS.map((symbol) => read[symbol]!.value)).size).toBe(1);
+      expect(new Set(cyber.map((symbol) => read[symbol]!.value)).size).toBe(1);
+      expect(read.U!.figures.groupMovedPct).toBe(45);
+      expect(read.U!.value).toBeGreaterThan(read.F!.value!);
+    });
+
+    it('joins a company to the row of its other ticker', () => {
+      const listed = [...instruments.slice(0, 5), { ...instruments[5]!, symbol: 'F.AS', alsoListed: ['F'] }, instruments[6]!];
+      const home = new Map([...sessions].map(([symbol, one]) => [symbol === 'F' ? 'F.AS' : symbol, one] as const));
+      const read = readingsOf('theme', { sessions: home }, listed);
+      expect(read.F!.figures).toEqual(readingsOf('theme', { sessions }, instruments).F!.figures);
+      // Its own home listing is not one of the others.
+      expect(read.F!.figures.othersMovedPct).toBeCloseTo(20, 10);
+    });
+  });
+
+  describe('theme: a company in no theme', () => {
+    const bar = (symbol: string, last: number, first = '2026-10-02') => [[first, 100], ['2026-12-30', 100 + last]].map(([date, close]) => ({ symbol, candle_time: `${date}T19:30:00Z`, close: close! }));
+    const window = new Map<string, StoredSeries>([['^IDX', { latest: '2026-12-30', bars: { closes: [1, 1], times: [Date.parse('2026-10-02T12:00:00Z') / 1000, Date.parse('2026-12-30T12:00:00Z') / 1000], timezone: 'UTC', period: null } }]]);
+    const inMedia = (symbols: readonly string[]) => symbols.map((symbol) => ({ symbol, industry: 'Media' }));
+    const closes = [0, 10, 20, 30, 40, 50].flatMap((last, i) => bar(SYMBOLS[i]!, last));
+
+    it('takes how far its industry moved, the same for everyone in it', () => {
+      const read = readingsOf('theme', { sessions: window, closes, industries: inMedia(SYMBOLS) }, []);
+      expect(read.A).toMatchObject({ value: 0, missing: null, asOf: '2026-12-30', publicOn: '2026-12-30' });
+      expect(read.A!.figures).toEqual({ groupMovedPct: expect.closeTo(25, 10), othersMovedPct: expect.closeTo(30, 10), industryOthers: 5 });
+      expect(read.F!.value).toBe(0);
+    });
+
+    it('has none with fewer than five others, or with no industry held', () => {
+      const read = readingsOf('theme', { sessions: window, closes, industries: [...inMedia(SYMBOLS.slice(0, 5)), { symbol: 'F', industry: null }] }, []);
+      expect(read.A).toMatchObject({ value: null, missing: 'not-collected', figures: {} });
+      expect(read.F).toMatchObject({ value: null, missing: 'not-collected', figures: {} });
+    });
+
+    it('counts two listings of one company once, and leaves out a short history', () => {
+      const symbols = [...SYMBOLS, 'G', 'H'];
+      const stored = { symbols, sessions: window, closes: [...closes, ...bar('G', 900), ...bar('H', 900, '2026-12-01')], industries: inMedia(symbols) };
+      const joined = [{ symbol: 'F', kind: 'stock', alsoListed: ['G'] }] as unknown as WorldInstrument[];
+      expect(readingsOf('theme', stored, joined).A!.figures).toMatchObject({ groupMovedPct: expect.closeTo(25, 10), industryOthers: 5 });
+      // Neither listing counts the other among its others.
+      expect(readingsOf('theme', stored, joined).G!.figures).toMatchObject({ othersMovedPct: expect.closeTo(20, 10), industryOthers: 5 });
+    });
+
+    it('is unread, not missing, when the industries or the prices did not load', () => {
+      expect(readingsOf('theme', { sessions: window, closes, industries: null }, []).A!.missing).toBe('not-read');
+      expect(readingsOf('theme', { sessions: window, closes: null, industries: inMedia(SYMBOLS) }, []).A!.missing).toBe('not-read');
     });
   });
 
@@ -214,6 +270,7 @@ describe('readStoredFactors', () => {
     expect(db.asked).toContainEqual(['stock_tickers', 'eq', 'scan_enabled', true]);
     expect(db.asked).toContainEqual(['ticker_news_map', 'lte', 'published_at', NOW.toISOString()]);
     expect(db.asked).toContainEqual(['company_facts', 'lte', 'read_at', NOW.toISOString()]);
+    expect(db.asked).toContainEqual(['reference_stocks', 'in', 'symbol', ['A', 'B']]);
     const bars = db.asked.filter(([table, step]) => table === 'stock_candles' && step === 'in').flatMap((call) => call[3] as string[]);
     expect(Math.min(...bars.map((at) => Date.parse(at)))).toBeGreaterThanOrEqual(NOW.getTime() - 180 * 86_400_000);
   });

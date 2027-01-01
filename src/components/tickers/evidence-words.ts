@@ -25,7 +25,7 @@ const KIND: Record<Factor, { name: string; source: string; none: string; unfit: 
   insiders: { name: 'Insiders', source: 'SEC Form 4 filings', none: 'No insider filings held', unfit: 'Does not fit this company' },
   awards: { name: 'US contracts', source: 'USAspending.gov', none: 'No match in US contract records', unfit: 'Does not fit this company' },
   chain: { name: 'Supply chain', source: 'Closes of linked companies', none: 'Too few linked companies have prices', unfit: 'On no supply chain link Lyra follows' },
-  theme: { name: 'Theme', source: 'Closes of others in its themes', none: 'Too few companies in its themes have prices', unfit: 'In no theme Lyra follows' },
+  theme: { name: 'Theme', source: 'Closes of its theme or industry', none: 'Too few companies in its industry to compare', unfit: 'Does not fit this company' },
   news: { name: 'News', source: 'Headlines, 10 days', none: 'No headlines in 10 days', unfit: 'Does not fit this company' },
   downside: { name: 'Biggest fall', source: 'Closing prices, 180 days', none: 'No closing prices held', unfit: 'Less than 180 days of prices' },
 };

@@ -47,7 +47,7 @@ type Horizon = Parameters<typeof rank>[1];
 export const HORIZONS = ['recovery', 'six-month', 'three-year'] as const satisfies readonly Horizon[];
 
 /** Every part of the read. One that did not answer is null, and the day is not saved. */
-const PARTS = ['scores', 'company', 'funds', 'insiders', 'research', 'sessions', 'news', 'closes'] as const satisfies readonly (keyof StoredFactors)[];
+const PARTS = ['scores', 'company', 'funds', 'insiders', 'research', 'sessions', 'news', 'industries', 'closes'] as const satisfies readonly (keyof StoredFactors)[];
 type Part = (typeof PARTS)[number];
 
 /** The last hourly bar starts half an hour before the close, on a short day too. */

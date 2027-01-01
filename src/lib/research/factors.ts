@@ -17,8 +17,10 @@
  *   No trades is nought: the filings were read.
  * - awards: net US federal contract dollars over two years, against the company's market value. None won is nought, but
  *   only for a company that was matched to a contract record.
- * - chain: how far the other companies on its links of the AI supply chain have moved over about three months.
- * - theme: the same for the other companies in its wider themes. The company's own price is in neither.
+ * - chain: how far its links of the AI supply chain have moved over about three months.
+ * - theme: the same for its wider themes, or for its industry when it is in no theme.
+ *   In both, everyone in a group has the group's one figure, so equal places. Without its own price each would have a
+ *   slightly different one, in the exact reverse of how they did: the company that fell most would have the best others.
  * - news: the average tone of its headlines over ten days, as Lyra's own word count scored them. No longer, because
  *   the nightly clean-up keeps only those days of them (ticker_news_map in scripts/prune-old-rows.sql).
  * - downside: the deepest fall from a high, on closing prices over 180 days. The smallest fall is best. No longer,
@@ -43,7 +45,7 @@ import type { RankingInput } from './rank';
  * The name of these rules. Change it in the same commit as any change to how a figure is worked out, placed, aged or
  * sourced: a saved result is only comparable with others under the same name.
  */
-export const FACTORS_VERSION = 'factors-1';
+export const FACTORS_VERSION = 'factors-2';
 
 /** In the order rank.ts weighs them. */
 export const FACTORS = ['technical', 'financial', 'funds', 'insiders', 'awards', 'chain', 'theme', 'news', 'downside'] as const;
@@ -93,8 +95,8 @@ const SOURCES: Record<Factor, string> = {
   funds: 'SEC 13F filings',
   insiders: 'SEC Form 4 filings',
   awards: 'USAspending.gov',
-  chain: 'Daily closes of the other companies on its supply chain links',
-  theme: 'Daily closes of the other companies in its themes',
+  chain: 'Daily closes of the companies on its supply chain links',
+  theme: 'Daily closes of the companies in its themes, or in its industry when it is in no theme',
   news: 'Stored headlines, tone scored by Lyra',
   downside: 'Stored closing prices',
 };
@@ -134,6 +136,8 @@ export interface StoredFactors {
   research: readonly { symbol: string; predicted_at: string; market_cap: Numeric; domains: unknown }[] | null;
   sessions: ReadonlyMap<string, StoredSeries> | null;
   news: readonly { ticker: string | null; published_at: string; created_at: string | null; sentiment_score: Numeric }[] | null;
+  /** Finnhub's industry for each company, from the weekly list. */
+  industries: readonly { symbol: string; industry: string | null }[] | null;
   /** The bar that closed each trading day of the last year. */
   closes: readonly { symbol: string; candle_time: string; close: Numeric }[] | null;
 }
@@ -282,16 +286,36 @@ function awards({ research }: StoredFactors, now: Date): Finder {
   };
 }
 
+interface Moved {
+  pct: number;
+  /** The day of its newest price. */
+  latest: string;
+}
+
+/** When the stored window of daily closes begins, in milliseconds. */
+const windowStart = (sessions: ReadonlyMap<string, StoredSeries>) =>
+  [...sessions.values()].map((s) => s.bars.times[0]! * 1000).filter(Number.isFinite).reduce((a, b) => Math.min(a, b), Infinity);
+
 /** How far each company moved over the stored window, for those with prices over all of it. */
-function moves(sessions: ReadonlyMap<string, StoredSeries>, now: Date): Map<string, { pct: number; latest: string }> {
-  const starts = [...sessions.values()].map((s) => s.bars.times[0]!).filter(Number.isFinite);
-  const from = starts.reduce((a, b) => Math.min(a, b), Infinity) + (NIGHTLY_DAYS * DAY_MS) / 1000;
-  const found = new Map<string, { pct: number; latest: string }>();
+function moves(sessions: ReadonlyMap<string, StoredSeries>, now: Date): Map<string, Moved> {
+  const from = windowStart(sessions) + NIGHTLY_DAYS * DAY_MS;
+  const found = new Map<string, Moved>();
   for (const [symbol, { bars, latest }] of sessions) {
     const [first, last] = [bars.closes[0]!, bars.closes[bars.closes.length - 1]!];
-    if (bars.times[0]! <= from && first > 0 && last > 0 && ageDays(latest, now) <= NIGHTLY_DAYS + 1) found.set(symbol, { pct: (last / first - 1) * 100, latest });
+    if (bars.times[0]! * 1000 <= from && first > 0 && last > 0 && ageDays(latest, now) <= NIGHTLY_DAYS + 1) found.set(symbol, { pct: (last / first - 1) * 100, latest });
   }
   return found;
+}
+
+/** The instrument a company is listed as: its own ticker, or the one that says it is also listed under it. */
+const instrumentOf = (symbol: string, stocks: readonly WorldInstrument[]) =>
+  stocks.find((i) => i.symbol === symbol) ?? stocks.find((i) => i.alsoListed?.includes(symbol));
+
+/** `all` holds the company itself when it has a price, in the same order for every member, so one group is one figure. */
+function groupFigures(groups: readonly { all: readonly Moved[]; others: readonly Moved[] }[]): { figures: Record<string, number> } & Dates {
+  const average = (of: 'all' | 'others') => mean(groups.map((group) => mean(group[of].map((m) => m.pct))));
+  const days = groups.flatMap(({ all }) => all.map((m) => m.latest)).sort();
+  return { figures: { groupMovedPct: average('all'), othersMovedPct: average('others') }, asOf: days[0]!, publicOn: days[days.length - 1]!, readAt: null };
 }
 
 function neighbours({ sessions }: StoredFactors, now: Date, wanted: (theme: string) => boolean, instruments: readonly WorldInstrument[]): Finder {
@@ -299,14 +323,56 @@ function neighbours({ sessions }: StoredFactors, now: Date, wanted: (theme: stri
   const moved = moves(sessions, now);
   const stocks = instruments.filter((i) => i.kind === 'stock');
   return (symbol) => {
-    const themes = (stocks.find((i) => i.symbol === symbol)?.themes ?? []).filter(wanted);
+    const own = instrumentOf(symbol, stocks);
+    const themes = (own?.themes ?? []).filter(wanted);
     if (!themes.length) return { missing: 'not-applicable' };
     const groups = themes
-      .map((theme) => stocks.filter((i) => i.symbol !== symbol && i.themes?.includes(theme)).flatMap((i) => moved.get(i.symbol) ?? []))
-      .filter((group) => group.length >= MIN_NAMES);
-    if (!groups.length) return NONE;
-    const days = groups.flat().map((m) => m.latest).sort();
-    return { figures: { othersMovedPct: mean(groups.map((group) => mean(group.map((m) => m.pct)))) }, asOf: days[0]!, publicOn: days[days.length - 1]!, readAt: null };
+      .map((theme) => {
+        const members = stocks.filter((i) => i.themes?.includes(theme));
+        return { all: members.flatMap((i) => moved.get(i.symbol) ?? []), others: members.filter((i) => i !== own).flatMap((i) => moved.get(i.symbol) ?? []) };
+      })
+      .filter(({ others }) => others.length >= MIN_NAMES);
+    return groups.length ? groupFigures(groups) : NONE;
+  };
+}
+
+/** How far a company's industry has moved among the scanned companies, over the same window as the themes. */
+function industry({ symbols, sessions, closes, industries }: StoredFactors, now: Date, instruments: readonly WorldInstrument[]): Finder {
+  if (!sessions || !closes || !industries) return unread;
+  const start = windowStart(sessions);
+  const stocks = instruments.filter((i) => i.kind === 'stock');
+  // Two listings of one company count once.
+  const companyOf = (symbol: string) => instrumentOf(symbol, stocks)?.symbol ?? symbol;
+  const industryOf = new Map(industries.flatMap((row) => (row.industry?.trim() ? [[row.symbol, row.industry.trim()] as const] : [])));
+  const groups = new Map<string, Map<string, Moved>>();
+  const bars = barsSince(closes, start);
+  for (const symbol of new Set(symbols)) {
+    const [name, own] = [industryOf.get(symbol), bars.get(symbol)];
+    if (!name || !own) continue;
+    const [first, last] = [own[0]!, own[own.length - 1]!];
+    const at = new Date(last.at).toISOString();
+    if (first.at > start + NIGHTLY_DAYS * DAY_MS || ageDays(at, now) > NIGHTLY_DAYS + 1) continue;
+    const group = groups.get(name) ?? new Map<string, Moved>();
+    if (!group.has(companyOf(symbol))) group.set(companyOf(symbol), { pct: (last.close / first.close - 1) * 100, latest: marketDay(at) });
+    groups.set(name, group);
+  }
+  return (symbol) => {
+    const group = groups.get(industryOf.get(symbol) ?? '');
+    if (!group) return NONE;
+    const others = [...group].filter(([company]) => company !== companyOf(symbol)).map(([, moved]) => moved);
+    // The industry page's own limit: under five others there is no comparison.
+    if (others.length < MIN_PEERS) return NONE;
+    const { figures, ...dates } = groupFigures([{ all: [...group.values()], others }]);
+    return { figures: { ...figures, industryOthers: others.length }, ...dates };
+  };
+}
+
+/** Its themes' figure, and its industry's when there is none. */
+function theme(stored: StoredFactors, now: Date, wanted: (theme: string) => boolean, instruments: readonly WorldInstrument[]): Finder {
+  const [byTheme, byIndustry] = [neighbours(stored, now, wanted, instruments), industry(stored, now, instruments)];
+  return (symbol) => {
+    const found = byTheme(symbol);
+    return 'figures' in found || found.missing === 'not-read' ? found : byIndustry(symbol);
   };
 }
 
@@ -335,14 +401,20 @@ export function deepestFall(closes: readonly number[]): number {
   return worst;
 }
 
-function downside({ closes }: StoredFactors, now: Date): Finder {
-  if (!closes) return unread;
+/** Each company's closing prices from this moment on, oldest first. */
+function barsSince(closes: NonNullable<StoredFactors['closes']>, since: number): Map<string, { at: number; close: number }[]> {
   const bySymbol = new Map<string, { at: number; close: number }[]>();
   for (const row of closes) {
     const [at, close] = [Date.parse(row.candle_time), num(row.close)];
-    if (Number.isFinite(at) && at >= now.getTime() - DOWNSIDE_DAYS * DAY_MS && close !== null && close > 0) bySymbol.set(row.symbol, [...(bySymbol.get(row.symbol) ?? []), { at, close }]);
+    if (Number.isFinite(at) && at >= since && close !== null && close > 0) bySymbol.set(row.symbol, [...(bySymbol.get(row.symbol) ?? []), { at, close }]);
   }
   for (const bars of bySymbol.values()) bars.sort((a, b) => a.at - b.at);
+  return bySymbol;
+}
+
+function downside({ closes }: StoredFactors, now: Date): Finder {
+  if (!closes) return unread;
+  const bySymbol = barsSince(closes, now.getTime() - DOWNSIDE_DAYS * DAY_MS);
   const start = [...bySymbol.values()].reduce((first, bars) => Math.min(first, bars[0]!.at), Infinity);
   return (symbol) => {
     const bars = bySymbol.get(symbol);
@@ -364,8 +436,8 @@ const PLACED: Record<Factor, readonly string[]> = {
   funds: ['netFunds'],
   insiders: ['balance'],
   awards: ['shareOfValuePct'],
-  chain: ['othersMovedPct'],
-  theme: ['othersMovedPct'],
+  chain: ['groupMovedPct'],
+  theme: ['groupMovedPct'],
   news: ['averageTone'],
   downside: ['deepestFallPct'],
 };
@@ -380,7 +452,7 @@ export function companyFactors(stored: StoredFactors, now: Date, instruments: re
     insiders: insiders(stored, now),
     awards: awards(stored, now),
     chain: neighbours(stored, now, isLink, instruments),
-    theme: neighbours(stored, now, (theme) => !isLink(theme), instruments),
+    theme: theme(stored, now, (id) => !isLink(id), instruments),
     news: news(stored, now),
     downside: downside(stored, now),
   };
@@ -477,15 +549,16 @@ export async function readStoredFactors(
   };
 
   // Twice the limit is asked for, so a figure that has just gone too old is told from one never held.
-  const [scores, company, funds, insiders, research, news, closes, series] = await Promise.all([
+  const [scores, company, funds, insiders, research, news, industries, closes, series] = await Promise.all([
     all<NonNullable<StoredFactors['scores']>[number]>('stock_signal_scores', 'symbol,candle_time,final_score', ['candle_time', 'symbol'], (q) => q.eq('timeframe', '1h').in('candle_time', closingBars(now, NIGHTLY_DAYS * 2))),
     all<NonNullable<StoredFactors['company']>[number]>('fundamental_snapshots', 'symbol,snapshot_date,read_at,revenue_growth_yoy,operating_margin', ['snapshot_date', 'symbol'], (q) => q.gte('snapshot_date', dayOf(since(NIGHTLY_DAYS * 2))).lte('snapshot_date', dayOf(until))),
     all<NonNullable<StoredFactors['funds']>[number]>('investor_filings', 'manager_id,period_end,filing_date,fetched_at,positions', ['period_end', 'manager_id'], (q) => q.gte('period_end', oldestCountingPeriod(now))),
     all<NonNullable<StoredFactors['insiders']>[number]>('company_facts', 'symbol,as_of,read_at,value', ['symbol'], (q) => q.eq('fact', 'insiders').lte('read_at', until)),
     all<NonNullable<StoredFactors['research']>[number]>('emerging_winner_predictions', 'symbol,predicted_at,market_cap:payload->market_cap,domains:payload->domains', ['predicted_at', 'symbol'], (q) => q.in('symbol', symbols).gte('predicted_at', since(FACT_DAYS * 2)).lte('predicted_at', until)),
     all<NonNullable<StoredFactors['news']>[number]>('ticker_news_map', 'ticker,published_at,created_at,sentiment_score', ['published_at', 'id'], (q) => q.gte('published_at', since(NEWS_DAYS)).lte('published_at', until)),
+    all<NonNullable<StoredFactors['industries']>[number]>('reference_stocks', 'symbol,industry', ['symbol'], (q) => q.in('symbol', symbols)),
     storedCloses(),
     storedSessions(),
   ]);
-  return { symbols, scores, company, funds, insiders, research, sessions: series, news, closes };
+  return { symbols, scores, company, funds, insiders, research, sessions: series, news, industries, closes };
 }
