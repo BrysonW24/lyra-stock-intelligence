@@ -6,6 +6,10 @@ interface Report {
   publishedAt: string;
   symbols: string[];
   official?: boolean;
+  /** The outlet's own summary, where the page has it: what tells one story sent twice from two (sentTwiceKey). */
+  summary?: string;
+  /** Every company the story names, where the page lists it under only one of them. */
+  named?: readonly string[];
 }
 
 const COPY_WINDOW_MS = 6 * 60 * 60 * 1000;
@@ -96,6 +100,28 @@ function compactCopy(title: string, symbols: string[], a: string, b: string): bo
   return words.length >= 4 || (words.length === 3 && words.some((word) => /^\p{Sc}?[+-]?\d+(?:[.,]\d+)*(?:%|[kmbt]|bn)?$/u.test(word)));
 }
 
+/** Words a headline can gain or lose when it is put in another order: "says he should" and "says the chief should". */
+const SMALL_WORD = new Set(['a', 'an', 'the', 'he', 'she', 'they', 'it']);
+
+/**
+ * One outlet can send one story twice in the same second with its headline put in another order. What marks it: the
+ * outlet, the second, the companies, a whole summary and the headline's words are all the same. Null where that cannot
+ * be told. An outlet also sends different stories in one second and puts one standard summary under each, so a word
+ * that differs (a name, a figure, rose or fell) keeps two stories apart.
+ */
+function sentTwiceKey(report: Report, url: URL, time: number): string | null {
+  const summary = report.summary?.normalize('NFKC').replace(/\s+/g, ' ').trim() ?? '';
+  const outlet = outletKey(report.publisher?.trim().toLowerCase() ?? '');
+  const companies = [...(report.named ?? report.symbols)].sort();
+  const words = report.title.normalize('NFKC').toLowerCase().split(/\s+/)
+    .map((word) => word.replace(/^["'\u2018\u201c(]+|["'\u2019\u201d),.:;!?]+$/g, '')).filter((word) => word && !SMALL_WORD.has(word)).sort();
+  // A link to one part of a page is its own update. In a short headline, the order can be the news: who bought whom.
+  if (url.hash || !outlet || companies.length === 0 || words.length < 8 || CORRECTION_LABEL.test(report.title)) return null;
+  // A summary that is only a link, or a few words, can stand under any number of bulletins.
+  if (summary.split(' ').length < 10) return null;
+  return JSON.stringify([companies, outlet, time, summary, words]);
+}
+
 interface PageCopy { time: number; section: boolean; title: string }
 
 /**
@@ -162,6 +188,7 @@ export function groupReports<T>(items: readonly T[], describe: (item: T) => Repo
   const correctedAddresses = new Map<string, { title: string; direct: boolean }>();
   const pages = new Map<string, PageCopy[]>();
   const anchors = new Map<string, Set<string>>();
+  const sent = new Map<string, string>();
   const titles = new Map<string, { time: number; url: URL; title: string; publisher: string; group: ReportGroup<T> }[]>();
   const newest = items.map((item) => {
     const report = describe(item);
@@ -224,6 +251,10 @@ export function groupReports<T>(items: readonly T[], describe: (item: T) => Repo
         // Two anchor targets make a page ambiguous even if its bare URL ranks first.
         const current = { time, section: Boolean(url.hash), title };
         if (page && (anchors.get(page)?.size ?? 0) < 2 && pages.get(page)?.some((other) => samePageCopy(other, current))) continue;
+        const sentKey = rolling ? null : sentTwiceKey(report, url, time);
+        const sentAs = sentKey ? sent.get(sentKey) : undefined;
+        // Two stories under the very same headline are for the rules below, which look at their addresses.
+        if (sentAs !== undefined && sentAs !== title) continue;
         const detailed = title.split(' ').length >= 6;
         const duplicate = previous.find((other) => {
           if (other.time - time > COPY_WINDOW_MS) return false;
@@ -264,6 +295,7 @@ export function groupReports<T>(items: readonly T[], describe: (item: T) => Repo
           kept.push(current);
           pages.set(page, kept);
         }
+        if (sentKey && sentAs === undefined) sent.set(sentKey, title);
         previous.push({ time, url, title: report.title, publisher, group });
         titles.set(key, previous);
       }
