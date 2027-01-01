@@ -4,6 +4,7 @@ import { isTradingDayOn } from '@/lib/market-calendar';
 import { tradingDayAfter } from '@/lib/trading/pretend-trades';
 import { assessmentsFor, evenlyWeighted, type FactorDayRow } from '../assessment-rows';
 import { CHALLENGER, challenge } from '../challenger';
+import { predictionSnapshot } from '../prediction-snapshot';
 import type { Prices } from '../forward-test';
 
 const after = (day: string, sessions: number) => tradingDayAfter(day, sessions, 'US')!;
@@ -25,7 +26,9 @@ function history(moves: readonly { even: number; ranked: number; fund: number }[
     const start = after(day, 1);
     const end = after(start, 20);
     for (const symbol of [...EVEN, ...RANKED, ...REST]) {
-      rows.push({ day, symbol, revision: 0, factor_values: factorsOf(symbol), rules_version: 'v1', saved_at: `${day}T22:30:00Z` });
+      rows.push({ day, symbol, revision: 0, factor_values: factorsOf(symbol),
+        figures: { __predictions: predictionSnapshot(symbol, factorsOf(symbol)) },
+        rules_version: 'v1', saved_at: `${day}T22:30:00Z` });
       closes.set(`${symbol} ${start}`, 100);
       closes.set(`${symbol} ${end}`, 100 + (EVEN.includes(symbol) ? even : RANKED.includes(symbol) ? ranked : 0));
     }
@@ -95,7 +98,10 @@ describe('the challenger against the ranking', () => {
 
   it('is not ahead when both pick the same companies', () => {
     const { rows, prices } = history(six((i) => ({ even: 10 + (i % 3) / 2, ranked: 0 })));
-    const agreed = rows.map((row) => ({ ...row, factor_values: Array(9).fill(EVEN.includes(row.symbol) ? 1 : 0) }));
+    const agreed = rows.map((row) => {
+      const factor_values = Array(9).fill(EVEN.includes(row.symbol) ? 1 : 0);
+      return { ...row, factor_values, figures: { __predictions: predictionSnapshot(row.symbol, factor_values) } };
+    });
     expect(challenge(agreed, 'recovery', 'v1', prices, FROM)).toMatchObject({ verdict: 'not ahead', overRanking: { meanPct: 0 } });
   });
 });

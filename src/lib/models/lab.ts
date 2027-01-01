@@ -290,7 +290,7 @@ export const UNIVERSES: UniverseOption[] = [
     key: 'small-micro',
     label: 'Small + micro caps',
     real: true,
-    note: 'Real filter: keeps names under $2B market cap (Emerging Winner engine, where cap is sourced).',
+    note: 'Filters only companies available in this run with a sourced market cap under $2B. This is not the full small-company population.',
   },
 ];
 

@@ -4,6 +4,7 @@ import type { SupabaseLike } from '@/lib/subscribe-store';
 import { tradingDayAfter } from '@/lib/trading/pretend-trades';
 import { RULES_VERSION } from '../factor-day';
 import { runForwardTest } from '../forward-test-run';
+import { predictionSnapshot } from '../prediction-snapshot';
 
 type Row = Record<string, unknown>;
 const NAMES = Array.from({ length: 30 }, (_, i) => `C${String(i).padStart(2, '0')}`);
@@ -35,7 +36,10 @@ function history(periods: number, top: number) {
     const start = after(day, 1);
     const end = after(start, 20);
     for (const [place, symbol] of NAMES.entries()) {
-      days.push({ day, symbol, revision: 0, factor_values: Array(9).fill(1 - place / 20), rules_version: RULES_VERSION, saved_at: `${day}T22:30:00Z` });
+      const factor_values = Array(9).fill(1 - place / 20);
+      days.push({ day, symbol, revision: 0, factor_values,
+        figures: { __predictions: predictionSnapshot(symbol, factor_values) },
+        rules_version: RULES_VERSION, saved_at: `${day}T22:30:00Z` });
       closes.push({ symbol, day: start, close: 100 }, { symbol, day: end, close: place < 6 ? 100 + top + (i % 2) / 2 : 100 });
     }
     closes.push({ symbol: 'QQQ', day: start, close: 100 }, { symbol: 'QQQ', day: end, close: 100 });
@@ -55,6 +59,14 @@ describe('runForwardTest', () => {
   it('says no day has been saved yet, before it looks at a price', async () => {
     const { db, asked } = store({ ranking_factor_days: [] });
     expect(await runForwardTest({ db, on: true })).toEqual({ status: 'none-saved' });
+    expect(asked).toEqual(['ranking_factor_days']);
+  });
+
+  it('refuses a historical day with no frozen prediction before reading future prices', async () => {
+    const all = history(1, 5);
+    const bad = all.ranking_factor_days.map((row, i) => i === 0 ? { ...row, figures: {} } : row);
+    const { db, asked } = store({ ...all, ranking_factor_days: bad });
+    expect(await runForwardTest({ db, on: true })).toEqual({ status: 'not-read', detail: 'frozen predictions' });
     expect(asked).toEqual(['ranking_factor_days']);
   });
 

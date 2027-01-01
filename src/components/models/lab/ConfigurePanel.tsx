@@ -399,7 +399,7 @@ export function ConfigurePanel({
           className="-mx-3"
           onChange={(v) => onChange({ universeKey: v })}
         />
-        {config.universeKey === 'small-micro' ? <p className="mt-1 text-xs text-ink-3">Market cap under $2B.</p> : null}
+        {config.universeKey === 'small-micro' ? <p className="mt-1 text-xs text-ink-3">Only names in this run with a sourced market cap under $2B.</p> : null}
 
         <div className="mt-4">
           <div className="mb-1.5 flex items-center justify-between">

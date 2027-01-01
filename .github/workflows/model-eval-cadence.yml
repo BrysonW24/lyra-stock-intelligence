@@ -1,10 +1,10 @@
 # Model eval cadence - the standing improvement loop on a schedule.
 #
 # Monthly (and on demand) it rebuilds a bounded backtest corpus from free sources, re-evaluates
-# every frozen model on the random-sample headline slice, retrains a challenger through the floor
-# gates, and appends the graded result to lyra-evals/model-metrics-history.jsonl semantics via the
-# uploaded reports - so a regression in model quality is visible the cycle it happens, not when
-# someone remembers to check. Promotion is NEVER automatic: this workflow only measures; a human
+# every frozen model on the development random-sample slice, retrains a challenger through the floor
+# gates, and uploads the development report. The historical 2024+ holdout has already been scored;
+# repeating it monthly would make it a development set, not fresh confirmation. Promotion is NEVER
+# automatic: this workflow only measures; a human
 # reads the reports and runs the audited promote step deliberately.
 #
 # Bounded on purpose (sample 250) - a monthly CI signal, not the full research corpus. The full
@@ -44,12 +44,11 @@ jobs:
       - name: Evaluate all frozen models (dev)
         if: ${{ !cancelled() && steps.corpus.outcome == 'success' }}
         run: python -m workers.emerging_winner.backtest eval
-      - name: One-shot holdout scoring
+      - name: Record development metrics history
         if: ${{ !cancelled() && steps.corpus.outcome == 'success' }}
-        run: python -m workers.emerging_winner.backtest holdout
-      - name: Record metrics history + regenerate evidence
-        if: ${{ !cancelled() && steps.corpus.outcome == 'success' }}
-        run: python -m workers.emerging_winner.backtest record
+        run: >-
+          python -c "from workers.emerging_winner.backtest import record_metrics_history;
+          record_metrics_history('.ew-backtest-cache', note='monthly development-only; no fresh holdout')"
       - name: Upload eval reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -58,7 +57,7 @@ jobs:
           path: |
             .ew-backtest-cache/reports/
             .ew-backtest-cache/corpus-meta.json
-            src/lib/generated/model-evidence.json
+            lyra-evals/model-metrics-history.jsonl
           retention-days: 90
           if-no-files-found: warn
 

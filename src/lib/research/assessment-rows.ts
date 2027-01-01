@@ -3,9 +3,9 @@
  * test reads `Assessment` only, so a change to the table is a change here and nowhere else.
  */
 import { knownOnTheDay } from './forward-test';
-import { rank } from './rank';
+import { readPrediction } from './prediction-snapshot';
 
-export type RankHorizon = Parameters<typeof rank>[1];
+export type RankHorizon = Parameters<typeof readPrediction>[1];
 
 /** One company on one assessment day, as the forward test reads it. */
 export interface Assessment {
@@ -24,7 +24,7 @@ export interface Assessment {
   version: string;
 }
 
-/** The columns read here. The table holds each factor's reason, days and figures too. */
+/** The columns read here. The table holds each factor's reason, dates, figures and frozen predictions too. */
 export interface FactorDayRow {
   day: string;
   symbol: string;
@@ -32,6 +32,8 @@ export interface FactorDayRow {
   revision: number;
   /** Nine, in the order rank.ts weighs them. Null when it was not measured, never nought. */
   factor_values: readonly (number | null)[];
+  /** Includes the immutable scores calculated when this day's factors were first saved. */
+  figures?: Record<string, unknown>;
   /** The name of the factor rules and weights, which changes only when they do. Never the app's release. */
   rules_version: string;
   saved_at: string;
@@ -39,8 +41,6 @@ export interface FactorDayRow {
 
 /** Their places among the nine. */
 const FINANCIAL = 1;
-const FROM_PRICE: readonly number[] = [0, 8];
-const PLACES: readonly number[] = [0, 1, 2, 3, 4, 5, 6, 7, 8];
 
 /** How many corrections the test read, and how many it left out because they came too late or under other rules. */
 export interface Corrections {
@@ -70,24 +70,22 @@ function testedRows(rows: readonly FactorDayRow[]): { tested: FactorDayRow[]; co
 
 /**
  * The saved rows as one horizon scores them, each company on the newest row that was known in time (testedRows).
- * `noEvidence` companies had nothing measured for this horizon. A day is scored with the weights in this build, so the
- * forward test is told which version those are and leaves every other day out.
+ * `noEvidence` includes companies with no measured factor or without a valid frozen prediction. A missing snapshot
+ * must never be rebuilt with today's weights: that would silently change a historical decision.
  */
 export function assessmentsFor(rows: readonly FactorDayRow[], horizon: RankHorizon): { assessments: Assessment[]; noEvidence: number; corrections: Corrections } {
   const { tested, corrections } = testedRows(rows);
   const assessments = tested.flatMap((row): Assessment[] => {
-    const scoreOf = (factors: FactorDayRow['factor_values']) => rank([{ symbol: row.symbol, factors }], horizon).at(0);
-    const scored = scoreOf(row.factor_values);
+    const scored = readPrediction(row.figures, horizon);
     if (!scored) return [];
-    const byPrice = scoreOf(row.factor_values.map((value, place) => (FROM_PRICE.includes(place) ? value : null)));
     return [
       {
         assessedOn: row.day,
         symbol: row.symbol,
         score: scored.score,
-        priceScore: byPrice?.score ?? null,
+        priceScore: scored.priceScore,
         coverage: scored.coverage,
-        financialsRead: scored.factors[FINANCIAL] !== null,
+        financialsRead: row.factor_values[FINANCIAL] !== null,
         recordedAt: row.saved_at,
         version: row.rules_version,
       },
@@ -97,20 +95,13 @@ export function assessmentsFor(rows: readonly FactorDayRow[], horizon: RankHoriz
 }
 
 /**
- * The same companies on the same days, scored with every factor of the horizon counted evenly: the challenger's order
- * (challenger.ts). A factor counts when rank.ts gives it any weight for the horizon, and one that was not measured adds
- * nothing and stays in the count, as it does there. Coverage and the rest stay the ranking's own, so both orders are
- * tested on one set of companies.
+ * The same companies on the same days, using the equal-weight challenger score frozen with the original assessment.
+ * Coverage and the rest stay the ranking's own, so both orders are tested on one set of companies.
  */
 export function evenlyWeighted(rows: readonly FactorDayRow[], horizon: RankHorizon): Assessment[] {
-  const counts = PLACES.filter((place) => rank([{ symbol: '', factors: PLACES.map((other) => (other === place ? 0 : null)) }], horizon).length > 0);
-  const values = new Map(testedRows(rows).tested.map((row) => [`${row.day} ${row.symbol}`, row.factor_values]));
+  const predictions = new Map(testedRows(rows).tested.map((row) => [`${row.day} ${row.symbol}`, readPrediction(row.figures, horizon)]));
   return assessmentsFor(rows, horizon).assessments.map((assessment) => {
-    const saved = values.get(`${assessment.assessedOn} ${assessment.symbol}`) ?? [];
-    const sum = counts.reduce((total, place) => {
-      const value = saved[place];
-      return value == null || !Number.isFinite(value) || Math.abs(value) > 1 ? total : total + value;
-    }, 0);
-    return { ...assessment, score: 50 + (50 * sum) / counts.length };
+    const saved = predictions.get(`${assessment.assessedOn} ${assessment.symbol}`)!;
+    return { ...assessment, score: saved!.evenScore };
   });
 }

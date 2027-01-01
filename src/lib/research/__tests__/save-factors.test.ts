@@ -1,6 +1,7 @@
 /** Made-up companies only. What the database itself refuses is proved in scripts/ranking-factor-days.sql. */
 import { afterEach, expect, it, vi } from 'vitest';
 import { SAVED_ORDER, saveFactors, type AssessedCompany } from '../save-factors';
+import { predictionSnapshot } from '../prediction-snapshot';
 
 const READ = '2026-12-30T22:00:00Z';
 const company = (symbol: string): AssessedCompany => ({
@@ -38,7 +39,7 @@ it('saves every company in one call, one packed row each, under the New York day
     source_days: ['2026-12-30', '2026-11-02', ...rest],
     public_days: ['2026-12-30', null, ...rest],
     read_times: [READ, READ, ...rest],
-    figures: { technical: { score: 61.5 } },
+    figures: { technical: { score: 61.5 }, __predictions: predictionSnapshot('AAA', [0, null, ...rest]) },
     sources: SAVED_ORDER.map((factor) => `Source of ${factor}`),
   });
 });

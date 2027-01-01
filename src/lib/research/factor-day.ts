@@ -33,8 +33,8 @@
  * A RUN THAT COULD NOT SAVE LOOKS WHETHER THE DAY IS ALREADY HELD. When an earlier run kept it, the answer is `held`,
  * with why this run added nothing, and the job is green: "nothing was saved for the day" would be false.
  *
- * The three rankings are worked out to prove the day can be ranked. They are not saved: the saved factors and the
- * rules name give them back.
+ * The three rankings are worked out to prove the day can be ranked. Each company's score under those rules and its
+ * equal-weight shadow score are frozen with its factors; later code cannot silently change a historical prediction.
  */
 import { closeOn, isTradingDayOn, nyParts } from '@/lib/market-calendar';
 import type { SupabaseLike } from '@/lib/subscribe-store';
