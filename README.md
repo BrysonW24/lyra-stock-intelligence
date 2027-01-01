@@ -14,9 +14,11 @@
 
 # Lyra on your phone
 
-**A stock you follow has fallen for weeks. Today it’s up. What changed?**
+**You have a goal for your money. Which stocks deserve a closer look today, and would acting on them have worked?**
 
-Lyra helps you check whether selling has eased, momentum has shifted and trading volume supports the move. Start with a ranked scan, open a company to see what moved its score, then set a price level you want to watch.
+Lyra helps you find opportunities and test them before you act. Set a goal on Home and see how far your portfolio is from it. Start with a ranked scan of stocks showing early signs of recovery: each row leads with the price and the day’s move, and opening one shows its score and what made it. Then check how past signals did, test a rule or use a practice account with no real money.
+
+Lyra is free to use: there is no paid plan and nothing sits behind a payment. It is research, not advice. It never places a trade for you, and live trading is switched off.
 
 **Solo** keeps your watchlist, holdings and trade log in this browser without a sign-up. **An account** lets you sync across devices and set up [background alerts](docs/walkthroughs/06-alerts-on-your-phone.md).
 
@@ -57,22 +59,39 @@ Lyra is in beta. Ask for a feature, ask for a change or report a bug from inside
 </picture>
 </p>
 
-[Open the slide (PDF)](docs/screens/lyra-capabilities.pdf) · [Phone version](docs/screens/capabilities-mobile.png) · [Browse all 48 in text](docs/screens/README.md#tools-and-views)
+[Open the slide (PDF)](docs/screens/lyra-capabilities.pdf) · [Phone version](docs/screens/capabilities-mobile.png) · [Browse the slide’s 48 in text](docs/screens/README.md#tools-and-views)
+
+The slide was drawn before the menu was regrouped. Today Lyra has more than 40 pages in five groups. **Explore** in the bottom bar lists most of them, and the rest open from Settings, from the foot of the menu or by their own address:
+
+- **Your desk** · what you own and act on. Home, Portfolio, Watchlist, Plan a trade, Your trades, How you trade and Set a goal.
+- **Discover** · find the next opportunity. Today’s scan, Themes, Rising names, Small companies, New listings, Calendar, Latest news, What Lyra found, Well-known investors and Smart Money.
+- **Research** · dig into the evidence. Updates, News that matters, Charts, Compare names, Company figures, Company filings, Insiders and expansion, Government contracts, Supply chains, Connections map, The world today, Commodities, Australian Economy and Stored data, plus the Evening Brief when it is switched on.
+- **Practice** · test ideas with no real money. Track Record, Test a rule, What-if tests, Practice account and Calculators.
+- **Learn** · get better, tune the rules. Guides, AI models, Saved, Scan list, Appearance and What’s New. Live trading is listed as switched off.
+
+Themes groups companies by what they work on, Cybersecurity among them. **Ask** in the bottom bar answers a question about a stock or the scan in plain words, and the [scoring rules](docs/walkthroughs/05-understand-the-score.md) work without it.
 
 ## Inside the running apps
 
-**Why did Microsoft score 95?** In this scan, MSFT earned full points on four of five measures. Its long-term trend earned 10 out of 15.
+**Why is Cognizant at the top of today’s scan?** Each row leads with the price and the day’s move. Open the stock, then open **Lyra’s score** to see what moved it: here 75, with momentum improving but not yet confirmed.
 
 <p align="center">
-  <a href="docs/screens/solo-radar.png"><img src="docs/screens/solo-radar.png" width="318" alt="Today’s scan in Solo with Microsoft at 95 and Adobe at 85, plus filters for strong and forming setups"></a>
-  <a href="docs/screens/lyra-msft.png"><img src="docs/screens/lyra-msft.png" width="318" alt="Microsoft in the Lyra demo with a one-month price chart, a daily gain of 2.9% and a recovery score of 95"></a>
+  <a href="docs/screens/lyra-radar.png"><img src="docs/screens/lyra-radar.png" width="318" alt="Today’s scan in the Lyra sample: 99 stocks scored at the 24 December close, 4 strong and 13 forming. Each row shows the logo, price and day’s move"></a>
+  <a href="docs/screens/lyra-score.png"><img src="docs/screens/lyra-score.png" width="318" alt="Cognizant’s score opened: 75, strong, beaten down and turning up, with RSI 47, MACD improving, 10.9% above its 60-day low and a strong trend"></a>
 </p>
 
-*Solo and Lyra on 21 December 2026 · v0.635.0 · 390 × 844. Prices and scores are snapshots.*
+**Would acting on the score have worked?** Lyra shows its own record, and on 25 December 2026 the answer was too early to say.
 
-Choose **Look around first** on either site. Finish or skip the quick tour, then open **Explore → Discover → Today’s scan**. Tap a **score** to see how the points add up, or tap a **ticker** to open its chart.
+<p align="center">
+  <a href="docs/screens/lyra-track-record.png"><img src="docs/screens/lyra-track-record.png" width="318" alt="Track Record, headed How past signals did when this was taken. Does the score beat simply holding? Too early to say, with four-week bars against the average scanned stock"></a>
+  <a href="docs/screens/lyra-themes.png"><img src="docs/screens/lyra-themes.png" width="318" alt="Themes: eleven themes and the companies in them, with Power Grid, Semiconductors and Cybersecurity at the top"></a>
+</p>
 
-[See how Microsoft scored 95](docs/screens/README.md#where-the-points-came-from) · [Walk through both apps](docs/screens/README.md#running-apps)
+*Lyra on 25 December 2026 · v0.980.3 · 390 × 844, signed out. Prices and scores are snapshots, not advice.*
+
+Choose **Look around** on the welcome screen. Finish or skip the quick tour, then open **Explore → Discover → Today’s scan** and tap a stock.
+
+[See what is behind the score](docs/screens/README.md#where-the-points-came-from) · [Walk through both apps](docs/screens/README.md#running-apps)
 
 ## Telegram updates
 
@@ -193,7 +212,7 @@ npm ci
 npm run dev -- -p 3042
 ```
 
-1. Wait for **Ready**. Open [localhost:3042](http://localhost:3042) and choose **Look around first**.
+1. Wait for **Ready**. Open [localhost:3042](http://localhost:3042) and choose **Look around**.
 2. Open [Today’s scan](http://localhost:3042/radar). Tap a ticker and look for a score out of 100.
 3. Open [the health check](http://localhost:3042/api/health). In a fresh checkout you should see `"ok":true` and `"mode":"demo"`. Run `npm run doctor` in a second terminal if the mode differs.
 
@@ -322,6 +341,20 @@ Generated from [release entries](src/lib/version.ts). See the [changelog](CHANGE
 ```text
 BUILD    DATE        FEATURE THEME
 -------  ----------  ----------------------------------------------------------------------
+0.1278.13  2027-01-01  A fault that stopped the site from building is mended
+0.1278.12  2027-01-01  Practice alerts: a fault that stopped the site from building is mended
+0.1278.11  2027-01-01  Ask gives the ABS and RBA dates the Calendar page shows
+0.1278.10  2027-01-01  Insider filings of foreign companies are read
+0.1278.9  2027-01-01  Theme evidence for nearly every company
+0.1278.8  2027-01-01  Prices stay whole at the largest text size
+0.1278.7  2027-01-01  Ask ranks companies when you ask in everyday words
+0.1278.6  2027-01-01  More ranked companies get a government contract figure
+0.1278.5  2027-01-01  Today in the market leads with the latest session
+0.1278.4  2027-01-01  A stopped scan is noticed sooner
+0.1278.3  2027-01-01  Portfolio says where a score is, and after tax can read the rates again
+0.1278.2  2027-01-01  One day's move is one figure everywhere
+0.1278.1  2027-01-01  Ask on Solo no longer says what an index did
+0.1278.0  2027-01-01  Supply records say what was supplied
 0.1277.4  2027-01-01  Share splits in practice trading
 0.1277.3  2027-01-01  Filter and sort is at the top of Today's scan
 0.1277.2  2027-01-01  Watchlist says when a score rule was last checked
@@ -2690,7 +2723,7 @@ BUILD    DATE        FEATURE THEME
 0.2.0    2026-06-12  Thematic intelligence + research platform
 0.1.0    2026-06-08  Initial release
 
-(2367 builds - full per-build highlights in CHANGELOG.md and in-app /whats-new)
+(2381 builds - full per-build highlights in CHANGELOG.md and in-app /whats-new)
 ```
 <!-- BUILD-HISTORY:END -->
 

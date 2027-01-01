@@ -29,8 +29,11 @@ export interface ReasonSent {
 }
 export type ReasonState = 'saving' | 'saved' | 'failed';
 
-/** The one new row on the buy sheet. `cameBack`: the reader has just left the questions, so their place returns here. */
-export function ReasonRow({ given, onOpen, cameBack }: { given: ReasonGiven | null; onOpen: () => void; cameBack: RefObject<boolean> }) {
+/**
+ * The one new row on the buy sheet and the two tickets. `cameBack`: the reader has just left the questions, so their place
+ * returns here. Without `onOpen` it only says what was answered: the words went with an order that cannot change now.
+ */
+export function ReasonRow({ given, onOpen, cameBack }: { given: ReasonGiven | null; onOpen?: () => void; cameBack: RefObject<boolean> }) {
   const row = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!cameBack.current) return;
@@ -41,7 +44,7 @@ export function ReasonRow({ given, onOpen, cameBack }: { given: ReasonGiven | nu
   return (
     <div ref={row}>
       <ListCard label="Your reason">
-        <PlainRow icon={PenLine} name="Your reason" second={answered ? `${answered} of 3 answered` : '3 quick questions, or skip them'} chevron onClick={onOpen} />
+        <PlainRow icon={PenLine} name="Your reason" second={answered ? `${answered} of 3 answered` : '3 quick questions, or skip them'} {...(onOpen ? { chevron: true, onClick: onOpen } : {})} />
       </ListCard>
     </div>
   );
@@ -51,7 +54,8 @@ export function ReasonQuestions({ draft, stop, from, days, onChange, onDone }: {
   draft: ReasonDraft;
   /** The stop typed on the sheet, in words. With none, "It closes under" is not offered. */
   stop: string | null;
-  from: string;
+  /** Null for an order that waits for its price: nobody knows the day it buys. */
+  from: string | null;
   days: PaperTryChecks['days'];
   onChange: (draft: ReasonDraft) => void;
   onDone: () => void;
@@ -76,6 +80,7 @@ export function ReasonQuestions({ draft, stop, from, days, onChange, onDone }: {
       <div>
         <h3 className="text-sub font-semibold text-ink">When will you look again?</h3>
         <LookAgainDays from={from} days={days} value={draft.lookAgainDays} onChange={(picked) => onChange({ ...draft, lookAgainDays: picked === draft.lookAgainDays ? null : picked })} />
+        {from === null ? <p className="text-xs text-ink-3">The dates are set when it buys.</p> : null}
       </div>
       <Action block onClick={onDone}>Done</Action>
       <p className="text-center text-xs text-ink-3">No real money and no real order.</p>

@@ -57,6 +57,22 @@ describe('the health checks on a stock\'s own page', () => {
     expect(page).toContain(`year to 31 Dec ${YEAR}`);
   });
 
+  it('say how far its yearly revenue moved, beside the filing it is from', async () => {
+    const page = await shown('ZZQ');
+    expect(page).toContain('Revenue up 11.1% on the year before, as filed.');
+    expect(page).toContain(`SEC EDGAR: year to 31 Dec ${YEAR}, 10-K filed 3 Feb ${YEAR + 1}.`);
+  });
+
+  it('give no revenue change when the year before is not in its accounts', async () => {
+    const { Revenues } = accounts.facts['us-gaap'];
+    accounts.facts['us-gaap'].Revenues = flow(1000);
+    try {
+      expect(await shown('ZZQ')).not.toContain('on the year before');
+    } finally {
+      accounts.facts['us-gaap'].Revenues = Revenues;
+    }
+  });
+
   it('say why there are none for a US fund, instead of showing nothing', async () => {
     expect(await shown('ZZF')).toContain('SEC has no recent US-dollar annual accounts for this company, so its health is not checked.');
   });

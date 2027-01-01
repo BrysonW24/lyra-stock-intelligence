@@ -968,6 +968,8 @@ type TickerRowBase = {
    * no bell and nothing to open, the company takes the full width too on a phone, with `spark` at its end.
    */
   reasons?: Reason[];
+  /** The last line inside the row's link or button, after `reasons`: a company's place on all nine kinds of evidence. Not with `bell` or `opened`. */
+  place?: ReactNode;
   /**
    * What the row opens is showing, beside the list on a laptop or in a half-height sheet over it on a phone: the row is
    * tinted blue and a screen reader hears "current". One row a list, in a `ListCard` or a `Sheet`.
@@ -1032,6 +1034,7 @@ export function TickerRow({
   subTone,
   below,
   reasons,
+  place,
   bell,
   opened,
   openLabel,
@@ -1078,8 +1081,11 @@ export function TickerRow({
     const columns = bell ? 'grid-cols-[auto_minmax(min-content,1fr)_minmax(0,auto)_auto]' : 'grid-cols-[auto_minmax(min-content,1fr)_minmax(0,auto)]';
     // What spans the row takes its width from it and never widens the symbol's column.
     const across = 'col-span-full w-0 min-w-full';
+    // The marks (data-figure-row, data-row-figure, data-row-bell, data-row-under) are for larger text on a phone, where the
+    // figure goes to the next line with its bell when it does not fit beside the symbol (globals.css). That rule counts on
+    // this order: mark, symbol, then the rest.
     return (
-      <li data-picked={picked || undefined} className={`relative grid min-w-0 ${columns} items-center gap-x-[12px] border-b border-line py-[12px] last:border-b-0${picked ? PICKED : ''}`}>
+      <li data-picked={picked || undefined} data-figure-row={bell ? 'bell' : ''} className={`relative grid min-w-0 ${columns} items-center gap-x-[12px] border-b border-line py-[12px] last:border-b-0${picked ? PICKED : ''}`}>
         <span className={`col-start-1 row-start-1 flex ${both}`}>
           <LogoTile symbol={symbol} name={company} />
         </span>
@@ -1098,7 +1104,7 @@ export function TickerRow({
           )}
         </span>
         {lined ? (
-          <span data-company className={`${across} row-start-2 mt-[4px] flex min-h-[24px] items-center gap-[12px] sm:col-span-1 sm:col-start-2 sm:mt-0 sm:w-auto sm:min-w-0 sm:self-start`}>
+          <span data-company data-row-under className={`${across} row-start-2 mt-[4px] flex min-h-[24px] items-center gap-[12px] sm:col-span-1 sm:col-start-2 sm:mt-0 sm:w-auto sm:min-w-0 sm:self-start`}>
             <span className="min-w-0 flex-1">
               {company ? <span className="block break-words text-xs text-ink-3">{company}</span> : null}
               {note}
@@ -1106,19 +1112,19 @@ export function TickerRow({
             {spark}
           </span>
         ) : named ? (
-          <span data-company className={beside ? 'col-start-2 row-start-2 min-w-0 self-start' : `${across} row-start-2 mt-[4px] sm:col-span-1 sm:col-start-2 sm:mt-0 sm:w-auto sm:min-w-0 sm:self-start`}>
+          <span data-company data-row-under className={beside ? 'col-start-2 row-start-2 min-w-0 self-start' : `${across} row-start-2 mt-[4px] sm:col-span-1 sm:col-start-2 sm:mt-0 sm:w-auto sm:min-w-0 sm:self-start`}>
             {company ? <SecondLine slot={slot} look="break-words text-xs text-ink-3">{company}</SecondLine> : null}
             {note}
           </span>
         ) : null}
-        {score === undefined ? <span className={corner}>{figure}</span> : null}
+        {score === undefined ? <span data-row-figure className={corner}>{figure}</span> : null}
         {facts?.length || factsTag ? (
-          <div className={`${across} row-start-3 mt-[8px]`}>
+          <div data-row-under className={`${across} row-start-3 mt-[8px]`}>
             <FactLine facts={facts ?? []} join={factsJoin} end={factsTag} />
           </div>
         ) : null}
         {why.length || below ? (
-          <div className={`${across} row-start-4`}>
+          <div data-row-under className={`${across} row-start-4`}>
             {/* Under the row's own button, so a tap on a reason opens the row as a tap on its name does. */}
             {why.length ? (
               <span data-reasons className={`mt-[6px] ${REASONS}`}>
@@ -1128,8 +1134,8 @@ export function TickerRow({
             {below}
           </div>
         ) : null}
-        {score !== undefined ? <span className={corner}>{figure}</span> : null}
-        {bell ? <span className={`relative z-10 col-start-4 row-start-1 -my-[4px] -ml-[4px] -mr-[12px] flex ${both}`}>{bell}</span> : null}
+        {score !== undefined ? <span data-row-figure className={corner}>{figure}</span> : null}
+        {bell ? <span data-row-bell className={`relative z-10 col-start-4 row-start-1 -my-[4px] -ml-[4px] -mr-[12px] flex ${both}`}>{bell}</span> : null}
         {opened !== undefined ? (
           <RowOpener label={openLabel ?? `${symbol} details`} className={`${across} row-start-5`}>
             {opened}
@@ -1165,8 +1171,8 @@ export function TickerRow({
   // company under the symbol, the small line before the price. On a phone the company had under 50px there and its
   // words broke in the middle, so it takes the full width under the symbol and price, with the small line at its end.
   // Then the reasons, 12px above the line.
-  const twoLines = why.length > 0 || companyBelow;
-  const frame = why.length ? 'block min-w-0 pb-[12px]' : companyBelow ? 'block min-h-[52px] min-w-0' : look;
+  const twoLines = why.length > 0 || companyBelow || Boolean(place);
+  const frame = why.length || place ? 'block min-w-0 pb-[12px]' : companyBelow ? 'block min-h-[52px] min-w-0' : look;
   const body = twoLines ? (
     <>
       {/* The symbol keeps its whole width: where both do not fit, the day of the move goes to a second line. At larger
@@ -1193,6 +1199,7 @@ export function TickerRow({
           {why.map((reason) => <ReasonTag key={reason.short} {...reason} />)}
         </span>
       ) : null}
+      {place ? <span className={`block ${why.length > 0 ? 'mt-[8px]' : ''}`}>{place}</span> : null}
     </>
   ) : (
     inside
@@ -1357,7 +1364,7 @@ export function Notice({
    * One place to go, as the notice's last line at 12px (desk-plan.html: "Your money, in setup"). Blue
    * and underlined, as the source line's link is, and 44px to tap without moving the line.
    */
-  link?: { label: string; href: string; /** Another site, such as the post on GitHub: a new tab, with the arrow out. */ external?: boolean };
+  link?: { label: ReactNode; href: string; /** Another site, such as the post on GitHub: a new tab, with the arrow out. */ external?: boolean };
 }) {
   const role = kind === 'trouble' ? 'alert' : 'status';
   const words = (
@@ -1482,7 +1489,7 @@ export function HeadlineRow({ onOpen, opensView = false, valueNoteTone, symbolHr
         </>
       )}
       {icon ? <IconTile icon={icon} group={group} row /> : symbol && !alone ? <LogoTile symbol={symbol} /> : null}
-      <span className="min-w-0 flex-1">
+      <span data-row-words className="min-w-0 flex-1">
         {/* The number takes room from the words, so on a small phone they go onto another line and none are cut. */}
         <span data-whole-words={whole && wholeWords ? '' : undefined} className={`${whole ? (wholeWords ? 'block overflow-hidden text-ellipsis [overflow-wrap:normal]' : 'block break-words') : number === undefined ? 'line-clamp-2' : 'line-clamp-3'} text-body font-semibold leading-[1.3] text-ink`}>{title}</span>
         {valueUnder && value ? (
@@ -1493,7 +1500,7 @@ export function HeadlineRow({ onOpen, opensView = false, valueNoteTone, symbolHr
               {valueNote ? <span className="text-xs font-normal text-ink-3">{` ${valueNote}`}</span> : null}
             </span>
           </span>
-        ) : meta ? <span className={`block ${number === undefined && !whole && !metaWraps ? 'truncate' : 'break-words'} text-xs text-ink-3`}>{meta}</span> : null}
+        ) : meta ? <span data-whole-line className={`block ${number === undefined && !whole && !metaWraps ? 'truncate' : 'break-words'} text-xs text-ink-3`}>{meta}</span> : null}
       </span>
       {tag ? (
         <span className="shrink-0 whitespace-nowrap">
@@ -1501,7 +1508,7 @@ export function HeadlineRow({ onOpen, opensView = false, valueNoteTone, symbolHr
         </span>
       ) : null}
       {value && !valueUnder ? (
-        <span data-headline-value className="shrink-0 text-right text-body font-semibold tabular-nums text-ink">
+        <span data-headline-value data-row-figure className="shrink-0 text-right text-body font-semibold tabular-nums text-ink">
           {value}
           {valueNote ? <span className={`block ${valueNoteTone ? `text-sub font-semibold ${TONE[valueNoteTone]}` : 'text-xs font-normal text-ink-3'}`}>{valueNote}</span> : null}
         </span>
@@ -1511,6 +1518,8 @@ export function HeadlineRow({ onOpen, opensView = false, valueNoteTone, symbolHr
   );
   // The render's two-line row: 8px above and below; a one-line row keeps the 52px floor.
   const look = `flex min-h-[52px] items-center gap-[12px] ${under ? 'pt-[8px]' : 'py-[8px]'}`;
+  // At a larger text size a figure that does not fit beside the words goes under them (globals.css).
+  const wraps = value && !valueUnder ? '' : undefined;
   return (
     <li className={`border-b border-line last:border-b-0${alone ? ' flex items-center gap-[12px]' : ''}`}>
       {/* A 44px tap round the 36px logo: the 8px over comes out of the gap, so the words line up with any other row's. */}
@@ -1520,19 +1529,19 @@ export function HeadlineRow({ onOpen, opensView = false, valueNoteTone, symbolHr
         </Link>
       ) : null}
       {href && external ? (
-        <a href={href} target="_blank" rel="noopener noreferrer" className={`${look} transition hover:bg-panel`}>
+        <a href={href} target="_blank" rel="noopener noreferrer" data-fact-row={wraps} className={`${look} transition hover:bg-panel`}>
           {inside}
         </a>
       ) : href ? (
-        <Link href={href} prefetch={loadsAhead(href)} className={`${look} transition hover:bg-panel`}>
+        <Link href={href} prefetch={loadsAhead(href)} data-fact-row={wraps} className={`${look} transition hover:bg-panel`}>
           {inside}
         </Link>
       ) : onOpen ? (
-        <button type="button" aria-haspopup={opensView ? undefined : 'dialog'} onClick={onOpen} className={`${look} w-full text-left transition hover:bg-panel${alone ? ' min-w-0 flex-1' : ''}`}>
+        <button type="button" aria-haspopup={opensView ? undefined : 'dialog'} onClick={onOpen} data-fact-row={wraps} className={`${look} w-full text-left transition hover:bg-panel${alone ? ' min-w-0 flex-1' : ''}`}>
           {inside}
         </button>
       ) : (
-        <div className={`${look}${alone ? ' min-w-0 flex-1' : ''}`}>{inside}</div>
+        <div data-fact-row={wraps} className={`${look}${alone ? ' min-w-0 flex-1' : ''}`}>{inside}</div>
       )}
       {under ? (
         <button type="button" aria-label={under.ariaLabel} onClick={under.onClick} className={`flex min-h-[44px] items-center text-left text-sub text-ink-2 transition hover:text-ink ${icon || symbol ? 'ml-[48px]' : ''}`}>

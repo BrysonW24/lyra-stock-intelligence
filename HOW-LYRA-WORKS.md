@@ -310,8 +310,8 @@ give you.
 ## 6. The AI scout - noticing the wider world (news, gov, partnerships)
 
 A nightly Python worker turns the outside world into evidence-linked ideas - **deterministically**
-(`workers/scout/main.py`). It pulls a registry of **37 free sources**
-(`content/scout-sources.jsonl`: 36 open RSS and 1 API on a free Finnhub key), **attaches** each item
+(`workers/scout/main.py`). It pulls a registry of **36 free sources**
+(`content/scout-sources.jsonl`: 35 open RSS and 1 API on a free Finnhub key), **attaches** each item
 to a theme by whole names and phrases, **clusters** the stories that touch nothing on the map, and
 files idea cards.
 
@@ -332,7 +332,7 @@ feed back (declined entities join a stop-list; sources earn/lose credit) (`outco
 
 ```mermaid
 flowchart TD
-    REG["scout-sources.jsonl (37 rows)"] --> FETCH["fetch per kind (guarded, never raises)"]
+    REG["scout-sources.jsonl (36 rows)"] --> FETCH["fetch per kind (guarded, never raises)"]
     FETCH --> DEDUPE["dedupe by sha256 id, cap 400"]
     DEDUPE --> ATTACH["attach vs vertical map (keyword/entity)"]
     ATTACH -->|no theme| UNMAPPED[unmapped]

@@ -1,0 +1,7 @@
+{
+  "title": "One size for each company",
+  "highlights": [
+    "A company's page and More about it now give the same size, in US$, from its latest price and the shares it reported to SEC."
+  ],
+  "bump": "patch"
+}

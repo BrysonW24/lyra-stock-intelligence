@@ -75,6 +75,17 @@ describe('/api/preferences', () => {
     expect(db.written[1].profile).toEqual({ readTune: clean });
   });
 
+  it('saves which places the lists show, and adds nothing else', async () => {
+    db.read = { data: { profile: { subjects: ['ipo'], readTune: clean } } };
+    expect(await put({ placeView: 'recovery' })).toMatchObject({ ok: true, profile: { placeView: 'recovery' } });
+    expect(db.written[0].profile).toEqual({ subjects: ['ipo'], readTune: clean, placeView: 'recovery' });
+    // It stays when something else is saved after it.
+    db.read = { data: { profile: db.written[0].profile } };
+    expect((await put({ capTiers: ['mega'] })).ok).toBe(true);
+    expect(db.written[1].profile).toMatchObject({ capTiers: ['mega'], placeView: 'recovery' });
+    expect((await put({ placeView: 'tomorrow' })).status).toBe(400);
+  });
+
   it('keeps that choice when something else is saved, and refuses one that is not a choice', async () => {
     db.read = { data: { profile: { readTune: clean } } };
     expect((await put({ capTiers: ['mega'] })).ok).toBe(true);

@@ -23,7 +23,7 @@ export default async function GraphPage() {
   return (
     <AppShell data={data}>
       {/* One column on a phone. On a laptop the map has its names beside it (explore-graph-v3.html). */}
-      <div className={`mx-auto max-w-3xl space-y-[12px] pb-28 xl:pb-6 ${live.unavailable ? '' : 'xl:max-w-[1160px]'}`}>
+      <div data-follows-text className={`mx-auto max-w-3xl space-y-[12px] pb-28 xl:pb-6 ${live.unavailable ? '' : 'xl:max-w-[1160px]'}`}>
         {live.unavailable ? (
           <>
             <PageHeader title="Connections map" sub="Could not load" backFallback="/" />

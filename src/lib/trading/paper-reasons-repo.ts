@@ -22,19 +22,26 @@ const ALREADY = '23505';
  */
 export type NoteSaved<Kept> = { saved: true; kept?: Kept } | { saved: false; why: 'off' | 'no_trade' | 'failed' };
 
-/** The days the sheet offers, or null when a reason cannot be kept, so it is never asked for and then lost. */
-export async function reasonDays(client: SupabaseClient | null, symbol: string, priceDay: string): Promise<Array<{ days: ResultDays; on: string }> | null> {
-  if (!client) return null;
+/** Whether a reason can be kept with a trade here, so none is asked for and then lost. */
+export async function reasonsKept(client: SupabaseClient): Promise<boolean> {
   try {
     const { error } = await client.from(REASONS).select('paper_trade_id').limit(1);
-    if (error) return null;
-    return RESULT_DAYS.flatMap((days) => {
-      const on = tradingDayAfter(priceDay, days, exchangeOf(symbol));
-      return on ? [{ days, on }] : [];
-    });
+    return !error;
   } catch {
-    return null;
+    return false;
   }
+}
+
+/** The days Lyra checks a trade, counted from the day it was bought. One past the end of the exchange's calendar is left out. */
+export const daysToLook = (symbol: string, boughtOn: string): Array<{ days: ResultDays; on: string }> =>
+  RESULT_DAYS.flatMap((days) => {
+    const on = tradingDayAfter(boughtOn, days, exchangeOf(symbol));
+    return on ? [{ days, on }] : [];
+  });
+
+/** The days the sheet offers, or null when a reason cannot be kept. */
+export async function reasonDays(client: SupabaseClient | null, symbol: string, priceDay: string): Promise<Array<{ days: ResultDays; on: string }> | null> {
+  return client && (await reasonsKept(client)) ? daysToLook(symbol, priceDay) : null;
 }
 
 const failure = (code: string | undefined): { saved: false; why: 'off' | 'failed' } => ({ saved: false, why: code && NO_TABLE.has(code) ? 'off' : 'failed' });

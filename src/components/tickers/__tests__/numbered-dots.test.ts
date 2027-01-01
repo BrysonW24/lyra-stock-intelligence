@@ -44,6 +44,22 @@ describe('the numbers on the line and on the rows', () => {
     expect(at('2026-11-12T21:30:00Z')).toEqual([{ number: 1, session: '2026-11-13', title: RESULTS.title, detail: 'Announced 12 Nov, first close after it 13 Nov · US$412m', href: RESULTS.href }]);
   });
 
+  it('gives four quarters far enough apart their own dot, whatever else is near them or newer', () => {
+    const quarter = (at: string): NewItem => ({ ...RESULTS, id: `results:${at}`, day: at.slice(0, 10), dated: { kind: 'published', at } });
+    const quarters = ['2026-11-17T21:20:00Z', '2026-08-26T20:20:00Z', '2026-05-20T20:20:00Z', '2026-02-25T21:20:00Z'].map(quarter);
+    const buys = whatIsNew(['2026-12-10', '2026-12-09', '2026-12-08', '2026-12-07', '2026-12-04', '2026-12-03'].map((day) => buy(day)));
+    const items = [...buys, ...quarters];
+    expect(numbered(items).dots.map(({ session }) => session)).toEqual(['2026-02-26', '2026-05-21', '2026-08-27', '2026-11-18']);
+    // The five newest purchases share the newest quarter's dot, which stays on the results' day.
+    expect(down(items)).toEqual([4, 4, 4, 4, 4, null, 4, 3, 2, 1]);
+  });
+
+  it('puts two quarters announced close together on one dot, the newer one\u2019s, and numbers both rows with it', () => {
+    const items = ['2026-11-12T21:20:00Z', '2026-08-12T20:20:00Z', '2026-05-12T20:20:00Z', '2026-03-12T20:20:00Z'].map((at): NewItem => ({ ...RESULTS, id: `results:${at}`, day: at.slice(0, 10), dated: { kind: 'published', at } }));
+    expect(numbered(items).dots.map(({ session }) => session)).toEqual(['2026-05-13', '2026-08-13', '2026-11-13']);
+    expect(down(items)).toEqual([3, 2, 1, 1]);
+  });
+
   it('hands results the notice that gives their day, not the report their row opens', () => {
     const results = { ...RESULTS, dated: { kind: 'published' as const, at: '2026-11-12T12:00:00Z' }, dotHref: 'https://www.sec.gov/notice' };
     expect(numbered(whatIsNew([], results)).dots.map((dot) => dot.href)).toEqual(['https://www.sec.gov/notice']);

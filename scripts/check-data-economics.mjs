@@ -92,7 +92,7 @@ const MONITORED = [
   { table: 'ranking_factor_days', ageColumn: 'day', horizonDays: null, budgetMb: 30, prunedBy: 'keep', awaitingApply: true, feeds: 'nothing yet - the test of the company ranking on what was known at the time' },
   // The score Radar's list is ordered by, for each name after each session (migration 168, applied by hand): one ~110-byte
   // row a name a weekday, about 3 MB a year for 99 names. Kept: a past list can't be rebuilt without it.
-  { table: 'radar_score_days', ageColumn: 'day', horizonDays: null, budgetMb: 10, prunedBy: 'keep', awaitingApply: true, feeds: 'nothing a reader sees yet - rebuilding a past Radar list from what it showed' },
+  { table: 'radar_score_days', ageColumn: 'day', horizonDays: null, budgetMb: 10, prunedBy: 'keep', awaitingApply: true, feeds: 'the recovery score in the company ranking, and rebuilding a past Radar list from what it showed' },
   // How many stories each theme had in each session (migration 179, applied by hand): one row under 1 KB a session. Kept:
   // the stories go at 10 days and a usual share needs 20 sessions.
   { table: 'news_theme_days', ageColumn: 'session', horizonDays: null, budgetMb: 2, prunedBy: 'keep', awaitingApply: true, feeds: 'nothing a reader sees yet - each theme\'s share of the news against its usual' },
@@ -158,7 +158,7 @@ const MONITORED = [
   { table: 'holding_check_ins', ageColumn: 'updated_at', horizonDays: null, budgetMb: 5, prunedBy: 'keep', awaitingApply: true, feeds: 'the reader\'s own check-ins, drawn on Portfolio (/api/account/check-ins)' },
   // Every purchase saved and every change to one, before and after (migration 175, applied by hand): one ~400-byte row a
   // change, written by the database as the holding is saved, and it goes with the account. Never pruned: it is the only copy.
-  { table: 'holding_changes', ageColumn: 'changed_at', horizonDays: null, budgetMb: 10, prunedBy: 'keep', awaitingApply: true, feeds: "the reader's own download (/api/account/export); no screen draws it yet" },
+  { table: 'holding_changes', ageColumn: 'changed_at', horizonDays: null, budgetMb: 10, prunedBy: 'keep', awaitingApply: true, feeds: "the history of a holding, drawn on Portfolio (/api/portfolio/history), and the reader's own download (/api/account/export)" },
   // Why a pretend buy was made and whether it paid (migration 134, applied by hand): one ~300-byte row
   // a pretend buy, and it goes with the trade or the account.
   { table: 'paper_trade_ideas', ageColumn: 'bought_at', horizonDays: null, budgetMb: 5, prunedBy: 'keep', awaitingApply: true, feeds: 'whether pretend trades paid, in Track Record; no screen reads it yet' },

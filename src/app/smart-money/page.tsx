@@ -42,7 +42,7 @@ export default async function SmartMoneyPage() {
   }
   return (
     <AppShell data={data}>
-      <div className="space-y-3 pb-28 xl:pb-6">
+      <div data-follows-text className="space-y-3 pb-28 xl:pb-6">
         <PageHeader title="Smart Money" sub="Government and big-tech money into small companies" backHref="/" />
         {read.status === 'extracted' && <SmartMoneyCard items={items} live book={bookFor(data)} groups={groups} scores={scores} scoredDays={scoredDays} priced={priced} readClock={readClock} readFrom={read.since} readAt={read.readAt} />}
         {read.status === 'headlines' && (

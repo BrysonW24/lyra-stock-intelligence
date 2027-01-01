@@ -1,8 +1,10 @@
 import { cache } from 'react';
-import { doingViews, indexFor, type Closes, type DoingView } from '@/components/tickers/how-it-is-doing';
+import { doingViews, finished, indexFor, type Closes, type DoingView } from '@/components/tickers/how-it-is-doing';
 import { numberDots, type NumberedDots } from '@/components/tickers/numbered-dots';
 import type { NewItem } from '@/components/tickers/what-is-new';
+import type { DailyPriceSeries } from '@/lib/live-signals';
 import { readDailyCloses } from '@/lib/market/daily-closes';
+import { closesMissing, rangeStart } from '@/lib/price-range';
 
 export interface Doing {
   own: Closes;
@@ -26,6 +28,22 @@ export const readDoing = cache(async (symbol: string): Promise<Doing | null> => 
   ]);
   return own ? { own, indexName: index?.name ?? '', market, views: doingViews(symbol, own, index?.name ?? '', market) } : null;
 });
+
+/**
+ * The closes from the day the price card's year is measured from, up to the first one it was given: its one-year read
+ * starts a day too late. From the same read as How it is doing, so both years start on one close. None when that did
+ * not come back, or when the two reads differ on the day they share, as they do just after a share split.
+ */
+export async function closesBefore(symbol: string, given: DailyPriceSeries): Promise<DailyPriceSeries['points']> {
+  const first = given.points[0];
+  const newest = given.points.at(-1);
+  if (!first || !newest) return [];
+  if (first.date <= rangeStart(newest.date, '1Y')) return [];
+  const doing = await readDoing(symbol).catch(() => null);
+  if (!doing) return [];
+  const { dates, closes } = finished(doing.own);
+  return closesMissing(given.points, dates.map((date, at) => ({ date, value: closes[at]! })));
+}
 
 /** The dots on the line and the number each row starts with. Both cards ask this of the same two reads, so they always match. */
 export function dotsFor(symbol: string, doing: Doing | null, items: readonly NewItem[]): NumberedDots {

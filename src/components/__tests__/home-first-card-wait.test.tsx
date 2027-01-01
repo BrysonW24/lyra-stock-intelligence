@@ -31,7 +31,7 @@ vi.mock('@/lib/home-account', () => ({ getHomeAccount: async () => ({ telegramCo
 vi.mock('@/lib/investor-filings', () => ({ getStoredFundMoves: async () => [] }));
 vi.mock('@/lib/goal-colour-read', () => ({ readGoalColour: async () => null }));
 
-import { MACRO_TAPE_UNREAD, MacroTapeLoader, MacroTapePending } from '@/components/MacroTape';
+import { MACRO_TAPE_READING, MACRO_TAPE_UNREAD, MacroTapeLoader, MacroTapePending } from '@/components/MacroTape';
 import { MacroContextStrip } from '@/components/MacroContextStrip';
 import { homeWait } from '@/components/home-wait';
 import { getMacroContext } from '@/lib/macro-context';
@@ -120,13 +120,37 @@ describe('the Australia tape on Home', () => {
   });
 
   it('says it is reading, then draws the two figures', async () => {
-    expect(render(<MacroTapePending />).container.textContent).toBe('AustraliaReading the cash rate and the dollar.');
+    // While it is read it is the tape itself: its name, the two figures' names and no figure, with a line under it.
+    const waiting = render(<MacroTapePending />).container;
+    const tape = waiting.querySelector('[data-tape="Australia"]');
+    expect(tape?.textContent).toContain('Cash rate');
+    expect(tape?.textContent).toContain('AUD/USD');
+    expect(tape?.textContent).not.toMatch(/\d/);
+    expect([...waiting.querySelectorAll('[data-tape-read]')].map((line) => line.textContent)).toEqual([MACRO_TAPE_READING]);
+    expect(MACRO_TAPE_READING).toMatch(/^Reading the cash rate and the dollar/);
     cleanup();
     const read = await getMacroContext('AU');
     macro.read = async () => read;
     const { container } = render(await MacroTapeLoader());
     expect(container.textContent).toContain('Cash rate');
     expect(container.textContent).toContain('AUD/USD');
+  });
+
+  it('stands in the tape\'s own parts, so nothing under it moves when the tape lands', async () => {
+    const parts = (container: HTMLElement) => ({ tapes: container.querySelectorAll('[data-tape="Australia"]').length, lines: container.querySelectorAll('[data-tape-read]').length, box: container.querySelector('[data-tape="Australia"]')?.className });
+    const waiting = parts(render(<MacroTapePending />).container);
+    cleanup();
+    // A figure that was read says where it came from on the line under the tape. The sample's figures say nothing there.
+    const sample = await getMacroContext('AU');
+    macro.read = async () => ({ ...sample, isDemo: false, indicators: sample.indicators.map((one) => (one.label === 'Cash rate' ? { ...one, source: 'RBA', period: 'Nov 2026' } : one)) });
+    const landed = parts(render(await MacroTapeLoader()).container);
+    // One tape and one line under it, before and after, and the tape's box is drawn the same way.
+    expect(waiting).toEqual({ tapes: 1, lines: 1, box: landed.box });
+    expect(landed).toEqual({ tapes: 1, lines: 1, box: waiting.box });
+    // The line under the tape is about as long as the line of sources it stands for, so it takes as many lines.
+    // A much shorter one takes fewer, and everything under the tape moves down when the sources arrive.
+    expect(MACRO_TAPE_READING.length).toBeGreaterThanOrEqual(75);
+    expect(MACRO_TAPE_READING.length).toBeLessThanOrEqual(90);
   });
 
   it('says the figures are unavailable when the read fails, in the strip\'s own words', async () => {

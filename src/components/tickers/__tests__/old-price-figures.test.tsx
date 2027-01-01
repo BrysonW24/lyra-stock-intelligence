@@ -14,7 +14,7 @@ import { getTickerFundamentals } from '@/lib/fundamentals-live';
 import { multiplesSince } from '@/lib/price-context';
 
 const NOW = new Date('2026-12-20T09:00:00Z');
-const LEFT_OUT = 'Market cap and price ratios are left out because the last read is more than a week old.';
+const LEFT_OUT = 'Price ratios are left out because the last read is more than a week old.';
 
 async function readOn(snapshot_date: string, more: Record<string, unknown> = {}) {
   query.row = {
@@ -32,13 +32,13 @@ describe('company figures set by a share price', () => {
   it('are shown up to the day the comparison still counts', async () => {
     expect(multiplesSince(NOW)).toBe('2026-12-13');
     const { figures, html } = await readOn('2026-12-13T22:20:00Z');
-    expect(figures).toMatchObject({ marketCapBillions: 3100.5, pe: 52.3, priceToSales: 28.4 });
+    expect(figures).toMatchObject({ pe: 52.3, priceToSales: 28.4 });
     expect(html).not.toContain(LEFT_OUT);
   });
 
   it('are left out a day later, with the reason, and growth and margins stay under their own date', async () => {
     const { figures, html } = await readOn('2026-12-12T22:20:00Z');
-    expect(figures).toMatchObject({ marketCapBillions: null, pe: null, priceToSales: null, revenueGrowthPct: 126, grossMarginPct: 71.2, snapshotDate: '2026-12-12' });
+    expect(figures).toMatchObject({ pe: null, priceToSales: null, revenueGrowthPct: 126, grossMarginPct: 71.2, snapshotDate: '2026-12-12' });
     expect(html).toContain(LEFT_OUT);
     expect(html).not.toContain('52.3x');
     expect(html).toContain('Revenue growth');

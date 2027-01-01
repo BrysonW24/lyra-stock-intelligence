@@ -6,6 +6,7 @@ import { ChevronRight, Trash2 } from 'lucide-react';
 import { ICON, IconTile, ListCard, Notice } from '@/components/ScreenKit';
 import { createSupabaseBrowserClient, isSupabaseConfigured } from '@/lib/supabase/client';
 import { ARROW, ROW, SUPPORT_EMAIL } from './rows';
+import { SupportAddress } from './SupportAddress';
 
 /**
  * Whether this browser holds a session. False until it is read, and on Solo, which has no accounts.
@@ -71,7 +72,7 @@ export function YourDataCard({ children }: { children: ReactNode }) {
         {children}
       </ListCard>
       {deleteHere ? null : (
-        <Notice headline="Signed out?" lines={SIGNED_OUT_LINES} link={{ label: SUPPORT_EMAIL, href: `mailto:${SUPPORT_EMAIL}` }} />
+        <Notice headline="Signed out?" lines={SIGNED_OUT_LINES} link={{ label: <SupportAddress />, href: `mailto:${SUPPORT_EMAIL}` }} />
       )}
     </>
   );

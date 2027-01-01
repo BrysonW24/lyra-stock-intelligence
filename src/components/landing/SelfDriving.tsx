@@ -106,8 +106,8 @@ export function SelfDriving({ levels }: { levels: Level[] }) {
       <h2 id="welcome-levels" className={H2}>
         Self-driving stock research
       </h2>
-      <p className={`mb-[18px] mt-2 ${INK_2}`}>How far it drives itself today.</p>
-      <ol className="relative grid list-none gap-[14px] pl-[62px] lg:grid-cols-6 lg:pb-[96px] lg:pl-0">
+      <p className={`mb-[18px] mt-2 text-[15px] ${INK_2}`}>How far it drives itself today.</p>
+      <ol data-levels className="relative grid list-none gap-[14px] pl-[62px] lg:grid-cols-6 lg:pb-[96px] lg:pl-0">
         {/* The road: down the left on a phone, across the foot of the cards on a laptop. */}
         <li aria-hidden className="absolute bottom-0 left-0 top-0 w-[42px] rounded-[12px] lg:left-1/2 lg:top-auto lg:h-[62px] lg:w-screen lg:-translate-x-1/2 lg:rounded-none" style={{ background: ROAD }}>
           <span className="absolute bottom-0 left-1/2 top-0 -ml-[2px] border-l-4 border-dashed border-white/75 lg:bottom-auto lg:left-0 lg:right-0 lg:top-1/2 lg:-mt-[2px] lg:ml-0 lg:border-l-0 lg:border-t-4" />
@@ -128,7 +128,7 @@ export function SelfDriving({ levels }: { levels: Level[] }) {
                   </>
                 }
               >
-                <span aria-hidden className="relative row-span-2 grid h-[88px] w-[104px] place-items-center bg-gradient-to-b from-[#1E63FF]/10 to-transparent lg:-mx-[14px] lg:mb-[10px] lg:h-[112px] lg:w-auto lg:shrink-0 lg:self-stretch">
+                <span aria-hidden data-keeps-size className="relative row-span-2 grid h-[88px] w-[104px] place-items-center bg-gradient-to-b from-[#1E63FF]/10 to-transparent lg:-mx-[14px] lg:mb-[10px] lg:h-[112px] lg:w-auto lg:shrink-0 lg:self-stretch">
                   <LevelPicture id={level.id} off={off} />
                 </span>
                 <b className={`block self-end text-[16px] font-bold leading-tight lg:self-center ${INK}`}>{level.name}</b>
@@ -138,6 +138,7 @@ export function SelfDriving({ levels }: { levels: Level[] }) {
               </OpensSheet>
               <span
                 aria-hidden
+                data-keeps-size
                 className="absolute left-[-56px] top-1/2 z-[3] -mt-[15px] grid h-[30px] w-[30px] place-items-center rounded-full text-[14px] font-bold text-white lg:bottom-[-49px] lg:left-1/2 lg:top-auto lg:-ml-[15px] lg:mt-0"
                 style={{ background: STATUS_COLOUR[level.state], boxShadow: `0 0 0 4px ${ROAD}` }}
               >

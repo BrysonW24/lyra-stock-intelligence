@@ -45,7 +45,7 @@ export async function PartPage({ params, all }: PartParams & { all: boolean }) {
   const Page = all ? ThemePartAll : ThemePart;
   return (
     <AppShell data={data}>
-      <div className="pb-28 xl:pb-6">
+      <div data-follows-text className="pb-28 xl:pb-6">
         <Page facts={facts} name={theme.name} companies={companies} opens={new Set(named.filter((symbol) => pages[symbol] === 'scanned'))} part={part} filings={filings} />
       </div>
     </AppShell>

@@ -30,7 +30,7 @@ export default async function ThemesPage() {
   const came = evidenceWeek(localDayIso(new Date(), zone)).cameOut.length;
   return (
     <AppShell data={data}>
-      <div className="grid min-w-0 grid-cols-1 gap-[12px] pb-28 xl:pb-6">
+      <div data-follows-text className="grid min-w-0 grid-cols-1 gap-[12px] pb-28 xl:pb-6">
         <ThemeRadar
           themes={themes}
           day={day}

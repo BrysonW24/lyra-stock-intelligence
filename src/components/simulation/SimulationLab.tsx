@@ -428,7 +428,7 @@ export function SimulationLab({ portfolio, signals, soloMode = false, baseCurren
   const needed = winRateAnalysis?.requiredWinRatePercent ?? null;
 
   return (
-    <div className="space-y-3 pb-20 md:pb-0">
+    <div data-follows-text className="space-y-3 pb-20 md:pb-0">
       <PageHeader title="What-if tests" sub="Pretend money. Sums from what you type." tag={touched ? undefined : 'Example'} />
       {start?.fromAsk && ticker === start.symbol ? <p className="px-1"><Tag kind="plain">From Ask</Tag></p> : null}
       {/* One column on a phone: the boxes, the pictures, then the rest. On a wide screen the pictures are on the right. */}
@@ -438,7 +438,7 @@ export function SimulationLab({ portfolio, signals, soloMode = false, baseCurren
             <div className="mb-3"><CurrencyNotSet leftOut="Amounts here are plain numbers, not in any currency." /></div>
           )}
           {/* The drawing's first four; the price line reads the cash, stop and target. */}
-          <div className="grid grid-cols-2 items-start gap-2">
+          <div data-stack className="grid grid-cols-2 items-start gap-2">
             {field('simulation-ticker', 'Ticker', (
               <input
                 type="text"
@@ -457,7 +457,7 @@ export function SimulationLab({ portfolio, signals, soloMode = false, baseCurren
             {field('simulation-stop-loss', 'Stop loss %', <ScenarioNumber labelId="simulation-stop-loss" value={stopPercent} onAccept={accept(setStopPercent)} min={0} />)}
             {field('simulation-target-profit', 'Target %', <ScenarioNumber labelId="simulation-target-profit" value={targetPercent} onAccept={accept(setTargetPercent)} min={0} />)}
           </div>
-          <div id="simulation-more" className={more ? 'mt-2 grid grid-cols-2 items-start gap-2' : 'hidden'}>
+          <div id="simulation-more" data-stack className={more ? 'mt-2 grid grid-cols-2 items-start gap-2' : 'hidden'}>
             {/* Not drawn, and kept: the price and the amount are what the sizing reads. */}
             {field('simulation-entry-price', 'Entry price', <ScenarioNumber labelId="simulation-entry-price" value={entryPrice} onAccept={accept(setEntryPrice)} min={0} emptyAtZero />)}
             {field('simulation-trade-amount', 'Trade amount', <ScenarioNumber labelId="simulation-trade-amount" value={tradeAmount} onAccept={accept(setTradeAmount)} min={0} />)}
@@ -626,7 +626,7 @@ export function SimulationLab({ portfolio, signals, soloMode = false, baseCurren
 /** Small named figures, two or three across, each one whole. */
 function FigureGrid({ figures, look }: { figures: Array<[label: string, value: string, tone: string]>; look: string }) {
   return (
-    <div className={`grid gap-1.5 ${look}`}>
+    <div data-part-tiles className={`grid gap-1.5 ${look}`}>
       {figures.map(([label, value, tone]) => (
         <div key={label}>
           <p className="text-xs font-medium text-ink-2">{label}</p>

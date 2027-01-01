@@ -16,7 +16,7 @@
  * A current answer costs no extra read. When both answered and the database's copy is the newer, nothing
  * failed: that copy is the latest read, and the page says nothing about a check it could not make.
  */
-import { sessionView, type SessionView } from '@/lib/updates/session-view';
+import { sessionView, stillListed, type SessionView } from '@/lib/updates/session-view';
 import { loadLatestReadCopy, type SavedReadLookup } from '@/lib/updates/saved-read';
 import { loadFacts, loadLatestRead, type PublishedRead } from '@/lib/updates/store';
 
@@ -62,7 +62,7 @@ export function isNewerRead(a: PublishedRead, b: PublishedRead): boolean {
 async function figuresFor(read: PublishedRead): Promise<Figures | null> {
   try {
     const facts = await loadFacts(read.session);
-    return facts && facts.session === read.session && facts.hash === read.factsHash ? { view: sessionView(facts, 'worker'), computedAt: facts.computedAt } : null;
+    return facts && facts.session === read.session && facts.hash === read.factsHash ? { view: sessionView(stillListed(facts), 'worker'), computedAt: facts.computedAt } : null;
   } catch {
     return null;
   }

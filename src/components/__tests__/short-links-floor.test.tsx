@@ -73,7 +73,6 @@ describe('/tickers parts', () => {
     const fundamentals = mapFundamentalsRow({
       symbol: 'NVDA',
       snapshot_date: '2026-12-17',
-      market_cap: 3_000_000_000_000,
       revenue_growth_yoy: 0.5,
       source_name: 'Company filings',
       source_url: 'https://example.com/filings',

@@ -42,7 +42,7 @@ Companions: [`ARCHITECTURE.md`](./ARCHITECTURE.md) (structure - what exists),
 | 12b | Reader feedback (GitHub issues; the digest is OFF until `ENABLE_FEEDBACK_DIGEST`) | a reader posts from the feedback box, or approves the post Ask draws from their own words; `feedback-digest.yml` at 21:23 UTC every day | GitHub issues labelled `beta`; one comment a day on the pinned "Feedback digest" issue, none on a day with nothing | `/feedback-loop`, which starts from the digest and closes each issue with the version that fixes it; the reader, on the issue itself | `feedback-digest.test.mjs`, the workflow's failure pager |
 | 13 | Emerging Winner model lifecycle (shadow-live) | nightly 22:05 UTC (score + monitor); manual/periodic retrain | `emerging_winner_runs`, `emerging_winner_predictions`, `emerging_winner_outcomes`, frozen `emerging-winner-model.json` | `classify()` inference, `monitor.py` (drift-guard + live calibration), `assemble_training_rows` retrain, Emerging Winners surface | worker-failures reporter, append-only ledger trigger, drift guard (frozen == served), shadow gate, `check:data-economics` |
 | 14 | Indicators (deterministic facts for 200 market charts and 60 funds, and a checked daily read) | `indicators.yml` at 21:10 UTC Mon-Fri | `indicator_days` (one row per chart per new bar, kept 35 days), `indicator_summaries` (the day's compiled summary and its read, kept 400 days), `indicator_connections` (how the charts connect, 49 rows replaced in place), `stock_scanner_runs` rows with `job_name = indicators` (current count, rows written, charts not current or not read) | the next run (each chart's last stored session, so a change is reported once); the read step (the summary, once a day); no screen or message reads `read_text` yet | `test_indicator_facts.py`, `test_indicator_registry.py`, `test_indicator_job.py`, `test_indicator_read.py`, `check:data-economics` (both budgets), the workflow's failure pager |
-| 15 | Factor days (OFF until `FACTOR_DAYS_ENABLED`; migration 166) | `factor-days.yml` at 23:05 UTC Mon-Fri, then 00:55 UTC Tue-Sat as the same New York day's second try | `ranking_factor_days` (one packed row a company a trading day, never changed), `ranking_source_sets` (the nine sources of a row, kept once) | `forward-test.yml`, once a month: the forward test of the ranking reads each day as Lyra knew it then; no page reads it | `factor-day.test.ts`, `save-factors.test.ts`, `scripts/ranking-factor-days.sql`, the database's add-only triggers, `check:data-economics`, the workflow's failure pager |
+| 15 | Factor days (OFF until `FACTOR_DAYS_ENABLED`; migration 166) | `factor-days.yml` at 02:50 UTC Tue-Sat, then 03:42 UTC as the same New York day's second try | `ranking_factor_days` (one packed row a company a trading day, never changed), `ranking_source_sets` (the nine sources of a row, kept once) | `forward-test.yml`, once a month: the forward test of the ranking reads each day as Lyra knew it then; no page reads it | `factor-day.test.ts`, `save-factors.test.ts`, `scripts/ranking-factor-days.sql`, the database's add-only triggers, `check:data-economics`, the workflow's failure pager |
 
 Loops 1-2-3-4 are one circle (scan -> label -> coach -> deliver -> engage). Loop 5 is its own
 circle. Loops 10-11-12 are the meta-circle that keeps the first nine honest.
@@ -686,7 +686,7 @@ Three sub-loops sharing one nightly run (`workers/scout/main.py`):
 
 ```text
 NOTICE (every night)
-  fetch 37 free sources (36 open RSS; 1 API on a free   workers/scout/sources.py,
+  fetch 36 free sources (35 open RSS; 1 API on a free   workers/scout/sources.py,
   Finnhub key)                                          providers.py
   |
   v
@@ -1141,8 +1141,8 @@ surfacing slowly and honestly. All in `workers/emerging_winner/` (stdlib, CI-por
 ## 15. The factor-day loop - what the ranking knew, kept on the day
 
 ```text
-23:05 UTC Mon-Fri:   factor-days.yml -> POST /api/ingestion/factor-days     OFF until FACTOR_DAYS_ENABLED is 1
-00:55 UTC Tue-Sat:     the same New York day, tried again                    (the repository variable starts the job,
+02:50 UTC Tue-Sat:   factor-days.yml -> POST /api/ingestion/factor-days     OFF until FACTOR_DAYS_ENABLED is 1
+03:42 UTC Tue-Sat:     the same New York day, tried again                    (the repository variable starts the job,
                                                                              the app's own variable lets it save)
                        src/lib/research/factor-day.ts
                          a US trading day, after the close?                  no: nothing asked, green on a shut day
@@ -1150,6 +1150,8 @@ surfacing slowly and honestly. All in `workers/emerging_winner/` (stdlib, CI-por
                                                                              name has a checked score at that bar
                          readStoredFactors -> companyFactors (factors.ts)    a store did not answer: the first try
                                                                              waits, the last saves it as not read
+                         every company has its score of the day?             the first try waits for all, the last
+                                                                             saves when any company has one
                          rank() for recovery, six-month, three-year          each must rank somebody; not saved
                          saveFactors (save-factors.ts)                       one call, every scanned company
                            -> save_ranking_factor_day -> ranking_factor_days
@@ -1167,12 +1169,17 @@ surfacing slowly and honestly. All in `workers/emerging_winner/` (stdlib, CI-por
 - **Run twice, nothing changes.** The first assessment of a day stands. A second run adds only the companies the
   day lacks. A second run that cannot save (a later scan failed, say) looks whether the day is held, and is green
   when it is. The job never writes a correction: that is a new row beside the first, by hand, with its reason.
-- **The first try waits for the evening's figures.** The first save of a day stands, and Nightly Maintenance
-  (22:05 UTC) writes the company figures and the research run until about 22:45 UTC. So the first try is at 23:05
-  UTC, after it and before the 23:40 UTC news read. The clock is not trusted alone: GitHub can start that run late,
-  so the first try saves nothing until a company figure was read since the close and at least half an hour ago
-  (`evening-not-in`, red and not paged): one fresh figure says the run has started, and half an hour lets it
-  finish. Only the company figures are watched, not the research run. The second try saves the day with the
+- **The recovery score is the day's own, from daily closes:** the one Radar and the company's page show. The app's
+  timer `/api/ingestion/radar-scores` keeps it in `radar_score_days` at 02:40 UTC, and at 03:40 UTC for any company the
+  first read missed, so each try here comes just after one of them. The first try saves nothing until every company has
+  its score of the day (`scores-not-of-the-day`, with how many have). On the second, a company without one keeps its
+  newest score, under its own date. The hourly score never stands in.
+- **The second try has a hard end: midnight in New York.** It is 11:42pm there in summer, and GitHub starts a job some
+  minutes late.
+- **The first try waits for the evening's figures too.** Nightly Maintenance (22:05 UTC) writes the company figures and
+  the research run until about 22:45 UTC. The clock is not trusted alone: GitHub can start that run late, so the first try
+  saves nothing until a company figure was read since the close and at least half an hour ago (`evening-not-in`, red and
+  not paged): one fresh figure says the run has started, and half an hour lets it finish. Only the company figures are watched, not the research run. The second try saves the day with the
   figures held, each under its own date.
 - **One switch on and the other off is red.** The job starts on the repository variable. If the app then answers
   `off`, the job fails and says so: a green run there would lose every day unseen.
@@ -1249,7 +1256,7 @@ means no code reads it back. A pull request opened before this check is covered 
 | `langfuse-smoke.yml` | none | hand-started proof that Langfuse tracing works: creates missing score configs, sends one synthetic metadata-only trace and fails unless it reads it back; nothing else reads it |
 | `free-content-review.yml` | 3l | scheduled runs are off until the variable FREE_CONTENT_REVIEW_ENABLED is 1; `mode: eval` checks the free judges against reference verdicts |
 | `fetch-logos.yml` | none | hand-started (a manual run starts it); fetches each ticker's logo from the provider, then opens the logos pull request (images and manifest); it closes when that pull request is merged, and nothing reads it back after that |
-| `factor-days.yml` | 15 | US trading days, 23:05 UTC and again at 00:55 UTC; the app keeps the day's nine ranking factors of every scanned company, and nothing from a scan that failed or covered only some names; the job does not start until the variable FACTOR_DAYS_ENABLED is 1, and saves nothing until migration 166 is applied |
+| `factor-days.yml` | 15 | US trading days, 02:50 UTC and again at 03:42 UTC, each just after the day's scores are kept; the app keeps the day's nine ranking factors of every scanned company, and nothing from a scan that failed or covered only some names, or before the day's scores are in; the job does not start until the variable FACTOR_DAYS_ENABLED is 1, and saves nothing until migration 166 is applied |
 | `forward-test.yml` | 15 | the first of each month, 03:20 UTC; the app tests the ranking on every day `factor-days.yml` kept, with the kept closes, and writes nothing; red when the ranking reads behind or the test could not run; the job does not start until the variable FACTOR_DAYS_ENABLED is 1 |
 <!-- loops-jobs:end -->
 
@@ -1314,7 +1321,7 @@ means no code reads it back. A pull request opened before this check is covered 
 | `world_sessions` | 6 | the world board and circle reads take these first |
 | `world_session_versions` | 6 | every close a commodity future was read at, kept by a trigger on `world_sessions` when one is rewritten; the commodity prices and lines read it for an earlier moment (migration 167, hand-applied) |
 | `market_events` | 6 | open half-loop: written when switched on, no message job reads it yet. Kinds: index and chip moves, a scanned name's one-day move (8%) or first close 15% under its 20-session high, and the day before a rate decision, earnings or ex-dividend (migration 097 widens the kind check; only the shared scanned universe, never a name a reader added) |
-| `radar_score_days` | 7 | open half-loop: written once a session by the timer `/api/ingestion/radar-scores` (`src/lib/market/radar-score-days.ts`), which reads its own rows back in Radar's order and counts the scores the source has changed since; no screen reads it yet. It is what a past Radar list is rebuilt from |
+| `radar_score_days` | 7 | written once a session by the timer `/api/ingestion/radar-scores` (`src/lib/market/radar-score-days.ts`), which reads its own rows back in Radar's order and counts the scores the source has changed since. The ranking's recovery score is read from it (`src/lib/research/factors.ts`), so Ask, the evidence page and loop 15 rest on it. It is what a past Radar list is rebuilt from |
 | `news_theme_days` | 7 | open half-loop: written once a session by the timer `/api/ingestion/news-theme-days` (`src/lib/news/theme-days.ts`), which reads the last 20 like sessions back and compares the new one with them; no screen reads it yet |
 | `gov_awards` | 7 | the daily 13:00 UTC cron `/api/ingestion/gov-awards` keeps the live USAspending awards it read, each with its award-record link; the same run keeps the largest NEW contracts of the last 7 days (kind `new_contract`, all departments; `readNewContracts` for the Telegram reads, which is the half still open); the Government page still reads the live fetch, not this table; nightly, only while the variable ENABLE_SMALL_CONTRACTS is 'true', `workers/small_contracts` adds the contracts small listed companies won (kind `small_contract`, from the 2,000 largest of the week just gone and of the one that ended 90 days ago; about 25 rows a week, 1.5 MB a year), read by no screen, no message and not the Rising names queue until the first night is checked by hand; then one change turns on `SMALL_CONTRACTS_CHECKED` for the stock pages and Small companies, and the queue |
 | `investor_filings` | 7 | `investor-filings.yml` reads each tracked manager's newest SEC 13F-HR (share lines apart from options, real filing date); the Investor Radar page reads it, keeping the hand-typed list, labelled, for a manager with no stored filing |
@@ -1404,7 +1411,7 @@ means no code reads it back. A pull request opened before this check is covered 
 | `account_deposits` | none | reader state: one row a month Lyra asked a reader about their own monthly amount, with the amount and day agreed and their answer, written and read back by /api/account/goal/deposits, where they can also delete it all; no job reads this table and nothing is sent from it (migration 133, hand-applied; at most twelve rows a person a year, and every row goes with the account) |
 | `account_fall_limits` | none | reader state: how far a reader said their holdings could fall before it was more than they would sit through, one whole percent an account, written, read back and deleted by /api/account/fall-limit; Portfolio and the stock page draw it; no job reads this table and nothing is sent from it (migration 143, hand-applied; one row an account, and it goes with the account) |
 | `holding_check_ins` | none | reader state: how confident a reader said they were in a holding on a day, 1 to 5, and why in a line, written and read back by /api/account/check-ins; Portfolio draws each beside what the price did over the next 20 trading days, and Home reads the days so it asks once a day at most; no job reads this table, nothing is sent from it and no AI model is given the reason (migration 161, hand-applied; one row a holding a day they answer, kept until the account is deleted) |
-| `holding_changes` | none | reader state: every purchase an account saved and every change to one (added, changed, closed, opened again, removed), with the ticker, shares, cost, fee, day and currency before and after; the database writes the row in the same save as the holding (`keep_holding_change`), so no way in can miss it; the account's own download holds it and no screen draws it yet; nobody can change a row and nothing is sent from it (migration 175, hand-applied; about 400 bytes a change, kept until the account is deleted) |
+| `holding_changes` | none | reader state: every purchase an account saved and every change to one (added, changed, closed, opened again, removed), with the ticker, shares, cost, fee, day and currency before and after; the database writes the row in the same save as the holding (`keep_holding_change`), so no way in can miss it; Portfolio draws it as the history of a holding and as All changes, read by /api/portfolio/history, and the account's own download holds it; nobody can change a row and nothing is sent from it (migration 175, hand-applied; about 400 bytes a change, kept until the account is deleted) |
 | `paper_trade_ideas` | none | reader state: why a pretend buy was made (where the idea came from, the reader's own reason, stop and target), saved with the trade by `save_paper_fill`; the server fills the price, score and index at the buy, and the nightly outcome job fills the 5, 20 and 60 day price moves of the share and the index, and the day a stop or target was reached, up to the sale; the reader's own Track Record card shows them; nothing is sent from it (migration 134, hand-applied; one row a pretend buy, and it goes with the trade or the account) |
 | `paper_part_sales` | none | reader state: which pretend buy a part sale came from, and the index fund's price at that sale; the server writes it just after `save_practice_sale`, and the reader's own page for the trade draws it; no job reads this table and nothing is sent from it (migration 170, hand-applied; one row a part sale, and it goes with the trade or the account) |
 | `paper_trade_reasons` | none | reader state: why a pretend buy was made, what would prove it wrong and when to look again, written at the buy and read back by /api/trading/pretend-trades/notes; Did it pay checks it against the prices; nobody can change a row and nothing is sent from it (migration 172, hand-applied; at most one row a pretend buy, and it goes with the trade or the account) |

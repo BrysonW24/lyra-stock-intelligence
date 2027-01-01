@@ -22,7 +22,7 @@ export function GitHubHeaderLink() {
 /** "Built in the open": one bar that is a link to the code. */
 export function BuiltInTheOpen() {
   return (
-    <a href={GITHUB_URL} target="_blank" rel="noreferrer" className={`${GLASS} mb-2 flex items-center gap-[10px] py-[10px] pl-[14px] pr-[10px] lg:gap-[14px] lg:py-3 lg:pl-5 lg:pr-[14px] ${INK}`}>
+    <a data-open-bar href={GITHUB_URL} target="_blank" rel="noreferrer" className={`${GLASS} mb-2 flex items-center gap-[10px] py-[10px] pl-[14px] pr-[10px] lg:gap-[14px] lg:py-3 lg:pl-5 lg:pr-[14px] ${INK}`}>
       <span className="lg:hidden"><GitHubMark size={24} /></span>
       <span className="hidden lg:block"><GitHubMark size={30} /></span>
       <b className="flex-1 text-[16px] font-bold tracking-[-0.01em] lg:text-[18px]">Built in the open</b>
