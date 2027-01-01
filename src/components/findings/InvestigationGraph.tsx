@@ -15,6 +15,7 @@ import { Chips, OpeningRow, PageHeader } from '@/components/ScreenKitForms';
 import { LogoTile } from '@/components/LogoTile';
 import { ClosesPrice, lastCloseFigure, PriceCard } from '@/components/radar/OpenedPrice';
 import { useRowCloses } from '@/components/radar/useRowCloses';
+import { pricesNotRead } from '@/components/supply-chain/TightestCompanies';
 import { examplePrice } from './example-price';
 import { InvestigationDrawerStack } from './InvestigationDrawerStack';
 import { KIND, KIND_ORDER, KindDot, NameMap } from './NameMap';
@@ -357,7 +358,7 @@ export function InvestigationGraph({ findings, industries = {} }: {
               </ul>
             </OpeningRow>
           </ListCard>
-          {isLive && closes.status === 'failed' ? <p role="status" className="text-xs text-ink-3">Prices could not be read just now.</p> : null}
+          {isLive && closes.status === 'failed' ? <p role="status" className="text-xs text-ink-3">{pricesNotRead(tickers.some((ticker) => closes.rows[ticker]))}</p> : null}
           {isLive ? <RetryPrices again={closes.again} /> : null}
           <SourceLine source={drawnFrom(tickers.some((ticker) => closes.rows[ticker]))} />
         </div>
