@@ -591,7 +591,10 @@
       "by": "lyra-wave3-b",
       "on": "2027-01-01"
     },
-    "openedAgain": null
+    "openedAgain": {
+      "by": "lyra-reader-1",
+      "on": "2027-01-01"
+    }
   },
   {
     "symbol": "GM",
@@ -609,7 +612,10 @@
       "by": "lyra-wave3-b",
       "on": "2027-01-01"
     },
-    "openedAgain": null
+    "openedAgain": {
+      "by": "lyra-reader-1",
+      "on": "2027-01-01"
+    }
   },
   {
     "symbol": "AMZN",
@@ -627,7 +633,10 @@
       "by": "lyra-wave3-b",
       "on": "2027-01-01"
     },
-    "openedAgain": null
+    "openedAgain": {
+      "by": "lyra-reader-1",
+      "on": "2027-01-01"
+    }
   },
   {
     "symbol": "LNG",
@@ -648,6 +657,9 @@
       "by": "lyra-wave3-b",
       "on": "2027-01-01"
     },
-    "openedAgain": null
+    "openedAgain": {
+      "by": "lyra-reader-1",
+      "on": "2027-01-01"
+    }
   }
 ]
