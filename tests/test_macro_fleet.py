@@ -345,3 +345,23 @@ class TestCgtAnniversaryIsTheCalendarDate:
         title, body = compose_cgt_notice(notice)
         assert "anniversary today" in title
         assert "from the day after" in body
+
+
+class TestDaysAndTimesReadAsPeopleSayThem:
+    def test_a_day_has_no_zero_in_front(self):
+        (earnings,) = earnings_notices([{"event_type": "earnings", "ticker": "NVDA", "event_date": "2027-01-05", "title": "NVDA earnings"}], {"NVDA"}, date(2027, 1, 4))
+        assert "NVDA earnings lands on 5 Jan (US reporting time)." in earnings.body
+        (ipo,) = ipo_notices([{"symbol": "NEWCO", "company_name": "NewCo", "ipo_date": "2027-01-05", "exchange": "NASDAQ", "status": "upcoming"}], date(2027, 1, 4))
+        assert "NewCo lists on NASDAQ on 5 Jan." in ipo.body
+        assert "anniversary on 5 Jan 2027, 7 days from now" in compose_cgt_notice(CgtNotice("pos-1", "AVGO", "7d", date(2027, 1, 5), 7, 49.3))[1]
+        (minutes,) = macro_companions_for(date(2027, 2, 23))
+        assert minutes.body.startswith("Minutes of the 9 February Monetary Policy Board meeting")
+
+    def test_a_time_in_sydney_is_not_called_aest_in_summer(self):
+        # Sydney is on daylight time on all three of these days, an hour ahead of AEST.
+        titles = [macro_companions_for(day)[0].title for day in (date(2027, 2, 9), date(2027, 2, 10), date(2027, 2, 23))]
+        assert titles == [
+            "RBA decision day: announcement 2:30pm Sydney time",
+            "RBA Chart Pack out 11:30am Sydney time",
+            "RBA minutes drop 11:30am Sydney time",
+        ]
