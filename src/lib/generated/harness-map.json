@@ -746,6 +746,7 @@
         ".github/workflows/filing-summaries.yml",
         "workers/filing_compare/",
         ".github/workflows/fifty-filings.yml",
+        ".github/workflows/supply-names.yml",
         "supabase/migrations/117_filing_summaries.sql",
         "supabase/migrations/173_filing_comparisons.sql",
         "src/lib/sec/filing-comparison.ts",
