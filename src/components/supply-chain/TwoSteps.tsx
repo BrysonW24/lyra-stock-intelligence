@@ -7,9 +7,8 @@ import { Action, ICON, IconTile, Notice, Tag } from '@/components/ScreenKit';
 import { PageHeader, Segmented } from '@/components/ScreenKitForms';
 import { TickerLogo } from '@/components/TickerLogo';
 import { supplyVerb } from '@/lib/findings/supply-stage';
-import { writtenDay } from '@/lib/local-day';
 import type { SupplyRecord, TwoSteps as Path } from '@/lib/findings/supply-records';
-import { namesOf, recordsOf, shortStage, stepHref, twoStepsHref, type Known } from './two-step-words';
+import { datedRecord, namesOf, recordsOf, shortStage, stepHref, twoStepsHref, type Known } from './two-step-words';
 
 const CARD = 'terminal-panel rounded-panel';
 
@@ -29,7 +28,7 @@ export function TwoStepsWayIn({ link, path, known }: { link: string; path: Path;
           <span aria-hidden className="mb-[8px] flex items-center gap-[8px] text-ink-3">
             {names.map((name, at) => (
               <Fragment key={name}>
-                {at > 0 ? <ArrowRight size={ICON.small} strokeWidth={ICON.stroke} /> : null}
+                {at > 0 ? <ArrowRight size={ICON.small} strokeWidth={ICON.stroke} {...(at === 1 && path.supplier && !path.first ? { strokeDasharray: '3 3', className: 'text-accent' } : {})} /> : null}
                 <Logo name={name} known={known} />
               </Fragment>
             ))}
@@ -64,8 +63,6 @@ const Arrow = ({ unverified = false }: { unverified?: boolean }) => (
   </svg>
 );
 
-const dated = (record: SupplyRecord) => `${writtenDay(record.published)}${record.period ? `, ${record.period}` : ''}`;
-
 /** One supply that has a record: the whole step opens it. */
 function Step({ link, step, record }: { link: string; step: 1 | 2; record: SupplyRecord }) {
   return (
@@ -75,7 +72,7 @@ function Step({ link, step, record }: { link: string; step: 1 | 2; record: Suppl
         <b className="mb-[4px] block text-sub font-semibold leading-[1.3] text-ink">{record.product}</b>
         <span className="flex flex-wrap items-center gap-x-[8px] gap-y-[4px] text-xs text-ink-3">
           <Tag>{shortStage(record.stage)}</Tag>
-          {dated(record)}
+          {datedRecord(record)}
         </span>
       </span>
       <ChevronRight aria-hidden size={ICON.small} strokeWidth={ICON.stroke} className="shrink-0 text-ink-3" />
@@ -122,7 +119,7 @@ function Said({ record }: { record: SupplyRecord }) {
     <li>
       <b className="block font-semibold text-ink">{record.supplier} {supplyVerb('supplies', record.stage)} {record.customer}</b>
       <span className="block text-sub text-ink-2">{record.product} · {shortStage(record.stage)}</span>
-      <small className="block text-xs text-ink-3">{record.publisher}, {dated(record)}</small>
+      <small className="block text-xs text-ink-3">{record.publisher}, {datedRecord(record)}</small>
     </li>
   );
 }
@@ -159,7 +156,7 @@ export function SupplyStepRecord({ link, record }: { link: string; record: Suppl
       <section aria-label="The record" className={`${CARD} space-y-[12px] p-[16px]`}>
         <p className="flex flex-wrap items-center gap-x-[8px] gap-y-[4px] text-xs text-ink-3">
           <Tag kind="plain">{shortStage(record.stage)}</Tag>
-          {record.publisher}, {dated(record)}
+          {record.publisher}, {datedRecord(record)}
         </p>
         <p className="font-semibold text-ink">{record.finding}</p>
         <div className="border-t border-line pt-[12px]">
