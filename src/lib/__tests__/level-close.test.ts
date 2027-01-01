@@ -73,7 +73,11 @@ describe('one close, sent with different far decimals', () => {
   it.each(VECTORS.last_closes)('%d after 197.14 is not a rise', async (close) => {
     source({ close });
     const row = await buildLiveSignal(symbol);
-    expect(row).toMatchObject({ score: wanted.score, close: 197.14, rsiDelta: 0, priceChange1d: 0, savedScoreDiffers: false });
+    expect(row).toMatchObject({ score: wanted.score, rsiDelta: 0, savedScoreDiffers: false });
+    // Only the score settles the price: what is shown, and the day's move, are as the source sent them.
+    expect(row!.close).toBe(close);
+    expect(row!.priceChange1d).toBeCloseTo((close / 197.14 - 1) * 100, 9);
+    expect((await buildLiveSession(symbol))!.session.close).toBe(close);
     expect(row!.scoreBreakdown!.rsiScore).toBe(wanted.rsi_score);
   });
 

@@ -268,10 +268,10 @@ async function readOhlcv(symbol: string, caching: Pick<RequestInit, 'cache'> & {
       // day. Kept as two, the day's move was measured from itself and read 0.0%.
       const again = sameDay(time.at(-1), stamp, zone);
       const at = again ? time.length - 1 : time.length;
-      close[at] = settledPrice(c);
+      close[at] = c;
       // One trade is not the whole day: the day keeps its widest range and its largest volume.
-      high[at] = settledPrice(again ? Math.max(high[at]!, h) : h);
-      low[at] = settledPrice(again ? Math.min(low[at]!, l) : l);
+      high[at] = again ? Math.max(high[at]!, h) : h;
+      low[at] = again ? Math.min(low[at]!, l) : l;
       volume[at] = again ? Math.max(volume[at]!, v ?? 0) : (v ?? 0);
       time[at] = stamp;
     }
@@ -343,6 +343,9 @@ export function pctRatio(value: number, base: number | null): number | null {
   if (base == null || base === 0) return null;
   return ((value - base) / base) * 100;
 }
+
+/** The bars as they are scored. The price on screen and the day's move stay as the source sent them. */
+const settledBars = (ohlcv: Ohlcv): Ohlcv => ({ ...ohlcv, close: ohlcv.close.map(settledPrice), low: ohlcv.low.map(settledPrice) });
 
 /** RSI(14) and MACD(12,26,9) at every bar, as every read below scores from them. */
 function indicatorsOf(close: number[]) {
@@ -522,7 +525,8 @@ export async function buildLiveSignal(symbol: string, receiveHistory?: Dashboard
   if (!ohlcv) return null;
 
   const { close } = ohlcv;
-  const { rsi, macdLine, signal, hist } = indicatorsOf(close);
+  const scored = settledBars(ohlcv);
+  const { rsi, macdLine, signal, hist } = indicatorsOf(scored.close);
 
   // The engine judges FINISHED sessions only, exactly like the hourly worker (which drops the bar still
   // forming). While the session is open Yahoo's newest daily bar is a few minutes of trading: scored,
@@ -550,14 +554,14 @@ export async function buildLiveSignal(symbol: string, receiveHistory?: Dashboard
   }
   // A finished session Yahoo sent without its close: what is read is the day before, and the screen says so.
   const behind = sessionBehind(ohlcv, judgedAt);
-  const snap = buildSnap(ohlcv, rsi, macdLine, signal, hist, i);
-  const prevSnap = buildSnap(ohlcv, rsi, macdLine, signal, hist, i - 1);
+  const snap = buildSnap(scored, rsi, macdLine, signal, hist, i);
+  const prevSnap = buildSnap(scored, rsi, macdLine, signal, hist, i - 1);
   // Third snapshot (i-2) so the previous candle's score and STATUS are computed like-for-like
   // with the current one: scoreSnap's volume-vs-previous term needs a prior snap, and statusFor
   // needs a prior score to ever return 'weakening'/'invalidated'. Without it, scoreDelta was
   // inflated by up to 5 and the 'recovered' lifecycle branch was unreachable (parity with
   // signal_engine.py's previous-status logic).
-  const prevPrevSnap = buildSnap(ohlcv, rsi, macdLine, signal, hist, i - 2);
+  const prevPrevSnap = buildSnap(scored, rsi, macdLine, signal, hist, i - 2);
   if (!snap) return null;
 
   const from = sessionDayOf(ohlcv, i - 1);
@@ -783,7 +787,8 @@ export async function buildLiveSession(symbol: string, nowMs: number = Date.now(
   if (!ohlcv) return null;
 
   const { close, time } = ohlcv;
-  const { rsi, macdLine, signal, hist } = indicatorsOf(close);
+  const scored = settledBars(ohlcv);
+  const { rsi, macdLine, signal, hist } = indicatorsOf(scored.close);
 
   const k = lastBarIsFinal(ohlcv, judgedAtOf(ohlcv, nowMs)) ? close.length - 1 : close.length - 2;
   if (k < 4 || !Number.isFinite(time[k]) || !Number.isFinite(time[k - 1])) return null;
@@ -792,7 +797,7 @@ export async function buildLiveSession(symbol: string, nowMs: number = Date.now(
 
   // The score at a bar needs the bar before it (the volume term); its status needs the score
   // before that (weakening / invalidated are relative). Same construction as buildLiveSignal.
-  const snapAt = (i: number) => buildSnap(ohlcv, rsi, macdLine, signal, hist, i);
+  const snapAt = (i: number) => buildSnap(scored, rsi, macdLine, signal, hist, i);
   const scoreAt = (i: number): number | null => {
     const snap = snapAt(i);
     return snap ? shownScore(scoreSnap(snap, snapAt(i - 1)), sessionDayOf(ohlcv, i), saved).final : null;
@@ -807,8 +812,8 @@ export async function buildLiveSession(symbol: string, nowMs: number = Date.now(
   return {
     symbol,
     readAt: ohlcv.readAt,
-    session: { time: stamp(k), close: now.close, score, status: statusFor(score, priorScore), volumeRatio: now.volumeRatio },
-    prior: { time: stamp(k - 1), close: before.close, score: priorScore, status: statusFor(priorScore, scoreAt(k - 2)), volumeRatio: before.volumeRatio },
+    session: { time: stamp(k), close: close[k]!, score, status: statusFor(score, priorScore), volumeRatio: now.volumeRatio },
+    prior: { time: stamp(k - 1), close: close[k - 1]!, score: priorScore, status: statusFor(priorScore, scoreAt(k - 2)), volumeRatio: before.volumeRatio },
   };
 }
 
@@ -836,8 +841,9 @@ async function finishedScores(symbol: string, days: number, nowMs: number, saved
 
 function scoresIn(ohlcv: Ohlcv, days: number, nowMs: number, saved: SavedScores): FinishedScore[] {
   const { close } = ohlcv;
-  const { rsi, macdLine, signal, hist } = indicatorsOf(close);
-  const snapAt = (i: number) => buildSnap(ohlcv, rsi, macdLine, signal, hist, i);
+  const scored = settledBars(ohlcv);
+  const { rsi, macdLine, signal, hist } = indicatorsOf(scored.close);
+  const snapAt = (i: number) => buildSnap(scored, rsi, macdLine, signal, hist, i);
   const end = lastBarIsFinal(ohlcv, judgedAtOf(ohlcv, nowMs)) ? close.length - 1 : close.length - 2;
   const newest = sessionDayOf(ohlcv, end);
   if (!newest) return [];
