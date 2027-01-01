@@ -38,14 +38,25 @@ export const faults = (page: Page) => page.evaluate(() => {
  */
 export const rowFaults = (page: Page) => page.evaluate(() => {
   const found: string[] = [];
-  const drawn = (one: Element) => {
+  const drawn = (one: Node) => {
     const words = document.createRange();
     words.selectNodeContents(one);
     return words;
   };
-  for (const price of document.querySelectorAll<HTMLElement>('[data-follows-text] [data-head-row] > :last-child .text-body')) {
-    const lines = new Set([...drawn(price).getClientRects()].map((line) => Math.round(line.top)));
-    if (lines.size > 1) found.push(`a price is broken over ${lines.size} lines: ${price.innerText}`);
+  // How many lines a price's own words are drawn on. A line under it (the day's move) can sit inside the same part, and it
+  // is a line of its own by design, so only the price's own words are counted.
+  const priceLines = (price: Element) => {
+    const tops = new Set<number>();
+    for (const part of price.childNodes) {
+      if (part.nodeType !== Node.TEXT_NODE || !part.textContent?.trim()) continue;
+      for (const line of drawn(part).getClientRects()) tops.add(Math.round(line.top));
+    }
+    return tops.size;
+  };
+  // Both kinds of row: the one with its reasons under it, and the one with a bell or that opens in place.
+  for (const price of document.querySelectorAll<HTMLElement>('[data-follows-text] [data-head-row] > :last-child .text-body, [data-follows-text] [data-figure-row] > [data-row-figure] .text-body')) {
+    const lines = priceLines(price);
+    if (lines > 1) found.push(`a price is broken over ${lines} lines: ${price.innerText}`);
   }
   for (const label of document.querySelectorAll<HTMLElement>('[data-follows-text] [data-score-label]')) {
     const box = label.getBoundingClientRect();
@@ -61,7 +72,9 @@ export const rowFaults = (page: Page) => page.evaluate(() => {
     const ticker = drawn(name).getBoundingClientRect();
     if (figure.width && sameLine(ticker, figure) && figure.left < ticker.right - 1) found.push(`a figure is drawn over its ticker: ${row.children[1]!.textContent}`);
     const bell = row.querySelector(':scope > [data-row-bell]')?.getBoundingClientRect();
-    if (bell && !sameLine(bell, ticker) && !(figure.width && sameLine(bell, figure))) found.push(`a bell is on a line of its own: ${row.children[1]!.textContent}`);
+    // Only the wrapping line can leave a bell alone. Where the row is still a grid the bell is centred on the symbol and the
+    // company together, and under a long company it need not meet the ticker's own line.
+    if (bell && getComputedStyle(row).display === 'flex' && !sameLine(bell, ticker) && !(figure.width && sameLine(bell, figure))) found.push(`a bell is on a line of its own: ${row.children[1]!.textContent}`);
   }
   return found;
 });
