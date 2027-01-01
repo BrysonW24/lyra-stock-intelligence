@@ -19,6 +19,7 @@ import { HORIZONS, RULES_VERSION, factorDaysOn } from './factor-day';
 import { READINGS, forwardTest, type ForwardTest, type ForwardVerdict, type Prices } from './forward-test';
 import { forwardTestWords } from './forward-test-words';
 import { pricesFrom, type CloseRow, type ReadToRow, type ShareEventRow } from './test-prices';
+import { hasPredictionSnapshot } from './prediction-snapshot';
 
 /** One horizon's reading. Counts and labels only: the job's log is public. */
 export interface HorizonReading {
@@ -96,9 +97,12 @@ function readingOf(test: ForwardTest, { name, verdict: standing, from, periods, 
 export async function runForwardTest({ db, on = factorDaysOn() }: ForwardTestDeps): Promise<ForwardTestRun> {
   if (!on) return { status: 'off' };
   if (!db) return { status: 'no-database' };
-  const days = await everyRow<FactorDayRow>(db, 'ranking_factor_days', 'day,symbol,revision,factor_values,rules_version,saved_at', ['day', 'symbol', 'revision']);
+  const days = await everyRow<FactorDayRow>(db, 'ranking_factor_days', 'day,symbol,revision,factor_values,figures,rules_version,saved_at', ['day', 'symbol', 'revision']);
   if (!days) return { status: 'not-read', detail: 'saved days' };
   if (days.length === 0) return { status: 'none-saved' };
+  if (days.some((row) => row.rules_version === RULES_VERSION && !hasPredictionSnapshot(row.figures))) {
+    return { status: 'not-read', detail: 'frozen predictions' };
+  }
   const readTo = await everyRow<ReadToRow>(db, 'price_read_to', 'exchange,day', ['exchange']);
   if (!readTo) return { status: 'not-read', detail: 'price dates' };
   const unread = (['US', 'ASX'] as const).filter((exchange) => !readTo.some((row) => row.exchange === exchange));

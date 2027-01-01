@@ -1,6 +1,7 @@
 /**
  * Keeps the nine factors of every company as they stood on the day it was assessed (`ranking_factor_days`, migration
- * 166), so the ranking can later be tested on what Lyra knew then. Server only, for the daily job: one call an
+ * 166), including the ranking and equal-weight shadow scores calculated then, so later code cannot change what the
+ * ranking predicted. Server only, for the daily job: one call an
  * assessment, with every company in it, those with no data included.
  *
  * SAVE AFTER NEW YORK CLOSES AND BEFORE MIDNIGHT THERE, on a trading day. The day saved is New York's date of `now`, so a
@@ -14,6 +15,7 @@
 import { nyParts } from '@/lib/market-calendar';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { APP_VERSION } from '@/lib/version';
+import { predictionSnapshot } from './prediction-snapshot';
 
 /** The order of the nine places in a saved row, which is the order rank.ts weighs them. */
 export const SAVED_ORDER = ['technical', 'financial', 'funds', 'insiders', 'awards', 'chain', 'theme', 'news', 'downside'] as const;
@@ -64,14 +66,16 @@ const NOT_APPLIED = new Set(['PGRST202', '42883']);
 function packed({ symbol, readings }: AssessedCompany) {
   const inOrder = SAVED_ORDER.flatMap((name) => readings.filter((reading) => reading.factor === name));
   if (readings.length !== SAVED_ORDER.length || inOrder.some((reading, i) => reading.factor !== SAVED_ORDER[i])) return null;
+  const factorValues = inOrder.map((reading) => reading.value);
   return {
     symbol,
-    factor_values: inOrder.map((reading) => reading.value),
+    factor_values: factorValues,
     missing: inOrder.map((reading) => reading.missing),
     source_days: inOrder.map((reading) => reading.asOf),
     public_days: inOrder.map((reading) => reading.publicOn),
     read_times: inOrder.map((reading) => reading.readAt),
-    figures: Object.fromEntries(inOrder.filter((reading) => Object.keys(reading.figures).length).map((reading) => [reading.factor, reading.figures])),
+    figures: { ...Object.fromEntries(inOrder.filter((reading) => Object.keys(reading.figures).length).map((reading) => [reading.factor, reading.figures])),
+      __predictions: predictionSnapshot(symbol, factorValues) },
     sources: inOrder.map((reading) => reading.source),
   };
 }

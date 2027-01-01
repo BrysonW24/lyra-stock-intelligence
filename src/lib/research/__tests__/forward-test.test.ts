@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { tradingDayAfter } from '@/lib/trading/pretend-trades';
 import { assessmentsFor, evenlyWeighted, type Assessment, type FactorDayRow } from '../assessment-rows';
+import { predictionSnapshot } from '../prediction-snapshot';
 import { forwardTest, type Prices } from '../forward-test';
 
 /** Thirty companies, so the top fifth is the first six: C00 to C05. By price alone it is the last six. */
@@ -313,6 +314,7 @@ describe('the saved rows', () => {
     rules_version: 'factors-1 weights-1',
     saved_at: '2026-01-05T22:30:08.123456+00:00',
     ...over,
+    figures: { __predictions: predictionSnapshot(symbol, over.factor_values ?? factor_values) },
   });
   const AAA = [0.5, null, null, null, null, null, 0, -1, 1];
 
@@ -367,7 +369,10 @@ describe('the saved rows', () => {
   it('cannot be improved by a correction that knows the answer', () => {
     const made = endToEnd([{ top: -5 }]);
     const rows = NAMES.map((symbol, i) => saved(symbol, [1 - i / 20, null, null, null, null, null, null, null, 0]));
-    const answers = rows.map((item) => ({ ...item, revision: 1, factor_values: item.factor_values.map((value) => value && -value), saved_at: `${END}T22:30:00Z` }));
+    const answers = rows.map((item) => {
+      const factor_values = item.factor_values.map((value) => value && -value);
+      return { ...item, revision: 1, factor_values, figures: { __predictions: predictionSnapshot(item.symbol, factor_values) }, saved_at: `${END}T22:30:00Z` };
+    });
     const test = (list: FactorDayRow[]) => forwardTest(assessmentsFor(list, 'recovery').assessments, 'recovery', 'factors-1 weights-1', made.prices).tested;
     expect(test([...answers, ...rows])).toEqual(test(rows));
   });
