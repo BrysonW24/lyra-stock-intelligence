@@ -683,7 +683,8 @@ export function buildGrounding(
     scanned: data.signals.map((s) => s.symbol),
     asked,
   });
-  if (calendar) lines.push(calendar);
+  // Two sources, two dates: the list's "last updated" was given as the calendar's (live walk of 1 January 2027).
+  if (calendar) lines.push(calendar, "The catalyst list below is not Lyra's calendar. Its date is when that list was last updated: never give it as when the calendar was read or updated.");
   // The catalyst list is kept by hand: its date and age go with it, and an empty list never reads as "nothing is coming".
   lines.push(...catalystListLines(now));
 
