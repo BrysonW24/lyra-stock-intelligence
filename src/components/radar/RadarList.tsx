@@ -332,7 +332,10 @@ export function RadarList({
   const from = useRef<Place | null>(null);
   const view = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
-  const filterActions = useRef<HTMLDivElement>(null);
+  /** The chips and Filter and sort, over the list. */
+  const controls = useRef<HTMLDivElement>(null);
+  /** The card in the list's place when no name matches, with Show all in it. */
+  const noneMatch = useRef<HTMLDivElement>(null);
   useEffect(() => {
     // The address says which name is open. It moves when a row opens one, on Back, on a reload, and when a link
     // leads to this page again; every one of those lands here.
@@ -528,8 +531,8 @@ export function RadarList({
     lastOpened.current = null;
     scrollPage(place.top);
     if (at < 0) {
-      // The filter hid the name. Return to Filter and sort, or Show all when no names match.
-      filterActions.current?.querySelector('button')?.focus();
+      // The filter hid the name. Return to Filter and sort, the last of the controls, or Show all when no names match.
+      [...((noneMatch.current ?? controls.current)?.querySelectorAll('button') ?? [])].at(-1)?.focus();
       return;
     }
     list.current?.querySelectorAll<HTMLButtonElement>('li > button')[at]?.focus({ preventScroll: at === place.row });
@@ -692,7 +695,14 @@ export function RadarList({
           : <Notice headline="No names in today's scan" lines={['The scan has not scored any names yet.']} />
       ) : (
         <>
-          <Chips label="Which names" value={show} onChange={setShow} options={SHOW} />
+          {/* One wrapping line of controls: the chips' own group gives up its box, so Filter and sort follows the last chip. */}
+          <div ref={controls} data-list-controls className="flex flex-wrap gap-2 [&>[role=group]]:contents">
+            <Chips label="Which names" value={show} onChange={setShow} options={SHOW} />
+            <Action quiet onClick={() => setSheetOpen(true)}>
+              <SlidersHorizontal aria-hidden size={ICON.small} strokeWidth={ICON.stroke} className="shrink-0" />
+              Filter and sort
+            </Action>
+          </div>
           {bandWords ? (
             <FromHome
               mark="band"
@@ -711,7 +721,7 @@ export function RadarList({
           ) : null}
           {rows.length === 0 ? (
             // As the drawing's empty frame: one card, the two lines in the middle and the way back under them.
-            <div ref={filterActions} className={panelClass}>
+            <div ref={noneMatch} className={panelClass}>
               <EmptyState
                 icon={Search}
                 line="No names match"
@@ -755,18 +765,11 @@ export function RadarList({
                   })}
                 </LinedList>
               </div>
-              {/* Side by side, as drawn; Filter and sort keeps the width when the whole list is out. */}
-              <div ref={filterActions} className={more ? 'grid grid-cols-2 gap-2' : undefined}>
-                <Action quiet wide onClick={() => setSheetOpen(true)}>
-                  <SlidersHorizontal aria-hidden size={ICON.small} strokeWidth={ICON.stroke} className="shrink-0" />
-                  Filter and sort
+              {more ? (
+                <Action quiet wide onClick={() => setAll(true)}>
+                  Show all {formatNumber(rows.length, 0)}
                 </Action>
-                {more ? (
-                  <Action quiet wide onClick={() => setAll(true)}>
-                    Show all {formatNumber(rows.length, 0)}
-                  </Action>
-                ) : null}
-              </div>
+              ) : null}
             </>
           )}
         </>

@@ -90,7 +90,7 @@ export function IntelligenceStory({
           more={listed.length < tickers.length ? { label: `Show all ${tickers.length}`, href: storyHref(item.id, name, true, fromTicker) } : undefined}
         />
       ) : null}
-      {link ? <Action wide href={link} external>Read at {item.sourceName}</Action> : null}
+      {link ? <Action wide href={link} external>Read at {item.opensAt ?? item.sourceName}</Action> : null}
       {source === 'sample' ? <SourceLine words="A sample headline, not real news" /> : <SourceLine source={from} />}
     </div>
   );

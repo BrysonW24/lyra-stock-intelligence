@@ -26,8 +26,9 @@ export function withoutCutLine(reply: string, hasFollowUps: boolean): { text: st
   const text = reply.trimEnd();
   if (hasFollowUps || text.length < LONG_ENOUGH_TO_BE_CUT || ENDS_A_SENTENCE.test(text)) return { text: reply, cut: false };
   // Back to the end of the last finished sentence or line, whichever is later. A full stop inside a figure has no
-  // space after it, so it is not one.
-  const last = [...text.matchAll(/[.!?][)\]"'\u2019\u201d]*(?=\s)|\n/g)].at(-1);
+  // space after it, so it is not one. Neither is the full stop of a numbered row's own number: without this a cut
+  // row left a bare "20." as the answer's last line (a reader's finding, 1 January 2027).
+  const last = [...text.matchAll(/(?<!^\s*\d+)[.!?][)\]"'\u2019\u201d]*(?=\s)|\n/gm)].at(-1);
   const kept = last ? text.slice(0, last.index + (last[0] === '\n' ? 0 : last[0].length)).trimEnd() : '';
   return { text: kept ? `${kept}\n\n${CUT_SHORT}` : CUT_SHORT, cut: true };
 }
