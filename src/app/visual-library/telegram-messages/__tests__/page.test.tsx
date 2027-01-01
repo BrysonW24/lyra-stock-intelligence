@@ -29,15 +29,16 @@ describe('the Telegram messages in the visual library', () => {
     const morning = text('morning').join('\n\n');
     for (const part of ['Tech pulse', 'Themes over five sessions', 'United States', 'Small companies on the move', 'Large companies on the move', 'Europe', 'Asia', 'Australia', 'Macro', 'Worth knowing', 'Your names', 'Names you watch', 'Setups turning up', 'Needs you', 'Coming up', 'IPOs', 'Government contracts', 'In the news']) expect(morning, part).toContain(part);
     const midday = text('midday').join('\n\n');
-    for (const part of ['Asia now', 'Australia now', 'US futures now', 'Macro now', 'Your names', 'Names you watch', 'Setups near their lows', 'Since this morning', 'Coming up']) expect(midday, part).toContain(part);
+    for (const part of ['Asia now', 'Australia now', 'US futures now', 'Macro now', 'Your names', 'Names you watch', 'Near their lows', 'Since this morning', 'Coming up']) expect(midday, part).toContain(part);
     const evening = text('evening').join('\n\n');
-    for (const part of ['Asia', 'Australia', 'Europe', 'United States tonight', 'Futures', 'Macro now', 'Your names', 'Names you watch', 'Worth knowing', 'Since midday', 'Coming up']) expect(evening, part).toContain(part);
+    for (const part of ['Asia', 'Australia', 'Europe', 'US tonight', 'US futures now', 'Macro now', 'Your names', 'Names you watch', 'Worth knowing', 'Since midday', 'Coming up']) expect(evening, part).toContain(part);
   });
 
   it('says once, in every message that prints a score, which prices it is from', () => {
     const all = exampleMessages().flatMap(({ messages }) => messages.map((html) => visibleText(html)));
     const scored = all.filter((words) => /score \d/i.test(words));
-    expect(scored.length).toBeGreaterThanOrEqual(4);
+    // The morning read and the alert: the midday and evening reads print no score.
+    expect(scored.length).toBeGreaterThanOrEqual(2);
     for (const words of scored) expect(times(words, SCORE_FROM_HOURLY), words.slice(0, 40)).toBe(1);
   });
 
