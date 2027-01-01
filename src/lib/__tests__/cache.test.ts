@@ -133,6 +133,64 @@ describe('cache', () => {
       expect(auths.every((a) => a === 'Bearer test-token')).toBe(true);
     });
 
+    describe('reads asked for at the same moment', () => {
+      /** A store that keeps `held` and writes down what reached it. */
+      const keeps = (held: Record<string, unknown>, answer?: (keys: string[]) => unknown) => {
+        const sent: string[][] = [];
+        stubUpstash((async (_url: string, init: RequestInit) => {
+          const [verb, ...keys] = JSON.parse(String(init.body)) as string[];
+          const names = keys.map((key) => key.slice(storePrefix().length));
+          sent.push([verb!, ...names]);
+          const values = names.map((name) => (name in held ? JSON.stringify(held[name]) : null));
+          return Response.json({ result: answer ? answer(names) : verb === 'MGET' ? values : values[0] });
+        }) as unknown as typeof fetch);
+        return sent;
+      };
+
+      it('go as one request, and each gets its own answer', async () => {
+        const sent = keeps({ a: 1, c: { n: 3 } });
+        expect(await Promise.all([cacheGet('a'), cacheGet('b'), cacheGetOrThrow('c')])).toEqual([1, null, { n: 3 }]);
+        expect(sent).toEqual([['MGET', 'a', 'b', 'c']]);
+      });
+
+      it('ask for a key once, and give each reader a copy of their own', async () => {
+        const sent = keeps({ a: { n: 1 } });
+        const [one, two] = await Promise.all([cacheGet<{ n: number }>('a'), cacheGet<{ n: number }>('a')]);
+        one!.n = 9;
+        expect(two).toEqual({ n: 1 });
+        expect(sent).toEqual([['GET', 'a']]);
+      });
+
+      it('never answer a later read with an earlier one', async () => {
+        const held: Record<string, unknown> = { a: 1 };
+        const sent = keeps(held);
+        expect(await cacheGet('a')).toBe(1);
+        held.a = 2;
+        expect(await cacheGet('a')).toBe(2);
+        expect(sent).toHaveLength(2);
+      });
+
+      it('go forty to a request', async () => {
+        const held = Object.fromEntries(Array.from({ length: 95 }, (_, i) => [`k${i}`, i]));
+        const sent = keeps(held);
+        expect(await Promise.all(Object.keys(held).map((key) => cacheGet(key)))).toEqual(Object.values(held));
+        expect(sent.map((keys) => keys.length - 1)).toEqual([40, 40, 15]);
+      });
+
+      it.each([['one answer short', () => ['1']], ['not a list', () => 'OK']])('are not read from an answer that is %s', async (_name, answer) => {
+        keeps({}, answer);
+        expect(await Promise.all([cacheGet('a'), cacheGet('b')])).toEqual([null, null]);
+        await expect(Promise.all([cacheGetOrThrow('a'), cacheGetOrThrow('b')])).rejects.toThrow();
+      });
+
+      it('each fail when the request does', async () => {
+        stubUpstash((async () => new Response('no', { status: 503 })) as unknown as typeof fetch);
+        const reads = await Promise.allSettled([cacheGetOrThrow('a'), cacheGetOrThrow('b')]);
+        expect(reads.map((read) => read.status)).toEqual(['rejected', 'rejected']);
+        expect(await Promise.all([cacheGet('a'), cacheGet('b')])).toEqual([null, null]);
+      });
+    });
+
     it('treats an Upstash { error } body as a miss, never a throw', async () => {
       stubUpstash((async () =>
         new Response(JSON.stringify({ error: 'WRONGPASS invalid token' }))) as unknown as typeof fetch);
@@ -237,7 +295,7 @@ describe('cache', () => {
 
       it('counts calls that fail together as one, so the next call reaches a store that is back', async () => {
         const state = store(timedOut);
-        await Promise.all([cacheGet('a'), cacheGet('b'), cacheGet('c')]);
+        await Promise.allSettled(['a', 'b', 'c'].map((key) => upstashCommand(['INCR', key])));
         expect(state.asked).toBe(3);
         state.now = well;
         expect(await upstashCommand(['INCR', 'rl'])).toBe('1');
@@ -246,7 +304,7 @@ describe('cache', () => {
 
       it('still stops asking when three moments in a row fail', async () => {
         const state = store(timedOut);
-        for (let i = 0; i < 3; i++) await Promise.all([cacheGet('a'), cacheGet('b')]);
+        for (let i = 0; i < 3; i++) await Promise.allSettled(['a', 'b'].map((key) => upstashCommand(['INCR', key])));
         expect(state.asked).toBe(6);
         await cacheGet('a');
         expect(state.asked).toBe(6);

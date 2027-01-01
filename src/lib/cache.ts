@@ -192,14 +192,59 @@ async function send(cfg: { url: string; token: string }, path: '' | '/pipeline',
   throw new StoreError(why);
 }
 
+interface Batch {
+  keys: string[];
+  values: Promise<unknown[]>;
+}
+
+/** Most keys in one request, so a page with many reads does not hang them all on one very large answer. */
+const MOST_KEYS = 40;
+
+/**
+ * Reads asked for at the same moment go to the store as one request. The plan counts requests, and one that reads many
+ * keys counts once (upstash.com/docs/redis/sdks/ts/commands/string/mget, read 1 Jan 2027). Home alone asks for dozens.
+ * Nothing waits: a read leaves as soon as the code that is running has asked for all it wants. A request that fails
+ * fails each read in it, as it did when they went one by one.
+ */
+function readTogether(ask: (keys: string[]) => Promise<unknown[]>): (key: string) => Promise<string | null> {
+  const waiting = new Map<string, Promise<string | null>>();
+  let batch: Batch | null = null;
+  return (key) => {
+    const name = storePrefix() + key;
+    const asked = waiting.get(name);
+    if (asked) return asked;
+    if (!batch || batch.keys.length >= MOST_KEYS) {
+      const keys: string[] = [];
+      const own: Batch = {
+        keys,
+        values: Promise.resolve().then(() => {
+          // From here a new read starts a new request: this one has left.
+          if (batch === own) batch = null;
+          for (const sent of keys) waiting.delete(sent);
+          return ask(keys);
+        }),
+      };
+      batch = own;
+    }
+    const { keys, values } = batch;
+    const place = keys.push(name) - 1;
+    const read = values.then((all) => (typeof all[place] === 'string' ? (all[place] as string) : null));
+    waiting.set(name, read);
+    return read;
+  };
+}
+
 function upstashBackend(cfg: { url: string; token: string }): CacheBackend {
   const command = async (cmd: (string | number)[]): Promise<unknown> => ((await send(cfg, '', cmd)) as { result?: unknown } | null)?.result;
   return {
     name: 'upstash',
-    async get(key) {
-      const result = await command(['GET', storePrefix() + key]);
-      return typeof result === 'string' ? result : null;
-    },
+    get: readTogether(async (keys) => {
+      if (keys.length === 1) return [await command(['GET', keys[0]!])];
+      const values = await command(['MGET', ...keys]);
+      // An answer that does not line up with what was asked could give one key another's value.
+      if (!Array.isArray(values) || values.length !== keys.length) throw new StoreError('other');
+      return values;
+    }),
     async set(key, value, ttlSeconds) {
       await command(['SET', storePrefix() + key, value, 'EX', Math.max(1, Math.floor(ttlSeconds))]);
     },
