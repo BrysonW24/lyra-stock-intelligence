@@ -276,14 +276,16 @@ function rateCard(figures: Figures): TelegramCard | null {
       if (rate === null || !verb) return null;
       const before = number(figures.aud_before);
       const after = number(figures.aud_after);
-      const move = before !== null && after !== null && before > 0 ? Number((((after - before) / before) * 100).toFixed(1)) : null;
+      // The rate is the Reserve Bank's and the dollar is a market price, so the dollar is shown only with the name of its own source.
+      const from = words(figures.aud_source);
+      const move = from && before !== null && after !== null && before > 0 ? Number((((after - before) / before) * 100).toFixed(1)) : null;
       const dollar =
         move === null
           ? []
           : move === 0
             ? ['The Australian dollar has not moved since the announcement.']
             : [`${arrow(move > 0)} <b>Australian dollar ${signed(move)}</b>`, `US shares are worth about ${Math.abs(move).toFixed(1)}% ${move > 0 ? 'less' : 'more'} in Australian dollars.`];
-      return card(`Interest rates ${verb} ${rate.toFixed(2)}%`, null, dollar, RBA, CALENDAR);
+      return card(`Interest rates ${verb} ${rate.toFixed(2)}%`, null, dollar, move === null ? RBA : closing(`Source: RBA for the rate, ${from} for the dollar`), CALENDAR);
     }
     default:
       return null;

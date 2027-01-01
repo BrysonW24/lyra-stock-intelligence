@@ -432,20 +432,27 @@ describe('a central-bank day', () => {
   });
 
   it('says the result and what the dollar did since the announcement', () => {
-    expect(rates({ kind: 'rba_decision', action: 'held', rate_pct: 3.6, aud_before: 0.65, aud_after: 0.6526 })).toBe(
+    const yahoo = { aud_source: 'Yahoo Finance' };
+    expect(rates({ kind: 'rba_decision', action: 'held', rate_pct: 3.6, aud_before: 0.65, aud_after: 0.6526, ...yahoo })).toBe(
       [
         '<b>Interest rates stay at 3.60%</b>',
         '',
         '🔺 <b>Australian dollar +0.4%</b>',
         'US shares are worth about 0.4% less in Australian dollars.',
-        '<i>Source: RBA · Research, not advice.</i>',
+        '<i>Source: RBA for the rate, Yahoo Finance for the dollar · Research, not advice.</i>',
       ].join('\n'),
     );
-    const cut = rates({ kind: 'rba_decision', action: 'cut', rate_pct: 3.35, aud_before: 0.65, aud_after: 0.6461 });
+    const cut = rates({ kind: 'rba_decision', action: 'cut', rate_pct: 3.35, aud_before: 0.65, aud_after: 0.6461, ...yahoo });
     expect(cut).toContain('<b>Interest rates cut to 3.35%</b>');
     expect(cut).toContain('🔻 <b>Australian dollar -0.6%</b>\nUS shares are worth about 0.6% more in Australian dollars.');
     expect(rates({ kind: 'rba_decision', action: 'raised', rate_pct: 3.85 })).toBe('<b>Interest rates raised to 3.85%</b>\n\n<i>Source: RBA · Research, not advice.</i>');
-    expect(rates({ kind: 'rba_decision', action: 'held', rate_pct: 3.6, aud_before: 0.65, aud_after: 0.6501 })).toContain('The Australian dollar has not moved since the announcement.');
+    expect(rates({ kind: 'rba_decision', action: 'held', rate_pct: 3.6, aud_before: 0.65, aud_after: 0.6501, ...yahoo })).toContain('The Australian dollar has not moved since the announcement.');
+  });
+
+  it('credits the dollar to the prices it is from, and leaves it out when they are not named', () => {
+    const decision = { kind: 'rba_decision', action: 'held', rate_pct: 3.6, aud_before: 0.65, aud_after: 0.6526 };
+    expect(rates({ ...decision, aud_source: 'Another Feed' })).toContain('<i>Source: RBA for the rate, Another Feed for the dollar · Research, not advice.</i>');
+    expect(rates(decision)).toBe('<b>Interest rates stay at 3.60%</b>\n\n<i>Source: RBA · Research, not advice.</i>');
   });
 
   it('quotes no rate when the statement could not be read', () => {
