@@ -68,7 +68,7 @@ describe('one story an outlet sent twice in the same second', () => {
   it('stays apart when the links open different parts of one page', () => {
     const url = 'https://north.example/news/91';
     expect(rows({ ...base, url: `${url}#safety` }, { ...again, url: `${url}#legal` })).toBe(2);
-    expect(rows({ ...base, url }, { ...again, url: `${url}#legal` })).toBe(2);
+    expect(groupReports([{ ...base, url }, { ...again, url: `${url}#safety` }, { ...base, url: `${url}#legal` }], (report) => report)).toHaveLength(3);
   });
 
   it('leaves two stories under the very same headline to the other rules', () => {
