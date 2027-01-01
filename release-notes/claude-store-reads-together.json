@@ -1,7 +1,0 @@
-{
-  "title": "Lyra asks its shared store for far less",
-  "highlights": [
-    "When a page needs many saved figures at once, Lyra now asks for them in one request instead of dozens. In late December those requests used up the month's free allowance, and pages had to fetch everything again each time they opened."
-  ],
-  "bump": "patch"
-}

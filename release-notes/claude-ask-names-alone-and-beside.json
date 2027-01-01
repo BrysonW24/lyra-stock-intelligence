@@ -1,9 +1,0 @@
-{
-  "title": "Ask, with no AI model: more questions answered plainly",
-  "highlights": [
-    "Ask whether the market is open and it says so for New York and the ASX, with the time each next opens or closes.",
-    "Type a company Lyra does not follow, on its own or beside one it does, and it says it has no figures for it.",
-    "Ask what a term means and it gives the lesson, or says there isn't one."
-  ],
-  "bump": "patch"
-}
