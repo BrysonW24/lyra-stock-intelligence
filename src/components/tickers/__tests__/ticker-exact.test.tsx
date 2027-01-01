@@ -83,7 +83,7 @@ describe('the ticker page, as its render draws it', () => {
     const order = ['ticker-who', 'ticker-price', 'ticker-actions', 'ticker-score', 'ticker-drivers', 'doing-slot', 'ticker-news', 'new-slot', 'book-slot', 'ticker-about-row', 'ticker-source'].map(at);
     expect(order.every((position) => position > -1)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
-    for (const moved of ['Setup read', 'Current metrics', 'Triggered because', 'More detail']) expect(html).not.toContain(moved);
+    for (const moved of ['Setup read', 'Current metrics', 'Signs it shows', 'More detail']) expect(html).not.toContain(moved);
     expect(html).toMatch(/<h1[^>]*>NVDA<\/h1>/);
     expect(html).toContain('NVIDIA Corporation');
     // Who is the logo, the symbol and the company, and it opens More about this name.
@@ -320,6 +320,21 @@ describe('the ticker page, as its render draws it', () => {
     expect(lateNotice(read, NOW)).toBeNull();
   });
 
+  it.each([
+    ['continuing', 'It is in the same band as at the score before.'],
+    ['upgraded', 'Its score rose since the one before.'],
+    ['downgraded', 'Its score fell since the one before.'],
+    ['recovered', 'It is a setup again, after fading.'],
+    ['invalidated', null],
+    ['unchanged', null],
+  ] as const)('says what changed since the score before in plain words: %s', (lifecycleState, line) => {
+    const signal: SignalRow = { ...read, lifecycleState, explanation: { ...read.explanation, triggeredBecause: [], missingConfirmation: [], riskNotes: [] } };
+    const text = renderToStaticMarkup(<SetupReadPanel signal={signal} solo={false} />).replace(/<[^>]+>/g, ' ');
+    if (line) expect(text).toContain(line);
+    expect(text).not.toMatch(/Signal state|Nothing listed|server|downgraded|upgraded|continuing/);
+    expect(text).toContain('None of the signs Lyra looks for.');
+  });
+
   it('keeps what the page leaves off one tap deeper, on More about, with nothing dropped', () => {
     const signal: SignalRow = { ...read, lifecycleState: 'new_signal' };
     const html = page(signal);
@@ -334,10 +349,10 @@ describe('the ticker page, as its render draws it', () => {
       expect(more).toContain(`aria-label="Where ${label} comes from"`);
       expect(html).not.toContain(`aria-label="Where ${label} comes from"`);
     }
-    // The score in words, with its band and the signal state: read as text they follow each other, and on the
+    // The score in words, with its band and what changed since the score before: read as text they follow each other, and on the
     // screen each sentence has a line of its own (lyra-ux/PATTERNS.md).
-    expect(more.replace(/<[^>]+>/g, '')).toContain('Score 61 out of 100, in the watchlist band, the middle of the scale. Signal state: new signal. This is the oversold-recovery score');
-    for (const line of ['Score 61 out of 100, in the watchlist band, the middle of the scale.', 'Signal state: new signal.', 'It is research, not a call to buy or sell.']) {
+    expect(more.replace(/<[^>]+>/g, '')).toContain('Score 61 out of 100, in the watchlist band, the middle of the scale. Its first score is already a setup. This is the oversold-recovery score');
+    for (const line of ['Score 61 out of 100, in the watchlist band, the middle of the scale.', 'Its first score is already a setup.', 'It is research, not a call to buy or sell.']) {
       expect(more).toMatch(new RegExp(`<span class="[^"]*\\bblock\\b[^"]*">${line.replace(/[.]/g, '\\.')}</span>`));
     }
     // The link to the original quote page.

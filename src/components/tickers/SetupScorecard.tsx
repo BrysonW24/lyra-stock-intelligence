@@ -61,6 +61,8 @@ export function reading(signal: SignalRow, key: keyof ScoreBreakdown, pct = 100,
 export function SetupScorecard({ signal, solo = false }: { signal: SignalRow; solo?: boolean }) {
   const factors = buildScoreBreakdown(signal.scoreBreakdown);
   const verdict = VERDICT[signal.status];
+  // A saved score whose figures have changed since has no parts to count or add up.
+  const parts = factors.every((factor) => factor.value !== null);
   const inBand = factors.filter((f) => f.pct >= 66).length;
 
   return (
@@ -70,7 +72,7 @@ export function SetupScorecard({ signal, solo = false }: { signal: SignalRow; so
         <p className="text-sm leading-snug text-ink-2">{verdict.line}</p>
         {/* "Valid" is the engine's word for the setup, not a result: the label says what the score has shown. */}
         <ScoreLabel />
-        <p className="text-xs text-ink-3">{inBand} of {factors.length} factors in band</p>
+        {parts ? <p className="text-xs text-ink-3">{inBand} of {factors.length} parts near full points</p> : null}
       </div>
       <ScoreBar
         score={signal.score}
@@ -81,7 +83,7 @@ export function SetupScorecard({ signal, solo = false }: { signal: SignalRow; so
       />
 
       <p className="border-t border-line pt-2 text-xs leading-snug text-ink-dim">
-        {isKnown(signal.score) ? `Five factors, scored server-side and summed to the ${signal.score}.` : 'No score yet, so no factor is summed.'} A high score means beaten-down and turning up,
+        {isKnown(signal.score) ? parts ? `Five parts, which add up to the ${signal.score}.` : 'The parts of this score are not available.' : 'No score yet, so there are no parts to add up.'} A high score means beaten-down and turning up,
         not breaking out. Research only, never advice.
       </p>
       {isKnown(signal.score) && !signal.sample ? (

@@ -78,6 +78,8 @@ export interface SignalRow {
     moved?: { rule: ScoreRuleKey; before: number; after: number }[];
     /** What the engine read on the earlier day. The later day's are this row's own. */
     readings?: ScoreReadings;
+    /** The same two days before the later one: two of the rules compare with that day. */
+    twoBefore?: Pick<ScoreReadings, 'rsi' | 'macdHistogram'>;
   } | null;
   /** A stored scan's own earlier scan, as the worker kept it. Absent on scans from before it was kept. */
   scanComparison?: {

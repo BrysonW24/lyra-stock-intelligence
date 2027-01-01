@@ -78,7 +78,7 @@ describe('ticker page is beginner-first', () => {
     expect(row.textContent).toContain('A high score means beaten-down and turning up');
     expect(inside.getByRole('link', { name: 'How past signals turned out' }).getAttribute('href')).toBe('/track-record');
     const lists = within(inside.getByTestId('ticker-explanation'));
-    for (const title of ['Triggered because', 'Missing confirmation', 'Risk notes']) expect(lists.getByText(title)).toBeTruthy();
+    for (const title of ['Signs it shows', 'Signs still missing', 'Risks to know']) expect(lists.getByText(title)).toBeTruthy();
     for (const line of [...signal.explanation.triggeredBecause, ...signal.explanation.riskNotes]) expect(lists.getByText(line)).toBeTruthy();
     expect(signal.explanation.missingConfirmation.length).toBeGreaterThan(0);
     // It is drawn once there, and not on the stock page.

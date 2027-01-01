@@ -45,16 +45,35 @@ export const signedPoints = (n: number) => (n > 0 ? `+${n}` : String(n));
 
 const figure = (n: number | null | undefined, digits: number) => (isKnown(n) ? n.toFixed(digits) : 'not measured');
 
-function readingWords(signal: ScoreChangeRow, was: ScoreReadings): Record<keyof ScoreBreakdown, string> {
-  const pair = (before: number | null, after: number | null | undefined, digits: number, unit = '') =>
-    `${figure(before, digits)}${isKnown(before) ? unit : ''} to ${figure(after, digits)}${isKnown(after) ? unit : ''}`;
-  return {
-    rsiScore: `RSI ${pair(was.rsi, signal.rsi, 1)}`,
-    macdScore: `MACD histogram ${pair(was.macdHistogram, signal.macdHistogram, 2)}`,
-    priceLocationScore: `Above its 60-day low: ${pair(was.distanceFromLow, signal.distanceFromLow, 1, '%')}`,
-    trendScore: `Against its 200-day average: ${pair(was.priceVsSma200, signal.priceVsSma200, 1, '%')}`,
-    volumeScore: `Times its 20-day average volume: ${pair(was.volumeRatio, signal.volumeRatio, 2)}`,
+/** The most decimals a reading is given, to tell it from the one it is compared with. */
+const MOST_DIGITS = 4;
+
+/** Enough decimals to tell two readings apart, from `digits` up. Two that are level stay at `digits`. */
+function digitsApart(a: number | null | undefined, b: number | null | undefined, digits: number): number {
+  for (let at = digits; at <= MOST_DIGITS; at++) if (figure(a, at) !== figure(b, at)) return at;
+  return digits;
+}
+
+/**
+ * What the engine read for one part, on the day before and on the day. Where the part's points moved, the two are told
+ * apart: "RSI 39.6 to 39.6" beside five lost points gave no cause. Where a rule that looks two days back moved, that
+ * day's reading is given too, because it is the one the rule compares with.
+ */
+function readingWords(signal: ScoreChangeRow, was: ScoreReadings, key: keyof ScoreBreakdown, points: number, rules: FactorChange['rules']): string {
+  const twoBefore = signal.dailyComparison?.twoBefore;
+  const read = (name: string, before: number | null, after: number | null | undefined, least: number, unit = '', earlier?: number | null, looksBack?: ScoreRuleKey) => {
+    const back = isKnown(earlier) && rules.some(({ rule }) => rule === looksBack) ? earlier : null;
+    const digits = points === 0 ? least : Math.max(digitsApart(before, after, least), back === null ? least : digitsApart(back, after, least));
+    const words = (n: number | null | undefined) => `${figure(n, digits)}${isKnown(n) ? unit : ''}`;
+    return `${name} ${words(before)} to ${words(after)}${back === null ? '' : `, with ${words(back)} two days before`}`;
   };
+  switch (key) {
+    case 'rsiScore': return read('RSI', was.rsi, signal.rsi, 1, '', twoBefore?.rsi, 'rsiUp2');
+    case 'macdScore': return read('MACD histogram', was.macdHistogram, signal.macdHistogram, 2, '', twoBefore?.macdHistogram, 'macdUp2');
+    case 'priceLocationScore': return read('Above its 60-day low:', was.distanceFromLow, signal.distanceFromLow, 1, '%');
+    case 'trendScore': return read('Against its 200-day average:', was.priceVsSma200, signal.priceVsSma200, 1, '%');
+    case 'volumeScore': return read('Times its 20-day average volume:', was.volumeRatio, signal.volumeRatio, 2);
+  }
 }
 
 /** YYYY-MM-DD where each exchange is. Kept, because every scanned row is read through it. */
@@ -87,7 +106,6 @@ function pairOf(signal: ScoreChangeRow): Pair | string {
 
 function bridge(signal: ScoreChangeRow, pair: Pair): ScoreChange | null {
   const daily = pair.basis === 'daily' ? signal.dailyComparison : null;
-  const readings = daily?.readings ? readingWords(signal, daily.readings) : null;
   const changes: FactorChange[] = [];
   let sum = 0;
   let delta = 0;
@@ -104,7 +122,7 @@ function bridge(signal: ScoreChangeRow, pair: Pair): ScoreChange | null {
     if (daily?.moved && rules.reduce((total, rule) => total + rule.points, 0) !== after - before) return null;
     sum += after;
     delta += after - before;
-    changes.push({ key, before, after, points: after - before, rules, ...(readings ? { reading: readings[key] } : {}) });
+    changes.push({ key, before, after, points: after - before, rules, ...(daily?.readings ? { reading: readingWords(signal, daily.readings, key, after - before, rules) } : {}) });
   }
   if (sum !== signal.score || delta !== signal.scoreDelta) return null;
   return { basis: pair.basis, from: pair.from, to: pair.to, delta, changes: changes.sort((a, b) => Math.abs(b.points) - Math.abs(a.points)) };

@@ -56,3 +56,21 @@ it.each([
   expect(text).toContain(`low over 60 ${units}`);
   expect(text).toContain(`moving average of 200 ${units}`);
 });
+
+describe('a saved score whose figures have changed since', () => {
+  const none = { rsiScore: null, macdScore: null, priceLocationScore: null, trendScore: null, volumeScore: null };
+  const signal = { ...sig, rsi: 36.4, macdHistogram: -0.1, score: 60, status: 'watchlist_setup', scoreBreakdown: none } as unknown as SignalRow;
+
+  it('says its parts are not available, and never adds up or counts empty ones', () => {
+    const text = render(<SetupScorecard signal={signal} />).container.textContent ?? '';
+    expect(text).toContain('The parts of this score are not available.');
+    expect(text).not.toMatch(/null|add up to|near full points/);
+  });
+
+  it('adds up to the score when it has them', () => {
+    const whole = { ...signal, scoreBreakdown: { rsiScore: 25, macdScore: 20, priceLocationScore: 5, trendScore: 5, volumeScore: 5 } } as unknown as SignalRow;
+    const text = render(<SetupScorecard signal={whole} />).container.textContent ?? '';
+    expect(text).toContain('Five parts, which add up to the 60.');
+    expect(text).toContain('of 5 parts near full points');
+  });
+});

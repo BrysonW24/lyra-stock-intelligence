@@ -580,6 +580,7 @@ export async function buildLiveSignal(symbol: string, receiveHistory?: Dashboard
           rsi: prevSnap.rsi14, macdHistogram: prevSnap.hist, distanceFromLow: prevSnap.distFrom60Low,
           priceVsSma200: prevSnap.priceVsSma200, volumeRatio: prevSnap.volumeRatio,
         },
+        twoBefore: { rsi: snap.rsi14 - snap.rsiD2, macdHistogram: snap.hist - snap.histD2 },
       } : null;
   const status = statusFor(score.final, prevScore ? prevScore.final : null);
   const prevStatus = prevScore ? statusFor(prevScore.final, prevPrevScore ? prevPrevScore.final : null) : null;
