@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { tradingDayAfter } from '@/lib/trading/pretend-trades';
-import { assessmentsFor, type Assessment, type FactorDayRow } from '../assessment-rows';
+import { assessmentsFor, evenlyWeighted, type Assessment, type FactorDayRow } from '../assessment-rows';
 import { forwardTest, type Prices } from '../forward-test';
 
 /** Thirty companies, so the top fifth is the first six: C00 to C05. By price alone it is the last six. */
@@ -324,7 +324,7 @@ describe('the saved rows', () => {
       ],
       // Funds weigh nothing for a recovery, so BBB has no evidence for one.
       noEvidence: 1,
-      corrections: 0,
+      corrections: { used: 0, leftOut: 0 },
     });
   });
 
@@ -333,11 +333,43 @@ describe('the saved rows', () => {
     expect(only).toMatchObject({ score: 50, coverage: 20, financialsRead: true, priceScore: null });
   });
 
-  it('never use a correction, even one that comes first in the list', () => {
-    const corrected = saved('AAA', [1, 1, 1, 1, 1, 1, 1, 1, 1], { revision: 1, saved_at: '2026-01-05T23:00:00+00:00' });
-    const { assessments, corrections } = assessmentsFor([corrected, saved('AAA', AAA)], 'recovery');
-    expect(assessments.map((item) => item.score)).toEqual([68.75]);
-    expect(corrections).toBe(1);
+  const ONES = [1, 1, 1, 1, 1, 1, 1, 1, 1];
+  const correctedAt = (saved_at: string, over: Partial<FactorDayRow> = {}) => saved('AAA', ONES, { revision: 1, saved_at, ...over });
+  const scoresOf = (...corrections: FactorDayRow[]) => {
+    const answer = assessmentsFor([...corrections, saved('AAA', AAA)], 'recovery');
+    return { scores: answer.assessments.map((item) => item.score), ...answer.corrections };
+  };
+
+  it('use the newest correction saved before the next New York open, wherever it is in the list', () => {
+    expect(scoresOf(correctedAt('2026-01-05T23:00:00+00:00'))).toEqual({ scores: [100], used: 1, leftOut: 0 });
+    // 9:29 the next morning in New York: the market has not opened, so no price the test buys at is known.
+    const second = correctedAt('2026-01-06T14:29:00+00:00', { revision: 2, factor_values: ONES.map(() => 0) });
+    expect(scoresOf(second, correctedAt('2026-01-05T23:00:00+00:00'))).toEqual({ scores: [50], used: 2, leftOut: 0 });
+  });
+
+  it('never use one saved once that market had opened, and keep the one before it', () => {
+    expect(scoresOf(correctedAt('2026-01-06T14:30:00+00:00'))).toEqual({ scores: [68.75], used: 0, leftOut: 1 });
+    const late = correctedAt('2026-03-01T12:00:00+00:00', { revision: 2, factor_values: ONES.map(() => -1) });
+    expect(scoresOf(late, correctedAt('2026-01-05T23:00:00+00:00'))).toEqual({ scores: [100], used: 1, leftOut: 1 });
+  });
+
+  it('never use one made under other rules, one with no day, or one with no first row behind it', () => {
+    expect(scoresOf(correctedAt('2026-01-05T23:00:00+00:00', { rules_version: 'factors-2 weights-1' }))).toEqual({ scores: [68.75], used: 0, leftOut: 1 });
+    expect(scoresOf(correctedAt('not a time'))).toEqual({ scores: [68.75], used: 0, leftOut: 1 });
+    expect(assessmentsFor([correctedAt('2026-01-05T23:00:00+00:00')], 'recovery')).toEqual({ assessments: [], noEvidence: 0, corrections: { used: 0, leftOut: 1 } });
+  });
+
+  it('give the challenger the same corrected row as the ranking', () => {
+    const rows = [correctedAt('2026-01-05T23:00:00+00:00'), saved('AAA', AAA)];
+    expect(evenlyWeighted(rows, 'recovery').map((item) => [item.score, item.recordedAt])).toEqual([[100, '2026-01-05T23:00:00+00:00']]);
+  });
+
+  it('cannot be improved by a correction that knows the answer', () => {
+    const made = endToEnd([{ top: -5 }]);
+    const rows = NAMES.map((symbol, i) => saved(symbol, [1 - i / 20, null, null, null, null, null, null, null, 0]));
+    const answers = rows.map((item) => ({ ...item, revision: 1, factor_values: item.factor_values.map((value) => value && -value), saved_at: `${END}T22:30:00Z` }));
+    const test = (list: FactorDayRow[]) => forwardTest(assessmentsFor(list, 'recovery').assessments, 'recovery', 'factors-1 weights-1', made.prices).tested;
+    expect(test([...answers, ...rows])).toEqual(test(rows));
   });
 
   it('go through the forward test under their rules version', () => {

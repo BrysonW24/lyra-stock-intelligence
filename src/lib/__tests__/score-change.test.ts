@@ -131,6 +131,39 @@ describe('daily score attribution', () => {
     expect(text).not.toMatch(/(Gained|Lost) \d/);
   });
 
+  describe('the reading beside a part that moved', () => {
+    // TEAM and PTC on 31 Dec 2026: five points went because RSI was no longer above the day two before.
+    const row = (rsi: number, before: number, twoBefore: number | undefined, [was, now]: [number, number], rule: ScoreRuleKey = 'rsiUp2') => {
+      const same = { macdScore: 0, priceLocationScore: 0, trendScore: 0, volumeScore: 0 };
+      return {
+        symbol: 'TEAM', scoredOn: 'daily' as const, scoredDay: '2026-12-11', score: now, scoreDelta: now - was, rsi, scoreBreakdown: { rsiScore: now, ...same },
+        dailyComparison: {
+          symbol: 'TEAM', from: '2026-12-10', to: '2026-12-11', before: { rsiScore: was, ...same }, rules: RULES,
+          moved: was === now ? [] : [{ rule, before: was, after: now }],
+          readings: { rsi: before, macdHistogram: null, distanceFromLow: null, priceVsSma200: null, volumeRatio: null },
+          ...(twoBefore === undefined ? {} : { twoBefore: { rsi: twoBefore, macdHistogram: 0 } }),
+        },
+      };
+    };
+    const rsiOf = (...given: Parameters<typeof row>) => scoreChanges(row(...given))!.changes.find(({ key }) => key === 'rsiScore')!.reading;
+
+    it.each([
+      ['a fall too small for one decimal', 39.553641, 39.59425, 40.910539, 'RSI 39.59 to 39.55, with 40.91 two days before'],
+      ['a level day', 63.108839, 63.108839, 63.688966, 'RSI 63.1 to 63.1, with 63.7 two days before'],
+    ])('shows what the rule compared with: %s', (_, now, before, twoBefore, words) => {
+      expect(rsiOf(now, before, twoBefore, [5, 0])).toBe(words);
+    });
+
+    it('leaves the day two before out when no rule that looks at it moved', () => {
+      expect(rsiOf(39.553641, 39.59425, 40.910539, [10, 0], 'rsiUp1')).toBe('RSI 39.59 to 39.55');
+      expect(rsiOf(39.553641, 39.59425, 40.910539, [5, 5])).toBe('RSI 39.6 to 39.6');
+    });
+
+    it('still gives both days when the day two before was not kept', () => {
+      expect(rsiOf(39.553641, 39.59425, undefined, [5, 0])).toBe('RSI 39.59 to 39.55');
+    });
+  });
+
   it('has a boundary for every rule, and rules that add up to 100', () => {
     expect(new Set(boundaries.cases.map(({ rule }) => rule))).toEqual(new Set(SCORE_RULES.map(({ key }) => key)));
     expect(SCORE_RULES.reduce((sum, { max }) => sum + max, 0)).toBe(100);

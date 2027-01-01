@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildLocalCopy, clearAllLocalData } from '@/lib/account';
 import { DEVICE_BOOK_HEADER, hasPracticeOnDevice, practiceFetch } from '@/lib/practice-on-device';
+import { installMemoryStorage } from '../../../tests/setup/memory-storage';
 
 const KEY = 'lyra.practice.book';
 const kept = () => JSON.parse(localStorage.getItem(KEY) ?? 'null') as { fills: number; note?: string } | null;
@@ -10,7 +11,7 @@ const answers = (body: object, carries = true) => new Response(JSON.stringify(bo
 const ask = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>();
 
 beforeEach(() => {
-  localStorage.clear();
+  installMemoryStorage();
   ask.mockReset();
   vi.stubGlobal('fetch', ask);
 });

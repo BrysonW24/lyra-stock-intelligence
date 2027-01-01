@@ -1,8 +1,0 @@
-{
-  "title": "Practice trades on Solo stay on your device",
-  "highlights": [
-    "On Solo, the copy of Lyra with no accounts, your practice trades are now saved on your own device, like your holdings there. A pretend trade you bought can be closed again, and it is still there when you come back.",
-    "The worth of a practice account on Solo now names its currency. A share priced in another currency is counted at a dated exchange rate, or left out of the total and named when there is no rate."
-  ],
-  "bump": "patch"
-}

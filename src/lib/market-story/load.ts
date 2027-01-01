@@ -63,6 +63,12 @@ export function storySession(now: Date): { date: string; closed: boolean } {
   return { date: session, closed: now.getTime() >= closeOn(session).getTime() };
 }
 
+/** The last US session whose cash close has passed: the one before, while today's is still running. */
+export function lastCompletedSession(now: Date): string {
+  const session = storySession(now);
+  return session.closed ? session.date : previousUsClose(now).slice(0, 10);
+}
+
 /** The session the story's figures are from: "Wed 16 Dec, at the US close", or "..., US session open" while it runs. */
 export function sessionLine(session: { date: string; closed?: boolean }): string {
   const day = dayLabel(session.date);
@@ -178,7 +184,9 @@ export function catalystsForStory(calendar: CalendarDataset | null): StoryCataly
     id: e.id,
     title: e.title,
     date: e.date,
-    dateConfidence: 'confirmed',
+    // Only the Reserve Bank's and the Fed's own published schedules are confirmed. Finnhub gives a results day with no
+    // word on whether the company has named it, so it is expected.
+    dateConfidence: e.source?.dayOnly ? 'confirmed' : 'expected',
     tickers: e.ticker ? [upper(e.ticker)] : [],
     category: e.type,
     dataSource: calendar.source === 'live' ? 'live' : 'sample',

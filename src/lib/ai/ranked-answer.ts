@@ -16,7 +16,7 @@
  * goes on as it did.
  */
 import { adviceRefusal } from '@/lib/ai/advice-question';
-import { askedNames, writtenNames } from '@/lib/ai/asked-names';
+import { ALSO_CALLED, askedNames, writtenNames } from '@/lib/ai/asked-names';
 import { writtenDay } from '@/lib/local-day';
 import { stoppedModel } from '@/lib/models/standing';
 import { FACTORS, type CompanyFactors, type Factor, type FactorReading, type MissingReason } from '@/lib/research/factors';
@@ -33,7 +33,12 @@ export interface RankingAsk {
   symbols: string[];
   /** The companies it names that Lyra does not scan, as the answer will write them. */
   notScanned: string[];
+  /** Set when the question asks for the evidence for a company, against it, or both: the side it asked for. */
+  weighs?: Weighs;
 }
+
+/** The side of the evidence a question asks for. */
+export type Weighs = 'both' | 'for' | 'against';
 
 /** Why a ranking question gets no list: it asks which to trade, what will return most, or for a measure Lyra does not rank by. */
 export type RankingRefusal = 'advice' | 'forecast' | 'measure';
@@ -56,7 +61,50 @@ const RANKS = /\brank(?:s|ed|ing|ings)?\b/i;
 const ASSESSES = /\bassess(?:es|ed|ment|ments)?\b/i;
 const STANDS_OUT = /\b(?:top|best|strongest|highest|leading)\b/i;
 const COMPANIES = /\b(?:compan(?:y|ies)|stocks?|shares|names|businesses)\b/i;
-const ALL_OF_THEM = /\b(?:whole|entire|full) (?:database|universe|scan|list)\b|\bevery (?:company|stock|name)\b|\ball (?:of )?(?:the |your |lyra['\u2019]s )?(?:companies|stocks|names)\b/i;
+/**
+ * "Is Micron in good shape for the next six months?", "How does Micron look over three years?": how a named company
+ * stands over a view. What Lyra holds on that is its place in the view with every factor behind it. The live question
+ * went to a model and its answer was stopped by a check, so the reader got nothing (live walk of 1 January 2027).
+ */
+/**
+ * The how-it-stands words alone, and a plain request to use all Lyra holds. Taken out before asking what else the
+ * question holds: "How does Micron's revenue look over three years?" asks about revenue, and got Micron's place
+ * (a reader's finding, 1 January 2027).
+ */
+const STANDS_WORDS = /\bin (?:good|bad|poor|great|decent|better|worse|what) shape\b|\bshaping up\b|\bwell[\s-]placed\b|\b(?:well|badly|poorly) positioned\b|\b(?:look|looks|looking|stand|stands|placed|positioned)\b/i;
+const USE_ALL = /\b(?:use|using|with|from|on) (?:everything|all) (?:that )?(?:you|lyra) (?:hold|holds|have|has|know|knows)\b/i;
+/**
+ * "What is the evidence for and against Micron?": what Lyra holds for and against a scanned company is each of its
+ * nine factors, with its date and where it places the company. The live question went to a model, which used five
+ * records and none of the ranking, said Lyra held nothing against Micron under 34 insider sales, left a heading empty
+ * and brought in a company nobody had asked about (live walk of 1 January 2027).
+ */
+const FOR_AND_AGAINST = /\b(?:evidence|case|arguments?) (?:both )?for (?:and|or) against\b|\bpros and cons\b/i;
+/** One side only: "What is the evidence against Micron?", "the case for Micron", "what counts against Micron". */
+const ONE_SIDE = /\b(?:evidence|case|arguments?) (?:(?:is|are) there |there (?:is|are) |(?:do you|does lyra) (?:have|hold) )?(for|against)\b|\b(?:counts?|goes|weighs?) (against)\b/i;
+/** "The bull case for Micron" asks for what is for it, and "the bear case for Micron" for what is against it. */
+const BULL_CASE = /\bbull(?:ish)? (?:cases?|arguments?)\b/i;
+const BEAR_CASE = /\bbear(?:ish)? (?:cases?|arguments?)\b/i;
+/** Both at once: "the bull and bear cases for Micron". */
+const BULL_AND_BEAR = /\b(?:bull(?:ish)? (?:and|or|versus|vs) bear(?:ish)?|bear(?:ish)? (?:and|or|versus|vs) bull(?:ish)?) (?:cases?|arguments?)\b/i;
+/** Who is asked to have the evidence: "What evidence do you hold against Micron?". Taken out whole, so "hold" alone stays a word. */
+const WHO_HOLDS_IT = /\b(?:do you|does lyra) (?:have|hold)\b/i;
+/** The words of that question alone. The rest of it is asked of `wordsBeside`, as for how a company stands. */
+const EVIDENCE_WORDS = /\b(?:evidence|cases?|arguments?|both|or|pros|cons|there|counts?|goes|weighs?|make|any|bull(?:ish)?|bear(?:ish)?)\b/i;
+
+/** The side a question asks for, or null when it asks for no evidence. "For X and against Y" is taken as both. */
+function sideAsked(question: string): Weighs | null {
+  if (FOR_AND_AGAINST.test(question) || BULL_AND_BEAR.test(question)) return 'both';
+  const bull = BULL_CASE.test(question);
+  const bear = BEAR_CASE.test(question);
+  if (bull || bear) return bull && bear ? 'both' : bear ? 'against' : 'for';
+  const one = ONE_SIDE.exec(question);
+  if (!one) return null;
+  const side = (one[1] ?? one[2] ?? '').toLowerCase();
+  return side === 'against' ? 'against' : /\bagainst\b/i.test(question) ? 'both' : 'for';
+}
+const HOW_IT_STANDS = /\bin (?:good|bad|poor|great|decent|better|worse|what) shape\b|\bshaping up\b|\bwell[\s-]placed\b|\b(?:well|badly|poorly) positioned\b|\bhow (?:does|do|is|are) .{0,60}\b(?:look|looks|looking|stand|stands|placed|positioned)\b/i;
+const ALL_OF_THEM = /\b(?:whole|entire|full) (?:database|universe|scan|list)\b|\bevery (?:company|stock|name)\b|\ball (?:of )?(?:the |your |lyra['\u2019]s )?(?:companies|stocks|names)\b|\brank (?:everything|them all|all of them|it all|the lot)\b/i;
 /** Another list, one of the scan's own readings, or the reader's own book: those go where they went before. */
 const ANOTHER_SUBJECT = new RegExp(
   [
@@ -88,7 +136,8 @@ export function rankedCompanies(signals: readonly Named[], listed: readonly (Nam
 
 /** A cheap first look, before the scan is read for its names. */
 export function mayAskForRanking(question: string): boolean {
-  return (RANKS.test(question) || ASSESSES.test(question) || STANDS_OUT.test(question)) && !ANOTHER_SUBJECT.test(question) && !HOW_IT_WORKS.test(question);
+  return (RANKS.test(question) || ASSESSES.test(question) || STANDS_OUT.test(question) || HOW_IT_STANDS.test(question) || sideAsked(question) !== null)
+    && !ANOTHER_SUBJECT.test(question) && !HOW_IT_WORKS.test(question);
 }
 
 /** Buying and selling words. A ranking question with one of these asks which to trade. "Short term" is a view. */
@@ -126,7 +175,9 @@ const wordsOf = (text: string): string[] => text.replace(/['\u2019]s\b/g, '').re
 
 /** The words left, as written, once the view, the ranking's own words and these companies are taken out. None left: it asks only the ranking. */
 function wordsBeside(asked: string, named: readonly Named[]): string[] {
-  const names = new Set(named.flatMap(({ symbol, companyName }) => [...wordsOf(symbol), ...writtenNames(companyName).flatMap(wordsOf)]).map((word) => word.toLowerCase()));
+  // What people call a company is its name too: "TSMC" found Taiwan Semiconductor, then stood here as a word the
+  // ranking had no use for, and "Where does TSMC rank?" went to a model that said it had no rank (live walk, 1 January 2027).
+  const names = new Set(named.flatMap(({ symbol, companyName }) => [...wordsOf(symbol), ...writtenNames(companyName).flatMap(wordsOf), ...(ALSO_CALLED[symbol] ?? []).flatMap(wordsOf)]).map((word) => word.toLowerCase()));
   // "US" in capitals is the country, not "show us".
   return wordsOf(without(asked, [ALL_OF_THEM, WHERE_IT_IS_KEPT, ...VIEW_SAID.map(([, said]) => said)])).filter((word) => word === 'US' || (!PLAIN.has(word.toLowerCase()) && !names.has(word.toLowerCase())));
 }
@@ -162,9 +213,19 @@ export function rankingAsk(question: string, scanned: readonly Named[], known: r
   const symbols = askedNames(scanned, asked, null);
   const named = scanned.filter((row) => symbols.includes(row.symbol));
   const ranks = RANKS.test(asked);
+  // How a company stands: only with a company named and a view said, never with a word of trading or of the future,
+  // and only when the question holds nothing else. "How does Micron look?" with no view goes on as it did, to the
+  // stock's own read. One word more ("revenue", "recent", "Tesla", "ago") and it asks something this answer does not give.
+  // The evidence for and against a company needs no view: with none said, every view is given, as for "Assess Micron".
+  if (!ranks && !ASSESSES.test(asked) && !STANDS_OUT.test(asked)) {
+    const weighs = sideAsked(asked);
+    const onlyThat = symbols.length > 0 && (weighs !== null || horizon !== null) && !TRADES.test(asked) && !THE_FUTURE.test(asked)
+      && wordsBeside(without(asked, [STANDS_WORDS, USE_ALL, ...(weighs ? [WHO_HOLDS_IT, EVIDENCE_WORDS] : [])]), named).length === 0;
+    return onlyThat ? { horizon, symbols, notScanned: [], ...(weighs ? { weighs } : {}) } : null;
+  }
   const aboutCompanies = ranks
-    ? // "Where do I rank?" names no company and speaks of none.
-      symbols.length > 0 || COMPANIES.test(asked) || THE_RANKING.test(asked)
+    ? // "Where do I rank?" names no company and speaks of none. "Rank the whole database" speaks of them all.
+      symbols.length > 0 || COMPANIES.test(asked) || THE_RANKING.test(asked) || ALL_OF_THEM.test(asked)
     : ASSESSES.test(asked)
       ? // "Assess Micron" is about one company. With no name it could be about anything.
         symbols.length > 0
@@ -248,8 +309,8 @@ const BEHIND: Record<Factor, (f: Record<string, number>) => string | null> = {
   funds: (f) => (has(f.netFunds) && has(f.fundsNaming) ? `${netFunds(Math.round(f.netFunds))}, among ${figure(f.fundsNaming, 0)} whose change could be checked` : null),
   insiders: (f) => (has(f.boughtUsd) && has(f.soldUsd) ? `insider purchases of ${dollars(f.boughtUsd)} and sales outside a plan of ${dollars(f.soldUsd)}, over the months Lyra holds` : null),
   awards: (f) => (has(f.awardsUsd) && has(f.shareOfValuePct) ? `net federal contracts of ${dollars(f.awardsUsd)} over two years, ${figure(f.shareOfValuePct, 2)}% of its market value` : null),
-  chain: (f) => (has(f.othersMovedPct) ? `the other companies on its links moved ${figure(f.othersMovedPct)}% over the stored price window` : null),
-  theme: (f) => (has(f.othersMovedPct) ? `the other companies in its themes moved ${figure(f.othersMovedPct)}% over the stored price window` : null),
+  chain: (f) => (has(f.groupMovedPct) ? `the companies on its links moved ${figure(f.groupMovedPct)}% over the stored price window` : null),
+  theme: (f) => (has(f.groupMovedPct) ? `the companies in its ${has(f.industryOthers) ? 'industry' : 'themes'} moved ${figure(f.groupMovedPct)}% over the stored price window` : null),
   news: (f) => (has(f.averageTone) && has(f.headlines) ? `an average tone of ${figure(f.averageTone, 2)} over ${figure(f.headlines, 0)} headlines in the last ${NEWS_DAYS} days` : null),
   downside: (f) => (has(f.deepestFallPct) ? `a deepest fall of ${figure(Math.abs(f.deepestFallPct))}% from a high` : null),
 };
@@ -319,7 +380,31 @@ function factorLine(reading: FactorReading, weight: number | null): string {
   return `- ${name}: ${figure(reading.value ?? 0, 2)}${behind ? `, from ${behind}` : ''} (${source}).`;
 }
 
-function companyBlock(company: CompanyFactors, horizons: readonly RankHorizon[], ranked: Record<RankHorizon, Ranked[]>, nameOf: (symbol: string) => string): string {
+/**
+ * The two sides of the evidence, said before the nine lines so neither can be lost under them. A factor is "for" a
+ * company when it places it above the middle of the scanned companies and "against" when it places it under: each
+ * factor is built with higher being better. The side the reader asked for comes first. A factor with no figure is on
+ * neither side and is named as that, so nothing held is ever read as nothing against.
+ */
+function sideLines(company: CompanyFactors, only: RankHorizon | null, weighs: Weighs): string[] {
+  const counted = company.readings.filter((_, i) => only === null || weightOf(only, i) !== 0);
+  const placed = counted.filter(measured).map((reading) => ({ name: lower(FACTOR_WORDS[reading.factor]), value: reading.value ?? 0 }));
+  const said = (rows: readonly { name: string; value: number }[]): string => list(rows.map((row) => `${row.name} (${figure(row.value, 2)})`));
+  const above = placed.filter((row) => row.value > 0).sort((a, b) => b.value - a.value);
+  const under = placed.filter((row) => row.value < 0).sort((a, b) => a.value - b.value);
+  const middle = placed.filter((row) => row.value === 0);
+  const none = counted.filter((reading) => !measured(reading)).map((reading) => lower(FACTOR_WORDS[reading.factor]));
+  const forIt = above.length > 0
+    ? `For it, placed above the middle of the scanned companies: ${said(above)}.`
+    : 'For it: no measured factor places it above the middle of the scanned companies.';
+  const againstIt = under.length > 0
+    ? `Against it, placed under the middle of the scanned companies: ${said(under)}.`
+    : 'Against it: no measured factor places it under the middle of the scanned companies.';
+  const neither = [...(middle.length > 0 ? [`at the middle, ${list(middle.map((row) => row.name))}`] : []), ...(none.length > 0 ? [`not measured, ${list(none)}`] : [])];
+  return [...(weighs === 'against' ? [againstIt, forIt] : [forIt, againstIt]), ...(neither.length > 0 ? [`On neither side: ${neither.join('; ')}.`] : [])];
+}
+
+function companyBlock(company: CompanyFactors, horizons: readonly RankHorizon[], ranked: Record<RankHorizon, Ranked[]>, nameOf: (symbol: string) => string, weighs?: Weighs): string {
   const only = horizons.length === 1 ? horizons[0]! : null;
   const places = horizons.map((horizon) => {
     const at = ranked[horizon].find((row) => row.symbol === company.symbol);
@@ -334,9 +419,22 @@ function companyBlock(company: CompanyFactors, horizons: readonly RankHorizon[],
   return [
     `${nameOf(company.symbol)}:`,
     ...places,
+    ...(weighs ? sideLines(company, only, weighs) : []),
     'What is behind it, each placed from -1 for the lowest of the scanned companies to 1 for the highest:',
     ...behind,
   ].join('\n');
+}
+
+/**
+ * A company named after the first two: its place in each view asked for, on one line, without the factors behind it.
+ * Three companies asked about get three places. Only "to keep the answer short" was said of the third before.
+ */
+function placeLine(symbol: string, horizons: readonly RankHorizon[], ranked: Record<RankHorizon, Ranked[]>, nameOf: (symbol: string) => string): string {
+  const places = horizons.map((horizon) => {
+    const at = ranked[horizon].find((row) => row.symbol === symbol);
+    return at ? `${VIEW[horizon]} place ${at.rank} of ${ranked[horizon].length}` : `${VIEW[horizon]} not placed`;
+  });
+  return `${nameOf(symbol)}, not shown in full to keep the answer short: ${list(places)}.`;
 }
 
 /** True of a company outside the scan, of one on file with its scan switched off, and of one Lyra has stopped scanning. */
@@ -404,13 +502,13 @@ export function rankedReply(asked: RankingAsk, companies: readonly CompanyFactor
     const leftOut = asked.symbols.slice(MOST_COMPANIES);
     const blocks = shown.map((symbol) => {
       const company = rows.find((row) => row.symbol === symbol);
-      return company ? companyBlock(company, horizons, ranked, nameOf) : `${nameOf(symbol)}: Lyra holds no factors for it, so it has no place.`;
+      return company ? companyBlock(company, horizons, ranked, nameOf, asked.weighs) : `${nameOf(symbol)}: Lyra holds no factors for it, so it has no place.`;
     });
     return {
       text: [
         opening(rows.length),
         ...blocks,
-        ...(leftOut.length > 0 ? [`Not shown here, to keep the answer short: ${list(leftOut.map(nameOf))}.`] : []),
+        ...leftOut.map((symbol) => placeLine(symbol, horizons, ranked, nameOf)),
         ...asked.notScanned.map(notScannedLine),
         coverage(rows, horizons, ranked),
       ].join('\n\n'),

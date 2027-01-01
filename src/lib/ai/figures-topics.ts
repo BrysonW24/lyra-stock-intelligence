@@ -4,6 +4,7 @@
  * scan, or the reader's own holdings. The words are composed here from what the matching page already holds, and each
  * answer links that page. What cannot be answered is said to be so, never filled with another subject's figures.
  */
+import { asksHowBookWent } from '@/lib/ai/answer-pictures';
 import type { CalendarDataset } from '@/lib/calendar-live';
 import type { CloseSetups } from '@/lib/updates/solo-read';
 import { calendarReadWords } from '@/lib/calendar';
@@ -13,7 +14,7 @@ import { ASX_MARKET_CALENDAR_END, closeOf, clockOn, US_MARKET_CALENDAR_END, type
 import { lastOpening } from '@/lib/trading/trade-splits';
 import { sessionLabel } from '@/lib/updates/view';
 
-export type FiguresTopic = 'market' | 'calendar' | 'radar' | 'small' | 'watchlist' | 'hours' | 'term' | EducationModule;
+export type FiguresTopic = 'market' | 'calendar' | 'radar' | 'small' | 'watchlist' | 'hours' | 'term' | 'day' | 'plan' | 'levels' | EducationModule;
 
 /** What is printed, and the page it came from. */
 export interface TopicAnswer {
@@ -36,13 +37,19 @@ const HOURS = /^\s*(?:(?:and|so)\s+)?(?:is|are|will|(?:when|what time) (?:is|are
 const A_MOVE = /\b(?:higher|lower|up|down|flat|above|below|near|green|red|stronger|weaker)\b/i;
 const ANOTHER_DAY = /\b(?:tomorrow|yesterday|weekend|(?:mon|tues|wednes|thurs|fri|satur|sun)days?|day after|next week|holidays?|christmas|boxing day|new year|easter|thanksgiving|(?:australia|anzac|independence|labou?r|memorial|presidents) day|january|february|march|april|june|july|august|september|october|november|december|in may|may \d|\d+ may)\b/i;
 
+/** "Is any holding past its stop or target?". A target alone may be the goal, so it needs a holding beside it. */
+const PLAN = /^\s*(?:is|are|which|what|any|do|does|did|has|have|show)\b(?=.*\b(?:past|at|above|below|near|close|closest|closer|hit|reached|under|over|through|crossed|beyond|inside|no|without)\b)(?=.*\b(?:my|holdings?|positions?|portfolio)\b)(?:.*\bstops?\b(?! (?:at|in|on|for)\b)|(?=.*\b(?:holdings?|positions?|stocks?|shares)\b).*\btargets?\b)/i;
+/** "What moved my portfolio today?" and "Why is my portfolio down?": one day, the whole book. */
+const MOVED = /\bmoved\b|\bwhy\b/i;
+
 /** What a question that names no company is about, or null when it is none of these. */
 export function askedTopic(question: string): FiguresTopic | null {
   const lesson = LESSONS.get(MEANING.exec(question)?.[1]?.toLowerCase() ?? '');
   if (lesson) return lesson;
   if (/\bcalendar\b/i.test(question)) return 'calendar';
-  if (/\bmy watchlist\b/i.test(question)) return 'watchlist';
-  if (OWN.test(question)) return null;
+  if (/\bmy watchlist\b/i.test(question)) return /\b(?:levels?|targets?)\b/i.test(question) ? 'levels' : 'watchlist';
+  if (PLAN.test(question)) return 'plan';
+  if (OWN.test(question)) return asksHowBookWent(question) && MOVED.test(question) ? 'day' : null;
   if (HOURS.test(question) && !A_MOVE.test(question)) return 'hours';
   if (TERM.test(question)) return 'term';
   if (/\bsmall[- ](?:caps?|compan(?:y|ies))\b/i.test(question)) return 'small';

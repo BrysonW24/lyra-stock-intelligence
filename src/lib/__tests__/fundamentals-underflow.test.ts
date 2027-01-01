@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-vi.mock('@/lib/market/cap-currency', () => ({ checkedCap: () => ({ marketCap: null, note: null, sourceName: null }), listedInUsd: () => false }));
+vi.mock('@/lib/market/cap-currency', () => ({ plainSourceName: () => null, listedInUsd: () => false }));
 vi.mock('@/lib/supabase/server', () => ({ createSupabaseServerClient: vi.fn() }));
 import { mapFundamentalsRow } from '@/lib/fundamentals-live';
 

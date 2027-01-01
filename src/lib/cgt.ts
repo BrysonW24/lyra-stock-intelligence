@@ -30,6 +30,8 @@ export const CGT_SOURCE_LINES: [string, string, string] = [
   'For Australian residents.',
   'Lyra is not a tax adviser.',
 ];
+/** The page without its title, for a short message. */
+export const CGT_SOURCE_SHORT = CGT_SOURCE_LINES[0].replace('"Capital gains tax reform", ', '');
 /** The same in one piece, for a hover title, which has no lines. */
 export const CGT_SOURCE = CGT_SOURCE_LINES.join(' ');
 

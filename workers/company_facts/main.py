@@ -377,6 +377,7 @@ def read_company(
     since = max(oldest, f"{insiders.month_of(read_to)}-01") if strip_before and read_to else oldest
     wanted = [f for f in listed if f["form"] in ("3", "4") and f["filed"] >= since and f["doc"]]
     whole = len(wanted) <= MAX_FILINGS and _reaches(submissions, listed, since)
+    own = 0
     traded: list[tuple[str, str, dict[str, Any]]] = []
     titled: list[dict[str, str]] = []
     for filing in wanted[:MAX_FILINGS]:
@@ -389,6 +390,7 @@ def read_company(
         if insiders.issuer(xml) != cik:
             counts["insider_filing_of_another_company"] += 1
             continue
+        own += 1
         titled += title_holders(xml, filing["filed"], url)
         if filing["form"] == "4":
             trade = insiders.trades(xml)
@@ -396,16 +398,20 @@ def read_company(
                 counts["insider_trades_without_a_price"] += trade["unpriced"]
                 counts["insider_filings_priced_in_a_footnote"] += trade["noted_bought"] > 0 or trade["noted_sold"] > 0
                 traded.append((filing["filed"], filing["accession"], trade))
-    if report is None or report["form"] != "10-K":
-        rows.append(_row(symbol, "insiders", None, now))  # a foreign company's insiders had no duty to file until March 2026
-        counts["insiders:no_us_annual_report"] += 1
-    elif whole:
+    # A foreign company's insiders have had to file since March 2026, so its filings are read like any other's. Where
+    # it has none at all its insiders do not file with SEC, which is not the same as a year in which nobody traded.
+    foreign = report is None or report["form"] != "10-K"
+    insiders_page = f"{company_page}&type=4&owner=only"
+    if not whole:
+        counts["insiders:incomplete"] += 1
+    elif foreign and not own and "months" not in (strip_before or {}):
+        rows.append(_row(symbol, "insiders", dict(insiders.NONE_FILED), now, insiders_page, today.isoformat()))
+        counts["insiders:none_filed"] += 1
+    else:
         monthly = insiders.totals([(filed, trade) for filed, _, trade in traded])
         strip = insiders.merged(strip_before, monthly, insiders.newest(traded), insiders.month_of(since), today)
-        rows.append(_row(symbol, "insiders", strip, now, f"{company_page}&type=4&owner=only", today.isoformat()))
+        rows.append(_row(symbol, "insiders", strip, now, insiders_page, today.isoformat()))
         counts["insiders:stored"] += 1
-    else:
-        counts["insiders:incomplete"] += 1
 
     runs, label = who_runs_it(symbol, before.get("runs") or {}, titled, known, photos, wikidata_answered, oldest, reader, now)
     counts[f"runs:{label}"] += 1
@@ -419,11 +425,27 @@ def _reaches(submissions: dict[str, Any], listed: list[dict[str, str]], since: s
     return not older or min((f["filed"] for f in listed), default="9999") <= since
 
 
+def left_empty(rows: dict[str, dict[str, Any]]) -> bool:
+    """The company was read and its insiders' row was stored with nothing in it. Until January 2027 that was stored for
+    every foreign company, whatever its insiders had filed; nothing stores it now. A ticker SEC does not tie to one
+    company has all four facts empty, and is not this."""
+    insiders_row = rows.get("insiders")
+    return insiders_row is not None and insiders_row.get("value") is None and (rows.get("sits") or {}).get("value") is not None
+
+
 def due(names: dict[str, int], stored: dict[str, dict[str, dict[str, Any]]], now: datetime) -> list[str]:
-    """The names to read now: never read first, then the longest ago, none read within REFRESH_DAYS."""
+    """The names to read now: those whose insiders were left empty, whenever they were read; then the never read and
+    the longest ago, none of them read within REFRESH_DAYS. A page that shows a purchase must not wait a week beside
+    "not read yet"."""
     fresh = (now - timedelta(days=REFRESH_DAYS)).isoformat()
     last = {name: max((str(row["read_at"]) for row in stored.get(name, {}).values()), default="") for name in names}
-    return sorted((name for name in names if last[name] < fresh), key=lambda name: (last[name], name))[:MAX_NAMES]
+
+    def oldest_first(name: str) -> tuple[str, str]:
+        return last[name], name
+
+    owed = sorted((name for name in names if left_empty(stored.get(name, {}))), key=oldest_first)
+    rest = sorted((name for name in names if last[name] < fresh and name not in owed), key=oldest_first)
+    return [*owed, *rest][:MAX_NAMES]
 
 
 def run(

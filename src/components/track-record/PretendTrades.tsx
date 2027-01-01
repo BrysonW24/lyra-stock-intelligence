@@ -124,7 +124,7 @@ function waitingWords(steps: ResultStep[], now: Date): string {
 function Line({ name, move = null, words }: { name: string; move?: Move | null; words?: string }) {
   const own = move ? moveWords(move.pct) : null;
   return (
-    <li className="flex min-h-[40px] items-center justify-between gap-[12px] border-b border-line last:border-b-0">
+    <li data-name-row="first" className="flex min-h-[40px] items-center justify-between gap-[12px] border-b border-line last:border-b-0">
       <span className="min-w-0 text-ink-2">{name}</span>
       <span className="shrink-0 text-right">
         {move && own ? (

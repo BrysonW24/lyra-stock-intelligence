@@ -36,10 +36,10 @@ export default async function FilingSummaryPage({ params }: { params: Promise<{ 
     const report = comparison && comparison !== 'unread' ? comparison : null;
     return (
       <AppShell data={data}>
-        <div className="mb-3">{report ? (
+        <div data-follows-text className="mb-3">{report ? (
           <PageHeader title={filingTitle(report.form, FORM_WORDS[report.form] ?? report.form)} sub={aboutOf(report.symbol)} mark={<LogoTile symbol={report.symbol} name={nameOf(report.symbol)} />} backHref="/filings" />
         ) : <PageHeader title="Filing" sub={`Accession ${accession}`} backHref="/filings" />}</div>
-        <div className="mx-auto max-w-3xl space-y-3 pb-28 xl:pb-6">
+        <div data-follows-text className="mx-auto max-w-3xl space-y-3 pb-28 xl:pb-6">
           {report ? <ChangedCard comparison={report} /> : null}
           {summary === 'unread' ? (
             <>
@@ -66,10 +66,10 @@ export default async function FilingSummaryPage({ params }: { params: Promise<{ 
   const covers = listed?.filings.find((filing) => accessionFromUrl(filing.url) === accession)?.covers ?? FORM_WORDS[summary.form] ?? summary.form;
   return (
     <AppShell data={data}>
-      <div className="mb-3">
+      <div data-follows-text className="mb-3">
         <PageHeader title={filingTitle(summary.form, covers)} sub={aboutOf(summary.symbol)} mark={<LogoTile symbol={summary.symbol} name={nameOf(summary.symbol)} />} backHref="/filings" />
       </div>
-      <article className="mx-auto max-w-3xl space-y-3 pb-28 xl:pb-6">
+      <article data-follows-text className="mx-auto max-w-3xl space-y-3 pb-28 xl:pb-6">
         {index && amendment ? (
           <Notice
             kind="caution"

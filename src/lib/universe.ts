@@ -62,6 +62,7 @@ export const UNIVERSE_TICKERS: UniverseTicker[] = [
   { symbol: 'GOOG', name: 'Alphabet (Class C)' },
   { symbol: 'GOOGL', name: 'Alphabet (Class A)' },
   { symbol: 'ISRG', name: 'Intuitive Surgical' },
+  { symbol: 'LLY', name: 'Eli Lilly' },
   { symbol: 'LRCX', name: 'Lam Research' },
   { symbol: 'MELI', name: 'MercadoLibre' },
   { symbol: 'META', name: 'Meta Platforms' },

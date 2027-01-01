@@ -58,7 +58,7 @@ export function Timeline({ chart, small }: { chart: Of<'timeline'>; small: boole
         return (
           <section key={lane} className="mb-[14px]">
             <h3 className="mb-[4px] text-small text-ink-3">{lane}</h3>
-            <div className="relative mx-[12px]" style={{ height: `${tall}px` }}>
+            <div data-keeps-size className="relative mx-[12px]" style={{ height: `${tall}px` }}>
               <span aria-hidden className="absolute inset-x-0 h-px bg-line" style={{ top: `${over + first}px` }} />
               <ul>
                 {placed.map(({ item: { at, text, name, words, finished }, middle, radius }) => {

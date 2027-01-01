@@ -3,8 +3,9 @@
  * is, and a read nobody answered never becomes "no contracts" or replaces the last good answer.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { resetCacheForTests } from '@/lib/cache';
-import { resetGovAwardsForTests, resolveGovAwards, usaspendingWatchlist, type FetchImpl } from '../usaspending';
+import { cacheGet, cacheSet, resetCacheForTests } from '@/lib/cache';
+import { READ_RULES, resetGovAwardsForTests, resolveGovAwards, usaspendingWatchlist, type FetchImpl } from '../usaspending';
+import lunr from './lunr-search-2027-01-01.json';
 
 const HOUR = 3_600_000;
 const all = usaspendingWatchlist();
@@ -260,5 +261,55 @@ describe('contracts from a slow source', () => {
     expect(result.rest).toBeUndefined();
     expect(result.readStatus).toBe('partial');
     expect(result.sourceSilent).toBeUndefined();
+  });
+});
+
+describe('answers made by older rules', () => {
+  const KEPT = 'ingestion:gov-awards:companies:v1';
+  type Entry = { readAt: string; rules?: number };
+  /** Gives every kept answer these rules; undefined is an answer kept before they were numbered. */
+  async function keptBy(rules: number | undefined) {
+    const kept = (await cacheGet<Record<string, Entry>>(KEPT))!;
+    await cacheSet(KEPT, Object.fromEntries(Object.entries(kept).map(([symbol, entry]) => [symbol, { ...entry, rules }])), 86_400);
+  }
+
+  it('are read again on the next visit, with the old answer on screen until then', async () => {
+    await waited(answers(5_000_000));
+    await keptBy(undefined);
+    resetGovAwardsForTests();
+    vi.setSystemTime(Date.now() + 60_000);
+    const first = await read(answers(7_000_000));
+    expect(first.awards.every((award) => award.amountUsd === 5_000_000)).toBe(true);
+    expect(first.awards).toHaveLength(all.length);
+    await first.rest;
+    const next = await read(silent);
+    expect(next.awards.every((award) => award.amountUsd === 7_000_000)).toBe(true);
+    expect(next.rest).toBeUndefined();
+  });
+
+  it('are the only ones asked for early: the same rules, or newer ones from another copy, wait their six hours', async () => {
+    await waited(answers());
+    for (const rules of [READ_RULES, READ_RULES + 1]) {
+      await keptBy(rules);
+      resetGovAwardsForTests();
+      const asked = vi.fn(answers());
+      expect((await read(asked)).rest).toBeUndefined();
+      expect(asked).not.toHaveBeenCalled();
+    }
+  });
+});
+
+describe("a real answer: Intuitive Machines' search, read 1 January 2027", () => {
+  it('lists the 3 largest of its own contracts and counts the one with nothing committed', async () => {
+    const mine = lunr.results.filter((row) => row['Recipient Name'].startsWith('INTUITIVE MACHINES'));
+    const paid = mine.filter((row) => row['Award Amount'] > 0);
+    const fetchImpl: FetchImpl = async (_url, init) => ({
+      ok: true, status: 200, json: async () => (nameIn(init) === 'Intuitive Machines' ? lunr : { page_metadata: { hasNext: false }, results: [] }),
+    });
+    const whole = (await waited(fetchImpl)).result;
+    expect(whole.emptyCounts).toEqual({ LUNR: 1 });
+    expect(whole.foundCounts).toEqual({ LUNR: paid.length });
+    expect(whole.truncatedRecipients).toBeUndefined();
+    expect(whole.awards.map((award) => award.amountUsd).sort((a, b) => b! - a!)).toEqual(paid.map((row) => row['Award Amount']).sort((a, b) => b - a).slice(0, 3));
   });
 });

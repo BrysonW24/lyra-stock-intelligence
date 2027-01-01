@@ -514,7 +514,7 @@ export function ModelVerdict({ evidence = loadModelEvidence() }: { evidence?: Ev
       ) : null}
 
       {corpus ? (
-        <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+        <div data-part-tiles className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
           {[
             corpus.rows != null ? { v: nf(corpus.rows), k: 'rows' } : null,
             corpus.symbols != null ? { v: nf(corpus.symbols), k: 'symbols' } : null,
@@ -627,7 +627,7 @@ export function ModelVerdict({ evidence = loadModelEvidence() }: { evidence?: Ev
               const fails = d.dimension === 'Calibration' ? failing : null;
               return (
               <div key={d.dimension} className="terminal-panel rounded-cell p-3.5">
-                <div className="flex items-baseline justify-between gap-2">
+                <div data-name-row="first" className="flex items-baseline justify-between gap-2">
                   <span className="text-[13px] font-bold text-ink">{d.dimension}</span>
                   <span className="font-mono text-[24px] font-semibold" style={{ color: fails != null ? C.refuted : gradeColour(d.grade) }}>{fails != null ? 'Fails' : d.grade}</span>
                 </div>

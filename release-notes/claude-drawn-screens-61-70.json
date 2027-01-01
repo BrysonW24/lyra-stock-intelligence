@@ -1,0 +1,9 @@
+{
+  "title": "Small fixes on Settings, Account and Practice",
+  "highlights": [
+    "Practice names a share's price in US$ or A$, as every other screen does.",
+    "Settings has room between its title and its first card, and Show all is a row that says how many names are not scanned.",
+    "On What Lyra knows, Edit lines up under its row, and on AI, Add your key has its key."
+  ],
+  "bump": "patch"
+}

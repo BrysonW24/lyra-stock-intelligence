@@ -1,0 +1,7 @@
+{
+  "title": "A month and a year count the same everywhere",
+  "highlights": [
+    "A stock opened from Saved or the watchlist now gives the same change over a year as its own page."
+  ],
+  "bump": "patch"
+}

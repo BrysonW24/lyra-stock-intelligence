@@ -2,10 +2,10 @@
 
 import { useEffect, useState } from 'react';
 import { ChartOutline, Spark, lineRangeWords, oneScale, percentFromStart, type LineRange } from '@/components/ScreenKitCharts';
-import { TickerLeadChart } from '@/components/tickers/TickerLeadChart';
+import { ListLeadChart } from '@/components/tickers/ListLeadChart';
 import { lineSpanWords } from '@/lib/local-day';
 import type { ClosesBySymbol } from '@/lib/portfolio-lines';
-import { PRICE_RANGES, pointsWithin, type PriceRange } from '@/lib/price-range';
+import { PRICE_RANGES, pointsWithin, rangeStart, type PriceRange } from '@/lib/price-range';
 import { requestHoldingCloses } from '@/lib/request-holding-closes';
 import { tradeCurrency } from '@/lib/symbols';
 
@@ -95,8 +95,7 @@ export function rangeHolding(savedDay: string | null | undefined, newestClose: s
   const saved = savedDay ? Date.parse(`${savedDay.slice(0, 10)}T00:00:00Z`) : Number.NaN;
   const newest = Date.parse(`${newestClose}T00:00:00Z`);
   if (!Number.isFinite(saved) || !Number.isFinite(newest)) return RANGES[0]!.value;
-  const days = (newest - saved) / 86_400_000;
-  return (RANGES.find((range) => days <= range.days) ?? RANGES[RANGES.length - 1]!).value;
+  return (RANGES.find((range) => saved >= Date.parse(rangeStart(newestClose, range.value))) ?? RANGES[RANGES.length - 1]!).value;
 }
 
 /**
@@ -122,7 +121,7 @@ export function SavedChart({ symbol, closes, reading, savedAt, savedDay }: {
   if (points.length >= 2 && /^[A-Z]{3}$/.test(currency)) {
     return (
       <div data-saved-chart className="terminal-panel rounded-card px-[12px] pb-[12px]">
-        <TickerLeadChart
+        <ListLeadChart
           // The range a chart opens on is read once, so a save made again on another day draws a new chart.
           key={savedDay ?? 'no-day'}
           symbol={symbol}

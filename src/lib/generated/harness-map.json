@@ -4,7 +4,7 @@
     "HARNESS.md"
   ],
   "stats": {
-    "sections": 46,
+    "sections": 47,
     "chains": 16,
     "gates": 13,
     "layers": 5
@@ -518,6 +518,7 @@
         "src/lib/reads",
         "src/lib/price-context.ts",
         "src/lib/price-context-live.ts",
+        "src/lib/price-spread.ts",
         "src/lib/backing-checks.ts",
         "src/lib/calendar.ts",
         "src/lib/calendar-live.ts",
@@ -537,6 +538,7 @@
         "src/lib/gov-awards.ts",
         "src/lib/award-identity.ts",
         "src/lib/award-money.ts",
+        "src/lib/award-changes.ts",
         "src/lib/award-subsidiaries.ts",
         "src/lib/insider-flow.ts",
         "src/lib/intelligence.ts",
@@ -642,13 +644,15 @@
       ]
     },
     {
-      "section": "True return (what a sale sold and its tax dates, and the return with sold shares, dividends and currency counted)",
+      "section": "True return (what a sale sold and its tax dates, the return with sold shares, dividends and currency counted, and the history of a holding)",
       "paths": [
         "src/lib/true-return/",
         "src/lib/saved-sales-client.ts",
         "src/lib/goal-lots.ts",
         "src/lib/logged-buys.ts",
-        "src/lib/what-if-sell.ts"
+        "src/lib/what-if-sell.ts",
+        "src/lib/holding-history.ts",
+        "src/lib/holding-history-client.ts"
       ],
       "chains": [
         "data-integrity"
@@ -703,6 +707,7 @@
         "workers/price_history/",
         "supabase/migrations/169_price_history.sql",
         "supabase/migrations/177_price_trail.sql",
+        "supabase/migrations/180_price_trail_repeats.sql",
         "supabase/migrations/160_next_results.sql",
         "supabase/migrations/162_company_story_days.sql",
         "workers/crossover/",
@@ -743,6 +748,7 @@
         ".github/workflows/filing-summaries.yml",
         "workers/filing_compare/",
         ".github/workflows/fifty-filings.yml",
+        ".github/workflows/supply-names.yml",
         "supabase/migrations/117_filing_summaries.sql",
         "supabase/migrations/173_filing_comparisons.sql",
         "src/lib/sec/filing-comparison.ts",
@@ -1129,6 +1135,18 @@
       ]
     },
     {
+      "section": "Valuation (the one set of sums the lessons, the workbook and the tests share, the six worked examples, and one company's accounts read on its own branch, and the workbook built from them)",
+      "paths": [
+        "src/lib/valuation/",
+        "workers/valuation/",
+        "scripts/valuation/",
+        "lyra-modelling/valuation/"
+      ],
+      "chains": [
+        "signal-quality"
+      ]
+    },
+    {
       "section": "Emerging Winner Engine",
       "paths": [
         "workers/emerging_winner/",
@@ -1250,7 +1268,7 @@
       "title": "Layer 2 - Git hooks + CI",
       "items": [
         "Pre-push hook (.githooks/pre-push, wired by npm install via the prepare script): blocks any push that changes shippable code (src/supabase/workers/ public/content/sql/contracts) without a release note or a version bump. Emergency bypass VD_SKIP_VERSION=1 exists; normal flow never uses it.",
-        "CI (.github/workflows/ci.yml) on every push/PR: version-guard (server-side, so the local hook cannot be dodged), type-check (strict TS, no any), lint, Vitest, production build, pytest, and the parity/coverage gates. A change that touches only notes folders (the paths-ignore list in that file) skips the run; root docs and docs/ do not.",
+        "CI (.github/workflows/ci.yml) on every push/PR: version-guard (server-side, so the local hook cannot be dodged), type-check (strict TS, no any), lint, Vitest, production build, pytest, and the parity/coverage gates. A pull request into main always runs it. On main itself, a change that touches only notes folders (the paths-ignore list in that file) skips the run; root docs and docs/ do not.",
         "Actions are pinned to commit SHAs with the release in a comment (Dependabot moves both). circle-reads.yml, free-daily-read.yml and model-bakeoff.yml still use tags."
       ]
     },

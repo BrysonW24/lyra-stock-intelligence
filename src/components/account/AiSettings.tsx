@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useId, useState } from 'react';
 import { Bot, Calculator, KeyRound, LogIn, Sparkles, UserRound, Waypoints } from 'lucide-react';
 import { AiCompanies } from '@/components/AiCompanies';
-import { Action, EmptyState, HeadlineFigure, kitLabelClass, ListCard, Notice, NumberTile, PlainRow, SourceLine, TextAction } from '@/components/ScreenKit';
+import { Action, EmptyState, HeadlineFigure, ICON, kitLabelClass, ListCard, Notice, NumberTile, PlainRow, SourceLine, TextAction } from '@/components/ScreenKit';
 import { FlowSteps } from '@/components/ScreenKitCards';
 import { ChoiceList, fieldLabelClass, OpeningRow, PageHeader, Sheet, SwitchRow, TextField } from '@/components/ScreenKitForms';
 import { SKELETON } from '@/components/phone/Figure';
@@ -208,6 +208,7 @@ function Controls({ accounts }: { accounts: boolean }) {
           )}
           {idleKey || (status !== 'reading' && !unknown && !on) ? (
             <Action wide onClick={openKey}>
+              <KeyRound aria-hidden size={ICON.small} strokeWidth={ICON.stroke} className="shrink-0" />
               {idleKey ? 'Use your key' : 'Add your key'}
             </Action>
           ) : null}
@@ -223,7 +224,7 @@ function Controls({ accounts }: { accounts: boolean }) {
                 saveAgent({ actionsEnabled: next });
               }}
             />
-            <PlainRow name="How suggested actions work" onClick={() => setSheet('actions')} chevron />
+            <PlainRow tall name="How suggested actions work" onClick={() => setSheet('actions')} chevron />
           </ListCard>
           <ListCard label="More AI settings">
             <PlainRow name="How Lyra's AI works" second="What it reads, how it is checked and what it can do" href="/transparency" icon={Waypoints} group="learn" chevron />

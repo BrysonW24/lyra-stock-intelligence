@@ -92,3 +92,24 @@ it('stays over the words a chart opens: each plot keeps its own layers', () => {
   expect(container.querySelector('[data-pin-label]')!.closest('.isolate')).not.toBeNull();
   expect(container.querySelector('[data-picked]')!.closest('.isolate')).not.toBeNull();
 });
+
+it('says there are more words to the right, until the last one is in view', () => {
+  const wide = vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockReturnValue(617);
+  vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(320);
+  const jumps = ['Price', 'Why', 'Business', 'Money', 'News'].map((name) => ({ name, to: [name] }));
+  const { container, unmount } = render(<JumpRow jumps={jumps} />);
+  const sign = () => container.querySelector('[data-more-words]');
+  const words = container.querySelector('ul')!;
+  expect(sign()).not.toBeNull();
+  expect(sign()!.getAttribute('aria-hidden')).toBe('true');
+  words.scrollLeft = 120;
+  fireEvent.scroll(words);
+  expect(sign()).not.toBeNull();
+  words.scrollLeft = 297;
+  fireEvent.scroll(words);
+  expect(sign()).toBeNull();
+  unmount();
+  // Words that fit have nothing to say.
+  wide.mockReturnValue(320);
+  expect(render(<JumpRow jumps={jumps} />).container.querySelector('[data-more-words]')).toBeNull();
+});

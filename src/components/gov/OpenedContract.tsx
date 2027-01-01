@@ -40,7 +40,7 @@ export function contractTitle(contract: WeekContract, name: string): string {
 export const contractAmount = (contract: WeekContract) => (contract.amountText.startsWith('$') ? `US${contract.amountText}` : contract.amountText);
 
 /** What the record says, each thing under its own name. */
-function Facts({ rows, className }: { rows: [name: string, value: ReactNode][]; className: string }) {
+export function Facts({ rows, className }: { rows: [name: string, value: ReactNode][]; className: string }) {
   return (
     <dl className={`divide-y divide-line px-[16px] ${className}`}>
       {rows.filter(([, value]) => value).map(([name, value]) => (
@@ -80,7 +80,7 @@ function OnItsRecord({ read, listed }: { read: AwardMoneyRead; listed: string })
 }
 
 /** The link out to the record, with the day it was read in its name for people moving by links. */
-function OpenRecord({ url, source, readAt }: { url: string; source: string; readAt: string }) {
+export function OpenRecord({ url, source, readAt }: { url: string; source: string; readAt: string }) {
   return (
     <a href={url} target="_blank" rel="noopener noreferrer" data-source-link="link"
       className="flex min-h-[52px] flex-col items-center justify-center rounded-control bg-[image:var(--lyra-brand-gradient)] p-2 text-center text-body font-semibold text-[color:var(--lyra-on-brand)]">
@@ -92,7 +92,7 @@ function OpenRecord({ url, source, readAt }: { url: string; source: string; read
 }
 
 const NO_LINK = <p className="text-sub text-ink-3">No source link was recorded.</p>;
-const VIEW = 'grid min-w-0 grid-cols-1 gap-[12px]';
+export const VIEW = 'grid min-w-0 grid-cols-1 gap-[12px]';
 
 /** One of this week's new contracts opened (marks-from-home-v3.html, frame 3). */
 export function NewContractDetail({ contract, name, hasStockPage, close }: { contract: WeekContract; name: string; hasStockPage: boolean; close: () => void }) {
@@ -130,7 +130,13 @@ const priced = (prices: RowClosesRead, symbol: string | undefined) => (symbol &&
  * from and what for, then its company's contracts on their days over the stock. The bar is left out where Lyra holds
  * no sales for the company, never guessed.
  */
-export function AwardDetail({ award, winner, sales, names, prices, readAt, hasStockPage, close }: OpenedProps & { award: GovAward; winner?: Winner; sales?: YearSales }) {
+export function AwardDetail({ award, winner, sales, names, prices, readAt, hasStockPage, close, changes }: OpenedProps & {
+  award: GovAward;
+  winner?: Winner;
+  sales?: YearSales;
+  /** The row that opens how it reached its amount (award-changes-v3.html, frame 1). Left out where its link is not to one contract's record. */
+  changes?: { says: string; onOpen: () => void };
+}) {
   const url = safeSourceUrl(award.source.url);
   const against = againstSales(award, sales);
   const ends = endWords(award);
@@ -154,7 +160,13 @@ export function AwardDetail({ award, winner, sales, names, prices, readAt, hasSt
             <p className="mt-[8px] text-small text-ink-3">Its work falls outside the last year of sales Lyra holds, to {writtenDay(sales.yearTo)}, so the two are not compared.</p>
           ) : null}
         </div>
-        <Facts className="border-t border-line" rows={[['From', award.agency], ...(ends ? [['Work due to end', ends] as [string, string]] : []), ['Theme', names.wholeTheme(award.theme)], ['Described as', describedAs(award, names)]]} />
+        <Facts className="border-t border-line" rows={[['From', award.agency]]} />
+        {changes ? (
+          <ul data-how-it-got-here className="border-t border-line px-[16px]">
+            <PlainRow tall chevron name="How it got here" second={changes.says} onClick={changes.onOpen} />
+          </ul>
+        ) : null}
+        <Facts className="border-t border-line" rows={[...(ends ? [['Work due to end', ends] as [string, string]] : []), ['Theme', names.wholeTheme(award.theme)], ['Described as', describedAs(award, names)]]} />
         <OnItsRecord read={record} listed={amountWithCode(award)} />
       </div>
       {winner ? <CompanyContractsCard winner={winner} names={names} prices={prices} readAt={readAt} hasStockPage={hasStockPage} /> : null}

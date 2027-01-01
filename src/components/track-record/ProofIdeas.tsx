@@ -126,7 +126,7 @@ export function ProofIdeas({ proof, measured, onBack, now = new Date() }: { proo
   const behind = proof.compared - proof.beatFund;
   const title = { all: `${proof.raisedChecked ? 'All ' : ''}${ideasWords(proof.ideas)}`, ahead: `${withCommas(proof.beatFund)} ahead of the fund`, behind: `${withCommas(behind)} behind the fund` }[side];
   return (
-    <div className="mx-auto max-w-3xl space-y-[12px] pb-28 xl:pb-6">
+    <div data-follows-text className="mx-auto max-w-3xl space-y-[12px] pb-28 xl:pb-6">
       <PageHeader title={title} sub="By day flagged, 20 trading days each" onBack={onBack} />
       <Segmented
         label="Which ideas"

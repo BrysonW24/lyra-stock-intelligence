@@ -19,7 +19,7 @@ US CPI dates are deliberately ABSENT: the BLS schedule page blocked automated
 verification, and this codebase does not seed dates it could not verify.
 
 Companion briefs ride the nightly job (22:05 UTC = 8:05am next-morning Sydney):
-- RBA decision morning: "announcement 2:30pm AEST today" pre-brief.
+- RBA decision morning: "announcement 2:30pm Sydney time today" pre-brief.
 - RBA minutes morning: where to read them and what was decided.
 - Chart Pack morning: the release note (full chart delivery is a later wave).
 - FOMC morning-after: the 22:05 UTC run lands ~4h after the 2pm ET announcement, which
@@ -188,7 +188,7 @@ def macro_companions_for(sydney_today: date, audusd: float | None = None) -> lis
         companions.append(
             MacroCompanion(
                 kind="rba_prebrief",
-                title="RBA decision day: announcement 2:30pm AEST",
+                title="RBA decision day: announcement 2:30pm Sydney time",
                 body=(
                     "The Monetary Policy Board announces the cash rate decision at 2:30pm "
                     "Sydney time today, with the Governor's press conference at 3:30pm. "
@@ -207,9 +207,9 @@ def macro_companions_for(sydney_today: date, audusd: float | None = None) -> lis
             companions.append(
                 MacroCompanion(
                     kind="rba_minutes",
-                    title="RBA minutes drop 11:30am AEST",
+                    title="RBA minutes drop 11:30am Sydney time",
                     body=(
-                        f"Minutes of the {decision.strftime('%d %B')} Monetary Policy Board "
+                        f"Minutes of the {decision.day} {decision:%B} Monetary Policy Board "
                         "meeting publish at 11:30am Sydney time - the fullest read on how "
                         "the Board weighed the decision. "
                         "rba.gov.au/monetary-policy/rba-board-minutes."
@@ -221,7 +221,7 @@ def macro_companions_for(sydney_today: date, audusd: float | None = None) -> lis
             companions.append(
                 MacroCompanion(
                     kind="rba_chart_pack",
-                    title="RBA Chart Pack out 11:30am AEST",
+                    title="RBA Chart Pack out 11:30am Sydney time",
                     body=(
                         "The RBA's Chart Pack - the institution's own distilled read on the "
                         "world and Australian economy across 17 sections - updates at "

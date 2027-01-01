@@ -18,6 +18,9 @@ MONTHS = 12
 VERSION = 2
 # Stored as one letter: o an officer, d a director, l an owner of over a tenth. The reader spells them out.
 ROLES = (("isOfficer", "o"), ("isDirector", "d"), ("isTenPercentOwner", "l"))
+# Stored for a company none of whose insiders has a filing at SEC: they may report at home instead, so it is not a year
+# without trades. It has no months, so no strip is drawn and nothing is counted.
+NONE_FILED = {"v": VERSION, "none_filed": True}
 
 
 def _root(xml_text: str) -> ET.Element | None:

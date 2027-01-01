@@ -17,7 +17,7 @@ export function OpenRow({ name, second, value, onOpen, dialog = false }: { name:
         className="flex min-h-[52px] w-full items-center gap-3 py-1.5 text-left transition hover:bg-panel"
       >
         <span className="flex min-w-0 flex-1 flex-col justify-center">
-          <span className="flex items-baseline justify-between gap-3">
+          <span data-name-row={value ? 'first' : undefined} className="flex items-baseline justify-between gap-3">
             <span className="min-w-0 break-words text-[16px] font-semibold leading-6 text-ink">{name}</span>
             {/* Spaces between the parts, so a screen reader says "chat 288 · 91% openrouter:free" and not one run-on word. */}
             {value ? ' ' : null}

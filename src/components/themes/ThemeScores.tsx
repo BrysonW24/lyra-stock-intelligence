@@ -54,7 +54,7 @@ export function ThemeScores({ theme }: { theme: Theme }) {
       </div>
       <FactorMeters label="Its scores" factors={bars.map(({ name, value }) => ({ name, reading: String(value), share: value / 100 }))} />
       {/* Words with no bar, as drawn: a full bar reads as a good score, and a crowded theme is not one. */}
-      <dl className="grid grid-cols-2 gap-[8px] px-[16px] pb-[12px]">
+      <dl data-stack className="grid grid-cols-2 gap-[8px] px-[16px] pb-[12px]">
         {words.map(({ name, word }) => (
           <div key={name} className="flex min-w-0 flex-wrap items-center justify-between gap-x-[8px] rounded-card border border-line p-[12px]">
             <dt className="text-small text-ink-3">{name}</dt>

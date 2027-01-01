@@ -20,7 +20,7 @@ from typing import Any
 from urllib.parse import quote, urlsplit
 
 from workers.finnhub_http import skip_without_key
-from workers.intelligence_worker.company_names import MESSAGE_NAMES, SAME_COMPANY, Names, companies_from
+from workers.intelligence_worker.company_names import MESSAGE_NAMES, SAME_COMPANY, Names, companies_from, how_named, prepared
 from workers.intelligence_worker.hype_engine import build_hype_map, compute_hype_per_ticker
 from workers.intelligence_worker.news_provider import NewsCutShort, create_news_provider
 from workers.intelligence_worker.opening_outlet import name_openings
@@ -40,11 +40,11 @@ class HeldBack:
     """Companies with a story this read could not store as it was sent. `failures` holds those of the run's failures that
     are only about such stories, so the other companies' reads are whole and can still be counted. `edited` is the stories
     the source reworded or retimed after they were stored, with every company they name tagged already. Nothing is saved
-    for them: the stored copy stays as it is, and is still the story."""
+    over them: the stored copy stays as it is, and is still the story. Each goes with the link it is stored under."""
 
     companies: set[str] = field(default_factory=set)
     failures: list[str] = field(default_factory=list)
-    edited: set[tuple] = field(default_factory=set)
+    edited: dict[tuple, str] = field(default_factory=dict)
 
     def add(self, tickers: Iterable[str]) -> None:
         self.companies.update(SAME_COMPANY.get(ticker, ticker) for ticker in tickers)
@@ -135,6 +135,7 @@ def run_intelligence_worker(settings: Settings, repo: SupabaseRepository, *, by_
         # Score sentiment and relevance
         companies = companies_from(tickers)
         scored_items = _score_news_items(all_news, companies)
+        names_past_the_cut(all_news, companies)
 
         # Persist to Supabase ONLY when the source is live (mirror events_worker). The demo
         # provider (used when FINNHUB_API_KEY is unset) returns FABRICATED items; persisting
@@ -226,6 +227,30 @@ def run_intelligence_worker(settings: Settings, repo: SupabaseRepository, *, by_
         }
 
 
+def names_past_the_cut(stories: list, companies: dict[str, Names]) -> dict[str, tuple[int, int, int]]:
+    """How many stories were sent for each company, how many name it as stored, and how many name it only past the cut.
+    Just the companies with a name lost to the cut, or with none of their stories naming them.
+
+    Names are looked for in the summary as stored, so a company named later is missed. This measures how often. The log
+    gets counts and never a story's words.
+    """
+    counts: dict[str, list[int]] = {}
+    for story in stories:
+        company = companies.get(story.symbol)
+        if company is None or story.symbol in SAME_COMPANY:
+            continue
+        kept = any(how_named(prepared(story.headline, story.summary), company, sent=True))
+        whole = kept or any(how_named(prepared(story.headline, story.whole_summary), company, sent=True))
+        count = counts.setdefault(story.symbol, [0, 0, 0])
+        count[0] += 1
+        count[1] += kept
+        count[2] += whole and not kept
+    found = {symbol: (sent, kept, past) for symbol, (sent, kept, past) in sorted(counts.items()) if past or not kept}
+    for symbol, (sent, kept, past) in found.items():
+        logger.info(f"{symbol}: {sent} stories sent, {kept} name it as stored, {past} only past the summary's cut")
+    return found
+
+
 def _score_news_items(
     news_items: list,
     companies: dict[str, Names] | None = None,
@@ -248,6 +273,7 @@ def _score_news_items(
             source_domain=item.source_domain,
             published_at=item.published_at,
             companies=companies,
+            sent_for=(item.symbol,),
         )
 
         # Create a record for each ticker match
@@ -522,7 +548,7 @@ def _verified_articles(
     """
     pending = {_article_key(row, by_address): row for row in records if _article_key(row, by_address) not in inserted}
     mismatches: dict[tuple, str] = {}
-    same_link: set[tuple] = set()
+    same_link: dict[tuple, str] = {}
     times = list(dict.fromkeys(row["published_at"] for row in pending.values()))
     for start in range(0, len(times), 60):
         try:
@@ -535,7 +561,7 @@ def _verified_articles(
                 if not expected:
                     continue
                 if _address(row["url"]) and _address(row["url"]) == _address(expected["url"]):
-                    same_link.add(key)
+                    same_link[key] = row["url"]
                 if row.get("summary") != expected["summary"]:
                     mismatches[key] = "summaries"
                 elif _address(row["url"]) != _address(expected["url"]):
@@ -563,7 +589,7 @@ def _verified_articles(
                 for key in keys:
                     row = by_key.get(key)
                     if row and _address(row.get("url")) and _address(row.get("url")) == _address(pending[key]["url"]):
-                        same_link.add(key)
+                        same_link[key] = row["url"]
                     if row is None:
                         mismatches[key] = "not_returned"
                     elif row.get("summary") != pending[key]["summary"]:
@@ -582,9 +608,9 @@ def _verified_articles(
         # Same headline, outlet and link: the source has edited a story that is already here, not sent another.
         edits = {key for key in pending if key in same_link and mismatches.get(key) in ("summaries", "times")}
         if held and named and edits:
-            held.edited = _tagged_edits(client, edits, named, by_address=by_address)
+            held.edited = {key: same_link[key] for key in _tagged_edits(client, edits, named, by_address=by_address)}
             logger.info(f"{len(held.edited)} stories were edited by their source after they were stored. The stored copies stay as they are")
-        unmatched = pending.keys() - (held.edited if held else set())
+        unmatched = pending.keys() - (held.edited.keys() if held else set())
         if unmatched:
             reasons = Counter(mismatches.get(key, "not_returned") for key in unmatched)
             failures.append("news_items: the database accepted the stories but does not have them "
@@ -593,6 +619,22 @@ def _verified_articles(
             if held and reasons.keys() <= ONE_STORY_REASONS:
                 held.failures.append(failures[-1])
     return {_article_key(row, by_address) for row in records} - pending.keys()
+
+
+def _note_edits(client: Any, edited: dict[tuple, str], sent: dict[tuple, dict]) -> None:
+    """Note on each edited story when Lyra first saw the edit, and the time its source gives it now. The source says that a
+    story changed by sending it changed, never when, so `seen_at` is Lyra's own time and not the outlet's.
+
+    Only the empty `payload` is filled, once: the words and the time a reader sees are not touched, and a later night does
+    not move the note. A note that fails is tried again the next night, as the story will still differ from its stored copy.
+    """
+    seen_at = datetime.now(timezone.utc).isoformat()
+    for key, url in edited.items():
+        note = {"edited": {"seen_at": seen_at, "published_at": sent[key]["published_at"]}}
+        try:
+            client.table("news_items").update({"payload": note}).eq("headline", key[0]).eq("source", key[1]).eq("url", url).is_("payload", "null").execute()
+        except Exception as error:  # noqa: BLE001 - the story is stored and counted either way
+            logger.warning(f"an edit was not noted ({type(error).__name__})")
 
 
 def _persist_news_to_supabase(
@@ -683,7 +725,8 @@ def _persist_news_to_supabase(
                 named.setdefault(_article_key(item, by_address), set()).add(item["ticker"])
             verified = _verified_articles(client, accepted, inserted, failures, held, by_address=by_address, named=named)
             if held:
-                held.add(item["ticker"] for item in scored_items if _article_key(item, by_address) not in verified | held.edited)
+                held.add(item["ticker"] for item in scored_items if _article_key(item, by_address) not in verified | held.edited.keys())
+                _note_edits(client, held.edited, {_article_key(row, by_address): row for row in records})
 
             # Build ticker_news_map
             ticker_news: dict[tuple, dict] = {}
@@ -745,8 +788,10 @@ def _compute_and_persist_hype(
         ticker_to_items = {SAME_COMPANY.get(symbol, symbol): [] for symbol in answered}
         # A story Finnhub gave for several companies is one story, so it is counted once for each it names.
         latest = {}
+        sent_for: dict[tuple, set[str]] = {}
         for item in news_items:
             key = (item.headline, item.source, _address(item.url))
+            sent_for.setdefault(key, set()).add(item.symbol)
             if key not in latest or item.published_at > latest[key].published_at:
                 latest[key] = item
         told: dict[tuple[str, str], list] = {}
@@ -758,6 +803,7 @@ def _compute_and_persist_hype(
                 source_domain=item.source_domain,
                 published_at=item.published_at,
                 companies=companies,
+                sent_for=sent_for[(item.headline, item.source, _address(item.url))],
             )
             for ticker, relevance, score in matches:
                 # Only a story that counts can stand for its copies, so the relevance is looked at first.

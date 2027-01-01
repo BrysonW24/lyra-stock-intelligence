@@ -18,8 +18,8 @@ const NOW = new Date('2026-12-30T22:30:00Z');
 const SYMBOLS = ['A', 'B', 'C', 'D', 'E', 'F'];
 const WHOLE: StoredFactors = {
   symbols: SYMBOLS,
-  scores: SYMBOLS.map((symbol, i) => ({ symbol, candle_time: '2026-12-30T20:30:00Z', final_score: i })),
-  company: [], funds: [], insiders: [], research: [], sessions: new Map(), news: [], closes: [],
+  scores: SYMBOLS.map((symbol, i) => ({ symbol, scored_day: '2026-12-30', score: i })),
+  company: [], funds: [], insiders: [], research: [], sessions: new Map(), news: [], industries: [], closes: [],
 };
 
 beforeEach(() => {
@@ -62,7 +62,7 @@ it('is unread when the store does not answer, when there is no store, and when n
   mocks.stored.mockRejectedValue(new Error('down'));
   expect(await readEvidence('F')).toBe('unread');
   forgetEvidenceForTests();
-  mocks.stored.mockResolvedValue({ symbols: SYMBOLS, scores: null, company: null, funds: null, insiders: null, research: null, sessions: null, news: null, closes: null });
+  mocks.stored.mockResolvedValue({ symbols: SYMBOLS, scores: null, company: null, funds: null, insiders: null, research: null, sessions: null, news: null, industries: null, closes: null });
   expect(await readEvidence('F')).toBe('unread');
   forgetEvidenceForTests();
   mocks.client.mockReturnValue(null);

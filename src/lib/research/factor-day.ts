@@ -1,5 +1,5 @@
 /**
- * The daily job that keeps the factor snapshot. Once a US trading day, after the scan of the closing bar: read what
+ * The daily job that keeps the factor snapshot. Once a US trading day, after the day's scores are kept: read what
  * Lyra stores (factors.ts), work out the nine factors of every scanned company, rank them over the three horizons
  * (rank.ts) and hand the day to the writer (save-factors.ts, `ranking_factor_days`, migration 166).
  *
@@ -14,8 +14,14 @@
  * store: a day not saved by New York's midnight is lost for good. The scores are never one of these. Without them
  * nothing is saved.
  *
- * THE EVENING'S COMPANY FIGURES. The first try is timed after Nightly Maintenance, which goes by GitHub's clock and can
- * start late. So before the day's last try, nothing is saved until a company figure was read since the close and at
+ * THE DAY'S SCORES. They are kept at 02:40 UTC, and again at 03:40 for any company the first read missed, so the two
+ * tries come just after each. Before the last, every company must have its score of the day: the first save stands for
+ * good, and would hold that company at the day before's. On the last try the day is saved when any company has one, and
+ * a company without keeps its newest score under its own date. The answer counts them.
+ *
+ * THE SCAN is asked about all the same: its hourly closes are what the deepest fall is read from.
+ *
+ * THE EVENING'S COMPANY FIGURES. Nightly Maintenance goes by GitHub's clock and can start late. So before the day's last try, nothing is saved until a company figure was read since the close and at
  * least half an hour ago: one fresh figure says the evening run has started, and half an hour lets it finish. A first
  * save made too early would keep the day before's figures for good. This watches the company figures only: a
  * research run held up on its own is not seen. On the last try the day is saved with the figures Lyra holds, each
@@ -47,7 +53,7 @@ type Horizon = Parameters<typeof rank>[1];
 export const HORIZONS = ['recovery', 'six-month', 'three-year'] as const satisfies readonly Horizon[];
 
 /** Every part of the read. One that did not answer is null, and the day is not saved. */
-const PARTS = ['scores', 'company', 'funds', 'insiders', 'research', 'sessions', 'news', 'closes'] as const satisfies readonly (keyof StoredFactors)[];
+const PARTS = ['scores', 'company', 'funds', 'insiders', 'research', 'sessions', 'news', 'industries', 'closes'] as const satisfies readonly (keyof StoredFactors)[];
 type Part = (typeof PARTS)[number];
 
 /** The last hourly bar starts half an hour before the close, on a short day too. */
@@ -68,7 +74,7 @@ export type NotSaved =
   /** No company figure was read since the close and at least half an hour ago, and this is not the day's last try. */
   | 'evening-not-in'
   | 'no-companies'
-  /** The scan is complete, and no company's score in the factors is of this day. */
+  /** Before the last try, some company has no score of this day. On the last, none has. `detail` says how many have. */
   | 'scores-not-of-the-day'
   /** A horizon could rank no company. `detail` names it. */
   | 'nothing-ranked'
@@ -175,7 +181,8 @@ async function tryToSave(deps: FactorDayDeps): Promise<FactorDay> {
   const companies = companyFactors(stored, now);
   if (!companies.length) return no('no-companies');
   const technical = FACTORS.indexOf('technical');
-  if (!companies.some((company) => company.readings[technical]?.asOf === day)) return no('scores-not-of-the-day');
+  const ofTheDay = companies.filter((company) => company.readings[technical]?.asOf === day).length;
+  if (lastTry ? !ofTheDay : ofTheDay < companies.length) return no('scores-not-of-the-day', `${ofTheDay} of ${companies.length}`);
   const ranked = Object.fromEntries(HORIZONS.map((horizon) => [horizon, rank(companies, horizon).length])) as Record<(typeof HORIZONS)[number], number>;
   const unranked = HORIZONS.filter((horizon) => !ranked[horizon]);
   if (unranked.length) return no('nothing-ranked', unranked.join(' '));
