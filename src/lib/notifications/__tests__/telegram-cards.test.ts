@@ -389,10 +389,18 @@ describe('a year of holding coming up', () => {
         '',
         '<b>14 January 2027</b>',
         'Counts as held over a year from the day after.',
-        'Gains on shares held over a year can be taxed at half.',
+        'For shares held over a year, gain made before 1 July 2027 can be taxed at half.',
+        'Source: Australian Taxation Office, updated 18 Dec 2026.',
         '<i>Not tax advice; check with your accountant · Research, not advice.</i>',
       ].join('\n'),
     );
+  });
+
+  it('says nothing about the discount for shares bought from the day the rule changes', () => {
+    expect(year({ anniversary: '2028-06-30', days_left: 7 })).toContain('can be taxed at half');
+    const after = year({ anniversary: '2028-07-01', days_left: 7 });
+    expect(after).toContain('<b>1 July 2028</b>\nCounts as held over a year from the day after.\n<i>Not tax advice');
+    expect(after).not.toMatch(/half|Taxation Office/);
   });
 
   it('counts one day and the day itself in plain words', () => {

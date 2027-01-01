@@ -7,6 +7,7 @@
  * event; this file formats and never works a number out. An event with no card below, or one whose
  * figures are not all there, returns null and keeps the longer look in telegram-templates.ts.
  */
+import { CGT_CHANGE_DAY, CGT_SOURCE_SHORT, anniversaryOf } from '@/lib/cgt';
 import { exchangeOf } from '@/lib/market-calendar';
 import { moneyNamed } from '@/lib/money-named';
 import { SCORE_FROM_HOURLY, STRONG_LIST_UNTESTED } from '@/lib/score-words';
@@ -241,16 +242,22 @@ function setupCard(event: NotificationEvent, symbol: string, figures: Figures): 
 
 /**
  * A year of holding coming up, from the reader's own records. A sale on the anniversary itself is a day
- * early, so the date is followed by the day it counts from.
+ * early, so the date is followed by the day it counts from. Shares bought from the day the tax rule changes
+ * have no gain from before it, so they get the date with no line about the discount.
  */
 function yearHeldCard(symbol: string, figures: Figures): TelegramCard | null {
   const left = number(figures.days_left);
   const date = longDate(figures.anniversary);
   if (left === null || left < 0 || !date) return null;
+  const discount = String(figures.anniversary) < anniversaryOf(CGT_CHANGE_DAY);
   return card(
     `One year of holding, ${left === 0 ? 'today' : `in ${left} day${left === 1 ? '' : 's'}`}`,
     companyLine(symbol, figures),
-    [`<b>${date}</b>`, 'Counts as held over a year from the day after.', 'Gains on shares held over a year can be taxed at half.'],
+    [
+      `<b>${date}</b>`,
+      'Counts as held over a year from the day after.',
+      ...(discount ? ['For shares held over a year, gain made before 1 July 2027 can be taxed at half.', CGT_SOURCE_SHORT] : []),
+    ],
     closing('Not tax advice; check with your accountant'),
     { label: 'Open your holding', path: '/portfolio' },
   );
