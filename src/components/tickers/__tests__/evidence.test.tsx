@@ -107,6 +107,16 @@ it('dates an old figure by the day its limit counts from', () => {
   expect(missingWords(old('insiders'))).toBe('Too old: read 29 Dec, limit 14 days');
 });
 
+it('never calls insiders Lyra has not read "none", and says when a company\'s insiders file nothing with SEC', () => {
+  const insiders = (reason: FactorReading['missing']) => evidence([company('TSM', 0, { insiders: gone(reason) })], 'TSM').horizons['six-month'].parts.find((part) => part.factor === 'insiders')!;
+  expect(missingWords(insiders('not-collected'))).toBe('Not read yet');
+  expect(missingWords(insiders('not-applicable'))).toBe('Its insiders file nothing with SEC');
+  expect(missingWords(insiders('not-read'))).toBe('Did not load');
+  render(<EvidenceScreen evidence={evidence([company('TOP', 1), company('TSM', 0, { insiders: gone('not-collected') }), company('LOW', -1)], 'TSM')} />);
+  expect(within(area('Missing, 7 points')).getAllByRole('listitem').map(words)).toEqual(['Insiders 7Not read yet']);
+  expect(screen.queryByText(/No insider filings held/)).toBeNull();
+});
+
 it('never says buy, sell or a chance', () => {
   const { container } = render(<><EvidenceCard evidence={evidence()} /><EvidenceScreen evidence={evidence()} /></>);
   expect(words(container)).not.toMatch(/\b(buy|sell|chance|likely to|accura\w+|grade)\b/i);

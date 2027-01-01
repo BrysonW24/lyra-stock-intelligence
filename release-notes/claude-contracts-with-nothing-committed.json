@@ -1,5 +1,0 @@
-{
-  "title": "Contracts with nothing committed are counted",
-  "highlights": ["Open a company on Government contracts and Lyra now says how many more of its contracts have nothing committed on record, instead of leaving them out without a word."],
-  "bump": "patch"
-}
