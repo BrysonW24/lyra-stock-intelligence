@@ -97,10 +97,10 @@ function miscounts(part: string, truth: number): string | null {
  * kept, and the sentence is the count alone as it was before.
  *
  * Neither is a clause that counts setups itself, which would leave the answer with two counts ("and five strong
- * setups" after the scan's own strong count), nor one that opens by leaning on the wrong count ("and both are
- * uranium names", "and all four rose"). A reader's finding, 1 January 2027.
+ * setups" after the scan's own strong count, "and two strong ones"), nor one that opens by leaning on the wrong
+ * count ("and both are uranium names", "and all four rose"). A reader's finding, 1 January 2027.
  */
-const COUNTS_SETUPS = /\bsetups?\b/i;
+const COUNTS_SETUPS = /\bsetups?\b|\b(?:strong|prime|watchlist|weakening)\b|\bones\b/i;
 const LEANS_ON_THE_COUNT = /^(?:and|but|so|while)\s+(?:both|all|each|every|either|neither|none|the (?:two|three|four|five|six|seven|eight|nine|ten|\d+))\b/i;
 
 function joined(after: string, rest: string): string {

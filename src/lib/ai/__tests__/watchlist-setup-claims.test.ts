@@ -65,6 +65,7 @@ describe('the count of watchlist setups', () => {
     ['The scan has four watchlist setups and they are: ARMT, HRWU, SLTP, QBLX.', 'The scan has 3 watchlist setups.'],
     // A clause that counts setups itself would leave two counts, so it is not kept.
     ['There are four watchlist setups and five strong setups.', 'The scan has 2 strong setups (HLDN, CNDL) and 3 watchlist setups.'],
+    ['There are four watchlist setups and five are strong.', 'The scan has 3 watchlist setups.'],
     // Neither is one that opens by leaning on the wrong count.
     ['The scan has two watchlist setups and both are uranium names.', 'The scan has 3 watchlist setups.'],
     ['There are four watchlist setups and all four rose today.', 'The scan has 3 watchlist setups.'],
