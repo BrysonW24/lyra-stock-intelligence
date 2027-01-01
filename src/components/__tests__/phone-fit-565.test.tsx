@@ -38,7 +38,7 @@ const words = (el: Element) => (el.textContent ?? '').replace(/\s+/g, ' ').trim(
 /** Text that is cut on a phone: a bare truncate or line-clamp, not one that starts at 768px. */
 const cutShort = (root: Element) =>
   [...root.querySelectorAll('*')].filter((el) => words(el) && classesOf(el).some((cls) => cls === 'truncate' || /^line-clamp-\d+$/.test(cls))).map(words);
-const TARGET = ['max-md:min-h-11', 'max-md:h-11', 'min-h-11', 'min-h-[44px]', 'h-11', 'max-md:py-3.5'];
+const TARGET = ['max-md:min-h-11', 'max-md:h-11', 'min-h-11', 'min-h-[44px]', 'min-h-[52px]', 'h-11', 'max-md:py-3.5'];
 /** Buttons, links and fold headers with nothing that makes them 44px high on a phone. */
 const smallTargets = (root: Element) =>
   [...root.querySelectorAll('button, a[href], summary')].filter((el) => !classesOf(el).some((cls) => TARGET.includes(cls))).map(words);
