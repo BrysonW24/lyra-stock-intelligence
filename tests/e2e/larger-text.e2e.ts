@@ -52,8 +52,9 @@ for (const width of [320, 375, 430, 1280]) {
       await page.screenshot({ path: `import-shots/larger-text-${path.replace(/\W+/g, '-')}-${info.project.name}-${width}.png`, fullPage: true });
       expect(await largest(page, '.text-sub')).toBe(28);
       expect(await faults(page)).toEqual([]);
-      // A price is never broken in two, and the line beside the score keeps its words in its box.
-      if (path === '/radar') expect(await rowFaults(page)).toEqual([]);
+      // A price is never broken in two or drawn over its ticker, a bell is never left on a line of its own, and the line
+      // beside the score keeps its words in its box.
+      expect(await rowFaults(page)).toEqual([]);
     });
   }
 }
