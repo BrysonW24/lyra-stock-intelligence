@@ -138,7 +138,7 @@ export function PaperAccountPanel({ account, closing, loading, stale, onClosePos
     {account && hasTrades && <ListCard label="Practice details">
       <>
         <OpeningRow name="Account over time" icon={BarChart3} group="practice">
-          <p>{account.fillCount} fills · {account.dataSource === 'persisted' ? 'Saved' : 'Session only'}</p>
+          <p>{account.fillCount} fills · {account.dataSource === 'persisted' ? 'Saved' : 'Saved on this device'}</p>
           <KeyValueLine label="Invested" value={left ? 'No total' : cash(account.totalInvested)} />
           <KeyValueLine label="Unrealised" value={left ? 'No total' : splitsUnread ? 'Not known' : missing ? 'Price missing' : signed(account.unrealisedPnl, 2)} />
           {account.rates?.map(r => <KeyValueLine key={r.from} label={`${wholeMoneyNamed(1, r.from)} counted as`} value={`${r.rate.toFixed(4)} ${r.to}, ${dayMonth(r.session)}`} />)}
