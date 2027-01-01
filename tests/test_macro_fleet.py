@@ -17,6 +17,9 @@ What these pin, by module:
 """
 
 from datetime import date, datetime, timezone
+from types import SimpleNamespace
+
+import pytest
 
 from workers.stock_scanner.cgt_radar import CgtNotice, cgt_notices_for, compose_cgt_notice
 from workers.stock_scanner.digest_job import aud_terms_line
@@ -37,6 +40,7 @@ from workers.stock_scanner.rba_decision_job import (
     ParsedDecision,
 )
 from workers.stock_scanner.review_job import benchmark_line
+from workers.stock_scanner.supabase_repo import SupabaseRepository
 
 
 def utc(y: int, m: int, d: int, hour: int = 22) -> datetime:
@@ -274,6 +278,46 @@ class TestEnrichmentLines:
 
     def test_benchmark_line_omitted_without_history(self):
         assert benchmark_line(SnapshotRepo({}, {}), utc(2026, 7, 1), 4.1) is None
+
+    @pytest.mark.parametrize(
+        ("start", "index"),
+        [
+            (utc(2026, 1, 1, 0), None),  # the first reading saved is July's: not where the year began
+            (utc(2026, 7, 15, 0), "+10.0%"),
+            (utc(2026, 10, 1, 0), "+5.0%"),
+        ],
+    )
+    def test_benchmark_line_needs_a_reading_from_the_start_of_the_window(self, start, index):
+        readings = [(utc(2026, 7, 17), 6000.0), (utc(2026, 10, 1), 6285.7), (utc(2026, 12, 30), 6600.0)]
+
+        class Query:
+            """The snapshots table, honouring the times and the order asked for."""
+
+            def __init__(self):
+                self.rows = readings
+
+            def gte(self, _column, value):
+                self.rows = [row for row in self.rows if row[0] >= datetime.fromisoformat(value)]
+                return self
+
+            def lte(self, _column, value):
+                self.rows = [row for row in self.rows if row[0] <= datetime.fromisoformat(value)]
+                return self
+
+            def order(self, _column, desc):
+                self.rows = sorted(self.rows, reverse=desc)
+                return self
+
+            def __getattr__(self, _name):
+                return lambda *_a, **_k: self
+
+            def execute(self):
+                return SimpleNamespace(data=[{"payload": {"sp500_price": price}} for _at, price in self.rows[:1]])
+
+        repo = SupabaseRepository.__new__(SupabaseRepository)
+        repo.client = SimpleNamespace(table=lambda _name: Query())
+        line = benchmark_line(repo, start, portfolio_pct=12.0)
+        assert line is None if index is None else f"over the same window: {index}." in line
 
     def test_aud_terms_combine(self):
         # AUD fell 1.9% -> USD holdings worth ~1.94% more in AUD terms on top of +1.2%.
