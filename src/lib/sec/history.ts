@@ -5,8 +5,9 @@
  * the same rules: US dollars under US accounting rules, periods keyed by their last day, the latest filing of a period
  * wins, and a figure the filings do not carry is null, never zero and never carried over from another year.
  */
+import type { Filing } from './money';
 import { totalDebt } from './debt';
-import { CAPEX, CASH, COST, NET_INCOME, OPERATING_CASH, REVENUE, SHARES, annual, days, isPart, latestSalesRows, type CompanyFacts, type Point } from './parse';
+import { CAPEX, CASH, COST, NET_INCOME, OPERATING_CASH, REVENUE, SHARES, annual, days, hasAnnualDiscontinuedOperations, isPart, latestSalesRows, type CompanyFacts, type Point } from './parse';
 
 export interface YearFigures {
   /** The fiscal year's last day, YYYY-MM-DD. */
@@ -22,6 +23,9 @@ export interface YearFigures {
   dilutedShares: number | null;
   /** The share count is on the basis of this day: a split after it is not in it yet. */
   sharesFiled: string | null;
+  /** Filing carrying the inputs when the history is kept for the estimate. */
+  filing?: Filing;
+  discontinuedOperations?: true;
 }
 
 export interface AccountsHistory {
@@ -140,6 +144,7 @@ export function accountsHistory(facts: CompanyFacts, maxYears = HISTORY_YEARS): 
     const count = pointAt(shares, periodEnd);
     return {
       periodEnd,
+      ...(hasAnnualDiscontinuedOperations(facts, periodEnd) ? { discontinuedOperations: true } : {}),
       sales: total,
       grossProfit: valueOf(gross) ?? (total !== null && costs !== null ? total - costs : null),
       netIncome: valueOf(income),

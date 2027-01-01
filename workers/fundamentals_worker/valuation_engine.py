@@ -62,11 +62,12 @@ def compute_valuation(fundamentals: Fundamentals) -> ValuationMetrics:
     ev_to_ebitda = None
     if (
         fundamentals.enterprise_value is not None
+        and fundamentals.enterprise_value > 0
         and fundamentals.ebitda is not None
         and fundamentals.ebitda > 0
     ):
-        # EV and EBITDA both in billions; unit cancels
-        ev_to_ebitda = fundamentals.enterprise_value / fundamentals.ebitda
+        # Enterprise value is in billions and EBITDA in millions.
+        ev_to_ebitda = fundamentals.enterprise_value * 1000 / fundamentals.ebitda
 
     # === P/S (Price-to-Sales) ===
     price_to_sales = None

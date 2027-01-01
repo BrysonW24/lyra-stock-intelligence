@@ -272,7 +272,7 @@ describe('how it was worked out', () => {
       expect.stringMatching(/^Sales.*US\$6\.4bn/), expect.stringMatching(/^Profit.*US\$900m/), expect.stringMatching(/^Free cash.*US\$973m/), expect.stringMatching(/^Free cash, three-year average.*US\$841m/),
       expect.stringMatching(/^Cash.*US\$700m/), expect.stringMatching(/^Debt.*US\$1\.1bn/), expect.stringMatching(/^Shares.*100m/),
     ]);
-    expect(region('The prices used').getAllByRole('listitem').map(words)).toEqual(['2026US$179', '2025US$189', '2024US$155', '2023US$97', '2022US$92']);
+    expect(region('The prices used').getAllByRole('listitem').map(words)).toEqual(['30 Sep 2026US$179', '30 Sep 2025US$189', '30 Sep 2024US$155', '30 Sep 2023US$97', '30 Sep 2022US$92']);
   });
 
   it('prints the assumptions the sums use', () => {

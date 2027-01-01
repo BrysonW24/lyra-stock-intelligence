@@ -3,9 +3,10 @@ import { Banknote, Calendar, ChartPie, Coins, Landmark, ShoppingCart, Wallet, ty
 import { ICON, Notice, PlainRow, SourceLine } from '@/components/ScreenKit';
 import { BandBar, RangeKey } from '@/components/ScreenKitPlan';
 import { Sentences } from '@/components/Sentences';
+import { edgarFilingUrl } from '@/lib/investor-filings';
 import type { PeerRow } from '@/lib/fair-value/estimate';
 import type { FairValueView } from '@/lib/fair-value/stored';
-import { noYear, writtenDay } from '@/lib/local-day';
+import { writtenDay } from '@/lib/local-day';
 import { CompanyCard } from './CompanyCard';
 import { scaleOf } from './FairValueRanges';
 import {
@@ -107,8 +108,43 @@ function PricesCard({ view }: { view: ShownView }) {
   const { format } = priceLabels(view);
   return (
     <CompanyCard title="The prices used">
-      <p className={SAYS}>{`Yahoo Finance, last close of each year to ${noYear(periodEnd ?? '')}.`}</p>
-      <ul>{[...pastRatios].reverse().map((year) => <PlainRow key={year.periodEnd} tall lead={mark(Calendar)} name={year.periodEnd.slice(0, 4)} value={year.close === null ? 'Not known' : format(year.close)} />)}</ul>
+      <p className={SAYS}>{`Yahoo Finance, fiscal year-end closes through ${writtenDay(periodEnd ?? '')}. Prices are adjusted for splits.`}</p>
+      <ul>{[...pastRatios].reverse().map((year) => {
+        const dated = year.closeDay && year.closeDay !== year.periodEnd ? `Close on ${writtenDay(year.closeDay)}` : null;
+        const excluded = year.close !== null && year.sales === null && year.profit === null && year.freeCash === null;
+        const second = [dated, excluded ? 'Excluded from historical multiples' : null].filter(Boolean).join(' · ');
+        return <PlainRow key={year.periodEnd} tall lead={mark(Calendar)} name={writtenDay(year.periodEnd)} second={second || undefined} value={year.close === null ? 'Not known' : format(year.close)} />;
+      })}</ul>
+    </CompanyCard>
+  );
+}
+
+function AnnualInputsCard({ view }: { view: ShownView }) {
+  const years = view.historyYears;
+  if (!years?.length) return null;
+  const change = years.filter((year) => year.discontinuedOperations).at(-1)?.periodEnd;
+  const money = (value: number | null) => value === null ? 'Unavailable' : `${value < 0 ? '-' : ''}${moneyWords(value)}`;
+  return (
+    <CompanyCard title="Historical filings and inputs">
+      <ul className="grid gap-3">
+        {[...years].reverse().map((year) => {
+          const filing = year.filing;
+          const url = filing ? edgarFilingUrl(view.cik == null ? null : String(view.cik), filing.accession) : null;
+          const text = filing ? `${filing.form} filed ${writtenDay(filing.filed)}` : 'Filing unavailable';
+          return (
+            <li key={year.periodEnd} className="grid gap-1 border-t border-line pt-2">
+              <p className="text-sub font-semibold text-ink">Year to {writtenDay(year.periodEnd)}</p>
+              <p className={SMALL}>Sales {money(year.sales)} · Net income {money(year.netIncome)} · Free cash {money(year.freeCash)} · Stock pay {money(year.stockPay)}</p>
+              {change && year.periodEnd <= change ? (
+                <p className={SMALL}>{year.discontinuedOperations
+                  ? 'SEC filings identify discontinued operations for this period. This year is excluded from valuation calculations.'
+                  : 'This period predates the reported change in the business and is left out of the historical ranges.'}</p>
+              ) : null}
+              <p className={SMALL}>Diluted shares as filed {year.dilutedShares === null ? 'unavailable' : sharesWords(year.dilutedShares)} · {url ? <a href={url} target="_blank" rel="noopener noreferrer" className="text-blue-info underline">{text}</a> : text}</p>
+            </li>
+          );
+        })}
+      </ul>
     </CompanyCard>
   );
 }
@@ -213,6 +249,7 @@ export function FairValueWorkings({ view }: { view: FairValueView }) {
         {years ? <div className="min-w-0 lg:col-start-2 lg:row-start-1"><PricesCard view={view} /></div> : null}
         {companies ? <div className={`min-w-0 lg:col-start-2 ${years ? 'lg:row-start-2' : 'lg:row-start-1'}`}>{companies}</div> : null}
       </div>
+      <AnnualInputsCard view={view} />
       <Pair left={assumed ? <Notice headline="Small changes in the assumptions move it a long way." lines={[check]} /> : <Notice headline={check} />} right={<Closing />} />
     </div>
   );

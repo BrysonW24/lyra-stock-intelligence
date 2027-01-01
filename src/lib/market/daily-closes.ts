@@ -53,13 +53,18 @@ export function keepSeconds(bars: DailyBars, nowSeconds: number): number {
   return nowSeconds < end + SETTLE_SECONDS ? OPEN_KEEP_SECONDS : KEEP_SECONDS;
 }
 
+const closeKey = (symbol: string, range: ClosesRange) => `holdings:closes:${range}:${symbol}`;
+
+/** A kept series can serve calculations without making a provider request. */
+export const keptDailyCloses = (symbol: string, range: ClosesRange) => cacheGet<DailyCloses>(closeKey(symbol, range));
+
 /**
  * Null when the source did not answer, answered for another company, or had under two closes. A failed read is not kept, so it is tried again.
  * `now` is the clock in milliseconds, passed in by tests.
  */
 export async function readDailyCloses(symbol: string, range: ClosesRange, fetchImpl: typeof fetch = fetch, now: () => number = Date.now): Promise<DailyCloses | null> {
-  const key = `holdings:closes:${range}:${symbol}`;
-  const kept = await cacheGet<DailyCloses>(key);
+  const key = closeKey(symbol, range);
+  const kept = await keptDailyCloses(symbol, range);
   if (kept) return kept;
   try {
     const res = await fetchImpl(chartAddress(symbol, `range=${range}&interval=1d`), {

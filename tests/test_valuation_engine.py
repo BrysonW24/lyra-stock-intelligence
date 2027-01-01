@@ -200,7 +200,7 @@ class TestValuationFlag:
             operating_margin=25.0,
             net_income=25.0,
             free_cash_flow=20.0,
-            ebitda=30.0,  # EV/EBITDA = 950 / 30 = 31.7 => rich
+            ebitda=30_000.0,  # EV/EBITDA = 950,000 / 30,000 = 31.67
             cash=50.0,
             debt=0.0,
             pe=80.0,
@@ -212,6 +212,7 @@ class TestValuationFlag:
         )
 
         metrics = compute_valuation(fundamentals)
+        assert metrics.ev_to_ebitda == pytest.approx(950_000 / 30_000)
         assert metrics.valuation_flag == "rich"
 
     def test_valuation_rich_high_pe(self):
@@ -229,7 +230,7 @@ class TestValuationFlag:
             operating_margin=30.0,
             net_income=15.0,
             free_cash_flow=12.0,
-            ebitda=20.0,
+            ebitda=20_000.0,
             cash=100.0,
             debt=10.0,
             pe=50.0,  # Growth 20%, P/E > 20 * 1.2 = 24, so rich
@@ -258,13 +259,13 @@ class TestValuationFlag:
             operating_margin=20.0,
             net_income=4.0,
             free_cash_flow=3.0,
-            ebitda=5.0,
+            ebitda=5_000.0,
             cash=50.0,
             debt=5.0,
             pe=200.0,
             forward_pe=100.0,
             price_to_sales=11.0,  # > 10 => rich
-            ev_to_ebitda=36.0,
+            ev_to_ebitda=36_000.0,
             ev_to_revenue=9.0,
             eps_growth=45.0,
         )
@@ -287,19 +288,19 @@ class TestValuationFlag:
             operating_margin=15.0,
             net_income=15.0,
             free_cash_flow=18.0,
-            ebitda=20.0,  # EV/EBITDA = 180 / 20 = 9.0 => cheap
+            ebitda=20_000.0,  # EV/EBITDA = 180,000 / 20,000 = 9
             cash=50.0,
             debt=20.0,
             pe=8.0,  # Growth 10%, P/E < 10 * 0.7 = 7? No, 8 > 7, but EV/EBITDA alone is cheap
             forward_pe=7.5,
             price_to_sales=2.5,  # Not < 2, not > 10 (fair range for P/S)
-            ev_to_ebitda=9.0,
+            ev_to_ebitda=9_000.0,
             ev_to_revenue=1.8,
             eps_growth=8.0,
         )
 
         metrics = compute_valuation(fundamentals)
-        # EV/EBITDA = 9.0 < 12 => cheap
+        assert metrics.ev_to_ebitda == 9.0
         assert metrics.valuation_flag == "cheap"
 
     def test_valuation_cheap_low_pe(self):
@@ -317,7 +318,7 @@ class TestValuationFlag:
             operating_margin=18.0,
             net_income=18.0,
             free_cash_flow=15.0,
-            ebitda=25.0,
+            ebitda=25_000.0,
             cash=60.0,
             debt=30.0,
             pe=10.0,  # Growth 20%, P/E < 20 * 0.7 = 14, so cheap
@@ -346,7 +347,7 @@ class TestValuationFlag:
             operating_margin=12.0,
             net_income=12.0,
             free_cash_flow=10.0,
-            ebitda=18.0,
+            ebitda=18_000.0,
             cash=40.0,
             debt=20.0,
             pe=15.0,
@@ -375,7 +376,7 @@ class TestValuationFlag:
             operating_margin=20.0,
             net_income=20.0,
             free_cash_flow=18.0,
-            ebitda=30.0,
+            ebitda=30_000.0,
             cash=80.0,
             debt=40.0,
             pe=20.0,  # P/E = 20, growth = 18%, 20 < 18 * 1.2 = 21.6, so not cheap (< 18*0.7=12.6)
@@ -634,7 +635,7 @@ class TestMultiplesEdgeCases:
             operating_margin=15.0,
             net_income=15.0,
             free_cash_flow=12.0,
-            ebitda=20.0,
+            ebitda=20_000.0,
             cash=50.0,
             debt=20.0,
             pe=40.0,

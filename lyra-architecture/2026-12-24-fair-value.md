@@ -124,25 +124,19 @@ No new database table in the first build. The estimate is worked out on the serv
 
 If the founder later wants a range's history on screen, that is one small row per stock per annual report, about 500 rows a year, and it would need a migration number from Lyra-comms.
 
-## 7. The screen, and what it can show today (27 December 2026)
+## 7. The screen and its inputs
 
-The card is drawn on the stock page between Where it sits and How it makes money, and "How this was worked out" is its own page, `/tickers/<symbol>/fair-value` (`mockups/stock-fair-value-marks-v3.html`). Both are off unless `FAIR_VALUE_ENABLED` is exactly 1. Off, nothing is drawn, nothing is read and a kept address opens the stock page.
+The stock card and `/tickers/<symbol>/fair-value` are off unless `FAIR_VALUE_ENABLED` is exactly 1. When it is off, a saved address opens the stock page and no valuation inputs are read.
 
-It reads only what Lyra already keeps and never asks the SEC (`src/lib/fair-value/stored.ts`). That decides which ranges it has:
+| Range | Where the inputs come from | What can withhold it |
+| --- | --- | --- |
+| Its own past | Five annual SEC statements already in the company figures cache, plus split-adjusted daily closing prices already in Portfolio's cache | A missing filing or close, an unverified split basis, an invalid ratio or fewer than four usable fiscal year-ends |
+| Its cash flow | Four years of sales, three years of cash flow and share pay, and cash and debt read from the latest annual statement | A missing item, unavailable split history or a cash business outside the model's assumptions |
+| Similar companies | The latest company figures, SEC industry classification, stored share count and scan quote of each peer | Missing or incompatible records, or fewer than three usable companies for the metric |
 
-| Range | Needs | Kept today |
-|---|---|---|
-| Its past five years, three ranges | Five years of sales, profit, free cash and share counts, and the close at each year's end | The newest year only, so "No range" |
-| Its cash flow, one range | Four years of sales, three years of free cash and of pay given in shares, and all debt | The newest year's sales, free cash and cash only, so "No range" |
-| Similar companies, three ranges | The newest year of each company, its share count, its SEC industry code and its price | Yes, for each company whose industry code has been read |
+The fair-value route reads stored inputs. Opening it does not call the SEC or a market data provider. Recent split records and the five-year close series are shared with existing Portfolio reads. The history can be filled by opening Company figures or the stock's reporting history. Old cache entries can still supply the one-year comparison while the history is unavailable. The stock's own historical estimate uses the annual diluted count adjusted onto the quote's share basis. A one-year or peer-only comparison can still use the stored quarterly share count. The worked calculation lists the historical annual inputs and identifies the date of the close when the fiscal year ended outside a trading day.
 
-So a company has at most three ranges until more years are kept, and none while fewer than three others share its industry code. The card says "Lyra has not kept those figures yet" for the first two rows. It does not say the company has too few years.
-
-The third row has a limit of its own. The other companies' accounts are in the list the Company figures page fills (`sec:fundamentals:v1`). Only a visit to that page fills it, and it is kept for a week. While companies that may be similar have not been read, the card says "Lyra has not read enough of them yet", never that there are fewer than three.
-
-Two things differ from the method above while this is so. The share count is the newest quarter's average, already in today's shares, and not the yearly report's. The free-cash test looks at one year and not three.
-
-Similar companies come from Lyra's built-in list only. A company a reader added is never one of them.
+The historical ranges describe trading multiples from reported accounts and the series reflects later corrections to those accounts. Any study of the estimate as known at the time must use first-filed, date-bounded inputs as set out in section 4.
 
 ## Not in this proposal
 

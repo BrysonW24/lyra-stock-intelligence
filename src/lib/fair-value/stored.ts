@@ -1,9 +1,9 @@
 /**
  * A fair-value estimate from what Lyra already keeps: the newest yearly figures from each company's SEC filing, its share
- * count, its industry and the prices the page already has. Nothing here asks the SEC, or any other site.
+ * count, its industry and the prices the page already has. Nothing here asks the SEC.
  *
- * One year of figures is kept a company. Its own past needs five and its cash flow four, so neither has a range until more
- * are kept, and `pastKept` lets the screen give that as the reason rather than a short history the company does not have.
+ * The company figures cache holds annual statements. Recent prices come from the scan; the company's own past also
+ * needs split-checked year-end prices from the same daily price source used by Portfolio.
  *
  * The companies it is set beside come from Lyra's own built-in list. A company a reader added is that reader's, so it is
  * never one of them.
@@ -12,15 +12,18 @@ import { createHash } from 'node:crypto';
 import { tradingCurrency } from '@/lib/fx';
 import { FACT_DAYS, type FactsDb } from '@/lib/ingestion/company-facts';
 import { readIndustries, type IndustryRow } from '@/lib/ingestion/size-rank';
+import { sessionDay } from '@/lib/saved-price-since';
+import { keptActions } from '@/lib/market/corporate-actions';
+import { keptDailyCloses } from '@/lib/market/daily-closes';
 import { localDayIso } from '@/lib/local-day';
 import { priceDayOf } from '@/lib/price-as-of';
 import { keptRead } from '@/lib/reads/kept-read';
 import { dilutedSharesAt, readCompanyValues, type CompanyValueRow } from '@/lib/sec/company-value';
-import type { YearFigures } from '@/lib/sec/history';
+import type { AccountsHistory, YearFigures } from '@/lib/sec/history';
 import { SCANNED_NAMES } from '@/lib/sec/names';
-import { keptYearly, type CompanyReading } from '@/lib/sec/read';
+import { keptValuation, keptYearly, type CompanyReading } from '@/lib/sec/read';
 import type { SignalRow } from '@/types/scanner';
-import { ASSUMPTIONS, fairValueWithPeers, type CompanyInput, type FairValue } from './estimate';
+import { fairValueWithPeers, type CompanyInput, type FairValue } from './estimate';
 
 const DAY_MS = 86_400_000;
 
@@ -38,6 +41,12 @@ export interface FairValueView {
   newest: YearFigures | null;
   /** False while the years before the newest are not kept: its own past and its cash flow then have no range. */
   pastKept: boolean;
+  /** False when the split check succeeded but historical closes were unavailable. */
+  pastPricesRead?: boolean;
+  splitHistoryRead?: boolean;
+  /** Every annual filing used for the company's own ranges. */
+  historyYears?: YearFigures[];
+  cik?: number | null;
   /** False when its yearly accounts have never been read, which is not the same as there being none. */
   accountsRead: boolean;
   /** False when its line of business has not been read, which is not the same as the SEC naming none. */
@@ -63,15 +72,24 @@ export interface Kept {
   all: Record<string, CompanyReading>;
 }
 
+export interface ValuationHistory {
+  accounts: AccountsHistory;
+  /** Null when the history did not pass its share-basis check. */
+  splits: CompanyInput['splits'] | null;
+  prices: CompanyInput['prices'] | null;
+}
+
 export interface StoredFigures {
   kept: Kept;
   industries: readonly IndustryRow[];
   values: Record<string, CompanyValueRow>;
+  history?: ValuationHistory;
 }
 
 /** Works the estimate out from what was read. Pure: `now` is the clock. */
-export function viewOf(symbol: string, name: string, { kept, industries, values }: StoredFigures, signals: readonly Priced[], now: Date): FairValueView {
+export function viewOf(symbol: string, name: string, { kept, industries, values, history }: StoredFigures, signals: readonly Priced[], now: Date): FairValueView {
   const today = localDayIso(now);
+  const marketDay = localDayIso(now, 'America/New_York');
   const fresh = new Map<string, NonNullable<IndustryRow['value']>>(industries.filter((row) => now.getTime() - Date.parse(row.read_at) <= FACT_DAYS * DAY_MS).map((row) => [row.symbol, row.value ?? {}]));
   const priced = new Map(signals.filter((signal) => !signal.sample && Number.isFinite(signal.close) && signal.close > 0).map((signal) => [signal.symbol.toUpperCase(), signal]));
 
@@ -95,6 +113,7 @@ export function viewOf(symbol: string, name: string, { kept, industries, values 
           sales,
           grossProfit: sales !== null && grossMargin !== null ? (sales * grossMargin) / 100 : null,
           netIncome: figures.netIncome,
+          ...(figures.discontinuedOperations ? { discontinuedOperations: true } : {}),
           freeCash: figures.freeCashFlow,
           // Not kept. Only the cash-flow range uses it, and that has none yet.
           stockPay: null,
@@ -113,9 +132,23 @@ export function viewOf(symbol: string, name: string, { kept, industries, values 
     };
   };
 
-  const company = inputOf(symbol, name, kept.own);
+  const latest = inputOf(symbol, name, kept.own);
+  const report = latest.accounts?.years[0];
+  const historyCurrent = Boolean(history && report && history.accounts.years.at(-1)?.periodEnd === report.periodEnd &&
+    history.accounts.filed === latest.accounts?.filed && history.accounts.form === latest.accounts?.form);
+  const canUseHistory = historyCurrent && history?.splits && latest.prices.dates.length > 0 &&
+    (history.accounts.years.at(-1)?.dilutedShares ?? 0) > 0;
+  // The scan's own quote stays authoritative. Only closed historical bars before that quote are used.
+  const past = canUseHistory ? history.prices?.dates.flatMap((day, i) =>
+    day < latest.prices.dates[0]! ? [{ day, close: history.prices!.closes[i]! }] : [],
+  ) ?? [] : [];
+  const company: CompanyInput = canUseHistory ? {
+    ...latest, accounts: history.accounts,
+    prices: { dates: [...past.map(({ day }) => day), ...latest.prices.dates], closes: [...past.map(({ close }) => close), ...latest.prices.closes] },
+    splits: history.splits!,
+  } : latest;
   const others = SCANNED_NAMES.filter(([ticker]) => ticker !== symbol).map(([ticker, called]) => inputOf(ticker, called, kept.all[ticker] ?? null));
-  const { value, peers } = fairValueWithPeers(company, others, today);
+  const { value, peers } = fairValueWithPeers(company, others, marketDay);
   // A peer was admitted only with a usable price from this same map.
   const beside = peers.map((peer) => priced.get(peer.symbol)!);
   const unread = others.filter((other) => {
@@ -131,24 +164,28 @@ export function viewOf(symbol: string, name: string, { kept, industries, values 
   // different order of rows or a change to another ticker must not report a changed estimate.
   const admitted = new Set(peers.map((peer) => peer.symbol));
   const inputs = [company, ...others.filter((other) => admitted.has(other.symbol))].map((input) => {
-    const year = input.accounts?.years[0];
+    const year = input.accounts?.years.at(-1);
     return [
-      input.symbol, input.cik, input.industry, input.prices.dates[0], input.prices.closes[0], priced.get(input.symbol)?.priceFinal === true,
+      input.symbol, input.cik, input.industry, input.prices.dates.at(-1), input.prices.closes.at(-1), priced.get(input.symbol)?.priceFinal === true,
       input.accounts?.form, input.accounts?.filed, year?.periodEnd, year?.sales, year?.netIncome, year?.freeCash, year?.dilutedShares,
     ];
   });
+  const workings = canUseHistory && value.state === 'shown'
+    ? [company.accounts, company.splits, value.pastRatios, value.cashFlow, value.cashFlowInputs] : null;
   return {
-    basis: createHash('sha256').update(JSON.stringify([value.state === 'shown' ? value.count : value.reason, inputs])).digest('hex').slice(0, 24),
+    basis: createHash('sha256').update(JSON.stringify([value.state === 'shown' ? value.count : value.reason, inputs, workings])).digest('hex').slice(0, 24),
     ...(ends.length ? { peerYears: { from: ends[0]!, to: ends.at(-1)! } } : {}),
     name,
     today,
     value,
     newest: company.accounts?.years.at(-1) ?? null,
-    pastKept: (company.accounts?.years.length ?? 0) > ASSUMPTIONS.growthYears,
+    pastKept: Boolean(canUseHistory),
+    ...(historyCurrent ? { splitHistoryRead: history?.splits != null } : {}),
+    ...(canUseHistory ? { pastPricesRead: Boolean(history.prices), historyYears: history.accounts.years, cik: latest.cik } : {}),
     accountsRead: kept.own !== null,
     industryRead: fresh.has(symbol),
     peersUnread: unread.length,
-    quarterShares: true,
+    quarterShares: !canUseHistory,
     closed: priced.get(symbol)?.priceFinal === true,
     peerPrices: days.length ? { from: days[0]!, to: days.at(-1)!, closed: beside.every((signal) => signal.priceFinal === true) } : null,
   };
@@ -170,6 +207,28 @@ async function readStored<T>(read: () => Promise<T | null>): Promise<T | null> {
   return answer.status === 'new' ? answer.value : null;
 }
 
+/** The annual filings and the prices must be on a share basis known through the current quote. */
+async function readHistory(symbol: string, kept: CompanyReading | null, signals: readonly Priced[]): Promise<ValuationHistory | undefined> {
+  if (!kept?.cik || !kept.figures || kept.figures.bank) return;
+  const quote = signals.find((signal) => signal.symbol === symbol && !signal.sample && Number.isFinite(signal.close) && signal.close > 0);
+  const quoteDay = quote && priceDayOf(quote);
+  if (!quoteDay) return;
+  const accounts = await keptValuation(symbol, kept.cik);
+  if (!accounts || accounts.years.length < 2 || accounts.filed !== kept.figures.filed || accounts.years.at(-1)?.periodEnd !== kept.figures.periodEnd) return;
+  const [actions, prices] = await Promise.all([keptActions(symbol), keptDailyCloses(symbol, '5y')]);
+  // A close before the last split can be on the old basis while the historical series is on the new one.
+  const lastRead = actions?.splitsReadAt ?? (actions?.source !== 'stored' ? actions?.readAt : undefined);
+  const checkedTo = sessionDay(lastRead, symbol);
+  const splits = actions && actions.splitsKnown !== false && checkedTo && checkedTo >= quoteDay &&
+    actions.splits.every((split) => split.date <= quoteDay) ? actions.splits : null;
+  const lastSplit = splits?.at(-1)?.date;
+  const matchingPrices = prices && (!lastSplit || (prices.dates.at(-1) ?? '') >= lastSplit) ? prices : null;
+  const closed = matchingPrices?.lastDayFinished === false
+    ? { dates: matchingPrices.dates.slice(0, -1), closes: matchingPrices.closes.slice(0, -1) }
+    : matchingPrices;
+  return { accounts, splits, prices: closed };
+}
+
 /** A share not listed in the US is answered with no read. A failed read names the source, never the raw error. */
 export async function readFairValue(db: FactsDb | null, rawSymbol: string, name: string, signals: readonly Priced[], now = new Date()): Promise<FairValueView | FairValueFailure> {
   const symbol = rawSymbol.trim().toUpperCase();
@@ -188,7 +247,14 @@ export async function readFairValue(db: FactsDb | null, rawSymbol: string, name:
     if (!kept) return 'accounts_unread';
     if (!industries) return 'industries_unread';
     if (!values) return 'shares_unread';
-    return viewOf(symbol, name, { kept, industries, values }, signals, now);
+    const code = industries.find((row) => {
+      const age = now.getTime() - Date.parse(row.read_at);
+      return row.symbol === symbol && row.value?.cik === kept.own?.cik && age >= 0 && age <= FACT_DAYS * DAY_MS;
+    })?.value?.sic;
+    const operating = typeof code === 'string' && /^\d{3,4}$/.test(code) && Number(code) > 0 && Number(code) < 9900 &&
+      (Number(code) < 6000 || Number(code) > 6799);
+    const history = operating ? await readHistory(symbol, kept.own, signals).catch(() => undefined) : undefined;
+    return viewOf(symbol, name, { kept, industries, values, history }, signals, now);
   } catch {
     return 'unread';
   }

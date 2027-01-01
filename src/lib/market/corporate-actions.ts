@@ -159,6 +159,11 @@ async function readSplits(symbol: string, nowMs: number, fetchImpl: typeof fetch
   }
 }
 
+const actionsKey = (symbol: string) => `actions:v3:${symbol}`;
+
+/** A market action read previously kept by an existing caller. Does not ask the provider. */
+export const keptActions = (symbol: string) => cacheGet<CorporateActions>(actionsKey(symbol));
+
 /**
  * Null when neither the stored rows nor the source answered - never an empty list, which would read as
  * "none". The stored rows come first (with the day they were read); the live read is only the fall-back
@@ -169,8 +174,8 @@ export async function readActions(symbol: string, nowMs: number = Date.now(), fe
   if (!isTickerSymbol(symbol)) return null;
   if (process.env.EODHD_ASX_FULL_HISTORY === 'true' && isAsxSymbol(symbol) && await canReadAsxFeed()) return readAsxActions(symbol, nowMs, splitsFrom);
   // v3: an answer kept before it carried `kind` would leave every company unknown for six hours.
-  const key = `actions:v3:${symbol}`;
-  const kept = await cacheGet<CorporateActions>(key);
+  const key = actionsKey(symbol);
+  const kept = await keptActions(symbol);
   // `splitsFrom` is a moment, in milliseconds: a kept answer whose splits were read before it is asked for again.
   if (kept && splitsReadSince(kept, splitsFrom)) return kept;
   const stored = await readStoredDividends(symbol, nowMs, fetchImpl);

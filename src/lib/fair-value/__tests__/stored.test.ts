@@ -1,8 +1,10 @@
 /** A fair-value estimate from the rows Lyra keeps: one year of accounts, a share count, an industry and a price. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ kept: vi.fn(), values: vi.fn() }));
-vi.mock('@/lib/sec/read', () => ({ keptYearly: mocks.kept }));
+const mocks = vi.hoisted(() => ({ kept: vi.fn(), values: vi.fn(), history: vi.fn(), actions: vi.fn(), closes: vi.fn() }));
+vi.mock('@/lib/sec/read', () => ({ keptYearly: mocks.kept, keptValuation: mocks.history }));
+vi.mock('@/lib/market/corporate-actions', () => ({ keptActions: mocks.actions }));
+vi.mock('@/lib/market/daily-closes', () => ({ keptDailyCloses: mocks.closes }));
 vi.mock('@/lib/sec/company-value', async (load) => ({ ...(await load<typeof import('@/lib/sec/company-value')>()), readCompanyValues: mocks.values }));
 
 import type { FactsDb } from '@/lib/ingestion/company-facts';
@@ -270,6 +272,9 @@ describe('reading it', () => {
     vi.stubGlobal('fetch', refused);
     mocks.kept.mockResolvedValue(stored.kept);
     mocks.values.mockResolvedValue(stored.values);
+    mocks.history.mockResolvedValue(null);
+    mocks.actions.mockResolvedValue(null);
+    mocks.closes.mockResolvedValue(null);
   });
   afterEach(() => { vi.unstubAllGlobals(); vi.clearAllMocks(); });
 
@@ -277,6 +282,25 @@ describe('reading it', () => {
     const db = answer(stored.industries);
     expect(await readFairValue(db, OWN.toLowerCase(), 'Example Co', signals, NOW)).toEqual(view());
     expect(db.from).toHaveBeenCalledExactlyOnceWith('company_facts');
+    expect(refused).not.toHaveBeenCalled();
+  });
+
+  it('reads the held history without a provider request and rejects a split check from before the quote session', async () => {
+    const years = Array.from({ length: 5 }, (_, i) => ({
+      periodEnd: `${2022 + i}-06-30`, sales: 1_000, netIncome: 200, grossProfit: 600, freeCash: 150,
+      stockPay: 20, dilutedShares: 100, sharesFiled: `${2022 + i}-08-01`,
+    }));
+    mocks.history.mockResolvedValue({ years, filed: '2026-08-01', form: '10-K', cash: 100, debt: 60 });
+    mocks.closes.mockResolvedValue({ dates: years.map(({ periodEnd }) => periodEnd), closes: [25, 30, 35, 40, 45] });
+    mocks.actions.mockResolvedValueOnce({ readAt: '2026-12-24T14:00:00Z', splits: [] });
+    expect(await readFairValue(answer(stored.industries), OWN, 'Example Co', signals, NOW)).toMatchObject({
+      pastKept: false, splitHistoryRead: false,
+    });
+    mocks.actions.mockResolvedValueOnce({ readAt: '2026-12-24T19:00:00Z', splits: [] });
+    expect(await readFairValue(answer(stored.industries), OWN, 'Example Co', signals, NOW)).toMatchObject({
+      pastKept: true, value: { cashFlow: { state: 'range' }, ownPast: { sales: { low: 30, high: 40 } } },
+    });
+    expect(mocks.history).toHaveBeenCalledWith(OWN, 1);
     expect(refused).not.toHaveBeenCalled();
   });
 
@@ -331,4 +355,29 @@ describe('its switch', () => {
     vi.unstubAllEnvs();
     expect(fairValueOn()).toBe(false);
   });
+});
+
+it('uses annual history for the own-company ranges and compares on the same share basis after a split', () => {
+  const financials = Array.from({ length: 5 }, (_, index) => ({
+    periodEnd: `${2022 + index}-06-30`, sales: 1_000, grossProfit: 600, netIncome: 200, freeCash: 150, stockPay: 20,
+    dilutedShares: index === 4 ? 100 : 50, sharesFiled: `${2022 + index}-08-01`,
+  }));
+  const history = {
+    accounts: { years: financials, filed: '2026-08-01', form: '10-K', cash: 100, debt: 60 },
+    splits: [{ date: '2026-06-29', factor: 2 }],
+    prices: { dates: financials.map((year) => year.periodEnd), closes: [25, 30, 35, 40, 45] },
+  };
+  const result = view({ history });
+  expect(result).toMatchObject({ pastKept: true, quarterShares: false, pastPricesRead: true });
+  expect(result.value).toMatchObject({
+    state: 'shown', ownPast: { sales: { state: 'range', low: 30, high: 40 } },
+    cashFlowInputs: { startingCash: 130, salesGrowth: 0, cash: 100, debt: 60, shares: 100 },
+  });
+  if (result.value.state !== 'shown' || result.value.cashFlow.state !== 'range') throw new Error('No cash-flow estimate');
+  // An independent calculation discounts the ten individual cash flows plus the terminal value.
+  expect(result.value.cashFlow.low).toBeCloseTo(14.5777, 4);
+  expect(result.value.cashFlow.high).toBeCloseTo(22.1616, 4);
+  expect(view({ history: { ...history, splits: null } }).pastKept).toBe(false);
+  expect(view({ history: { ...history, accounts: { ...history.accounts, filed: '2026-08-02' } } }).pastKept).toBe(false);
+  expect(view({ history: { ...history, prices: { ...history.prices, closes: [25, 31, 35, 40, 45] } } }).basis).not.toBe(result.basis);
 });

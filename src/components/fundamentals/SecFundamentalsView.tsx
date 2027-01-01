@@ -14,6 +14,7 @@ import { Chips, OpeningRow, PageHeader, Sheet } from '@/components/ScreenKitForm
 import { RowBar } from '@/components/ScreenKitPlan';
 import { Sentences } from '@/components/Sentences';
 import { noYear, withinTheWeek, withWeekday } from '@/lib/local-day';
+import type { AnnualPeers } from '@/lib/sec/annual-peers';
 import type { FundamentalsRow } from '@/lib/sec/read';
 
 /** The list opens on this many companies; Show more opens the rest (explore-fundamentals-v3.html). */
@@ -46,7 +47,7 @@ function RankBar({ value, full, moves }: { value: number; full: number; moves?: 
  * company that does not report a figure goes last and has no bar. Prices are public closes, asked for by ticker once
  * the page is up; no price ratio is worked out from them.
  */
-export function SecFundamentalsView({ rows, industries = {} }: { rows: FundamentalsRow[]; industries?: Record<string, string> }) {
+export function SecFundamentalsView({ rows, industries = {}, industryPeers = {} }: { rows: FundamentalsRow[]; industries?: Record<string, string>; industryPeers?: Record<string, AnnualPeers | null> }) {
   const [by, setBy] = useState<RankName>('revenue');
   const [more, setMore] = useState(false);
   const [explained, setExplained] = useState(false);
@@ -97,6 +98,7 @@ export function SecFundamentalsView({ rows, industries = {} }: { rows: Fundament
       row={openRow}
       tickers={tickers[openRow.symbol] ?? openRow.symbol}
       industry={industries[openRow.symbol]}
+      peers={industryPeers[openRow.symbol] ?? null}
       zone={zone}
       onBack={close}
       onExplain={() => setExplained(true)}

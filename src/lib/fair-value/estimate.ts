@@ -39,9 +39,9 @@ export const RATIOS = ['sales', 'profit', 'freeCash'] as const;
 export type Ratio = (typeof RATIOS)[number];
 
 /** Why there is no estimate at all. US stocks only: most Australian accounts need paid data, which the founder ruled out on 24 December 2026. */
-export type NoEstimate = 'australian' | 'not_us' | 'no_accounts' | 'stale' | 'foreign_report' | 'financial' | 'no_price' | 'share_count' | 'loss' | 'no_free_cash';
+export type NoEstimate = 'australian' | 'not_us' | 'no_accounts' | 'stale' | 'foreign_report' | 'financial' | 'no_price' | 'share_count' | 'loss' | 'no_free_cash' | 'discontinued_operations';
 /** Why one line has no range. */
-export type NoRange = 'little_history' | 'few_usable_years' | 'not_positive' | 'not_in_filing' | 'few_peers' | 'no_industry' | 'not_believable';
+export type NoRange = 'little_history' | 'few_usable_years' | 'not_positive' | 'not_in_filing' | 'few_peers' | 'no_industry' | 'not_believable' | 'discontinued_operations';
 
 export type Place = 'below' | 'inside' | 'above';
 export type Line = { state: 'range'; low: number; high: number; place: Place } | { state: 'none'; reason: NoRange };
@@ -101,7 +101,7 @@ export interface Shown {
   state: 'shown';
   ownPast: Record<Ratio, Line>;
   /** What the market paid at each year-end, oldest first; null where the ratio has no meaning. */
-  pastRatios: Array<{ periodEnd: string; close: number | null } & Record<Ratio, number | null>>;
+  pastRatios: Array<{ periodEnd: string; close: number | null; closeDay?: string } & Record<Ratio, number | null>>;
   similar: Record<Ratio, Line>;
   cashFlow: Line;
   cashFlowInputs: CashFlowInputs | null;
@@ -130,11 +130,16 @@ const PEER_LATER_DAYS = 92;
 const SHARE_JUMP = 1.7;
 
 /** The last close on or before a day. */
-export function closeOn({ dates, closes }: DailyPrices, day: string): number | null {
+function datedCloseOn({ dates, closes }: DailyPrices, day: string): { close: number; day: string } | null {
   let at = -1;
   for (let i = 0; i < dates.length && dates[i]! <= day; i++) at = i;
   const close = closes[at];
-  return close !== undefined && close > 0 && daysBetween(dates[at]!, day) <= MAX_CLOSED_DAYS ? close : null;
+  return close !== undefined && Number.isFinite(close) && close > 0 && daysBetween(dates[at]!, day) <= MAX_CLOSED_DAYS
+    ? { close, day: dates[at]! } : null;
+}
+
+export function closeOn(prices: DailyPrices, day: string): number | null {
+  return datedCloseOn(prices, day)?.close ?? null;
 }
 
 /**
@@ -172,8 +177,11 @@ function sharesToday(years: YearFigures[], splits: CompanyInput['splits'], today
 
 const figure = (year: YearFigures, ratio: Ratio) => (ratio === 'sales' ? year.sales : ratio === 'profit' ? year.netIncome : year.freeCash);
 /** Price for each dollar of the figure; a loss or negative free cash has no such ratio. */
-const priceTo = (price: number | null, value: number | null, shares: number | null) =>
-  price === null || value === null || shares === null || value <= 0 ? null : price / (value / shares);
+const priceTo = (price: number | null, value: number | null, shares: number | null) => {
+  if (price === null || value === null || shares === null || value <= 0 || shares <= 0) return null;
+  const ratio = price / (value / shares);
+  return Number.isFinite(ratio) && ratio > 0 ? ratio : null;
+};
 
 /** Between the ranked values, as a spreadsheet's PERCENTILE does it. */
 export function percentile(values: number[], share: number): number {
@@ -185,7 +193,7 @@ export function percentile(values: number[], share: number): number {
 
 function lineOf(low: number, high: number, price: number): Line {
   const { farFromPrice, widest } = ASSUMPTIONS;
-  if (!(low > 0) || !Number.isFinite(high) || high > low * widest || high < price / farFromPrice || low > price * farFromPrice) return { state: 'none', reason: 'not_believable' };
+  if (!(low > 0) || !Number.isFinite(high) || low > high || high > low * widest || high < price / farFromPrice || low > price * farFromPrice) return { state: 'none', reason: 'not_believable' };
   return { state: 'range', low, high, place: price < low ? 'below' : price > high ? 'above' : 'inside' };
 }
 
@@ -224,6 +232,7 @@ function cashFlow({ years, cash, debt }: AccountsHistory, shares: number, price:
   const { startingYears, growthYears, high, low } = ASSUMPTIONS;
   // Three years of growth is measured between four year-ends.
   if (years.length < growthYears + 1) return none('little_history');
+  if (years.slice(-growthYears - 1).some((year) => year.discontinuedOperations)) return none('discontinued_operations');
   const starting = years.slice(-startingYears).map((year) => (year.freeCash === null || year.stockPay === null ? null : year.freeCash - year.stockPay));
   const now = years.at(-1)!.sales;
   const before = years.at(-1 - growthYears)!.sales;
@@ -249,7 +258,7 @@ function row(company: CompanyInput, today: string, notAfter: string | null): Pee
   let at = accounts.years.length - 1;
   while (at >= 0 && notAfter !== null && daysBetween(notAfter, accounts.years[at]!.periodEnd) > PEER_LATER_DAYS) at--;
   const year = accounts.years[at];
-  if (!year || counts[at] === null || daysBetween(year.periodEnd, today) > MAX_AGE_DAYS) return null;
+  if (!year || year.discontinuedOperations || counts[at] === null || daysBetween(year.periodEnd, today) > MAX_AGE_DAYS) return null;
   const before = accounts.years[at - 1]?.sales ?? null;
   return {
     symbol,
@@ -323,22 +332,32 @@ function estimate(company: CompanyInput, today: string, isUs: boolean, { compari
   // A foreign company's US share can stand for several of its own, or a part of one, and the filing's count is of its own.
   if (!US_REPORTS.has(accounts.form)) return none('foreign_report');
   if (daysBetween(newest.periodEnd, today) > MAX_AGE_DAYS) return none('stale');
+  if (newest.discontinuedOperations) return none('discontinued_operations');
   if (newest.netIncome === null) return none('no_accounts');
   if (newest.netIncome <= 0) return none('loss');
-  const lately = accounts.years.slice(-ASSUMPTIONS.startingYears).flatMap((year) => (year.freeCash === null ? [] : [year.freeCash]));
+  const lately = accounts.years.slice(-ASSUMPTIONS.startingYears).flatMap((year) => (year.freeCash === null || year.discontinuedOperations ? [] : [year.freeCash]));
   if (lately.length > 0 && lately.reduce((sum, value) => sum + value, 0) <= 0) return none('no_free_cash');
   if (price === null) return none('no_price');
   const counts = sharesToday(accounts.years, splits, today);
   const shares = counts?.at(-1);
   if (!counts || !shares) return none('share_count');
 
+  // A restated revenue line can exclude a disposed business. The actual market price from
+  // before the separation still valued the prior business, so it cannot set the current range.
+  const lastBusinessChange = accounts.years.reduce((last, year, index) => year.discontinuedOperations ? index : last, -1);
   const pastRatios = accounts.years.map((year, i) => {
-    const close = closeOn(prices, year.periodEnd);
-    const ratios = Object.fromEntries(RATIOS.map((ratio) => [ratio, priceTo(close, figure(year, ratio), counts[i]!)])) as Record<Ratio, number | null>;
-    return { periodEnd: year.periodEnd, close, ...ratios };
+    const bar = datedCloseOn(prices, year.periodEnd);
+    const close = bar?.close ?? null;
+    const ratios = Object.fromEntries(RATIOS.map((ratio) => [ratio, i <= lastBusinessChange ? null : priceTo(close, figure(year, ratio), counts[i]!)])) as Record<Ratio, number | null>;
+    return { periodEnd: year.periodEnd, close, ...(bar ? { closeDay: bar.day } : {}), ...ratios };
   });
   const ownPast = Object.fromEntries(
-    RATIOS.map((ratio) => [ratio, ownPastLine(pastRatios.map((year) => year[ratio]), figure(newest, ratio), shares, price, accounts.years.length)]),
+    RATIOS.map((ratio): [Ratio, Line] => {
+      const line = ownPastLine(pastRatios.map((year) => year[ratio]), figure(newest, ratio), shares, price, accounts.years.length);
+      return [ratio, line.state === 'none' && line.reason === 'few_usable_years' && lastBusinessChange >= 0
+        ? { state: 'none', reason: 'discontinued_operations' }
+        : line];
+    }),
   ) as Shown['ownPast'];
   const similar = Object.fromEntries(
     RATIOS.map((ratio): [Ratio, Line] => {

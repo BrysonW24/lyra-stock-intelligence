@@ -292,6 +292,10 @@ describe('the nine factors', () => {
     const coverage = factorCoverage(companyFactors({ ...EMPTY, symbols: [...SYMBOLS, 'G'], scores, news: null }, NOW));
     expect(coverage[0]).toEqual({ factor: 'technical', measured: 6, missing: { 'not-collected': 1 } });
     expect(coverage[7]).toEqual({ factor: 'news', measured: 0, missing: { 'not-read': 7 } });
+    expect(coverage.map(({ factor }) => factor)).toEqual(FACTORS);
+    for (const { measured, missing } of coverage) {
+      expect(measured + Object.values(missing).reduce((total, count) => total + count, 0)).toBe(7);
+    }
   });
 });
 

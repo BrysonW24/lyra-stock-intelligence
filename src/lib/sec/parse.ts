@@ -55,6 +55,8 @@ export interface AnnualFigures {
    * split does not read as new shares). Left out when either year is missing, and on readings kept from before it was read.
    */
   sharesGrowth?: number;
+  /** The annual filings report income or cash from discontinued operations for this period. */
+  discontinuedOperations?: true;
   /** True for a bank: it pays interest on customers' deposits, and holds more of them than its sales for a year. Left out for every other company. */
   bank?: true;
 }
@@ -79,6 +81,12 @@ export const OPERATING_CASH = ['NetCashProvidedByUsedInOperatingActivities', 'Ne
  * against 55.7bn in 2026), Intel a second line under financing (US$1.2bn in 2024).
  */
 export const CAPEX = ['PaymentsToAcquirePropertyPlantAndEquipment', 'PaymentsToAcquireProductiveAssets'];
+export const DISCONTINUED_OPERATIONS = [
+  'IncomeLossFromDiscontinuedOperationsNetOfTaxAttributableToReportingEntity',
+  'IncomeLossFromDiscontinuedOperationsNetOfTax',
+  'NetCashProvidedByUsedInOperatingActivitiesDiscontinuedOperations',
+  'CashProvidedByUsedInOperatingActivitiesDiscontinuedOperations',
+];
 export const SHARES = ['WeightedAverageNumberOfDilutedSharesOutstanding'];
 export const CASH = ['CashAndCashEquivalentsAtCarryingValue', 'CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents'];
 
@@ -192,6 +200,11 @@ function at(facts: CompanyFacts, concepts: string[], end: string): number | null
   return null;
 }
 
+/** Evidence that a year's price and the business retained after a separation may cover different operations. */
+export function hasAnnualDiscontinuedOperations(facts: CompanyFacts, periodEnd: string): boolean {
+  return DISCONTINUED_OPERATIONS.some((concept) => annual(facts, concept).some((point) => point.end === periodEnd && point.val !== 0));
+}
+
 const share = (part: number | null, whole: number | null) => (part === null || whole === null || whole <= 0 ? null : (part / whole) * 100);
 
 /** Both years must come from the same report: an older report counts shares from before a later split. */
@@ -273,5 +286,6 @@ export function parseCompanyFacts(filed: CompanyFacts, nowMs: number): AnnualFig
     longTermDebt: longTermDebt((concept) => at(facts, [concept], anchor.end))?.amount ?? null,
     ...(shares === null ? {} : { sharesGrowth: shares }),
     ...(bank ? { bank } : {}),
+    ...(hasAnnualDiscontinuedOperations(facts, anchor.end) ? { discontinuedOperations: true as const } : {}),
   };
 }
