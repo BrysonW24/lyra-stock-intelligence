@@ -168,7 +168,7 @@ describe('coming back to the list', () => {
   describe('by company size', () => {
     afterEach(() => vi.unstubAllGlobals());
     const words = () => [...document.querySelectorAll('[data-order-words] p')].map((line) => line.textContent);
-    /** The reference list: it answers for 40 names at most, whatever it is asked. Resolves `sizes` in US$ millions. */
+    /** The reference list: it answers for 40 names at most, whatever it is asked. Resolves `sizes` in US$ millions. Returns the reads of sizes alone. */
     const reference = (sizes: Record<string, number>, answers: (part: number) => boolean = () => true) => {
       let part = 0;
       const asked = vi.fn(async (url: string) => {
@@ -176,7 +176,8 @@ describe('coming back to the list', () => {
         const tiers = Object.fromEntries(symbols.filter((symbol) => sizes[symbol]).map((symbol) => [symbol, { tier: sizes[symbol]! >= 200_000 ? 'mega' : 'small', marketCapUsdM: sizes[symbol] }]));
         return { ok: answers(part++), json: async () => ({ tiers, usdPer: {} }) };
       });
-      vi.stubGlobal('fetch', asked);
+      // The reading-list line under the list reads the score's own verdict once a page. That is not a read of sizes.
+      vi.stubGlobal('fetch', vi.fn(async (url: string) => (url.startsWith('/api/reference/stocks?') ? asked(url) : { ok: false, json: async () => ({ ok: false }) })));
       return asked;
     };
 

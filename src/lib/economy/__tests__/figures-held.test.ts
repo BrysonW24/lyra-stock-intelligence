@@ -24,7 +24,13 @@ beforeEach(() => {
   vi.stubEnv('UPSTASH_REDIS_REST_URL', 'https://store.test');
   vi.stubEnv('UPSTASH_REDIS_REST_TOKEN', 'made-up');
   vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
-    const [command, key, value] = JSON.parse(String(init.body)) as string[];
+    const [command, key, value, ...more] = JSON.parse(String(init.body)) as string[];
+    if (command === 'MGET') {
+      // Reads asked for together go as one request (src/lib/cache.ts).
+      const names = [key!, value!, ...more].map((name) => name.replace(/^lyra:(demo:)?/, ''));
+      asked.push(...names);
+      return Response.json({ result: names.map((name) => redis.get(name) ?? null) });
+    }
     if (command === 'GET') asked.push(key!.replace(/^lyra:(demo:)?/, ''));
     if (command === 'SET') redis.set(key!.replace(/^lyra:(demo:)?/, ''), value!);
     return Response.json({ result: command === 'GET' ? (redis.get(key!.replace(/^lyra:(demo:)?/, '')) ?? null) : 'OK' });

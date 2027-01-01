@@ -114,5 +114,5 @@ test('a mouse press on the edge of the search box lands in the field', async ({ 
   await page.keyboard.type('nv');
   await page.mouse.click(box.x + 4, box.y + box.height / 2);
   await expect(field).toBeFocused();
-  await expect(field).toHaveValue('NV');
+  await expect(field).toHaveValue('nv');
 });

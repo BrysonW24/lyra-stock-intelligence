@@ -96,7 +96,10 @@ class DailyBar:
     """One daily bar. o/h/l/close are the ADJUSTED series (splits + dividends - the consistent series
     indicators and barrier labels need); raw_close is the price the market actually printed that day -
     the only honest input for market cap (shares-as-of x raw price). For dividend payers the two
-    diverge badly a decade back (POWL 2015: adjusted $6.65 vs raw ~$26 - a 4x cap misstatement)."""
+    diverge badly a decade back (POWL 2015: adjusted $6.65 vs raw ~$26 - a 4x cap misstatement).
+    split_close is the close with splits counted and dividends not: the same footing as `volume`, so the two
+    multiply to the dollars traded. dividend is the cash the source says was paid since the bar before, on that
+    footing too. Both are None where the source or an older cache file does not carry them."""
     day: str  # ISO date "YYYY-MM-DD"
     open: Optional[float]
     high: Optional[float]
@@ -104,6 +107,8 @@ class DailyBar:
     close: Optional[float]
     volume: Optional[float]
     raw_close: Optional[float] = None
+    split_close: Optional[float] = None
+    dividend: Optional[float] = None
 
 
 def parse_stooq_csv(text: str) -> list[DailyBar]:
@@ -208,6 +213,7 @@ def fetch_yfinance_history(symbol: str) -> Optional[list[DailyBar]]:
             running *= ratio
 
     out: list[DailyBar] = []
+    paid = 0.0  # cash paid since the last bar kept, so a payment on a day with no price is not lost
     for i, (day, row) in enumerate(records):
         def val(key: str) -> Optional[float]:
             try:
@@ -216,6 +222,7 @@ def fetch_yfinance_history(symbol: str) -> Optional[list[DailyBar]]:
             except (KeyError, TypeError, ValueError):
                 return None
 
+        paid += (val("Dividends") or 0.0) + (val("Capital Gains") or 0.0)
         split_adj_close = val("Close")
         if split_adj_close is None or split_adj_close <= 0:
             continue
@@ -229,8 +236,9 @@ def fetch_yfinance_history(symbol: str) -> Optional[list[DailyBar]]:
         out.append(DailyBar(
             day, adj("Open"), adj("High"), adj("Low"),
             adj_close if adj_close is not None else split_adj_close,
-            val("Volume"), split_adj_close * unsplit[i],
+            val("Volume"), split_adj_close * unsplit[i], split_adj_close, paid,
         ))
+        paid = 0.0
     return out
 
 
@@ -273,7 +281,8 @@ def load_price_history(symbol: str, cache_dir: str, *, prefer: str = "stooq",
     payload = {
         "source": source,
         "fetched_at": datetime.now(timezone.utc).isoformat(),
-        "bars": [[b.day, b.open, b.high, b.low, b.close, b.volume, b.raw_close] for b in bars],
+        "bars": [[b.day, b.open, b.high, b.low, b.close, b.volume, b.raw_close, b.split_close, b.dividend]
+                 for b in bars],
     }
     try:
         with open(path, "w", encoding="utf-8") as fh:
@@ -589,6 +598,44 @@ def assemble_features_asof(
 # Forward outcome (the label the maturation job will one day write)
 # --------------------------------------------------------------------------------------------------
 
+# How far the dividend-adjusted price may step from what the day's dividend explains before it is not believed.
+DIVIDEND_TOLERANCE = 0.05
+PRICE_BELOW_ZERO = "price_at_or_below_zero"
+DIVIDEND_MISMATCH = "dividend_does_not_match"
+
+
+def price_fault(bars: list[DailyBar], idx: int, horizon: int = 252) -> Optional[str]:
+    """Why the prices from bars[idx] to the end of its window cannot say how the entry turned out, or None.
+
+    A dividend read in the wrong currency turns an adjusted price negative, or lifts it far past the cash that was
+    paid, and either one makes or hides a double. The whole window is looked at, not only the days up to the touch,
+    so whether a row is left out never depends on how it turned out. The dividend is checked only where the bars
+    carry it (`dividends_checkable`)."""
+    window = bars[max(idx, 0): idx + 1 + horizon]
+    if any(b.close is not None and b.close <= 0 for b in window):
+        return PRICE_BELOW_ZERO
+    for before, after in zip(window, window[1:]):
+        if not (before.close and after.close and before.split_close and after.split_close) or after.dividend is None:
+            continue
+        step = (before.close / before.split_close) / (after.close / after.split_close)
+        explained = 1.0 - after.dividend / before.split_close
+        if explained <= 0 or abs(step / explained - 1.0) > DIVIDEND_TOLERANCE:
+            return DIVIDEND_MISMATCH
+    return None
+
+
+def dividends_checkable(bars: list[DailyBar], idx: int, horizon: int = 252) -> bool:
+    """Whether every bar of the window carries what `price_fault` needs to check its dividends."""
+    return all(b.split_close and b.dividend is not None for b in bars[max(idx, 0): idx + 1 + horizon])
+
+
+def _dollars_traded(window: list[DailyBar]) -> Optional[float]:
+    """Average dollars traded a day. On `split_close` where there is one: a dividend lowers the adjusted price of
+    every day before it, so on that price paying one reads as more trading."""
+    days = [(b.split_close or b.close) * b.volume for b in window if b.close and b.volume]
+    return statistics.mean(days) if days else None
+
+
 def label_forward(
     bars: list[DailyBar],
     idx: int,
@@ -613,10 +660,14 @@ def label_forward(
                       not a transient spike). None when not computable.
       max_fwd_return  diagnostic: max close-to-close return inside the window, pct.
       fwd_bars        how many forward bars the window actually observed.
+
+    None when there is nothing to judge from, or the prices cannot be believed (`price_fault` says why).
     """
     from .dataset import first_touch_barrier
 
     if idx < 0 or idx >= len(bars) or not bars[idx].close:
+        return None
+    if price_fault(bars, idx, horizon):
         return None
     entry = bars[idx].close
     fwd = [b.close for b in bars[idx + 1: idx + 1 + horizon] if b.close]
@@ -645,13 +696,10 @@ def label_forward(
     liquidity_grew: Optional[bool] = None
     if window_complete:
         j = idx + horizon
-        entry_recent = [b for b in bars[max(0, idx - 19): idx + 1] if b.close and b.volume]
-        end_recent = [b for b in bars[max(0, j - 19): j + 1] if b.close and b.volume]
-        if entry_recent and end_recent:
-            adv_entry = statistics.mean(b.close * b.volume for b in entry_recent)
-            adv_end = statistics.mean(b.close * b.volume for b in end_recent)
-            if adv_entry > 0:
-                liquidity_grew = adv_end >= adv_entry
+        adv_entry = _dollars_traded(bars[max(0, idx - 19): idx + 1])
+        adv_end = _dollars_traded(bars[max(0, j - 19): j + 1])
+        if adv_entry is not None and adv_end is not None and adv_entry > 0:
+            liquidity_grew = adv_end >= adv_entry
 
     max_ret = max((p / entry - 1.0) * 100.0 for p in fwd) if entry > 0 else None
     return {

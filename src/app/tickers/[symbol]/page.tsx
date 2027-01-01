@@ -12,6 +12,7 @@ import { ForYourGoal, ForYourGoalLoading, GoalNotRead, SetAGoalRow } from '@/com
 import { AheadOrBehind, AheadOrBehindLoading } from '@/components/tickers/AheadOrBehind';
 import { AgainstIndustry, AgainstIndustryLoading } from '@/components/tickers/AgainstIndustry';
 import { HowItIsDoing, HowItIsDoingLoading } from '@/components/tickers/HowItIsDoing';
+import { ScoreOverTime, ScoreOverTimeLoading } from '@/components/tickers/ScoreOverTime';
 import { NewsAgainstUsual } from '@/components/tickers/NewsAgainstUsual';
 import { newsCountsOn } from '@/components/tickers/news-page-href';
 import { StockTalk } from '@/components/tickers/StockTalk';
@@ -43,6 +44,7 @@ import { TwinCaptureBeacon } from '@/components/twin/TwinCaptureBeacon';
 import { readDailyScores } from '@/lib/daily-scores';
 import { getDashboardData } from '@/lib/data';
 import type { DailyPriceSeries } from '@/lib/live-signals';
+import { isKnown } from '@/lib/score-words';
 import { getIntelligenceLive } from '@/lib/intelligence-live';
 import { readCompanyNews, withCompanyNews } from '@/lib/news/company-news';
 import { fairValueOn } from '@/lib/fair-value/on';
@@ -88,7 +90,7 @@ export default async function TickerPage({ params, searchParams }: TickerPagePro
     // Beside the page's own reads, so whether there is a goal is known before the page is drawn and nothing moves.
     readSavedGoal(),
   ]);
-  const signal = data.signals.find((candidate) => candidate.symbol.toLowerCase() === symbol.toLowerCase());
+  const signal = data.signals.find((candidate) => candidate.symbol.toLowerCase() === symbol.toLowerCase()) ?? data.asked;
 
   // Not a bare 404: a name the user typed but Lyra has not scanned gets an honest destination -
   // "not in the current scan set", plus the names it IS covering - rather than a dead end
@@ -107,7 +109,7 @@ export default async function TickerPage({ params, searchParams }: TickerPagePro
     const priceRead = !quote || (!quote.valid && !quote.notFound)
       ? null
       : quote.valid && quote.price != null && !asxClose
-        ? { valid: true, price: quote.price, currency: quote.currency, name: quote.name, asOf: quote.asOf, sessionDate: quote.sessionDate, source: quote.source }
+        ? { valid: true, price: quote.price, currency: quote.currency, name: quote.name, changePercent: quote.changePercent, asOf: quote.asOf, sessionDate: quote.sessionDate, source: quote.source }
         : { valid: false };
     return (
       <AppShell data={data}>
@@ -174,7 +176,8 @@ export default async function TickerPage({ params, searchParams }: TickerPagePro
           risks={risks}
           // A goal belongs to an account, and a made-up row means nothing for one.
           goal={
-            !account || signal.sample === true || data.unavailable ? undefined : savedGoal.state === 'saved' ? (
+            // Nor does an old price, or the band of a score that is not shown.
+            !account || signal.sample === true || signal.late || data.unavailable ? undefined : savedGoal.state === 'saved' ? (
               <Suspense fallback={<ForYourGoalLoading />}>
                 <GoalOnStock size={readGoalSize({ symbol: signal.symbol, status: String(signal.status), goal: savedGoal.goal, data, prices: history.series ?? null })} />
               </Suspense>
@@ -193,9 +196,9 @@ export default async function TickerPage({ params, searchParams }: TickerPagePro
           book={
             <>
               {position ? (
-                <div className="grid gap-[12px]">
+                <div data-book-cards className="grid gap-[12px]">
                   {/* A phone has it under the price instead: one copy is always hidden. */}
-                  <div className="min-w-0 max-lg:hidden"><YourPositionCard symbol={signal.symbol} position={position} /></div>
+                  <div data-laptop-copy className="min-w-0 max-lg:hidden"><YourPositionCard symbol={signal.symbol} position={position} /></div>
                   <NameFallCard symbol={signal.symbol} currency={currencyOf(held[0]!)} account />
                   {bookSentence}
                 </div>
@@ -252,12 +255,21 @@ export default async function TickerPage({ params, searchParams }: TickerPagePro
               </Suspense>
             ) : undefined
           }
+          // Worked out from the closes the name is scored from, already read for this page. A sample row has none.
+          // With no score there is a card only for a name too new to have one, so nothing holds its place.
+          scoreLine={
+            data.mode !== 'demo' && signal.sample !== true ? (
+              <Suspense fallback={isKnown(signal.score) ? <ScoreOverTimeLoading /> : null}>
+                <ScoreOverTime symbol={signal.symbol} today={isKnown(signal.score) ? signal.score : null} edges={data.thresholds} />
+              </Suspense>
+            ) : undefined
+          }
           // A sample row has no real closes to draw, so the card is left out there.
           doing={
             data.mode !== 'demo' && signal.sample !== true ? (
               <>
                 <Suspense fallback={<HowItIsDoingLoading />}>
-                  <HowItIsDoing symbol={signal.symbol} />
+                  <HowItIsDoing symbol={signal.symbol} rowsShown={data.mode === 'supabase'} />
                 </Suspense>
                 {data.mode === 'supabase' ? (
                   <Suspense fallback={<AgainstIndustryLoading />}>

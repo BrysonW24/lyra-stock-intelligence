@@ -129,6 +129,8 @@ The block maxes are 25 + 30 + 15 + 15 + 15 = 100 exactly, so the `min(..., 100)`
 | `weakening` | score fell more than 8 points (`SIGNAL_CHANGE_THRESHOLD`) vs last scan | `do_not_add` |
 | `no_signal` | everything else | `hold` |
 
+The first scan after the scoring rules change is judged on its own score: it is never `invalidated` or `weakening`, and it sends no score alert, because the change could be the rules and not the stock.
+
 Note that even the strongest label is `buy_review` - "a human should review this" - never "buy". That is deliberate.
 
 On a watchlist name with a price level you set, "approaching" means the price is above that level and within 5% of it. It is the same rule in the worker, in Solo and on your account, and the score plays no part in it. A level set before a share split cannot be checked, so it is shown as unchecked and is never approaching or missed.

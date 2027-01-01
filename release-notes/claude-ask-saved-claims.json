@@ -1,8 +1,0 @@
-{
-  "title": "Ask never says it saved something before you confirm it",
-  "highlights": [
-    "If an answer from Ask says it logged a trade, set an alert or saved a change, Lyra now puts the truth in its place: nothing changes until you confirm it on a card.",
-    "When there is a card to confirm, the answer says nothing is saved yet."
-  ],
-  "bump": "patch"
-}

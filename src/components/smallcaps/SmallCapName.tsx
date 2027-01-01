@@ -56,7 +56,7 @@ export function SmallCapName({ detail, tickerPage, news = [], coverage, latest, 
   const [why, more] = firstSentence(detail.why);
   const stored = typeof latest === 'object' && latest.close && latest.currency ? { close: latest.close, currency: latest.currency, day: latest.day } : undefined;
   return (
-    <div className="space-y-3 pb-28 xl:pb-6">
+    <div data-follows-text className="space-y-3 pb-28 xl:pb-6">
       <PageHeader title={detail.symbol} sub={detail.sub} backFallback="/small-caps" />
       <SmallCapPrice symbol={detail.symbol} stored={stored} />
       <FactorCard title="Lyra's research" label="Research score" head={{ value: detail.score, line: scanned ? `Research to ${RESEARCH_AS_OF}, ${typeof latest === 'object' ? 'price read once a day' : 'price from the scan'}` : `Research score · ${RESEARCH_AS_OF}` }} factors={detail.parts} />
@@ -95,7 +95,7 @@ export function SmallCapName({ detail, tickerPage, news = [], coverage, latest, 
       ) : null}
       {/* A button must lead somewhere: the ticker page only for a name the scan carries. */}
       {tickerPage === 'scanned' ? null : <p className="text-sub text-ink-2">{noTickerPageWords(detail.symbol, tickerPage, detail.noScore)}</p>}
-      <div className={tickerPage === 'scanned' ? 'grid grid-cols-2 items-start gap-[8px]' : undefined}>
+      <div data-stack className={tickerPage === 'scanned' ? 'grid grid-cols-2 items-start gap-[8px]' : undefined}>
         {tickerPage === 'scanned' ? (
           <Action wide href={`/tickers/${detail.symbol}`}>
             Open {detail.symbol}

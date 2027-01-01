@@ -1,9 +1,0 @@
-{
-  "title": "Company filings says when it could not check",
-  "highlights": [
-    "When Lyra cannot check which filings have a summary or a comparison, the list now says so once, with a way to try again.",
-    "The links to SEC EDGAR stay.",
-    "A filing list from SEC that names no company is no longer used for summaries."
-  ],
-  "bump": "patch"
-}

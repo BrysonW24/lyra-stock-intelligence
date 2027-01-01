@@ -129,7 +129,7 @@ export const ASK_CARD_STATES = [
   drawnState('ask-company-accounts', "Are ADBE's accounts sound?", {
     text: 'Most of its checks pass. Its long-term debt is the one that does not.', pulse: 'Pulse: 4 of 5 checks pass, 1 fails',
     accounts: {
-      symbol: 'ADBE', fails: [{ name: 'Can cover its long-term debt', why: 'Debt is more than cash plus four years of free cash' }],
+      symbol: 'ADBE', fails: [{ name: 'Can cover its long-term debt', why: 'Long-term debt is more than cash plus four years of free cash' }],
       passes: ['Made a profit', 'Brought in more cash than it spent', 'Grew its sales', 'Kept its share count steady'], missing: [],
       debt: { owed: 6.2e9, line: 5.1e9, owedWords: 'US$6.2bn', lineWords: 'US$5.1bn' },
     },

@@ -1,9 +1,9 @@
 'use client';
 
-import { useState } from 'react';
 import { Hourglass } from 'lucide-react';
 import { Action, EmptyState, HeadlineRow, ListCard, Notice } from '@/components/ScreenKit';
 import { Chips, PageHeader, Segmented } from '@/components/ScreenKitForms';
+import { oneOf, useKeptChoice } from '@/components/use-kept-choice';
 import { MapKey, Star, WholeMap } from '@/components/world-links/LinksMap';
 import type { Links, MapLink } from '@/lib/world-links/links';
 import { ENOUGH, TABS, monthLabel, type Tab } from '@/lib/world-links/words';
@@ -28,13 +28,18 @@ function Notices({ links, map, tab, of }: { links: MapLink[]; map: Links; tab: E
   );
 }
 
+const keptTab = oneOf(TABS.map(({ value }) => value));
+
 /**
  * "How they connect", as daily-charts/index.html draws it (parts 8a to 8h): one chart and its links on a phone, the
  * whole map on a laptop. A line is drawn only where the job's verdict is "linked".
  */
 export function LinksPage({ map, start }: { map: Links; /** The chart a link in asked for. */ start?: string }) {
-  const [tab, setTab] = useState<Tab>('week');
-  const [of, setOf] = useState<string | null>(start && map.charts[start] ? start : null);
+  // Kept with the page's place in history, so Back from a chart finds how long a move and the chart in the middle as
+  // they were left. A link that names a chart is a new entry, and opens on it. A kept chart counts only while it is on the map.
+  const [tab, setTab] = useKeptChoice<Tab>('world.links.tab', 'week', keptTab);
+  const [of, setOf] = useKeptChoice<string | null>('world.links.of', start && map.charts[start] ? start : null, (kept) =>
+    (kept === null ? null : Object.keys(map.charts).find((id) => id === kept)));
   const hubs = HUBS.filter((id) => map.charts[id]);
   const centre = of ?? hubs[0] ?? Object.keys(map.charts)[0]!;
   const to = `to ${dayLabel(map.through)}`;

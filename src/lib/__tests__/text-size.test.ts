@@ -1,8 +1,12 @@
 // @vitest-environment jsdom
 /** The reader's own text size, read before the first paint: what each device gives body text, against what it gives by default. */
 import { readFileSync } from 'node:fs';
+import { Children, type ReactElement, type ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import RootLayout from '@/app/layout';
 import { TEXT_SIZE_SCRIPT } from '@/lib/text-size';
+
+vi.mock('@/app/globals.css', () => ({}));
 
 const root = document.documentElement;
 /** What the device answers: `medium` for a browser, and Apple's body style where it has one. */
@@ -60,8 +64,20 @@ describe("the reader's own text size", () => {
     expect(grown()).toBeNull();
   });
 
-  it('runs before the first paint, and only marked pages grow', () => {
-    expect(readFileSync('src/app/layout.tsx', 'utf8')).toMatch(/__html: THEME_INIT_SCRIPT \+ TEXT_SIZE_SCRIPT/);
+  it('is read by the first thing every page runs, in its head, before anything is drawn', () => {
+    const parts = (one: ReactElement<{ children?: ReactNode }>) => Children.toArray(one.props.children) as Array<ReactElement<{ children?: ReactNode; dangerouslySetInnerHTML?: { __html: string } }>>;
+    const [head] = parts(RootLayout({ children: null }));
+    const [first] = parts(head!);
+    expect([head!.type, first!.type]).toEqual(['head', 'script']);
+    device(20);
+    new Function(first!.props.dangerouslySetInnerHTML!.__html)();
+    expect(grown()).toBe('1.25');
+  });
+
+  // This one reads the stylesheet's words, and is listed for it in tests/source-text-tests.json: this test browser works
+  // out no calc(), and one new rule without its guard would grow a page nobody has checked. tests/e2e/larger-text.e2e.ts
+  // measures the words themselves, on marked pages and on one that is not.
+  it('every rule that grows words is for marked pages only', () => {
     const css = readFileSync('src/app/globals.css', 'utf8');
     const growing = css.match(/^.*font-size: calc\([^;]*--lyra-text\)[^;]*;/gm) ?? [];
     expect(growing.length).toBeGreaterThan(15);

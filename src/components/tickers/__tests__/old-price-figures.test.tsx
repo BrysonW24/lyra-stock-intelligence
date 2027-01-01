@@ -49,6 +49,19 @@ describe('company figures set by a share price', () => {
     expect(html).not.toContain(LEFT_OUT);
   });
 
+  it('leave growth and margins standing for 120 days, then nothing in the row is shown and the day is said', async () => {
+    const { figures } = await readOn('2026-08-23');
+    expect(figures).toMatchObject({ revenueGrowthPct: 126, grossMarginPct: 71.2, pe: null });
+
+    query.row = { ...query.row, snapshot_date: '2026-08-22' };
+    const old = await getTickerFundamentals('NVDA', NOW);
+    expect(old).toEqual({ status: 'old', day: '2026-08-22' });
+    const html = renderToStaticMarkup(<FundamentalsPanel symbol="NVDA" read={old} />);
+    expect(html).toContain('The last company figures stored for NVDA are from 22 Aug 2026, too old to show.');
+    expect(html).not.toContain('126');
+    expect(html).not.toContain('could not be read');
+  });
+
   it('never draw a multiple of a loss', async () => {
     const { figures } = await readOn('2026-12-19');
     const shown = (evToEbitda: number) => fundamentalsLines({ ...figures, evToEbitda }).find((line) => line.label === 'EV / EBITDA')?.value;

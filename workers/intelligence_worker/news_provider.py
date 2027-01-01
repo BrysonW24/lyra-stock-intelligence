@@ -15,6 +15,8 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Protocol
 
+from workers.intelligence_worker.story_category import story_category
+
 logger = logging.getLogger(__name__)
 
 
@@ -136,7 +138,7 @@ class FinnhubNewsProvider:
                     summary=clip_summary(article.get("summary", "")),
                     source=article.get("source", "Unknown"),
                     source_domain=article.get("url", "").split("/")[2] if article.get("url") else "",
-                    category=_infer_category(article.get("headline", "")),
+                    category=story_category(article.get("headline", "")),
                     published_at=published_at,
                     url=article.get("url"),
                 )
@@ -422,31 +424,3 @@ def create_news_provider() -> NewsProvider:
     else:
         logger.info("Using demo news provider (no FINNHUB_API_KEY set)")
         return DemoNewsProvider()
-
-
-def _infer_category(headline: str) -> str:
-    """Infer news category from headline keywords."""
-    headline_lower = headline.lower()
-
-    if any(word in headline_lower for word in ["earnings", "q1", "q2", "q3", "q4", "revenue", "guidance", "eps"]):
-        return "Earnings"
-    elif any(word in headline_lower for word in ["upgrade", "outperform", "conviction buy"]):
-        return "Analyst upgrade"
-    elif any(word in headline_lower for word in ["downgrade", "underperform", "equal weight", "sell"]):
-        return "Analyst downgrade"
-    elif any(word in headline_lower for word in ["partnership", "collaboration", "integr"]):
-        return "Partnership"
-    elif any(word in headline_lower for word in ["launch", "announce", "release", "unveil"]):
-        return "Product launch"
-    elif any(word in headline_lower for word in ["ai", "artificial", "machine learning", "llm", "copilot"]):
-        return "AI announcement"
-    elif any(word in headline_lower for word in ["regulate", "compliance", "fda", "doe", "ftc", "antitrust"]):
-        return "Regulatory"
-    elif any(word in headline_lower for word in ["lawsuit", "settlement", "litigation", "probe"]):
-        return "Litigation"
-    elif any(word in headline_lower for word in ["merger", "acquisition", "acquire", "m&a"]):
-        return "M&A"
-    elif any(word in headline_lower for word in ["macro", "fed", "interest rate", "inflation"]):
-        return "Macro"
-    else:
-        return "News"

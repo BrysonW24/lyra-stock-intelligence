@@ -42,7 +42,7 @@ function NoneRead() {
   return (
     <div className={`${CARD} grid gap-[12px]`}>
       <Notice kind="trouble" headline="The Chart Pack could not be read just now." lines={["The RBA's own copy still opens."]} />
-      <div className="grid grid-cols-2 gap-[8px]">
+      <div data-stack className="grid grid-cols-2 gap-[8px]">
         <TryAgain />
         <Action wide quiet external href={CHART_PACK_PDF}>RBA PDF</Action>
       </div>

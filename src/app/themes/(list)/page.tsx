@@ -10,6 +10,7 @@ import { savedZone } from '@/lib/local-day-server';
 import { readTurning } from '@/lib/market/turning-read';
 import { evidenceWeek } from '@/lib/new-evidence';
 import { RESEARCH_AS_OF } from '@/lib/research-as-of';
+import { getThemeFacts, themesWithFacts } from '@/lib/theme-facts';
 import { getCapitalEvents, getThemeCompanies, getThemes } from '@/lib/world-radar';
 
 export const metadata = { title: 'Themes' };
@@ -35,6 +36,7 @@ export default async function ThemesPage() {
           day={day}
           newest={getCapitalEvents().slice(0, 8)}
           turning={turning}
+          checked={Object.fromEntries(themesWithFacts().map((slug) => [slug, getThemeFacts(slug)!.checked]))}
           evidence={
             <ListCard label="New evidence">
               <PlainRow tall chevron name="New evidence" second={came ? `${came} ${came === 1 ? 'source' : 'sources'} came out this week` : 'Nothing new this week'} href="/themes/new-evidence" />

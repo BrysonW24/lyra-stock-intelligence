@@ -60,7 +60,7 @@ export default async function CalendarPage() {
 
   return (
     <AppShell data={data}>
-      <div className="grid min-w-0 grid-cols-1 gap-[12px] pb-28 xl:pb-6">
+      <div data-follows-text className="grid min-w-0 grid-cols-1 gap-[12px] pb-28 xl:pb-6">
         <PageHeader title="Calendar" sub="What is coming, by date" backHref="/" />
         {calendar.unavailable ? (
           <>

@@ -31,7 +31,7 @@ export default async function WorldRoutePage({ params, searchParams }: Props) {
   const route = found?.routes[0];
   return (
     <AppShell data={data}>
-      <div className="mx-auto max-w-3xl space-y-[12px] pb-28 xl:max-w-[1160px] xl:pb-6">
+      <div data-follows-text className="mx-auto max-w-3xl space-y-[12px] pb-28 xl:max-w-[1160px] xl:pb-6">
         {read.status === 'ok' && route ? (
           <>
             <RoutePage route={route} start={tabOf(ahead)} />

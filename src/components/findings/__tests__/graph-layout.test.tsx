@@ -330,6 +330,24 @@ describe('live findings', () => {
     expect(document.querySelectorAll('svg g[data-node]')).toHaveLength(3);
   });
 
+  it('says only some prices could not be read when another name on the map has its price', async () => {
+    closes.mockResolvedValue({ AAA: day([10, 11]), BBB: day([20, 21]) });
+    const page = render(<InvestigationGraph findings={[live]} />);
+    await settled();
+    expect(screen.queryByText(/could not be read just now/)).toBeNull();
+    // A newer finding brings a third company, and the read for its price fails.
+    closes.mockResolvedValue(null);
+    const newer: Finding = {
+      ...live, id: 'f2', entities: [company('CCC', 'Gamma Co'), live.entities[2]],
+      relationships: [{ ...live.relationships[1], fromEntityId: 'CCC' }],
+    };
+    page.rerender(<InvestigationGraph findings={[live, newer]} />);
+    await settled();
+    expect(closes.mock.calls.map(([asked]) => asked)).toEqual(['AAA,BBB', 'CCC']);
+    expect(words(screen.getByRole('status'))).toBe('Some prices could not be read just now.');
+    expect(words(document.body)).toContain('Prices: Yahoo Finance');
+  });
+
   it('counts two reasons between the same two names as one link', async () => {
     const twice: Finding = { ...live, relationships: [...live.relationships, { ...live.relationships[0], relationshipType: 'exposed_to' }] };
     render(<InvestigationGraph findings={[twice]} />);

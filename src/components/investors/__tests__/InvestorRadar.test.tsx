@@ -175,6 +175,20 @@ describe('InvestorRadar - the filing link', () => {
     expect(within(line).getByRole('link').getAttribute('href')).toBe(url);
   });
 
+  it('names what a later filing added once it is counted, or says none is in the list', () => {
+    const url = 'https://www.sec.gov/Archives/edgar/data/1/000000000126000003/0000000001-26-000003-index.htm';
+    const later = { addedLater: [{ filingDate: '2026-11-20', url, counted: true }] };
+    const made = { symbol: 'MADE', name: 'Made Up Co', action: 'listed' as const, weightPct: 5 };
+    render(<InvestorRadar investors={[sec({ ...later, moves: [{ ...made, filedLater: { day: '2026-11-20', url } }, { ...made, symbol: 'OLD', name: 'Older Co' }] })]} themesBySlug={{}} smallCapSymbols={[]} />);
+    open(/Manager l/);
+    expect(wordsOf(screen.getByTestId('added-later'))).toContain('Holdings added in a later filing are counted here.');
+    expect(screen.getByText('Added: Made Up Co.')).toBeTruthy();
+    cleanup();
+    render(<InvestorRadar investors={[sec({ ...later, moves: [made] })]} themesBySlug={{}} smallCapSymbols={[]} />);
+    open(/Manager l/);
+    expect(screen.getByText('None is in this list.')).toBeTruthy();
+  });
+
   it('keeps the plain words, and no link, when the filing has no usable accession', () => {
     render(<InvestorRadar investors={[sec({})]} themesBySlug={{}} smallCapSymbols={[]} />);
     open(/Manager l/);

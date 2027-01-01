@@ -88,6 +88,8 @@ function Keys({ account, kinds, moved }: { account?: Account; kinds: PinKind[]; 
 
 function SmallPrint({ account, crowded = false }: { account?: Account; crowded?: boolean }) {
   const facts = [
+    // Only trades move the practice cash, so a share that pays dividends did better than this line shows.
+    'Dividends are not counted.',
     account?.rates?.length ? "Every day is at today's exchange rate." : null,
     crowded ? 'Some trades have no mark, because another mark is too close.' : null,
   ].filter((fact): fact is string => fact !== null);

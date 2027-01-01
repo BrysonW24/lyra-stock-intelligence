@@ -7,8 +7,8 @@ import { RESEARCH_AS_OF } from '@/lib/research-as-of';
 import { SimpleSection } from '@/components/simple/SimpleSection';
 import { readLine, useReaderZone } from '@/components/useReadClock';
 
-/** How many awards the feed holds and when it was read, or how the read stands. */
-type AwardRead = { count: number; readAt: string | null; part: boolean } | 'reading' | 'failed';
+/** How many awards the feed holds and when it was read, or how the read stands. `more` is a finished read that found more than it holds. */
+type AwardRead = { count: number; readAt: string | null; part: boolean; more: boolean } | 'reading' | 'failed';
 
 /** Don't hold Home behind the multi-batch USAspending read. Only an enabled card asks for it. */
 function useAwardCount(): AwardRead {
@@ -27,7 +27,7 @@ function useAwardCount(): AwardRead {
         if (!result.ok || !Array.isArray(result.awards) || !['live', 'none'].includes(result.source)) {
           throw new Error('Invalid awards response');
         }
-        if (!controller.signal.aborted) setRead({ count: result.awards.length, readAt: typeof result.fetchedAt === 'string' ? result.fetchedAt : null, part: result.readStatus === 'partial' });
+        if (!controller.signal.aborted) setRead({ count: result.awards.length, readAt: typeof result.fetchedAt === 'string' ? result.fetchedAt : null, part: result.readStatus === 'partial', more: Object.keys(result.foundCounts ?? {}).length > 0 });
       } catch {
         if (!controller.signal.aborted) setRead('failed');
       } finally {
@@ -54,7 +54,8 @@ function awardWords(read: AwardRead, zone: string): string {
   // Some companies have no answer yet, so this is neither the count nor a "none".
   if (read.part) return read.count === 0 ? 'Not every company read yet' : [`At least ${read.count} ${read.count === 1 ? 'award' : 'awards'} on record`, source].join(' · ');
   if (read.count === 0) return 'No award records available';
-  return [`${read.count} ${read.count === 1 ? 'award' : 'awards'} on record`, source].join(' · ');
+  // Only the largest of some companies' contracts are held, so the count is a floor and never all there are.
+  return [`${read.more ? 'At least ' : ''}${read.count} ${read.count === 1 ? 'award' : 'awards'} on record`, source].join(' · ');
 }
 
 /** "Power Grid leads", or both names when two share the top score: a tie is never drawn as one leader. */

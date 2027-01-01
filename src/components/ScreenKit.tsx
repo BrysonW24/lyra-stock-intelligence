@@ -318,7 +318,7 @@ export function PlainRow({
         </span>
       ) : (
         <>
-          <span className="flex items-baseline justify-between gap-3">
+          <span data-name-row={value ? '' : undefined} className="flex items-baseline justify-between gap-3">
             {/* 16px by pixels: on the 15px root, `text-base` paints 15px. */}
             <span className={`min-w-0 break-words font-semibold text-ink ${big ? 'text-[16px] leading-6' : 'text-sm'}`}>{name}</span>
             {value ? <span className={`shrink-0 ${figure}`}>{value}</span> : null}
@@ -783,7 +783,7 @@ export function KeyValueRow({ label, value, second }: { label: string; value: st
 /** A label and its value on one line, as in a row's opened area: "You hold" (muted) ... "20 at $120.20" (bold). */
 export function KeyValueLine({ label, value }: { label: string; value: string }) {
   return (
-    <p className="flex items-baseline justify-between gap-[12px]">
+    <p data-name-row className="flex items-baseline justify-between gap-[12px]">
       <span className="min-w-0 text-ink-3">{label}</span>
       <b className="shrink-0 text-right tabular-nums">{value}</b>
     </p>
@@ -1244,7 +1244,7 @@ export function FactLine({ facts, join = 'dot', end }: { facts: Fact[]; join?: F
         {facts.map((fact, index) => (
           <Fragment key={`${index}-${fact.text}`}>
             {index > 0 ? ' ' : null}
-            <span className={`whitespace-nowrap ${factLook(fact)}`}>{fact.text}</span>
+            <span data-whole-line className={`whitespace-nowrap ${factLook(fact)}`}>{fact.text}</span>
           </Fragment>
         ))}
         {end ? (
@@ -1259,7 +1259,7 @@ export function FactLine({ facts, join = 'dot', end }: { facts: Fact[]; join?: F
   return (
     <p className="flex flex-wrap items-baseline gap-x-1.5 font-mono text-sub tabular-nums">
       {facts.map((fact, index) => (
-        <span key={`${index}-${fact.text}`} className="inline-flex items-baseline gap-x-1.5 whitespace-nowrap">
+        <span key={`${index}-${fact.text}`} data-whole-line className="inline-flex items-baseline gap-x-1.5 whitespace-nowrap">
           {index > 0 ? <span aria-hidden className="text-ink-3">·</span> : null}
           <span className={factLook(fact)}>{fact.text}</span>
         </span>
@@ -1278,6 +1278,7 @@ export function FactLine({ facts, join = 'dot', end }: { facts: Fact[]; join?: F
  * last row, one sentence to a line, as explore-economy.html closes its digest ("Lyra's comparison ...").
  * `actions` are the card's own buttons, inside it under the last row and stacked, as look-around-v3.html
  * closes "Still to ask" with "Answer 4 questions" over "Skip for now": pass `Action`s with `wide`.
+ * `ask` is the card's "Ask about this" row (`AskAbout`), last in the card, its line from edge to edge.
  */
 export function ListCard({
   children,
@@ -1287,6 +1288,7 @@ export function ListCard({
   sub,
   foot,
   actions,
+  ask,
 }: {
   children: ReactNode;
   label?: string;
@@ -1302,6 +1304,8 @@ export function ListCard({
   foot?: string[];
   /** The card's buttons, stacked under the last row. */
   actions?: ReactNode;
+  /** `<AskAbout ask={...} />`. Leave it out when the card has no question, so no room is held for one. */
+  ask?: ReactNode;
 }) {
   return (
     <section aria-label={label ?? title} className="terminal-panel rounded-panel px-4">
@@ -1311,9 +1315,11 @@ export function ListCard({
       ) : null}
       {title && sub ? <p className="-mx-4 px-[16px] pb-[4px] text-xs text-ink-3">{sub}</p> : null}
       {/* A picked first or last row has the card's own corners: its tint reaches the card's edges. */}
-      <ul className={`${title ? '' : '[&>li:first-child]:rounded-t-panel'} ${actions || foot?.length ? '' : '[&>li:last-child]:rounded-b-panel'}`}>{children}</ul>
+      <ul className={`${title ? '' : '[&>li:first-child]:rounded-t-panel'} ${actions || foot?.length || ask ? '' : '[&>li:last-child]:rounded-b-panel'}`}>{children}</ul>
       {actions ? <div data-card-actions className="grid gap-[12px] py-[16px]">{actions}</div> : null}
       {foot?.length ? <p className="pb-[12px] pt-[6px] text-small leading-[1.4] text-ink-3"><Sentences plain headline={foot[0]} lines={foot.slice(1)} /></p> : null}
+      {/* -mx-4 undoes the card's sides, so the row's line and its tap reach both edges. */}
+      {ask ? <div data-card-ask className="-mx-4 [&>ul>li]:px-[16px]">{ask}</div> : null}
     </section>
   );
 }
@@ -1565,7 +1571,8 @@ export function CompareTable({
   /** Says what is compared; read out, not drawn. */
   caption: string;
   names: string[];
-  rows: { measure: string; values: { text: string; tone?: keyof typeof TONE }[] }[];
+  /** `picked` tints the one row the others are set around, as company-page-dots-v3.html draws a pressed day. */
+  rows: { measure: string; picked?: boolean; values: { text: string; tone?: keyof typeof TONE }[] }[];
   /** The measure the names are ordered by, and which way; the caller orders `names` and `values`. */
   sorted?: { measure: string; direction: 'ascending' | 'descending' };
   /** With it, a tap on a measure sorts the names by it (explore-comparison.html). */
@@ -1593,11 +1600,11 @@ export function CompareTable({
         </thead>
         <tbody>
           {rows.map((row) => (
-            <tr key={row.measure} className="border-t border-line">
+            <tr key={row.measure} data-picked={row.picked || undefined} className={`border-t border-line ${row.picked ? 'bg-blue-tint' : ''}`}>
               <th
                 scope="row"
                 aria-sort={sorted?.measure === row.measure ? sorted.direction : undefined}
-                className={`sticky left-0 bg-panel text-left font-normal text-ink-2 ${onSort ? 'p-0' : tight ? 'hyphens-auto py-3 pr-[2px] [overflow-wrap:anywhere]' : 'py-3 pr-3'}`}
+                className={`sticky left-0 text-left font-normal text-ink-2 ${row.picked ? 'bg-blue-tint' : 'bg-panel'} ${onSort ? 'p-0' : tight ? 'hyphens-auto py-3 pr-[2px] [overflow-wrap:anywhere]' : 'py-3 pr-3'}`}
               >
                 {onSort ? (
                   <button

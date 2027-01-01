@@ -72,7 +72,7 @@ export function AddToHomeScreenStep({ onDone }: { onDone: () => void }) {
   // detectInstallPlatformFromBrowser call above).
   if (isNativeShell()) {
     return (
-      <div className="min-h-screen overflow-y-auto bg-ground text-ink">
+      <div data-follows-text className="min-h-screen overflow-y-auto bg-ground text-ink">
         <div className="mx-auto flex min-h-screen w-full max-w-md flex-col items-center justify-center px-5 py-10 text-center">
           <span className="grid h-14 w-14 place-items-center rounded-panel border border-positive/40 bg-positive-tint text-positive shadow-[0_0_40px_-12px_rgba(67,209,139,0.55)]">
             <CheckCircle2 aria-hidden size={26} />
@@ -97,7 +97,7 @@ export function AddToHomeScreenStep({ onDone }: { onDone: () => void }) {
   // as every other journey, with the payoff shot standing in for the walkthrough.
   if (platform === 'installed') {
     return (
-      <div className="min-h-screen overflow-y-auto bg-ground text-ink">
+      <div data-follows-text className="min-h-screen overflow-y-auto bg-ground text-ink">
         <div className="mx-auto flex min-h-screen w-full max-w-md flex-col items-center justify-center px-5 py-10 text-center">
           <span className="grid h-14 w-14 place-items-center rounded-panel border border-positive/40 bg-positive-tint text-positive shadow-[0_0_40px_-12px_rgba(67,209,139,0.55)]">
             <CheckCircle2 aria-hidden size={26} />
@@ -128,7 +128,7 @@ export function AddToHomeScreenStep({ onDone }: { onDone: () => void }) {
   }
 
   return (
-    <div className="min-h-screen overflow-y-auto bg-ground text-ink">
+    <div data-follows-text className="min-h-screen overflow-y-auto bg-ground text-ink">
       <div className="mx-auto flex min-h-screen w-full max-w-md flex-col px-5 pb-10 pt-10">
         {/* Header */}
         <div className="flex flex-col items-center text-center">

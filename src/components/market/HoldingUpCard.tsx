@@ -1,19 +1,21 @@
 'use client';
 
-import { useState } from 'react';
 import { HeadlineFigure, SourceLine } from '@/components/ScreenKit';
+import { oneOf, useKeptChoice } from '@/components/use-kept-choice';
 import { SpanSwitch } from '@/components/ScreenKitForms';
 import { dayLabel } from '@/lib/local-day';
 import { closesTo, held, holdingWords, threeWeeksBefore, type HoldingUp, type Span } from '@/lib/market/turning';
 
 const SPANS: Array<{ value: Span; label: string }> = [{ value: '1M', label: '1M' }, { value: '6M', label: '6M' }, { value: '1Y', label: '1Y' }];
 const MARKS = [100, 75, 50, 25, 0];
+const keptSpan = oneOf(SPANS.map((option) => option.value));
 /** "24 Jun": the weekday is dropped at the foot of a chart. */
 const footDay = (day: string) => dayLabel(day).replace(/^\S+ /, '');
 
 /** How many of the names Lyra scans closed above their own 50-day average, over time (chart-options-4-5-6, option 4). */
 export function HoldingUpCard({ holding, sample = false }: { holding: HoldingUp; sample?: boolean }) {
-  const [span, setSpan] = useState<Span>('6M');
+  // Kept with the page's place in history, so Back finds the chart on the time left.
+  const [span, setSpan] = useKeptChoice<Span>('holding-up.span', '6M', keptSpan);
   const { names, days } = holding;
   const [day, above, of] = days.at(-1)!;
   const before = threeWeeksBefore(days);
@@ -31,7 +33,7 @@ export function HoldingUpCard({ holding, sample = false }: { holding: HoldingUp;
       <HeadlineFigure label="Above their 50-day average" value={`${above} of ${of}`} note={before ? `Three weeks ago: ${before[1]} of ${before[2]}` : undefined} />
       <SpanSwitch label="Time shown" value={span} onChange={setSpan} options={SPANS} />
       <div className="pb-[24px] pr-[48px] pt-[8px]">
-        <div className="relative h-[120px]">
+        <div data-keeps-size className="relative h-[120px]">
           <svg
             role="img"
             aria-label={`Share above their 50-day average, ${footDay(line[0]!.day)} to ${footDay(day)}: from ${Math.round(line[0]!.share)}% to ${Math.round(line.at(-1)!.share)}%`}

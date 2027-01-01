@@ -34,7 +34,7 @@ export default async function SetGoalPage() {
   };
   return (
     <AppShell data={data}>
-      <div className="mx-auto max-w-3xl space-y-[16px] pb-28 text-ink lg:max-w-[1160px] xl:pb-6">
+      <div data-follows-text className="mx-auto max-w-3xl space-y-[16px] pb-28 text-ink lg:max-w-[1160px] xl:pb-6">
         <PageHeader title="Set a goal" sub="Optional, and you can change it any time" backHref="/" />
         {saved.state === 'signed_out' || data.mode !== 'supabase' ? (
           <NoAccountGoal solo={data.mode === 'solo'} />

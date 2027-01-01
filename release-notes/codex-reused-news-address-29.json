@@ -1,5 +1,0 @@
-{
-  "title": "Keep separate reports from rolling news pages",
-  "highlights": ["Latest News and Market Story keep different events from a publisher's rolling page, even when the page address is reused. Explicit corrections and ordinary article links keep their existing safeguards."],
-  "bump": "patch"
-}

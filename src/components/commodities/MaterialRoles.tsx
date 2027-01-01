@@ -34,7 +34,7 @@ const hrefOf = (material: string) => `/commodities/${commoditySlug(material)}`;
 function CompanyMark({ symbol }: { symbol: string }) {
   if (tickerLogoSources(symbol).length > 0) return <LogoTile symbol={symbol} />;
   return (
-    <span aria-hidden data-ticker-mark className="grid h-[36px] min-w-[36px] shrink-0 place-items-center rounded-control border border-line-strong bg-well px-[2px] text-xs font-semibold text-ink-2">
+    <span aria-hidden data-ticker-mark data-keeps-size className="grid h-[36px] min-w-[36px] shrink-0 place-items-center rounded-control border border-line-strong bg-well px-[2px] text-xs font-semibold text-ink-2">
       {symbol}
     </span>
   );
@@ -49,7 +49,7 @@ function Cell({ side, rows, none = false }: { side: string; rows: MaterialRole[]
   const first = rows[0];
   return (
     <span className="flex min-w-0 flex-wrap items-center gap-[4px] text-xs font-semibold text-ink-2">
-      <span className="sr-only">{`, ${side}: ${first ? rows.map((row) => row.name).join(', ') : none ? 'none in the reports read' : 'not known yet'}`}</span>
+      <span className="sr-only">{`, ${side}: ${first ? rows.map((row) => row.name).join(', ') : none ? 'none in the reports read' : 'not checked yet'}`}</span>
       {first ? <CompanyMark symbol={first.symbol} /> : none ? <Minus aria-hidden data-none size={20} strokeWidth={ICON.stroke} className="shrink-0 text-ink-3" /> : <NotRead />}
       {rows.length > 1 ? (
         <>
@@ -97,7 +97,7 @@ export function MaterialBoard({ sides }: { sides: MaterialSidesRead[] }) {
           </div>
         </div>
         <div className="terminal-panel overflow-hidden rounded-panel">
-          <div aria-hidden className={`${GRID} min-h-11 px-[12px] text-xs font-semibold text-ink`}>
+          <div aria-hidden data-sides data-tight-words className={`${GRID} min-h-11 px-[12px] text-xs font-semibold text-ink`}>
             <span />
             {SIDES.map(({ key, word, icon: Icon, tone }) => (
               <span key={key} className="flex min-w-0 flex-wrap items-center gap-[4px]">
@@ -114,6 +114,7 @@ export function MaterialBoard({ sides }: { sides: MaterialSidesRead[] }) {
                   href={hrefOf(side.material)}
                   onClick={(event) => open(event, side.material)}
                   aria-current={(onScreen && side === beside) || undefined}
+                  data-sides
                   className={`${GRID} min-h-[58px] px-[12px] py-[6px] transition hover:bg-well ${onScreen && side === beside ? 'bg-blue-tint' : ''}`}
                 >
                   <span className="min-w-0 break-words text-sub font-semibold text-ink">{side.material}</span>
@@ -124,7 +125,7 @@ export function MaterialBoard({ sides }: { sides: MaterialSidesRead[] }) {
           </ul>
         </div>
         <p className="flex flex-wrap gap-x-[12px] gap-y-[4px] text-xs text-ink-2">
-          <Key icon={CircleDashed} tone="text-ink-3">Not known yet</Key>
+          <Key icon={CircleDashed} tone="text-ink-3">Not checked yet</Key>
           {sides.some((side) => side.noHedge) ? <Key icon={Minus} tone="text-ink-3">None in the reports read</Key> : null}
           <Key icon={Lock} tone="text-pending">Hedges: fixes a price ahead</Key>
         </p>
@@ -148,7 +149,7 @@ function Lane({ title, icon: Icon, tone, rows, hedged, onOpen }: { title: string
         <Icon aria-hidden size={ICON.body} strokeWidth={ICON.stroke} className={tone} />
         {title}
       </h2>
-      <ul className="mt-[8px] grid grid-cols-[repeat(auto-fill,minmax(76px,1fr))] gap-x-[4px] gap-y-[12px]">
+      <ul data-lane-tiles className="mt-[8px] grid grid-cols-[repeat(auto-fill,minmax(76px,1fr))] gap-x-[4px] gap-y-[12px]">
         {rows.map((row) => (
           <li key={row.symbol} className="min-w-0">
             <button type="button" aria-haspopup="dialog" onClick={() => onOpen(row)} className="grid min-h-[64px] w-full content-start justify-items-center gap-[4px] rounded-control py-[4px] text-center transition hover:bg-well">
@@ -212,7 +213,7 @@ export function MaterialSides({ sides, brief = false }: { sides: MaterialSidesRe
                 <div key={row.symbol} className="grid gap-[6px]">
                   <p className="text-sub text-ink-2"><b className="font-semibold text-ink">{row.name}</b>{` · ${DEAL_WORD[step]}, ${when}`}</p>
                   <ProgressTrack share={DEAL_SHARE[step]} label={`${row.name}: ${DEAL_WORD[step].toLowerCase()}, ${when}`} />
-                  <p aria-hidden className="flex justify-between text-xs text-ink-3">{Object.values(DEAL_WORD).map((word) => <span key={word}>{word}</span>)}</p>
+                  <p aria-hidden data-tight-words className="flex justify-between text-xs text-ink-3">{Object.values(DEAL_WORD).map((word) => <span key={word}>{word}</span>)}</p>
                 </div>
               ))}
             </section>
@@ -271,7 +272,7 @@ function CompanySheet({ row, onClose }: { row: MaterialRole; onClose: () => void
           <CompanyMark symbol={row.symbol} />
           <p className="min-w-0 text-body font-semibold text-ink">{row.says}</p>
         </div>
-        <ul aria-label="Sides" className="flex gap-[8px]">
+        <ul data-segments aria-label="Sides" className="flex gap-[8px]">
           {row.makes ? <SideTile icon={Pickaxe} group="learn" word="Makes it" note="On the page" /> : null}
           {row.buys ? <SideTile icon={Factory} group="desk" word="Buys it" note="On the page" /> : null}
           {hedge ? <SideTile icon={Lock} group="research" word={hedge === 'floor' ? 'Price floor' : 'Hedges'} note={HEDGE_NOTE[hedge]} /> : null}

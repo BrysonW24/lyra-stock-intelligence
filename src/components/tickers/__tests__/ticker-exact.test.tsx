@@ -12,7 +12,7 @@ import { TickerActions } from '@/components/tickers/TickerActions';
 import { ScoreFiguresPanel, SetupReadPanel } from '@/components/tickers/ScoreDetail';
 import { demoDashboardData } from '@/lib/demo-data';
 import { addLocalWatchItem, loadLocalWatchlist } from '@/lib/local-watchlist';
-import { readClock, priceTime } from '@/lib/ticker-screen';
+import { lateNotice, readClock, priceTime } from '@/lib/ticker-screen';
 import type { PaperTryOffer } from '@/lib/trading/paper-try';
 import type { SignalRow } from '@/types/scanner';
 import type { IntelligenceItem } from '@/lib/intelligence';
@@ -282,6 +282,42 @@ describe('the ticker page, as its render draws it', () => {
     // The render: the red notice above the price card, with the last good read as its small line.
     expect(html).toMatch(/role="alert"[^>]*>[\s\S]*These prices are out of\sdate\.[\s\S]*Last close Tue 8 Dec/);
     expect(html.indexOf('These prices are out of')).toBeLessThan(html.indexOf('data-testid="ticker-price"'));
+  });
+
+  // partial-on-pages-v3.html, frame 3.
+  it('says a name has no new price before its last one, with no move, chart or score', () => {
+    const old = { ...read, late: true as const, priceDay: '2026-12-08', scoredDay: '2026-12-08' };
+    const scoreLine = <p>Past scores, 72 of 100</p>;
+    expect(page(read, { scoreLine })).toContain('72 of 100');
+    const html = page(old, { scoreLine }).replace(/\u00a0/g, ' ');
+    expect(html).not.toContain('72 of 100');
+    expect(html).toMatch(/role="status"[^>]*>[\s\S]*No new price since Tue 8 Dec\.[\s\S]*The market has opened three times since\.[\s\S]*Lyra does not know why yet\./);
+    expect(html.indexOf('No new price since')).toBeLessThan(html.indexOf('data-testid="ticker-price"'));
+    expect(html).not.toContain('These prices are out of');
+    const price = section(html, 'ticker-price');
+    expect(price).toContain('$182.40');
+    expect(price).toContain('At the close, Tue 8 Dec');
+    expect(price).not.toMatch(/\([+-]\d/);
+    expect(price).not.toContain('<svg');
+    const score = section(html, 'ticker-score');
+    expect(score).toMatch(/No score for now\.[\s\S]*The last one used old prices\./);
+    expect(score).not.toContain('>61<');
+    expect(score).not.toContain('>Watch<');
+    // One warning, not two, when its daily read failed as well.
+    const stored = page({ ...old, scoredOn: undefined, priceDay: undefined, scoredDay: undefined, lastUpdated: '2026-12-09T01:30:00Z' });
+    expect(stored).toContain('No new price since Tue 8 Dec.');
+    expect(stored).not.toContain('could not be read just now');
+  });
+
+  it('counts a session once it has opened, and gives no count past the holiday list', () => {
+    const old = { ...read, late: true as const, priceDay: '2026-12-10' };
+    const said = (at: string) => lateNotice(old, new Date(at))!.lines[0];
+    expect(said('2026-12-11T14:00:00Z')).toBe('Lyra does not know why yet.');
+    expect(said('2026-12-11T15:00:00Z')).toBe('The market has opened once since.');
+    expect(said('2026-12-14T14:00:00Z')).toBe('The market has opened once since.');
+    expect(said('2026-12-14T15:00:00Z')).toBe('The market has opened twice since.');
+    expect(said('2099-01-05T15:00:00Z')).toBe('Lyra does not know why yet.');
+    expect(lateNotice(read, NOW)).toBeNull();
   });
 
   it('keeps what the page leaves off one tap deeper, on More about, with nothing dropped', () => {

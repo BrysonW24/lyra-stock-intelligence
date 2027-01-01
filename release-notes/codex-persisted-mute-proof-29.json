@@ -1,7 +1,0 @@
-{
-  "title": "Persisted mute dispatch regression",
-  "highlights": [
-    "A focused server dispatch regression now checks that a saved symbol mute still suppresses a triggered reader-level alert after a fresh request client loads the preferences."
-  ],
-  "bump": "patch"
-}

@@ -65,6 +65,35 @@ function undoMoves(log: TradeLog): string[] {
   return [`${shares} and ${cash} ${buying ? 'goes back to' : 'comes off your'} cash.`];
 }
 
+/** The account's log as it is saved now, or null when it could not be read. */
+async function readAccountLog(): Promise<TradeLog[] | null> {
+  try {
+    const response = await fetch('/api/trades');
+    const data = (await response.json()) as { ok?: boolean; logs?: TradeLog[] };
+    return response.ok && data.ok ? (data.logs ?? []) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Undo on the account. Null is an answer that never came, or one that cannot say: the trade may have been undone all the same. */
+async function undoOnAccount(id: string): Promise<{ ok: true; note?: string } | { ok: false; error: string } | null> {
+  try {
+    const response = await fetch('/api/trades', {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id }),
+    });
+    const data = (await response.json()) as { ok?: boolean; error?: string; unsure?: boolean; data?: { note?: unknown } };
+    if (data.unsure || response.status >= 500) return null;
+    if (!response.ok || !data.ok) return { ok: false, error: data.error || 'Undo failed.' };
+    // Migration 115: undo says when it kept a lot the reader changed since, or did not bring back a removed one.
+    return { ok: true, note: typeof data.data?.note === 'string' ? data.data.note : undefined };
+  } catch {
+    return null;
+  }
+}
+
 type Order = 'newest' | 'oldest' | 'ticker';
 const ORDERS: Choice<Order>[] = [
   { value: 'newest', label: 'Newest' },
@@ -198,22 +227,23 @@ export function TradeLogView({ solo = false, names = {}, data }: { solo?: boolea
           setLogs(loadLocalTradeLogs());
           return;
         }
-        const res = await fetch('/api/trades', {
-          method: 'DELETE',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ id }),
-        });
-        const data = await res.json();
-        if (!res.ok || !data.ok) {
-          setError(data.error || 'Undo failed.');
+        const answer = await undoOnAccount(id);
+        if (answer?.ok) {
+          await load();
+          setReversed({ id, symbol, note: answer.note });
           return;
         }
-        await load();
-        // Migration 115: undo says when it kept a lot the reader changed since, or did not bring back a removed one.
-        const note = typeof data.data?.note === 'string' ? data.data.note : undefined;
-        setReversed({ id, symbol, note });
-      } catch (e) {
-        setError(e instanceof Error ? e.message : 'Undo failed.');
+        if (answer) {
+          setError(answer.error);
+          return;
+        }
+        // No answer, so the saved row says what happened. A log that cannot be read leaves the list as it is.
+        const fresh = await readAccountLog();
+        if (fresh) setLogs(fresh);
+        const status = fresh?.find((log) => log.id === id)?.status;
+        if (status === 'undone') setReversed({ id, symbol, note: 'Check your shares and cash in Portfolio.' });
+        else if (status === 'applied') setError(`Lyra read your log again and the ${symbol} trade is not undone, so you can try again.`);
+        else setError(`Lyra could not confirm the ${symbol} trade was undone, so check your trade log before you try again.`);
       } finally {
         undoing.current = false;
         setBusyId(null);

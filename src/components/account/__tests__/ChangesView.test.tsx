@@ -231,7 +231,8 @@ describe('Changes Lyra made with an account', () => {
     await pressUndo();
 
     expect(await screen.findByText('This one cannot be undone now')).toBeTruthy();
-    expect(screen.getByRole('status').textContent).toBe('ADBE is no longer on your watchlist.');
+    // Once, by the row's own notice, for a reader who hears the page as well.
+    expect(screen.getAllByRole('status').filter((said) => said.textContent?.includes('ADBE is no longer on your watchlist.'))).toHaveLength(1);
     expect(words(document.body)).not.toContain('could not confirm');
   });
 

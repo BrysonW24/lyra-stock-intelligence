@@ -97,7 +97,7 @@ describe('with no copy of the ABS\'s own', () => {
     expect(lines(/^GDP per person/)).toEqual(['GDP per person', '+0.5%', 'Year to Sep qtr', 'Read 25 Dec']);
     expect(screen.getByText('Six ABS figures come through the RBA.')).toBeTruthy();
     // The four ABS figures waiting are a subset. Eight other missing tiles bring the count to twelve.
-    expect(screen.getByText('18 figures · 0 direct · 6 saved · 12 unavailable')).toBeTruthy();
+    expect(screen.getByText('18 figures · 6 ABS figures through the RBA · 12 not read')).toBeTruthy();
     expect(screen.getByText("The ABS did not answer, so each shows the RBA's copy, with its date.")).toBeTruthy();
     // A screen reader may land on one tile, so it still hears the whole of it there.
     expect(tile(/^Inflation/).getAttribute('aria-label')).toBe('Inflation 4.9%, Year to Oct 2026, Kept: the ABS did not answer, Read 25 Dec, ABS, through the RBA');

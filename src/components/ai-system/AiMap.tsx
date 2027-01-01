@@ -53,7 +53,7 @@ export function AiMap({ groups }: { groups: Group[] }) {
   const around = ['night', 'keeps', 'watches'].map(by);
   return (
     <>
-      <div data-map="wide" className="hidden gap-[16px] lg:grid">
+      <div data-map="wide" data-laptop-form className="hidden gap-[16px] lg:grid">
         <div className="grid grid-cols-[240px_minmax(0,1fr)_minmax(0,11fr)_minmax(0,1fr)_240px] items-center">
           <Wide group={by('reads')} columns={1} />
           <Across />
@@ -72,7 +72,7 @@ export function AiMap({ groups }: { groups: Group[] }) {
         </div>
       </div>
 
-      <div data-map="phone" className="grid gap-[12px] lg:hidden">
+      <div data-map="phone" data-phone-form="grid" className="grid gap-[12px] lg:hidden">
         <ol className="grid gap-[4px]">
           {path.map((group, index) => (
             <li key={group.id} className="grid gap-[4px]">

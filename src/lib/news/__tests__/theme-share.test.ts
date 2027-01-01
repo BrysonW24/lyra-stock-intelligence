@@ -39,6 +39,13 @@ const SESSIONS: [string, string[], number, number][] = [
   ['a bit of each', ['AI chips', 'banking', 'chips AI', 'robotics'], 25, 25],
   ['four on AI', ['AI', 'AI', 'AI', 'AI'], 100, 0],
 ];
+/** Each session's shares for chips, robotics, quantum and cybersecurity, worked out by hand by a lane that did not build this. */
+const OTHER_SHARES: number[][] = [
+  [0, 0, 0, 0], [0, 0, 0, 0], [0, 50, 0, 0], [0, 100 / 3, 100 / 3, 0], [0, 0, 0, 0],
+  [50, 0, 50, 0], [100 / 6, 0, 0, 0], [25, 0, 0, 50], [100 / 3, 100 / 3, 0, 0], [25, 25, 25, 0],
+  [20, 20, 20, 20], [50, 100 / 3, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 25, 25, 0],
+  [100 / 6, 0, 100 / 6, 0], [0, 0, 0, 0], [0, 12.5, 0, 0], [25, 25, 0, 0], [0, 0, 0, 0],
+];
 const DAYS = likeSessions('2026-12-31');
 
 describe('20 labelled sessions', () => {
@@ -51,6 +58,23 @@ describe('20 labelled sessions', () => {
     const before = likeSessions(DAYS.at(-1)!);
     expect(before).toHaveLength(20);
     for (const day of ['2026-11-26', '2026-11-27']) expect(before).not.toContain(day);
+  });
+
+  it('give the other four themes their labelled shares too', () => {
+    SESSIONS.forEach(([name, words], place) => {
+      const { shares } = themeShares(count(DAYS[place]!, words), usual(DAYS[place]!));
+      ['chips', 'robotics', 'quantum', 'cybersecurity'].forEach((theme, at) =>
+        expect(shares.find((row) => row.theme === theme)?.share ?? 0, `${name}, ${theme}`).toBeCloseTo(OTHER_SHARES[place]![at]!, 10));
+    });
+  });
+
+  it('compares with the average of all 20 earlier sessions, not the newest or the middle one', () => {
+    const day = '2026-12-31';
+    // The newest five are all on AI and the other fifteen on nothing with a theme: AI averages 5 in 20.
+    const earlier = likeSessions(day).map((session, place) => count(session, [place < 5 ? 'AI' : 'town elections']));
+    const { shares } = themeShares(count(day, ['AI', 'town elections']), earlier);
+    expect(shares.find((row) => row.theme === 'ai')).toMatchObject({ share: 50, usual: 25, change: 25 });
+    expect(shares.find((row) => row.theme === 'unclassified')).toMatchObject({ share: 50, usual: 75, change: -25 });
   });
 
   it.each(SESSIONS.map((row, place) => [...row, DAYS[place]!] as const))('%s', (_, words, ai, unclassified, day) => {
@@ -149,6 +173,13 @@ describe('what a story counts for', () => {
   it('does not take a blue chip for a computer chip', () => {
     for (const words of ['Blue chip stocks slip', 'Blue-chip shares slip']) expect(themesOf({ headline: words, symbols: [] })).toEqual(['unclassified']);
     expect(themesOf({ headline: 'Chip stocks slip', symbols: [] })).toEqual(['chips']);
+  });
+
+  it('does not take chips to eat or bet with, or a phrase, for computer chips', () => {
+    for (const words of ['Snack maker lifts potato chip prices', 'Tortilla-chips recall widens', 'Tariffs are a bargaining chip', 'Rivals chip away at its lead', 'Lenders chip in US$5 million'])
+      expect(themesOf({ headline: words, symbols: [] }), words).toEqual(['unclassified']);
+    for (const words of ['New chips in 2027 phones', 'Puts its own chip in cars', 'Chips Act money lands', 'Memory-chip prices rise', 'Blue chips slip as chipmakers rally', 'Microsoft to buy AI chips in $5 billion deal', 'Apple orders chips in US$2 billion agreement'])
+      expect(themesOf({ headline: words, symbols: [] }), words).toContain('chips');
   });
 
   it('goes by the headline\'s words, then by the companies it names, then to Unclassified', () => {

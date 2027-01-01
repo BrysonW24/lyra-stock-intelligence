@@ -21,7 +21,8 @@ import { watchReasons } from '@/lib/watch-reasons';
 import { deviceBookNames, sanitiseSoloContext } from '@/lib/ai/solo-context';
 import { readerInterests } from '@/lib/ai/reader-interests';
 import { withoutTradeTurns } from '@/lib/ai/trade-turns';
-import { figuresOnlyAnswer } from '@/lib/ai/figures-answer';
+import { briefLines, figuresAbout, figuresOnlyAnswer, scanCounts } from '@/lib/ai/figures-answer';
+import { askedTopic, calendarAnswer, closeAnswer, hoursAnswer, lessonAnswer, NO_LESSON, NO_MARKET, NONE_WATCHED, SMALL_COMPANIES, type TopicAnswer } from '@/lib/ai/figures-topics';
 import { explicitlyAsked, isOfferable, offerText, tradeOfferText } from '@/lib/ai/action-offer';
 import { addReply, addRequest } from '@/lib/ai/add-request';
 import { asksWhereGoalIsSet, goalWayIn } from '@/lib/ai/goal-question';
@@ -29,6 +30,7 @@ import { alertReply, alertRequest } from '@/lib/ai/alert-request';
 import { LEVEL_HELD } from '@/lib/alert-status';
 import { getLevelHold } from '@/lib/home-account';
 import { adviceRefusal, asksForAdvice } from '@/lib/ai/advice-question';
+import { asksAboutOwnBook, ownBookReply } from '@/lib/ai/own-book-question';
 import { buyReply, newIdeaReply, nothingNewReply, notScannedReply, withGoal, type IdeaReply } from '@/lib/ai/idea-answer';
 import { lessonFor } from '@/lib/learn-nudges';
 import { whyNotTry } from '@/lib/trading/can-try';
@@ -50,10 +52,11 @@ import { companyRows } from '@/lib/ai/small-company-rows';
 import { accountsPicture, answerSources, asksAboutAccounts, asksHowBookWent, bookPicture, pulseLine, rowsPulse } from '@/lib/ai/answer-pictures';
 import { readSecCompany } from '@/lib/sec/read';
 import { priceWords, type PriceWords } from '@/lib/ai/price-words';
-import { askedNames, everyAskedName, followedQuestions } from '@/lib/ai/asked-names';
+import { askedNames, everyAskedName, followedQuestions, setBeside } from '@/lib/ai/asked-names';
 import { mayAskForRanking, rankedCompanies, rankedReply, rankingAsk, rankingRefusal } from '@/lib/ai/ranked-answer';
 import { readRankingFactors } from '@/lib/ai/ranked-live';
 import {
+  bookDayLines,
   buildGrounding,
   buildSoloDeviceGrounding,
   type ChatProfile,
@@ -430,7 +433,7 @@ export async function POST(request: NextRequest) {
       const listed = [...(data.tickers ?? []), ...[...UNIVERSE_TICKERS, ...SEED_ASX_TICKERS].map((row) => ({ symbol: row.symbol, companyName: row.name }))];
       const missing = !symbol ? notScannedName(data.signals, listed, turns, screen) : null;
       if (missing) {
-        return NextResponse.json({ ok: true, ...notScannedReply(buying, missing), logStep: { symbol: missing, ...(await cardName(missing, data)) } });
+        return NextResponse.json({ ok: true, ...notScannedReply(buying, missing, data.late?.find((row) => row.symbol.toUpperCase() === missing.toUpperCase())), logStep: { symbol: missing, ...(await cardName(missing, data)) } });
       }
     }
 
@@ -454,6 +457,11 @@ export async function POST(request: NextRequest) {
     // Advice is refused in code, before any model: one plain answer, the same on every deploy.
     if (last?.role === 'user' && asksForAdvice(last.content) && !parseTradeLogIntent(last.content, { readerZone: body.timezone, held: (soloContext?.holdings ?? []).map((holding) => holding.symbol) }) && !parseSellLogIntent(last.content, { readerZone: body.timezone, held: (soloContext?.holdings ?? []).map((holding) => holding.symbol) })) {
       return NextResponse.json({ ok: true, ...adviceRefusal(last.content, Boolean(soloContext?.withheld)) });
+    }
+
+    // "How is my portfolio doing?", with the book kept on the device: only the switch can answer it, so no model is asked.
+    if (soloContext?.withheld && last?.role === 'user' && asksAboutOwnBook(last.content)) {
+      return NextResponse.json({ ok: true, ...ownBookReply() });
     }
 
     // "Rank the companies over three years" and "Where does Micron rank?": every scanned company on the nine stored
@@ -528,6 +536,7 @@ export async function POST(request: NextRequest) {
         solo: soloMode,
         names: [...(own?.tickers ?? []).map((row) => ({ symbol: row.symbol, name: row.companyName })), ...UNIVERSE_TICKERS, ...SEED_ASX_TICKERS],
         scanned: own ? new Map(own.signals.filter((row) => !row.sample).map((row) => [row.symbol, row.close])) : null,
+        late: own?.late,
         watching: own?.watchlist ?? [],
         ...(levels?.hold ? { held: LEVEL_HELD[levels.hold] } : {}),
         off: levels?.off,
@@ -562,33 +571,63 @@ export async function POST(request: NextRequest) {
       return { suggestions: steps.map((step) => step.text), nextSteps: steps };
     };
 
+    // The questions Ask suggests that are about no company. Null leaves the reader's own names, or the day's brief.
+    const topicFor = async (topic: ReturnType<typeof askedTopic>, data: Awaited<ReturnType<typeof getDashboardData>>, market: Awaited<ReturnType<typeof getMarketContextLive>> | null, own: string[]): Promise<TopicAnswer | null> => {
+      if (!topic || topic === 'watchlist') return null;
+      if (typeof topic === 'object') return lessonAnswer(topic);
+      if (topic === 'small') return SMALL_COMPANIES;
+      if (topic === 'term') return NO_LESSON;
+      if (topic === 'hours') return hoursAnswer(new Date(), readerZone, zonePlace(readerZone), last?.content);
+      const live = data.signals.filter((signal) => !signal.sample);
+      if (topic === 'calendar') return calendarAnswer(await readCalendarForAi(), { now: new Date(), zone: readerZone, own, scanned: live.map((signal) => signal.symbol) });
+      const close = soloMode ? closeAnswer(await soloCloseSetups(), topic) : null;
+      if (close) return close;
+      if (topic === 'radar') return live.length ? { lines: scanCounts(live, data.mode), link: { href: '/radar', label: 'Open Radar' } } : null;
+      const read = market ?? (await getMarketContextLive());
+      const brief = read.source === 'live' ? buildDailyBrief(data, read) : null;
+      return brief?.lines.length ? { lines: briefLines(brief), link: NO_MARKET.link } : NO_MARKET;
+    };
+
     const figuresReply = async (data: Awaited<ReturnType<typeof getDashboardData>>, market: Awaited<ReturnType<typeof getMarketContextLive>> | null, usedUp = false) => {
       const ownSymbols = [...data.portfolio.map((holding) => holding.symbol), ...(soloContext?.holdings ?? []).map((holding) => holding.symbol)];
       const question = last?.role === 'user' ? last.content : '';
+      const earlier = screenedTurns.filter((turn) => turn.role === 'user' && turn !== last).map((turn) => turn.content);
+      const said = askedNames(data.signals, question, null);
+      // "And what is its score?" is about the company named before it, never one the reader holds.
+      const before = said.length ? [] : figuresAbout(question, data.signals, earlier);
+      const about = said.length ? said : data.signals.map((signal) => signal.symbol).filter((symbol) => before.includes(symbol.toUpperCase()));
+      const topic = about.length || before.length ? null : askedTopic(question);
+      const watched = [...(authenticated && !soloContext ? data.watchlist : []), ...(soloContext?.watchlist ?? [])].map((row) => row.symbol);
+      const watchedInScan = watched.filter((symbol) => data.signals.some((signal) => signal.symbol === symbol && !signal.sample));
+      const topical = topic === 'watchlist' && !watchedInScan.length ? NONE_WATCHED : await topicFor(topic, data, market, [...ownSymbols, ...watched]);
       const text = figuresOnlyAnswer(
         question,
         data,
         market?.source === 'live' ? buildDailyBrief(data, market) : null,
-        ownSymbols,
+        topic === 'watchlist' ? watchedInScan : ownSymbols,
         usedUp ? 'used_up' : creds.source === 'none' ? 'not_configured' : 'unavailable',
         // The pool also says it is out after a short stumble, so the count itself is asked.
         usedUp && (await freeDaySpent()) ? `${nextUtcMidnightClock(new Date(), readerZone)} ${zonePlace(readerZone)} time` : null,
+        earlier,
+        topical?.lines ?? null,
       );
-      const named = answerRows(text, data);
-      const research = researchFor(data, askedNames(data.signals, question, null)).filter((entry) => entry.lines.length);
+      // A name in the calendar or the day's brief is not one the question asked for: no row or chart of it.
+      const named: ReturnType<typeof answerRows> = topical ? { text } : answerRows(text, data);
+      const research = researchFor(data, about).filter((entry) => entry.lines.length);
       const watching = new Set([...data.watchlist.map((row) => row.symbol), ...(soloContext?.watchlist ?? []).map((row) => row.symbol)]);
       // Read here only when the bars would be drawn: it says which holdings may not count a share split.
       const own = authenticated && !soloContext && asksHowBookWent(question) ? await loadReaderCard(data.fx) : null;
       return NextResponse.json({
         ok: true,
         ...named,
+        ...(topical ? { link: topical.link } : {}),
         ...(research.length ? { research } : {}),
         ...(await answerChart(named.rows?.[0])),
         ...(await stepsAfter(data.signals.filter((signal) => !signal.sample).map((signal) => signal.symbol), { general: false, answered: text })),
         // The same Do and Go as a model's reply: a figures-only answer names stocks too.
         ...codeSteps(named.rows, watching, Boolean(agentActions)),
         ...(await answerPictures({
-          question, data: withoutSplitDoubt(data, own), market, ownBook: Boolean(own?.holdings), asked: askedNames(data.signals, question, null),
+          question, data: withoutSplitDoubt(data, own), market, ownBook: Boolean(own?.holdings), asked: about,
           rows: named.rows ?? [], others: false, scored: Boolean(named.rows?.length), zone: readerZone,
         })),
         figuresOnly: true,
@@ -805,12 +844,15 @@ export async function POST(request: NextRequest) {
     const questions = everyQuestion.slice(-2);
     // "Tell me about Micron", "what about its debt?", "and its insiders?": the third is still about Micron.
     const followed = followedQuestions(everyQuestion, (question) => askedNames(data.signals, question, null));
-    const asked = askedNames(data.signals, followed.join('\n'), screen);
+    // "Tell me about Micron", "what about its debt?", "compare it with Dell": the third names Dell alone, and its answer needs both.
+    const beside = setBeside(everyQuestion, (question) => askedNames(data.signals, question, null));
+    const asked = [...new Set([...beside, ...askedNames(data.signals, followed.join('\n'), screen)])];
     // Prefer a typed name even when a different ticker is open. The earlier questions are useful for a follow-up.
     const current = askedNames(data.signals, questions.at(-1) ?? '', null);
-    const entries = researchFor(data, current.length ? current : asked);
+    // The newest question's own company first: only a few are read at once, and it is never the one left out.
+    const entries = researchFor(data, current.length ? [...current, ...beside] : asked);
     // Every name, not the first few: a seventh is said to be left out, never dropped.
-    const leftOut = researchLeftOut(data, current.length ? everyAskedName(data.signals, questions.at(-1) ?? '', null) : everyAskedName(data.signals, followed.join('\n'), screen));
+    const leftOut = researchLeftOut(data, current.length ? [...everyAskedName(data.signals, questions.at(-1) ?? '', null), ...beside] : everyAskedName(data.signals, followed.join('\n'), screen));
     // A question about small companies, contracts, raisings, past results or a goal gets what Lyra's own stores hold for it.
     const plan = lookupPlan(questions, screen);
     const calendar = readCalendarForAi();
@@ -821,6 +863,9 @@ export async function POST(request: NextRequest) {
       addStoredResearch(entries, new Date(), questions.at(-1)).catch(() => entries),
     ]);
     const research = evidence.filter((entry) => entry.lines.length);
+    // "What moved my portfolio today?": the bars under that answer are drawn by code, and these are the same sum in
+    // words, under the same test, so the answer cannot give another figure than its own picture.
+    const bookDay = card?.holdings && last?.role === 'user' && asksHowBookWent(last.content) ? bookDayLines(withoutSplitDoubt(data, card), market) : null;
     const completion = await askModel(
       CHAT_ANSWER,
       {
@@ -828,7 +873,10 @@ export async function POST(request: NextRequest) {
         actionsEnabled: Boolean(agentActions),
         tone: toneFor(profileForTone),
         limits: constraintsBlock,
-        dashboard: buildGrounding(withoutSplitDoubt(data, card), new Date(), market, { cardOwnsBook: cardOwnsBook(card), screen, timeZone: readerZone, soloMode, closeSetups, fundMoves, fundStatus, ipoRead, calendarRead, economyRead, deviceNames: deviceBookNames(soloContext), asked, signedOut: !authenticated && !soloMode, shortlist: shortlistNeeded(questions, screen, plan), typed: questions.join('\n') }),
+        dashboard: [
+          buildGrounding(withoutSplitDoubt(data, card), new Date(), market, { cardOwnsBook: cardOwnsBook(card), screen, timeZone: readerZone, soloMode, closeSetups, fundMoves, fundStatus, ipoRead, calendarRead, economyRead, deviceNames: deviceBookNames(soloContext), asked, signedOut: !authenticated && !soloMode, shortlist: shortlistNeeded(questions, screen, plan), typed: questions.join('\n') }),
+          ...(bookDay ? [bookDay] : []),
+        ].join('\n'),
         research: researchText(research, leftOut),
         companies: companyEvidence(data.signals, research),
         sides: sidesOf(research),

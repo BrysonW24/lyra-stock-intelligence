@@ -1,9 +1,0 @@
-{
-  "title": "Company charts mark results on the right trading day",
-  "highlights": [
-    "Results and company filings now have a numbered dot on the price chart. Results sit where they were announced, not where the full report came later. After the close means the next trading day, and the dot says so.",
-    "Open a dot and Lyra links its source. For results, that is the company's own notice of the day. Going there and back keeps the range you chose.",
-    "The arrow keys now move between a chart's ranges."
-  ],
-  "bump": "patch"
-}

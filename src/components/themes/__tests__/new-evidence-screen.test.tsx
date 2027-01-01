@@ -47,7 +47,9 @@ it('counts each company once and says what came out on which day', async () => {
   await draw('2026-12-03');
   expect(screen.getByText('Seven days to Thu 3 Dec 2026')).toBeTruthy();
   expect(['New', 'To check'].map((label) => screen.getAllByText(label)[0]!.parentElement!.textContent)).toEqual(['3 New', '2 To check']);
-  expect(screen.getByRole('button', { name: '1 Question' })).toBeTruthy();
+  // Only the count that opens something carries an arrow.
+  expect(screen.getByRole('button', { name: '1 Question' }).querySelector('svg')).toBeTruthy();
+  for (const label of ['New', 'To check']) expect(screen.getAllByText(label)[0]!.parentElement!.querySelector('svg')).toBeNull();
 
   const days = region('Day by day').getAllByRole('listitem');
   expect(days.map((day) => day.textContent!.slice(0, 5))).toEqual(['Fri27', 'Sat28', 'Sun29', 'Mon30', 'Tue1N', 'Wed2X', 'Thu3N']);
@@ -165,10 +167,22 @@ it('tells no database from a read that failed', async () => {
   database.now = null;
 });
 
-it('takes an industry only from a code read lately', () => {
+it('takes an industry only from a code read lately, and says why a company with a code has none', () => {
   const row = (symbol: string, sic: unknown, read_at = '2026-12-20T00:00:00Z') => ({ symbol, value: { sic }, read_at });
   const rows = [row('XAAA', '7372'), row('XBBB', '4911', '2026-11-01T00:00:00Z'), row('XCCC', '6770'), row('XDDD', undefined), row('XZZZ', '7372')];
-  expect(industriesOf(rows, ['XAAA', 'XBBB', 'XCCC', 'XDDD'], new Date('2026-12-31T01:00:00Z'))).toEqual({ XAAA: 'Software' });
+  expect(industriesOf(rows, ['XAAA', 'XBBB', 'XCCC', 'XDDD'], new Date('2026-12-31T01:00:00Z'))).toEqual({
+    XAAA: 'Software', XBBB: 'Industry last read over 35 days ago', XCCC: "In none of Lyra's industry groups",
+  });
+});
+
+it('keeps an old code, a code in no group and no code apart, after the industries', async () => {
+  await draw('2026-12-03', { XAAA: 'Software', XBBB: 'Industry last read over 35 days ago', XCCC: "In none of Lyra's industry groups" });
+  await act(async () => void fireEvent.click(screen.getByRole('radio', { name: 'By industry' })));
+  const card = region('New, or with a question');
+  expect(card.getAllByRole('heading', { level: 3 }).map((name) => name.textContent)).toEqual([
+    'Software', "In none of Lyra's industry groups", 'Industry last read over 35 days ago', 'No industry on file',
+  ]);
+  expect(within(card.getByRole('region', { name: 'No industry on file' })).getAllByRole('button')).toHaveLength(1);
 });
 
 it('offers another try and the themes when the page did not load', () => {

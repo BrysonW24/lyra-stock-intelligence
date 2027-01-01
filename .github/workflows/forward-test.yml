@@ -10,6 +10,9 @@ name: Forward Test
 # Red, and the operator is told, when the test could not be run or when the ranking reads behind. Behind is the failed
 # reading of lyra-evals/MODEL-REGISTRY.md, and what happens next is the owner's decision.
 #
+# Beside each reading it prints the challenger's (src/lib/research/challenger.ts). A challenger that is a candidate does
+# not turn the job red: it changes nothing until the owner decides.
+#
 # Free runner, no AI, nothing personal. This repository is public, so its logs are: counts and labels only.
 on:
   schedule:
@@ -49,7 +52,7 @@ jobs:
             -H "x-notification-secret: $NOTIFICATION_DISPATCH_SECRET") || true
           echo "forward test HTTP $STATUS"
           # Named counts and labels only, never the answer itself.
-          jq -c '{status, detail, rules, readTo}, (.readings[]? | {horizon, verdict, from, periods, firstReadingAt, readAt, notCounted, leftOut})' \
+          jq -c '{status, detail, rules, readTo}, (.readings[]? | {horizon, verdict, from, periods, firstReadingAt, readAt, notCounted, leftOut, challenger})' \
             "$RUNNER_TEMP/forward-test-body" 2>/dev/null || echo "no counts in the answer"
           if [ "$STATUS" != "200" ]; then exit 1; fi
           # This job runs only while its own switch is on, so an app that answers `off` is a switch left unset.

@@ -64,12 +64,13 @@ export function LoadingFrame({ children }: { children: ReactNode }) {
 /**
  * An Explore page while it is fetched, as the version 3 drawings have it: its own name and Back from the first moment,
  * over grey outlines in the shape of what is coming, so nothing jumps. `narrow` is for a page that keeps to the middle until 1280,
- * and `backHref` for one opened from another page.
+ * and `backHref` for one opened from another page. `followsText` is for a page whose words grow with the reader's text
+ * size, so its name is as big from the first moment.
  */
-export function ExploreLoading({ title, sub, narrow = false, backHref = '/', children }: { title: string; sub: ReactNode; narrow?: boolean; backHref?: string; children: ReactNode }) {
+export function ExploreLoading({ title, sub, narrow = false, backHref = '/', followsText, children }: { title: string; sub: ReactNode; narrow?: boolean; backHref?: string; followsText?: boolean; children: ReactNode }) {
   return (
     <LoadingFrame>
-      <div className={`space-y-[12px] ${narrow ? 'mx-auto max-w-3xl xl:max-w-none' : ''}`}>
+      <div data-follows-text={followsText ? '' : undefined} className={`space-y-[12px] ${narrow ? 'mx-auto max-w-3xl xl:max-w-none' : ''}`}>
         <PageHeader title={title} sub={sub} backHref={backHref} />
         <p role="status" className="sr-only">Loading the page</p>
         <LoadingWatchdog />
