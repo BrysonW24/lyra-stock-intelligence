@@ -46,10 +46,10 @@ export default async function FilingsPage() {
   const tracked = live.read + live.pending;
   return (
     <AppShell data={data}>
-      <div className="mb-[12px]">
+      <div data-follows-text className="mb-[12px]">
         <PageHeader title="Company filings" sub={live.unavailable ? 'Could not load' : tracked === 1 ? '1 ticker tracked' : `${tracked} tickers tracked`} backFallback="/" />
       </div>
-      <div className="mx-auto max-w-3xl pb-28 xl:max-w-none xl:pb-6">
+      <div data-follows-text className="mx-auto max-w-3xl pb-28 xl:max-w-none xl:pb-6">
         <Suspense fallback={null}>
           <FilingsView
             live={live}

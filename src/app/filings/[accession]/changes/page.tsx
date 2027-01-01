@@ -64,8 +64,8 @@ export default async function FilingChangesPage({ params }: { params: Promise<{ 
   if (!comparison || comparison === 'unread') {
     return (
       <AppShell data={data}>
-        <div className="mb-3"><PageHeader title="What changed" backHref={backHref} /></div>
-        <div className="mx-auto max-w-3xl space-y-3 pb-28 xl:pb-6">
+        <div data-follows-text className="mb-3"><PageHeader title="What changed" backHref={backHref} /></div>
+        <div data-follows-text className="mx-auto max-w-3xl space-y-3 pb-28 xl:pb-6">
           {comparison === 'unread' ? <CardLoadFailure message="What changed did not load." /> : (
             <Notice headline="Lyra has not compared this report." lines={['It compares new yearly and quarterly reports from the companies it scans.']} />
           )}
@@ -80,7 +80,7 @@ export default async function FilingChangesPage({ params }: { params: Promise<{ 
   const header = <div className="mb-3"><PageHeader title="What changed" sub={`${symbol} · ${reportWords(form)}`} mark={<LogoTile symbol={symbol} name={name} />} backHref={backHref} /></div>;
   return (
     <AppShell data={data}>
-      <div className="mx-auto max-w-3xl pb-28 xl:max-w-none xl:pb-6">
+      <div data-follows-text className="mx-auto max-w-3xl pb-28 xl:max-w-none xl:pb-6">
         {comparison.state === 'compared' ? (
           <ReportChanges comparison={comparison} read={writtenDay(comparison.readAt.slice(0, 10))}>
             {header}

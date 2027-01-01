@@ -572,7 +572,7 @@ pre[class*='font-mono'] {
 /*
  * Larger text (src/lib/text-size.ts). When the reader's phone or browser asks for larger text, <html> says so and how much,
  * and a page marked `data-follows-text` grows its words with it. Home, a stock's page and every page under it, Market, How Lyra's AI works, Plan a trade, Sold shares, What's new, Charts, Setup, Radar, Portfolio, the watchlist, Ask as a page, Saved, Updates,
- * Account with every page under it, Settings, Calculators, Guides, Goal, New listings, Calendar, Small caps, World, Economy, Commodities, signing in, Support, the legal pages and the briefing sign-up with every page under them, and Portfolio's After tax and Index fund or stocks are marked so far, and so are the shared sheet and side panel, over any page; the bars and every other page keep their size. Nothing here applies at the usual size. Big figures and titles grow less, as
+ * Account with every page under it, Settings, Calculators, Guides, Goal, New listings, Calendar, Small caps, World, Economy, Commodities, signing in, Support, the legal pages and the briefing sign-up with every page under them, Track record, Well-known investors, Smart Money, Company filings and Supply chains with every page under them, and Portfolio's After tax and Index fund or stocks are marked so far, and so are the shared sheet and side panel, over any page; the bars and every other page keep their size. Nothing here applies at the usual size. Big figures and titles grow less, as
  * Apple's do, so an amount still fits a phone. A drawn chart keeps its own labels: its figures are also in words.
  */
 [data-follows-text] { --lyra-text: var(--lyra-phone-text, 1); }
@@ -594,6 +594,10 @@ html[data-larger-text] [data-follows-text] [data-name-row] > :nth-child(2) { min
 html[data-larger-text] [data-follows-text] [data-name-row='first'] > :first-child { min-width: min-content; }
 html[data-larger-text] [data-follows-text] [data-name-row] > :last-child { margin-left: auto; max-width: 100%; }
 html[data-larger-text] [data-follows-text] [data-whole-line] { white-space: normal; }
+/* Two reports drawn side by side, a part's name between them: the name goes over the two, which share the width. */
+html[data-larger-text] [data-follows-text] [data-two-sides] { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 16px; }
+html[data-larger-text] [data-follows-text] [data-two-sides] > :last-child { grid-column: 2; }
+html[data-larger-text] [data-follows-text] [data-two-sides='named'] > :nth-child(2) { grid-area: 1 / 1 / auto / -1; padding-block: 8px; }
 /* The title of Setup's detailed steps is a set size on a laptop, which would leave it smaller than the words under it. */
 :where(html[data-larger-text] [data-follows-text]) h1[data-setup-title] { font-size: calc(1.125rem * min(var(--lyra-text), 1.7)); }
 @media (min-width: 768px) {

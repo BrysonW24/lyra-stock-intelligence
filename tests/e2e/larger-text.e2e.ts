@@ -4,7 +4,7 @@ import { asReturningVisitor, expect, expectNoCrash, test } from './support';
 
 /**
  * A browser whose reader set its text to twice the usual size. Home, a stock's page and every page under it, Market, How Lyra's AI works, Plan a trade, Sold shares, What's new, Charts, Setup, Radar, Portfolio, the watchlist, Ask,
- * Saved, Updates, Account, Settings, Calculators, Guides, Goal, New listings, Calendar, Small caps, World, Economy, Commodities, signing in, Support, the legal pages, the briefing sign-up and two of Portfolio's own pages grow their words with it, and nothing runs off the side or is cut off by its box. A page that does not follow the setting yet is as it was.
+ * Saved, Updates, Account, Settings, Calculators, Guides, Goal, New listings, Calendar, Small caps, World, Economy, Commodities, signing in, Support, the legal pages, the briefing sign-up, Track record, Well-known investors, Smart Money, Company filings, Supply chains and two of Portfolio's own pages grow their words with it, and nothing runs off the side or is cut off by its box. A page that does not follow the setting yet is as it was.
  * An iPhone's own setting is read another way (text-size.test.ts), and needs a real iPhone to check.
  */
 test.use({ launchOptions: { args: ['--blink-settings=defaultFontSize=32'] } });
@@ -123,6 +123,7 @@ for (const [paths, widths] of [
   [['/market', '/market/technology', '/transparency', ...['can-do', 'can-do/answer', 'can-do/answer/in-ask', 'parts/reads', 'routes', 'routes/ask', 'models', 'models/chat', 'limits', 'limits/trade', 'tests', 'built-first', 'rules', 'measures', 'helpers'].map((page) => `/transparency/${page}`)], [320, 1280]],
   // The forms themselves need the build that knows about accounts, so tests/signed-in/larger-text.shots.ts opens those.
   [['/auth/login', '/auth/signup', '/auth/forgot-pin', '/auth/new-pin', '/support', '/terms', '/privacy', '/disclaimer', '/feedback', '/subscribe'], [320, 1280]],
+  [['/track-record', '/track-record/practice-review', '/investors', '/smart-money', '/filings', '/supply-chain', '/supply-chain/how-to-read'], [320, 375, 430, 1280]],
   // What a visitor sees of World is its empty pages. The full ones are in tests/signed-in/larger-text.shots.ts.
   [['/world', '/world/links', '/world/then', '/world/mood'], [320]],
   [[...ACCOUNT, ...GUIDES, ...GOAL], [320]],
@@ -395,8 +396,8 @@ test('two boxes side by side go one under the other', async ({ page }) => {
 
 test('a page that does not follow the setting yet keeps its size', async ({ page }) => {
   await asReturningVisitor(page);
-  await page.goto('/support');
+  await page.goto('/visual-library');
   await expect(page.locator('html')).toHaveAttribute('data-larger-text', '');
   await expect(page.locator('[data-follows-text]')).toHaveCount(0);
-  expect(await page.locator('main .text-\\[16px\\]').filter({ visible: true }).first().evaluate((one) => getComputedStyle(one).fontSize)).toBe('16px');
+  expect(await page.locator('main .text-body').filter({ visible: true }).first().evaluate((one) => getComputedStyle(one).fontSize)).toBe('16px');
 });
