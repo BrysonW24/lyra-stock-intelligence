@@ -83,6 +83,7 @@ jobs:
           # app's URL (SUBSCRIBE_LINK_SECRET, falling back to the dispatch secret the app shares).
           # Unset = those subscribers are skipped tonight; everything else still goes out.
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CIRCLE_DESTINATION_SLOT_KEY: ${{ secrets.CIRCLE_DESTINATION_SLOT_KEY }}
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
           BRIEFING_FROM_EMAIL: ${{ vars.BRIEFING_FROM_EMAIL || 'Lyra <briefing@send.vivacityai.com.au>' }}
           SUBSCRIBE_LINK_SECRET: ${{ secrets.SUBSCRIBE_LINK_SECRET }}

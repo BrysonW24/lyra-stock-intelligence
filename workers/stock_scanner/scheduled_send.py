@@ -17,10 +17,13 @@ A not-delivered row whose kind cannot be read (no event, as before migration 126
 
 from __future__ import annotations
 
+import hmac
 import logging
 import os
+import re
 from datetime import datetime, time, timezone
 from typing import Any, Callable, Sequence
+from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 from workers.stock_scanner.config import Settings
@@ -34,6 +37,37 @@ LOGGER = logging.getLogger(__name__)
 SCHEDULED_READ_PER_DAY: dict[str, int] = {"morning_guide": 1, "daily_read": 1, "ai_briefing": 1}
 DEFAULT_ZONE = "Australia/Sydney"
 CAPPED = "capped"
+
+
+def reserve_destination(client: Any, chat_id: str, now: datetime, slot: str) -> str | None:
+    """Use the same durable reservation as the web edition, with the same key and Sydney date.
+
+    Only our own token authorizes sending. A lost database reply never authorizes a send.
+    """
+    key = os.getenv("CIRCLE_DESTINATION_SLOT_KEY", "")
+    chat = chat_id.strip()
+    if len(key) < 32 or not re.fullmatch(r"[1-9][0-9]*", chat) or slot not in {"morning", "noon", "evening"}:
+        return None
+    token = str(uuid4())
+    try:
+        result = client.rpc("reserve_circle_destination_slot", {
+            "p_destination_hash": hmac.digest(key.encode(), chat.encode(), "sha256").hex(),
+            "p_day": now.astimezone(ZoneInfo(DEFAULT_ZONE)).date().isoformat(),
+            "p_slot": slot,
+            "p_token": token,
+        }).execute()
+    except Exception:  # Reservation might have succeeded. Do not send without proof.
+        LOGGER.warning("Scheduled Telegram reservation could not be read")
+        return None
+    return token if result.data == token else None
+
+
+def release_destination(client: Any, token: str) -> None:
+    """Use only when no part of this copy has been handed to Telegram."""
+    try:
+        client.rpc("release_circle_destination_slot", {"p_token": token}).execute()
+    except Exception:
+        LOGGER.warning("Scheduled Telegram reservation release could not be read")
 
 
 def _local_day_start(now: datetime, zone: str) -> datetime:

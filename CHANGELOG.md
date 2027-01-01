@@ -6,6 +6,14 @@ All notable changes to Lyra are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.1278.14] - 2027-01-01
+
+Telegram subscribers use the shared evening delivery reservation.
+
+### Changed
+
+- The subscriber send checks that the sign-up is active before each part and keeps the reservation when Telegram may already have received it.
+
 ## [0.1278.13] - 2027-01-01
 
 A fault that stopped the site from building is mended.
@@ -23060,7 +23068,8 @@ technology stocks. Runs on built-in demo data with zero setup.
 
 - Research software, not financial advice. See [`DISCLAIMER.md`](DISCLAIMER.md).
 
-[Unreleased]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1278.13...HEAD
+[Unreleased]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1278.14...HEAD
+[0.1278.14]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1278.13...v0.1278.14
 [0.1278.13]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1278.12...v0.1278.13
 [0.1278.12]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1278.11...v0.1278.12
 [0.1278.11]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1278.10...v0.1278.11

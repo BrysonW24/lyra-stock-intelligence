@@ -24,8 +24,9 @@ from __future__ import annotations
 import hashlib
 import hmac
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime, timezone
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import requests
 
@@ -48,6 +49,7 @@ from workers.stock_scanner.logger import get_logger
 from workers.stock_scanner.feedback import last_part_markup
 from workers.stock_scanner.fun_facts import FunFact, fact_html, fact_text
 from workers.stock_scanner.message_ledger import count_send
+from workers.stock_scanner.scheduled_send import DEFAULT_ZONE, release_destination, reserve_destination
 from workers.stock_scanner.telegram import send_telegram_message
 
 LOGGER = get_logger("stock_scanner.briefing_subscribers")
@@ -410,12 +412,27 @@ def mark_unsubscribed(client: Any, subscriber: Subscriber, reason: str) -> None:
     _stamp(client, subscriber.id, {"status": "unsubscribed", "unsubscribe_reason": reason, "unsubscribed_at": "now()", "last_error": None})
 
 
+def _active_telegram_subscription(client: Any, subscriber: Subscriber) -> bool:
+    try:
+        rows = (
+            client.table(TABLE).select("id").eq("id", subscriber.id)
+            .eq("channel", "telegram").eq("telegram_chat_id", subscriber.chat_id)
+            .eq("status", "active").limit(1).execute().data
+        )
+    except Exception:
+        LOGGER.warning("Could not recheck Telegram briefing consent")
+        return False
+    return bool(rows)
+
+
 def deliver_to_subscriber(
+    client: Any,
     subscriber: Subscriber,
     personal: PersonalBriefing,
     *,
     day_label: str,
     desk_notes: dict[str, str],
+    today: date,
     settings: Settings,
     silent: bool,
     generation_id: str | None = None,
@@ -425,7 +442,17 @@ def deliver_to_subscriber(
         if not settings.telegram_bot_token:
             return SubscriberDelivery(subscriber.id, "telegram", "failed", "TELEGRAM_BOT_TOKEN missing")
         messages = compose_subscriber_messages(personal, day_label=day_label, desk_notes=desk_notes, fun_fact=fun_fact)
+        now = datetime.now(timezone.utc)
+        if now.astimezone(ZoneInfo(DEFAULT_ZONE)).date() != today:
+            return SubscriberDelivery(subscriber.id, "telegram", "failed", "Briefing date is not current in Sydney")
+        token = reserve_destination(client, subscriber.chat_id, now, "evening")
+        if token is None:
+            return SubscriberDelivery(subscriber.id, "telegram", "failed", "Telegram briefing destination could not be reserved")
         for index, message in enumerate(messages):
+            if not _active_telegram_subscription(client, subscriber):
+                if index == 0:
+                    release_destination(client, token)
+                return SubscriberDelivery(subscriber.id, "telegram", "failed", "Telegram briefing consent could not be confirmed")
             # The feedback buttons point at the briefing's generation row; the webhook knows the
             # reader from the chat, so one row serves every subscriber's copy (feedback.py).
             delivery = send_telegram_message(
@@ -464,7 +491,7 @@ def deliver_to_subscribers(
     fun_fact: FunFact | None = None,
 ) -> SubscriberOutcome:
     """Send tonight's briefing to everyone who has not had today's yet, stamping each row as it goes.
-    Idempotent per day: the resend firing (an undelivered operator/user leg) skips anyone already served."""
+    The Telegram reservation also covers concurrent senders and copies whose outcome is uncertain."""
     attempted = reached = already = failed = unsubscribed = 0
     for subscriber in subscribers:
         if subscriber.last_sent_date == today:
@@ -472,7 +499,7 @@ def deliver_to_subscribers(
             continue
         attempted += 1
         delivery = deliver_to_subscriber(
-            subscriber, personalise(items, subscriber), day_label=day_label, desk_notes=desk_notes, settings=settings, silent=silent,
+            client, subscriber, personalise(items, subscriber), day_label=day_label, desk_notes=desk_notes, today=today, settings=settings, silent=silent,
             generation_id=generation_id, fun_fact=fun_fact,
         )
         count_send("briefing", delivery.channel, delivery.status)

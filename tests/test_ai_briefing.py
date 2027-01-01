@@ -447,6 +447,23 @@ def harness(monkeypatch):
 
     monkeypatch.setattr("workers.stock_scanner.scheduled_send.send_telegram_message", fake_send)
     monkeypatch.setattr(bs, "send_telegram_message", fake_send)
+    class FixedDateTime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return EVENING.astimezone(tz)
+
+    booked = set()
+
+    def reserve(_client, chat, now, slot):
+        key = (chat, now.date(), slot)
+        if key in booked:
+            return None
+        booked.add(key)
+        return "reserved"
+
+    monkeypatch.setattr(bs, "datetime", FixedDateTime)
+    monkeypatch.setattr(bs, "reserve_destination", reserve)
+
 
     def fake_email(**kwargs):
         state.emails.append(kwargs)
@@ -610,7 +627,7 @@ def test_run_is_a_no_op_without_the_flag_or_a_destination(harness, monkeypatch):
     assert ab.run(now=EVENING) == 0 and harness.research_calls == [], "no operator chat, no router, no subscriber channel: nowhere to send"
 
 
-def test_run_serves_subscribers_their_own_copy_and_resends_only_to_those_missed(harness):
+def test_run_serves_subscribers_and_does_not_retry_uncertain_telegram(harness):
     harness.db["briefing_subscribers"] = [
         {"id": "sub-1", "token": "t1", "channel": "telegram", "telegram_chat_id": "777", "topics": ["holdings"], "holdings": ["NVDA"], "status": "active", "sent_count": 0},
         {"id": "sub-2", "token": "t2", "channel": "email", "email": "friend@example.com", "topics": ["agi-infrastructure"], "holdings": [], "status": "active", "sent_count": 3},
@@ -625,16 +642,16 @@ def test_run_serves_subscribers_their_own_copy_and_resends_only_to_those_missed(
     assert (first["payload"]["subscribers_attempted"], first["payload"]["subscribers_reached"], first["payload"]["subscribers_failed"]) == (2, 0, 2)
     assert harness.db["briefing_subscribers"][0]["last_error"] == "Telegram API HTTP 502" and "last_sent_date" not in harness.db["briefing_subscribers"][0]
 
-    # The next firing resends from the ledger: the research is not repeated and every subscriber is served once.
+    # The next firing reuses the research and can still serve email. The Telegram outcome was uncertain.
     harness.telegram_result = lambda chat_id: TelegramResult(sent_status="failed", error_message="Telegram API HTTP 502") if chat_id == "chat-1" else TelegramResult(sent_status="sent")
     harness.email_result = None
     assert ab.run(now=EVENING + timedelta(hours=1)) == 0
     assert len(harness.research_calls) == 1
     second = harness.db["stock_scanner_runs"][1]
     assert second["status"] == "success" and second["payload"]["date"] == "2026-10-07" and second["payload"]["reason"] == "resend"
-    assert (second["payload"]["operator_delivered"], second["payload"]["users_reached"], second["payload"]["subscribers_reached"]) == (False, 0, 2), "subscribers alone make the briefing delivered"
+    assert (second["payload"]["operator_delivered"], second["payload"]["users_reached"], second["payload"]["subscribers_reached"]) == (False, 0, 1), "email alone makes the briefing delivered"
     telegram = [s for s in harness.sent if s["chat_id"] == "777"]
-    assert len(telegram) == 2 and telegram[-1]["token"] == "app-bot" and telegram[-1]["parse_mode"] == "HTML", "the app's bot, not the operator's"
+    assert len(telegram) == 1 and telegram[-1]["token"] == "app-bot" and telegram[-1]["parse_mode"] == "HTML", "the app's bot, not the operator's"
     message = telegram[-1]["message"]
     assert message.startswith("🗞️ <b>Lyra AI briefing</b> · Wed 7 Oct\n<i>1 item touches your holdings (NVDA).</i>")
     assert "📌 <b>Your holdings</b>\n\n☢️ <b>Constellation (Nasdaq: CEG)</b>" in message and message.endswith("Reply STOP to unsubscribe · Research, not advice.")
@@ -642,11 +659,11 @@ def test_run_serves_subscribers_their_own_copy_and_resends_only_to_those_missed(
     assert len(harness.emails) == 2 and harness.emails[-1]["to"] == "friend@example.com" and harness.emails[-1]["api_key"] == "re_test"
     assert harness.emails[-1]["subject"] == "Lyra AI briefing · Wed 7 Oct: Constellation"
     assert "https://lyra.example/api/subscribe/unsubscribe?id=sub-2&amp;sig=" in harness.emails[-1]["html_body"]
-    assert harness.db["briefing_subscribers"][0]["last_sent_date"] == "2026-10-07" and harness.db["briefing_subscribers"][1]["sent_count"] == 4
+    assert "last_sent_date" not in harness.db["briefing_subscribers"][0] and harness.db["briefing_subscribers"][1]["sent_count"] == 4
 
     # A third firing finds the day on the ledger - nobody hears from Lyra twice.
     assert ab.run(now=EVENING + timedelta(hours=2)) == 0
-    assert len([s for s in harness.sent if s["chat_id"] == "777"]) == 2 and len(harness.emails) == 2
+    assert len([s for s in harness.sent if s["chat_id"] == "777"]) == 1 and len(harness.emails) == 2
 
 
 # ------------------------------------------------------------------------------------------
