@@ -12,6 +12,7 @@ import { LogoTile } from '@/components/LogoTile';
 import { PageHeader } from '@/components/ScreenKitForms';
 import { ResearchCheck } from '@/components/themes/ResearchCheck';
 import { writtenDay } from '@/lib/local-day';
+import type { FilingQuestions } from '@/lib/theme-filings';
 import { fundCount, linesOf, PARTS, sourcesOf, tileBlock, type PartId, type Source, type ThemeFacts } from '@/lib/theme-facts';
 import { FACT_ICONS } from './fact-icons';
 import { Face, FactBlocks, Lines, type FactContext } from './FactBlocks';
@@ -24,6 +25,8 @@ export interface ThemePageProps {
   name: string;
   companies: FactContext['companies'];
   opens: FactContext['opens'];
+  /** What new SEC filings put in question, for the part that lists the open questions. */
+  filings?: FilingQuestions | null;
 }
 
 const counted = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
@@ -122,7 +125,7 @@ export function allLabel(label: string, companies: number): string {
   return label.replace('{n}', String(companies));
 }
 
-export function ThemePart({ facts, name, companies, opens, part: id }: ThemePageProps & { part: PartId }) {
+export function ThemePart({ facts, name, companies, opens, filings, part: id }: ThemePageProps & { part: PartId }) {
   const at = PARTS.findIndex((part) => part.id === id);
   const part = facts.parts[id];
   const next = PARTS[at + 1];
@@ -137,7 +140,7 @@ export function ThemePart({ facts, name, companies, opens, part: id }: ThemePage
       <FactBlocks blocks={part.blocks} context={{ slug: facts.slug, all, companies, opens }} />
       <Notes notes={part.notes} />
       <CameFrom credit={part.credit} checked={facts.checked} sources={sourcesOf(facts, part.blocks)} />
-      {id === 'what-could-go-wrong' && <ResearchCheck slug={facts.slug} />}
+      {id === 'what-could-go-wrong' && <ResearchCheck slug={facts.slug} filings={filings} />}
       {next ? (
         <Link href={`/themes/${facts.slug}/${next.id}`} className="flex min-h-[48px] items-center justify-between gap-[12px] rounded-control border border-line-strong bg-panel px-[16px] text-body font-medium text-ink hover:bg-well lg:hidden">
           {`Next: ${next.name}`}

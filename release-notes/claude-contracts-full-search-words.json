@@ -1,0 +1,7 @@
+{
+  "title": "Government contracts says when every search answered",
+  "highlights": [
+    "When every company search answers but one company has more contracts than Lyra reads at once, Government contracts now says all of them answered and names that company, instead of counting it as if a search had failed."
+  ],
+  "bump": "patch"
+}

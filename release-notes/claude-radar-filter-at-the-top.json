@@ -1,0 +1,7 @@
+{
+  "title": "Filter and sort is at the top of Today's scan",
+  "highlights": [
+    "On Today's scan, Filter and sort now sits beside All, Strong and Forming, above the list, so you no longer scroll past the first six names to reach it. Show all stays under the list."
+  ],
+  "bump": "patch"
+}

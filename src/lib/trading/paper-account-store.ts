@@ -14,10 +14,13 @@ import { priceDayOf } from '@/lib/price-as-of';
 import { getDashboardData } from '@/lib/data';
 import { DEFAULT_PAPER_STARTING_CASH } from '@/lib/edge/costs';
 import { tradingCurrency } from '@/lib/fx';
+import { exchangeOf } from '@/lib/market-calendar';
 import { deviceBook, DEVICE_CURRENCY, type DeviceBook } from './device-book';
 import { maybeFlagPositionMove, DEMO_OWNER } from './notifications-store';
 import { currencyCostOn, paperRates } from './paper-money';
 import { siteHasAccounts } from './site-accounts';
+import { buyBecame, exchangeDay, heldInLaterShares, type SavedBuy, type SplitsOf } from './trade-splits';
+import { readTradeSplits } from './trade-splits-read';
 import type { FinishedLine, WaitingLine } from './waiting-orders';
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -59,7 +62,26 @@ export interface RecordedFill {
   quantity: number;
   fillPrice: number;
   simulatedFee: number;
+  /** The trading day the price is from, where it is known. */
+  priceDay?: string | null;
 }
+
+type BookPosition = DeviceBook['positions'][number];
+
+/** The buys a position is made of. One from before they were kept apart stands as a single buy on the day it was opened. */
+const buysOf = (p: BookPosition): NonNullable<BookPosition['buys']> => p.buys ?? [{ quantity: p.quantity, price: p.avgEntryPrice, at: p.openedAt }];
+
+/** One more buy. Two at a price from the same day split alike, so they are kept as one and the book stays small. */
+function withBuy(p: BookPosition, buy: { quantity: number; price: number; at: string; priceDay?: string }): NonNullable<BookPosition['buys']> {
+  const buys = buysOf(p);
+  const same = buy.priceDay ? buys.find((each) => each.priceDay === buy.priceDay) : undefined;
+  if (!same) return [...buys, buy];
+  const quantity = same.quantity + buy.quantity;
+  return buys.map((each) => (each === same ? { ...same, quantity, price: (same.price * same.quantity + buy.price * buy.quantity) / quantity } : each));
+}
+
+const savedBuys = (p: BookPosition): SavedBuy[] =>
+  buysOf(p).map((buy) => ({ symbol: p.symbol, quantity: buy.quantity, entry_price: buy.price, entry_time: buy.at, price_day: buy.priceDay }));
 
 export interface ClosedTrade {
   symbol: string;
@@ -73,19 +95,21 @@ export interface ClosedTrade {
 /**
  * Close a position at the exit price (full close). Computes realised P/L net of entry + exit fees,
  * records a closed round-trip trade, and removes the position. Returns the closed trade, or null when
- * there is nothing to close.
+ * there is nothing to close. `held`: the holding in the shares of the exit
+ * price's day, as the account reads it, for a share that has split since the buy. Without it, as it was bought.
  */
-export function closePaperPosition(symbol: string, exitPrice: number, exitFee: number): ClosedTrade | null {
+export function closePaperPosition(symbol: string, exitPrice: number, exitFee: number, held?: { quantity: number; avgEntryPrice: number }): ClosedTrade | null {
   const book = deviceBook();
   const key = symbol.toUpperCase();
   const p = book?.positions.find((position) => position.symbol === key);
   if (!book || !p || p.quantity <= 0) return null;
-  const gross = (exitPrice - p.avgEntryPrice) * p.quantity;
+  const { quantity, avgEntryPrice } = held ?? p;
+  const gross = (exitPrice - avgEntryPrice) * quantity;
   const realised = round2(gross - p.totalFees - exitFee);
   const trade: ClosedTrade = {
     symbol: p.symbol,
-    quantity: p.quantity,
-    entryPrice: round2(p.avgEntryPrice),
+    quantity,
+    entryPrice: round2(avgEntryPrice),
     exitPrice: round2(exitPrice),
     realisedPnl: realised,
     openedAt: p.openedAt,
@@ -134,18 +158,24 @@ export function recordPaperFill(fill: RecordedFill): void {
   book.fills += 1;
   const key = fill.symbol.toUpperCase();
   const existing = book.positions.find((position) => position.symbol === key);
+  const at = new Date().toISOString();
+  const buy = { quantity: fill.quantity, price: fill.fillPrice, at, ...(fill.priceDay ? { priceDay: fill.priceDay } : {}) };
   if (fill.side === 'buy') {
     if (existing) {
       const totalQty = existing.quantity + fill.quantity;
       const avg = (existing.avgEntryPrice * existing.quantity + fill.fillPrice * fill.quantity) / totalQty;
-      Object.assign(existing, { quantity: totalQty, avgEntryPrice: round2(avg), totalFees: round2(existing.totalFees + fill.simulatedFee) });
+      Object.assign(existing, { quantity: totalQty, avgEntryPrice: round2(avg), totalFees: round2(existing.totalFees + fill.simulatedFee), buys: withBuy(existing, buy) });
     } else {
-      book.positions.push({ symbol: key, quantity: fill.quantity, avgEntryPrice: fill.fillPrice, totalFees: fill.simulatedFee, openedAt: new Date().toISOString() });
+      book.positions.push({ symbol: key, quantity: fill.quantity, avgEntryPrice: fill.fillPrice, totalFees: fill.simulatedFee, openedAt: at, buys: [buy] });
     }
   } else if (existing) {
     const remaining = existing.quantity - fill.quantity;
     if (remaining <= 0) book.positions = book.positions.filter((position) => position !== existing);
-    else Object.assign(existing, { quantity: remaining, totalFees: round2(existing.totalFees + fill.simulatedFee) });
+    else {
+      const part = remaining / existing.quantity;
+      const buys = buysOf(existing).map((each) => ({ ...each, quantity: each.quantity * part }));
+      Object.assign(existing, { quantity: remaining, totalFees: round2(existing.totalFees + fill.simulatedFee), buys });
+    }
   }
 }
 
@@ -212,6 +242,8 @@ export interface PaperAccountSummary {
   /** Orders still waiting, oldest first, and the practice cash they keep back. Absent when there are none. */
   waiting?: WaitingLine[];
   setAside?: number;
+  /** With no trade and nothing waiting: an order was placed before, so what the account starts with is fixed. Left out as well when that could not be read. */
+  ordered?: true;
   /** Limit buys that were bought or ended in the last month, newest first. Only the practice account's own page asks for them. */
   finished?: FinishedLine[];
   /** Which orders are over could not be read, so none are listed. That is not the same as none. */
@@ -237,23 +269,39 @@ export function withPriceSessions(summary: PaperAccountSummary, data: Parameters
   return { ...summary, ...(dated ? { positions } : {}), ...(sessions.length ? { priceSessions: sessions } : {}) };
 }
 
-/** Mark the open positions to the latest scan price and roll up the account analytics. */
-export async function getPaperAccountSummary(): Promise<PaperAccountSummary> {
+/**
+ * Mark the open positions to the latest scan price and roll up the account analytics. A share that has split since a buy
+ * is counted in the shares of its price's day, as in a signed-in reader's account. `selling` is as it is there too.
+ */
+export async function getPaperAccountSummary(selling?: string): Promise<PaperAccountSummary> {
   const book = deviceBook();
   if (!book) return { ...emptyPaperAccountSummary(), currency: DEVICE_CURRENCY };
   const data = await getDashboardData();
-  const priceOf = (symbol: string) => markPrice(data.signals.find((s) => s.symbol === symbol));
+  const signalOf = (symbol: string) => data.signals.find((s) => s.symbol === symbol);
+  // With no price it is valued at what was paid, and no split is asked about.
+  const became = (row: SavedBuy, splitsOf: SplitsOf) => {
+    const signal = signalOf(row.symbol);
+    return signal && markPrice(signal) ? buyBecame(row, priceDayOf(signal) ?? exchangeDay(new Date(), exchangeOf(row.symbol)), splitsOf) : 1;
+  };
 
   // As in a signed-in reader's account: each share is in its own currency, and a total only holds what has a rate.
   const sales = [...book.closed, ...book.older];
-  const rates = await paperRates([...book.positions, ...sales].map((row) => row.symbol), DEVICE_CURRENCY);
+  const [rates, splitsOf] = await Promise.all([
+    paperRates([...book.positions, ...sales].map((row) => row.symbol), DEVICE_CURRENCY),
+    readTradeSplits(book.positions.flatMap(savedBuys).filter((row) => became(row, () => null) === null).map((row) => row.symbol), selling),
+  ]);
   const notCounted = new Set<string>();
 
   let totalInvested = 0;
   let marketValue = 0;
   let totalPnl = 0;
-  const positions = book.positions.map((p) => {
-    const currentPrice = priceOf(p.symbol) || p.avgEntryPrice;
+  const positions = book.positions.map(({ symbol, quantity: bought, avgEntryPrice: paid, totalFees, openedAt, buys }) => {
+    const rows = savedBuys({ symbol, quantity: bought, avgEntryPrice: paid, totalFees, openedAt, buys });
+    const held = heldInLaterShares({ quantity: bought, average_price: paid }, rows, rows.map((row) => became(row, splitsOf)));
+    const p = { symbol, quantity: held?.quantity ?? bought, avgEntryPrice: held?.average_price ?? paid, totalFees, openedAt };
+    // A price from after a split that could not be read is not set against what was paid before it.
+    const price = held ? markPrice(signalOf(symbol)) : 0;
+    const currentPrice = price || p.avgEntryPrice;
     const rate = rates.perUnit(p.symbol);
     const cost = p.avgEntryPrice * p.quantity * (rate ?? 1);
     const mv = currentPrice * p.quantity * (rate ?? 1);
@@ -267,7 +315,7 @@ export async function getPaperAccountSummary(): Promise<PaperAccountSummary> {
     }
     const unrealisedPnlPct = cost > 0 ? round2((unrealisedPnl / cost) * 100) : 0;
     // Raise a flag when a position crosses a fresh ±5% band (deduped inside the store). It goes in this same book.
-    maybeFlagPositionMove(DEMO_OWNER, p.symbol, unrealisedPnlPct);
+    if (held) maybeFlagPositionMove(DEMO_OWNER, p.symbol, unrealisedPnlPct);
     return {
       ...p,
       currentPrice: round2(currentPrice),
@@ -275,7 +323,8 @@ export async function getPaperAccountSummary(): Promise<PaperAccountSummary> {
       unrealisedPnl,
       unrealisedPnlPct,
       // No scan price: the mark above is the entry price, so the P/L is fees only and not a measurement.
-      ...(priceOf(p.symbol) ? {} : { priceMissing: true }),
+      ...(price ? {} : { priceMissing: true }),
+      ...(held ? {} : { splitsUnread: true }),
       currency: tradingCurrency(p.symbol),
       ...(rate === null ? { notCounted: true } : {}),
       ...(saleCurrencyCost ? { saleCurrencyCost } : {}),
@@ -291,8 +340,8 @@ export async function getPaperAccountSummary(): Promise<PaperAccountSummary> {
   }));
   // Equity = starting cash + locked-in realised P/L + open unrealised P/L.
   const equity = round2(STARTING_PAPER_CASH + analytics.realisedPnl + unrealisedPnl);
-  // A total with a share left out of it is not a point on the account's line.
-  if (!notCounted.size) snapshotEquity(book, equity);
+  // A total with a share left out of it is not a point on the account's line, nor is one with a share whose splits were not read.
+  if (!notCounted.size && !positions.some((position) => position.splitsUnread)) snapshotEquity(book, equity);
   return withPriceSessions({
     positions: positions.sort((a, b) => b.marketValue - a.marketValue),
     totalInvested: round2(totalInvested),

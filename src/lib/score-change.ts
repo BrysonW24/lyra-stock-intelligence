@@ -136,6 +136,18 @@ export function partsAfter(signal: ScoreChangeRow | undefined): string {
 const endOf = (at: string) => (at.length === 10 ? at : `${new Date(at).toISOString().slice(0, 16).replace('T', ' ')} UTC`);
 
 /**
+ * A rule as a model is given it: its points before and after, as the stock page shows them, and whether the test it
+ * names is still met. A rule's name says what earns the points. Written as "Volume higher than the day before -5" it
+ * read as what happened, and an answer said volume "was higher than the day before" on a day the rule stopped being
+ * true (live walk of 1 January 2027).
+ */
+function ruleWords({ rule, words, before, after }: FactorChange['rules'][number]): string {
+  const most = SCORE_RULES.find((each) => each.key === rule)?.max;
+  const met = after === 0 ? ', so this test is no longer met' : before === 0 && after === most ? ', so this test is now met' : '';
+  return `rule "${words}": ${before} to ${after} points${met}`;
+}
+
+/**
  * What the stock page says about a change, on one line for Ask: the two days, then each part that moved with its
  * rules and readings. When the change is not split, the reason. Null for a sample row or a name with no score.
  */
@@ -144,7 +156,7 @@ export function changeFacts(signal: ScoreChangeRow): string | null {
   if (!change) return whyNotSplit(signal);
   const moved = change.changes.filter(({ points }) => points !== 0);
   const parts = moved.map(({ key, points, rules, reading }) => {
-    const behind = [...rules.map((rule) => `${rule.words} ${signedPoints(rule.points)}`), ...(reading ? [reading] : [])];
+    const behind = [...rules.map(ruleWords), ...(reading ? [reading] : [])];
     return `${FACTOR_NAMES[key]} ${signedPoints(points)}${behind.length ? ` (${behind.join('; ')})` : ''}`;
   });
   return `Score change from ${endOf(change.from)} to ${endOf(change.to)}: ${parts.length ? parts.join(', ') : 'no part gained or lost points'}.`;

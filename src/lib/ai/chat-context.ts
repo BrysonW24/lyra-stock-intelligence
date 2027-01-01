@@ -434,7 +434,9 @@ function namedPublicClose(s: SignalRow, now: Date): string | null {
   const currency = tradingCurrency(s.symbol);
   if (s.sample || s.priceFinal !== true || !currency || !Number.isFinite(s.close) || s.close <= 0 ||
       !day || !Number.isFinite(now.getTime()) || day !== lastFinishedSession(s.symbol, now)) return null;
-  const price = s.close.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 6 });
+  // To the cent, as the card under the answer draws it. A source's close can carry noise past the cent (134.850006),
+  // and an answer copies a figure digit for digit. Under a dollar, four places, so a small price is not made 0.00.
+  const price = s.close.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: s.close >= 1 ? 2 : 4 });
   return `Lyra scan close on ${day}: ${currency} ${price} per share`;
 }
 
@@ -484,7 +486,7 @@ function askedNameLines(signals: SignalRow[], asked: string[], solo: boolean, he
       ];
       return details.filter(Boolean).join('. ');
     }),
-    "Asked why a score changed, give the parts under 'Score change' with their two days, as the name's own page does. When the line says the change is not split, say that. Never give another reason for it.",
+    "Asked why a score changed, give the parts under 'Score change' with their two days, as the name's own page does. When the line says the change is not split, say that. Never give another reason for it. A rule in quotes there is a test the score applies, not a thing that happened: say it is no longer met, or now met, as the line does, and never give its name as what the price, the volume or an indicator did.",
     "A name with reasons is one to watch: Home's Ones to watch list and its own page show those reasons, so give them when asked why it is there. Lyra does not know why a price moved: give the move, say so, and never say a dated item caused it or did not.",
   ];
 }

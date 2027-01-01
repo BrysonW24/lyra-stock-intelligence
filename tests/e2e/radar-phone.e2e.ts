@@ -35,7 +35,17 @@ test('/radar phone chips and the filter sheet fit without making the page slide 
   await expect(chips.filter({ hasText: 'Forming' })).toHaveAttribute('aria-pressed', 'true');
   await chips.filter({ hasText: 'All' }).click();
 
-  await page.getByRole('button', { name: 'Filter and sort' }).click();
+  // Filter and sort follows the last chip, over the list, and fits as they do.
+  const filter = page.getByRole('button', { name: 'Filter and sort' });
+  fitsAndTaps(await measure(filter));
+  const firstRow = page.locator('main li:has(> button)').first();
+  expect((await filter.boundingBox())!.y).toBeLessThan((await firstRow.boundingBox())!.y);
+  // At the common phone width there is room for it on the chips' second line, so the list does not move down.
+  await page.setViewportSize({ width: 375, height: 800 });
+  expect((await filter.boundingBox())!.y).toBeCloseTo((await chips.last().boundingBox())!.y, 0);
+  await page.setViewportSize({ width: 320, height: 800 });
+
+  await filter.click();
   const sheet = page.getByRole('dialog', { name: 'Filter and sort' });
   const only = sheet.getByRole('group', { name: 'Show only' }).getByRole('button');
   await expect(only).toHaveText([
