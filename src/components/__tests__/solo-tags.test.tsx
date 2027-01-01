@@ -110,6 +110,25 @@ describe('the Explore menu on Solo', () => {
   });
 });
 
+describe("the menu's foot", () => {
+  const foot = () => [...document.querySelectorAll('[data-menu-foot] a, [data-menu-foot] button')].map((entry) => entry.textContent);
+  const withYours = () =>
+    render(<ExploreMenu items={menuPages(false)} buckets={NAV_BUCKETS} isActive={() => false} pinned={[]} onNavigate={() => {}} onFeedback={() => {}} yourFeedback />);
+
+  it('is a list of rows on a phone, so no entry is left alone on a second line', () => {
+    wide(true);
+    withYours();
+    expect(foot()).toEqual(['Scan list', "What's new", 'Send feedback', 'Your feedback']);
+    expect(document.querySelectorAll('[data-menu-foot] li')).toHaveLength(4);
+  });
+
+  it('is one line of words on a laptop', () => {
+    withYours();
+    expect(foot()).toEqual(['Scan list', "What's new", 'Send feedback', 'Your feedback']);
+    expect(document.querySelectorAll('[data-menu-foot] li')).toHaveLength(0);
+  });
+});
+
 describe('what the tags were read from: each loader, with no store', () => {
   it('Rising names and AI models get the built-in example run, marked as one', async () => {
     expect((await loadEmergingWinnerQueue()).demo).toBe(true);
