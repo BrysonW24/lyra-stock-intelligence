@@ -56,3 +56,18 @@ describe('a day of headlines for the market story', () => {
     for (const table of ['news_items', 'ticker_news_map']) await expect(newsOfDay(broken(table), FROM, TO, 200)).rejects.toThrow('stored news read failed');
   });
 });
+
+it('attaches tags only to the matching dated permalink, never another article under that headline', async () => {
+  const own = story('One company issues results', 2);
+  const other = story('One company issues results', 1);
+  const rows = await newsOfDay(fakeSupabase({
+    news_items: [own, other],
+    ticker_news_map: [tag('AMD', other), tag('NVDA', own)],
+  }) as unknown as SupabaseLike, FROM, TO, 200);
+  expect(rows.map(row => [row.url, row.tickers])).toEqual([[own.url, ['NVDA']], [other.url, ['AMD']]]);
+  const ambiguous = await newsOfDay(fakeSupabase({
+    news_items: [own, { ...own, id: 'ambiguous', url: 'https://news.example/another' }],
+    ticker_news_map: [tag('NVDA', own)],
+  }) as unknown as SupabaseLike, FROM, TO, 200);
+  expect(ambiguous.map(row => row.tickers)).toEqual([[], []]);
+});

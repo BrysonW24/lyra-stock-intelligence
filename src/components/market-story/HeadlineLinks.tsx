@@ -16,9 +16,9 @@ const openable = <T extends HeadlineLink>(links: readonly T[] | undefined): T[] 
 function OutletLinks({ links, zone, zoneWords }: { links: DisputedReport[]; zone?: string; zoneWords?: string }) {
   return (
     <>
-      {links.map(({ name, url, publishedAt, symbols }) => (
+      {links.map(({ name, url, publishedAt, symbols, relatedTitle, credit }) => (
         <a key={url} href={url} target="_blank" rel="noopener noreferrer" className="flex min-h-[44px] items-center break-words text-blue-info underline underline-offset-2">
-          <span className="min-w-0">{symbols?.length ? `${symbols.join(', ')} · ` : ''}{name} · {formatInZone(publishedAt, validTimezone(zone) ?? DEFAULT_DAY_ZONE)}{zoneWords ? ` ${zoneWords}` : ''}</span>
+          <span className="min-w-0">{symbols?.length ? `${symbols.join(', ')} · ` : ''}{relatedTitle ? relatedTitle + " · " : ""}{name}{credit ? ` · ${credit}` : ''} · {formatInZone(publishedAt, validTimezone(zone) ?? DEFAULT_DAY_ZONE)}{zoneWords ? ` ${zoneWords}` : ''}</span>
         </a>
       ))}
     </>
@@ -30,10 +30,11 @@ function OutletLinks({ links, zone, zoneWords }: { links: DisputedReport[]; zone
 export function HeadlineLinks({ links, zone, zoneWords }: { links?: HeadlineLink[]; zone?: string; zoneWords?: string }) {
   const safe = openable(links);
   if (!safe.length) return null;
+  const credited = safe.every(link => link.credit);
   return (
     <details className="min-w-0 pb-2 text-small text-ink-2">
-      <summary className="min-h-[44px] cursor-pointer py-3 font-medium">Same headline elsewhere</summary>
-      <p className="text-ink-3">These outlets may share the same report.</p>
+      <summary className="min-h-[44px] cursor-pointer py-3 font-medium">{credited ? 'Article credits' : safe.some(link => link.relatedTitle) ? 'Other reporting on this development' : 'Same headline elsewhere'}</summary>
+      {!credited ? <p className="text-ink-3">These outlets may share the same report.</p> : null}
       <OutletLinks links={safe} zone={zone} zoneWords={zoneWords} />
     </details>
   );

@@ -47,6 +47,8 @@ export interface TickerIntelProps {
   newsReadAt?: string | null;
   /** A later read took other companies' news and not all of this one's: stories since `newsReadAt` may be missing. */
   newsBehind?: true;
+  /** The articles behind some of the returned tags could not be read. */
+  newsIncomplete?: true;
   /** The page's own data mode - sample content may only render on the demo tour. */
   pageMode: 'demo' | 'solo' | 'supabase';
 }

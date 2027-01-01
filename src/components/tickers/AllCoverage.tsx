@@ -37,10 +37,11 @@ function MoreRow({ name, second, onPress }: { name: string; second?: string; onP
 }
 
 /** One day, or one week, as a row that opens in place: its count, then its headlines. */
-function DayRow({ bar, stories, held, linked, open, onPress }: { bar: TalkBar; stories: readonly TalkStory[]; held: boolean; linked: boolean; open: boolean; onPress: () => void }) {
+function DayRow({ bar, stories, emptyReason, open, onPress }: { bar: TalkBar; stories: readonly TalkStory[]; emptyReason: Parameters<typeof NoHeadlines>[0]['why']; open: boolean; onPress: () => void }) {
   const [all, setAll] = useState(false);
   const own = stories.filter(({ day }) => day >= bar.from && day <= bar.to);
-  const count = bar.stories ?? 0;
+  const count = bar.stories;
+  if (count === null) return null;
   const shown = all ? own : own.slice(0, FEW);
   return (
     <li className="border-b border-line last:border-b-0">
@@ -55,7 +56,7 @@ function DayRow({ bar, stories, held, linked, open, onPress }: { bar: TalkBar; s
         <ul aria-label={`Headlines, ${barDays(bar)}`} className="[&>li:last-child]:border-b-0">
           {shown.map((story) => <StoryRow key={`${story.title}|${story.outlet}`} story={story} />)}
           {own.length > shown.length ? <MoreRow name={`All ${own.length} from ${bar.from === bar.to ? 'this day' : 'this week'}`} onPress={() => setAll(true)} /> : null}
-          {own.length === 0 ? <NoHeadlines why={!linked ? 'unread' : held ? 'none' : 'gone'} days={barDays(bar)} /> : null}
+          {own.length === 0 ? <NoHeadlines why={emptyReason} days={barDays(bar)} /> : null}
           {all && own.length < count ? <li className="py-[8px] text-small text-ink-3">{`The newest ${own.length} of ${count}.`}</li> : null}
         </ul>
       ) : null}
@@ -68,7 +69,7 @@ function DayRow({ bar, stories, held, linked, open, onPress }: { bar: TalkBar; s
  * dates, one switch for both, then the unusual days. Any day can be picked: it opens at the top of the list if it is not
  * one of them already.
  */
-function OverTime({ symbol, days, closes, stories, firstHeld, linked, usualSaid }: { symbol: string; days: readonly TalkDay[]; closes: ReadonlyArray<number | null> | null; stories: readonly TalkStory[]; firstHeld: string | null; linked: boolean; usualSaid: string }) {
+function OverTime({ symbol, days, closes, stories, firstHeld, lastHeld, linked, usualSaid }: { symbol: string; days: readonly TalkDay[]; closes: ReadonlyArray<number | null> | null; stories: readonly TalkStory[]; firstHeld: string | null; lastHeld: string | null; linked: boolean; usualSaid: string }) {
   // Kept with the page's place in history, so Back from a story finds the time shown, the day picked and the list as
   // they were left. A kept day counts only while it is one of the days counted here.
   const [span, setSpan] = useKeptChoice<TalkSpan>('coverage.span', '3M', keptSpan);
@@ -90,11 +91,20 @@ function OverTime({ symbol, days, closes, stories, firstHeld, linked, usualSaid 
   // The picked day is always in the list, even past the few it starts with.
   const listed = loud.filter((bar, place) => every || place < DAYS_LISTED || bar === pickedBar);
   const dates = `${shortDayWords(shown[0]!.day)} to ${shortDayWords(shown.at(-1)!.day)}`;
+  const anyRead = counted.length > 0;
+  const coverage = anyRead ? storiesWords(total) : 'Coverage unavailable';
   const heard = [
-    `Stories about ${symbol} ${week ? 'a week' : 'a day'}, ${dates}: ${storiesWords(total)}.`,
-    loud.length === 0 ? 'No unusual day.' : `Unusual: ${loud.map((bar) => `${barDays(bar)} ${bar.stories}`).join(', ')}.`,
+    `Stories about ${symbol} ${week ? 'a week' : 'a day'}, ${dates}: ${coverage}.`,
+    ...(loud.length > 0 ? [`Unusual: ${loud.map((bar) => `${barDays(bar)} ${bar.stories}`).join(', ')}.`]
+      : anyRead ? ['No unusual day among the days read.'] : []),
     ...(week || usual === null ? [] : [`Usually ${usualSaid} a day.`]),
   ].join(' ');
+  const emptyReason = (bar: TalkBar) => {
+    if (!linked) return 'unread';
+    if (firstHeld && bar.to < firstHeld) return 'gone';
+    if (firstHeld && lastHeld && bar.from >= firstHeld && bar.to <= lastHeld) return 'none';
+    return 'outside';
+  };
   const change = (next: TalkSpan) => {
     setSpan(next);
     setPicked(null);
@@ -103,7 +113,7 @@ function OverTime({ symbol, days, closes, stories, firstHeld, linked, usualSaid 
   return (
     <section aria-label="Stories over time" data-testid="talk-over-time" className={CARD}>
       <div className="pt-[16px]">
-        <HeadlineFigure label={`In ${LABEL[span]}`} value={storiesWords(total)} note={counted.length === shown.length ? dates : `${dates}, ${counted.length} of ${shown.length} days read`} />
+        <HeadlineFigure label={`In ${LABEL[span]}`} value={coverage} note={counted.length === shown.length ? dates : `${dates}, ${counted.length} of ${shown.length} days read`} />
       </div>
       <div className="mt-[8px]"><SpanSwitch label="Time shown" value={span} onChange={change} options={(Object.keys(TALK_SPANS) as TalkSpan[]).map((value) => ({ value, label: value }))} /></div>
       <h3 className={`mt-[8px] ${kitLabelClass}`}>Price, US$</h3>
@@ -119,10 +129,10 @@ function OverTime({ symbol, days, closes, stories, firstHeld, linked, usualSaid 
       <h3 className={TITLE}>{week ? 'Weeks with an unusual day' : 'Unusual days'}</h3>
       <ul>
         {[...top, ...listed].map((bar) => (
-          <DayRow key={bar.from} bar={bar} stories={stories} held={firstHeld !== null && bar.to >= firstHeld} linked={linked} open={bar.from === picked} onPress={() => setPicked(bar.from === picked ? null : bar.from)} />
+          <DayRow key={bar.from} bar={bar} stories={stories} emptyReason={emptyReason(bar)} open={bar.from === picked} onPress={() => setPicked(bar.from === picked ? null : bar.from)} />
         ))}
         {loud.length > listed.length ? <MoreRow name={`All ${loud.length} ${week ? 'weeks' : 'unusual days'}`} onPress={() => setEvery(true)} /> : null}
-        {loud.length === 0 ? <li className="py-[12px] text-sub text-ink-2">{usual === null ? 'None can be marked until there is a usual.' : `None in ${LABEL[span]}.`}</li> : null}
+        {loud.length === 0 ? <li className="py-[12px] text-sub text-ink-2">{!anyRead ? 'No days in this period were read.' : usual === null ? 'None can be marked until there is a usual.' : 'None on the days read.'}</li> : null}
       </ul>
     </section>
   );
@@ -136,7 +146,7 @@ function Stories({ stories, total, linked, days }: { stories: readonly TalkStory
     <section aria-label="Stories, newest first" data-testid="talk-stories" className={CARD}>
       <h2 className={TITLE}>Stories, newest first</h2>
       <ul>
-        {stories.length === 0 ? <NoHeadlines why={linked ? 'none' : 'unread'} days="" /> : shown.map((story) => <StoryRow key={`${story.title}|${story.outlet}`} story={story} />)}
+        {stories.length === 0 ? <NoHeadlines why={linked ? 'none' : 'unread'} days={days} /> : shown.map((story) => <StoryRow key={`${story.title}|${story.outlet}`} story={story} />)}
         {stories.length > shown.length ? <MoreRow name={`All ${storiesWords(total)}`} second={days} onPress={() => setAll(true)} /> : null}
       </ul>
       {all && stories.length < total ? <p className="py-[8px] text-small text-ink-3">{`The newest ${stories.length} of ${total}.`}</p> : null}
@@ -154,7 +164,7 @@ function Outlets({ outlets, days }: { outlets: readonly Outlet[]; days: string }
   return (
     <section aria-label="Who is talking about it" data-testid="talk-outlets" className={CARD}>
       <h2 className={TITLE}>Who is talking about it</h2>
-      <p className="text-xs text-ink-3">{`Stories from ${days}`}</p>
+      <p className="text-xs text-ink-3">{`Stories from ${days}`}. Grouped by feed source.</p>
       <ul className="grid gap-[12px] py-[12px]">
         {shown.map(({ name, stories }) => (
           <li key={name}>
@@ -179,7 +189,7 @@ function Outlets({ outlets, days }: { outlets: readonly Outlet[]; days: string }
  * All coverage of one company. On a phone the order is the picture, the stories, who runs them, then against others; on
  * a laptop the outlets and the stories stand beside the other two, as drawn.
  */
-export function AllCoverage({ symbol, days, closes, stories, storiesTotal, firstHeld, linked, outlets, heldDays, usualSaid, others }: {
+export function AllCoverage({ symbol, days, closes, stories, storiesTotal, firstHeld, lastHeld, linked, outlets, heldDays, usualSaid, others }: {
   symbol: string;
   /** A year of days, oldest first; empty for a name that is not counted, which has its headlines alone. */
   days: readonly TalkDay[];
@@ -190,6 +200,7 @@ export function AllCoverage({ symbol, days, closes, stories, storiesTotal, first
   storiesTotal: number;
   /** The first day whose headlines are still held. */
   firstHeld: string | null;
+  lastHeld: string | null;
   /** False when the headlines did not load. */
   linked: boolean;
   outlets: readonly Outlet[];
@@ -209,7 +220,7 @@ export function AllCoverage({ symbol, days, closes, stories, storiesTotal, first
   }
   return (
     <div className="grid gap-[12px] lg:grid-cols-5 lg:items-start lg:gap-[16px]">
-      <div className="min-w-0 lg:col-span-3 lg:row-start-1"><OverTime symbol={symbol} days={days} closes={closes} stories={stories} firstHeld={firstHeld} linked={linked} usualSaid={usualSaid} /></div>
+      <div className="min-w-0 lg:col-span-3 lg:row-start-1"><OverTime symbol={symbol} days={days} closes={closes} stories={stories} firstHeld={firstHeld} lastHeld={lastHeld} linked={linked} usualSaid={usualSaid} /></div>
       <div className="grid min-w-0 gap-[12px] lg:col-span-2 lg:col-start-4 lg:row-span-2 lg:row-start-1 lg:gap-[16px]">
         <div className="min-w-0 lg:order-2"><Stories stories={stories} total={storiesTotal} linked={linked} days={heldDays} /></div>
         <div className="min-w-0 empty:hidden lg:order-1"><Outlets outlets={outlets} days={heldDays} /></div>

@@ -63,3 +63,9 @@ describe('the links of the stories a list shows', () => {
     expect(sizes).toEqual([60, 40]);
   });
 });
+
+it('treats missing article information as incomplete coverage and refuses a foreign company tag', async () => {
+  held.client = fakeSupabase({ hype_scores: [read('NVDA')], ticker_news_map: [tag('NVDA', '', 1)] });
+  expect(await readStoryTags('NVDA')).toEqual({ status: 'unavailable' });
+  expect(await readStories('NVDA', [tag('AMD', 'Unrelated report', 1)])).toBeNull();
+});

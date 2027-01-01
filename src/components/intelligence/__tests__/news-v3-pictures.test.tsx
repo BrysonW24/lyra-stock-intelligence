@@ -178,7 +178,7 @@ describe('an opened story', () => {
 
   it('says whose the prices are on its last line, and nothing when it has none', () => {
     const { container, unmount } = open({ priceFrom: 'Prices: Yahoo Finance', updatedAt: '2026-12-10T01:00:00Z' });
-    expect(container.textContent).toContain('Read Thu 10 Dec, 1am · No link stored for this story · Prices: Yahoo Finance · Research');
+    expect(container.textContent).toContain('Feed updated Thu 10 Dec, 1am · No link stored for this story · Prices: Yahoo Finance · Research');
     unmount();
     open({ prices: {}, priceFrom: null });
     expect(document.body.textContent).not.toContain('Yahoo');

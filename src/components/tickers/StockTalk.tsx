@@ -37,10 +37,16 @@ export async function StockTalk({ symbol, now = new Date() }: { symbol: string; 
   // One read for every day's links: the picks share it.
   const wanted = [...new Set(picked.flatMap(tagsOf))];
   const rows = new Map((await talkStories(symbol, wanted)).map((story, place) => [wanted[place]!, story]));
-  const picks: TalkPick[] = picked.map((one) => ({
-    place: one.place, day: one.day, stories: one.stories, usual: one.usual,
-    headlines: !read || read.status === 'unavailable' ? 'unread' : one.unusual && !held.includes(one.day) ? 'gone' : tagsOf(one).map((tag) => rows.get(tag)!),
-  }));
+  const picks: TalkPick[] = picked.map((one) => {
+    const outside = one.unusual && !held.includes(one.day);
+    // A count can arrive before the headline read catches up. Only older dates have expired.
+    const expired = outside && held.length > 0 && held.every((date) => date > one.day);
+    return {
+      place: one.place, day: one.day, stories: one.stories, usual: one.usual,
+      readDays: outside ? 0 : one.unusual ? 1 : held.length,
+      headlines: !read || read.status === 'unavailable' ? 'unread' : expired ? 'gone' : tagsOf(one).map((tag) => rows.get(tag)!),
+    };
+  });
   const { usual } = days[latest]!;
   return (
     <TalkCard

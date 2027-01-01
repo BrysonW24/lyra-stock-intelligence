@@ -11,8 +11,9 @@ import { demoDashboardData } from '@/lib/demo-data';
 import { getIntelligenceLive } from '@/lib/intelligence-live';
 import { DEFAULT_DAY_ZONE, localDayIso } from '@/lib/local-day';
 import { savedZone } from '@/lib/local-day-server';
+import { development } from '@/lib/news/development';
 import { outletWords } from '@/lib/news/outlet-name';
-import { readStoredStory } from '@/lib/news/stored-story';
+import { readStoredDevelopment, readStoredStory } from '@/lib/news/stored-story';
 import { readScanLines } from '@/lib/watch-lines';
 
 export const metadata = { title: 'Story' };
@@ -52,6 +53,8 @@ export default async function IntelligenceStoryPage({
   const inFeed = intel.source === 'unavailable' ? undefined : intel.feed.find((entry) => entry.id === story || encodeURIComponent(entry.id) === story);
   const kept = intel.source === 'live' && !inFeed ? await readStoredStory(story) : null;
   const item = inFeed ?? (kept?.status === 'read' ? kept.story : null) ?? undefined;
+  const linked = item && intel.source === 'live' ? await readStoredDevelopment(item) : [];
+  const timeline = item && intel.source === 'live' ? development(item, [...intel.feed, ...linked ?? []], intel.updatedAt) : [];
   const failed = intel.source === 'unavailable' || kept?.status === 'unavailable';
   const time = item ? timeOf(item.publishedAt, zone) : '';
   const sub = item
@@ -76,7 +79,7 @@ export default async function IntelligenceStoryPage({
         {failed ? (
           <NewsNotRead action={storyHref(story)} fields={{ name, from: fromTicker ? FROM_TICKER : null, names: allNames ? 'all' : null }} />
         ) : item ? (
-          <IntelligenceStory item={item} source={intel.source === 'sample' ? 'sample' : 'live'} names={companyNames(demoDashboardData.tickers, data.tickers)}
+          <IntelligenceStory item={item} timeline={timeline} timelineIncomplete={linked === null} source={intel.source === 'sample' ? 'sample' : 'live'} names={companyNames(demoDashboardData.tickers, data.tickers)}
             prices={namePrices(signals, data.mode, listed)} priceFrom={priceCredit(signals, data.mode, listed)}
             moves={storyMoves(item.tickers, new Map(signals.map((signal) => [signal.symbol, signal])), data.mode)}
             lines={data.unavailable || scanned.length === 0 ? undefined : readScanLines({ ...data, signals: scanned })}

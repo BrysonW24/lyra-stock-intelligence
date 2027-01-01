@@ -1,3 +1,4 @@
+import { outletBadge, outletWords } from '@/lib/news/outlet-name';
 import type { Fact, FactSource } from './types';
 import { groupReports, reportAddress, type HeadlineLink } from './distinct-reports';
 import { daysUntilInZone, formatCalendarDate, formatInZone } from './zone';
@@ -67,8 +68,13 @@ export interface StoryCatalyst {
 }
 
 export interface StoryHeadline {
+  /** Company tags verified by the stored article reader. */
+  tickers?: string[];
   headline: string;
   source: string;
+  opensAt?: string;
+  originalUrl?: string;
+  publisherUnknown?: true;
   url: string;
   at: string;
 }
@@ -410,22 +416,29 @@ function whyFacts(input: StoryInputs, moved: Fact[], asset: CrossAsset | undefin
   );
   for (const h of fresh) {
     if (superseded.has(h)) continue;
-    const syms = mentions(h.headline);
+    const syms = mentions(h.headline).filter(symbol => !h.tickers || h.tickers.includes(symbol));
     if (syms.some((s) => !inTime(s, h.at))) continue;
     // A mention of someone's stock alone says nothing about an index move.
     if (refersToAsset(h.headline)) {
       if (!supportsAsset(h.at)) continue;
     } else if (syms.length === 0 && !(indexMoved && /\b(markets?|wall street|nasdaq|s&p|dow|fed|yields?|oil|inflation)\b/i.test(h.headline))) continue;
+    const attribution = { sourceName: h.source, opensAt: h.opensAt, publisherUnknown: h.publisherUnknown };
+    const name = outletWords(attribution);
+    const outlet = outletBadge(attribution);
     out.push({
       // Rolling pages reuse one URL for distinct updates. Keep the familiar URL id
       // for article links; only rolling reports need a compact content identity.
       id: `headline:${h.url}${/(?:^|[\W_])(?:live|liveblog|timeline|rolling)(?:$|[\W_])/i.test(reportAddress(h.url)?.pathname ?? '') ? `:${rollingId(`${h.source}\n${h.headline}\n${h.at}`)}` : ''}`,
       kind: 'headline',
       beat: 'why',
-      text: `Reported as: “${h.headline}” - ${h.source}, ${formatInZone(h.at, input.timeZone)}.`,
+      text: `Reported as: “${h.headline}” - ${name}, ${formatInZone(h.at, input.timeZone)}.`,
       values: {},
       observedAt: '',
-      source: { name: h.source || 'Outlet', url: h.url, publishedAt: h.at },
+      source: {
+        name, url: h.url, publishedAt: h.at,
+        ...(outlet ? { distributor: h.source, outlet } : {}),
+        ...(h.originalUrl ? { originalUrl: h.originalUrl } : {}),
+      },
       symbols: syms,
       quote: h.headline,
     });
@@ -453,9 +466,11 @@ function whyFacts(input: StoryInputs, moved: Fact[], asset: CrossAsset | undefin
   }
   const groups = groupReports(out.filter((fact) => fact.quote?.trim() && fact.source.url), (fact) => ({
     title: fact.quote!,
-    publisher: fact.source.name,
+    publisher: fact.source.distributor ?? fact.source.name,
+    opensAt: fact.source.outlet,
     publishedAt: fact.source.publishedAt!,
     url: fact.source.url,
+    originalUrl: fact.source.originalUrl,
     symbols: fact.symbols,
     official: fact.kind === 'macro_release',
   }), 2, onDisputed);

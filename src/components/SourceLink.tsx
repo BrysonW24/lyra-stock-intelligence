@@ -7,6 +7,7 @@ export function safeSourceUrl(href: string | null | undefined): string | null {
   if (!href) return null;
   try {
     const url = new URL(href);
+    if (url.username || url.password) return null;
     return url.protocol === 'https:' || url.protocol === 'http:' ? url.toString() : null;
   } catch {
     return null;

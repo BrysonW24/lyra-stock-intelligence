@@ -236,7 +236,7 @@ export function WhoIsSayingIt({ symbol, outlets, since }: { symbol: string; outl
     <ListCard
       title="Who is saying it?"
       sub={`${storiesWords(total)} from ${outlets.length} ${outlets.length === 1 ? 'outlet' : 'outlets'} since ${dayWords(since)}`}
-      foot={['Here, a story run by two outlets counts once for each.', 'Lyra cannot yet tell an original from a repeat.']}
+      foot={['Grouped by feed source. Headlines name the publisher when Lyra can verify it.', 'The same story can appear under several feed sources.']}
     >
       {outlets.slice(0, OUTLETS).map((outlet) => (
         <PlainRow key={outlet.name} tall name={outlet.name} value={String(outlet.stories)} strong progress={outlet.stories / most} href={newsPageHref(symbol, { outlet: outlet.name })} chevron />
@@ -267,7 +267,7 @@ export function HowItSpread({ symbol, days, soFar, first, peak, second, numbers 
   const [loudest, again] = [here(peak), here(second)];
   return (
     <NewsCard title="How did it spread?" answer={<><Strong>{outlets(all)}</Strong> by {dayWords(days.at(-1)!.day)}, from {soFar[0] ?? 0} on {first ? 'the first day' : dayWords(days[0]!.day)}</>}>
-      <p className={LABEL}>Outlets that ran it</p>
+      <p className={LABEL}>Sources named by the feed</p>
       <LinesChart
         lines={[{ name: 'Outlets', slot: 0, points: [...soFar] }]}
         pins={days.flatMap((day, at) => (numbers.has(day.day) ? [{ name: 'Outlets', at, number: numbers.get(day.day)! }] : []))}

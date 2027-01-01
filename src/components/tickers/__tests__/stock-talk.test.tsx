@@ -46,6 +46,15 @@ describe('In the news on the stock page, with its count', () => {
     expect(line()).toBe('3 stories on 22 Dec, as usual');
   });
 
+  it('does not call a count newer than the headline read expired', async () => {
+    held.stories = fakeSupabase({ hype_scores: [{ ticker: 'NVDA', computed_at: '2026-12-16T18:00:00Z' }], ticker_news_map: [] });
+    await draw();
+    fireEvent.keyDown(day(), { key: 'ArrowLeft' });
+    expect(line()).toBe('20 stories on 17 Dec, usually 3');
+    expect(screen.queryByText(/17 Dec are no longer kept/)).toBeNull();
+    expect(screen.getByText('No recent headline dates available')).toBeTruthy();
+  });
+
   it('shows a day that was not read as a gap, and draws no bar for it', async () => {
     await draw();
     expect([...document.querySelectorAll('[data-not-read]')].map((gap) => gap.getAttribute('data-not-read'))).toEqual(['1']);
@@ -61,6 +70,24 @@ describe('In the news on the stock page, with its count', () => {
     // One day can be picked, so there is nothing to slide between.
     expect(screen.queryByRole('slider')).toBeNull();
   });
+
+  it.each(['MCHP', 'PTC', 'ENTG'])('limits an empty headline result for %s to the seven dates read', async (symbol) => {
+    held.counts = fakeSupabase({ company_story_days: countRows(symbol, 0) });
+    // 23 Dec UTC is still 22 Dec in New York. The read covers 16 through 22 Dec.
+    held.stories = fakeSupabase({ hype_scores: [{ ticker: symbol, computed_at: '2026-12-23T02:00:00Z' }], ticker_news_map: [] });
+    await draw(symbol);
+    expect(screen.getByText('No matching headlines for the 7 days read.')).toBeTruthy();
+    expect(screen.queryByText(/10 days/)).toBeNull();
+  });
+
+  it.each([{ scores: [] }, { scores: [{ ticker: 'NVDA', computed_at: '2026-12-01T12:00:00Z' }] }])(
+    'does not claim zero headlines without a retained read', async ({ scores }) => {
+      held.stories = fakeSupabase({ hype_scores: scores, ticker_news_map: [] });
+      await draw();
+      expect(screen.getByText('No recent headline dates available')).toBeTruthy();
+      expect(screen.queryByText('No headlines to show')).toBeNull();
+    },
+  );
 
   it('keeps the counts when the headlines did not load, and offers to try again', async () => {
     held.stories = refusing({ message: 'timeout' });

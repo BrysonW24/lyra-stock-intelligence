@@ -1,9 +1,10 @@
-import { storedForMessages } from '@/lib/news/message-news';
+import { storedArticleKey } from '@/lib/news/stored-article';
+import { MESSAGE_NEWS_NAMES, storedNewsWithTags } from '@/lib/news/message-news';
 import type { SupabaseLike } from '@/lib/subscribe-store';
 import type { NewsRow } from './load';
 
 /** `headline` is what a story's tags are matched by. */
-const COLUMNS = 'title, headline, source, url, published_at';
+const COLUMNS = 'title, headline, source, source_domain, url, published_at, payload';
 const keyOf = (row: NewsRow) => JSON.stringify([row.title, row.source, row.url]);
 
 /**
@@ -13,15 +14,20 @@ const keyOf = (row: NewsRow) => JSON.stringify([row.title, row.source, row.url])
  * part could not be read, so the story says the day was not read and never shows part of it as the whole.
  */
 export async function newsOfDay(db: SupabaseLike, from: string, to: string, limit: number): Promise<NewsRow[]> {
-  const [newest, named] = await Promise.all([
+  const [newest, stored] = await Promise.all([
     db.from('news_items').select(COLUMNS).gte('published_at', from).lt('published_at', to).order('published_at', { ascending: false }).limit(limit),
-    storedForMessages<NewsRow>(db, COLUMNS, from, to),
+    storedNewsWithTags<NewsRow>(db, COLUMNS, from, to),
   ]);
-  if (newest.error || !newest.data || !named) throw new Error('stored news read failed');
+  if (newest.error || !newest.data || !stored) throw new Error('stored news read failed');
+  const named = [...stored.articles].flatMap(([key, article]) =>
+    Date.parse(article.published_at ?? '') < Date.parse(to) &&
+    [...stored.tickersByArticle.get(key) ?? []].some(ticker => MESSAGE_NEWS_NAMES.has(ticker)) ? [article] : []);
   const rows = new Map<string, NewsRow>();
-  // `named` takes in the last instant of its window, which belongs to the next day.
-  for (const row of [...(newest.data as NewsRow[]), ...named.filter((each) => Date.parse(each.published_at ?? '') < Date.parse(to))]) {
-    if (!rows.has(keyOf(row))) rows.set(keyOf(row), row);
+  for (const row of [...(newest.data as NewsRow[]), ...named]) {
+    const key = storedArticleKey(row);
+    const verified = stored.articles.get(key);
+    const tickers = verified?.url === row.url ? [...stored.tickersByArticle.get(key) ?? []].sort() : [];
+    if (!rows.has(keyOf(row))) rows.set(keyOf(row), { ...row, tickers });
   }
   return [...rows.values()].sort((a, b) => Date.parse(b.published_at ?? '') - Date.parse(a.published_at ?? ''));
 }

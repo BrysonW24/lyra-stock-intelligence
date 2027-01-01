@@ -7,6 +7,7 @@ import { safeSourceUrl } from '@/components/SourceLink';
 import { storyHref } from '@/components/intelligence/story-words';
 import { newsCountsOn, newsPageHref } from '@/components/tickers/news-page-href';
 import type { TickerIntelProps } from '@/components/tickers/TickerInsightsPanel';
+import { reportInstant } from '@/lib/market-story/distinct-reports';
 import { tradingCurrency } from '@/lib/fx';
 import { companyStoriesOnce } from '@/lib/news/one-story-once';
 import { outletWords } from '@/lib/news/outlet-name';
@@ -41,8 +42,8 @@ export function newYorkTime(iso: string): string | null {
  * today, usually 3") is not drawn: nothing keeps a usual yet. The last row opens the page that counts them by day,
  * where that page is switched on.
  */
-export function TickerNews({ signal, news, newsSource, newsReadAt, newsBehind, pageMode }: TickerIntelProps) {
-  if (newsSource === 'unavailable') {
+export function TickerNews({ signal, news, newsSource, newsReadAt, newsBehind, newsIncomplete, pageMode }: TickerIntelProps) {
+  if (newsSource === 'unavailable' || (newsIncomplete && !news.some(item => item.tickers.includes(signal.symbol)))) {
     return (
       <div data-testid="ticker-news">
         <ListCard title={TITLE}>
@@ -64,8 +65,9 @@ export function TickerNews({ signal, news, newsSource, newsReadAt, newsBehind, p
       Lyra last read all of {signal.symbol}&rsquo;s news on {read}, New York time, so newer stories may be missing.
     </li>
   ) : null;
-  // The examples are drawn as they are: none is a copy of another.
-  const { groups, disputed }: ReturnType<typeof companyStoriesOnce> = sample
+  // A lone story needs no ordering or correction comparison. Keep its outlet even without a reliable time.
+  const undatedOnly = tagged.length === 1 && !Number.isFinite(reportInstant(tagged[0]!.publishedAt));
+  const { groups, disputed }: ReturnType<typeof companyStoriesOnce> = sample || undatedOnly
     ? { groups: tagged.slice(0, MOST).map((primary) => ({ primary, headlineLinks: [] })), disputed: [] }
     : companyStoriesOnce(signal.symbol, tagged, MOST);
   if (groups.length === 0 && disputed.length === 0) {
@@ -86,7 +88,7 @@ export function TickerNews({ signal, news, newsSource, newsReadAt, newsBehind, p
       <ListCard title={TITLE}>
         {groups.map(({ primary: story, headlineLinks }) => {
           const outlet = safeSourceUrl(story.sourceUrl);
-          const when = newYorkTime(story.publishedAt);
+          const when = Number.isFinite(reportInstant(story.publishedAt)) ? newYorkTime(story.publishedAt) : null;
           return (
             <Fragment key={story.id}>
               <HeadlineRow
@@ -99,7 +101,7 @@ export function TickerNews({ signal, news, newsSource, newsReadAt, newsBehind, p
                         {' · '}
                         <time dateTime={story.publishedAt}>{when} New York time</time>
                       </>
-                    ) : null}
+                    ) : ' · Publication time unavailable'}
                     {sample ? (
                       <>
                         {' '}
@@ -116,6 +118,7 @@ export function TickerNews({ signal, news, newsSource, newsReadAt, newsBehind, p
           );
         })}
         {disputed.length > 0 ? <li className="border-b border-line py-[12px] last:border-b-0"><DisputedReports reports={disputed} zone="America/New_York" zoneWords="New York time" /></li> : null}
+        {newsIncomplete ? <li className="border-b border-line py-[12px] text-sub text-ink-2">Some story links could not be loaded.</li> : null}
         {behind}
         {/* Only US companies' stories are counted by day. */}
         {newsCountsOn() && !sample && tradingCurrency(signal.symbol) === 'USD' ? <PlainRow tall name="How loud it is, day by day" href={newsPageHref(signal.symbol)} chevron /> : null}

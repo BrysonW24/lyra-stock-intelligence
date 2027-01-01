@@ -1,6 +1,7 @@
 import { storyHref } from '@/components/intelligence/story-words';
 import { safeSourceUrl } from '@/components/SourceLink';
 import { newYorkTime } from '@/components/tickers/TickerNews';
+import { outletWords, publisherUnknown } from '@/lib/news/outlet-name';
 import { readStories } from '@/lib/news/read-story-days';
 import { newYorkDay, type StoryTag } from '@/lib/news/story-days';
 
@@ -22,8 +23,9 @@ export async function talkStories(symbol: string, tags: readonly StoryTag[]): Pr
   return tags.map((tag, place) => {
     const story = found?.[place]?.story ?? null;
     const outlet = safeSourceUrl(story?.sourceUrl);
+    const label = story ?? { sourceName: tag.source, publisherUnknown: publisherUnknown(tag.source) };
     return {
-      title: tag.headline, outlet: tag.source, when: newYorkTime(tag.published_at) ?? '', day: newYorkDay(tag.published_at) ?? '',
+      title: tag.headline, outlet: outletWords(label), when: newYorkTime(tag.published_at) ?? '', day: newYorkDay(tag.published_at) ?? '',
       href: outlet ?? (story ? storyHref(story.id, symbol, false, true) : null), external: outlet !== null,
     };
   });

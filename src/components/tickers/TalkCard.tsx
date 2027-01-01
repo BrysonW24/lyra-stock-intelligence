@@ -18,6 +18,8 @@ export interface TalkPick {
   stories: number;
   usual: number | null;
   /** Its newest headlines. "gone": the day is counted, but its headlines are past the days Lyra keeps them. */
+  /** One for a selected day. Zero means no verifiable window. */
+  readDays: number;
   headlines: TalkStory[] | 'gone' | 'unread';
 }
 
@@ -35,14 +37,16 @@ export function TalkKeys({ bars, usual, week = false }: { bars: readonly TalkBar
 export const NoUsualYet = ({ said }: { said: string }) => <p className="text-small text-ink-3">{said}</p>;
 
 /** A row of a story: its headline in room for two lines, so nothing under it moves when the day changes. */
-export const StoryRow = ({ story }: { story: TalkStory }) => <HeadlineRow title={story.title} meta={[story.outlet, story.when].filter(Boolean).join(' · ')} href={story.href ?? undefined} external={story.external} />;
+export const StoryRow = ({ story }: { story: TalkStory }) => <HeadlineRow title={story.title} meta={[story.outlet, story.when, !story.external && 'Source link unavailable'].filter(Boolean).join(' · ')} href={story.href ?? undefined} external={story.external} />;
 
 /** Said in the headlines' place, so a day with none is never an empty card. */
-export function NoHeadlines({ why, days }: { why: 'gone' | 'unread' | 'none'; days: string }) {
+export function NoHeadlines({ why, days }: { why: 'gone' | 'unread' | 'outside' | 'none'; days: string }) {
   const [headline, ...lines] = {
     gone: [`The headlines from ${days} are no longer kept`, `Lyra keeps a headline for ${DAYS_KEPT} days.`, 'The count stays.'],
     unread: ['The headlines did not load', 'The counts are as Lyra last read them.'],
-    none: ['No headlines to show', `Lyra found no story it could be sure of in the last ${DAYS_KEPT} days.`],
+    outside: [`Headline coverage unavailable for ${days}`, 'The counts are shown separately.'],
+    none: days ? [`No matching headlines for ${days}.`]
+      : ['No recent headline dates available', 'The counts are shown separately.'],
   }[why];
   return (
     <li className="grid gap-[12px] border-b border-line py-[12px]">
@@ -92,7 +96,7 @@ export function TalkCard({ symbol, bars, picks, usual, usualSaid, coverageHref, 
         <li>
           <ul aria-label={`Headlines, ${shortDayWords(pick.day)}`} data-talk-headlines className="min-h-[231px] border-b border-line [&_.line-clamp-2]:min-h-[2.6em]">
             {typeof headlines === 'string' ? <NoHeadlines why={headlines} days={shortDayWords(pick.day)} />
-              : headlines.length === 0 ? <NoHeadlines why="none" days="" />
+              : headlines.length === 0 ? <NoHeadlines why="none" days={pick.readDays === 0 ? '' : `the ${pick.readDays} ${pick.readDays === 1 ? 'day' : 'days'} read`} />
                 : headlines.map((story) => <StoryRow key={`${story.title}|${story.outlet}`} story={story} />)}
           </ul>
         </li>

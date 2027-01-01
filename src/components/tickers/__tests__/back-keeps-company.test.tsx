@@ -53,7 +53,7 @@ describe('All coverage, on Back', () => {
   const stories = Array.from({ length: 8 }, (_, i) => ({ title: `Example headline ${i + 1}`, outlet: `Example outlet ${i + 1}`, when: '17 Dec, 2:20pm', day: '2026-12-17', href: `https://example.com/story-${i + 1}`, external: true }));
   const outlets = Array.from({ length: 7 }, (_, i) => ({ name: `Example outlet ${i + 1}`, stories: 7 - i }));
   const page = (
-    <AllCoverage symbol="TSTA" days={days} closes={days.map(() => 100)} stories={stories} storiesTotal={8} firstHeld="2026-12-16" linked
+    <AllCoverage symbol="TSTA" days={days} closes={days.map(() => 100)} stories={stories} storiesTotal={8} firstHeld="2026-12-16" lastHeld="2026-12-23" linked
       outlets={outlets} heldDays="16 Dec to 23 Dec" usualSaid="2" others={null} />
   );
   const overTime = () => within(screen.getByRole('region', { name: 'Stories over time' }));

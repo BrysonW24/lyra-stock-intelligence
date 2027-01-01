@@ -78,10 +78,10 @@ export async function Coverage({ symbol, tickers, now = new Date() }: { symbol: 
   });
   const beside = last && others.status === 'read' ? groups.flatMap((group) => othersGroup(symbol, group, others.counts, daysBefore(last, OTHERS_OVER - 1), last) ?? []) : [];
 
-  if (days.length === 0 && stories.length === 0 && read?.status !== 'unavailable' && counts.status !== 'unread') {
+  if (days.length === 0 && stories.length === 0 && read?.status === 'never' && counts.status !== 'unread') {
     return (
       <>
-        <div className="terminal-panel rounded-panel"><EmptyState line={`No stories about ${symbol} yet`} second="Lyra has not counted or kept any" /></div>
+        <div className="terminal-panel rounded-panel"><EmptyState line={`News coverage for ${symbol} is unavailable`} second="Lyra has no record of a completed news read for this company." /></div>
         <SourceLine />
       </>
     );
@@ -92,7 +92,7 @@ export async function Coverage({ symbol, tickers, now = new Date() }: { symbol: 
         : days.length === 0 ? <Notice headline={`Stories about ${symbol} are not counted by day yet`} lines={['Its headlines are below.']} /> : null}
       <AllCoverage
         symbol={symbol} days={days} closes={closes?.some((close) => close !== null) ? closes : null}
-        stories={await talkStories(symbol, sent)} storiesTotal={stories.length} firstHeld={held[0] ?? null} linked={read?.status !== 'unavailable'}
+        stories={await talkStories(symbol, sent)} storiesTotal={stories.length} firstHeld={held[0] ?? null} lastHeld={held.at(-1) ?? null} linked={read?.status === 'read' || read?.status === 'never'}
         outlets={outletsOf(stories)} heldDays={held.length > 0 ? `${shortDayWords(held[0]!)} to ${shortDayWords(held.at(-1)!)}` : ''}
         usualSaid={usual === null ? usualProgress(last ? dayOfCounting(last, saved) : null) : usualFigure(usual)}
         others={beside.length > 0 ? <AgainstOthers symbol={symbol} groups={beside} /> : null}

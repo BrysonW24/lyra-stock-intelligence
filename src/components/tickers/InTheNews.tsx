@@ -18,7 +18,8 @@ import type { CardAsk } from '@/lib/launcher-events';
 import { dayWords, NEWS_IS_A_COUNT, storiesWords, WEEKS_FOR_USUAL } from '@/lib/news/against-usual';
 import { readStories, readStoryTags } from '@/lib/news/read-story-days';
 import { readUsualDays, type UsualRead } from '@/lib/news/read-usual-days';
-import { changeOn, changeOver, DAYS_KEPT, daysRead, fadeOf, LOUD_FROM, loudestDay, newYorkDay, outletsOf, outletsSoFar, nextDay, secondRise, storiesRead, storyDays, type StoryTag } from '@/lib/news/story-days';
+import { outletWords, publisherUnknown } from '@/lib/news/outlet-name';
+import { changeOn, changeOver, DAYS_KEPT, daysRead, fadeOf, LOUD_FROM, loudestDay, newYorkDay, outletsOf, outletsSoFar, nextDay, secondRise, storiesRead, storyDays } from '@/lib/news/story-days';
 import { besidePeers, countsBySymbol, dayOfCounting, followed, isUnusual, isWhole, lastFullDay, readDays, risesOf, shownDays, usualBefore, usualProgress, withKept, YEAR_DAYS, type DayCounts, type Followed } from '@/lib/news/usual-days';
 import type { ListedWeight } from '@/lib/portfolio-totals';
 
@@ -253,7 +254,6 @@ function Stories({ symbol, rows, linksRead, total, asked, counted, named, open, 
   /** The page has no list until a day is opened, so there is nothing to go back to but the page. */
   alone: boolean;
 }) {
-  const line = (tag: StoryTag) => [tag.source, newYorkTime(tag.published_at)].filter(Boolean).join(' · ');
   return (
     <ListCard
       title="What are they saying?"
@@ -262,7 +262,9 @@ function Stories({ symbol, rows, linksRead, total, asked, counted, named, open, 
     >
       {rows.map(({ tag, story }) => {
         const outlet = safeSourceUrl(story?.sourceUrl);
-        return <HeadlineRow key={JSON.stringify([tag.headline, tag.source, tag.published_at])} title={tag.headline} meta={line(tag)} metaWraps href={outlet ?? (story ? storyHref(story.id, symbol, false, true) : undefined)} external={outlet !== null} />;
+        const source = outletWords(story ?? { sourceName: tag.source, publisherUnknown: publisherUnknown(tag.source) });
+        const meta = [source, newYorkTime(tag.published_at), !outlet && linksRead && 'Source link unavailable'].filter(Boolean).join(' · ');
+        return <HeadlineRow key={JSON.stringify([tag.headline, tag.source, tag.published_at])} title={tag.headline} meta={meta} metaWraps href={outlet ?? (story ? storyHref(story.id, symbol, false, true) : undefined)} external={outlet !== null} />;
       })}
       {open ? (
         <li className="flex min-h-[52px] items-center"><TextAction label={alone ? 'Close these stories' : `Back to the newest ${NEWEST}`} href={alone ? newsPageHref(symbol) : `${newsPageHref(symbol)}#stories`} /></li>

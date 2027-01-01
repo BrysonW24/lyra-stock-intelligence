@@ -10,6 +10,10 @@ export type Beat = 'moved' | 'why' | 'agree' | 'yours' | 'next';
 export const BEATS: readonly Beat[] = ['moved', 'why', 'agree', 'yours', 'next'];
 
 export interface FactSource {
+  /** A distributor name and destination outlet, when the display name combines them. */
+  distributor?: string;
+  outlet?: string;
+  originalUrl?: string;
   /** Outlet or Lyra page name: "Reuters", "Lyra scan". */
   name: string;
   /** A web link, or an in-app path for Lyra's own pages. Null only for a fact with no page to open. */

@@ -42,8 +42,8 @@ describe('all coverage, as a page', () => {
     expect(await generateMetadata({ params: Promise.resolve({ symbol: 'amd' }) })).toEqual({ title: 'All coverage of AMD' });
   });
 
-  it('opens the stock page unless its switch is exactly 1, and reads nothing', async () => {
-    for (const value of ['', '0', 'true']) {
+  it('opens the stock page unless the switch is set to 1, and reads nothing', async () => {
+    for (const value of [undefined, '', '0', 'true']) {
       vi.stubEnv('NEWS_COUNTS_ENABLED', value);
       await expect(open()).rejects.toThrow('sent to /tickers/AMD');
     }
