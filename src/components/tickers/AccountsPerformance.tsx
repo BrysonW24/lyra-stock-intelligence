@@ -112,7 +112,7 @@ export function AccountsPerformance({ performance, reported, symbol, cik, accoun
         <Periods rows={quarters} span="Quarter" bank={bank} cik={cik} />
         <Periods rows={years} span="Year" bank={bank} cik={cik} />
         {bank ? <p className="text-small text-ink-3">Return on assets divides annual net income by average opening and closing assets. Bank deposits are shown separately from other borrowings.</p> : (
-          <p className="text-small text-ink-3">Cash conversion is free cash flow divided by positive net income. Free cash flow is operating cash less capital spending classified as investing cash flow. When a quarterly cash flow is derived from cumulative figures, both filings are listed.</p>
+          <p className="text-small text-ink-3">Cash conversion is free cash flow divided by positive net income. Free cash flow is operating cash less capital spending classified as investing cash flow. When cash flow or fourth-quarter growth uses cumulative figures, both filings are listed.</p>
         )}
         {changes.length ? (
           <details className="text-small text-ink-2">

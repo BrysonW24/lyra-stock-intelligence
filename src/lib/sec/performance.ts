@@ -3,7 +3,7 @@ import { HISTORY_YEARS, type AccountsHistory } from './history';
 import type { Filing } from './money';
 import { CAPEX, CASH, DISCONTINUED_OPERATIONS, NET_INCOME, OPERATING_CASH, REVENUE, SHARES, annual, days, hasAnnualDiscontinuedOperations, type CompanyFacts, type FactRow } from './parse';
 import { profitYears } from './profit-steps';
-import type { Quarter, QuarterFigure } from './quarters';
+import { NINE_MONTH_DAYS, QUARTER_DAYS, YEAR_DAYS, rowsOf, within, type Quarter, type QuarterFigure, type Seen } from './quarters';
 
 export interface PerformancePeriod {
   periodEnd: string;
@@ -145,6 +145,36 @@ export function annualPerformance(facts: CompanyFacts, bank: boolean): Performan
 }
 
 const newest = (figure: QuarterFigure | null) => figure?.revisions?.at(-1) ?? figure;
+
+function onePeriod(rows: Seen[]): Seen | undefined {
+  const [first] = rows;
+  return first && rows.every(({ start, end, val }) => start === first.start && end === first.end && val === first.val) ? first : undefined;
+}
+
+/** For a derived Q4, take both years from one 10-K and both nine-month totals from one 10-Q. */
+function fourthQuarterGrowth(facts: CompanyFacts, { periodStart, periodEnd }: Quarter, sales: NonNullable<ReturnType<typeof newest>>): number | null {
+  if (!sales.derivedFrom || sales.value === null || sales.value < 0 || hasAnnualDiscontinuedOperations(facts, periodEnd)) return null;
+  const { yearAccession, nineMonthsAccession } = sales.derivedFrom;
+  const comparatives = new Set<number>();
+  for (const tag of REVENUE) {
+    const rows = rowsOf(facts, tag);
+    const years = rows.filter((row) => row.accession === yearAccession && within(duration(row), YEAR_DAYS));
+    const months = rows.filter((row) => row.accession === nineMonthsAccession && within(duration(row), NINE_MONTH_DAYS));
+    const year = onePeriod(years.filter(({ end }) => end === periodEnd));
+    if (!year) continue;
+    const nine = onePeriod(months.filter(({ start, end }) => start === year.start && days(end, periodStart) === 1));
+    if (!nine || nine.filed > year.filed || nine.val < 0 || year.val - nine.val !== sales.value) continue;
+    const priorYear = onePeriod(years.filter(({ start, end }) => nearYearEarlier(start, year.start) && nearYearEarlier(end, year.end)));
+    if (!priorYear || hasAnnualDiscontinuedOperations(facts, priorYear.end)) continue;
+    const priorNine = onePeriod(months.filter(({ start, end }) => start === priorYear.start && nearYearEarlier(end, nine.end) &&
+      within(days(end, priorYear.end), QUARTER_DAYS) && Math.abs(days(end, priorYear.end) - days(nine.end, year.end)) <= 8));
+    if (priorNine && priorNine.val >= 0 && priorYear.val > priorNine.val) comparatives.add(priorYear.val - priorNine.val);
+  }
+  if (comparatives.size !== 1) return null;
+  const before = [...comparatives][0]!;
+  return percentage(sales.value - before, before);
+}
+
 const yearToDate = (report: ReturnType<typeof statementOf>, end: string) => {
   const rowsFor = (tag: string) => report.rows(tag).filter((row) => row.start && row.end === end && duration(row) >= 80 && duration(row) <= 400);
   const rows = OPERATING_CASH.map(rowsFor).find((each) => each.length) ?? [];
@@ -205,13 +235,16 @@ export function quarterlyPerformance(facts: CompanyFacts, quarters: readonly Qua
       otherFilings.push({ accession: nineMonths, filed: months.filed, form: months.form });
     }
     const specialist = !bank && report && !source?.derivedFrom ? specialistFigures(report, periodStart, periodEnd) : undefined;
+    const growth = !bank && report && sales
+      ? sales.derivedFrom ? fourthQuarterGrowth(facts, quarter, sales) : growthIn(report, periodStart, periodEnd, sales.value)
+      : null;
     return {
       ...(specialist ? { specialist } : {}),
       ...(report && DISCONTINUED_OPERATIONS.some((tag) => (report.flow([tag], periodStart) ?? 0) !== 0 ||
         (source?.derivedFrom && (report.annual([tag]) ?? 0) !== 0)) ? { discontinuedOperations: true } : {}),
       periodEnd, filing: source && filingOf(source), otherFilings,
       sales: bank ? null : sales?.value ?? null, profit: netIncome,
-      growth: !bank && report && !source?.derivedFrom ? growthIn(report, periodStart, periodEnd, sales?.value ?? null) : null,
+      growth,
       grossMargin: bank ? null : percentage(fromPeriod(['GrossProfit'], quarter.grossProfit), sales?.value ?? null),
       operatingMargin: bank ? null : percentage(fromPeriod(['OperatingIncomeLoss'], quarter.operatingProfit), sales?.value ?? null),
       freeCash, cashConversion: percentage(freeCash, netIncome),

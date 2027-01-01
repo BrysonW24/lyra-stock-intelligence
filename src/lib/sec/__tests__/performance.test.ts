@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { knownBy, parseCompanyFacts, type CompanyFacts, type FactRow } from '../parse';
 import { annualPerformance, percentage, quarterlyPerformance, valuationHistory } from '../performance';
-import type { Quarter } from '../quarters';
+import { quarterlyFigures, type Quarter } from '../quarters';
 import { COMPANY_FACTS, PRINTED, reportDay } from './fixtures/company-periods';
 
 const million = 1_000_000;
@@ -80,6 +80,33 @@ it('does not divide across different filings or through a zero, loss, or non-fin
   expect(quarterlyPerformance(factsOf({}), [mixed], false)[0]?.operatingMargin).toBeNull();
   expect([0, -10, Infinity, NaN].map((bottom) => percentage(3, bottom))).toEqual([null, null, null, null]);
   expect(percentage(-10, 20)).toBe(-50);
+});
+
+it('reconciles Microsoft Q4 revenue growth using the comparatives in the same 10-K and 10-Q', () => {
+  // Read from Microsoft's 2026 10-K and Q3 10-Q, in millions. Its Q4 release confirms both differences.
+  const year = filing('0001193125-26-323660', '2026-07-29', '10-K');
+  const nine = filing('0001193125-26-191507', '2026-04-29');
+  const annual = [flow(year, '2026-06-30', 331_839 * million, '2025-07-01'), flow(year, '2025-06-30', 281_724 * million, '2024-07-01')];
+  const currentNine = flow(nine, '2026-03-31', 241_832 * million, '2025-07-01');
+  const priorNine = flow(nine, '2025-03-31', 205_283 * million, '2024-07-01');
+  const facts = factsOf({ RevenueFromContractWithCustomerExcludingAssessedTax: [...annual, currentNine, priorNine] });
+  const quarters = quarterlyFigures(facts);
+  const [q4] = quarterlyPerformance(facts, quarters, false);
+  expect(q4).toMatchObject({ periodEnd: '2026-06-30', sales: 90_007 * million, filing: year, otherFilings: [nine] });
+  expect(q4?.growth).toBeCloseTo((90_007 / 76_441 - 1) * 100, 8);
+
+  const differentReport = { ...priorNine, accn: q1.accession, filed: q1.filed };
+  const conflicted = { ...priorNine, val: priorNine.val + million };
+  const noPriorQuarter = { ...priorNine, val: annual[1]!.val };
+  for (const prior of [[differentReport], [priorNine, conflicted], [noPriorQuarter]]) {
+    const changed = factsOf({ RevenueFromContractWithCustomerExcludingAssessedTax: [...annual, currentNine, ...prior] });
+    expect(quarterlyPerformance(changed, quarters, false)[0]?.growth).toBeNull();
+  }
+  const separated = factsOf({
+    RevenueFromContractWithCustomerExcludingAssessedTax: [...annual, currentNine, priorNine],
+    IncomeLossFromDiscontinuedOperationsNetOfTax: [flow(year, '2026-06-30', million, '2025-07-01')],
+  });
+  expect(quarterlyPerformance(separated, quarters, false)[0]?.growth).toBeNull();
 });
 
 it('uses bank measures and withholds cash conversion and margin', () => {
