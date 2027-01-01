@@ -7,12 +7,17 @@
  * Yahoo's daily prices are answered here for ANY symbol, a smooth made-up line that ends at the sample scan's price
  * where it has one (rows.json), so the 30-day lines and the "what could go wrong" fact are the same every run. Any
  * other outside address answers 503, as a source that is down does. This machine is reached as it is.
+ *
+ * LYRA_UPDATES_DAY=1 is that day. LYRA_UPDATES_DAY=weekend is the Sunday before it, for the copy that shows Updates
+ * with no US session: 10am in Sydney, when New York is still on Saturday, and the prices end on the Friday.
  */
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const { STARTS_AT } = require('./fixed-day.cjs');
 
-const LAST_DAY = '2026-12-23';
+const WEEKEND_STARTS_AT = '2026-12-19T23:00:00Z';
+const ON_A_WEEKEND = process.env.LYRA_UPDATES_DAY === 'weekend';
+const LAST_DAY = ON_A_WEEKEND ? '2026-12-18' : '2026-12-23';
 const SHUT = new Set(['2025-12-25', '2026-01-01', '2026-01-19', '2026-02-16', '2026-04-03', '2026-05-25', '2026-06-19', '2026-07-03', '2026-09-07', '2026-11-26']);
 const DAY_MS = 86_400_000;
 
@@ -97,5 +102,5 @@ function start(at) {
   };
 }
 
-module.exports = { STARTS_AT, chartFor };
-if (process.env.LYRA_UPDATES_DAY) start(STARTS_AT);
+module.exports = { STARTS_AT, WEEKEND_STARTS_AT, chartFor };
+if (process.env.LYRA_UPDATES_DAY) start(ON_A_WEEKEND ? WEEKEND_STARTS_AT : STARTS_AT);
