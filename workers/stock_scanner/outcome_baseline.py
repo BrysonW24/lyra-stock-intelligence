@@ -148,6 +148,14 @@ class Yardsticks:
         """Whether the name is one of those scanned now."""
         return symbol in self._names
 
+    def closes_of(self, symbol: str) -> CloseSeries | None:
+        """The closes of a name scanned now, or None."""
+        return self._names.get(symbol)
+
+    def between(self, start: datetime, end: datetime) -> tuple[float | None, float | None]:
+        """The average scanned stock and the index over any hours, for a setup with no price of its own at the end."""
+        return self._scan_average(start, end), _stored(self._index.return_between(start, end)) if self._index else None
+
     def _scan_average(self, start: datetime, end: datetime) -> float | None:
         window = (start, end)
         if window not in self._averages:

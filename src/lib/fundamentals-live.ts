@@ -38,6 +38,8 @@ export type FundamentalsRead =
   | { status: 'ok'; fundamentals: TickerFundamentals }
   /** The database answered and has no row for the name. */
   | { status: 'none' }
+  /** The newest row is too old to show any figure from (`GROWTH_DAYS`). `day` is the day it is for. */
+  | { status: 'old'; day: string }
   /** The database could not be read just now. */
   | { status: 'unavailable' }
   /** This copy has no database (Solo): nothing is stored to show. */
@@ -114,9 +116,12 @@ export function mapFundamentalsRow(row: FundamentalsRow, listed: Record<string, 
   return figures.some((value) => value !== null) ? fundamentals : null;
 }
 
+/** Growth and margins cover a year and change each quarter. Past this the research summary leaves them out too. */
+export const GROWTH_DAYS = 120;
+
 /**
  * A share price moves every day, so what one sets is not shown once the row is too old to compare (`multiplesSince`): the panel
- * and the comparison under it stop on the same day. Growth and margins cover a year, and keep their own date.
+ * and the comparison under it stop on the same day. Growth and margins keep their own date, up to `GROWTH_DAYS`.
  */
 function withoutOldPrices(f: TickerFundamentals, now: Date): TickerFundamentals {
   if (f.snapshotDate >= multiplesSince(now)) return f;
@@ -141,7 +146,10 @@ export async function getTickerFundamentals(symbol: string, now = new Date()): P
     if (error) return { status: 'unavailable' };
     const row = (data as FundamentalsRow[] | null)?.[0];
     const fundamentals = row ? mapFundamentalsRow(row, await listedInUsd(supabase, [row])) : null;
-    return fundamentals ? { status: 'ok', fundamentals: withoutOldPrices(fundamentals, now) } : { status: 'none' };
+    if (!fundamentals) return { status: 'none' };
+    const day = fundamentals.snapshotDate;
+    if (now.getTime() - Date.parse(day) > GROWTH_DAYS * 86_400_000) return { status: 'old', day };
+    return { status: 'ok', fundamentals: withoutOldPrices(fundamentals, now) };
   } catch {
     return { status: 'unavailable' };
   }

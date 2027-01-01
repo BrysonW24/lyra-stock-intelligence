@@ -5,8 +5,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { addLocalWatchItem } from '@/lib/local-watchlist';
 import { WatchTriggers } from '@/components/watchlist/WatchTriggers';
 import { HowLyraWorks } from '@/components/HowLyraWorks';
-import { outsideScan, scoredNames, SOLO_NOT_SCORED_NOTE } from '@/lib/solo-not-scored';
+import { outsideScan, scoredNames, scoredOnOwnPage, SOLO_NOT_SCORED_NOTE } from '@/lib/solo-not-scored';
 import { demoDashboardData } from '@/lib/demo-data';
+import { watchRuleReason } from '@/lib/watch-rule-reason';
+import type { WatchlistRow } from '@/types/scanner';
 
 // A closed session goes by its weekday for a week and by its date after that, so these days are read soon after.
 beforeEach(() => void vi.useFakeTimers({ now: new Date('2026-12-14T02:00:00Z'), toFake: ['Date'] }));
@@ -42,6 +44,22 @@ describe('Solo names on the one list', () => {
     expect(container.querySelector('[data-watch-list] > li')!.textContent).toContain('priced, not scored');
     const source = render(<HowLyraWorks />).container.querySelector('#watchlist-portfolio');
     expect(source?.textContent).toContain(SOLO_NOT_SCORED_NOTE);
+  });
+
+  it('sends a reader to the page that scores a listed name, and never says that name has no score', async () => {
+    // DBX is on Lyra's list and not in Solo's nine: its own page asks for its score (Lyra-walk, 31 Dec).
+    const onOwnPage = scoredOnOwnPage(demoDashboardData.tickers, demoDashboardData.signals);
+    expect(onOwnPage).toContain('DBX');
+    expect(onOwnPage).not.toContain('NVDA');
+    expect(scoredOnOwnPage([{ symbol: 'OLD', isActive: false }], [])).toEqual([]);
+    device();
+    addLocalWatchItem({ symbol: 'DBX', targetBuyPrice: 30 });
+    const { container } = render(<WatchTriggers rows={[]} signals={[]} soloMode onOwnPage={onOwnPage} />);
+    await waitFor(() => expect(container.textContent).toContain('Open DBX for its score.'));
+    const priced = { symbol: 'DBX', targetBuyZone: 30, currentPrice: 36, signalScore: null, targetSignalScore: 60 } as WatchlistRow;
+    expect(watchRuleReason(priced, true)).toBe('Price US$36.00 is US$6.00 above your US$30.00. This list does not check the score.');
+    expect(watchRuleReason(priced)).toContain('DBX has no score yet');
+    expect(container.textContent).not.toMatch(/no score yet|not scored|Not scored/);
   });
 
   it('says nothing when every name is in the scan', async () => {

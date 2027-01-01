@@ -5,11 +5,13 @@ import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SavedViews } from '@/components/research/SavedViews';
 import { QuestionsOnHome, QuestionsOnStock } from '@/components/research/QuestionWaysIn';
+import { SaveQuestionSheet } from '@/components/research/QuestionSheets';
 import { SaveAnswerQuestion } from '@/components/research/SaveQuestion';
 import type { CurrentSnapshot } from '@/components/research/ResearchQueueView';
 import { forgetOwner } from '@/lib/device-owner';
 import type { EvidenceRead } from '@/lib/research-evidence-types';
 import { readQuestions, type ResearchQuestion } from '@/lib/research-questions';
+import { forgetScoreHistory } from '@/components/wire/score-history';
 import { forgetCloses } from '@/lib/request-holding-closes';
 import { forgetLooks } from '@/lib/use-research-questions';
 import { installMemoryStorage } from '../../../../tests/setup/memory-storage';
@@ -38,6 +40,9 @@ const show = (props: Partial<Parameters<typeof SavedViews>[0]> = {}) =>
 /** The server's answers: the evidence, a year of closes and the split history. */
 let evidence: EvidenceRead | null;
 let closes: number[] | null;
+/** The score at each finished close, as the company's score line reads it. Null is a read that failed. */
+let scoreDays: { day: string; score: number }[] | null;
+let scoresAsked: string[];
 let splits: { date: string; factor: number }[];
 const asked: string[] = [];
 beforeEach(() => {
@@ -47,6 +52,9 @@ beforeEach(() => {
   forgetOwner();
   forgetLooks();
   forgetCloses();
+  forgetScoreHistory();
+  scoreDays = [{ day: '2026-10-01', score: 72 }, { day: '2026-12-29', score: 71 }, { day: '2026-12-30', score: 68 }];
+  scoresAsked = [];
   asked.length = 0;
   evidence = { items: [], read: ['filings', 'headlines'], failed: [] };
   closes = [200, 210, 220];
@@ -54,6 +62,10 @@ beforeEach(() => {
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     const { symbols = [] } = JSON.parse(String(init?.body ?? '{}')) as { symbols?: string[] };
     if (url.includes('/evidence')) asked.push(...symbols);
+    if (url.includes('/signals/history')) {
+      scoresAsked.push(...symbols);
+      return new Response(JSON.stringify(scoreDays ? { days: scoreDays } : { error: 'Too many lookups' }), { status: scoreDays ? 200 : 429 });
+    }
     const of = (value: unknown) => Object.fromEntries(symbols.map((symbol) => [symbol, value]));
     return new Response(JSON.stringify(
       url.includes('/evidence') ? { stored: true, evidence: of(evidence) }
@@ -191,6 +203,91 @@ describe('a limit crossed while its question was closed', () => {
     expect(screen.queryByText(/not checked/)).toBeNull();
   });
 
+  describe('by a score that came back before the reader did', () => {
+    const DIPPED = [{ day: '2026-12-22', score: 61 }, { day: '2026-12-23', score: 47 }, { day: '2026-12-24', score: 44 }, { day: '2026-12-30', score: 68 }];
+    const under50 = () => keep(question({ limits: [{ kind: 'score', under: 50 }] }));
+
+    it('is said in the list and on Home, with the first close that crossed it', async () => {
+      under50();
+      scoreDays = DIPPED;
+      show();
+      expect(await screen.findByText('Went under your limit')).toBeTruthy();
+      cleanup();
+      render(<QuestionsOnHome signals={SCAN} />);
+      expect(await screen.findByText('Scored 47 at the close of Wed 23 Dec')).toBeTruthy();
+    });
+
+    it('keeps the first close under the limit, not the newest, when the score is still under it', async () => {
+      const STILL = [{ day: '2026-12-09', score: 61 }, { day: '2026-12-10', score: 47 }, { day: '2026-12-30', score: 44 }];
+      const now = { AMD: { ...NOW, score: 44 } };
+      const kept = () => readQuestions().items[0]!.limits[0];
+      under50();
+      scoreDays = STILL;
+      show({ current: now });
+      expect(await screen.findByText('Went under your limit')).toBeTruthy();
+      await waitFor(() => expect(kept()).toMatchObject({ hit: { day: '2026-12-10', at: 47 } }));
+      cleanup();
+      forgetScoreHistory();
+      under50();
+      show({ question: 'q1', current: now });
+      expect(await screen.findByText('Happened 10 Dec')).toBeTruthy();
+      expect(kept()).toMatchObject({ hit: { day: '2026-12-10', at: 47 } });
+    });
+
+    it('keeps no day while the closes behind it are not read, and says the score is under now', async () => {
+      under50();
+      scoreDays = null;
+      show({ question: 'q1', current: { AMD: { ...NOW, score: 44 } } });
+      await waitFor(() => expect(scoresAsked).toEqual(['AMD']));
+      expect(await screen.findByText('Under it now')).toBeTruthy();
+      cleanup();
+      show({ current: { AMD: { ...NOW, score: 44 } } });
+      expect(await screen.findByText('No new evidence · Limit not checked')).toBeTruthy();
+      expect(readQuestions().items[0]!.limits[0]).not.toHaveProperty('hit');
+    });
+
+    it('is not called checked when the days between were not read, and is found on Try again', async () => {
+      under50();
+      scoreDays = null;
+      show();
+      expect(await screen.findByText('No new evidence · Limit not checked')).toBeTruthy();
+      scoreDays = DIPPED;
+      fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+      expect(await screen.findByText('Went under your limit')).toBeTruthy();
+    });
+
+    it('says on the question how far back the scores were read', async () => {
+      under50();
+      show({ question: 'q1' });
+      expect(await screen.findByText('Not happened')).toBeTruthy();
+      cleanup();
+      forgetScoreHistory();
+      scoreDays = [{ day: '2026-12-24', score: 60 }, { day: '2026-12-30', score: 68 }];
+      show({ question: 'q1' });
+      expect(await screen.findByText('Not in the last three months')).toBeTruthy();
+      cleanup();
+      forgetScoreHistory();
+      scoreDays = null;
+      show({ question: 'q1' });
+      expect(await screen.findByText('Not at the last close')).toBeTruthy();
+    });
+
+    it('asks for no score days where the newest close is the one the limit was set at', async () => {
+      keep(question({ limits: [{ kind: 'score', under: 50, since: '2026-12-30' }] }));
+      show();
+      expect(await screen.findByText('Nothing new')).toBeTruthy();
+      expect(scoresAsked).toEqual([]);
+    });
+
+    it('asks for every company when there are more than it asks at once', async () => {
+      const names = ['AMD', 'NVDA', 'MSFT', 'AAPL', 'KO', 'PEP'];
+      keep(...names.map((symbol) => question({ id: symbol, symbol, limits: [{ kind: 'score', under: 50 }] })));
+      show({ current: Object.fromEntries(names.map((symbol) => [symbol, NOW])) });
+      await waitFor(() => expect(screen.getAllByText('Nothing new')).toHaveLength(6));
+      expect([...scoresAsked].sort()).toEqual([...names].sort());
+    });
+  });
+
   it('says there is no score to check, and not that nothing is new, for a company with no score', async () => {
     keep(question({ symbol: 'ZZZZ', limits: [{ kind: 'score', under: 50 }] }));
     show();
@@ -269,6 +366,60 @@ describe('one question', () => {
     expect(await screen.findByRole('button', { name: 'Bring back' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Sort again/ })).toBeNull();
     expect(readQuestions().items[0]!.closed).toMatchObject({ outcome: 'not', now: { price: 220, score: 68 } });
+  });
+});
+
+describe('Saved, with no names and a question', () => {
+  it('says the question is there and opens it, where it used to say nothing was saved', async () => {
+    keep(question());
+    show({ show: 'names' });
+    expect(await screen.findByText('No names saved yet.')).toBeTruthy();
+    expect(screen.getByText('You have 1 saved question.')).toBeTruthy();
+    expect(screen.queryByText('Nothing saved yet.')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'See your question' }));
+    expect(screen.getByText('Will data centre sales keep growing?')).toBeTruthy();
+  });
+
+  it('says nothing is saved only when nothing is, and counts no archived question as open', async () => {
+    show({ show: 'names' });
+    expect(await screen.findByText('Nothing saved yet.')).toBeTruthy();
+    cleanup();
+    keep(question({ closed: { at: '2026-12-20T02:00:00Z', outcome: 'stopped', now: {} } }));
+    expect(readQuestions()).toMatchObject({ state: 'read', items: [{ id: 'q1' }] });
+    show({ show: 'names' });
+    expect(await screen.findByText('No names saved yet.')).toBeTruthy();
+    expect(screen.queryByText(/You have \d/)).toBeNull();
+    cleanup();
+    // A list that cannot be read may hold a question, so it is not called empty.
+    window.localStorage.setItem(KEY, '{broken');
+    show({ show: 'names' });
+    expect(await screen.findByText('No names saved yet.')).toBeTruthy();
+  });
+});
+
+describe('a limit typed on a new question', () => {
+  const sheet = (figures: Parameters<typeof SaveQuestionSheet>[0]['figures']) =>
+    render(<SaveQuestionSheet open symbol="NVDA" company="NVIDIA" figures={figures} onClose={() => {}} onSaved={() => {}} />);
+  const type = (words: string) => fireEvent.change(screen.getByRole('textbox', { name: /What would weaken it/ }), { target: { value: words } });
+
+  it('says before the save when the price or score is already under it', () => {
+    sheet({ price: 136.67, priceDay: '2026-12-30', score: 41, scoreDay: '2026-12-30' });
+    type('Closes under US$150\nScore under 50');
+    expect(screen.getByText('Already under it: US$136.67 on 30 Dec.')).toBeTruthy();
+    expect(screen.getByText('Already under it: 41 on 30 Dec.')).toBeTruthy();
+    type('Closes under US$136.67\nScore under 41\nA big customer leaves');
+    expect(screen.queryByText(/Already under it/)).toBeNull();
+  });
+
+  it('gives an example near the company\'s own price, and a score when no price is known', () => {
+    sheet({ price: 136.67, priceDay: '2026-12-30' });
+    expect(screen.getByPlaceholderText('Closes under US$120')).toBeTruthy();
+    cleanup();
+    sheet(undefined);
+    expect(screen.getByPlaceholderText('Score under 50')).toBeTruthy();
+    // With no figure to set it against, nothing is claimed.
+    type('Closes under US$150');
+    expect(screen.queryByText(/Already under it/)).toBeNull();
   });
 });
 

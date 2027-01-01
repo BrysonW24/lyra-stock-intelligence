@@ -131,7 +131,8 @@ export function snapshotOf(world: World, symbol: string): FundamentalsRead {
     status: 'ok',
     fundamentals: {
       symbol, snapshotDate: row.day, marketCapBillions: null, revenueGrowthPct: row.revenueGrowthPct, grossMarginPct: null, operatingMarginPct: row.operatingMarginPct,
-      epsGrowthPct: row.epsGrowthPct, pe: null, forwardPe: null, priceToSales: null, evToEbitda: null, source: null,
+      epsGrowthPct: row.epsGrowthPct, pe: null, forwardPe: null, priceToSales: null, evToEbitda: null,
+      source: row.provider ? { name: row.provider, url: null, readAt: null } : null,
     },
   };
 }

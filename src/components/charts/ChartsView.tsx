@@ -209,7 +209,7 @@ export function ChartsView({ data, economy, usReadOn, stored }: { data: Dashboar
     if (row.companyName && row.companyName !== row.symbol && !companies.has(row.symbol)) companies.set(row.symbol, row.companyName);
   }
   // A tile opens a name's page only where the scan carries it, as Portfolio's rows do.
-  const pageOf = (symbol: string) => (tickerPageState(symbol, { signals: activeData.signals, retiredSymbols: activeData.retiredSymbols, unavailable: activeData.unavailable }) === 'scanned' ? `/tickers/${symbol}` : undefined);
+  const pageOf = (symbol: string) => (tickerPageState(symbol, { signals: activeData.signals, late: activeData.late, retiredSymbols: activeData.retiredSymbols, unavailable: activeData.unavailable }) === 'scanned' ? `/tickers/${symbol}` : undefined);
   const span = period ?? firstSpan(activeData.portfolio);
 
   const priceWords = closeDay ? `${lastCloseWords(closeDay, from)}. Gain is before tax.` : eachDay ? `${eachDay}. Gain is before tax.` : from ? `Gain is before tax, on prices from ${from}.` : 'Gain is before tax.';

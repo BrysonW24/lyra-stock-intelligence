@@ -108,6 +108,41 @@ def test_a_jump_is_not_told_when_the_scoring_rules_changed_between_the_two_scans
         assert signal_alert_decision(_as_told(signal, before), before, settings()).alert_type == "score_jump"
 
 
+@pytest.mark.parametrize("status, score", [("watchlist_setup", 62), ("no_signal", 20)])
+def test_the_first_scan_under_new_rules_sends_no_new_setup_alert(status: str, score: float) -> None:
+    an_hour_ago = {**earlier("2026-06-02T18:30:00+00:00", status=status, score=score), "signal_type": "older_rules"}
+    signal = scanned(an_hour_ago)
+    assert (signal.signal_status, signal.lifecycle_state) == ("strong_setup", "unchanged")
+    assert signal_alert_decision(_as_told(signal, an_hour_ago), an_hour_ago, settings()).should_send is False
+    # The scan after it follows one by the same rules, and one whose rules were not kept is not known to differ.
+    for rules in (SCORE_RULES_VERSION, None):
+        before = {**an_hour_ago, "signal_type": rules}
+        signal = scanned(before)
+        assert signal.lifecycle_state == "upgraded"
+        assert signal_alert_decision(_as_told(signal, before), before, settings()).alert_type == "strong_setup"
+
+
+def test_nor_does_a_name_that_enters_the_watchlist_band() -> None:
+    now = replace(scanned(earlier("2026-06-02T18:30:00+00:00")), signal_status="watchlist_setup", signal_score_delta=None)
+    ready = replace(settings(), enable_watchlist_alerts=True)
+    before = earlier("2026-06-02T18:30:00+00:00", status="no_signal")
+    assert signal_alert_decision(now, {**before, "signal_type": SCORE_RULES_VERSION}, ready).alert_type == "watchlist_upgrade"
+    assert signal_alert_decision(now, {**before, "signal_type": "older_rules"}, ready).should_send is False
+
+
+@pytest.mark.parametrize("score, same_rules", [(90, "invalidated"), (70, "weakening")])
+def test_a_low_score_under_new_rules_is_not_called_a_fall(score: float, same_rules: str) -> None:
+    low = snapshot(75.0, -0.9, 100.0, 0.1, rsi_delta_1=-4.0, rsi_delta_2=-7.0, hist_delta_1=-0.35, hist_delta_2=-0.65)
+    then = snapshot(rsi=74.0, histogram=-0.8, volume=1100.0, volume_ratio=1.1)
+    said = {}
+    for rules in (SCORE_RULES_VERSION, "older_rules"):
+        before = {**earlier("2026-06-02T18:30:00+00:00", status="strong_setup", score=score), "signal_type": rules}
+        signal = calculate_signal(AMD, low, then, then, settings(), previous_signal=before)[1]
+        said[rules] = (signal.signal_status, signal.action_state, signal_alert_decision(_as_told(signal, before), before, settings()).should_send)
+    assert said[SCORE_RULES_VERSION][0] == same_rules
+    assert said["older_rules"] == ("no_signal", "hold", False)
+
+
 @pytest.mark.parametrize("rules, said", [
     ((SCORE_RULES_VERSION, "older_rules"), "AMD 82/100."),
     ((SCORE_RULES_VERSION, SCORE_RULES_VERSION), "AMD 82/100 (+24)."),

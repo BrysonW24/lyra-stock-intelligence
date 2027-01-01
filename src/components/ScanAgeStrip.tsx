@@ -1,7 +1,10 @@
 'use client';
 
+import Link from 'next/link';
 import type { ReactNode } from 'react';
+import { ChevronRight } from 'lucide-react';
 import { LocalTime } from '@/components/LocalTime';
+import { ICON } from '@/components/ScreenKit';
 import { Sentences } from '@/components/Sentences';
 import { notUpToDate, scanAge, type ScanAge, type ScanRead } from '@/lib/scan-freshness';
 import { useMinute } from '@/lib/use-minute';
@@ -28,7 +31,7 @@ export function ScanAgeStrip({ run, start = null }: { run: ScanRead; start?: Sca
       : age.kind === 'failed'
         ? [age.at ? <>It stopped at <LocalTime iso={age.at} />.</> : null, 'Scores may be from an earlier scan.']
         : age.kind === 'behind'
-          ? ['Any score they show is from older prices.']
+          ? ['Lists are missing them for now.']
           : age.kind === 'skipped'
             ? ['Scores are from an earlier scan.']
             : ['Check the date beside each price.'];
@@ -42,11 +45,18 @@ export function ScanAgeStrip({ run, start = null }: { run: ScanRead; start?: Sca
           : age.kind === 'skipped'
             ? 'No scan has run lately.'
             : 'Scan time unknown.';
+  const words = <Sentences headline={headline} lines={lines} headlineClassName="text-body text-ink" />;
   return (
-    <div role="note" data-testid="scan-age" className="border-b border-accent-border bg-accent-tint px-4 py-2 text-sub text-ink-2 sm:hidden">
-      <p>
-        <Sentences headline={headline} lines={lines} headlineClassName="text-body text-ink" />
-      </p>
+    <div role="note" data-testid="scan-age" className="border-b border-accent-border bg-accent-tint text-sub text-ink-2 sm:hidden">
+      {/* Late names open where they are listed, by pressing the strip itself, as drawn (8 and 8b). */}
+      {age.kind === 'behind' ? (
+        <Link href="/radar?show=behind" prefetch={false} className="flex min-h-11 items-center gap-[12px] px-4 py-2">
+          <span className="min-w-0 flex-1">{words}</span>
+          <ChevronRight aria-hidden size={ICON.small} strokeWidth={ICON.stroke} className="shrink-0 text-ink-3" />
+        </Link>
+      ) : (
+        <p className="px-4 py-2">{words}</p>
+      )}
     </div>
   );
 }

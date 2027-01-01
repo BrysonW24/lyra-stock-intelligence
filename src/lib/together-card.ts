@@ -5,7 +5,7 @@
  * Everything is about the past. Nothing here says how strong a link is, what is likely, or what to buy or sell.
  */
 import { fallScale } from '@/lib/fall-card';
-import { formatNumber, formatSignedPercent, formatWholeCurrency, roundsToNothing } from '@/lib/format';
+import { formatNumber, formatSignedPercent, formatWholeMoney, roundsToNothing } from '@/lib/format';
 import { DEFAULT_DAY_ZONE, dayInWords, withWeekday, writtenDay } from '@/lib/local-day';
 import { closeOn, exchangeOf, nyParts, US_MARKET_HALF_DAYS, type Exchange } from '@/lib/market-calendar';
 import {
@@ -24,9 +24,19 @@ import type { PortfolioHolding } from '@/types/scanner';
 export const moveWords = (pct: number): string => (pct === 0 ? '0.0%' : formatSignedPercent(pct, roundsToNothing(pct) ? 2 : 1));
 /** The same with no sign, after "fell". */
 export const sizeWords = (pct: number): string => moveWords(pct).replace(/^[+-]/, '');
+/** The dollars amounts are said in. The sums are in Australian dollars; the total at the top of the page may not be. */
+export interface SaidIn {
+  currency: 'AUD' | 'USD';
+  /** What one of them is in Australian dollars. */
+  aud: number;
+}
+const IN_AUD: SaidIn = { currency: 'AUD', aud: 1 };
+/** With no rate a US share has no worth here, so what is left is all in Australian dollars. */
+const saidIn = (currency: string, audPerUsd: number | null): SaidIn => (currency === 'USD' && audPerUsd ? { currency: 'USD', aud: audPerUsd } : IN_AUD);
+/** "A$18,309", or "US$11,870" where the page's total is in US dollars. */
+export const moneyIn = (aud: number, said: SaidIn = IN_AUD): string => formatWholeMoney(aud / said.aud, said.currency);
 /** "-A$18,309", or "+A$410" for the rare fall in which what is held rose. */
-export const changeWords = (aud: number): string => `${Math.round(aud) > 0 ? '+' : ''}${formatWholeCurrency(aud, 'AUD')}`;
-const money = (aud: number) => formatWholeCurrency(aud, 'AUD');
+export const changeWords = (aud: number, said: SaidIn = IN_AUD): string => `${Math.round(aud / said.aud) > 0 ? '+' : ''}${moneyIn(aud, said)}`;
 const daysWords = (count: number) => `${count} ${count === 1 ? 'day' : 'days'}`;
 /** "14 Jul": a day inside the past year, or beside its own year. */
 export const shortDay = (day: string) => writtenDay(day).replace(/ \d{4}$/, '');
@@ -210,7 +220,7 @@ function sharedWords({ kind, name }: SharedExposure): { what: string; part: stri
   return { what: `In one sector: ${name}`, part: name, short: name };
 }
 
-export function sharedCard(holdings: PortfolioHolding[], audPerUsd: number | null): SharedCard | null {
+export function sharedCard(holdings: PortfolioHolding[], audPerUsd: number | null, said: SaidIn = IN_AUD): SharedCard | null {
   const { biggest } = sharedExposures(holdings, audPerUsd);
   // Where two are as big, the first: a theme says more than a sector, and either says more than an exchange.
   const top = biggest.reduce<SharedExposure | null>((best, next) => (!best || next.percent > best.percent + 1e-9 ? next : best), null);
@@ -228,7 +238,7 @@ export function sharedCard(holdings: PortfolioHolding[], audPerUsd: number | nul
   return {
     value: coverShare(top.percent),
     what: words.what,
-    note: `${inside.names.length} of ${all.length + leftOut.length} holdings, ${money(inside.aud)}${leftOut.length ? `. Not counted: ${nameList(leftOut.map(({ symbol }) => symbol))}.` : ''}`,
+    note: `${inside.names.length} of ${all.length + leftOut.length} holdings, ${moneyIn(inside.aud, said)}${leftOut.length ? `. Not counted: ${nameList(leftOut.map(({ symbol }) => symbol))}.` : ''}`,
     parts: outside.length ? [inside, rest] : [inside],
     sector: sector ? `${coverShare(sector.percent)} is in ${sector.name.toLowerCase()}: ${nameList(sector.symbols)}.` : null,
     credit: top.kind === 'sector' || Boolean(sector),
@@ -368,6 +378,8 @@ export interface TogetherCard {
   source: string;
   /** What every share of money here is of: "today's money", or "the money Lyra can value today" when a holding has no known worth. */
   ofWhat: string;
+  /** The dollars every amount here is said in: the ones the total at the top of the page is in. */
+  said: SaidIn;
   /** False when a holding has no known worth. */
   allValued: boolean;
   first: FirstCard;
@@ -414,7 +426,7 @@ export function daySource(day: string, symbols: string[], newYork: string[]): st
 }
 
 /** Null when nothing held has a worth now, or no closes can be counted. */
-export function togetherCard(holdings: PortfolioHolding[], closes: ClosesBySymbol, audPerUsd: number | null, indices: { USD: IndexSeries; AUD: IndexSeries | null }): TogetherCard | null {
+export function togetherCard(holdings: PortfolioHolding[], closes: ClosesBySymbol, audPerUsd: number | null, indices: { USD: IndexSeries; AUD: IndexSeries | null }, currency = 'AUD'): TogetherCard | null {
   const held = holdings.filter(({ quantity }) => quantity > 0);
   const names = uniqueNames(held);
   const read = worstDays(held, closes, audPerUsd, { US: indices.USD.dates, ASX: indices.AUD?.dates ?? [] });
@@ -429,6 +441,7 @@ export function togetherCard(holdings: PortfolioHolding[], closes: ClosesBySymbo
   if (!last) return null;
   const { worth, leftOut: unvalued } = worthOf(held, audPerUsd);
   const ofWhat = moneyWords(unvalued);
+  const said = saidIn(currency, audPerUsd);
   const total = [...worth.values()].reduce((sum, { aud }) => sum + aud, 0);
   const sized = [...names].sort((a, b) => (worth.get(b)?.aud ?? -1) - (worth.get(a)?.aud ?? -1) || a.localeCompare(b));
   return {
@@ -437,9 +450,10 @@ export function togetherCard(holdings: PortfolioHolding[], closes: ClosesBySymbo
     last,
     source: lastCloses(ends),
     ofWhat,
+    said,
     allValued: unvalued.length === 0,
     first: firstCard(read, names, worth, closes, last, ofWhat),
-    shared: sharedCard(held, audPerUsd),
+    shared: sharedCard(held, audPerUsd, said),
     falls: fallsCard(held, names, closes, audPerUsd, indices.USD, ofWhat),
     counted: { days: read.status === 'ready' ? read.days.length : read.count, coveredPct: read.coveredPct, left: read.daysLeftOut },
     shareOf: (symbol) => (worth.has(symbol) ? (worth.get(symbol)!.aud / total) * 100 : null),

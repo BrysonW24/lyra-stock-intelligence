@@ -1589,7 +1589,7 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
         {/* A price level is drawn on the last 30 days, so the reader sees how far away it is. */}
         {level && typeof action.level === 'number' ? <CardLevel symbol={symbol} level={action.level} /> : null}
         {asksFigures && (
-          <div className="grid grid-cols-2 gap-2">
+          <div data-stack className="grid grid-cols-2 gap-2">
             <TextField
               label={type === 'add_portfolio' ? 'Quantity' : 'Shares'}
               inputMode="decimal"
@@ -1614,7 +1614,7 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
             )}
           </p>
         )}
-        <div className="grid grid-cols-2 gap-2">
+        <div data-stack className="grid grid-cols-2 gap-2">
           <Action quiet onClick={() => setMessages((mm) => mm.map((x, j) => (j === i ? { ...x, actionStatus: 'dismissed' } : x)))} disabled={running}>
             Not now
           </Action>
@@ -1652,6 +1652,7 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
   const frame = (inside: ReactNode) => onPage ? (
     <div
       ref={sheetRef}
+      data-follows-text
       // A keyboard lies over the page and does not make it longer. Without this room the page ends before the last answer is clear of the box.
       style={keyboardUp ? { paddingBottom: `max(0px, calc(${covered}px - var(--lyra-bar, 0px)))` } : undefined}
       className="mx-auto flex min-h-[calc(100dvh-88px)] w-full max-w-[720px] flex-col"
@@ -1682,7 +1683,7 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
     <>
         {/* Header */}
         {page ? (
-          <div className="flex items-center justify-between gap-[12px]">
+          <div data-name-row={empty ? undefined : ''} className="flex items-center justify-between gap-[12px]">
             <PageHeader
               title="Ask Lyra"
               // Its line is held while who is reading is being looked up, so nothing below it moves.
@@ -1850,7 +1851,7 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
                     {openAsked === i && (
                       <>
                         {saveFailure && <p role="alert" className="col-span-2">{saveFailure === 'save' ? 'Try saving this question again.' : 'This question is still saved.'}</p>}
-                        <div className="grid grid-cols-2 gap-2">
+                        <div data-stack className="grid grid-cols-2 gap-2">
                         <Action pressed={saved.includes(m.content)} onClick={() => toggleSave(m.content)}>
                           <Star aria-hidden size={ICON.small} className={saved.includes(m.content) ? 'fill-current' : undefined} /> Save question
                         </Action>
