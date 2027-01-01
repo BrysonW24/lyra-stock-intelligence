@@ -84,6 +84,15 @@ export function placesOf(prefs: NotificationPreferences): string[] {
   ].filter((place): place is string => place !== null);
 }
 
+/**
+ * Where it goes. One place stands at the right, as the other rows' one word does. Two or more go under the name, where
+ * a line wraps: at the right a row's value keeps its width, and four places are wider than a phone's row.
+ */
+function sentTo(places: string[]): Pick<SendRow, 'value' | 'second'> {
+  if (places.length === 0) return { value: 'Nowhere yet' };
+  return places.length === 1 ? { value: places[0] } : { second: places.join(', ') };
+}
+
 export function sendsOf({ prefs, briefingsOnly, snoozedUntil, marketReads, times }: SendsFacts): Sends {
   const places = placesOf(prefs);
   const nowhere = places.length === 0;
@@ -168,7 +177,7 @@ export function sendsOf({ prefs, briefingsOnly, snoozedUntil, marketReads, times
       { id: 'weekly', name: 'Weekly report', ...summary(prefs.weeklyDigest, 'With the monthly, quarterly and yearly reviews'), href: NOTIFICATIONS },
     ],
     reach: [
-      { id: 'places', name: 'Sent to', value: nowhere ? 'Nowhere yet' : places.join(', '), href: NOTIFICATIONS },
+      { id: 'places', name: 'Sent to', ...sentTo(places), href: NOTIFICATIONS },
       { id: 'quiet', name: 'Quiet hours', ...quietWords(prefs, sending), href: TIMES },
     ],
   };
