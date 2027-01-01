@@ -6,6 +6,15 @@ All notable changes to Lyra are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.1278.17] - 2027-01-01
+
+Reader guides and digests share the Telegram delivery reservation.
+
+### Changed
+
+- The account reader guide, nightly digest and Friday replacement use the same Telegram slots as the Sydney editions. A delayed guide keeps its original send window.
+- Rebuilding an AI briefing outside its window can update the app without sending another Telegram copy.
+
 ## [0.1278.16] - 2027-01-01
 
 Worker briefings share the Telegram delivery reservation.
@@ -23085,7 +23094,8 @@ technology stocks. Runs on built-in demo data with zero setup.
 
 - Research software, not financial advice. See [`DISCLAIMER.md`](DISCLAIMER.md).
 
-[Unreleased]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1278.16...HEAD
+[Unreleased]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1278.17...HEAD
+[0.1278.17]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1278.16...v0.1278.17
 [0.1278.16]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1278.15...v0.1278.16
 [0.1278.15]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1278.14...v0.1278.15
 [0.1278.14]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1278.13...v0.1278.14

@@ -603,7 +603,7 @@ def test_run_honours_force_quiet_hours_and_the_knobs(harness, monkeypatch):
     monkeypatch.setenv("SUMMARY_QUIET_HOURS", "19-7")
     assert ab.run(now=EARLY) == 0, "force ignores the send time"
     assert harness.research_calls[0] == {"brief": harness.research_calls[0]["brief"], "model": "claude-sonnet-5-5", "effort": "medium", "max_searches": 8, "max_fetches": 4}
-    assert harness.sent == [], "force does not override the Telegram send window or quiet hours"
+    assert harness.sent == [] and harness.dispatched == [], "force rebuilds without opening the send window"
     assert ab.run(now=EARLY) == 0 and len(harness.research_calls) == 2, "force also ignores the ledger"
 
 

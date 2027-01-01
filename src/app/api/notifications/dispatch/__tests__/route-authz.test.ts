@@ -52,8 +52,8 @@ describe('POST /api/notifications/dispatch authorization boundary', () => {
     expect(dispatchNotificationEvent).toHaveBeenCalledTimes(1);
   });
 
-  it('only the service can dispatch a scheduled AI briefing', async () => {
-    const briefing = { ...VALID, type: 'ai_briefing' };
+  it.each(['ai_briefing', 'daily_digest', 'weekly_report'])('only the service can dispatch a scheduled %s', async (type) => {
+    const briefing = { ...VALID, type };
     expect((await POST(req(briefing))).status).toBe(403);
     expect(dispatchNotificationEvent).not.toHaveBeenCalled();
     expect((await POST(req(briefing, { 'x-notification-secret': SECRET }))).status).toBe(200);

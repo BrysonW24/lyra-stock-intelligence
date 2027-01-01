@@ -23,6 +23,15 @@ export interface Release {
 /** Newest first. The first entry is the current build; APP_VERSION + APP_VERSION_DATE derive from it. */
 export const RELEASES: Release[] = [
   {
+    version: '0.1278.17',
+    date: '2027-01-01',
+    title: 'Reader guides and digests share the Telegram delivery reservation',
+    highlights: [
+      'The account reader guide, nightly digest and Friday replacement use the same Telegram slots as the Sydney editions. A delayed guide keeps its original send window.',
+      'Rebuilding an AI briefing outside its window can update the app without sending another Telegram copy.',
+    ],
+  },
+  {
     version: '0.1278.16',
     date: '2027-01-01',
     title: 'Worker briefings share the Telegram delivery reservation',

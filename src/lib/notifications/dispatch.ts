@@ -16,7 +16,8 @@ import { actionKeyboard, openKeyboard } from './telegram-actions';
 import { telegramCard } from './telegram-cards';
 import { describeTickers } from '@/lib/ticker-words';
 import { DEFAULT_NOTIFICATION_PREFERENCES, type ChannelType, type NotificationEvent, type NotificationPreferences, type NotificationType } from './types';
-import { BRIEFINGS_ONLY } from './briefing-mode';
+import { BRIEFINGS_ONLY, SYDNEY, usesBriefingSlot } from './briefing-mode';
+import { LATE_LIMIT_MINUTES } from '@/lib/preferences/schedule';
 import { sendTelegramMessage } from './telegram';
 import { sendWhatsAppMessage } from './whatsapp';
 import { sendSlackMessage } from './slack';
@@ -398,31 +399,50 @@ function openUrl(path: string | undefined): string | null {
   return base && path?.startsWith('/') ? `${base}${path}` : null;
 }
 
-const SYDNEY_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Australia/Sydney' });
+const SYDNEY_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: SYDNEY });
 
-function briefingDay(event: NotificationEvent, now: Date): string | null {
+/** The claim date is the Sydney delivery day, even when the reader chose a different time zone. */
+function briefingSlot(event: NotificationEvent, now: Date): { day: string; slot: 'morning' | 'evening' } | null {
+  const created = new Date(event.createdAt);
+  const age = now.getTime() - created.getTime();
+  if (!(age >= 0)) return null;
   const day = SYDNEY_DAY.format(now);
-  const age = now.getTime() - Date.parse(event.createdAt);
-  return event.payload?.date === day && age >= 0 && age <= ALERT_RETRY_WINDOW_MS ? day : null;
+  if (SYDNEY_DAY.format(created) !== day) return null;
+  const slot = event.payload?.slot;
+  const opensAt = event.payload?.opens_at;
+  if (slot !== 'morning' && slot !== 'evening') return null;
+  if (event.type === 'weekly_report' && slot !== 'morning') return null;
+  if (event.type === 'ai_briefing' && (slot !== 'evening' || event.payload?.date !== day || age > ALERT_RETRY_WINDOW_MS)) return null;
+  // A worker supplies the actual opening instant, after applying the reader's Sydney or local schedule.
+  // A late dispatch or sweep must never start a fresh window for an old copy.
+  if (typeof opensAt !== 'string' || !/(?:Z|[+-]\d{2}:\d{2})$/.test(opensAt)) return null;
+  const elapsed = now.getTime() - Date.parse(opensAt);
+  return elapsed >= 0 && elapsed < LATE_LIMIT_MINUTES * 60_000 ? { day, slot } : null;
 }
 
 function briefingRetryKey(event: NotificationEvent, target: ChannelRow): string {
-  return JSON.stringify(['ai-briefing-retry', event.id, event.userId, event.createdAt, event.payload?.date,
+  return JSON.stringify(['briefing-retry', event.type, event.id, event.userId, event.createdAt,
+    event.payload?.date, event.payload?.slot, event.payload?.opens_at,
     event.title, event.body, event.triggerReason, event.evidenceRefs, event.severity ?? 'medium',
     event.relatedEntityType ?? null, event.relatedEntityId ?? null, event.url ?? null, target.id, target.destination]);
 }
 
-async function briefingTelegramAllowed(supabase: SupabaseLike, event: NotificationEvent, target: ChannelRow): Promise<boolean> {
+async function briefingTelegramHold(supabase: SupabaseLike, event: NotificationEvent, target: ChannelRow): Promise<string | null> {
   try {
     const { prefs, channels, telegramSwitchOff } = await loadPreferences(supabase, event.userId, new Date(), event.type);
     const now = new Date();
+    if (!briefingSlot(event, now)) return 'briefing window closed';
+    if (telegramSwitchOff) return 'Telegram switched off';
     const decision = routeNotification(event, prefs, { now });
-    return !!briefingDay(event, now) && !telegramSwitchOff && decision.deliver &&
-      decision.channels.includes('telegram') &&
-      !(prefs.quietHoursEnabled && isWithinQuietHours(now, prefs.quietStart, prefs.quietEnd, prefs.timezone)) &&
-      channels.some((row) => row.channel_type === 'telegram' && row.id === target.id && row.destination === target.destination);
+    if (!decision.deliver) return decision.reason;
+    if (prefs.quietHoursEnabled && isWithinQuietHours(now, prefs.quietStart, prefs.quietEnd, prefs.timezone)) return 'Telegram quiet hours';
+    if (!decision.channels.includes('telegram') || !channels.some((row) =>
+      row.channel_type === 'telegram' && row.id === target.id && row.destination === target.destination)) {
+      return 'Telegram destination no longer confirmed';
+    }
+    return null;
   } catch {
-    return false;
+    return 'Telegram briefing settings could not be read';
   }
 }
 
@@ -469,7 +489,7 @@ async function deliverChat(
   const cardKeys = card ? openKeyboard(card.button.label, openUrl(cardPath)) : null;
   // A scheduled summary keeps Why?, Mute a name and Less like this beside the button that opens its page.
   const scheduled = SCHEDULED_TYPES.includes(event.type);
-  const telegramBriefing = channelType === 'telegram' && event.type === 'ai_briefing';
+  const telegramBriefing = channelType === 'telegram' && usesBriefingSlot(event.type);
   const slots = telegramBriefing ? destinationSlots(supabase) : null;
   const keys = scheduled ? actionKeyboard(openUrl(card ? cardPath : taggedEvent.url), card?.button.label) : cardKeys;
 
@@ -480,12 +500,12 @@ async function deliverChat(
     const stored = channelType === 'slack' ? null : destination.destination;
     let slotToken: string | null = null;
     if (slots) {
-      const day = briefingDay(event, new Date());
+      const due = briefingSlot(event, new Date());
       const chat = destination.destination!;
       let unavailable = false;
-      if (day) slotToken = await slots.reserve(chat, day, 'evening', () => { unavailable = true; });
+      if (due) slotToken = await slots.reserve(chat, due.day, due.slot, () => { unavailable = true; });
       if (!slotToken) {
-        const reason = !day ? 'briefing window closed' : unavailable ? 'briefing destination reservation unavailable'
+        const reason = !due ? 'briefing window closed or unreadable' : unavailable ? 'briefing destination reservation unavailable'
           : 'briefing destination already reserved';
         await insertDelivery(supabase, { eventId: event.id, userId: event.userId, channel: channelType, status: 'suppressed', errorMessage: reason, idempotencyKey });
         suppressed.push(channelType);
@@ -498,10 +518,11 @@ async function deliverChat(
       continue;
     }
     // The audit write can outlast an unlink, a mute or the end of the send window.
-    if (slotToken && !(await briefingTelegramAllowed(supabase, event, destination))) {
+    const hold = slotToken ? await briefingTelegramHold(supabase, event, destination) : null;
+    if (slotToken && hold) {
       await slots?.release(slotToken);
       await insertDelivery(supabase, { eventId: event.id, userId: event.userId, channel: channelType, status: 'suppressed',
-        errorMessage: 'briefing eligibility changed before sending', idempotencyKey, marked });
+        errorMessage: hold, idempotencyKey, marked });
       suppressed.push(channelType);
       continue;
     }
@@ -512,7 +533,7 @@ async function deliverChat(
             buildTelegramTextForEvent(taggedEvent, { voice: voiceOpts.voice, name: voiceOpts.name, linkPath: cardKeys ? undefined : cardPath }),
             idempotencyKey,
             { eventId: event.id, userId: event.userId, parseMode: 'HTML', ...(keys ? { replyMarkup: keys } : {}),
-              ...(telegramBriefing ? { requireMessageId: true, beforeFallback: () => briefingTelegramAllowed(supabase, event, destination) } : {}) },
+              ...(telegramBriefing ? { requireMessageId: true, beforeFallback: async () => !(await briefingTelegramHold(supabase, event, destination)) } : {}) },
           )
         : channelType === 'slack'
           ? await sendSlackMessage(
@@ -524,7 +545,7 @@ async function deliverChat(
           : await sendWhatsAppMessage(destination.destination!, whatsAppMessage ?? text, idempotencyKey);
     if (slotToken && !idempotencySuffix && recoveryOn() && result.status === 'failed' &&
       result.failureKind === 'refused_retry' && result.providerMessageId == null &&
-      await briefingTelegramAllowed(supabase, event, destination) &&
+      !(await briefingTelegramHold(supabase, event, destination)) &&
       await claimRow(supabase, briefingRetryKey(event, destination)) === 'ours') {
       await slots?.release(slotToken);
     }
@@ -1134,9 +1155,9 @@ export async function sweepNotifications(supabase: SupabaseLike, now: Date = new
         // a digest keeps the day. The clock starts when the alert was made, not when it failed.
         const alert = !SCHEDULED_TYPES.includes(stored.type);
         const ordinary = ordinaryChatAlert(stored.type);
-        const telegramBriefing = stored.type === 'ai_briefing' && candidate.channel === 'telegram';
+        const telegramBriefing = usesBriefingSlot(stored.type) && candidate.channel === 'telegram';
         if (alreadyDelivered && !ordinary) continue;
-        if (telegramBriefing && (!recovery || !briefingDay(stored, now) ||
+        if (telegramBriefing && (!recovery || !briefingSlot(stored, now) ||
           taggedKind(candidate.error_message) !== 'refused_retry' || !candidate.destination ||
           !attempts.length || incompleteHistory.has(candidate.event_id))) continue;
         if (ordinary) {

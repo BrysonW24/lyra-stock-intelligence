@@ -585,7 +585,10 @@ def run(now: datetime | None = None, *, quote_fn: Callable = mg.fetch_quote, ear
                     counts["already"] += 1
                     continue
                 counts["built"] += 1
-                payload = {"slot": slot, "dedupe_key": dedupe_key(slot, user_id, opens)}
+                payload = {
+                    "slot": slot, "opens_at": opens.astimezone(timezone.utc).isoformat(),
+                    "dedupe_key": dedupe_key(slot, user_id, opens),
+                }
                 if facts:
                     fact = next_fact(facts, facts_had(client, user_id))
                     message = replace(message, body=f"{message.body}\n\n{fact.lines()}")

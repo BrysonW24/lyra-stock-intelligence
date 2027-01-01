@@ -14,8 +14,9 @@ Demo-safe: no Supabase / no dispatch secret = clean no-op.
 from __future__ import annotations
 
 from collections import Counter
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, time, timedelta, timezone
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from workers.stock_scanner.candle_persistence import exchange_zone, previous_signal_time
 from workers.stock_scanner.cgt_radar import send_cgt_notices
@@ -309,6 +310,9 @@ def send_digests(
     split_history = split_history or YahooSplits(saved_names(getattr(repo, "client", None)))
     # One run a week-night, so the Friday session's weekly report is decided on the run's weekday; every date a
     # reader sees or a dedupe key carries is the READER's calendar day (row 529), set per account below.
+    # Nightly maintenance follows the US close, so its digest is a Sydney morning edition.
+    sydney = ZoneInfo("Australia/Sydney")
+    morning = datetime.combine(now.astimezone(sydney).date(), time(8), tzinfo=sydney).astimezone(timezone.utc).isoformat()
     is_friday = now.weekday() == 4
     sent = 0
 
@@ -422,7 +426,10 @@ def send_digests(
                 body=body,
                 # The day in words, as the other scheduled messages write it; the dedupe key keeps the ISO date.
                 reason=f"Scheduled {notification_type.replace('_', ' ')} for {long_day(today)}",
-                payload={**payload, "dedupe_key": f"{notification_type}:{user_id}:{day}"},
+                payload={
+                    **payload, "slot": "morning", "opens_at": morning,
+                    "dedupe_key": f"{notification_type}:{user_id}:{day}",
+                },
                 relevance_score=100,
                 notification_type=notification_type,
                 url="/radar",

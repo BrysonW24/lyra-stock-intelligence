@@ -141,6 +141,8 @@ def test_each_holder_gets_their_own_book_once(app):
     assert "<" not in first["body"] and "Anthropic" not in first["body"]
     assert first["notification_type"] == "daily_digest" and first["symbol"] == ""
     assert first["payload"]["dedupe_key"] == "reader_guide:morning:u1:2026-10-07"
+    assert first["payload"]["slot"] == "morning"
+    assert first["payload"]["opens_at"] == "2026-10-06T21:30:00+00:00"
     assert app.run(datetime(2026, 10, 6, 22, 35, tzinfo=timezone.utc)) == 0
     assert len(app.sent) == 2, "a second firing sends nothing"
 

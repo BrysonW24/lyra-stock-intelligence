@@ -12,10 +12,10 @@ const CHAT = '123456789';
 const SLOT_KEY = 'a shared key for this test only, not a credential';
 const event = {
   userId: 'u1', type: 'ai_briefing' as const, title: 'Evening briefing', body: 'The source reported a change.',
-  payload: { date: DAY },
+  payload: { date: DAY, slot: 'evening', opens_at: '2026-12-24T09:00:00Z' },
 };
 
-function setup(onReserve?: () => void) {
+function setup(onReserve?: () => void, slot = 'evening') {
   const tables = baseTables();
   Object.assign(tables.user_alert_preferences[0], { digest_enabled: true, telegram_enabled: true, slack_enabled: false });
   tables.notification_channels = [{ id: 'telegram', user_id: 'u1', channel_type: 'telegram', destination: CHAT, is_active: true, is_verified: true }];
@@ -30,7 +30,7 @@ function setup(onReserve?: () => void) {
       }
       expect(name).toBe('reserve_circle_destination_slot');
       expect(args.p_destination_hash).toBe(createHmac('sha256', SLOT_KEY).update(CHAT).digest('hex'));
-      expect([args.p_day, args.p_slot]).toEqual([DAY, 'evening']);
+      expect([args.p_day, args.p_slot]).toEqual([DAY, slot]);
       const key = JSON.stringify([args.p_destination_hash, args.p_day, args.p_slot]);
       if (slots.has(key)) return { data: null, error: null };
       slots.set(key, args.p_token);
@@ -149,4 +149,54 @@ it('does not use a confirmed refusal after the stored briefing text changes', as
   tables.notification_events[0].body = 'A different briefing';
   await sweepNotifications(db, NOW);
   expect(send).toHaveBeenCalledTimes(1);
+});
+
+const guide = {
+  ...event, type: 'daily_digest' as const, title: 'Morning guide',
+  payload: { slot: 'morning', opens_at: '2026-12-23T21:00:00Z' },
+  dedupeKey: 'reader_guide:morning:u1:2026-12-24',
+};
+
+it('a reader guide competes with the morning edition for the same Sydney date and destination', async () => {
+  vi.setSystemTime(new Date('2026-12-23T21:35:00Z'));
+  const { db } = setup(undefined, 'morning');
+  expect(await destinationSlots(db).reserve(CHAT, DAY, 'morning')).not.toBeNull();
+  expect((await dispatchNotificationEvent(db, guide)).suppressedChannels).toContain('telegram');
+  expect(send).not.toHaveBeenCalled();
+});
+
+it('a nightly weekly replacement competes with the reader guide for the morning slot', async () => {
+  vi.setSystemTime(new Date('2026-12-23T21:35:00Z'));
+  const { db } = setup(undefined, 'morning');
+  const weekly = { ...guide, type: 'weekly_report' as const, dedupeKey: 'weekly_report:u1:2026-12-24' };
+  await Promise.all([dispatchNotificationEvent(db, weekly), dispatchNotificationEvent(db, guide)]);
+  expect(send).toHaveBeenCalledTimes(1);
+});
+
+it('does not dispatch a late guide even with a newly created event', async () => {
+  vi.setSystemTime(new Date('2026-12-24T00:01:00Z'));
+  const { db } = setup(undefined, 'morning');
+  expect((await dispatchNotificationEvent(db, guide)).suppressedChannels).toContain('telegram');
+  expect(db.rpc).not.toHaveBeenCalled();
+  expect(send).not.toHaveBeenCalled();
+});
+
+it('a retry cannot extend the guide window past the worker opening time', async () => {
+  vi.setSystemTime(new Date('2026-12-23T23:59:00Z'));
+  const { db } = setup(undefined, 'morning');
+  send.mockResolvedValueOnce(refused());
+  await dispatchNotificationEvent(db, guide);
+  expect(send).toHaveBeenCalledTimes(1);
+  const later = new Date('2026-12-24T00:01:00Z');
+  vi.setSystemTime(later);
+  await sweepNotifications(db, later);
+  expect(send).toHaveBeenCalledTimes(1);
+});
+
+it('the generic digest path refuses to send without a worker slot', async () => {
+  const { db } = setup();
+  const result = await dispatchNotificationEvent(db, { ...event, type: 'daily_digest', payload: {} });
+  expect(result.suppressedChannels).toContain('telegram');
+  expect(db.rpc).not.toHaveBeenCalled();
+  expect(send).not.toHaveBeenCalled();
 });
