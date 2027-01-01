@@ -322,6 +322,7 @@ Generated from [release entries](src/lib/version.ts). See the [changelog](CHANGE
 ```text
 BUILD    DATE        FEATURE THEME
 -------  ----------  ----------------------------------------------------------------------
+0.1278.13  2027-01-01  A fault that stopped the site from building is mended
 0.1278.12  2027-01-01  Practice alerts: a fault that stopped the site from building is mended
 0.1278.11  2027-01-01  Ask gives the ABS and RBA dates the Calendar page shows
 0.1278.10  2027-01-01  Insider filings of foreign companies are read
@@ -2703,7 +2704,7 @@ BUILD    DATE        FEATURE THEME
 0.2.0    2026-06-12  Thematic intelligence + research platform
 0.1.0    2026-06-08  Initial release
 
-(2380 builds - full per-build highlights in CHANGELOG.md and in-app /whats-new)
+(2381 builds - full per-build highlights in CHANGELOG.md and in-app /whats-new)
 ```
 <!-- BUILD-HISTORY:END -->
 
