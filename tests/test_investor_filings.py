@@ -273,7 +273,7 @@ def _cover(period, count, cik=1):
 
 
 def _import(monkeypatch, *, stored=(), subs=None, current=CURRENT, previous=PREVIOUS,
-            current_cover=None, previous_cover=None, seen=None, scanned=None, tickers=None, keep=None):
+            current_cover=None, previous_cover=None, seen=None, scanned=None, tickers=None, keep=None, splits=None):
     monkeypatch.setattr("workers.investor_filings.main.roster", lambda: [{"id": "m1", "cik": 1}])
 
     def get(url):
@@ -298,7 +298,7 @@ def _import(monkeypatch, *, stored=(), subs=None, current=CURRENT, previous=PREV
         return [{"data": [{"ticker": (tickers or {}).get(j["idValue"], "T"), "securityType": "Common Stock"}]} for j in jobs]
 
     client = Client(stored)
-    return run(client, get, post, scanned=scanned, keep=keep), client.written
+    return run(client, get, post, scanned=scanned, keep=keep, splits=splits), client.written
 
 
 SCANNED = {"TXN": "Texas Instruments", "ASML": "ASML Holding"}
@@ -338,13 +338,51 @@ def test_a_row_is_read_again_only_when_the_scan_list_changed_or_a_lookup_failed(
     assert _import(monkeypatch, stored=unanswered, **_small_lines())[0]["written"] == 1
 
 
+def _txn(rows):
+    return next(p for p in rows[0]["positions"] if p["symbol"] == "TXN")
+
+
+def _after_a_price_fall(shares, splits, **more):
+    """Texas Instruments went from 10 shares at $5 to `shares` at $1.25."""
+    books = _small_lines(splits=splits, **more)
+    old = "<value>100</value><shrsOrPrnAmt><sshPrnamt>20<"
+    assert books["current"].count(old) == 2
+    books["current"] = books["current"].replace(old, f"<value>{shares * 1.25:.0f}</value><shrsOrPrnAmt><sshPrnamt>{shares}<", 1)
+    return books
+
+
 def test_a_share_split_is_never_read_as_buying(monkeypatch):
-    split = _small_lines()
-    split["current"] = split["current"].replace("<value>100</value><shrsOrPrnAmt><sshPrnamt>20<", "<value>52</value><shrsOrPrnAmt><sshPrnamt>40<", 1)
-    _, rows = _import(monkeypatch, **split)
-    txn = next(p for p in rows[0]["positions"] if p["symbol"] == "TXN")
-    assert txn["action"] == "increase" and not txn["comparison_verified"]
-    assert "TXN" not in fund_moves(rows, SCANNED)
+    four_for_one = lambda symbol: [("2026-06-30", 3.0), ("2026-08-03", 4.0), ("2026-10-01", 2.0)]  # noqa: E731 - two fall outside the quarter
+    for shares, action, net in ((40, "hold", 0), (80, "increase", 1), (20, "reduce", -1)):
+        _, rows = _import(monkeypatch, **_after_a_price_fall(shares, four_for_one))
+        assert (_txn(rows)["action"], _txn(rows)["prev_shares"]) == (action, 40)
+        assert fund_moves(rows, SCANNED)["TXN"] == (net, 1)
+
+
+def test_a_purchase_after_a_deep_fall_still_counts_when_no_split_happened(monkeypatch):
+    _, rows = _import(monkeypatch, **_after_a_price_fall(40, lambda symbol: []))
+    assert (_txn(rows)["action"], _txn(rows)["prev_shares"]) == ("increase", 10)
+    assert fund_moves(rows, SCANNED)["TXN"] == (1, 1)
+
+
+def test_an_unread_split_history_leaves_the_change_unchecked_and_is_asked_again(monkeypatch):
+    def down(symbol):
+        raise ConnectionError("down")
+
+    _, rows = _import(monkeypatch, **_after_a_price_fall(40, down))
+    assert not _txn(rows)["comparison_verified"] and "TXN" not in fund_moves(rows, SCANNED)
+    assert "scan_list" not in rows[0]["positions"][0]
+    assert _import(monkeypatch, stored=rows, **_after_a_price_fall(40, lambda symbol: []))[0]["written"] == 1
+
+
+def test_less_than_one_share_counts_on_the_cover_and_is_no_holding(monkeypatch):
+    xml = PREVIOUS.replace("</informationTable>", line("STATE STR SPDR", "78462F103", 344, 0) + "</informationTable>")
+    _, rows = _import(monkeypatch, previous=xml, previous_cover=_cover("06-30-2026", 4))
+    assert any(p["comparison_verified"] for p in rows[0]["positions"])
+    assert not any(p["cusip"] == "78462F103" for p in rows[0]["positions"])
+    option = line("STATE STR SPDR", "78462F103", 344, 0, put_call="Call")
+    counts, rows = _import(monkeypatch, previous=PREVIOUS.replace("</informationTable>", option + "</informationTable>"))
+    assert counts["failed"] == 1 and not rows
 
 
 def test_two_lots_that_read_the_same_count_only_when_the_cover_counts_both(monkeypatch):
