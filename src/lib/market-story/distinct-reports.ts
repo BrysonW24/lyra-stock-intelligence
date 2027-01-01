@@ -6,6 +6,8 @@ interface Report {
   publishedAt: string;
   symbols: string[];
   official?: boolean;
+  /** The outlet's own summary, where the page has it: what tells one story sent twice from two (sentTwiceKey). */
+  summary?: string;
 }
 
 const COPY_WINDOW_MS = 6 * 60 * 60 * 1000;
@@ -96,6 +98,27 @@ function compactCopy(title: string, symbols: string[], a: string, b: string): bo
   return words.length >= 4 || (words.length === 3 && words.some((word) => /^\p{Sc}?[+-]?\d+(?:[.,]\d+)*(?:%|[kmbt]|bn)?$/u.test(word)));
 }
 
+/**
+ * One outlet can send one story twice in the same second with its headline reworded. What marks it: the outlet, the
+ * second, the companies and a whole summary are all the same. Null where that cannot be told. An outlet also sends
+ * different stories in one second, and uses one summary for a run of them, so no one of these is enough alone.
+ */
+function sentTwiceKey(report: Report, time: number): string | null {
+  const summary = report.summary?.normalize('NFKC').replace(/\s+/g, ' ').trim() ?? '';
+  const outlet = outletKey(report.publisher?.trim().toLowerCase() ?? '');
+  // A summary that is only a link, or a few words, can stand under any number of bulletins.
+  if (!outlet || report.symbols.length === 0 || summary.split(' ').length < 10 || CORRECTION_LABEL.test(report.title)) return null;
+  return JSON.stringify([[...report.symbols].sort(), outlet, time, summary]);
+}
+
+/** The two headlines give the same figures and share at least three longer words. Another figure is another event. */
+function reworded(a: string, b: string): boolean {
+  const figures = (title: string): string => (title.match(/\d+(?:[.,]\d+)*/g) ?? []).sort().join(' ');
+  const words = (title: string): Set<string> => new Set(titleKey(title).match(/\p{L}{4,}/gu) ?? []);
+  const other = words(b);
+  return figures(a) === figures(b) && [...words(a)].filter((word) => other.has(word)).length >= 3;
+}
+
 interface PageCopy { time: number; section: boolean; title: string }
 
 /**
@@ -162,6 +185,7 @@ export function groupReports<T>(items: readonly T[], describe: (item: T) => Repo
   const correctedAddresses = new Map<string, { title: string; direct: boolean }>();
   const pages = new Map<string, PageCopy[]>();
   const anchors = new Map<string, Set<string>>();
+  const sent = new Map<string, string[]>();
   const titles = new Map<string, { time: number; url: URL; title: string; publisher: string; group: ReportGroup<T> }[]>();
   const newest = items.map((item) => {
     const report = describe(item);
@@ -224,6 +248,8 @@ export function groupReports<T>(items: readonly T[], describe: (item: T) => Repo
         // Two anchor targets make a page ambiguous even if its bare URL ranks first.
         const current = { time, section: Boolean(url.hash), title };
         if (page && (anchors.get(page)?.size ?? 0) < 2 && pages.get(page)?.some((other) => samePageCopy(other, current))) continue;
+        const sentKey = rolling ? null : sentTwiceKey(report, time);
+        if (sentKey && sent.get(sentKey)?.some((other) => reworded(other, report.title))) continue;
         const detailed = title.split(' ').length >= 6;
         const duplicate = previous.find((other) => {
           if (other.time - time > COPY_WINDOW_MS) return false;
@@ -264,6 +290,7 @@ export function groupReports<T>(items: readonly T[], describe: (item: T) => Repo
           kept.push(current);
           pages.set(page, kept);
         }
+        if (sentKey) sent.set(sentKey, [...(sent.get(sentKey) ?? []), report.title]);
         previous.push({ time, url, title: report.title, publisher, group });
         titles.set(key, previous);
       }
