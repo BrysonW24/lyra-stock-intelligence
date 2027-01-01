@@ -1140,8 +1140,8 @@ async function readSummary(selling?: string): Promise<PaperAccountSummary | null
       return account ? await readPersistedSummary(writer.supabase, writer.userId, account, selling) : null;
     }
   } catch {
-    return hasAccounts ? null : getInMemorySummary();
+    return hasAccounts ? null : getInMemorySummary(selling);
   }
   // It says nobody is signed in, so the page can say a fill made now is not saved. The pretend money is US dollars, as it is for anyone with no cash saved.
-  return hasAccounts ? { ...emptyPaperAccountSummary(), currency: 'USD', signedOut: true } : getInMemorySummary();
+  return hasAccounts ? { ...emptyPaperAccountSummary(), currency: 'USD', signedOut: true } : getInMemorySummary(selling);
 }
