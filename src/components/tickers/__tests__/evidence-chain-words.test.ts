@@ -16,10 +16,10 @@ const chainOf = (symbol: string) => evidenceOf(ROWS, symbol)!.horizons['six-mont
 it('NVIDIA is on a link of Supply chains, and its evidence does not say otherwise', () => {
   expect(companiesAt('agi-gpu-accelerators', 'agi-infrastructure').map(({ symbol }) => symbol)).toContain('NVDA');
   expect(chainOf('NVDA').value).toBeNull();
-  expect(missingWords(chainOf('NVDA'))).toBe('Not read yet: prices of linked companies');
+  expect(missingWords(chainOf('NVDA'))).toBe('Not read yet');
 });
 
 it('says the same of every company on a link, and of one Lyra has placed on none', () => {
   expect(ON_A_LINK.length).toBeGreaterThan(50);
-  for (const symbol of STORED.symbols) expect(missingWords(chainOf(symbol)), symbol).toBe('Not read yet: prices of linked companies');
+  for (const symbol of STORED.symbols) expect(missingWords(chainOf(symbol)), symbol).toBe('Not read yet');
 });
