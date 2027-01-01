@@ -136,13 +136,18 @@ function LimitRow({ limit, symbol, now, checked, reading, factor, gone, wholeTim
   );
 }
 
-/** How a limit stood when its question was archived. A price is held to its limit only when share splits were read, as both must be in the same shares. */
+/**
+ * How a limit stood when its question was archived. A price is held to its limit only when both are known to be in the
+ * same shares: the archive keeps one split count, from the save, and a limit typed later counts from its own day.
+ */
 function endedAs(limit: Limit, then: Figures, factor: number | null): string {
   if (limit.kind === 'own') return 'Yours';
   if (limit.hit) return `Happened ${noYear(limit.hit.day)}`;
   const at = limit.kind === 'price' ? then.price : then.score;
-  if (at === undefined || at >= (limit.kind === 'price' ? limit.under / (factor ?? 1) : limit.under)) return 'Not seen';
-  return limit.kind === 'price' && factor === null ? 'Not checked' : 'Under it then';
+  if (at === undefined) return 'Not seen';
+  if (limit.kind === 'score') return at < limit.under ? 'Under it then' : 'Not seen';
+  if (factor === null || (limit.since && factor !== 1)) return 'Not checked';
+  return at < limit.under / factor ? 'Under it then' : 'Not seen';
 }
 
 const Outline = () => (

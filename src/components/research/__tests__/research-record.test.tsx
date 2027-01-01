@@ -498,6 +498,9 @@ describe('an archived question', () => {
     ['a limit from before a split, above the line in the new shares', { kind: 'price' as const, under: 190 }, { price: 110 }, 2, 'Not seen'],
     ['a limit from before a split, under the line in the new shares', { kind: 'price' as const, under: 190 }, { price: 90 }, 2, 'Under it then'],
     ['a price under its limit when splits were not read', { kind: 'price' as const, under: 190 }, { price: 110 }, undefined, 'Not checked'],
+    ['a price above its limit when splits were not read', { kind: 'price' as const, under: 190 }, { price: 220 }, undefined, 'Not checked'],
+    ['a limit typed after the save, when shares split at some point', { kind: 'price' as const, under: 100, since: '2026-12-15' }, { price: 90 }, 2, 'Not checked'],
+    ['a limit typed after the save, with no split', { kind: 'price' as const, under: 100, since: '2026-12-15' }, { price: 90 }, 1, 'Under it then'],
     ['a crossing with its own day', { kind: 'price' as const, under: 190, hit: { day: '2026-12-10', at: 180 } }, { price: 170 }, 1, 'Happened 10 Dec'],
   ])('says how %s stood', (_case, limit, now, factor, said) => {
     keep(question({ limits: [limit], closed: { at: '2026-12-20T02:00:00Z', outcome: 'not', now, ...(factor ? { factor } : {}) } }));
