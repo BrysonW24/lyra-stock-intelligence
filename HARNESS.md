@@ -91,8 +91,9 @@ first in every session.
   `VD_SKIP_VERSION=1` exists; normal flow never uses it.
 - **CI** (`.github/workflows/ci.yml`) on every push/PR: version-guard (server-side, so
   the local hook cannot be dodged), type-check (strict TS, no `any`), lint, Vitest,
-  production build, pytest, and the parity/coverage gates. A change that touches only notes
-  folders (the `paths-ignore` list in that file) skips the run; root docs and `docs/` do not.
+  production build, pytest, and the parity/coverage gates. A pull request
+  into main always runs it. On main itself, a change that touches only notes folders (the
+  `paths-ignore` list in that file) skips the run; root docs and `docs/` do not.
 - **Actions are pinned to commit SHAs** with the release in a comment (Dependabot moves
   both). `circle-reads.yml`, `free-daily-read.yml` and `model-bakeoff.yml` still use tags.
 
