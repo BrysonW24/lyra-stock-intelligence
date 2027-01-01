@@ -68,6 +68,8 @@ import { useOneNameLimit } from '@/lib/use-one-name-limit';
 import { useSoloPricesReading } from '@/lib/solo-prices-reading';
 import { Action, EmptyState, HeadlineFigure, ListCard, Notice, PlainRow, RowActions, SourceLine, Tag, TextAction, TickerRow, kitLabelClass, type Fact, type FigureLine } from '@/components/ScreenKit';
 import { SAMPLE_CURRENCY } from '@/lib/sample-book';
+import type { LinkRecord } from '@/lib/findings/holding-links';
+import { LinkedHoldingsRow } from '@/components/portfolio/LinkedHoldingsView';
 import { SAMPLE_LABELS } from '@/lib/portfolio-first-card';
 import type { TourShown } from '@/lib/looking-around';
 import { comeAlong, TourBookSwitch, useTourBook } from '@/components/portfolio/TourBookSwitch';
@@ -177,7 +179,7 @@ const sameHolding = (a: PortfolioHolding, b: PortfolioHolding) => (a.id && b.id 
  * is lost: the table is one view switch away.
  */
 
-export function PortfolioView({ data, firstView: startShort = false, showDividends = false, simple = false, calendar, limits, sample = null, start = 'sample', inTheNews }: {
+export function PortfolioView({ data, firstView: startShort = false, showDividends = false, simple = false, calendar, limits, sample = null, start = 'sample', inTheNews, linkRecords }: {
   data: DashboardData;
   firstView?: boolean;
   showDividends?: boolean;
@@ -186,6 +188,8 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
   sample?: PortfolioHolding[] | null;
   /** "Your holdings in the news today" (news-coverage-v3.html), read by the page for an account while it is switched on. */
   inTheNews?: ReactNode;
+  /** The checked supplies a holding could be linked by, matched to the holdings here in the browser. */
+  linkRecords?: readonly LinkRecord[];
   /** What this visitor's browser last showed, so the page the server sends is already the right one. */
   start?: TourShown;
   /** The results dates, for Needs a look. */
@@ -1484,6 +1488,8 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
       {bookRead && holdings.length > 0 && !adding && !opened && !mineWaits && (
         <ListCard title="Look closer">
           <PlainRow name="Every holding as a list" second="Shares, cost and gain" icon={ListChecks} chevron onClick={showList} />
+          {/* The sample holds no two companies a record links. */}
+          {linkRecords && !readOnly ? <LinkedHoldingsRow holdings={holdings} records={linkRecords} /> : null}
           <NewOrLasting symbols={uniqueNames(holdings)} />
           {/* The whole-book view counts only priced holdings, so it waits for the prices too. The book's
               counts, cost and scan timeframe are one tap deeper here (they were a row of their own). */}

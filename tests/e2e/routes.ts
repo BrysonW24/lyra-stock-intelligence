@@ -22,6 +22,7 @@ export const DYNAMIC: Record<string, string> = {
   '/small-caps/[symbol]': '/small-caps/POWL',
   // A link of the written supply-chain research, which CI serves with no database.
   '/supply-chain/[link]': '/supply-chain/agi-transformers-switchgear',
+  '/portfolio/linked/[record]': '/portfolio/linked/tsmc-to-apple',
   '/supply-chain/[link]/two-steps': '/supply-chain/space-launch-providers/two-steps',
   '/supply-chain/[link]/two-steps/[step]': '/supply-chain/space-launch-providers/two-steps/1',
   // A part, and a thing it can do, from the written map of how the AI works.
