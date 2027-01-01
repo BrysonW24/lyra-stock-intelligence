@@ -189,12 +189,16 @@ describe.each(STRETCHES)('$name', (stretch) => {
       const once = (await read(symbol, now, { body: reply(stretch, session, bars) }))!;
       const last = bars.at(-1)!;
       // The same bar again, and the source's own way: the day's bar, then its latest trade as a bar of its own.
-      for (const again of [last, { ...last, stamp: session.close / 1000 }]) {
+      // That trade can come as one price with its own few shares, or none: the day's range and volume stay the day's.
+      const trade = { stamp: session.close / 1000, close: last.close, high: last.close!, low: last.close! };
+      for (const again of [last, { ...last, stamp: session.close / 1000 }, { ...trade, volume: 100 }, { ...trade, volume: 0 }]) {
         const twice = (await read(symbol, now, { body: reply(stretch, session, [...bars, again]) }))!;
         expect(twice.priceDay, session.day).toBe(session.day);
         expect(twice.priceChange1d, session.day).toBeCloseTo(moveOf(bars), 9);
         expect(twice.score, session.day).toBe(once.score);
         expect(twice.dailyComparison, session.day).toEqual(once.dailyComparison);
+        expect(twice.volumeRatio, session.day).toBe(once.volumeRatio);
+        expect(twice.distanceFromLow, session.day).toBe(once.distanceFromLow);
       }
       // The day before, twice.
       const earlier = (await read(symbol, now, { body: reply(stretch, session, [...bars.slice(0, -1), bars.at(-2)!, last]) }))!;
