@@ -39,7 +39,7 @@ jobs:
 
   notify:
     needs: [read]
-    if: ${{ failure() }}
+    if: ${{ failure() && !inputs.look }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
