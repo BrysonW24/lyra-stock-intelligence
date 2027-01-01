@@ -1,0 +1,9 @@
+{
+  "title": "A growth figure says whose it is and which filing it is from",
+  "highlights": [
+    "On a company's More page, revenue growth and earnings growth now say they are Finnhub's figures, with no filing or end date.",
+    "Under them is the change in the company's own yearly revenue, with the report it is from and the day it was filed.",
+    "Compare names now gives the yearly report behind each company's sales growth and margin, with the day it was filed."
+  ],
+  "bump": "patch"
+}

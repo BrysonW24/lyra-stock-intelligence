@@ -17,6 +17,12 @@ export const CHARTS = 'http://localhost:3046';
  * is taken from it, so every other screen is pictured with no shared store, as before.
  */
 export const UPDATES = 'http://localhost:3048';
+/**
+ * A fourth, for the two pages no other copy can show: Updates on a day with no US session, on the Sunday before that
+ * fixed day with Friday's made-up read, and How Lyra works where feedback goes to GitHub. Like the third it reaches
+ * nothing outside this machine, so nothing could be posted.
+ */
+export const WEEKEND = 'http://localhost:3050';
 /** What every copy of the app loads before it starts: own-answers.cjs, so it shares no saved price with another copy, then its own files. */
 export const server = (...files: string[]) => ({
   // Off for readers (.env.example). On here, so its page is pictured and walked like every other.
@@ -102,6 +108,24 @@ export default defineConfig({
         // Made up, like the address: the stand-in checks neither.
         UPSTASH_REDIS_REST_URL: `${STAND_IN}/store`,
         UPSTASH_REDIS_REST_TOKEN: 'sample-store-token',
+      },
+    },
+    {
+      command: 'npx next start -p 3050',
+      url: `${WEEKEND}/api/health`,
+      reuseExistingServer: !process.env.CI,
+      timeout: 120_000,
+      env: {
+        LYRA_UPDATES_DAY: 'weekend',
+        ...server('updates-day.cjs'),
+        NEXT_PUBLIC_SUPABASE_URL: STAND_IN,
+        NEXT_PUBLIC_SUPABASE_ANON_KEY: 'sample-anon-key',
+        SUPABASE_SERVICE_ROLE_KEY: 'sample-service-key',
+        UPSTASH_REDIS_REST_URL: `${STAND_IN}/store-weekend`,
+        UPSTASH_REDIS_REST_TOKEN: 'sample-store-token',
+        // Made up as well: with both set, the app takes feedback to be on.
+        GITHUB_FEEDBACK_TOKEN: 'sample-feedback-token',
+        GITHUB_FEEDBACK_REPO: 'sample/feedback',
       },
     },
   ],

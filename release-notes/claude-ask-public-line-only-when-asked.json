@@ -1,0 +1,7 @@
+{
+  "title": "Ask no longer opens an ordinary answer with its reply to a request for tips",
+  "highlights": [
+    "Ask says that everything it can see about a company is already public only when you ask for a tip, for something not out yet, or for what insiders know. On any other question that line no longer opens the answer."
+  ],
+  "bump": "patch"
+}

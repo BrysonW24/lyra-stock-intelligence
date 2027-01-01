@@ -102,6 +102,20 @@ describe('one chart', () => {
     expect(view.container.textContent).not.toMatch(/rising|falling|flat/);
   });
 
+  it('says a weekly figure is weekly and gives its day, and does not say it is waiting', () => {
+    const weekly = summary({}, { not_current: [{ chart: 'Ten year yield', why: 'weekly' }] });
+    const view = show('D', rows, weekly);
+    const notice = view.container.textContent;
+    expect(notice).toContain('Published once a week');
+    expect(notice).toContain('The latest figure is for Wed 16 Dec.');
+    expect(notice).not.toMatch(/Waiting on|rising|falling|flat/);
+    cleanup();
+    render(<WorldWall world={worldOf(run(rows, weekly), charts, classes)} />);
+    expect(screen.getByText('The other one is published weekly')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /^Bonds/ }));
+    expect(screen.getByRole('link', { name: 'Ten year yield, weekly' })).toBeTruthy();
+  });
+
   it('names the Bank of Canada in full, as a sentence says it and as a source', () => {
     const canada = factsOf('BD21', null)!;
     expect(canada.source).toBe('The Bank of Canada');

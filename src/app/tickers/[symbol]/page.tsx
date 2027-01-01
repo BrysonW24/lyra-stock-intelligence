@@ -6,6 +6,7 @@ import { redirect } from 'next/navigation';
 import { AppShell } from '@/components/AppShell';
 import { TickerDetail } from '@/components/TickerDetail';
 import { TickerNotScanned } from '@/components/TickerNotScanned';
+import { NotScannedChart, NotScannedChartLoading } from '@/components/tickers/NotScannedChart';
 import { QuestionsOnStock } from '@/components/research/QuestionWaysIn';
 import { AskStock, AskStockLoading } from '@/components/tickers/AskStock';
 import { ForYourGoal, ForYourGoalLoading, GoalNotRead, SetAGoalRow } from '@/components/goal/ForYourGoal';
@@ -14,6 +15,7 @@ import { AgainstIndustry, AgainstIndustryLoading } from '@/components/tickers/Ag
 import { PriceSpreadLoading, PriceSpreadOnPage } from '@/components/tickers/PriceSpreadCard';
 import { isCompared } from '@/lib/price-context-live';
 import { HowItIsDoing, HowItIsDoingLoading } from '@/components/tickers/HowItIsDoing';
+import { closesBefore } from '@/components/tickers/read-doing';
 import { ScoreOverTime, ScoreOverTimeLoading } from '@/components/tickers/ScoreOverTime';
 import { NewsAgainstUsual } from '@/components/tickers/NewsAgainstUsual';
 import { newsCountsOn } from '@/components/tickers/news-page-href';
@@ -113,6 +115,9 @@ export default async function TickerPage({ params, searchParams }: TickerPagePro
       : quote.valid && quote.price != null && !asxClose
         ? { valid: true, price: quote.price, currency: quote.currency, name: quote.name, changePercent: quote.changePercent, asOf: quote.asOf, sessionDate: quote.sessionDate, source: quote.source }
         : { valid: false };
+    // The listing the price is for: "VAS" is answered as VAS.AX, and its closes are asked for by that name.
+    const priced = quote?.valid && quote.price != null && quote.currency ? { listing: quote.symbol, currency: quote.currency } : null;
+    const watched = data.mode === 'supabase' ? data.watchlist.find((row) => row.symbol.toUpperCase() === symbol.toUpperCase()) : undefined;
     return (
       <AppShell data={data}>
         <div data-follows-text>
@@ -127,6 +132,22 @@ export default async function TickerPage({ params, searchParams }: TickerPagePro
             priceRead={priceRead}
             examples={data.signals.slice(0, 6).map((s) => ({ symbol: s.symbol, companyName: s.companyName }))}
             coverage={<ScanCoverageLine data={data} />}
+            chart={priced ? (
+              <Suspense fallback={<NotScannedChartLoading />}>
+                <NotScannedChart
+                  symbol={priced.listing}
+                  currency={priced.currency}
+                  solo={data.mode === 'solo'}
+                  accountLevel={watched && !watched.levelUnchecked ? watched.targetBuyZone ?? undefined : undefined}
+                  paid={data.mode === 'supabase' ? pricePaid(data.portfolio ?? [], symbol, priced.currency) : null}
+                />
+              </Suspense>
+            ) : undefined}
+            doing={priced ? (
+              <Suspense fallback={<HowItIsDoingLoading />}>
+                <HowItIsDoing symbol={priced.listing} rowsShown={false} />
+              </Suspense>
+            ) : undefined}
           />
         </div>
       </AppShell>
@@ -175,6 +196,8 @@ export default async function TickerPage({ params, searchParams }: TickerPagePro
           // Portfolio shows the trade check beside an account's holdings, so the link is offered only when there is one.
           tradeCheck={data.mode === 'supabase' && data.lookAround !== true && data.portfolio.length > 0}
           series={history.series}
+          // Not waited for: the chart opens on a month, and its year takes its first close when this arrives.
+          earlier={history.series && signal.sample !== true ? closesBefore(signal.symbol, history.series) : undefined}
           risks={risks}
           // A goal belongs to an account, and a made-up row means nothing for one.
           goal={

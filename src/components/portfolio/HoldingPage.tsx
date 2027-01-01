@@ -214,17 +214,19 @@ export function HoldingFigures({ figures, sample = false }: { figures: HoldingFi
 }
 
 /** The plan with its bar, the dividends and the trades. The sample has no plan and no trades: those are the reader's own. */
-export function HoldingRecord({ holding, account, plan, trades, tradesNote, sample = false }: {
+export function HoldingRecord({ holding, account, plan, trades, tradesNote, history, sample = false }: {
   holding: PortfolioHolding;
   account: boolean;
   plan: HoldingPlanRow;
   trades: TradeLogRead;
   /** The capital gains tax date, inside Trades. */
   tradesNote?: string | null;
+  /** The way into its history (`HoldingHistoryRow`), after Trades. Left out for the sample. */
+  history?: ReactNode;
   sample?: boolean;
 }) {
   const { symbol } = holding;
-  // In a list of thirty rows the dividends are asked for when a row is first opened, as its line is.
+  // In a list of thirty rows the dividends and the history are asked for when a row is first opened, as its line is.
   const seen = useOnceOpen();
   return (
     <ul className={CARD} data-holding-trades={sample ? undefined : symbol} aria-label={sample ? `Dividends for ${symbol}` : `Plan, dividends and trades for ${symbol}`}>
@@ -239,6 +241,7 @@ export function HoldingRecord({ holding, account, plan, trades, tradesNote, samp
       </li>}
       {seen ? <HoldingDividends holding={holding} account={account} sample={sample} /> : null}
       {sample ? null : <HoldingTradesRow symbol={symbol} read={trades} icon={Clock} note={tradesNote} />}
+      {seen ? history : null}
     </ul>
   );
 }
@@ -255,6 +258,7 @@ export function HoldingPage({
   plan,
   trades,
   tradesNote,
+  history,
   account,
   quiet,
   canOpen,
@@ -282,6 +286,8 @@ export function HoldingPage({
   trades: TradeLogRead;
   /** The capital gains tax date, inside Trades. */
   tradesNote?: string | null;
+  /** The way into its history, after Trades. Left out for the sample. */
+  history?: ReactNode;
   account: boolean;
   /** Hands the one gradient to an open sheet's own button. */
   quiet: boolean;
@@ -330,7 +336,7 @@ export function HoldingPage({
       <HoldingNotice notice={notice} />
       {checkIn}
       <HoldingFigures figures={figures} sample={sample} />
-      <HoldingRecord holding={holding} account={account} plan={plan} trades={trades} tradesNote={tradesNote} sample={sample} />
+      <HoldingRecord holding={holding} account={account} plan={plan} trades={trades} tradesNote={tradesNote} history={history} sample={sample} />
 
       {whatIf}
       <AskAboutCard ask={ask} />

@@ -538,6 +538,7 @@
         "src/lib/gov-awards.ts",
         "src/lib/award-identity.ts",
         "src/lib/award-money.ts",
+        "src/lib/award-changes.ts",
         "src/lib/award-subsidiaries.ts",
         "src/lib/insider-flow.ts",
         "src/lib/intelligence.ts",
@@ -643,13 +644,15 @@
       ]
     },
     {
-      "section": "True return (what a sale sold and its tax dates, and the return with sold shares, dividends and currency counted)",
+      "section": "True return (what a sale sold and its tax dates, the return with sold shares, dividends and currency counted, and the history of a holding)",
       "paths": [
         "src/lib/true-return/",
         "src/lib/saved-sales-client.ts",
         "src/lib/goal-lots.ts",
         "src/lib/logged-buys.ts",
-        "src/lib/what-if-sell.ts"
+        "src/lib/what-if-sell.ts",
+        "src/lib/holding-history.ts",
+        "src/lib/holding-history-client.ts"
       ],
       "chains": [
         "data-integrity"

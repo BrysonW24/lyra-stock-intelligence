@@ -127,6 +127,12 @@ describe('the nine factors', () => {
     expect(read.G).toMatchObject({ value: null, missing: 'not-collected', asOf: null });
   });
 
+  it('awards: a search that found no record keeps its day, and one never run, or run too long ago, has none', () => {
+    const row = (symbol: string, contract_search: string | null, predicted_at: string) => ({ symbol, predicted_at, market_cap: 1000, domains: [], contract_search });
+    const read = readingsOf('awards', { research: [row('A', 'no-match', '2026-12-28T22:24:00Z'), row('A', null, '2026-12-29T22:24:00Z'), row('B', null, '2026-12-29T22:24:00Z'), row('C', 'no-match', '2026-11-01T22:24:00Z')] });
+    expect(['A', 'B', 'C', 'D'].map((symbol) => [read[symbol]!.missing, read[symbol]!.asOf])).toEqual([['not-collected', '2026-12-28'], ['not-collected', null], ['not-collected', null], ['not-collected', null]]);
+  });
+
   describe('chain and theme', () => {
     const stock = (symbol: string, themes: string[]) => ({ symbol, kind: 'stock', themes }) as unknown as WorldInstrument;
     const instruments = [...SYMBOLS.map((symbol) => stock(symbol, ['chips', 'ai-memory'])), stock('X', ['quantum'])];
@@ -141,7 +147,8 @@ describe('the nine factors', () => {
       // Placed by the others' moves, the one that rose most would be last.
       expect(SYMBOLS.map((symbol) => read[symbol]!.figures.groupMovedPct)).toEqual(SYMBOLS.map(() => 25));
       expect(SYMBOLS.map((symbol) => read[symbol]!.value)).toEqual(SYMBOLS.map(() => 0));
-      expect(read.X).toMatchObject({ value: null, missing: 'not-applicable' });
+      // X is in the list on no link, and Z is not in the list. Nobody has looked, so neither is a true absence.
+      for (const symbol of ['X', 'Z']) expect(read[symbol]).toMatchObject({ value: null, missing: 'not-collected', figures: {} });
       expect(readingsOf('theme', { symbols: ['X'], sessions }, instruments).X).toMatchObject({ value: null, missing: 'not-collected' });
     });
 

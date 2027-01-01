@@ -24,6 +24,17 @@ async function resolveFeedOwner(): Promise<{ owner: string } | { denied: NextRes
   return { owner: data.user.id };
 }
 
+type FeedRequest = { read?: boolean; book?: unknown } | null;
+
+/** What the request sent, or null when it is not JSON. A const in POST, so the closure below reads its real type. */
+function parseBody(raw: string): FeedRequest {
+  try {
+    return JSON.parse(raw) as FeedRequest;
+  } catch {
+    return null;
+  }
+}
+
 /** GET the caller's paper-bot flag feed + which delivery channels are live. */
 export async function GET() {
   const resolved = await resolveFeedOwner();
@@ -39,12 +50,7 @@ export async function GET() {
 export async function POST(req: NextRequest) {
   const raw = await readTextCapped(req, practiceRequestLimit());
   if (raw === null) return NextResponse.json({ ok: false }, { status: 413 });
-  let body: { read?: boolean; book?: unknown } | null = null;
-  try {
-    body = JSON.parse(raw) as typeof body;
-  } catch {
-    /* ignore */
-  }
+  const body = parseBody(raw);
   return answerWithBook(body?.book, async () => {
     if (body?.book !== undefined && !body.read) return GET();
     const resolved = await resolveFeedOwner();

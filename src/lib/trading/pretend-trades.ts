@@ -22,7 +22,7 @@ export type ResultDays = (typeof RESULT_DAYS)[number];
 const COLUMNS =
   'paper_trade_id, symbol, bought_at, reason, currency, entry_price, stop_price, target_price, index_symbol, index_entry_price, index_exit_price, ' +
   'stop_reached_on, target_reached_on, levels_checked_to, return_5d, return_20d, return_60d, index_return_5d, index_return_20d, index_return_60d, ' +
-  'paper_trades(quantity, entry_price, price_day:signal_snapshot->>priceDay, reasons:signal_snapshot->reasons, opened_from:signal_snapshot->>openedFrom, exit_time, exit_price)';
+  'paper_trades(quantity, entry_price, price_day:signal_snapshot->>priceDay, reasons:signal_snapshot->reasons, opened_from:signal_snapshot->>openedFrom, reason_written_on:signal_snapshot->>reasonWrittenOn, exit_time, exit_price)';
 
 interface TradeRow {
   entry_price: number | null;
@@ -32,6 +32,8 @@ interface TradeRow {
   reasons?: unknown;
   /** 'message_link' on a trade made on the practice form a message's link opened (practice-form.ts). Missing on every other. */
   opened_from?: string | null;
+  /** The day the reader wrote their reason, on a trade that an order made later. Missing on every other. */
+  reason_written_on?: string | null;
   /** How many shares the pretend money bought. Missing from a reply made before it was read. */
   quantity?: number | null;
   exit_time: string | null;
@@ -104,6 +106,8 @@ export interface PretendTrade {
    * of the reasons held), so the page says only that. Null: none was kept, as on every trade made before they were.
    */
   lyraReasons: { tags: string[]; day: string } | null;
+  /** The day their reason was written, where an order waited and the trade came later. Left out where the two are one day's work. */
+  reasonWrittenOn?: string;
   currency: string | null;
   /** The exchange's own day. The result days are counted from the day the price is from, which can be earlier. */
   boughtOn: string;
@@ -245,6 +249,7 @@ export function pretendTrade(row: IdeaRow, now: Date, splitsOf: SplitsOf = () =>
     symbol: row.symbol,
     reason: row.reason?.trim() || null,
     lyraReasons: tags ? { tags, day: from } : null,
+    ...(/^\d{4}-\d{2}-\d{2}$/.test(row.paper_trades?.reason_written_on ?? '') ? { reasonWrittenOn: row.paper_trades!.reason_written_on! } : {}),
     currency: row.currency,
     boughtOn,
     countedFrom: from,

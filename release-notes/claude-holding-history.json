@@ -1,0 +1,10 @@
+{
+  "title": "See the history of a holding",
+  "highlights": [
+    "Open a holding and tap History to see every purchase you saved and each change to it, with your shares drawn by the day you saved them.",
+    "Open a change to see what it was before and what it is after.",
+    "All changes, at the foot of Portfolio, lists every holding together, with any you removed.",
+    "Lyra began keeping this on 1 January 2027, so nothing before that day can be shown."
+  ],
+  "bump": "minor"
+}

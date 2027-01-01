@@ -89,6 +89,21 @@ describe('fundamentalsLines', () => {
   });
 });
 
+describe('a growth figure from the supplier', () => {
+  const growth = (row: FundamentalsRow) => fundamentalsLines(mapFundamentalsRow(row)!).filter((line) => line.label.endsWith('growth'));
+
+  it('says whose it is, that no filing is named, and the time it covers', () => {
+    expect(growth({ ...ROW, eps_growth: 31 }).map((line) => [line.value, line.hint])).toEqual([
+      ['+126.0%', "Finnhub's figure, with no filing or end date: sales over 12 months against the 12 before."],
+      ['+31.0%', "Finnhub's figure, with no filing or end date: earnings per share over 12 months against the 12 before."],
+    ]);
+  });
+
+  it('is still called a supplier\'s when the row kept no name', () => {
+    expect(growth({ ...ROW, source_name: null })[0]?.hint).toMatch(/^A data supplier's figure, with no filing/);
+  });
+});
+
 describe('FundamentalsPanel', () => {
   it('shows the figures, the source link and the day Lyra stored them', () => {
     const html = renderToStaticMarkup(<FundamentalsPanel symbol="NVDA" read={{ status: 'ok', fundamentals: mapFundamentalsRow(ROW)! }} />);

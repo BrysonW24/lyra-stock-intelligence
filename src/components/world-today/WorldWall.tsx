@@ -9,7 +9,7 @@ import { WhatChanged } from '@/components/world-today/WhatChanged';
 import type { Market, Tile, World } from '@/lib/world-today/world';
 import { FRAMES, type Frame } from '@/lib/world-today/words';
 
-const WHY = { ok: 'no trend', late: 'late', stuck: 'stuck', none: 'not yet' } as const;
+const WHY = { ok: 'no trend', late: 'late', weekly: 'weekly', stuck: 'stuck', none: 'not yet' } as const;
 const asTrend = ({ id, short, name, state, trends }: Tile, frame: Frame): TrendTile => ({ id, short, name, mark: trends[frame], why: WHY[state] });
 
 /** How many of a market's charts point each way. One with no trend is in `off`, never in a count. */
@@ -21,7 +21,7 @@ export function countTrends(market: Market, frame: Frame) {
 
 const PARTS = [['up', 'bg-positive'], ['flat', 'bg-line-strong'], ['down', 'bg-negative'], ['off', 'border-2 border-line-strong']] as const;
 
-/** One market: its counts, and one bar cut by direction with a hollow end for charts that are late or stuck. */
+/** One market: its counts, and one bar cut by direction with a hollow end for charts that are late, weekly or stuck. */
 function MarketBar({ market, frame }: { market: Market; frame: Frame }) {
   const count = countTrends(market, frame);
   return (
@@ -44,7 +44,7 @@ function MarketBar({ market, frame }: { market: Market; frame: Frame }) {
   );
 }
 
-const NOT_COUNTED = [['late', 'late'], ['stuck', 'stuck'], ['none', 'not read yet'], ['ok', 'without a trend']] as const;
+const NOT_COUNTED = [['late', 'late'], ['weekly', 'published weekly'], ['stuck', 'stuck'], ['none', 'not read yet'], ['ok', 'without a trend']] as const;
 
 /** What the arrows add up to when some charts have no trend: how many they count, and why the rest are out. Null when all are in. */
 export function countedWords(markets: readonly Market[], frame: Frame): [string, string] | null {

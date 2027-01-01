@@ -134,6 +134,19 @@ describe('finding the names a question is about', () => {
     expect(inScan(question)).toEqual([]);
   });
 
+  it.each([
+    ['How is Lilly doing?', ['LLY']],
+    ['What about Mercado Libre?', ['MELI']],
+    ['compare lilly\u2019s score and mercado libre\u2019s', ['LLY', 'MELI']],
+    ['How is MercadoLibre doing?', ['MELI']],
+    ['Is Eli Lilly a strong setup?', ['LLY']],
+    ['What is the mercado doing, and is libre a word?', []],
+    ['Which names are free, or libre, of debt in the Mercado?', []],
+  ])('knows Lilly and Mercado Libre by the names people use: %s', (question, names) => {
+    const two = [{ symbol: 'LLY', companyName: 'Eli Lilly' }, { symbol: 'MELI', companyName: 'MercadoLibre' }];
+    expect(askedNames(two, question, null).sort()).toEqual(names);
+  });
+
   it('never makes up a name the scan does not cover', () => {
     expect(askedNames(data.signals, 'What do Google, Facebook, TSMC and meta score?', null)).toEqual([]);
   });

@@ -5,6 +5,7 @@ import { TryAgain } from '@/components/TryAgain';
 import { ComparisonLab } from '@/components/comparison/ComparisonLab';
 import { readComparedCompanies } from '@/lib/comparison-company';
 import { getDashboardData } from '@/lib/data';
+import { readPlaces } from '@/lib/research/places-read';
 
 export const metadata = { title: 'Compare names' };
 
@@ -15,6 +16,9 @@ export default async function ComparisonPage({ searchParams }: { searchParams: P
   const start = named((await searchParams).name);
   const data = await getDashboardData();
   const filed = data.unavailable ? null : await readComparedCompanies(data.signals);
+
+  // Not waited for: the page is drawn with its scores and the places join them. A copy with no scan of its own has none.
+  const places = data.mode === 'supabase' && !data.unavailable ? readPlaces() : undefined;
 
   return (
     <AppShell data={data}>
@@ -29,7 +33,7 @@ export default async function ComparisonPage({ searchParams }: { searchParams: P
             <SourceLine source="Scores: the latest scan" />
           </>
         ) : (
-          <ComparisonLab key={start ?? 'own'} data={data} start={start} companies={filed?.companies} unread={filed?.unread} />
+          <ComparisonLab key={start ?? 'own'} data={data} start={start} companies={filed?.companies} unread={filed?.unread} places={places} />
         )}
       </div>
     </AppShell>
