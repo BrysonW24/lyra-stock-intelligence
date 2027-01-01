@@ -12,6 +12,7 @@ import { orderPriceWords, soldAtOldPriceWords, type OrderPriceFrom } from '@/lib
 import { wholeMoneyNamed } from '@/lib/money-named';
 import { PaperAccountPanel, cashText, hasPaperTrades, sharePrice } from './PaperAccountPanel';
 import { loadAi } from '@/lib/account';
+import { practiceFetch } from '@/lib/practice-on-device';
 import { PracticeOrder } from '@/components/practice/PracticeOrder';
 import { PracticeTicket, type TicketStart } from '@/components/practice/PracticeTicket';
 import { freeCash } from '@/lib/trading/waiting-orders';
@@ -163,7 +164,7 @@ export function PaperBotView({ isTour, guest = false, start }: {
 
   const loadAccount = useCallback(async () => {
     try {
-      const res = await fetch('/api/trading/paper-account', { signal: AbortSignal.timeout(READ_LIMIT_MS) });
+      const res = await practiceFetch('/api/trading/paper-account', { signal: AbortSignal.timeout(READ_LIMIT_MS) });
       if (res.ok) {
         const read = (await res.json()) as Account;
         setSignedOut(read.signedOut === true);
@@ -186,7 +187,7 @@ export function PaperBotView({ isTour, guest = false, start }: {
     // A missed read leaves the last good list in place. With none yet, it says so and never that there are none.
     const missed = (was: Alerts): Alerts => (typeof was === 'string' ? 'failed' : was);
     try {
-      const res = await fetch('/api/trading/notifications', { signal: AbortSignal.timeout(READ_LIMIT_MS) });
+      const res = await practiceFetch('/api/trading/notifications', { signal: AbortSignal.timeout(READ_LIMIT_MS) });
       if (res.status === 401) {
         noAlerts.current = true;
         setFlags('signed-out');
@@ -249,7 +250,7 @@ export function PaperBotView({ isTour, guest = false, start }: {
     setSoldOld('');
     try {
       const ai = loadAi();
-      const result = await fetch('/api/trading/paper-bot/command', {
+      const result = await practiceFetch('/api/trading/paper-bot/command', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ line: `close ${symbol}`, ai: { provider: ai.provider, apiKey: ai.apiKey, model: ai.model } }),
@@ -275,7 +276,7 @@ export function PaperBotView({ isTour, guest = false, start }: {
     setCliInput('');
     try {
       const ai = loadAi();
-      const res = await fetch('/api/trading/paper-bot/command', {
+      const res = await practiceFetch('/api/trading/paper-bot/command', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ line: cmd, draft: cliDraft.current ?? undefined, ai: { provider: ai.provider, apiKey: ai.apiKey, model: ai.model } }),
@@ -295,7 +296,7 @@ export function PaperBotView({ isTour, guest = false, start }: {
   async function call(action: PaperAction, body: Record<string, unknown>) {
     setBusy(action);
     try {
-      const res = await fetch('/api/trading/paper-bot', {
+      const res = await practiceFetch('/api/trading/paper-bot', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ action, tour, ...body }),

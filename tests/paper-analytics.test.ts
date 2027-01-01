@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { withDeviceBook } from '@/lib/trading/device-book';
 import { computeTradeAnalytics, closePaperPosition, recordPaperFill, getPaperAccountSummary } from '@/lib/trading/paper-account-store';
 
 /**
@@ -35,12 +36,15 @@ describe('trade analytics', () => {
   });
 
   it('close round-trip realises P/L into the account summary', async () => {
-    recordPaperFill({ symbol: 'TESTX', side: 'buy', quantity: 10, fillPrice: 100, simulatedFee: 0.5 });
-    const closed = closePaperPosition('TESTX', 110, 0.55); // gross (110-100)*10=100, minus fees 0.5+0.55
-    expect(closed).not.toBeNull();
-    expect(closed!.realisedPnl).toBe(98.95);
+    const done = await withDeviceBook(undefined, async () => {
+      recordPaperFill({ symbol: 'TESTX', side: 'buy', quantity: 10, fillPrice: 100, simulatedFee: 0.5 });
+      const closed = closePaperPosition('TESTX', 110, 0.55); // gross (110-100)*10=100, minus fees 0.5+0.55
+      expect(closed).not.toBeNull();
+      expect(closed!.realisedPnl).toBe(98.95);
+      return getPaperAccountSummary();
+    });
 
-    const summary = await getPaperAccountSummary();
+    const summary = done!.answer;
     expect(summary.closedTrades).toBeGreaterThanOrEqual(1);
     // TESTX is no longer an open position
     expect(summary.positions.find((p) => p.symbol === 'TESTX')).toBeUndefined();

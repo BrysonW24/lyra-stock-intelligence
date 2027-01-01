@@ -24,7 +24,7 @@ A flag is raised by the engine when the user should know something. Source: `not
 | `risk_blocked` | warn | a proposal is blocked by the risk gate |
 | `info` | info | general |
 
-- In-memory, capped at 50, newest-first. Surfaced in-app (the **Notifications** panel + the `flags`
+- Kept in the reader's own browser on a site with no accounts, in memory otherwise. Capped at 50, newest-first. Surfaced in-app (the **Notifications** panel + the `flags`
   command) and at `GET /api/trading/notifications` (`{ flags, unread, channels }`).
 - `position_move` is deduped by a ±5% bucket per symbol so a drifting position does not spam.
 
@@ -86,19 +86,20 @@ webhook + signature verification, which is why the in-app CLI ships first.
 `paper-account-store.ts` samples `equity = starting cash + cumulative unrealised P/L` each time the
 account is marked, throttled to >=3s, capped at 120 points, seeded with a baseline so it renders
 immediately. Returned as `equityCurve: number[]` and drawn with the in-repo `MiniSparkline` (no chart
-dependency). **Session-scoped today** - it lives across the curve while the page is open/polled; it
-does not yet survive a server restart.
+dependency). On a site with no accounts it is kept in the reader's own browser with the trades.
 
-## 5. What is durable vs in-memory
+## 5. Where each thing is kept
 
-| Data | Today | Durable path |
+| Data | On a site with no accounts | Signed in |
 |---|---|---|
-| Positions + fills | in-memory (`paper-account-store`) | Supabase `paper_positions` / `paper_trades` (migration 020), per-user via `auth.uid()` RLS |
-| Flags | in-memory (`notifications-store`) | per-user table + read state |
-| Equity curve | in-memory session series | `paper_equity_snapshots` (new table) for cross-restart history |
+| Positions + fills | the reader's own browser (`lyra.practice.book`) | Supabase `paper_positions` / `paper_trades` (migration 020), per-user via `auth.uid()` RLS |
+| Flags | the same book | in memory (`notifications-store`), beside the durable notification log |
+| Equity curve | the same book | `paper_equity_snapshots` |
 
-Persistence requires a real authenticated Supabase user (`auth.uid()`); the demo/sim path
-(`lyra_onboarded` cookie, no auth user) stays in-memory. The account summary now carries a
+With no accounts, the browser sends its book with each practice request (`src/lib/practice-on-device.ts`),
+the server works on that copy for that one request and sends it back (`device-book.ts`), and the browser
+keeps it. The server holds none of it, so any server can answer the next request. A book is not
+written over when another tab has made a trade since it was sent. The account summary carries a
 `dataSource: 'persisted' | 'demo'` field (shown as a `saved` / `session` tag in the UI) so the
 provenance is never silent.
 
@@ -108,8 +109,8 @@ provenance is never silent.
 client (never the service role). A signed-in user's fills persist to `paper_orders` + `paper_trades`,
 the averaged `paper_positions` row, and a `paper_equity_snapshots` point (migration 021) - all scoped
 by `auth.uid() = user_id`. Reads come back through `getPaperAccountSummaryAuthAware()`: persisted for
-an authed user, in-memory for demo. Failures are best-effort (a failed read returns null -> in-memory
-fallback; a failed trade/position write returns false and skips the equity snapshot) so persistence
+an authed user, the reader's own book on a site with no accounts. A failed read returns null, and the page says so (never
+an empty account); a failed trade/position write returns false and skips the equity snapshot) so persistence
 never breaks the fill or the page.
 
 Verified: pure mapping (`averageIn`, `rollupPersisted`) is unit-tested; the live round-trip needs a

@@ -96,11 +96,11 @@ const HELP: string[] = [
 ];
 
 const money = (n: number) => `$${n.toLocaleString()}`;
-/** A share's price in its own currency. The session store does not name one, so its prices stay plain. */
+/** A share's price in its own currency. An account that names none has plain prices. */
 const ownPrice = (n: number, currency: string | null | undefined) => (currency === undefined ? `${n}` : moneyNamed(n, currency));
 const signed = (n: number) => `${n >= 0 ? '+' : ''}${n}`;
 
-/** An account's own total, with its currency named. The session store does not name one. */
+/** An account's own total, with its currency named when it has one. */
 const total = (n: number, currency: string | undefined) => (currency === undefined ? money(n) : moneyNamed(n, currency));
 const checkLines = (checks: PreTradeCheck[] = []) => checks.map((check) => `  - ${check.label}: ${check.detail}`);
 const NO_CURRENCY: CommandResult = { ok: false, kind: 'no_currency', lines: ["Your currency isn't set, so set it in Your money before you start."] };

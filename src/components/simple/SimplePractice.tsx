@@ -16,6 +16,8 @@ export function practiceChange(account: Pick<PaperAccountSummary, 'equity' | 'st
   return { text: `${sign}${money} (${sign}${Math.abs(pct).toFixed(1)}%) since you started`, tone: diff > 0 ? 'up' : diff < 0 ? 'down' : 'flat' };
 }
 
+export const NoPracticeYet = () => <SimpleSection title="Practice trading" icon={Bot} group="practice" sub="No practice trades yet" href="/paper-bot?tour=true" linkLabel="Start your first practice trade" />;
+
 /**
  * "Practice trading" on Home: pretend money, said as pretend money with its currency named, so it is never read as the real book.
  * How many trades are open and closed is on its page. No trades yet is the header alone and a way into the first one.
@@ -24,9 +26,7 @@ export function SimplePractice({ account }: { account: PaperAccountSummary | nul
   // Not read is not "no trades yet".
   if (!account) return <SimpleSection title="Practice trading" icon={Bot} group="practice" sub="Could not be read just now" href="/paper-bot" linkLabel="Open practice trading" />;
   const hasTraded = account.fillCount > 0 || account.openPositions > 0;
-  if (!hasTraded) {
-    return <SimpleSection title="Practice trading" icon={Bot} group="practice" sub="No practice trades yet" href="/paper-bot?tour=true" linkLabel="Start your first practice trade" />;
-  }
+  if (!hasTraded) return <NoPracticeYet />;
   // Money in two currencies with no rate between them has no total, nor has an account with a sale whose result is not known.
   if (account.notCounted) {
     return <SimpleSection title="Practice trading" icon={Bot} group="practice" sub={account.splitsUnread ? `No total: Lyra ${whyNoTotal(account)}` : `No total: no exchange rate for ${account.notCounted.join(', ')}`} href="/paper-bot" linkLabel="Open practice trading" />;

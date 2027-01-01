@@ -18,6 +18,7 @@ import { priceDayOf } from '@/lib/price-as-of';
 import { comparedText } from '@/lib/score-comparison';
 import { isKnown, NO_SCORE_YET } from '@/lib/score-words';
 import type { SignalRow } from '@/types/scanner';
+import { DEVICE_CURRENCY } from './device-book';
 import { recordPaperFill, closePaperPosition } from './paper-account-store';
 import { recordFlag } from './notifications-store';
 import { persistFillIfAuthed, persistCloseIfAuthed, getPaperAccountSummaryAuthAware, type CloseNotKept, type FillRefused, type SaveOutcome } from './paper-account-repo';
@@ -281,8 +282,9 @@ export async function executeBotRun(intent: OrderIntent, owner: string | null, i
   const report = checkAtFill(intent);
   if (!report.passed) return { status: 'blocked_by_risk', intent: { ...intent, status: 'blocked' }, report };
 
-  // The account's currency is read where the trade is saved, so the cost is added there and comes back with it.
-  const simulatedBuy = simulatePaperFill(intent, referencePrice, null);
+  // The account's currency is read where the trade is saved, so the cost is added there and comes back with it. With no
+  // accounts the currency is known here.
+  const simulatedBuy = simulatePaperFill(intent, referencePrice, siteHasAccounts() ? null : DEVICE_CURRENCY);
   // An idea only ever comes from someone signed in, whose alerts are off, so there `owner` is null.
   const signedIn = siteHasAccounts() && (owner !== null || Boolean(idea));
   if (intent.side === 'buy') {
@@ -299,8 +301,8 @@ export async function executeBotRun(intent: OrderIntent, owner: string | null, i
   // Signed in when the request began, and not when it came to save: nothing was kept, so it is not filled.
   if (!kept && signedIn) return { status: 'error', error: FILL_NOT_KEPT.not_saved, saved: 'not_saved' };
   const fill = kept ? kept.fill : simulatedBuy;
-  // The session store is shared by everyone on this server, so it is only for a site with no accounts.
-  if (!kept && !siteHasAccounts()) recordPaperFill({ symbol: fill.symbol, side: fill.side, quantity: fill.quantity, fillPrice: fill.fillPrice, simulatedFee: fill.simulatedFee });
+  // With no accounts it goes in the book the reader's browser sent, which goes back to be kept there.
+  if (!kept && !siteHasAccounts()) recordPaperFill({ symbol: fill.symbol, side: fill.side, quantity: fill.quantity, fillPrice: fill.fillPrice, simulatedFee: round2(fill.simulatedFee + (fill.currencyCost ?? 0)) });
   recordFlag(owner, { kind: 'fill', symbol: fill.symbol, message: `Paper filled ${fill.side.toUpperCase()} ${fill.quantity} ${fill.symbol} @ ${moneyNamed(fill.fillPrice, fill.currency)} (notional ${moneyNamed(fill.notional, fill.currency)})` });
   return { status: 'paper_executed', intent: { ...intent, status: 'paper_executed' }, report, fill, ...(data && signal ? { price: orderPriceFrom(data, intent.symbol) } : {}) };
 }
@@ -374,8 +376,8 @@ export async function runClose(symbol: string, owner: string | null, settle?: ()
   const actualQuantity = (kept && kept.soldQuantity) || soldQuantity;
   // The price the account kept, which is an earlier one when this finished an earlier close.
   const fill = kept ? { ...simulated, fillPrice: kept.exitPrice, quantity: actualQuantity, notional: round2(kept.exitPrice * actualQuantity), currencyCost: kept.currencyCost } : simulated;
-  // The figure comes from the reader's own saved trades; the session store only on a site with no accounts.
-  const realisedPnl = kept ? kept.realisedPnl : closePaperPosition(sym, fill.fillPrice, fill.simulatedFee)?.realisedPnl;
+  // The figure comes from the reader's own saved trades; the book their browser sent only on a site with no accounts.
+  const realisedPnl = kept ? kept.realisedPnl : closePaperPosition(sym, fill.fillPrice, round2(fill.simulatedFee + (fill.currencyCost ?? 0)))?.realisedPnl;
   recordFlag(owner, {
     kind: 'fill',
     symbol: sym,

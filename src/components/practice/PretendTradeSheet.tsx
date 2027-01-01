@@ -12,6 +12,7 @@ import { NOTES_ADDRESS, ReasonAfterBuy, ReasonQuestions, ReasonRow, type ReasonS
 import { forgetBuy, keepBuy, unansweredBuy, untilSettled, type SentBuy } from '@/components/practice/unanswered-buy';
 import { dayInWords } from '@/lib/local-day';
 import { moneyNamed, wholeMoneyNamed } from '@/lib/money-named';
+import { practiceFetch } from '@/lib/practice-on-device';
 import { scanTimeWords } from '@/lib/price-as-of';
 import type { DollarLine } from '@/lib/trading/paper-dollar';
 import { NO_ANSWERS, givenOf, reasonGiven, sameReason, type KeptReason, type ReasonDraft, type ReasonGiven } from '@/lib/trading/paper-reasons';
@@ -85,7 +86,8 @@ export const ANSWER_LIMIT_MS = 35_000;
 /** Null when no answer came back, or none came in time. One that is not Lyra's own, or was cut off, has no reason in it. */
 export async function post<T>(body: unknown, address = ADDRESS): Promise<{ status: number; answer: T | Refused } | null> {
   try {
-    const response = await fetch(address, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(ANSWER_LIMIT_MS) });
+    // Only the sheet's own route works on the trades kept in this browser.
+    const response = await (address === ADDRESS ? practiceFetch : fetch)(address, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(ANSWER_LIMIT_MS) });
     return { status: response.status, answer: ((await response.json().catch(() => null)) ?? { ok: false }) as T | Refused };
   } catch {
     return null;
@@ -393,8 +395,8 @@ export function Bought({ shares, symbol, checks, reason = null }: { shares: numb
           <Action block href={RESULTS}>See it in Track Record</Action>
         </>
       ) : (
-        // A copy with no accounts keeps the trade in memory, and no idea with it, so there is no result to promise.
-        <Small>This copy of Lyra keeps it until it restarts.</Small>
+        // With no accounts the trade is kept in this browser, and no idea with it, so there is no result to promise.
+        <Small>It is saved on this device.</Small>
       )}
     </>
   );
