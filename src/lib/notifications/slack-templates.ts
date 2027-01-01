@@ -3,7 +3,7 @@
  * events. Telegram/WhatsApp keep the dense ASCII wire format (templates.ts); Slack is a
  * reading surface, so each NotificationType gets its own emoji, framing line, and the
  * full grain of data the event actually carries: what fired, why (trigger provenance),
- * how relevant, how severe, the evidence count, and a deep link back into Lyra.
+ * how severe, the evidence count, and a deep link back into Lyra.
  *
  * Doctrine unchanged: every value below comes straight off the deterministic event -
  * this module formats numbers, it never creates them. AI is not involved.
@@ -164,7 +164,7 @@ function actionLine(event: NotificationEvent): string {
  *   body
  *   Scores here are from hourly prices...  (once, where a scanned score is printed)
  *   > Why: trigger reason              (provenance, always present)
- *   > Symbol / Relevance / Evidence    (whichever grains the event carries)
+ *   > Symbol / Evidence                (whichever grains the event carries; never the relevance, which reads as a score)
  *   :point_right: action line          (approval/risk/paper types)
  *   <url|Open in Lyra>
  *   _Research, not advice._            (research types only)
@@ -191,9 +191,6 @@ export function buildSlackTextForEvent(
   grains.push(`> *Why:* ${event.triggerReason}`);
   if (event.relatedEntityType === 'symbol' && event.relatedEntityId) {
     grains.push(`> *Symbol:* \`${event.relatedEntityId.toUpperCase()}\``);
-  }
-  if (Number.isFinite(event.relevanceScore)) {
-    grains.push(`> *Relevance:* ${event.relevanceScore}/100`);
   }
   if (event.evidenceRefs.length > 0) {
     grains.push(`> *Evidence:* ${event.evidenceRefs.length} linked item${event.evidenceRefs.length === 1 ? '' : 's'}`);

@@ -25,7 +25,7 @@ describe('the same alert before and after delivery', () => {
     const slack = screen.getByRole('group', { name: 'Slack example' });
     const wire = buildSlackTextForEvent(SAMPLE_SIGNAL, { voice: id, name });
     expect(slack.textContent).toBe(wire.replace(':dart:', '🎯').replace(/<[^|>]+\|([^>]+)>/g, '$1').replaceAll('> ', '').replace(/[*_`\n]/g, ''));
-    expect(slack.textContent).toContain('Relevance: 78/100');
+    expect(slack.textContent).not.toContain('Relevance');
     expect(slack.querySelector('a')).toBeNull();
     fireEvent.click(within(group).getByRole('button', { name: 'Telegram' }));
     expect(screen.getByRole('group', { name: 'Telegram example' }).textContent).toBe(telegram.textContent);
