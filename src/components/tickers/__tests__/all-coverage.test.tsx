@@ -107,7 +107,7 @@ describe('all coverage of one company', () => {
     expect(screen.getByText('Lyra does not count stories about CBA.AX')).toBeTruthy();
     cleanup();
     await draw('ZZZ');
-    expect(screen.getByText('No stories about ZZZ yet')).toBeTruthy();
+    expect(screen.getByText('News coverage for ZZZ is unavailable')).toBeTruthy();
     cleanup();
     held.counts = refusing({ message: 'timeout' });
     await draw();
@@ -124,4 +124,24 @@ describe('the names a company is set beside', () => {
     // Two share classes are one company, counted once, under the one the page is about.
     expect(groupsFor('GOOG', ['GOOG', 'GOOGL', 'META', 'AMZN'].map((symbol) => ticker(symbol, 'mega_cap_platform'))).at(-1)!.symbols).toEqual(['GOOG', 'META', 'AMZN']);
   });
+});
+
+it('marks a displayed period with no saved counts as unavailable', async () => {
+  held.counts = fakeSupabase({ company_story_days: countRows('NVDA', 0).filter(row => row.day < '2026-11-18') });
+  await draw();
+  fireEvent.click(within(overTime()).getByRole('radio', { name: '1M' }));
+  expect(within(overTime()).getByText('Coverage unavailable')).toBeTruthy();
+  expect(within(overTime()).getByText('No days in this period were read.')).toBeTruthy();
+  const storyChart = within(overTime()).getAllByRole('img').at(-1)!;
+  expect(storyChart.getAttribute('aria-label')).toContain('Coverage unavailable');
+  expect(storyChart.getAttribute('aria-label')).not.toContain('0 stories');
+});
+
+it('distinguishes a retained count newer than the last headline read from an expired one', async () => {
+  held.stories = fakeSupabase({ hype_scores: [{ ticker: 'NVDA', computed_at: '2026-12-16T18:00:00Z' }], ticker_news_map: [] });
+  await draw();
+  fireEvent.click(within(overTime()).getByRole('button', { name: /^Thu 17 Dec/ }));
+  const latest = within(overTime()).getByRole('list', { name: 'Headlines, 17 Dec' });
+  expect(within(latest).getByText(/Headline coverage unavailable for 17 Dec/)).toBeTruthy();
+  expect(within(latest).queryByText(/no longer kept/)).toBeNull();
 });

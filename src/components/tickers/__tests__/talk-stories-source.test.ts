@@ -62,3 +62,14 @@ it('keeps the primary Wire link and ticker when a syndicated address is oversize
   deepStrictEqual(lead, baseline[0]);
   deepStrictEqual(headlineLinks?.map((link) => link.url), [second.url]);
 });
+
+it('shows the verified publisher in company coverage without replacing the supplied link', async () => {
+  const first = { ...row('resolved', 1, 'https://finnhub.io/api/news?id=123', 'Issuer notice', 'Yahoo'), source_domain: 'www.tikr.com' };
+  const second = { ...row('unknown', 2, 'https://finnhub.io/api/news?id=124', 'Another issuer notice', 'Yahoo'), source_domain: 'finnhub.io' };
+  held.client = fakeSupabase({ news_items: [first, second] });
+  const stories = await talkStories('SYN', [tag(first), tag(second)]);
+  deepStrictEqual(stories.map(({ outlet, href }) => [outlet, href]), [
+    ['TIKR, by way of Yahoo', first.url],
+    ['Publisher unknown, by way of Yahoo', second.url],
+  ]);
+});
