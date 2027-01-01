@@ -9,7 +9,7 @@ import { groupReports, type DisputedReport, type HeadlineLink } from '@/lib/mark
 export function companyStoriesOnce(symbol: string, stories: readonly IntelligenceItem[], limit: number) {
   const disputed: HeadlineLink[] = [];
   const groups = groupReports(stories, (item) => ({
-    title: item.headline, publisher: item.sourceName, url: item.sourceUrl, publishedAt: item.publishedAt, symbols: [symbol], summary: item.summary,
+    title: item.headline, publisher: item.sourceName, url: item.sourceUrl, publishedAt: item.publishedAt, symbols: [symbol], named: item.tickers, summary: item.summary,
   }), limit, (report) => disputed.push(report));
   return { groups, disputed };
 }

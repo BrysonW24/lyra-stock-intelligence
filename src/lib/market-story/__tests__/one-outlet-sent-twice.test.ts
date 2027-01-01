@@ -18,6 +18,9 @@ function rows(a: typeof base, b: typeof base): number {
   return one!;
 }
 
+const item = ({ title, publisher, url, publishedAt, symbols, summary }: typeof base) =>
+  ({ id: url, headline: title, sourceName: publisher, sourceUrl: url, publishedAt, tickers: symbols, summary }) as unknown as IntelligenceItem;
+
 describe('one story an outlet sent twice in the same second', () => {
   it('shows once, and is not listed as another outlet', () => {
     expect(rows(base, again)).toBe(1);
@@ -47,10 +50,34 @@ describe('one story an outlet sent twice in the same second', () => {
   });
 
   it('reaches the news pages with the summary', () => {
-    const item = ({ title, publisher, url, publishedAt, symbols, summary }: typeof base) =>
-      ({ id: url, headline: title, sourceName: publisher, sourceUrl: url, publishedAt, tickers: symbols, summary }) as unknown as IntelligenceItem;
     const stories = [item(base), item(again)];
     expect(companyStoriesOnce('AZTH', stories, 10).groups).toHaveLength(1);
     expect(storiesOnce(stories).groups).toHaveLength(1);
+  });
+
+  it.each([
+    ['another person', 'Azure Zenith director Ann Smith sells more shares after the March results', 'Azure Zenith director Bob Jones sells more shares after the March results'],
+    ['another direction', 'Azure Zenith shares climb 5% in early trade after the March launch report', 'Azure Zenith shares drop 5% in early trade after the March launch report'],
+    ['a short word that turns it round', 'Azure Zenith shares are up 5% in early trade after the March report', 'Azure Zenith shares are off 5% in early trade after the March report'],
+    ['a sign on the figure', 'Azure Zenith shares move +5% in early trade after the March launch report', 'Azure Zenith shares move -5% in early trade after the March launch report'],
+    ['a short headline, where the order is the news', 'Azure Zenith buys Boreal Lantern', 'Boreal Lantern buys Azure Zenith'],
+  ])('stays apart with %s, under one standard summary', (_why, one, other) => {
+    expect(rows({ ...base, title: one }, { ...again, title: other })).toBe(2);
+  });
+
+  it('stays apart when the links open different parts of one page', () => {
+    const url = 'https://north.example/news/91';
+    expect(rows({ ...base, url: `${url}#safety` }, { ...again, url: `${url}#legal` })).toBe(2);
+    expect(rows({ ...base, url }, { ...again, url: `${url}#legal` })).toBe(2);
+  });
+
+  it('leaves two stories under the very same headline to the other rules', () => {
+    expect(rows(base, { ...again, title: base.title })).toBe(2);
+  });
+
+  it('looks at every company a story names, on one company\u2019s page too', () => {
+    const stories = [item({ ...base, symbols: ['AZTH', 'BORL'] }), item({ ...again, symbols: ['AZTH', 'LNTN'] })];
+    expect(companyStoriesOnce('AZTH', stories, 10).groups).toHaveLength(2);
+    expect(storiesOnce(stories).groups).toHaveLength(2);
   });
 });
