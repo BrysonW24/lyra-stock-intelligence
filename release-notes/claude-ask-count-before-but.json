@@ -1,0 +1,8 @@
+{
+  "title": "Ask corrects a wrong count of watchlist setups in more sentences",
+  "highlights": [
+    "A wrong count that stood before a \"but\" was left as it was. It is now put right.",
+    "When a sentence gave a wrong count and another point joined to it, both were replaced. Now only the count is rewritten and the other point stays."
+  ],
+  "bump": "patch"
+}

@@ -51,6 +51,25 @@ describe('the count of watchlist setups', () => {
     expect(guardWatchlistSetupClaims("I can't see your portfolio, but the scan has four watchlist setups.", rendered.system).text).toBe("I can't see your portfolio, but the scan has 3 watchlist setups.");
   });
 
+  it.each([
+    // The wrong count stands before the "but": the count is put right and the other claim stays.
+    ['There are four watchlist setups, but none of them is strong.', 'The scan has 3 watchlist setups, but none of them is strong.'],
+    ['- There are four watchlist setups, but none is strong', '- The scan has 3 watchlist setups, but none is strong'],
+    ['The scan holds 2 strong setups and 5 watchlist setups, but nothing is prime.', 'The scan has 2 strong setups (HLDN, CNDL) and 3 watchlist setups, but nothing is prime.'],
+    // Another claim joined to the count, to the end of the sentence, is kept with its own figure.
+    ['The scan has four watchlist setups and HLDN leads them with a score of 82.', 'The scan has 3 watchlist setups and HLDN leads them with a score of 82.'],
+    ['The scan has four watchlist setups and HLDN leads them with a score of 82.5.', 'The scan has 3 watchlist setups and HLDN leads them with a score of 82.5.'],
+    ["I can't see your portfolio, but the scan has four watchlist setups and HLDN leads.", "I can't see your portfolio, but the scan has 3 watchlist setups and HLDN leads."],
+    ['There are four watchlist setups today so the list is short.', 'The scan has 3 watchlist setups so the list is short.'],
+    // A clause that goes on past a colon may list the wrong count's names, so the sentence is the count alone.
+    ['The scan has four watchlist setups and they are: ARMT, HRWU, SLTP, QBLX.', 'The scan has 3 watchlist setups.'],
+  ])('rewrites the count alone, and keeps what is joined to it: %s', (said, put) => {
+    expect(guardWatchlistSetupClaims(said, rendered.system)).toEqual({ text: put, corrected: true });
+  });
+
+  it.each(['There are three watchlist setups, but none of them is strong.', 'Uranium has one watchlist setup, but the scan is quiet.', 'Last week there were four watchlist setups, but HLDN held its score.'])(
+    'leaves a right count, or a part\'s, before a "but": %s', (said) => expect(guardWatchlistSetupClaims(said, rendered.system)).toEqual({ text: said, corrected: false }));
+
   it('leaves the name in a whole answer that counts a part of the scan', () => {
     const said = 'Uranium has one watchlist setup, HRWU, at a score of 64.';
     expect(CHAT_ANSWER.check(`${said}\nFOLLOW_UPS: What does the score leave out?`, input, rendered)).toMatchObject({ status: 'ok', value: { text: said } });

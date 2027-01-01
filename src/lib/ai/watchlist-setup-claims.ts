@@ -6,6 +6,9 @@
  * It reads only a sentence that counts the whole scan: "There are four watchlist setups", "four more are watchlist
  * setups", "Watchlist setups: 4". A count of a part ("two watchlist setups in uranium", "Uranium has one watchlist setup")
  * or of another day is left alone. When it is not clear whose count it is, the sentence stays: a true line must not be lost.
+ *
+ * Only the count is rewritten. Another claim joined to it is kept as it was written: what stands before or after a
+ * "but", and a clause after the count that opens with "and", "so" or "while" ("... and HLDN leads them at 82").
  */
 import { strongSetupsFromGrounding } from '@/lib/ai/strong-setup-claims';
 
@@ -64,23 +67,39 @@ const numberOf = (count: string): number => {
 };
 const setups = (count: number, kind: string): string => `${count === 0 ? 'no' : count} ${kind} ${count === 1 ? 'setup' : 'setups'}`;
 
-/** True when this part of a sentence counts the scan's watchlist setups and gets it wrong. */
-function miscounts(part: string, truth: number): boolean {
-  return COUNTS.some((shape) => {
+/**
+ * When this part of a sentence counts the scan's watchlist setups and gets it wrong: the clause joined to the count
+ * with "and", "but", "so" or "while", which is another claim and is kept ('' when there is none to keep). Null when
+ * the part has no wrong count of the scan.
+ */
+function miscounts(part: string, truth: number): string | null {
+  for (const shape of COUNTS) {
     const said = shape.exec(part);
-    if (!said?.groups) return false;
+    if (!said?.groups) continue;
     const { count = '', more, plural, after = '' } = said.groups;
     const before = part.slice(0, said.index).replace(OF_THE_WHOLE, ' ');
-    if (OPENS_NARROWER.test(before) || NOT_THE_SCAN.test(part)) return false;
+    if (OPENS_NARROWER.test(before) || NOT_THE_SCAN.test(part)) continue;
     // "Four more" is wrong of any part when the whole scan has three.
-    if (!more && countsAPart(before, said[0])) return false;
+    if (!more && countsAPart(before, said[0])) continue;
     // Whatever else follows the count says which of them it means: "with improving scores", "in uranium", "that rose".
-    if (!/^\s*(?:(?:and|but|so|while)\b.*)?$/i.test(after.replace(OF_THE_WHOLE, ' '))) return false;
+    if (!/^\s*(?:(?:and|but|so|while)\b.*)?$/i.test(after.replace(OF_THE_WHOLE, ' '))) continue;
     // "HLDN has no watchlist setup" is about one stock.
-    if (/^no$/i.test(count) && !plural) return false;
+    if (/^no$/i.test(count) && !plural) continue;
     // "Two more" may leave out the ones already named, so it is wrong only when it is too many.
-    return more ? numberOf(count) > truth : numberOf(count) !== truth;
-  });
+    if (more ? numberOf(count) > truth : numberOf(count) !== truth) return joined(after, part.slice(said.index + said[0].length));
+  }
+  return null;
+}
+
+/**
+ * The claim joined to a count, when it runs to the end of the sentence with nothing else in between: "and HLDN leads
+ * them at 82.5". A clause that goes on past a comma or a colon may be a list of the wrong count's names, so it is not
+ * kept, and the sentence is the count alone as it was before.
+ */
+function joined(after: string, rest: string): string {
+  const from = after.search(/\b(?:and|but|so|while)\b/i);
+  const end = /^((?:\.\d+)?)[.!?]*\s*$/.exec(rest);
+  return from < 0 || !end ? '' : (after.slice(from) + end[1]).trim();
 }
 
 export function guardWatchlistSetupClaims(text: string, system: string): { text: string; corrected: boolean } {
@@ -95,13 +114,19 @@ export function guardWatchlistSetupClaims(text: string, system: string): { text:
     // What stands before the last "but" is another claim, and is kept: "I can't see your holdings, but the scan has ...".
     const but = plain.search(/\bbut\b(?!.*\bbut\b)/i);
     const kept = but < 0 ? '' : plain.slice(0, but + 4);
-    if (!miscounts(plain.slice(kept.length), truth)) return sentence;
+    const after = miscounts(plain.slice(kept.length), truth);
+    // The count can stand before the "but" too: "There are four watchlist setups, but none of them is strong."
+    const ahead = after === null && but > 0 ? miscounts(plain.slice(0, but), truth) : null;
+    if (after === null && ahead === null) return sentence;
     corrected = true;
     const strong = /\bstrong setups?\b/i.test(plain) ? strongSetupsFromGrounding(system) : null;
     const counted = strong
-      ? `he scan has ${setups(strong.length, 'strong')}${strong.length ? ` (${strong.join(', ')})` : ''} and ${setups(truth, 'watchlist')}.`
-      : `he scan has ${setups(truth, 'watchlist')}.`;
-    return kept ? `${kept}t${counted}` : `${/^\s*(?:[-*\u2022]\s+)?/.exec(sentence)?.[0] ?? ''}T${counted}`;
+      ? `he scan has ${setups(strong.length, 'strong')}${strong.length ? ` (${strong.join(', ')})` : ''} and ${setups(truth, 'watchlist')}`
+      : `he scan has ${setups(truth, 'watchlist')}`;
+    const lead = /^\s*(?:[-*\u2022]\s+)?/.exec(sentence)?.[0] ?? '';
+    if (after === null) return `${lead}T${counted}${ahead ? ` ${ahead}` : ''}, ${plain.slice(but).trimStart()}`;
+    const rest = `${counted}${after ? ` ${after}` : ''}.`;
+    return kept ? `${kept}t${rest}` : `${lead}T${rest}`;
   });
   return { text: out.join(''), corrected };
 }
