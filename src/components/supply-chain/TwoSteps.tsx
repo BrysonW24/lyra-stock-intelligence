@@ -131,7 +131,7 @@ function Words({ path: { supplier, company, first, second } }: { path: Path }) {
   return (
     <ol className={`${CARD} grid list-decimal gap-[16px] py-[16px] pl-[36px] pr-[16px]`}>
       {first ? <Said record={first} /> : supplier ? <li className="text-sub text-ink-2">Unverified: Lyra has no record of a sale by {supplier} to {company}.</li> : null}
-      {second ? <Said record={second} /> : <li className="text-sub text-ink-2">Who buys next is not known. Lyra holds no record under the name {company}.</li>}
+      {second ? <Said record={second} /> : <li className="text-sub text-ink-2"><span className="block">Who buys next is not known.</span><span className="block">Lyra holds no record under the name {company}.</span></li>}
     </ol>
   );
 }
