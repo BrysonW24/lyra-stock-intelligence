@@ -13,6 +13,7 @@ import { useRowCloses } from '@/components/radar/useRowCloses';
 import { Action, HeadlineFigure, HeadlineRow, ListCard, Notice, PlainRow, TickerRow } from '@/components/ScreenKit';
 import { ChartKeys, DatesLine, oneScale, percentFromStart } from '@/components/ScreenKitCharts';
 import { Chips, PageHeader } from '@/components/ScreenKitForms';
+import { atLeast, oneOf, useKeptChoice } from '@/components/use-kept-choice';
 import { safeSourceUrl } from '@/components/SourceLink';
 import { ScoreLabel } from '@/components/track-record/ScoreLabel';
 import { localDayIso, withWeekday } from '@/lib/local-day';
@@ -41,6 +42,7 @@ const HELD_OPEN = '\u00a0';
 
 /** Events shown before "Show older". */
 const PAGE = 10;
+const keptChoice = oneOf<string>(['all', 'mine', ...Object.keys(BACKER_KIND)]);
 
 /**
  * What names each event in the address: its ticker, the moment it surfaced and who backed it. One headline can name two
@@ -181,8 +183,10 @@ export function SmartMoneyCard({ items: given = EXAMPLE_ROWS, live = false, book
   const beside = useBeside();
 
   const names = useBookSymbols(book);
-  const [choice, setChoice] = useState('all');
-  const [limit, setLimit] = useState(PAGE);
+  // Kept with the page's place in history, so Back from a company's page finds the list as it was left. The event
+  // open is in the address already: writing it there clears the entry, and the choices are put back on the next draw.
+  const [choice, setChoice] = useKeptChoice<string>('smart.choice', 'all', keptChoice);
+  const [limit, setLimit] = useKeptChoice('smart.limit', PAGE, atLeast(PAGE));
   const groups = (Object.keys(BACKER_KIND) as Backer[]).map((value) => ({
     value, label: BACKER_KIND[value],
     count: items.filter((item) => item.backer === value).length,
