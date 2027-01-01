@@ -69,6 +69,9 @@ ALSO_PRINTED: dict[str, tuple[str, ...]] = {
 # Names that are also ordinary words or another body's initials, so they never count alone in any story. In a story
 # Finnhub sent for that very company they do: its answer and the printed name are each weak, and together they are enough.
 SENT_AND_NAMED: dict[str, tuple[str, ...]] = {"MCHP": ("Microchip Technology",), "PTC": ("PTC",)}
+# Other companies that go by the same letters. A story that names one may call it just "PTC" further on, so in that story
+# the letters alone prove nothing. "PTC Inc" and "(NASDAQ: PTC)" still count.
+NAMESAKES: dict[str, re.Pattern[str]] = {"PTC": re.compile(r"\bptc (?:therapeutics|india|industries)\b|\bptct\b", re.IGNORECASE)}
 
 # Tickers that are no word and no other body's initials, so a headline's "PLTR stock falls" names the company.
 BARE_TICKERS = frozenset("""
@@ -94,8 +97,7 @@ PHRASES = tuple(re.compile(phrase, re.IGNORECASE) for phrase in (
     r"\brobinhood foundation\b",
     r"\bsofi (?:stadium|tukker)\b",
     r"\btaiwan semiconductor industry\b",
-    r"\b(?:an?|new|this|latest|advanced|next-gen(?:eration)?) microchip technology\b",
-    r"\bptc (?:therapeutics|india|industries)\b",
+    r"\b(?:an?|new|this|latest|advanced|next-gen(?:eration)?) microchip technology\b(?!,? (?:inc|incorporated|corp|corporation)\b)",
     r"\buber[- ](?:bullish|bearish|rich|wealthy|cheap|luxury|cool)\b",
 ))
 
@@ -198,7 +200,9 @@ def _starts_as_a_name(printed: str, name: str) -> bool:
 
 def how_named(text: str, company: Names, sent: bool = False) -> tuple[bool, bool]:
     """(by its ticker, by its name) in text from `prepared`. `sent` is whether Finnhub gave the story for this company."""
-    alone = (*company.alone, *(SENT_AND_NAMED.get(company.symbol, ()) if sent else ()))
+    namesake = NAMESAKES.get(company.symbol)
+    trusted = SENT_AND_NAMED.get(company.symbol, ()) if sent and not (namesake and namesake.search(text)) else ()
+    alone = (*company.alone, *trusted)
     by_name = any(
         _starts_as_a_name(found.group(0), name) for name in alone for found in _alone(name).finditer(text)
     ) or any(_beside(name, company.symbol).search(text) for name in company.beside)

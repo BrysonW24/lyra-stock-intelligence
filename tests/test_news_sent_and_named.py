@@ -18,8 +18,8 @@ COMPANIES = companies_from(
 )
 
 
-def tagged(headline, *sent_for):
-    return sorted(found[0] for found in map_news_to_tickers(headline, "", "example.test", NOW, companies=COMPANIES, sent_for=sent_for))
+def tagged(headline, *sent_for, summary=""):
+    return sorted(found[0] for found in map_news_to_tickers(headline, summary, "example.test", NOW, companies=COMPANIES, sent_for=sent_for))
 
 
 @pytest.mark.parametrize("symbol, headline", [
@@ -45,6 +45,24 @@ def test_the_name_counts_in_a_story_sent_for_that_company_and_in_no_other(symbol
 ])
 def test_being_sent_is_not_enough_without_the_companys_own_name(symbol, headline):
     assert tagged(headline, symbol) == []
+
+
+@pytest.mark.parametrize("headline, summary", [
+    ("PTC Therapeutics wins approval", "PTC rose 10% after the FDA said yes."),
+    ("PTC India lifts its dividend", "The PTC board met on Tuesday."),
+    ("Shares of PTC climb on FDA approval", "PTC Therapeutics said the drug works."),
+    ("PTC climbs on FDA approval", "Shares of PTCT rose 10%."),
+])
+def test_a_story_about_another_ptc_never_counts_by_the_letters_alone(headline, summary):
+    assert tagged(headline, "PTC", summary=summary) == []
+    # It does when it names this one as well, by its ticker or its legal name.
+    assert tagged(headline, "PTC", summary=f"{summary} PTC Inc. was flat.") == ["PTC"]
+    assert tagged(headline, "PTC", summary=f"{summary} Software maker PTC (NASDAQ: PTC) was flat.") == ["PTC"]
+
+
+def test_a_new_plant_of_microchip_technology_inc_still_counts_in_any_story():
+    for name in ("Microchip Technology Inc.", "Microchip Technology, Inc.", "Microchip Technology Corporation", "Microchip Technology (NASDAQ: MCHP)"):
+        assert tagged(f"The new {name} plant opens") == ["MCHP"]
 
 
 def story(symbol, headline, summary="", whole=""):

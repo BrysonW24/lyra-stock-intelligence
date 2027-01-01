@@ -222,7 +222,7 @@ class Saved:
 
 
 def item(headline: str, source: str = "Example Wire"):
-    return SimpleNamespace(headline=headline, summary="", source=source, source_domain="example.test", category="News", published_at=NOW, url="https://example.test/a")
+    return SimpleNamespace(symbol="MU", headline=headline, summary="", whole_summary="", source=source, source_domain="example.test", category="News", published_at=NOW, url="https://example.test/a")
 
 
 def test_a_story_keeps_the_relevance_a_message_name_gives_it():
