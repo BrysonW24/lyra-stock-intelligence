@@ -319,30 +319,74 @@ describe('a ranking question in everyday words (live walk of 1 January 2027)', (
   });
 
   it.each([
-    ['What is the evidence for and against Micron?', null, ['MU']],
-    ["What's the evidence for and against Micron? Use everything you hold.", null, ['MU']],
-    ['Give me the case for and against Palantir over three years', 'three-year', ['PLTR']],
-    ['What are the pros and cons of Micron and AMD?', null, ['MU', 'AMD']],
-    ['Is there evidence for or against MU for a recovery?', 'recovery', ['MU']],
-  ] as [string, RankHorizon | null, string[]][])('takes the evidence for and against a scanned company for its nine factors: %s', (question, horizon, symbols) => {
+    ['What is the evidence for and against Micron?', null, ['MU'], 'both'],
+    ["What's the evidence for and against Micron? Use everything you hold.", null, ['MU'], 'both'],
+    ['Give me the case for and against Palantir over three years', 'three-year', ['PLTR'], 'both'],
+    ['What are the pros and cons of Micron and AMD?', null, ['MU', 'AMD'], 'both'],
+    ['Is there evidence for or against MU for a recovery?', 'recovery', ['MU'], 'both'],
+    ['What is the case for Micron and against AMD?', null, ['MU', 'AMD'], 'both'],
+    // One side only: the side asked for is said first.
+    ['What is the evidence against Micron?', null, ['MU'], 'against'],
+    ['What is the case against Micron over six months?', 'six-month', ['MU'], 'against'],
+    ['What counts against Micron?', null, ['MU'], 'against'],
+    ['What is the evidence for Micron?', null, ['MU'], 'for'],
+  ] as [string, RankHorizon | null, string[], 'both' | 'for' | 'against'][])('takes the evidence for or against a scanned company for its nine factors: %s', (question, horizon, symbols, weighs) => {
     expect(mayAskForRanking(question)).toBe(true);
-    expect(rankingAsk(question, SCANNED)).toEqual({ horizon, symbols, notScanned: [] });
+    expect(rankingAsk(question, SCANNED, KNOWN)).toEqual({ horizon, symbols, notScanned: [], weighs });
   });
 
   it.each([
     // No scanned company named, or one Lyra does not scan beside one it does.
     'What is the evidence for and against?',
     'What is the evidence for and against rate cuts?',
+    'What is the case for rate cuts?',
     'What is the evidence for and against Micron and Tesla?',
+    'What is the evidence against Tesla?',
     // A trade, or the future: those go where they went.
     'What is the evidence for and against buying Micron?',
+    'What is the evidence against buying Micron?',
     'What is the case for and against Micron going up?',
-    // It asks about one thing, or of one side only.
+    // It asks about one thing, or of a time gone.
     "What is the evidence for and against Micron's dividend?",
-    'What is the evidence against Micron?',
+    "What is the evidence against Micron's margins?",
     'What is the evidence for and against Micron in the last quarter?',
+    // "Against" and "case" in another sense.
+    'How does Micron look against its peers?',
+    'In case of a fall, how does Micron look?',
   ])('leaves a question about evidence that asks something else: %s', (question) => {
-    expect(rankingAsk(question, SCANNED)).toBeNull();
+    expect(rankingAsk(question, SCANNED, KNOWN)).toBeNull();
+  });
+
+  it('says what is for a company and what is against it before the nine lines, and what is on neither side', () => {
+    const both = rankedReply(rankingAsk('What is the evidence for and against Palantir?', SCANNED, KNOWN) as RankingAsk, ALL, SCANNED).text.split('\n');
+    const at = both.indexOf('Palantir Technologies (PLTR):');
+    const behind = both.findIndex((line) => line.startsWith('What is behind it'));
+    const sides = both.slice(at + 1, behind).filter((line) => !line.startsWith('- '));
+    expect(sides).toEqual([
+      'For it, placed above the middle of the scanned companies: recovery score (0.5), sales growth and margin (0.5) and theme neighbours (0.2).',
+      'Against it, placed under the middle of the scanned companies: deepest fall in 180 days (-0.4).',
+      'On neither side: at the middle, insider trades; not measured, fund filings, federal contracts, supply chain neighbours and headline tone.',
+    ]);
+    // Nobody but the company asked about is in the answer.
+    expect(both.join('\n')).not.toMatch(/Micron|Advanced Micro|ZZZ/);
+  });
+
+  it('puts the side asked for first, and never reads no figure as nothing against', () => {
+    const against = rankedReply(rankingAsk('What is the evidence against Palantir?', SCANNED, KNOWN) as RankingAsk, ALL, SCANNED).text;
+    expect(against.indexOf('Against it, placed under the middle')).toBeGreaterThan(-1);
+    expect(against.indexOf('Against it, placed under the middle')).toBeLessThan(against.indexOf('For it, placed above the middle'));
+    // Micron here is highest on all nine: that is said of the measured factors, not of everything Lyra holds.
+    const top = rankedReply(rankingAsk('What is the evidence against Micron?', SCANNED, KNOWN) as RankingAsk, ALL, SCANNED).text;
+    expect(top).toContain('Against it: no measured factor places it under the middle of the scanned companies.');
+    expect(top).not.toMatch(/holds nothing|nothing that goes/i);
+    // A company with nothing measured has nothing on either side, and each factor is named as not measured.
+    const bare = rankedReply(rankingAsk('What are the pros and cons of ZZZ?', SCANNED, KNOWN) as RankingAsk, ALL, SCANNED).text;
+    expect(bare).toContain('For it: no measured factor places it above the middle of the scanned companies.');
+    expect(bare).toMatch(/On neither side: not measured, recovery score, .* and deepest fall in 180 days\./);
+  });
+
+  it('leaves a plain place question without the two sides', () => {
+    expect(rankedReply(rankingAsk('Where does Palantir rank?', SCANNED, KNOWN) as RankingAsk, ALL, SCANNED).text).not.toMatch(/For it|Against it|On neither side/);
   });
 
   it('does not take a kind of company, or somebody else\'s ranking, for a name beside a ranked one', () => {
