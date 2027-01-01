@@ -44,4 +44,13 @@ describe('Solo ticker page for a name Lyra stopped covering', () => {
     lookup.mockRejectedValueOnce(new Error('the lookup itself failed'));
     expect((await notScanned('ZZZZ')).priceRead).toBeNull();
   });
+
+  it('asks for the closes of the listing its price is for, and for none without a price', async () => {
+    const { chart, doing } = await notScanned('ZZZZ') as { chart?: unknown; doing?: unknown };
+    expect([chart, doing]).toEqual([undefined, undefined]);
+    lookup.mockResolvedValueOnce({ valid: true, symbol: 'EXM.AX', price: 4.2, currency: 'AUD', sessionDate: '2026-12-31', source: 'Yahoo Finance' });
+    const shown = await notScanned('EXM') as unknown as Record<'chart' | 'doing', ReactElement<{ children: ReactElement<Record<string, unknown>> }>>;
+    expect(shown.chart.props.children.props).toMatchObject({ symbol: 'EXM.AX', currency: 'AUD', solo: true, paid: null });
+    expect(shown.doing.props.children.props).toEqual({ symbol: 'EXM.AX', rowsShown: false });
+  });
 });
