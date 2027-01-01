@@ -608,6 +608,13 @@ export function buildGrounding(
   }
   lines.push(...askedNameLines(data.signals, asked, soloMode, data.mode === 'supabase' && !soloMode ? data.portfolio : [], cardOwnsBook, now, data.mode !== 'demo' && !data.unavailable));
 
+  // The count alone: a model that counted them itself, from the eight names above, got it wrong (27 December 2026).
+  // A name with no new price is in no band on Updates, so it is not counted here either.
+  const watchlistSetups = closeSetups ? closeSetups.watchlist : data.signals.filter((s) => s.status === 'watchlist_setup' && !s.late).length;
+  if (watchlistSetups !== undefined) {
+    lines.push(`WATCHLIST SETUPS: ${watchlistSetups} on the scan${closeSetups ? ` at the close of the US session of ${sessionLabel(closeSetups.session)}` : ''}. This is the engine's name for a setup short of strong, not the reader's own watchlist. Never count them yourself.`);
+  }
+
   // Every name the engine calls a strong setup - the same list and count the Updates page shows. The
   // prime list below is a stricter subset; "which names are strong" is answered from THIS list.
   // On Solo, Updates counts every listed name at the last close while these signals are the few

@@ -30,6 +30,7 @@ import { alertReply, alertRequest } from '@/lib/ai/alert-request';
 import { LEVEL_HELD } from '@/lib/alert-status';
 import { getLevelHold } from '@/lib/home-account';
 import { adviceRefusal, asksForAdvice } from '@/lib/ai/advice-question';
+import { asksAboutOwnBook, ownBookReply } from '@/lib/ai/own-book-question';
 import { buyReply, newIdeaReply, nothingNewReply, notScannedReply, withGoal, type IdeaReply } from '@/lib/ai/idea-answer';
 import { lessonFor } from '@/lib/learn-nudges';
 import { whyNotTry } from '@/lib/trading/can-try';
@@ -455,6 +456,11 @@ export async function POST(request: NextRequest) {
     // Advice is refused in code, before any model: one plain answer, the same on every deploy.
     if (last?.role === 'user' && asksForAdvice(last.content) && !parseTradeLogIntent(last.content, { readerZone: body.timezone, held: (soloContext?.holdings ?? []).map((holding) => holding.symbol) }) && !parseSellLogIntent(last.content, { readerZone: body.timezone, held: (soloContext?.holdings ?? []).map((holding) => holding.symbol) })) {
       return NextResponse.json({ ok: true, ...adviceRefusal(last.content, Boolean(soloContext?.withheld)) });
+    }
+
+    // "How is my portfolio doing?", with the book kept on the device: only the switch can answer it, so no model is asked.
+    if (soloContext?.withheld && last?.role === 'user' && asksAboutOwnBook(last.content)) {
+      return NextResponse.json({ ok: true, ...ownBookReply() });
     }
 
     // "Rank the companies over three years" and "Where does Micron rank?": every scanned company on the nine stored
