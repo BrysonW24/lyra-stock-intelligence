@@ -5,6 +5,7 @@ import { LocalTime } from '@/components/LocalTime';
 import { NewThisWeekCard } from '@/components/NewThisWeekCard';
 import { Action, Notice } from '@/components/ScreenKit';
 import { PageHeader } from '@/components/ScreenKitForms';
+import { Sentences } from '@/components/Sentences';
 import { useRowCloses } from '@/components/radar/useRowCloses';
 import { oneOf, onOrOff, useKeptChoice } from '@/components/use-kept-choice';
 import { nameCase } from '@/components/simple/award-text';
