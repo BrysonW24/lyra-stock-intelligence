@@ -26,7 +26,7 @@ import { sessionLabel } from '@/lib/updates/view';
 import { derivePrimeSetups } from '@/lib/prime-setups';
 import { plainStatus } from '@/lib/ai/plain-signal-words';
 import { coveredNameLines } from '@/lib/ai/covered-names';
-import { NEAR_LOW_PCT, RSI_BAND, VOLUME_CONFIRMS, rsiBandWord } from '@/lib/reading-words';
+import { NEAR_LOW_PCT, RSI_BAND, VOLUME_CONFIRMS, locationBandWord, rsiBandWord } from '@/lib/reading-words';
 import { formatCurrency, formatNumber, formatSignedPercent, formatVolumeRatio } from '@/lib/format';
 import { notedRisk, riskLine } from '@/lib/ai/small-company-risk';
 import { RESEARCH_AS_OF } from '@/lib/research-as-of';
@@ -370,6 +370,7 @@ function moveAndReasons(s: SignalRow, solo: boolean): string {
  * name reached the model with no score at all, and it gave another figure about that name as its score.
  * A name the reader holds starts with their own figures: "How is my holding doing?" was answered from this line with
  * the score alone. `held` is their saved book, never the sample one; a book kept on the device has its own block.
+ * The points came without how far the price is above its low, so an answer said the scan does not show it (run 51858667359).
  */
 function askedNameLines(signals: SignalRow[], asked: string[], solo: boolean, held: PortfolioHolding[], cardOwnsBook: boolean): string[] {
   const rows = asked.flatMap((symbol) => signals.find((s) => s.symbol === symbol) ?? []);
@@ -380,7 +381,8 @@ function askedNameLines(signals: SignalRow[], asked: string[], solo: boolean, he
     ...rows.map((s) => {
       const parts = buildScoreBreakdown(s.scoreBreakdown).filter((part) => part.value !== null);
       const holding = mine.get(s.symbol);
-      return `${signalLine(s, holding ? `the reader holds it, ${holdingFigures(holding, cardOwnsBook)}, ` : '')}${isKnown(s.score) && parts.length ? `. Points: ${parts.map((part) => `${part.label} ${part.value} of ${part.max}`).join(', ')}` : ''}. ${moveAndReasons(s, solo)}`;
+      const low = Number.isFinite(s.distanceFromLow) ? `. ${s.distanceFromLow.toFixed(1)}% above its 60-bar low (${locationBandWord(s.distanceFromLow).text})` : '';
+      return `${signalLine(s, holding ? `the reader holds it, ${holdingFigures(holding, cardOwnsBook)}, ` : '')}${isKnown(s.score) && parts.length ? `. Points: ${parts.map((part) => `${part.label} ${part.value} of ${part.max}`).join(', ')}` : ''}${low}. ${moveAndReasons(s, solo)}`;
     }),
     "A name with reasons is one to watch: Home's Ones to watch list and its own page show those reasons, so give them when asked why it is there. Lyra does not know why a price moved: give the move, say so, and never say a dated item caused it or did not.",
   ];
