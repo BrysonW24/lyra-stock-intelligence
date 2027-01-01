@@ -25,9 +25,9 @@ function whyNot(reply: Pick<AccountLineReply, 'why' | 'names'> | null, { positio
   return unpriced.length && unpriced.length < positions.length ? `The price of ${nameList(unpriced)} could not be read just now.` : 'Prices could not be read just now.';
 }
 
-/** The day the page's own prices are from, the newest where two exchanges differ. Null with no share held. */
-function pricesDay({ positions, priceSessions }: Account): string | null {
-  if (positions.length === 0) return null;
+/** The day the page's own prices are from, the newest where two exchanges differ. Null with no share held or shorted. */
+function pricesDay({ positions, shorts, priceSessions }: Account): string | null {
+  if (positions.length === 0 && !shorts?.length) return null;
   return (priceSessions ?? []).reduce<string | null>((newest, { day }) => (day && (newest === null || day > newest) ? day : newest), null);
 }
 

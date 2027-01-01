@@ -33,7 +33,7 @@ async function sharesThatFit(symbol: string, signals: readonly SignalRow[]): Pro
   const price = markPrice(signal);
   if (!signal || !price) return null;
   const room = await readRoom(symbol);
-  if (typeof room === 'string') return null;
+  if ('reason' in room) return null;
   let noneFit: string | undefined;
   for (let quantity = PAPER_BOT_DEFAULT_SHARES; quantity >= 1; quantity -= 1) {
     const intent = buildPaperOrderIntent({ userId: 'local', symbol, side: 'buy', quantity, referencePrice: price, signalSnapshot: snapshotOf(signal), evidenceRefs: [] });

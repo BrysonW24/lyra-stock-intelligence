@@ -46,6 +46,9 @@ const OWN: Record<string, number> = {
   // Back on All coverage, and the same Back while it loads.
   'app/tickers/[symbol]/coverage/page.tsx': 1,
   'components/tickers/CoverageHead.tsx': 1,
+  // Back on a company's supply record, the same Back while it loads, and the row to the company at its other end.
+  'components/tickers/SuppliersAndCustomers.tsx': 2,
+  'components/tickers/SupplyRecordHead.tsx': 1,
   // A story opened from the ticker page goes back to that name.
   'app/intelligence/[story]/page.tsx': 1,
   'components/TickerDetail.tsx': 1,

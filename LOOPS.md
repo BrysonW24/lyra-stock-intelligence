@@ -809,7 +809,7 @@ What closes it: calendar + radar + detail surfaces read these tables next mornin
 page via Telegram/Slack. `FINNHUB_API_KEY` unset = the three skip with a notice and the step
 passes (free key, so setting it is upside). With a key, a refused call is an error, never an
 empty result. No live run with a key has happened yet: check the first one by hand.
-Weekdays, `investor-filings.yml` reads each tracked manager's newest 13F-HR from SEC EDGAR into `investor_filings` (the Investor Radar page); with no new filing it reads only the submission lists. Tickers come from OpenFIGI by CUSIP; a name with none is shown by name. Beyond each fund's 15 largest holdings it keeps every complete sale, every large change, and (from 1 Jan 2027) every line on a company Lyra scans, however small, so the ranking's funds figure is not read from sales alone. Started by hand with `look`, it prints what would change and writes nothing.
+Weekdays, `investor-filings.yml` reads each tracked manager's newest 13F-HR from SEC EDGAR into `investor_filings` (the Investor Radar page); with no new filing it reads only the submission lists. Tickers come from OpenFIGI by CUSIP; a name with none is shown by name. Beyond each fund's 15 largest holdings it keeps every complete sale, every large change, and (from 1 Jan 2027) every line on a company Lyra scans, however small, so the ranking's funds figure is not read from sales alone. Started by hand with `look`, it prints what would change and writes nothing. With `all_funds` it counts what every large manager did in each scanned company from SEC's two newest quarterly files (about 200 MB, read in memory), and writes nothing; `fund_holders` is the table for those counts and nothing fills it yet.
 
 Nightly, `filing-summaries.yml` reads the newest SEC filings of the companies the scanner covers (the forms /filings lists) and writes a short summary of each new one into `filing_summaries`: at most 12 a night, none older than 7 days, no backfill. Open models only. Each line carries the verbatim passage it came from; a line is kept only when that passage is in the filing, its numbers are in the passage, it is not advice, and a second model (a different one whenever the chain has two; the row says when it was not) supports it. Fewer than two lines left means no row, and the filing keeps its EDGAR link. A filing the checks refuse on two nights is left alone after that: each night's run record (`stock_scanner_runs`, job `filing_summaries`) hands those counts to the next, and the log says how many were skipped.
 Weekly (Sunday evening UTC), `reference-stocks.yml` profiles a batch of Finnhub names into `reference_stocks` (the type-ahead list, with market cap and website domain); the type-ahead reads it through `/api/reference/stocks`. If Finnhub refuses an exchange's list the run names it, carries on with the others and takes the ASX from the ASX's own listed-companies file (name and code only); it fails only when no exchange answered.
@@ -937,11 +937,27 @@ reader opens the practice account -> settle: finished days' open, high and low, 
   +--> a day or the splits could not be read: it waits as it was, and the page says "not checked"
 ```
 
+A pretend short is one `paper_trades` row with `side` `short` (migration 182), and nothing watches it either:
+
+```text
+reader opens one -> the sale is saved, and half of it is set aside from the practice cash
+  |
+  v
+reader opens the practice account -> shorts are settled before orders, in date order: finished days' open and high, splits
+  |
+  +--> a day reached the price that uses up what was set aside: bought back there, dated that day
+  +--> a day opened past it: bought back at the open, and the rest of the loss comes out of the practice cash
+  |      +--> below nought: no new practice trade until the reader starts again. Everything open is closed first, the
+  |           account is kept with its loss, and the next one opens in `paper_accounts`
+  +--> the reader buys it back at the latest price
+  +--> a day or the splits could not be read: it stays open, and its screen says Lyra cannot tell if it has closed
+```
+
 The account's line is not kept anywhere. Each time the page opens, and after a trade, `/api/trading/paper-account/line`
 works it out again from the reader's own `paper_trades` and the shares' daily closes.
 
 What closes it: the reader opening the account. No job runs, so a fill is found on the next visit
-and is the same whenever it is found. Code: `src/lib/trading/practice-orders.ts`, and `practice-sales.ts` for a sale.
+and is the same whenever it is found. Code: `src/lib/trading/practice-orders.ts`, `practice-sales.ts` for a sale, and `practice-shorts.ts` for a short and starting again.
 
 ## 10. The data-economics loop - the database watches its own weight
 
@@ -1325,8 +1341,8 @@ means no code reads it back. A pull request opened before this check is covered 
 | `world_sessions` | 6 | the world board and circle reads take these first |
 | `world_session_versions` | 6 | every close a commodity future was read at, kept by a trigger on `world_sessions` when one is rewritten; the commodity prices and lines read it for an earlier moment (migration 167, hand-applied) |
 | `market_events` | 6 | open half-loop: written when switched on, no message job reads it yet. Kinds: index and chip moves, a scanned name's one-day move (8%) or first close 15% under its 20-session high, and the day before a rate decision, earnings or ex-dividend (migration 097 widens the kind check; only the shared scanned universe, never a name a reader added) |
-| `radar_score_days` | 7 | written once a session by the timer `/api/ingestion/radar-scores` (`src/lib/market/radar-score-days.ts`), which reads its own rows back in Radar's order and counts the scores the source has changed since. The ranking's recovery score is read from it (`src/lib/research/factors.ts`), so Ask, the evidence page and loop 15 rest on it. It is what a past Radar list is rebuilt from |
-| `news_theme_days` | 7 | open half-loop: written once a session by the timer `/api/ingestion/news-theme-days` (`src/lib/news/theme-days.ts`), which reads the last 20 like sessions back and compares the new one with them; no screen reads it yet |
+| `radar_score_days` | 7 | written once a session by the timer `/api/ingestion/radar-scores` (`src/lib/market/radar-score-days.ts`), which reads its own rows back in Radar's order and counts the scores the source has changed since. The ranking's recovery score is read from it (`src/lib/research/factors.ts`), so Ask, the evidence page and loop 15 rest on it. Every screen that shows a daily score reads it back (`src/lib/market/saved-scores.ts`), so a saved day keeps one score. It is what a past Radar list is rebuilt from |
+| `news_theme_days` | 7 | written once a session by the timer `/api/ingestion/news-theme-days` (`src/lib/news/theme-days.ts`), which reads the last 20 like sessions back and compares the new one with them; read by "What the news was about" on `/story` (`src/lib/market-story/server-news-share.ts`) |
 | `gov_awards` | 7 | the daily 13:00 UTC cron `/api/ingestion/gov-awards` keeps the live USAspending awards it read, each with its award-record link; the same run keeps the largest NEW contracts of the last 7 days (kind `new_contract`, all departments; `readNewContracts` for the Telegram reads, which is the half still open); the Government page still reads the live fetch, not this table; nightly, only while the variable ENABLE_SMALL_CONTRACTS is 'true', `workers/small_contracts` adds the contracts small listed companies won (kind `small_contract`, from the 2,000 largest of the week just gone and of the one that ended 90 days ago; about 25 rows a week, 1.5 MB a year), read by no screen, no message and not the Rising names queue until the first night is checked by hand; then one change turns on `SMALL_CONTRACTS_CHECKED` for the stock pages and Small companies, and the queue |
 | `investor_filings` | 7 | `investor-filings.yml` reads each tracked manager's newest SEC 13F-HR (share lines apart from options, real filing date); the Investor Radar page reads it, keeping the hand-typed list, labelled, for a manager with no stored filing |
 | `filing_comparisons` | 7 | `filing-summaries.yml` sets each new annual or quarterly report from the scanned companies against the one a year before (no model); /filings/<accession> and its What changed page read it, and a report with no row shows no comparison |
@@ -1357,11 +1373,11 @@ means no code reads it back. A pull request opened before this check is covered 
 | `chat_turns` | 8 |  |
 | `person_facts` | 8 | written and shown to the reader; no answer reads it yet |
 | `interaction_events` | 8, 5 | read by the twin reflection; recently opened and searched tickers via `recentTickers` (no screen or answer calls it yet), pruned to 100 and 90 days by migration 111 |
-| `paper_accounts` | 9 |  |
+| `paper_accounts` | 9 | one in use, the newest by name; the ones before it are kept with their loss after a reader starts again |
 | `paper_equity_snapshots` | 9 |  |
 | `paper_orders` | 9 | a buy at the next open, a limit buy or a sale waits here and is read each time the practice account opens (`placed` keeps what a buy at the open needs until there is a trade); any other market line is a record beside its trade |
 | `paper_positions` | 9 |  |
-| `paper_trades` | 9 |  |
+| `paper_trades` | 9 | a buy, or with `side` `short` a pretend short, which is never a row of `paper_positions` |
 | `emerging_winner_outcomes` | 13 |  |
 | `emerging_winner_predictions` | 13 |  |
 | `emerging_winner_runs` | 13 |  |

@@ -65,6 +65,8 @@ interface TickerDetailProps {
   whoRunsIt?: ReactNode;
   /** "Where it sits", drawn between those two. */
   whereItSits?: ReactNode;
+  /** "Its suppliers and customers" (company-page-supply-v3.html), straight after where it sits; absent for a sample row. */
+  supply?: ReactNode;
   /** "Fair-value estimate" (stock-fair-value-marks-v3.html), drawn after it; absent while its switch is off. */
   fairValue?: ReactNode;
   /** The price among the other companies' (free-cash-and-price-spread-v3.html), after what it is worth; absent for a name that is not compared. */
@@ -94,7 +96,7 @@ interface TickerDetailProps {
   sourceLine?: ReactNode;
 }
 
-export function TickerDetail({ signal, intel, book, position, results, yours = false, watching = false, tradeCheck = false, now, series, earlier, chartLevel, paid, risks = [], goal, evidence, whatItDoes, whoRunsIt, whereItSits, fairValue, priceSpread, money, scoreLine, doing, newsUsual, newsTalk, whatIsNew, watchTags, lesson, ask, sourceLine }: TickerDetailProps) {
+export function TickerDetail({ signal, intel, book, position, results, yours = false, watching = false, tradeCheck = false, now, series, earlier, chartLevel, paid, risks = [], goal, evidence, whatItDoes, whoRunsIt, whereItSits, supply, fairValue, priceSpread, money, scoreLine, doing, newsUsual, newsTalk, whatIsNew, watchTags, lesson, ask, sourceLine }: TickerDetailProps) {
   const mode = intel.pageMode;
   const unread = unreadPrice(signal, mode);
   // No new price: said first, before the price, and no move is shown, because it would be an older day's.
@@ -192,6 +194,7 @@ export function TickerDetail({ signal, intel, book, position, results, yours = f
           {/* The drawing puts these two in the left order on a phone and in the right column on a laptop: one copy is always hidden. */}
           {whoRunsIt ? <div className="min-w-0 empty:hidden lg:hidden" data-testid="ticker-who-runs-phone" data-jump="who-runs">{whoRunsIt}</div> : null}
           {whereItSits ? <div className="min-w-0 empty:hidden lg:hidden" data-testid="ticker-where-phone">{whereItSits}</div> : null}
+          {supply ? <div className="min-w-0 empty:hidden lg:hidden" data-testid="ticker-supply-phone">{supply}</div> : null}
           {fairValue ? <div className="min-w-0 empty:hidden lg:hidden" data-testid="ticker-fair-value-phone">{fairValue}</div> : null}
           {priceSpread ? <div className="min-w-0 empty:hidden lg:hidden" data-testid="ticker-price-spread-phone">{priceSpread}</div> : null}
           {money ? <div className="min-w-0 empty:hidden lg:hidden" data-testid="ticker-money-phone" data-jump="money">{money}</div> : null}
@@ -211,6 +214,7 @@ export function TickerDetail({ signal, intel, book, position, results, yours = f
           <div data-book data-jump="yours" className="min-w-0 empty:hidden">{book}</div>
           {whoRunsIt ? <div className="min-w-0 empty:hidden max-lg:hidden" data-testid="ticker-who-runs-laptop" data-jump="who-runs">{whoRunsIt}</div> : null}
           {whereItSits ? <div className="min-w-0 empty:hidden max-lg:hidden" data-testid="ticker-where-laptop">{whereItSits}</div> : null}
+          {supply ? <div className="min-w-0 empty:hidden max-lg:hidden" data-testid="ticker-supply-laptop">{supply}</div> : null}
           {fairValue ? <div className="min-w-0 empty:hidden max-lg:hidden" data-testid="ticker-fair-value-laptop">{fairValue}</div> : null}
           {priceSpread ? <div className="min-w-0 empty:hidden max-lg:hidden" data-testid="ticker-price-spread-laptop">{priceSpread}</div> : null}
           {money ? <div className="min-w-0 empty:hidden max-lg:hidden" data-testid="ticker-money-laptop" data-jump="money">{money}</div> : null}

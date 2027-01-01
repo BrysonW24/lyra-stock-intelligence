@@ -272,14 +272,14 @@ describe('More about a name', () => {
       expect(link.className.split(/\s+/).filter((cls) => /min-h-/.test(cls))).toEqual(['min-h-[52px]']);
     }
     expect(screen.queryByText('Current metrics')).toBeNull();
-    expect(screen.queryByText('Triggered because')).toBeNull();
+    expect(screen.queryByText('Signs it shows')).toBeNull();
   });
 
   it('opens each of the two rows on its own, with the words and figures the stock page used to hold', async () => {
     mocks.data.mode = 'supabase';
     const first = await open({ open: 'read' });
-    expect(within(row('read')).getByText('Triggered because')).toBeTruthy();
-    expect(within(row('read')).getByText('Risk notes')).toBeTruthy();
+    expect(within(row('read')).getByText('Signs it shows')).toBeTruthy();
+    expect(within(row('read')).getByText('Risks to know')).toBeTruthy();
     expect(row('read').textContent).toMatch(/Score \d+ out of 100|No score yet\./);
     expect(screen.queryByText('Current metrics')).toBeNull();
     first.unmount();
@@ -288,7 +288,7 @@ describe('More about a name', () => {
     expect(within(row('metrics')).getByText('Current metrics')).toBeTruthy();
     expect(within(row('metrics')).getByText('Price vs moving averages', { exact: false })).toBeTruthy();
     expect(row('metrics').textContent).toMatch(/Since (last scan|the previous day)/);
-    expect(screen.queryByText('Triggered because')).toBeNull();
+    expect(screen.queryByText('Signs it shows')).toBeNull();
   });
 });
 

@@ -234,8 +234,8 @@ def scan_mark(scanned: dict[str, str]) -> str:
     return hashlib.sha256(",".join(sorted(scanned)).encode()).hexdigest()[:12]
 
 
-def issuers_to_ask(names: set[str], scanned: dict[str, str], by_name: dict[str, str]) -> set[str]:
-    """The filing's issuer names that could be a scanned company, so their CUSIPs are worth a lookup. Never a match.
+def may_be_scanned(scanned: dict[str, str], by_name: dict[str, str]) -> Callable[[str], bool]:
+    """Says whether a filing's issuer name could be a scanned company, so its CUSIP is worth a lookup. Never a match.
 
     Filers shorten names ("TEXAS INSTRS INC"), so the first word and the next one's first letter are enough to ask."""
     def start(name: str) -> tuple[str, str]:
@@ -246,13 +246,17 @@ def issuers_to_ask(names: set[str], scanned: dict[str, str], by_name: dict[str, 
     for title in [*scanned.values(), *(title for title, symbol in by_name.items() if symbol in scanned)]:
         first, then = start(title)
         starts.setdefault(first, set()).add(then)
-    found = set()
-    for name in names:
+
+    def asks(name: str) -> bool:
         first, then = start(name)
         after = starts.get(first) if first else None
-        if after and (not then or then in after or "" in after):
-            found.add(name)
-    return found
+        return bool(after and (not then or then in after or "" in after))
+
+    return asks
+
+
+def issuers_to_ask(names: set[str], scanned: dict[str, str], by_name: dict[str, str]) -> set[str]:
+    return set(filter(may_be_scanned(scanned, by_name), names))
 
 
 def name_symbols(get: Callable[[str], bytes] = http_get) -> dict[str, str]:

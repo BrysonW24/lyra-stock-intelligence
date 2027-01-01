@@ -185,7 +185,9 @@ it.each([
   mocks.news.mockResolvedValue({ source: 'live', feed: [] });
   mocks.dashboard.mockResolvedValueOnce({ ...demoDashboardData, ...data, portfolio: [], watchlist: [], signals: [signal] });
   await TickerPage({ params: Promise.resolve({ symbol: signal.symbol }), searchParams: Promise.resolve({}) }).then((page) => render(page));
-  const slots = mocks.detail.mock.calls.at(-1)![0] as { whatItDoes?: unknown; whoRunsIt?: unknown; whereItSits?: unknown; money?: unknown };
+  const slots = mocks.detail.mock.calls.at(-1)![0] as { whatItDoes?: unknown; whoRunsIt?: unknown; whereItSits?: unknown; supply?: unknown; money?: unknown };
+  // From the records in the build, so a copy with no database has it too. A sample row is not a real company's.
+  expect(Boolean(slots.supply)).toBe(signal.sample !== true);
   expect(Boolean(slots.whatItDoes)).toBe(does);
   expect(Boolean(slots.whoRunsIt)).toBe(filings);
   expect(Boolean(slots.whereItSits)).toBe(filings);

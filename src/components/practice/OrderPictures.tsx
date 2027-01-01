@@ -208,21 +208,23 @@ export function OrderLine({ points, own, between, currency, what }: { points: Ar
 /**
  * The last days as bars, lowest price to highest: hollow for a day that ended higher and filled for one that ended
  * lower, as every bar in Lyra is. The reader's prices start at the first day that could trade. `traded` is what the
- * order bought or sold at on the last bar. `gap` tints the jump from the close before it down to its open.
+ * order bought or sold at on the last bar. `gap` tints the jump from the close before it down to its open, and `jump` the one up to it.
  */
-export function OrderBars({ bars, own, between, firstDay, traded, gap = false }: { bars: OrderBar[]; own: readonly OwnLine[]; between?: boolean; firstDay: string; traded?: { price: number; word: 'Bought' | 'Sold' }; gap?: boolean }) {
+export function OrderBars({ bars, own, between, firstDay, traded, gap = false, jump: up = false }: { bars: OrderBar[]; own: readonly OwnLine[]; between?: boolean; firstDay: string; traded?: { price: number; word: 'Bought' | 'Sold' | 'Closed' }; gap?: boolean; jump?: boolean }) {
   const read = bars.filter((bar) => bar.range);
   if (read.length === 0) return null;
   const { marks, lines, missing, y } = scaleOf(read.flatMap(({ range }) => [range!.high, range!.low]), own);
   const [before, last] = bars.slice(-2);
-  const jump = gap && before && last?.range && last.range.open < before.close ? { top: y(before.close), foot: y(last.range.open) } : null;
+  const open = before && last?.range ? last.range.open : null;
+  const jump = open === null || !before ? null : gap && open < before.close ? { top: y(before.close), foot: y(open), word: 'Gap' } : up && open > before.close ? { top: y(open), foot: y(before.close), word: 'Jump' } : null;
   const slot = 100 / bars.length;
   const starts = bars.findIndex((bar) => bar.day >= firstDay);
   const said = [
     `${bars.length} ${bars.length === 1 ? 'day' : 'days'} of prices, a bar a day.`,
     ...bars.map(({ day, range, close }) => (range ? `${dayInWords(day)}: ${range.low.toFixed(2)} to ${range.high.toFixed(2)}, closed ${close.toFixed(2)}.` : `${dayInWords(day)}: no bar.`)),
-    ...own.map(({ name, price }) => `${name} ${price.toFixed(2)}.`),
-    ...(jump ? [`A gap from ${before!.close.toFixed(2)} to ${last!.range!.open.toFixed(2)}.`] : []),
+    // A line that has its price in its name says it once.
+    ...own.map(({ name, price }) => (/\d$/.test(name) ? `${name}.` : `${name} ${price.toFixed(2)}.`)),
+    ...(jump ? [`A ${jump.word.toLowerCase()} from ${before!.close.toFixed(2)} to ${last!.range!.open.toFixed(2)}.`] : []),
   ].join(' ');
   return (
     <div role="img" aria-label={said} data-order-bars>
@@ -236,9 +238,9 @@ export function OrderBars({ bars, own, between, firstDay, traded, gap = false }:
           );
         })}>
         {jump ? (
-          <span aria-hidden data-gap className="absolute right-0 flex items-center rounded-[3px] bg-negative-tint pl-[6px] text-small font-semibold text-ink" style={{ left: `${100 - slot * 1.25}%`, top: `${jump.top.toFixed(2)}%`, height: `${(jump.foot - jump.top).toFixed(2)}%` }}>
+          <span aria-hidden data-gap={jump.word} className={`absolute right-0 flex rounded-[3px] bg-negative-tint pl-[6px] text-small font-semibold text-ink ${jump.word === 'Jump' ? 'items-end' : 'items-center'}`} style={{ left: `${100 - slot * 1.25}%`, top: `${jump.top.toFixed(2)}%`, height: `${(jump.foot - jump.top).toFixed(2)}%` }}>
             {/* A gap too thin for its word is still tinted. */}
-            {jump.foot - jump.top > 14 ? 'Gap' : null}
+            {jump.foot - jump.top > (jump.word === 'Jump' ? 26 : 14) ? jump.word : null}
           </span>
         ) : null}
         {bars.map(({ day, range, close }, place) => {

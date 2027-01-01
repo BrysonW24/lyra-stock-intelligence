@@ -9,6 +9,7 @@ import { lineSpanWords, sessionDayWords } from '@/lib/local-day';
 import { moveSide } from '@/lib/updates/flat-band';
 import type { SessionView } from '@/lib/updates/session-view';
 import type { NameQuote } from '@/lib/updates/your-names';
+import type { NewsShare } from './news-share';
 
 /** The session the pulse line and the bars are drawn from: the same figures Updates draws. */
 export interface StorySession extends Pick<SessionView, 'up' | 'down' | 'flat' | 'groups'> {
@@ -42,6 +43,8 @@ export interface StoryPictures {
   quotes: Record<string, NameQuote>;
   /** 30-day closes by symbol, for an account's names. A book kept on the device has none: its names never leave it. */
   lines: Record<string, DatedClose[]>;
+  /** What the session's news was about. Absent when no day was counted; 'unreadable' when the database could not say. */
+  news?: NewsShare | 'unreadable';
 }
 
 /** How many calendar days a small line on /story covers, as the card says ("30 days shown"). */
