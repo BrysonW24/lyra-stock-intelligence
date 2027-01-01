@@ -90,10 +90,11 @@ def test_two_links_for_one_headline_hold_back_that_company_and_no_other() -> Non
     assert (counted, by_day) == (["AMD"], ["AMD"])
 
 
-def test_a_story_stored_with_other_words_holds_back_that_company_and_no_other() -> None:
+def test_a_story_stored_with_other_words_and_another_link_holds_back_that_company_and_no_other() -> None:
+    # With the same link it is an edit of the stored story, and its company is counted: test_news_edited_story.py.
     store = _Store()
     assert read(store, story("NVDA"), story("AMD"))[1:] == (["NVDA", "AMD"], ["NVDA", "AMD"])
-    summary, counted, by_day = read(store, story("NVDA", summary="Other words."), story("AMD"))
+    summary, counted, by_day = read(store, story("NVDA", url="https://desk.example/other", summary="Other words."), story("AMD"))
     assert summary["status"] == "failed" and "summaries=1" in summary["error"]
     assert (counted, by_day) == (["AMD"], ["AMD"])
 

@@ -37,10 +37,13 @@ logger = logging.getLogger(__name__)
 @dataclass
 class HeldBack:
     """Companies with a story this read could not store as it was sent. `failures` holds those of the run's failures that
-    are only about such stories, so the other companies' reads are whole and can still be counted."""
+    are only about such stories, so the other companies' reads are whole and can still be counted. `edited` is the stories
+    the source reworded or retimed after they were stored, with every company they name tagged already. Nothing is saved
+    for them: the stored copy stays as it is, and is still the story."""
 
     companies: set[str] = field(default_factory=set)
     failures: list[str] = field(default_factory=list)
+    edited: set[tuple] = field(default_factory=set)
 
     def add(self, tickers: Iterable[str]) -> None:
         self.companies.update(SAME_COMPANY.get(ticker, ticker) for ticker in tickers)
@@ -485,18 +488,38 @@ def _snapshot_keys_safe(client: Any, articles: dict[tuple, dict], failures: list
 ONE_STORY_REASONS = {"links", "summaries", "times", "key_too_long"}
 
 
+def _tagged_edits(client: Any, edits: set[tuple], named: dict[tuple, set[str]], *, by_address: bool) -> set[tuple]:
+    """The edited stories whose stored copy is tagged with every company they name now. One that names another company is
+    left out: the words a reader would open do not name it. So is every one when the tags cannot be read whole."""
+    tagged: set[tuple] = set()
+    try:
+        for keys in _news_batches(sorted(edits)):
+            query = client.table("ticker_news_map").select("ticker, headline, source" + (", url" if by_address else ""))
+            query = _news_keys(query, "headline", list(dict.fromkeys(key[0] for key in keys)))
+            rows = _news_keys(query, "source", list(dict.fromkeys(key[1] for key in keys))).limit(1000).execute().data
+            if not isinstance(rows, list) or len(rows) >= 1000:
+                return set()
+            tagged.update((row["ticker"], *_article_key(row, by_address)) for row in rows)
+    except Exception as error:  # noqa: BLE001 - reported by the caller, as stories that are not held as sent
+        logger.warning(f"could not read the tags of {len(edits)} edited stories ({type(error).__name__})")
+        return set()
+    return {key for key in edits if named.get(key) and all((ticker, *key) in tagged for ticker in named[key])}
+
+
 def _verified_articles(
     client: Any, records: list[dict], inserted: set[tuple], failures: list[str], held: HeldBack | None = None,
-    *, by_address: bool = False,
+    *, by_address: bool = False, named: dict[tuple, set[str]] | None = None,
 ) -> set[tuple]:
     """Ignore-duplicates proves only the legacy key matched, not which URL owns the tags.
 
     Check all ignored rows, including a mixed batch. Ask by time in bounded groups (as on
     the stock page), avoiding long URLs and commas or quotes in headlines. A short read
     can only withhold tags and report failure, never certify another article.
+    `named` is the companies each story names. With it, a story its source has edited goes in held.edited and is no failure.
     """
     pending = {_article_key(row, by_address): row for row in records if _article_key(row, by_address) not in inserted}
     mismatches: dict[tuple, str] = {}
+    same_link: set[tuple] = set()
     times = list(dict.fromkeys(row["published_at"] for row in pending.values()))
     for start in range(0, len(times), 60):
         try:
@@ -508,6 +531,8 @@ def _verified_articles(
                 expected = pending.get(key)
                 if not expected:
                     continue
+                if _address(row["url"]) and _address(row["url"]) == _address(expected["url"]):
+                    same_link.add(key)
                 if row.get("summary") != expected["summary"]:
                     mismatches[key] = "summaries"
                 elif _address(row["url"]) != _address(expected["url"]):
@@ -534,6 +559,8 @@ def _verified_articles(
                 by_key = {_article_key(row, by_address): row for row in rows}
                 for key in keys:
                     row = by_key.get(key)
+                    if row and _address(row.get("url")) and _address(row.get("url")) == _address(pending[key]["url"]):
+                        same_link.add(key)
                     if row is None:
                         mismatches[key] = "not_returned"
                     elif row.get("summary") != pending[key]["summary"]:
@@ -549,10 +576,16 @@ def _verified_articles(
                 logger.error(failures[-1])
                 for key in keys:
                     mismatches[key] = "read_failed"
-        if pending:
-            reasons = Counter(mismatches.get(key, "not_returned") for key in pending)
+        # Same headline, outlet and link: the source has edited a story that is already here, not sent another.
+        edits = {key for key in pending if key in same_link and mismatches.get(key) in ("summaries", "times")}
+        if held and named and edits:
+            held.edited = _tagged_edits(client, edits, named, by_address=by_address)
+            logger.info(f"{len(held.edited)} stories were edited by their source after they were stored. The stored copies stay as they are")
+        unmatched = pending.keys() - (held.edited if held else set())
+        if unmatched:
+            reasons = Counter(mismatches.get(key, "not_returned") for key in unmatched)
             failures.append("news_items: the database accepted the stories but does not have them "
-                            f"as submitted in this read ({len(pending)} unmatched, {_reason_counts(reasons)})")
+                            f"as submitted in this read ({len(unmatched)} unmatched, {_reason_counts(reasons)})")
             logger.error(failures[-1])
             if held and reasons.keys() <= ONE_STORY_REASONS:
                 held.failures.append(failures[-1])
@@ -642,9 +675,12 @@ def _persist_news_to_supabase(
 
             saved = _save_in_chunks(records, _twice(save_articles), "news_items", failures)
             logger.info(f"Persisted {saved} of {len(records)} news items to Supabase")
-            verified = _verified_articles(client, accepted, inserted, failures, held, by_address=by_address)
+            named: dict[tuple, set[str]] = {}
+            for item in scored_items:
+                named.setdefault(_article_key(item, by_address), set()).add(item["ticker"])
+            verified = _verified_articles(client, accepted, inserted, failures, held, by_address=by_address, named=named)
             if held:
-                held.add(item["ticker"] for item in scored_items if _article_key(item, by_address) not in verified)
+                held.add(item["ticker"] for item in scored_items if _article_key(item, by_address) not in verified | held.edited)
 
             # Build ticker_news_map
             ticker_news: dict[tuple, dict] = {}
