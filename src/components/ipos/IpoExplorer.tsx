@@ -554,7 +554,7 @@ export function IpoExplorer({ ipos: given, source, updatedAt }: IpoExplorerProps
               <div aria-hidden data-tiles-outline>
                 <p className="text-body">{'\u00a0'}</p>
                 <p className="pb-[12px] text-xs">{'\u00a0'}</p>
-                <span className="grid grid-cols-2 gap-[8px]">
+                <span data-strip className="grid grid-cols-2 gap-[8px]">
                   {Array.from({ length: Math.min(TILES, phoneHead.length) }, (_, at) => <span key={at} data-skeleton className={`block h-[138px] ${SKELETON}`} />)}
                 </span>
                 <p className="mt-[8px] text-xs">{'\u00a0'}</p>
@@ -755,7 +755,7 @@ export function IpoExplorer({ ipos: given, source, updatedAt }: IpoExplorerProps
 
       {/* Phone foot: Sort and Show all side by side under the rows. With charts, both are rows of the charts' card. */}
       {tiles.length > 0 || reading ? null : (
-        <div className={more ? 'hidden grid-cols-2 gap-2 max-md:grid' : 'hidden max-md:block'}>
+        <div data-stack className={more ? 'hidden grid-cols-2 gap-2 max-md:grid' : 'hidden max-md:block'}>
           <Action quiet wide onClick={() => setSortOpen(true)}>
             <ArrowUpDown aria-hidden size={ICON.small} strokeWidth={ICON.stroke} className="shrink-0" />
             {sortWords}
@@ -796,7 +796,7 @@ export function IpoExplorer({ ipos: given, source, updatedAt }: IpoExplorerProps
         </summary>
         {/* Every figure stands still: the render draws no rolling tile, and a phone had no way to hold one. */}
         {/* Two across on a phone, so a figure and its label are never cut. */}
-        <section className="grid grid-cols-2 gap-2 md:grid-cols-4 xl:grid-cols-6">
+        <section data-stack className="grid grid-cols-2 gap-2 md:grid-cols-4 xl:grid-cols-6">
           {heldTiles.map((tile) => (
             <div className="terminal-panel space-y-[12px] rounded-panel p-2" key={tile.key}>
               {source === 'sample' && <ExampleChip />}

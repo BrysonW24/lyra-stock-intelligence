@@ -72,13 +72,13 @@ function MacroTile({ ind }: { ind: MacroIndicator }) {
   const arrow = ind.direction === 'up' ? '▲' : ind.direction === 'down' ? '▼' : '–';
   return (
     <div className="rounded-cell border border-line bg-panel p-2">
-      <div className="flex items-center justify-between gap-1">
-        <span className="truncate text-xs font-semibold text-ink">{ind.label}</span>
+      <div data-name-row="first" className="flex items-center justify-between gap-1">
+        <span data-whole-line className="truncate text-xs font-semibold text-ink">{ind.label}</span>
         <SampleChip />
         <span className="shrink-0 rounded border border-line-strong bg-chrome px-1 py-0.5 font-mono text-xs uppercase tracking-[0.1em] text-ink-3">{ind.region}</span>
       </div>
       <MiniSparkline values={ind.series} color="#7fb0ff" height={24} />
-      <div className="mt-0.5 flex items-baseline justify-between gap-1">
+      <div data-name-row="first" className="mt-0.5 flex items-baseline justify-between gap-1">
         <span className="font-mono text-[13px] font-semibold text-ink-title">{ind.value}</span>
         <span className="font-mono text-xs text-ink-3">{arrow} {ind.delta}</span>
       </div>
@@ -90,15 +90,15 @@ function MacroTile({ ind }: { ind: MacroIndicator }) {
 function PriceTile({ item }: { item: BoardItem }) {
   return (
     <div className="rounded-cell border border-line bg-panel p-2">
-      <div className="flex items-center justify-between gap-1">
-        <span className="truncate text-xs font-semibold text-ink">{item.label}</span>
+      <div data-name-row="first" className="flex items-center justify-between gap-1">
+        <span data-whole-line className="truncate text-xs font-semibold text-ink">{item.label}</span>
         <SampleChip />
         <span className={`shrink-0 font-mono text-xs ${toneClass(item.changePct)}`}>{formatSignedPercent(item.changePct)}</span>
       </div>
       <MiniSparkline values={item.series} color={item.changePct >= 0 ? '#43d18b' : '#ff6b6b'} height={24} />
-      <div className="mt-0.5 flex items-center justify-between gap-1 font-mono text-xs">
+      <div data-name-row="first" className="mt-0.5 flex items-center justify-between gap-1 font-mono text-xs">
         <span className="text-ink-title">{item.value}</span>
-        <span className="truncate text-ink-3">{item.meta}</span>
+        <span data-whole-line className="truncate text-ink-3">{item.meta}</span>
       </div>
     </div>
   );
@@ -198,7 +198,7 @@ export function ChartsTabs({ portfolio, signals = [], pageMode = 'demo', default
       {tab === 'Economy' && showSampleBoards && (
         <section className="terminal-panel space-y-2 rounded-panel p-3">
           <Heading>Growth, inflation & labour</Heading>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+          <div data-stack className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
             {ECONOMY.map((i) => (
               <MacroTile key={i.key} ind={i} />
             ))}
@@ -220,7 +220,7 @@ export function ChartsTabs({ portfolio, signals = [], pageMode = 'demo', default
         <section className="terminal-panel space-y-3 rounded-panel p-3">
           <div>
             <Heading>Rates, curves, credit & volatility</Heading>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+            <div data-stack className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
               {MARKETS.map((i) => (
                 <MacroTile key={i.key} ind={i} />
               ))}
@@ -228,7 +228,7 @@ export function ChartsTabs({ portfolio, signals = [], pageMode = 'demo', default
           </div>
           <div>
             <Heading>Global exchanges</Heading>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+            <div data-stack className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
               {EXCHANGES_BOARD.map((i) => (
                 <PriceTile key={i.key} item={i} />
               ))}
@@ -236,10 +236,10 @@ export function ChartsTabs({ portfolio, signals = [], pageMode = 'demo', default
           </div>
           <div>
             <Heading>Policy rates</Heading>
-            <div className="grid gap-2 sm:grid-cols-3">
+            <div data-stack className="grid gap-2 sm:grid-cols-3">
               {RATES_BOARD.map((rate) => (
                 <a key={rate.key} href={rate.sourceUrl} target="_blank" rel="noreferrer" className="rounded-cell border border-line bg-panel p-2 transition hover:border-line-hair">
-                  <div className="flex items-center justify-between gap-1">
+                  <div data-name-row="first" className="flex items-center justify-between gap-1">
                     <span className="text-xs font-semibold text-ink">{rate.label}</span>
                     <SampleChip />
                     <span className={`shrink-0 font-mono text-xs ${rate.direction === 'down' ? 'text-positive' : rate.direction === 'up' ? 'text-negative' : 'text-ink-3'}`}>{rate.change}</span>
@@ -263,7 +263,7 @@ export function ChartsTabs({ portfolio, signals = [], pageMode = 'demo', default
       {tab === 'Commodities' && showSampleBoards && (
         <section className="terminal-panel space-y-2 rounded-panel p-3">
           <Heading>Energy, metals & materials</Heading>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+          <div data-stack className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
             {[...COMMODITIES_BOARD, ...COMMODITIES_EXTRA].map((i) => (
               <PriceTile key={i.key} item={i} />
             ))}

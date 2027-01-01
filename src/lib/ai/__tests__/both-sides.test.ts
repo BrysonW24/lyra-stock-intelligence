@@ -70,6 +70,37 @@ describe('which side is the other one', () => {
       .toContain("Lyra's theme notes of June 2026 say what could weaken it: Orders for new sites slow.");
   });
 
+  describe('an answer that denies it', () => {
+    const fell = sides(scan('-9'), ...accounts(sound));
+    const themed = sides(...accounts(sound), ...theme);
+    const SALES = 'The other side: HLDN: Sales rose 8%';
+    const WEAKEN = "The other side: Lyra's theme notes of June 2026 say what could weaken it: Orders for new sites slow.";
+
+    it('counts the other side an answer gave in its own words', () => {
+      expect(withBothSides('HLDN scores 40, down 9. Its sales grew 8% last year.', ASKED, fell).text).not.toContain(SALES);
+      expect(withBothSides('HLDN scores 82. The main risk is that orders for new sites slow.', ASKED, themed).text).not.toContain(WEAKEN);
+    });
+
+    it.each(['Its sales did not grow last year.', "Its sales didn't grow.", 'Its sales didn\u2019t grow.', 'Revenue never rose in the year.', 'There was no growth in sales.'])(
+      'does not take a denial for sales having risen: %s', (denial) => {
+        expect(withBothSides(`HLDN scores 40, down 9. ${denial}`, ASKED, fell).text).toContain(SALES);
+      });
+
+    it.each(['HLDN does not face a real risk.', 'Nothing here is a threat, nor is anything likely to weaken it.', "It isn't at risk.", 'It is without any threat.', 'There is little risk here.'])(
+      'does not take a denial for the weak point having been given: %s', (denial) => {
+        expect(withBothSides(`HLDN scores 82. ${denial}`, ASKED, themed).text).toContain(WEAKEN);
+      });
+
+    it('does not take it for a compared company either, in the sentence after its name', () => {
+      const compared = sidesOf([{ symbol: 'HLDN', lines: [scan('-9'), ...accounts(sound)] }, { symbol: 'THRD', lines: [...companyLines('THRD', Date.parse('2026-12-19T01:00:00Z'), { accounts: { symbol: 'THRD', name: 'THRD', state: 'ok', figures: sound } } as unknown as CompanyFacts), ...theme] }]);
+      const { text } = withBothSides('HLDN scores 40. Its sales did not grow. THRD scores 61. It does not face a real risk.', 'Compare HLDN and THRD', compared);
+      expect(text).toContain('- HLDN: Sales rose 8%');
+      expect(text).toContain("- THRD: Lyra's theme notes of June 2026 say what could weaken it: Orders for new sites slow.");
+      const given = withBothSides('HLDN scores 40. Its sales grew 8%. THRD scores 61. Its main risk is that orders for new sites slow.', 'Compare HLDN and THRD', compared);
+      expect(given.added).not.toContain('other_side');
+    });
+  });
+
   it('is nothing when Lyra holds nothing, and it never says so as good news', () => {
     expect(sides(...accounts(sound))).toBeNull();
     // A score change with nothing against it is kept for the opening, and is never an other side.
@@ -191,6 +222,66 @@ describe('two or three companies read together', () => {
     // One company's failed check said of the other does not count for it.
     const crossed = withBothSides('OTHR scores 61. OTHR spent more cash than it brought in. HLDN scores 82.', COMPARE, sidesOf([burnt, lossMaker])).text;
     expect(crossed).toContain('- HLDN: In');
+  });
+
+  describe('an answer that writes the company, not its ticker', () => {
+    const halden: CompanyResearch = { ...burnt, companyName: 'Halden Holdings Inc' };
+    const otherwise: CompanyResearch = { ...lossMaker, companyName: 'Otherwise Corporation' };
+    const named = sidesOf([halden, otherwise]);
+    const HLDN_LINE = '- HLDN: In';
+    const OTHR_LINE = "- OTHR: In OTHR's SEC annual accounts";
+
+    it('counts the other side it gave under the name people write', () => {
+      const { text } = withBothSides('Halden scores 82. Halden spent more cash than it brought in. Otherwise scores 61.', COMPARE, named);
+      expect(text).not.toContain(HLDN_LINE);
+      expect(text).toContain(OTHR_LINE);
+      // The same answer with no names held is read as it was before: the line is added again.
+      expect(withBothSides('Halden scores 82. Halden spent more cash than it brought in. Otherwise scores 61.', COMPARE, sidesOf([burnt, lossMaker])).text).toContain(HLDN_LINE);
+    });
+
+    it('reads the lines under a heading as that company\'s', () => {
+      const answer = ['**Halden (HLDN)**', '- Score 82.', '- It spent more cash than it brought in.', '', '**Otherwise (OTHR)**', '- Score 61.'].join('\n');
+      const { text } = withBothSides(answer, COMPARE, named);
+      expect(text).not.toContain(HLDN_LINE);
+      expect(text).toContain(OTHR_LINE);
+    });
+
+    it('gives a sentence with no company in it to the one named just before, never to the other', () => {
+      const { text } = withBothSides('HLDN scores 82. OTHR scores 61. It spent more cash than it brought in.', COMPARE, named);
+      expect(text).toContain(HLDN_LINE);
+    });
+
+    it('gives it to nobody after a sentence that named two', () => {
+      const { text } = withBothSides('HLDN scores 82 and OTHR scores 61. It spent more cash than it brought in.', COMPARE, named);
+      expect(text).toContain(HLDN_LINE);
+    });
+
+    it('counts a sentence said of both for each of them', () => {
+      const { text } = withBothSides('HLDN scores 82 and OTHR scores 61. Both spent more cash than they brought in.', COMPARE, named);
+      expect(text).not.toContain(HLDN_LINE);
+      expect(text).toContain(OTHR_LINE);
+    });
+
+    it.each(['Neither company faces a real risk right now.', 'Neither grew its sales last year.'])('leaves a denial of both as nobody\'s: %s', (denial) => {
+      const fell: CompanyResearch = { symbol: 'HLDN', companyName: 'Halden Holdings Inc', lines: [scan('-9'), ...linesOf('HLDN', sound)] };
+      const themed: CompanyResearch = { symbol: 'THRD', companyName: 'Third Systems Inc', lines: [...linesOf('THRD', sound), ...theme] };
+      const { text } = withBothSides(`HLDN scores 82 and THRD scores 61. ${denial}`, 'Compare HLDN and THRD', sidesOf([fell, themed]));
+      expect(text).toContain('- HLDN: Sales rose 8%');
+      expect(text).toContain("- THRD: Lyra's theme notes of June 2026 say what could weaken it: Orders for new sites slow.");
+    });
+
+    it('never takes an everyday word for a company with that name', () => {
+      const target = sidesOf([{ ...burnt, companyName: 'Target Corporation' }, otherwise]);
+      const answer = 'HLDN scores 82. OTHR scores 61, is the target of the question, and spent more cash than it brought in.';
+      expect(withBothSides(answer, COMPARE, target).text).toContain(HLDN_LINE);
+      expect(withBothSides(answer.replace('the target', 'beside Target'), COMPARE, target).text).not.toContain(HLDN_LINE);
+    });
+
+    it('knows the other name people use for it', () => {
+      const google: CompanyResearch = { symbol: 'GOOGL', companyName: 'Alphabet Inc Class A', lines: linesOf('GOOGL', { ...sound, freeCashFlow: -5 }) };
+      const { text } = withBothSides('Google scores 82. Google spent more cash than it brought in. OTHR scores 61.', 'Compare GOOGL and OTHR', sidesOf([google, otherwise]));
+      expect(text).not.toContain('- GOOGL: In');
+    });
   });
 
   it('adds nothing when the answer gave every side Lyra holds, and never a list of gaps alone', () => {

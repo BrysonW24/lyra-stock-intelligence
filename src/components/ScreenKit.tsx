@@ -1278,6 +1278,7 @@ export function FactLine({ facts, join = 'dot', end }: { facts: Fact[]; join?: F
  * last row, one sentence to a line, as explore-economy.html closes its digest ("Lyra's comparison ...").
  * `actions` are the card's own buttons, inside it under the last row and stacked, as look-around-v3.html
  * closes "Still to ask" with "Answer 4 questions" over "Skip for now": pass `Action`s with `wide`.
+ * `ask` is the card's "Ask about this" row (`AskAbout`), last in the card, its line from edge to edge.
  */
 export function ListCard({
   children,
@@ -1287,6 +1288,7 @@ export function ListCard({
   sub,
   foot,
   actions,
+  ask,
 }: {
   children: ReactNode;
   label?: string;
@@ -1302,6 +1304,8 @@ export function ListCard({
   foot?: string[];
   /** The card's buttons, stacked under the last row. */
   actions?: ReactNode;
+  /** `<AskAbout ask={...} />`. Leave it out when the card has no question, so no room is held for one. */
+  ask?: ReactNode;
 }) {
   return (
     <section aria-label={label ?? title} className="terminal-panel rounded-panel px-4">
@@ -1311,9 +1315,11 @@ export function ListCard({
       ) : null}
       {title && sub ? <p className="-mx-4 px-[16px] pb-[4px] text-xs text-ink-3">{sub}</p> : null}
       {/* A picked first or last row has the card's own corners: its tint reaches the card's edges. */}
-      <ul className={`${title ? '' : '[&>li:first-child]:rounded-t-panel'} ${actions || foot?.length ? '' : '[&>li:last-child]:rounded-b-panel'}`}>{children}</ul>
+      <ul className={`${title ? '' : '[&>li:first-child]:rounded-t-panel'} ${actions || foot?.length || ask ? '' : '[&>li:last-child]:rounded-b-panel'}`}>{children}</ul>
       {actions ? <div data-card-actions className="grid gap-[12px] py-[16px]">{actions}</div> : null}
       {foot?.length ? <p className="pb-[12px] pt-[6px] text-small leading-[1.4] text-ink-3"><Sentences plain headline={foot[0]} lines={foot.slice(1)} /></p> : null}
+      {/* -mx-4 undoes the card's sides, so the row's line and its tap reach both edges. */}
+      {ask ? <div data-card-ask className="-mx-4 [&>ul>li]:px-[16px]">{ask}</div> : null}
     </section>
   );
 }

@@ -266,7 +266,7 @@ export function GoalSetup({ initial, currency, starts, today, additionDay, saved
               onChange={(kind) => kind !== draft.kind && change({ kind, target: '' })}
               options={[{ value: 'amount', label: 'A dollar amount' }, { value: 'yearly_rate', label: 'A growth rate' }]}
             />
-            <div className="grid grid-cols-2 items-start gap-[12px]">
+            <div data-stack className="grid grid-cols-2 items-start gap-[12px]">
               <TextField label={rate ? 'Growth a year' : 'Target'} placeholder={rate ? 'e.g. 8%' : 'e.g. 250,000'} inputMode="decimal" {...box('target')} />
               <DayField
                 label="By"

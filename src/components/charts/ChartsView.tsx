@@ -71,7 +71,7 @@ export function FactorCard({ signal, solo }: { signal: SignalRow; solo: boolean 
       href={`/tickers/${signal.symbol}`}
       className="flex min-w-0 flex-col gap-1.5 rounded-cell border border-line bg-panel p-2 transition hover:border-line-hair"
     >
-      <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+      <div data-name-row className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
         <TickerLogo symbol={signal.symbol} companyName={signal.companyName} size={14} />
         <span className="truncate font-mono text-xs font-semibold text-ink">{signal.symbol}</span>
         <span className={`ml-auto shrink-0 font-mono text-xs tabular-nums ${toneClass(comparedDelta(signal))}`}>
@@ -282,7 +282,7 @@ export function ChartsView({ data, economy, usReadOn, stored }: { data: Dashboar
       {[{ title: 'Holdings: what makes up each score', signals: holdingSignals }, { title: 'Watchlist: what makes up each score', signals: watchSignals }].map(({ title, signals }) => signals.length > 0 && (
         <section key={title} aria-label={title} className="space-y-[8px]">
           <GroupLabel>{title}</GroupLabel>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+          <div data-stack className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
             {signals.map((s) => (
               <FactorCard key={s.symbol} signal={s} solo={soloMode} />
             ))}

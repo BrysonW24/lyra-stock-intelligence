@@ -1,6 +1,8 @@
 'use client';
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { AskAbout } from '@/components/chat/AskAbout';
+import { askNeedsALook } from '@/components/chat/card-questions';
 import { ListCard } from '@/components/ScreenKit';
 import { NextStepRow } from '@/components/ScreenKitCards';
 import { loadOnboardingSummary } from '@/lib/onboarding-summary';
@@ -9,6 +11,7 @@ import { needsALook, type LookInput } from '@/lib/portfolio-look';
 import { holdingsKey } from '@/lib/request-holding-actions';
 import { requestHoldingCloses } from '@/lib/request-holding-closes';
 import { requestPortfolioFrame } from '@/lib/request-portfolio-frame';
+import { oneNameLimit } from '@/lib/size-limit';
 import type { PortfolioHolding } from '@/types/scanner';
 
 const KEPT = 'lyra.look.height';
@@ -98,9 +101,11 @@ export function NeedsALookCard({ holdings, calendar, reader, onDevice, hrefOf, o
     if (onOpen) return { ...words, onClick: () => onOpen(holding) };
     return href ? { ...words, href, prefetch: false } : { ...words, onClick: onRest };
   };
+  // About the holding the first row names. A visitor's holdings stay on the device, so theirs are not asked about.
+  const ask = askNeedsALook({ mode: reader.mode, ...(reader.place === 'account' ? {} : { lookAround: true as const }) }, look.rows[0], oneNameLimit(reader.maxPositionPct).own, reader.signals);
   return (
     <div ref={box} data-look-room className="grid">
-      <ListCard title="Needs a look" foot={look.notes.length ? look.notes : undefined}>
+      <ListCard title="Needs a look" foot={look.notes.length ? look.notes : undefined} ask={ask ? <AskAbout ask={ask} /> : undefined}>
         {look.rows.map((row) => <NextStepRow key={row.key} kind={row.kind} fact={row.text} second={row.detail} action={actionFor(row.symbol)} />)}
         {look.quiet ? <li className="py-[12px] text-small text-ink-2">{look.quiet}</li> : null}
       </ListCard>

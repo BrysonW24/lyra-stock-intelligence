@@ -9,9 +9,11 @@ import type { CloseSetups } from '@/lib/updates/solo-read';
 import { calendarReadWords } from '@/lib/calendar';
 import { EDUCATION_MODULES, getModuleHref, type EducationModule } from '@/lib/education';
 import { dayLabel, localDayIso } from '@/lib/local-day';
+import { ASX_MARKET_CALENDAR_END, closeOf, clockOn, US_MARKET_CALENDAR_END, type Exchange } from '@/lib/market-calendar';
+import { lastOpening } from '@/lib/trading/trade-splits';
 import { sessionLabel } from '@/lib/updates/view';
 
-export type FiguresTopic = 'market' | 'calendar' | 'radar' | 'small' | 'watchlist' | EducationModule;
+export type FiguresTopic = 'market' | 'calendar' | 'radar' | 'small' | 'watchlist' | 'hours' | 'term' | EducationModule;
 
 /** What is printed, and the page it came from. */
 export interface TopicAnswer {
@@ -27,6 +29,13 @@ const LESSONS = new Map(EDUCATION_MODULES.flatMap((lesson) =>
   lesson.title.toLowerCase().split(/[()]/).map((name) => name.trim()).filter(Boolean)
     .flatMap((name) => [name, name.replace(/ (?:ratio|multiple)$/, '')]).map((name) => [name, lesson] as const)));
 
+/** "What is a bear market?" asks what the words mean, not how the market went. */
+const TERM = /^\s*(?:what(?:'s|\u2019s| is) an? (?!good\b|best\b)[\w/&-]+(?: [\w/&-]+){0,2}|what are small[- ](?:caps?|companies)|what does (?!(?:it|this|that|they|these|those)\b).+ mean)\s*[?.!]*\s*$/i;
+const HOURS = /^\s*(?:(?:and|so)\s+)?(?:is|are|will|(?:when|what time) (?:is|are|will|do|does))\b.*\b(?:markets?|asx|nyse|nasdaq|wall street|stock exchange)\b.*\b(?:opens?|shut|closed?|closes)\b/i;
+/** "Will the market close higher?" is about the move, not the clock. */
+const A_MOVE = /\b(?:higher|lower|up|down|flat|above|below|near|green|red|stronger|weaker)\b/i;
+const ANOTHER_DAY = /\b(?:tomorrow|yesterday|weekend|(?:mon|tues|wednes|thurs|fri|satur|sun)days?|day after|next week|holidays?|christmas|boxing day|new year|easter|thanksgiving|(?:australia|anzac|independence|labou?r|memorial|presidents) day|january|february|march|april|june|july|august|september|october|november|december|in may|may \d|\d+ may)\b/i;
+
 /** What a question that names no company is about, or null when it is none of these. */
 export function askedTopic(question: string): FiguresTopic | null {
   const lesson = LESSONS.get(MEANING.exec(question)?.[1]?.toLowerCase() ?? '');
@@ -34,6 +43,8 @@ export function askedTopic(question: string): FiguresTopic | null {
   if (/\bcalendar\b/i.test(question)) return 'calendar';
   if (/\bmy watchlist\b/i.test(question)) return 'watchlist';
   if (OWN.test(question)) return null;
+  if (HOURS.test(question) && !A_MOVE.test(question)) return 'hours';
+  if (TERM.test(question)) return 'term';
   if (/\bsmall[- ](?:caps?|compan(?:y|ies))\b/i.test(question)) return 'small';
   if (/\bradar\b/i.test(question)) return 'radar';
   return /\bmarkets?\b(?! cap)/i.test(question) ? 'market' : null;
@@ -77,6 +88,26 @@ export function closeAnswer(close: CloseSetups | null, topic: 'market' | 'radar'
   if (!close || !lines?.length) return null;
   return { lines: [...lines.map((line) => `- ${line}`), `The names Lyra lists, at the US close of ${sessionLabel(close.session)}.`], link: { href: '/updates', label: 'Open Updates' } };
 }
+
+const EXCHANGES: ReadonlyArray<[Exchange, name: string, knownTo: string]> = [['US', 'New York', US_MARKET_CALENDAR_END], ['ASX', 'The ASX', ASX_MARKET_CALENDAR_END]];
+
+/** Whether each exchange is trading now, and when that changes, on the reader's clock. From the exchanges' own lists of closed and short days. */
+export function hoursAnswer(now: Date, zone: string, place: string, question = ''): TopicAnswer {
+  // "This Friday", asked on a Friday, is today.
+  const today = now.toLocaleDateString('en-AU', { timeZone: zone, weekday: 'long' });
+  const anotherDay = ANOTHER_DAY.test(question.replace(new RegExp(`(?<!next )\\b${today}\\b`, 'gi'), ''));
+  const when = (at: Date) => `${at.toLocaleTimeString('en-AU', { timeZone: zone, hour: 'numeric', minute: '2-digit' }).replace(/\s/g, '').toLowerCase()} ${dayLabel(localDayIso(at, zone))}`;
+  const lines = EXCHANGES.map(([exchange, name, knownTo]) => {
+    const closes = closeOf(clockOn(new Date(lastOpening(now, exchange)), exchange).date, exchange);
+    if (closes > now) return `- ${name} is open until ${when(closes)}.`;
+    const next = Array.from({ length: 10 }, (_, day) => lastOpening(new Date(now.getTime() + (day + 1) * 86_400_000), exchange)).find((at) => at > now.getTime());
+    // Past the end of the list a holiday would be taken for a trading day.
+    return next === undefined || clockOn(new Date(next), exchange).date > knownTo ? `- ${name} is shut, and its next opening is not known here.` : `- ${name} is shut until ${when(new Date(next))}.`;
+  });
+  return { lines: [...(anotherDay ? ['- This is how they stand now, not on the day you asked about.'] : []), ...lines, `Times are ${place} time.`], link: { href: '/calendar', label: 'Open the calendar' } };
+}
+
+export const NO_LESSON: TopicAnswer = { lines: ['- There is no lesson on that here, and explaining it needs a model.'], link: { href: '/education', label: 'Open Learn' } };
 
 export const NO_MARKET: TopicAnswer = { lines: ['- There is no live market read here right now.'], link: { href: '/updates', label: 'Open Updates' } };
 

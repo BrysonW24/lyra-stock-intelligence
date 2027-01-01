@@ -417,7 +417,7 @@ export function DayField({ label, value, onChange, onLeave, min, max, error, hin
           onBlur={(event) => onLeave?.(halfTyped(event.currentTarget))}
           className={`peer block appearance-none text-left text-transparent focus:text-ink [&::-webkit-calendar-picker-indicator]:opacity-0 ${FIELD_BOX} ${error ? FIELD_ERROR : FIELD_CALM} ${FIELD_COMPACT}`}
         />
-        <span aria-hidden className={`pointer-events-none absolute inset-y-0 left-[13px] flex items-center whitespace-nowrap text-body peer-focus:hidden max-[375px]:left-[9px] ${value ? 'font-semibold text-ink' : 'text-ink-3'}`}>
+        <span aria-hidden data-day-words className={`pointer-events-none absolute inset-y-0 left-[13px] flex items-center whitespace-nowrap text-body peer-focus:hidden max-[375px]:left-[9px] ${value ? 'font-semibold text-ink' : 'text-ink-3'}`}>
           {value ? writtenDay(value) : 'Choose a day'}
         </span>
         <Calendar aria-hidden size={ICON.small} strokeWidth={ICON.stroke} className="pointer-events-none absolute right-[12px] top-1/2 -translate-y-1/2 text-ink-3 max-[359px]:hidden" />

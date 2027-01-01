@@ -66,7 +66,8 @@ export function SmallCapPrice({ symbol, stored }: { symbol: string; stored?: Sto
 function priceBox(children: ReactNode, source?: string) {
   return (
     <section aria-label="Price" className="terminal-panel grid gap-[12px] rounded-panel p-[16px]">
-      <div className="flex items-end justify-between gap-[12px]">{children}</div>
+      {/* With a line, the price and its line: at larger text the line goes under the price. */}
+      <div data-name-row={source ? '' : undefined} className="flex items-end justify-between gap-[12px]">{children}</div>
       <div className="text-small text-ink-3">
         {source ? <p data-price-source>{source}</p> : null}
         {PRICE_RISK.map((sentence) => (

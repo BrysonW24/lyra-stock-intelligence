@@ -151,7 +151,7 @@ function ThemeCard({ label, symbols, closes, day, index }: { label: string; symb
               ) : null}
             </>
           ) : (
-            <p className="flex h-[136px] items-center text-sub text-ink-2">Too few of these names have closes this far back.</p>
+            <p className="flex min-h-[136px] items-center text-sub text-ink-2">Too few of these names have closes this far back.</p>
           )}
         </>
       ) : null}
@@ -201,7 +201,7 @@ export function SmallCapsList({ rows, themes: given, failed = false, fundNote, s
 
   if (failed) {
     return (
-      <div className="space-y-3 pb-28 xl:pb-6">
+      <div data-follows-text className="space-y-3 pb-28 xl:pb-6">
         <PageHeader title="Small companies" sub="Small companies, by theme" backHref="/" />
         <Notice kind="trouble" icon={CircleAlert} headline="Data unavailable" lines={['Lyra could not read the small company research.', 'Nothing is shown in its place.']} />
         <Action quiet wide onClick={() => router.refresh()}>
@@ -262,7 +262,7 @@ export function SmallCapsList({ rows, themes: given, failed = false, fundNote, s
     );
 
   return (
-    <div ref={page} tabIndex={-1} className="space-y-3 pb-28 outline-none xl:pb-6">
+    <div ref={page} tabIndex={-1} data-follows-text className="space-y-3 pb-28 outline-none xl:pb-6">
       <PageHeader title="Small companies" sub={chosen ? `${chosen} · ${nameCount(inChoice.length)}` : `${nameCount(rows.length)} in ${themeCount} ${themeCount === 1 ? 'theme' : 'themes'}`} backHref="/" />
       {fundNote ? <Notice kind="caution" headline={fundNote} lines={['Fund backing may be missing from the names below.']} /> : null}
       {unread && hasPrices ? (

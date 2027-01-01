@@ -18,7 +18,7 @@ export default async function EvidencePageLoading() {
       </div>
       <main aria-busy="true" className="mx-auto w-full max-w-[1120px] px-[16px] py-[12px] md:px-[24px] md:py-4">
         <DemoConversionCta start={await lookingAroundNow()} />
-        <div className="grid gap-[12px]">
+        <div data-follows-text className="grid gap-[12px]">
           <EvidenceHeadLoading />
           <span role="status" className="sr-only">Counting what was read</span>
           {['h-[52px]', 'h-[264px]', 'h-[220px]'].map((size) => <span key={size} aria-hidden data-skeleton className={`block rounded-panel ${SKELETON} ${size}`} />)}

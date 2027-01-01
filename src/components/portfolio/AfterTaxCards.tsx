@@ -165,7 +165,7 @@ export function RateForm({ typed, onWork }: { typed: Typed | null; onWork: (type
 
 export function TypedCard({ typed, onChange }: { typed: Typed; onChange: () => void }) {
   const row = (icon: typeof Percent, name: string, value: string) => (
-    <li className="flex min-h-[60px] items-center gap-[12px] border-b border-line py-[8px] last:border-b-0">
+    <li data-name-row className="flex min-h-[60px] items-center gap-[12px] border-b border-line py-[8px] last:border-b-0">
       <IconTile icon={icon} row />
       <span className="min-w-0 flex-1">
         <b className="block break-words text-body font-semibold text-ink">{name}</b>

@@ -1,0 +1,9 @@
+{
+  "title": "Ask answers plainly when it cannot see your holdings",
+  "highlights": [
+    "Ask how your portfolio is doing before you share it, and Lyra now tells you which switch to use.",
+    "Lyra now gives Ask the number of watchlist setups on the scan. If an answer still counts them wrong, Lyra corrects it.",
+    "Asked for something that is not public yet, Ask is now told to say that everything it can see about a company is already public."
+  ],
+  "bump": "patch"
+}
