@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { biggest, faults, pastCard, rowFaults } from './larger-text-faults';
+import { biggest, brokenFigures, faults, pastCard, rowFaults } from './larger-text-faults';
 import { asReturningVisitor, expect, expectNoCrash, test } from './support';
 
 /**
@@ -185,6 +185,7 @@ for (const width of [320, 375, 1280]) {
       await page.screenshot({ path: `import-shots/larger-text-charts-${tab.replace(' ', '-')}-${info.project.name}-${width}.png`, fullPage: true });
       expect(await faults(page), tab).toEqual([]);
       expect(await pastCard(page), tab).toEqual([]);
+      expect(await brokenFigures(page), tab).toEqual([]);
     }
   });
 
