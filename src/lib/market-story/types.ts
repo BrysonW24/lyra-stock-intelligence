@@ -12,6 +12,8 @@ export const BEATS: readonly Beat[] = ['moved', 'why', 'agree', 'yours', 'next']
 export interface FactSource {
   /** Outlet or Lyra page name: "Reuters", "Lyra scan". */
   name: string;
+  /** The outlet its link opens at, where that is not `name` (news/outlet-name.ts). For showing only: sources are counted and matched by `name`. */
+  opensAt?: string;
   /** A web link, or an in-app path for Lyra's own pages. Null only for a fact with no page to open. */
   url: string | null;
   /** When Lyra read this source, and when its page was published. Each only where it is stored. */

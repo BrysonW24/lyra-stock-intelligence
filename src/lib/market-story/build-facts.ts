@@ -6,6 +6,7 @@ import { ASX_MARKET_HALF_DAYS, closeOn, isTradingDayOn, exchangeOf } from '@/lib
 import { dayLabel, localDayIso } from '@/lib/local-day';
 import { figureNewsThrough, figuresSession, figureWhen, type StoryFigure } from './figure-day';
 import type { MarketContextSnapshot } from '@/lib/market-context';
+import { outletWords } from '@/lib/news/outlet-name';
 import { watchedChange } from '@/lib/score-comparison';
 import { isKnown, NO_SCORE_YET } from '@/lib/score-words';
 
@@ -69,6 +70,8 @@ export interface StoryCatalyst {
 export interface StoryHeadline {
   headline: string;
   source: string;
+  /** The outlet its link opens at, where that is not `source`. */
+  opensAt?: string;
   url: string;
   at: string;
 }
@@ -422,10 +425,10 @@ function whyFacts(input: StoryInputs, moved: Fact[], asset: CrossAsset | undefin
       id: `headline:${h.url}${/(?:^|[\W_])(?:live|liveblog|timeline|rolling)(?:$|[\W_])/i.test(reportAddress(h.url)?.pathname ?? '') ? `:${rollingId(`${h.source}\n${h.headline}\n${h.at}`)}` : ''}`,
       kind: 'headline',
       beat: 'why',
-      text: `Reported as: “${h.headline}” - ${h.source}, ${formatInZone(h.at, input.timeZone)}.`,
+      text: `Reported as: “${h.headline}” - ${outletWords({ sourceName: h.source, opensAt: h.opensAt })}, ${formatInZone(h.at, input.timeZone)}.`,
       values: {},
       observedAt: '',
-      source: { name: h.source || 'Outlet', url: h.url, publishedAt: h.at },
+      source: { name: h.source || 'Outlet', ...(h.opensAt ? { opensAt: h.opensAt } : {}), url: h.url, publishedAt: h.at },
       symbols: syms,
       quote: h.headline,
     });
@@ -454,6 +457,7 @@ function whyFacts(input: StoryInputs, moved: Fact[], asset: CrossAsset | undefin
   const groups = groupReports(out.filter((fact) => fact.quote?.trim() && fact.source.url), (fact) => ({
     title: fact.quote!,
     publisher: fact.source.name,
+    opensAt: fact.source.opensAt,
     publishedAt: fact.source.publishedAt!,
     url: fact.source.url,
     symbols: fact.symbols,

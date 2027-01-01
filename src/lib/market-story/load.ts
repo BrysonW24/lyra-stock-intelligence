@@ -7,6 +7,7 @@ import type { CalendarDataset } from '@/lib/calendar-live';
 import type { NewsNote, StoryCatalyst, StoryHeadline, StoryInputs, StorySignal, StorySnapshot } from './build-facts';
 import type { StoryPictures } from './pictures';
 import { closeOn, nyParts, US_MARKET_CALENDAR_END, US_MARKET_HOLIDAYS } from '@/lib/market-calendar';
+import { openingOutlet } from '@/lib/news/outlet-name';
 import { changeFields } from '@/lib/score-comparison';
 
 /**
@@ -81,7 +82,7 @@ export function newsSince(now: Date, marginHours = 2): string {
   return new Date(new Date(previousUsClose(now)).getTime() - marginHours * 3_600_000).toISOString();
 }
 
-export interface NewsRow { title: string | null; source: string | null; url: string | null; published_at: string | null }
+export interface NewsRow { title: string | null; source: string | null; /** The host its link opens at, where the news worker could read it. */ source_domain?: string | null; url: string | null; published_at: string | null }
 /** UTC-day windows from `since` to `now`, newest first, at most `maxDays`. */
 export function newsDayWindows(since: string, now: Date, maxDays = 10): Array<{ from: string; to: string }> {
   const out: Array<{ from: string; to: string }> = [];
@@ -194,7 +195,7 @@ export function catalystsForStory(calendar: CalendarDataset | null): StoryCataly
 }
 
 /** Only an https link is kept: a headline with no safe page to open cannot be traced, so it is not told. */
-export function headlinesForStory(rows: Array<{ title: string | null; source: string | null; url: string | null; published_at: string | null }>): StoryHeadline[] {
+export function headlinesForStory(rows: NewsRow[]): StoryHeadline[] {
   const out: StoryHeadline[] = [];
   for (const row of rows) {
     const { title, source, url, published_at: at } = row;
@@ -205,7 +206,8 @@ export function headlinesForStory(rows: Array<{ title: string | null; source: st
     } catch {
       continue;
     }
-    out.push({ headline: title, source, url, at });
+    const opensAt = openingOutlet(source, row.source_domain, url);
+    out.push({ headline: title, source, ...(opensAt ? { opensAt } : {}), url, at });
   }
   return out;
 }

@@ -3,7 +3,7 @@ import type { SupabaseLike } from '@/lib/subscribe-store';
 import type { NewsRow } from './load';
 
 /** `headline` is what a story's tags are matched by. */
-const COLUMNS = 'title, headline, source, url, published_at';
+const COLUMNS = 'title, headline, source, source_domain, url, published_at';
 const keyOf = (row: NewsRow) => JSON.stringify([row.title, row.source, row.url]);
 
 /**

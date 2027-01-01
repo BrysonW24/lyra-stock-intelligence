@@ -13,6 +13,7 @@ import { YIELD_FIGURE } from '@/lib/market-story/build-facts';
 import { yieldHasLine, yieldText, yieldWords, type StoryPictures, type StoryYield } from '@/lib/market-story/pictures';
 import type { Fact, FactSource, StoryBeat } from '@/lib/market-story/types';
 import { formatInZone } from '@/lib/market-story/zone';
+import { outletWords } from '@/lib/news/outlet-name';
 import { NO_CHANGE, NO_SCORE_YET } from '@/lib/score-words';
 import { panelClass } from '@/lib/ui';
 import { formatMove } from '@/lib/updates/flat-band';
@@ -40,7 +41,7 @@ const EMPTY = 'py-[10px] text-sub text-ink-3';
 /** "Yahoo Finance · Read Thu, 17 Dec, 3:21 pm" for one source. */
 export function sourceWords(source: FactSource, fact: Fact, timeZone: string): string {
   const at = source.readAt ?? fact.observedAt;
-  const parts = [source.name];
+  const parts = [outletWords({ sourceName: source.name, opensAt: source.opensAt })];
   if (source.publishedAt) parts.push(`Published ${formatInZone(source.publishedAt, timeZone)}`);
   if (at) parts.push(`Read ${formatInZone(at, timeZone)}`);
   return parts.join(' \u00b7 ');
