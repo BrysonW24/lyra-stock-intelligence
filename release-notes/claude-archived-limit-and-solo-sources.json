@@ -1,8 +1,0 @@
-{
-  "title": "An archived question says a limit was under, and Solo names only what it keeps",
-  "highlights": [
-    "Archive a saved question while its price or score is under your limit, and it now says \"Under it then\". It used to say \"Not seen\".",
-    "If Lyra cannot tell whether a share split came between them, an archived price limit says \"Not checked\".",
-    "On Solo, the line under your questions no longer names SEC filings and headlines, which Solo does not keep."
-  ]
-}

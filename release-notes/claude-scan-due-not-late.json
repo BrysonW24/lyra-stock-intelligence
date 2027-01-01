@@ -1,7 +1,0 @@
-{
-  "title": "Stored data says when the next scan is due",
-  "highlights": [
-    "For about 25 minutes of each US trading hour, Stored data said the scan was behind when it was on time. It now says the next scan is due, and says delayed only after half an hour."
-  ],
-  "bump": "patch"
-}
