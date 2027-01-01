@@ -1,7 +1,0 @@
-{
-  "title": "Ask says when it does not know a company",
-  "highlights": [
-    "With no AI model available, asking about a company Lyra does not scan, such as Rivian, showed your own holdings instead. Ask now says it has no figures for that company."
-  ],
-  "bump": "patch"
-}

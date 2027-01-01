@@ -219,6 +219,26 @@ describe('missing data is said out loud and never filled in', () => {
     expect(q(read, 'living').verdict).toBe('unknown');
   });
 
+  it('never says a figure could not be loaded when the page shows it from a saved reading, and still makes no call', () => {
+    const saved = JUNE_2026.map((i) => ({ ...i, provenance: 'kept' as const, kept: { readAt: '2026-12-22T00:00:00.000Z' } }));
+    // As on 1 January 2027: headline inflation is shown from the RBA's copy, and the trimmed mean is missing.
+    for (const shown of [saved, withMissing(saved, ['cpiTrimmed', 'gdpPerCapita', 'productivity'])]) {
+      const read = readEconomy(shown);
+      expect(read.headline).toContain('not making a call');
+      for (const words of [read.headline, ...read.questions.map(({ answer }) => answer)]) {
+        expect(words).toContain('fresh from the ABS');
+        expect(words).not.toMatch(/load|\d/);
+      }
+      expect(read.questions.every(({ verdict, because }) => verdict === 'unknown' && because.length === 0)).toBe(true);
+    }
+  });
+
+  it('says the figures could not be loaded when none is shown', () => {
+    const read = readEconomy(withMissing(JUNE_2026, ['cpi', 'cpiTrimmed', 'unemployment']));
+    expect(q(read, 'prices').answer).toBe('The inflation figures could not be loaded just now.');
+    expect(q(read, 'jobs').answer).toBe('The labour force figures could not be loaded just now.');
+  });
+
   it('marks the whole read empty when nothing at all loaded', () => {
     const read = readEconomy(withMissing(JUNE_2026, JUNE_2026.map((i) => i.id)));
     expect(read.empty).toBe(true);

@@ -61,7 +61,7 @@ export function AfterTaxView({ data }: { data: DashboardData }) {
   }, [read, typed]);
 
   const frame = (children: ReactNode, back?: () => void) => (
-    <div data-after-tax={page ?? 'main'} className="mx-auto max-w-[1160px] space-y-3 pb-28 xl:pb-6">
+    <div data-follows-text data-after-tax={page ?? 'main'} className="mx-auto max-w-[1160px] space-y-3 pb-28 xl:pb-6">
       <div ref={top} tabIndex={-1} className="scroll-mt-24 outline-none">
         {back ? <PageHeader title={TITLE} onBack={back} /> : <PageHeader title={TITLE} backHref="/portfolio" />}
       </div>

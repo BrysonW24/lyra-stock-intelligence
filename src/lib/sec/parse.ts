@@ -41,6 +41,10 @@ export interface AnnualFigures {
   operatingMargin: number | null;
   /** Available only for a direct numerator and revenue from the identical annual filing and period. */
   marginFiling?: { accession: string; periodEnd: string; filed: string; gross?: number; operating?: number };
+  /**
+   * The whole company's, a part it sold that year included. Sales leave that part out, so never divide this by `revenue`:
+   * US$246M of Western Digital's 1,889M in 2025 came from the part that left.
+   */
   netIncome: number | null;
   freeCashFlow: number | null;
   cash: number | null;
@@ -69,6 +73,11 @@ export const REVENUE = ['RevenueFromContractWithCustomerExcludingAssessedTax', '
 export const COST = ['CostOfRevenue', 'CostOfGoodsAndServicesSold'];
 export const NET_INCOME = ['NetIncomeLoss', 'ProfitLoss'];
 export const OPERATING_CASH = ['NetCashProvidedByUsedInOperatingActivities', 'NetCashProvidedByUsedInOperatingActivitiesContinuingOperations'];
+/**
+ * What was paid for property and equipment in the investing part of the cash flow statement, for every company alike.
+ * Some print another figure of their own, which is not read: Oracle a lower "net cash outlay" (US$47.7bn
+ * against 55.7bn in 2026), Intel a second line under financing (US$1.2bn in 2024).
+ */
 export const CAPEX = ['PaymentsToAcquirePropertyPlantAndEquipment', 'PaymentsToAcquireProductiveAssets'];
 export const SHARES = ['WeightedAverageNumberOfDilutedSharesOutstanding'];
 export const CASH = ['CashAndCashEquivalentsAtCarryingValue', 'CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents'];

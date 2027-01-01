@@ -1,7 +1,0 @@
-{
-  "title": "Fairer practice results",
-  "highlights": [
-    "When a waiting practice order trades as the market opens, its result is now compared with the index fund's opening price that day, not its close."
-  ],
-  "bump": "patch"
-}

@@ -2,6 +2,7 @@ import { priceDayOf } from '@/lib/price-as-of';
 import { Suspense } from 'react';
 import { AppShell } from '@/components/AppShell';
 import { ScanCoverageLine } from '@/components/ScanCoverageLine';
+import { Sentences } from '@/components/Sentences';
 import { ListCard, Notice, PlainRow, SourceLine } from '@/components/ScreenKit';
 import { LinkChips, PageHeader } from '@/components/ScreenKitForms';
 import { SaveQuestionButton } from '@/components/research/SaveQuestion';
@@ -74,7 +75,10 @@ export default async function TickerMorePage({ params, searchParams }: MorePageP
     getDashboardData({ symbol, receive: (series) => { history.series = series; } }),
     getCalendarEventsLive().catch(() => null),
   ]);
-  const signal = data.signals.find((candidate) => candidate.symbol.toUpperCase() === symbol);
+  // `asked` is a name whose last scan is over five days old: it is in no list, and what is stored about it is still here.
+  const found = data.signals.find((candidate) => candidate.symbol.toUpperCase() === symbol) ?? data.asked;
+  // With no new price there is no score for now, as on the stock page: the last one came from old prices.
+  const signal = found?.late ? { ...found, score: null } : found;
   const retired = (data.retiredSymbols?.includes(symbol) ?? false) || (await isRetired(symbol));
 
   // A name Lyra lists but does not score: what is stored about it, and the names it does score.
@@ -91,7 +95,7 @@ export default async function TickerMorePage({ params, searchParams }: MorePageP
     const company = known && known.toUpperCase() !== symbol ? known : null;
     return (
       <AppShell data={data}>
-        <div className="mx-auto max-w-2xl space-y-3 px-3 pb-28 pt-2">
+        <div data-follows-text className="mx-auto max-w-2xl space-y-3 px-3 pb-28 pt-2">
           <MoreHead symbol={symbol} sub={retired ? `Lyra no longer covers ${symbol}, so nothing is stored to show.` : company ?? `Lyra does not score ${symbol}, so little is stored.`} />
           {listedName && !asxClose ? <p className="text-sub leading-relaxed text-ink-2">Lyra does not know this company&apos;s size, industry or website.</p> : null}
           {basics ? (
@@ -139,7 +143,8 @@ export default async function TickerMorePage({ params, searchParams }: MorePageP
   const failed = [figuresFailed ? 'Company figures' : null, insiderFailed ? 'insider trades' : null].filter((name): name is string => name !== null);
   // The score's two rows moved here from the stock page, where they sat under its red notice. An open row prints the
   // score and its figures, so the same notice comes with them: the live read failed, or the prices are out of date.
-  const scoreNotice = open.includes('read') || open.includes('metrics') ? readNotice(signal, data.mode) : null;
+  // A late company has neither row, even from a kept link that asks for one.
+  const scoreNotice = !signal.late && (open.includes('read') || open.includes('metrics')) ? readNotice(signal, data.mode) : null;
 
   return (
     <AppShell data={data}>
@@ -149,6 +154,7 @@ export default async function TickerMorePage({ params, searchParams }: MorePageP
           last two rows (the last one stretches), so the source line sits right under history. */}
       <div
         className="mx-auto grid max-w-2xl gap-[12px] px-3 pb-28 pt-2 xl:pb-6 lg:max-w-none lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] lg:grid-rows-[auto_auto_1fr] lg:items-start lg:gap-x-[16px]"
+        data-follows-text
         data-testid="more-screen"
       >
         <div className="grid min-w-0 gap-[12px] lg:col-start-1 lg:row-start-1" data-testid="more-who">
@@ -177,7 +183,7 @@ export default async function TickerMorePage({ params, searchParams }: MorePageP
           )}
           <ShareButton
             title={`${signal.symbol} on Lyra`}
-            text={`${signal.symbol} (${signal.companyName}) - Lyra oversold-recovery signal, ${isKnown(signal.score) ? `score ${signal.score}` : NO_SCORE_YET}`}
+            text={`${signal.symbol} (${signal.companyName}) - Lyra oversold-recovery signal, ${signal.late ? 'no score for now' : isKnown(signal.score) ? `score ${signal.score}` : NO_SCORE_YET}`}
             url={`/tickers/${encodeURIComponent(signal.symbol)}`}
             copyWithoutSheet
           />
@@ -240,14 +246,18 @@ export default async function TickerMorePage({ params, searchParams }: MorePageP
           {/* The stock page's old "More detail" block, whole, as two rows of its own (ticker-v3.html moves it here). */}
           <section aria-label="The score" className="terminal-panel rounded-panel px-4">
             <h2 className="-mx-4 px-[16px] pb-[4px] pt-[12px] text-xs font-semibold uppercase tracking-[0.08em] text-ink-3">The score</h2>
-            <ul>
+            {signal.late ? (
+              <p data-no-score-for-now className="pb-[12px] text-sub leading-relaxed text-ink-2">
+                <Sentences headline="No score for now." lines={['The last one used old prices.']} headlineClassName="font-semibold text-ink" />
+              </p>
+            ) : <ul>
               <MoreRow id="read" name="The setup read" line="What triggered it, what is missing and the risks" symbol={signal.symbol} open={open} view={view}>
                 <SetupReadPanel signal={signal} solo={solo} />
               </MoreRow>
               <MoreRow id="metrics" name="The figures behind the score" line="RSI, MACD, moving averages and any score change" symbol={signal.symbol} open={open} view={view}>
                 <ScoreFiguresPanel signal={signal} mode={data.mode} />
               </MoreRow>
-            </ul>
+            </ul>}
           </section>
         </div>
 
@@ -281,9 +291,10 @@ export default async function TickerMorePage({ params, searchParams }: MorePageP
                 accountLevelNote={data.mode === 'supabase' ? watch?.levelNote : undefined}
               />
             </MoreRow>
-            <MoreRow id="outcomes" name="Past similar setups" line="How watch-band signals turned out" symbol={signal.symbol} open={open} view={view}>
+            {/* Counted for the band its last score was in. */}
+            {signal.late ? null : <MoreRow id="outcomes" name="Past similar setups" line="How watch-band signals turned out" symbol={signal.symbol} open={open} view={view}>
               <OutcomeHistoryPanel signalType={signal.signalType} signalStatus={signal.status} />
-            </MoreRow>
+            </MoreRow>}
           </ul>
         </section>
 

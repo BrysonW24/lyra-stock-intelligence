@@ -1,0 +1,8 @@
+{
+  "title": "Reply to an answer in Telegram to ask another question",
+  "highlights": [
+    "Use Reply on one of Lyra's answers in Telegram and it is taken as your next question.",
+    "A market question such as \"What would stop this rally?\" is answered, not taken for a request to stop messages."
+  ],
+  "bump": "patch"
+}

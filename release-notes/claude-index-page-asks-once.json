@@ -1,7 +1,0 @@
-{
-  "title": "Index fund or stocks opens sooner",
-  "highlights": [
-    "With no account, the page now asks for past prices at the same moment as today's. It used to wait up to eight seconds for today's first."
-  ],
-  "bump": "patch"
-}

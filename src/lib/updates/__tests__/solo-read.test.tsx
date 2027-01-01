@@ -140,7 +140,7 @@ describe('Solo market read', () => {
 
 describe('the close setups Ask Lyra answers from (row 560)', () => {
   it('carries every strong setup at the close with its score, and every name the read covered', () => {
-    expect(composeSoloRead(session).closeSetups).toEqual({ session: '2026-12-04', strong: [{ symbol: 'AAA', score: 70 }], covered: ['AAA', 'BBB', 'CCC'] });
+    expect(composeSoloRead(session).closeSetups).toEqual({ session: '2026-12-04', strong: [{ symbol: 'AAA', score: 70 }], watchlist: 1, covered: ['AAA', 'BBB', 'CCC'] });
   });
 
   it('works out again a read kept by the build before, which has no close setups', async () => {

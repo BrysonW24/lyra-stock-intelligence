@@ -1,7 +1,7 @@
 'use client';
 
 import { ArrowDown, ArrowDownUp, ArrowUp } from 'lucide-react';
-import { useState } from 'react';
+import { useKeptChoice, type Fit } from '@/components/use-kept-choice';
 
 export type SortDirection = 'ascending' | 'descending';
 export type TableSort<K extends string> = { key: K; direction: SortDirection } | null;
@@ -57,8 +57,22 @@ export function sortedTableRows<T, K extends string>(
   }).map(({ row }) => row);
 }
 
-export function useTableSort<K extends string>(initial: TableSort<K> = null) {
-  const [sort, setSort] = useState<TableSort<K>>(initial);
+/** A kept sort read back: one of this table's own columns and a direction, or no sort. Anything else is not used. */
+function sortOf<K extends string>(keys: readonly K[]): Fit<TableSort<K>> {
+  return (kept) => {
+    if (kept === null) return null;
+    const { key, direction } = (typeof kept === 'object' ? kept : {}) as { key?: unknown; direction?: unknown };
+    const column = keys.find((item) => item === key);
+    return column && (direction === 'ascending' || direction === 'descending') ? { key: column, direction } : undefined;
+  };
+}
+
+/**
+ * A table's sort. With `kept`, the sort stays with the page's own place in the browser's history, so Back from a row's
+ * page returns to the table in the order the reader chose: `as` names it on its page, `keys` are the columns it has.
+ */
+export function useTableSort<K extends string>(initial: TableSort<K> = null, kept?: { as: string; keys: readonly K[] }) {
+  const [sort, setSort] = useKeptChoice<TableSort<K>>(kept?.as ?? null, initial, sortOf(kept?.keys ?? []));
   const toggle = (key: K) => setSort((current) => ({
     key,
     direction: current?.key === key && current.direction === 'ascending' ? 'descending' : 'ascending',

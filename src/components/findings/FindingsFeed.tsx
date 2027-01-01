@@ -1,6 +1,7 @@
 'use client';
 
 import { Chips } from '@/components/ScreenKitForms';
+import { oneOf, useKeptChoice } from '@/components/use-kept-choice';
 import { Notice, SourceLine } from '@/components/ScreenKit';
 import { oneScale, percentFromStart } from '@/components/ScreenKitCharts';
 import { Beside, useBeside, useCursorBeside } from '@/components/radar/Beside';
@@ -13,7 +14,7 @@ import { FlaskConical } from 'lucide-react';
 import { useBookSymbols } from '@/components/briefing/useDeviceSymbols';
 import type { BriefingBook } from '@/lib/updates/book';
 
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { DEMO_FINDINGS, EXAMPLE_CLOSES } from '@/lib/findings/demo-findings';
 import { FEED_SECTION_LABELS, type DrawerStackItem, type FeedSection, type Finding } from '@/lib/findings/types';
@@ -45,6 +46,9 @@ const SECTION_ORDER: FeedSection[] = [
   'watchlist_movement',
   'top_signal',
 ];
+
+/** A kept group is one of the chips the feed can draw. */
+const keptGroup = oneOf<string>(['all', 'mine', ...SECTION_ORDER]);
 
 function sectionFor(f: Finding): FeedSection {
   if (f.state === 'Paper-bot research queue') return 'paper_bot_queue';
@@ -105,7 +109,9 @@ export function FindingsFeed({ findings, book, statusesUnavailable = false, sign
   const close = useCallback(() => setStack([]), [setStack]);
 
   const symbols = useBookSymbols(book);
-  const [selection, setSelection] = useState('all');
+  // Kept with the page's place in history, so Back from a stock's page finds the group left. A group the feed no
+  // longer has reads as All, by the rule below.
+  const [selection, setSelection] = useKeptChoice<string>('findings.group', 'all', keptGroup);
   const groups = useMemo(
     () =>
       SECTION_ORDER.map((sec) => ({ sec, findings: all.filter((f) => sectionFor(f) === sec) })).filter(

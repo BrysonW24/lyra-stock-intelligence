@@ -1,8 +1,0 @@
-{
-  "title": "Your watchlist says which numbers are yours",
-  "highlights": [
-    "If you set only a price level, the row now says the score of 60 beside it is Lyra's usual one, not one you chose.",
-    "A company's page says it is on your watchlist, not that you set a rule."
-  ],
-  "bump": "patch"
-}

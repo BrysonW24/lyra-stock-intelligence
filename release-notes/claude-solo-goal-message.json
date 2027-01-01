@@ -1,5 +1,0 @@
-{
-  "title": "Goal message in Solo no longer asks you to sign in",
-  "highlights": ["Solo has no accounts, so its Goal message page now says it does not send goal messages and links to Home."],
-  "bump": "patch"
-}

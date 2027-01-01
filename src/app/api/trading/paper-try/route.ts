@@ -2,10 +2,12 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { guardAiRoute } from '@/lib/api/ai-guard';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { answerWithBook, practiceRequestLimit } from '@/lib/trading/device-book';
 import { alertOwner, SIGN_IN_UNREAD } from '@/lib/trading/paper-account-repo';
 import { PaperIdeaInput } from '@/lib/trading/paper-idea';
 import { PAPER_BOT_MAX_SHARES } from '@/lib/trading/paper-bot-link';
 import { dollarLine } from '@/lib/trading/paper-dollar';
+import { ReasonInput } from '@/lib/trading/paper-reasons';
 import { reasonDays } from '@/lib/trading/paper-reasons-repo';
 import { fillPaperTry, offerPaperTry, wasBought } from '@/lib/trading/paper-try';
 
@@ -19,7 +21,7 @@ const Asked = z.discriminatedUnion('action', [
   z.object({ action: z.literal('offer'), symbol, shares: shares.optional() }).strict(),
   z.object({ action: z.literal('bought'), symbol, quantity: shares, id: z.string().max(60), token: z.string().max(200) }).strict(),
   z.object({ action: z.literal('dollar') }).strict(),
-  z.object({ action: z.literal('buy'), symbol, quantity: shares, id: z.string().max(60), token: z.string().max(200), upTo: z.number().positive().finite().optional(), idea: PaperIdeaInput }).strict(),
+  z.object({ action: z.literal('buy'), symbol, quantity: shares, id: z.string().max(60), token: z.string().max(200), upTo: z.number().positive().finite().optional(), idea: PaperIdeaInput, reason: ReasonInput.optional() }).strict(),
 ]);
 
 const NOT_READ = 'Enter a name and a whole number of shares.';
@@ -43,9 +45,10 @@ export async function POST(request: NextRequest) {
   let buying = false;
   try {
     const copy = request.clone();
-    const guard = await guardAiRoute<unknown>(request, { scope: 'paper-try' });
+    const guard = await guardAiRoute<unknown>(request, { scope: 'paper-try', maxBytes: practiceRequestLimit() });
     if (!guard.ok) return inWords(guard.response, copy);
-    const asked = Asked.safeParse(guard.body);
+    const { book, ...body } = (guard.body ?? {}) as { book?: unknown };
+    const asked = Asked.safeParse(body);
     if (!asked.success) return NextResponse.json({ ok: false, reason: NOT_READ }, { status: 400 });
 
     buying = asked.data.action === 'buy';
@@ -55,18 +58,20 @@ export async function POST(request: NextRequest) {
     if (reader.owner === null) return NextResponse.json({ ok: false, signIn: true, reason: 'Sign in to keep a pretend trade.' }, { status: 401 });
 
     const { data } = asked;
-    if (data.action === 'offer') {
-      const offer = await offerPaperTry({ symbol: data.symbol, shares: data.shares, caller: guard.identity });
-      if (!offer.ok) return NextResponse.json(offer);
-      // The three questions are shown only where their answers can be kept (migration 172).
-      const days = await createSupabaseServerClient().then((client) => reasonDays(client, offer.symbol, offer.priceDay)).catch(() => null);
-      return NextResponse.json(days?.length ? { ...offer, reasonDays: days } : offer);
-    }
-    // What became of a buy the sheet has no answer for. It reads, and buys nothing.
-    if (data.action === 'bought') return NextResponse.json(await wasBought({ ...data, caller: guard.identity }));
-    // The line on "The dollar and this trade": public daily rates, the same for every reader.
-    if (data.action === 'dollar') return NextResponse.json(await dollarLine());
-    return NextResponse.json(await fillPaperTry({ ...data, caller: guard.identity }));
+    return await answerWithBook(book, async () => {
+      if (data.action === 'offer') {
+        const offer = await offerPaperTry({ symbol: data.symbol, shares: data.shares, caller: guard.identity });
+        if (!offer.ok) return NextResponse.json(offer);
+        // The three questions are shown only where their answers can be kept (migration 172).
+        const days = await createSupabaseServerClient().then((client) => reasonDays(client, offer.symbol, offer.opens?.day ?? offer.priceDay)).catch(() => null);
+        return NextResponse.json(days?.length ? { ...offer, reasonDays: days } : offer);
+      }
+      // What became of a buy the sheet has no answer for. It reads, and buys nothing.
+      if (data.action === 'bought') return NextResponse.json(await wasBought({ ...data, caller: guard.identity }));
+      // The line on "The dollar and this trade": public daily rates, the same for every reader.
+      if (data.action === 'dollar') return NextResponse.json(await dollarLine());
+      return NextResponse.json(await fillPaperTry({ ...data, caller: guard.identity }));
+    });
   } catch {
     // Only a buy may have saved something. The first tap saves nothing, so it never sends a reader to look for a trade.
     const reason = buying ? 'Check your practice account before you try again, because Lyra could not finish that.' : 'Lyra could not read a price just now, so try again.';

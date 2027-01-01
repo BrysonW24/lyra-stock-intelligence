@@ -1,8 +1,0 @@
-{
-  "title": "A day the price source sends twice is one day",
-  "highlights": [
-    "The day's move no longer reads 0.0% when the source repeats the newest day.",
-    "The score, and the moves of your holdings, read that day once too."
-  ],
-  "bump": "patch"
-}

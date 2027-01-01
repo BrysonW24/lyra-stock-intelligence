@@ -15,6 +15,9 @@ const CACHE_SECONDS = 3600;
 
 /** How long this server answers from its own memory. A name switched off shows as retired at most this much later. */
 const HELD_SECONDS = 60;
+/** How long a page waits for the list, and how long the next ones then go without asking. The names retired by hand still count. */
+const LIST_LIMIT_MS = 3_000;
+const QUIET_SECONDS = 30;
 const held = createHold<string[]>();
 let asking: Promise<string[]> | null = null;
 
@@ -36,14 +39,22 @@ async function readSwitchedOff(): Promise<string[] | null> {
   }
 }
 
+/** Every page on this server waits on the same read, so one that never ends would hold them all. */
+async function withinLimit(read: Promise<string[] | null>): Promise<string[] | null | 'late'> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<'late'>((resolve) => { timer = setTimeout(() => resolve('late'), LIST_LIMIT_MS); });
+  return Promise.race([read, late]).finally(() => clearTimeout(timer));
+}
+
 /** One page asks about every scanned name, so questions that arrive together share one read. */
 async function switchedOff(): Promise<string[]> {
   const kept = held.get(CACHE_KEY);
   if (kept) return kept;
-  asking ??= readSwitchedOff()
+  asking ??= withinLimit(readSwitchedOff())
     .then((symbols) => {
-      if (symbols) held.set(CACHE_KEY, symbols, HELD_SECONDS);
-      return symbols ?? [];
+      if (symbols === 'late') held.set(CACHE_KEY, [], QUIET_SECONDS);
+      else if (symbols) held.set(CACHE_KEY, symbols, HELD_SECONDS);
+      return symbols === 'late' ? [] : symbols ?? [];
     })
     .finally(() => { asking = null; });
   return asking;

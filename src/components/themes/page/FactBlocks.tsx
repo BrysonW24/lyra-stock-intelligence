@@ -8,10 +8,12 @@ import { ArrowUpRight, Check, ChevronRight, FileText, Link2, TrendingDown, Trend
 import { loadsAhead } from '@/components/kitLink';
 import { HeadlineFigure, ICON, IconTile, Notice, Tag, type TileGroup } from '@/components/ScreenKit';
 import { LogoTile } from '@/components/LogoTile';
-import { linesOf, type Block, type FactFund, type FactPerson, type FactRow, type Said } from '@/lib/theme-facts';
+import { linesOf, type Block, type FactFund, type FactIcon, type FactPerson, type FactRow, type Said, type Slot } from '@/lib/theme-facts';
 import { FACT_ICONS } from './fact-icons';
-import { FactChart, KeyDot, perHundred, Shield, SpreadLine } from './FactCharts';
-import { Bits, MeansDots } from './pictures';
+import { BG, perHundred } from './chart-look';
+import { FactChart, KeyDot, SpreadLine, spreadMarks } from './FactCharts';
+import { MiniSquares } from './MoneyCharts';
+import { MeansDots, PICTURES } from './pictures';
 import { PartTabs } from './PartTabs';
 
 export interface FactContext {
@@ -84,6 +86,12 @@ export function Face({ name, at, small = false }: { name: string; at: number; sm
   return <span aria-hidden className={`grid shrink-0 place-items-center rounded-full font-semibold text-ink ${small ? 'h-[34px] w-[34px] text-small ring-2 ring-panel' : 'h-[48px] w-[48px] text-body'} ${FACES[at % FACES.length]}`}>{initials(name)}</span>;
 }
 
+/** The row's own colour, the same as its block in the picture above. */
+function ColourTile({ icon, slot }: { icon: FactIcon; slot: Slot }) {
+  const Icon = FACT_ICONS[icon];
+  return <span aria-hidden className={`grid h-[36px] w-[36px] shrink-0 place-items-center rounded-cell text-panel ${BG[slot]}`}><Icon size={ICON.body} strokeWidth={ICON.stroke} /></span>;
+}
+
 /** The arrow is a different picture each way, so the colour is never the only sign, and it is read out. */
 function WayTile({ way }: { way: 'up' | 'down' }) {
   const Icon = way === 'up' ? TrendingUp : TrendingDown;
@@ -99,7 +107,7 @@ function FactRowLine({ row, group }: { row: FactRow<string>; group: TileGroup })
   return (
     <li className="border-b border-line last:border-b-0">
       <MaybeLink href={row.url} external>
-        {row.way ? <WayTile way={row.way} /> : row.icon ? <IconTile icon={FACT_ICONS[row.icon]} group={group} row /> : null}
+        {row.way ? <WayTile way={row.way} /> : row.icon ? row.slot ? <ColourTile icon={row.icon} slot={row.slot} /> : <IconTile icon={FACT_ICONS[row.icon]} group={group} row /> : null}
         {row.when ? (
           <span className={`grid h-[44px] w-[44px] shrink-0 content-center rounded-cell text-center text-small leading-[1.1] text-ink ${row.when.sure ? 'bg-blue-tint' : 'border-2 border-dashed border-line-strong'}`}>
             <b className="text-sub">{row.when.top}</b>
@@ -108,7 +116,8 @@ function FactRowLine({ row, group }: { row: FactRow<string>; group: TileGroup })
         ) : null}
         <Words title={row.title} second={row.second} whole />
         {row.value || row.valueNote || row.tag ? (
-          <span className="text-right">
+          <span className={row.squares ? 'flex flex-col items-end gap-[4px] text-right min-[375px]:flex-row min-[375px]:items-center min-[375px]:gap-[12px]' : 'text-right'}>
+            {row.squares && row.slot ? <span className="order-last min-[375px]:order-first"><MiniSquares count={row.squares} slot={row.slot} /></span> : null}
             {row.value ? <b className="block text-body tabular-nums text-ink">{row.value}</b> : null}
             {row.valueNote ? <span className="block text-small text-ink-3">{row.valueNote}</span> : null}
             {row.tag ? <Tag kind={row.tag.kind}>{row.tag.label}</Tag> : null}
@@ -137,7 +146,7 @@ export const costOnAThousand = (fund: Pick<FactFund<string>, 'costPct' | 'exchan
 function FundCard({ fund, named }: { fund: FactFund<string>; named: boolean }) {
   const { mainly, size, topFivePct } = fund;
   const measured = mainly ? { name: mainly.name, pct: mainly.pct } : topFivePct === undefined ? undefined : { name: `Top 5, ${fund.holdingsOn}`, pct: topFivePct };
-  const lines = [['Cost', costOnAThousand(fund)], ...(size ? [['Size', size]] : []), [mainly ? 'Holds' : 'Companies', String(fund.companies)], ...(measured ? [[measured.name, `${measured.pct}%`]] : [])];
+  const lines = [['Cost', costOnAThousand(fund)], ...(size ? [['Size', size]] : []), [mainly ? 'Holds' : 'Companies', fund.companies === null ? 'Not stated' : String(fund.companies)], ...(measured ? [[measured.name, `${measured.pct}%`]] : [])];
   return (
     <li className={`${CARD} rounded-card p-[10px]`}>
       <p className="flex items-center justify-between gap-[8px]"><b className="text-body text-ink">{fund.code}</b><Tag kind="plain">{fund.exchange}</Tag></p>
@@ -152,16 +161,18 @@ function FundCard({ fund, named }: { fund: FactFund<string>; named: boolean }) {
 
 export function FactBlock({ block, context }: { block: Block; context: FactContext }) {
   switch (block.kind) {
-    case 'picture':
+    case 'picture': {
+      const Picture = PICTURES[block.picture];
       return (
         <section className={`${CARD} p-[16px]`}>
           <ul className="mb-[4px] flex flex-wrap justify-around gap-[4px]">
             {block.keys.map(({ name, tone }) => <li key={name} className="inline-flex items-center gap-[6px] rounded-full border border-line-strong px-[8px] py-[2px] text-small font-semibold text-ink"><KeyDot slot={tone} />{name}</li>)}
           </ul>
-          {block.picture === 'bits' ? <Bits /> : <Shield />}
+          <Picture />
           <p className="mt-[12px] text-title font-semibold leading-[1.3] text-ink"><Lines said={block.sentence} /></p>
         </section>
       );
+    }
     case 'ways':
       return (
         <section className={CARD}>
@@ -192,7 +203,7 @@ export function FactBlock({ block, context }: { block: Block; context: FactConte
     case 'sentence':
       return <section className={`${CARD} p-[16px]`}><p className="text-title font-bold leading-tight text-ink"><Lines said={block.text} /></p></section>;
     case 'card': {
-      const beside = block.chart?.kind === 'pair';
+      const beside = block.chart?.kind === 'pair' || block.chart?.kind === 'swing';
       return (
         <section className={CARD}>
           {block.title ? <h2 className={TITLE}>{block.title}</h2> : null}
@@ -235,26 +246,26 @@ export function FactBlock({ block, context }: { block: Block; context: FactConte
         <section className={CARD}>
           <h2 className={TITLE}>{block.title}</h2>
           <ul className="grid gap-[8px] px-[16px] pb-[4px]">
-            {block.rows.map(({ name, icon, dots }) => {
-              const best = [...dots].sort((a, b) => b.kept - a.kept)[0]!;
+            {block.rows.map(({ name, icon, slot, dots }) => {
+              const best = dots.filter(({ was }) => !was).sort((a, b) => b.kept - a.kept)[0]!;
               const Icon = FACT_ICONS[icon];
               return (
                 <li key={name} className="flex items-center gap-[12px]">
-                  <span aria-hidden className="grid h-[36px] w-[36px] shrink-0 place-items-center rounded-cell bg-well text-ink-2"><Icon size={ICON.body} strokeWidth={ICON.stroke} /></span>
+                  <span aria-hidden className={`grid h-[36px] w-[36px] shrink-0 place-items-center rounded-cell ${slot ? `${BG[slot]} text-panel` : 'bg-well text-ink-2'}`}><Icon size={ICON.body} strokeWidth={ICON.stroke} /></span>
                   <span className="min-w-0 flex-1">
                     <span className="flex flex-wrap items-baseline justify-between gap-x-[8px]">
                       <span className="text-sub font-semibold text-ink">{name}</span>
-                      <span className="whitespace-nowrap text-small text-ink-3">{best.company} <b className={`text-body tabular-nums ${best.kept < 0 ? 'text-negative-soft' : 'text-ink-2'}`}>{perHundred(best.kept)}</b></span>
+                      <span className="whitespace-nowrap text-small text-ink-3">{best.kept < 0 && block.losses ? <b className="text-sub text-negative-soft">Loses money</b> : <>{best.company} <b className={`text-body tabular-nums ${best.kept < 0 ? 'text-negative-soft' : 'text-ink-2'}`}>{perHundred(best.kept)}</b></>}</span>
                     </span>
-                    <SpreadLine dots={dots} reach={block.reach} />
-                    {dots.length > 1 ? <span className="sr-only">{dots.filter((dot) => dot !== best).map((dot) => `${dot.company} ${perHundred(dot.kept)}`).join(', ')}</span> : null}
+                    <SpreadLine dots={dots} reach={block.reach} slot={slot} losses={block.losses} />
+                    {dots.length > 1 ? <span className="sr-only">{dots.filter((dot) => dot !== best || (dot.kept < 0 && block.losses)).map((dot) => `${dot.company}${dot.was ? ` in ${dot.was}` : ''} ${dot.text ?? perHundred(dot.kept)}`).join(', ')}</span> : null}
                   </span>
                 </li>
               );
             })}
           </ul>
-          <p aria-hidden className="ml-[71px] mr-[23px] flex justify-between pb-[12px] text-small tabular-nums text-ink-3">
-            {[-1, -0.5, 0, 0.5, 1].map((share) => <span key={share} className="w-0"><span className="block w-[40px] -translate-x-1/2 whitespace-nowrap text-center">{share === 0 ? '0' : perHundred(block.reach * share)}</span></span>)}
+          <p aria-hidden className="relative ml-[71px] mr-[23px] h-[30px] text-small tabular-nums text-ink-3">
+            {spreadMarks(block.reach, block.losses).map(([at, words]) => <span key={words} className="absolute top-0 -translate-x-1/2 whitespace-nowrap" style={{ left: `${at}%` }}>{words}</span>)}
           </p>
         </section>
       );

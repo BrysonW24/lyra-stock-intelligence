@@ -1,0 +1,7 @@
+{
+  "title": "Updates no longer says a check failed when nothing did",
+  "highlights": [
+    "Updates could say Lyra could not check for revisions while showing you the latest read. It now says that only when a check really fails."
+  ],
+  "bump": "patch"
+}

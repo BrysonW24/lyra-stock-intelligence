@@ -4,9 +4,13 @@ import { ICON, Tag } from '@/components/ScreenKit';
 import { TickerLogo } from '@/components/TickerLogo';
 import { questionHref } from '@/components/research/question-words';
 import { tickerNow, type ResearchQuestion } from '@/lib/research-questions';
+import type { DashboardData } from '@/types/scanner';
 
-/** Where the evidence is from, one sentence to a line. */
-export const SOURCES = [{ text: 'SEC filings, headlines and scores Lyra stored.' }, { text: 'Saved on this device.' }];
+/** Where the evidence is from, one sentence to a line. Solo keeps no filings or headlines, so it names neither. */
+export const sourcesFor = (mode: DashboardData['mode']) => [
+  { text: mode === 'solo' ? 'Scores worked out from daily prices.' : 'SEC filings, headlines and scores Lyra stored.' },
+  { text: 'Saved on this device.' },
+];
 
 /** A question as a row: the company's logo, the words, and what is new. */
 export function QuestionRow({ item, second, tag }: { item: ResearchQuestion; second?: string; tag?: { label: string; kind?: 'info' | 'good' } }) {

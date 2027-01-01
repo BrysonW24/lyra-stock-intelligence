@@ -1,9 +1,0 @@
-{
-  "title": "Clearer imports and more control in practice",
-  "highlights": [
-    "Before you save a statement, Lyra flags sales with no matching purchase. You can keep them and add the purchase history later. Until then they stay out of gains and tax estimates.",
-    "In practice, you can choose how many shares to sell at the latest price. Lyra uses the oldest purchases first and charges one sale fee.",
-    "Returning to Radar takes you back to the company you opened."
-  ],
-  "bump": "minor"
-}

@@ -5,7 +5,8 @@ import { proposeBotRun, executeBotRun } from '@/lib/trading/paper-bot';
 import { readPracticeEvidence } from '@/lib/trading/practice-evidence';
 import type { OrderIntent } from '@/lib/trading/types';
 import { proposalCredentials } from '@/lib/trading/proposal-credentials';
-import { guardAiRoute } from '@/lib/api/ai-guard';
+import { guardAiRoute, type AiGuardOk } from '@/lib/api/ai-guard';
+import { answerWithBook, practiceRequestLimit } from '@/lib/trading/device-book';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { dispatchNotificationEvent } from '@/lib/notifications/dispatch';
 import { buildPaperOrderIntent } from '@/lib/trading/order-intent-builder';
@@ -27,6 +28,8 @@ interface PaperBotRequest {
   token?: unknown;
   ai?: { provider: AiProvider; apiKey: string; model?: string };
   tour?: boolean;
+  /** The practice trades this browser keeps, on a site with no accounts. */
+  book?: unknown;
 }
 
 /** A proposal the engine could not make, in words the screen can show. */
@@ -95,9 +98,13 @@ async function dispatchPaperBotNotification(params: {
  * Any attempt to execute a non-approved intent is rejected: AI can never reach a fill.
  */
 export async function POST(request: NextRequest) {
+  const guard = await guardAiRoute<PaperBotRequest>(request, { scope: 'paper-bot', maxBytes: practiceRequestLimit() });
+  if (!guard.ok) return guard.response;
+  return answerWithBook(guard.body.book, () => answer(guard));
+}
+
+async function answer(guard: AiGuardOk<PaperBotRequest>): Promise<NextResponse> {
   try {
-    const guard = await guardAiRoute<PaperBotRequest>(request, { scope: 'paper-bot' });
-    if (!guard.ok) return guard.response;
     const { action, symbol, quantity, intent, token, ai } = guard.body;
     const tour = Boolean(guard.body.tour);
     // caller binds the signed capability so one user's token cannot be replayed by another.

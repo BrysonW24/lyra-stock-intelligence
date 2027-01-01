@@ -28,7 +28,7 @@ export default async function YourLimitsPage() {
   const priced = book ? holdingsPriceLines(book.valued.map(({ holding }) => holding), data.fx ?? null) : [];
   return (
     <AppShell data={data}>
-      <div className="mx-auto max-w-3xl space-y-[16px] pb-28 text-ink lg:max-w-[1160px] xl:pb-6">
+      <div data-follows-text className="mx-auto max-w-3xl space-y-[16px] pb-28 text-ink lg:max-w-[1160px] xl:pb-6">
         <PageHeader title="Your limits" sub="Lyra flags these and never trades" backFallback="/goal" />
         {!own ? (
           <section className="terminal-panel rounded-panel">

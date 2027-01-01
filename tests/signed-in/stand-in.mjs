@@ -534,6 +534,11 @@ export function startStandIn({ port = STAND_IN_PORT, rowsFile = join(HERE, 'rows
         note(`read ${table} -> failed on purpose`);
         return send(500, { code: 'XX000', details: null, hint: null, message: 'made-up failure' });
       }
+      // As a database without migration 178: a practice buy is then filled at once, which these journeys follow to its result.
+      if (table === 'paper_orders' && (url.searchParams.get('select') ?? '').split(',').includes('placed')) {
+        note(`read ${table}.placed not there`);
+        return send(400, { code: '42703', details: null, hint: null, message: 'column paper_orders.placed does not exist' });
+      }
       if (request.method === 'PATCH' && table === 'paper_trade_ideas') {
         const rows = read(data.tables[table], url.searchParams);
         for (const row of rows) Object.assign(row, JSON.parse(body));

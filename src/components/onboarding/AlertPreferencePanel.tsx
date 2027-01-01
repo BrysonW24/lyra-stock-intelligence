@@ -192,7 +192,7 @@ export function AlertPreferencePanel({ alerts, onChange, onNext }: AlertPreferen
       {/* Delivery channels - push-first; Telegram + WhatsApp are extras */}
       <div>
         <h3 className={`mb-1.5 ${kitLabelClass}`}>How you&apos;ll be alerted</h3>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <div data-stack className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           <ChannelCard on name="In-app" status="On" logo={<BellRing aria-hidden size={15} className="text-positive" />} />
           <ChannelCard
             on={alerts.pushEnabled}
@@ -262,7 +262,7 @@ export function AlertPreferencePanel({ alerts, onChange, onNext }: AlertPreferen
                 />
               </div>
               {key === 'dailyDigest' && alerts.dailyDigest && (
-                <div className="flex items-center justify-between gap-3 bg-well px-3 py-1.5 pl-6">
+                <div data-name-row className="flex items-center justify-between gap-3 bg-well px-3 py-1.5 pl-6">
                   <span className={kitLabelClass}>Delivered at</span>
                   <input
                     type="time"

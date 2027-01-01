@@ -89,7 +89,7 @@ function NotCountedCard({ rows }: { rows: NotCounted[] }) {
       <OpeningRow name={`${rows.length} not counted`} icon={Info} group="practice">
         <ul>
           {rows.map(({ symbol, why, needsDate }) => (
-            <li key={symbol} data-not-counted={symbol} className="flex min-h-[44px] items-center justify-between gap-[12px] border-b border-line py-[4px] last:border-b-0">
+            <li key={symbol} data-not-counted={symbol} data-name-row={needsDate ? '' : undefined} className="flex min-h-[44px] items-center justify-between gap-[12px] border-b border-line py-[4px] last:border-b-0">
               <span className="min-w-0">
                 <b className="block break-words text-sub font-semibold text-ink">{symbol}</b>
                 <span className="block text-small text-ink-3">{why}</span>
@@ -349,7 +349,7 @@ export function IndexOrStocksView({ data }: { data: DashboardData }) {
   const router = useRouter();
   const { page, holdings, again } = useIndexOrStocks(data);
   return (
-    <div data-index-or-stocks-page={page?.kind ?? 'loading'} className="mx-auto max-w-[960px] space-y-3 pb-28 xl:pb-6">
+    <div data-follows-text data-index-or-stocks-page={page?.kind ?? 'loading'} className="mx-auto max-w-[960px] space-y-3 pb-28 xl:pb-6">
       <PageHeader backHref="/portfolio" title="Index fund or stocks" />
       {/* An account that could not be read is the server's to read again; everything else is read here. */}
       <IndexOrStocksBody page={page} holdings={holdings} onAgain={data.unavailable ? () => router.refresh() : again} />

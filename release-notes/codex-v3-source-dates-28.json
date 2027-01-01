@@ -1,9 +1,0 @@
-{
-  "title": "The date and source beside each figure",
-  "highlights": [
-    "The scan keeps the date on an older move. A missing move stays separate from the day of the price.",
-    "Home, findings, themes, the economy and Rising names keep source details when information is missing.",
-    "New listings show where a return ends. Small companies flag momentum without a scan date."
-  ],
-  "bump": "patch"
-}

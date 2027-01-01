@@ -1,8 +1,0 @@
-{
-  "title": "Clearer headlines in Latest News and Market Story",
-  "highlights": [
-    "When saved bulletins from one publisher share a headline, Latest News keeps each separate link with its own company tags.",
-    "Latest News and Market Story can recognise more copies of a headline when publishers change the formatting. The newer copy keeps its original link."
-  ],
-  "bump": "patch"
-}

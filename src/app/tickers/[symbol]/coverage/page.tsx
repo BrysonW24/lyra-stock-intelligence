@@ -30,7 +30,7 @@ export default async function CoveragePage(props: CoveragePageProps) {
   const company = signal?.companyName ?? data.tickers.find((row) => row.symbol.toUpperCase() === symbol)?.companyName;
   return (
     <AppShell data={data}>
-      <div className="grid gap-[12px] pb-28 xl:pb-6" data-testid="all-coverage">
+      <div className="grid gap-[12px] pb-28 xl:pb-6" data-follows-text data-testid="all-coverage">
         {/* Back is not loaded ahead of a tap: the name may be the reader's own. */}
         <PageHeader title={`${symbol} in the news`} sub={company} mark={<LogoTile symbol={symbol} />} backHref={`/tickers/${encodeURIComponent(symbol)}`} backPrefetch={false} />
         {data.mode === 'supabase' && signal?.sample !== true ? (

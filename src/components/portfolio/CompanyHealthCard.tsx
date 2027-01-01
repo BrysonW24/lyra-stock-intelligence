@@ -6,6 +6,7 @@ import { ChevronRight } from 'lucide-react';
 import { LogoTile } from '@/components/LogoTile';
 import { Action, ListCard } from '@/components/ScreenKit';
 import { CheckDots } from '@/components/ScreenKitCharts';
+import { onOrOff, useKeptChoice } from '@/components/use-kept-choice';
 import type { HealthBySymbol, HoldingHealth } from '@/lib/sec/holding-health';
 
 /** Rows shown before the rest are asked for. */
@@ -35,7 +36,8 @@ async function read(symbols: string[]): Promise<HealthBySymbol | null> {
 export function CompanyHealthCard({ holdings, hrefOf }: { holdings: ReadonlyArray<{ symbol: string; retired?: boolean }>; hrefOf: (symbol: string) => string }) {
   const key = [...new Set(holdings.filter((holding) => !holding.retired).map((holding) => holding.symbol))].join(',');
   const [health, setHealth] = useState<HealthBySymbol | null | 'reading'>('reading');
-  const [all, setAll] = useState(false);
+  // Kept with the page's place in history, so Back from a company's page finds the whole list still shown.
+  const [all, setAll] = useKeptChoice('health.all', false, onOrOff);
   useEffect(() => {
     if (!key) return;
     let here = true;

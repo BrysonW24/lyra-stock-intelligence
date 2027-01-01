@@ -71,7 +71,8 @@ export default async function UpdatesPage() {
       </Suspense>
     );
   };
-  const story = <StoryParts />;
+  // The first card may ask about one of the reader's own names: only for an account, never the sample or a visitor.
+  const story = <StoryParts page={{ mode: data.mode, ...(data.lookAround ? { lookAround: true as const } : {}) }} />;
   const rows = (
     <>
       <Suspense fallback={null}>

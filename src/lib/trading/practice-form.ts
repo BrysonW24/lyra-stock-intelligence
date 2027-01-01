@@ -69,5 +69,5 @@ export async function buyFromForm(approved: OrderIntent, owner: string | null, i
   const opened = idea.cameFrom === 'message' ? { openedFrom: 'message_link' } : {};
   const order = { ...approved, notionalValue: intent.notionalValue, signalSnapshot: { ...intent.signalSnapshot, ...opened } };
   const run = await executeBotRun(order, owner, idea, price);
-  return run.status === 'paper_executed' ? { ...run, price: orderPriceFrom({ signals: [signal] }, intent.symbol) } : run;
+  return run.status === 'paper_executed' || run.waits ? { ...run, price: orderPriceFrom({ signals: [signal] }, intent.symbol) } : run;
 }

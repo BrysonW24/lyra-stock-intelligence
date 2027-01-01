@@ -111,11 +111,11 @@ export function MarketUniverseSelector({ onNext }: MarketUniverseSelectorProps) 
 
       {byCategory && (
         <div>
-          <div className="mb-2 flex items-baseline justify-between">
+          <div data-name-row className="mb-2 flex items-baseline justify-between">
             <h3 className="text-xs font-semibold uppercase tracking-[0.14em] text-ink-3">Sectors covered</h3>
             <span className="font-mono text-xs text-ink-3">{sectors} sectors · always on</span>
           </div>
-          <div className="grid grid-cols-2 gap-1.5">
+          <div data-stack className="grid grid-cols-2 gap-1.5">
             {tiles.map((label, i) => {
               const names = counted.get(label);
               const [r, g, b] = gradientRGB(tiles.length > 1 ? i / (tiles.length - 1) : 0);
@@ -132,7 +132,7 @@ export function MarketUniverseSelector({ onNext }: MarketUniverseSelectorProps) 
                     backgroundColor: `rgba(${r}, ${g}, ${b}, 0.08)`,
                   }}
                 >
-                  <span className="truncate text-[12px] font-medium leading-tight">{label}</span>
+                  <span data-whole-line className="truncate text-[12px] font-medium leading-tight">{label}</span>
                   <span className="shrink-0 font-mono text-xs opacity-80 [[data-theme=light]_&]:opacity-70">{names}</span>
                 </div>
               );
@@ -145,7 +145,7 @@ export function MarketUniverseSelector({ onNext }: MarketUniverseSelectorProps) 
         <div className="relative" data-holds-tiles>
           <div aria-hidden className={count === null ? 'invisible' : undefined}>
             <div className="mb-2 text-xs">&nbsp;</div>
-            <div className="grid grid-cols-2 gap-1.5">
+            <div data-stack className="grid grid-cols-2 gap-1.5">
               {Array.from({ length: 10 }, (_, i) => (
                 <div key={i} className="rounded-cell border border-line px-2.5 py-1.5 font-mono text-xs">&nbsp;</div>
               ))}

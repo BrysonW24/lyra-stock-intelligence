@@ -49,7 +49,7 @@ export default async function FairValuePage(props: FairValuePageProps) {
   const changed = view && query?.basis !== undefined && query.basis !== view.basis;
   return (
     <AppShell data={data}>
-      <div className="grid gap-[12px] pb-28 xl:pb-6" data-testid="fair-value-screen">
+      <div className="grid gap-[12px] pb-28 xl:pb-6" data-follows-text data-testid="fair-value-screen">
         {/* Back is not loaded ahead of a tap: the name may be the reader's own. */}
         <PageHeader title="How this was worked out" sub={view && !changed ? `${company}, ${writtenDay(view.today)}` : company} backHref={`/tickers/${encodeURIComponent(symbol)}`} backPrefetch={false} />
         {typeof result === 'string' ? <FairValueUnread reason={result} /> : changed ? (

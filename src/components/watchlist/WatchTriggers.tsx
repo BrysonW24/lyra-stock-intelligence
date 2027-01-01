@@ -5,6 +5,8 @@ import { NewOrLasting } from '@/components/NewOrLasting';
 import { HourlyBarsMark, hourlyMark } from '@/components/HourlyBarsMark';
 import { AsOfMark } from '@/components/tickers/AsOfMark';
 import { TapTip } from '@/components/TapTip';
+import { AskAbout } from '@/components/chat/AskAbout';
+import { askWatched } from '@/components/chat/card-questions';
 import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { ArrowUpRight, ChevronDown } from 'lucide-react';
@@ -26,9 +28,10 @@ import { usualScoreNote, watchRuleReason } from '@/lib/watch-rule-reason';
 import { useSoloQuotes } from '@/lib/use-solo-quotes';
 import { DEFAULT_TARGET_SIGNAL_SCORE, nearestFirst, nearPriceLevel } from '@/lib/watchlist-rule';
 import { useSplitHistory } from '@/lib/use-split-history';
-import type { LateName, SignalRow, SignalStatus, WatchlistRow } from '@/types/scanner';
+import type { DashboardData, LateName, SignalRow, SignalStatus, WatchlistRow } from '@/types/scanner';
 import { SCORE_BANDS_SENTENCE } from '@/lib/score-bands';
 import { TableHeading, sortedTableRows, useTableSort } from '@/components/tables/heading';
+import { someNames, useKeptChoice } from '@/components/use-kept-choice';
 import { FIXED_ACTION_CELL, FIXED_ACTION_HEAD, FIXED_KEY_CELL, FIXED_KEY_HEAD } from '@/components/tables/fit';
 import { RowLine, WatchChart, rowLines, useWatchCloses } from '@/components/watchlist/WatchLines';
 import { WatchlistSource, type BehindCount } from '@/components/watchlist/WatchlistIntro';
@@ -50,6 +53,8 @@ interface Props {
   /** The US names with no new price: theirs say the day of the last one, and no figure worked out from it. */
   late?: readonly LateName[];
   soloMode: boolean;
+  /** Whose page it is, for an opened name's "Ask about this". Left out, no row has one. */
+  page?: Pick<DashboardData, 'mode' | 'lookAround'>;
   /** The names are this device's, but the scores are the scan's: a visitor on Look around. */
   hostedScores?: boolean;
   /** Solo: names this list does not score and their own page does. */
@@ -375,6 +380,10 @@ export function WatchTriggers(props: Props) {
     const words = read ? readingsFrom(signalOf.get(item.symbol)) : null;
     return words ? <p className={`text-xs text-ink-3 ${className}`.trim()} data-readings-from>{words}</p> : null;
   };
+  /** An opened name's "Ask about this", last in it. None for a list kept on this device: its names stay there. */
+  const askRow = (item: Row) => (
+    <AskAbout ask={props.page && !props.soloMode ? askWatched(props.page, item.symbol, props.signals, !item.noScore && Number.isFinite(item.currentPrice) && !endedListing(item.symbol)) : null} />
+  );
   /** The row's Open button, and Edit level and Remove behind More: a device name in Solo, an account row with an id. */
   function actionsFor(item: Row) {
     const local = items.find((saved) => saved.symbol === item.symbol);
@@ -384,7 +393,8 @@ export function WatchTriggers(props: Props) {
     const rule = { id, symbol: item.symbol, targetBuyPrice: item.targetBuyZone ?? undefined, targetSignalScore: item.targetSignalScore, notes: item.notes };
     return <AccountRowActions id={id} item={rule} />;
   }
-  const { sort: tableSort, toggle: toggleTableSort } = useTableSort<'ticker' | 'day' | 'gap'>();
+  // The order chosen, and the rows opened, are there again on Back from a company's page.
+  const { sort: tableSort, toggle: toggleTableSort } = useTableSort<'ticker' | 'day' | 'gap'>(null, { as: 'watchlist.sort', keys: ['ticker', 'day', 'gap'] });
   const tableRows = sortedTableRows(watchlist, tableSort, (item, key) => {
     switch (key) {
       case 'ticker': return item.symbol;
@@ -392,7 +402,7 @@ export function WatchTriggers(props: Props) {
       case 'gap': return item.targetBuyZone != null && item.targetBuyZone > 0 && !item.levelUnchecked ? item.distanceToTarget : null;
     }
   });
-  const [open, setOpen] = useState<string[]>([]);
+  const [open, setOpen] = useKeptChoice<string[]>('watchlist.open', [], someNames);
   // The rows open nearest their level first. From the reader's first touch they keep that order until the next visit:
   // a price that lands late never moves a row from under a finger.
   const [held, setHeld] = useState<string[]>();
@@ -527,6 +537,7 @@ export function WatchTriggers(props: Props) {
                       {item.notes && !item.watchOnly && <p className="mt-1 whitespace-normal break-words font-sans text-xs leading-5 text-ink-3">{item.notes}</p>}
                       {bell(item.symbol)}
                       {actionsFor(item)}
+                      {isOpen ? <div data-row-ask className="mt-3 max-w-[560px] whitespace-normal font-sans empty:hidden">{askRow(item)}</div> : null}
                     </td>
                   </tr>
                 </Fragment>
@@ -623,6 +634,7 @@ export function WatchTriggers(props: Props) {
                   {props.soloMode && item.scanned === false && !item.noScore && <p className="text-xs text-ink-3">{onPage(item) ? scoredOnPageWords(item.symbol) : 'priced, not scored'}</p>}
                   {item.notes && !item.watchOnly && <p className="break-words text-xs leading-5 text-ink-3">{item.notes}</p>}
                   {actionsFor(item)}
+                  {askRow(item)}
                 </>
               }
             />

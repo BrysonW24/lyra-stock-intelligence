@@ -12,6 +12,7 @@ import { ForYourGoal, ForYourGoalLoading, GoalNotRead, SetAGoalRow } from '@/com
 import { AheadOrBehind, AheadOrBehindLoading } from '@/components/tickers/AheadOrBehind';
 import { AgainstIndustry, AgainstIndustryLoading } from '@/components/tickers/AgainstIndustry';
 import { HowItIsDoing, HowItIsDoingLoading } from '@/components/tickers/HowItIsDoing';
+import { ScoreOverTime, ScoreOverTimeLoading } from '@/components/tickers/ScoreOverTime';
 import { NewsAgainstUsual } from '@/components/tickers/NewsAgainstUsual';
 import { newsCountsOn } from '@/components/tickers/news-page-href';
 import { StockTalk } from '@/components/tickers/StockTalk';
@@ -43,6 +44,7 @@ import { TwinCaptureBeacon } from '@/components/twin/TwinCaptureBeacon';
 import { readDailyScores } from '@/lib/daily-scores';
 import { getDashboardData } from '@/lib/data';
 import type { DailyPriceSeries } from '@/lib/live-signals';
+import { isKnown } from '@/lib/score-words';
 import { getIntelligenceLive } from '@/lib/intelligence-live';
 import { readCompanyNews, withCompanyNews } from '@/lib/news/company-news';
 import { fairValueOn } from '@/lib/fair-value/on';
@@ -194,9 +196,9 @@ export default async function TickerPage({ params, searchParams }: TickerPagePro
           book={
             <>
               {position ? (
-                <div className="grid gap-[12px]">
+                <div data-book-cards className="grid gap-[12px]">
                   {/* A phone has it under the price instead: one copy is always hidden. */}
-                  <div className="min-w-0 max-lg:hidden"><YourPositionCard symbol={signal.symbol} position={position} /></div>
+                  <div data-laptop-copy className="min-w-0 max-lg:hidden"><YourPositionCard symbol={signal.symbol} position={position} /></div>
                   <NameFallCard symbol={signal.symbol} currency={currencyOf(held[0]!)} account />
                   {bookSentence}
                 </div>
@@ -250,6 +252,15 @@ export default async function TickerPage({ params, searchParams }: TickerPagePro
             data.mode === 'supabase' && signal.sample !== true && tradingCurrency(signal.symbol) === 'USD' ? (
               <Suspense fallback={<MoneyLoading />}>
                 <MoneyOnPage symbol={signal.symbol} price={{ price: signal.close, stamp: signal.lastUpdated, symbol: signal.symbol, priceDay: signal.priceDay, priceFinal: signal.priceFinal }} />
+              </Suspense>
+            ) : undefined
+          }
+          // Worked out from the closes the name is scored from, already read for this page. A sample row has none.
+          // With no score there is a card only for a name too new to have one, so nothing holds its place.
+          scoreLine={
+            data.mode !== 'demo' && signal.sample !== true ? (
+              <Suspense fallback={isKnown(signal.score) ? <ScoreOverTimeLoading /> : null}>
+                <ScoreOverTime symbol={signal.symbol} today={isKnown(signal.score) ? signal.score : null} edges={data.thresholds} />
               </Suspense>
             ) : undefined
           }
