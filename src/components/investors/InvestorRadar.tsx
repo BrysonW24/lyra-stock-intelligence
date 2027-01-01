@@ -222,6 +222,16 @@ function ManagerMoves({ inv, moves, year, smallCapSet, names }: { inv: Investor;
   );
 }
 
+/** What a later filing added, by name. Holdings outside this list still count in the weights. */
+function LaterNames({ names }: { names: string[] }) {
+  return (
+    <>
+      <p>Holdings added in a later filing are counted here.</p>
+      <p>{names.length ? `Added: ${names.join(', ')}.` : 'None is in this list.'}</p>
+    </>
+  );
+}
+
 /** An opened manager: what it did, what it holds, then what the filing leaves out. */
 function ManagerOpened({ inv, year, themesBySlug, smallCapSet, names, beside }: { inv: Investor; year: string; beside: boolean; themesBySlug: InvestorRadarProps['themesBySlug']; smallCapSet: Set<string>; names: Names }) {
   const moves = inv.moves.filter(isMove);
@@ -238,9 +248,9 @@ function ManagerOpened({ inv, year, themesBySlug, smallCapSet, names, beside }: 
           A quarter is missing from our records: the changes shown are against the filing for the period ended {dayWritten(inv.comparedWithPeriod)}, not the quarter before.
         </p>
       )}
-      {sec && inv.addedLater?.map(({ filingDate, url }) => (
+      {sec && inv.addedLater?.map(({ filingDate, url, counted }) => (
         <div key={url} data-testid="added-later" className="text-xs text-ink-3">
-          <p>Holdings added in a later filing are not shown here.</p>
+          {counted ? <LaterNames names={inv.moves.filter(({ filedLater }) => filedLater?.url === url).map(({ name }) => name)} /> : <p>Holdings added in a later filing are not shown here.</p>}
           <a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[44px] items-center text-blue-info underline underline-offset-2">
             {`Filed ${dayWritten(filingDate)} (opens EDGAR)`}
           </a>

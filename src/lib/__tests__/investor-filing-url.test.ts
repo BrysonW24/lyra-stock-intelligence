@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { edgarFilingUrl, investorFromFiling, mergeFilings } from '@/lib/investor-filings';
-import { getInvestors } from '@/lib/world-radar';
+import { getInvestors, storedFundMoves } from '@/lib/world-radar';
 
 describe('the filing link', () => {
   it('builds the EDGAR index page from the CIK and accession number', () => {
@@ -34,6 +34,18 @@ describe('the filing link', () => {
     expect(read.addedLater).toEqual([{ filingDate: '2026-11-20', url: 'https://www.sec.gov/Archives/edgar/data/1067983/000095012326011999/0000950123-26-011999-index.htm' }]);
     expect(read.moves).toHaveLength(1);
     expect(investorFromFiling(roster, row())).not.toHaveProperty('addedLater');
+  });
+
+  it('dates a holding a later filing added by that filing, and the others by the first', () => {
+    const roster = getInvestors()[0];
+    const position = { cusip: '000000001', symbol: 'TEST', name: 'Test Co', weight_pct: 50, action: 'unknown' };
+    const read = investorFromFiling(roster, {
+      manager_id: roster.id, period_end: '2026-09-30', filing_date: '2026-11-14', form: '13F-HR', cik: '1067983', accession: '0000950123-26-011557',
+      positions: [{ ...position, added_later: [{ accession: '0000950123-26-011999', filing_date: '2026-11-20', counted: true }] }, { ...position, symbol: 'LATE', filed_later: '2026-11-20', filed_later_accession: '0000950123-26-011999' }], options: [],
+    });
+    expect(read.addedLater?.[0]?.counted).toBe(true);
+    expect(read.moves[1]?.filedLater?.url).toBe(read.addedLater?.[0]?.url);
+    expect(storedFundMoves([read], new Date('2026-12-31')).map(({ symbol, filingDate, form }) => [symbol, filingDate, form])).toEqual([['TEST', '2026-11-14', '13F-HR'], ['LATE', '2026-11-20', '13F-HR/A']]);
   });
 
   it('says when the filing the changes compare with is more than a quarter older (#344)', () => {
