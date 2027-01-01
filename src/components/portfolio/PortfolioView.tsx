@@ -16,7 +16,7 @@ import { bookOf, convert, currencyOf, bookTotals, costOf, isPriced, totalsByCurr
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { ArrowUpRight, Coins, History, Layers, ListChecks, PieChart, Trash2 } from 'lucide-react';
+import { ArrowUpRight, Coins, Layers, ListChecks, PieChart, Trash2 } from 'lucide-react';
 import { StatusBadge } from '@/components/StatusBadge';
 import { AddHoldingForm } from '@/components/portfolio/AddHoldingForm';
 import { ImportHoldings } from '@/components/portfolio/ImportHoldings';
@@ -36,7 +36,7 @@ import { AgainstIndexCard } from '@/components/portfolio/AgainstIndexCard';
 import { TogetherCards } from '@/components/portfolio/TogetherCards';
 import { FallCards, NameFallPage, fallKey, fallSymbol, type NameNow } from '@/components/portfolio/FallCards';
 import { CheckInRow, HoldingCheckInPage, checkInKey, checkInOf } from '@/components/portfolio/HoldingCheckIn';
-import { HoldingHistoryPage, HoldingHistoryRow, historyOf } from '@/components/portfolio/HoldingHistory';
+import { AllChangesRow, HoldingHistoryPage, HoldingHistoryRow, historyOf } from '@/components/portfolio/HoldingHistory';
 import { WhatIfRow, WhatIfSellPage, whatIfOf } from '@/components/portfolio/WhatIfSell';
 import { BookFigures } from '@/components/portfolio/BookFigures';
 import { HoldingTilesCard } from '@/components/portfolio/HoldingTilesCard';
@@ -989,6 +989,8 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
       )}
       {/* A person who has sold everything still has their return, and can see and remove their saved sales. */}
       {empty && !adding && !readOnly && <SoldEverything account={data.mode === 'supabase'} salesKept={salesKept} base={baseCurrency ?? null} />}
+      {/* Only here can a holding that was removed be looked up, so it stays when the last one is, with or without a saved sale. */}
+      {empty && !adding && !readOnly && salesKept && <ListCard label="All changes"><AllChangesRow /></ListCard>}
       {/* What it is worth and the day's move lead the page; the gap to the index comes second, over its chart
           (review fix list, row 19). The order changed and nothing was added. */}
       {bookRead && !empty && !adding && !opened && !mineWaits && (
@@ -1510,7 +1512,7 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
             </OpeningRow>
           )}
           {salesKept && !readOnly && <SoldSharesRow />}
-          {salesKept && !readOnly && <PlainRow name="All changes" second="Every entry you saved, newest first" icon={History} chevron href="/portfolio/history" />}
+          {salesKept && !readOnly && <AllChangesRow />}
         </ListCard>
       )}
       <div className="px-1" data-portfolio-source>

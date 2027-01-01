@@ -90,6 +90,11 @@ export function HoldingHistoryRow({ holding, account, onOpen }: { holding: Portf
   );
 }
 
+/** Portfolio's way to every holding's entries. */
+export function AllChangesRow() {
+  return <PlainRow name="All changes" second="Every entry you saved, newest first" icon={History} chevron href="/portfolio/history" />;
+}
+
 /** One entry in a list, the whole row a button. `named` starts it with the company, for the list of every holding. */
 export function EntryRow({ change, named = false, picked = false, way, onPress }: { change: HoldingChange; named?: boolean; picked?: boolean; way: string; onPress: () => void }) {
   const symbol = symbolOf(change);

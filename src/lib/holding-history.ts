@@ -164,6 +164,7 @@ export function symbolHistory({ changes, held }: HoldingHistory, symbol: string,
   // In the order they were saved. Two in one save have one order too, which is their number.
   const inOrder = changes.filter((change) => isOf(change, name)).sort((a, b) => a.id - b.id);
   const known = new Set(changes.map(({ lot }) => lot));
+  const addedHere = new Set(changes.filter(({ kind }) => kind === 'added').map(({ lot }) => lot));
   const lots = new Map<string, number | null>();
   let older = false;
   for (const { lot, shares } of held.filter((row) => row.symbol.toUpperCase() === name && !known.has(row.lot))) {
@@ -172,8 +173,8 @@ export function symbolHistory({ changes, held }: HoldingHistory, symbol: string,
   }
   for (const change of inOrder) {
     if (lots.has(change.lot)) continue;
-    // A purchase whose first row is not "added" was saved before the record began, as its `before` says.
-    if (change.before) older = true;
+    // A purchase with no "added" row, under this ticker or the one it had before, was saved before the record began.
+    if (!addedHere.has(change.lot)) older = true;
     lots.set(change.lot, counts(change.before));
   }
   const sum = () => [...lots.values()].reduce<number | null>((total, shares) => (total === null || shares === null ? null : total + shares), 0);

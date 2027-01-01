@@ -103,6 +103,14 @@ describe('what changed in one entry', () => {
     expect(symbolHistory({ changes: [renamed], held: [] }, 'FB', TODAY).now).toBe(0);
     expect(fieldsOf(LESS).some(({ name }) => name === 'Ticker')).toBe(false);
   });
+
+  it('starts a corrected ticker on the day it was corrected, when the purchase was added since the record began', () => {
+    const added = row(1, 'q', 'added', null, lot('FB', 5, 300), '2027-02-08T08:40:00Z');
+    const renamed = row(2, 'q', 'changed', lot('FB', 5, 300), lot('META', 5, 300), '2027-02-09T08:40:00Z');
+    expect(symbolHistory({ changes: [added, renamed], held: [] }, 'META', TODAY)).toMatchObject({ older: false, since: '2027-02-09', now: 5 });
+    // With no "added" row it was there before the record, whatever it was called.
+    expect(symbolHistory({ changes: [renamed], held: [] }, 'META', TODAY)).toMatchObject({ older: true, since: '2027-01-01' });
+  });
 });
 
 describe('reading a row', () => {
