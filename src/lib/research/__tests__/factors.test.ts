@@ -145,6 +145,24 @@ describe('the nine factors', () => {
     expect(['A', 'B', 'C', 'D'].map((symbol) => [read[symbol]!.missing, read[symbol]!.asOf])).toEqual([['not-collected', '2026-12-28'], ['not-collected', null], ['not-collected', null], ['not-collected', null]]);
   });
 
+  it('keeps a matched zero without market value out of both no-match and peer comparisons', () => {
+    const miss = { symbol: 'A', predicted_at: '2026-12-28T00:00:00Z', market_cap: null, domains: [], contract_search: 'no-match' };
+    const hit = { symbol: 'A', predicted_at: '2026-12-29T00:00:00Z', market_cap: null,
+      domains: [{ key: 'government', subsignals: [{ name: 'contract_value_usd', value: 0 }] }] };
+    const peers = SYMBOLS.slice(1).map((symbol) => ({ ...hit, symbol, market_cap: 1000 }));
+    const read = readingsOf('awards', { research: [miss, hit, ...peers] });
+    expect(read.A).toMatchObject({ asOf: '2026-12-29', value: null, missing: 'not-collected', figures: { awardsUsd: 0 } });
+    const expired = { ...hit, market_cap: 1000, predicted_at: '2026-10-01T00:00:00Z' };
+    expect(readingsOf('awards', { research: [expired] }).A).toMatchObject({ missing: 'too-old' });
+    for (const research of [[expired, hit], [hit, expired]]) {
+      expect(readingsOf('awards', { research }).A).toMatchObject({
+        asOf: '2026-12-29', value: null, missing: 'not-collected', figures: { awardsUsd: 0 },
+      });
+    }
+    expect(read.B!.value).toBeNull();
+    expect(readingsOf('awards', { research: [{ ...miss, predicted_at: '2026-12-31T00:00:00Z' }] }).A!.asOf).toBeNull();
+  });
+
   describe('chain and theme', () => {
     const stock = (symbol: string, themes: string[]) => ({ symbol, kind: 'stock', themes }) as unknown as WorldInstrument;
     const instruments = [...SYMBOLS.map((symbol) => stock(symbol, ['chips', 'ai-memory'])), stock('X', ['quantum'])];

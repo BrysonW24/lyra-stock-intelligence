@@ -10,7 +10,7 @@ import { oneOf, onOrOff, useKeptChoice } from '@/components/use-kept-choice';
 import { nameCase } from '@/components/simple/award-text';
 import { distinctAwards } from '@/lib/award-identity';
 import type { GovAward } from '@/lib/gov-awards';
-import type { GovAwardsProvenance } from '@/lib/ingestion/usaspending';
+import type { GovAwardsProvenance, SearchCounts } from '@/lib/ingestion/usaspending';
 import { dayLabel } from '@/lib/local-day';
 import type { WeekContract, WeekContracts } from '@/lib/new-this-week';
 import { dollars, isLiveAward, winnersOf, type YearSales } from './award-figures';
@@ -66,7 +66,7 @@ const keptOrder = oneOf<ContractOrder>(['largest', 'newest']);
 const scrollPage = (top: number) => document.documentElement.scrollTo?.({ top, behavior: 'instant' });
 
 export function GovAwardsView({
-  title = 'Government contracts', awards, companies = {}, industries = {}, themes = {}, fetchedAt = '', lastReadAt, missingRecipients, truncatedRecipients, foundCounts = {}, emptyCounts = {}, readStatus, recipientsSucceeded = 0, recipientsQueried = 0, sourceSilent = false, stillReading = false, week, stockPages = [], sales = {}, watchThemes = [], searched = [], noWeekHere = false,
+  title = 'Government contracts', awards, companies = {}, industries = {}, themes = {}, fetchedAt = '', lastReadAt, missingRecipients, truncatedRecipients, foundCounts = {}, emptyCounts = {}, searchCounts = {}, readStatus, recipientsSucceeded = 0, recipientsQueried = 0, sourceSilent = false, stillReading = false, week, stockPages = [], sales = {}, watchThemes = [], searched = [], noWeekHere = false,
 }: {
   /** The name the menu opens the page by. The view draws the header, since an opened award takes its place. */
   title?: string;
@@ -84,6 +84,7 @@ export function GovAwardsView({
   foundCounts?: Record<string, number>;
   /** By ticker, how many more have nothing committed on their record. */
   emptyCounts?: Record<string, number>;
+  searchCounts?: Record<string, SearchCounts>;
   liveAwardCount?: number;
   readStatus?: ReadStatus;
   recipientsSucceeded?: number;
@@ -219,18 +220,34 @@ export function GovAwardsView({
     />
   );
   // Who is looked for, and who is not: a company left out of the searches is never taken for one with no contracts.
+  const searchOutcome = (symbol: string) => {
+    if (readStatus === 'failed' || missingRecipients?.includes(symbol)) return 'No result available';
+    if (truncatedRecipients?.includes(symbol)) return 'Search incomplete';
+    const counts = searchCounts[symbol];
+    if (!counts) return '';
+    const { matched, excluded, unpriced } = counts;
+    if (!matched && !excluded) return 'No records returned';
+    return [
+      matched > unpriced ? `${matched - unpriced} matching ${matched - unpriced === 1 ? 'row' : 'rows'} with an amount` : '',
+      unpriced ? `${unpriced} ${unpriced === 1 ? 'match' : 'matches'} without an amount` : '',
+      excluded ? `${excluded} other recipient ${excluded === 1 ? 'record' : 'records'} excluded` : '',
+    ].filter(Boolean).join(' · ');
+  };
   const whoIsSearched = (
     <>
       {searched.length ? (
         <details className="text-small text-ink-2">
           <summary className="min-h-11 cursor-pointer py-3 font-semibold">The {searched.length} companies this page looks for</summary>
           <p className="pb-2">
-            This page looks for these small companies by name.<br />
-            It does not look for the larger companies Lyra scores.
+            This page looks for these small companies by name. It excludes known namesakes and contracts under a subsidiary’s own name.
+            The counts below include repeat records and amounts of zero.<br />
+            It does not look for the larger companies Lyra scores.<br />
+            The list shows up to three of each company’s largest contracts, including money committed before the last two years.
+            The ranking counts money added over two years, less money taken back, and can include subsidiaries.
             {week === undefined ? null : <><br />New this week can name one of those, but only from the week&apos;s largest contracts.</>}
           </p>
           <ul className="grid gap-x-[16px] gap-y-[4px] pb-2 sm:grid-cols-2 xl:grid-cols-3">
-            {[...searched].sort((a, b) => a.symbol.localeCompare(b.symbol)).map(({ symbol, name }) => <li key={symbol}>{symbol} · {name}</li>)}
+            {[...searched].sort((a, b) => a.symbol.localeCompare(b.symbol)).map(({ symbol, name }) => <li key={symbol}>{symbol} · {name}<span className="block text-xs text-ink-3">{searchOutcome(symbol)}</span></li>)}
           </ul>
         </details>
       ) : null}
@@ -246,24 +263,36 @@ export function GovAwardsView({
         {week ? thisWeek : null}
         <Notice kind="trouble" headline={week ? 'Small company contract search did not load.' : 'This page did not load.'} lines={['USAspending did not answer.']} />
         <Action quiet wide onClick={() => window.location.reload()}>Try again</Action>
+        {whoIsSearched}
         <p className="text-xs leading-relaxed text-ink-3">USAspending could not be read{fetchedAt && <>, last tried <LocalTime iso={fetchedAt} /></>} ·{' '}
           {HOW_IT_WORKS}
         </p>
       </div>
     );
   }
+  // A finished search can have matches but no rows eligible for the amounts list.
+  // Keep separate ticker counts because the same contract can match multiple searches.
+  const listed = new Set(winners.map(({ symbol }) => symbol));
+  const unlisted = Object.entries(emptyCounts)
+    .filter(([symbol, n]) => !listed.has(symbol) && Number.isSafeInteger(n) && n > 0)
+    .map(([symbol, n]) => `${symbol}: ${n} ${n === 1 ? 'contract has' : 'contracts have'} no positive committed amount on record.`);
   if (!live.length) {
+    const unpriced = Object.values(searchCounts).some((counts) => counts.unpriced > 0);
     const outcome = limited ? []
+      : unlisted.length || unpriced ? (part ? [stillReading ? `${soFar}.` : `${coverage}. The rest did not answer.`] : [])
       : readStatus === 'complete' ? []
       : !part ? ['No award records are available.']
       : stillReading ? [`${soFar}.`, 'None of those has a matching award.'] : [`${coverage}, with no matches in those results.`, 'The rest did not answer.'];
     // A part of the answer never says there are none.
-    const headline = limited ? 'Small company search incomplete' : readStatus === 'complete' ? 'No matching contracts for the small companies Lyra tracks.' : !part ? 'No live awards yet' : stillReading ? 'Still reading small company search' : 'Small company search incomplete';
+    const headline = limited ? 'Small company search incomplete'
+      : unpriced && !part ? 'Matching records are missing amounts.'
+      : unlisted.length && !part ? 'Matching contracts have no positive committed amount on record.'
+      : readStatus === 'complete' ? 'No matching contracts for the small companies Lyra tracks.' : !part ? 'No live awards yet' : stillReading ? 'Still reading small company search' : 'Small company search incomplete';
     return (
       <div data-testid="awards-empty" className={`${NARROW} grid gap-[12px]`}>
         <PageHeader title={title} sub={AWARDS_SUB} backHref="/" />
         {thisWeek}
-        <Notice headline={headline} lines={outcome} />
+        <Notice headline={headline} lines={[...outcome, ...unlisted]} />
         {limited}
         {gaps}
         {whoIsSearched}
@@ -323,13 +352,14 @@ export function GovAwardsView({
           {gaps}
         </div>
       )}
+      {unlisted.length > 0 && <Notice headline="Other matching contracts" lines={unlisted} />}
       <div className="grid min-w-0 grid-cols-1 gap-[12px] xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] xl:grid-rows-[auto_1fr] xl:items-start xl:gap-[16px]">
         <OnRecordCard awards={live} readAt={fetchedAt} className="xl:col-start-1 xl:row-start-1" />
         <div className="grid min-w-0 grid-cols-1 gap-[12px] xl:col-start-2 xl:row-span-2 xl:row-start-1">
           {thisWeek}
           {winners.length ? <WinnersCard winners={winners} names={names} prices={prices} all={allCompanies} onAll={setAllCompanies} onOpen={(symbol) => open(`${COMPANY}${symbol}`)} /> : null}
         </div>
-        <EveryContract className="xl:col-start-1 xl:row-start-2" awards={ordered} count={live.length} names={names} signed={signed} soFar={part}
+        <EveryContract className="xl:col-start-1 xl:row-start-2" awards={ordered} count={live.length} names={names} signed={signed} soFar={part} hasUnlisted={unlisted.length > 0}
           order={order} onOrder={(next) => { setOrder(next); setAll(false); }}
           theme={filter} themes={groups} onTheme={(next) => { setFilter(next); setAll(false); }}
           all={all} onAll={setAll} onOpen={(award) => open(award.id)} />

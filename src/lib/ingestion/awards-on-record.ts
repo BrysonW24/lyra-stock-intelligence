@@ -32,6 +32,11 @@ export const searchedCompanies = (rows: readonly Row[]): string[] =>
  * A row that names no company, or has no time, is left for the caller to judge.
  */
 export function stillOnRecord<T extends Row>(rows: readonly T[], now: Date, answers: readonly Row[] = []): T[] {
+  // A cleared record is historical evidence, not a current award or a slot
+  // in the latest top three. It cannot displace another contract.
+  const current = (row: Row) => row.kind !== SEARCHED_KIND || amountOf(row) !== 0;
+  rows = rows.filter(current);
+  answers = answers.filter(current);
   const newest = new Map<string, number>();
   for (const row of [...rows, ...answers]) {
     const at = readAt(row);
@@ -49,7 +54,11 @@ export function stillOnRecord<T extends Row>(rows: readonly T[], now: Date, answ
   }
   /** True when the answer was full and nothing in it is known to be smaller, so this one may only have been pushed out. */
   const pushedOut = (row: Row, ticker: string) => {
-    const amounts = [...(held.get(ticker)?.values() ?? [])];
+    // Older stored contracts can also receive corrections during this read.
+    // Only the largest three set the threshold for displacement.
+    const amounts = [...(held.get(ticker)?.values() ?? [])]
+      .sort((a, b) => (Number.isNaN(b) ? Infinity : b) - (Number.isNaN(a) ? Infinity : a))
+      .slice(0, AWARDS_KEPT_EACH);
     return amounts.length >= AWARDS_KEPT_EACH && !amounts.some((amount) => amount < amountOf(row));
   };
   return rows.filter((row) => {

@@ -52,7 +52,10 @@ export function changesSaid(read: AwardChangesRead): string {
 function bothWays(one: number, other: number): [string, string] {
   const short: [string, string] = [usd(one), usd(other)];
   const whole = (amount: number) => `${amount < 0 ? '-' : ''}US$${Math.abs(Math.round(amount)).toLocaleString('en-AU')}`;
-  return short[0] === short[1] ? [whole(one), whole(other)] : short;
+  if (short[0] !== short[1]) return short;
+  if (whole(one) !== whole(other)) return [whole(one), whole(other)];
+  const exact = (amount: number) => `${amount < 0 ? '-' : ''}US$${Math.abs(amount).toLocaleString('en-AU', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  return [exact(one), exact(other)];
 }
 
 const PIN_WORDS: Partial<Record<PinKind, string>> = { results: 'Signed', buy: 'Money added', sell: 'Taken back', insider: 'No money moved' };
@@ -233,7 +236,9 @@ function Listed({ award, names, close, opened, onOpen, head, list }: ChangesProp
             {unchanged ? null : <div><ChangesLine steps={steps} readAt={list.readAt} /></div>}
           </div>
         ) : (
-          <Notice kind="caution" headline="These do not add up" lines={[`The changes come to ${comesTo}.`, `The contract says ${says}.`]} facts={['One may be missing from the list USAspending gave, so no line is drawn.']} />
+          steps.some((step) => step.usd === null) ? (
+            <Notice kind="caution" headline="A change has no amount" lines={[`The contract says ${usd(list.committedUsd)} committed.`, 'The running total cannot be checked.']} />
+          ) : <Notice kind="caution" headline="These do not add up" lines={[`The changes come to ${comesTo}.`, `The contract says ${says}.`]} facts={['One may be missing from the list USAspending gave, so no line is drawn.']} />
         )}
         {unchanged ? (
           <div className="terminal-panel rounded-card"><EmptyState icon={File} group="research" line="No changes on record" second="It stands as it was signed." /></div>

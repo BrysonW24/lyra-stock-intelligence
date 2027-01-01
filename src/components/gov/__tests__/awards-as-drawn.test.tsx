@@ -314,7 +314,7 @@ describe('the figures', () => {
     const row = (symbol: string) => [...document.querySelectorAll<HTMLElement>('[data-winners] li > button')].find((each) => each.textContent!.includes(symbol))!;
     fireEvent.click(row('AMSC'));
     const card = screen.getByRole('region', { name: "AMSC's contracts" });
-    expect(card.textContent).toContain('1 more contract has nothing committed on record.');
+    expect(card.textContent).toContain('1 more contract has no positive committed amount on record.');
     expect(card.textContent).toContain('2 contracts · US$5.0M in reported award amounts');
     cleanup();
     show({ emptyCounts: { FEIM: 2 } });

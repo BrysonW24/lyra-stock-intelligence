@@ -144,6 +144,18 @@ describe('how it got here', () => {
     expect(screen.getByText('US$300K taken back')).toBeTruthy();
   });
 
+  it('does not draw a reconciled history when one obligation is missing', async () => {
+    await openChanges(list([...FIVE, change('2026-10-10', 'P00005', null)]));
+    expect(screen.getByText('A change has no amount')).toBeTruthy();
+    expect(screen.queryByRole('img', { name: /Money committed/ })).toBeNull();
+  });
+
+  it('shows a one-cent discrepancy even when the rounded dollars agree', async () => {
+    await openChanges(list(FIVE, 5_000_000.01));
+    expect(document.body.textContent).toContain('The contract says US$5,000,000.01');
+    expect(screen.queryByRole('img', { name: /Money committed/ })).toBeNull();
+  });
+
   it('gives both amounts to the dollar where they would print alike', async () => {
     await openChanges(list(FIVE, 5_004_000));
     expect(document.body.textContent).toMatch(/The changes come to US\$5,000,000\.\s*The contract says US\$5,004,000\./);

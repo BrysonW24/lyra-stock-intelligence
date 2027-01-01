@@ -1,6 +1,6 @@
 /** One contract's own USAspending record: what is committed, what it could reach and the payments it holds. */
 import { cacheGet, cacheSet } from '@/lib/cache';
-import { changesOf, type AwardChanges } from '@/lib/award-changes';
+import { changesOf, readChanges, type AwardChanges } from '@/lib/award-changes';
 import { AWARD_ID, type AwardMoney } from '@/lib/award-money';
 
 const RECORD_ENDPOINT = 'https://api.usaspending.gov/api/v2/awards/';
@@ -11,6 +11,11 @@ const MOST_CHANGES = 5_000;
 const KEEP_SECONDS = 6 * 60 * 60;
 /** Under the page's own ten seconds, so a slow record is a failed read and not a page that gave up. */
 const TIMEOUT_MS = 8_000;
+
+// The history request reads the record again. Publish both parts together so
+// a reversal cannot leave the previous balance in a separate detail cache.
+type RecordSnapshot = { money: AwardMoney; history?: AwardChanges };
+const snapshotKey = (id: string) => `ingestion:award-snapshot:v1:${id}`;
 
 const money = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) ? value : null);
 
@@ -34,14 +39,17 @@ export function moneyOf(raw: unknown, id: string, readAt: string): AwardMoney | 
 /** Kept six hours. Null when USAspending did not answer or answered with something else, and that is never kept. */
 export async function readAwardMoney(id: string, fetchImpl: typeof fetch = fetch): Promise<AwardMoney | null> {
   if (!AWARD_ID.test(id)) return null;
-  const key = `ingestion:award-money:v1:${id}`;
-  const kept = await cacheGet<AwardMoney>(key);
-  if (kept) return kept;
+  const key = snapshotKey(id);
+  const kept = await cacheGet<RecordSnapshot>(key);
+  if (kept) return kept.money;
   try {
     const response = await fetchImpl(`${RECORD_ENDPOINT}${encodeURIComponent(id)}/`, { signal: AbortSignal.timeout(TIMEOUT_MS) });
     if (!response.ok) return null;
     const read = moneyOf(await response.json(), id, new Date().toISOString());
-    if (read) await cacheSet(key, read, KEEP_SECONDS);
+    // A paired record and history may have arrived during the fetch.
+    const latest = await cacheGet<RecordSnapshot>(key);
+    if (latest?.history) return latest.money;
+    if (read) await cacheSet(key, { money: read }, KEEP_SECONDS);
     return read;
   } catch {
     return null;
@@ -54,9 +62,9 @@ export async function readAwardMoney(id: string, fetchImpl: typeof fetch = fetch
  */
 export async function readAwardChanges(id: string, fetchImpl: typeof fetch = fetch): Promise<AwardChanges | null> {
   if (!AWARD_ID.test(id)) return null;
-  const key = `ingestion:award-changes:v1:${id}`;
-  const kept = await cacheGet<AwardChanges>(key);
-  if (kept) return kept;
+  const key = snapshotKey(id);
+  const kept = await cacheGet<RecordSnapshot>(key);
+  if (kept?.history) return kept.history;
   const signal = AbortSignal.timeout(TIMEOUT_MS);
   try {
     const [record, list] = await Promise.all([
@@ -70,12 +78,14 @@ export async function readAwardChanges(id: string, fetchImpl: typeof fetch = fet
     ]);
     if (!record.ok || !list.ok) return null;
     const readAt = new Date().toISOString();
-    const committedUsd = moneyOf(await record.json(), id, readAt)?.committedUsd ?? null;
+    const detail = moneyOf(await record.json(), id, readAt);
     const answer = (await list.json()) as { results?: unknown; page_metadata?: { hasNext?: unknown } } | null;
     const changes = changesOf(answer?.results);
-    if (committedUsd === null || !changes?.length || answer?.page_metadata?.hasNext !== false) return null;
-    const read: AwardChanges = { changes, committedUsd, readAt };
-    await cacheSet(key, read, KEEP_SECONDS);
+    if (detail?.committedUsd == null || !changes?.length || answer?.page_metadata?.hasNext !== false) return null;
+    const read: AwardChanges = { changes, committedUsd: detail.committedUsd, readAt };
+    // Display discrepancies immediately, but retry the history on the next open.
+    const history = readChanges(read).addsUp ? read : undefined;
+    await cacheSet(key, { money: detail, history }, KEEP_SECONDS);
     return read;
   } catch {
     return null;

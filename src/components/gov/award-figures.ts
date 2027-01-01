@@ -46,6 +46,8 @@ const UNITS = [[1e9, 'B'], [1e6, 'M'], [1e3, 'K']] as const;
 export function usd(amount: number): string {
   const size = Math.abs(amount);
   const sign = amount < 0 ? '-' : '';
+  // A real small obligation must not read as zero after whole-dollar rounding.
+  if (size > 0 && size < 0.5) return amount < 0 ? 'Under US$1 reversed' : 'Under US$1';
   // A unit starts where the one below it would print as 1,000.
   const unit = UNITS.find(([scale]) => size >= scale * 0.9995);
   if (!unit) return `${sign}US$${Math.round(size)}`;

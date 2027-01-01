@@ -121,6 +121,7 @@ it('says no contract match only for a search that ran, and not read yet for a co
   const awards = (asOf: string | null) => evidence([company('MSFT', 0, { awards: gone('not-collected', { asOf }) })], 'MSFT').horizons['six-month'].parts.find((part) => part.factor === 'awards')!;
   expect(missingWords(awards('2026-12-30'))).toBe('No match in US contract records');
   expect(missingWords(awards(null))).toBe('Not read yet');
+  expect(missingWords({ ...awards('2026-12-30'), figures: { awardsUsd: 0 } })).toBe('Contract total known, market value unavailable');
 });
 
 it('with no news, claims no number of days and not that there were no headlines', () => {

@@ -122,6 +122,9 @@ CHECKED_RECIPIENTS: dict[int, str] = {
     857005: "T6HMTJ6CTRF5",   # PTC, 121 Seaport Blvd, Boston
     1107843: "HDQCQBRKNL91",  # QLYS, 919 E Hillsdale Blvd, Foster City
     1560327: "MTXQGJKU6256",  # RPD, 120 Causeway St, Boston
+    # Skyworks' Woburn office matches HA12C222DC59. The other same-name parent
+    # points at Transteck's vehicle work (36C24525P0169).
+    4127: "HA12C222DC59",     # SWKS, 20 Sylvan Road, Woburn
     1660280: "MFF8VMAX1LN5",  # TENB, 6100 Merriweather Dr, Columbia, Maryland
     1318605: "TBTHGLM2G9D3",  # TSLA, 3500 Deer Creek Rd, Palo Alto
     1447669: "LR6HEB6T5C69",  # TWLO, 101 Spear St, San Francisco
@@ -246,7 +249,7 @@ def build_recipient_bridge(cik: int, company_name: str, cache_dir: str, *,
                            ua: Optional[str] = None) -> Optional[dict]:
     """Resolve an EDGAR identity (CIK + registrant title) to ONE USAspending recipient record, or
     an honest no-match. Both outcomes are cached per CIK (a no-match is a real answer); None means
-    a transient fetch failure and is NEVER cached.
+    an unresolved lookup and is NEVER cached.
 
     Matched:   {"cik", "name", "normalized", "match": "exact", "recipient_id", "uei",
                 "matched_name", "recipient_level", plus "registered_no_recent_awards": True when
@@ -270,7 +273,20 @@ def build_recipient_bridge(cik: int, company_name: str, cache_dir: str, *,
     path = _cache_path(cache_dir, "bridge-checked" if checked else "bridge", str(int(cik)))
     cached = _read_cache(path)
     if cached is not None:
-        return cached
+        if cached.get("match") is None:
+            # A checked miss covers only the UEI we searched, even when the CIK is unchanged.
+            if (not checked and cached.get("reason") in _NEVER_SEARCHED) or (
+                cached.get("search_complete") is True and cached.get("requested_uei") == checked
+            ):
+                return cached
+        # A checked UEI can span multiple recipient IDs. Require coverage before reuse.
+        if checked:
+            if (cached.get("match") == "checked" and cached.get("uei") == checked
+                    and cached.get("search_complete") is True):
+                return cached
+        elif (cached.get("match") == "exact" and cached.get("search_complete") is True
+              and cached.get("unique_best") is True):
+            return cached
 
     normalized = normalize_company_name(company_name)
     base = {"cik": int(cik), "name": company_name, "normalized": normalized}
@@ -286,12 +302,25 @@ def build_recipient_bridge(cik: int, company_name: str, cache_dir: str, *,
     if cached_only:
         return None
 
+    complete = True
+
     def _search(keyword: str) -> list[dict]:
+        nonlocal complete
         resp = _post_json(RECIPIENT_SEARCH_URL, {
             "keyword": keyword, "limit": 50, "page": 1,
             "sort": "amount", "order": "desc", "award_type": "all",
         }, timeout=timeout, ua=ua)
-        return [r for r in (resp.get("results", []) or []) if isinstance(r, dict)]
+        rows = resp.get("results")
+        if not isinstance(rows, list) or any(
+            not isinstance(r, dict) or not isinstance(r.get("name"), str) or not r["name"].strip()
+            for r in rows
+        ):
+            raise ValueError("Malformed recipient search")
+        # A bounded search can find a recipient, but cannot rule one out on unseen pages.
+        meta = resp.get("page_metadata")
+        if not isinstance(meta, dict) or meta.get("hasNext") is not False:
+            complete = False
+        return rows
 
     keyword = checked or search_keyword(company_name) or normalized
     try:
@@ -315,10 +344,15 @@ def build_recipient_bridge(cik: int, company_name: str, cache_dir: str, *,
              if (r.get("uei") == checked if checked
                  else normalize_company_name(str(r.get("name") or "")) == normalized)]
     with_uei = [r for r in exact if r.get("uei")]
+    # Even a checked UEI may have a preferred parent on an unseen page.
+    if not complete:
+        return None
     if not with_uei:
         reason = ("checked_recipient_not_found" if checked
                   else "uei_less_name_shells_only" if exact else "no_exact_normalized_match")
-        out = {**base, "match": None, "reason": reason}
+        out = {**base, "match": None, "reason": reason, "search_complete": True}
+        if checked:
+            out["requested_uei"] = checked
         _write_cache(path, out)
         return out
 
@@ -331,13 +365,20 @@ def build_recipient_bridge(cik: int, company_name: str, cache_dir: str, *,
         level_pref = {"P": 0, "R": 1, "C": 2}.get(str(r.get("recipient_level") or ""), 3)
         return (level_pref,
                 -float(r.get("amount") or 0.0),
-                -uei_level_counts.get(str(r.get("uei")), 0),
-                str(r.get("id")))
+                -uei_level_counts.get(str(r.get("uei")), 0))
 
-    best = sorted(with_uei, key=_rank)[0]
+    best = min(with_uei, key=_rank)
+    # Two equally ranked parents can have different obligations. A hash cannot resolve them.
+    if not isinstance(best.get("id"), str) or not best["id"].strip():
+        return None
+    if any(_rank(r) == _rank(best) and (r.get("id"), r["uei"]) != (best["id"], best["uei"])
+           for r in with_uei):
+        return None
     out = {
         **base,
         "match": "checked" if checked else "exact",
+        "search_complete": complete,
+        "unique_best": True,
         "recipient_id": str(best.get("id")),
         "uei": str(best.get("uei")),
         "matched_name": str(best.get("name")),
@@ -502,6 +543,29 @@ def awards_asof(recipient_id: str, cache_dir: str, as_of: str, *, window_days: i
                              timeout=timeout, ua=ua)
     if blob is None:
         return None
+    # Keep the original snapshot reproducible. A later day needs a new complete
+    # read, never a zero inferred from a cache that ended before that day.
+    try:
+        target = date.fromisoformat(str(as_of)[:10])
+        through = date.fromisoformat(str(blob.get("fetched_through")))
+    except ValueError:
+        return None
+    if through < target:
+        path = _cache_path(cache_dir, "transactions-by-day", f"{recipient_id}-{target.isoformat()}")
+        newer = _read_cache(path)
+        if newer is None:
+            if cached_only or target > datetime.now(timezone.utc).date():
+                return None
+            newer = _fetch_transactions(recipient_id, timeout=timeout, ua=ua)
+            if not newer or newer.get("recipient_id") != recipient_id:
+                return None
+            result = aggregates_from_transactions(newer, as_of, window_days=window_days)
+            if result is not None:
+                _write_cache(path, newer)
+            return result
+        if newer.get("recipient_id") != recipient_id:
+            return None
+        blob = newer
     return aggregates_from_transactions(blob, as_of, window_days=window_days)
 
 
@@ -559,7 +623,12 @@ def government_features(cik: int, company_name: str, cache_dir: str, as_of: str,
     if bridge.get("match") is None:
         out = {"available": False, "reason": "no_recipient_match"}
         # A name the guard refused was never looked for, so it does not count as searched.
-        return out if bridge.get("reason") in _NEVER_SEARCHED else {**out, "searched": True}
+        if bridge.get("reason") in _NEVER_SEARCHED:
+            return out
+        # Legacy negatives were also written for malformed or truncated responses.
+        if bridge.get("search_complete") is not True:
+            return None
+        return {**out, "searched": True}
     aggregates = awards_asof(bridge["recipient_id"], cache_dir, as_of, window_days=window_days,
                              cached_only=cached_only, timeout=timeout, ua=ua)
     if aggregates is None or aggregates["award_count_2y"] is None:

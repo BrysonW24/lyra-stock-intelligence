@@ -58,6 +58,22 @@ describe('awards provider outcomes', () => {
     return { result, view };
   };
 
+  it('distinguishes uncommitted records from a search with no matches', () => {
+    const props = { awards: [], emptyCounts: { SYN: 1, ALT: 2, NONE: 0 } };
+    const view = render(<GovAwardsView {...props} readStatus="complete" />);
+    const notice = () => view.getByTestId('awards-empty').textContent;
+    expect(notice()).toContain('SYN: 1 contract has no positive committed amount on record.');
+    expect(notice()).toContain('ALT: 2 contracts have no positive committed amount on record.');
+    expect(notice()).not.toMatch(/No matching contracts|NONE:/);
+    view.rerender(<GovAwardsView {...props} readStatus="partial" recipientsSucceeded={2} recipientsQueried={3} />);
+    expect(notice()).toContain('2 of 3 company searches succeeded');
+    expect(notice()).not.toContain('no matches');
+    view.rerender(<GovAwardsView {...props} readStatus="partial" stillReading />);
+    expect(notice()).not.toContain('None of those');
+    view.rerender(<GovAwardsView {...props} readStatus="failed" />);
+    expect(notice()).not.toContain('nothing committed');
+  });
+
   it('calls a successful empty read a zero-match check', async () => {
     const { result, view } = await show(async () => ({ ok: true, status: 200, json: async () => ({ results: [] }) }));
     expect(result.readStatus).toBe('complete');
@@ -97,4 +113,28 @@ describe('awards provider outcomes', () => {
     expect(view.container.textContent).toContain(`1 of ${result.recipientsQueried} company searches succeeded`);
     expect(view.container.textContent).toContain('some awards may be missing');
   });
+});
+
+it('explains empty, excluded, incomplete and unpriced results without calling an unpriced match absent', async () => {
+  const targets = usaspendingWatchlist();
+  const fetchImpl: FetchImpl = async (_url, init) => {
+    const name = JSON.parse(String(init.body)).filters.recipient_search_text[0];
+    const i = targets.findIndex((entry) => entry.recipient === name);
+    const results = i === 0 ? [{ 'Recipient Name': 'Another recipient', 'Award Amount': 50 }]
+      : i === 1 ? [{ 'Recipient Name': name, 'Award Amount': null }] : [];
+    return { ok: true, status: 200, json: async () => ({ results, page_metadata: { hasNext: false } }) };
+  };
+  const read = await resolveGovAwards({ fetchImpl });
+  const searched = targets.map(({ symbol, recipient }) => ({ symbol, name: recipient }));
+  const { container, rerender } = render(<GovAwardsView {...read} searched={searched} />);
+  const line = (i: number) => [...container.querySelectorAll('details li')].find((li) => li.textContent?.startsWith(targets[i]!.symbol + ' · '))?.textContent;
+  expect(line(0)).toContain('1 other recipient record excluded');
+  expect(line(1)).toContain('1 match without an amount');
+  expect(line(2)).toContain('No records returned');
+  expect(container.textContent).not.toContain('No matching contracts for the small companies');
+  rerender(<GovAwardsView {...read} searched={searched} readStatus="partial"
+    missingRecipients={[targets[0]!.symbol]} truncatedRecipients={[targets[2]!.symbol]} />);
+  expect(line(0)).toContain('No result available');
+  expect(line(2)).toContain('Search incomplete');
+  expect(line(2)).not.toContain('No records returned');
 });
