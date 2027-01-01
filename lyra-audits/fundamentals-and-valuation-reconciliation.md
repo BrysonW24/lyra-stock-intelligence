@@ -97,4 +97,8 @@ The calculation sorted each of the five year-end multiple series, took its secon
 | Own year-end price to free cash flow | 373.02 | 405.07 |
 | Discounted cash flow | 116.52 | 246.36 |
 
-The production database's separate price ledger held daily closes from 1 through 31 Dec 2026 and had zero saved split records at the read. Coverage varies by company because the fair-value request uses existing caches. The deployed account route redirected an unauthenticated read to Welcome. This replay verifies the workings with real source inputs before release. A signed-in production walk of this revision with the estimate enabled and the forward performance study remain open.
+### Availability before release
+
+At 07:53 UTC on 1 Jan 2027, a read-only inventory of the existing production cache found annual figures for 62 of the 63 Company figures tickers and quarterly records for 59. Five tickers, APP, MCHP, MSFT, CRWD and SNOW, had both the five-year closing-price series and a dated split read. The count measures the presence of those two inputs. With a live quote, fair value still checks the price period, split basis and filing match before using them. The new annual valuation payload was absent for all 63 because this revision was pending release. The separate production price ledger held closes from 1 through 31 Dec 2026 and zero saved split records, so it could not fill the five-year gap.
+
+The deployed account route redirected an unauthenticated read to Welcome. This replay verifies the workings with real source inputs before release. A signed-in production walk of this revision with the estimate enabled and the forward performance study remain open.
