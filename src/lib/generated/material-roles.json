@@ -95,7 +95,10 @@
       "by": "lyra-wave7-a",
       "on": "2026-12-31"
     },
-    "openedAgain": null
+    "openedAgain": {
+      "by": "lyra-wave3-b",
+      "on": "2027-01-01"
+    }
   },
   {
     "symbol": "UUUU",
@@ -570,6 +573,80 @@
     "read": {
       "by": "lyra-draw-2",
       "on": "2026-12-31"
+    },
+    "openedAgain": null
+  },
+  {
+    "symbol": "AAPL",
+    "name": "Apple",
+    "material": "Rare earths",
+    "buys": true,
+    "says": "Committed in 2025 to buying magnets made in Texas",
+    "source": {
+      "kind": "release",
+      "day": "2025-07-15",
+      "url": "https://www.apple.com/newsroom/2025/07/apple-expands-us-supply-chain-with-500-million-usd-commitment/"
+    },
+    "read": {
+      "by": "lyra-wave3-b",
+      "on": "2027-01-01"
+    },
+    "openedAgain": null
+  },
+  {
+    "symbol": "GM",
+    "name": "GM",
+    "material": "Rare earths",
+    "buys": true,
+    "filedBy": "MP Materials",
+    "says": "Named as a buyer of magnets made by MP Materials",
+    "source": {
+      "kind": "release",
+      "day": "2025-01-22",
+      "url": "https://investors.mpmaterials.com/investor-news/news-details/2025/MP-Materials-Restores-U.S.-Rare-Earth-Magnet-Production/"
+    },
+    "read": {
+      "by": "lyra-wave3-b",
+      "on": "2027-01-01"
+    },
+    "openedAgain": null
+  },
+  {
+    "symbol": "AMZN",
+    "name": "Amazon",
+    "material": "Copper",
+    "buys": true,
+    "filedBy": "Rio Tinto",
+    "says": "Agreed to use copper from a new Rio Tinto process in its US data centres",
+    "source": {
+      "kind": "release",
+      "day": "2026-01-15",
+      "url": "https://www.riotinto.com/en/news/releases/2026/rio-tinto-and-amazon-web-services-collaborate-to-bring-low-carbon-nuton-copper-to-u-s--data-centres"
+    },
+    "read": {
+      "by": "lyra-wave3-b",
+      "on": "2027-01-01"
+    },
+    "openedAgain": null
+  },
+  {
+    "symbol": "LNG",
+    "name": "Cheniere",
+    "material": "Natural gas",
+    "buys": true,
+    "deal": {
+      "step": "signed",
+      "when": "May 2025"
+    },
+    "says": "Signed to buy gas from 2030, if it goes ahead with a larger plant",
+    "source": {
+      "kind": "release",
+      "day": "2025-05-28",
+      "url": "https://lngir.cheniere.com/news-events/press-releases/detail/319/cheniere-signs-long-term-integrated-production-marketing"
+    },
+    "read": {
+      "by": "lyra-wave3-b",
+      "on": "2027-01-01"
     },
     "openedAgain": null
   }
