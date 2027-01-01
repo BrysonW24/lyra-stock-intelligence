@@ -47,8 +47,8 @@ describe('the buyers and the hedge read on 1 January 2027', () => {
     expect(sidesOf(material, [], opened)).toMatchObject({ makes: [], buys: [{ symbol }], hedges: [] });
   });
 
-  it('give natural gas a maker with a lowest price set', () => {
-    expect(sidesOf('Natural gas', [], opened)).toMatchObject({ makes: [{ symbol: 'EQT' }], hedges: [{ symbol: 'EQT', hedge: 'floor' }], noHedge: false });
+  it('give natural gas a maker that hedges ahead', () => {
+    expect(sidesOf('Natural gas', [], opened)).toMatchObject({ makes: [{ symbol: 'EQT' }], hedges: [{ symbol: 'EQT', hedge: 'ahead' }], noHedge: false });
   });
 });
 
