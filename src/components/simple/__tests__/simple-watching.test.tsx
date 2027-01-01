@@ -173,7 +173,7 @@ describe('the release list (A10)', () => {
     expect(container.textContent).not.toContain(`${READER[5]!.version} ·`);
 
     const button = showOlder();
-    expect(button.textContent).toBe(`Show older ${READER.length - 5} more`);
+    expect(button.textContent).toBe(`Show older ${(READER.length - 5).toLocaleString('en-AU')} more`);
     expect(button.className).toContain('min-h-[52px]');
     fireEvent.click(button);
     expect(versions(container)).toBe(29);

@@ -123,8 +123,11 @@ function factsSummary(signedIn: boolean, solo: boolean, memory: Memory | null): 
   return memory.facts.length === 0 ? 'Nothing yet' : `${memory.facts.length} saved`;
 }
 
-/** The words under a row that acts, lined up with its name: past the 36px tile and its gap. */
-const UNDER = 'flex flex-wrap gap-x-[16px] pb-[4px] pl-[48px]';
+/**
+ * The words under a row that acts, lined up with its name: past the 36px tile and its gap. A word shorter than the 44px
+ * a thumb needs starts at the left of its room, so "Edit" stands under the name as "Answer" does.
+ */
+const UNDER = 'flex flex-wrap gap-x-[16px] pb-[4px] pl-[48px] [&>*]:justify-start';
 
 /** A row that says all there is, so it opens nothing: only its one link acts. */
 function HeldRow({ name, second, icon, link }: { name: string; second: string; icon: LucideIcon; link: { label: string; href: string } }) {
