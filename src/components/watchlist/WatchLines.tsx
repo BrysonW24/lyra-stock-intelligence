@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { ChartOutline, Spark, lineRangeWords, oneScale, percentFromStart, type LineRange } from '@/components/ScreenKitCharts';
-import { TickerLeadChart } from '@/components/tickers/TickerLeadChart';
+import { ListLeadChart } from '@/components/tickers/ListLeadChart';
 import { lineSpanWords } from '@/lib/local-day';
 import type { ClosesBySymbol } from '@/lib/portfolio-lines';
 import { pointsWithin } from '@/lib/price-range';
@@ -101,7 +101,7 @@ export function WatchChart({ symbol, closes, reading, level }: {
   if (points.length >= 2 && /^[A-Z]{3}$/.test(currency)) {
     return (
       <div data-watch-chart className="terminal-panel rounded-card px-[12px] pb-[12px]">
-        <TickerLeadChart symbol={symbol} series={{ currency, points }} accountLevel={level} />
+        <ListLeadChart symbol={symbol} series={{ currency, points }} accountLevel={level} />
       </div>
     );
   }
