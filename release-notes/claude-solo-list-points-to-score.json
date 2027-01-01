@@ -1,0 +1,7 @@
+{
+  "title": "Your watchlist points to a score it does not show",
+  "highlights": [
+    "With no account, a company you add that is outside the short scan now says to open it for its score, where its own page has one. It used to say it was not scored."
+  ],
+  "bump": "patch"
+}

@@ -364,6 +364,7 @@
         "src/lib/alerts-head.ts",
         "src/lib/use-account-alerts.ts",
         "src/lib/alert-status.ts",
+        "src/lib/level-check.ts",
         "src/lib/alert-health.ts",
         "src/lib/timezone.ts",
         "contracts/"

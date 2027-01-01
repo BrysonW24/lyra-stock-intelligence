@@ -179,7 +179,7 @@ const percent = (value: number) => `${Math.abs(value).toFixed(1)}%`;
 const WHY: Record<HealthId, (figures: AnnualFigures) => string> = {
   profit: ({ netIncome }) => (netIncome! < 0 ? `It lost ${inUsd(-netIncome!)} in the year` : 'It made no profit in the year'),
   cash: ({ freeCashFlow }) => (freeCashFlow! < 0 ? `It spent ${inUsd(-freeCashFlow!)} more than it brought in` : 'It spent all it brought in'),
-  debt: ({ freeCashFlow }) => (freeCashFlow! > 0 ? 'Debt is more than cash plus four years of free cash' : 'Debt is more than its cash, and no free cash came in'),
+  debt: ({ freeCashFlow }) => (freeCashFlow! > 0 ? 'Long-term debt is more than cash plus four years of free cash' : 'Long-term debt is more than its cash, and no free cash came in'),
   sales: ({ revenueGrowth }) => (percent(revenueGrowth!) === '0.0%' ? 'Sales did not grow' : `Sales fell ${percent(revenueGrowth!)} on the year before`),
   shares: ({ sharesGrowth }) => `Its share count rose ${percent(sharesGrowth!)} in a year`,
 };

@@ -143,7 +143,7 @@ describe('getTickerFundamentals', () => {
 
   it('reads the newest row for the upper-case symbol', async () => {
     query.result = { data: [ROW], error: null };
-    const read = await getTickerFundamentals('nvda');
+    const read = await getTickerFundamentals('nvda', new Date('2026-12-11T09:00:00Z'));
     expect(query.symbol).toBe('NVDA');
     expect(read.status).toBe('ok');
   });

@@ -228,6 +228,29 @@ describe('the list', () => {
     expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
   });
 
+  it('on a copy with no store says it keeps none, and never that they did not load', async () => {
+    server.db = null;
+    const read = await eventsNow('NWR');
+    expect(read).toMatchObject({ failed: [], noStore: true });
+    const { unmount } = render(<EventList symbol="NWR" {...read} />);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    expect(screen.getAllByText('This copy of Lyra keeps no insider purchases or US government contracts.')).toHaveLength(1);
+    unmount();
+    // The results are read from elsewhere, so a gap in those is still said, with its Try again.
+    render(<EventList symbol="NVDA" {...await eventsNow('NVDA')} />);
+    expect(screen.getByRole('alert').textContent).toContain('Results did not load.');
+    expect(screen.getAllByText('This copy of Lyra keeps no insider purchases or US government contracts.')).toHaveLength(1);
+  });
+
+  it('calls a store that could not be reached a failed read, not one this copy lacks', async () => {
+    server.db = Promise.reject(new Error('down'));
+    const read = await eventsNow('KSL');
+    server.db = null;
+    expect(read.failed).toEqual(['insider purchases', 'contracts']);
+    expect(read.noStore).toBeUndefined();
+  });
+
   it('names three kinds in one sentence', () => {
     render(<EventList symbol="NVDA" items={[]} cut={false} failed={['insider purchases', 'contracts', 'results']} />);
     expect(screen.getByRole('alert').textContent).toContain('Insider purchases, contracts and results did not load.');

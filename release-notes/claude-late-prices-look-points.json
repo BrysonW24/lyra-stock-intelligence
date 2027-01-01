@@ -1,0 +1,8 @@
+{
+  "title": "The late-price strip opens with one press",
+  "highlights": [
+    "On a phone, pressing the strip itself lists the companies with no new price.",
+    "Today's scan offers Try again when no company has a new price."
+  ],
+  "bump": "patch"
+}

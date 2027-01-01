@@ -152,6 +152,16 @@ describe('what a press opens', () => {
     expect(within(sheet()).getByText(/^At least half of the money Lyra can value today/)).toBeTruthy();
   });
 
+  it('has every amount in US dollars when the page\'s total is, on the cards and in the fall', () => {
+    const { holdings, read } = made(stateOf('drawn').names);
+    const { container } = render(<TogetherView holdings={holdings} currency="USD" read={read} limitPct={null} onAgain={() => {}} />);
+    expect(container.textContent).toMatch(/US\$/);
+    expect(container.innerHTML).not.toMatch(/A\$/);
+    fireEvent.click(screen.getByRole('button', { name: /^2022/ }));
+    expect(within(sheet()).getByText(/^US\$[\d,]+ would have been US\$[\d,]+$/)).toBeTruthy();
+    expect(sheet().innerHTML).not.toMatch(/A\$/);
+  });
+
   it('never puts what is open in the page\'s address', () => {
     const [address, entries] = [window.location.href, window.history.length];
     show('drawn');
@@ -168,7 +178,7 @@ describe('what it reads', () => {
   it('reads again from the start when asked to', async () => {
     vi.mocked(requestHoldingCloses).mockResolvedValue(read.closes);
     vi.mocked(requestPortfolioFrame).mockResolvedValueOnce(null).mockResolvedValue(market);
-    render(<TogetherCards holdings={holdings} account={false} />);
+    render(<TogetherCards holdings={holdings} account={false} currency="AUD" />);
     fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
     expect(forgetPortfolioFrame).toHaveBeenCalledOnce();
     expect(await screen.findByText('4 of 4 fell')).toBeTruthy();
@@ -177,12 +187,12 @@ describe('what it reads', () => {
   it('draws nothing from an ASX share when the days the ASX was open are not known', async () => {
     vi.mocked(requestHoldingCloses).mockResolvedValue(read.closes);
     vi.mocked(requestPortfolioFrame).mockResolvedValue({ ...market, indices: { ...market.indices, AUD: null } });
-    render(<TogetherCards holdings={holdings} account={false} />);
+    render(<TogetherCards holdings={holdings} account={false} currency="AUD" />);
     expect(await screen.findByText('Prices could not be read just now')).toBeTruthy();
   });
 
   it('asks for nothing when nothing is held', async () => {
-    const { container } = render(<TogetherCards holdings={[]} account={false} />);
+    const { container } = render(<TogetherCards holdings={[]} account={false} currency="AUD" />);
     await waitFor(() => expect(container.innerHTML).toBe(''));
     expect(requestHoldingCloses).not.toHaveBeenCalled();
   });

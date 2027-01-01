@@ -169,3 +169,25 @@ describe('Practice review', () => {
     expect(text()).not.toContain('Not reviewed yet');
   });
 });
+
+describe('with nobody signed in', () => {
+  const page = () => render(<PracticeReviewView read={{ state: 'signed_out' }} notes={{ state: 'signed_out' }} open={null} onRetry={() => {}} now={NOW} />);
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('asks a visitor to sign in', () => {
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://example.supabase.co');
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', 'test-anon-key');
+    page();
+    expect(text()).toContain('Pretend money · signed out');
+    expect(screen.getByRole('link', { name: 'Sign in' }).getAttribute('href')).toBe('/auth/login');
+  });
+
+  it('never says signed out on a copy of Lyra with no accounts', () => {
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', '');
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', '');
+    page();
+    expect(text()).toContain('A review needs an account, and this copy of Lyra has none.');
+    expect(text()).not.toContain('signed out');
+    expect(screen.queryByRole('link', { name: 'Sign in' })).toBeNull();
+  });
+});

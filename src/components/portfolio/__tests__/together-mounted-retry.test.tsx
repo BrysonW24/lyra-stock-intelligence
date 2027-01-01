@@ -26,7 +26,7 @@ it('mounts the real cards through two failed frame reads and a successful retry'
     throw new Error(`Unexpected synthetic request: ${url}`);
   }));
 
-  const { container } = render(<TogetherCards holdings={holdings} account={false} />);
+  const { container } = render(<TogetherCards holdings={holdings} account={false} currency="AUD" />);
   const retry = async () => screen.findByRole('button', { name: 'Try again' });
   const first = await retry();
   first.focus();
