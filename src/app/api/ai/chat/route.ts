@@ -22,7 +22,7 @@ import { deviceBookNames, sanitiseSoloContext } from '@/lib/ai/solo-context';
 import { readerInterests } from '@/lib/ai/reader-interests';
 import { withoutTradeTurns } from '@/lib/ai/trade-turns';
 import { briefLines, figuresAbout, figuresOnlyAnswer, scanCounts } from '@/lib/ai/figures-answer';
-import { askedTopic, calendarAnswer, closeAnswer, lessonAnswer, NO_MARKET, NONE_WATCHED, SMALL_COMPANIES, type TopicAnswer } from '@/lib/ai/figures-topics';
+import { askedTopic, calendarAnswer, closeAnswer, hoursAnswer, lessonAnswer, NO_LESSON, NO_MARKET, NONE_WATCHED, SMALL_COMPANIES, type TopicAnswer } from '@/lib/ai/figures-topics';
 import { explicitlyAsked, isOfferable, offerText, tradeOfferText } from '@/lib/ai/action-offer';
 import { addReply, addRequest } from '@/lib/ai/add-request';
 import { asksWhereGoalIsSet, goalWayIn } from '@/lib/ai/goal-question';
@@ -569,6 +569,8 @@ export async function POST(request: NextRequest) {
       if (!topic || topic === 'watchlist') return null;
       if (typeof topic === 'object') return lessonAnswer(topic);
       if (topic === 'small') return SMALL_COMPANIES;
+      if (topic === 'term') return NO_LESSON;
+      if (topic === 'hours') return hoursAnswer(new Date(), readerZone, zonePlace(readerZone), last?.content);
       const live = data.signals.filter((signal) => !signal.sample);
       if (topic === 'calendar') return calendarAnswer(await readCalendarForAi(), { now: new Date(), zone: readerZone, own, scanned: live.map((signal) => signal.symbol) });
       const close = soloMode ? closeAnswer(await soloCloseSetups(), topic) : null;
