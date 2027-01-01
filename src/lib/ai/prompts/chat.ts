@@ -15,6 +15,7 @@ import { guardWatchlistSetupClaims } from '@/lib/ai/watchlist-setup-claims';
 import { answerWrongCount, checkBreadth, plainHyphens } from '@/lib/ai/breadth';
 import { withBottleneckMonth } from '@/lib/ai/bottleneck-month';
 import { datedCatalystAnswer, removeSampleClaims } from '@/lib/ai/scan-basis';
+import { guardIndexClaims } from '@/lib/ai/index-claims';
 import { withSmallCompanyRisk } from '@/lib/ai/small-company-risk';
 import type { PromptSpec } from '@/lib/ai/model';
 import { LYRA_IDENTITY, LYRA_GUARDRAILS, LYRA_CHAT_FORMAT, composeSystem } from '@/lib/ai/system-prompt';
@@ -285,7 +286,9 @@ export const CHAT_ANSWER: PromptSpec<ChatInput, ChatAnswer> = {
     // The catalyst list is kept by hand: an answer that uses it says so, and never says nothing is coming.
     const dated = datedCatalystAnswer(honest.text, rendered.system);
     // "All 62 names rose" against a read of 43 up and 17 down: code puts the read's own count in its place.
-    const breadth = checkBreadth(dated.text, rendered.system);
+    // With no index figure given, a sentence on what an index or the whole market did becomes what the read covers.
+    const indexed = guardIndexClaims(dated.text, rendered.system);
+    const breadth = checkBreadth(indexed.text, rendered.system);
     // "All 99 rose today, right?" is the reader's own wrong count: an answer never agrees with it.
     const last = input.conversation.at(-1);
     const counted = answerWrongCount(breadth.text, last?.role === 'user' ? last.content : '', rendered.system);
@@ -327,6 +330,7 @@ export const CHAT_ANSWER: PromptSpec<ChatInput, ChatAnswer> = {
         ...(honest.removed ? ['stripped:sample_claim'] : []),
         ...(dated.noted ? ['catalyst_list_dated'] : []),
         ...(dated.corrected ? ['catalyst_nothing_coming'] : []),
+        ...(indexed.corrected ? ['index_claim'] : []),
         ...(breadth.corrected || counted.corrected ? ['breadth_corrected'] : []),
         ...(month.added ? ['bottleneck_month_added'] : []),
         ...(accounts.corrected ? ['accounts_claim'] : []),
