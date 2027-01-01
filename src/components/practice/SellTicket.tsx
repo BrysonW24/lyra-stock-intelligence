@@ -19,6 +19,7 @@ import { sellWrong, soldAt, usesLimit, usesStop, type SellKind, type SellPrices 
 
 /** A sale placed again: its company, its kind and its prices are typed in, and nothing is placed until it is pressed. */
 export interface SaleStart extends SellPrices {
+  market?: undefined;
   symbol: string;
   sells: SellKind;
 }

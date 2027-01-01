@@ -22,18 +22,21 @@ function client() {
     from: (table: string) => {
       let update: Row | null = null;
       let one = false;
+      // Migration 178 is not applied here, so the buy is filled at once and Track Record has it to read.
+      let missing = false;
       const settle = () => {
         if (table === 'paper_trade_ideas' && update) for (const idea of db.ideas) Object.assign(idea, update);
         if (table === 'paper_trade_ideas') return db.ideas.map((idea) => ({ ...idea, paper_trades: joined(db.trades.find((trade) => trade.id === idea.paper_trade_id)!) }));
         return table === 'paper_accounts' ? [{ id: 'acct', starting_cash: 5000, currency: 'USD' }] : [];
       };
       const query = {
-        select: () => query, insert: () => query, upsert: () => query, delete: () => query,
+        select: (columns = '') => ((missing = table === 'paper_orders' && columns === 'placed'), query),
+        insert: () => query, upsert: () => query, delete: () => query,
         update: (given: Row) => ((update = given), query),
         eq: () => query, is: () => query, in: () => query, not: () => query, gte: () => query, lte: () => query, order: () => query, limit: () => query, range: () => query,
         maybeSingle: () => ((one = true), query),
         single: () => ((one = true), query),
-        then: (done: (value: unknown) => unknown) => Promise.resolve({ data: one ? settle()[0] ?? null : settle(), error: null }).then(done),
+        then: (done: (value: unknown) => unknown) => Promise.resolve(missing ? { data: null, error: { code: '42703' } } : { data: one ? settle()[0] ?? null : settle(), error: null }).then(done),
       };
       return query;
     },
