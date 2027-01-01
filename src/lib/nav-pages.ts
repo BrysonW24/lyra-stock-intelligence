@@ -23,6 +23,7 @@ import {
   HeartPulse,
   Landmark,
   LayoutGrid,
+  Link2,
   Microscope,
   Network,
   Newspaper,
@@ -67,6 +68,9 @@ export type NavItem = ExploreItem & { primary?: boolean; menu?: false };
 /** Where a goal is set. A goal is kept on an account, so Solo, which keeps none, lists no page for it. */
 export const GOAL_PAGE = '/goal/set';
 
+/** Fills the desk's eighth tile. Solo lists no goal page, so its desk is even without this one: there, Portfolio links to it. */
+const LINKED_PAGE = '/portfolio/linked';
+
 export const NAV_ITEMS: NavItem[] = [
   // YOUR DESK - what you own and act on
   { href: '/', label: 'Home', short: 'Home', icon: Gauge, bucket: 'desk', primary: true, gloss: 'Your book and what is setting up' },
@@ -76,6 +80,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: '/trades', label: 'Your trades', was: 'Trade Log', short: 'Trades', icon: ReceiptText, bucket: 'desk', gloss: 'Every trade you have logged', find: 'history bought sold journal' },
   { href: '/twin', label: 'How you trade', was: 'Your Twin', short: 'Twin', icon: Fingerprint, bucket: 'desk', gloss: 'What Lyra has learned about you', find: 'habits style profile' },
   { href: GOAL_PAGE, label: 'Set a goal', short: 'Goal', icon: Flag, bucket: 'desk', gloss: 'Your goal, as an amount and a date' },
+  { href: LINKED_PAGE, label: 'Linked holdings', short: 'Linked', icon: Link2, bucket: 'desk', gloss: 'Which of your holdings are tied to the same companies', find: 'supplier customer shared overlap' },
   // DISCOVER - find the next opportunity
   { href: '/radar', label: "Today's scan", was: 'Signal Radar', short: 'Radar', icon: Radar, bucket: 'discover', find: 'signals scores setups oversold' },
   { href: '/small-caps', label: 'Small companies', was: 'Small Caps', short: 'SmCaps', icon: Microscope, bucket: 'discover' },
@@ -132,9 +137,9 @@ export const NAV_BUCKETS: NavBucket[] = [
   { id: 'learn', label: 'Learn', icon: GraduationCap, blurb: 'Get better, tune the rules', color: 'var(--lyra-ink-2)' },
 ];
 
-/** The pages the menu lists: every page not kept off it, the briefing only while it is switched on, and no goal page on Solo. */
+/** The pages the menu lists: every page not kept off it, the briefing only while it is switched on, and no goal or linked holdings page on Solo. */
 export function menuPages(briefingOn: boolean, solo = false): NavItem[] {
-  return NAV_ITEMS.filter((item) => item.menu !== false && (briefingOn || item.href !== '/briefing') && !(solo && item.href === GOAL_PAGE));
+  return NAV_ITEMS.filter((item) => item.menu !== false && (briefingOn || item.href !== '/briefing') && !(solo && (item.href === GOAL_PAGE || item.href === LINKED_PAGE)));
 }
 
 /**
@@ -157,7 +162,8 @@ function startsAWord(text: string | undefined, query: string): boolean {
 
 /**
  * The pages the box at the top of every page offers for what was typed (v4-03), at most `limit`: a page whose name
- * opens with the words, then one with the words in its name, then one that had that name or has it on the bar
+ * opens with the words, then the one whose first search word is what was typed ("holdings" is Portfolio before it is
+ * Linked holdings), then one with the words in its name, then one that had that name or has it on the bar
  * ("Funds", whole), then one found by the words people type for it. Three letters at least, and only from the start
  * of a word, so a ticker half typed is not answered with a list of pages. Within each, menu order.
  */
@@ -165,7 +171,7 @@ export function pagesFor<T extends ExploreItem>(pages: readonly T[], typed: stri
   const query = typed.trim().toLowerCase().replace(/\s+/g, ' ');
   if (query.length < 3) return [];
   const place = (page: T) =>
-    page.label.toLowerCase().startsWith(query) ? 0 : startsAWord(page.label, query) ? 1 : startsAWord(page.was, query) || page.short?.toLowerCase() === query ? 2 : startsAWord(page.find, query) ? 3 : -1;
+    page.label.toLowerCase().startsWith(query) ? 0 : page.find?.split(' ')[0] === query ? 1 : startsAWord(page.label, query) ? 2 : startsAWord(page.was, query) || page.short?.toLowerCase() === query ? 3 : startsAWord(page.find, query) ? 4 : -1;
   return pages
     .map((page, order) => ({ page, order, at: place(page) }))
     .filter(({ at }) => at >= 0)

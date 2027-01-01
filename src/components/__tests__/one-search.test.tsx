@@ -115,6 +115,23 @@ describe('Market mood in Explore', () => {
   });
 });
 
+describe('Linked holdings in Explore', () => {
+  const desk = (solo: boolean) => menuPages(false, solo).filter((page) => page.bucket === 'desk').map((page) => page.href);
+
+  it("fills Your desk's last tile, and leaves no gap on Solo, where a search still finds it", () => {
+    expect(desk(false)).toHaveLength(8);
+    expect(desk(false).at(-1)).toBe('/portfolio/linked');
+    expect(desk(true)).toHaveLength(6);
+    expect(hrefs('holdings')).toEqual(['/portfolio', '/portfolio/linked']);
+    expect(hrefs('linked', searchPages(true, true))).toEqual(['/portfolio/linked']);
+  });
+
+  it('is marked as open on its own pages, and Portfolio on the rest', () => {
+    expect(menuPageAt(menuPages(false), '/portfolio/linked/tsmc-to-apple')).toBe('/portfolio/linked');
+    expect(menuPageAt(menuPages(false), '/portfolio/sold')).toBe('/portfolio');
+  });
+});
+
 describe("Explore's own search", () => {
   const found = (words: string) => menuPages(true).filter((page) => matchesPage(page, words)).map((page) => page.href);
 
