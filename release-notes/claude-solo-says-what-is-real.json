@@ -1,0 +1,5 @@
+{
+  "title": "Solo says which company figures are real",
+  "highlights": ["In Solo, Welcome no longer calls company results a sample: they are read from SEC there too.", "In Solo, Company figures on a stock no longer names a nightly read that Solo does not have."],
+  "bump": "patch"
+}

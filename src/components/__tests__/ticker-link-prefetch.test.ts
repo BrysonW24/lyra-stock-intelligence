@@ -106,6 +106,8 @@ const OWN: Record<string, number> = {
 
 /** The same list for everyone, so a prefetch says nothing about the reader. */
 const PUBLIC: Record<string, number> = {
+  // The scan's own names with no new price: the same for every reader. Not prefetched either.
+  'components/radar/LatePrices.tsx': 1,
   // The names talked about more than usual, counted for everyone alike.
   'components/simple/TalkedAbout.tsx': 1,
   // Lyra's own past signals, the same rows for everyone.

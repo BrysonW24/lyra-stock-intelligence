@@ -38,6 +38,7 @@ vi.mock('@/lib/market/corporate-actions', () => ({ readHoldingActions: async () 
 vi.mock('@/lib/market/quote', () => ({ lookupMarketQuote: (symbol: string) => lookupMarketQuote(symbol) }));
 
 import { getDashboardData } from '@/lib/data';
+import { nyParts } from '@/lib/market-calendar';
 
 const position = {
   id: 'p1',
@@ -185,12 +186,30 @@ describe('getDashboardData in live mode', () => {
       }],
       error: null,
     };
-    expect((await getDashboardData()).latestRun.late).toEqual({ names: ['AMD'], of: 3 });
+    const held = await getDashboardData();
+    expect(held.latestRun.late).toEqual({ names: ['AMD'], of: 3 });
+    expect(held.late).toEqual([{ symbol: 'AMD', companyName: 'AMD', priceDay: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) }]);
+    expect(held.signals.filter((signal) => signal.late).map((signal) => signal.symbol)).toEqual(['AMD']);
     // The page's own daily read brought every name's newest price, so none is late on it.
     recomputed.score = 70;
     recomputed.daily = true;
-    recomputed.priceDay = '2026-12-21';
-    expect((await getDashboardData()).latestRun.late).toEqual({ names: [], of: 3 });
+    recomputed.priceDay = nyParts(new Date(bar(1))).date;
+    const read = await getDashboardData();
+    expect(read.latestRun.late).toEqual({ names: [], of: 3 });
+    expect(read.late).toEqual([]);
+    expect(read.signals.some((signal) => signal.late)).toBe(false);
+    recomputed.score = null;
+
+    // A last scan over five days old leaves every list, and only that name's own page is given its row.
+    tables.stock_tickers.data = [ticker('AMD', 24 * 8), ticker('MU', 1), ticker('NVDA', 1), ticker('VRNS', null)];
+    const own = await getDashboardData({ symbol: 'AMD', receive: () => {} });
+    expect(own.signals.map((signal) => signal.symbol)).not.toContain('AMD');
+    expect(own.asked).toMatchObject({ symbol: 'AMD', late: true });
+    expect((await getDashboardData({ symbol: 'MU', receive: () => {} })).asked).toBeUndefined();
+    expect((await getDashboardData()).asked).toBeUndefined();
+    // Its own daily read is up to date, so its page is an ordinary one.
+    recomputed.score = 70;
+    expect((await getDashboardData({ symbol: 'AMD', receive: () => {} })).asked).not.toHaveProperty('late');
   });
 
   it('prices a holding outside the scanned universe from a live quote, in its own currency', async () => {
@@ -497,5 +516,16 @@ describe('an account watch level changed since the last scan', () => {
     expect(row.id).toBe('w1');
     expect(row.distanceToTarget).toBe(100);
     expect(row.triggerState).toBe('not_ready');
+  });
+
+  it('hands on the hour last read and when the level was set, and neither where no level is set', async () => {
+    const [scanned, set] = [2, 1].map((hours) => new Date(Date.now() - hours * 3_600_000).toISOString());
+    const item = { id: 'w1', symbol: 'ZZZ', target_price: 50, target_price_set_at: set, is_active: true };
+    tables.watchlist_items = { data: [item], error: null };
+    tables.watchlist_signal_overlay = { data: [{ watchlist_item_id: 'w1', symbol: 'ZZZ', candle_time: scanned, created_at: scanned, current_price: 100 }], error: null };
+    expect((await getDashboardData()).watchlist[0]).toMatchObject({ levelBarAt: scanned, levelSetAt: set });
+    tables.watchlist_items = { data: [{ ...item, target_price: null }], error: null };
+    const [bare] = (await getDashboardData()).watchlist;
+    expect([bare.levelBarAt, bare.levelSetAt]).toEqual([undefined, undefined]);
   });
 });

@@ -46,6 +46,10 @@
  * alert's buttons, and the commands the circle does not know. A member's STOP pauses the circle's
  * reads and then runs this route's stop as well, in one reply.
  *
+ * A connected account's own private chat may type a question too (telegram-question.ts). It goes through the same
+ * screen, facts and guard as a member's, and nothing about the account is given to the model. Any other chat that
+ * types free text still gets the closed command set.
+ *
  * The route always returns 200 fast after the auth gate, replying via the server-only
  * sender in src/lib/notifications/telegram.ts when TELEGRAM_BOT_TOKEN is configured.
  */
@@ -54,6 +58,7 @@ import { after, NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { circleConfigFromEnv, handleCircleMessage, handleCircleTap, type CircleIo, type ReplyTarget } from '@/lib/circle/handle';
 import { CircleStore } from '@/lib/circle/store';
+import { answerTypedQuestion } from '@/lib/notifications/telegram-question';
 import { parseMessage, type ParsedMessage } from '@/lib/notifications/telegram-commands';
 import { answerCallbackQuery, editMessageReplyMarkup, sendChatAction, sendTelegramMessage, setChatCommands } from '@/lib/notifications/telegram';
 import { accountAnswer, connectedReply, levelHeldFor, UNREAD_ACCOUNT, type ConnectedReply } from '@/lib/notifications/telegram-account-replies';
@@ -428,6 +433,7 @@ type CallbackQuery = NonNullable<TelegramUpdate['callback_query']>;
 
 // An opt-out written as a sentence ("please stop sending these"), not "move my stop on AMD".
 const OPT_OUT_RE = /\b(unsubscribe|opt[ -]?out|remove me)\b|\bstop (sending|messaging|these|this|them|it|the briefing)\b|\bno more (messages|briefings|of these)\b/i;
+const HOW_TO_STOP = 'To disconnect this chat and end delivery, send STOP on its own.';
 const NOT_SAVED_YET = 'Thanks - but feedback is not being saved yet, so this one was not kept.';
 const SAVE_FAILED = 'That could not be saved - try again in a minute.';
 
@@ -710,7 +716,15 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const isFreeText = parsed.kind === 'command' && parsed.command === 'unknown' && !text.trim().startsWith('/');
     // A circle member's STOP (their circle reads already paused): this route's stop, with the circle's line in it.
     if (circleStop !== null) reply = await stopReply(ctx, circleStop, circleMember);
-    else reply = isFreeText && repliedTo?.from?.is_bot ? await noteReply(text, repliedTo, ctx) : await buildReply(parsed, ctx);
+    else if (isFreeText && !repliedTo?.from?.is_bot && message.chat.type === 'private' && ctx.client && (await pairedAccountForChat(ctx.client, chatId))) {
+      if (OPT_OUT_RE.test(text)) {
+        await sendTelegramMessage(chatId, HOW_TO_STOP, `tg:webhook:${update.update_id}`);
+        return NextResponse.json({ ok: true });
+      }
+      // Answered after this route has returned, so a slow model never makes Telegram send the question again.
+      after(() => answerTypedQuestion({ chatId, text, updateId: update.update_id, base: ctx.base }));
+      return NextResponse.json({ ok: true });
+    } else reply = isFreeText && repliedTo?.from?.is_bot ? await noteReply(text, repliedTo, ctx) : await buildReply(parsed, ctx);
     keyboard = ctx.keyboard;
   } catch (err) {
     console.warn(JSON.stringify({ at: 'telegram.webhook', event: 'reply_error', error: err instanceof Error ? err.name : 'unknown' }));

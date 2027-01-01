@@ -20,7 +20,7 @@ import { finishedCloses } from '@/components/radar/finished-closes';
 import { smallCapsDay, type ClosesByName } from '@/components/smallcaps/day';
 import { ThemeDossier } from '@/components/themes/ThemeDossier';
 import { ThemeRadar } from '@/components/themes/ThemeRadar';
-import { themeFigures, themeSides, themesDay, type ThemesDay } from '@/components/themes/day';
+import { carriedBy, themeFigures, themeSides, themesDay, type ThemesDay } from '@/components/themes/day';
 import { getThemeCompanies, getThemes, scoreThemeCompanies } from '@/lib/world-radar';
 
 /** Every weekday up to Thu 24 Dec 2026, oldest first. */
@@ -96,6 +96,27 @@ describe('the sums', () => {
     expect(themeFigures(['A', 'B'], closes, on)).toBeNull();
     expect(themeFigures(['A', 'B', 'C', 'X', 'Y'], closes, on)).toMatchObject({ counted: 3 });
     expect(themeFigures(['A', 'B', 'C', 'X', 'Y', 'Z'], closes, on)).toBeNull();
+  });
+
+  it('name the one company that made much of a move, with the average of the others', () => {
+    const closes = closesOf({ A: moved(-1), B: moved(-2), C: moved(-3), N: moved(-30) });
+    const carried = carriedBy(['A', 'B', 'C', 'N'], closes, smallCapsDay(closes)!)!;
+    expect(carried.symbol).toBe('N');
+    expect(carried.move).toBeCloseTo(-30);
+    expect(carried.others).toBeCloseTo(-2);
+  });
+
+  it('name none when the move is shared, is small, was held back by the one, or is of three companies', () => {
+    const of = (moves: number[]) => {
+      const closes = closesOf(Object.fromEntries(moves.map((move, at) => [`S${at}`, moved(move)])));
+      return carriedBy(Object.keys(closes), closes, smallCapsDay(closes)!);
+    };
+    expect(of([3, 4, 4, 5, 4])).toBeNull();
+    expect(of([0.1, 0.1, 0.1, 0.9])).toBeNull();
+    expect(of([4, 4, 4, 4, -6])).toBeNull();
+    expect(of([1, 1, 30])).toBeNull();
+    // The -11 pulls the average further than the +12 does, so the +12 did not move it most.
+    expect(of([12, 1, 1, 1, -11])).toBeNull();
   });
 
   it('put every theme on one day, and count a theme that only rounds to nothing as flat', () => {
@@ -236,6 +257,35 @@ describe('an opened theme', () => {
     expect(within(row.nextElementSibling as HTMLElement).getByText('Research score').nextElementSibling?.textContent).toBe(`${first.score.total} of 100`);
     // One read for every company, and none is asked for again when a row opens.
     expect(read.asked).toEqual([[...GRID].sort().join(',')]);
+  });
+
+  it('says when one company made much of the day, and what the average is without it', async () => {
+    await open();
+    expect(screen.queryByText(/moved it most/)).toBeNull();
+    cleanup();
+    read.closes = Object.fromEntries(GRID.map((symbol, at) => [symbol, moved(at === 0 ? -40 : -1)]));
+    await open();
+    const card = within(screen.getByRole('region', { name: 'Power Grid, the day' }));
+    expect(card.getByText(`${GRID[0]} moved it most: -40.0%.`)).toBeTruthy();
+    expect(card.getByText('Without it, the average is -1.0%.')).toBeTruthy();
+  });
+
+  it('gives a company listed in Paris or Tokyo its own money and place, and says why it has no move', async () => {
+    const symbols = getThemeCompanies('fusion-energy').map(({ symbol }) => symbol);
+    read.closes = Object.fromEntries(symbols.map((symbol) => [symbol, moved(1)]));
+    render(<ThemeDossier theme={THEMES.find(({ slug }) => slug === 'fusion-energy')!} nodes={[]} companies={scoreThemeCompanies('fusion-energy', {})} events={[]} investors={[]} />);
+    await act(async () => {});
+    const more = companies().queryByRole('button', { name: /^Show all/ }) ?? screen.queryByRole('button', { name: /^Show all/ });
+    if (more) fireEvent.click(more);
+    const row = (symbol: string) => companies().getAllByRole('button', { expanded: false }).find((one) => said(one).includes(symbol))!;
+    expect(said(row('AI.PA'))).toContain('€101.00 Paris, Thu');
+    const tokyo = row('5801.T');
+    expect(said(tokyo)).toContain('¥101 Tokyo, Thu');
+    fireEvent.click(tokyo);
+    const opened = said(tokyo.nextElementSibling);
+    expect(opened).toContain('It trades in Tokyo, in yen.');
+    expect(opened).toContain("Lyra does not keep Tokyo's trading days, so it gives no day's move.");
+    expect(opened).toContain("It is not in the theme's average.");
   });
 
   it('says the prices are unavailable and draws no line when none was read', async () => {

@@ -1,0 +1,8 @@
+{
+  "title": "Ask answers its own suggested questions with no AI model",
+  "highlights": [
+    "With no AI model available, Ask gave the same count of the scan to nearly every question it suggests. It now answers the market, the calendar, the radar, your watchlist and what a term means from the matching page, with a link to it.",
+    "For small companies it says a model is needed, and links their page."
+  ],
+  "bump": "patch"
+}

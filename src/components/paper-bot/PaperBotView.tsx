@@ -21,7 +21,7 @@ import { levelOf, levelWrong } from '@/components/practice/level';
 import { Insight } from '@/components/Insight';
 import { HowItWorksPanel } from './HowItWorksPanel';
 import { readinessWords } from './readiness-words';
-import { FlagsPanel } from './FlagsPanel';
+import { alertsLine, FlagsPanel, type Alerts } from './FlagsPanel';
 import { CliPanel } from './CliPanel';
 import type { PaperBotStart } from '@/lib/trading/paper-bot-link';
 import type { PracticeFormStart } from '@/lib/trading/practice-form';
@@ -114,7 +114,6 @@ export function PaperBotView({ isTour, guest = false, start }: {
   const stop = typedStop.symbol === symbol ? typedStop.price : '';
   const [reviewedPrice, setReviewedPrice] = useState<OrderPriceFrom | null>(null);
   const [liveQuote, setLiveQuote] = useState<MarketQuote | null>(null);
-  const [alertsOn, setAlertsOn] = useState(true);
   const [tour, setTour] = useState(false);
   const [form, setForm] = useState(Boolean(start));
   /** "Propose a practice trade" opens the ticket, which asks no AI. The form is for the tour and for a link that names a company. */
@@ -152,7 +151,7 @@ export function PaperBotView({ isTour, guest = false, start }: {
   useEffect(() => {
     if (!showHow) setTypedInSheet(false);
   }, [showHow]);
-  const [flags, setFlags] = useState<Flag[]>([]);
+  const [flags, setFlags] = useState<Alerts>(guest ? 'signed-out' : 'checking');
   const [channels, setChannels] = useState<string[]>([]);
   const [cliLog, setCliLog] = useState<CliEntry[]>([]);
   const [cliInput, setCliInput] = useState('');
@@ -184,16 +183,23 @@ export function PaperBotView({ isTour, guest = false, start }: {
   const noAlerts = useRef(guest);
   const loadNotifications = useCallback(async () => {
     if (noAlerts.current) return;
+    // A missed read leaves the last good list in place. With none yet, it says so and never that there are none.
+    const missed = (was: Alerts): Alerts => (typeof was === 'string' ? 'failed' : was);
     try {
       const res = await fetch('/api/trading/notifications', { signal: AbortSignal.timeout(READ_LIMIT_MS) });
-      if (res.status === 401) noAlerts.current = true;
+      if (res.status === 401) {
+        noAlerts.current = true;
+        setFlags('signed-out');
+        return;
+      }
+      if (!res.ok) setFlags(missed);
       if (res.ok) {
-        const d = (await res.json()) as { flags: Flag[]; channels: string[] };
-        setFlags(d.flags ?? []);
+        const d = (await res.json()) as { flags?: Flag[]; channels?: string[] };
+        setFlags(Array.isArray(d.flags) ? d.flags : missed);
         setChannels(d.channels ?? []);
       }
     } catch {
-      // A missed flags poll leaves the last good reading in place.
+      setFlags(missed);
     }
   }, []);
 
@@ -491,8 +497,8 @@ export function PaperBotView({ isTour, guest = false, start }: {
       {ended && <Notice kind="caution" headline={SIGNED_OUT.headline} lines={[notTheirs ? 'Sign in to see your practice account.' : 'These figures are from the last reading.']} link={SIGNED_OUT.link} />}
       {notTheirs ? <Action wide onClick={() => setTicket(true)}>Propose a practice trade</Action> : <PaperAccountPanel account={account} loading={loading} stale={stale} onPropose={() => setTicket(true)} onOpenOrder={openOrder} onReload={() => void loadAccount()} opened={opened} closing={closing}
         saleAnswer={closeError || soldOld ? <div ref={saleAnswer} className="scroll-mb-[96px] scroll-mt-[76px]">{closeError ? <Notice kind="trouble" headline={closeError} /> : <Notice kind="good" headline={soldOld} />}</div> : undefined} onClosePosition={closePosition}>
-        <OpeningRow name="Position alerts" icon={Bell} group="practice" second={alertsOn ? 'On' : 'Off'}>
-          <FlagsPanel flags={flags} channels={channels} alertsOn={alertsOn} onToggleAlerts={() => setAlertsOn(a => !a)} />
+        <OpeningRow name="Practice alerts" icon={Bell} group="practice" second={alertsLine(flags)}>
+          <FlagsPanel flags={flags} channels={channels} />
         </OpeningRow>
         {!typedInSheet && (
         <OpeningRow name="Command line" icon={Terminal} group="practice" second="For people who type commands">

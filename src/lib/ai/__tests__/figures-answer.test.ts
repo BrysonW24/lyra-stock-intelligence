@@ -195,3 +195,86 @@ describe('figuresOnlyAnswer', () => {
     }
   });
 });
+
+describe('a company the scan does not know', () => {
+  const ask = (question: string, earlier: string[] = []) => figuresOnlyAnswer(question, DATA, BRIEF, ['MSFT'], 'not_configured', null, earlier);
+
+  it.each([
+    ['What about Rivian?', 'Rivian'], ['Is Rivian a fit for my portfolio?', 'Rivian'], ['Thanks. What about Rivian’s debt?', 'Rivian'],
+    ['How are Rivian and Lucid doing?', 'Rivian, Lucid'], ['Tell me about Johnson & Johnson', 'Johnson & Johnson'],
+  ])('is said to have no figures, with no holding and no brief in its place: %s', (question, names) => {
+    const answer = ask(question);
+    expect(answer).toContain(`- ${names}: no live figures on the scan right now`);
+    expect(answer).not.toContain('MSFT');
+    expect(answer).not.toContain('Risk-off');
+  });
+
+  it('is still the one a follow-up is about', () => {
+    expect(ask('And what is its score?', ["What is NVDA's RSI?", 'What about Rivian?'])).toContain('- Rivian: no live figures');
+  });
+
+  it.each([
+    'How did my portfolio do with Commsec?', 'How was my book in December?', 'What did the Reserve Bank do on Tuesday?', 'What is Wall Street doing?',
+    'Can Lyra tell me how I am doing?', 'What Is The Best Setup Now?', 'How do I connect Telegram?',
+    'What changed since Christmas Day?', 'What is on the Morning Brief?', 'Which setups are Bullish?', 'Can you show Sell signals?', 'What is a Stage 2 breakout?', 'What does Relative Strength mean?',
+  ])('is not made out of a place, a day, a bank, a page of Lyra or a word of the scan: %s', (question) => {
+    expect(ask(question)).toContain('- MSFT: score 60');
+    expect(ask(question)).not.toContain('no live figures');
+  });
+});
+
+describe('a follow-up that names no company', () => {
+  const HELD = ['MSFT'];
+  const after = (earlier: string[], question: string, own = HELD) => figuresOnlyAnswer(question, DATA, BRIEF, own, 'not_configured', null, earlier);
+
+  it.each([
+    'And what is its score?', 'what about its debt?', 'Is it oversold?', 'Should I sell it?', 'and the RSI?', 'what about debt?',
+    'Does it beat the market?', 'How does it compare with my holdings?', 'and the price today?', 'why did it fall today?',
+    'what is driving it?', 'What do analysts think of it?', 'is now a good time to buy it?', 'tell me about its business', 'and any insiders?', 'And the price of it?',
+  ])('is about the company named before it, not one the reader holds: %s', (question) => {
+    const answer = after(["What is NVDA's RSI?"], question);
+    expect(answer).toContain('- NVDA: score 82');
+    expect(answer).not.toContain('MSFT');
+  });
+
+  it('is carried past other follow-ups, and says a debt is not in the scan', () => {
+    const answer = after(["What is NVDA's RSI?", 'And what is its score?'], 'what about its debt?');
+    expect(answer).toContain("cannot verify the company's business results");
+    expect(answer).toContain('- NVDA: score 82');
+  });
+
+  it('says so when that company is not in the scan', () => {
+    const answer = after(['Tell me about PLTR'], 'and what is its score?');
+    expect(answer).toContain('- PLTR: no live figures');
+    expect(answer).not.toContain('MSFT');
+  });
+
+  it.each(['And my portfolio?', 'What about my holdings?', 'How is my portfolio, is it down?'])("is the reader's own book when it asks for that: %s", (question) => {
+    const answer = after(["What is NVDA's RSI?"], question);
+    expect(answer).toContain('- MSFT: score 60');
+    expect(answer).not.toContain('NVDA');
+  });
+
+  it.each(['And the market?', 'What moved the market, and why did it fall?', 'And how is the stock market?', 'What about Rivian?', 'What about Rivian and its debt?', 'what happened today?',
+    // Typed small on a phone, a name Lyra does not know is still another company.
+    'what about rivian and its debt?', 'how about rivian, is it cheap?', 'is rivian cheaper than it?', 'how is rivian doing and is it cheap?', 'and bitcoin, is it up?',
+    // A figure of something else is about that something else.
+    'And the price of gold?', 'What about the price of oil?', 'what about the price of oil and is it up?', 'and news about rivian?'])(
+    'does not give the earlier company for another subject: %s', (question) => {
+      expect(after(["What is NVDA's RSI?"], question, [])).not.toContain('NVDA');
+    },
+  );
+
+  it.each(['How much cash should I keep?', 'Can I pay off my debt?'])("does not take the reader's own money for a company's: %s", (question) => {
+    expect(after([], question)).not.toContain('cannot verify');
+    expect(after(["What is NVDA's RSI?"], question)).not.toContain('cannot verify');
+  });
+
+  it('still says a debt it is asked for by name is not in the scan', () => {
+    expect(after([], 'How much debt does NVDA have?')).toContain("cannot verify the company's business results");
+  });
+
+  it('stops at a change of subject', () => {
+    expect(after(["What is NVDA's RSI?", 'what happened today?'], 'and what is its score?', [])).not.toContain('NVDA');
+  });
+});

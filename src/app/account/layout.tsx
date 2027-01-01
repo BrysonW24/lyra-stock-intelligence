@@ -11,7 +11,7 @@ export default async function AccountLayout({ children }: { children: ReactNode 
 
   return (
     <AppShell data={data}>
-      <div className="space-y-3 pb-28 xl:pb-6">
+      <div data-follows-text className="space-y-3 pb-28 xl:pb-6">
         {children}
       </div>
     </AppShell>

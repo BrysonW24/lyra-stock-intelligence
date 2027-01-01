@@ -56,7 +56,7 @@ import { TradeCheckRow } from '@/components/portfolio/TradeCheckRow';
 import { TickerLogo } from '@/components/TickerLogo';
 import type { DashboardData, PortfolioHolding } from '@/types/scanner';
 import { formatSharePrice, formatNumber, formatPercent, formatSignedPercent, formatShares, formatWholeMoney, toneClass, scanTimeframe } from '@/lib/format';
-import { RISK_READ } from '@/lib/portfolio-actions';
+import { flagReason, RISK_READ } from '@/lib/portfolio-actions';
 import { CGT_SOURCE, cgtBadgeClass, cgtRuleLines, cgtStatusFor } from '@/lib/cgt';
 import { loadLocalHoldings, removeLocalHolding, PORTFOLIO_CHANGED_EVENT, type LocalHolding } from '@/lib/local-portfolio';
 import { buildLocalPortfolioHoldings } from '@/lib/local-dashboard';
@@ -371,7 +371,7 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
     solo: soloMode || demo,
     names: holdings.map(({ symbol }) => {
       const rule = watched.get(symbol);
-      return { symbol, companyName: companies.get(symbol), targetBuyZone: rule?.targetBuyZone, levelUnchecked: rule?.levelUnchecked, startPrice: movesFrom(holdings, symbol, tradeCurrency(symbol)) };
+      return { symbol, companyName: companies.get(symbol), targetBuyZone: rule?.targetBuyZone, levelUnchecked: rule?.levelUnchecked, levelBarAt: rule?.levelBarAt, levelSetAt: rule?.levelSetAt, startPrice: movesFrom(holdings, symbol, tradeCurrency(symbol)) };
     }),
   });
   // Leaving an opened holding, by the row, the tab or the phone's own Back, closes the sheet it had open:
@@ -595,7 +595,7 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
   // A button must lead somewhere. The ticker page scores only a name the scan carries (scan-coverage.ts), so
   // Open is drawn only for one. A retired name already says it is no longer covered, so it gets no second line.
   const openState = (holding: PortfolioHolding) => (holding.retired ? ('retired' as const)
-    : tickerPageState(holding.symbol, { signals: data.signals ?? [], retiredSymbols: data.retiredSymbols, unavailable: data.unavailable }));
+    : tickerPageState(holding.symbol, { signals: data.signals ?? [], late: data.late, retiredSymbols: data.retiredSymbols, unavailable: data.unavailable }));
   const noOpenWords = (holding: PortfolioHolding) => {
     const state = openState(holding);
     return state === 'scanned' || state === 'retired' ? null : noTickerPageWords(holding.symbol, state, noScoreFrom(data.latestRun, holding.symbol));
@@ -712,11 +712,10 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
   }
   /** Its state in one notice. What a split did to the figures comes before the scan's state, which the list still tags. */
   function stateOf(holding: PortfolioHolding): HoldingState {
-    const note = holding.explanation.riskNotes[0];
     const ended = holding.retired ? endedListing(holding.symbol) : null;
     return holding.splitNote ? { headline: holding.splitUnclear ? 'Share count unclear' : splitSince, lines: [holding.splitNote], split: true }
       : ended ? { headline: ended.short, lines: [ended.sentence, ...holdingAdvice(ended)], source: ended.source }
-      : isFlagged(holding) ? { headline: RISK_READ[holding.riskState], lines: note ? [note] : [] }
+      : isFlagged(holding) ? { headline: RISK_READ[holding.riskState], lines: flagReason(holding) }
       : null;
   }
   /** Where the reader's own plan stands, with the bar to its level. With no plan the row says so only where it has no button. */
@@ -1016,7 +1015,8 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
             nowOf={nowOf}
             onOpen={(symbol) => openHolding(fallKey(symbol))}
           />
-          <TogetherCards holdings={holdings} account={salesKept} />
+          {/* In the total's own dollars, as the falls above are. */}
+          <TogetherCards holdings={holdings} account={salesKept} currency={worth.length === 1 ? worth[0]!.currency : baseCurrency === 'USD' ? 'USD' : 'AUD'} />
         </>
       )}
       {bookRead && !empty && !adding && !opened && !mineWaits && (

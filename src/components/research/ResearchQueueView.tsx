@@ -71,7 +71,7 @@ function endedSince(item: SavedItem, scanned: boolean): EndedListing | null {
  * to add. With `unavailable` the page's prices could not be read: the saved names still show, with their dates and
  * no figures.
  */
-export function ResearchQueueView({ current, watchlist, mode, unavailable = false }: { current: Record<string, CurrentSnapshot>; watchlist: string[]; mode: DashboardData['mode']; unavailable?: boolean }) {
+export function ResearchQueueView({ current, watchlist, mode, unavailable = false, questions }: { current: Record<string, CurrentSnapshot>; watchlist: string[]; mode: DashboardData['mode']; unavailable?: boolean; /** The questions kept under the other half of Saved: how many are open, and how to show them. Left out where there are none. */ questions?: { open: number; onShow: () => void } }) {
   const [items, setItems] = useState<SavedItem[] | null>(null);
   // The list could not be read, so an empty one is not called empty. Names already on screen stay, unless their reader has gone.
   const [unread, setUnread] = useState(false);
@@ -166,9 +166,11 @@ export function ResearchQueueView({ current, watchlist, mode, unavailable = fals
         {listNotices}
         <section className="terminal-panel grid justify-items-center rounded-panel p-[24px] text-center">
           <IconTile icon={Bookmark} />
-          <p className="mt-[10px] text-body font-semibold text-ink">Nothing saved yet.</p>
+          <p className="mt-[10px] text-body font-semibold text-ink">{questions ? 'No names saved yet.' : 'Nothing saved yet.'}</p>
+          {questions?.open ? <p className="mt-1 text-sub text-ink-2">You have {questions.open} saved {questions.open === 1 ? 'question' : 'questions'}.</p> : null}
           <p className="mt-1 text-sub text-ink-3">Save a name to see what changes after.</p>
-          <Action wide href="/radar" className="mt-[16px] max-w-sm">Find a name</Action>
+          {questions?.open ? <Action wide onClick={questions.onShow} className="mt-[16px] max-w-sm">{questions.open === 1 ? 'See your question' : 'See your questions'}</Action> : null}
+          <Action wide quiet={Boolean(questions?.open)} href="/radar" className={`${questions?.open ? 'mt-[8px]' : 'mt-[16px]'} max-w-sm`}>Find a name</Action>
         </section>
         <SourceLine words="Tap the bookmark on any name to save it." href={howItWorks('watchlistPortfolio')} />
       </>

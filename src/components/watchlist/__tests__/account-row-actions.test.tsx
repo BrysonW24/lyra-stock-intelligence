@@ -97,4 +97,43 @@ describe('an account watch row', () => {
     await waitFor(() => expect(refresh).toHaveBeenCalled());
     expect(sent).toEqual([{ method: 'DELETE', body: { id: 'row-1' } }]);
   });
+
+  /** Remove pressed on an open row, with one answer from the server for each press. */
+  function removeWith(...answers: Array<() => Promise<Response>>) {
+    refresh.mockClear();
+    const answer = vi.fn(async () => answers.shift()!());
+    vi.stubGlobal('fetch', async (url: string) => (url === '/api/watchlist' ? answer() : new Response(JSON.stringify({ ok: true }))));
+    render(page());
+    fireEvent.click(screen.getByRole('button', { name: 'NVDA details' }));
+    const press = () => fireEvent.click(screen.getByRole('button', { name: 'Stop watching NVDA' }));
+    press();
+    return { answer, press };
+  }
+  const says = (body: object, status: number) => async () => new Response(JSON.stringify(body), { status });
+  const NOT_CONFIRMED = 'Lyra could not confirm NVDA was removed, so press Remove again to be sure.';
+
+  it('says a removal with no answer is not confirmed, and a second press settles it', async () => {
+    const { answer, press } = removeWith(async () => { throw new TypeError('Failed to fetch'); }, says({ ok: true }, 200));
+    expect((await screen.findByRole('alert')).textContent).toBe(NOT_CONFIRMED);
+    expect(refresh).not.toHaveBeenCalled();
+    press();
+    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+    expect(answer).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it.each([
+    ['the database gave no clear answer', { ok: false, unsure: true, error: 'x' }, 502],
+    ['the server broke', { ok: false, error: 'x' }, 500],
+  ])('reads the page again when %s, and does not call it failed', async (_, body, status) => {
+    removeWith(says(body, status));
+    expect((await screen.findByRole('alert')).textContent).toBe(NOT_CONFIRMED);
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives the reason for a removal that was refused, and leaves the page as it is', async () => {
+    removeWith(says({ ok: false, error: 'Could not remove that name, try again.' }, 400));
+    expect((await screen.findByRole('alert')).textContent).toBe('Could not remove that name, try again.');
+    expect(refresh).not.toHaveBeenCalled();
+  });
 });
