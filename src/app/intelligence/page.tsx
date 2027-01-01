@@ -35,7 +35,7 @@ export default async function IntelligencePage({ searchParams }: { searchParams?
 
   return (
     <AppShell data={data}>
-      <div className="mx-auto max-w-3xl space-y-[12px] pb-28 xl:max-w-none xl:pb-6">
+      <div data-follows-text className="mx-auto max-w-3xl space-y-[12px] pb-28 xl:max-w-none xl:pb-6">
         <PageHeader title="News that matters" sub={intel.source === 'unavailable' ? 'Could not load' : 'On the names Lyra scans'} backHref="/" />
         {intel.source === 'unavailable' ? (
           // Try again on one name's stories comes back to that name.

@@ -572,7 +572,7 @@ pre[class*='font-mono'] {
 /*
  * Larger text (src/lib/text-size.ts). When the reader's phone or browser asks for larger text, <html> says so and how much,
  * and a page marked `data-follows-text` grows its words with it. Home, a stock's page and every page under it, Market, How Lyra's AI works, Plan a trade, Sold shares, What's new, Charts, Setup, Radar, Portfolio, the watchlist, Ask as a page, Saved, Updates,
- * Account with every page under it, Settings, Calculators, Guides, Goal, New listings, Calendar, Small caps, World, Economy, Commodities, signing in, Support, the legal pages and the briefing sign-up with every page under them, Track record, Well-known investors, Smart Money, Company filings and Supply chains with every page under them, Themes with every page under it, New evidence, Compare names, What Lyra found, Insiders and expansion, Company figures, and Portfolio's After tax and Index fund or stocks are marked so far, and so are the shared sheet and side panel, over any page; the bars and every other page keep their size. Nothing here applies at the usual size. Big figures and titles grow less, as
+ * Account with every page under it, Settings, Calculators, Guides, Goal, New listings, Calendar, Small caps, World, Economy, Commodities, signing in, Support, the legal pages and the briefing sign-up with every page under them, Track record, Well-known investors, Smart Money, Company filings and Supply chains with every page under them, Themes with every page under it, New evidence, News that matters, Latest news, AI Briefing, Today in the market, US government contracts, Rising names, the Connections map, Stored data, Your activity, Compare names, What Lyra found, Insiders and expansion, Company figures, and Portfolio's After tax and Index fund or stocks are marked so far, and so are the shared sheet and side panel, over any page; the bars and every other page keep their size. Nothing here applies at the usual size. Big figures and titles grow less, as
  * Apple's do, so an amount still fits a phone. A drawn chart keeps its own labels: its figures are also in words.
  */
 [data-follows-text] { --lyra-text: var(--lyra-phone-text, 1); }
@@ -607,7 +607,7 @@ html[data-larger-text] [data-follows-text] [data-chosen-row] > [data-row-price] 
 html[data-larger-text] [data-follows-text] [data-day-row] { flex-wrap: wrap; row-gap: 4px; }
 html[data-larger-text] [data-follows-text] [data-day-row] > :nth-child(2) { min-width: min(calc(100% - 76px), calc(160px * var(--lyra-text))); }
 html[data-larger-text] [data-follows-text] [data-day-row] > time { margin-left: auto; }
-/* A theme's facts: the words keep room to be read, a figure that does not fit beside them goes under them, and a date box grows with its day. */
+/* A theme's facts, a headline with its price, a contract: the words keep room to be read, a figure that does not fit beside them goes under them, and a date box grows with its day. */
 html[data-larger-text] [data-follows-text] [data-fact-row] { flex-wrap: wrap; row-gap: 4px; }
 html[data-larger-text] [data-follows-text] [data-fact-row] > [data-row-words] { min-width: min(calc(100% - 76px), calc(160px * var(--lyra-text))); }
 html[data-larger-text] [data-follows-text] [data-fact-row] > [data-row-figure] { margin-left: auto; max-width: 100%; }

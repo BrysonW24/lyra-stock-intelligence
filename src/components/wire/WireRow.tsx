@@ -36,11 +36,11 @@ export function WireRow({ item, price, zone, picked = false, fresh = false, onOp
     <>
       {item.ticker ? (
         <>
-          <span className="flex items-center gap-[12px]">
+          <span data-name-row className="flex items-center gap-[12px]">
             <LogoTile symbol={item.ticker} name={item.company} />
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-body font-semibold text-ink">{item.ticker}</span>{' '}
-              {item.company ? <span className="block truncate text-xs text-ink-3">{item.company}</span> : null}
+              <span data-whole-line className="block truncate text-body font-semibold text-ink">{item.ticker}</span>{' '}
+              {item.company ? <span data-whole-line className="block truncate text-xs text-ink-3">{item.company}</span> : null}
             </span>{' '}
             {price ? (
               <span className="shrink-0 text-right font-mono tabular-nums">
