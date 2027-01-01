@@ -202,6 +202,7 @@ function filings(input: MarketInputs, ms: number): FullSection {
             meta: words(`At ${sessionLabel(f.period_end).replace(/^\w+,? /, '')}`, `${prior.toFixed(1)}% of reported share value in the prior quarter`), url,
           } as FullRow }];
         }
+        if (p.comparison_verified === false && (p.action === 'increase' || p.action === 'reduce')) return [];
         const did = DID[p.action];
         const share = finite(p.weight_pct);
         return did && p.symbol && valid(p.symbol) && share !== null && share >= 0.1 && share <= 100 ? [{ at: f.filing_date, share, row: { kind: 'story', title: `${firm} ${did} ${p.symbol}`, meta: words(`At ${sessionLabel(f.period_end).replace(/^\w+,? /, '')}`, `${share.toFixed(1)}% of its reported shares`), url } as FullRow }] : [];

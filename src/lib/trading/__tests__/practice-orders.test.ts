@@ -1917,6 +1917,46 @@ describe('a loss past everything they had', () => {
   });
   const again = (id = ACCOUNT_ID) => ask<{ lines?: string[] }>({ action: 'start_again', account: id });
 
+  it('does not restart with a zero sale value when a rate disappears after the account read', async () => {
+    await account();
+    const money = await import('../paper-money');
+    const repo = await import('../paper-account-repo');
+    const read = repo.getPaperAccountSummaryAuthAware;
+    const rates = vi.spyOn(money, 'paperRates');
+    const summary = vi.spyOn(repo, 'getPaperAccountSummaryAuthAware').mockImplementation(async (...args) => {
+      const complete = await read(...args);
+      rates.mockResolvedValueOnce({ perUnit: () => null, used: [] });
+      return complete;
+    });
+    try {
+      expect(await again()).toMatchObject({ ok: false });
+      expect(rowsOf('paper_positions')).toHaveLength(1);
+      expect(rowsOf('paper_accounts')).toHaveLength(1);
+    } finally {
+      summary.mockRestore();
+      rates.mockRestore();
+    }
+    expect(await again()).toMatchObject({ ok: true });
+  });
+
+  it('leaves the account available to retry when the closing balance excludes a sale', async () => {
+    await account();
+    const repo = await import('../paper-account-repo');
+    const read = repo.getPaperAccountSummaryAuthAware;
+    const summary = vi.spyOn(repo, 'getPaperAccountSummaryAuthAware').mockImplementation(async (...args) => {
+      const value = await read(...args);
+      return value && !value.positions.length ? { ...value, notCounted: ['MSFT'] } : value;
+    });
+    try {
+      expect(await again()).toMatchObject({ ok: false, changed: true });
+      expect(rowsOf('paper_accounts')).toHaveLength(1);
+    } finally {
+      summary.mockRestore();
+    }
+    expect(await again()).toMatchObject({ ok: true });
+    expect(rowsOf('paper_accounts')).toHaveLength(2);
+  });
+
   it('shows the practice cash below nought and takes no new trade', async () => {
     expect((await account()).belowNought).toBe(-94.4);
     expect((await shortView()).outcome).toMatchObject({ state: 'closed', lost: 1211.4, below: { had: 1117, lost: 1211.4, now: -94.4, currency: 'USD' } });

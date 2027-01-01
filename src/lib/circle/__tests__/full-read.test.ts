@@ -79,6 +79,16 @@ describe('the market part of the Full read', () => {
     expect(foot(listing('One', { source_name: null }))).toEqual(['Where these came from was not recorded.']);
   });
 
+  it('does not describe an unchecked split as a purchase or sale in a briefing', () => {
+    const position = { name: 'Company', symbol: 'TSM', action: 'increase', weight_pct: 7.9, cusip: '1' };
+    const funds = [fund([
+      { ...position, comparison_verified: false },
+      { ...position, symbol: 'NVDA', cusip: '2', action: 'reduce', comparison_verified: false },
+      { ...position, symbol: 'AMD', cusip: '3', comparison_verified: true },
+    ])];
+    expect(said(byId(market({ funds }), 'filings')!)).toEqual(['Coatue Management added to AMD | At 30 Sep · 7.9% of its reported shares']);
+  });
+
   it('says a fund position is as it stood when the quarter ended', () => {
     const funds = [fund([{ symbol: 'TSM', action: 'increase', weight_pct: 7.9, name: 'TSM', cusip: '1' }, { symbol: 'NVDA', action: 'hold', weight_pct: 9, name: 'NVDA', cusip: '2' }] as FilingRow['positions'])];
     const section = byId(market({ funds }), 'filings')!;

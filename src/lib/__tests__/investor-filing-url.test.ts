@@ -16,6 +16,19 @@ describe('the filing link', () => {
     expect(edgarFilingUrl('../x', '0000950123-25-011557')).toBeNull();
   });
 
+  it.each(['increase', 'reduce'])('reports the position without an unverified %s', (action) => {
+    const roster = getInvestors()[0];
+    const held = { cusip: '000000001', name: 'Test Co', symbol: 'TEST', weight_pct: 8, action, shares: 150, prev_shares: 100 };
+    const position = (verified: boolean) => investorFromFiling(roster, {
+      manager_id: roster.id, period_end: '2026-09-30', filing_date: '2026-11-14', form: '13F-HR', cik: '1067983',
+      accession: '0000950123-26-011557', positions: [{ ...held, comparison_verified: verified }], options: [],
+    }).moves[0];
+    expect(position(false)).toMatchObject({ action: 'listed', shares: 150 });
+    expect(position(false)).not.toHaveProperty('changePct');
+    expect(position(false)).not.toHaveProperty('sharesBefore');
+    expect(position(true)).toMatchObject({ action, sharesBefore: 100 });
+  });
+
   it('puts the link on the manager read from a filing', () => {
     const roster = getInvestors()[0];
     const row = { manager_id: roster.id, period_end: '2026-09-30', filing_date: '2026-11-14', form: '13F-HR', cik: '1067983', accession: '0000950123-26-011557', positions: [], options: [] };
