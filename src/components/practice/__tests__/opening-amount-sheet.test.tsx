@@ -41,7 +41,7 @@ describe('what a practice account starts with', () => {
     fireEvent.change(box, { target: { value: '8,000' } });
     fireEvent.click(screen.getByRole('button', { name: 'Start with US$8,000' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(sent.mock.calls.map(([address, init]) => [address, init.body])).toEqual([['/api/trading/paper-account', '{"startWith":8000}']]);
+    expect(sent.mock.calls.map(([address, init]) => [init.method, address, init.body])).toEqual([['PATCH', '/api/trading/paper-account', '{"startWith":8000}']]);
     expect(screen.getByText('You start with US$8,000')).toBeTruthy();
     expect(screen.getByText('US$8,000.00')).toBeTruthy();
   });

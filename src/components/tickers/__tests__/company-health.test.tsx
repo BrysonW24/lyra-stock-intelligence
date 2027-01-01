@@ -11,7 +11,8 @@ import { SCANNED_NAMES } from '@/lib/sec/names';
 import { CompanyHealth } from '../CompanyHealth';
 
 /** Made-up companies: ZZQ files yearly accounts, ZZF (a fund) files none. The figures are samples. */
-const YEAR = new Date().getUTCFullYear() - 1;
+// The newest year whose report (3 February of the next) is already out: a filing with a later day is not read.
+const YEAR = new Date(Date.now() - 60 * 86_400_000).getUTCFullYear() - 1;
 const flow = (...vals: number[]) => ({
   units: { USD: vals.map((val, back) => ({ start: `${YEAR - back}-01-01`, end: `${YEAR - back}-12-31`, val, filed: `${YEAR + 1}-02-03`, form: '10-K', fp: 'FY' })) },
 });

@@ -201,6 +201,14 @@ describe('the numbered dots on the line and at the start of the rows', () => {
     expect(screen.getByTestId('ticker-what-is-new').querySelector('[data-no-dot]')).toBeNull();
   });
 
+  it('names no row in the key where the page has no What is new card', async () => {
+    mocks.read.mockResolvedValue({ NWR: [BUY] });
+    mocks.closes.mockResolvedValue(CLOSES);
+    render(await HowItIsDoing({ symbol: 'NWR', rowsShown: false }));
+    expect(screen.getByRole('list', { name: 'Lines in the chart' }).textContent).toContain('1What happened that day');
+    expect(screen.queryByText('Its row under What is new')).toBeNull();
+  });
+
   it('a stock with nothing new has no dots and no dot in the legend', async () => {
     mocks.read.mockResolvedValue({});
     mocks.closes.mockResolvedValue(CLOSES);

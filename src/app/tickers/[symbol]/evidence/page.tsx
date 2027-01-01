@@ -22,18 +22,20 @@ export default async function EvidencePage(props: EvidencePageProps) {
   const symbol = await nameOf(props);
   const data = await getDashboardData();
   const signal = data.signals.find((row) => row.symbol.toUpperCase() === symbol);
+  // Scanned, but its last price is too old for a row: what Lyra has read of it is still here.
+  const late = data.late?.find((name) => name.symbol === symbol);
   // A failed read has no rows either, and is not the same as a name that is not scanned.
   const none =
     data.unavailable ? null
     : data.mode === 'demo' || signal?.sample ? 'Sample data has no evidence behind it.'
     : data.mode !== 'supabase' ? 'This copy of Lyra keeps no evidence.'
-    : !signal ? `Lyra does not scan ${symbol}.`
+    : !signal && !late ? `Lyra does not scan ${symbol}.`
     : null;
   const evidence = data.unavailable ? 'unread' : none === null ? await readEvidenceOnce(symbol) : null;
   return (
     <AppShell data={data}>
-      <div className="grid gap-[12px] pb-28 xl:pb-6" data-testid="evidence-screen">
-        <EvidenceHead symbol={symbol} companyName={signal?.companyName} />
+      <div className="grid gap-[12px] pb-28 xl:pb-6" data-follows-text data-testid="evidence-screen">
+        <EvidenceHead symbol={symbol} companyName={signal?.companyName ?? late?.companyName} />
         {none ? <Notice headline="There is nothing to show here." lines={[none]} /> : evidence === 'unread' ? <EvidenceUnread /> : <EvidenceScreen evidence={evidence} />}
       </div>
     </AppShell>

@@ -19,7 +19,7 @@ export default function LessonError({ error, reset }: { error: Error & { digest?
 
   if (gone) return <AppErrorBoundary error={error} reset={reset} />;
   return (
-    <main className="mx-auto grid max-w-xl gap-[12px] px-[16px] py-[12px]">
+    <main data-follows-text className="mx-auto grid max-w-xl gap-[12px] px-[16px] py-[12px]">
       <LessonHead />
       <Notice kind="trouble" headline="This lesson did not load." lines={['Your place is kept.']} />
       <Action quiet wide onClick={reset}>

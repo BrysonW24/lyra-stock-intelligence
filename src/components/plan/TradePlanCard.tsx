@@ -86,6 +86,8 @@ export interface PlanSymbolContext {
 interface Props {
   /** Names the reader holds or watches (account mode; Solo reads its own from this browser). */
   mine?: readonly string[];
+  /** The US names with no new price. One over five days old is in no list, though Lyra scans it. */
+  late?: readonly string[];
   symbols: PlanSymbolContext[];
   /** Each name's last 30 days of closes, still being read: the list opens without them. */
   lines?: Promise<ScanLines>;
@@ -220,7 +222,7 @@ export function heldIn(currency: string, holdings: readonly LocalHolding[], clos
   return { value: unvalued > 0 ? undefined : Math.round(sum * 100) / 100, unvalued, byName };
 }
 
-export function TradePlanCard({ symbols, lines, emptyWhy, onlySamples, defaultAccountSize, baseCurrency, defaultMaxPositionPct, hasCapitalOnFile, cashWithoutCurrency = false, heldValue, unvaluedHoldings = 0, heldByName, heldNames = NO_NAMES, allNames = false, soloMode = false, mine = NO_NAMES }: Props) {
+export function TradePlanCard({ symbols, late = NO_NAMES, lines, emptyWhy, onlySamples, defaultAccountSize, baseCurrency, defaultMaxPositionPct, hasCapitalOnFile, cashWithoutCurrency = false, heldValue, unvaluedHoldings = 0, heldByName, heldNames = NO_NAMES, allNames = false, soloMode = false, mine = NO_NAMES }: Props) {
   const sorted = useMemo(() => [...symbols].sort((a, b) => a.symbol.localeCompare(b.symbol)), [symbols]);
   // The reader's own names lead the list. Solo keeps them in this browser, so they are read after mount.
   const [ownNames, setOwnNames] = useState<readonly string[]>(mine);
@@ -259,7 +261,10 @@ export function TradePlanCard({ symbols, lines, emptyWhy, onlySamples, defaultAc
   const yours = sorted.filter((s) => own.has(s.symbol.toUpperCase()));
   const others = sorted.filter((s) => !own.has(s.symbol.toUpperCase()));
   const listed = new Set(sorted.map((s) => s.symbol.toUpperCase()));
-  const notScanned = [...own].filter((name) => !listed.has(name)).sort();
+  const unlisted = [...own].filter((name) => !listed.has(name)).sort();
+  // Scanned, but its last price is too old to plan from.
+  const noNewPrice = unlisted.filter((name) => late.includes(name));
+  const notScanned = unlisted.filter((name) => !late.includes(name));
   const [manualPrice, setManualPrice] = useState<string | null>(null);
   const [stopPrice, setStopPrice] = useState<number | string>('');
   const [targetPrice, setTargetPrice] = useState<number | string>('');
@@ -498,11 +503,11 @@ export function TradePlanCard({ symbols, lines, emptyWhy, onlySamples, defaultAc
     // The day is said for the names on screen: New York and Sydney can close on different days.
     const priced = markSourceWords(sessionsBehind(onScreen));
     return (
-      <div className="mx-auto max-w-2xl space-y-3 pb-28 text-ink xl:pb-6">
+      <div data-follows-text className="mx-auto max-w-2xl space-y-3 pb-28 text-ink xl:pb-6">
         {allNames
           ? header('Other names Lyra scans', names(others.length), { backHref: '/plan' })
           : header('Plan a trade', 'Sizing from your own numbers', { backHref: '/' })}
-        <div className="flex items-center gap-2">
+        <div data-segments className="flex items-center gap-2">
           <label className="flex min-h-[44px] min-w-0 flex-1 items-center gap-2 rounded-control border border-line-strong bg-panel px-[12px] focus-within:border-blue focus-within:ring-4 focus-within:ring-blue-tint">
             <Search aria-hidden size={18} className="shrink-0 text-ink-3" />
             <span className="sr-only">Ticker or company</span>
@@ -537,11 +542,14 @@ export function TradePlanCard({ symbols, lines, emptyWhy, onlySamples, defaultAc
             : <PickCard title="Scanned names" label="Scanned names" names={remaining} lines={closes} onPick={onPickSymbol} />
         )}
         {query && !results.length && <p className="text-sub text-ink-3">{valid ? `Use your own price for ${ticker}.` : 'Enter a ticker of up to 12 letters, digits, dots or dashes.'}</p>}
-        {!query && !allNames && notScanned.length > 0 && (
-          <p className="break-words text-xs text-ink-3" data-not-scanned>
-            {notScanned.join(', ')} {notScanned.length === 1 ? 'is' : 'are'} not in this list: Lyra does not scan {notScanned.length === 1 ? 'it' : 'them'}. Type {notScanned.length === 1 ? 'it' : 'one'} in the box above to plan from your own entry price.
+        {query || allNames ? null : [
+          { names: notScanned, why: 'Lyra does not scan', 'data-not-scanned': true },
+          { names: noNewPrice, why: 'Lyra has no new price for', 'data-no-new-price': true },
+        ].map(({ names, why, ...mark }) => names.length === 0 ? null : (
+          <p key={why} className="break-words text-xs text-ink-3" {...mark}>
+            {names.join(', ')} {names.length === 1 ? 'is' : 'are'} not in this list: {why} {names.length === 1 ? 'it' : 'them'}. Type {names.length === 1 ? 'it' : 'one'} in the box above to plan from your own entry price.
           </p>
-        )}
+        ))}
         <SourceLine source={priced ? `${priced} · ${NO_TRADES}` : SUMS} href={howItWorks('plan')} />
       </div>
     );
@@ -639,7 +647,7 @@ export function TradePlanCard({ symbols, lines, emptyWhy, onlySamples, defaultAc
   ] as const;
 
   return (
-    <div className="mx-auto max-w-2xl space-y-3 pb-28 text-ink lg:max-w-[1160px] xl:pb-6">
+    <div data-follows-text className="mx-auto max-w-2xl space-y-3 pb-28 text-ink lg:max-w-[1160px] xl:pb-6">
       {header('Plan a trade', undefined, { onBack: () => setChoosing(true) })}
       {/* On a phone one column, in reading order. On a laptop the prices, the size and the next step are on the left and
           the pictures on the right, over both rows of the left. */}
@@ -649,6 +657,7 @@ export function TradePlanCard({ symbols, lines, emptyWhy, onlySamples, defaultAc
             type="button"
             aria-label={`Change ticker, currently ${symbol}`}
             onClick={() => setChoosing(true)}
+            data-name-row
             className="terminal-panel flex min-h-[52px] w-full items-center gap-[12px] rounded-panel px-[16px] py-[12px] text-left"
           >
             <LogoTile symbol={symbol} name={ctx?.name} />
@@ -768,7 +777,7 @@ export function TradePlanCard({ symbols, lines, emptyWhy, onlySamples, defaultAc
                     {showBook && <Row label="Invested across your book, after" value={`${plan.portfolioHeatPct}%`} />}
                     {showTheme && <Row label="In this theme" value={`${plan.themeExposurePct}%`} />}
                     <Link prefetch={false} href="/track-record" className="block min-h-[48px] py-2 text-sub">
-                      <span className="flex items-center gap-3">
+                      <span data-name-row="first" className="flex items-center gap-3">
                         <span className="min-w-0 flex-1">
                           <b className="block font-semibold text-ink">{ctx?.history ? 'Separate past setups' : 'Average result per trade'}</b>
                           <span className="block text-xs text-ink-3">{ctx?.history ? 'After costs, 20 days on' : 'Measured from past signals'}</span>
@@ -880,17 +889,19 @@ export function TradePlanCard({ symbols, lines, emptyWhy, onlySamples, defaultAc
 /** A figure row. `sub` sits under the value, as drawn for "0.6% of the account". `plain` is the quiet label over a picture. */
 function Row({ label, value, sub, loss = false, plain = false }: { label: string; value: string; sub?: string; loss?: boolean; plain?: boolean }) {
   const tone = loss ? 'text-negative-soft' : plain ? 'font-semibold text-ink' : 'text-ink-2';
+  // With larger text a value made of words ("Add a stop and a target") may take two lines.
+  const words = /^[A-Z][a-z]/.test(value) ? '' : undefined;
   return (
     // The label gives way and wraps between words; a figure is never split ("97.56" over "%" at 320).
-    <div className={`flex items-center justify-between gap-3 text-sub ${plain ? 'min-h-[40px] py-[6px]' : 'min-h-[48px] py-2'}`}>
+    <div data-name-row className={`flex items-center justify-between gap-3 text-sub ${plain ? 'min-h-[40px] py-[6px]' : 'min-h-[48px] py-2'}`}>
       <span className={`min-w-0 ${plain ? 'text-ink-2' : 'font-semibold text-ink'}`}>{label}</span>
       {sub ? (
         <span className="text-right">
-          <span className={`block whitespace-nowrap tabular-nums ${tone}`}>{value}</span>
+          <span data-whole-line={words} className={`block whitespace-nowrap tabular-nums ${tone}`}>{value}</span>
           <span className="block text-xs text-ink-3">{sub}</span>
         </span>
       ) : (
-        <span className={`whitespace-nowrap text-right tabular-nums ${tone}`}>{value}</span>
+        <span data-whole-line={words} className={`whitespace-nowrap text-right tabular-nums ${tone}`}>{value}</span>
       )}
     </div>
   );

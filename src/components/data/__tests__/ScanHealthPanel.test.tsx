@@ -69,3 +69,40 @@ it('says how many names are not up to date, and only on a partial scan', () => {
   render(<ScanHealthPanel scan={{ ...unknown, status: 'partial', enabled: 99 }} />);
   expect(screen.queryByText(/had no new price/)).toBeNull();
 });
+
+describe('a new bar has closed and the scan that scores it has not finished', () => {
+  // 1 January 2027, 4:31am in Sydney: the 11:30 bar closed at 12:30 in New York, and the last scan finished at 12:24.
+  const waiting: ScanHealth = {
+    ...unknown, status: 'delayed', completedAt: '2026-12-31T17:24:36Z', checkedAt: '2026-12-31T17:31:00Z',
+    barAt: '2026-12-31T15:30:00.000Z', expectedBarAt: '2026-12-31T16:30:00.000Z', enabled: 98, verifiedScores: 98,
+  };
+  const heading = (scan: ScanHealth) => {
+    cleanup();
+    render(<ScanHealthPanel scan={scan} />);
+    return screen.getByRole('heading').textContent;
+  };
+
+  it('says the next scan is due, and never that it is late or current', () => {
+    expect(heading(waiting)).toBe('US hourly scan · Next scan due');
+    expect(screen.getByText('The next scan will score the newest hourly bar, usually within half an hour.')).toBeTruthy();
+    expect(screen.queryByText(/behind|delayed|current/i)).toBeNull();
+    expect(screen.getByText(/Price bar opened/).querySelector('time')?.dateTime).toBe(waiting.barAt);
+  });
+
+  it('says delayed once half an hour has gone by', () => {
+    expect(heading({ ...waiting, checkedAt: '2026-12-31T17:59:59Z' })).toBe('US hourly scan · Next scan due');
+    expect(heading({ ...waiting, checkedAt: '2026-12-31T18:00:00Z' })).toBe('US hourly scan · Delayed');
+    expect(screen.getByText('The scan is running behind the hourly schedule.')).toBeTruthy();
+  });
+
+  it('says delayed when a scan has finished since and brought no new bar, and when it is the scan that is old', () => {
+    expect(heading({ ...waiting, completedAt: '2026-12-31T17:30:30Z', checkedAt: '2026-12-31T17:31:00Z' })).toBe('US hourly scan · Delayed');
+    expect(heading({ ...waiting, barAt: waiting.expectedBarAt })).toBe('US hourly scan · Delayed');
+  });
+
+  it('leaves every other state alone', () => {
+    expect(heading({ ...waiting, status: 'stale' })).toBe('US hourly scan · Stale');
+    expect(heading({ ...waiting, status: 'partial' })).toBe('US hourly scan · Partial');
+    expect(heading({ ...waiting, status: 'failed' })).toBe('US hourly scan · Failed');
+  });
+});

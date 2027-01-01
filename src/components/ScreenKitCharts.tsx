@@ -317,7 +317,7 @@ export function MoveBars({ rows, label, words = false, whole = false }: { rows: 
         const width = span > 0 ? (Math.abs(value) / span) * 100 : 0;
         const tone = plain ? 'text-ink' : value > 0 ? 'text-positive' : value < 0 ? 'text-negative-soft' : 'text-ink';
         return (
-          <li key={name} data-picked={picked || undefined} className={`col-span-full grid min-h-[28px] grid-cols-subgrid items-center${picked ? ' rounded-[4px] bg-blue-tint' : ''}`}>
+          <li key={name} data-pair-row data-picked={picked || undefined} className={`col-span-full grid min-h-[28px] grid-cols-subgrid items-center${picked ? ' rounded-[4px] bg-blue-tint' : ''}`}>
             <span className="inline-flex min-w-0 items-center gap-[6px] font-semibold text-ink">
               {lead}
               {slot === undefined ? null : <span aria-hidden className={`h-[10px] w-[10px] shrink-0 rounded-full ${look(slot).bg}`} />}
@@ -596,6 +596,7 @@ const PRESS_AREA =
  * top half of the plot, over it in the lower half. They sit in a row across the plot, beside the mark and not inside
  * it: the room either side of them is shared in the mark's own proportion, so they stay over the mark, never leave the
  * plot, and a long line wraps at the plot's width (Lyra-marketing, 24 Dec 2026: at 320 they ran off the card).
+ * The plot is `isolate`: the words are over everything in it, and never over a bar that stays in view as the page moves.
  */
 export function MarkWords({ left, down, title, detail }: { left: number; down: number; title: string; detail?: string }) {
   const under = down < 50;
@@ -727,7 +728,7 @@ export function AgainstIndexChart({
   };
   return (
     <div className={`pb-[24px] pr-[48px] ${over ? 'pt-[40px]' : ''}`}>
-      <div className="relative h-[112px]">
+      <div className="relative isolate h-[112px]">
         <svg role="img" aria-label={label} viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 h-full w-full overflow-visible">
           {between ? (
             <defs>
@@ -1039,7 +1040,7 @@ export type ChartPin = { at: number; title: string; detail?: string; href?: stri
  */
 export function NumberDot({ number, on = false }: { number: number; on?: boolean }) {
   return (
-    <span aria-hidden data-number-dot={number} className={`grid h-[20px] min-w-[20px] shrink-0 place-items-center rounded-full border-2 border-panel bg-ink px-[2px] text-small font-semibold leading-none tabular-nums text-panel ${on ? 'ring-[3px] ring-blue' : ''}`}>
+    <span aria-hidden data-number-dot={number} data-keeps-size className={`grid h-[20px] min-w-[20px] shrink-0 place-items-center rounded-full border-2 border-panel bg-ink px-[2px] text-small font-semibold leading-none tabular-nums text-panel ${on ? 'ring-[3px] ring-blue' : ''}`}>
       {number}
     </span>
   );

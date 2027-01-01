@@ -8,6 +8,7 @@ import { scoreCadenceShort } from '@/lib/format';
 import { howItWorks } from '@/lib/how-it-works-links';
 import { lastCloseWords } from '@/lib/price-as-of';
 import { SCORE_BANDS_LINES } from '@/lib/score-bands';
+import { noNewPriceWords } from '@/components/watchlist/late-rows';
 
 /** Where the add form is, and its first box. */
 const ADD_FORM = 'watch-rule';
@@ -56,13 +57,24 @@ export function useWatchFormMore(): boolean {
   return formMore;
 }
 
+/** The names with no new price, and how many of the list have one. */
+export interface BehindCount { moved: number; of: number; names: readonly string[] }
+
 /** What the line under the list says, and which part of How it works explains it. */
-export function watchlistSource({ closeDay, from, formMore, soloMode, news }: { /** "News not counted for BHP.AX", where the list has such a name. */ news?: string | null; closeDay: string | null; /** Where the prices came from. Left out when none is shown. */ from?: string; formMore: boolean; soloMode: boolean }): { lines: readonly string[]; href: string } {
+export function watchlistSource({ closeDay, from, formMore, soloMode, news, behind }: { behind?: BehindCount; /** "News not counted for BHP.AX", where the list has such a name. */ news?: string | null; closeDay: string | null; /** Where the prices came from. Left out when none is shown. */ from?: string; formMore: boolean; soloMode: boolean }): { lines: readonly string[]; href: string } {
   // While More is open the score bands are added; where the prices are from, and their day, stays.
-  if (formMore) return { lines: [...(closeDay ? [`${lastCloseWords(closeDay, from)}.`] : from ? [`Prices from ${from}.`] : []), ...SCORE_BANDS_LINES], href: howItWorks('score') };
+  const late = behind ? noNewPriceWords(behind.names) : null;
+  const source = from ? [`Prices from ${from}.`] : [];
+  // A name with no price at all did not move either, and its own row says so: here it is only counted.
+  const unpriced = behind ? behind.of - behind.moved - behind.names.length : 0;
+  const rest = unpriced > 0 ? [`${unpriced} ${unpriced === 1 ? 'other has' : 'others have'} no price.`] : [];
+  // With a name left behind, one day is not every price's: the line says how many moved to it, and who did not.
+  const prices = late ? [...(closeDay && behind ? [`${behind.moved} of your ${behind.of} moved to ${closeDay}.`] : []), late, ...rest, ...source]
+    : closeDay ? [`${lastCloseWords(closeDay, from)}.`] : source;
+  if (formMore) return { lines: [...prices, ...SCORE_BANDS_LINES], href: howItWorks('score') };
   const counted = news ? [`${news}.`] : [];
-  if (closeDay) return { lines: [...counted, `${lastCloseWords(closeDay, from)}.`], href: howItWorks('watchlistPortfolio') };
-  return { lines: [...counted, ...(from ? [`Prices from ${from}.`] : []), `${scoreCadenceShort(soloMode)}.`], href: howItWorks('pipeline') };
+  if (closeDay) return { lines: [...counted, ...prices], href: howItWorks('watchlistPortfolio') };
+  return { lines: [...counted, ...prices, `${scoreCadenceShort(soloMode)}.`], href: howItWorks('pipeline') };
 }
 
 /**
@@ -70,9 +82,9 @@ export function watchlistSource({ closeDay, from, formMore, soloMode, news }: { 
  * share one, the score bands while the add form's More is open, otherwise how often scores update.
  * How the score is built, how often it updates and where Solo keeps the list are on How it works.
  */
-export function WatchlistSource({ closeDay, from, soloMode, news }: { closeDay: string | null; from?: string; soloMode: boolean; news?: string | null }) {
+export function WatchlistSource({ closeDay, from, soloMode, news, behind }: { behind?: BehindCount; closeDay: string | null; from?: string; soloMode: boolean; news?: string | null }) {
   const formMore = useWatchFormMore();
-  const { lines, href } = watchlistSource({ closeDay, from, formMore, soloMode, news });
+  const { lines, href } = watchlistSource({ closeDay, from, formMore, soloMode, news, behind });
   return (
     <div className="px-1" data-watchlist-source>
       {/* One sentence to a line; the link follows the last. */}

@@ -5,6 +5,8 @@ import { AskedAbout } from '@/components/emerging-winner/AskedAbout';
 import { MoversStrip } from '@/components/radar/MoversStrip';
 import { Beside, OPENED_COLUMN, useBeside } from '@/components/radar/Beside';
 import { LateSheet, NotRanked, UpToDateLine } from '@/components/radar/LatePrices';
+import { Sentences } from '@/components/Sentences';
+import { TryAgain } from '@/components/TryAgain';
 import { LineRoom, LinedList } from '@/components/radar/LinedList';
 import { scanReasons } from '@/components/radar/scan-reasons';
 import { useIndustryMoves, useScanLines } from '@/components/radar/useScanLines';
@@ -14,6 +16,7 @@ import { WhyItScored, type StatusRecord } from '@/components/radar/WhyItScored';
 import { allDaily, orderWords, rowMove, scannedWords, scoredLabel } from '@/components/radar/words';
 import type { StockDots } from '@/lib/market/dot-plot';
 import type { UpTheList } from '@/lib/market/up-the-list';
+import Link from 'next/link';
 import type { TrackRecordGroup } from '@/lib/track-record';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -240,6 +243,7 @@ export function RadarList({
   portfolioSymbols,
   watchlistSymbols,
   solo,
+  fund = null,
   mode = solo ? 'solo' : 'supabase',
   unavailable = false,
   readAt,
@@ -267,6 +271,8 @@ export function RadarList({
   watchlistSymbols: string[];
   /** No account: Your list and Portfolio are this device's lists. */
   solo: boolean;
+  /** How past Strong setups did against the index fund, in the market test's own words. Left out until the test holds a real result. */
+  fund?: string | null;
   /** The dashboard's own mode. Built-in examples show their made-up price only in 'demo'; beside real rows they show none. */
   mode?: TickerPageMode;
   /** The live read failed. Nothing is drawn in its place. */
@@ -576,7 +582,7 @@ export function RadarList({
     <div className="mx-auto max-w-3xl space-y-3 pb-28 xl:max-w-none xl:pb-6">
       {header}
       {!late || late.old ? null : late.of === null ? (
-        <p data-up-to-date className="text-sub text-ink-2">How many are up to date is not known.</p>
+        <p data-up-to-date className="text-sub text-ink-2"><Sentences plain headline="How many are up to date is not known." lines={['Check the day beside each price.']} /></p>
       ) : (
         <UpToDateLine late={behind.length} of={late.of} onOpen={() => setLateOpen(true)} />
       )}
@@ -647,6 +653,14 @@ export function RadarList({
         // The scan as one bar, to scale: green and amber are the score chip's own colours.
         <section aria-label="Setting up" className={`${panelClass} grid gap-[12px] p-4`}>
           <HeadlineFigure label={scoredLabel(real, readToday)} value={formatNumber(strong, 0)} unit="strong" note={`${formatNumber(forming, 0)} forming · ${formatNumber(neither, 0)} neither`} />
+          {/* v4-18: one line on how past Strong setups did against the fund, given by the page with the list, so nothing moves. */}
+          {fund && !solo ? (
+            <p data-fund-line className="text-[13px] leading-5 text-ink-2">
+              <Link href="/track-record" prefetch={false} aria-label={`${fund.replace(/\.$/, '')}. Open Track Record`} className="inline-flex min-h-11 items-center text-blue-info underline underline-offset-2">
+                {fund}
+              </Link>
+            </p>
+          ) : null}
           <SplitBar
             label={`${strong} strong, ${forming} forming, ${neither} neither`}
             parts={[
@@ -669,7 +683,12 @@ export function RadarList({
 
       {signals.length === 0 ? (
         behind.length > 0
-          ? <Notice headline={`None of the ${formatNumber(late?.of ?? behind.length, 0)} has a new price`} lines={['Older scores are not shown as today’s.']} />
+          ? (
+            <>
+              <Notice headline={`None of the ${formatNumber(late?.of ?? behind.length, 0)} has a new price`} lines={['Older scores are not shown as today’s.']} />
+              <TryAgain />
+            </>
+          )
           : <Notice headline="No names in today's scan" lines={['The scan has not scored any names yet.']} />
       ) : (
         <>

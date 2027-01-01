@@ -18,6 +18,7 @@ import { orderPriceWords } from '@/lib/mark-price';
 import { moneyNamed, wholeMoneyNamed } from '@/lib/money-named';
 import { PAPER_BOT_MAX_SHARES } from '@/lib/trading/paper-bot-link';
 import type { PaperTryChecks, PaperTryFill, PaperTryOffer, PaperTrySize } from '@/lib/trading/paper-try';
+import { isSupabaseConfigured } from '@/lib/supabase/client';
 import type { PracticeLimitOffer } from '@/lib/trading/practice-orders';
 import type { UniverseTicker } from '@/lib/universe';
 import { useUniverseSearch } from '@/lib/use-universe-search';
@@ -165,13 +166,15 @@ function Chosen({ symbol, name, start, market = false, buying, setBuying, onChan
   if (kind === 'market') return <Order symbol={symbol} buying={buying} setBuying={setBuying} onChange={onChange} onKind={() => pick(null)} onPlaced={onPlaced} onClose={onClose} />;
   if (kind === 'limit') return <LimitTicket read={read} again={again} start={start} placing={buying} setPlacing={setBuying} onKind={() => pick(null)} onCompany={onChange} onPlaced={onPlaced} onClose={onClose} />;
   const offer = read.at === 'ready' ? read.offer : null;
+  // A copy of Lyra with no accounts turns a waiting order away before it asks for a price, so none is said to be missing.
+  const unread = read.at === 'reading' ? 'Reading...' : isSupabaseConfigured() ? 'No price read' : 'Price not read yet';
   return (
     <>
       <div className={NAME_WHOLE}>
         <ListCard label="The company">
           {/* The kinds can be picked before the price has come, and without one: each ticket says what it could not read. */}
           {offer ? <TickerRow symbol={offer.symbol} company={offer.company} value={moneyNamed(offer.price, offer.currency)} sub={breakBeforeDay(offer.move.text)} subTone={offer.move.tone} />
-            : <TickerRow symbol={symbol} company={name ?? symbol} value={read.at === 'reading' ? 'Reading...' : 'No price read'} />}
+            : <TickerRow symbol={symbol} company={name ?? symbol} value={unread} />}
         </ListCard>
       </div>
       <TextAction label="Change company" onClick={onChange} />

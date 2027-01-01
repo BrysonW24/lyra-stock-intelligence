@@ -44,13 +44,13 @@ vi.mock('@/lib/supabase/server', () => ({
 }));
 
 import { NextRequest } from 'next/server';
-import { POST } from '@/app/api/trading/paper-account/route';
+import { PATCH, POST } from '@/app/api/trading/paper-account/route';
 import { openingAllowed, readOpening } from '../opening-amount';
 import { OPEN_TICKET } from '../placed-buy';
 
 let visit = 0;
 const start = async (body: unknown) => {
-  const response = await POST(new NextRequest('http://localhost/api/trading/paper-account', { method: 'POST', body: JSON.stringify(body), headers: { 'x-forwarded-for': `203.0.113.${(visit += 1)}` } }));
+  const response = await PATCH(new NextRequest('http://localhost/api/trading/paper-account', { method: 'PATCH', body: JSON.stringify(body), headers: { 'x-forwarded-for': `203.0.113.${(visit += 1)}` } }));
   return { status: response.status, ...((await response.json()) as { ok: boolean; reason?: string }) };
 };
 const mine = () => db.tables.paper_accounts!.find((row) => row.user_id === 'reader-a')!;
@@ -87,6 +87,12 @@ describe('changing what the account starts with', () => {
     expect(await start({ startWith: 8000 })).toEqual({ status: 200, ok: true });
     expect(mine()).toMatchObject({ starting_cash: 8000, current_cash: 8000, currency: 'USD' });
     expect(db.tables.paper_accounts![1]).toMatchObject({ starting_cash: 5000 });
+  });
+
+  it('is its own request: one that reads the account changes nothing, whatever it carries', async () => {
+    const read = await POST(new NextRequest('http://localhost/api/trading/paper-account', { method: 'POST', body: JSON.stringify({ startWith: 8000 }) }));
+    expect(await read.json()).not.toMatchObject({ ok: true });
+    expect(mine()).toMatchObject({ starting_cash: 5000, current_cash: 5000 });
   });
 
   it.each<[string, string, Row]>([

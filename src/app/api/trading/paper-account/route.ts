@@ -1,6 +1,8 @@
 import { after, NextResponse, type NextRequest } from 'next/server';
 import { z } from 'zod';
 import { guardAiRoute } from '@/lib/api/ai-guard';
+import { readTextCapped } from '@/lib/api/size-limit';
+import { answerWithBook, practiceRequestLimit } from '@/lib/trading/device-book';
 import { OPENING_REFUSED, type OpeningChange } from '@/lib/trading/opening-amount';
 import { alertOwner, changeOpeningAmount, SIGN_IN_UNREAD } from '@/lib/trading/paper-account-repo';
 import { readPracticeAccount } from '@/lib/trading/practice-orders';
@@ -10,7 +12,7 @@ export const maxDuration = 30;
 
 /**
  * Paper account analytics - the "where do I view + analyse it" surface for the paper bot.
- * Persisted + durable (per-user, RLS) for a signed-in user; in-memory session summary in demo mode.
+ * Persisted + durable (per-user, RLS) for a signed-in user. With no accounts, POST carries the reader's own book.
  * An account that could not be read is a 503, so the page says so and asks again.
  * Returns open positions marked to the latest scan price, with simulated unrealised P/L.
  * Waiting orders are brought up to date first, which can save a pretend buy: opening the account is when Lyra looks.
@@ -26,6 +28,19 @@ export async function GET() {
   return summary ? NextResponse.json(summary) : NextResponse.json({ ok: false }, { status: 503 });
 }
 
+/** The same, for a reader whose practice trades are kept in their own browser: POST { book }. */
+export async function POST(request: NextRequest) {
+  const raw = await readTextCapped(request, practiceRequestLimit());
+  if (raw === null) return NextResponse.json({ ok: false }, { status: 413 });
+  let sent: { book?: unknown } | null;
+  try {
+    sent = JSON.parse(raw) as typeof sent;
+  } catch {
+    return NextResponse.json({ ok: false }, { status: 400 });
+  }
+  return answerWithBook(sent?.book, GET);
+}
+
 const Asked = z.object({ startWith: z.number().int().positive() }).strict();
 const STATUS: Record<Exclude<OpeningChange, 'changed'>, number> = { started: 409, not_allowed: 400, no_currency: 409, unread: 503, not_saved: 503, unsure: 503 };
 const no = (reason: string, status: number, headers?: HeadersInit) => NextResponse.json({ ok: false, reason }, { status, headers });
@@ -34,7 +49,7 @@ const no = (reason: string, status: number, headers?: HeadersInit) => NextRespon
  * Change the pretend money the account starts with, before its first pretend trade or order (opening-amount.ts). The
  * guard is the shared one, for its size and rate limits: no model is asked. The answer is the same if it is sent twice.
  */
-export async function POST(request: NextRequest) {
+export async function PATCH(request: NextRequest) {
   try {
     const guard = await guardAiRoute<unknown>(request, { scope: 'paper-account' });
     // The guard's refusals are codes for a machine, and the sheet shows a reason as it stands.

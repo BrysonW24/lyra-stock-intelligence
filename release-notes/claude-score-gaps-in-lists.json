@@ -1,8 +1,0 @@
-{
-  "title": "No score change shown across a missing day",
-  "highlights": [
-    "On your watchlist, holdings and Compare, a score change is left out when a trading day is missing between the two scores.",
-    "A name is called new above the strong line only when the two scores are one trading day apart."
-  ],
-  "bump": "patch"
-}

@@ -232,6 +232,39 @@ def test_a_bought_company_is_followed_to_the_day_before_and_does_not_hold_the_re
     assert job.followed([], ["OLDH"], counts["read_to"]) == ["QQQ", "STW.AX"]
 
 
+def test_a_bought_company_the_source_dropped_is_missing_and_not_newly_listed(monkeypatch):
+    """1 January 2027: the source answered for a company bought on 28 December with nothing before that day. No row was kept, and the log said 0 missing."""
+    ended = "2026-12-28"
+    monkeypatch.setattr(job, "ENDED", {"OLDH": {"symbol": "OLDH", "ended": ended, "now": None}})
+    owed = [day for day in US if day < ended]
+    others = {name: every_day() for name in ("AAA", "BBB", "CCC")}
+    database = Database()
+    counts = run(database, {"OLDH": every_day([day for day in US if day >= ended]), **others})
+    settled = owed[:-1]  # its last day is inside the five sessions a source may still fill
+    assert owed[-1] == US[-job.SETTLES_AFTER_SESSIONS]
+    assert counts["missing"] == len(settled)
+    assert {state(database, "OLDH", day) for day in settled} == {("missing", None)}
+    assert state(database, "OLDH", owed[-1]) is None and state(database, "OLDH", ended) is None
+
+
+def test_a_bought_company_is_asked_for_until_every_day_it_owes_has_a_row(monkeypatch):
+    """The day reached had already passed its ending, so it was never asked for again."""
+    monkeypatch.setattr(job, "ENDED", {"OLDH": {"symbol": "OLDH", "ended": "2026-12-28", "now": None}})
+    others = {name: every_day() for name in ("AAA", "BBB", "CCC")}
+    database = Database()
+    run(database, {"OLDH": every_day(), **others})
+    for row in [key for key in database.rows["price_closes"] if key[0] == "OLDH"]:
+        del database.rows["price_closes"][row]
+    assert database.rows["price_read_to"][("US",)]["day"] == US[-1]
+
+    later = datetime(2027, 1, 29, 23, 0, tzinfo=timezone.utc)  # the days read back no longer reach its ending
+    now_open = {name: every_day(job.finished_sessions("QQQ", later)) for name in ("AAA", "BBB", "CCC", "QQQ")} | {"STW.AX": every_day(job.finished_sessions("STW.AX", later))}
+    again = run(database, {"OLDH": every_day(), **now_open}, now=later)
+    assert [day for symbol, day in database.rows["price_closes"] if symbol == "OLDH"] == [day for day in US if day < "2026-12-28"]
+    assert again["followed"] == 6 and again["read_to"]["US"] == "2027-01-29"
+    assert run(database, now_open, now=later)["followed"] == 5
+
+
 def test_a_company_that_left_the_scan_is_still_followed():
     database = Database()
     run(database, {name: every_day() for name in ("AAA", "BBB", "CCC")})

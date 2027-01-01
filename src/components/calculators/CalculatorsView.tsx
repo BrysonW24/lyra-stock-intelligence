@@ -99,7 +99,7 @@ function CalculatorStep({ name, focus, boxes, choice, answer }: {
   return (
     <section ref={focus} tabIndex={-1} aria-label={name} className="grid scroll-mt-24 gap-3">
       <div className="space-y-3">
-        <div className="grid grid-cols-2 items-end gap-x-2 gap-y-3">{boxes}</div>
+        <div data-stack className="grid grid-cols-2 items-end gap-x-2 gap-y-3">{boxes}</div>
         {choice}
       </div>
       {answer ? (
@@ -323,7 +323,7 @@ export function CalculatorsView() {
   const posIn = cents(posShares * posEntry);
 
   return (
-    <div className="space-y-3 pb-20 md:pb-0">
+    <div data-follows-text className="space-y-3 pb-20 md:pb-0">
       {shown && !wide && <BackRow label="Calculators" onBack={backToList} />}
       <PageHeader title={shown && !wide ? CALCULATORS[shown].name : 'Calculators'} sub={onList ? 'Six sums with pretend figures' : undefined} />
 

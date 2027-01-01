@@ -113,7 +113,7 @@ describe('the strip', () => {
     rerender(<ScanAgeStrip run={run(37)} />);
     expect(words(screen.getByTestId('scan-age'))).toContain('37 of 99 names are not up to date.');
     expect(words(screen.getByTestId('scan-age'))).toContain('Lists are missing them for now.');
-    expect(screen.getByRole('link', { name: 'See which' }).getAttribute('href')).toBe('/radar?show=behind');
+    expect(screen.getByRole('link', { name: '37 of 99 names are not up to date. Lists are missing them for now.' }).getAttribute('href')).toBe('/radar?show=behind');
     expect(renderToString(<ScanAgeStrip run={run(37)} start={scanAge(run(37), NOW)} />)).toContain('37 of 99');
   });
 

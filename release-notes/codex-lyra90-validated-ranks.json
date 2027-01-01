@@ -1,7 +1,0 @@
-{
-  "title": "Consistent checks for tied research scores",
-  "highlights": [
-    "When several companies share a score, changing their order no longer changes measured precision. A test with no observations is marked unavailable."
-  ],
-  "bump": "patch"
-}

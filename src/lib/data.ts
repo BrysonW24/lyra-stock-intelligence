@@ -646,6 +646,8 @@ function mapWatchlist(
         targetBuyZone: level ?? item.target_price ?? null,
         ...(reading?.note ? { levelNote: reading.note } : {}),
         ...(unchecked ? { levelUnchecked: true } : {}),
+        ...(level !== null && latest ? { levelBarAt: latest.candle_time } : {}),
+        ...(level !== null && (item.target_price_set_at ?? item.created_at) ? { levelSetAt: (item.target_price_set_at ?? item.created_at)! } : {}),
         currentPrice,
         dayChangePct: dayMove(item.symbol, signal ? { signal } : { quote: scanPrice === null || readDay ? quote : undefined })?.pct ?? null,
         ...(signal && scanPrice !== null ? { moveDay: { priceDay: signal.priceDay, priceFinal: signal.priceFinal, asOf: signal.lastUpdated } } : {}),
@@ -785,6 +787,8 @@ export async function loadTickersWithLatestSignal(
 interface Universe {
   tickers: TickerRecord[];
   signals: SignalRecord[];
+  /** The newest saved rows that are too old for `signals`, of names still covered. */
+  old?: SignalRecord[];
   /** Symbols switched off (is_active = false): Lyra no longer covers them. */
   retired?: string[];
   failed: boolean;
@@ -801,9 +805,12 @@ function withoutRetired(read: TickerRecord[], signals: SignalRecord[]): Universe
   const tickers = read.filter((ticker) => isListed(ticker));
   const retired = new Set(tickers.filter((ticker) => ticker.is_active === false).map((ticker) => ticker.symbol));
   const shown = new Set(tickers.filter((ticker) => !retired.has(ticker.symbol)).map((ticker) => ticker.symbol));
+  const kept = signals.filter((signal) => shown.has(signal.symbol));
+  const fresh = dropStaleSignals(kept);
   return {
     tickers: tickers.filter((ticker) => shown.has(ticker.symbol)),
-    signals: dropStaleSignals(signals.filter((signal) => shown.has(signal.symbol))),
+    signals: fresh,
+    old: kept.filter((signal) => !fresh.includes(signal)),
     retired: [...retired],
     failed: false,
   };
@@ -857,7 +864,7 @@ async function quoteUnscanned(
 }
 
 /** Live mode, read failed: say so. Never the sample book - it reads as the user's own. */
-function unavailableDashboard(): DashboardData {
+export function unavailableDashboard(): DashboardData {
   return {
     generatedFrom: 'supabase',
     mode: 'supabase',
@@ -990,6 +997,10 @@ async function loadDashboardData(history?: DashboardPriceHistory): Promise<Dashb
     // Marked on the row, so every ranking and shortlist leaves out the same names.
     const behind = new Set(lateRows.map((name) => name.symbol));
     const liveSignals = readSignals.map((signal): SignalRow => (behind.has(signal.symbol.toUpperCase()) ? { ...signal, late: true } : signal));
+    // A late name whose last scan is over five days old has no row above, and its own page still needs one.
+    const old = history && behind.has(history.symbol) ? (universe.old ?? []).filter((record) => record.symbol.toUpperCase() === history.symbol) : [];
+    const [asked] = await applyLiveSignals(latestSignals(old, tickers), 'db', history);
+    const askedLate = asked && latePrices(pickedRun.record, covered, [...readSignals, asked])?.names.includes(asked.symbol.toUpperCase());
     const signalsBySymbol = new Map(liveSignals.map((signal) => [signal.symbol, signal]));
     const latestRun = { ...mapRun(pickedRun.record), late, ...(pickedRun.scanning ? { scanning: true } : {}) };
 
@@ -1084,6 +1095,7 @@ async function loadDashboardData(history?: DashboardPriceHistory): Promise<Dashb
       latestRun,
       signals: liveSignals,
       late: lateRows,
+      ...(asked ? { asked: askedLate ? { ...asked, late: true as const } : asked } : {}),
       alerts,
       tickers,
       retiredSymbols: [...retired],

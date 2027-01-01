@@ -14,6 +14,7 @@ import { Chips, PageHeader, Segmented } from '@/components/ScreenKitForms';
 import { safeSourceUrl } from '@/components/SourceLink';
 import { ScoreLabel } from '@/components/track-record/ScoreLabel';
 import { TryAgain } from '@/components/TryAgain';
+import { atLeast, oneOf, someNames, useKeptChoice } from '@/components/use-kept-choice';
 import { ScoreLine } from '@/components/wire/ScoreLine';
 import { TodayCard } from '@/components/wire/TodayCard';
 import { WireRow, opensHere, type WirePrice } from '@/components/wire/WireRow';
@@ -40,6 +41,11 @@ const FILTERS: Array<{ value: 'all' | FeedKind; label: string }> = [
   { value: 'news', label: 'News' },
   { value: 'event', label: 'Events' },
 ];
+/** What Back reads back for this page: a filter and a scope it offers, and counts no smaller than it opens with. */
+const keptFilter = oneOf(FILTERS.map(({ value }) => value));
+const keptScope = oneOf(['all', 'mine'] as const);
+const keptDays = atLeast(DAYS);
+const keptLimit = atLeast(PAGE);
 
 /** What each kind of row is read from, as the incomplete-list line names it, and what its own tab says when that read failed. */
 const PART: Record<FeedKind, { name: string; failed: string; why: string; rest: string }> = {
@@ -154,11 +160,12 @@ export function LiveWire({
 }) {
   const names = useBookSymbols(book);
   const device = useDeviceBook(book?.mode === 'device');
-  const [filter, setFilter] = useState<'all' | FeedKind>('all');
-  const [scope, setScope] = useState<'all' | 'mine'>('all');
-  const [days, setDays] = useState(DAYS);
-  const [whole, setWhole] = useState<string[]>([]);
-  const [limit, setLimit] = useState(PAGE);
+  // What was chosen, and how far the list was opened, are there again on Back from a company's page.
+  const [filter, setFilter] = useKeptChoice<'all' | FeedKind>('wire.filter', 'all', keptFilter);
+  const [scope, setScope] = useKeptChoice<'all' | 'mine'>('wire.scope', 'all', keptScope);
+  const [days, setDays] = useKeptChoice('wire.days', DAYS, keptDays);
+  const [whole, setWhole] = useKeptChoice<string[]>('wire.whole', [], someNames);
+  const [limit, setLimit] = useKeptChoice('wire.limit', PAGE, keptLimit);
   const [openId, setOpenId] = useState<string | null>(null);
   // At the 1280px boundary, opening a sheet can remove the page scrollbar. Keep the
   // opened view in a column throughout that change, including in WebKit.

@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SavedViews } from '@/components/research/SavedViews';
 import { QuestionsOnHome, QuestionsOnStock } from '@/components/research/QuestionWaysIn';
+import { SaveQuestionSheet } from '@/components/research/QuestionSheets';
 import { SaveAnswerQuestion } from '@/components/research/SaveQuestion';
 import type { CurrentSnapshot } from '@/components/research/ResearchQueueView';
 import { forgetOwner } from '@/lib/device-owner';
@@ -368,6 +369,60 @@ describe('one question', () => {
   });
 });
 
+describe('Saved, with no names and a question', () => {
+  it('says the question is there and opens it, where it used to say nothing was saved', async () => {
+    keep(question());
+    show({ show: 'names' });
+    expect(await screen.findByText('No names saved yet.')).toBeTruthy();
+    expect(screen.getByText('You have 1 saved question.')).toBeTruthy();
+    expect(screen.queryByText('Nothing saved yet.')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'See your question' }));
+    expect(screen.getByText('Will data centre sales keep growing?')).toBeTruthy();
+  });
+
+  it('says nothing is saved only when nothing is, and counts no archived question as open', async () => {
+    show({ show: 'names' });
+    expect(await screen.findByText('Nothing saved yet.')).toBeTruthy();
+    cleanup();
+    keep(question({ closed: { at: '2026-12-20T02:00:00Z', outcome: 'stopped', now: {} } }));
+    expect(readQuestions()).toMatchObject({ state: 'read', items: [{ id: 'q1' }] });
+    show({ show: 'names' });
+    expect(await screen.findByText('No names saved yet.')).toBeTruthy();
+    expect(screen.queryByText(/You have \d/)).toBeNull();
+    cleanup();
+    // A list that cannot be read may hold a question, so it is not called empty.
+    window.localStorage.setItem(KEY, '{broken');
+    show({ show: 'names' });
+    expect(await screen.findByText('No names saved yet.')).toBeTruthy();
+  });
+});
+
+describe('a limit typed on a new question', () => {
+  const sheet = (figures: Parameters<typeof SaveQuestionSheet>[0]['figures']) =>
+    render(<SaveQuestionSheet open symbol="NVDA" company="NVIDIA" figures={figures} onClose={() => {}} onSaved={() => {}} />);
+  const type = (words: string) => fireEvent.change(screen.getByRole('textbox', { name: /What would weaken it/ }), { target: { value: words } });
+
+  it('says before the save when the price or score is already under it', () => {
+    sheet({ price: 136.67, priceDay: '2026-12-30', score: 41, scoreDay: '2026-12-30' });
+    type('Closes under US$150\nScore under 50');
+    expect(screen.getByText('Already under it: US$136.67 on 30 Dec.')).toBeTruthy();
+    expect(screen.getByText('Already under it: 41 on 30 Dec.')).toBeTruthy();
+    type('Closes under US$136.67\nScore under 41\nA big customer leaves');
+    expect(screen.queryByText(/Already under it/)).toBeNull();
+  });
+
+  it('gives an example near the company\'s own price, and a score when no price is known', () => {
+    sheet({ price: 136.67, priceDay: '2026-12-30' });
+    expect(screen.getByPlaceholderText('Closes under US$120')).toBeTruthy();
+    cleanup();
+    sheet(undefined);
+    expect(screen.getByPlaceholderText('Score under 50')).toBeTruthy();
+    // With no figure to set it against, nothing is claimed.
+    type('Closes under US$150');
+    expect(screen.queryByText(/Already under it/)).toBeNull();
+  });
+});
+
 describe('what the page can and cannot back', () => {
   it('says a price older than the closes it read was only checked for a year', async () => {
     keep(question({ savedAt: '2025-06-02T02:00:00Z', atSave: { price: 200, priceDay: '2025-05-30' } }));
@@ -422,6 +477,53 @@ describe('an archived question', () => {
     show({ question: 'q1' });
     expect(screen.queryByText(/The price is/)).toBeNull();
     expect(screen.getByText('The change is not shown, because share splits could not be checked.')).toBeTruthy();
+  });
+
+  it('still says a limit was under when the question was under it on the day it was saved', async () => {
+    closes = [200, 210, 180];
+    keep(question({ savedAt: '2026-12-31T01:00:00Z', atSave: { price: 180, priceDay: '2026-12-30', score: 68, scoreDay: '2026-12-30' } }));
+    show({ question: 'q1', current: { AMD: { ...NOW, close: 180 } } });
+    expect(await screen.findByText('Under it now')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Archive' }));
+    const sheet = screen.getByRole('dialog');
+    fireEvent.click(within(sheet).getByRole('radio', { name: 'It did not' }));
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Archive' }));
+    expect(await screen.findByText('Under it then')).toBeTruthy();
+    expect(screen.queryByText('Not seen')).toBeNull();
+  });
+
+  it.each([
+    ['a score under its limit', { kind: 'score' as const, under: 50 }, { score: 44 }, 1, 'Under it then'],
+    ['a price at its limit, which is not under it', { kind: 'price' as const, under: 190 }, { price: 190 }, 1, 'Not seen'],
+    ['a limit from before a split, above the line in the new shares', { kind: 'price' as const, under: 190 }, { price: 110 }, 2, 'Not seen'],
+    ['a limit from before a split, under the line in the new shares', { kind: 'price' as const, under: 190 }, { price: 90 }, 2, 'Under it then'],
+    ['a price under its limit when splits were not read', { kind: 'price' as const, under: 190 }, { price: 110 }, undefined, 'Not checked'],
+    ['a price above its limit when splits were not read', { kind: 'price' as const, under: 190 }, { price: 220 }, undefined, 'Not checked'],
+    ['a limit typed after the save, when shares split at some point', { kind: 'price' as const, under: 100, since: '2026-12-15' }, { price: 90 }, 2, 'Not checked'],
+    ['a limit typed after the save, with no split', { kind: 'price' as const, under: 100, since: '2026-12-15' }, { price: 90 }, 1, 'Under it then'],
+    ['a crossing with its own day', { kind: 'price' as const, under: 190, hit: { day: '2026-12-10', at: 180 } }, { price: 170 }, 1, 'Happened 10 Dec'],
+  ])('says how %s stood', (_case, limit, now, factor, said) => {
+    keep(question({ limits: [limit], closed: { at: '2026-12-20T02:00:00Z', outcome: 'not', now, ...(factor ? { factor } : {}) } }));
+    show({ question: 'q1' });
+    expect(screen.getByText(said)).toBeTruthy();
+  });
+});
+
+describe('the line under the page that says where things are from', () => {
+  const STORED = 'SEC filings, headlines and scores Lyra stored.';
+  const SOLO = 'Scores worked out from daily prices.';
+  it.each([['solo' as const, SOLO, STORED], ['supabase' as const, STORED, SOLO]])('names only what the copy keeps: %s', async (mode, said, unsaid) => {
+    // With no question, with one in the list, and on the question's own page.
+    show({ mode });
+    expect(screen.getByText(new RegExp(said))).toBeTruthy();
+    expect(screen.queryByText(new RegExp(unsaid))).toBeNull();
+    for (const props of [{}, { question: 'q1' }]) {
+      cleanup();
+      keep(question());
+      show({ mode, ...props });
+      expect(await screen.findByText(new RegExp(said))).toBeTruthy();
+      expect(screen.queryByText(new RegExp(unsaid))).toBeNull();
+    }
   });
 });
 

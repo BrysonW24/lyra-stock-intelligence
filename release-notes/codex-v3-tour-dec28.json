@@ -1,8 +1,0 @@
-{
-  "title": "Home tour on a quiet day",
-  "highlights": [
-    "When there are no new names to watch, the tour points to Open radar. An unavailable list gets a retry hint.",
-    "Practice explains how to recover after a lost connection and when to check for an unconfirmed fill."
-  ],
-  "bump": "patch"
-}

@@ -122,7 +122,7 @@ BROAD_COMPANIES = frozenset({
 # for. These first words are an ordinary word, a person, a place, a metal, a currency or someone else's name, so the
 # whole name on the company list is looked for instead.
 WHOLE_NAME_ONLY = frozenset({
-    "AMSC", "APLD", "ASTS", "ATEN", "CRDO", "DRS", "FEIM", "FLNC", "IRDM", "ISRG", "LAC", "LUNR", "MP", "MRCY", "ONTO",
+    "AMSC", "APLD", "ASTS", "ATEN", "CRDO", "DRS", "FEIM", "FLNC", "ISRG", "LAC", "LUNR", "MP", "MRCY", "ONTO",
     "PANW", "PL", "POWL", "PWR", "QUBT", "RCAT", "RKLB", "UMAC", "USAR", "UUUU", "VOYG",
 })
 # The four whose name on the list is not what a headline prints either ("IREN" is found as a ticker).

@@ -1,10 +1,10 @@
 'use client';
 
-import { useState } from 'react';
 import { LogoTile } from '@/components/LogoTile';
 import { HeadlineFigure, ListCard, PlainRow } from '@/components/ScreenKit';
 import { ChartKeys, LinesChart, MoveBars, type MoveBar } from '@/components/ScreenKitCharts';
 import { Segmented } from '@/components/ScreenKitForms';
+import { useKeptChoice } from '@/components/use-kept-choice';
 import { compareFootDays } from '@/lib/comparison-lines';
 import { withWeekday } from '@/lib/local-day';
 import type { IndustrySpan, IndustryView } from '@/lib/market/against-industry';
@@ -17,7 +17,9 @@ const MIDDLE = 'Middle';
 
 /** One stock against the middle of its industry, and against each of the others, over the period chosen. */
 export function AgainstIndustryView({ symbol, views, latest }: { symbol: string; views: IndustryView[]; latest: boolean }) {
-  const [span, setSpan] = useState<IndustrySpan>('3M');
+  // Kept with the page's place in history, so Back from one of the others' pages finds the period as it was left. A
+  // kept period counts only while this stock's record covers it.
+  const [span, setSpan] = useKeptChoice<IndustrySpan>('industry.span', '3M', (kept) => views.find((view) => view.span === kept)?.span);
   // A stock listed two months ago has no three months, so the longest it has is shown.
   const view = views.find((candidate) => candidate.span === span) ?? views[views.length - 1];
   if (!view) return null;

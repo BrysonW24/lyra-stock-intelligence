@@ -290,6 +290,10 @@ export interface WatchlistRow {
   levelNote?: string;
   /** The level could not be checked: no trigger and no distance, and targetBuyZone is what was typed. */
   levelUnchecked?: boolean;
+  /** The start of the newest hourly bar the scan saved for this name: what its level was last compared with. */
+  levelBarAt?: string;
+  /** When the level was set. The scan leaves out a level set after the hour closed. */
+  levelSetAt?: string;
   currentPrice: number;
   /** The day's change in percent, or null when there is no day change yet (one daily bar, or no quote). */
   dayChangePct?: number | null;
@@ -397,6 +401,11 @@ export interface DashboardData {
   signals: SignalRow[];
   /** Live mode: the names `latestRun.late` counts. One with a price from days ago has no row in `signals`. */
   late?: LateName[];
+  /**
+   * The row of the one name a page asked for, when its last scan is too old for `signals`: that name's own page still has
+   * its last price to show. It is in no list. Marked `late` unless the page's own daily read is up to date.
+   */
+  asked?: SignalRow;
   alerts: AlertRow[];
   tickers: TickerSetting[];
   /** Live mode: symbols Lyra has switched off. They are in no list above. */

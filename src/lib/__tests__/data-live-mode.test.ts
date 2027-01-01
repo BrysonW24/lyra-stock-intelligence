@@ -198,6 +198,18 @@ describe('getDashboardData in live mode', () => {
     expect(read.latestRun.late).toEqual({ names: [], of: 3 });
     expect(read.late).toEqual([]);
     expect(read.signals.some((signal) => signal.late)).toBe(false);
+    recomputed.score = null;
+
+    // A last scan over five days old leaves every list, and only that name's own page is given its row.
+    tables.stock_tickers.data = [ticker('AMD', 24 * 8), ticker('MU', 1), ticker('NVDA', 1), ticker('VRNS', null)];
+    const own = await getDashboardData({ symbol: 'AMD', receive: () => {} });
+    expect(own.signals.map((signal) => signal.symbol)).not.toContain('AMD');
+    expect(own.asked).toMatchObject({ symbol: 'AMD', late: true });
+    expect((await getDashboardData({ symbol: 'MU', receive: () => {} })).asked).toBeUndefined();
+    expect((await getDashboardData()).asked).toBeUndefined();
+    // Its own daily read is up to date, so its page is an ordinary one.
+    recomputed.score = 70;
+    expect((await getDashboardData({ symbol: 'AMD', receive: () => {} })).asked).not.toHaveProperty('late');
   });
 
   it('prices a holding outside the scanned universe from a live quote, in its own currency', async () => {
@@ -504,5 +516,16 @@ describe('an account watch level changed since the last scan', () => {
     expect(row.id).toBe('w1');
     expect(row.distanceToTarget).toBe(100);
     expect(row.triggerState).toBe('not_ready');
+  });
+
+  it('hands on the hour last read and when the level was set, and neither where no level is set', async () => {
+    const [scanned, set] = [2, 1].map((hours) => new Date(Date.now() - hours * 3_600_000).toISOString());
+    const item = { id: 'w1', symbol: 'ZZZ', target_price: 50, target_price_set_at: set, is_active: true };
+    tables.watchlist_items = { data: [item], error: null };
+    tables.watchlist_signal_overlay = { data: [{ watchlist_item_id: 'w1', symbol: 'ZZZ', candle_time: scanned, created_at: scanned, current_price: 100 }], error: null };
+    expect((await getDashboardData()).watchlist[0]).toMatchObject({ levelBarAt: scanned, levelSetAt: set });
+    tables.watchlist_items = { data: [{ ...item, target_price: null }], error: null };
+    const [bare] = (await getDashboardData()).watchlist;
+    expect([bare.levelBarAt, bare.levelSetAt]).toEqual([undefined, undefined]);
   });
 });

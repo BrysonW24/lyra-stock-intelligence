@@ -7,7 +7,7 @@ import { StepTile } from './StepTile';
 /** One route opened: down the page on a phone, across it on a laptop. Each step says what happens and where it stops. */
 export function RouteSteps({ route }: { route: Route }) {
   return (
-    <ol className="terminal-panel grid rounded-panel p-[16px] lg:grid-cols-[repeat(auto-fill,minmax(128px,1fr))] lg:gap-x-[12px] lg:gap-y-[24px]">
+    <ol data-route-steps className="terminal-panel grid rounded-panel p-[16px] lg:grid-cols-[repeat(auto-fill,minmax(128px,1fr))] lg:gap-x-[12px] lg:gap-y-[24px]">
       {route.steps.map((step, at) => {
         const quiet = route.state === 'planned' || step.coming;
         return (

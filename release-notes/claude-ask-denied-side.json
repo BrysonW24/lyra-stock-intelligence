@@ -1,0 +1,8 @@
+{
+  "title": "Ask no longer takes a denial for the other side of a read",
+  "highlights": [
+    "If an answer says a company does not face a real risk, or that its sales did not grow, Ask still adds what Lyra holds on the other side.",
+    "Before, those sentences were read as the point having been made, and the stored line was left out."
+  ],
+  "bump": "patch"
+}

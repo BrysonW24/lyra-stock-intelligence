@@ -45,7 +45,7 @@ export default async function WorldPage() {
   const sub = read.status === 'failed' ? 'Could not load' : few ? dayLabel(latest.as_of) : closes ? (sunday ? `${dayLabel(today)} · markets closed` : withCount(closes, world?.changed.charts ?? 0)) : `${CHARTS.length} charts`;
   return (
     <AppShell data={data}>
-      <div className="mx-auto max-w-3xl space-y-[12px] pb-28 xl:max-w-[1160px] xl:pb-6">
+      <div data-follows-text className="mx-auto max-w-3xl space-y-[12px] pb-28 xl:max-w-[1160px] xl:pb-6">
         <PageHeader title={TITLE} sub={sub} backFallback="/" />
         {read.status === 'failed' ? (
           <>

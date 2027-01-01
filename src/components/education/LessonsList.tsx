@@ -64,7 +64,7 @@ function TrackCard({ track, progress }: { track: Track; progress: LearnProgress 
     <section aria-label={track.title} className={CARD}>
       <h2 className="px-[16px] pb-[4px] pt-[12px] text-body font-[650] text-ink">{track.title}</h2>
       <p className="px-[16px] pb-[12px] text-sub text-ink-2">{track.about.replace(/\.$/, '')} · {count}</p>
-      <ul className="grid grid-cols-2 gap-[8px] px-[16px] pb-[12px]">
+      <ul data-stack className="grid grid-cols-2 gap-[8px] px-[16px] pb-[12px]">
         {track.lessons.map((lesson, index) => (
           <LessonTile
             key={lesson.id}

@@ -213,6 +213,19 @@ describe('whose the prices are', () => {
     expect(opened.container.textContent).toContain('Read Sat 12 Dec, 9:22am · Prices: Yahoo Finance · Research');
   });
 
+  it('puts no real price or move beside a sample headline, and gives its counts no days', async () => {
+    mocks.live.current = scanned();
+    mocks.news.mockResolvedValue({ ...live([story({ tickers: ['ZZZ'] })]), ...talked, source: 'sample', updatedAt: null });
+    const { container } = render(<>{await FeedPage({})}</>);
+    expect(screen.getByText('12 stories')).toBeTruthy();
+    expect(screen.getByText('1 sample story')).toBeTruthy();
+    expect(container.textContent).not.toMatch(/84\.10|1\.8%|7 days|in this read|Yahoo|counts once/);
+    cleanup();
+    const opened = await open('live-reuters-chip-maker-beats');
+    expect(screen.getByText('Zed Systems')).toBeTruthy();
+    expect(opened.container.textContent).not.toMatch(/84\.10|1\.8%|Yahoo/);
+  });
+
   it('credits nobody for made-up prices', async () => {
     mocks.news.mockResolvedValue({ ...live([story()]), ...talked });
     const { container } = render(<>{await FeedPage({})}</>);

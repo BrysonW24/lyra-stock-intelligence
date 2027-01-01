@@ -5,6 +5,7 @@ import type { PortfolioHolding } from '@/types/scanner';
 const dashboard = vi.hoisted(() => ({ signals: [{ symbol: 'NVDA', close: 180, sample: true }] as Array<{ symbol: string; close: number; sample?: boolean }> }));
 vi.mock('@/lib/data', () => ({ getDashboardData: async () => dashboard }));
 
+import { withDeviceBook } from '@/lib/trading/device-book';
 import { getPaperAccountSummary, recordPaperFill, withPriceSessions, type PaperAccountSummary } from '@/lib/trading/paper-account-store';
 import { orderPriceFrom, orderPriceWords, rateSourceWords } from '@/lib/mark-price';
 
@@ -18,16 +19,20 @@ describe('markPrice', () => {
 });
 
 describe('paper marks', () => {
-  it('do not mark an open position to a sample close', async () => {
+  const marked = async () => (await withDeviceBook(undefined, async () => {
     recordPaperFill({ symbol: 'NVDA', side: 'buy', quantity: 10, fillPrice: 100, simulatedFee: 0 });
-    const [position] = (await getPaperAccountSummary()).positions;
+    return getPaperAccountSummary();
+  }))!.answer.positions;
+
+  it('do not mark an open position to a sample close', async () => {
+    const [position] = await marked();
     expect(position.currentPrice).toBe(100);
     expect(position.unrealisedPnl).toBe(0);
   });
 
   it('mark to a real close', async () => {
     dashboard.signals = [{ symbol: 'NVDA', close: 120 }];
-    const [position] = (await getPaperAccountSummary()).positions;
+    const [position] = await marked();
     expect(position.currentPrice).toBe(120);
   });
 });

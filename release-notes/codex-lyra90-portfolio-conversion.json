@@ -1,7 +1,0 @@
-{
-  "title": "Explain separate portfolio totals",
-  "highlights": [
-    "When an exchange rate is missing, Lyra explains why your holdings have separate currency totals."
-  ],
-  "bump": "patch"
-}

@@ -68,10 +68,11 @@ describe('names with no new price', () => {
     expect(screen.queryByRole('region', { name: 'Not ranked' })).toBeNull();
     cleanup();
     radar({ names: [], of: null });
-    expect(line()!.textContent).toBe('How many are up to date is not known.');
+    expect(line()!.textContent).toBe('How many are up to date is not known. Check the day beside each price.');
     cleanup();
     radar({ names: names(3), of: 3 }, []);
     expect(screen.getByText('None of the 3 has a new price')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
     cleanup();
     radar();
     expect(line()).toBeNull();

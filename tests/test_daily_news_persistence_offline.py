@@ -117,7 +117,9 @@ class DailyPersistence(unittest.TestCase):
             self.assertEqual((report["status"], report["news_items_persisted"]), ("failed", 1))
             self.assertIn(f"times={n}", details)
             self.assertNotIn("not_returned", details)
-            self.assertEqual(db.reads, [({"published_at": 1}, 1, 1), ({"headline": n, "source": 1}, n, n)])
+            # The last read asks which companies the retimed stories are tagged with. None, so the run still fails.
+            self.assertEqual(db.reads, [({"published_at": 1}, 1, 1), ({"headline": n, "source": 1}, n, n),
+                                        ({"headline": n, "source": 1}, 0, 0)])
             if n == 2:
                 self.assertIn("2 ambiguous headline/source keys, 4 reports withheld", details)
             self.assertEqual(list(db.tables["ticker_news_map"]), [("TEST", "safe", "Desk")])
@@ -130,7 +132,8 @@ class DailyPersistence(unittest.TestCase):
         report, details = run_feed(db, [item("revised", at=1_798_000_060), item("anchor")])
         self.assertEqual(report["status"], "failed")
         self.assertIn("times=1", details)
-        self.assertEqual(db.reads, [({"published_at": 2}, 2, 2)])
+        # The second read is for the retimed story's tags, and not for the story itself.
+        self.assertEqual(db.reads, [({"published_at": 2}, 2, 2), ({"headline": 1, "source": 1}, 0, 0)])
         self.assertEqual(list(db.tables["ticker_news_map"]), [("TEST", "anchor", "Desk")])
 
     def test_equal_retry_tracking_distinct_publishers_and_corrected_url(self):
@@ -207,7 +210,9 @@ class DailyPersistence(unittest.TestCase):
         db.tables["ticker_news_map"].clear()
         report, details = run_feed(db, [dict(x, datetime=x["datetime"]+60) for x in before])
         self.assertEqual(db.reads, [({"published_at": 1}, 0, 0), ({"headline": 40, "source": 1}, 40, 40),
-                                    ({"headline": 1, "source": 1}, 1, 1)])
+                                    ({"headline": 1, "source": 1}, 1, 1),
+                                    # Then the tags of the same 41, in batches of the same size.
+                                    ({"headline": 40, "source": 1}, 0, 0), ({"headline": 1, "source": 1}, 0, 0)])
         self.assertIn("times=41", details)
         self.assertEqual(report["status"], "failed")
         self.assertFalse(db.tables["ticker_news_map"])

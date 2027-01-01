@@ -140,17 +140,18 @@ export function pricesOfListed(read: number, listed: number): string {
 export type TickerPageState = 'scanned' | 'not-scanned' | 'unread';
 
 /**
- * The ticker page's own test for a name it can score: the scan carries the ticker and has not retired it. Any
+ * The ticker page's own test for a name it can score: the scan carries the ticker and has not retired it. One with no
+ * new price is carried too, though a price from days ago has no row: its page says so. Any
  * other name lands on a page with no score, so a screen draws "Open X" only for 'scanned'. The names retired by
  * hand are asked of isRetired() by the page, which is server code and so is kept out of this file.
  */
 export function tickerPageState(
   symbol: string,
-  scan: { signals: readonly { symbol: string }[]; retiredSymbols?: readonly string[]; unavailable?: boolean },
+  scan: { signals: readonly { symbol: string }[]; late?: readonly { symbol: string }[]; retiredSymbols?: readonly string[]; unavailable?: boolean },
 ): TickerPageState {
   if (scan.unavailable === true) return 'unread';
   const ticker = symbol.trim().toUpperCase();
-  const carried = scan.signals.some((signal) => signal.symbol.toUpperCase() === ticker);
+  const carried = [...scan.signals, ...(scan.late ?? [])].some((signal) => signal.symbol.toUpperCase() === ticker);
   return carried && !(scan.retiredSymbols?.includes(ticker) ?? false) ? 'scanned' : 'not-scanned';
 }
 

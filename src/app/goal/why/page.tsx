@@ -62,7 +62,7 @@ export default async function GoalWhyPage() {
   const noPath = goal && start && 'amount' in start && !path && !partial ? pathLines(standingOn(goal, today, start.amount)) : [];
   return (
     <AppShell data={data}>
-      <div className="mx-auto max-w-3xl space-y-[16px] pb-28 text-ink lg:max-w-[1160px] xl:pb-6">
+      <div data-follows-text className="mx-auto max-w-3xl space-y-[16px] pb-28 text-ink lg:max-w-[1160px] xl:pb-6">
         <PageHeader title={path ? whyTitle(path) : 'Why you are ahead or behind'} sub={goal && path ? sinceWords(path, pathRestarted(goal, months)) : undefined} backHref="/goal" />
         {saved.state === 'signed_out' || data.mode !== 'supabase' ? (
           <NoAccountGoal solo={data.mode === 'solo'} />

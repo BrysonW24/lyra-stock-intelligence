@@ -39,7 +39,7 @@ function OpeningAmountForm({ startsWith, currency, onChanged }: { startsWith: nu
     setRefused(null);
     try {
       const response = await fetch('/api/trading/paper-account', {
-        method: 'POST',
+        method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ startWith: amount }),
         signal: AbortSignal.timeout(WAIT_MS),

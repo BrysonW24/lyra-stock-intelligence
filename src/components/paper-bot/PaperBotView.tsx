@@ -12,6 +12,7 @@ import { orderPriceWords, soldAtOldPriceWords, type OrderPriceFrom } from '@/lib
 import { wholeMoneyNamed } from '@/lib/money-named';
 import { PaperAccountPanel, cashText, hasPaperTrades, sharePrice } from './PaperAccountPanel';
 import { loadAi } from '@/lib/account';
+import { practiceFetch } from '@/lib/practice-on-device';
 import { PracticeOrder } from '@/components/practice/PracticeOrder';
 import { PracticeTicket, type TicketStart } from '@/components/practice/PracticeTicket';
 import { freeCash } from '@/lib/trading/waiting-orders';
@@ -21,7 +22,7 @@ import { levelOf, levelWrong } from '@/components/practice/level';
 import { Insight } from '@/components/Insight';
 import { HowItWorksPanel } from './HowItWorksPanel';
 import { readinessWords } from './readiness-words';
-import { FlagsPanel } from './FlagsPanel';
+import { alertsLine, FlagsPanel, type Alerts } from './FlagsPanel';
 import { CliPanel } from './CliPanel';
 import type { PaperBotStart } from '@/lib/trading/paper-bot-link';
 import type { PracticeFormStart } from '@/lib/trading/practice-form';
@@ -114,7 +115,6 @@ export function PaperBotView({ isTour, guest = false, start }: {
   const stop = typedStop.symbol === symbol ? typedStop.price : '';
   const [reviewedPrice, setReviewedPrice] = useState<OrderPriceFrom | null>(null);
   const [liveQuote, setLiveQuote] = useState<MarketQuote | null>(null);
-  const [alertsOn, setAlertsOn] = useState(true);
   const [tour, setTour] = useState(false);
   const [form, setForm] = useState(Boolean(start));
   /** "Propose a practice trade" opens the ticket, which asks no AI. The form is for the tour and for a link that names a company. */
@@ -152,7 +152,7 @@ export function PaperBotView({ isTour, guest = false, start }: {
   useEffect(() => {
     if (!showHow) setTypedInSheet(false);
   }, [showHow]);
-  const [flags, setFlags] = useState<Flag[]>([]);
+  const [flags, setFlags] = useState<Alerts>(guest ? 'signed-out' : 'checking');
   const [channels, setChannels] = useState<string[]>([]);
   const [cliLog, setCliLog] = useState<CliEntry[]>([]);
   const [cliInput, setCliInput] = useState('');
@@ -164,7 +164,7 @@ export function PaperBotView({ isTour, guest = false, start }: {
 
   const loadAccount = useCallback(async () => {
     try {
-      const res = await fetch('/api/trading/paper-account', { signal: AbortSignal.timeout(READ_LIMIT_MS) });
+      const res = await practiceFetch('/api/trading/paper-account', { signal: AbortSignal.timeout(READ_LIMIT_MS) });
       if (res.ok) {
         const read = (await res.json()) as Account;
         setSignedOut(read.signedOut === true);
@@ -184,16 +184,23 @@ export function PaperBotView({ isTour, guest = false, start }: {
   const noAlerts = useRef(guest);
   const loadNotifications = useCallback(async () => {
     if (noAlerts.current) return;
+    // A missed read leaves the last good list in place. With none yet, it says so and never that there are none.
+    const missed = (was: Alerts): Alerts => (typeof was === 'string' ? 'failed' : was);
     try {
-      const res = await fetch('/api/trading/notifications', { signal: AbortSignal.timeout(READ_LIMIT_MS) });
-      if (res.status === 401) noAlerts.current = true;
+      const res = await practiceFetch('/api/trading/notifications', { signal: AbortSignal.timeout(READ_LIMIT_MS) });
+      if (res.status === 401) {
+        noAlerts.current = true;
+        setFlags('signed-out');
+        return;
+      }
+      if (!res.ok) setFlags(missed);
       if (res.ok) {
-        const d = (await res.json()) as { flags: Flag[]; channels: string[] };
-        setFlags(d.flags ?? []);
+        const d = (await res.json()) as { flags?: Flag[]; channels?: string[] };
+        setFlags(Array.isArray(d.flags) ? d.flags : missed);
         setChannels(d.channels ?? []);
       }
     } catch {
-      // A missed flags poll leaves the last good reading in place.
+      setFlags(missed);
     }
   }, []);
 
@@ -243,7 +250,7 @@ export function PaperBotView({ isTour, guest = false, start }: {
     setSoldOld('');
     try {
       const ai = loadAi();
-      const result = await fetch('/api/trading/paper-bot/command', {
+      const result = await practiceFetch('/api/trading/paper-bot/command', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ line: `close ${symbol}`, ai: { provider: ai.provider, apiKey: ai.apiKey, model: ai.model } }),
@@ -269,7 +276,7 @@ export function PaperBotView({ isTour, guest = false, start }: {
     setCliInput('');
     try {
       const ai = loadAi();
-      const res = await fetch('/api/trading/paper-bot/command', {
+      const res = await practiceFetch('/api/trading/paper-bot/command', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ line: cmd, draft: cliDraft.current ?? undefined, ai: { provider: ai.provider, apiKey: ai.apiKey, model: ai.model } }),
@@ -289,7 +296,7 @@ export function PaperBotView({ isTour, guest = false, start }: {
   async function call(action: PaperAction, body: Record<string, unknown>) {
     setBusy(action);
     try {
-      const res = await fetch('/api/trading/paper-bot', {
+      const res = await practiceFetch('/api/trading/paper-bot', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ action, tour, ...body }),
@@ -499,8 +506,8 @@ export function PaperBotView({ isTour, guest = false, start }: {
       {ended && <Notice kind="caution" headline={SIGNED_OUT.headline} lines={[notTheirs ? 'Sign in to see your practice account.' : 'These figures are from the last reading.']} link={SIGNED_OUT.link} />}
       {notTheirs ? <Action wide onClick={() => setTicket(true)}>Propose a practice trade</Action> : <PaperAccountPanel account={account} loading={loading} stale={stale} onPropose={() => setTicket(true)} onOpenOrder={openOrder} onReload={loadAccount} opened={opened} closing={closing}
         saleAnswer={closeError || soldOld ? <div ref={saleAnswer} className="scroll-mb-[96px] scroll-mt-[76px]">{closeError ? <Notice kind="trouble" headline={closeError} /> : <Notice kind="good" headline={soldOld} />}</div> : undefined} onClosePosition={closePosition}>
-        <OpeningRow name="Position alerts" icon={Bell} group="practice" second={alertsOn ? 'On' : 'Off'}>
-          <FlagsPanel flags={flags} channels={channels} alertsOn={alertsOn} onToggleAlerts={() => setAlertsOn(a => !a)} />
+        <OpeningRow name="Practice alerts" icon={Bell} group="practice" second={alertsLine(flags)}>
+          <FlagsPanel flags={flags} channels={channels} />
         </OpeningRow>
         {!typedInSheet && (
         <OpeningRow name="Command line" icon={Terminal} group="practice" second="For people who type commands">

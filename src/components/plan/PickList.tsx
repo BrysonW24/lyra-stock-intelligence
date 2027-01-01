@@ -39,7 +39,7 @@ export function PickCard({ title, label, names, lines, onPick }: { title?: strin
         const currency = tradeCurrency(item.symbol);
         return (
           <li key={item.symbol} className="border-b border-line last:border-0">
-            <button type="button" onClick={() => onPick(item.symbol)} className="flex min-h-[52px] w-full items-center gap-[12px] py-2 text-left hover:bg-well">
+            <button type="button" onClick={() => onPick(item.symbol)} data-name-row className="flex min-h-[52px] w-full items-center gap-[12px] py-2 text-left hover:bg-well">
               <LogoTile symbol={item.symbol} name={item.name} />
               <span className="min-w-0 flex-1 break-words">
                 <b className="block text-body font-semibold">{item.symbol}</b>
