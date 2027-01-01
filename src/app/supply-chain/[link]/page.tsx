@@ -2,7 +2,9 @@ import { notFound } from 'next/navigation';
 import { AppShell } from '@/components/AppShell';
 import { SupplyChainLink } from '@/components/supply-chain/SupplyChainGraph';
 import { linkPage } from '@/components/supply-chain/chain';
+import { knownIn, pathThrough } from '@/components/supply-chain/two-steps';
 import { getDashboardData } from '@/lib/data';
+import { localDayIso } from '@/lib/local-day';
 import { getThemes, getNodesForTheme } from '@/lib/world-radar';
 
 export function generateStaticParams(): { link: string }[] {
@@ -20,11 +22,12 @@ export default async function SupplyChainLinkPage({ params }: { params: Promise<
   const { link } = await params;
   if (!linkPage(link)) notFound();
   const data = await getDashboardData();
+  const path = pathThrough(link, localDayIso(new Date()));
 
   return (
     <AppShell data={data}>
       <div className="mx-auto max-w-3xl pb-28 xl:pb-6">
-        <SupplyChainLink id={link} />
+        <SupplyChainLink id={link} twoSteps={path && { path, known: knownIn(path) }} />
       </div>
     </AppShell>
   );
