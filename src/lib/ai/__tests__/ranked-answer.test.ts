@@ -12,7 +12,7 @@ const SCANNED = [
 const KNOWN = [...SCANNED, { symbol: 'TSLA', companyName: 'Tesla' }];
 
 const SOURCE: Record<Factor, string> = {
-  technical: 'Lyra recovery score, from hourly prices',
+  technical: 'Lyra recovery score, from daily prices',
   financial: 'Finnhub company figures',
   funds: 'SEC 13F filings',
   insiders: 'SEC Form 4 filings',
@@ -318,7 +318,7 @@ describe('a ranking of every scanned company', () => {
     expect(text).toContain('Least measured: fund filings for 1, federal contracts for 1 and supply chain neighbours for 1 of 4 companies.');
     expect(text).toContain('Lyra could not read headline tone just now, so nothing is counted there.');
     // A list names where each figure came from, as one company's answer does.
-    expect(text).toContain('Newest figures, each with its source: recovery score 30 Dec 2026 (Lyra recovery score, from hourly prices); sales growth and margin 30 Dec 2026 (Finnhub company figures);');
+    expect(text).toContain('Newest figures, each with its source: recovery score 30 Dec 2026 (Lyra recovery score, from daily prices); sales growth and margin 30 Dec 2026 (Finnhub company figures);');
     expect(text).toContain('federal contracts 30 Dec 2026 (USAspending.gov)');
     expect(text).toContain('A factor with no figure adds nothing either way');
   });
@@ -360,7 +360,7 @@ describe("one company's place", () => {
     expect(text).toContain('Micron Technology (MU):');
     expect(text).toContain('- Recovery view: place 1 of 3, 100 out of 100, with 100% of the weight measured.');
     expect(text).toContain('- Three-year view: place 1 of 3, 100 out of 100, with 100% of the weight measured.');
-    expect(text).toContain('- Recovery score: 1, from a score of 82 (Lyra recovery score, from hourly prices, 30 Dec 2026).');
+    expect(text).toContain('- Recovery score: 1, from a score of 82 (Lyra recovery score, from daily prices, 30 Dec 2026).');
     expect(text).toContain('- Sales growth and margin: 1, from sales growth of 46% and an operating margin of 22.5% (Finnhub company figures, 30 Dec 2026).');
     expect(text).toContain('- Fund filings: 1, from 2 more tracked funds adding than cutting, among 5 whose change could be checked (SEC 13F filings, 30 Dec 2026).');
     expect(text).toContain('- Insider trades: 1, from insider purchases of US$1,200,000 and sales outside a plan of US$300,000, over the months Lyra holds (SEC Form 4 filings, 30 Dec 2026).');
@@ -376,7 +376,7 @@ describe("one company's place", () => {
     expect(text).toContain('- Headline tone: not measured, because Lyra could not read it just now.');
     expect(text).toContain('- Sales growth and margin: not measured, because the newest figure, from 1 Dec 2026, is too old to count.');
     // A place with no figures behind it is given without any.
-    expect(text).toContain('- Recovery score: 0.5 (Lyra recovery score, from hourly prices, 30 Dec 2026).');
+    expect(text).toContain('- Recovery score: 0.5 (Lyra recovery score, from daily prices, 30 Dec 2026).');
   });
 
   it('shows only the factors one view weighs, each with its weight', () => {

@@ -296,7 +296,7 @@ export function askFactors(): CompanyFactors[] {
   return companyFactors(
     {
       symbols: ASK_SCAN.signals.map((row) => row.symbol),
-      scores: ASK_SCAN.signals.map((row) => ({ symbol: row.symbol, candle_time: READ_AT, final_score: row.score })),
+      scores: ASK_SCAN.signals.map((row) => ({ symbol: row.symbol, scored_day: READ_AT.slice(0, 10), score: row.score })),
       company: figures.map((row) => ({ symbol: row.symbol, snapshot_date: row.day, read_at: READ_AT, revenue_growth_yoy: row.revenueGrowthPct, operating_margin: row.operatingMarginPct })),
       funds: [],
       insiders: [],

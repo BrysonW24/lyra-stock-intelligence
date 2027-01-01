@@ -68,7 +68,7 @@ const SYMBOLS = Object.keys(ASK_COMPANIES);
 /** One stored row of each kind a company. The funds' filings could not be read, and some companies have a gap elsewhere. */
 const STORED: StoredFactors = {
   symbols: SYMBOLS,
-  scores: ASK_SCAN.signals.map(({ symbol, score }) => ({ symbol, candle_time: '2026-12-18T20:30:00Z', final_score: score })),
+  scores: ASK_SCAN.signals.map(({ symbol, score }) => ({ symbol, scored_day: '2026-12-18', score })),
   company: SYMBOLS.slice(0, 7).map((symbol, i) => ({ symbol, snapshot_date: '2026-12-17', read_at: '2026-12-17T09:00:00Z', revenue_growth_yoy: 40 - i * 6, operating_margin: 24 - i * 3 })),
   funds: null,
   insiders: SYMBOLS.slice(0, 6).map((symbol, i) => ({ symbol, as_of: '2026-12-15', read_at: '2026-12-16T09:00:00Z', value: { months: { '2026-11': { officer: [900_000 - i * 150_000, i * 100_000, 0] } } } })),
