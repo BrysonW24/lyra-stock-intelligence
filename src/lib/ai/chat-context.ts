@@ -434,7 +434,9 @@ function namedPublicClose(s: SignalRow, now: Date): string | null {
   const currency = tradingCurrency(s.symbol);
   if (s.sample || s.priceFinal !== true || !currency || !Number.isFinite(s.close) || s.close <= 0 ||
       !day || !Number.isFinite(now.getTime()) || day !== lastFinishedSession(s.symbol, now)) return null;
-  const price = s.close.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 6 });
+  // To the cent, as the card under the answer draws it. A source's close can carry noise past the cent (134.850006),
+  // and an answer copies a figure digit for digit. Under a dollar, four places, so a small price is not made 0.00.
+  const price = s.close.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: s.close >= 1 ? 2 : 4 });
   return `Lyra scan close on ${day}: ${currency} ${price} per share`;
 }
 
