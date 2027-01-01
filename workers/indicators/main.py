@@ -11,7 +11,7 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Callable
 
-from workers.indicators.compile import build_series, compile_day
+from workers.indicators.compile import WEEKLY, build_series, compile_day
 from workers.indicators.connections import compile_connections, load_connections
 from workers.indicators.registry import load_registry
 from workers.indicators.sources import fetch_all
@@ -218,9 +218,13 @@ def main() -> None:
     for item in result["sources_down"]:
         print(f"::warning::nothing could be read from {item['source']}: {item['charts']} charts missing"
               + (f", set aside, so a read needs {result['needed']}" if item["set_aside"] else ""))
-    if result["not_current"]:
-        names = ", ".join(f"{item['chart']} ({item['why']})" for item in result["not_current"])
-        print(f"::warning::{len(result['not_current'])} of {result['charts']} charts not current: {names}")
+    weekly = [item["chart"] for item in result["not_current"] if item["why"] == WEEKLY]
+    if weekly:
+        print(f"::notice::published once a week, and no newer figure is due: {', '.join(weekly)}")
+    late = [item for item in result["not_current"] if item["why"] != WEEKLY]
+    if late:
+        names = ", ".join(f"{item['chart']} ({item['why']})" for item in late)
+        print(f"::warning::{len(late)} of {result['charts']} charts not current: {names}")
     failed = bool(result["rows_refused"] or result["sources_stuck"] or not result["enough_for_a_read"])
     repo.finish_run(
         run_id,

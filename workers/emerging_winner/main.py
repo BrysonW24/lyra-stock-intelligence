@@ -202,6 +202,8 @@ def load_real_candidates(*, limit: int) -> list[tuple[str, dict]]:
                 company = company_identity(sym, bundle)
                 if company:
                     feats["company"] = company
+                if government and government.get("searched"):
+                    feats["contract_search"] = "no-match"
                 themed += 1 if "theme_context" in feats else 0
                 with_sponsorship += 1 if "sponsorship" in feats else 0
                 with_government += 1 if "government" in feats else 0

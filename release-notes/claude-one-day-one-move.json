@@ -1,8 +1,0 @@
-{
-  "title": "One day's move is one figure everywhere",
-  "highlights": [
-    "A company Lyra does not score now shows the same move for a day on its own page and in its theme",
-    "When the close before was not sent, no move is shown"
-  ],
-  "bump": "patch"
-}

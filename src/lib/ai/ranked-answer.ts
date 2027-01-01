@@ -56,6 +56,19 @@ const RANKS = /\brank(?:s|ed|ing|ings)?\b/i;
 const ASSESSES = /\bassess(?:es|ed|ment|ments)?\b/i;
 const STANDS_OUT = /\b(?:top|best|strongest|highest|leading)\b/i;
 const COMPANIES = /\b(?:compan(?:y|ies)|stocks?|shares|names|businesses)\b/i;
+/**
+ * "Is Micron in good shape for the next six months?", "How does Micron look over three years?": how a named company
+ * stands over a view. What Lyra holds on that is its place in the view with every factor behind it. The live question
+ * went to a model and its answer was stopped by a check, so the reader got nothing (live walk of 1 January 2027).
+ */
+/**
+ * The how-it-stands words alone, and a plain request to use all Lyra holds. Taken out before asking what else the
+ * question holds: "How does Micron's revenue look over three years?" asks about revenue, and got Micron's place
+ * (a reader's finding, 1 January 2027).
+ */
+const STANDS_WORDS = /\bin (?:good|bad|poor|great|decent|better|worse|what) shape\b|\bshaping up\b|\bwell[\s-]placed\b|\b(?:well|badly|poorly) positioned\b|\b(?:look|looks|looking|stand|stands|placed|positioned)\b/i;
+const USE_ALL = /\b(?:use|using|with|from|on) (?:everything|all) (?:that )?(?:you|lyra) (?:hold|holds|have|has|know|knows)\b/i;
+const HOW_IT_STANDS = /\bin (?:good|bad|poor|great|decent|better|worse|what) shape\b|\bshaping up\b|\bwell[\s-]placed\b|\b(?:well|badly|poorly) positioned\b|\bhow (?:does|do|is|are) .{0,60}\b(?:look|looks|looking|stand|stands|placed|positioned)\b/i;
 const ALL_OF_THEM = /\b(?:whole|entire|full) (?:database|universe|scan|list)\b|\bevery (?:company|stock|name)\b|\ball (?:of )?(?:the |your |lyra['\u2019]s )?(?:companies|stocks|names)\b|\brank (?:everything|them all|all of them|it all|the lot)\b/i;
 /** Another list, one of the scan's own readings, or the reader's own book: those go where they went before. */
 const ANOTHER_SUBJECT = new RegExp(
@@ -88,7 +101,7 @@ export function rankedCompanies(signals: readonly Named[], listed: readonly (Nam
 
 /** A cheap first look, before the scan is read for its names. */
 export function mayAskForRanking(question: string): boolean {
-  return (RANKS.test(question) || ASSESSES.test(question) || STANDS_OUT.test(question)) && !ANOTHER_SUBJECT.test(question) && !HOW_IT_WORKS.test(question);
+  return (RANKS.test(question) || ASSESSES.test(question) || STANDS_OUT.test(question) || HOW_IT_STANDS.test(question)) && !ANOTHER_SUBJECT.test(question) && !HOW_IT_WORKS.test(question);
 }
 
 /** Buying and selling words. A ranking question with one of these asks which to trade. "Short term" is a view. */
@@ -164,6 +177,14 @@ export function rankingAsk(question: string, scanned: readonly Named[], known: r
   const symbols = askedNames(scanned, asked, null);
   const named = scanned.filter((row) => symbols.includes(row.symbol));
   const ranks = RANKS.test(asked);
+  // How a company stands: only with a company named and a view said, never with a word of trading or of the future,
+  // and only when the question holds nothing else. "How does Micron look?" with no view goes on as it did, to the
+  // stock's own read. One word more ("revenue", "recent", "Tesla", "ago") and it asks something this answer does not give.
+  if (!ranks && !ASSESSES.test(asked) && !STANDS_OUT.test(asked)) {
+    const onlyThat = symbols.length > 0 && horizon !== null && !TRADES.test(asked) && !THE_FUTURE.test(asked)
+      && wordsBeside(without(asked, [STANDS_WORDS, USE_ALL]), named).length === 0;
+    return onlyThat ? { horizon, symbols, notScanned: [] } : null;
+  }
   const aboutCompanies = ranks
     ? // "Where do I rank?" names no company and speaks of none. "Rank the whole database" speaks of them all.
       symbols.length > 0 || COMPANIES.test(asked) || THE_RANKING.test(asked) || ALL_OF_THEM.test(asked)
@@ -341,6 +362,18 @@ function companyBlock(company: CompanyFactors, horizons: readonly RankHorizon[],
   ].join('\n');
 }
 
+/**
+ * A company named after the first two: its place in each view asked for, on one line, without the factors behind it.
+ * Three companies asked about get three places. Only "to keep the answer short" was said of the third before.
+ */
+function placeLine(symbol: string, horizons: readonly RankHorizon[], ranked: Record<RankHorizon, Ranked[]>, nameOf: (symbol: string) => string): string {
+  const places = horizons.map((horizon) => {
+    const at = ranked[horizon].find((row) => row.symbol === symbol);
+    return at ? `${VIEW[horizon]} place ${at.rank} of ${ranked[horizon].length}` : `${VIEW[horizon]} not placed`;
+  });
+  return `${nameOf(symbol)}, not shown in full to keep the answer short: ${list(places)}.`;
+}
+
 /** True of a company outside the scan, of one on file with its scan switched off, and of one Lyra has stopped scanning. */
 const notScannedLine = (name: string): string => `Lyra's scan does not cover ${name}, so it has no place in this ranking.`;
 
@@ -412,7 +445,7 @@ export function rankedReply(asked: RankingAsk, companies: readonly CompanyFactor
       text: [
         opening(rows.length),
         ...blocks,
-        ...(leftOut.length > 0 ? [`Not shown here, to keep the answer short: ${list(leftOut.map(nameOf))}.`] : []),
+        ...leftOut.map((symbol) => placeLine(symbol, horizons, ranked, nameOf)),
         ...asked.notScanned.map(notScannedLine),
         coverage(rows, horizons, ranked),
       ].join('\n\n'),

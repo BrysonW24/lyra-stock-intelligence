@@ -11,6 +11,9 @@ import { TickerLogo } from '@/components/TickerLogo';
 import { hourlyMark } from '@/components/HourlyBarsMark';
 import { AsOfMark } from '@/components/tickers/AsOfMark';
 import { DataMark } from '@/components/phone/DataLabel';
+import { ComparePlaces } from '@/components/places/ComparePlaces';
+import { usePlaces } from '@/components/places/usePlaces';
+import { placesDay } from '@/components/places/words';
 import { SKELETON } from '@/components/phone/Figure';
 import { ScoreLabel } from '@/components/track-record/ScoreLabel';
 import { TAP } from '@/lib/tap';
@@ -29,12 +32,17 @@ import { formatListingPrice, formatNumber, formatSignedNumber, formatSignedPerce
 import { holdingsKey } from '@/lib/request-holding-actions';
 import { requestHoldingCloses } from '@/lib/request-holding-closes';
 import { comparedDelta } from '@/lib/score-comparison';
+import type { Places } from '@/lib/research/places';
 
 /**
  * Compare names, as explore-comparison-v3.html draws it: the chosen names as rows under the field, each leading
  * with its price and the day's move; then which name did better, as one line a name on one chart, each a percent
  * from the same day; then the figures side by side. The score and what it is made of are one tap down, behind
  * "Scores and signals". A tap on a figure's name sorts the names by it.
+ *
+ * Where Lyra's own scan runs, the score and its change come out of there to a card of their own, and under them is each
+ * name's place on all nine kinds of evidence (mockups/nine-factor-beside-score-v3.html). What is left one tap down is then
+ * "Signals". A place sorts nothing.
  *
  * The lines are each name's daily closes, the record the stock page draws. P/E, sales growth and operating margin are
  * from each company's own filings (src/lib/comparison-company.ts). Every other figure is the latest scan's, as the
@@ -141,19 +149,25 @@ function CompanyRetry({ unread }: { unread: UnreadFigures }) {
     </div>
   );
 }
-/** Whose figures those are and the time they cover. Two companies' years can end on different days, and then it says so. */
+/** Whose figures those are, the time they cover, and the report each company's are from. Two companies' years can end on different days, and then each says its own. */
 function companySource(names: SignalRow[], companies: ComparedCompanies): string[] {
   const read = names.flatMap((s) => companies[s.symbol] ?? []);
-  const years = new Set(read.flatMap((company) => (company.salesGrowth !== null || company.operatingMargin !== null) && company.yearTo ? [company.yearTo] : []));
+  const yearly = names.flatMap(({ symbol }) => {
+    const company = companies[symbol];
+    return company?.yearTo && (company.salesGrowth !== null || company.operatingMargin !== null) ? [{ symbol, yearTo: company.yearTo, report: company.report }] : [];
+  });
+  const years = new Set(yearly.map(({ yearTo }) => yearTo));
   const [only] = years;
   return [
     ...(read.some((company) => company.loss || company.priceToProfit !== null) ? ['P/E: SEC filings, last four quarters'] : []),
     ...(only ? [years.size > 1 ? 'Sales, margin: SEC, latest full years' : `Sales, margin: SEC, year to ${writtenDay(only)}`] : []),
+    ...yearly.flatMap(({ symbol, yearTo, report }) => (report ? [`${symbol}: ${years.size > 1 ? `year to ${writtenDay(yearTo)}, ` : ''}${report.form} filed ${writtenDay(report.filed)}`] : [])),
   ];
 }
 
 /** `start` is the name a link brought the reader here for: it is chosen first, in place of their own names. */
-export function ComparisonLab({ data, start, companies = NO_COMPANIES, unread = null }: { data: DashboardData; start?: string; companies?: ComparedCompanies; unread?: UnreadFigures | null }) {
+export function ComparisonLab({ data, start, companies = NO_COMPANIES, unread = null, places: placesRead }: { data: DashboardData; start?: string; companies?: ComparedCompanies; unread?: UnreadFigures | null; /** Still being read when the page is drawn. Left out where Lyra's own scan is not running. */ places?: Promise<Places | null> }) {
+  const places = usePlaces(placesRead);
   const scanned = data.signals;
   const bySymbol = useMemo(() => new Map(scanned.map((s) => [s.symbol, s])), [scanned]);
   const industry = useMemo(() => new Map(data.tickers.map((t) => [t.symbol, t.industry])), [data.tickers]);
@@ -313,6 +327,21 @@ export function ComparisonLab({ data, start, companies = NO_COMPANIES, unread = 
   // A score counts to a close of its own, which can be the one before the price: it says which, or that it was not kept.
   const scored = unscored.length < chosen.length ? scoreDayWords(chosen) ?? 'Scores: Lyra, not every close was recorded' : null;
 
+  // The score leads beside its place. With no places to show, it stays with what it is made of, as it was.
+  const lead = places.state === 'none' ? [] : SCORES.slice(0, 2);
+  const placed = lead.length > 0 && chosen.length >= 2;
+  const below = lead.length ? { name: 'Signals', measures: SCORES.slice(2), what: 'signals' } : { name: 'Scores and signals', measures: SCORES, what: 'scores and signals' };
+  const scoreNotes = (
+    <>
+      {unscored.length ? (
+        <p className="mt-[8px] text-xs text-ink-2">
+          {unscored.length === chosen.length ? 'Not scored yet.' : `${list(unscored)} ${unscored.length > 1 ? 'are' : 'is'} not scored yet.`}
+        </p>
+      ) : null}
+      <ScoreLabel />
+    </>
+  );
+
   return (
     <div className="space-y-[12px]">
       <TextField label="Add a name" value={search} onChange={(next) => { setSearch(next); setFull(false); }} placeholder="Any name in the scan" input={{ autoCapitalize: 'characters', autoComplete: 'off', enterKeyHint: 'search' }} />
@@ -336,8 +365,8 @@ export function ComparisonLab({ data, start, companies = NO_COMPANIES, unread = 
       {portfolioMissing ? <Notice headline="No holdings match the latest scan." lines={['Your choice is unchanged.']} /> : null}
 
       {/* From 1280 the names and the chart are on the left, with both tables beside them. */}
-      <div className={`grid min-w-0 gap-[12px] ${chosen.length >= 2 ? 'xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] xl:items-start xl:gap-[16px]' : ''}`} data-compare>
-        <div className="grid min-w-0 gap-[12px]">
+      <div className={`grid min-w-0 gap-[12px] ${chosen.length >= 2 ? 'xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] xl:items-start xl:gap-[16px]' : ''} ${placed ? 'xl:grid-rows-[auto_1fr_auto]' : ''}`} data-compare>
+        <div className={`grid min-w-0 gap-[12px] ${placed ? 'xl:col-start-1 xl:row-span-2 xl:row-start-1' : ''}`}>
           {chosen.length ? (
             <ListCard label="Chosen names">
               {chosen.map((s) => (
@@ -385,13 +414,25 @@ export function ComparisonLab({ data, start, companies = NO_COMPANIES, unread = 
           ) : null}
         </div>
 
+        {placed ? (
+          <>
+            <section aria-label="Score" data-score-lead className={`${CARD} min-w-0 px-4 pb-[12px] xl:col-start-2 xl:row-start-1`}>
+              <CompareTable {...table(lead, 'score')} />
+              {scoreNotes}
+            </section>
+            {/* Across the page from 1280, where a column a name does not fit beside the chart. An example has no place, and none is said to be missing for it. */}
+            <div className="min-w-0 xl:col-span-2 xl:row-start-3">
+              <ComparePlaces names={ordered.filter((s) => !s.sample).map((s) => ({ symbol: s.symbol, companyName: s.companyName, slot: charted ? slotOf(s.symbol) : undefined }))} read={places} />
+            </div>
+          </>
+        ) : null}
         {chosen.length >= 2 ? (
-          <div className="grid min-w-0 gap-[12px]">
+          <div className={`grid min-w-0 gap-[12px] ${placed ? 'xl:col-start-2 xl:row-start-2' : ''}`}>
             <section aria-label="Side by side" className={`${CARD} px-4`}>
               <CompareTable {...table(figures, 'side by side')} />
               {unreadHere ? <CompanyRetry unread={unreadHere} /> : null}
             </section>
-            <section aria-label="Scores and signals" className={`${CARD} px-4`}>
+            <section aria-label={below.name} className={`${CARD} px-4`}>
               {/* On a phone the scores are one tap down. From 1280 both tables are open, under a plain heading. */}
               <button
                 type="button"
@@ -400,18 +441,13 @@ export function ComparisonLab({ data, start, companies = NO_COMPANIES, unread = 
                 onClick={() => setScoresOpen((was) => !was)}
                 className="flex min-h-[52px] w-full items-center justify-between gap-[12px] text-left text-body font-semibold text-ink xl:hidden"
               >
-                Scores and signals
+                {below.name}
                 <ChevronDown aria-hidden size={ICON.small} strokeWidth={ICON.stroke} className={`shrink-0 text-ink-3 transition-transform ${scoresOpen ? 'rotate-180' : ''}`} />
               </button>
-              <h2 className="hidden pt-[16px] text-body font-[650] text-ink xl:block">Scores and signals</h2>
+              <h2 className="hidden pt-[16px] text-body font-[650] text-ink xl:block">{below.name}</h2>
               <div id={scoresId} data-scores className={`pb-[12px] ${scoresOpen ? '' : 'hidden xl:block'}`}>
-                <CompareTable {...table(SCORES, 'scores and signals')} />
-                {unscored.length ? (
-                  <p className="mt-[8px] text-xs text-ink-2">
-                    {unscored.length === chosen.length ? 'Not scored yet.' : `${list(unscored)} ${unscored.length > 1 ? 'are' : 'is'} not scored yet.`}
-                  </p>
-                ) : null}
-                <ScoreLabel />
+                <CompareTable {...table(below.measures, below.what)} />
+                {lead.length ? null : scoreNotes}
               </div>
             </section>
           </div>
@@ -421,7 +457,7 @@ export function ComparisonLab({ data, start, companies = NO_COMPANIES, unread = 
       <Action quiet={chosen.length > 0} wide onClick={usePortfolio}>
         Use my portfolio
       </Action>
-      {priced ? <SourceLine lines={[{ text: priced }, ...(scored ? [{ text: scored }] : []), ...(chosen.length >= 2 ? companySource(chosen, companies).map((text) => ({ text })) : [])]} /> : <SourceLine source="Scores: the latest scan" />}
+      {priced ? <SourceLine lines={[{ text: priced }, ...(scored ? [{ text: scored }] : []), ...(chosen.length >= 2 && placesDay(places.places) ? [{ text: placesDay(places.places)! }] : []), ...(chosen.length >= 2 ? companySource(chosen, companies).map((text) => ({ text })) : [])]} /> : <SourceLine source="Scores: the latest scan" />}
     </div>
   );
 }

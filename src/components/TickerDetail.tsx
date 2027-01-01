@@ -51,6 +51,8 @@ interface TickerDetailProps {
   now?: Date;
   /** The live engine's year of daily closes, for the price card's last month; absent when it was not read. */
   series?: DailyPriceSeries;
+  /** The closes the chart's year is measured from, when `series` starts after them; they arrive after the page (`closesBefore`). */
+  earlier?: Promise<DailyPriceSeries['points']>;
   /** "What could go wrong", under the price (v3 review, money screens, 1); absent for a sample row, which has no real closes. */
   risks?: Risk[];
   /** "For your goal" (goal-everything-v3.html), after the reasons on phones and under the buttons on laptops: what this share would mean for a signed-in reader's goal. */
@@ -90,7 +92,7 @@ interface TickerDetailProps {
   sourceLine?: ReactNode;
 }
 
-export function TickerDetail({ signal, intel, book, position, results, yours = false, watching = false, tradeCheck = false, now, series, chartLevel, paid, risks = [], goal, evidence, whatItDoes, whoRunsIt, whereItSits, fairValue, money, scoreLine, doing, newsUsual, newsTalk, whatIsNew, watchTags, lesson, ask, sourceLine }: TickerDetailProps) {
+export function TickerDetail({ signal, intel, book, position, results, yours = false, watching = false, tradeCheck = false, now, series, earlier, chartLevel, paid, risks = [], goal, evidence, whatItDoes, whoRunsIt, whereItSits, fairValue, money, scoreLine, doing, newsUsual, newsTalk, whatIsNew, watchTags, lesson, ask, sourceLine }: TickerDetailProps) {
   const mode = intel.pageMode;
   const unread = unreadPrice(signal, mode);
   // No new price: said first, before the price, and no move is shown, because it would be an older day's.
@@ -144,7 +146,7 @@ export function TickerDetail({ signal, intel, book, position, results, yours = f
           <section aria-label="Price" data-testid="ticker-price" className="terminal-panel rounded-panel p-[16px]">
             <HeadlineFigure label="Price" value={priceText(signal, mode)} change={change?.text} tone={change?.tone} note={(unread ? unread.note : priceNote(signal, mode, now)) ?? undefined} />
             {/* The dated chart leads the page (v3 review, money screens, 2); an unread or late price draws no chart under it. */}
-            {unread || late ? null : <TickerLeadChart symbol={signal.symbol} series={series} solo={mode === 'solo'} accountLevel={chartLevel} paid={paid} dayChangePct={change && change.text !== '-' ? signal.priceChange1d : undefined} />}
+            {unread || late ? null : <TickerLeadChart symbol={signal.symbol} series={series} earlier={earlier} solo={mode === 'solo'} accountLevel={chartLevel} paid={paid} dayChangePct={change && change.text !== '-' ? signal.priceChange1d : undefined} />}
             {unread && !late ? (
               <div className="mt-[16px]">
                 <Notice kind="caution" headline={unread.headline} lines={unread.lines} />

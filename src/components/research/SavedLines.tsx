@@ -5,7 +5,7 @@ import { ChartOutline, Spark, lineRangeWords, oneScale, percentFromStart, type L
 import { TickerLeadChart } from '@/components/tickers/TickerLeadChart';
 import { lineSpanWords } from '@/lib/local-day';
 import type { ClosesBySymbol } from '@/lib/portfolio-lines';
-import { PRICE_RANGES, pointsWithin, type PriceRange } from '@/lib/price-range';
+import { PRICE_RANGES, pointsWithin, rangeStart, type PriceRange } from '@/lib/price-range';
 import { requestHoldingCloses } from '@/lib/request-holding-closes';
 import { tradeCurrency } from '@/lib/symbols';
 
@@ -95,8 +95,7 @@ export function rangeHolding(savedDay: string | null | undefined, newestClose: s
   const saved = savedDay ? Date.parse(`${savedDay.slice(0, 10)}T00:00:00Z`) : Number.NaN;
   const newest = Date.parse(`${newestClose}T00:00:00Z`);
   if (!Number.isFinite(saved) || !Number.isFinite(newest)) return RANGES[0]!.value;
-  const days = (newest - saved) / 86_400_000;
-  return (RANGES.find((range) => days <= range.days) ?? RANGES[RANGES.length - 1]!).value;
+  return (RANGES.find((range) => saved >= Date.parse(rangeStart(newestClose, range.value))) ?? RANGES[RANGES.length - 1]!).value;
 }
 
 /**

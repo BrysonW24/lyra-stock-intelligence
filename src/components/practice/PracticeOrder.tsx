@@ -3,8 +3,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { LoadingBar } from '@/components/LoadingBars';
 import { OrderBars, OrderLine, WaitBar, yourPrice } from '@/components/practice/OrderPictures';
-import { post, type Refused } from '@/components/practice/PretendTradeSheet';
+import { post, RESULTS, type Refused } from '@/components/practice/PretendTradeSheet';
 import type { TicketStart } from '@/components/practice/PracticeTicket';
+import { BesideReason, reasonCard } from '@/components/practice/OrderReason';
 import { OpenOrder, openSub } from '@/components/practice/OpenOrder';
 import { BAR_WORDS, SaleOrder, saleSub, saleTitle, Says } from '@/components/practice/SaleOrder';
 import { ORDERS_ADDRESS } from '@/components/practice/waiting-ticket';
@@ -120,12 +121,14 @@ function Ready({ order, share, cancelling, trouble, onCancel, onRetry, onClose, 
     </>
   );
   const card = 'terminal-panel space-y-3 rounded-panel p-4';
+  const reason = reasonCard(order.reason);
+  const reasonOver = reasonCard(order.reason, true);
 
   if (outcome.state === 'waiting') {
     const over = last ? last.close - limit : 0;
     const gap = over > 0 ? `${share(over)} above your price` : over < 0 ? `${share(-over)} below your price` : 'At your price';
     return (
-      <>
+      <BesideReason card={reason} main={<>
         <section className={card}>
           <HeadlineFigure label="Still waiting" value={last ? share(last.close) : 'No price read yet'} sub={last ? gap : undefined} note={last ? `Yahoo Finance, ${dayInWords(last.day)} close` : undefined} />
           {/* The last close can be under the limit before a day that counts has come. */}
@@ -134,8 +137,9 @@ function Ready({ order, share, cancelling, trouble, onCancel, onRetry, onClose, 
           {split}
         </section>
         {wait()}
+      </>}>
         {cancel}
-      </>
+      </BesideReason>
     );
   }
   if (outcome.state === 'not_checked') {
@@ -146,9 +150,12 @@ function Ready({ order, share, cancelling, trouble, onCancel, onRetry, onClose, 
           : what === 'prices' ? ['Lyra could not read its prices just now.', 'It waits as it was until Lyra can.']
           : [`No prices for ${dayInWords(what.day)}.`, 'The share may be paused, or Lyra could not read them.', 'Later days wait until it can.']} />
         <Action block onClick={onRetry}>Try again</Action>
-        {last ? <section className={card}>{pictured()}<p className="text-xs text-ink-3">Last prices: Yahoo Finance, {dayInWords(last.day)}.</p>{split}</section> : null}
-        {wait()}
-        {cancel}
+        <BesideReason card={reason} main={<>
+          {last ? <section className={card}>{pictured()}<p className="text-xs text-ink-3">Last prices: Yahoo Finance, {dayInWords(last.day)}.</p>{split}</section> : null}
+          {wait()}
+        </>}>
+          {cancel}
+        </BesideReason>
       </>
     );
   }
@@ -157,50 +164,50 @@ function Ready({ order, share, cancelling, trouble, onCancel, onRetry, onClose, 
       <>
         <Notice kind="caution" headline={`Your price was reached on ${dayInWords(outcome.on)}.`} lines={['Lyra could not save the pretend trade just now, and tries again each time you open your practice account.']} />
         <Action block onClick={onRetry}>Try again</Action>
-        <section className={card}>{pictured()}{split}</section>
+        <BesideReason card={reason} main={<section className={card}>{pictured()}{split}</section>} />
       </>
     );
   }
   if (outcome.state === 'filled') {
     const reached = outcome.open ? 'The day opened under your price.' : 'Your price was reached.';
     return (
-      <>
+      <BesideReason card={reason} main={
         <section className={card}>
           <HeadlineFigure label={`Bought ${dayInWords(outcome.on)}`} value={share(outcome.price)} unit="a share" note={`${wholeMoneyNamed(outcome.paid, order.currency ?? 'unknown')} in all, with ${order.setAside && order.setAside.currency !== order.currency ? 'the fee and currency cost' : 'the fee'}`} />
           {pictured(outcome.price)}
           <Says bold={reached} lines={[outcome.low === null ? null : `The day's low was ${share(outcome.low)}.`, 'A real order can still miss.']} />
           {split}
-        </section>
+        </section>}>
+        {reason ? <Action block href={RESULTS}>See it in Track Record</Action> : null}
         {account}
         <p className="text-center text-xs text-ink-3">Worked out after the close, from Yahoo Finance prices.</p>
-      </>
+      </BesideReason>
     );
   }
   if (outcome.state === 'short') {
     return (
-      <>
+      <BesideReason card={reasonOver} main={
         <section className={card}>
           <HeadlineFigure label={`Ended ${dayInWords(outcome.on)}`} value="Nothing bought" note="Your price was reached, but your practice cash no longer covered it." />
           {pictured()}
           {split}
-        </section>
+        </section>}>
         {placeAgain}
         {account}
-      </>
+      </BesideReason>
     );
   }
   if (outcome.state === 'cancelled') {
     return (
-      <>
-        <section className={card}><HeadlineFigure label="Cancelled" value="Nothing bought" note={back} /></section>
+      <BesideReason card={reasonOver} main={<section className={card}><HeadlineFigure label="Cancelled" value="Nothing bought" note={back} /></section>}>
         {placeAgain}
         {account}
-      </>
+      </BesideReason>
     );
   }
   const lowest = outcome.lows.length ? outcome.lows.reduce((least, one) => (one.low < least.low ? one : least)) : null;
   return (
-    <>
+    <BesideReason card={reasonOver} main={<>
       <section className={card}>
         <HeadlineFigure label={`Ended ${dayInWords(endsOn)}`} value="Nothing bought" note={back} />
         {lowest ? (
@@ -215,8 +222,9 @@ function Ready({ order, share, cancelling, trouble, onCancel, onRetry, onClose, 
         {split}
       </section>
       {lowest ? null : wait(true)}
+    </>}>
       {placeAgain}
       {account}
-    </>
+    </BesideReason>
   );
 }

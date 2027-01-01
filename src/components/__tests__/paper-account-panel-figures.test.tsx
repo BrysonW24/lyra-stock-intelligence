@@ -51,6 +51,17 @@ describe('PaperAccountPanel figures', () => {
     expect(signedMoney(-0.001)).toBe('$0');
     expect(signedMoney(-0.01, 2)).toBe('-$0.01');
   });
+  it('says where the trades are kept: on the account, or on this device where there is none', () => {
+    const line = (dataSource: Account['dataSource']) => {
+      const { container, unmount } = render(<PaperAccountPanel account={{ ...account, dataSource }} {...props} />);
+      fireEvent.click(within(container).getByText('Account over time'));
+      const text = container.textContent ?? '';
+      unmount();
+      return text;
+    };
+    expect(line('persisted')).toMatch(/1 fills · Saved(?! on)/);
+    expect(line('demo')).toContain('1 fills · Saved on this device');
+  });
   it('shows cash free as 3,999, not 4,199, and signs a loss before the dollar sign', () => {
     const { container } = render(<PaperAccountPanel account={account} {...props} />);
     const text = container.textContent ?? '';

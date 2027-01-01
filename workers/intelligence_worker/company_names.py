@@ -57,6 +57,7 @@ ALSO_PRINTED: dict[str, tuple[str, ...]] = {
     "AI": ("C3 AI",),
     "CDNS": ("Cadence Design",),
     "CTSH": ("Cognizant Technology",),
+    "MELI": ("Mercado Libre",),
     "ON": ("onsemi",),
     "P": ("Pure Storage",),
     "SMCI": ("Super Micro", "Supermicro"),
@@ -67,7 +68,7 @@ ALSO_PRINTED: dict[str, tuple[str, ...]] = {
 
 # Tickers that are no word and no other body's initials, so a headline's "PLTR stock falls" names the company.
 BARE_TICKERS = frozenset("""
-    ABNB ADSK AFRM AKAM AMAT ANET ASML CDNS COHR CRWV CSCO CTSH DOCN ENTG ESTC FTNT GTLB INTC INTU KLAC LRCX MCHP MRVL
+    ABNB ADSK AFRM AKAM AMAT ANET ASML CDNS COHR CRWV CSCO CTSH DOCN ENTG ESTC FTNT GTLB INTC INTU KLAC LLY LRCX MCHP MELI MRVL
     NBIS NFLX NTAP NXPI ORCL PLTR PYPL QCOM QLYS RBLX RDDT SMCI SNPS SWKS TENB TSLA TWLO VRNS WDAY
 """.split())
 

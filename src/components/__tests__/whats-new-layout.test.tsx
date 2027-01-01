@@ -87,12 +87,12 @@ describe("What's New", () => {
     expect(card.querySelectorAll('ol > li')).toHaveLength(4);
     // The search is one tap deeper: not on the first screen.
     expect(screen.queryByLabelText('Search older updates')).toBeNull();
-    const older = screen.getByRole('button', { name: `Show older ${READER.length - 5} more` });
+    const older = screen.getByRole('button', { name: `Show older ${(READER.length - 5).toLocaleString('en-AU')} more` });
     expect(older.className).toContain('min-h-[52px]');
     fireEvent.click(older);
     expect(card.querySelectorAll('ol > li')).toHaveLength(4 + Math.min(25, READER.length - 5));
     expect(within(screen.getByRole('list', { name: 'Older releases' })).getByText(READER[5]!.title)).toBeTruthy();
-    expect(screen.getByRole('button', { name: `Show older ${READER.length - 30} more` })).toBeTruthy();
+    expect(screen.getByRole('button', { name: `Show older ${(READER.length - 30).toLocaleString('en-AU')} more` })).toBeTruthy();
     // The search looks through every older release, not only the ones showing.
     const oldest = READER[READER.length - 1]!;
     fireEvent.change(screen.getByLabelText('Search older updates'), { target: { value: oldest.title } });

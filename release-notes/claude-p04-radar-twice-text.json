@@ -1,8 +1,0 @@
-{
-  "title": "Prices stay whole at the largest text size",
-  "highlights": [
-    "On a phone set to a much larger text size, a price in Today's scan is no longer broken over two lines. Where it does not fit beside the ticker it takes the next line, at the right.",
-    "The line under the score (\"A reading list...\") now grows with its words, so it no longer runs into the words above it or out of its card. This holds on Home too."
-  ],
-  "bump": "patch"
-}

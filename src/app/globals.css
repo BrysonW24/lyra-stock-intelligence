@@ -603,6 +603,19 @@ html[data-larger-text] [data-follows-text] [data-whole-line] { white-space: norm
   html[data-larger-text] [data-follows-text] [data-head-row] > [data-company] { order: 1; flex-basis: 100%; }
   html[data-larger-text] [data-follows-text] [data-head-row] > :last-child { flex: 0 0 auto; margin-left: auto; max-width: 100%; }
 }
+/* The row with a bell, or one that opens in place (Watchlist, Portfolio): its figure keeps its width in a column that may
+   shrink, so at a larger size on a phone the price was drawn over the ticker. There the figure goes to the next line where it
+   does not fit, and the bell goes with it: the figure's margin holds the bell's room and the bell is pulled back into it, so
+   the two are placed as one and the bell is never left on a line of its own. 40px is the gap and the bell as the row draws it
+   (12px, and 44px less the 4px and 12px it sits outside its column); 44px is the bell. */
+@media (max-width: 639px) {
+  html[data-larger-text] [data-follows-text] [data-figure-row] { display: flex; flex-wrap: wrap; row-gap: 4px; }
+  html[data-larger-text] [data-follows-text] [data-figure-row] > :nth-child(2) { flex: 1 1 0%; min-width: min-content; }
+  html[data-larger-text] [data-follows-text] [data-figure-row] > [data-row-figure] { flex: 0 0 auto; margin-left: auto; max-width: 100%; }
+  html[data-larger-text] [data-follows-text] [data-figure-row] > [data-row-under] { order: 1; flex-basis: 100%; }
+  html[data-larger-text] [data-follows-text] [data-figure-row='bell'] > [data-row-figure] { margin-right: 40px; max-width: calc(100% - 40px); }
+  html[data-larger-text] [data-follows-text] [data-figure-row='bell'] > [data-row-bell] { margin-left: -44px; }
+}
 /* The line beside a score is one height at the usual size, so nothing under it moves. At a larger one it is as tall as its
    words: in 44px, three lines of them ran into what is above and out of the card below. */
 html[data-larger-text] [data-follows-text] [data-score-label],
@@ -719,7 +732,8 @@ html[data-larger-text] [data-follows-text] [data-day-number] { width: calc(28px 
   :where(html[data-larger-text] [data-follows-text]) .text-\[24px\] { font-size: calc(24px * min(var(--lyra-text), 1.3)); }
   :where(html[data-larger-text] [data-follows-text]) .text-\[28px\] { font-size: calc(28px * min(var(--lyra-text), 1.3)); }
   :where(html[data-larger-text] [data-follows-text]) .text-3xl { font-size: calc(1.875rem * min(var(--lyra-text), 1.3)); line-height: calc(2.25rem * min(var(--lyra-text), 1.3)); }
-  :where(html[data-larger-text] [data-follows-text]) .text-figure { font-size: calc(34px * min(var(--lyra-text), 1.3)); }
+  /* On a narrow phone it grows less, so an amount in the thousands stays whole: at 44px "US$1,029.95" broke in two at 320. Never under its usual size. */
+  :where(html[data-larger-text] [data-follows-text]) .text-figure { font-size: min(calc(34px * min(var(--lyra-text), 1.3)), max(34px, 11.25vw)); }
   :where(html[data-larger-text] [data-follows-text]) .leading-4 { line-height: calc(1rem * var(--lyra-text)); }
   :where(html[data-larger-text] [data-follows-text]) .leading-5 { line-height: calc(1.25rem * var(--lyra-text)); }
   :where(html[data-larger-text] [data-follows-text]) .leading-6 { line-height: calc(1.5rem * var(--lyra-text)); }

@@ -8,7 +8,7 @@
 import { z } from 'zod';
 import { sealHolds, sealOf } from './intent-signing';
 import { PaperIdeaInput, type PaperIdea } from './paper-idea';
-import { ReasonInput, type ReasonGiven } from './paper-reasons';
+import { LimitReasonInput, ReasonInput, type ReasonGiven } from './paper-reasons';
 import type { OrderIntent } from './types';
 
 /** The `reason_code` of a buy that waits for the open. No other market line has it: those are a record beside a trade. */
@@ -48,6 +48,18 @@ export function keepPlaced(orderId: string, intent: OrderIntent, price: number, 
 export function placedOf(saved: unknown): PlacedBuy | null {
   const read = Placed.safeParse(saved);
   return read.success ? read.data : null;
+}
+
+/**
+ * A limit buy keeps only the reader's reason there: its price and its shares are on the line itself. It is there from
+ * when the order is placed and is never changed, so it always says why the order was made.
+ */
+const LimitPlaced = z.object({ reason: LimitReasonInput });
+export const keepLimitReason = (reason: ReasonGiven): z.infer<typeof LimitPlaced> => ({ reason });
+/** Null: none was written, or it is not one this app wrote. */
+export function limitReasonOf(saved: unknown): ReasonGiven | null {
+  const read = LimitPlaced.safeParse(saved);
+  return read.success ? read.data.reason : null;
 }
 
 /** Null when the seal does not hold: the score and the rest are then not known. */

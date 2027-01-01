@@ -75,7 +75,7 @@ FREE_PROVIDERS = ("local", "groq", "cloudflare")
 # The free read is shared: the same text for everyone, about the session, never about a book.
 READERS_FREE = {
     "market_read": (
-        "Everyone who opens Lyra's Updates page: private investors following US-listed technology shares, reading after the US session has closed. "
+        "Everyone who opens Lyra's Updates page: private investors following US-listed shares, reading after the US session has closed. "
         "The read is shared - the same for every reader and about no one's holdings. They asked for: what the session did and what drove it, the groups "
         "and the names behind them, and the setups Lyra tracks explained in words, with the figures printed in a block under the text."
     ),
