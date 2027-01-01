@@ -19,7 +19,7 @@ import { comparedText } from '@/lib/score-comparison';
 import { isKnown, NO_SCORE_YET } from '@/lib/score-words';
 import type { SignalRow } from '@/types/scanner';
 import { DEVICE_CURRENCY } from './device-book';
-import { recordPaperFill, closePaperPosition } from './paper-account-store';
+import { recordPaperFill, closePaperPosition, type PaperAccountSummary } from './paper-account-store';
 import { recordFlag } from './notifications-store';
 import { persistFillIfAuthed, persistCloseIfAuthed, getPaperAccountSummaryAuthAware, type CloseNotKept, type FillRefused, type SaveOutcome } from './paper-account-repo';
 import { costIn, currencyCostOn, isOverCash, practiceRoom, type BeforeCurrencyCost, type PracticeRoom } from './paper-money';
@@ -28,6 +28,7 @@ import type { ReasonGiven } from './paper-reasons';
 import { siteHasAccounts } from './site-accounts';
 import { MOST_WAITING } from './waiting-orders';
 import { realisedWords } from './no-total-words';
+import { onlyTheCash, sheetStoppedWords } from './start-again-words';
 
 export type BotRunStatus =
   | 'research_only'
@@ -140,6 +141,8 @@ const FILL_NOT_KEPT: Record<Exclude<SaveOutcome, 'saved'> | 'already_filled' | F
   over_cash: 'Nothing was bought because it costs more than your practice cash, with the fee and any currency cost.',
   no_rate: 'Nothing was bought because Lyra has no exchange rate for it right now, so try again.',
   already_filled: 'This order was filled before, so nothing more was bought.',
+  below_nought: 'Nothing was bought because you lost more than the cash you had, so start again first.',
+  shorted: 'Nothing was bought because you have a pretend short of this share, so buy that back first.',
   not_saved: 'Nothing was bought because Lyra could not save it, so try again.',
   unsure: 'Check your practice account before you try again, because Lyra cannot tell if this trade was saved.',
 };
@@ -191,12 +194,31 @@ export const NO_CURRENCY = "Your currency isn't set, so set it in Your money fir
 
 export const UNREAD = 'Lyra could not read your practice account, so try again.';
 
+/** Why the practice account cannot take a trade. `wait`: trying again now cannot help. `needsCurrency`: they have to choose theirs first. `belowNought`: they have to start again first. */
+export interface NoRoom {
+  reason: string;
+  lines?: string[];
+  wait?: true;
+  needsCurrency?: true;
+  belowNought?: true;
+}
+
+/** Why nothing new can be bought of a share, whatever it costs. Null when it can. */
+export function whyNoBuy(account: Pick<PaperAccountSummary, 'belowNought' | 'standingUnread' | 'positions' | 'shorts'>, symbol: string): NoRoom | null {
+  if (account.belowNought !== undefined) {
+    const { title, lines } = sheetStoppedWords(onlyTheCash(account));
+    return { reason: title, lines, wait: true, belowNought: true };
+  }
+  if (account.standingUnread) return { reason: UNREAD };
+  return account.shorts?.some((short) => short.symbol === symbol) ? { reason: `You have a pretend short of ${symbol}.`, lines: ['Buy it back before you buy any to hold.'], wait: true } : null;
+}
+
 /** What the reader's practice account has for this share, or why it cannot be told. */
-export async function readRoom(symbol: string): Promise<PracticeRoom | string> {
+export async function readRoom(symbol: string): Promise<PracticeRoom | NoRoom> {
   const account = await getPaperAccountSummaryAuthAware();
-  if (!account) return UNREAD;
-  if (account.needsCurrency) return NO_CURRENCY;
-  return (await practiceRoom(account, symbol)) ?? NO_RATE;
+  if (!account) return { reason: UNREAD };
+  if (account.needsCurrency) return { reason: NO_CURRENCY, needsCurrency: true };
+  return whyNoBuy(account, symbol) ?? (await practiceRoom(account, symbol)) ?? { reason: NO_RATE };
 }
 
 /**
@@ -247,6 +269,22 @@ export function checkPracticeBuy(intent: OrderIntent, fill: Pick<PaperFill, 'not
     detail: `It costs ${moneyNamed(costIn(room, fill), room.currency)} with ${fill.currencyCost ? 'the fee and currency cost' : 'the fee'}, and you have ${moneyNamed(room.cash, room.currency)}.`,
   });
   return recount(report, checks);
+}
+
+/**
+ * The checks on a pretend short. The same engine and the same limit on one order. The practice cash has to cover what is
+ * set aside, which is all it ever asks for.
+ */
+export function checkPracticeShort(intent: OrderIntent, setAside: number, room: PracticeRoom): PreTradeReport {
+  const report = runPreTradeChecks(intent, buildPaperContext(PAPER_SETTINGS, room.equity / room.perUnit));
+  const over = setAside * room.perUnit - room.cash >= 0.005;
+  return recount(report, [...report.checks.map((check) => sayOverLimit(check, intent)), {
+    id: 'practice_cash',
+    label: over ? 'More than your practice cash' : 'Within your practice cash',
+    passed: !over,
+    severity: 'blocking',
+    detail: `It sets aside ${moneyNamed(setAside * room.perUnit, room.currency)}, and you have ${moneyNamed(room.cash, room.currency)}.`,
+  }]);
 }
 
 /**

@@ -42,6 +42,8 @@ export const DYNAMIC: Record<string, string> = {
   '/themes/[slug]/[part]': '/themes/cybersecurity/what-they-sell',
   '/themes/[slug]/[part]/all': '/themes/cybersecurity/funds/all',
   '/themes/[slug]/idea': '/themes/cybersecurity/idea',
+  '/themes/[slug]/accounts': '/themes/power-grid/accounts',
+  '/themes/[slug]/accounts/none': '/themes/power-grid/accounts/none',
   // One pretend trade's own page. CI has no accounts, so the page says a pretend trade is kept on an account.
   '/track-record/trade/[id]': '/track-record/trade/3f6f2a51-6a0e-4a4f-9f6d-0d1c6c1f0a01',
   '/tickers/[symbol]': '/tickers/NVDA',
@@ -53,6 +55,7 @@ export const DYNAMIC: Record<string, string> = {
   '/tickers/[symbol]/first-and-newest': '/tickers/NVDA/first-and-newest',
   '/tickers/[symbol]/more': '/tickers/NVDA/more',
   '/tickers/[symbol]/news': '/tickers/NVDA/news',
+  '/tickers/[symbol]/supply/[record]': '/tickers/AAPL/supply/tsmc-to-apple',
   '/tickers/[symbol]/coverage': '/tickers/NVDA/coverage',
 };
 

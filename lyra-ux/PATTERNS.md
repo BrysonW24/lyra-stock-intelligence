@@ -513,6 +513,10 @@ violet, Practice amber, Learn teal. A tile's colour is its group, never a status
   printed over it. One price, split or rate that was not read draws no line, and the card names the share.
   The figures beside the line have 54px: `scaleMoney` prints the worth where that is short ("US$101k") and
   the change where it is not ("+US$500").
+- A pretend short (27 Dec, practice-account-orders-v3-b.html) says "No limit" to the loss before the button and on
+  its own screen. Its gains and losses by price are a `ColumnsChart`, a loss past the money it was set against is two
+  `RangeBar`s on one scale, and the line from the sale to the price it closes itself at is `ShortTrack`, whose
+  right end is dashed because it has no end. A share's row says "owed", never "held".
 - Feedback (21 Dec, feedback.html): `FlowSteps` shows how something works as pictures. Each step is a
   44px round icon, a few words, and the reader's words in a bubble (`says`) or a `picture`. It runs down
   the card, or across it once the card itself is 35rem wide (525px), so a sheet on a laptop keeps it down.

@@ -25,6 +25,7 @@ import { YourBookOnName } from '@/components/YourBookOnName';
 import { WhatIsNew } from '@/components/tickers/WhatIsNew';
 import { WhatItDoes, WhatItDoesLoading } from '@/components/tickers/WhatItDoes';
 import { WhereItSits, WhereItSitsLoading } from '@/components/tickers/WhereItSits';
+import { SuppliersAndCustomers } from '@/components/tickers/SuppliersAndCustomers';
 import { WhoRunsIt, WhoRunsItLoading } from '@/components/tickers/WhoRunsIt';
 import { EvidenceLoading } from '@/components/tickers/EvidenceCard';
 import { EvidenceOnPage } from '@/components/tickers/EvidenceOnPage';
@@ -265,6 +266,8 @@ export default async function TickerPage({ params, searchParams }: TickerPagePro
               </Suspense>
             ) : undefined
           }
+          // From the checked records in the build, so there is no read to wait for. A sample row is not a real company's read.
+          supply={data.mode !== 'demo' && signal.sample !== true ? <SuppliersAndCustomers symbol={signal.symbol} companyName={signal.companyName} /> : undefined}
           // Off unless its switch is on. An ASX name has the card too, to say why there is no range, and reads nothing for it.
           fairValue={
             fairValueOn() && data.mode === 'supabase' && signal.sample !== true ? (

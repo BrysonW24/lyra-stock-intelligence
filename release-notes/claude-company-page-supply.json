@@ -1,0 +1,5 @@
+{
+  "title": "See who supplies a company and who it supplies",
+  "highlights": ["Every company's page shows its suppliers and customers from checked records, each opening the record behind it, and says so where there is no record."],
+  "bump": "minor"
+}

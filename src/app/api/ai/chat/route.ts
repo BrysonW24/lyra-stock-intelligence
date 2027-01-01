@@ -576,7 +576,7 @@ export async function POST(request: NextRequest) {
     const topicFor = async (topic: ReturnType<typeof askedTopic>, data: Awaited<ReturnType<typeof getDashboardData>>, market: Awaited<ReturnType<typeof getMarketContextLive>> | null, own: string[], card: Awaited<ReturnType<typeof loadReaderCard>>): Promise<TopicAnswer | null> => {
       if (!topic || topic === 'watchlist') return null;
       const account = authenticated && !soloContext;
-      if (topic === 'plan') return account ? planAnswer(card?.holdings ?? null) : NO_PLANS;
+      if (topic === 'plan') return account ? planAnswer(card?.holdings ?? null, data.portfolio.map((holding) => holding.symbol)) : NO_PLANS;
       if (topic === 'levels') return levelsAnswer(data.watchlist);
       if (topic === 'day') return account && data.portfolio.length ? dayAnswer(card?.holdings ? bookPicture(withoutSplitDoubt(data, card), market) : null, /\bwhy\b/i.test(last?.content ?? '')) : null;
       if (typeof topic === 'object') return lessonAnswer(topic);

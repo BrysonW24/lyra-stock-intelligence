@@ -95,7 +95,7 @@ const MONITORED = [
   { table: 'radar_score_days', ageColumn: 'day', horizonDays: null, budgetMb: 10, prunedBy: 'keep', awaitingApply: true, feeds: 'the recovery score in the company ranking, every daily score on screen once its day is saved (src/lib/market/saved-scores.ts), and rebuilding a past Radar list from what it showed' },
   // How many stories each theme had in each session (migration 179, applied by hand): one row under 1 KB a session. Kept:
   // the stories go at 10 days and a usual share needs 20 sessions.
-  { table: 'news_theme_days', ageColumn: 'session', horizonDays: null, budgetMb: 2, prunedBy: 'keep', awaitingApply: true, feeds: 'nothing a reader sees yet - each theme\'s share of the news against its usual' },
+  { table: 'news_theme_days', ageColumn: 'session', horizonDays: null, budgetMb: 2, prunedBy: 'keep', awaitingApply: true, feeds: 'What the news was about on /story - each theme\'s share of the news against its usual' },
   // Each followed company's daily close (migration 169, applied by hand): one ~100-byte row a trading day with its key,
   // about 0.2 MB a month for 99 companies and two funds. Kept: the ranking is tested over 756 trading days, again and again.
   { table: 'price_closes', ageColumn: 'day', horizonDays: null, budgetMb: 20, prunedBy: 'keep', awaitingApply: true, feeds: 'nothing yet - the forward test of the company ranking (20, 126 and 756 trading days)' },

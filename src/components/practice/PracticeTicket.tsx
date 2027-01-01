@@ -11,6 +11,7 @@ import { useReasoning, type Reasoning } from '@/components/practice/OrderReason'
 import { KindRow, type OrderKind } from '@/components/practice/OrderPictures';
 import { ReasonQuestions, ReasonRow } from '@/components/practice/ReasonQuestions';
 import { Selling, type HeldShares, type SaleStart } from '@/components/practice/SellTicket';
+import { ShortTicket } from '@/components/practice/ShortTicket';
 import { useOffer } from '@/components/practice/waiting-ticket';
 import { Action, KeyValueRow, ListCard, Notice, PlainRow, Tag, TextAction, TickerRow } from '@/components/ScreenKit';
 import { PageHeader, Segmented, TextField } from '@/components/ScreenKitForms';
@@ -31,7 +32,7 @@ import { useUniverseSearch } from '@/lib/use-universe-search';
  * frames 2, 4, 17 and 18): pick a company, pick how it should buy, pick an amount. Market buys at the next open,
  * through the same address as "Try it with pretend money"; Limit waits for the reader's own price (LimitTicket). No
  * model is asked and no real order can be placed, and the trade is kept as the reader's own idea. Selling is the other
- * side of the switch (SellTicket). A short is not here until it works.
+ * side of the switch (SellTicket), and a short is the third (ShortTicket), once the database can keep one.
  *
  * Every figure is the server's. The browser sends back the order it was given and the most it may cost, so a price
  * that has gone up since is asked about again and never spent.
@@ -57,13 +58,15 @@ const NoRealMoney = () => <p className="text-center text-xs text-ink-3">No real 
 /** An order placed again: a buy, or a sale. */
 export type TicketStart = { symbol: string; limit: number; market?: undefined; sells?: undefined } | { symbol: string; /** At the market, with the amount picked again. */ market: true; limit?: undefined; sells?: undefined } | SaleStart;
 
-export function PracticeTicket({ onClose, onExample, onPlaced, start, held, signedOut = false, needsCurrency = false }: {
+export function PracticeTicket({ onClose, onExample, onPlaced, onShorted, start, held, signedOut = false, needsCurrency = false }: {
   /** Back to the practice account, which reads itself again: a trade may have been bought. */
   onClose: () => void;
   /** The tour's example trade, for someone with no account to keep one in. */
   onExample: () => void;
   /** An order was placed and waits: its own screen is next. */
   onPlaced: (id: string) => void;
+  /** A pretend short was opened: its own screen is next. Left out while one can't be kept, and then none is offered. */
+  onShorted?: (id: string) => void;
   /** An order placed again: its company and prices are typed in, and nothing is placed until it is pressed. */
   start?: TicketStart;
   /** The pretend shares that can be sold. Undefined while the account is read. */
@@ -73,7 +76,7 @@ export function PracticeTicket({ onClose, onExample, onPlaced, start, held, sign
   /** The practice account is kept in the reader's own currency, and they have not saved one. */
   needsCurrency?: boolean;
 }) {
-  const [side, setSide] = useState<'buy' | 'sell'>(start?.sells ? 'sell' : 'buy');
+  const [side, setSide] = useState<'buy' | 'sell' | 'short'>(start?.sells ? 'sell' : 'buy');
   const again = start && !start.sells ? start : undefined;
   const [company, setCompany] = useState<{ symbol: string; name?: string } | null>(again ? { symbol: again.symbol } : null);
   const [buying, setBuying] = useState(false);
@@ -95,7 +98,8 @@ export function PracticeTicket({ onClose, onExample, onPlaced, start, held, sign
       <PageHeader title={asking ? 'Your reason' : 'Practice trade'} onBack={() => { if (asking) reasoning.leave(); else if (!buying) onClose(); }} />
       {asking ? null : <div><Tag>Pretend money</Tag></div>}
       {signedOut || needsCurrency || asking ? null : (
-        <Segmented label="Buying or selling" value={side} onChange={(to) => { if (!buying) setSide(to); }} options={[{ value: 'buy', label: 'Buying' }, { value: 'sell', label: 'Selling' }]} />
+        <Segmented label={onShorted ? 'Buying, selling or shorting' : 'Buying or selling'} value={side} onChange={(to) => { if (!buying) setSide(to); }}
+          options={[{ value: 'buy', label: 'Buying' }, { value: 'sell', label: 'Selling' }, ...(onShorted ? [{ value: 'short' as const, label: 'Shorting' }] : [])]} />
       )}
       <div ref={body} tabIndex={-1} className="space-y-3 outline-none">
         {signedOut ? (
@@ -108,6 +112,8 @@ export function PracticeTicket({ onClose, onExample, onPlaced, start, held, sign
           <CurrencyNotSet leftOut="Your practice account is kept in your own currency, so set it first." />
         ) : side === 'sell' ? (
           <Selling held={held} start={start?.sells ? start : undefined} busy={buying} setBusy={setBuying} onBuy={() => { setSide('buy'); go(null); }} onMoved={focus} onPlaced={onPlaced} onClose={onClose} />
+        ) : side === 'short' && onShorted && company ? (
+          <ShortTicket key={`short-${company.symbol}`} symbol={company.symbol} busy={buying} setBusy={setBuying} onCompany={() => go(null)} onOpened={onShorted} onClose={onClose} />
         ) : company ? (
           <Chosen key={company.symbol} {...company} start={again?.symbol === company.symbol ? again.limit : undefined} market={again?.symbol === company.symbol && again.market} buying={buying} setBuying={setBuying} onChange={() => go(null)} onKindPicked={focus} onPlaced={onPlaced} onClose={onClose} reasoning={{ ...reasoning, ask: () => { reasoning.ask(); focus(); } }} />
         ) : (
@@ -232,7 +238,7 @@ function Order({ symbol, buying, setBuying, onChange, onKind, onPlaced, onClose,
     const unread = !refused?.reason || reply?.status === 500;
     setStep({
       at: 'stopped', unread, signIn: refused?.signIn, needsCurrency: refused?.needsCurrency, wait: refused?.wait,
-      said: unread ? { headline: 'Lyra could not read a price just now.', lines: [NOTHING] } : { headline: refused!.reason!, lines: refused!.signIn || refused!.needsCurrency || refused!.wait ? undefined : [NOTHING] },
+      said: unread ? { headline: 'Lyra could not read a price just now.', lines: [NOTHING] } : { headline: refused!.reason!, lines: refused!.lines ?? (refused!.signIn || refused!.needsCurrency || refused!.wait ? undefined : [NOTHING]) },
     });
   }, [symbol]);
   useEffect(() => {

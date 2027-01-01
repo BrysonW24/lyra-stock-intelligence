@@ -27,6 +27,7 @@ const DYNAMIC: Record<string, string> = {
   '/tickers/[symbol]/first-and-newest': '/tickers/NVDA/first-and-newest',
   '/tickers/[symbol]/more': '/tickers/NVDA/more',
   '/tickers/[symbol]/news': '/tickers/NVDA/news',
+  '/tickers/[symbol]/supply/[record]': '/tickers/AAPL/supply/tsmc-to-apple',
   '/tickers/[symbol]/coverage': '/tickers/NVDA/coverage',
   // A name of the sample run: CI has no database, so the page says the model is not running here.
   '/emerging-winners/[symbol]': '/emerging-winners/QBIT',
@@ -44,6 +45,8 @@ const DYNAMIC: Record<string, string> = {
   '/themes/[slug]/[part]': '/themes/cybersecurity/where-the-money-is',
   '/themes/[slug]/[part]/all': '/themes/cybersecurity/funds/all',
   '/themes/[slug]/idea': '/themes/cybersecurity/idea',
+  '/themes/[slug]/accounts': '/themes/power-grid/accounts',
+  '/themes/[slug]/accounts/none': '/themes/power-grid/accounts/none',
   // A link of the written supply-chain research, which CI serves with no database.
   '/supply-chain/[link]': '/supply-chain/agi-transformers-switchgear',
   '/portfolio/linked/[record]': '/portfolio/linked/tsmc-to-apple',

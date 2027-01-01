@@ -33,6 +33,9 @@ import { openingAllowed, type OpeningChange } from './opening-amount';
 import { nextOpen, orderDays } from './order-rules';
 import type { ReasonGiven } from './paper-reasons';
 import { limitReasonOf, OPEN_TICKET, placedOf, type PlacedBuy } from './placed-buy';
+import { cashAfter, keptCash, shortFigures, type ShortFigures, type ShortRow } from './short-figures';
+import { standingOf, type Standing } from './start-again';
+import { isShort, readTrades } from './trade-sides';
 import { aboutAtOpen, SELL_KINDS, setAsideFor, usesStop, type SellKind, type WaitingLine } from './waiting-orders';
 import type { OrderIntent } from './types';
 import type { PaperFill } from './paper-bot';
@@ -63,8 +66,10 @@ export type SaveOutcome = 'saved' | 'not_saved' | 'unsure';
  *  - no_currency: they have no account yet, and have not said which currency they use
  *  - over_cash: it costs more than the account's cash, fee and currency cost included
  *  - no_rate: Lyra has no rate for the share's currency, so it cannot tell what it costs the account
+ *  - below_nought: a short lost more than they had, so nothing new is bought until they start again
+ *  - shorted: they have an open short of the same share
  */
-export type FillRefused = 'no_currency' | 'over_cash' | 'no_rate';
+export type FillRefused = 'no_currency' | 'over_cash' | 'no_rate' | 'below_nought' | 'shorted';
 
 /** A buy the account kept, with the currency cost it was charged. */
 export interface KeptFill {
@@ -132,6 +137,7 @@ interface ClosedRow extends SavedBuy {
   exit_price?: number | null;
   realised_pnl: number | null;
   risk_snapshot?: unknown;
+  side?: string | null;
 }
 
 /**
@@ -208,9 +214,14 @@ export function rollupPersisted(input: {
   heldSplitsUnread?: ReadonlySet<string>;
   /** Shares sold whose result is not known, as their splits could not be read. */
   closedSplitsUnread?: string[];
+  /** Its pretend shorts. What the ones that are over made is in `closedRealisedPnls`. */
+  shorts?: ShortFigures;
+  /** Whether one of them took the practice cash below nought. */
+  standing?: Standing;
 }): PaperAccountSummary {
   const rates = input.rates ?? ratesFrom([], input.currency);
-  const notCounted = new Set([...(input.closedNotCounted ?? []), ...(input.closedSplitsUnread ?? [])]);
+  const { shorts } = input;
+  const notCounted = new Set([...(input.closedNotCounted ?? []), ...(input.closedSplitsUnread ?? []), ...(shorts?.notCounted ?? [])]);
   let totalInvested = 0;
   let marketValue = 0;
   let totalPnl = 0;
@@ -252,16 +263,17 @@ export function rollupPersisted(input: {
         ...(saleCurrencyCost ? { saleCurrencyCost } : {}),
       };
     });
-  const unrealisedPnl = round2(totalPnl);
+  const unrealisedPnl = round2(totalPnl + (shorts?.made ?? 0));
   const analytics = computeTradeAnalytics(input.closedRealisedPnls ?? []);
   const equity = round2(input.startingCash + analytics.realisedPnl + unrealisedPnl);
+  const staked = totalInvested + (shorts?.sold ?? 0);
   return {
     positions: positions.sort((a, b) => b.marketValue - a.marketValue),
     totalInvested: round2(totalInvested),
     marketValue: round2(marketValue),
     unrealisedPnl,
-    unrealisedPnlPct: totalInvested > 0 ? round2((unrealisedPnl / totalInvested) * 100) : 0,
-    openPositions: positions.length,
+    unrealisedPnlPct: staked > 0 ? round2((unrealisedPnl / staked) * 100) : 0,
+    openPositions: positions.length + (shorts?.lines.length ?? 0),
     fillCount: input.fillCount,
     startingEquity: input.startingCash,
     equity,
@@ -281,6 +293,10 @@ export function rollupPersisted(input: {
     ...(input.closedBeforeCurrencyCost ? { closedBeforeCurrencyCost: input.closedBeforeCurrencyCost } : {}),
     ...(notCounted.size ? { notCounted: [...notCounted].sort() } : {}),
     ...(input.closedSplitsUnread?.length ? { splitsUnread: [...input.closedSplitsUnread].sort() } : {}),
+    ...(shorts?.lines.length ? { shorts: shorts.lines, behindShorts: shorts.behind } : {}),
+    ...(shorts?.ends.length ? { closedShorts: shorts.ends } : {}),
+    ...(input.standing?.state === 'below' ? { belowNought: round2(equity - marketValue - (shorts?.made ?? 0) - (shorts?.setAside ?? 0)) } : {}),
+    ...(input.standing?.state === 'unread' ? { standingUnread: true as const } : {}),
   };
 }
 
@@ -345,18 +361,27 @@ export const SIGN_IN_UNREAD = 'Nothing was done because Lyra could not check you
  * by this id, so a changed secret loses nothing. Null with no secret set, as on a copy someone hosts
  * themselves: the database then picks a random id, and there two first requests at once could each open one.
  */
-function firstAccountId(userId: string): string | null {
+const firstAccountId = (userId: string) => signedId(`lyra-paper-account:${userId}`);
+/** The same for the account after one, so pressing "Start again" twice opens one. */
+const nextAccountId = (userId: string, after: string) => signedId(`lyra-paper-account:${userId}:after:${after}`);
+
+function signedId(of: string): string | null {
   const secret = configuredSecret();
   if (!secret) return null;
-  const hex = createHmac('sha256', secret).update(`lyra-paper-account:${userId}`).digest('hex');
+  const hex = createHmac('sha256', secret).update(of).digest('hex');
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-8${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
 }
 
+/** The name of a person's second account and each one after it, opened when they start again. The number has four places so the newest sorts last by name. */
+const nextName = (name: string | undefined) => `${PAPER_ACCOUNT_NAME} ${String(Number(/ (\d{4})$/.exec(name ?? '')?.[1] ?? 1) + 1).padStart(4, '0')}`;
+
+/** The account in use: the one they last started again with, and otherwise their first. */
 export async function readAccount(supabase: ServerClient, userId: string) {
   return supabase
     .from('paper_accounts')
-    .select('id, starting_cash, currency')
+    .select('id, starting_cash, currency, name')
     .eq('user_id', userId)
+    .order('name', { ascending: false })
     .order('created_at', { ascending: true })
     .limit(1)
     .maybeSingle();
@@ -367,16 +392,11 @@ export interface PaperAccount {
   starting_cash: number;
   /** The currency its cash, totals and line are in. Set when it is opened and never changed after. */
   currency: string;
+  name?: string;
 }
 
-/** The reader's account, opened on first use. `no_currency`: they have none, and saved cash without saying which currency it is in. */
-export async function getOrCreateAccount(supabase: ServerClient, userId: string): Promise<PaperAccount | 'no_currency' | null> {
-  const { data: existing, error: readErr } = await readAccount(supabase, userId);
-  // An unread account is not a missing one. Making another would put the next trade where nobody looks.
-  if (readErr) return null;
-  if (existing) return existing as PaperAccount;
-  const firstId = firstAccountId(userId);
-  if (!firstId) console.warn(JSON.stringify({ event: 'lyra.paper_account_no_server_secret' }));
+/** What an account opened now would start with. `no_currency`: they saved cash without saying which currency it is in. */
+export async function startingMoney(supabase: ServerClient, userId: string): Promise<{ cash: number; currency: string } | 'no_currency' | null> {
   // Start a NEW account from the user's real available cash, not a $100k fantasy - a beginner
   // should build a track record at the size they can actually deploy. With no cash on file it is a
   // small amount of US dollars, whatever currency they use: the same number in yen would buy nothing.
@@ -394,9 +414,20 @@ export async function getOrCreateAccount(supabase: ServerClient, userId: string)
   // An account keeps the size it opens with. One smaller than the smallest pretend trade could never buy anything, so
   // that one opens as an account with no cash on file does.
   const usesOwn = hasCash && Math.round(realCash) >= amountsIn(cashCurrency)[0];
-  const startingCash = usesOwn ? Math.round(realCash) : DEFAULT_PAPER_STARTING_CASH;
-  const currency = usesOwn ? cashCurrency : 'USD';
-  const account = { user_id: userId, name: PAPER_ACCOUNT_NAME, starting_cash: startingCash, current_cash: startingCash, currency };
+  return { cash: usesOwn ? Math.round(realCash) : DEFAULT_PAPER_STARTING_CASH, currency: usesOwn ? cashCurrency : 'USD' };
+}
+
+/** The reader's account, opened on first use. `no_currency`: they have none, and saved cash without saying which currency it is in. */
+export async function getOrCreateAccount(supabase: ServerClient, userId: string): Promise<PaperAccount | 'no_currency' | null> {
+  const { data: existing, error: readErr } = await readAccount(supabase, userId);
+  // An unread account is not a missing one. Making another would put the next trade where nobody looks.
+  if (readErr) return null;
+  if (existing) return existing as PaperAccount;
+  const firstId = firstAccountId(userId);
+  if (!firstId) console.warn(JSON.stringify({ event: 'lyra.paper_account_no_server_secret' }));
+  const starts = await startingMoney(supabase, userId);
+  if (!starts || starts === 'no_currency') return starts;
+  const account = { user_id: userId, name: PAPER_ACCOUNT_NAME, starting_cash: starts.cash, current_cash: starts.cash, currency: starts.currency };
   const open = (row: Record<string, unknown>) => supabase.from('paper_accounts').insert([row]).select('id, starting_cash, currency').single();
   let { data: created, error } = await open(firstId ? { id: firstId, ...account } : account);
   if (error?.code === '23505') {
@@ -407,6 +438,17 @@ export async function getOrCreateAccount(supabase: ServerClient, userId: string)
   }
   if (error || !created) return null;
   return created as PaperAccount;
+}
+
+/** Open the account that comes after this one, with nothing in it. False: it was not opened, and this one is still in use. */
+export async function openNextAccount(supabase: ServerClient, userId: string, after: PaperAccount, starts: { cash: number; currency: string }): Promise<boolean> {
+  const id = nextAccountId(userId, after.id);
+  const row = { ...(id ? { id } : {}), user_id: userId, name: nextName(after.name), starting_cash: starts.cash, current_cash: starts.cash, currency: starts.currency };
+  const { error } = await supabase.from('paper_accounts').insert([row]).select('id').single();
+  if (!error) return true;
+  // The answer may be all that was lost, or another press opened it.
+  const { data } = await readAccount(supabase, userId);
+  return Boolean(data) && (data as PaperAccount).id !== after.id;
 }
 
 // ---- Public API (auth-aware; safe to call from any request) ----------------
@@ -443,11 +485,11 @@ export async function changeOpeningAmount(amount: number): Promise<OpeningChange
 }
 
 /** Add a point to the equity curve. The curve is a drawing of the account, so a missed point does not undo a trade. */
-async function snapshotEquity(supabase: ServerClient, userId: string, account: PaperAccount): Promise<void> {
+export async function snapshotEquity(supabase: ServerClient, userId: string, account: PaperAccount): Promise<void> {
   try {
     const summary = await readPersistedSummary(supabase, userId, account);
     // A total with a share left out of it is not a point on the account's line, nor is one with a share whose splits were not read.
-    if (!summary || summary.notCounted || summary.positions.some((position) => position.splitsUnread)) return;
+    if (!summary || summary.notCounted || [...summary.positions, ...(summary.shorts ?? [])].some((position) => position.splitsUnread)) return;
     await supabase.from('paper_equity_snapshots').insert([
       { user_id: userId, paper_account_id: account.id, equity: summary.equity, unrealised_pnl: summary.unrealisedPnl },
     ]);
@@ -501,10 +543,11 @@ async function refusedForCash(supabase: ServerClient, userId: string, account: P
   if (!summary) return 'not_saved';
   const room = await practiceRoom(summary, fill.symbol, orderId);
   if (!room) return 'no_rate';
-  if (!isOverCash(room, fill)) return null;
+  const why = summary.belowNought !== undefined ? 'below_nought' : summary.standingUnread ? 'not_saved' : summary.shorts?.some((short) => short.symbol === fill.symbol) ? 'shorted' : isOverCash(room, fill) ? 'over_cash' : null;
+  if (!why) return null;
   // Until migration 134 there is no order id to look for: that read fails, and the buy is refused.
   const { data: before } = await supabase.from('paper_trades').select('id').eq('user_id', userId).eq('source_order_id', orderId).limit(1);
-  return before?.length ? null : 'over_cash';
+  return before?.length ? null : why;
 }
 
 /**
@@ -677,14 +720,10 @@ export const boughtBy = (buy: { entry_time?: string | null }, at: string) => !bu
 async function newestSales(supabase: ServerClient, accountId: string, symbol: string, quantity: number): Promise<{ quantity: number; proceeds: number; realisedPnl: number | null; rows: SoldRow[] } | 'unread'> {
   const sold = { quantity: 0, proceeds: 0, realisedPnl: 0 as number | null, rows: [] as SoldRow[] };
   if (!(quantity > 1e-9)) return sold;
-  const { data, error } = await supabase
-    .from('paper_trades')
-    .select('quantity, exit_price, realised_pnl, exit_time, risk_snapshot')
-    .eq('paper_account_id', accountId)
-    .eq('symbol', symbol);
-  if (error) return 'unread';
-  const closed = ((data ?? []) as SoldRow[])
-    .filter((row) => row.exit_time)
+  const read = await readTrades<SoldRow>((columns) => supabase.from('paper_trades').select(columns).eq('paper_account_id', accountId).eq('symbol', symbol), 'quantity, exit_price, realised_pnl, exit_time, risk_snapshot');
+  if (!read) return 'unread';
+  const closed = read.rows
+    .filter((row) => row.exit_time && !isShort(row))
     .sort((a, b) => Date.parse(b.exit_time ?? '') - Date.parse(a.exit_time ?? ''));
   for (const row of closed) {
     if (sold.quantity >= quantity - 1e-9) break;
@@ -790,15 +829,13 @@ export async function saveClose({ supabase, userId }: PaperWriter, { symbol, exi
     const sym = symbol.toUpperCase();
     const now = new Date().toISOString();
 
-    const { data: openTrades, error } = await supabase
-      .from('paper_trades')
-      .select(`id, symbol, quantity, fees, risk_snapshot, ${BUY_COLUMNS}`)
-      .eq('paper_account_id', account.id)
-      .eq('symbol', sym)
-      .is('exit_time', null);
-    if (error) return 'not_saved';
+    const openTrades = await readTrades<SavedBuy & { id: string; fees: number | null; risk_snapshot?: unknown }>(
+      (columns) => supabase.from('paper_trades').select(columns).eq('paper_account_id', account.id).eq('symbol', sym).is('exit_time', null),
+      `id, symbol, quantity, fees, risk_snapshot, ${BUY_COLUMNS}`,
+    );
+    if (!openTrades) return 'not_saved';
 
-    const all = (openTrades ?? []) as unknown as Array<SavedBuy & { id: string; fees: number | null; risk_snapshot?: unknown }>;
+    const all = openTrades.rows.filter((row) => !isShort(row));
     const open = order ? all.filter((row) => boughtBy(row, order.placedAt)) : all;
     // Manual sales close every lot. Check the whole position before writing even the first exit.
     // A weekend buy can use Friday's price. Compare prices by session and events by timestamp.
@@ -1043,7 +1080,7 @@ export async function readPersistedSummary(
 
   const [posRes, tradeRes, snapRes, waitingRows] = await Promise.all([
     supabase.from('paper_positions').select('symbol, quantity, average_price').eq('paper_account_id', account.id),
-    supabase.from('paper_trades').select(`symbol, quantity, fees, exit_time, exit_price, realised_pnl, risk_snapshot, ${BUY_COLUMNS}`).eq('paper_account_id', account.id),
+    readTrades<ShortRow>((columns) => supabase.from('paper_trades').select(columns).eq('paper_account_id', account.id), `id, symbol, quantity, fees, exit_time, exit_price, exit_reason, realised_pnl, risk_snapshot, ${BUY_COLUMNS}`),
     supabase
       .from('paper_equity_snapshots')
       .select('equity, captured_at')
@@ -1055,9 +1092,10 @@ export async function readPersistedSummary(
   ]);
   // If the core reads errored (RLS/network), null says it could not be read: never an empty account
   // that looks like data loss.
-  if (posRes.error || tradeRes.error || !waitingRows) return null;
+  if (posRes.error || !tradeRes || !waitingRows) return null;
   const posRows = posRes.data;
-  const tradeRows = (tradeRes.data ?? []) as unknown as ClosedRow[];
+  const shortRows = tradeRes.rows.filter(isShort);
+  const tradeRows = tradeRes.rows.filter((row) => !isShort(row));
   // Read newest first, drawn oldest first.
   const snapRows = [...((snapRes.data ?? []) as Array<{ equity: number; captured_at: string }>)].reverse();
 
@@ -1079,11 +1117,11 @@ export async function readPersistedSummary(
     return day ? buyBecame(row, day, splitsOf) : 1;
   };
   const askSplits = [
-    ...openRows.filter((row) => became(row, () => null) === null),
+    ...[...openRows, ...shortRows.filter((row) => !row.exit_time)].filter((row) => became(row, () => null) === null),
     ...tradeRows.filter((row) => row.exit_time && (row.realised_pnl ?? null) === null),
   ].map((row) => row.symbol);
   const [rates, splitsOf] = await Promise.all([
-    paperRates([...((posRows ?? []) as DbPosition[]), ...tradeRows, ...waitingRows].map((row) => row.symbol), currency),
+    paperRates([...((posRows ?? []) as DbPosition[]), ...tradeRows, ...shortRows, ...waitingRows].map((row) => row.symbol), currency),
     readTradeSplits(askSplits, selling),
   ]);
   const heldSplitsUnread = new Set<string>();
@@ -1095,10 +1133,19 @@ export async function readPersistedSummary(
     return held ?? saved;
   });
   const { rows: closed, unknown: closedSplitsUnread } = withResults(tradeRows.filter((t) => t.exit_time), currency, splitsOf);
-  const inOwnCurrency = closed.flatMap((t) => {
+  const inOwnCurrency = [...closed, ...shortRows.filter((row) => row.exit_time)].flatMap((t) => {
     const rate = rates.perUnit(t.symbol);
     return rate === null ? [] : [{ ...t, realised_pnl: Number(t.realised_pnl ?? 0) * rate }];
   });
+
+  const startingCash = Number(account.starting_cash) || DEFAULT_PAPER_STARTING_CASH;
+  const shorts = shortFigures(shortRows, { currency, rates, priceOf: (symbol) => markPrice(signalOf(symbol)), became: (row) => became(row, splitsOf) });
+  // Only a short whose price jumped can take the cash below nought. It goes by the cash as that one closed, so selling a
+  // share afterwards does not lift it.
+  const results = new Map(closed.map((row) => [row.id, row]));
+  const withResult = tradeRes.rows.map((row) => results.get(row.id) ?? row);
+  const jumped = new Set(shorts.ends.filter((end) => end.jumped).map((end) => end.id));
+  const standing = standingOf(shortRows.filter((row) => jumped.has(row.id)).map((row) => ({ symbol: row.symbol, closedAt: row.exit_time!, cashAfter: keptCash(row) ?? cashAfter(row, withResult, startingCash, rates.perUnit) })));
 
   const summary = withPriceSessions(rollupPersisted({
     positions,
@@ -1107,20 +1154,25 @@ export async function readPersistedSummary(
     priceOf: (symbol) => (heldSplitsUnread.has(symbol) ? 0 : markPrice(signalOf(symbol))),
     heldSplitsUnread,
     closedSplitsUnread,
-    startingCash: Number(account.starting_cash) || DEFAULT_PAPER_STARTING_CASH,
+    startingCash,
     equityCurve: snapRows.map((s) => Number(s.equity)),
     equityTo: snapRows.at(-1)?.captured_at,
-    fillCount: tradeRows.length,
+    fillCount: tradeRows.length + shortRows.length,
+    shorts,
+    standing,
     closedRealisedPnls: closedRoundTrips(inOwnCurrency),
     openRows: openRows.map((row) => ({ ...row, quantity: Number(row.quantity) * (became(row, splitsOf) ?? 1) })),
-    closedBeforeCurrencyCost: new Set(inOwnCurrency.filter((t) => beforeCurrencyCost(t.symbol, [t], currency)).map((t) => `${t.symbol}|${t.exit_time}`)).size,
+    closedBeforeCurrencyCost: new Set(inOwnCurrency.filter((t) => !isShort(t) && beforeCurrencyCost(t.symbol, [t], currency)).map((t) => `${t.symbol}|${t.exit_time}`)).size,
     closedNotCounted: closed.filter((t) => rates.perUnit(t.symbol) === null).map((t) => t.symbol),
     rates,
     currency,
   }), data);
   // Asked only where nothing else says so: a trade or a waiting order already fixes what the account starts with.
-  const ordered = tradeRows.length === 0 && waitingRows.length === 0 && await everOrdered(supabase, account.id);
-  return { ...summary, ...waitingLines(waitingRows, currency, rates, (symbol) => signalOf(symbol)?.companyName), ...(ordered ? { ordered } : {}) };
+  const ordered = tradeRes.rows.length === 0 && waitingRows.length === 0 && await everOrdered(supabase, account.id);
+  return {
+    ...summary, ...waitingLines(waitingRows, currency, rates, (symbol) => signalOf(symbol)?.companyName), ...(ordered ? { ordered } : {}),
+    ...(tradeRes.sides ? { shortsKept: true as const } : {}), ...(/ \d{4}$/.test(account.name ?? '') ? { startedAgain: true as const } : {}),
+  };
 }
 
 /**

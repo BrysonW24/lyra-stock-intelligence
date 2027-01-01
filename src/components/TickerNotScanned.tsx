@@ -16,6 +16,7 @@ import { formatSharePrice, statusLabel } from '@/lib/format';
 import type { MarketQuote } from '@/lib/market/quote';
 import { OwnedNotScored, type OwnedLine } from '@/components/OwnedNotScored';
 import { NotScannedPrice, type Lookup } from '@/components/NotScannedPrice';
+import { SuppliersAndCustomers } from '@/components/tickers/SuppliersAndCustomers';
 import { ScoreLabel } from '@/components/track-record/ScoreLabel';
 import { getSmallCapCompanies } from '@/lib/world-radar';
 
@@ -165,6 +166,8 @@ export function TickerNotScanned({
           {ended ? <SourceLink name={ended.source.name} href={ended.source.url} className="-ml-2 flex" /> : null}
         </section>
         {!retired && <OwnedNotScored symbol={clean} accountLots={accountLots} saysNoScore={!read} />}
+        {/* Only under a company Lyra can name: a typing slip has no suppliers to speak of. */}
+        {company ? <SuppliersAndCustomers symbol={clean} companyName={company} /> : null}
       </div>
 
       {!priced ? (

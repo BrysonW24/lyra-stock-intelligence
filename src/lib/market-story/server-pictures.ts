@@ -2,6 +2,7 @@ import 'server-only';
 import type { MarketContextSnapshot } from '@/lib/market-context';
 import { bookFor } from '@/lib/updates/book';
 import { latestReadForPage } from '@/lib/updates/last-read';
+import { tickerWords } from '@/lib/ticker-words';
 import { readNameLines, type NameLines } from '@/lib/updates/name-lines';
 import { withSavedFigures } from '@/lib/updates/saved-facts';
 import type { SessionView } from '@/lib/updates/session-view';
@@ -12,6 +13,7 @@ import { cleanBars } from '@/lib/world/compute';
 import { readRecordedCloses } from '@/lib/world/stored';
 import type { DashboardData } from '@/types/scanner';
 import { lastCompletedSession } from './load';
+import { readNewsShare } from './server-news-share';
 import { lastThirtyDays, STORY_LINE_DAYS, type StoryPictures, type StorySession, type StoryYield } from './pictures';
 
 /** The 10-year yield as the world board records it. */
@@ -57,6 +59,12 @@ export async function storySession(mode: DashboardData['mode'], limitMs: number 
   return latest?.read && latest.figures ? toSession(latest.read.session, latest.figures.view, latest.figures.computedAt) : null;
 }
 
+/** What the last counted session's news was about, in the time the story waits. Too slow is the same as could not be read. */
+async function storyNews(now: Date): Promise<StoryPictures['news'] | null> {
+  const found = await soon(readNewsShare(now, (symbol) => tickerWords(symbol).name ?? symbol).then((news) => ({ news })), SESSION_LIMIT_MS);
+  return found ? found.news : 'unreadable';
+}
+
 /** The yield from the hourly snapshot, with its recorded closes where they could be read. A sample snapshot gives none. */
 export async function storyYield(snapshot: MarketContextSnapshot | null, nowMs: number): Promise<StoryYield | null> {
   if (!snapshot || snapshot.source !== 'live' || snapshot.yield10y === null || !Number.isFinite(snapshot.yield10y)) return null;
@@ -86,10 +94,11 @@ export async function readStoryPictures(data: DashboardData, snapshot: MarketCon
   const none: Record<string, NameQuote> = {};
   const quotes = book.mode === 'account' ? quotesFor(data, book.symbols) : book.mode === 'device' ? quotesFor(data) : none;
   const told = book.mode === 'account' ? book.symbols.filter((symbol) => quotes[symbol]).slice(0, NAMES_TOLD) : [];
-  const [session, yield10y, lines] = await Promise.all([
+  const [session, yield10y, lines, news] = await Promise.all([
     storySession(data.mode, SESSION_LIMIT_MS, now).catch(() => null),
     storyYield(snapshot, now.getTime()).catch(() => null),
     readNameLines(told).catch((): NameLines => ({})),
+    storyNews(now),
   ]);
-  return { session, yield10y, quotes, lines };
+  return { session, yield10y, quotes, lines, ...(news ? { news } : {}) };
 }
