@@ -24,7 +24,8 @@ describe('the chart on the page of a name Lyra does not score', () => {
     closes.mockResolvedValue(read);
     render(await NotScannedChart({ symbol: 'EXM.AX', currency: 'AUD', accountLevel: 57.1 }));
     const chart = screen.getByTestId('ticker-lead-chart');
-    expect(within(chart).getByRole('img', { name: /^EXM\.AX daily closes over a month, from A\$56\.99 to A\$57\.29, with your level A\$57\.10/ })).toBeTruthy();
+    // A month to 31 December is measured from 30 November, as on every screen.
+    expect(within(chart).getByRole('img', { name: /^EXM\.AX daily closes over a month, from A\$56\.98 to A\$57\.29, with your level A\$57\.10/ })).toBeTruthy();
     expect(within(chart).getAllByRole('radio').map((choice) => choice.textContent)).toEqual(['1M', '3M', '1Y']);
   });
 

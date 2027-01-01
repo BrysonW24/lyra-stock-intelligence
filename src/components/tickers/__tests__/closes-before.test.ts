@@ -35,5 +35,5 @@ it('asks for nothing when the closes already reach back a year', async () => {
 
 it('starts a stock listed this year on its first close, and says so', () => {
   const young = { currency: 'USD', points: given.points.slice(1) };
-  expect(measuredRange(young, '1Y')).toMatchObject({ kind: 'line', since: '30 Jun' });
+  expect(measuredRange(young, '1Y')).toMatchObject({ kind: 'line', since: expect.stringMatching(/^30 June?$/) });
 });

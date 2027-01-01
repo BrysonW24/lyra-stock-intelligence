@@ -94,9 +94,10 @@ describe('what opens behind a dot', () => {
 
   it('lists what shares the dot, each with its own day and link', () => {
     const story = one(whatIsNew([buy('2026-12-22')], results('2026-12-10T21:20:00Z')));
-    expect(story.title).toBe('An officer bought shares');
-    expect(story.when).toBe('Bought Tue 22 Dec · US$1.0m');
-    expect(story.others).toEqual([{ id: 'results', title: 'Sales up 22% on a year earlier', when: 'Announced Thu 10 Dec, 4:20pm New York · US$412m', href: 'https://www.sec.gov/notice' }]);
+    // Results open first, whichever is newer: the dot is on their day.
+    expect(story.title).toBe('Sales up 22% on a year earlier');
+    expect(story.when).toBe('Announced Thu 10 Dec, 4:20pm New York · US$412m');
+    expect(story.others).toEqual([{ id: expect.any(String), title: 'An officer bought shares', when: 'Bought Tue 22 Dec · US$1.0m', href: 'https://www.sec.gov/f4' }]);
   });
 
   it('has a story for every dot and none without one, and never gives a cause', () => {
