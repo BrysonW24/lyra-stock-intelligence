@@ -15,6 +15,8 @@ import { plainThemeName, themeChipLabel } from '@/lib/small-caps-view';
 import { getTheme, getThemes, themeTie, type ThemeCompany } from '@/lib/world-radar';
 import { asSentence, averageOf, chainHref, chainOf, companiesAtTightest, linkHref, linkPage, readingHref, type ChainLink } from './chain';
 import { pricesNotRead, TightestCompanies } from './TightestCompanies';
+import { TwoStepsWayIn } from './TwoSteps';
+import type { Known, SupplyPath } from './two-step-words';
 
 /**
  * What a company at a link does, where the research says, and its tie to its theme in the words the theme page uses. The
@@ -118,7 +120,7 @@ function standing(link: ChainLink, chain: ChainLink[]): string {
  * average, the companies at it with their prices, and what would break it - the chain's falsifier first, then the
  * link's own risks.
  */
-export function SupplyChainLink({ id }: { id: string }) {
+export function SupplyChainLink({ id, twoSteps }: { id: string; /** The supplies that meet here, read by the page. */ twoSteps?: { path: SupplyPath; known: Known } }) {
   const page = linkPage(id);
   const closes = useRowCloses(page?.companies.map(({ symbol }) => symbol) ?? []);
   if (!page) return null;
@@ -138,6 +140,7 @@ export function SupplyChainLink({ id }: { id: string }) {
           <RangeBar bare head={{ name: 'The chain on average', figure: String(average) }} fills={[{ name: 'The chain on average', share: average / 100, tone: 'own' }]} label="Out of 100" />
         </div>
       </section>
+      {twoSteps ? <TwoStepsWayIn link={id} {...twoSteps} /> : null}
       {companies.length > 0 ? (
         <ListCard
           title="Companies at this link"
