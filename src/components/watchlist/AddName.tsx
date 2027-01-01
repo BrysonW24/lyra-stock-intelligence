@@ -11,7 +11,7 @@ const HERE = '#watch-rule';
 /**
  * The add form under the list (v4-11). A reader with names finds one "Add a name" row there, and the form opens from
  * it, from Add in the head, from a link to the form, and from Edit level. With no names the form is open: adding one
- * is all the page is for. It is decided once, as the page opens, so a first name never shuts the form on its own message.
+ * is all the page is for. It is decided as the page opens, and again only when the list empties, so a first name never shuts the form on its own message.
  *
  * `names` is how many the list has, where the page knows it. Without it the list is this device's, read here.
  */
@@ -22,6 +22,8 @@ export function AddName({ names, ...form }: { names?: number } & Omit<ComponentP
   const show = useCallback(() => setOpen(true), []);
 
   useEffect(() => {
+    // An emptied list opens the form, and the next first name must not shut it on its own message.
+    if (names === 0) setFolds(false);
     if (names !== undefined) return;
     setFolds((current) => current ?? loadLocalWatchlist().length > 0);
     const emptied = () => {
