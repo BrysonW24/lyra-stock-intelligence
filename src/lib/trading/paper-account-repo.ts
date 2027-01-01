@@ -25,6 +25,8 @@ import { tradingCurrency } from '@/lib/fx';
 import { changesMoney } from '@/lib/symbols';
 import { ideaForSave, noteIndexAtSale, noteLyrasReading, notePartSale, type PaperIdea } from './paper-idea';
 import { beforeCurrencyCost, currencyCostOn, isOverCash, paperRates, paysCurrencyCost, practiceRoom, ratesFrom, type BeforeCurrencyCost, type PaperRates } from './paper-money';
+import { DEVICE_CURRENCY } from './device-book';
+import { waitingOnDevice } from './device-open-buys';
 import { getPaperAccountSummary as getInMemorySummary, emptyPaperAccountSummary, computeTradeAnalytics, withPriceSessions, type PaperAccountSummary } from './paper-account-store';
 import { buyBecame, buyDay, exchangeDay, heldInLaterShares, soldBuyBecame, type SavedBuy, type SplitsOf } from './trade-splits';
 import { planPracticeSale, pricePracticeSale } from './practice-fifo';
@@ -1129,6 +1131,18 @@ export async function getPaperAccountSummaryAuthAware(selling?: string): Promise
   return inTime(readSummary(selling), null);
 }
 
+/** The account in the book the reader's browser sent, with the buys that wait in it and the cash they keep back. */
+async function deviceSummary(selling?: string): Promise<PaperAccountSummary> {
+  const summary = await getInMemorySummary(selling);
+  const rows = waitingOnDevice();
+  if (!rows.length) return summary;
+  const [rates, { signals }] = await Promise.all([paperRates(rows.map((row) => row.symbol), DEVICE_CURRENCY), getDashboardData()]);
+  return {
+    ...summary, ...(!summary.rates && rates.used.length ? { rates: rates.used } : {}),
+    ...waitingLines(rows, DEVICE_CURRENCY, rates, (symbol) => signals.find((signal) => signal.symbol === symbol)?.companyName),
+  };
+}
+
 async function readSummary(selling?: string): Promise<PaperAccountSummary | null> {
   const hasAccounts = siteHasAccounts();
   try {
@@ -1140,8 +1154,8 @@ async function readSummary(selling?: string): Promise<PaperAccountSummary | null
       return account ? await readPersistedSummary(writer.supabase, writer.userId, account, selling) : null;
     }
   } catch {
-    return hasAccounts ? null : getInMemorySummary(selling);
+    return hasAccounts ? null : deviceSummary(selling);
   }
   // It says nobody is signed in, so the page can say a fill made now is not saved. The pretend money is US dollars, as it is for anyone with no cash saved.
-  return hasAccounts ? { ...emptyPaperAccountSummary(), currency: 'USD', signedOut: true } : getInMemorySummary(selling);
+  return hasAccounts ? { ...emptyPaperAccountSummary(), currency: 'USD', signedOut: true } : deviceSummary(selling);
 }

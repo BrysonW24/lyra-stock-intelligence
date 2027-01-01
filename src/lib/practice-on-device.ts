@@ -9,7 +9,11 @@ export const DEVICE_BOOK_HEADER = 'x-lyra-practice-book';
 
 interface KeptBook {
   fills: number;
+  orderChanges?: number;
 }
+
+/** How far a book has come. Two that say the same hold the same trades and the same waiting buys. */
+const madeIn = (book?: KeptBook) => `${book?.fills ?? 0}/${book?.orderChanges ?? 0}`;
 
 function stored(): string | null {
   try {
@@ -28,10 +32,10 @@ function keptBook(): KeptBook | undefined {
 /** Whether this browser holds any practice trades or alerts. */
 export const hasPracticeOnDevice = () => stored() !== null;
 
-/** Keeps the book, unless a trade was made in another tab since `fills` was sent. Writing over that would lose it. */
-function keep(book: KeptBook, fills: number): boolean {
+/** Keeps the book, unless a trade or a waiting buy was made in another tab since the one `sent`. Writing over that would lose it. */
+function keep(book: KeptBook, sent: string): boolean {
   try {
-    if ((keptBook()?.fills ?? 0) !== fills) return false;
+    if (madeIn(keptBook()) !== sent) return false;
     window.localStorage.setItem(KEY, JSON.stringify(book));
     return true;
   } catch {
@@ -53,7 +57,7 @@ export async function practiceFetch(url: string, init: RequestInit = {}): Promis
   });
   if (!response.headers?.get(DEVICE_BOOK_HEADER)) return response;
   const { book, ...answer } = (await response.json()) as { book: KeptBook };
-  const fills = sent?.fills ?? 0;
-  if (!keep(book, fills) && book.fills !== fills) throw new Error('The practice trade could not be kept on this device.');
+  const before = madeIn(sent);
+  if (!keep(book, before) && madeIn(book) !== before) throw new Error('The practice trade could not be kept on this device.');
   return new Response(JSON.stringify(answer), { status: response.status, headers: { 'content-type': 'application/json' } });
 }

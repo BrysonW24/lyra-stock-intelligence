@@ -64,6 +64,8 @@ export interface RecordedFill {
   simulatedFee: number;
   /** The trading day the price is from, where it is known. */
   priceDay?: string | null;
+  /** When it traded, where that was not just now. */
+  at?: string;
 }
 
 type BookPosition = DeviceBook['positions'][number];
@@ -158,7 +160,7 @@ export function recordPaperFill(fill: RecordedFill): void {
   book.fills += 1;
   const key = fill.symbol.toUpperCase();
   const existing = book.positions.find((position) => position.symbol === key);
-  const at = new Date().toISOString();
+  const at = fill.at ?? new Date().toISOString();
   const buy = { quantity: fill.quantity, price: fill.fillPrice, at, ...(fill.priceDay ? { priceDay: fill.priceDay } : {}) };
   if (fill.side === 'buy') {
     if (existing) {

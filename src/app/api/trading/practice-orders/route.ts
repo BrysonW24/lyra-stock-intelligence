@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { guardAiRoute } from '@/lib/api/ai-guard';
+import { answerWithBook, practiceRequestLimit } from '@/lib/trading/device-book';
 import { alertOwner, SIGN_IN_UNREAD } from '@/lib/trading/paper-account-repo';
 import { PAPER_BOT_MAX_SHARES } from '@/lib/trading/paper-bot-link';
 import { cancelPracticeOrder, offerPracticeLimit, placePracticeLimit, viewPracticeOrder } from '@/lib/trading/practice-orders';
@@ -36,13 +37,14 @@ export async function POST(request: NextRequest) {
   let placing = false;
   let selling = false;
   try {
-    const guard = await guardAiRoute<unknown>(request, { scope: 'practice-orders' });
+    const guard = await guardAiRoute<unknown>(request, { scope: 'practice-orders', maxBytes: practiceRequestLimit() });
     // The guard's refusals are codes for a machine, and the ticket shows a reason as it stands.
     if (!guard.ok) {
       const { status, headers } = guard.response;
       return status === 429 ? no('Too many tries in a minute, so wait a moment and try again.', status, {}, { 'Retry-After': headers.get('Retry-After') ?? '60' }) : no(NOT_READ, status);
     }
-    const asked = Asked.safeParse(guard.body);
+    const { book, ...body } = (guard.body ?? {}) as { book?: unknown };
+    const asked = Asked.safeParse(body);
     if (!asked.success) return no(NOT_READ, 400);
     placing = asked.data.action === 'place' || asked.data.action === 'sell';
     selling = asked.data.action === 'sell_now';
@@ -52,13 +54,15 @@ export async function POST(request: NextRequest) {
     if (reader.owner === null) return no('Sign in to keep a pretend order.', 401, { signIn: true });
 
     const { data } = asked;
-    if (data.action === 'offer') return NextResponse.json(await offerPracticeLimit(data.symbol));
-    if (data.action === 'place') return NextResponse.json(await placePracticeLimit(data));
-    if (data.action === 'sell_offer') return NextResponse.json(await offerPracticeSale(data.symbol));
-    if (data.action === 'sell_now') return NextResponse.json(await sellPracticeNow({ ...data, owner: reader.owner }));
-    if (data.action === 'sell') return NextResponse.json(await placePracticeSale(data));
-    const read = await (data.action === 'view' ? viewPracticeOrder(data.id) : cancelPracticeOrder(data.id));
-    return NextResponse.json(read, { status: read.ok ? 200 : read.gone ? 404 : 503 });
+    return await answerWithBook(book, async () => {
+      if (data.action === 'offer') return NextResponse.json(await offerPracticeLimit(data.symbol));
+      if (data.action === 'place') return NextResponse.json(await placePracticeLimit(data));
+      if (data.action === 'sell_offer') return NextResponse.json(await offerPracticeSale(data.symbol));
+      if (data.action === 'sell_now') return NextResponse.json(await sellPracticeNow({ ...data, owner: reader.owner }));
+      if (data.action === 'sell') return NextResponse.json(await placePracticeSale(data));
+      const read = await (data.action === 'view' ? viewPracticeOrder(data.id) : cancelPracticeOrder(data.id));
+      return NextResponse.json(read, { status: read.ok ? 200 : read.gone ? 404 : 503 });
+    });
   } catch {
     // The same order sent again is found by its id, so pressing again is always safe.
     return no(placing ? 'Lyra could not finish that, so press it again: the order is never placed twice.' : selling ? 'Lyra could not finish that, so check your practice account before you try again.' : 'Lyra could not finish that, so try again.', 500);

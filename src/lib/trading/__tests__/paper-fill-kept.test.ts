@@ -289,8 +289,9 @@ describe('a pretend buy by nobody', () => {
   it('with no accounts on the site, goes in the book their own browser sent, and nowhere else', async () => {
     Object.assign(db, { user: null, signInError: { name: 'AuthSessionMissingError' } });
     const done = await withDeviceBook(undefined, () => executeBotRun(order(), owner));
-    expect(done!.answer.status).toBe('paper_executed');
-    expect(done!.book).toMatchObject({ fills: 1, positions: [{ quantity: 1 }] });
+    // It waits there for the market to open (device-open-buys.test.ts).
+    expect(done!.answer.status).toBe('waits_for_open');
+    expect(done!.book).toMatchObject({ fills: 0, positions: [], orders: [{ symbol: NAME, quantity: 1, status: 'open' }] });
     expect(trades()).toHaveLength(0);
   });
 });

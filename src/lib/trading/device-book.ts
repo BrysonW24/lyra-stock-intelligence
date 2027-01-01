@@ -22,6 +22,26 @@ const amount = z.number().min(0).max(1e12);
 const result = z.number().min(-1e12).max(1e12);
 const when = z.string().max(40);
 
+/** A buy that waits for the market to open, or lately did. Its words are those of a signed-in reader's order (paper_orders). */
+const orderShape = z.object({
+  id: z.string().uuid(),
+  symbol,
+  quantity: amount.positive(),
+  status: z.enum(['open', 'filled', 'ended', 'cancelled']),
+  filled_at: when.nullable(),
+  created_at: z.string().datetime(),
+  /** The share's price when Buy was pressed, in its own currency, the day it was from, and Lyra's score then. */
+  price: amount.positive(),
+  priceDay: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  score: z.number().nullable(),
+  /** When it came to an end. */
+  over_at: when.optional(),
+  /** What it bought, in the shares and the price of that day. `fees` holds any currency cost as well. */
+  bought: z.object({ price: amount, quantity: amount, fees: amount }).optional(),
+  /** What it would have cost, where the practice cash did not cover it. */
+  short: z.object({ price: amount, cost: amount, cash: result, currency: z.string().max(3) }).optional(),
+});
+
 const bookShape = z.object({
   positions: z.array(z.object({
     symbol, quantity: amount, avgEntryPrice: amount, totalFees: amount, openedAt: when,
@@ -34,6 +54,10 @@ const bookShape = z.object({
   older: z.array(z.object({ symbol, realisedPnl: result })),
   /** How many buys and sales were made. It only goes up, so it also says whether a book has moved on. */
   fills: z.number().int().min(0),
+  /** Buys that wait for the market to open, and the last few that are over. Absent in a book from before 1 Jan 2027. */
+  orders: z.array(orderShape).max(60).optional(),
+  /** How many times one was placed or came to an end. It only goes up, as `fills` does. */
+  orderChanges: z.number().int().min(0).optional(),
   /** Newest first. */
   line: z.array(z.object({ t: when, equity: result })),
   /** Newest first. */
