@@ -23,7 +23,7 @@ export default async function SettingsPage() {
   if (data.mode === "supabase") {
     return (
       <AppShell data={data}>
-        <div className="pb-28 xl:pb-6">
+        <div className="space-y-[12px] pb-28 xl:pb-6">
           <PageHeader backHref="/account/advanced" title="Settings" sub="What Lyra scans" />
           {/* Not waited for: the list is drawn at once and the lines join it. */}
           <ScanSettings data={data} lines={readScanLines(data)} readAt={new Date().toISOString()} />
@@ -34,7 +34,7 @@ export default async function SettingsPage() {
 
   return (
     <AppShell data={data}>
-      <div className="pb-28 xl:pb-6">
+      <div className="space-y-[12px] pb-28 xl:pb-6">
         <PageHeader backHref="/account/advanced" title="Scan list" />
         <SettingsPanel
           data={data}
