@@ -115,8 +115,6 @@ const THE_RANKING = /\brankings?\b/i;
 const A_NUMBER = /\b(?:\d+|two|three|four|five|six|seven|eight|nine|ten|twenty|dozen|hundred)\b/i;
 /** Said of a name in no list Lyra has: its words are not given back. */
 const NO_SUCH_NAME = 'a company by that name';
-/** The same, when the question also names a company Lyra does rank: "Where do TSMC, MercadoLibre and Eli Lilly rank?" */
-const OTHER_NAMES = 'the other names asked about';
 /** The most words a company's name is taken to be when Lyra has no record of it. */
 const NAME_WORDS = 3;
 
@@ -214,10 +212,7 @@ export function rankingAsk(question: string, scanned: readonly Named[], known: r
   // "Rank the Australian companies" asks for some of the companies, and "What is the Zacks ranking?" for somebody
   // else's list. Neither is a company called that, so a question with a word for companies or "ranking" goes on as it did.
   const aName = unknown.length <= NAME_WORDS && unknown.every((word) => /^[A-Z]/.test(word) && word !== first && word !== 'AI' && word !== 'US');
-  if (!aName || COMPANIES.test(asked) || THE_RANKING.test(asked)) return null;
-  // Beside a company Lyra does rank, the ranked one is placed and the rest is said to have no place.
-  if (symbols.length > 0) return { horizon, symbols, notScanned: [...written, OTHER_NAMES] };
-  return unscanned.length === 0 ? { horizon, symbols, notScanned: [NO_SUCH_NAME] } : null;
+  return aName && symbols.length === 0 && unscanned.length === 0 && !COMPANIES.test(asked) && !THE_RANKING.test(asked) ? { horizon, symbols, notScanned: [NO_SUCH_NAME] } : null;
 }
 
 const VIEW: Record<RankHorizon, string> = { recovery: 'Recovery view', 'six-month': 'Six-month view', 'three-year': 'Three-year view' };
@@ -360,8 +355,7 @@ function companyBlock(company: CompanyFactors, horizons: readonly RankHorizon[],
 }
 
 /** True of a company outside the scan, of one on file with its scan switched off, and of one Lyra has stopped scanning. */
-const notScannedLine = (name: string): string =>
-  name === OTHER_NAMES ? `Lyra's scan does not cover ${OTHER_NAMES}, so they have no place in this ranking.` : `Lyra's scan does not cover ${name}, so it has no place in this ranking.`;
+const notScannedLine = (name: string): string => `Lyra's scan does not cover ${name}, so it has no place in this ranking.`;
 
 /** What the ranking is, said in each refusal so the reader knows what they can ask for. */
 const WHAT_IT_IS = `Its ranking is where each scanned company sits today on nine measured factors: ${list(FACTORS.map((factor) => lower(FACTOR_WORDS[factor])))}.`;

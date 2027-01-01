@@ -262,15 +262,23 @@ describe('a ranking question in everyday words (live walk of 1 January 2027)', (
     expect(rankingAsk('Where does TSMC rank over three years?', WITH_TSM)).toEqual({ horizon: 'three-year', symbols: ['TSM'], notScanned: [] });
   });
 
-  it('places the company it ranks and says the others have no place, without giving their words back', () => {
-    const asked = rankingAsk('Where do TSMC, MercadoLibre and Eli Lilly rank?', WITH_TSM);
-    expect(asked).toEqual({ horizon: null, symbols: ['TSM'], notScanned: ['the other names asked about'] });
-    const { text } = rankedReply(asked as RankingAsk, ALL, WITH_TSM);
-    expect(text).toContain("Lyra's scan does not cover the other names asked about, so they have no place in this ranking.");
-    expect(text).not.toMatch(/MercadoLibre|Lilly/);
-    // One Lyra has a name for is named, and the rest is said once.
-    expect(rankingAsk('Where do TSMC, Tesla and Eli Lilly rank?', WITH_TSM, [...WITH_TSM, { symbol: 'TSLA', companyName: 'Tesla' }]))
-      .toEqual({ horizon: null, symbols: ['TSM'], notScanned: ['Tesla (TSLA)', 'the other names asked about'] });
+  it('names a company Lyra has a name for and does not scan, beside the one it ranks by its other name', () => {
+    const known = [...WITH_TSM, { symbol: 'MELI', companyName: 'MercadoLibre' }];
+    expect(rankingAsk('Where do TSMC and MercadoLibre rank?', WITH_TSM, known)).toEqual({ horizon: null, symbols: ['TSM'], notScanned: ['MercadoLibre (MELI)'] });
+  });
+
+  // A word Lyra has no record of, beside a company it ranks, may be a company, a sector, a place or a person. Code
+  // cannot tell, so the question goes on to a model that is told which companies are scanned, as the saved ranking
+  // case "unknown-beside-known" has it. A reader's finding on this draft, 1 January 2027.
+  it.each([
+    'Where do TSMC, MercadoLibre and Eli Lilly rank?',
+    'Where does Micron rank in Semiconductors?',
+    'Where does Micron rank in DRAM?',
+    'Where does Micron rank in America?',
+    'Where does Micron rank for Quality?',
+    'Where does Micron rank against Samsung in HBM?',
+  ])('leaves a word it has no record of beside a ranked company: %s', (question) => {
+    expect(rankingAsk(question, WITH_TSM)).toBeNull();
   });
 
   it.each([

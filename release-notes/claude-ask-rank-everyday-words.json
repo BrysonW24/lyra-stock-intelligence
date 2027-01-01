@@ -2,8 +2,7 @@
   "title": "Ask ranks companies when you ask in everyday words",
   "highlights": [
     "Rank the whole database over three years now gets the ranking. It used to get an answer that Lyra had no data.",
-    "Where does TSMC rank? now gives Taiwan Semiconductor's place. A company is known by what people call it.",
-    "Asked about a company Lyra ranks beside ones it does not scan, Ask gives the ranked one's place and says the others have none."
+    "Where does TSMC rank? now gives Taiwan Semiconductor's place. A company is known by what people call it."
   ],
   "bump": "patch"
 }
