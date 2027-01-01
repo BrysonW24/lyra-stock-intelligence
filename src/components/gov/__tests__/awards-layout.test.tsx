@@ -34,6 +34,15 @@ describe('Gov Awards', () => {
     expect(screen.getByRole('region', { name: 'Every contract' })).toBeTruthy();
   });
 
+  it('says every search answered when only a long list was cut short, and names that company', () => {
+    const props = { awards: [award('usa-1')], recipientsQueried: 30, truncatedRecipients: ['AMSC'], readStatus: 'partial' as const };
+    const { rerender } = render(<GovAwardsView {...props} recipientsSucceeded={30} />);
+    expect(screen.getByRole('status').textContent).toBe('All 30 company searches answered.');
+    expect(document.body.textContent).toContain('Some contracts for AMSC may be missing from these results.');
+    rerender(<GovAwardsView {...props} recipientsSucceeded={29} missingRecipients={['LUNR']} />);
+    expect(screen.getByRole('status').textContent).toBe('29 of 30 company searches succeeded, so some awards may be missing.');
+  });
+
   it('names the ticker under each contract, and the company and its industry, or its theme, once it is open', () => {
     render(
       <GovAwardsView

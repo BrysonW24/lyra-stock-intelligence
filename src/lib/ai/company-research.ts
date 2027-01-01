@@ -170,10 +170,19 @@ export function researchLeftOut(data: DashboardData, symbols: readonly string[])
   return scannedNames(data, symbols).slice(RESEARCHED_AT_ONCE).map(({ symbol }) => symbol);
 }
 
+/**
+ * Whose words a line is, said on the line itself when they are Lyra's own. These notes reach a model beside a
+ * company's release and the headlines about it, and a model gave one to the source of the line next to it.
+ */
+function owner(title: string): string {
+  if (title === 'What could weaken the theme') return ` (Lyra's own note of ${RESEARCH_AS_OF}, not the company's words or any outlet's)`;
+  return /^(?:Theme notes|Supply chain), /.test(title) ? " (Lyra's own note, not the company's words or any outlet's)" : '';
+}
+
 export function researchText(research: CompanyResearch[], leftOut: readonly string[] = []): string {
   return [
     ...research.filter((entry) => entry.lines.length).map(({ symbol, lines }) =>
-      [symbol, ...lines.map((line) => line.title + ': ' + [line.detail, ...(line.more ?? [])].join(' '))].join('\n')),
+      [symbol, ...lines.map((line) => line.title + owner(line.title) + ': ' + [line.detail, ...(line.more ?? [])].join(' '))].join('\n')),
     ...(leftOut.length ? [[
       `Not read for this answer: ${leftOut.join(', ')}.`,
       'No accounts, news or filings are given for them here.',

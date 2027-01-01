@@ -212,6 +212,8 @@ export interface PaperAccountSummary {
   /** Orders still waiting, oldest first, and the practice cash they keep back. Absent when there are none. */
   waiting?: WaitingLine[];
   setAside?: number;
+  /** With no trade and nothing waiting: an order was placed before, so what the account starts with is fixed. Left out as well when that could not be read. */
+  ordered?: true;
   /** Limit buys that were bought or ended in the last month, newest first. Only the practice account's own page asks for them. */
   finished?: FinishedLine[];
   /** Which orders are over could not be read, so none are listed. That is not the same as none. */
