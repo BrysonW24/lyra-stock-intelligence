@@ -68,6 +68,34 @@ export function sidesOf(research: CompanyResearch[]): Sides | null {
  */
 const DENIES = /\b(?:not|cannot|never|nor|neither|no|none|zero|nil|without)\b|n['\u2019]t\b/i;
 
+const INSIDER_TITLE = 'SEC insider filings, read ';
+/** The stored insider line opens with its counts: "34 sales in the last 90 days.", "2 purchases and 5 sales in the last 90 days.". */
+const INSIDER_COUNTS = /^(?:(\d+) purchases? and )?(\d+) sales?\b/;
+const SAYS_INSIDERS = /\b(?:insiders?|form 4|executives?|directors?|officers?)\b/i;
+const SAYS_SOLD = /\b(?:sold|sales?|selling|sells?)\b/i;
+/** "No insider sales", "insiders did not sell": the words of the line, saying the opposite. */
+const DENIES_SALES = /\b(?:no|not|never|without|zero)\b[^.]{0,24}\b(?:sales?|sold|selling|sell)\b|n['\u2019]t (?:sold|sell)\b/i;
+
+/**
+ * Insiders who sold more often than they bought: what goes the other way for a company whose accounts and theme
+ * notes give nothing. Without it a company with 34 sales on file in 90 days was said to have nothing held against it
+ * (live walk of 1 January 2027). The counts are the stored line's own, word for word, and no reason is given for a
+ * sale because Lyra holds none.
+ */
+function insidersSold(symbol: string, lines: CompanyResearch['lines']): Pick<Side, 'against' | 'next'> | null {
+  const line = lines.find((one) => one.title.startsWith(INSIDER_TITLE));
+  const [, bought, sold] = INSIDER_COUNTS.exec(line?.detail ?? '') ?? [];
+  if (!line || !sold || Number(sold) <= Number(bought ?? 0)) return null;
+  const read = writtenDay(line.title.slice(INSIDER_TITLE.length));
+  return {
+    next: `Whether ${symbol}'s insiders are still selling in the next filings Lyra reads.`,
+    against: {
+      text: `${symbol}: SEC insider filings, read ${read}, show ${line.detail} Lyra holds the counts, not the reason for any sale.`,
+      given: (sentences) => sentences.some((one) => SAYS_INSIDERS.test(one) && SAYS_SOLD.test(one) && !DENIES_SALES.test(one)),
+    },
+  };
+}
+
 /** One company's two sides. Null when Lyra holds neither its score change nor anything that goes the other way. */
 function sideOf(entry: CompanyResearch): Side | null {
   const { symbol, lines } = entry;
@@ -105,7 +133,10 @@ function sideOf(entry: CompanyResearch): Side | null {
   }
   const theme = lines.find((line) => line.title === 'What could weaken the theme');
   const notes = lines.find((line) => line.title.startsWith('Theme notes, '))?.title.slice('Theme notes, '.length);
-  if (!theme || !notes) return changeOnly;
+  if (!theme || !notes) {
+    const insiders = insidersSold(symbol, lines);
+    return insiders ? { symbol, fact, opens, ...insiders } : changeOnly;
+  }
   return {
     symbol, fact, opens, next: `Whether ${symbol}'s score holds at the next scan.`,
     against: {

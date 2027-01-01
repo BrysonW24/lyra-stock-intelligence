@@ -172,6 +172,55 @@ describe('a read that opens with the score', () => {
   });
 });
 
+describe('insiders who sold more often than they bought (live walk of 1 January 2027)', () => {
+  const insiders = (detail: string): ResearchLine => ({ title: 'SEC insider filings, read 2026-12-20', detail });
+  const sold = sides(...accounts(sound), insiders('34 sales in the last 90 days.'));
+  const OTHER_SIDE = 'The other side: HLDN: SEC insider filings, read 20 Dec 2026, show 34 sales in the last 90 days. Lyra holds the counts, not the reason for any sale.';
+  const NEXT_FILINGS = "What to check next: Whether HLDN's insiders are still selling in the next filings Lyra reads.";
+
+  it('is what goes the other way when the accounts and the theme notes give nothing', () => {
+    expect(withBothSides('HLDN scores 82.', ASKED, sold)).toEqual({ text: ['HLDN scores 82.', '', OTHER_SIDE, NEXT_FILINGS].join('\n'), added: ['other_side', 'next_check'] });
+  });
+
+  it('is not repeated when the answer already gave the sales, and is added when the answer denies them', () => {
+    expect(withBothSides('HLDN scores 82. Its insiders reported 34 sales in 90 days.', ASKED, sold).added).toEqual(['next_check']);
+    expect(withBothSides('HLDN scores 82. There were no insider sales.', ASKED, sold).added).toEqual(['other_side', 'next_check']);
+  });
+
+  it.each([
+    ['2 purchases and 5 sales in the last 90 days.', true],
+    ['34 sales found in the last 90 days. Lyra did not check 2 Form 4 filings.', true],
+    // As many purchases as sales, purchases only, or no trade: nothing that goes the other way.
+    ['5 purchases and 5 sales in the last 90 days.', false],
+    ['3 purchases in the last 90 days.', false],
+    ['No purchases or sales found in the last 90 days.', false],
+  ])('counts only more sales than purchases: %s', (detail, against) => {
+    const read = sides(...accounts(sound), insiders(detail));
+    expect(Boolean(read && 'against' in read && read.against)).toBe(against);
+    if (against) expect(read && 'against' in read && read.against?.text).toContain(`show ${detail} Lyra holds`);
+  });
+
+  it('comes after a failed check and after the theme notes, which are said as before', () => {
+    expect(withBothSides('HLDN scores 82.', ASKED, sides(scan('+4'), ...accounts({ ...sound, freeCashFlow: -5 }), insiders('34 sales in the last 90 days.'))).text).toContain(OTHER);
+    const themed = sides(...accounts(sound), ...theme, insiders('34 sales in the last 90 days.'));
+    expect(themed && 'against' in themed && themed.against?.text).toContain("Lyra's theme notes of June 2026 say what could weaken it");
+  });
+
+  it('is not set against a score that fell', () => {
+    expect(sides(scan('-3'), ...accounts({ ...sound, revenueGrowth: -2 }), insiders('34 sales in the last 90 days.'))).toMatchObject({ against: null });
+  });
+
+  it('means a compared company is no longer said to have nothing held against it', () => {
+    const one = (symbol: string, ...more: ResearchLine[]): CompanyResearch => ({
+      symbol, lines: [...more, ...companyLines(symbol, Date.parse('2026-12-19T01:00:00Z'), { accounts: { symbol, name: symbol, state: 'ok', figures: sound } } as unknown as CompanyFacts)],
+    });
+    const { text } = withBothSides('HLDN scores 82 and OTHR scores 61.', 'What is the evidence for and against HLDN?', sidesOf([one('HLDN', insiders('34 sales in the last 90 days.')), one('OTHR')]));
+    expect(text).toContain('- HLDN: SEC insider filings, read 20 Dec 2026, show 34 sales in the last 90 days. Lyra holds the counts, not the reason for any sale.');
+    expect(text).not.toContain('- HLDN: Lyra holds nothing that goes the other way.');
+    expect(text).toContain('- OTHR: Lyra holds nothing that goes the other way.');
+  });
+});
+
 describe('two or three companies read together', () => {
   const linesOf = (symbol: string, figures: AnnualFigures) => companyLines(symbol, Date.parse('2026-12-19T01:00:00Z'), { accounts: { symbol, name: symbol, state: 'ok', figures } } as unknown as CompanyFacts);
   const read = (symbol: string, figures: AnnualFigures, ...more: ResearchLine[]): CompanyResearch => ({ symbol, lines: [...more, ...linesOf(symbol, figures)] });
