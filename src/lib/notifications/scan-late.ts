@@ -118,10 +118,10 @@ async function tell(client: SupabaseLike, nowMs: number, rows: string[], state: 
   return true;
 }
 
-/** What a check went by: when the newest scan finished, and when the bar it should have read by now had closed. Null when there is none. */
+/** What a check went by: when the newest scan finished, and an hour after the start of the newest bar it should have read by now. Null when there is none. */
 export interface ScanSeen {
   finished: string | null;
-  barClosed: string | null;
+  barDue: string | null;
 }
 
 /** Never throws. The job's reply does not carry the answer: `saw` and the answer are for the host's own log, and for tests. */
@@ -130,7 +130,7 @@ export async function checkScanIsCurrent(client: SupabaseLike, nowMs: number, { 
     if (!ownerAlertReady()) return 'off';
     const [finished, told, noted] = await Promise.all([newestFinish(client), isHeld(client, TOLD_ROW), isHeld(client, NOTED_ROW)]);
     const bar = expectedScanBar(nowMs - BAR_GRACE_MS);
-    saw?.({ finished: finished === null ? null : new Date(finished).toISOString(), barClosed: bar === null ? null : new Date(bar + HOUR_MS).toISOString() });
+    saw?.({ finished: finished === null ? null : new Date(finished).toISOString(), barDue: bar === null ? null : new Date(bar + HOUR_MS).toISOString() });
     if (finished === null) return 'unknown';
 
     const stopped = nowMs - finished > LATE_AFTER_MS;

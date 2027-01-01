@@ -39,14 +39,14 @@ it('tells the owner, without a sound, that scans stopped while the US market is 
   expect(send).toHaveBeenCalledTimes(1);
   expect(JSON.parse(String(send.mock.calls[0]?.[1].body))).toMatchObject({ chat_id: '1', disable_notification: true });
   // 11:30am in New York closed a bar at 16:30 UTC, and no scan has finished since 14:00.
-  expect(lines()).toEqual([{ at: 'scan.watch', found: 'told_late', finished: '2026-12-22T14:00:00.000Z', barClosed: '2026-12-22T16:30:00.000Z' }]);
+  expect(lines()).toEqual([{ at: 'scan.watch', found: 'told_late', finished: '2026-12-22T14:00:00.000Z', barDue: '2026-12-22T16:30:00.000Z' }]);
 });
 
 it('says nothing while scans are finishing', async () => {
   newestScan('2026-12-22T17:00:00Z');
   expect((await start()).status).toBe(200);
   expect(send).not.toHaveBeenCalled();
-  expect(lines()).toEqual([{ at: 'scan.watch', found: 'current', finished: '2026-12-22T17:00:00.000Z', barClosed: '2026-12-22T16:30:00.000Z' }]);
+  expect(lines()).toEqual([{ at: 'scan.watch', found: 'current', finished: '2026-12-22T17:00:00.000Z', barDue: '2026-12-22T16:30:00.000Z' }]);
 });
 
 it('logs that it looked at nothing while no ops chat is set', async () => {
