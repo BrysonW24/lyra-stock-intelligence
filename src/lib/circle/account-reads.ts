@@ -183,7 +183,7 @@ function accountFooter(updatesUrl: string | null): string {
 const plain = (html: string): string => html.replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
 
 /** Kept for the message history (/account/messages). Only ever written after the message arrived. */
-async function keep(client: SupabaseLike, reader: AccountReader, slot: Due, html: string, url: string | null, nowMs: number, shown?: string[]): Promise<void> {
+async function keep(client: SupabaseLike, reader: AccountReader, slot: Due, html: string, url: string | null, nowMs: number, messageId?: string, shown?: string[]): Promise<void> {
   const key = `market_read:${slot.slot}:${slot.date}:${reader.userId}`;
   const { data, error } = (await client
     .from('notification_events')
@@ -209,13 +209,7 @@ async function keep(client: SupabaseLike, reader: AccountReader, slot: Due, html
     console.warn(JSON.stringify({ at: 'account_reads', event: 'history_not_saved' }));
     return;
   }
-  await client.from('notification_deliveries').insert({ event_id: data.id, user_id: reader.userId, channel: 'telegram', status: 'sent', idempotency_key: `${data.id}:telegram`, delivered_at: new Date(nowMs).toISOString() });
-}
-
-/** True when the reader's own guide already told them about this morning (reader_guide.py). */
-async function hadGuide(client: SupabaseLike, userId: string, nowMs: number): Promise<boolean> {
-  const recent = await rows(client.from('notification_events').select('dedupe_key').eq('user_id', userId).gte('created_at', new Date(nowMs - 20 * 3_600_000).toISOString()));
-  return recent.some((row) => text(row.dedupe_key).startsWith('reader_guide:morning:'));
+  await client.from('notification_deliveries').insert({ event_id: data.id, user_id: reader.userId, channel: 'telegram', status: 'sent', ...(messageId ? { provider_message_id: messageId } : {}), idempotency_key: `${data.id}:telegram`, delivered_at: new Date(nowMs).toISOString() });
 }
 
 export async function sendAccountReads(nowMs: number, io: AccountReadsIo, options: { rehearsal?: Slot } = {}): Promise<AccountReadsResult> {
@@ -266,8 +260,18 @@ export async function sendAccountReads(nowMs: number, io: AccountReadsIo, option
   };
   const own = budgetedWriter(io.ownNoteWriter ?? io.writer ?? ownNoteWriter, io.store, nowMs);
 
-  // `copy.unsent` is the claim of a copy that has not been handed to Telegram yet, and null from the moment it is.
-  const sendTo = async (reader: AccountReader, copy: { unsent: string | null }) => {
+  // Both claims of a copy that has not been handed to Telegram, or null once it has.
+  type InFlight = { unsent: { claim: string; token: string } | null };
+  const returnUnsent = async (copy: InFlight) => {
+    const kept = copy.unsent;
+    copy.unsent = null;
+    if (!kept) return;
+    await Promise.allSettled([
+      claims.releaseOnce(kept.claim),
+      io.destinationSlots?.release(kept.token),
+    ]);
+  };
+  const sendTo = async (reader: AccountReader, copy: InFlight) => {
     for (const slot of reader.slots) {
       if (clock() - startedAt > SENDS_WITHIN_MS) {
         result.waiting += 1;
@@ -307,9 +311,15 @@ export async function sendAccountReads(nowMs: number, io: AccountReadsIo, option
         if (!(await claims.claimOnce(claim, ONCE_TTL))) continue;
         const token = await reserve();
         if (!token) continue;
-        if (!(await stillDue())) { result.skipped += 1; continue; }
-        const told = await io.send(reader.chatId, ANNOUNCEMENT, `account-reads:told:${reader.userId}`, { userId: reader.userId, replyMarkup: { inline_keyboard: [stopRow] } });
-        if (told.status === 'sent' || told.status === 'demo_logged') {
+        copy.unsent = { claim, token };
+        if (!(await stillDue())) {
+          await returnUnsent(copy);
+          result.skipped += 1;
+          continue;
+        }
+        copy.unsent = null;
+        const told = await io.send(reader.chatId, ANNOUNCEMENT, `account-reads:told:${reader.userId}`, { userId: reader.userId, requireMessageId: true, replyMarkup: { inline_keyboard: [stopRow] } });
+        if (told.status === 'sent') {
           result.announced += 1;
           reader.told = true;
           await saveMarketReads(io.client, reader.userId, { toldAt: new Date(nowMs).toISOString() });
@@ -319,10 +329,6 @@ export async function sendAccountReads(nowMs: number, io: AccountReadsIo, option
         }
         // Their first read is the next slot, not this one.
         break;
-      }
-      if (!rehearsal && slot.slot === 'morning' && (await hadGuide(io.client, reader.userId, nowMs))) {
-        result.skipped += 1;
-        continue;
       }
       const ready = await compose(slot.slot);
       if (!ready) {
@@ -335,7 +341,7 @@ export async function sendAccountReads(nowMs: number, io: AccountReadsIo, option
       }
       const token = !rehearsal ? await reserve() : null;
       if (!rehearsal && !token) continue;
-      if (!rehearsal) copy.unsent = claim;
+      if (token) copy.unsent = { claim, token };
       result.recipients += 1;
       const moveOf = await prices();
       const names = namesBlocks(reader.names, [], (symbol) => moveOf.get(symbol) ?? null);
@@ -367,7 +373,7 @@ export async function sendAccountReads(nowMs: number, io: AccountReadsIo, option
       const html = label + (mine ? first + mine.html : personalise(note ? { ...ready.read, note } : ready.read, { topics: [] }, names));
       const keyboard = mine && ready.short ? withFullRead(actionKeyboard(null), ready.short.fullReadUrl) : actionKeyboard(io.updatesUrl);
       if (!rehearsal && !(await stillDue())) {
-        copy.unsent = null;
+        await returnUnsent(copy);
         result.skipped += 1;
         continue;
       }
@@ -375,14 +381,16 @@ export async function sendAccountReads(nowMs: number, io: AccountReadsIo, option
       const sent = await io.send(reader.chatId, html, `account-read:${slot.slot}:${slot.date}:${reader.userId}${keySuffix}`, {
         userId: reader.userId,
         parseMode: 'HTML',
+        requireMessageId: true,
+        beforeFallback: async () => Boolean(rehearsal || await stillDue()),
         replyMarkup: { inline_keyboard: [...keyboard.inline_keyboard, stopRow] },
       });
-      if (sent.status === 'sent' || sent.status === 'demo_logged') {
+      if (sent.status === 'sent') {
         result.delivered += 1;
         if (mine) result.short += 1;
         if (!rehearsal) {
           await io.count?.('accepted');
-          await keep(io.client, reader, slot, html, mine && ready.short ? ready.short.fullReadUrl : io.updatesUrl, nowMs, mine?.keys);
+          await keep(io.client, reader, slot, html, mine && ready.short ? ready.short.fullReadUrl : io.updatesUrl, nowMs, sent.providerMessageId, mine?.keys);
         }
       } else if (sent.status === 'suppressed') {
         result.skipped += 1;
@@ -406,13 +414,13 @@ export async function sendAccountReads(nowMs: number, io: AccountReadsIo, option
   let failure: { error: unknown } | null = null;
   let stopped = 0;
   for (const reader of due) {
-    const copy: { unsent: string | null } = { unsent: null };
+    const copy: InFlight = { unsent: null };
     try {
       await sendTo(reader, copy);
     } catch (error) {
       failure ??= { error };
       stopped += 1;
-      if (copy.unsent) await claims.releaseOnce(copy.unsent).catch(() => undefined);
+      await returnUnsent(copy);
     }
   }
   if (failure) {

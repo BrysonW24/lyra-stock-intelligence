@@ -833,6 +833,13 @@ describe('sent through the dispatcher', () => {
     notification_deliveries: [],
   });
 
+  const scheduledDb = (data: Record<string, Row[]>) => ({
+    ...fakeSupabase(data),
+    rpc: async (_name: string, args: Record<string, unknown>) => ({ data: args.p_token, error: null }),
+  });
+  const morningTime = new Date('2026-12-14T21:30:00Z');
+  const morningSlot = { slot: 'morning', opens_at: '2026-12-14T21:00:00Z' };
+
   const crossed = {
     userId: 'u1',
     type: 'watchlist_price_move' as const,
@@ -849,6 +856,7 @@ describe('sent through the dispatcher', () => {
     // Sent on Tuesday evening in Sydney, a day after the reading. On the real clock the card adds the year from January.
     vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-15T09:30:00Z') });
     vi.stubEnv('TELEGRAM_BOT_TOKEN', 'test-token');
+    vi.stubEnv('CIRCLE_DESTINATION_SLOT_KEY', 'test-only-key-for-scheduled-messages');
     vi.stubEnv('NEXT_PUBLIC_APP_URL', 'https://lyra.example');
     fetchMock = vi.fn(async () => new Response(JSON.stringify({ ok: true, result: { message_id: 1 } }), { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);
@@ -936,15 +944,16 @@ describe('sent through the dispatcher', () => {
   });
 
   it('sends the daily digest with its named setups put into words and a button to all the setups', async () => {
+    vi.setSystemTime(morningTime);
     const data = tables();
-    await dispatchNotificationEvent(fakeSupabase(data), {
+    await dispatchNotificationEvent(scheduledDb(data), {
       userId: 'u1',
       type: 'daily_digest',
       title: '1 strong setup today',
       body: 'Scanner today: 38 symbols scored.',
       url: '/radar',
       relevanceScore: 100,
-      payload: { strong_setups: 1, watchlist_setups: 0, alerts_sent: 0, session_date: '2026-12-14', session_closed: true, strong_names: [{ symbol: 'ADBE', day_change_pct: 3.4, day: '2026-12-14' }] },
+      payload: { ...morningSlot, strong_setups: 1, watchlist_setups: 0, alerts_sent: 0, session_date: '2026-12-14', session_closed: true, strong_names: [{ symbol: 'ADBE', day_change_pct: 3.4, day: '2026-12-14' }] },
       dedupeKey: 'daily_digest:u1:2026-12-15',
     });
     const [message] = sent();
@@ -954,16 +963,17 @@ describe('sent through the dispatcher', () => {
   });
 
   it('sends the weekly report with a button to the portfolio when there is a return, and to the setups when there is none', async () => {
+    vi.setSystemTime(morningTime);
     const send = async (payload: Record<string, unknown>, day: string) => {
       const data = tables();
-      await dispatchNotificationEvent(fakeSupabase(data), {
+      await dispatchNotificationEvent(scheduledDb(data), {
         userId: 'u1',
         type: 'weekly_report',
         title: '3 strong setups this week',
         body: 'Scanner this week: 38 symbols scored.',
         url: '/radar',
         relevanceScore: 100,
-        payload,
+        payload: { ...payload, ...morningSlot },
         dedupeKey: `weekly_report:u1:${day}`,
       });
       return sent().at(-1)!;

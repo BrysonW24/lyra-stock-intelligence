@@ -88,7 +88,7 @@ from workers.stock_scanner.logger import get_logger
 from workers.stock_scanner.notification_dispatch import dispatch_notification, log_dispatch_outcome
 from workers.stock_scanner.outside_text import repeats_an_order
 from workers.stock_scanner.supabase_repo import SupabaseRepository
-from workers.stock_scanner.scheduled_send import CAPPED, send_counted
+from workers.stock_scanner.scheduled_send import CAPPED, NOT_DUE, send_counted, subscriber_window_open
 
 LOGGER = get_logger("stock_scanner.ai_briefing")
 
@@ -734,6 +734,7 @@ def day_outcome(
 
 
 def run(now: datetime | None = None) -> int:
+    injected_now = now
     now = now or datetime.now(timezone.utc)
     settings = load_settings()
 
@@ -766,7 +767,8 @@ def run(now: datetime | None = None) -> int:
     local_now = now.astimezone(reader_zone)
     today = local_now.date()
 
-    if not force and not due(local_now, parse_clock(os.getenv("BRIEFING_SEND_AT", ""), parse_clock(DEFAULT_SEND_AT, clock_time(20, 0)))):
+    send_at = parse_clock(os.getenv("BRIEFING_SEND_AT", ""), parse_clock(DEFAULT_SEND_AT, clock_time(20, 0)))
+    if not force and not due(local_now, send_at):
         LOGGER.info("Not yet the reader's send time (%s local) - nothing sent.", local_now.strftime("%H:%M"))
         return 0
 
@@ -935,20 +937,28 @@ def run(now: datetime | None = None) -> int:
             silent=silent,
             markup_for=lambda index, total: last_part_markup(index, total, operator_keyboard, settings.app_base_url),
             count_as="briefing",
-            force=force,
+            requires_pairing=bot_token == settings.telegram_bot_token,
+            clock=lambda: injected_now or datetime.now(timezone.utc),
         )
         operator_delivered = delivery.sent_status == "sent"
-        if delivery.sent_status == CAPPED:
-            LOGGER.info("ai briefing not re-sent to the operator: today's one has already gone")
+        if delivery.sent_status in (CAPPED, NOT_DUE):
+            LOGGER.info("AI briefing held for the operator: %s", delivery.error_message)
+            operator_opted_out |= delivery.sent_status == NOT_DUE
         elif not operator_delivered:
             operator_error = delivery.error_message
 
     users_attempted = users_reached = users_deduped = users_not_due = 0
     unread: list[str] = []  # the reader lists that could not be read: an unread list is never an empty one
-    if kept and settings.notification_dispatch_enabled:
+    delivery_now = injected_now or datetime.now(timezone.utc)
+    inside_window = subscriber_window_open(delivery_now, today)
+    if kept and inside_window and settings.notification_dispatch_enabled:
         title = router_title(kept, day_label)
         body = router_body(kept)
-        event_payload = {"date": today.isoformat(), "items": ledger["items"], "desk_notes": desk_notes}
+        opens = datetime.combine(today, send_at, tzinfo=reader_zone).astimezone(timezone.utc)
+        event_payload = {
+            "date": today.isoformat(), "slot": "evening", "opens_at": opens.isoformat(),
+            "items": ledger["items"], "desk_notes": desk_notes,
+        }
         for user_id in load_user_ids(client, repository, settings.default_user_id, unread):
             users_attempted += 1
             result = dispatch_notification(
@@ -976,7 +986,7 @@ def run(now: datetime | None = None) -> int:
     # their holdings first, then their topics - on Telegram through the app's bot or by email. Each
     # row remembers the last date it was served, so a resend firing never sends anyone a second copy.
     subscribers = SubscriberOutcome()
-    if kept:
+    if kept and inside_window:
         subscribers = deliver_to_subscribers(
             client, without_scheduled_chats(client, load_subscribers(client, unread), unread), items=kept, day_label=day_label, desk_notes=desk_notes, today=today, settings=settings, silent=silent,
             generation_id=keyboard_id, fun_fact=fun_fact,
@@ -1002,7 +1012,7 @@ def run(now: datetime | None = None) -> int:
     # and /briefing shows the edition. An account with nothing connected was not due one either. Any other reader who
     # got nothing, a muted one included, still keeps the run red.
     nobody_due = (
-        briefing_exists and not briefing_delivered and operator_opted_out and not unread and subscribers.attempted == 0 and users_not_due + users_deduped == users_attempted
+        briefing_exists and not briefing_delivered and (operator_opted_out or not inside_window) and not unread and subscribers.attempted == 0 and users_not_due + users_deduped == users_attempted
         and not (users_deduped and unreached)
     )
     status, error, day_done = day_outcome(

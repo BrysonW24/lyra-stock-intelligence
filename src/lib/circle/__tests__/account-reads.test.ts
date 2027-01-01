@@ -191,12 +191,12 @@ describe('the morning and evening read for connected accounts', () => {
     expect(sent).toHaveLength(0);
   });
 
-  it('skips the morning after the reader’s own guide already arrived', async () => {
+  it('takes the morning slot when an earlier guide only wrote an event', async () => {
     const data = tables([{ id: '1' }]);
     data.notification_events!.push({ user_id: '1', dedupe_key: 'reader_guide:morning:1:2026-11-18', created_at: '2026-11-17T21:30:00Z' });
     const { io, sent } = rig(data);
-    expect((await sendAccountReads(NINE, io)).skipped).toBe(1);
-    expect(sent).toHaveLength(0);
+    expect((await sendAccountReads(NINE, io)).delivered).toBe(1);
+    expect(sent).toHaveLength(1);
   });
 
   it('tells someone already connected once, and reads to them from the next slot', async () => {
@@ -283,13 +283,13 @@ describe('one person\'s failing step', () => {
   const three = () => tables([{ id: '1' }, { id: '2' }, { id: '3' }]);
   const chats = (sent: Sent[]) => sent.map((message) => message.chatId);
 
-  /** The database as it is, except that one person's saved messages cannot be read while `broken` says so. */
-  function guideCheckFails(io: AccountReadsIo, userId: string, broken: () => boolean): AccountReadsIo['client'] {
+  /** The database as it is, except that one person's current chat cannot be read while `broken` says so. */
+  function pairingCheckFails(io: AccountReadsIo, userId: string, broken: () => boolean): AccountReadsIo['client'] {
     const whole = io.client as unknown as { from: (table: string) => { eq: (column: string, value: unknown) => unknown } };
     const from = (table: string) => {
       const query = whole.from(table);
       const eq = query.eq.bind(query);
-      if (table === 'notification_events') {
+      if (table === 'notification_channels') {
         query.eq = (column, value) => {
           if (broken() && column === 'user_id' && value === userId) throw new Error('database gone');
           return eq(column, value);
@@ -303,7 +303,7 @@ describe('one person\'s failing step', () => {
   it('does not hold back the people after them, ends the run as an error, and nobody is sent twice', async () => {
     let broken = true;
     const { io, sent } = rig(three());
-    const run = { ...io, client: guideCheckFails(io, '1', () => broken) };
+    const run = { ...io, client: pairingCheckFails(io, '1', () => broken) };
     await expect(sendAccountReads(NINE, run)).rejects.toThrow('database gone');
     expect(chats(sent)).toEqual(['102', '103']);
 

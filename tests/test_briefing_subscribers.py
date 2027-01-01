@@ -1,7 +1,7 @@
 """The briefing's subscribe-by-link audience: who is served, in what order, through which channel, once a day."""
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime, timezone
 from types import SimpleNamespace
 
 import workers.stock_scanner.briefing_guard as bg
@@ -59,6 +59,24 @@ class _Client:
 
     def __init__(self, rows=None, *, raise_on_select: Exception | None = None):
         self.rows, self.updates, self.raise_on_select = rows or [], [], raise_on_select
+        self.slots = {}
+        self.reservations = []
+        self.preferences = []
+
+    def rpc(self, name, arguments):
+        def execute():
+            if name == "release_circle_destination_slot":
+                token = arguments["p_token"]
+                self.slots = {key: value for key, value in self.slots.items() if value != token}
+                return SimpleNamespace(data=None)
+            assert name == "reserve_circle_destination_slot"
+            self.reservations.append(arguments)
+            key = tuple(arguments[field] for field in ("p_destination_hash", "p_day", "p_slot"))
+            if key in self.slots:
+                return SimpleNamespace(data=None)
+            self.slots[key] = arguments["p_token"]
+            return SimpleNamespace(data=arguments["p_token"])
+        return SimpleNamespace(execute=execute)
 
     def table(self, name):
         client = self
@@ -66,6 +84,7 @@ class _Client:
         class Query:
             def __init__(self):
                 self.row, self.id = None, None
+                self.filters = {}
 
             def select(self, *_a, **_k):
                 if client.raise_on_select:
@@ -73,6 +92,7 @@ class _Client:
                 return self
 
             def eq(self, column, value):
+                self.filters[column] = value
                 if column == "id":
                     self.id = value
                 return self
@@ -94,7 +114,8 @@ class _Client:
                 if self.row is not None:
                     client.updates.append((name, self.id, self.row))
                     return SimpleNamespace(data=[])
-                return SimpleNamespace(data=client.rows)
+                rows = client.preferences if name == "user_alert_preferences" else client.rows
+                return SimpleNamespace(data=[row for row in rows if all(row.get(key) == value for key, value in self.filters.items())])
 
         return Query()
 
@@ -121,7 +142,7 @@ def test_the_topics_on_offer_are_the_briefings_spine():
 
 def test_load_subscribers_survives_a_missing_table():
     assert bs.load_subscribers(_Client(raise_on_select=RuntimeError("relation briefing_subscribers does not exist"))) == []
-    rows = [_sub(), _sub(id="sub-2", telegram_chat_id=""), {"id": "sub-3", "channel": "email", "email": "a@b.co"}]
+    rows = [_sub(), _sub(id="sub-2", telegram_chat_id=""), {"id": "sub-3", "channel": "email", "email": "a@b.co", "status": "active"}]
     assert [s.id for s in bs.load_subscribers(_Client(rows))] == ["sub-1", "sub-3"], "a row without a destination is skipped, not a crash"
 
 
@@ -212,18 +233,30 @@ def test_send_email_posts_to_resend_with_one_click_unsubscribe_headers():
     assert bs.send_email(api_key="", from_email="", to="a@b.co", subject="S", html_body="h", text="t", unsubscribe=UNSUB, post_fn=boom) == bs.EmailResult("skipped", "RESEND_API_KEY missing")
 
 
+def _schedule(monkeypatch):
+    class FixedDateTime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2026, 10, 7, 9, tzinfo=timezone.utc).astimezone(tz)
+
+    monkeypatch.setattr(bs, "datetime", FixedDateTime)
+    monkeypatch.setenv("CIRCLE_DESTINATION_SLOT_KEY", "x" * 32)
+    monkeypatch.setenv("DELIVERY_RECOVERY", "on")
+
+
 def test_deliver_serves_each_person_once_a_day_and_lets_a_blocked_chat_go(monkeypatch):
+    _schedule(monkeypatch)
     sent: list[dict] = []
     emails: list[dict] = []
 
     def fake_send(message, settings, chat_id=None, *, silent=False, parse_mode=None, reply_markup=None):
         sent.append({"chat_id": chat_id, "token": settings.telegram_bot_token, "silent": silent, "parse_mode": parse_mode, "message": message, "reply_markup": reply_markup})
-        return TelegramResult(sent_status="failed", error_message="Telegram API HTTP 403") if chat_id == "999" else TelegramResult(sent_status="sent")
+        return TelegramResult(sent_status="failed", error_message="[refused_final] Telegram API HTTP 403") if chat_id == "999" else TelegramResult(sent_status="sent", message_id=7)
 
     monkeypatch.setattr(bs, "send_telegram_message", fake_send)
     monkeypatch.setattr(bs, "send_email", lambda **kwargs: emails.append(kwargs) or bs.EmailResult("sent"))
     settings = _settings(telegram_bot_token="app-bot", app_base_url="https://lyra.example", notification_dispatch_secret="secret", resend_api_key="re_test")
-    client = _Client()
+    client = _Client([_sub(), _sub(id="blocked", telegram_chat_id="999")])
     subscribers = bs.load_subscribers(
         _Client(
             [
@@ -234,9 +267,9 @@ def test_deliver_serves_each_person_once_a_day_and_lets_a_blocked_chat_go(monkey
             ]
         )
     )
-    outcome = bs.deliver_to_subscribers(client, subscribers, items=_items(), day_label=DAY, desk_notes=NOTES, today=TODAY, settings=settings, silent=True)
+    outcome = bs.deliver_to_subscribers(client, subscribers, items=_items(), day_label=DAY, desk_notes=NOTES, today=TODAY, settings=settings, silent=False)
     assert outcome == bs.SubscriberOutcome(attempted=3, reached=2, already=1, failed=0, unsubscribed=1)
-    assert [s["chat_id"] for s in sent] == ["777", "999"] and sent[0]["token"] == "app-bot" and sent[0]["silent"] is True and sent[0]["parse_mode"] == "HTML"
+    assert [s["chat_id"] for s in sent] == ["777", "999"] and sent[0]["token"] == "app-bot" and sent[0]["silent"] is False and sent[0]["parse_mode"] == "HTML"
     assert "📌 <b>Your holdings</b>" in sent[0]["message"] and "📜 <b>IPOs and filings:</b> Figma lodged" in sent[0]["message"]
     assert len(emails) == 1 and emails[0]["to"] == "friend@example.com" and emails[0]["api_key"] == "re_test"
     assert emails[0]["unsubscribe"] == "https://lyra.example/api/subscribe/unsubscribe?id=mail&sig=" + bs.link_signature("secret", "unsubscribe", "mail")
@@ -261,3 +294,54 @@ def test_no_telegram_copy_goes_when_the_choice_cannot_be_read():
     away = _Client(raise_on_select=RuntimeError("away"))
     assert [s.id for s in bs.without_scheduled_chats(away, subscribers)] == ["mail"]
     assert bs.without_scheduled_chats(away, subscribers[1:]) == subscribers[1:], "email alone asks nothing"
+
+def test_telegram_overlap_and_uncertain_result_keep_the_same_slot(monkeypatch):
+    _schedule(monkeypatch)
+    subscriber = bs.parse_subscriber(_sub())
+    client = _Client([_sub()])
+    settings = _settings(telegram_bot_token="app-bot")
+    calls = []
+
+    def deliver():
+        return bs.deliver_to_subscribers(client, [subscriber], items=_items(), day_label=DAY,
+                                         desk_notes={}, today=TODAY, settings=settings)
+
+    def timeout(*_args, **_kwargs):
+        calls.append("telegram")
+        assert deliver().failed == 1
+        return TelegramResult("failed", "read timeout")
+
+    monkeypatch.setattr(bs, "send_telegram_message", timeout)
+    assert deliver().failed == 1
+    assert deliver().failed == 1
+    assert calls == ["telegram"]
+    assert {(r["p_day"], r["p_slot"]) for r in client.reservations} == {("2026-10-07", "evening")}
+    # Same exact HMAC as the web sender for the UTF-8 key and chat in this fixture.
+    assert {r["p_destination_hash"] for r in client.reservations} == {
+        "9c54173b67daeac740ad98585d5fb8f244194b1a8c4dcf1f3238aab6291d8f47"
+    }
+
+
+def test_telegram_checks_consent_after_booking_the_slot(monkeypatch):
+    _schedule(monkeypatch)
+    subscriber = bs.parse_subscriber(_sub())
+    client = _Client([_sub(status="unsubscribed")])
+    monkeypatch.setattr(bs, "send_telegram_message",
+                        lambda *_a, **_kw: (_ for _ in ()).throw(AssertionError("must not send")))
+    outcome = bs.deliver_to_subscribers(client, [subscriber], items=_items(), day_label=DAY,
+                                       desk_notes={}, today=TODAY, settings=_settings(telegram_bot_token="app-bot"))
+    assert outcome.failed == 1
+    assert len(client.reservations) == 1 and not client.slots
+
+
+def test_signed_in_subscriber_is_rechecked_against_account_mute(monkeypatch):
+    _schedule(monkeypatch)
+    subscriber = bs.parse_subscriber(_sub(user_id="owner"))
+    client = _Client([_sub(user_id="owner")])
+    client.preferences = [{"user_id": "owner", "mute_all": True}]
+    monkeypatch.setattr(bs, "send_telegram_message",
+                        lambda *_a, **_kw: (_ for _ in ()).throw(AssertionError("must not send")))
+    outcome = bs.deliver_to_subscribers(client, [subscriber], items=_items(), day_label=DAY,
+                                       desk_notes={}, today=TODAY, settings=_settings(telegram_bot_token="app-bot"))
+    assert outcome.failed == 1
+    assert len(client.reservations) == 1 and not client.slots

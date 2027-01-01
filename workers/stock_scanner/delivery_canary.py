@@ -62,7 +62,7 @@ def _message(slot: str, key: str) -> tuple[str, str]:
     return f"Canary - {slot} {day}", f"Delivery test for the {slot} slot on {day}. Lyra sends this to its own test account."
 
 
-def _send(settings: Settings, user_id: str, slot: str, key: str):
+def _send(settings: Settings, user_id: str, slot: str, key: str, opens: datetime):
     title, body = _message(slot, key)
     return dispatch_notification(
         settings,
@@ -72,7 +72,7 @@ def _send(settings: Settings, user_id: str, slot: str, key: str):
         title=title,
         body=body,
         reason="Scheduled delivery test.",
-        payload={"slot": slot, "dedupe_key": key},
+        payload={"slot": slot, "opens_at": opens.astimezone(timezone.utc).isoformat(), "dedupe_key": key},
         notification_type="daily_digest",  # the type the scheduled messages use, so the same rules apply
         url="/settings",
     )
@@ -82,7 +82,7 @@ def _events(client: Any, user_id: str, key: str) -> list[dict[str, Any]]:
     return client.table("notification_events").select("id").eq("user_id", user_id).eq("dedupe_key", key).limit(5).execute().data or []
 
 
-def check_slot(client: Any, settings: Settings, user_id: str, slot: str, key: str, queue: SendQueue | None = None, now: datetime | None = None) -> list[str]:
+def check_slot(client: Any, settings: Settings, user_id: str, slot: str, key: str, opens: datetime, queue: SendQueue | None = None, now: datetime | None = None) -> list[str]:
     """Send the slot's canary if it has not gone, then read back what happened. Returns the failures."""
     failures: list[str] = []
     entry = (user_id, JOB_NAME, slot, date.fromisoformat(key.rsplit(":", 1)[-1]))
@@ -93,7 +93,7 @@ def check_slot(client: Any, settings: Settings, user_id: str, slot: str, key: st
             client,
             Generation(agent_name=JOB_NAME, prompt_version=prompt_version(JOB_NAME, "v1"), input_text=key.rsplit(":", 1)[-1], text_parts=list(_message(slot, key)), user_id=user_id),
         )
-        first = _send(settings, user_id, slot, key)
+        first = _send(settings, user_id, slot, key, opens)
         if not first.ok:
             if queue:
                 queue.finish(*entry, "due", now, "the router did not accept it")
@@ -102,7 +102,7 @@ def check_slot(client: Any, settings: Settings, user_id: str, slot: str, key: st
             if queue.claim(*entry, now):
                 failures.append("claimed once: the queue gave the same slot out twice")
             queue.finish(*entry, "sent" if first.reached_someone else "not_delivered", now)
-        again = _send(settings, user_id, slot, key)
+        again = _send(settings, user_id, slot, key, opens)
         if not again.deduped:
             failures.append("claimed once: a second send of the same slot was not refused")
     elif queue and queue.claim(*entry, now):  # sent before the queue was switched on
@@ -164,7 +164,7 @@ def run(now: datetime | None = None) -> int:
                     key = dedupe_key(slot, user_id, opens).replace("reader_guide:", f"{JOB_NAME}:", 1)
                     if queue:
                         queue.add(user_id, JOB_NAME, slot, slot_date(opens), opens)
-                    failures += check_slot(client, settings, user_id, slot, key, queue, now)
+                    failures += check_slot(client, settings, user_id, slot, key, opens, queue, now)
     except Exception as exc:  # noqa: BLE001 - a canary that cannot check has failed
         failures.append(f"check: {describe_error(exc)}")
 

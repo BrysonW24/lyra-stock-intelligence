@@ -24,7 +24,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime, timezone
 from typing import Any
 
 import requests
@@ -48,6 +48,14 @@ from workers.stock_scanner.logger import get_logger
 from workers.stock_scanner.feedback import last_part_markup
 from workers.stock_scanner.fun_facts import FunFact, fact_html, fact_text
 from workers.stock_scanner.message_ledger import count_send
+from workers.stock_scanner.delivery_kind import recovery_on, tagged_kind
+from workers.stock_scanner.scheduled_send import (
+    account_telegram_hold,
+    release_destination,
+    reserve_destination,
+    scheduled_result,
+    subscriber_window_open,
+)
 from workers.stock_scanner.telegram import send_telegram_message
 
 LOGGER = get_logger("stock_scanner.briefing_subscribers")
@@ -410,12 +418,30 @@ def mark_unsubscribed(client: Any, subscriber: Subscriber, reason: str) -> None:
     _stamp(client, subscriber.id, {"status": "unsubscribed", "unsubscribe_reason": reason, "unsubscribed_at": "now()", "last_error": None})
 
 
+def _active_telegram_subscription(client: Any, subscriber: Subscriber, now: datetime) -> bool:
+    try:
+        rows = (
+            client.table(TABLE).select("user_id").eq("id", subscriber.id)
+            .eq("channel", "telegram").eq("telegram_chat_id", subscriber.chat_id)
+            .eq("status", "active").limit(1).execute().data
+        )
+    except Exception:
+        LOGGER.warning("Could not recheck Telegram briefing consent")
+        return False
+    if not rows:
+        return False
+    user = rows[0].get("user_id")
+    return account_telegram_hold(client, user, subscriber.chat_id, False, now) is None
+
+
 def deliver_to_subscriber(
+    client: Any,
     subscriber: Subscriber,
     personal: PersonalBriefing,
     *,
     day_label: str,
     desk_notes: dict[str, str],
+    today: date,
     settings: Settings,
     silent: bool,
     generation_id: str | None = None,
@@ -425,16 +451,32 @@ def deliver_to_subscriber(
         if not settings.telegram_bot_token:
             return SubscriberDelivery(subscriber.id, "telegram", "failed", "TELEGRAM_BOT_TOKEN missing")
         messages = compose_subscriber_messages(personal, day_label=day_label, desk_notes=desk_notes, fun_fact=fun_fact)
+        now = datetime.now(timezone.utc)
+        if silent or not subscriber_window_open(now, today):
+            return SubscriberDelivery(subscriber.id, "telegram", "failed", "Telegram briefing window is closed or quiet")
+        token = reserve_destination(client, subscriber.chat_id, now, "evening")
+        if token is None:
+            return SubscriberDelivery(subscriber.id, "telegram", "failed", "Telegram briefing destination could not be reserved")
         for index, message in enumerate(messages):
+            markup = last_part_markup(index, len(messages), generation_id, settings.app_base_url)
+            if (not _active_telegram_subscription(client, subscriber, datetime.now(timezone.utc))
+                    or not subscriber_window_open(datetime.now(timezone.utc), today)):
+                if index == 0:
+                    release_destination(client, token)
+                return SubscriberDelivery(subscriber.id, "telegram", "failed", "Telegram briefing consent or send window could not be confirmed")
             # The feedback buttons point at the briefing's generation row; the webhook knows the
             # reader from the chat, so one row serves every subscriber's copy (feedback.py).
-            delivery = send_telegram_message(
-                message, settings, chat_id=subscriber.chat_id, silent=silent, parse_mode="HTML", reply_markup=last_part_markup(index, len(messages), generation_id, settings.app_base_url)
-            )
+            delivery = scheduled_result(send_telegram_message(
+                message, settings, chat_id=subscriber.chat_id, parse_mode="HTML", reply_markup=markup,
+            ))
             if delivery.sent_status != "sent":
                 error = delivery.error_message or "telegram send failed"
-                # 403 = the person blocked the bot or deleted the chat: that is an unsubscribe, not a retry.
-                if "HTTP 403" in error:
+                kind = tagged_kind(error)
+                if (index == 0 and recovery_on() and delivery.message_id is None
+                        and kind == "refused_retry" and subscriber_window_open(datetime.now(timezone.utc), today)):
+                    release_destination(client, token)
+                # Only Telegram's own confirmed refusal can end consent.
+                if kind == "refused_final" and error.startswith("[refused_final] Telegram API HTTP 403"):
                     return SubscriberDelivery(subscriber.id, "telegram", "unsubscribed", error)
                 return SubscriberDelivery(subscriber.id, "telegram", "failed", error)
         return SubscriberDelivery(subscriber.id, "telegram", "sent")
@@ -464,7 +506,7 @@ def deliver_to_subscribers(
     fun_fact: FunFact | None = None,
 ) -> SubscriberOutcome:
     """Send tonight's briefing to everyone who has not had today's yet, stamping each row as it goes.
-    Idempotent per day: the resend firing (an undelivered operator/user leg) skips anyone already served."""
+    The Telegram reservation also covers concurrent senders and copies whose outcome is uncertain."""
     attempted = reached = already = failed = unsubscribed = 0
     for subscriber in subscribers:
         if subscriber.last_sent_date == today:
@@ -472,7 +514,7 @@ def deliver_to_subscribers(
             continue
         attempted += 1
         delivery = deliver_to_subscriber(
-            subscriber, personalise(items, subscriber), day_label=day_label, desk_notes=desk_notes, settings=settings, silent=silent,
+            client, subscriber, personalise(items, subscriber), day_label=day_label, desk_notes=desk_notes, today=today, settings=settings, silent=silent,
             generation_id=generation_id, fun_fact=fun_fact,
         )
         count_send("briefing", delivery.channel, delivery.status)

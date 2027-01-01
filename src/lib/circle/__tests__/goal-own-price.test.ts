@@ -56,6 +56,8 @@ describe('a holding a person added themselves', () => {
     expect(read!.progress).toBeCloseTo(19, 5);
     // US$2 a share on one and US$1 on the other.
     expect(read!.dayChange).toBeCloseTo(45, 5);
+    expect(told(read)).toContain('19% of the way to A$10,000');
+    expect(told(read)).toContain('Up A$45 on the day.');
   });
 
   it('is never priced from someone else\'s row for the same stock', async () => {
@@ -78,16 +80,17 @@ describe('a holding a person added themselves', () => {
     expect((await standing(db, 'ann'))!.progress).toBeCloseTo(19, 5);
   });
 
-  it('uses the older day when the two prices closed on different days', async () => {
+  it('explains why it cannot give a total when the closes are for different days', async () => {
     const db = database({ portfolio_signal_overlay: [own('ann', 'HOWN', CLOSE_22, 19)] });
     const read = await standing(db, 'ann');
-    expect(read).toMatchObject({ on: '2026-12-22', dayChange: null });
-    expect(told(read)).toContain('22 Dec');
+    expect(read).toMatchObject({ status: 'no_figure', mixedCloses: true, dayChange: null });
+    expect(told(read)).toContain('closing prices from different dates');
+    expect(told(read)).not.toContain('% of the way');
   });
 
   it('uses the last close in their rows, never a price from the middle of a day', async () => {
     const db = database({ portfolio_signal_overlay: [own('ann', 'HOWN', '2026-12-23T16:30:00+00:00', 30), own('ann', 'HOWN', CLOSE_22, 19)] });
-    expect(await standing(db, 'ann')).toMatchObject({ on: '2026-12-22' });
+    expect(await standing(db, 'ann')).toMatchObject({ status: 'no_figure', mixedCloses: true });
   });
 
   it('has no price when its row is old, its currency is not saved or not its own, or its bars are daily', async () => {

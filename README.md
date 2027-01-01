@@ -341,6 +341,13 @@ Generated from [release entries](src/lib/version.ts). See the [changelog](CHANGE
 ```text
 BUILD    DATE        FEATURE THEME
 -------  ----------  ----------------------------------------------------------------------
+0.1278.20  2027-01-01  A worker can recover after losing a database reservation reply
+0.1278.19  2027-01-01  Briefing dates and goal totals use one clear reference
+0.1278.18  2027-01-01  Circle rebuilds keep the same Telegram send limits
+0.1278.17  2027-01-01  Reader guides and digests share the Telegram delivery reservation
+0.1278.16  2027-01-01  Worker briefings share the Telegram delivery reservation
+0.1278.15  2027-01-01  The account briefing shares the Telegram evening reservation
+0.1278.14  2027-01-01  Telegram subscribers use the shared evening delivery reservation
 0.1278.13  2027-01-01  A fault that stopped the site from building is mended
 0.1278.12  2027-01-01  Practice alerts: a fault that stopped the site from building is mended
 0.1278.11  2027-01-01  Ask gives the ABS and RBA dates the Calendar page shows
@@ -2723,7 +2730,7 @@ BUILD    DATE        FEATURE THEME
 0.2.0    2026-06-12  Thematic intelligence + research platform
 0.1.0    2026-06-08  Initial release
 
-(2381 builds - full per-build highlights in CHANGELOG.md and in-app /whats-new)
+(2388 builds - full per-build highlights in CHANGELOG.md and in-app /whats-new)
 ```
 <!-- BUILD-HISTORY:END -->
 

@@ -1055,14 +1055,13 @@ describe('circle broadcast', () => {
     expect((await h.store.getMember('1001'))!.pausedBy).toBe('blocked');
   });
 
-  it('re-sends on purpose with force, past the sender\'s own record of the first copy', async () => {
+  it('a forced rebuild does not resend a copy that already went', async () => {
     const h = harness();
     await h.store.saveMember(member());
     await sendCircleRead('morning', NOW_MS, broadcastIo(h));
     const forced = await sendCircleRead('morning', NOW_MS + 5_000, broadcastIo(h), { force: true });
-    expect(forced).toMatchObject({ status: 'sent', delivered: 1 });
-    expect(h.sent).toHaveLength(2);
-    expect(h.sent[1]!.key).not.toBe(h.sent[0]!.key);
+    expect(forced).toMatchObject({ status: 'already_sent', delivered: 0 });
+    expect(h.sent).toHaveLength(1);
   });
 
   it('rehearses to owners only, without using up the read', async () => {
@@ -1083,6 +1082,16 @@ describe('circle broadcast', () => {
     await sendCircleRead('evening', EVENING_MS, broadcastIo(h), { rehearsal: true, force: true });
     const real = await sendCircleRead('evening', EVENING_MS, broadcastIo(h));
     expect(real).toMatchObject({ status: 'sent', delivered: 2, skipped: 0 });
+  });
+
+  it('will not force a private or group copy past an occupied destination slot', async () => {
+    const h = harness();
+    await h.store.saveMember(member());
+    const reserve = vi.fn(async (_chatId: string) => null);
+    const io = broadcastIo(h, { groupChatId: '-777', destinationSlots: { reserve, release: vi.fn(async () => {}) } });
+    expect(await sendCircleRead('morning', NOW_MS, io, { force: true })).toMatchObject({ delivered: 0, skipped: 2 });
+    expect(reserve.mock.calls.map(([chatId]) => chatId)).toEqual(['1001', '-777']);
+    expect(h.sent).toHaveLength(0);
   });
 
   it("sends the group a copy with nobody's names and no buttons", async () => {

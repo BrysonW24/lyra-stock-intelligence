@@ -243,7 +243,7 @@ describe('the morning read in full', () => {
     for (const html of messages) expect(visibleText(html).length).toBeLessThanOrEqual(NOTE_CHARS);
     const text = messages.join('\n');
     for (const s of symbols) expect(text.split(`(${s})`)).toHaveLength(2);
-    expect(visibleText(messages[1]!).split('\n')[0]).toBe(`☀️ Lyra morning read · Mon 21 Dec · 2 of ${messages.length}`);
+    expect(visibleText(messages[1]!).split('\n')[0]).toBe(`☀️ Lyra morning read · 2 of ${messages.length}`);
     expect(visibleText(messages[1]!)).toContain('💼 Your names');
     // The way to the full read and the footer come once, at the end.
     expect(text.match(/Open the full read/g)).toHaveLength(1);

@@ -63,6 +63,12 @@ describe('sending a picture', () => {
     expect(JSON.stringify(dropped)).not.toContain('made-up-token');
   });
 
+  it('keeps scheduled photo acceptance uncertain without a message ID', async () => {
+    telegram(() => answer(200, { ok: true }));
+    expect(await sendTelegramPhoto('101', PNG, 'Hello', { requireMessageId: true })).toMatchObject({ status: 'unknown' });
+    expect(calls).toHaveLength(1);
+  });
+
   it('sends nothing with no bot, no chat, or something that is not a picture', async () => {
     telegram(() => answer(200, { ok: true }));
     expect((await sendTelegramPhoto('', PNG, 'Hello')).status).toBe('refused');

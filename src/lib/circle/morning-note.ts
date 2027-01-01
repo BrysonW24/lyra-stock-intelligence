@@ -520,13 +520,14 @@ const SCORED = /(?: · s|\n *[Ss])core \d/;
 
 export function inMessages(name: string, emoji: string, date: string, intro: string, parts: Section[][], app: string): MorningNote {
   const messages = pack(parts, intro);
-  const title = `${emoji} ${bold(name)} · ${esc(dayLabel(date))}`;
+  const label = `${emoji} ${bold(name)}`;
+  const title = `${label}\n${esc(dayLabel(date))}`;
   const open = `🔗 ${link(`${app}/updates/read`, 'Open the full read')}\n${FOOTER}`;
   return {
     label: name,
     messages: messages.map((sections, i) =>
       [
-        [messages.length > 1 && i > 0 ? `${title} · ${i + 1} of ${messages.length}` : title, i === 0 ? intro : ''].filter(Boolean).join('\n'),
+        [messages.length > 1 && i > 0 ? `${label} · ${i + 1} of ${messages.length}` : title, i === 0 ? intro : ''].filter(Boolean).join('\n'),
         ...sections.map(render),
         ...feet(sections),
         ...(sections.some((s) => s.lines.some((line) => SCORED.test(line))) ? [esc(SCORE_FROM_HOURLY)] : []),

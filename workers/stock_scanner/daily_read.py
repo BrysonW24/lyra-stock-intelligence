@@ -55,7 +55,7 @@ from workers.stock_scanner.move_wording import move_wording
 from workers.stock_scanner.open_model import PROVIDERS
 from workers.stock_scanner.read_meaning import ReadMeaning, names_for, status_word
 from workers.stock_scanner.supabase_repo import _NO_ECHO, SupabaseRepository
-from workers.stock_scanner.scheduled_send import CAPPED, send_counted
+from workers.stock_scanner.scheduled_send import CAPPED, NOT_DUE, quiet_now, send_counted
 from workers.stock_scanner.score_label import SCORE_FROM_HOURLY, SCORE_UNTESTED
 from workers.stock_scanner.signal_engine import rules_changed
 from workers.stock_scanner.small_names import has_small, may_be_named, own_symbols
@@ -1088,22 +1088,6 @@ def due(local_now: datetime, send_at: clock_time) -> bool:
     return local_now.time() >= send_at
 
 
-def quiet_now(spec: str, local_now: datetime) -> bool:
-    """SUMMARY_QUIET_HOURS 'start-end' in the reader's clock, wrapping midnight. Blank or 'off' = never."""
-    spec = (spec or "").strip().lower()
-    if not spec or spec in ("off", "none", "never"):
-        return False
-    try:
-        start_text, end_text = spec.split("-")
-        start, end = int(start_text) % 24, int(end_text) % 24
-    except ValueError:
-        return False
-    hour = local_now.hour
-    if start == end:
-        return False
-    return start <= hour < end if start < end else hour >= start or hour < end
-
-
 def compose_message(
     facts: SessionFacts,
     narration: Narration | None,
@@ -1292,6 +1276,7 @@ def scheduled_chat(client: Any, user_id: str | None, chat_id: str) -> bool:
 
 
 def run(now: datetime | None = None) -> int:
+    injected_now = now
     now = now or datetime.now(timezone.utc)
     settings = load_settings()
 
@@ -1441,10 +1426,12 @@ def run(now: datetime | None = None) -> int:
         chat_id=chat_id,
         silent=silent,
         markup_for=lambda _i, _n: markup,
-        force=force,
+        requires_pairing=bot_token == settings.telegram_bot_token,
+        clock=lambda: injected_now or datetime.now(timezone.utc),
     )
-    if delivery.sent_status == CAPPED:
-        LOGGER.info("daily read not sent: today's one has already gone")
+    if delivery.sent_status in (CAPPED, NOT_DUE):
+        LOGGER.info("Daily read held: %s", delivery.error_message)
+        _record(client, run_id, "skipped", {**ledger, "skipped": delivery.error_message}, delivered=False)
         return 0
     delivered = delivery.sent_status == "sent"
     _record(

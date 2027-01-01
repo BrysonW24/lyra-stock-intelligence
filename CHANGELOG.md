@@ -6,6 +6,66 @@ All notable changes to Lyra are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.1278.20] - 2027-01-01
+
+A worker can recover after losing a database reservation reply.
+
+### Changed
+
+- If the worker gets no reply while booking the Telegram slot, it sends nothing and tries to give back its own reservation so the next firing can check the slot again.
+
+## [0.1278.19] - 2027-01-01
+
+Briefing dates and goal totals use one clear reference.
+
+### Changed
+
+- The briefing date appears in the first message heading. A continuation shows its part number without repeating the date.
+- Goal notes explain when closing prices come from different dates and a same-date total cannot be given.
+
+## [0.1278.18] - 2027-01-01
+
+Circle rebuilds keep the same Telegram send limits.
+
+### Changed
+
+- A Circle rebuild still uses the same send window and delivery reservation for both private and group copies.
+- Scheduled account reads and goal messages keep the Telegram message number when Telegram confirms acceptance.
+
+## [0.1278.17] - 2027-01-01
+
+Reader guides and digests share the Telegram delivery reservation.
+
+### Changed
+
+- The account reader guide, nightly digest and Friday replacement use the same Telegram slots as the Sydney editions. A delayed guide keeps its original send window.
+- Rebuilding an AI briefing outside its window can update the app without sending another Telegram copy.
+
+## [0.1278.16] - 2027-01-01
+
+Worker briefings share the Telegram delivery reservation.
+
+### Changed
+
+- The legacy morning and evening workers reserve the same slots as the account and Circle senders. They keep the reservation after an uncertain response or a partial delivery.
+- A manual rebuild still needs an open Telegram send window. A status note uses the same slot as the briefing for that chat.
+
+## [0.1278.15] - 2027-01-01
+
+The account briefing shares the Telegram evening reservation.
+
+### Changed
+
+- The account briefing checks Telegram pairing, mute and quiet hours just before sending. Only a confirmed temporary refusal can be retried within the send window.
+
+## [0.1278.14] - 2027-01-01
+
+Telegram subscribers use the shared evening delivery reservation.
+
+### Changed
+
+- The subscriber send checks that the sign-up is active before each part and keeps the reservation when Telegram may already have received it.
+
 ## [0.1278.13] - 2027-01-01
 
 A fault that stopped the site from building is mended.
@@ -23060,7 +23120,14 @@ technology stocks. Runs on built-in demo data with zero setup.
 
 - Research software, not financial advice. See [`DISCLAIMER.md`](DISCLAIMER.md).
 
-[Unreleased]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1278.13...HEAD
+[Unreleased]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1278.20...HEAD
+[0.1278.20]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1278.19...v0.1278.20
+[0.1278.19]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1278.18...v0.1278.19
+[0.1278.18]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1278.17...v0.1278.18
+[0.1278.17]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1278.16...v0.1278.17
+[0.1278.16]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1278.15...v0.1278.16
+[0.1278.15]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1278.14...v0.1278.15
+[0.1278.14]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1278.13...v0.1278.14
 [0.1278.13]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1278.12...v0.1278.13
 [0.1278.12]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1278.11...v0.1278.12
 [0.1278.11]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1278.10...v0.1278.11

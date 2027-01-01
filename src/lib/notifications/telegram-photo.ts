@@ -25,6 +25,7 @@ export interface SendPhotoOptions {
   replyMarkup?: unknown;
   /** How long to wait for Telegram's answer, 8 seconds unless given. */
   timeoutMs?: number;
+  requireMessageId?: boolean;
 }
 
 export const isPng = (bytes: Uint8Array): boolean => bytes.length > PNG.length && PNG.every((byte, i) => bytes[i] === byte);
@@ -53,7 +54,13 @@ export async function sendTelegramPhoto(chatId: string, png: Uint8Array, caption
     } catch {
       // Not Telegram's own answer (a proxy's error page): nothing is known about the picture.
     }
-    if (res.ok && parsed.ok === true) return { status: 'sent', ...(parsed.result?.message_id != null ? { messageId: String(parsed.result.message_id) } : {}) };
+    if (res.ok && parsed.ok === true) {
+      const id = parsed.result?.message_id;
+      if (options.requireMessageId && !(Number.isSafeInteger(id) && (id ?? 0) > 0)) {
+        return { status: 'unknown', errorMessage: 'telegram sendPhoto: accepted without a message number' };
+      }
+      return { status: 'sent', ...(id != null ? { messageId: String(id) } : {}) };
+    }
     const said = redactBotToken(`telegram sendPhoto ${res.status}: ${parsed.description ?? raw.slice(0, 200)}`, token);
     // A server error can hide a delivered picture. A second, text-only copy would be a duplicate.
     const kind = kindOfReply({ status: res.status, saidNo: parsed.ok === false });

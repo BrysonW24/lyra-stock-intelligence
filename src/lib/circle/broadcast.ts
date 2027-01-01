@@ -11,7 +11,7 @@
  * gives the claim back. A timeout keeps it because Telegram may have accepted the message.
  * A member who blocked the bot is paused. Once the read is marked done, later firings stop early.
  * A rehearsal goes only to the owners, is marked as one, and claims nothing;
- * `force` sends to everyone again on purpose.
+ * `force` rebuilds the copy inside the same window and uses the same claims.
  *
  * Holdings are priced once for everyone (the union of every member's tickers) - each member's
  * "Your names" line is then cut from that one set of prices.
@@ -26,7 +26,7 @@
  *
  * A linked account's stop (account-hold.ts): when `io.held` is handed in, a chat whose linked account
  * stopped, or is in its quiet hours, gets no copy. It is asked before the copy is claimed and again
- * right before the send, since writing a copy takes seconds. A forced re-send and a rehearsal ask too.
+ * right before the send, since writing a copy takes seconds. A rebuild and a rehearsal ask too.
  * A copy held with no answer at all is counted as `unanswered`, and the schedule's run fails on it.
  */
 import { canRetryScheduledRead, telegramBlocked } from '@/lib/notifications/delivery-kind';
@@ -158,7 +158,7 @@ export function sydneyMinutes(nowMs: number): number {
 
 function delivered(result: DeliveryRecord): boolean {
   // `suppressed` is this instance's own record that the same copy already went out.
-  return result.status === 'sent' || result.status === 'demo_logged' || result.status === 'suppressed';
+  return result.status === 'sent' || result.status === 'suppressed';
 }
 
 /** A read this many minutes past its time is old news: three hours, as for the account reads. */
@@ -170,7 +170,17 @@ const afterMidnight = (kind: ReadKind, nowMs: number) => kind === 'evening' && s
 export async function sendCircleRead(kind: ReadKind, nowMs: number, io: BroadcastIo, options: { rehearsal?: boolean; force?: boolean } = {}): Promise<BroadcastResult> {
   const rehearsal = options.rehearsal === true;
   const force = options.force === true;
-  const scheduled = !rehearsal && !force;
+  const scheduled = !rehearsal;
+  const clock = io.clock ?? Date.now;
+  const startedAt = clock();
+  const freshNow = () => nowMs + Math.max(0, clock() - startedAt);
+  const slotDay = sydneyDay(nowMs);
+  const windowOpen = () => {
+    const at = freshNow();
+    const minutes = sydneyMinutes(at);
+    return sydneyDay(at) === slotDay && minutes >= SEND_AT[kind] &&
+      minutes <= SEND_AT[kind] + LATEST_BY && minutes < 22 * 60;
+  };
   // Twelve hours back is the evening before, whether or not the clocks changed overnight.
   const overnight = scheduled && afterMidnight(kind, nowMs);
   const readId = readIdFor(kind, sydneyDate(overnight ? nowMs - DAY_MS / 2 : nowMs));
@@ -189,7 +199,7 @@ export async function sendCircleRead(kind: ReadKind, nowMs: number, io: Broadcas
   const recipients = rehearsal ? everyone.filter((member) => owners.has(member.chatId)) : everyone.filter((member) => wants(member, kind));
   const toGroup = /^-[1-9]\d{0,19}$/.test(io.groupChatId ?? '') && !rehearsal;
   if (!recipients.length && !toGroup) return { ...empty, status: 'no_members' };
-  if (scheduled && lateBy > LATEST_BY) return { ...empty, status: 'too_late' };
+  if (scheduled && !windowOpen()) return { ...empty, status: 'too_late' };
 
   io.step?.('read_markets');
   const snapshot = await io.snapshot();
@@ -199,8 +209,8 @@ export async function sendCircleRead(kind: ReadKind, nowMs: number, io: Broadcas
   io.step?.('write_read');
   const [headlines, ipos] = await Promise.all([io.headlines().catch(() => [] as Headline[]), kind === 'morning' ? io.ipos().catch(() => [] as IpoListing[]) : Promise.resolve([] as IpoListing[])]);
   // The shared read is written once per slot: a later firing of the same slot sends the words the
-  // first one wrote. A forced re-send and a rehearsal write afresh.
-  const kept = scheduled ? await io.store.lastRead<ComposedRead>().catch(() => null) : null;
+  // first one wrote. A rebuild and a rehearsal write afresh.
+  const kept = scheduled && !force ? await io.store.lastRead<ComposedRead>().catch(() => null) : null;
   const read: ComposedRead = kept?.readId === readId ? kept : await composeRead({ kind, nowMs, snapshot, headlines, ipos, updatesUrl: io.updatesUrl }, io.writer ?? poolNoteWriter);
   io.step?.('keep_read');
   if (!rehearsal && read !== kept) await io.store.saveLastRead(read);
@@ -239,7 +249,7 @@ export async function sendCircleRead(kind: ReadKind, nowMs: number, io: Broadcas
   // A copy held back for quiet hours, or because the account could not be read, is tried by the next firing.
   let tryLater = false;
   const holdFor = async (chatId: string): Promise<AccountHold | null> => {
-    const hold = io.held ? await io.held(chatId, nowMs).catch(() => 'unreadable' as const) : null;
+    const hold = io.held ? await io.held(chatId, freshNow()).catch(() => 'unreadable' as const) : null;
     if (hold) held += 1;
     if (hold === 'unreadable') unanswered += 1;
     if (hold && hold !== 'stopped') tryLater = true;
@@ -247,19 +257,20 @@ export async function sendCircleRead(kind: ReadKind, nowMs: number, io: Broadcas
   };
   // Claim one copy right before sending it. Give the claim back only for a safe retry. A send that
   // answers null was held back at the last moment: nothing went, so a scheduled claim is given back.
-  const sendOnce = async (claim: string, send: () => Promise<DeliveryRecord | null>, chatId?: string): Promise<DeliveryRecord | null> => {
+  const sendOnce = async (chatId: string, send: () => Promise<DeliveryRecord | null>): Promise<DeliveryRecord | null> => {
+    const claim = `read:${readId}:${chatId.startsWith('-') ? 'group' : chatId}`;
     io.step?.('claim_copy');
     if (scheduled && !(await claims.claimOnce(claim, ONCE_TTL))) {
       skipped += 1;
       return null;
     }
     // One durable destination/slot gate is shared with personal editions and account reads.
-    // A missing gate or unreadable reservation cannot authorize a scheduled private send.
-    const gated = scheduled && Boolean(chatId);
+    // A missing gate or unreadable reservation cannot authorize any scheduled copy.
+    const gated = scheduled;
     let unavailable = gated && !io.destinationSlots;
     const noAnswer = () => { unavailable = true; };
     const token = gated && io.destinationSlots
-      ? await io.destinationSlots.reserve(chatId!, sydneyDay(nowMs), kind, noAnswer).catch(() => { noAnswer(); return null; })
+      ? await io.destinationSlots.reserve(chatId, slotDay, kind, noAnswer).catch(() => { noAnswer(); return null; })
       : null;
     if (gated && !token) {
       skipped += 1;
@@ -280,9 +291,6 @@ export async function sendCircleRead(kind: ReadKind, nowMs: number, io: Broadcas
       if (token) await io.destinationSlots!.release(token);
       return null;
     }
-    // A forced re-send still marks the copy as delivered for the firings after it. A rehearsal never
-    // touches the real claims, so a rehearsal with force ticked cannot make the owners miss the read.
-    if (force && !rehearsal) await claims.holdOnce(claim, ONCE_TTL);
     if (!rehearsal && (result.status === 'sent' || result.status === 'failed')) await io.count?.(kind, result.status === 'sent' ? 'accepted' : 'failed');
     if (!rehearsal && telegramBlocked(result)) await io.count?.(kind, 'switched_off');
     if (delivered(result)) sent += 1;
@@ -290,7 +298,7 @@ export async function sendCircleRead(kind: ReadKind, nowMs: number, io: Broadcas
     else {
       failed += 1;
       // A copy that may have arrived keeps its claim: the next firing must not send it again.
-      if (!rehearsal && canRetryScheduledRead(result) && result.providerMessageId == null) {
+      if (scheduled && canRetryScheduledRead(result) && result.providerMessageId == null && windowOpen()) {
         await claims.releaseOnce(claim);
         if (token) await io.destinationSlots!.release(token);
       }
@@ -301,8 +309,6 @@ export async function sendCircleRead(kind: ReadKind, nowMs: number, io: Broadcas
   // One member's own note, inside the day's allowance and inside the time the route has left.
   const own = budgetedWriter(io.ownNoteWriter ?? io.writer ?? ownNoteWriter, io.store, nowMs);
   const inputs = noteInputs(snapshot, headlines, ipos);
-  const clock = io.clock ?? Date.now;
-  const startedAt = clock();
   const noteFor = async (member: CircleMember, held: readonly string[]): Promise<string | null> => {
     const holdings = held.flatMap((symbol) => {
       const move = priceOf.get(symbol);
@@ -314,9 +320,8 @@ export async function sendCircleRead(kind: ReadKind, nowMs: number, io: Broadcas
     return note?.text ?? null;
   };
 
-  // A rehearsal and a forced re-send each get their own idempotency key, so the sender's in-memory
-  // record of an earlier copy does not suppress them.
-  const keySuffix = rehearsal || force ? `:${nowMs}` : '';
+  // A rehearsal remains separate from the real read.
+  const keySuffix = rehearsal ? `:${nowMs}` : '';
   const label = rehearsal ? '🧪 <b>Rehearsal</b> - only owners see this.\n\n' : '';
   const events = io.cues && !rehearsal ? await io.cues.events().catch(() => []) : [];
   for (let member of recipients) {
@@ -349,7 +354,10 @@ export async function sendCircleRead(kind: ReadKind, nowMs: number, io: Broadcas
       const current = await io.store.getMember(member.chatId).catch(() => null);
       return current && current.chatId === member.chatId && current.joinedAt === member.joinedAt &&
         !current.removing && wants(current, kind) &&
-        sydneyDay(nowMs + Math.max(0, clock() - startedAt)) === sydneyDay(nowMs);
+        windowOpen();
+    };
+    const sendOptions: SendTelegramOptions = {
+      parseMode: 'HTML', requireMessageId: true, beforeFallback: async () => Boolean(await mayHandOff()),
     };
     const copy = async () => {
       const key = `circle:${rehearsal ? 'rehearsal' : 'read'}:${readId}:${member.chatId}${keySuffix}`;
@@ -359,16 +367,16 @@ export async function sendCircleRead(kind: ReadKind, nowMs: number, io: Broadcas
         // The names under US$5 stay for the members who ticked them.
         const html = `${label}${first}${mine.html}${penny ? `\n\n${penny}` : ''}`;
         if (!(await mayHandOff())) return null;
-        return io.send(member.chatId, html, key, { parseMode: 'HTML', replyMarkup: withFullRead(rateKeyboard(readId), short.fullReadUrl) });
+        return io.send(member.chatId, html, key, { ...sendOptions, replyMarkup: withFullRead(rateKeyboard(readId), short.fullReadUrl) });
       }
       const note = await noteFor(member, positions);
       if (note) ownNotes += 1;
       const html = label + personalise(note ? { ...read, note } : read, member, names, penny);
       // Asked again: writing their note can take seconds, and a stop pressed meanwhile counts.
       if (!(await mayHandOff())) return null;
-      return io.send(member.chatId, html, key, { parseMode: 'HTML', replyMarkup: rateKeyboard(readId, io.updatesUrl) });
+      return io.send(member.chatId, html, key, { ...sendOptions, replyMarkup: rateKeyboard(readId, io.updatesUrl) });
     };
-    const result = already ? null : await sendOnce(`read:${readId}:${member.chatId}`, copy, member.chatId);
+    const result = already ? null : await sendOnce(member.chatId, copy);
     if (already) skipped += 1;
     const got = already || Boolean(result && delivered(result));
     if (mine && result && delivered(result)) {
@@ -416,7 +424,12 @@ export async function sendCircleRead(kind: ReadKind, nowMs: number, io: Broadcas
     const group = io.groupChatId;
     // No buttons in the group: one person's tap would rewrite them for everyone.
     const first = plain && sayNew(group) ? `${NEW_LOOK}\n\n` : '';
-    const groupCopy = await sendOnce(`read:${readId}:group`, () => io.send(group, plain ? first + plain.html : personalise(read, null), `circle:group:${readId}${keySuffix}`, { parseMode: 'HTML' }));
+    const groupCopy = await sendOnce(group, async () => {
+      if (!windowOpen()) return null;
+      return io.send(group, plain ? first + plain.html : personalise(read, null), `circle:group:${readId}`, {
+        parseMode: 'HTML', requireMessageId: true, beforeFallback: async () => windowOpen(),
+      });
+    });
     if (plain && groupCopy && delivered(groupCopy)) {
       shortSent += 1;
       await nowTold(group);

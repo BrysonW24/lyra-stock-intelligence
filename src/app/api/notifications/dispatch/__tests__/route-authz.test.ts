@@ -52,6 +52,14 @@ describe('POST /api/notifications/dispatch authorization boundary', () => {
     expect(dispatchNotificationEvent).toHaveBeenCalledTimes(1);
   });
 
+  it.each(['ai_briefing', 'daily_digest', 'weekly_report'])('only the service can dispatch a scheduled %s', async (type) => {
+    const briefing = { ...VALID, type };
+    expect((await POST(req(briefing))).status).toBe(403);
+    expect(dispatchNotificationEvent).not.toHaveBeenCalled();
+    expect((await POST(req(briefing, { 'x-notification-secret': SECRET }))).status).toBe(200);
+    expect(dispatchNotificationEvent).toHaveBeenCalledTimes(1);
+  });
+
   it('the service secret allows cross-user dispatch (the worker path)', async () => {
     const res = await POST(req({ ...VALID, userId: 'any-user' }, { authorization: `Bearer ${SECRET}` }));
     expect(res.status).toBe(200);

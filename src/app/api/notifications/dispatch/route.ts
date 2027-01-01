@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { readJsonCapped } from '@/lib/api/body';
 import { tooLargeAnswer } from '@/lib/api/size-limit';
 import { dispatchNotificationEvent, sweepNotifications, type DispatchNotificationInput } from '@/lib/notifications/dispatch';
+import { usesBriefingSlot } from '@/lib/notifications/briefing-mode';
 import { recoveryOn } from '@/lib/notifications/delivery-kind';
 import { createSupabaseServerClient, createSupabaseServiceClient } from '@/lib/supabase/server';
 import { isNotificationType } from '@/lib/notifications/types';
@@ -67,6 +68,10 @@ export async function POST(request: NextRequest) {
       if (!serviceClient) return NextResponse.json({ ok: false, error: 'Service Supabase client is not configured.' }, { status: 500 });
       const result = await dispatchNotificationEvent(serviceClient, body as DispatchNotificationInput);
       return NextResponse.json(result);
+    }
+
+    if (usesBriefingSlot(body.type)) {
+      return NextResponse.json({ ok: false, error: 'Scheduled briefings require the dispatch secret.' }, { status: 403 });
     }
 
     const supabase = await createSupabaseServerClient();

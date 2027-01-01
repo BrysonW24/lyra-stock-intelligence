@@ -45,6 +45,8 @@ describe('a scheduled read past its time', () => {
     const { sends, read } = await friends(accepted);
     expect(await read(at('11:41'))).toMatchObject({ status: 'too_late', recipients: 0, lateBy: 181 });
     expect(await read(at('19:15'))).toMatchObject({ status: 'too_late' });
+    expect(await read(at('07:15'), true)).toMatchObject({ status: 'too_early' });
+    expect(await read(at('19:15'), true)).toMatchObject({ status: 'too_late' });
     expect(sends).not.toHaveBeenCalled();
   });
 

@@ -23,6 +23,66 @@ export interface Release {
 /** Newest first. The first entry is the current build; APP_VERSION + APP_VERSION_DATE derive from it. */
 export const RELEASES: Release[] = [
   {
+    version: '0.1278.20',
+    date: '2027-01-01',
+    title: 'A worker can recover after losing a database reservation reply',
+    highlights: [
+      'If the worker gets no reply while booking the Telegram slot, it sends nothing and tries to give back its own reservation so the next firing can check the slot again.',
+    ],
+  },
+  {
+    version: '0.1278.19',
+    date: '2027-01-01',
+    title: 'Briefing dates and goal totals use one clear reference',
+    highlights: [
+      'The briefing date appears in the first message heading. A continuation shows its part number without repeating the date.',
+      'Goal notes explain when closing prices come from different dates and a same-date total cannot be given.',
+    ],
+  },
+  {
+    version: '0.1278.18',
+    date: '2027-01-01',
+    title: 'Circle rebuilds keep the same Telegram send limits',
+    highlights: [
+      'A Circle rebuild still uses the same send window and delivery reservation for both private and group copies.',
+      'Scheduled account reads and goal messages keep the Telegram message number when Telegram confirms acceptance.',
+    ],
+  },
+  {
+    version: '0.1278.17',
+    date: '2027-01-01',
+    title: 'Reader guides and digests share the Telegram delivery reservation',
+    highlights: [
+      'The account reader guide, nightly digest and Friday replacement use the same Telegram slots as the Sydney editions. A delayed guide keeps its original send window.',
+      'Rebuilding an AI briefing outside its window can update the app without sending another Telegram copy.',
+    ],
+  },
+  {
+    version: '0.1278.16',
+    date: '2027-01-01',
+    title: 'Worker briefings share the Telegram delivery reservation',
+    highlights: [
+      'The legacy morning and evening workers reserve the same slots as the account and Circle senders. They keep the reservation after an uncertain response or a partial delivery.',
+      'A manual rebuild still needs an open Telegram send window. A status note uses the same slot as the briefing for that chat.',
+    ],
+  },
+  {
+    version: '0.1278.15',
+    date: '2027-01-01',
+    title: 'The account briefing shares the Telegram evening reservation',
+    highlights: [
+      'The account briefing checks Telegram pairing, mute and quiet hours just before sending. Only a confirmed temporary refusal can be retried within the send window.',
+    ],
+  },
+  {
+    version: '0.1278.14',
+    date: '2027-01-01',
+    title: 'Telegram subscribers use the shared evening delivery reservation',
+    highlights: [
+      'The subscriber send checks that the sign-up is active before each part and keeps the reservation when Telegram may already have received it.',
+    ],
+  },
+  {
     version: '0.1278.13',
     date: '2027-01-01',
     title: 'A fault that stopped the site from building is mended',

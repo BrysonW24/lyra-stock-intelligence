@@ -72,6 +72,17 @@ export async function releaseRow(client: SupabaseLike, key: string): Promise<voi
   }
 }
 
+/** Take a service-written authorization exactly once. An unreadable write authorizes nothing. */
+export async function consumeClaimRow(client: SupabaseLike, key: string): Promise<boolean> {
+  try {
+    const used = (await client.from(TABLE).update({ state: 'released' })
+      .eq('claim_hash', hashOf(key)).eq('state', 'held').select('claim_hash')) as Answer;
+    return !used.error && Array.isArray(used.data) && used.data.length === 1;
+  } catch {
+    return false;
+  }
+}
+
 export function durableReadClaims(cache: ReadClaims, client: SupabaseLike | null): ReadClaims {
   if (!client) return cache;
   return {

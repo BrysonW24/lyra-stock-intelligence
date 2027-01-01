@@ -327,10 +327,30 @@ class _FakeClient:
     def table(self, name):
         return _FakeQuery(self.db, name)
 
+    def rpc(self, name, args):
+        def execute():
+            slots = self.db.setdefault("destination_slots", {})
+            if name == "release_circle_destination_slot":
+                for key, token in list(slots.items()):
+                    if token == args["p_token"]:
+                        del slots[key]
+                return SimpleNamespace(data=None)
+            assert name == "reserve_circle_destination_slot"
+            key = tuple(args[field] for field in ("p_destination_hash", "p_day", "p_slot"))
+            if key in slots:
+                return SimpleNamespace(data=None)
+            slots[key] = args["p_token"]
+            return SimpleNamespace(data=args["p_token"])
+
+        return SimpleNamespace(execute=execute)
+
 
 @pytest.fixture
 def harness(monkeypatch):
+    monkeypatch.setenv("CIRCLE_DESTINATION_SLOT_KEY", "test-key-for-the-telegram-workflows")
+    monkeypatch.setattr("workers.stock_scanner.scheduled_send.sent_today", lambda *_a, **_k: 0)
     db = {
+        "telegram_chat_proofs": [{"user_id": "user-1", "chat_id": "123456"}],
         "stock_tickers": _universe(),
         "stock_scanner_runs": [],
         "market_context_snapshots": [],
@@ -362,7 +382,7 @@ def harness(monkeypatch):
         return db.get("telegram_result") or TelegramResult(sent_status="sent", message_id=4242)
 
     monkeypatch.setattr("workers.stock_scanner.scheduled_send.send_telegram_message", fake_send)
-    for name, value in {"SUMMARY_TELEGRAM_BOT_TOKEN": "bot-token", "SUMMARY_TELEGRAM_CHAT_ID": "chat-1", "ANTHROPIC_API_KEY": "sk-test", "SUMMARY_TIMEZONE": "Australia/Sydney"}.items():
+    for name, value in {"SUMMARY_TELEGRAM_BOT_TOKEN": "bot-token", "SUMMARY_TELEGRAM_CHAT_ID": "123456", "ANTHROPIC_API_KEY": "sk-test", "SUMMARY_TIMEZONE": "Australia/Sydney"}.items():
         monkeypatch.setenv(name, value)
     for name in ("SUMMARY_FORCE", "SUMMARY_MODEL", "SUMMARY_EFFORT", "SUMMARY_MONTHLY_BUDGET_USD", "SUMMARY_QUIET_HOURS", "SUMMARY_SEND_AT"):
         monkeypatch.delenv(name, raising=False)
@@ -382,7 +402,7 @@ def test_run_sends_once_per_session_at_or_after_the_readers_hour(harness):
     message = harness.sent[0]["message"]
     assert message.startswith("📈 <b>Lyra daily read</b>\nUS session of Tue 6 Oct\nClosed 7:00am Sydney, Wed 7 Oct")
     assert "🧠 <b>The read</b>\nNVDA led, up 4.0% on the session.\n\nAMD dropped out of strong setup." in message
-    assert harness.sent[0]["silent"] is False and harness.sent[0]["parse_mode"] == "HTML" and harness.sent[0]["chat_id"] == "chat-1"
+    assert harness.sent[0]["silent"] is False and harness.sent[0]["parse_mode"] == "HTML" and harness.sent[0]["chat_id"] == "123456"
     assert harness.calls[0] == {"model": "claude-opus-5-5", "effort": "high", "facts": harness.calls[0]["facts"]}
     run_row = harness.db["stock_scanner_runs"][0]
     assert run_row["status"] == "success" and run_row["alerts_sent"] == 1
@@ -400,8 +420,7 @@ def test_run_honours_a_different_send_time_and_force(harness, monkeypatch):
     assert dr.run(now=datetime(2026, 10, 7, 7, 35, tzinfo=SYDNEY).astimezone(UTC)) == 0 and len(harness.sent) == 1
     monkeypatch.setenv("SUMMARY_FORCE", "true")
     assert dr.run(now=datetime(2026, 10, 7, 2, 0, tzinfo=SYDNEY).astimezone(UTC)) == 0
-    assert len(harness.sent) == 2 and harness.sent[1]["silent"] is True, "a forced read at 2am is still silent"
-    assert "$0.08 of $10 this month" in harness.sent[1]["message"]
+    assert len(harness.sent) == 1, "force does not bypass the send window"
 
 
 def test_run_sends_the_figures_when_the_ai_cannot_run(harness, monkeypatch):
@@ -423,18 +442,18 @@ def test_run_counts_the_hourly_reads_spend_and_stops_at_the_budget(harness, monk
     monkeypatch.setenv("SUMMARY_FORCE", "true")
     assert dr.run(now=EVENING + timedelta(minutes=5)) == 0
     assert len(harness.calls) == 1, "over budget: no model call"
-    assert "🧠 <b>No read tonight</b>\nThis month's $10 AI budget is used up" in harness.sent[1]["message"]
+    assert len(harness.sent) == 1 and harness.db["stock_scanner_runs"][-1]["payload"]["reason"] == "budget"
 
 
-def test_run_pages_when_telegram_fails_and_retries_the_session(harness):
+def test_run_pages_when_telegram_fails_and_keeps_the_uncertain_slot(harness):
     harness.db["telegram_result"] = TelegramResult(sent_status="failed", error_message="Telegram API HTTP 502")
     assert dr.run(now=EVENING) == 1
     row = harness.db["stock_scanner_runs"][0]
     assert row["status"] == "failed" and row["payload"]["session"] is None and row["error_message"] == "Telegram API HTTP 502"
     assert row["payload"]["cost_usd"] == 0.038, "the model call is still paid for and still on the ledger"
-    harness.db["telegram_result"] = TelegramResult(sent_status="sent")
+    harness.db["telegram_result"] = TelegramResult(sent_status="sent", message_id=7)
     assert dr.run(now=EVENING + timedelta(hours=1)) == 0
-    assert len(harness.sent) == 2 and harness.db["stock_scanner_runs"][1]["payload"]["session"] == DAY
+    assert len(harness.sent) == 1 and harness.db["stock_scanner_runs"][1]["status"] == "skipped"
 
 
 def test_run_waits_when_most_names_are_not_on_the_newest_session(harness):
