@@ -22,11 +22,13 @@ export function NotScannedChartLoading() {
  * page said there was none. The closes are the ones "How it is doing" reads for the same page, so nothing more is asked
  * for. Nothing is drawn when they were not read: that card says so once.
  */
-export async function NotScannedChart({ symbol, currency, accountLevel, paid }: {
+export async function NotScannedChart({ symbol, currency, solo = false, accountLevel, paid }: {
   symbol: string;
   /** The currency its price came in. */
   currency: string;
-  /** The level the signed-in reader watches for. A browser's own is read on the device. */
+  /** No account here: the level kept in this browser is read on the device. */
+  solo?: boolean;
+  /** The level the signed-in reader watches for. */
   accountLevel?: number;
   paid?: number | null;
 }) {
@@ -34,5 +36,5 @@ export async function NotScannedChart({ symbol, currency, accountLevel, paid }: 
   // A currency that is not a plain code, as London's pence, is not printed down the side of a chart.
   if (!doing || !/^[A-Z]{3}$/.test(currency)) return null;
   const { points } = finishedCloses(symbol, doing.own);
-  return <TickerLeadChart symbol={symbol} series={{ currency, points: pointsWithin(points, DAYS_SENT) }} accountLevel={accountLevel} paid={paid} />;
+  return <TickerLeadChart symbol={symbol} series={{ currency, points: pointsWithin(points, DAYS_SENT) }} solo={solo} accountLevel={accountLevel} paid={paid} />;
 }

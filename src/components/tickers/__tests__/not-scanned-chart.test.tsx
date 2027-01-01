@@ -8,6 +8,7 @@ import { NotScannedChart } from '../NotScannedChart';
 const closes = vi.hoisted(() => vi.fn());
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock('@/lib/market/daily-closes', () => ({ readDailyCloses: closes }));
+vi.mock('@/lib/use-split-history', () => ({ useSplitHistory: () => () => ({ splits: [] }) }));
 
 /** Every day of two years to 31 Dec 2026, rising a cent a day. */
 const dates = Array.from({ length: 730 }, (_, at) => new Date(Date.UTC(2025, 0, 1 + at)).toISOString().slice(0, 10));
@@ -25,6 +26,16 @@ describe('the chart on the page of a name Lyra does not score', () => {
     const chart = screen.getByTestId('ticker-lead-chart');
     expect(within(chart).getByRole('img', { name: /^EXM\.AX daily closes over a month, from A\$56\.99 to A\$57\.29, with your level A\$57\.10/ })).toBeTruthy();
     expect(within(chart).getAllByRole('radio').map((choice) => choice.textContent)).toEqual(['1M', '3M', '1Y']);
+  });
+
+  it('draws the level kept in this browser where there is no account, and never on an account\'s page', async () => {
+    closes.mockResolvedValue(read);
+    window.localStorage.setItem('lyra.watchlist.items', JSON.stringify([{ symbol: 'EXM.AX', targetBuyPrice: 57.1, levelSetAt: '2026-12-01' }]));
+    render(await NotScannedChart({ symbol: 'EXM.AX', currency: 'AUD', solo: true }));
+    expect(screen.getByRole('img', { name: /^EXM\.AX daily closes over a month.*with your level A\$57\.10/ })).toBeTruthy();
+    cleanup();
+    render(await NotScannedChart({ symbol: 'EXM.AX', currency: 'AUD' }));
+    expect(screen.getByRole('img', { name: /^EXM\.AX daily closes over a month/ }).getAttribute('aria-label')).not.toContain('your level');
   });
 
   it('draws nothing when the closes did not come back, or their currency is not a plain code', async () => {

@@ -134,6 +134,7 @@ export default async function TickerPage({ params, searchParams }: TickerPagePro
                 <NotScannedChart
                   symbol={priced.listing}
                   currency={priced.currency}
+                  solo={data.mode === 'solo'}
                   accountLevel={watched && !watched.levelUnchecked ? watched.targetBuyZone ?? undefined : undefined}
                   paid={data.mode === 'supabase' ? pricePaid(data.portfolio ?? [], symbol, priced.currency) : null}
                 />
