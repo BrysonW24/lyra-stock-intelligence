@@ -21,7 +21,7 @@ const DAY_MS = 86_400_000;
 const THEME_WORDS: ReadonlyArray<readonly [string, RegExp]> = [
   ['ai', /\b(?:AI|artificial intelligence|large language models?)\b/i],
   // Not blue chips, chips to eat or bet with, or "chip away" and "chip in US$5 million".
-  ['chips', /\b(?:(?<!\b(?:blue|potato|corn|tortilla|chocolate|poker|casino|bargaining|wood)[- ])chips?\b(?! away\b| in [a-z]{0,2}\$)|chipmakers?\b|semiconductors?\b)/i],
+  ['chips', /\b(?:(?<!\b(?:blue|potato|corn|tortilla|chocolate|poker|casino|bargaining|wood)[- ])(?:chips\b(?! away\b)|chip\b(?! away\b| in [a-z]{0,2}\$))|chipmakers?\b|semiconductors?\b)/i],
   ['robotics', /\b(?:robotics?|robots?|humanoids?)\b/i],
   ['quantum', /\bquantum\b/i],
   ['cybersecurity', /\bcyber[- ]?(?:security|attacks?)\b/i],
