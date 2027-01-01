@@ -101,7 +101,7 @@ export interface Shown {
   state: 'shown';
   ownPast: Record<Ratio, Line>;
   /** What the market paid at each year-end, oldest first; null where the ratio has no meaning. */
-  pastRatios: Array<{ periodEnd: string; close: number | null } & Record<Ratio, number | null>>;
+  pastRatios: Array<{ periodEnd: string; close: number | null; closeDay?: string } & Record<Ratio, number | null>>;
   similar: Record<Ratio, Line>;
   cashFlow: Line;
   cashFlowInputs: CashFlowInputs | null;
@@ -130,11 +130,16 @@ const PEER_LATER_DAYS = 92;
 const SHARE_JUMP = 1.7;
 
 /** The last close on or before a day. */
-export function closeOn({ dates, closes }: DailyPrices, day: string): number | null {
+function datedCloseOn({ dates, closes }: DailyPrices, day: string): { close: number; day: string } | null {
   let at = -1;
   for (let i = 0; i < dates.length && dates[i]! <= day; i++) at = i;
   const close = closes[at];
-  return close !== undefined && close > 0 && daysBetween(dates[at]!, day) <= MAX_CLOSED_DAYS ? close : null;
+  return close !== undefined && Number.isFinite(close) && close > 0 && daysBetween(dates[at]!, day) <= MAX_CLOSED_DAYS
+    ? { close, day: dates[at]! } : null;
+}
+
+export function closeOn(prices: DailyPrices, day: string): number | null {
+  return datedCloseOn(prices, day)?.close ?? null;
 }
 
 /**
@@ -172,8 +177,11 @@ function sharesToday(years: YearFigures[], splits: CompanyInput['splits'], today
 
 const figure = (year: YearFigures, ratio: Ratio) => (ratio === 'sales' ? year.sales : ratio === 'profit' ? year.netIncome : year.freeCash);
 /** Price for each dollar of the figure; a loss or negative free cash has no such ratio. */
-const priceTo = (price: number | null, value: number | null, shares: number | null) =>
-  price === null || value === null || shares === null || value <= 0 ? null : price / (value / shares);
+const priceTo = (price: number | null, value: number | null, shares: number | null) => {
+  if (price === null || value === null || shares === null || value <= 0 || shares <= 0) return null;
+  const ratio = price / (value / shares);
+  return Number.isFinite(ratio) && ratio > 0 ? ratio : null;
+};
 
 /** Between the ranked values, as a spreadsheet's PERCENTILE does it. */
 export function percentile(values: number[], share: number): number {
@@ -185,7 +193,7 @@ export function percentile(values: number[], share: number): number {
 
 function lineOf(low: number, high: number, price: number): Line {
   const { farFromPrice, widest } = ASSUMPTIONS;
-  if (!(low > 0) || !Number.isFinite(high) || high > low * widest || high < price / farFromPrice || low > price * farFromPrice) return { state: 'none', reason: 'not_believable' };
+  if (!(low > 0) || !Number.isFinite(high) || low > high || high > low * widest || high < price / farFromPrice || low > price * farFromPrice) return { state: 'none', reason: 'not_believable' };
   return { state: 'range', low, high, place: price < low ? 'below' : price > high ? 'above' : 'inside' };
 }
 
@@ -333,9 +341,10 @@ function estimate(company: CompanyInput, today: string, isUs: boolean, { compari
   if (!counts || !shares) return none('share_count');
 
   const pastRatios = accounts.years.map((year, i) => {
-    const close = closeOn(prices, year.periodEnd);
+    const bar = datedCloseOn(prices, year.periodEnd);
+    const close = bar?.close ?? null;
     const ratios = Object.fromEntries(RATIOS.map((ratio) => [ratio, priceTo(close, figure(year, ratio), counts[i]!)])) as Record<Ratio, number | null>;
-    return { periodEnd: year.periodEnd, close, ...ratios };
+    return { periodEnd: year.periodEnd, close, ...(bar ? { closeDay: bar.day } : {}), ...ratios };
   });
   const ownPast = Object.fromEntries(
     RATIOS.map((ratio) => [ratio, ownPastLine(pastRatios.map((year) => year[ratio]), figure(newest, ratio), shares, price, accounts.years.length)]),

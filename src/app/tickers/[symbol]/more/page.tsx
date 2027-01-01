@@ -1,3 +1,4 @@
+import { ReportingHistory } from '@/components/tickers/MoneyOnPage';
 import { priceDayOf } from '@/lib/price-as-of';
 import { Suspense } from 'react';
 import { AppShell } from '@/components/AppShell';
@@ -239,6 +240,11 @@ export default async function TickerMorePage({ params, searchParams }: MorePageP
                 {open.includes('figures') ? (
                   <Suspense fallback={<p className="mt-3 text-xs text-ink-3">Reading its annual accounts.</p>}>
                     <CompanyHealth symbol={signal.symbol} />
+                  </Suspense>
+                ) : null}
+                {open.includes('figures') && !signal.sample && tradingCurrency(signal.symbol) === 'USD' ? (
+                  <Suspense fallback={<p className="mt-3 text-xs text-ink-3">Reading its reporting history.</p>}>
+                    <ReportingHistory symbol={signal.symbol} accountLinks={data.mode === 'supabase'} />
                   </Suspense>
                 ) : null}
               </MoreRow>

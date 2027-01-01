@@ -1,5 +1,8 @@
 'use client';
 
+import { AnnualPeerFigures } from './AnnualPeerFigures';
+import { moreHref } from '@/lib/ticker-more';
+import type { AnnualPeers } from '@/lib/sec/annual-peers';
 import type { ReactNode, Ref } from 'react';
 import { ArrowUpRight } from 'lucide-react';
 import { HealthChecks } from '@/components/fundamentals/HealthChecks';
@@ -123,11 +126,12 @@ function Revenue({ row }: { row: FiledRow }) {
  * The five health checks came after the drawing, so they follow the drawn rows, closed. `onExplain` opens how the score
  * is worked out: the page draws that sheet, as one drawn inside a sticky column would sit under the app's bar.
  */
-export function CompanyFiguresView({ row, tickers, industry, zone, onBack, onExplain, view, className = '' }: {
+export function CompanyFiguresView({ row, tickers, industry, peers, zone, onBack, onExplain, view, className = '' }: {
   row: FiledRow;
   /** "GOOGL, GOOG" where two share classes file one set of figures. */
   tickers: string;
   industry?: string;
+  peers: AnnualPeers | null;
   zone: string;
   onBack: () => void;
   onExplain: () => void;
@@ -160,6 +164,8 @@ export function CompanyFiguresView({ row, tickers, industry, zone, onBack, onExp
           </OpeningRow>
         </ul>
       </FiguresCard>
+      <AnnualPeerFigures comparison={peers} />
+      <Action quiet wide href={moreHref(row.symbol, [], 'figures')} prefetch={false}>Compare reporting periods</Action>
       <Action quiet wide external href={secFilingsUrl(row)}>
         {`Open the ${figures.form}`}
         <ArrowUpRight aria-hidden size={ICON.small} strokeWidth={ICON.stroke} />

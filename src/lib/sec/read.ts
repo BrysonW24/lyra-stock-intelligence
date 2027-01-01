@@ -13,13 +13,14 @@ import { secCikMap } from './client';
 import { companyNumber, sameCompany, secTicker, tickerNumbers, type ListedTicker } from './identity';
 import { keptFilingIndex } from './filings-live';
 import { SCANNED_NAMES } from './names';
-import { salesYears, type SalesYear } from './history';
+import { salesYears, type AccountsHistory, type SalesYear } from './history';
 import { nineMonthReports, profitAShare, QUARTER_MAX_AGE_DAYS, quarterMoney, type Filing, type PerShare, type QuarterMoney } from './money';
 import { profitYears, type ProfitYear } from './profit-steps';
+import { annualPerformance, quarterlyPerformance, valuationHistory, type PerformancePeriod } from './performance';
 import { firstAndNewest, type QuarterPair } from './first-newest';
 import { reportedYears, type ReportedYear } from './first-reported';
 import { newestPeriodEnd, quarterlyFigures, type Quarter } from './quarters';
-import { MAX_AGE_DAYS, parseCompanyFacts, type AnnualFigures, type CompanyFacts } from './parse';
+import { MAX_AGE_DAYS, knownBy, parseCompanyFacts, type AnnualFigures, type CompanyFacts } from './parse';
 
 const TICKERS_URL = 'https://www.sec.gov/files/company_tickers.json';
 const FACTS_URL = (cik: number) => `https://data.sec.gov/api/xbrl/companyfacts/CIK${String(cik).padStart(10, '0')}.json`;
@@ -87,23 +88,32 @@ export interface CompanyQuarters {
   perShare?: PerShare | null;
   /** The nine-month reports the last quarters were worked out from, by accession. Missing as `years` is. */
   nineMonths?: Record<string, Filing>;
+  /** Absent on older cached reads, which will refresh on their normal schedule. */
+  performance?: { years: PerformancePeriod[]; quarters: PerformancePeriod[]; bank: boolean; readAt: string };
+  valuation?: AccountsHistory | null;
 }
 
 /**
  * Kept from the company facts reply the annual figures already read, so no company is read twice.
  * Another company's file keeps an empty list.
  */
-async function keepQuarters(symbol: string, cik: number, readAt: string, facts: CompanyFacts | null): Promise<CompanyQuarters> {
+async function keepQuarters(symbol: string, cik: number, readAt: string, facts: CompanyFacts | null, bank = false): Promise<CompanyQuarters> {
   let quarters: Quarter[] = [];
   let pairs: QuarterPair[] = [];
-  if (facts) {
+  const known = facts && knownBy(facts, Date.parse(readAt));
+  if (known) {
     // SEC's acceptance times, where the filing index holds them, order two filings of one day.
     const index = await keptFilingIndex(symbol);
     const accepted = Object.fromEntries((index?.filings ?? []).flatMap((filing) => (filing.acceptedAt ? [[filing.accession, filing.acceptedAt]] : [])));
-    quarters = quarterlyFigures(facts, accepted);
-    pairs = firstAndNewest(facts, accepted);
+    quarters = quarterlyFigures(known, accepted);
+    pairs = firstAndNewest(known, accepted);
   }
-  const kept: CompanyQuarters = { readAt, cik, quarters, pairs, newestEnd: facts && newestPeriodEnd(facts), years: facts ? salesYears(facts) : [], profit: facts ? profitYears(facts) : [], reported: facts ? reportedYears(facts) : [], perShare: facts && profitAShare(facts), nineMonths: facts ? nineMonthReports(facts, quarters) : {} };
+  const kept: CompanyQuarters = { readAt, cik, quarters, pairs, newestEnd: known && newestPeriodEnd(known), years: known ? salesYears(known) : [], profit: known ? profitYears(known) : [], reported: known ? reportedYears(known) : [], perShare: known && profitAShare(known), nineMonths: known ? nineMonthReports(known, quarters) : {} };
+  if (known) {
+    const years = annualPerformance(known, bank);
+    kept.performance = { years, quarters: quarterlyPerformance(known, quarters, bank), bank, readAt };
+    kept.valuation = bank ? null : valuationHistory(known, years);
+  }
   await keep(QUARTERS_KEY(symbol), kept, KEEP_SECONDS);
   return kept;
 }
@@ -157,12 +167,14 @@ export interface CompanyReading {
   figures: AnnualFigures | null;
   /** SEC's company number, for the filing list. Readings cached before 21 Dec 2026 have none. */
   cik?: number;
+  /** Comparison-ready metrics for the newest annual statement, with its own filing. */
+  annual?: PerformancePeriod;
   /** SEC's records do not point to one company: the ticker is listed for two, or the file was another company's. */
   unclear?: true;
 }
 
 export type FundamentalsRow =
-  | { symbol: string; name: string; state: 'ok'; readAt: string; figures: AnnualFigures; cik?: number }
+  | { symbol: string; name: string; state: 'ok'; readAt: string; figures: AnnualFigures; cik?: number; annual?: PerformancePeriod }
   /** `unclear`: SEC's records do not point to one company for the ticker, so no figures are shown for it. */
   | { symbol: string; name: string; state: 'none' | 'pending' | 'failed' | 'unclear' };
 
@@ -295,7 +307,10 @@ async function pass({ budgetMs = 8_000, nowMs = Date.now(), fetchImpl = fetch, s
             // after a day like any other reading, not on every view.
             const same = sameCompany(facts, cik, symbol);
             kept[symbol] = same ? { readAt, cik, figures: parseCompanyFacts(facts, nowMs) } : { readAt, figures: null, unclear: true };
-            await keepQuarters(symbol, cik, readAt, same ? facts : null);
+            const reading = kept[symbol]!;
+            const accounts = await keepQuarters(symbol, cik, readAt, same ? facts : null, reading.figures?.bank);
+            const annual = accounts.performance?.years[0];
+            if (annual?.periodEnd === reading.figures?.periodEnd) reading.annual = annual;
           } else failed.add(symbol);
         } catch (error) {
           if (error instanceof Refused) refused = true;
@@ -316,7 +331,7 @@ async function pass({ budgetMs = 8_000, nowMs = Date.now(), fetchImpl = fetch, s
   const rows = SCANNED_NAMES.map(([symbol, name]): FundamentalsRow => {
     const reading = kept[symbol];
     const number = numbers ? companyNumber(numbers, symbol) : null;
-    if (reading?.figures) return { symbol, name, state: 'ok', readAt: reading.readAt, figures: reading.figures, cik: reading.cik ?? (number?.state === 'one' ? number.cik : undefined) };
+    if (reading?.figures) return { symbol, name, state: 'ok', readAt: reading.readAt, figures: reading.figures, cik: reading.cik ?? (number?.state === 'one' ? number.cik : undefined), ...(reading.annual ? { annual: reading.annual } : {}) };
     if (reading) return { symbol, name, state: reading.unclear ? 'unclear' : 'none' };
     return { symbol, name, state: failed.has(symbol) ? 'failed' : 'pending' };
   });
@@ -387,7 +402,9 @@ async function companyRead(symbol: string, { nowMs = Date.now(), fetchImpl = fet
         const facts = (await res.json()) as CompanyFacts & { cik?: unknown };
         const same = sameCompany(facts, cik, ticker);
         reading = same ? { readAt, cik, figures: parseCompanyFacts(facts, nowMs) } : { readAt, figures: null, unclear: true };
-        now = await keepQuarters(ticker, cik, readAt, same ? facts : null);
+        now = await keepQuarters(ticker, cik, readAt, same ? facts : null, reading.figures?.bank);
+      const annual = now.performance?.years[0];
+      if (annual?.periodEnd === reading.figures?.periodEnd) reading.annual = annual;
       }
     }
     await keep(COMPANY_KEY(ticker), reading, KEEP_SECONDS);
@@ -481,7 +498,7 @@ export type CompanyMoney =
       /** The latest yearly accounts, for the health checks. */
       figures: AnnualFigures;
       /** Null when neither this company's quarters nor its years could be read this time: not read, which is not none. */
-      money: { quarter: QuarterMoney | null; perShare: PerShare | null; years: SalesYear[]; profit?: ProfitYear[]; pairs?: QuarterPair[] } | null;
+      money: { quarter: QuarterMoney | null; perShare: PerShare | null; years: SalesYear[]; profit?: ProfitYear[]; pairs?: QuarterPair[]; reported?: ReportedYear[]; performance?: CompanyQuarters['performance'] } | null;
     }
   /** `elsewhere`: not listed in the US, so the SEC has no accounts for it and is not asked. */
   | { state: 'none' | 'unclear' | 'failed' | 'elsewhere'; symbol: string };
@@ -506,7 +523,7 @@ export async function readCompanyMoney(symbol: string, options: CompanyReadOptio
   return {
     state: 'ok', symbol: row.symbol, cik: row.cik ?? kept?.cik ?? null, readAt: row.readAt, figures: row.figures,
     money: kept?.years
-      ? { quarter: quarterMoney(kept.quarters, kept.newestEnd, nowMs, kept.nineMonths), perShare: recent(kept.perShare ?? null, nowMs), years: kept.years, ...(kept.profit ? { profit: kept.profit } : {}), ...(kept.pairs ? { pairs: kept.pairs } : {}) }
+      ? { quarter: quarterMoney(kept.quarters, kept.newestEnd, nowMs, kept.nineMonths), perShare: recent(kept.perShare ?? null, nowMs), years: kept.years, ...(kept.profit ? { profit: kept.profit } : {}), ...(kept.pairs ? { pairs: kept.pairs } : {}), ...(kept.reported ? { reported: kept.reported } : {}), ...(kept.performance ? { performance: kept.performance } : {}) }
       : null,
   };
 }
@@ -516,4 +533,13 @@ function recent(perShare: PerShare | null, nowMs: number): PerShare | null {
   if (!perShare) return null;
   const age = (nowMs - Date.parse(perShare.periodEnd)) / 86_400_000;
   return age <= (perShare.span === 'quarter' ? QUARTER_MAX_AGE_DAYS : MAX_AGE_DAYS) ? perShare : null;
+}
+
+
+/** Annual valuation inputs already cached under this filing's own company number. No external read. */
+export async function keptValuation(symbol: string, expectedCik: number): Promise<AccountsHistory | null> {
+  const ticker = secTicker(symbol);
+  if (!ticker) return null;
+  const reading = await take<CompanyQuarters>(QUARTERS_KEY(ticker));
+  return reading?.cik === expectedCik ? reading.valuation ?? null : null;
 }

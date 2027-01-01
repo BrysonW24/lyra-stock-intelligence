@@ -114,6 +114,9 @@ const mayHaveEnough = ({ value, peersUnread }: FairValueView) => value.peers.fou
 
 function whysOf(view: ShownView, key: RangeGroup['key']): Why[] {
   const { value, pastKept, industryRead } = view;
+  if (view.splitHistoryRead === false && key !== 'similar') {
+    return [{ about: key === 'past' ? PAST : FLOW, whole: true, words: 'share split history is unavailable for these years' }];
+  }
   if (key === 'flow') {
     if (value.cashFlow.state === 'range') return [];
     const { reason } = value.cashFlow;
@@ -124,6 +127,7 @@ function whysOf(view: ShownView, key: RangeGroup['key']): Why[] {
       : 'a figure it needs is not in its yearly report';
     return [{ about: FLOW, whole: true, words }];
   }
+  if (key === 'past' && view.pastPricesRead === false) return [{ about: PAST, whole: true, words: 'historical closing prices are unavailable' }];
   const lines = key === 'past' ? value.ownPast : value.similar;
   const none = RATIOS.flatMap((ratio) => {
     const line = lines[ratio];

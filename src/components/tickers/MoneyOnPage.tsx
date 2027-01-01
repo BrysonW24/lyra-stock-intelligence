@@ -1,6 +1,7 @@
 import { cache } from 'react';
 import { tradingCurrency } from '@/lib/fx';
 import { readCompanyMoney, type CompanyMoney } from '@/lib/sec/read';
+import { AccountsPerformance } from './AccountsPerformance';
 import { CompanyCard } from './CompanyCard';
 import { CompanyMoneyCard } from './CompanyMoney';
 import { readDividendRow, type PagePrice } from './dividend-row';
@@ -43,5 +44,19 @@ export async function MoneyOnPage({ symbol, price }: { symbol: string; /** The p
       <CompanyMoneyCard read={read} dividend={dividend} results={nextResultsRow(results, quarter)} />
       <SalesStepsCard read={read} />
     </div>
+  );
+}
+
+
+/** The public SEC history is also available in the stock's More about panel, including in Solo. */
+export async function ReportingHistory({ symbol, accountLinks }: { symbol: string; accountLinks: boolean }) {
+  const read = await readMoneyOnce(symbol);
+  if (read?.state !== 'ok' || !read.money?.performance) {
+    return <p className="text-small text-ink-3">Reporting history data unavailable.</p>;
+  }
+  return (
+    <ul className="border-t border-line">
+      <AccountsPerformance performance={read.money.performance} reported={read.money.reported} symbol={symbol} cik={read.cik} accountLinks={accountLinks} />
+    </ul>
   );
 }

@@ -5,6 +5,7 @@ import { CheckDots } from '@/components/ScreenKitCharts';
 import { PlainRow } from '@/components/ScreenKit';
 import { Sentences } from '@/components/Sentences';
 import type { DividendRow } from '@/components/tickers/dividend-row';
+import { AccountsPerformance } from '@/components/tickers/AccountsPerformance';
 import { firstNewestHref } from '@/components/tickers/first-newest-href';
 import { pairWords } from '@/components/tickers/first-newest-words';
 import type { NextResultsRow } from '@/components/tickers/next-results';
@@ -200,6 +201,7 @@ export function CompanyMoneyCard({ read, dividend, results }: { read: Read; divi
       )}
 
       <ul className="border-t border-line">
+        {money?.performance ? <AccountsPerformance performance={money.performance} reported={money.reported} symbol={read.symbol} cik={cik} /> : null}
         {results ? <PlainRow tall name="Next results" second={results.second} value={results.value} /> : null}
         {dividend ? <PlainRow tall name="Dividend" second={dividend.second} value={dividend.yearly} valueNote={dividend.yearly ? 'last 12 months' : undefined} /> : null}
         <OpeningRow name="Health checks" second={`${healthWords(health)}, year to ${writtenDay(figures.periodEnd)}`} secondStays preview={health.known >= MIN_KNOWN ? <CheckDots quiet passed={health.passed} total={health.known} /> : undefined}>
