@@ -13,7 +13,7 @@
 import { endedListing } from '@/lib/ended-listings';
 import type { SupabaseLike } from '@/lib/subscribe-store';
 import { fetchAllRows } from '@/lib/supabase/paging';
-import { assessmentsFor, type FactorDayRow } from './assessment-rows';
+import { assessmentsFor, type Corrections, type FactorDayRow } from './assessment-rows';
 import { challenge, type Challenge } from './challenger';
 import { HORIZONS, RULES_VERSION, factorDaysOn } from './factor-day';
 import { READINGS, forwardTest, type ForwardTest, type ForwardVerdict, type Prices } from './forward-test';
@@ -47,7 +47,8 @@ export type ForwardTestRun =
   | { status: 'not-read'; detail: string }
   /** Days are saved and an exchange has no complete closes, so no period can ever finish. */
   | { status: 'no-prices'; detail: string }
-  | { status: 'read'; rules: string; readTo: string; readings: HorizonReading[] };
+  /** `corrections` are the saved days' later rows: those known in time and read, and those left out. */
+  | { status: 'read'; rules: string; readTo: string; corrections: Corrections; readings: HorizonReading[] };
 
 export interface ForwardTestDeps {
   db: SupabaseLike | null;
@@ -107,11 +108,14 @@ export async function runForwardTest({ db, on = factorDaysOn() }: ForwardTestDep
   const events = await everyRow<ShareEventRow>(db, 'share_events', 'symbol,day,kind,value', ['symbol', 'day', 'kind']);
   if (!events) return { status: 'not-read', detail: 'splits' };
   const prices = pricesFrom({ closes, events, readTo, finalValue });
+  const scored = HORIZONS.map((horizon) => ({ horizon, ...assessmentsFor(days, horizon) }));
   return {
     status: 'read',
     rules: RULES_VERSION,
     readTo: prices.readTo,
-    readings: HORIZONS.map((horizon) => readingOf(forwardTest(assessmentsFor(days, horizon).assessments, horizon, RULES_VERSION, prices), challenge(days, horizon, RULES_VERSION, prices))),
+    // The same saved rows on every horizon, so one count says it for all three.
+    corrections: scored[0]!.corrections,
+    readings: scored.map(({ horizon, assessments }) => readingOf(forwardTest(assessments, horizon, RULES_VERSION, prices), challenge(days, horizon, RULES_VERSION, prices))),
   };
 }
 
