@@ -16,7 +16,7 @@
 import { SCORE_FROM_HOURLY } from '@/lib/score-words';
 import { isReaderLevel } from './router';
 import type { NotificationEvent, NotificationSeverity, NotificationType, VoiceId } from './types';
-import { RESEARCH_SUFFIX, withoutResearchLine } from './templates';
+import { printsScore, RESEARCH_SUFFIX, withoutResearchLine } from './templates';
 import { renderVoiceFraming } from './voice';
 import { cardHtml, telegramCard } from './telegram-cards';
 
@@ -223,13 +223,6 @@ function actionLine(event: NotificationEvent): string {
       return PAPER_TYPES.has(event.type) ? '<i>Paper trade - no real money moved.</i>' : '';
   }
 }
-
-/** The scanner's own messages, whose scores come from the hourly scan. A practice order's figures are the app's. */
-const SCANNED_TYPES: ReadonlySet<NotificationType> = new Set<NotificationType>(['signal_alert', 'signal_followup', 'daily_digest', 'weekly_report']);
-
-/** "78/100" or "score 78", in the words the message prints. */
-const printsScore = (event: NotificationEvent): boolean =>
-  SCANNED_TYPES.has(event.type) && /\b\d{1,3}\/100\b|\bscore:? \d/i.test(`${event.title}\n${event.body}`);
 
 /**
  * Render the Telegram message for an event. Layout:

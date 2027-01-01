@@ -9,7 +9,8 @@
  * this module formats numbers, it never creates them. AI is not involved.
  */
 import type { NotificationEvent, NotificationSeverity, NotificationType, VoiceId } from './types';
-import { RESEARCH_SUFFIX, withoutResearchLine } from './templates';
+import { printsScore, RESEARCH_SUFFIX, withoutResearchLine } from './templates';
+import { SCORE_FROM_HOURLY } from '@/lib/score-words';
 import { renderVoiceFraming } from './voice';
 
 /** Slack renders shortcodes everywhere (including plain-text fallbacks), so we use them over literals. */
@@ -161,6 +162,7 @@ function actionLine(event: NotificationEvent): string {
  *   _situational framing line_
  *   *title*
  *   body
+ *   Scores here are from hourly prices...  (once, where a scanned score is printed)
  *   > Why: trigger reason              (provenance, always present)
  *   > Symbol / Relevance / Evidence    (whichever grains the event carries)
  *   :point_right: action line          (approval/risk/paper types)
@@ -202,6 +204,7 @@ export function buildSlackTextForEvent(
     framing ? `_${framing}_` : '',
     `*${event.title.trim()}*`,
     SIGNAL_LIKE_TYPES.has(event.type) ? withoutResearchLine(event.body) : event.body.trim(),
+    printsScore(event) ? SCORE_FROM_HOURLY : '',
     ...grains,
     actionLine(event),
     event.url ? `<${event.url}|Open in Lyra>` : '',

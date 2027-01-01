@@ -12,6 +12,13 @@ import type { NotificationEvent, NotificationType } from './types';
 
 export const RESEARCH_SUFFIX = 'Research, not advice.';
 
+/** The scanner's own messages, whose scores come from the hourly scan. A practice order's figures are the app's. */
+const SCANNED_TYPES: ReadonlySet<NotificationType> = new Set<NotificationType>(['signal_alert', 'signal_followup', 'daily_digest', 'weekly_report']);
+
+/** "78/100" or "score 78", in the words the message prints. */
+export const printsScore = (event: NotificationEvent): boolean =>
+  SCANNED_TYPES.has(event.type) && /\b\d{1,3}\/100\b|\bscore:? \d/i.test(`${event.title}\n${event.body}`);
+
 /**
  * The body without a closing "Research, not advice." line of its own. A renderer that adds the line
  * itself uses this, so a body that already ends with it (the daily digest, the periodic reviews, the
