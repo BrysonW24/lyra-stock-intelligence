@@ -23,6 +23,15 @@ export interface Release {
 /** Newest first. The first entry is the current build; APP_VERSION + APP_VERSION_DATE derive from it. */
 export const RELEASES: Release[] = [
   {
+    version: '0.1278.16',
+    date: '2027-01-01',
+    title: 'Worker briefings share the Telegram delivery reservation',
+    highlights: [
+      'The legacy morning and evening workers reserve the same slots as the account and Circle senders. They keep the reservation after an uncertain response or a partial delivery.',
+      'A manual rebuild still needs an open Telegram send window. A status note uses the same slot as the briefing for that chat.',
+    ],
+  },
+  {
     version: '0.1278.15',
     date: '2027-01-01',
     title: 'The account briefing shares the Telegram evening reservation',

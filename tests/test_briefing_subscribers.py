@@ -61,6 +61,7 @@ class _Client:
         self.rows, self.updates, self.raise_on_select = rows or [], [], raise_on_select
         self.slots = {}
         self.reservations = []
+        self.preferences = []
 
     def rpc(self, name, arguments):
         def execute():
@@ -113,7 +114,8 @@ class _Client:
                 if self.row is not None:
                     client.updates.append((name, self.id, self.row))
                     return SimpleNamespace(data=[])
-                return SimpleNamespace(data=[row for row in client.rows if all(row.get(key) == value for key, value in self.filters.items())])
+                rows = client.preferences if name == "user_alert_preferences" else client.rows
+                return SimpleNamespace(data=[row for row in rows if all(row.get(key) == value for key, value in self.filters.items())])
 
         return Query()
 
@@ -239,6 +241,7 @@ def _schedule(monkeypatch):
 
     monkeypatch.setattr(bs, "datetime", FixedDateTime)
     monkeypatch.setenv("CIRCLE_DESTINATION_SLOT_KEY", "x" * 32)
+    monkeypatch.setenv("DELIVERY_RECOVERY", "on")
 
 
 def test_deliver_serves_each_person_once_a_day_and_lets_a_blocked_chat_go(monkeypatch):
@@ -248,7 +251,7 @@ def test_deliver_serves_each_person_once_a_day_and_lets_a_blocked_chat_go(monkey
 
     def fake_send(message, settings, chat_id=None, *, silent=False, parse_mode=None, reply_markup=None):
         sent.append({"chat_id": chat_id, "token": settings.telegram_bot_token, "silent": silent, "parse_mode": parse_mode, "message": message, "reply_markup": reply_markup})
-        return TelegramResult(sent_status="failed", error_message="Telegram API HTTP 403") if chat_id == "999" else TelegramResult(sent_status="sent")
+        return TelegramResult(sent_status="failed", error_message="[refused_final] Telegram API HTTP 403") if chat_id == "999" else TelegramResult(sent_status="sent", message_id=7)
 
     monkeypatch.setattr(bs, "send_telegram_message", fake_send)
     monkeypatch.setattr(bs, "send_email", lambda **kwargs: emails.append(kwargs) or bs.EmailResult("sent"))
@@ -264,9 +267,9 @@ def test_deliver_serves_each_person_once_a_day_and_lets_a_blocked_chat_go(monkey
             ]
         )
     )
-    outcome = bs.deliver_to_subscribers(client, subscribers, items=_items(), day_label=DAY, desk_notes=NOTES, today=TODAY, settings=settings, silent=True)
+    outcome = bs.deliver_to_subscribers(client, subscribers, items=_items(), day_label=DAY, desk_notes=NOTES, today=TODAY, settings=settings, silent=False)
     assert outcome == bs.SubscriberOutcome(attempted=3, reached=2, already=1, failed=0, unsubscribed=1)
-    assert [s["chat_id"] for s in sent] == ["777", "999"] and sent[0]["token"] == "app-bot" and sent[0]["silent"] is True and sent[0]["parse_mode"] == "HTML"
+    assert [s["chat_id"] for s in sent] == ["777", "999"] and sent[0]["token"] == "app-bot" and sent[0]["silent"] is False and sent[0]["parse_mode"] == "HTML"
     assert "📌 <b>Your holdings</b>" in sent[0]["message"] and "📜 <b>IPOs and filings:</b> Figma lodged" in sent[0]["message"]
     assert len(emails) == 1 and emails[0]["to"] == "friend@example.com" and emails[0]["api_key"] == "re_test"
     assert emails[0]["unsubscribe"] == "https://lyra.example/api/subscribe/unsubscribe?id=mail&sig=" + bs.link_signature("secret", "unsubscribe", "mail")
@@ -323,6 +326,19 @@ def test_telegram_checks_consent_after_booking_the_slot(monkeypatch):
     _schedule(monkeypatch)
     subscriber = bs.parse_subscriber(_sub())
     client = _Client([_sub(status="unsubscribed")])
+    monkeypatch.setattr(bs, "send_telegram_message",
+                        lambda *_a, **_kw: (_ for _ in ()).throw(AssertionError("must not send")))
+    outcome = bs.deliver_to_subscribers(client, [subscriber], items=_items(), day_label=DAY,
+                                       desk_notes={}, today=TODAY, settings=_settings(telegram_bot_token="app-bot"))
+    assert outcome.failed == 1
+    assert len(client.reservations) == 1 and not client.slots
+
+
+def test_signed_in_subscriber_is_rechecked_against_account_mute(monkeypatch):
+    _schedule(monkeypatch)
+    subscriber = bs.parse_subscriber(_sub(user_id="owner"))
+    client = _Client([_sub(user_id="owner")])
+    client.preferences = [{"user_id": "owner", "mute_all": True}]
     monkeypatch.setattr(bs, "send_telegram_message",
                         lambda *_a, **_kw: (_ for _ in ()).throw(AssertionError("must not send")))
     outcome = bs.deliver_to_subscribers(client, [subscriber], items=_items(), day_label=DAY,

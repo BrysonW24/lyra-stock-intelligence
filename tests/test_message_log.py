@@ -104,12 +104,20 @@ def test_before_migration_126_the_row_is_still_written_and_nothing_raises(recove
     assert log_send(client, "u1", "ai_briefing", "telegram", "sent")
 
 
+from datetime import datetime, timezone
+
+from tests.test_daily_read import _FakeClient
+
+EVENING = datetime(2026, 12, 10, 9, 20, tzinfo=timezone.utc)
+
+
 class Log:
     """A message_log that answers the cap's question (rows of a type today) and takes inserts."""
 
     def __init__(self) -> None:
         self.rows: list[dict] = []
         self.events: list[dict] = []
+        self.rpc = _FakeClient({}).rpc
 
     def table(self, name):
         log = self
@@ -124,6 +132,9 @@ class Log:
             def eq(self, key, value):
                 if key == "type":
                     self.kind = value
+                return self
+
+            def limit(self, *_a):
                 return self
 
             def gte(self, *_a):
@@ -146,7 +157,8 @@ class Log:
 
 
 @pytest.mark.parametrize("refusal", ["[refused_retry] Telegram API HTTP 429: Too Many Requests", "[refused_final] Telegram API HTTP 403: Forbidden"])
-def test_a_refused_read_does_not_use_up_the_days_cap_so_the_retry_still_sends(recovery, monkeypatch, refusal) -> None:
+def test_a_refused_read_is_logged_but_only_a_temporary_refusal_allows_retry(recovery, monkeypatch, refusal) -> None:
+    monkeypatch.setenv("CIRCLE_DESTINATION_SLOT_KEY", "shared-key-for-scheduled-telegram")
     results = iter([TelegramResult(sent_status="failed", error_message=refusal), TelegramResult(sent_status="sent", message_id=7), TelegramResult(sent_status="sent", message_id=8)])
     monkeypatch.setattr(ss, "send_telegram_message", lambda *_a, **_k: next(results))
     monkeypatch.setattr(ss, "count_send", lambda *_a: None)
@@ -154,12 +166,15 @@ def test_a_refused_read_does_not_use_up_the_days_cap_so_the_retry_still_sends(re
     settings = SimpleNamespace(telegram_bot_token="t", telegram_chat_id="c")
 
     def go():
-        return ss.send_counted(log, settings, user_id="u1", message_type="daily_read", messages=["the read"], chat_id="c").sent_status
+        return ss.send_counted(log, settings, user_id="u1", message_type="daily_read", messages=["the read"], chat_id="777", now=EVENING).sent_status
 
     assert go() == "failed"
     assert [row["type"] for row in log.rows] == ["daily_read_not_delivered"]
     assert ss.sent_today(log, "u1", "daily_read") == 0, "a refused try is not a read sent today"
-    assert go() == "sent", "the retry is not capped by the failed try"
+    if refusal.startswith("[refused_final]"):
+        assert go() == "capped"
+        return
+    assert go() == "sent", "the temporary refusal gave the reservation back"
     assert [row["type"] for row in log.rows] == ["daily_read_not_delivered", "daily_read"]
     assert [event["kind"] for event in log.events] == ["not_delivered", "delivered"]
     assert go() == "capped", "and the day's one read is still one"
@@ -167,12 +182,13 @@ def test_a_refused_read_does_not_use_up_the_days_cap_so_the_retry_still_sends(re
 
 def _one_try(monkeypatch, error):
     """Fire the evening read twice: the first try fails with `error`, and the second would be accepted."""
+    monkeypatch.setenv("CIRCLE_DESTINATION_SLOT_KEY", "shared-key-for-scheduled-telegram")
     asked = []
     results = iter([TelegramResult(sent_status="failed", error_message=error), TelegramResult(sent_status="sent", message_id=7)])
     monkeypatch.setattr(ss, "send_telegram_message", lambda *_a, **_k: asked.append(1) or next(results))
     monkeypatch.setattr(ss, "count_send", lambda *_a: None)
     settings = SimpleNamespace(telegram_bot_token="t", telegram_chat_id="c")
-    return asked, lambda log: ss.send_counted(log, settings, user_id="u1", message_type="daily_read", messages=["the read"], chat_id="c").sent_status
+    return asked, lambda log: ss.send_counted(log, settings, user_id="u1", message_type="daily_read", messages=["the read"], chat_id="777", now=EVENING).sent_status
 
 
 @pytest.mark.parametrize("error", ["[unknown] HTTPSConnectionPool: Read timed out.", None])

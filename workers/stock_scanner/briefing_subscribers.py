@@ -26,7 +26,6 @@ import hmac
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from typing import Any
-from zoneinfo import ZoneInfo
 
 import requests
 
@@ -49,7 +48,14 @@ from workers.stock_scanner.logger import get_logger
 from workers.stock_scanner.feedback import last_part_markup
 from workers.stock_scanner.fun_facts import FunFact, fact_html, fact_text
 from workers.stock_scanner.message_ledger import count_send
-from workers.stock_scanner.scheduled_send import DEFAULT_ZONE, release_destination, reserve_destination
+from workers.stock_scanner.delivery_kind import recovery_on, tagged_kind
+from workers.stock_scanner.scheduled_send import (
+    account_telegram_hold,
+    release_destination,
+    reserve_destination,
+    scheduled_result,
+    subscriber_window_open,
+)
 from workers.stock_scanner.telegram import send_telegram_message
 
 LOGGER = get_logger("stock_scanner.briefing_subscribers")
@@ -412,17 +418,20 @@ def mark_unsubscribed(client: Any, subscriber: Subscriber, reason: str) -> None:
     _stamp(client, subscriber.id, {"status": "unsubscribed", "unsubscribe_reason": reason, "unsubscribed_at": "now()", "last_error": None})
 
 
-def _active_telegram_subscription(client: Any, subscriber: Subscriber) -> bool:
+def _active_telegram_subscription(client: Any, subscriber: Subscriber, now: datetime) -> bool:
     try:
         rows = (
-            client.table(TABLE).select("id").eq("id", subscriber.id)
+            client.table(TABLE).select("user_id").eq("id", subscriber.id)
             .eq("channel", "telegram").eq("telegram_chat_id", subscriber.chat_id)
             .eq("status", "active").limit(1).execute().data
         )
     except Exception:
         LOGGER.warning("Could not recheck Telegram briefing consent")
         return False
-    return bool(rows)
+    if not rows:
+        return False
+    user = rows[0].get("user_id")
+    return account_telegram_hold(client, user, subscriber.chat_id, False, now) is None
 
 
 def deliver_to_subscriber(
@@ -443,25 +452,31 @@ def deliver_to_subscriber(
             return SubscriberDelivery(subscriber.id, "telegram", "failed", "TELEGRAM_BOT_TOKEN missing")
         messages = compose_subscriber_messages(personal, day_label=day_label, desk_notes=desk_notes, fun_fact=fun_fact)
         now = datetime.now(timezone.utc)
-        if now.astimezone(ZoneInfo(DEFAULT_ZONE)).date() != today:
-            return SubscriberDelivery(subscriber.id, "telegram", "failed", "Briefing date is not current in Sydney")
+        if silent or not subscriber_window_open(now, today):
+            return SubscriberDelivery(subscriber.id, "telegram", "failed", "Telegram briefing window is closed or quiet")
         token = reserve_destination(client, subscriber.chat_id, now, "evening")
         if token is None:
             return SubscriberDelivery(subscriber.id, "telegram", "failed", "Telegram briefing destination could not be reserved")
         for index, message in enumerate(messages):
-            if not _active_telegram_subscription(client, subscriber):
+            markup = last_part_markup(index, len(messages), generation_id, settings.app_base_url)
+            if (not _active_telegram_subscription(client, subscriber, datetime.now(timezone.utc))
+                    or not subscriber_window_open(datetime.now(timezone.utc), today)):
                 if index == 0:
                     release_destination(client, token)
-                return SubscriberDelivery(subscriber.id, "telegram", "failed", "Telegram briefing consent could not be confirmed")
+                return SubscriberDelivery(subscriber.id, "telegram", "failed", "Telegram briefing consent or send window could not be confirmed")
             # The feedback buttons point at the briefing's generation row; the webhook knows the
             # reader from the chat, so one row serves every subscriber's copy (feedback.py).
-            delivery = send_telegram_message(
-                message, settings, chat_id=subscriber.chat_id, silent=silent, parse_mode="HTML", reply_markup=last_part_markup(index, len(messages), generation_id, settings.app_base_url)
-            )
+            delivery = scheduled_result(send_telegram_message(
+                message, settings, chat_id=subscriber.chat_id, parse_mode="HTML", reply_markup=markup,
+            ))
             if delivery.sent_status != "sent":
                 error = delivery.error_message or "telegram send failed"
-                # 403 = the person blocked the bot or deleted the chat: that is an unsubscribe, not a retry.
-                if "HTTP 403" in error:
+                kind = tagged_kind(error)
+                if (index == 0 and recovery_on() and delivery.message_id is None
+                        and kind == "refused_retry" and subscriber_window_open(datetime.now(timezone.utc), today)):
+                    release_destination(client, token)
+                # Only Telegram's own confirmed refusal can end consent.
+                if kind == "refused_final" and error.startswith("[refused_final] Telegram API HTTP 403"):
                     return SubscriberDelivery(subscriber.id, "telegram", "unsubscribed", error)
                 return SubscriberDelivery(subscriber.id, "telegram", "failed", error)
         return SubscriberDelivery(subscriber.id, "telegram", "sent")

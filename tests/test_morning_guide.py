@@ -154,7 +154,10 @@ def test_ai_last_night_reads_only_the_latest_real_evening_runs():
 
 @pytest.fixture
 def harness(monkeypatch):
+    monkeypatch.setenv("CIRCLE_DESTINATION_SLOT_KEY", "test-key-for-the-telegram-workflows")
+    monkeypatch.setattr("workers.stock_scanner.scheduled_send.sent_today", lambda *_a, **_k: 0)
     db = {
+        "telegram_chat_proofs": [{"user_id": "user-1", "chat_id": "123456"}],
         "stock_tickers": _universe(),
         "stock_scanner_runs": [],
         "market_context_snapshots": [],
@@ -179,7 +182,7 @@ def harness(monkeypatch):
     import workers.stock_scanner.feedback as feedback
 
     monkeypatch.setattr(feedback, "webhook_takes_taps", lambda token: True)  # the live probe has its own tests
-    for name, value in {"SUMMARY_TELEGRAM_BOT_TOKEN": "bot-token", "SUMMARY_TELEGRAM_CHAT_ID": "chat-1", "SUMMARY_TIMEZONE": "Australia/Sydney", "ENABLE_MORNING_GUIDE": "true"}.items():
+    for name, value in {"SUMMARY_TELEGRAM_BOT_TOKEN": "bot-token", "SUMMARY_TELEGRAM_CHAT_ID": "123456", "SUMMARY_TIMEZONE": "Australia/Sydney", "ENABLE_MORNING_GUIDE": "true"}.items():
         monkeypatch.setenv(name, value)
     for name in ("MORNING_FORCE", "MORNING_SEND_AT", "SUMMARY_QUIET_HOURS", "LYRA_REHEARSAL"):
         monkeypatch.delenv(name, raising=False)
@@ -189,7 +192,7 @@ def harness(monkeypatch):
 
 def test_guide_skips_only_the_confirmed_summary_destination(harness):
     harness.db["user_alert_preferences"] = [{"user_id": "user-1", "frequency": "briefings_only"}]
-    harness.db["telegram_chat_proofs"] = [{"user_id": "user-1", "chat_id": "chat-1"}]
+    harness.db["telegram_chat_proofs"] = [{"user_id": "user-1", "chat_id": "123456"}]
     assert mg.run(now=MORNING, quote_fn=harness.quote, earnings_fn=harness.earnings) == 0
     assert harness.sent == []
     assert not mg.scheduled_chat(_FakeClient(harness.db), "user-1", "another-chat")
@@ -203,7 +206,7 @@ def test_the_skipped_row_keeps_the_schedule_watch_green(harness):
     from workers.stock_scanner import schedule_watch as sw
 
     harness.db["user_alert_preferences"] = [{"user_id": "user-1", "frequency": "briefings_only"}]
-    harness.db["telegram_chat_proofs"] = [{"user_id": "user-1", "chat_id": "chat-1"}]
+    harness.db["telegram_chat_proofs"] = [{"user_id": "user-1", "chat_id": "123456"}]
     mg.run(now=MORNING, quote_fn=harness.quote, earnings_fn=harness.earnings)
     started = datetime.fromisoformat(harness.db["stock_scanner_runs"][-1]["started_at"])
     check = MORNING + timedelta(minutes=35)
@@ -217,7 +220,7 @@ def test_run_sends_one_guide_a_morning_on_the_record_with_buttons(harness):
     assert mg.run(now=MORNING, quote_fn=harness.quote, earnings_fn=harness.earnings) == 0
     (sent,) = harness.sent
     assert sent["message"].startswith("☀️ <b>Morning, Bryson.</b> Wednesday 7 October, Sydney time.")
-    assert sent["chat_id"] == "chat-1" and sent["parse_mode"] == "HTML" and sent["silent"] is False
+    assert sent["chat_id"] == "123456" and sent["parse_mode"] == "HTML" and sent["silent"] is False
     (record,) = harness.db["ai_runs"]
     assert record["agent_name"] == "morning_guide" and record["user_id"] == "user-1" and record["model_name"] is None and record["status"] == "ok"
     assert record["output_payload"]["text"] == sent["message"] and record["prompt_version"] == mg.PROMPT_VERSION

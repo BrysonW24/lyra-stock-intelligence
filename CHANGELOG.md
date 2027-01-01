@@ -6,6 +6,15 @@ All notable changes to Lyra are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.1278.16] - 2027-01-01
+
+Worker briefings share the Telegram delivery reservation.
+
+### Changed
+
+- The legacy morning and evening workers reserve the same slots as the account and Circle senders. They keep the reservation after an uncertain response or a partial delivery.
+- A manual rebuild still needs an open Telegram send window. A status note uses the same slot as the briefing for that chat.
+
 ## [0.1278.15] - 2027-01-01
 
 The account briefing shares the Telegram evening reservation.
@@ -23076,7 +23085,8 @@ technology stocks. Runs on built-in demo data with zero setup.
 
 - Research software, not financial advice. See [`DISCLAIMER.md`](DISCLAIMER.md).
 
-[Unreleased]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1278.15...HEAD
+[Unreleased]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1278.16...HEAD
+[0.1278.16]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1278.15...v0.1278.16
 [0.1278.15]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1278.14...v0.1278.15
 [0.1278.14]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1278.13...v0.1278.14
 [0.1278.13]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1278.12...v0.1278.13

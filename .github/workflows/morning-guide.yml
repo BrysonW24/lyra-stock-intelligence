@@ -23,7 +23,7 @@ on:
   workflow_dispatch:
     inputs:
       force:
-        description: Send this morning's guide now, even if one already went out or it is not yet the send time
+        description: Rebuild this morning's guide. The Telegram send still requires an open, unreserved slot
         type: boolean
         default: false
       rehearsal:
@@ -50,6 +50,7 @@ jobs:
 
       - name: Morning guide
         env:
+          CIRCLE_DESTINATION_SLOT_KEY: ${{ secrets.CIRCLE_DESTINATION_SLOT_KEY }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           # The messaging ledger (workers/stock_scanner/message_ledger.py). Both unset = nothing is counted, nothing breaks.
           UPSTASH_REDIS_REST_URL: ${{ secrets.UPSTASH_REDIS_REST_URL }}

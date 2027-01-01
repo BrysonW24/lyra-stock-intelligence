@@ -86,7 +86,7 @@ from workers.stock_scanner.nyse_calendar import NYSE_EARLY_CLOSES, NYSE_HOLIDAYS
 from workers.stock_scanner.same_company import saved_names
 from workers.stock_scanner.splits import YahooSplits, adjust_watchlist_for_splits, position_levels, quiet_source, split_note, unchecked_line, unread_line
 from workers.stock_scanner.supabase_repo import SupabaseRepository
-from workers.stock_scanner.scheduled_send import CAPPED, send_counted
+from workers.stock_scanner.scheduled_send import CAPPED, NOT_DUE, send_counted
 
 LOGGER = get_logger("stock_scanner.morning_guide")
 # yfinance logs a failed lookup at ERROR with Yahoo's response body, which names the symbol - and
@@ -726,6 +726,7 @@ def record_skip(client: Any, now: datetime, reason: str, timeframe: str) -> None
 
 
 def run(now: datetime | None = None, *, quote_fn: Callable[[str, datetime], Quote | None] = fetch_quote, earnings_fn: Callable[[str, date], date | None] = fetch_earnings, split_history: Any = None) -> int:
+    injected_now = now
     now = now or datetime.now(timezone.utc)
     settings: Settings = load_settings()
     rehearsal = _truthy("LYRA_REHEARSAL")
@@ -872,10 +873,12 @@ def run(now: datetime | None = None, *, quote_fn: Callable[[str, datetime], Quot
         chat_id=chat_id,
         silent=silent,
         markup_for=lambda _i, _n: markup,
-        force=force,
+        requires_pairing=bot_token == settings.telegram_bot_token,
+        clock=lambda: injected_now or datetime.now(timezone.utc),
     )
-    if delivery.sent_status == CAPPED:
-        LOGGER.info("morning guide not sent: today's one has already gone")
+    if delivery.sent_status in (CAPPED, NOT_DUE):
+        LOGGER.info("Morning guide held: %s", delivery.error_message)
+        _record(client, run_id, "skipped", {**ledger, "skipped": delivery.error_message}, delivered=False)
         return 0
     delivered = delivery.sent_status == "sent"
     _record(

@@ -88,7 +88,7 @@ from workers.stock_scanner.logger import get_logger
 from workers.stock_scanner.notification_dispatch import dispatch_notification, log_dispatch_outcome
 from workers.stock_scanner.outside_text import repeats_an_order
 from workers.stock_scanner.supabase_repo import SupabaseRepository
-from workers.stock_scanner.scheduled_send import CAPPED, send_counted
+from workers.stock_scanner.scheduled_send import CAPPED, NOT_DUE, send_counted
 
 LOGGER = get_logger("stock_scanner.ai_briefing")
 
@@ -734,6 +734,7 @@ def day_outcome(
 
 
 def run(now: datetime | None = None) -> int:
+    injected_now = now
     now = now or datetime.now(timezone.utc)
     settings = load_settings()
 
@@ -935,11 +936,13 @@ def run(now: datetime | None = None) -> int:
             silent=silent,
             markup_for=lambda index, total: last_part_markup(index, total, operator_keyboard, settings.app_base_url),
             count_as="briefing",
-            force=force,
+            requires_pairing=bot_token == settings.telegram_bot_token,
+            clock=lambda: injected_now or datetime.now(timezone.utc),
         )
         operator_delivered = delivery.sent_status == "sent"
-        if delivery.sent_status == CAPPED:
-            LOGGER.info("ai briefing not re-sent to the operator: today's one has already gone")
+        if delivery.sent_status in (CAPPED, NOT_DUE):
+            LOGGER.info("AI briefing held for the operator: %s", delivery.error_message)
+            operator_opted_out |= delivery.sent_status == NOT_DUE
         elif not operator_delivered:
             operator_error = delivery.error_message
 

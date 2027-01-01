@@ -20,7 +20,7 @@ on:
   workflow_dispatch:
     inputs:
       force:
-        description: Research and send tonight's briefing now, even if one already went out today or it is not yet the send time
+        description: Rebuild tonight's briefing. Direct Telegram copies still require an open, unreserved slot
         type: boolean
         default: false
       rehearsal:

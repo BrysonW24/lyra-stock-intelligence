@@ -18,7 +18,7 @@ on:
   workflow_dispatch:
     inputs:
       force:
-        description: Send the read for the newest session now, even if it was already sent or it is not yet the send time
+        description: Rebuild the read for the newest session. Telegram still requires an open, unreserved slot
         type: boolean
         default: false
       rehearsal:
@@ -61,6 +61,7 @@ jobs:
 
       - name: Daily read
         env:
+          CIRCLE_DESTINATION_SLOT_KEY: ${{ secrets.CIRCLE_DESTINATION_SLOT_KEY }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           # The messaging ledger (workers/stock_scanner/message_ledger.py). Both unset = nothing is counted, nothing breaks.
           UPSTASH_REDIS_REST_URL: ${{ secrets.UPSTASH_REDIS_REST_URL }}
