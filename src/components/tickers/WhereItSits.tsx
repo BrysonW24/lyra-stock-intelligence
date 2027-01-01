@@ -60,8 +60,8 @@ export function WhereItSitsCard({ sits, exchange, answer }: { sits?: CompanyFact
   );
 }
 
-/** The card is drawn twice, for a phone and for a laptop, and read once. */
-const readRank = cache(async (symbol: string, tickers: readonly TickerSetting[], signals: readonly SignalRow[]) => readSizeRank(await createSupabaseServerClient().catch(() => null), symbol, tickers, signals));
+/** The card is drawn twice, for a phone and for a laptop, and read once. More about takes its size from the same answer. */
+export const readRank = cache(async (symbol: string, tickers: readonly TickerSetting[], signals: readonly SignalRow[]) => readSizeRank(await createSupabaseServerClient().catch(() => null), symbol, tickers, signals));
 
 /**
  * "Where it sits" on the stock page (mockups/ticker-v3.html, frames 1c and 3b): its town and exchange, and its place by

@@ -8,7 +8,7 @@ import { cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FundamentalsRead } from '@/lib/fundamentals-live';
 import type { InsiderFilingsRead } from '@/lib/emerging-winner/insider-filings';
-import { ofWords } from '@/components/tickers/where-it-sits';
+import { ofWords, worthWords } from '@/components/tickers/where-it-sits';
 import { figuresAt } from '@/lib/sec/company-value';
 import MorePage from './page';
 
@@ -34,6 +34,8 @@ vi.mock('@/lib/fundamentals-live', () => ({ getTickerFundamentals: mocks.figures
 const values = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/sec/company-value', async (load) => ({ ...(await load<typeof import('@/lib/sec/company-value')>()), readCompanyValues: values }));
 vi.mock('@/lib/emerging-winner/insider-filings', () => ({ getInsiderFilings: mocks.insider, getInsiderFilingsKept: mocks.insiderKept }));
+const rank = vi.hoisted(() => vi.fn());
+vi.mock('@/components/tickers/WhereItSits', () => ({ readRank: rank }));
 vi.mock('@/components/AppShell', () => ({ AppShell: ({ children }: { children: React.ReactNode }) => children }));
 vi.mock('@/components/ScanCoverageLine', () => ({ ScanCoverageLine: () => <p>scan coverage line</p> }));
 vi.mock('@/components/research/SaveButton', () => ({ SaveButton: () => <button type="button">Save for research</button> }));
@@ -78,6 +80,7 @@ beforeEach(() => {
   mocks.insider.mockResolvedValue(TWO_SALES);
   mocks.quote.mockResolvedValue(null);
   values.mockResolvedValue({});
+  rank.mockResolvedValue(null);
   listed.mockResolvedValue(null);
   mocks.retired.mockResolvedValue(false);
 });
@@ -149,6 +152,21 @@ describe('More about a name', () => {
     expect(row('figures').textContent).toContain('Market cap US$3.2tn by its SEC share count · P/E 52.3x · stored 11 Dec 2026');
     expect(within(row('figures')).getByTestId('ticker-fundamentals').textContent).toContain('US$3.2tn');
     expect(ofWords(({ place: 1, of: 6, withoutSize: 0, industry: 'Semiconductors', sharesOn: yesterday, pricesOn: null, usd: figuresAt(100, filed, Date.now()).companyValue.value! }))).toContain('worth US$3.2tn');
+  });
+
+  it('gives a company with two listings the size the stock page works out, and says whose price it is', async () => {
+    const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+    const filed = (symbol: string, price: number) => ({ symbol, read_at: yesterday, price_at_read: price, profit_usd: null, profit_from: null, profit_to: null, no_profit_reason: null, diluted_shares: null, cover_shares: 32e9, cover_on: yesterday, no_value_reason: null });
+    const { demoDashboardData } = await import('@/lib/demo-data');
+    const second = demoDashboardData.signals.find((signal) => signal.symbol !== 'AMD')!;
+    mocks.data.mode = 'supabase';
+    mocks.data.amd = { sample: undefined, close: second.close * 2 };
+    values.mockResolvedValue({ AMD: filed('AMD', second.close * 2), [second.symbol]: filed(second.symbol, second.close) });
+    rank.mockResolvedValue({ rank: { sizedBy: second.symbol } });
+    await open({ open: 'figures' });
+    const worth = worthWords(second.close * 32e9);
+    expect(row('figures').textContent).toContain(`Market cap ${worth} by its SEC share count`);
+    expect(within(row('figures')).getByTestId('ticker-fundamentals').textContent).toContain(`${second.symbol}'s price`);
   });
 
   it('reads the trades in full once their row is open, and draws the figures panel from the same one read', async () => {

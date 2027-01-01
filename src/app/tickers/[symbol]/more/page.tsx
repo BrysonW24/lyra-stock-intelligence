@@ -12,6 +12,7 @@ import { TickerChartView } from '@/components/TickerChartView';
 import { MoreRow } from '@/components/tickers/MoreRow';
 import { NextCatalyst, earningsLine } from '@/components/tickers/TickerInsightsPanel';
 import { FundamentalsPanel, type CompanySize } from '@/components/tickers/TickerFundamentals';
+import { readRank } from '@/components/tickers/WhereItSits';
 import { worthWords } from '@/components/tickers/where-it-sits';
 import { CompanyHealth } from '@/components/tickers/CompanyHealth';
 import { PriceAgainstFiledProfit } from '@/components/tickers/PriceAgainstFiledProfit';
@@ -136,15 +137,20 @@ export default async function TickerMorePage({ params, searchParams }: MorePageP
   // A read that failed is said to have failed, never shown as empty.
   // Its size is the one under Where it sits on the stock page, for the same names: never the supplier's, which differs.
   const sized = data.mode === 'supabase' && !signal.sample && signal.close > 0 && tradingCurrency(signal.symbol) === 'USD';
-  const [insider, figures, zone, values] = await Promise.all([
+  const [insider, figures, zone, values, rank] = await Promise.all([
     open.includes('insider') ? getInsiderFilings(signal.symbol) : getInsiderFilingsKept(signal.symbol),
     getTickerFundamentals(signal.symbol),
     savedZone(),
     sized ? readCompanyValues() : null,
+    sized ? readRank(signal.symbol, data.tickers, data.signals) : null,
   ]);
   // The reader's own day, so a coming report is never counted from the server's.
   const clock = { now: new Date(), zone };
-  const size: CompanySize | null = values && { figure: figuresAt(signal.close, values[signal.symbol], clock.now.getTime()).companyValue, priceDay: priceDayOf(signal) };
+  // A company with two listings has one size: the stock page's, from whichever listing that page worked it out from.
+  const sizedBy = rank && rank !== 'unread' && 'rank' in rank ? rank.rank.sizedBy : undefined;
+  const other = sizedBy ? data.signals.find((row) => row.symbol === sizedBy) : undefined;
+  const listing = other ?? signal;
+  const size: CompanySize | null = values && { figure: figuresAt(listing.close, values[listing.symbol], clock.now.getTime()).companyValue, priceDay: priceDayOf(listing), listing: other?.symbol };
   const insiderFailed = insider?.status === 'unavailable';
   const figuresFailed = figures.status === 'unavailable';
   const failed = [figuresFailed ? 'Company figures' : null, insiderFailed ? 'insider trades' : null].filter((name): name is string => name !== null);

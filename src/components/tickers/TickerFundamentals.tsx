@@ -48,14 +48,16 @@ export function fundamentalsLines(f: Figures): Line[] {
 export interface CompanySize {
   figure: ValueFigure;
   priceDay: string | null;
+  /** The listing whose price it is, when it is another of the company's. */
+  listing?: string;
 }
 
 /** The one size a stock's pages give. With none, its place says why. */
-function sizeLine({ figure, priceDay }: CompanySize): Line {
+function sizeLine({ figure, priceDay, listing }: CompanySize): Line {
   if (figure.value === null) return { label: 'Market cap', hint: `${NO_FIGURE_WORDS[figure.reason]}.`, value: 'Not known' };
   return {
     label: 'Market cap',
-    hint: `Its price${priceDay ? ` on ${writtenDay(priceDay)}` : ''} times the shares it reported to SEC on ${writtenDay(figure.shares.date)}.`,
+    hint: `${listing ? `${listing}'s` : 'Its'} price${priceDay ? ` on ${writtenDay(priceDay)}` : ''} times the shares it reported to SEC on ${writtenDay(figure.shares.date)}.`,
     value: worthWords(figure.value),
   };
 }
