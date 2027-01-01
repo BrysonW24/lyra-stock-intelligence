@@ -66,7 +66,7 @@ interface TickerDetailProps {
   /** "Fair-value estimate" (stock-fair-value-marks-v3.html), drawn after it; absent while its switch is off. */
   fairValue?: ReactNode;
   money?: ReactNode;
-  /** "The score over time" (company-page-dots-v3.html), under the score; absent for a sample row or a name with no score. */
+  /** "The score over time" (company-page-dots-v3.html), under the score; absent for a sample row, and not drawn while the name has no new price. */
   scoreLine?: ReactNode;
   /** The "How it is doing" card (ticker-v3.html), read by the page; absent for a sample row, which has no real closes. */
   doing?: ReactNode;
@@ -180,7 +180,8 @@ export function TickerDetail({ signal, intel, book, position, results, yours = f
               }
             />
           </div>
-          {scoreLine}
+          {/* A late name has no score for now, so its past ones are not drawn under those words. */}
+          {late ? null : scoreLine}
           {evidence ? <div className="min-w-0 empty:hidden" data-testid="ticker-evidence">{evidence}</div> : null}
           {goal ? <div className="min-w-0 lg:hidden" data-testid="ticker-goal-phone">{goal}</div> : null}
           {whatItDoes ? <div className="min-w-0 empty:hidden" data-jump="business">{whatItDoes}</div> : null}
