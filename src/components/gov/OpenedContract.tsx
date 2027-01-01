@@ -17,7 +17,7 @@ import { subsidiariesOf, type AwardSubsidiary } from '@/lib/award-subsidiaries';
 import type { GovAward } from '@/lib/gov-awards';
 import { dayLabel, writtenDay } from '@/lib/local-day';
 import type { WeekContract } from '@/lib/new-this-week';
-import { againstSales, amountSays, amountWithCode, endWords, MONEY_ROWS, moneyRows, outsideSalesYear, overAYear, startWords, type Winner, type YearSales } from './award-figures';
+import { againstSales, amountSays, amountWithCode, endWords, MONEY_ROWS, moneyRows, outsideSalesYear, overAYear, periodKnown, startWords, type Winner, type YearSales } from './award-figures';
 import { awardTitle, companyOf, describedAs, whoLine, type AwardNames } from './awards-words';
 import { CompanyContractsCard, ContractRow, heardFor } from './ContractCards';
 import { useAwardMoney, type AwardMoneyRead } from './useAwardMoney';
@@ -146,6 +146,8 @@ export function AwardDetail({ award, winner, sales, names, prices, readAt, hasSt
               <RangeBar bare label={`Against a year of its sales: ${against.words}`} head={{ name: 'Against a year of its sales', figure: against.words }} fills={[{ name: 'This contract', share: against.share, tone: 'ink' }]} />
               <p className="mt-[8px] text-small text-ink-3">An award can cover several years, so this is not the share of sales it brings in a year.</p>
             </div>
+          ) : sales && !periodKnown(award) ? (
+            <p className="mt-[8px] text-small text-ink-3">Its record does not give both a start and an end date, so it is not set against a year of sales.</p>
           ) : sales && overAYear(award) ? (
             <p className="mt-[8px] text-small text-ink-3">Its work lasts more than a year, so it is not set against one year of sales.</p>
           ) : sales && outsideSalesYear(award, sales) ? (

@@ -10,7 +10,7 @@ import { Chips, Segmented } from '@/components/ScreenKitForms';
 import type { RowCloses, RowClosesRead } from '@/components/radar/useRowCloses';
 import { AWARDS_KEPT_EACH, type GovAward } from '@/lib/gov-awards';
 import { dayLabel } from '@/lib/local-day';
-import { AMOUNT_MEANS, amountSays, amountWithCode, companiesIn, contractLine, countOf, startWords, totalOf, usd, type Winner } from './award-figures';
+import { AMOUNT_MEANS, amountSays, amountWithCode, companiesIn, contractLine, contractsSaid, countOf, startWords, totalOf, usd, type Winner } from './award-figures';
 import { awardTitle, companyOf, type AwardNames } from './awards-words';
 
 const CARD = 'terminal-panel min-w-0 rounded-panel';
@@ -93,7 +93,7 @@ export function WinnersCard({ winners, names, prices, all, onAll, onOpen }: { wi
               sub={row?.price.sub}
               subTone={row?.price.tone ?? 'flat'}
               spark={lineOf(row)}
-              reasons={[[winner.total === null ? '' : usd(winner.total), countOf(winner.awards.length, 'contract')].filter(Boolean).join(' · '), names.themeName(winner.theme)]}
+              reasons={[[winner.total === null ? '' : usd(winner.total), contractsSaid(winner)].filter(Boolean).join(' · '), names.themeName(winner.theme)]}
               onOpen={() => onOpen(winner.symbol)}
             />
           );
@@ -185,7 +185,7 @@ export function CompanyContractsCard({ winner, names, prices, readAt, hasStockPa
   return (
     <section aria-label={title} className={CARD}>
       <h2 className={CARD_TITLE}>{title}</h2>
-      <p className="px-[16px] pb-[4px] text-xs text-ink-3">{[countOf(awards.length, 'contract'), total === null ? '' : `${usd(total)} in reported award amounts`, line ? 'line shows 30 days' : ''].filter(Boolean).join(' · ')}</p>
+      <p className="px-[16px] pb-[4px] text-xs text-ink-3">{[contractsSaid(winner), total === null ? '' : `${usd(total)} in reported award amounts`, line ? 'line shows 30 days' : ''].filter(Boolean).join(' · ')}</p>
       <div className="px-[16px]"><ContractDates awards={awards} readAt={readAt} /></div>
       <ul className="px-[16px]">
         <TickerRow

@@ -115,6 +115,13 @@ export interface Winner {
   total: number | null;
   /** The theme its largest contract feeds. */
   theme: string;
+  /** How many contracts a finished search found, where that is more than are listed. */
+  found?: number;
+}
+
+/** "3 contracts", or "3 largest of 48 contracts" where the search found more than are listed. */
+export function contractsSaid({ awards, found }: Pick<Winner, 'awards' | 'found'>): string {
+  return found && found > awards.length ? `${awards.length} largest of ${countOf(found, 'contract')}` : countOf(awards.length, 'contract');
 }
 
 /** Each company the contracts name by ticker, the largest total first. */
@@ -183,23 +190,24 @@ export function overAYear(award: Pick<GovAward, 'date' | 'endDate'>): boolean {
   return Number.isFinite(from) && Number.isFinite(to) && to - from > 366 * 86_400_000;
 }
 
-/**
- * Whether none of its work falls in the year the sales cover, so the two are not of one time. A contract with no end day
- * is judged by the day its work starts, and one with no start day is not judged.
- */
+/** Whether the record gives both days of its work. Without them its period cannot be stated, so nothing is set against it. */
+export function periodKnown(award: Pick<GovAward, 'date' | 'endDate'>): boolean {
+  return startDay(award) !== null && endWords(award) !== null;
+}
+
+/** Whether none of its work falls in the year the sales cover, so the two are not of one time. Not judged without both days. */
 export function outsideSalesYear(award: Pick<GovAward, 'date' | 'endDate'>, sales: Pick<YearSales, 'yearTo'>): boolean {
   const start = startDay(award);
   const yearEnds = Date.parse(`${sales.yearTo}T00:00:00Z`);
-  if (!start || !Number.isFinite(yearEnds)) return false;
+  if (!start || !award.endDate || !periodKnown(award) || !Number.isFinite(yearEnds)) return false;
   const yearStarts = new Date(yearEnds);
   yearStarts.setUTCFullYear(yearStarts.getUTCFullYear() - 1);
-  const ends = award.endDate && award.endDate >= start ? award.endDate : start;
-  return start > sales.yearTo || ends <= yearStarts.toISOString().slice(0, 10);
+  return start > sales.yearTo || award.endDate <= yearStarts.toISOString().slice(0, 10);
 }
 
 /** "2% of US$223M", and how much of the bar that fills. Null with no sales to set it against, or sales of another time. */
 export function againstSales(award: GovAward, sales: YearSales | undefined): { words: string; share: number } | null {
-  if (overAYear(award) || (sales && outsideSalesYear(award, sales))) return null;
+  if (!periodKnown(award) || overAYear(award) || (sales && outsideSalesYear(award, sales))) return null;
   const amount = dollars(award);
   if (!sales || !(sales.usd > 0) || !(amount > 0) || !Number.isFinite(amount)) return null;
   const share = amount / sales.usd;
