@@ -9,6 +9,7 @@
  * live feed with nothing in it. Never a throw to the page.
  */
 import { indexStoredArticles, storedArticleKey } from '@/lib/news/stored-article';
+import { openingOutlet } from '@/lib/news/outlet-name';
 import { fetchAllRows } from '@/lib/supabase/paging';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { reportAddress } from '@/lib/market-story/distinct-reports';
@@ -160,11 +161,13 @@ export function endCutSummary(summary: string): string {
 export function storyItem(row: NewsRow, tickers: string[]): IntelligenceItem | null {
   if (!row.headline || !row.source || !row.published_at) return null;
   const category = asCategory(row.category);
+  const opensAt = openingOutlet(row.source, row.source_domain, row.url);
   return {
     id: slugId(row.headline, row.source),
     tickers,
     sourceType: sourceTypeFor(category),
     sourceName: row.source,
+    ...(opensAt ? { opensAt } : {}),
     ...(row.url ? { sourceUrl: row.url } : {}),
     ...(row.updated_at ? { sourceReadAt: row.updated_at } : {}),
     sourceDomain: row.source_domain || `${row.source.toLowerCase().replace(/[^a-z0-9]+/g, '')}.com`,

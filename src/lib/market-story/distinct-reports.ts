@@ -2,6 +2,8 @@
 interface Report {
   title: string;
   publisher: string;
+  /** The outlet its link opens at, where that is another one. Named beside the link; copies are told by `publisher`. */
+  opensAt?: string;
   url?: string | null;
   publishedAt: string;
   symbols: string[];
@@ -239,7 +241,7 @@ export function groupReports<T>(items: readonly T[], describe: (item: T) => Repo
       // A later correction settles an earlier tie, and is shown.
       if (isTied && time === correctedHere && report.url && !disputed.has(addressKey)) {
         disputed.add(addressKey);
-        onDisputed?.({ name: report.publisher.trim(), url: report.url, publishedAt: report.publishedAt }, report.symbols);
+        onDisputed?.({ name: report.opensAt ?? report.publisher.trim(), url: report.url, publishedAt: report.publishedAt }, report.symbols);
       }
       // An older copy of a tied correction must not decide the disputed amount.
       if (isTied || (correctedHere !== undefined && time < correctedHere)) continue;
@@ -283,7 +285,7 @@ export function groupReports<T>(items: readonly T[], describe: (item: T) => Repo
               !duplicate.url.username && !duplicate.url.password &&
               !CORRECTION_LABEL.test(duplicate.title) && !CORRECTION_LABEL.test(report.title) &&
               !related.some((link) => reportAddress(link.url)?.href === url.href)) {
-            related.push({ name: report.publisher.trim(), url: report.url, publishedAt: report.publishedAt });
+            related.push({ name: report.opensAt ?? report.publisher.trim(), url: report.url, publishedAt: report.publishedAt });
           }
           continue;
         }
