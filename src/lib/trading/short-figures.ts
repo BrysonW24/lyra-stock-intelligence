@@ -37,6 +37,8 @@ export interface ShortFigures {
   made: number;
   /** What was set aside behind each, with what it has made or lost. A loss past what was set aside is not in it: that comes out of the free practice cash. */
   behind: number;
+  /** All that was set aside behind them when they opened. */
+  setAside: number;
   sold: number;
   /** Shares with no rate, open or over. */
   notCounted: string[];
@@ -46,7 +48,7 @@ const round2 = (amount: number) => Math.round(amount * 100) / 100;
 
 /** `became`: how many shares one of a row's is on the day of its price. Null when its splits could not be read. */
 export function shortFigures(rows: readonly ShortRow[], account: { currency: string; rates: PaperRates; priceOf: (symbol: string) => number; became: (row: ShortRow) => number | null }): ShortFigures {
-  const figures: ShortFigures = { lines: [], ends: [], made: 0, behind: 0, sold: 0, notCounted: [] };
+  const figures: ShortFigures = { lines: [], ends: [], made: 0, behind: 0, setAside: 0, sold: 0, notCounted: [] };
   for (const row of rows) {
     const rate = account.rates.perUnit(row.symbol);
     const [sale, currency] = [saleOf(row, account.currency), tradingCurrency(row.symbol)];
@@ -70,6 +72,7 @@ export function shortFigures(rows: readonly ShortRow[], account: { currency: str
     });
     if (rate === null) continue;
     figures.made = round2(figures.made + made);
+    figures.setAside = round2(figures.setAside + setAside);
     figures.behind = round2(figures.behind + Math.max(0, setAside + made));
     figures.sold += now.price * now.quantity * rate;
   }
@@ -88,8 +91,9 @@ export function keptCash(row: Pick<ShortRow, 'risk_snapshot'>): number | null {
 
 /**
  * The practice cash once this trade had closed: what the account started with, what every trade over by then made, less
- * what the shares held then had cost. Two that closed at one moment are taken in the order of their ids. Null with no
- * rate for one of them, or a sale whose result is not known.
+ * what the shares held then had cost and what was still set aside behind every other short. That money is another loss's
+ * to use, so a loss it would have to cover has already taken the cash below nought. Two that closed at one moment are
+ * taken in the order of their ids. Null with no rate for one of them, or a sale whose result is not known.
  */
 export function cashAfter(closed: CashRow, rows: readonly CashRow[], startingCash: number, perUnit: (symbol: string) => number | null): number | null {
   const at = Date.parse(closed.exit_time ?? '');
@@ -97,11 +101,11 @@ export function cashAfter(closed: CashRow, rows: readonly CashRow[], startingCas
   for (const row of rows) {
     const [opened, ended] = [Date.parse(row.entry_time ?? ''), row.exit_time ? Date.parse(row.exit_time) : Infinity];
     const over = ended < at || (ended === at && row.id <= closed.id);
-    const held = !over && row.side !== 'short' && opened <= at;
-    if (!over && !held) continue;
+    if (!over && !(opened <= at)) continue;
     const rate = perUnit(row.symbol);
     if (rate === null || (over && row.realised_pnl === null)) return null;
-    cash += (over ? Number(row.realised_pnl) : -(Number(row.quantity) * Number(row.entry_price) + Number(row.fees ?? 0))) * rate;
+    const [quantity, price] = [Number(row.quantity), Number(row.entry_price)];
+    cash += (over ? Number(row.realised_pnl) : row.side === 'short' ? -setAsideForShort({ quantity, price }) : -(quantity * price + Number(row.fees ?? 0))) * rate;
   }
   return round2(cash);
 }

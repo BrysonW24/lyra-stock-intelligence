@@ -110,6 +110,15 @@ describe('as the account counts them', () => {
     expect(cashAfter(one, [one, held], 1100, () => 1)).toBe(-164.4);
     expect(cashAfter(one, [one], 1100, () => null)).toBeNull();
   });
+  it('leaves out what is still set aside for another short, and counts it once that is over', () => {
+    const jumped: CashRow = { ...row({ quantity: 8 }), exit_time: '2026-12-14T14:30:00Z', realised_pnl: -700 };
+    const second = (over: Partial<CashRow> = {}): CashRow => ({ ...row({ id: 'b', quantity: 8 }), ...over });
+    // US$1,000 less US$700 is US$300, and US$399.60 of that is another loss's to use.
+    expect(cashAfter(jumped, [jumped, second()], 1000, () => 1)).toBe(-99.6);
+    expect(cashAfter(jumped, [jumped, second({ exit_time: '2026-12-16T21:00:00Z', realised_pnl: 90 })], 1000, () => 1)).toBe(-99.6);
+    expect(cashAfter(jumped, [jumped, second({ exit_time: '2026-12-11T21:00:00Z', realised_pnl: 90 })], 1000, () => 1)).toBe(390);
+    expect(cashAfter(jumped, [jumped, second({ entry_time: '2026-12-15T22:00:00Z' })], 1000, () => 1)).toBe(300);
+  });
 });
 
 describe('the last account always says its loss', () => {

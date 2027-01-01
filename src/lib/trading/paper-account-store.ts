@@ -256,7 +256,7 @@ export interface PaperAccountSummary {
   /** Shorts that are over, newest first. */
   closedShorts?: ShortEnd[];
   /**
-   * The practice cash now, set only once a short whose price jumped has taken it below nought. Nothing new can be bought
+   * The practice cash now, less what is set aside behind open shorts, set only once a short whose price jumped has taken it below nought. Nothing new can be bought
    * or shorted from then until they start again, even when selling a share has brought it back over.
    */
   belowNought?: number;

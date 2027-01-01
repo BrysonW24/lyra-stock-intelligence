@@ -307,6 +307,8 @@ async function ending(now: Date): Promise<Ending | null | 'open'> {
   }
   const closing: Ending['shorts'] = [];
   for (const short of shorts) {
+    // Buying it back frees what was set aside for it.
+    worth += short.setAside;
     const row = await readShort(writer, short.id);
     if (!row || row === 'unread') return null;
     const { sale, became } = await workOut(row, account as PaperAccount, now);

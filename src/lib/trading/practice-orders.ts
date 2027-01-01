@@ -307,8 +307,10 @@ async function settleShorts(writer: PaperWriter, account: PaperAccount, now: Dat
   for (const { row, worked, closing } of closed) {
     const rows = await readWaiting(writer.supabase, account.id);
     if (!rows) return null;
-    await settleAll(writer, account.id, rows, now, closing.on);
-    if (!(await closeShort(writer, account, row, worked, { closing }, now, notChecked.length === 0))) {
+    const ordersNotChecked = await settleAll(writer, account.id, rows, now, closing.on);
+    // A stop that could not be checked may have sold before this closed, and its cash would then be missing from the sum.
+    const allChecked = notChecked.length === 0 && ordersNotChecked.length === 0;
+    if (!(await closeShort(writer, account, row, worked, { closing }, now, allChecked))) {
       notChecked.push(row.id);
       continue;
     }

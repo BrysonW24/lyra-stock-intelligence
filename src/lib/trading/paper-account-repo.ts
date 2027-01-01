@@ -294,7 +294,7 @@ export function rollupPersisted(input: {
     ...(input.closedSplitsUnread?.length ? { splitsUnread: [...input.closedSplitsUnread].sort() } : {}),
     ...(shorts?.lines.length ? { shorts: shorts.lines, behindShorts: shorts.behind } : {}),
     ...(shorts?.ends.length ? { closedShorts: shorts.ends } : {}),
-    ...(input.standing?.state === 'below' ? { belowNought: round2(equity - marketValue - (shorts?.made ?? 0)) } : {}),
+    ...(input.standing?.state === 'below' ? { belowNought: round2(equity - marketValue - (shorts?.made ?? 0) - (shorts?.setAside ?? 0)) } : {}),
     ...(input.standing?.state === 'unread' ? { standingUnread: true as const } : {}),
   };
 }

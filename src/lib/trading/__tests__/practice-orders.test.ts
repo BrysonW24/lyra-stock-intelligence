@@ -1861,27 +1861,89 @@ describe('a loss past everything they had', () => {
   });
 });
 
-describe('two shorts at once, the older one with a day that could not be read', () => {
-  it('keeps no cash figure for the newer one, so the older loss still counts once it is known', async () => {
-    shorting(1300)();
+describe('two shorts at once', () => {
+  const FRIDAY_EVENING = '2026-12-11T22:00:00Z';
+  /** AAPL for `shares` and MSFT for `others`, both sold at US$99.90. */
+  const both = async (cash: number, shares: number, others: number) => {
+    shorting(cash)();
     market.days.MSFT = [OPENED];
-    expect((await short({ id: other(3), symbol: 'MSFT', shares: 5 })).ok).toBe(true);
-    expect((await short({ shares: 20 })).ok).toBe(true);
-    // AAPL leaps on Thursday. MSFT has no prices for Wednesday, so whether it closed then is not known.
+    expect((await short({ id: other(3), symbol: 'MSFT', shares: others })).ok).toBe(true);
+    expect((await short({ shares })).ok).toBe(true);
+  };
+  const aapl = () => trades().find((row) => row.id === ID)!;
+
+  it('is below nought as soon as one loses more than the free cash, and can start again once the other has closed', async () => {
+    // Each sets aside US$399.60 of US$850, so US$50.80 is free. AAPL loses US$488.08, and US$37.68 of it is not there.
+    await both(850, 8, 8);
     until(THURSDAY_EVENING, 163, CALM, LEAP);
-    market.days.MSFT = [OPENED, CLIMB];
+    market.days.MSFT = [OPENED, CALM, day('2026-12-10', 104, 110, 103, 108)];
     const first = await account();
-    expect(first.shorts).toMatchObject([{ symbol: 'MSFT', notChecked: true }]);
-    expect(first.belowNought).toBeUndefined();
-    const kept = () => trades().find((row) => row.id === ID)!;
-    expect(kept()).toMatchObject({ exit_reason: 'short_closed_itself', realised_pnl: -1211.4 });
-    expect(kept().risk_snapshot).not.toHaveProperty('cash_after');
-    // Wednesday's prices come in: MSFT had closed itself that day, so less was left when AAPL did.
-    market.days.MSFT = [OPENED, { ...CLIMB, date: '2026-12-09' }, CLIMB];
+    expect(first.shorts).toMatchObject([{ symbol: 'MSFT', setAside: 399.6 }]);
+    expect(first.belowNought).toBe(-37.68);
+    expect(aapl().risk_snapshot).toMatchObject({ cash_after: -37.68 });
+    expect((await shortView()).outcome).toMatchObject({ state: 'closed', lost: 488.08, below: { had: 450.4, now: -37.68 } });
+    // MSFT bought back at US$163.16 would lose US$512.08, and frees its US$399.60.
+    const said = await ask<StartAgainOffer>({ action: 'start_again_offer' });
+    expect(said).toMatchObject({ ok: true, open: ['8 MSFT short'] });
+    expect(said.last.worth).toBeCloseTo(-150.16, 2);
+
+    // The next day MSFT closes itself at its own price, for what was set aside. It did not jump, and the way out is still there.
+    until(FRIDAY_EVENING, 150, CALM, LEAP, day('2026-12-11', 163, 164, 149, 150));
+    market.days.MSFT = [OPENED, CALM, day('2026-12-10', 104, 110, 103, 108), { ...CLIMB, date: '2026-12-11' }];
     const then = await account();
     expect(then.shorts).toBeUndefined();
-    expect(then.belowNought).toBeCloseTo(-161, 0);
+    expect(then.closedShorts).toMatchObject([{ symbol: 'MSFT', jumped: false }, { symbol: 'AAPL', jumped: true }]);
+    expect(then.belowNought).toBeCloseTo(-37.68, 0);
     expect(await offer()).toMatchObject({ ok: false, reason: 'No new practice trades' });
+    expect(await ask({ action: 'start_again', account: ACCOUNT_ID })).toMatchObject({ ok: true });
+    expect(rowsOf('paper_accounts')).toHaveLength(2);
+    expect((await account()).belowNought).toBeUndefined();
+  });
+
+  it('keeps no cash figure while the other has a day that could not be read, so its loss counts once it is known', async () => {
+    await both(1500, 20, 5);
+    // AAPL leaps on Thursday. MSFT has no prices for Wednesday, so whether it closed then is not known.
+    until(THURSDAY_EVENING, 163, CALM, LEAP);
+    market.days.MSFT = [OPENED, LEAP];
+    const first = await account();
+    expect(first.shorts).toMatchObject([{ symbol: 'MSFT', notChecked: true }]);
+    // US$1,500 less US$1,211.40 and the US$249.75 set aside for MSFT leaves US$38.85.
+    expect(first.belowNought).toBeUndefined();
+    expect(aapl()).toMatchObject({ exit_reason: 'short_closed_itself', realised_pnl: -1211.4 });
+    expect(aapl().risk_snapshot).not.toHaveProperty('cash_after');
+    // Wednesday's prices come in: MSFT had leapt that day and lost US$307.30, so less was left when AAPL did.
+    market.days.MSFT = [OPENED, { ...LEAP, date: '2026-12-09' }, LEAP];
+    const then = await account();
+    expect(then.shorts).toBeUndefined();
+    expect(then.belowNought).toBe(-18.7);
+    expect(await offer()).toMatchObject({ ok: false, reason: 'No new practice trades' });
+  });
+});
+
+describe('a short that jumps while a waiting order could not be checked', () => {
+  it('keeps no cash figure, since a stop may have sold before it', async () => {
+    shorting(1300)();
+    market.days.MSFT = [OPENED];
+    add('paper_trades', { user_id: reader, paper_account_id: ACCOUNT_ID, symbol: 'MSFT', entry_time: '2026-12-08T21:45:00Z', entry_price: 90, quantity: 2, fees: 3, signal_snapshot: { priceDay: '2026-12-08' }, risk_snapshot: {}, source_order_id: null, exit_time: null, exit_price: null, realised_pnl: null });
+    add('paper_positions', { user_id: reader, paper_account_id: ACCOUNT_ID, symbol: 'MSFT', quantity: 2, average_price: 90 });
+    expect(await wait({ id: other(4), symbol: 'MSFT', sells: 'stop', stop: 90 } as Wait)).toMatchObject({ ok: true });
+    expect((await short({ shares: 20 })).ok).toBe(true);
+    // AAPL leaps on Thursday and loses US$1,211.40 of the US$1,117 there was. MSFT has no prices for Wednesday.
+    until(THURSDAY_EVENING, 163, CALM, LEAP);
+    const fell = day('2026-12-10', 89, 90, 87, 88);
+    market.days.MSFT = [OPENED, fell];
+    const first = await account();
+    expect(first.waiting).toMatchObject([{ symbol: 'MSFT', notChecked: true }]);
+    const aapl = () => trades().find((row) => row.id === ID)!;
+    expect(aapl()).toMatchObject({ exit_reason: 'short_closed_itself', realised_pnl: -1211.4 });
+    expect(aapl().risk_snapshot).not.toHaveProperty('cash_after');
+    // Wednesday comes in: the stop had sold for about US$177 that day, which covers the rest.
+    market.days.MSFT = [OPENED, day('2026-12-09', 95, 96, 88, 89), fell];
+    await account();
+    const then = await account();
+    expect(then.positions).toEqual([]);
+    expect(then.belowNought).toBeUndefined();
+    expect((await offer()).ok).toBe(true);
   });
 });
 
