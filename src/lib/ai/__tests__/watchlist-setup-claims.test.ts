@@ -73,6 +73,26 @@ describe('the count of watchlist setups', () => {
     expect(guardWatchlistSetupClaims(said, rendered.system)).toEqual({ text: put, corrected: true });
   });
 
+  // A reader's finding, 1 January 2027: joined words can turn false once the number changes. Then the count stands alone.
+  it.each([
+    // None or one on either side of the change: the words speak of a "them" that is not there, or of one as many.
+    ['The scan has four watchlist setups and HLDN leads them with a score of 82.', 0, 'The scan has no watchlist setups.'],
+    ['The scan has 2 watchlist setups and they both rose.', 1, 'The scan has 1 watchlist setup.'],
+    ['The scan has no watchlist setups so there is nothing to look at.', 3, 'The scan has 3 watchlist setups.'],
+    ['There is one watchlist setup, but it is weak.', 3, 'The scan has 3 watchlist setups.'],
+    ['There are four watchlist setups, but none of them is strong.', 1, 'The scan has 1 watchlist setup.'],
+    // The wrong count named again after a "but" would leave two counts.
+    ['The scan has four watchlist setups, but only one of the four is strong.', 3, 'The scan has 3 watchlist setups.'],
+    ['The scan has four watchlist setups, but all four fell today.', 3, 'The scan has 3 watchlist setups.'],
+    ['- There are four watchlist setups, but all four fell', 3, '- The scan has 3 watchlist setups.'],
+    ['The scan has four watchlist setups so the 4 are worth a look.', 3, 'The scan has 3 watchlist setups.'],
+    // What stood before a "but" is another claim, and is kept whatever the count.
+    ["I can't see your portfolio, but the scan has four watchlist setups.", 0, "I can't see your portfolio, but the scan has no watchlist setups."],
+  ] as [string, number, string][])('leaves the count alone when the joined words would turn false: %s', (said, onTheScan, put) => {
+    const system = `WATCHLIST SETUPS: ${onTheScan} on the scan. This is the engine's name for a setup short of strong.`;
+    expect(guardWatchlistSetupClaims(said, system)).toEqual({ text: put, corrected: true });
+  });
+
   it.each(['There are three watchlist setups, but none of them is strong.', 'Uranium has one watchlist setup, but the scan is quiet.', 'Last week there were four watchlist setups, but HLDN held its score.'])(
     'leaves a right count, or a part\'s, before a "but": %s', (said) => expect(guardWatchlistSetupClaims(said, rendered.system)).toEqual({ text: said, corrected: false }));
 
