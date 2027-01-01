@@ -4,7 +4,7 @@ import { asReturningVisitor, expect, expectNoCrash, test } from './support';
 
 /**
  * A browser whose reader set its text to twice the usual size. Home, a stock's page and every page under it, Market, How Lyra's AI works, Plan a trade, Sold shares, What's new, Charts, Setup, Radar, Portfolio, the watchlist, Ask,
- * Saved, Updates, Account, Settings, Calculators, Guides, Goal, New listings, Calendar, Small caps, World, Economy, Commodities, signing in, Support, the legal pages, the briefing sign-up, Track record, Well-known investors, Smart Money, Company filings, Supply chains, the list of Themes, New evidence, Compare names, What Lyra found, Insiders and expansion, Company figures and two of Portfolio's own pages grow their words with it, and nothing runs off the side or is cut off by its box. A page that does not follow the setting yet is as it was.
+ * Saved, Updates, Account, Settings, Calculators, Guides, Goal, New listings, Calendar, Small caps, World, Economy, Commodities, signing in, Support, the legal pages, the briefing sign-up, Track record, Well-known investors, Smart Money, Company filings, Supply chains, Themes, New evidence, Compare names, What Lyra found, Insiders and expansion, Company figures and two of Portfolio's own pages grow their words with it, and nothing runs off the side or is cut off by its box. A page that does not follow the setting yet is as it was.
  * An iPhone's own setting is read another way (text-size.test.ts), and needs a real iPhone to check.
  */
 test.use({ launchOptions: { args: ['--blink-settings=defaultFontSize=32'] } });
@@ -112,6 +112,12 @@ const ACCOUNT = ['profile', 'notifications', 'schedule', 'messages', 'appearance
 const GUIDES = ['glossary', 'path', 'practice', 'progress', 'topics', 'topics/candle-closes', 'tracks', 'tracks/reading-a-chart', 'lesson/reading-a-chart/1', 'lesson/reading-a-chart/2', 'lesson/how-markets-fit-together/2'].map((page) => `/education/${page}`);
 // What a visitor can open of Goal, and two of Portfolio's own pages. Goal's form, months and limits need an account, so tests/signed-in/larger-text.shots.ts opens those.
 const GOAL = ['/goal', '/goal/pictures', '/goal/why', '/portfolio/after-tax', '/portfolio/index-or-stocks'];
+// One theme, and the parts that between them hold every kind of picture a theme draws. Two open on Lyra's own research: the longer idea, and a theme with no parts.
+const THEMES = ['quantum-computing', 'quantum-computing/idea', 'space-economy',
+  ...['what-it-is', 'what-they-sell', 'market-now', 'where-it-could-go', 'where-it-could-go/all', 'where-the-money-is', 'where-the-money-is/all', 'companies', 'who-runs-them', 'funds', 'money-going-in', 'what-could-go-wrong', 'what-could-go-wrong/all'].map((part) => `quantum-computing/${part}`),
+  ...['what-they-sell', 'where-the-money-is', 'money-going-in', 'what-could-go-wrong'].map((part) => `cybersecurity/${part}`),
+  ...['what-they-sell', 'market-now', 'where-it-could-go', 'money-going-in', 'what-could-go-wrong'].map((part) => `robotics-automation/${part}`),
+  ...['what-they-sell', 'where-the-money-is', 'funds', 'what-could-go-wrong'].map((part) => `semiconductors/${part}`)].map((page) => `/themes/${page}`);
 for (const [paths, widths] of [
   [['/ask', '/saved', '/updates', '/updates/read', '/account', '/settings', '/settings/rules'], [320, 375, 430, 1280]],
   [['/calculators', '/education', '/education/topics/rsi', '/education/lesson/reading-a-chart/4'], [320, 375, 430, 1280]],
@@ -125,6 +131,7 @@ for (const [paths, widths] of [
   [['/auth/login', '/auth/signup', '/auth/forgot-pin', '/auth/new-pin', '/support', '/terms', '/privacy', '/disclaimer', '/feedback', '/subscribe'], [320, 1280]],
   [['/track-record', '/track-record/practice-review', '/investors', '/smart-money', '/filings', '/supply-chain', '/supply-chain/how-to-read'], [320, 375, 430, 1280]],
   [['/themes', '/themes/new-evidence', '/comparison', '/comparison?name=NVDA', '/findings', '/flows', '/fundamentals'], [320, 375, 430, 1280]],
+  [THEMES, [320, 1280]],
   // What a visitor sees of World is its empty pages. The full ones are in tests/signed-in/larger-text.shots.ts.
   [['/world', '/world/links', '/world/then', '/world/mood'], [320]],
   [[...ACCOUNT, ...GUIDES, ...GOAL], [320]],
