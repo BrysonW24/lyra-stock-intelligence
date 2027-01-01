@@ -407,6 +407,7 @@
         "src/lib/local-portfolio.ts",
         "src/lib/holding-plans.ts",
         "src/lib/local-trades.ts",
+        "src/lib/practice-on-device.ts",
         "src/lib/account-trade.ts",
         "src/lib/demo-carryover.ts",
         "src/lib/come-along.ts",
