@@ -10,13 +10,14 @@ import { RangeBar } from '@/components/ScreenKitPlan';
 import { Sentences } from '@/components/Sentences';
 import { useRowCloses } from '@/components/radar/useRowCloses';
 import { MoreRelationships, RelationshipCheck } from '@/components/themes/ResearchCheck';
+import type { TwoSteps } from '@/lib/findings/supply-records';
 import { RESEARCH_AS_OF } from '@/lib/research-as-of';
 import { plainThemeName, themeChipLabel } from '@/lib/small-caps-view';
 import { getTheme, getThemes, themeTie, type ThemeCompany } from '@/lib/world-radar';
 import { asSentence, averageOf, chainHref, chainOf, companiesAtTightest, linkHref, linkPage, readingHref, type ChainLink } from './chain';
 import { pricesNotRead, TightestCompanies } from './TightestCompanies';
 import { TwoStepsWayIn } from './TwoSteps';
-import type { Known, SupplyPath } from './two-step-words';
+import type { Known } from './two-step-words';
 
 /**
  * What a company at a link does, where the research says, and its tie to its theme in the words the theme page uses. The
@@ -120,7 +121,7 @@ function standing(link: ChainLink, chain: ChainLink[]): string {
  * average, the companies at it with their prices, and what would break it - the chain's falsifier first, then the
  * link's own risks.
  */
-export function SupplyChainLink({ id, twoSteps }: { id: string; /** The supplies that meet here, read by the page. */ twoSteps?: { path: SupplyPath; known: Known } }) {
+export function SupplyChainLink({ id, twoSteps }: { id: string; /** The supplies that meet here, read by the page. */ twoSteps?: { path: TwoSteps; known: Known } }) {
   const page = linkPage(id);
   const closes = useRowCloses(page?.companies.map(({ symbol }) => symbol) ?? []);
   if (!page) return null;

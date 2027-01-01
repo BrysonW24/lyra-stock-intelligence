@@ -1,6 +1,6 @@
-import { supplyRecords, supplySymbol, twoStepsThrough } from '@/lib/findings/supply-records';
+import { supplySymbol, twoStepsThrough, type TwoSteps } from '@/lib/findings/supply-records';
 import { getThemeCompanies } from '@/lib/world-radar';
-import { namesOf, type Known, type SupplyPath } from './two-step-words';
+import { namesOf, type Known } from './two-step-words';
 
 /**
  * Supplier, company, customer: two steps along a chain, each with the record that shows it, as supply-two-steps-v3.html
@@ -10,18 +10,16 @@ import { namesOf, type Known, type SupplyPath } from './two-step-words';
 
 /**
  * The one path a link shows: what reached a company there, then what it supplies. Without one, what leaves the link and
- * where it goes next. Without that either, the newest record there alone. Undefined where no record names both sides.
+ * where it goes next. Without that either, the newest record there, with the step nobody has a record of left unknown.
+ * Undefined where no record names both sides.
  */
-export function pathThrough(link: string, day: string): SupplyPath | undefined {
+export function pathThrough(link: string, day: string): TwoSteps | undefined {
   const paths = twoStepsThrough(link, day);
-  const path = paths.find(({ second }) => second.link === link) ?? paths[0];
-  if (path) return [path.first, path.second];
-  const alone = supplyRecords(day).find((record) => record.link === link);
-  return alone ? [alone] : undefined;
+  return paths.find(({ first, second }) => first && second?.link === link) ?? paths[0];
 }
 
 /** The ticker and the few words for each company of a path. A part of a company has its parent's logo, and not its words. */
-export function knownIn(path: SupplyPath): Known {
+export function knownIn(path: TwoSteps): Known {
   return Object.fromEntries(namesOf(path).map((name) => {
     const symbol = supplySymbol(name) ?? undefined;
     const does = getThemeCompanies().find((company) => company.symbol === symbol && company.whatItDoes && company.name.toLowerCase().startsWith(name.toLowerCase()))?.whatItDoes;

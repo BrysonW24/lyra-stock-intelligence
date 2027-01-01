@@ -18,13 +18,14 @@ import LinkPage from '@/app/supply-chain/[link]/page';
 import TwoStepsPage, { generateMetadata } from '@/app/supply-chain/[link]/two-steps/page';
 import StepPage from '@/app/supply-chain/[link]/two-steps/[step]/page';
 import { getThemes, getNodesForTheme } from '@/lib/world-radar';
-import { shortStage } from '../two-step-words';
+import { twoStepsThrough } from '@/lib/findings/supply-records';
+import { namesOf, shortStage } from '../two-step-words';
 import { knownIn, pathThrough } from '../two-steps';
 
 afterEach(cleanup);
 
 const DAY = '2026-12-31';
-const names = (link: string) => pathThrough(link, DAY)?.flatMap((record, at) => (at ? [record.customer] : [record.supplier, record.customer]));
+const names = (link: string) => namesOf(pathThrough(link, DAY)!);
 const open = async (link: string) => render(await TwoStepsPage({ params: Promise.resolve({ link }) }));
 const openStep = async (link: string, step: string) => render(await StepPage({ params: Promise.resolve({ link, step }) }));
 const everyLink = getThemes().flatMap((theme) => getNodesForTheme(theme.slug).map((node) => node.id));
@@ -41,14 +42,21 @@ describe('the path a link shows', () => {
   });
 
   it('is one record where only one is held, and nothing where none names both sides', () => {
-    expect(pathThrough('nuc-uranium-miners', DAY)).toHaveLength(1);
+    expect(pathThrough('nuc-uranium-miners', DAY)).toMatchObject({ supplier: 'Cameco', company: 'Bruce Power', customer: null, second: null });
     expect(pathThrough('no-such-link', DAY)).toBeUndefined();
   });
 
   it('meets at one company on every link that has two', () => {
-    const two = everyLink.map((link) => pathThrough(link, DAY)).filter((path) => path?.length === 2);
+    const two = everyLink.map((link) => pathThrough(link, DAY)).filter((path) => path?.first && path.second);
     expect(two.length).toBeGreaterThan(5);
-    for (const path of two) expect(path![0].customer).toBe(path![1]!.supplier);
+    for (const path of two) expect(path!.first!.customer).toBe(path!.second!.supplier);
+  });
+
+  it('meets at the link itself wherever any path does, whatever order the paths come in', () => {
+    const meetsHere = (link: string) => twoStepsThrough(link, DAY).some(({ first, second }) => first && second?.link === link);
+    const links = everyLink.filter(meetsHere);
+    expect(links.length).toBeGreaterThan(1);
+    for (const link of links) expect(pathThrough(link, DAY)!.second!.link).toBe(link);
   });
 
   it('gives a part of a company its parent\'s logo, and not the words on what the parent does', () => {
@@ -83,11 +91,25 @@ describe('the two steps', () => {
     await open('nuc-uranium-miners');
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('One step');
     expect(screen.getByText('Who buys next is not known')).toBeTruthy();
+    // No record held, never no customer: another name of the same company can have one.
+    expect(screen.getByText('Lyra holds no record under the name Bruce Power')).toBeTruthy();
     expect(screen.queryByText(/Two links, not one/)).toBeNull();
   });
 
+  it('never draws a maker whose part is inside as a seller: the step is unverified and opens no record', async () => {
+    await open('agi-neoclouds');
+    const picture = screen.getByRole('list', { name: 'Who supplies whom' });
+    expect(picture.textContent).toMatch(/NVIDIA.*No sale record.*Unverified.*Dell.*Delivered.*CoreWeave/);
+    expect(within(picture).getAllByRole('link').map((step) => step.getAttribute('href'))).toEqual(['/supply-chain/agi-neoclouds/two-steps/2']);
+    expect(screen.getByRole('status').textContent).toMatch(/One link is unverified\..*Lyra has no record of who sold Dell the NVIDIA parts\./);
+    fireEvent.click(screen.getByRole('radio', { name: 'Words' }));
+    expect(screen.getByText('Unverified: Lyra has no record of a sale by NVIDIA to Dell.')).toBeTruthy();
+    expect(screen.queryByText(/NVIDIA (supplies|has supplied|agreed to supply)/)).toBeNull();
+    await expect(openStep('agi-neoclouds', '1')).rejects.toThrow('NEXT_NOT_FOUND');
+  });
+
   it('opens the record behind a step, with what it does not show and the way to the source', async () => {
-    const [first] = pathThrough('space-launch-providers', DAY)!;
+    const first = pathThrough('space-launch-providers', DAY)!.first!;
     await openStep('space-launch-providers', '1');
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Blue Origin to United Launch Alliance');
     expect(screen.getByText(first.finding)).toBeTruthy();

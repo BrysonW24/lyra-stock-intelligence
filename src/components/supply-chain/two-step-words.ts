@@ -1,13 +1,13 @@
-import type { SupplyRecord } from '@/lib/findings/supply-records';
+import type { SupplyRecord, TwoSteps } from '@/lib/findings/supply-records';
 import type { SupplyStage } from '@/lib/findings/supply-stage';
 
 /** The shapes and words of two-steps.ts that a screen in the browser needs. The records themselves are read on the server. */
 
-/** One or two records, in the order the goods go. With two, the first one's customer is the second one's supplier. */
-export type SupplyPath = [SupplyRecord] | [SupplyRecord, SupplyRecord];
-
 /** The companies a path names, in order. */
-export const namesOf = (path: SupplyPath): string[] => [path[0].supplier, ...path.map((record) => record.customer)];
+export const namesOf = ({ supplier, company, customer }: TwoSteps): string[] => [supplier, company, customer].filter((name): name is string => name !== null);
+
+/** The records a path has, in order: one or two. */
+export const recordsOf = ({ first, second }: TwoSteps): SupplyRecord[] => [first, second].filter((record): record is SupplyRecord => record !== null);
 
 /** What Lyra's own research holds on a company a record names. Empty for one it has none on, such as a private company. */
 export interface KnownCompany {
@@ -21,5 +21,5 @@ const SHORT_STAGE: Record<SupplyStage, string> = { planned: 'Planned', agreed: '
 export const shortStage = (stage: SupplyStage | undefined): string => (stage ? SHORT_STAGE[stage] : 'Stage not stated');
 
 export const twoStepsHref = (link: string) => `/supply-chain/${link}/two-steps`;
-/** One record of the path, 1 or 2. */
-export const stepHref = (link: string, step: number) => `${twoStepsHref(link)}/${step}`;
+/** One record of the path: 1 is the supplier's, 2 the customer's. */
+export const stepHref = (link: string, step: 1 | 2) => `${twoStepsHref(link)}/${step}`;

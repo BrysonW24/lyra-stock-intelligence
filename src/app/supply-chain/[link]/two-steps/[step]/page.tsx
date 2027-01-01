@@ -8,11 +8,11 @@ import { localDayIso } from '@/lib/local-day';
 
 type Params = { params: Promise<{ link: string; step: string }> };
 
-/** The record asked for, 1 or 2. Anything else is not a page. */
+/** The record asked for: 1 is the supplier's, 2 the customer's. A step with no record, and anything else, is not a page. */
 async function recordAt(params: Params['params']) {
   const { link, step } = await params;
-  const at = ['1', '2'].indexOf(step);
-  return { link, record: at < 0 || !linkPage(link) ? undefined : pathThrough(link, localDayIso(new Date()))?.[at] };
+  const path = linkPage(link) ? pathThrough(link, localDayIso(new Date())) : undefined;
+  return { link, record: step === '1' ? path?.first : step === '2' ? path?.second : undefined };
 }
 
 export async function generateMetadata({ params }: Params) {

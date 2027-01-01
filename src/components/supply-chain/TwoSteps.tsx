@@ -8,8 +8,8 @@ import { PageHeader, Segmented } from '@/components/ScreenKitForms';
 import { TickerLogo } from '@/components/TickerLogo';
 import { supplyVerb } from '@/lib/findings/supply-stage';
 import { writtenDay } from '@/lib/local-day';
-import type { SupplyRecord } from '@/lib/findings/supply-records';
-import { namesOf, shortStage, stepHref, twoStepsHref, type Known, type SupplyPath } from './two-step-words';
+import type { SupplyRecord, TwoSteps as Path } from '@/lib/findings/supply-records';
+import { namesOf, recordsOf, shortStage, stepHref, twoStepsHref, type Known } from './two-step-words';
 
 const CARD = 'terminal-panel rounded-panel';
 
@@ -19,7 +19,7 @@ function Logo({ name, known }: { name: string; known: Known }) {
 }
 
 /** The way in, on a link's own screen. It is left out where no record names both sides: the screen already says so. */
-export function TwoStepsWayIn({ link, path, known }: { link: string; path: SupplyPath; known: Known }) {
+export function TwoStepsWayIn({ link, path, known }: { link: string; path: Path; known: Known }) {
   const names = namesOf(path);
   return (
     <section aria-labelledby="two-steps-way-in" className={CARD}>
@@ -35,7 +35,7 @@ export function TwoStepsWayIn({ link, path, known }: { link: string; path: Suppl
             ))}
           </span>
           <span className="block text-body text-ink">{names.join(', ')}</span>
-          <span className="block text-xs text-ink-3">{path.length === 2 ? '2 of 2 links have a record' : '1 of 2 links has a record'}</span>
+          <span className="block text-xs text-ink-3">{recordsOf(path).length === 2 ? '2 of 2 links have a record' : '1 of 2 links has a record'}</span>
         </span>
         <ChevronRight aria-hidden size={ICON.small} strokeWidth={ICON.stroke} className="shrink-0 text-ink-3" />
       </Link>
@@ -56,73 +56,97 @@ function Company({ name, known }: { name: string; known: Known }) {
   );
 }
 
-/** The arrow down from one company to the next. */
-const Arrow = () => (
-  <svg aria-hidden viewBox="0 0 36 84" width="36" height="84" className="shrink-0 self-stretch text-blue-info" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M18 2V76" />
+/** The arrow down from one company to the next: broken and amber where no record shows the supply. */
+const Arrow = ({ unverified = false }: { unverified?: boolean }) => (
+  <svg aria-hidden viewBox="0 0 36 84" width="36" height="84" className={`shrink-0 self-stretch ${unverified ? 'text-accent' : 'text-blue-info'}`} fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M18 2V76" strokeDasharray={unverified ? '5 7' : undefined} />
     <path d="m11 70 7 9 7-9" />
   </svg>
 );
 
 const dated = (record: SupplyRecord) => `${writtenDay(record.published)}${record.period ? `, ${record.period}` : ''}`;
 
-function Picture({ link, path, known }: { link: string; path: SupplyPath; known: Known }) {
+/** One supply that has a record: the whole step opens it. */
+function Step({ link, step, record }: { link: string; step: 1 | 2; record: SupplyRecord }) {
+  return (
+    <Link href={stepHref(link, step)} className="flex min-h-[84px] items-center gap-[12px] hover:bg-well">
+      <Arrow />
+      <span className="min-w-0 flex-1">
+        <b className="mb-[4px] block text-sub font-semibold leading-[1.3] text-ink">{record.product}</b>
+        <span className="flex flex-wrap items-center gap-x-[8px] gap-y-[4px] text-xs text-ink-3">
+          <Tag>{shortStage(record.stage)}</Tag>
+          {dated(record)}
+        </span>
+      </span>
+      <ChevronRight aria-hidden size={ICON.small} strokeWidth={ICON.stroke} className="shrink-0 text-ink-3" />
+    </Link>
+  );
+}
+
+const ROW = 'flex min-h-[84px] items-center gap-[12px]';
+
+function Picture({ link, path: { supplier, company, customer, first, second }, known }: { link: string; path: Path; known: Known }) {
   return (
     <ol aria-label="Who supplies whom" className={`${CARD} p-[16px]`}>
-      <li><Company name={path[0].supplier} known={known} /></li>
-      {path.map((record, at) => (
-        <li key={record.url + record.customer}>
-          <Link href={stepHref(link, at + 1)} className="flex min-h-[84px] items-center gap-[12px] hover:bg-well">
-            <Arrow />
-            <span className="min-w-0 flex-1">
-              <b className="mb-[4px] block text-sub font-semibold leading-[1.3] text-ink">{record.product}</b>
-              <span className="flex flex-wrap items-center gap-x-[8px] gap-y-[4px] text-xs text-ink-3">
-                <Tag>{shortStage(record.stage)}</Tag>
-                {dated(record)}
-              </span>
+      {supplier ? <li><Company name={supplier} known={known} /></li> : null}
+      <li>
+        {first ? <Step link={link} step={1} record={first} /> : supplier ? (
+          <span className={ROW}>
+            <Arrow unverified />
+            <span>
+              <b className="mb-[4px] block text-sub font-semibold leading-[1.3] text-ink">No sale record</b>
+              <Tag kind="caution">Unverified</Tag>
             </span>
-            <ChevronRight aria-hidden size={ICON.small} strokeWidth={ICON.stroke} className="shrink-0 text-ink-3" />
-          </Link>
-          <Company name={record.customer} known={known} />
-        </li>
-      ))}
-      {path.length === 1 ? (
-        <li className="flex min-h-[84px] items-center gap-[12px]">
-          <span aria-hidden className="w-[36px] shrink-0 text-center text-title font-bold text-ink-3">?</span>
-          <span>
-            <b className="block text-sub font-semibold text-ink">Who buys next is not known</b>
-            <small className="block text-xs text-ink-3">Lyra has no record past here</small>
           </span>
-        </li>
-      ) : null}
+        ) : null}
+        <Company name={company} known={known} />
+      </li>
+      <li>
+        {second ? <Step link={link} step={2} record={second} /> : (
+          <span className={ROW}>
+            <span aria-hidden className="w-[36px] shrink-0 text-center text-title font-bold text-ink-3">?</span>
+            <span>
+              <b className="block text-sub font-semibold text-ink">Who buys next is not known</b>
+              <small className="block text-xs text-ink-3">Lyra holds no record under the name {company}</small>
+            </span>
+          </span>
+        )}
+        {customer ? <Company name={customer} known={known} /> : null}
+      </li>
     </ol>
   );
 }
 
-function Words({ path }: { path: SupplyPath }) {
+function Said({ record }: { record: SupplyRecord }) {
+  return (
+    <li>
+      <b className="block font-semibold text-ink">{record.supplier} {supplyVerb('supplies', record.stage)} {record.customer}</b>
+      <span className="block text-sub text-ink-2">{record.product} · {shortStage(record.stage)}</span>
+      <small className="block text-xs text-ink-3">{record.publisher}, {dated(record)}</small>
+    </li>
+  );
+}
+
+function Words({ path: { supplier, company, first, second } }: { path: Path }) {
   return (
     <ol className={`${CARD} grid list-decimal gap-[16px] py-[16px] pl-[36px] pr-[16px]`}>
-      {path.map((record) => (
-        <li key={record.url + record.customer}>
-          <b className="block font-semibold text-ink">{record.supplier} {supplyVerb('supplies', record.stage)} {record.customer}</b>
-          <span className="block text-sub text-ink-2">{record.product} · {shortStage(record.stage)}</span>
-          <small className="block text-xs text-ink-3">{record.publisher}, {dated(record)}</small>
-        </li>
-      ))}
-      {path.length === 1 ? <li className="text-sub text-ink-2">Lyra has no record of who buys next.</li> : null}
+      {first ? <Said record={first} /> : supplier ? <li className="text-sub text-ink-2">Unverified: Lyra has no record of a sale by {supplier} to {company}.</li> : null}
+      {second ? <Said record={second} /> : <li className="text-sub text-ink-2">Who buys next is not known. Lyra holds no record under the name {company}.</li>}
     </ol>
   );
 }
 
-/** supply-two-steps-v3.html, frames 2, 5 and 7. */
-export function TwoSteps({ link, theme, path, known }: { link: string; theme: string; path: SupplyPath; known: Known }) {
+/** supply-two-steps-v3.html, frames 2, 4, 5 and 7. */
+export function TwoSteps({ link, theme, path, known }: { link: string; theme: string; path: Path; known: Known }) {
   const [look, setLook] = useState<'picture' | 'words'>('picture');
+  const { supplier, company, first, second } = path;
   return (
     <div className="space-y-[12px]">
-      <PageHeader title={path.length === 2 ? 'Two steps' : 'One step'} sub={`${theme} · from checked records`} backFallback={`/supply-chain/${link}`} />
+      <PageHeader title={namesOf(path).length === 3 ? 'Two steps' : 'One step'} sub={`${theme} · from checked records`} backFallback={`/supply-chain/${link}`} />
       <Segmented label="How to show it" value={look} onChange={setLook} options={[{ value: 'picture', label: 'Picture' }, { value: 'words', label: 'Words' }]} />
       {look === 'picture' ? <Picture link={link} path={path} known={known} /> : <Words path={path} />}
-      {path.length === 2 ? <Notice kind="caution" headline="Two links, not one." lines={['Neither record says the first supply went into the second.']} /> : null}
+      {first && second ? <Notice kind="caution" headline="Two links, not one." lines={['Neither record says the first supply went into the second.']} /> : null}
+      {!first && supplier ? <Notice kind="caution" headline="One link is unverified." lines={[`Lyra has no record of who sold ${company} the ${supplier} parts.`]} /> : null}
     </div>
   );
 }
