@@ -47,13 +47,18 @@ describe('each company is counted once', () => {
 });
 
 describe('the real list', () => {
-  it('has the four sources that came out in the week to 3 December', () => {
-    expect(evidenceWeek('2026-12-03').cameOut.map(({ symbol, published }) => [symbol, published])).toEqual([['RBRK', '2026-11-30'], ['OKTA', '2026-12-01'], ['VST', '2026-12-02'], ['S', '2026-12-03']]);
+  it('has the eight sources that came out in the week to 3 December', () => {
+    expect(evidenceWeek('2026-12-03').cameOut.map(({ symbol, published }) => [symbol, published])).toEqual([
+      ['CRWD', '2026-11-30'], ['RBRK', '2026-11-30'], ['CRDO', '2026-12-01'], ['ENTG', '2026-12-01'],
+      ['OKTA', '2026-12-01'], ['VST', '2026-12-02'], ['AGX', '2026-12-03'], ['S', '2026-12-03'],
+    ]);
   });
-  it('has a quiet week to 31 December, and says what was last and what turns a year old next', () => {
+  it('has a quiet week to 20 December that says what was last, and the week to 31 December says what turns a year old next', () => {
+    const quiet = evidenceWeek('2026-12-20');
+    expect(quiet.cameOut).toEqual([]);
+    expect([quiet.newest?.symbol, quiet.newest?.published]).toEqual(['AVGO', '2026-12-09']);
     const week = evidenceWeek(TODAY);
-    expect(week.cameOut).toEqual([]);
-    expect([week.newest?.symbol, week.newest?.published]).toEqual(['SNPS', '2026-12-08']);
+    expect(week.cameOut.map(({ symbol, published }) => [symbol, published])).toEqual([['RKLB', '2026-12-27'], ['RGTI', '2026-12-29'], ['NVX', '2026-12-30']]);
     expect(week.dueNext).toHaveLength(6);
     expect(week.dueNext.map(({ due }) => due)).toEqual([...week.dueNext.map(({ due }) => due)].sort());
     for (const { due } of week.dueNext) expect(due >= TODAY).toBe(true);
