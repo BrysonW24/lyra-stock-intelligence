@@ -14,6 +14,8 @@ export interface FreeCashWords {
   title: string;
   /** One quiet sentence under the bars. */
   note: string;
+  /** A second, only where a share below one can read low for this reason. */
+  also?: string;
 }
 
 /** "75 cents", "US$1.20", for each dollar of profit. */
@@ -42,5 +44,7 @@ export function freeCashWords({ netIncome: profit, freeCashFlow: free, bank }: P
   return {
     title: `${perDollar(free, profit)} of free cash for each dollar of profit`,
     note: free > profit ? 'One year can be lifted by customers paying early.' : 'Free cash is what is left after running the business and buying equipment.',
+    // Net income is the whole company's, a part sold that year and its gain included. Free cash is not.
+    ...(free < profit ? { also: 'Profit can include a part of the business sold that year.' } : {}),
   };
 }

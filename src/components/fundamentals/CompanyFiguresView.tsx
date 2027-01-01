@@ -80,7 +80,7 @@ const amount = (label: string, value: number | null) => ({ label, figure: usd(va
 /** Profit and the free cash beside it, on one scale: the larger of the two fills its track. */
 function FreeCash({ figures }: FiledRow) {
   const { netIncome: profit, freeCashFlow: free, bank } = figures;
-  const { title, note } = freeCashWords(figures);
+  const { title, note, also } = freeCashWords(figures);
   const larger = Math.max(profit ?? 0, free ?? 0);
   // Less than nought has no length of its own: its words say "minus". A missing figure has no bar at all.
   const bar = (name: string, value: number | null, missing: string, tone: RangeFill['tone']) => (value === null
@@ -92,7 +92,10 @@ function FreeCash({ figures }: FiledRow) {
         {bar('Profit', profit, 'Not known', 'own')}
         {bar('Free cash', free, bank ? 'Not worked out' : 'Not known', 'third')}
       </div>
-      <p className="mt-[12px] text-xs text-ink-3">{note}</p>
+      <div className="mt-[12px] text-xs text-ink-3">
+        <p>{note}</p>
+        {also ? <p>{also}</p> : null}
+      </div>
     </FiguresCard>
   );
 }

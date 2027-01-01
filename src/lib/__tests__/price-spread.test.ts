@@ -10,10 +10,10 @@ const names = (rows: readonly PriceRow[], ...more: string[]) => [...rows.map(({ 
 describe('who is counted', () => {
   it('gives every other company a place, and adds up', () => {
     const rows = [row('OWN', 20), ...peers(25), row('LOSS', -3), row('NIL', 0), row('GAP', null)];
-    const spread = priceSpread('OWN', rows, { OLD: 'old', TWO: 'differ' }, names(rows, 'OLD', 'TWO', 'NEVER'))!;
+    const spread = priceSpread('OWN', rows, { OLD: 'old' }, names(rows, 'OLD', 'NEVER'))!;
     expect(spread.others).toHaveLength(25);
-    expect(spread.leftOut).toEqual({ loss: 2, none: 2, old: 1, differ: 1 });
-    expect(spread.others.length + leftOutCount(spread)).toBe(names(rows, 'OLD', 'TWO', 'NEVER').length - 1);
+    expect(spread.leftOut).toEqual({ loss: 2, none: 2, old: 1 });
+    expect(spread.others.length + leftOutCount(spread)).toBe(names(rows, 'OLD', 'NEVER').length - 1);
     expect(spread.context?.others).toBe(25);
   });
 
@@ -22,7 +22,7 @@ describe('who is counted', () => {
     const spread = priceSpread('OWN', rows, {}, names(rows))!;
     expect(spread.measure).toBe('sales');
     expect(spread.others).toHaveLength(22);
-    expect(spread.leftOut).toEqual({ loss: 0, none: 1, old: 0, differ: 0 });
+    expect(spread.leftOut).toEqual({ loss: 0, none: 1, old: 0 });
     expect(spreadTitle(spread)).toBe('3.0 years of sales, dearer than most');
     expect(spreadNotes(spread)[0]).toContain('made no profit');
   });

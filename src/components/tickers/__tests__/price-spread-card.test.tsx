@@ -67,10 +67,10 @@ describe('the card on the stock page', () => {
 
 describe('who is counted', () => {
   it('lists each reason with its count, and none that nobody has', () => {
-    const { container } = render(<CountedView answer={answerFor(41)} />);
-    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('41 of 45 others compared');
-    expect(screen.getByRole('img').getAttribute('aria-label')).toBe('Compared 41, Made no profit 2, No figure stored 1, Stored over a week ago 1');
-    expect(container.textContent).not.toContain('Two figures disagree');
+    const { container } = render(<CountedView answer={answerFor(41, 30, 0)} />);
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('41 of 43 others compared');
+    expect(screen.getByRole('img').getAttribute('aria-label')).toBe('Compared 41, No figure stored 1, Stored over a week ago 1');
+    expect(container.textContent).not.toContain('Made no profit');
     expect(container.textContent).toContain('Left out is never counted as nought.');
   });
 

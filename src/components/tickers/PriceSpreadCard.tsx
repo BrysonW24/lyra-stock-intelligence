@@ -115,7 +115,6 @@ const WHY: ReadonlyArray<{ why: LeftOutWhy; name: string; second?: string; slot:
   { why: 'loss', name: 'Made no profit', second: 'A loss has no years of profit', slot: 3 },
   { why: 'none', name: 'No figure stored', slot: 6 },
   { why: 'old', name: 'Stored over a week ago', second: 'Too far from today\u2019s price', slot: 'other' },
-  { why: 'differ', name: 'Two figures disagree', second: 'Stored on the same day', slot: 4 },
 ];
 
 /** Every other company accounted for: compared, or left out and why. A reason nobody has is not listed. */

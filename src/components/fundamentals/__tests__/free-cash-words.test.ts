@@ -6,6 +6,7 @@ const say = (netIncome: number | null, freeCashFlow: number | null, bank?: true)
 
 it('says how much free cash there was for each dollar of profit', () => {
   expect(say(5.2e9, 3.9e9).title).toBe('75 cents of free cash for each dollar of profit');
+  expect(say(5.2e9, 3.9e9).also).toBe('Profit can include a part of the business sold that year.');
   expect(say(5e9, 6e9)).toEqual({ title: 'US$1.20 of free cash for each dollar of profit', note: 'One year can be lifted by customers paying early.' });
   expect(say(5e9, 5e9).title).toBe('US$1.00 of free cash for each dollar of profit');
   expect(say(5e9, 5e7).title).toBe('1 cent of free cash for each dollar of profit');

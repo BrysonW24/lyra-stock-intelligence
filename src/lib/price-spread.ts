@@ -5,10 +5,10 @@
  */
 import { priceContext, priceMeasure, times, usable, type PriceContext, type PriceRow } from '@/lib/price-context';
 
-/** Why a company is not compared. `differ`: two figures were stored on its newest day and they disagree, so neither is used. */
-export type LeftOutWhy = 'loss' | 'none' | 'old' | 'differ';
-/** What was found for a name with no usable row this week. A name that is in neither has nothing stored at all. */
-export type Away = Readonly<Record<string, 'old' | 'differ'>>;
+/** Why a company is not compared. */
+export type LeftOutWhy = 'loss' | 'none' | 'old';
+/** The names with no row this week that have an older one. A name in neither has nothing stored at all. */
+export type Away = Readonly<Record<string, 'old'>>;
 
 export interface PriceSpread {
   measure: PriceContext['measure'];
@@ -40,7 +40,7 @@ export function priceSpread(symbol: string, rows: readonly PriceRow[], away: Awa
   if (!own || !measure) return null;
   const read = (row: PriceRow) => (measure === 'profit' ? row.pe : row.priceToSales);
   const others: number[] = [];
-  const leftOut: PriceSpread['leftOut'] = { loss: 0, none: 0, old: 0, differ: 0 };
+  const leftOut: PriceSpread['leftOut'] = { loss: 0, none: 0, old: 0 };
   for (const name of new Set(names)) {
     if (name === symbol) continue;
     const row = bySymbol.get(name);
@@ -59,7 +59,7 @@ export function priceSpread(symbol: string, rows: readonly PriceRow[], away: Awa
   };
 }
 
-export const leftOutCount = ({ leftOut }: Pick<PriceSpread, 'leftOut'>) => leftOut.loss + leftOut.none + leftOut.old + leftOut.differ;
+export const leftOutCount = ({ leftOut }: Pick<PriceSpread, 'leftOut'>) => leftOut.loss + leftOut.none + leftOut.old;
 
 /** "34.6 years of profit, near the middle". */
 export function spreadTitle({ measure, value, context }: PriceSpread): string {

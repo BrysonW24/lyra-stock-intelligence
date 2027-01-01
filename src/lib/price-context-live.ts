@@ -64,11 +64,11 @@ export function newestMultiples(rows: ReadonlyArray<{ symbol?: unknown; pe?: unk
 
 const comparedDays = (now: Date): DayRange => ({ since: multiplesSince(now), today: now.toISOString().slice(0, 10) });
 
-/** Every scanned name's newest row of the last week. Null when they could not be read. */
-async function readMultiples(range: DayRange): Promise<PriceRow[] | null> {
+/** Every scanned name's newest row of the last week. Null when they could not be read. `again` passes over the kept rows. */
+async function readMultiples(range: DayRange, again = false): Promise<PriceRow[] | null> {
   // Recheck the stored snapshots when the UTC comparison day turns, even inside the six-hour hold.
   const cacheKey = `${CACHE_KEY}:${range.today}`;
-  const cached = await cacheGet<PriceRow[]>(cacheKey);
+  const cached = again ? null : await cacheGet<PriceRow[]>(cacheKey);
   if (cached) return latestRows(cached, range);
   const db = await createSupabaseServerClient();
   if (!db) return null;
@@ -99,10 +99,11 @@ const SCANNED: readonly string[] = SCANNED_NAMES.map(([symbol]) => symbol);
 export const isCompared = (symbol: string) => SCANNED.includes(symbol.toUpperCase());
 
 /**
- * What is stored for the names with no row this week: an older one, or two that disagree. Each round asks again for the
- * names not yet found, since one answer holds at most 1,000 rows. Null when that could not be settled, so a count is never a guess.
+ * Which of the names with no row this week have an older one. Each round asks again for the names not yet found, since one
+ * answer holds at most 1,000 rows. Null when that could not be settled, so a count is never a guess. `behind` when a name does
+ * have a row this week: the nightly job stored it after `rows` were kept, so they are out of date. Neither is kept.
  */
-async function readAway(rows: readonly PriceRow[], range: DayRange): Promise<Away | null> {
+async function readAway(rows: readonly PriceRow[], range: DayRange): Promise<Away | 'behind' | null> {
   const cacheKey = `${AWAY_KEY}:${range.today}`;
   const have = new Set(rows.map((row) => row.symbol));
   const missing = SCANNED.filter((symbol) => !have.has(symbol));
@@ -111,7 +112,7 @@ async function readAway(rows: readonly PriceRow[], range: DayRange): Promise<Awa
   if (cached) return cached;
   const db = await createSupabaseServerClient();
   if (!db) return null;
-  const away: Record<string, 'old' | 'differ'> = {};
+  const away: Record<string, 'old'> = {};
   for (let round = 0; round < 5; round += 1) {
     const { data, error } = await db
       .from('fundamental_snapshots')
@@ -121,8 +122,9 @@ async function readAway(rows: readonly PriceRow[], range: DayRange): Promise<Awa
       .order('snapshot_date', { ascending: false })
       .limit(1000);
     if (error || !data) return null;
-    // Newest first, so a name's first row is its newest. One inside the week was read and set aside: its figures disagree.
-    for (const row of data as Array<{ symbol: string; snapshot_date: string }>) away[row.symbol] ??= String(row.snapshot_date).slice(0, 10) >= range.since ? 'differ' : 'old';
+    const found = data as Array<{ symbol: string; snapshot_date: string }>;
+    if (found.some((row) => String(row.snapshot_date).slice(0, 10) >= range.since)) return 'behind';
+    for (const row of found) away[row.symbol] = 'old';
     if (data.length < 1000 || missing.every((symbol) => away[symbol])) {
       await cacheSet(cacheKey, away, KEEP_SECONDS);
       return away;
@@ -137,9 +139,13 @@ export type SpreadAnswer = { state: 'ready'; spread: PriceSpread } | { state: 'n
 export async function readPriceSpread(symbol: string, now = new Date()): Promise<SpreadAnswer> {
   try {
     const range = comparedDays(now);
-    const rows = await readMultiples(range);
-    const away = rows ? await readAway(rows, range) : null;
-    if (!rows || !away) return { state: 'failed' };
+    let rows = await readMultiples(range);
+    let away = rows ? await readAway(rows, range) : null;
+    if (away === 'behind') {
+      rows = await readMultiples(range, true);
+      away = rows ? await readAway(rows, range) : null;
+    }
+    if (!rows || !away || away === 'behind') return { state: 'failed' };
     const spread = priceSpread(symbol.toUpperCase(), rows, away, SCANNED);
     return spread ? { state: 'ready', spread } : { state: 'no-figure' };
   } catch {
