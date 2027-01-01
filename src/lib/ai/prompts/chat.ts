@@ -1,12 +1,14 @@
 /** Chat answer: the reader's question over the deterministic dashboard. */
 import { companyContradiction, type companyEvidence } from '@/lib/ai/guardrails/company-claims';
 import { guardAccountsClaims } from '@/lib/ai/accounts-claims';
+import { guardOwnNoteCredit } from '@/lib/ai/own-note-credit';
 import { withBothSides, type Sides } from '@/lib/ai/both-sides';
 import { isolateExternalContent } from '@/lib/ai/guardrails/injection';
 import { UNIVERSE_TICKERS } from '@/lib/universe';
 import { guardProse } from '@/lib/ai/guardrails/prose';
 import { picksAStock } from '@/lib/ai/stock-picks';
 import { maskPaymentCards } from '@/lib/ai/guardrails/privacy';
+import { withoutCutLine } from '@/lib/ai/cut-short';
 import { removeOrderClaims } from '@/lib/ai/order-claims';
 import { removeSavedClaims } from '@/lib/ai/saved-claims';
 import { guardWatchlistClaims, plainChips } from '@/lib/ai/watchlist-claims';
@@ -269,7 +271,10 @@ export const CHAT_ANSWER: PromptSpec<ChatInput, ChatAnswer> = {
   },
   check(text, input, rendered) {
     // A plain hyphen for every hyphen-like sign first, so "‑4.1%" is checked as -4.1% by every figure check below.
-    const { answer, suggestions, action } = parseChatReply(plainHyphens(text), input.actionsEnabled, readerSymbols(input));
+    const reply = plainHyphens(text);
+    // A reply that reached its length limit stops mid-line: the half line goes, and the answer says it stops early.
+    const whole = withoutCutLine(reply, findFollowUpsMarker(reply) !== null);
+    const { answer, suggestions, action } = parseChatReply(whole.text, input.actionsEnabled, readerSymbols(input));
     // The same doctrine the agent and GenUI paths enforce mechanically. The allow-set is every
     // numeral in what the model actually saw (system context + the screened history, so the
     // reader's own figures are echoable). Fabricated-figure sentences are stripped; advice and
@@ -301,6 +306,8 @@ export const CHAT_ANSWER: PromptSpec<ChatInput, ChatAnswer> = {
     const risk = withSmallCompanyRisk(saved.text, rendered.system);
     // A read of one company says what goes the other way and what to check next: code adds what the answer left out.
     const both = action ? { text: risk.text, added: [] } : withBothSides(risk.text, input.conversation.at(-1)?.content ?? '', input.sides);
+    // Lyra's own theme note, given to the company or an outlet, goes back under Lyra's name. Last, so it is said once.
+    const owned = guardOwnNoteCredit(both.text, rendered.system);
     // A stock picked for the reader stops the whole answer, as a trade told to them does.
     const blocked = [...guarded.verdict.blockedReasons, ...(picksAStock(answer) ? ['picks a stock for the reader'] : [])];
     const mismatch = companyContradiction(answer, input.companies);
@@ -316,8 +323,8 @@ export const CHAT_ANSWER: PromptSpec<ChatInput, ChatAnswer> = {
     }
     return {
       status: 'ok',
-      value: { text: both.text, suggestions: plainChips(suggestions), action },
-      audited: both.text,
+      value: { text: owned.text, suggestions: plainChips(suggestions), action },
+      audited: owned.text,
       flags: [
         ...guarded.verdict.warnings,
         ...(listed?.wrong ?? []).map((s) => `watchlist_claim:${s}`),
@@ -330,9 +337,11 @@ export const CHAT_ANSWER: PromptSpec<ChatInput, ChatAnswer> = {
         ...(breadth.corrected || counted.corrected ? ['breadth_corrected'] : []),
         ...(month.added ? ['bottleneck_month_added'] : []),
         ...(accounts.corrected ? ['accounts_claim'] : []),
+        ...(owned.corrected ? ['own_note_credit'] : []),
         ...(orders.removed ? ['order_claim'] : []),
         ...(saved.removed ? ['saved_claim'] : []),
         ...(risk.added.length ? ['small_company_risk_added'] : []),
+        ...(whole.cut ? ['cut_short'] : []),
         ...both.added.map((what) => `both_sides:${what}`),
         ...guarded.strippedFigures.map(() => 'stripped:figure'),
         ...guarded.removedPredictions.map((why) => `prediction:${why}`),

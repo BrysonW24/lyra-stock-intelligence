@@ -125,10 +125,11 @@ const turnedAway = (status: number, why: StoreFailure): boolean => why === 'refu
 // --- How much of the month's plan is used --------------------------------------------------
 
 /**
- * The plan allows so many requests a month, and the store says nothing until they are spent. So the live site keeps a
+ * The plan allows so many requests a month, and the store says nothing until they are spent. So the app keeps a
  * count (src/lib/store-use.ts reads it). Counting each request would double them. Instead about one call in 500 adds
  * for itself and the 499 like it: right on average, and close once there are many thousands. It works however many
  * copies of the app run and however short their lives are. Both sites share the store, so they share the count.
+ * Solo is deployed on Vercel as a preview, so every deployment there counts and a developer's own machine does not.
  */
 const COUNT_ONE_IN = 500;
 const COUNT_KEPT_SECONDS = 70 * 86_400;
@@ -138,7 +139,8 @@ export const storeUseKey = (now: Date): string => `${PREFIX}store-use:${now.toIS
 
 /** Best effort, like every write here: a count that fails changes nothing for the call it follows. */
 async function countUse(cfg: { url: string; token: string }, requests: number): Promise<void> {
-  if (process.env.VERCEL_ENV !== 'production' || Math.random() * COUNT_ONE_IN >= 1) return;
+  const deployed = process.env.VERCEL_ENV === 'production' || process.env.VERCEL_ENV === 'preview';
+  if (!deployed || Math.random() * COUNT_ONE_IN >= 1) return;
   const key = storeUseKey(new Date());
   try {
     await fetch(`${cfg.url}/pipeline`, {

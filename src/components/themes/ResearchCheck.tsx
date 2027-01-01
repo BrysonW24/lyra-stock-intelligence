@@ -5,6 +5,7 @@ import checks from '@/lib/generated/theme-checks.json';
 import { localDayIso, writtenDay } from '@/lib/local-day';
 import chainReports from '@/lib/generated/chain-reports.json';
 import { SentencesText } from '@/components/Sentences';
+import { filingsWatched, type FilingQuestions } from '@/lib/theme-filings';
 import { themeEvidence } from '@/lib/theme-library';
 import moreReports from '@/lib/generated/chain-more-reports.json';
 import { isSupplyStage, stageWords, type SupplyStage } from '@/lib/findings/supply-stage';
@@ -44,9 +45,16 @@ function Evidence({ check, day }: { check: Check; day: string }) {
   );
 }
 
+/** The way to the filing behind a question. Lyra's own question has none. */
+function FilingLink({ filings, asked }: { filings?: FilingQuestions | null; asked: { symbol: string; openQuestion?: string } }) {
+  const filing = filings?.bySymbol[asked.symbol];
+  if (!filing || filing.question !== asked.openQuestion) return null;
+  return <a className="inline-flex min-h-[44px] items-center text-blue-info underline underline-offset-2" href={filing.url} target="_blank" rel="noopener noreferrer">Open the filing<span className="sr-only">, opens in a new tab</span></a>;
+}
+
 /** Where the companies' places in this theme come from: what is new this week, what is old, and what is still open. */
-function CompanySources({ slug, day }: { slug: string; day: string }) {
-  const { companies, newThisWeek, newest, oldSources, queue } = themeEvidence(slug, day);
+function CompanySources({ slug, day, filings }: { slug: string; day: string; filings?: FilingQuestions | null }) {
+  const { companies, newThisWeek, newest, oldSources, queue } = themeEvidence(slug, day, filings?.bySymbol);
   if (companies === 0) return null;
   const open = queue.filter(({ reason }) => reason === 'open-question');
   const unsourced = queue.filter(({ reason, company }) => reason === 'no-source' || (reason === 'open-question' && !company.sourceUrl));
@@ -67,14 +75,16 @@ function CompanySources({ slug, day }: { slug: string; day: string }) {
       {open.length > 0 ? (
         <>
           <p className="mt-2 font-semibold text-ink">Open questions</p>
-          <ul className="space-y-1">{open.map(({ company }) => <li key={company.symbol}><span className="font-medium text-ink">{company.name}</span><SentencesText text={company.openQuestion!} /></li>)}</ul>
+          <ul className="space-y-1">{open.map(({ company }) => <li key={company.symbol}><span className="font-medium text-ink">{company.name}</span><SentencesText text={company.openQuestion!} /><FilingLink filings={filings} asked={company} /></li>)}</ul>
         </>
       ) : null}
+      {filings === undefined ? null : <p className="mt-2 text-xs text-ink-3">{filingsWatched(filings, companies)}</p>}
     </>
   );
 }
 
-export function ResearchCheck({ slug }: { slug: string }) {
+/** `filings`: what new SEC filings put in question here. Null when none could be read; left out where they were not asked for. */
+export function ResearchCheck({ slug, filings }: { slug: string; filings?: FilingQuestions | null }) {
   const day = useSydneyDay();
   const check = checks.find((item) => item.slug === slug);
   if (!check || (day && day < check.checked)) return null;
@@ -88,7 +98,7 @@ export function ResearchCheck({ slug }: { slug: string }) {
         <p className="mt-2 font-semibold text-ink">What to question</p>
         <p>{check.limit}</p>
         <Evidence check={check} day={day} />
-        {day ? <CompanySources slug={slug} day={day} /> : null}
+        {day ? <CompanySources slug={slug} day={day} filings={filings} /> : null}
       </div>
     </details>
   );

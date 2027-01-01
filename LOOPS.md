@@ -800,6 +800,7 @@ nightly 22:05, before the digest so tonight's digest sees today's world:
   events_worker        -> company_events, ipos, event_risks     (earnings/IPO radar T-1)
   fundamentals_worker  -> NOTHING: the live Finnhub mapping is not built, and it says so
   intelligence_worker  -> news_items + hype_scores              (needs migration 049 applied)
+                         (each new story's link is asked once where it opens: news_items.source_domain, shown by outlet-name.ts)
 each: || echo >> worker-failures  ->  "Report worker failures" step fails the run at the END
                                       (best-effort must never mean invisible)
 ```

@@ -147,6 +147,8 @@ export function GovAwardsView({
     if (awardIn(window.history.state)) window.history.back();
     setOpenId(from.current.at(-1)?.at ?? null);
   };
+  // Every search can answer and one still hold more than a single read brings back. That gap has names, given beside it.
+  const allAnswered = recipientsSucceeded === recipientsQueried && Boolean(truncatedRecipients?.length);
   const coverage = `${recipientsSucceeded} of ${recipientsQueried} company searches succeeded`;
   const part = readStatus === 'partial';
   const soFar = `${recipientsSucceeded} of ${recipientsQueried} companies read so far`;
@@ -268,7 +270,7 @@ export function GovAwardsView({
       )}
       {part && (
         <div className="rounded-card bg-accent-tint px-[16px] py-[12px] text-sub text-ink">
-          <p role="status">{stillReading ? `${soFar}, so more awards may follow.` : `${coverage}, so some awards may be missing.`}</p>
+          <p role="status">{stillReading ? `${soFar}, so more awards may follow.` : allAnswered ? `All ${recipientsQueried} company searches answered.` : `${coverage}, so some awards may be missing.`}</p>
           {readTimes}
           {limited}
           {gaps}

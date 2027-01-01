@@ -3,6 +3,7 @@
 import { Action, HeadlineFigure, ListCard, Notice, SourceLine } from '@/components/ScreenKit';
 import { ChartKeys, SplitBar } from '@/components/ScreenKitCharts';
 import { Chips } from '@/components/ScreenKitForms';
+import { atLeast, oneOf, useKeptChoice } from '@/components/use-kept-choice';
 import { TryAgain } from '@/components/TryAgain';
 import { SCANNED_NAMES } from '@/lib/sec/names';
 import { useBookSymbols } from '@/components/briefing/useDeviceSymbols';
@@ -11,7 +12,6 @@ import { Beside, OPENED_COLUMN, useBeside } from '@/components/radar/Beside';
 import { RetryPrices } from '@/components/radar/RetryPrices';
 import { useRowCloses, type RowPrice } from '@/components/radar/useRowCloses';
 import type { BriefingBook } from '@/lib/updates/book';
-import { useState } from 'react';
 import type { LiveFiling, LiveFilingsBoard } from '@/lib/sec/filings-live';
 import { accessionFromUrl } from '@/lib/sec/filing-accession';
 import { withWeekday } from '@/lib/local-day';
@@ -27,6 +27,7 @@ function companyLabel(symbol: string) {
 
 const FIRST = 15;
 const STEP = 15;
+const keptKind = oneOf<string>(['', 'results', 'annual', 'mine']);
 
 /** What a chip that finds nothing says. */
 const NONE: Record<string, string> = { mine: 'No filings for your companies', results: 'No results filed', annual: 'No annual reports filed' };
@@ -86,8 +87,10 @@ export function LiveFilingsSection({
     };
   };
   const symbols = useBookSymbols(book);
-  const [selected, setSelected] = useState('');
-  const [shown, setShown] = useState(FIRST);
+  // Kept with the page's place in history, so Back from a filing's own page finds the list as it was left. An opened
+  // filing writes its own entry: the choices are put on it on the next draw.
+  const [selected, setSelected] = useKeptChoice<string>('filings.kind', '', keptKind);
+  const [shown, setShown] = useKeptChoice('filings.shown', FIRST, atLeast(FIRST));
   const beside = useBeside();
   // The rows on screen are known only once the open one is, so the hook is given them through this list.
   const onScreen: string[] = [];

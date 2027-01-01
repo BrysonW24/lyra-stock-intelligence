@@ -8,6 +8,9 @@ import { getTheme, getThemes } from '@/lib/world-radar';
 import { DossierPage } from './dossier';
 import { appList } from './theme-page';
 
+/** Room to finish reading SEC after the page has answered. */
+export const maxDuration = 60;
+
 export function generateStaticParams(): { slug: string }[] {
   return getThemes().map((theme) => ({ slug: theme.slug }));
 }

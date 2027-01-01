@@ -272,6 +272,24 @@ describe("Today's scan, drawn to its render", () => {
     expect(screen.queryByRole('button', { name: /^Show all/ })).toBeNull();
   });
 
+  it('has Filter and sort right after the last chip, over the list, and still there when nothing matches', () => {
+    const { container } = draw();
+    const controls = () => within(container.querySelector<HTMLElement>('[data-list-controls]')!).getAllByRole('button').map((button) => button.textContent);
+    const all = ['All', 'Strong', 'Forming', 'Your list', 'Portfolio', 'Filter and sort'];
+    expect(controls()).toEqual(all);
+    const filter = screen.getByRole('button', { name: 'Filter and sort' });
+    const firstRow = container.querySelector('a[href="/tickers/HHH"], li > button')!;
+    expect(filter.compareDocumentPosition(firstRow) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // It is a way into the sheet and not one of the five choices.
+    expect(screen.getByRole('group', { name: 'Which names' }).contains(filter)).toBe(false);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Portfolio' }));
+    expect(tickers(container)).toEqual([]);
+    expect(controls()).toEqual(all);
+    fireEvent.click(screen.getByRole('button', { name: 'Filter and sort' }));
+    expect(screen.getByRole('dialog', { name: 'Filter and sort' })).toBeTruthy();
+  });
+
   it('keeps the engine tags and the reader lists apart, and says so when nothing matches', () => {
     const { container } = draw();
     const chips = screen.getByRole('group', { name: 'Which names' });

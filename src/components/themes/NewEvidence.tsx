@@ -11,6 +11,7 @@ import { EvidenceBadge, EvidenceKeys, EvidenceLogo, EvidenceStrip } from '@/comp
 import { themePublication } from '@/components/themes/ThemeDossier';
 import { noYear, sevenDaysTo, withWeekday, writtenDay } from '@/lib/local-day';
 import { evidenceByIndustry, evidenceWeek, type EvidenceCompany, type EvidenceTheme, type EvidenceWeek } from '@/lib/new-evidence';
+import { filingsWatched, type FilingQuestions } from '@/lib/theme-filings';
 import { roleReviewDue } from '@/lib/theme-library';
 import { getThemes, type ThemeCompany } from '@/lib/world-radar';
 
@@ -285,6 +286,13 @@ function SourceOf({ one, today }: { one: EvidenceCompany; today: string }) {
           <span className="sr-only">, opens in a new tab</span>
         </Action>
       ) : null}
+      {one.filing ? (
+        <Action wide quiet external href={one.filing.url}>
+          Open the filing
+          <ArrowUpRight aria-hidden size={ICON.small} strokeWidth={ICON.stroke} className="ml-[6px] shrink-0" />
+          <span className="sr-only">, opens in a new tab</span>
+        </Action>
+      ) : null}
     </div>
   );
 }
@@ -294,15 +302,17 @@ function SourceOf({ one, today }: { one: EvidenceCompany; today: string }) {
  * a check and what is still open. A source counts by the day it was published, never by the day Lyra read it. On a
  * phone the week comes first and each part opens over it; a laptop has them on one page.
  */
-export function NewEvidence({ today, industries, companies: given }: {
+export function NewEvidence({ today, industries, filings, companies: given }: {
   /** The reader's day, as YYYY-MM-DD. */
   today: string;
   /** Each company's own industry, still being read when the page is sent. Null when it could not be. */
   industries: Industries;
+  /** What new SEC filings put in question. Null when no company's list could be read: the page says so. Left out, none were asked for. */
+  filings?: FilingQuestions | null;
   /** Left out, it is every company in the themes. */
   companies?: ThemeCompany[];
 }) {
-  const week = useMemo(() => evidenceWeek(today, given), [today, given]);
+  const week = useMemo(() => evidenceWeek(today, given, filings?.bySymbol), [today, given, filings]);
   const { view, open, back } = useView();
   const [by, setBy] = useState<'theme' | 'industry'>('theme');
   const [sheet, setSheet] = useState<{ day?: string; symbol?: string } | null>(null);
@@ -322,7 +332,7 @@ export function NewEvidence({ today, industries, companies: given }: {
       <ul>{day.companies.map((out) => <CameOutRow key={out.symbol} one={out} onOpen={openCompany} />)}</ul>
     </Sheet>
   ) : null;
-  const source = <SourceLine source="Company filings and releases" />;
+  const source = filings === undefined ? <SourceLine source="Company filings and releases" /> : <SourceLine lines={[{ text: 'Company filings and releases' }, { text: filingsWatched(filings, week.counts.total) }]} />;
 
   const theme = view?.startsWith('theme:') ? week.themes.find(({ slug }) => view === `theme:${slug}`) : undefined;
   if (theme) {

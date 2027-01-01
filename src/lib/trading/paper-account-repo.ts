@@ -29,6 +29,7 @@ import { getPaperAccountSummary as getInMemorySummary, emptyPaperAccountSummary,
 import { buyBecame, buyDay, exchangeDay, heldInLaterShares, soldBuyBecame, type SavedBuy, type SplitsOf } from './trade-splits';
 import { planPracticeSale, pricePracticeSale } from './practice-fifo';
 import { readTradeSplits } from './trade-splits-read';
+import { openingAllowed, type OpeningChange } from './opening-amount';
 import { nextOpen, orderDays } from './order-rules';
 import { OPEN_TICKET, placedOf, type PlacedBuy } from './placed-buy';
 import { aboutAtOpen, SELL_KINDS, setAsideFor, usesStop, type SellKind, type WaitingLine } from './waiting-orders';
@@ -408,6 +409,37 @@ export async function getOrCreateAccount(supabase: ServerClient, userId: string)
 }
 
 // ---- Public API (auth-aware; safe to call from any request) ----------------
+
+/**
+ * Change what the reader's practice account starts with, while nothing was ever bought or ordered in it: an order that
+ * ended with nothing bought counts too (ruled 27 Dec 2026). It looks and then saves, so a buy saved from another tab
+ * between the two is not seen. No step in the database holds both.
+ */
+export async function changeOpeningAmount(amount: number): Promise<OpeningChange> {
+  const writer = await resolveWriter();
+  if (!writer || writer === 'not_saved') return 'unread';
+  const { supabase, userId } = writer;
+  const account = await getOrCreateAccount(supabase, userId);
+  if (!account) return 'unread';
+  if (account === 'no_currency') return account;
+  if (!openingAllowed(amount, account.currency)) return 'not_allowed';
+  const [trades, holdings, ordered] = await Promise.all([
+    supabase.from('paper_trades').select('id').eq('paper_account_id', account.id).limit(1),
+    supabase.from('paper_positions').select('quantity').eq('paper_account_id', account.id),
+    everOrdered(supabase, account.id),
+  ]);
+  if (trades.error || holdings.error || ordered === null) return 'unread';
+  const holds = ((holdings.data ?? []) as Array<{ quantity: number }>).some((row) => Number(row.quantity) > 0);
+  if (trades.data?.length || holds || ordered) return 'started';
+  const { data, error } = await supabase
+    .from('paper_accounts')
+    .update({ starting_cash: amount, current_cash: amount, updated_at: new Date().toISOString() })
+    .eq('id', account.id)
+    .eq('user_id', userId)
+    .select('id');
+  if (error) return afterError(error);
+  return data?.length ? 'changed' : 'not_saved';
+}
 
 /** Add a point to the equity curve. The curve is a drawing of the account, so a missed point does not undo a trade. */
 async function snapshotEquity(supabase: ServerClient, userId: string, account: PaperAccount): Promise<void> {
@@ -971,6 +1003,15 @@ export async function readWaiting(supabase: ServerClient, accountId: string): Pr
   return error ? null : (data ?? []).filter(isOrder).map(orderRowOf);
 }
 
+/**
+ * Whether an order was ever placed in the account, whatever became of it: a limit, or a buy that waited for the open.
+ * A buy made at once is counted by its trade. Null: it could not be read.
+ */
+async function everOrdered(supabase: ServerClient, accountId: string): Promise<boolean | null> {
+  const { data, error } = await supabase.from('paper_orders').select('order_type, reason_code').eq('paper_account_id', accountId);
+  return error ? null : (data ?? []).some(isOrder);
+}
+
 function waitingLines(rows: OrderRow[], currency: string, rates: PaperRates, companyOf: (symbol: string) => string | undefined): Pick<PaperAccountSummary, 'waiting' | 'setAside'> {
   if (rows.length === 0) return {};
   const waiting = rows.map((row): WaitingLine => {
@@ -1074,7 +1115,9 @@ export async function readPersistedSummary(
     rates,
     currency,
   }), data);
-  return { ...summary, ...waitingLines(waitingRows, currency, rates, (symbol) => signalOf(symbol)?.companyName) };
+  // Asked only where nothing else says so: a trade or a waiting order already fixes what the account starts with.
+  const ordered = tradeRows.length === 0 && waitingRows.length === 0 && await everOrdered(supabase, account.id);
+  return { ...summary, ...waitingLines(waitingRows, currency, rates, (symbol) => signalOf(symbol)?.companyName), ...(ordered ? { ordered } : {}) };
 }
 
 /**
@@ -1097,8 +1140,8 @@ async function readSummary(selling?: string): Promise<PaperAccountSummary | null
       return account ? await readPersistedSummary(writer.supabase, writer.userId, account, selling) : null;
     }
   } catch {
-    return hasAccounts ? null : getInMemorySummary();
+    return hasAccounts ? null : getInMemorySummary(selling);
   }
   // It says nobody is signed in, so the page can say a fill made now is not saved. The pretend money is US dollars, as it is for anyone with no cash saved.
-  return hasAccounts ? { ...emptyPaperAccountSummary(), currency: 'USD', signedOut: true } : getInMemorySummary();
+  return hasAccounts ? { ...emptyPaperAccountSummary(), currency: 'USD', signedOut: true } : getInMemorySummary(selling);
 }

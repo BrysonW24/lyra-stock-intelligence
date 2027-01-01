@@ -7,6 +7,7 @@ import { MovesBar } from '@/components/intelligence/MovesBar';
 import { moveCounts, type NamePrice, type StoryMoves } from '@/components/intelligence/story-moves';
 import { namesWord } from '@/components/intelligence/story-words';
 import type { IntelligenceItem } from '@/lib/intelligence';
+import { outletWords } from '@/lib/news/outlet-name';
 
 /**
  * A story in the feed, as explore-intelligence-v3.html draws it: its headline, where it is from and how many names it
@@ -24,7 +25,7 @@ export function StoryRow({ item, href, moves, prices, fresh = false }: { item: I
           <span className="min-w-0 flex-1">
             <span className="line-clamp-2 text-body font-semibold leading-[1.3] text-ink">{item.headline}</span>{' '}
             <span className="block truncate text-xs text-ink-3">
-              {[item.sourceName, item.tickers.length ? namesWord(item.tickers.length) : ''].filter(Boolean).join(' · ')}
+              {[outletWords(item), item.tickers.length ? namesWord(item.tickers.length) : ''].filter(Boolean).join(' · ')}
             </span>
           </span>
           <ChevronRight aria-hidden size={ICON.small} strokeWidth={ICON.stroke} className="shrink-0 text-ink-3" />

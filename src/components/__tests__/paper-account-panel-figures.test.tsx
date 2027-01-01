@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi } from 'vitest';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { PaperAccountPanel, signedMoney } from '@/components/paper-bot/PaperAccountPanel';
 import type { Account } from '@/components/paper-bot/paper-bot-types';
 
@@ -103,10 +103,16 @@ describe('PaperAccountPanel figures', () => {
   });
 
   it('says why an account starts at US$5,000 and not at the cash saved, and only for one that did', () => {
+    const why = 'A practice account starts at US$5,000 unless you have enough cash saved or pick an amount before your first pretend trade or order.';
+    const untouched: Partial<Account> = { positions: [], openPositions: 0, closedTrades: 0, fillCount: 0 };
     const line = (over: Partial<Account>) => render(<PaperAccountPanel account={{ ...australian, ...over }} {...props} />).container.querySelector('[data-opening-cash]')?.textContent ?? null;
-    expect(line({})).toBe('A practice account starts at US$5,000 when you have no cash saved, or less than the smallest pretend trade.');
-    expect(line({ startingEquity: 10_000 })).toBeNull();
-    expect(line({ currency: 'AUD' })).toBeNull();
+    expect(line(untouched)).toBe(why);
+    expect(line({ ...untouched, startingEquity: 10_000 })).toBeNull();
+    expect(line({ ...untouched, currency: 'AUD' })).toBeNull();
+    // After a trade the line says it is fixed, and why it was that amount moves beside "Started with".
+    cleanup();
+    expect(line({})).toBe("You started with US$5,000, and that can't be changed now.");
+    expect(screen.getAllByText(why)).toHaveLength(1);
   });
 
   it('does not show a fees-only loss as a measured P/L when there is no price', () => {
@@ -135,10 +141,10 @@ describe('PaperAccountPanel figures', () => {
     expect(words).toContain('Lyra has no exchange rate for BHP.AX right now, so nothing is added up.');
     expect(words).toContain('A$440');
     expect(words).toContain('+A$38.00 unrealised');
-    // The one US figure is the line on why an account starts at US$5,000. Every total and part stays without one.
-    const opening = 'A practice account starts at US$5,000 when you have no cash saved, or less than the smallest pretend trade.';
+    // The only US figures are what the account started with, and why. Every total and part stays without one.
+    const opening = "You started with US$5,000, and that can't be changed now.";
     expect(container.querySelector('[data-opening-cash]')?.textContent).toBe(opening);
-    expect(words.replace(opening, '')).not.toMatch(/US\$[1-9]/);
+    expect(words.replace(opening, '').replace('A practice account starts at US$5,000', '')).not.toMatch(/US\$[1-9]/);
     expect(words).not.toContain('since you started');
   });
 

@@ -48,6 +48,11 @@ describe('Behind the read', () => {
     expect(text).toContain('Theme notes, June 2026');
     expect(text).toContain('Supply chain, June 2026');
     expect(text).toContain('What could weaken the theme');
+    // Lyra's own notes say whose they are on the line, so they are not given to the source of the line beside them.
+    expect(text).toContain("What could weaken the theme (Lyra's own note of June 2026, not the company's words or any outlet's): ");
+    expect(text).toContain("Theme notes, June 2026 (Lyra's own note, not the company's words or any outlet's): ");
+    expect(text).toContain("Supply chain, June 2026 (Lyra's own note, not the company's words or any outlet's): ");
+    expect(text).not.toMatch(/^(?:Industry|Score changes)[^:\n]*Lyra's own note/m);
     expect(text).not.toContain('EXAMPLE');
   });
 

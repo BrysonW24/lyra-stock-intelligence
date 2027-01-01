@@ -1,11 +1,12 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { BarChart3, History, Plus, TrendingUp } from 'lucide-react';
 import { Action, EmptyState, HeadlineFigure, ICON, KeyValueLine, ListCard, PlainRow } from '@/components/ScreenKit';
 import { TilesOutline } from '@/components/ScreenKitCharts';
-import { OpeningRow } from '@/components/ScreenKitForms';
+import { DoneLine, OpeningRow } from '@/components/ScreenKitForms';
 import { dayAndMonth } from '@/components/practice/OrderPictures';
+import { OpeningAmountSheet } from '@/components/practice/OpeningAmountSheet';
 import { WaitingForOpen } from '@/components/practice/OpenBuy';
 import { WhereItSits } from '@/components/practice/WhereItSits';
 import { priceWords } from '@/components/tickers/candles';
@@ -18,6 +19,7 @@ import { signedPct } from '@/lib/portfolio-first-card';
 import { MIN_SAMPLE_FOR_CONFIDENCE } from '@/lib/track-record';
 import { closedBeforeCurrencyCostWords } from '@/lib/trading/currency-cost-words';
 import { SPLITS_UNREAD_HELD, whyNoTotal } from '@/lib/trading/no-total-words';
+import { OPENING } from '@/lib/trading/opening-amount';
 import { freeCash, type FinishedLine, type WaitingLine } from '@/lib/trading/waiting-orders';
 import { AccountLineCard, LineOutline } from './AccountLineCard';
 import { PaperAccountCharts } from './PaperAccountCharts';
@@ -37,8 +39,8 @@ interface PaperAccountPanelProps {
   onClosePosition: (symbol: string) => void;
   onPropose?: () => void;
   onOpenOrder?: (id: string) => void;
-  /** Read the account again, for the reader who asks after a price could not be read. */
-  onReload?: () => void;
+  /** Read the account again: after a price could not be read, or after what it starts with was changed. Left out, neither can be asked for here. */
+  onReload?: () => Promise<void>;
   /** What became of the last sale. It sits over the positions, where the sale was made, and stays when none is left. */
   saleAnswer?: ReactNode;
   /** Orders that are over and whose own screen the reader has opened: they have been told. */
@@ -67,6 +69,8 @@ export const hasPaperTrades = (account: Account | null) => !!account && (account
 
 export function PaperAccountPanel({ account, closing, loading, stale, onClosePosition, onPropose, onOpenOrder, onReload, saleAnswer, opened = [], children }: PaperAccountPanelProps) {
   const overTime = useAccountLine(account);
+  const [picking, setPicking] = useState(false);
+  const [startsWith, setStartsWith] = useState<number | null>(null);
   const hasTrades = hasPaperTrades(account);
   const waiting = account?.waiting ?? [];
   const [atOpen, others] = [waiting.filter(order => order.opens), waiting.filter(order => !order.opens)];
@@ -88,6 +92,13 @@ export function PaperAccountPanel({ account, closing, loading, stale, onClosePos
   const won = account ? account.wins ?? Math.round((account.closedTrades * account.winRate) / 100) : 0;
   const gain = account ? account.equity - account.startingEquity : 0;
   const propose = <Action wide onClick={onPropose}><Plus aria-hidden size={ICON.small} strokeWidth={ICON.stroke} />Propose a practice trade</Action>;
+  // Fixed from the first pretend trade or order, as every result is counted from it (opening-amount.ts).
+  const saved = account?.dataSource === 'persisted' && account.currency ? { amount: account.startingEquity, currency: account.currency } : null;
+  const fixed = !!account && (hasTrades || account.fillCount > 0 || waiting.length > 0 || !!account.ordered);
+  const start = onReload && saved && !fixed ? { ...saved, reload: onReload } : null;
+  // Not the reader's own cash, so the page says why an account starts there.
+  const usual = saved?.currency === 'USD' && saved.amount === DEFAULT_PAPER_STARTING_CASH ? OPENING.usual(saved.amount, saved.currency) : null;
+  const opening = saved && fixed ? OPENING.started(saved.amount, saved.currency) : usual;
   // There is no account to show yet: saved cash can't be counted without its currency, so that is asked for first.
   if (account?.needsCurrency) return <CurrencyNotSet leftOut="Lyra needs your currency before it can open your practice account." />;
   // From 1024px the worth and its line lead the wider column, with what can be done and what is held beside them.
@@ -107,13 +118,10 @@ export function PaperAccountPanel({ account, closing, loading, stale, onClosePos
       {prices ? <p>{prices}</p> : null}
       {rateSourceWords(account?.rates).map(line => <p key={line}>{line}</p>)}
     </div> : null}
-    {/* Not the reader's own cash, so the page says why it starts there. An account opened with exactly this much of their own reads the same rule, which is still true. */}
-    {account?.dataSource === 'persisted' && account.currency === 'USD' && account.startingEquity === DEFAULT_PAPER_STARTING_CASH ? (
-      <p data-opening-cash className="px-1 text-small text-ink-3">{`A practice account starts at ${cash(DEFAULT_PAPER_STARTING_CASH)} when you have no cash saved, or less than the smallest pretend trade.`}</p>
-    ) : null}
+    {opening ? <p data-opening-cash className="px-1 text-small text-ink-3">{opening}</p> : null}
     {account && stale && <p role="status" className="px-1 text-sub text-ink-3">Lyra could not read your practice account just now, so these figures are from the last reading and a trade you just made or closed may not show yet.</p>}
     {account?.finishedNotRead && <p role="status" className="px-1 text-sub text-ink-3">Lyra could not read which pretend orders have ended just now.</p>}
-    {account && hasTrades ? <AccountLineCard account={account} read={overTime.read} onAgain={() => { overTime.again(); onReload?.(); }} /> : null}
+    {account && hasTrades ? <AccountLineCard account={account} read={overTime.read} onAgain={() => { overTime.again(); void onReload?.(); }} /> : null}
     {!account && loading ? <section aria-hidden className="terminal-panel rounded-panel p-4"><LineOutline /></section> : null}
     </div>
     <div className={`min-w-0 space-y-3 ${hasTrades || !account ? 'lg:col-start-2 lg:row-span-2 lg:row-start-1' : ''}`}>
@@ -126,6 +134,14 @@ export function PaperAccountPanel({ account, closing, loading, stale, onClosePos
         <EmptyState icon={TrendingUp} group="practice" line="No pretend trades yet" action={propose} />
       </section>
     ) : propose}
+    {start ? <>
+      {startsWith === start.amount ? <DoneLine>{OPENING.done(start.amount, start.currency)}</DoneLine> : null}
+      <ListCard label="What you start with">
+        <PlainRow tall chevron name={OPENING.row.name} second={OPENING.row.second} onClick={() => setPicking(true)} />
+      </ListCard>
+      <OpeningAmountSheet open={picking} startsWith={start.amount} currency={start.currency} onClose={() => setPicking(false)}
+        onChanged={async (amount) => { await start.reload(); setStartsWith(amount); setPicking(false); }} />
+    </> : null}
     {account && (atOpen.length > 0 || (account.buysWait && (hasTrades || waiting.length > 0))) && <WaitingForOpen orders={atOpen} money={cash} onOpen={onOpenOrder} />}
     {others.length > 0 && <ListCard title="Pretend orders waiting">
       {others.map(order => <PlainRow key={order.id} tall chevron lead={<TickerLogo symbol={order.symbol} size={20} />} name={order.symbol} value={order.notChecked ? undefined : `Ends ${dayAndMonth(order.endsOn)}`} second={waitingWords(order)} secondStrong={order.notChecked} onClick={() => onOpenOrder?.(order.id)} />)}
@@ -139,6 +155,8 @@ export function PaperAccountPanel({ account, closing, loading, stale, onClosePos
       <>
         <OpeningRow name="Account over time" icon={BarChart3} group="practice">
           <p>{account.fillCount} fills · {account.dataSource === 'persisted' ? 'Saved' : 'Saved on this device'}</p>
+          {left ? null : <KeyValueLine label="Started with" value={cash(account.startingEquity)} />}
+          {usual ? <p className="text-sub text-ink-3">{usual}</p> : null}
           <KeyValueLine label="Invested" value={left ? 'No total' : cash(account.totalInvested)} />
           <KeyValueLine label="Unrealised" value={left ? 'No total' : splitsUnread ? 'Not known' : missing ? 'Price missing' : signed(account.unrealisedPnl, 2)} />
           {account.rates?.map(r => <KeyValueLine key={r.from} label={`${wholeMoneyNamed(1, r.from)} counted as`} value={`${r.rate.toFixed(4)} ${r.to}, ${dayMonth(r.session)}`} />)}

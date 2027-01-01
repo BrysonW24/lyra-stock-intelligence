@@ -20,6 +20,7 @@ import { ScoreLabel } from '@/components/track-record/ScoreLabel';
 import { TickerLogo } from '@/components/TickerLogo';
 import { RESEARCH_AS_OF, RESEARCH_MONTH } from '@/lib/research-as-of';
 import { ResearchCheck } from '@/components/themes/ResearchCheck';
+import type { FilingQuestions } from '@/lib/theme-filings';
 import { localDayIso, writtenDay } from '@/lib/local-day';
 import { noScoreReading, type NoScore } from '@/lib/no-score';
 import { roleBasis, themeDefinition, type ThemeDefinition } from '@/lib/theme-library';
@@ -65,6 +66,8 @@ export function themePublication(url: string | undefined, date: string | undefin
 
 interface ThemeDossierProps {
   theme: Theme;
+  /** What new SEC filings put in question here. Null when none could be read. */
+  filings?: FilingQuestions | null;
   /** Where Back goes: the theme's own page when this is its longer idea, else the theme list. */
   backHref?: string;
   nodes: SupplyChainNode[];
@@ -235,7 +238,7 @@ function RowFigure({ closes, reading, abroad }: { closes?: RowCloses; reading: b
   );
 }
 
-export function ThemeDossier({ theme, backHref = '/themes', nodes, companies, events, tickerPages = {}, noScores = {}, investors: allInvestors, investorsFailed = false, filingsConnected = true, scanFailed = false }: ThemeDossierProps) {
+export function ThemeDossier({ theme, filings, backHref = '/themes', nodes, companies, events, tickerPages = {}, noScores = {}, investors: allInvestors, investorsFailed = false, filingsConnected = true, scanFailed = false }: ThemeDossierProps) {
   // Only managers whose filing is stored are shown, each with its quarter. A hand-typed list is never passed off as a filing.
   const investors = allInvestors.filter((i) => i.source === 'sec');
   const definition = themeDefinition(theme.slug);
@@ -276,7 +279,7 @@ export function ThemeDossier({ theme, backHref = '/themes', nodes, companies, ev
           {definition ? <WhatCounts definition={definition} /> : null}
         </details>
       </section>
-      <ResearchCheck slug={theme.slug} />
+      <ResearchCheck slug={theme.slug} filings={filings} />
       <ThemeScores theme={theme} />
       {theme.bottlenecks.length > 0 && (
         <ListCard title="Bottlenecks">
