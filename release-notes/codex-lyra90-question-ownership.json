@@ -1,9 +1,0 @@
-{
-  "title": "Keep saved Ask questions with each reader",
-  "highlights": [
-    "On a shared browser, your saved questions and downloaded copy follow the account you used to save them.",
-    "Older questions without an account label stay on the device and are hidden on sites with sign-in. Solo keeps its current list.",
-    "Saving the same question from two tabs now keeps one copy."
-  ],
-  "bump": "patch"
-}

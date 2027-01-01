@@ -1,8 +1,0 @@
-{
-  "title": "A clearer count on Updates",
-  "highlights": [
-    "The Pulse bar includes flat moves. Names without a comparable close are counted separately.",
-    "Home and Updates show the last available evening briefing without ruling out a newer one."
-  ],
-  "bump": "patch"
-}

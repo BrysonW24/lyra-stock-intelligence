@@ -1,1 +1,0 @@
-{"title":"Bind Form 4 reads to issuer and document identity","highlights":["Refuse a Form 4 whose XML issuer differs from the requested issuer, and refuse legacy or mismatched offline cache entries."],"bump":"patch"}

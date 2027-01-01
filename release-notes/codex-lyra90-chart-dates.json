@@ -1,5 +1,0 @@
-{
-  "title": "Cover exchange holiday price dates",
-  "highlights": ["Add US and ASX price date fixtures for early closes, holiday reads, reader time zones and missing quotes."],
-  "bump": "patch"
-}

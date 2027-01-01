@@ -1,9 +1,0 @@
-{
-  "title": "Practice sales answer once",
-  "highlights": [
-    "If you sell some of your practice shares and the answer is lost, Lyra now finds that sale and shows it, and never sells twice.",
-    "A practice buy you sell in full as part of a smaller sale now keeps its index comparison.",
-    "Practice orders list only the checks Lyra really makes."
-  ],
-  "bump": "patch"
-}

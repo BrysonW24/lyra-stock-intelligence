@@ -1,9 +1,0 @@
-{
-  "title": "Lyra's research assistant no longer ranks a company by an old price",
-  "highlights": [
-    "When a company has no new price while the rest of the scan does, the research assistant leaves it out of the top signals it reads.",
-    "Such a company's score no longer feeds the list of names where several signals line up.",
-    "Asked about the company by name, the assistant is still given its score, with a note that it is from an older price."
-  ],
-  "bump": "patch"
-}

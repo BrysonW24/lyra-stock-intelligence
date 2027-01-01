@@ -1,8 +1,0 @@
-{
-  "title": "Bought-out companies count in the market test",
-  "highlights": [
-    "From 18 January 2027 a Strong setup whose company is bought counts at the buyer's price, or its last close when that is not known.",
-    "How the test works says how many setups count this way."
-  ],
-  "bump": "patch"
-}

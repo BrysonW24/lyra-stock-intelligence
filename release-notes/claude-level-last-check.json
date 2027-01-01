@@ -1,8 +1,0 @@
-{
-  "title": "See when your price level was last checked",
-  "highlights": [
-    "The alert sheet now says the last hourly close Lyra read for your price level, the next one, which market it follows and where the prices come from.",
-    "If you set a level after the last close, it says no close has been read since."
-  ],
-  "bump": "patch"
-}

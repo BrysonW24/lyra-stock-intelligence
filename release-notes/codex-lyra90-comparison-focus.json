@@ -1,1 +1,0 @@
-{"title":"Keep keyboard focus after comparing names reloads","highlights":["Keyboard retry moves focus to the recovered comparison or back to retry if prices still fail","Moving focus elsewhere during the read leaves the reader's choice alone"],"bump":"patch"}

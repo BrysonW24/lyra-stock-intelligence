@@ -1,7 +1,0 @@
-{
-  "title": "Keep muted price alerts quiet",
-  "highlights": [
-    "When Lyra checks a waiting price alert and finds it muted, turning alerts back on no longer sends that old crossing."
-  ],
-  "bump": "patch"
-}
