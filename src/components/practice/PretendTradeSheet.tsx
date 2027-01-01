@@ -36,7 +36,7 @@ const TITLE = 'Try it with pretend money';
 const DOLLAR_TITLE = 'The dollar and this trade';
 const ADDRESS = '/api/trading/paper-try';
 /** Where these trades are shown with their results. */
-const RESULTS = '/track-record#pretend-trades';
+export const RESULTS = '/track-record#pretend-trades';
 const PRACTICE = '/paper-bot';
 /** How long a typed number of shares rests before it is priced. */
 const TYPING_MS = 400;
