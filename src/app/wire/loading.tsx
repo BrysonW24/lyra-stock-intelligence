@@ -3,7 +3,7 @@ import { ExploreLoading, OutlineBlock, OutlineCard } from '@/components/explore/
 /** Latest news on its way (explore-wire-v3.html): what is new today, the switch and the chips, then the first day. */
 export default function WireLoading() {
   return (
-    <ExploreLoading title="Latest news" sub="Newest first">
+    <ExploreLoading followsText title="Latest news" sub="Newest first">
       <OutlineCard lines={[[16, '55%'], [40, '20%'], [8, '100%'], [20, '70%']]} />
       <OutlineBlock height={52} />
       <OutlineBlock height={44} width="60%" />

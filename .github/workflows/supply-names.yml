@@ -1,0 +1,38 @@
+name: Supply Names
+
+# Hand-started only. Reads the newest annual report of each scanned company for the customers and suppliers it names,
+# and keeps the sentences for a person to read (workers/filing_compare/supply_names.py). SEC's free lists and documents
+# only, by SEC's rules: a declared User-Agent, at most four requests a second, and it stops at the first refusal.
+# No database, no model, no key. Logs carry counts only. It ends red when any company was not read.
+
+on:
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: supply-names
+  cancel-in-progress: false
+
+jobs:
+  read:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: ./.github/actions/setup-worker
+
+      - name: Read the annual reports
+        env:
+          SEC_USER_AGENT: ${{ vars.SEC_USER_AGENT }}
+        run: python -m workers.filing_compare.supply_names supply-names
+
+      - name: Keep the sentences
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: supply-names
+          path: supply-names/names.json
+          retention-days: 90

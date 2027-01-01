@@ -27,7 +27,8 @@ NEW_YORK = ZoneInfo("America/New_York")
 DAYS_BACK = 7
 # Goes up when company_names.py or relevance_engine.py changes which stories name a company, so days counted by two
 # rules are never set against each other. 2: a headline several outlets ran in one day counts once (migration 171).
-COUNTING_RULE = 2
+# 3: Microchip Technology and PTC are found by name in the stories sent for them.
+COUNTING_RULE = 3
 # The source sends about 250 stories at most, newest first, so a reply this long may stop short of the week it was asked for.
 FULL_REPLY = 240
 

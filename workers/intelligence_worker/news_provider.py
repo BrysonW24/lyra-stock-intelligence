@@ -32,6 +32,7 @@ class NewsItem:
     category: str  # e.g., 'Earnings', 'Analyst upgrade'
     published_at: datetime
     url: str | None = None
+    whole_summary: str = ""  # Before clip_summary. Only counted from (names_past_the_cut): nobody is shown it, and it is not stored.
 
 
 SUMMARY_LIMIT = 200
@@ -141,6 +142,7 @@ class FinnhubNewsProvider:
                     category=story_category(article.get("headline", "")),
                     published_at=published_at,
                     url=article.get("url"),
+                    whole_summary=str(article.get("summary") or ""),
                 )
                 items.append(item)
             except Exception as e:

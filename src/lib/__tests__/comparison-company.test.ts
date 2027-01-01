@@ -19,7 +19,7 @@ const filed = (symbol: string, change: Partial<CompanyValueRow> = {}): CompanyVa
 const reading = (change: Partial<CompanyReading> = {}): CompanyReading => ({
   readAt: '2026-12-30T20:00:00Z',
   figures: {
-    periodEnd: '2026-09-30', filed: '2026-11-01', revenueGrowth: 12, operatingMargin: 24, grossMargin: null,
+    periodEnd: '2026-09-30', filed: '2026-11-01', form: '10-K', revenueGrowth: 12, operatingMargin: 24, grossMargin: null,
     marginFiling: { accession: ACCESSION, periodEnd: '2026-09-30', filed: '2026-11-01', operating: 24 },
   } as CompanyReading['figures'],
   ...change,
@@ -27,15 +27,15 @@ const reading = (change: Partial<CompanyReading> = {}): CompanyReading => ({
 const at = (symbol: string, close = 50, sample = false) => ({ symbol, close, sample });
 
 describe('the company figures on Compare', () => {
-  it('gives P/E, sales growth and operating margin with the day the year ends', () => {
+  it('gives P/E, sales growth and operating margin with the day the year ends and the report they are from', () => {
     expect(comparedCompanies([at('AAA')], { AAA: filed('AAA') }, { AAA: reading() }, NOW)).toEqual({
-      AAA: { priceToProfit: 25, loss: false, salesGrowth: 12, operatingMargin: 24, yearTo: '2026-09-30' },
+      AAA: { priceToProfit: 25, loss: false, salesGrowth: 12, operatingMargin: 24, yearTo: '2026-09-30', report: { form: '10-K', filed: '2026-11-01' } },
     });
   });
 
   it('says a loss is a loss, and gives no figure for it', () => {
     const { AAA } = comparedCompanies([at('AAA')], { AAA: filed('AAA', { profit_usd: -10 }) }, {}, NOW);
-    expect(AAA).toEqual({ priceToProfit: null, loss: true, salesGrowth: null, operatingMargin: null, yearTo: null });
+    expect(AAA).toEqual({ priceToProfit: null, loss: true, salesGrowth: null, operatingMargin: null, yearTo: null, report: null });
   });
 
   it('finds a share class SEC writes with a dash', () => {

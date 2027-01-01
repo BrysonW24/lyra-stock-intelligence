@@ -73,6 +73,7 @@ import { HomeFootLink, homeWidgets } from '@/components/simple/SimpleHome';
 import { SimpleSetups } from '@/components/simple/SimpleSetups';
 import { SimpleSetupsLines } from '@/components/simple/SimpleSetupsLines';
 import { readHomeWatchReasons } from '@/components/simple/read-watch-reasons';
+import { readPlaces } from '@/lib/research/places-read';
 import { TalkedAbout, withTalk } from '@/components/simple/TalkedAbout';
 import { newsCountsOn } from '@/components/tickers/news-page-href';
 import { readTalkedToday } from '@/lib/news/read-talk';
@@ -123,7 +124,10 @@ export default async function OverviewPage({ searchParams }: { searchParams?: Pr
   const dashboard = getDashboardData();
   const goalRead = readSavedGoal();
   const money = getUserConstraints().catch(() => null);
-  const [data, marketContext, setupStatus, paperAccount, constraints, calendar, intel, user, account, savedGoal, next, sourcedReasons, goalMonths, goalColour, homeIdea, talked] = await Promise.all([
+  // Only a visitor on Look around has these: their Home opens on the sample. The read starts as soon as the lists say it is a visitor,
+  // beside the other reads. Read after them all, it added its whole time to a visitor's wait: 0.6 to 0.8 seconds on the live build (1 Jan 2027).
+  const sample = dashboard.then((read) => (read.lookAround ? wait.read('sample', Promise.all([getSampleBook().catch(() => null), getSampleWatchlist().catch(() => null)])) : null));
+  const [data, marketContext, setupStatus, paperAccount, constraints, calendar, intel, user, account, savedGoal, next, sourcedReasons, goalMonths, goalColour, homeIdea, talked, sampleRead] = await Promise.all([
     wait.read('lists', dashboard),
     wait.read('markets', getMarketContextLive()),
     wait.read('setup', getSetupStatus()),
@@ -153,10 +157,10 @@ export default async function OverviewPage({ searchParams }: { searchParams?: Pr
     wait.read('idea', goalRead.then((saved) => (saved.state === 'saved' ? readHomeIdea(Date.now()) : null))),
     // The names talked about more than usual, for their own card and one reason under Ones to watch. Switched off, nothing is read.
     newsCountsOn() ? wait.read('talked', dashboard.then((read) => (read.mode === 'supabase' && !read.unavailable ? readTalkedToday() : null))) : null,
+    sample,
   ]);
   const watchReasons = withTalk(sourcedReasons, talked);
-  // Only a visitor on Look around has these: their Home opens on the sample.
-  const [sampleBook, sampleNames] = data.lookAround ? await wait.read('sample', Promise.all([getSampleBook().catch(() => null), getSampleWatchlist().catch(() => null)])) : [null, null];
+  const [sampleBook, sampleNames] = sampleRead ?? [null, null];
   // The app's frame reads cookies on every page it draws, so this makes no page slower.
   const jar = await cookies();
   const tour = tourShown(sampleBook ? jar.get(TOUR_BOOK_COOKIE)?.value : undefined);
@@ -244,6 +248,8 @@ export default async function OverviewPage({ searchParams }: { searchParams?: Pr
   const firstGoal = data.mode === 'supabase' && !asked && (ownGoal === 'none' || ownGoal === 'signed_out') ? ownGoal : null;
   // The setup row lists the goal among its steps, except where the card under Your portfolio offers it: Home asks once.
   const setupWithGoal = setupStatus.signedIn && !goalUnread && firstGoal !== 'none' && (savedGoal.state === 'none' || savedGoal.state === 'saved') ? { ...setupStatus, goal: savedGoal.state } : setupStatus;
+  // Not waited for: the card is drawn with its scores and each name's place joins them.
+  const places = data.mode === 'supabase' && !data.unavailable ? readPlaces() : undefined;
   const calm = new Map(
     homeWidgets({
       data,
@@ -259,8 +265,8 @@ export default async function OverviewPage({ searchParams }: { searchParams?: Pr
       comingUpSlot: <SimpleComingUp data={data} events={calendar?.events ?? []} source={calendar?.source ?? 'sample'} unavailable={!calendar || Boolean(calendar.unavailable)} />,
       // The card is drawn at once without its small lines; they join it when the 30 days of closes are read.
       setupsSlot: (
-        <Suspense fallback={<SimpleSetups data={data} sourced={watchReasons.bySymbol} size={ownSize} />}>
-          <SimpleSetupsLines data={data} sourced={watchReasons.bySymbol} size={ownSize} />
+        <Suspense fallback={<SimpleSetups data={data} sourced={watchReasons.bySymbol} size={ownSize} places={places} />}>
+          <SimpleSetupsLines data={data} sourced={watchReasons.bySymbol} size={ownSize} places={places} />
         </Suspense>
       ),
     }).map((widget) => [widget.id, widget]),

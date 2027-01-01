@@ -13,7 +13,7 @@ function Mark({ mark, size }: { mark: SourceMark; size: 30 | 46 }) {
   const shadow = 'shadow-[0_3px_8px_-3px_rgba(14,30,58,0.4)]';
   if (!mark.logo) {
     return (
-      <span className={`inline-grid place-items-center overflow-hidden font-bold text-white ${size === 30 ? 'px-2 text-[12px]' : 'px-[10px] text-[14px]'} ${box} ${shadow}`} style={{ background: mark.tile }}>
+      <span data-keeps-size className={`inline-grid place-items-center overflow-hidden font-bold text-white ${size === 30 ? 'px-2 text-[12px]' : 'px-[10px] text-[14px]'} ${box} ${shadow}`} style={{ background: mark.tile }}>
         {mark.name}
       </span>
     );
@@ -144,7 +144,7 @@ export function WhatItReads({ cards, wall, soloMode }: { cards: SourceCard[]; wa
         What it reads
       </h2>
       <div className="grid items-center lg:grid-cols-[400px_90px_132px_90px_1fr]">
-        <ul className="grid list-none grid-cols-2 gap-[14px]">
+        <ul data-sources className="grid list-none grid-cols-2 gap-[14px]">
           {cards.map((card) => {
             const sample = soloMode && card.sampleInSolo;
             return (
@@ -177,7 +177,7 @@ export function WhatItReads({ cards, wall, soloMode }: { cards: SourceCard[]; wa
                       {card.marks.map((mark) => (
                         <Mark key={mark.name} mark={mark} size={30} />
                       ))}
-                      {card.id === 'news' ? <span className="w-more inline-grid h-[30px] place-items-center rounded-[8px] px-2 text-[12px] font-bold shadow-[0_3px_8px_-3px_rgba(14,30,58,0.4)]">+ more</span> : null}
+                      {card.id === 'news' ? <span data-keeps-size className="w-more inline-grid h-[30px] place-items-center rounded-[8px] px-2 text-[12px] font-bold shadow-[0_3px_8px_-3px_rgba(14,30,58,0.4)]">+ more</span> : null}
                     </span>
                   )}
                 </OpensSheet>
@@ -197,7 +197,7 @@ export function WhatItReads({ cards, wall, soloMode }: { cards: SourceCard[]; wa
         <DownArrow />
         <Wires from={[230, 230, 230]} to={[104, 230, 356]} />
 
-        <ul className="grid list-none grid-cols-3 gap-[10px] lg:grid-cols-1 lg:gap-[14px]">
+        <ul data-outs className="grid list-none grid-cols-3 gap-[10px] lg:grid-cols-1 lg:gap-[14px]">
           <li className={OUT}>
             <svg aria-hidden viewBox="0 0 100 100" className={`h-[58px] w-[58px] lg:h-[72px] lg:w-[72px] ${INK}`}>
               <circle cx="50" cy="50" r="42" fill="none" stroke="#1E63FF" strokeOpacity=".16" strokeWidth="10" />

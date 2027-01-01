@@ -108,13 +108,13 @@ export function ContractRow({ award, names, signedOn, own = false, onOpen }: { a
   const symbol = award.tickers[0];
   return (
     <li className="border-b border-line last:border-0">
-      <button type="button" data-award={award.id} onClick={onOpen} className={`flex min-h-[52px] w-full items-center gap-[12px] py-[12px] text-left hover:bg-well${signedOn ? ' flex-wrap' : ''}`}>
+      <button type="button" data-award={award.id} data-fact-row onClick={onOpen} className={`flex min-h-[52px] w-full items-center gap-[12px] py-[12px] text-left hover:bg-well${signedOn ? ' flex-wrap' : ''}`}>
         {own ? null : symbol ? <LogoTile symbol={symbol} name={companyOf(award, names)} /> : <IconTile icon={Landmark} group="discover" row />}
-        <span className="min-w-0 flex-1 break-words">
+        <span data-row-words className="min-w-0 flex-1 break-words">
           <span className="line-clamp-2 text-body font-semibold leading-[1.3] text-ink">{awardTitle(award, names)}</span>
           <span className="mt-[2px] block text-xs text-ink-3">{[own ? '' : symbol || award.agency, startWords(award)].filter(Boolean).join(' · ')}</span>
         </span>
-        <span className="max-w-[36%] break-words text-right font-mono text-body font-semibold tabular-nums text-ink">{amountWithCode(award)}</span>
+        <span data-row-figure className="max-w-[36%] break-words text-right font-mono text-body font-semibold tabular-nums text-ink">{amountWithCode(award)}</span>
         {signedOn ? <DayMarkLine word="New" day={signedOn} heard={heardFor(signedOn)} /> : null}
       </button>
     </li>

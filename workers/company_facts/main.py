@@ -425,11 +425,27 @@ def _reaches(submissions: dict[str, Any], listed: list[dict[str, str]], since: s
     return not older or min((f["filed"] for f in listed), default="9999") <= since
 
 
+def left_empty(rows: dict[str, dict[str, Any]]) -> bool:
+    """The company was read and its insiders' row was stored with nothing in it. Until January 2027 that was stored for
+    every foreign company, whatever its insiders had filed; nothing stores it now. A ticker SEC does not tie to one
+    company has all four facts empty, and is not this."""
+    insiders_row = rows.get("insiders")
+    return insiders_row is not None and insiders_row.get("value") is None and (rows.get("sits") or {}).get("value") is not None
+
+
 def due(names: dict[str, int], stored: dict[str, dict[str, dict[str, Any]]], now: datetime) -> list[str]:
-    """The names to read now: never read first, then the longest ago, none read within REFRESH_DAYS."""
+    """The names to read now: those whose insiders were left empty, whenever they were read; then the never read and
+    the longest ago, none of them read within REFRESH_DAYS. A page that shows a purchase must not wait a week beside
+    "not read yet"."""
     fresh = (now - timedelta(days=REFRESH_DAYS)).isoformat()
     last = {name: max((str(row["read_at"]) for row in stored.get(name, {}).values()), default="") for name in names}
-    return sorted((name for name in names if last[name] < fresh), key=lambda name: (last[name], name))[:MAX_NAMES]
+
+    def oldest_first(name: str) -> tuple[str, str]:
+        return last[name], name
+
+    owed = sorted((name for name in names if left_empty(stored.get(name, {}))), key=oldest_first)
+    rest = sorted((name for name in names if last[name] < fresh and name not in owed), key=oldest_first)
+    return [*owed, *rest][:MAX_NAMES]
 
 
 def run(

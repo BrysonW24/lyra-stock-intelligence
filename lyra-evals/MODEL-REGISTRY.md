@@ -76,6 +76,9 @@ company ranking (`src/lib/research/rank.ts`).
 
 1. **What counts as a reading.** Only the fixed ones: the monitor from 20 separate finished picks, and the
    forward test at 6, 12, 24 and 48 separate periods. Nothing between them changes a decision, good or bad.
+   A saved day is tested on the newest row known before the next New York session opened. A correction made in
+   time is read, and a later one never is, as by then a price was known (1 January 2027, before any period had
+   finished; until then no correction was read). A correction made under other rules is not read either.
 2. **A failed reading.** The monitor finds probabilities no better than the base rate, or the forward test
    says "behind". The monitor measures this by the Brier score against always saying the base rate, and the
    nightly job goes red. From that day it orders and recommends nothing until the owner decides. The result stays

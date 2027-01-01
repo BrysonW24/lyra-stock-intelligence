@@ -39,6 +39,14 @@ describe('what opens behind a dot', () => {
     expect(story.source).toEqual({ label: 'Open the filing at SEC', href: 'https://www.sec.gov/notice' });
   });
 
+  it('opens on the results when a newer purchase shares their dot', () => {
+    const story = one([...whatIsNew([buy('2026-12-17')]), results('2026-12-10T21:20:00Z')]);
+    expect(story.title).toBe('Sales up 22% on a year earlier');
+    expect(story.when).toBe('Announced Thu 10 Dec, 4:20pm New York · US$412m');
+    expect(story.days.find(({ marked }) => marked)?.day).toBe('2026-12-11');
+    expect(story.others.map(({ title }) => title)).toEqual(['An officer bought shares']);
+  });
+
   it('before the close it sits on its own day and gives no reason', () => {
     const story = one([results('2026-12-10T12:05:00Z')]);
     expect(story.why).toBeUndefined();

@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { CircleAlert, Newspaper, RotateCw, Sparkles } from 'lucide-react';
 import { AgreeCard, FactsCard, MovedCard, NextCard, StoryOutline, YoursCard, sourceNames, sourceWords } from '@/components/market-story/StoryCards';
+import { NewsCutPicture, NewsReadCard, isCutDay } from '@/components/market-story/NewsCut';
 import { NewsShareCard } from '@/components/market-story/NewsShareCard';
 import { DisputedReports } from '@/components/market-story/HeadlineLinks';
 import { ScoreLabel } from '@/components/track-record/ScoreLabel';
@@ -36,6 +37,10 @@ function toldDay(snapshot: StoryPayload['snapshot']): string | undefined {
   const session = figuresSession(snapshot);
   return session ? sessionLine(session.closed ? { date: session.date } : session) : undefined;
 }
+
+/** The gaps in the news that are told in words, each once: what could not be read. A day cut at its limit is drawn instead. */
+const gapWords = (notes: StoryPayload['newsNotes'], timeZone: string): string[] =>
+  [...new Set((notes ?? []).filter((note) => !isCutDay(note)).map((note) => noteText(note, timeZone)))];
 
 type Loaded = { state: 'loading' } | { state: 'error' } | { state: 'ready'; payload: StoryPayload; timeZone: string; held: string[]; watched: string[] };
 type Explained = { lines: Array<Fact & { authored: boolean }>; timeZone: string };
@@ -176,7 +181,9 @@ export function MarketStoryCard({ full = false }: { full?: boolean }) {
                 <NextCard beat={beat('next')} timeZone={story.timeZone} today={localDayIso(new Date(loaded.payload.now), story.timeZone)} />
                 {/* Your names are told by their score. On Home the line is in the page's foot. */}
                 {story.beats.some((each) => each.facts.some((fact) => fact.kind === 'name_read' && typeof fact.values.score === 'number')) && <ScoreLabel />}
-                {story.notes.map((note) => (
+                {/* Days cut at the limit are listed by day. Any other gap keeps its own line: not reading and stopping are never mixed. */}
+                <NewsReadCard days={(loaded.payload.newsNotes ?? []).filter(isCutDay)} timeZone={story.timeZone} />
+                {gapWords(loaded.payload.newsNotes, story.timeZone).map((note) => (
                   <p key={note} className="text-xs text-ink-2">{note}</p>
                 ))}
                 <DisputedReports reports={story.disputed} zone={story.timeZone} />
@@ -217,10 +224,8 @@ export function MarketStoryCard({ full = false }: { full?: boolean }) {
   const from = [...new Set(lines.flatMap(sourceNames))];
   const newsNotes = loaded.state === 'ready' ? loaded.payload.newsNotes ?? [] : [];
   // A list that stops at its limit is said once here, however many days it was reached on.
-  const cut = newsNotes.find((note) => note.kind === 'cut');
-  const gaps = loaded.state === 'ready'
-    ? [...newsNotes.filter((note) => note.kind !== 'cut').map((note) => noteText(note, loaded.timeZone)), ...(cut && lines.length > 0 ? [`Lyra checked the latest ${cut.limit} headlines of a busy day, so an earlier one can be missing.`] : [])]
-    : [];
+  const cut = lines.length > 0 ? newsNotes.find(isCutDay) : undefined;
+  const gaps = loaded.state === 'ready' ? gapWords(newsNotes, loaded.timeZone) : [];
   const sub =
     loaded.state === 'loading'
       ? 'Reading what Lyra has stored'
@@ -243,9 +248,10 @@ export function MarketStoryCard({ full = false }: { full?: boolean }) {
             <p key={fact.id} data-story-line className="text-body leading-snug text-ink">{fact.text}</p>
           ))}
           {from.length > 0 ? <p data-story-from className="mt-[4px] text-xs text-ink-3">{`${from.length > 1 ? 'Sources' : 'Source'}: ${from.join(', ')}`}</p> : null}
-          {[...new Set(gaps)].map((note) => (
+          {gaps.map((note) => (
             <p key={note} className="mt-[4px] text-xs text-ink-2">{note}</p>
           ))}
+          {cut ? <NewsCutPicture limit={cut.limit} /> : null}
         </>
       ) : null}
     </SimpleSection>

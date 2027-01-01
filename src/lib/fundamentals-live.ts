@@ -3,10 +3,11 @@
  * `fundamental_snapshots` (Finnhub company profile and basic financials), with where it came from and when.
  *
  * Read only, server side. Units are the worker's (workers/fundamentals_worker/fundamentals_provider.py):
- * market cap in billions of US dollars (left out when nothing says it is in dollars), growth and margins already in percent, ratios as plain numbers.
+ * growth and margins already in percent, ratios as plain numbers. The supplier's market cap is stored and not read here:
+ * a stock's pages give one size, the one from its own SEC share count (src/lib/sec/company-value.ts).
  * Nothing here is recomputed: the screen formats what was stored.
  */
-import { checkedCap, listedInUsd } from '@/lib/market/cap-currency';
+import { plainSourceName } from '@/lib/market/cap-currency';
 import { multiplesSince } from '@/lib/price-context';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 
@@ -20,9 +21,10 @@ export interface TickerFundamentals {
   symbol: string;
   /** The day the snapshot is for (YYYY-MM-DD). */
   snapshotDate: string;
-  marketCapBillions: number | null;
-  /** Why the market cap, or every figure a share price sets, is left out, in one sentence. Absent or null when nothing was left out. */
-  marketCapNote?: string | null;
+  /** Never filled: no page shows the supplier's size. Ask's sample rows still name it. */
+  marketCapBillions?: null;
+  /** Why every ratio a share price sets is left out, in one sentence. Absent when nothing was left out. */
+  ratiosNote?: string;
   revenueGrowthPct: number | null;
   grossMarginPct: number | null;
   operatingMarginPct: number | null;
@@ -48,7 +50,6 @@ export type FundamentalsRead =
 export interface FundamentalsRow {
   symbol?: string | null;
   snapshot_date?: string | null;
-  market_cap?: number | string | null;
   revenue_growth_yoy?: number | string | null;
   gross_margin?: number | string | null;
   operating_margin?: number | string | null;
@@ -63,7 +64,7 @@ export interface FundamentalsRow {
 }
 
 const COLUMNS =
-  'symbol,snapshot_date,market_cap,revenue_growth_yoy,gross_margin,operating_margin,eps_growth,pe,forward_pe,price_to_sales,ev_to_ebitda,source_name,source_url,read_at';
+  'symbol,snapshot_date,revenue_growth_yoy,gross_margin,operating_margin,eps_growth,pe,forward_pe,price_to_sales,ev_to_ebitda,source_name,source_url,read_at';
 
 /** numeric columns arrive as strings from PostgREST; anything not a finite number is "not read". */
 function num(value: number | string | null | undefined): number | null {
@@ -88,16 +89,14 @@ function safeUrl(url: string | null | undefined): string | null {
   }
 }
 
-export function mapFundamentalsRow(row: FundamentalsRow, listed: Record<string, boolean> = {}): TickerFundamentals | null {
+export function mapFundamentalsRow(row: FundamentalsRow): TickerFundamentals | null {
   if (!row.symbol || !row.snapshot_date) return null;
   const day = row.snapshot_date.slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
-  const cap = checkedCap(row, listed);
+  const sourceName = plainSourceName(row.source_name);
   const fundamentals: TickerFundamentals = {
     symbol: row.symbol.toUpperCase(),
     snapshotDate: day,
-    marketCapBillions: num(cap.marketCap),
-    marketCapNote: cap.note,
     revenueGrowthPct: num(row.revenue_growth_yoy),
     grossMarginPct: num(row.gross_margin),
     operatingMarginPct: num(row.operating_margin),
@@ -106,11 +105,11 @@ export function mapFundamentalsRow(row: FundamentalsRow, listed: Record<string, 
     forwardPe: num(row.forward_pe),
     priceToSales: num(row.price_to_sales),
     evToEbitda: num(row.ev_to_ebitda),
-    source: cap.sourceName ? { name: cap.sourceName, url: safeUrl(row.source_url), readAt: row.read_at ?? null } : null,
+    source: sourceName ? { name: sourceName, url: safeUrl(row.source_url), readAt: row.read_at ?? null } : null,
   };
   // A row of blanks is not a snapshot: say "none" rather than draw a panel of dashes.
   const figures = [
-    fundamentals.marketCapBillions, fundamentals.revenueGrowthPct, fundamentals.grossMarginPct, fundamentals.operatingMarginPct,
+    fundamentals.revenueGrowthPct, fundamentals.grossMarginPct, fundamentals.operatingMarginPct,
     fundamentals.epsGrowthPct, fundamentals.pe, fundamentals.forwardPe, fundamentals.priceToSales, fundamentals.evToEbitda,
   ];
   return figures.some((value) => value !== null) ? fundamentals : null;
@@ -125,10 +124,10 @@ export const GROWTH_DAYS = 120;
  */
 function withoutOldPrices(f: TickerFundamentals, now: Date): TickerFundamentals {
   if (f.snapshotDate >= multiplesSince(now)) return f;
-  const had = [f.marketCapBillions, f.pe, f.forwardPe, f.priceToSales, f.evToEbitda].some((value) => value !== null);
+  const had = [f.pe, f.forwardPe, f.priceToSales, f.evToEbitda].some((value) => value !== null);
   return {
-    ...f, marketCapBillions: null, pe: null, forwardPe: null, priceToSales: null, evToEbitda: null,
-    marketCapNote: had ? 'Market cap and price ratios are left out because the last read is more than a week old.' : f.marketCapNote,
+    ...f, pe: null, forwardPe: null, priceToSales: null, evToEbitda: null,
+    ...(had ? { ratiosNote: 'Price ratios are left out because the last read is more than a week old.' } : {}),
   };
 }
 
@@ -145,7 +144,7 @@ export async function getTickerFundamentals(symbol: string, now = new Date()): P
       .limit(1);
     if (error) return { status: 'unavailable' };
     const row = (data as FundamentalsRow[] | null)?.[0];
-    const fundamentals = row ? mapFundamentalsRow(row, await listedInUsd(supabase, [row])) : null;
+    const fundamentals = row ? mapFundamentalsRow(row) : null;
     if (!fundamentals) return { status: 'none' };
     const day = fundamentals.snapshotDate;
     if (now.getTime() - Date.parse(day) > GROWTH_DAYS * 86_400_000) return { status: 'old', day };

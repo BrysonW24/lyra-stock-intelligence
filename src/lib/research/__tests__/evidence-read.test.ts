@@ -18,7 +18,7 @@ const NOW = new Date('2026-12-30T22:30:00Z');
 const SYMBOLS = ['A', 'B', 'C', 'D', 'E', 'F'];
 const WHOLE: StoredFactors = {
   symbols: SYMBOLS,
-  scores: SYMBOLS.map((symbol, i) => ({ symbol, candle_time: '2026-12-30T20:30:00Z', final_score: i })),
+  scores: SYMBOLS.map((symbol, i) => ({ symbol, scored_day: '2026-12-30', score: i })),
   company: [], funds: [], insiders: [], research: [], sessions: new Map(), news: [], industries: [], closes: [],
 };
 

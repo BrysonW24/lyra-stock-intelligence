@@ -17,6 +17,9 @@ What these pin, by module:
 """
 
 from datetime import date, datetime, timezone
+from types import SimpleNamespace
+
+import pytest
 
 from workers.stock_scanner.cgt_radar import CgtNotice, cgt_notices_for, compose_cgt_notice
 from workers.stock_scanner.digest_job import aud_terms_line
@@ -37,6 +40,7 @@ from workers.stock_scanner.rba_decision_job import (
     ParsedDecision,
 )
 from workers.stock_scanner.review_job import benchmark_line
+from workers.stock_scanner.supabase_repo import SupabaseRepository
 
 
 def utc(y: int, m: int, d: int, hour: int = 22) -> datetime:
@@ -143,15 +147,29 @@ class TestDecisionComposer:
             ParsedDecision(action="held", rate_pct=3.85), audusd=(0.6520, 0.6534)
         )
         assert title == "RBA holds at 3.85%"
-        assert "held at 3.85%" in body
-        assert "0.6520 to 0.6534" in body
-        assert "Source: RBA" in body
+        # Word for word: macro-cgt-types.test.ts checks that a push message has room for this body.
+        assert body == (
+            "Decision at 2:30pm Sydney: the cash rate target was held at 3.85%.\n"
+            "AUD/USD moved 0.6520 to 0.6534 since just before the announcement (+0.21%), "
+            "so USD holdings are worth about 0.21% less in AUD terms.\n"
+            "Full statement: rba.gov.au/media-releases. Sources: RBA for the rate, Yahoo Finance for the dollar."
+        )
+
+    def test_without_a_dollar_move_only_the_reserve_bank_is_credited(self):
+        _, body = compose_decision_alert(ParsedDecision(action="held", rate_pct=3.85), None)
+        assert body.endswith("Source: RBA.")
+        assert "Yahoo" not in body
 
     def test_unparsed_alert_claims_no_number(self):
         title, body = compose_decision_alert(None, audusd=None)
         assert title == "RBA decision is out"
         assert "%" not in title
         assert "no number is quoted" in body
+
+    def test_a_statement_that_could_not_be_read_is_credited_for_the_decision_not_a_rate(self):
+        _, body = compose_decision_alert(None, audusd=(0.6520, 0.6534))
+        assert body.endswith("Sources: RBA for the decision, Yahoo Finance for the dollar.")
+        assert "for the rate" not in body
 
     def test_cut_title(self):
         title, _ = compose_decision_alert(ParsedDecision(action="cut", rate_pct=3.60), None)
@@ -275,6 +293,46 @@ class TestEnrichmentLines:
     def test_benchmark_line_omitted_without_history(self):
         assert benchmark_line(SnapshotRepo({}, {}), utc(2026, 7, 1), 4.1) is None
 
+    @pytest.mark.parametrize(
+        ("start", "index"),
+        [
+            (utc(2026, 1, 1, 0), None),  # the first reading saved is July's: not where the year began
+            (utc(2026, 7, 15, 0), "+10.0%"),
+            (utc(2026, 10, 1, 0), "+5.0%"),
+        ],
+    )
+    def test_benchmark_line_needs_a_reading_from_the_start_of_the_window(self, start, index):
+        readings = [(utc(2026, 7, 17), 6000.0), (utc(2026, 10, 1), 6285.7), (utc(2026, 12, 30), 6600.0)]
+
+        class Query:
+            """The snapshots table, honouring the times and the order asked for."""
+
+            def __init__(self):
+                self.rows = readings
+
+            def gte(self, _column, value):
+                self.rows = [row for row in self.rows if row[0] >= datetime.fromisoformat(value)]
+                return self
+
+            def lte(self, _column, value):
+                self.rows = [row for row in self.rows if row[0] <= datetime.fromisoformat(value)]
+                return self
+
+            def order(self, _column, desc):
+                self.rows = sorted(self.rows, reverse=desc)
+                return self
+
+            def __getattr__(self, _name):
+                return lambda *_a, **_k: self
+
+            def execute(self):
+                return SimpleNamespace(data=[{"payload": {"sp500_price": price}} for _at, price in self.rows[:1]])
+
+        repo = SupabaseRepository.__new__(SupabaseRepository)
+        repo.client = SimpleNamespace(table=lambda _name: Query())
+        line = benchmark_line(repo, start, portfolio_pct=12.0)
+        assert line is None if index is None else f"over the same window: {index}." in line
+
     def test_aud_terms_combine(self):
         # AUD fell 1.9% -> USD holdings worth ~1.94% more in AUD terms on top of +1.2%.
         repo = SnapshotRepo({"audusd_price": 0.6712}, {"audusd_price": 0.6584})
@@ -301,3 +359,23 @@ class TestCgtAnniversaryIsTheCalendarDate:
         title, body = compose_cgt_notice(notice)
         assert "anniversary today" in title
         assert "from the day after" in body
+
+
+class TestDaysAndTimesReadAsPeopleSayThem:
+    def test_a_day_has_no_zero_in_front(self):
+        (earnings,) = earnings_notices([{"event_type": "earnings", "ticker": "NVDA", "event_date": "2027-01-05", "title": "NVDA earnings"}], {"NVDA"}, date(2027, 1, 4))
+        assert "NVDA earnings lands on 5 Jan (US reporting time)." in earnings.body
+        (ipo,) = ipo_notices([{"symbol": "NEWCO", "company_name": "NewCo", "ipo_date": "2027-01-05", "exchange": "NASDAQ", "status": "upcoming"}], date(2027, 1, 4))
+        assert "NewCo lists on NASDAQ on 5 Jan." in ipo.body
+        assert "anniversary on 5 Jan 2027, 7 days from now" in compose_cgt_notice(CgtNotice("pos-1", "AVGO", "7d", date(2027, 1, 5), 7, 49.3))[1]
+        (minutes,) = macro_companions_for(date(2027, 2, 23))
+        assert minutes.body.startswith("Minutes of the 9 February Monetary Policy Board meeting")
+
+    def test_a_time_in_sydney_is_not_called_aest_in_summer(self):
+        # Sydney is on daylight time on all three of these days, an hour ahead of AEST.
+        titles = [macro_companions_for(day)[0].title for day in (date(2027, 2, 9), date(2027, 2, 10), date(2027, 2, 23))]
+        assert titles == [
+            "RBA decision day: announcement 2:30pm Sydney time",
+            "RBA Chart Pack out 11:30am Sydney time",
+            "RBA minutes drop 11:30am Sydney time",
+        ]

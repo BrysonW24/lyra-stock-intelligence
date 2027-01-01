@@ -1,0 +1,9 @@
+{
+  "title": "The ranking's test reads a mistake put right in time",
+  "highlights": [
+    "When a saved day of the company ranking is corrected before the next New York session opens, the forward test now uses the corrected figures.",
+    "A correction made later is counted and never used, because by then a price was already known.",
+    "Nothing on screen changes, and no result had been read before this rule was written."
+  ],
+  "bump": "patch"
+}

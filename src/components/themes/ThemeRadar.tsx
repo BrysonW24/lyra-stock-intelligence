@@ -217,7 +217,7 @@ export function ThemeRadar({ themes, day, newest = [], turning = { status: 'none
             <li key={event.id} className="border-b border-line last:border-0">
               <details>
                 {/* The render's row: what happened, then the theme and who put the money in, then the day. The full story and its source open under it. */}
-                <summary className="flex min-h-11 cursor-pointer list-none items-center gap-[12px] py-[10px] hover:bg-well [&::-webkit-details-marker]:hidden">
+                <summary data-day-row className="flex min-h-11 cursor-pointer list-none items-center gap-[12px] py-[10px] hover:bg-well [&::-webkit-details-marker]:hidden">
                   <IconTile group="discover" icon={Banknote} row />
                   <span className="min-w-0 flex-1 break-words">
                     <span className="block text-body font-semibold leading-tight text-ink">

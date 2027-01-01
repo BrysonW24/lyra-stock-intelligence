@@ -437,7 +437,7 @@ export function TrackRecordView({ mine = false }: { mine?: boolean } = {}) {
   const pretendTrades = <PretendTradesCard read={pretend.read} onRetry={pretend.retry} mine={mine} />;
 
   return (
-    <div className={`mx-auto max-w-3xl space-y-[12px] pb-28 xl:pb-6 ${test || state === 'loading' ? 'xl:max-w-none' : ''}`}>
+    <div data-follows-text className={`mx-auto max-w-3xl space-y-[12px] pb-28 xl:pb-6 ${test || state === 'loading' ? 'xl:max-w-none' : ''}`}>
       <PageHeader title={TITLE} sub={calibration ? flagsWhen(calibration) : UNDER_TITLE} />
 
       {state === 'loading' && <RecordOutline />}
@@ -540,7 +540,7 @@ export function TrackRecordView({ mine = false }: { mine?: boolean } = {}) {
                       const month = group.horizons.find((row) => row.horizon === '20d');
                       return (
                         <section key={group.signalStatus} aria-label={label}>
-                          <h3 className="flex items-baseline justify-between gap-3 text-sub font-semibold text-ink">
+                          <h3 data-name-row="first" className="flex items-baseline justify-between gap-3 text-sub font-semibold text-ink">
                             <span>{label}</span>
                             <span className="shrink-0 text-xs font-normal text-ink-3">
                               {setups(group.totalRows)}

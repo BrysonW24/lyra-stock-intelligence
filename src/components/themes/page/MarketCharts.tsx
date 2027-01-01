@@ -132,7 +132,7 @@ export function SignedBars({ rows, small = false }: { rows: readonly { name: str
     <ul className="grid grid-cols-2 text-center">
       {rows.map(({ name, value, look }) => (
         <li key={name}>
-          <span className="relative block h-[120px]">
+          <span data-keeps-size className="relative block h-[120px]">
             <span aria-hidden className="absolute inset-x-0 h-px bg-ink-3" style={{ top: `${24 + up * scale}px` }} />
             <span aria-hidden className={`absolute left-[28%] right-[28%] ${look} ${value < 0 ? 'rounded-b-[4px]' : 'rounded-t-[4px]'}`} style={{ top: `${24 + (value < 0 ? up : up - value) * scale}px`, height: `${Math.abs(value) * scale}px` }} />
             <b className="absolute inset-x-0 text-sub tabular-nums text-ink" style={{ top: `${value < 0 ? 26 + (up - value) * scale : 24 + (up - value) * scale - 22}px` }}>{perHundred(value)}</b>
@@ -171,7 +171,7 @@ export function Counts({ chart }: { chart: Of<'counts'> }) {
   return (
     <ul className="grid gap-[12px] text-sub">
       {chart.rows.map(({ name, count, slot }) => (
-        <li key={name} className="grid grid-cols-[74px_minmax(0,1fr)_60px] items-center gap-[8px]">
+        <li key={name} data-pair-row="bar" className="grid grid-cols-[74px_minmax(0,1fr)_60px] items-center gap-[8px]">
           <b className="text-ink">{name}</b>
           <span aria-hidden className="flex max-w-[260px] gap-[3px]">{Array.from({ length: chart.of }, (_, at) => <span key={at} className={`h-[13px] min-w-0 flex-1 rounded-[3px] ${at < count ? BG[slot] : 'border border-line-strong'}`} />)}</span>
           <b className="whitespace-nowrap text-right tabular-nums text-ink">{count} of {chart.of}</b>

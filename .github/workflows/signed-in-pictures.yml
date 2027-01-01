@@ -104,7 +104,7 @@ jobs:
             echo "Made-up accounts and rows only. Prices on Home, Portfolio, Watchlist and the stock page are whatever the price source answered during the run."
           } | tee signed-in-pictures/READ-ME.txt >> "$GITHUB_STEP_SUMMARY"
           cat signed-in-pictures/READ-ME.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: ${{ matrix.folder }}
@@ -112,7 +112,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
       # Why a screen would not load. A job cut by its time limit is cancelled, not failed, so both are named.
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure() || cancelled()
         with:
           name: ${{ matrix.folder }}-failures

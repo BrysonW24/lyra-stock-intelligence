@@ -80,6 +80,14 @@ describe('runForwardTest', () => {
     expect(answer.readings[0]).toMatchObject({ verdict: 'too early', from: '2026-01-05', periods: 2, firstReadingAt: 6, readAt: null });
   });
 
+  it('says how many corrections it read and how many came too late', async () => {
+    const all = history(1, 5);
+    const again = (symbol: string, saved_at: string): Row => ({ ...all.ranking_factor_days.find((row) => row.symbol === symbol)!, revision: 1, saved_at });
+    const days = [...all.ranking_factor_days, again('C00', '2026-01-05T23:30:00Z'), again('C01', '2026-02-20T12:00:00Z')];
+    const answer = await runForwardTest({ db: store({ ...all, ranking_factor_days: days }).db, on: true });
+    expect(answer).toMatchObject({ status: 'read', corrections: { used: 1, leftOut: 1 } });
+  });
+
   it('prints the challenger beside each reading, and counts none of the days from before its rule was written', async () => {
     const answer = await runForwardTest({ db: store(history(2, 5)).db, on: true });
     if (answer.status !== 'read') throw new Error(answer.status);

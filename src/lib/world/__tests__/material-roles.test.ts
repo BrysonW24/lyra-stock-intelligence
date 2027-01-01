@@ -39,6 +39,19 @@ describe('a row on the list', () => {
   });
 });
 
+describe('the buyers and the hedge read on 1 January 2027', () => {
+  // As they show once a second lane has opened each page.
+  const opened = ALL.filter(({ read }) => read.by === 'lyra-source-to-screen').map((each) => ({ ...each, openedAgain: { by: 'lane two', on: '2027-01-02' } }));
+
+  it.each([['Gold', 'WPM'], ['Silver', 'WPM'], ['Nickel', 'TSLA'], ['Crude oil', 'PSX']])('give %s its first buyer', (material, symbol) => {
+    expect(sidesOf(material, [], opened)).toMatchObject({ makes: [], buys: [{ symbol }], hedges: [] });
+  });
+
+  it('give natural gas a maker that hedges ahead', () => {
+    expect(sidesOf('Natural gas', [], opened)).toMatchObject({ makes: [{ symbol: 'EQT' }], hedges: [{ symbol: 'EQT', hedge: 'ahead' }], noHedge: false });
+  });
+});
+
 describe('what a reader sees', () => {
   it('leaves out a page only one lane has opened, however many times', () => {
     expect(shownRoles([row({ openedAgain: null })])).toEqual([]);

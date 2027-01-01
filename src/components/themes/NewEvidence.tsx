@@ -83,7 +83,7 @@ function DayByDay({ week, today, onDay }: { week: EvidenceWeek; today: string; o
   return (
     <section aria-label="Day by day" className={CARD}>
       <h2 className={CARD_TITLE}>Day by day</h2>
-      <ol className="grid grid-cols-7 px-[6px] pb-[12px] pt-[8px]">
+      <ol data-days className="grid grid-cols-7 px-[6px] pb-[12px] pt-[8px]">
         {week.days.map(({ date, companies: out }) => {
           const [weekday, day] = withWeekday(date).split(' ');
           const look = `grid min-h-[92px] w-full content-start justify-items-center gap-[4px] rounded-control py-[6px] text-small text-ink-3 ${date === today ? 'bg-blue-tint' : ''}`;
@@ -116,7 +116,7 @@ function DayByDay({ week, today, onDay }: { week: EvidenceWeek; today: string; o
 function CameOutRow({ one, onOpen }: { one: EvidenceCompany; onOpen: (symbol: string) => void }) {
   return (
     <li className="border-b border-line last:border-b-0">
-      <button type="button" onClick={() => onOpen(one.symbol)} className={`flex min-h-[52px] w-full items-center gap-[12px] py-[8px] text-left ${PRESS}`}>
+      <button type="button" data-day-row onClick={() => onOpen(one.symbol)} className={`flex min-h-[52px] w-full items-center gap-[12px] py-[8px] text-left ${PRESS}`}>
         <EvidenceLogo symbol={one.symbol} name={one.name} size={36} />
         <span className="min-w-0 flex-1 break-words">
           <span className="block text-body font-semibold text-ink">{one.name}</span>
@@ -132,7 +132,7 @@ function CameOutRow({ one, onOpen }: { one: EvidenceCompany; onOpen: (symbol: st
 /** Companies as a grid of logos. `under` is a second line, such as a day. */
 function LogoGrid({ list, onOpen, badge = false, under }: { list: EvidenceCompany[]; onOpen: (symbol: string) => void; badge?: boolean; under?: (one: EvidenceCompany) => ReactNode }) {
   return (
-    <ul className="grid grid-cols-[repeat(auto-fill,minmax(70px,1fr))] gap-x-[4px] gap-y-[12px] px-[12px] pb-[12px] pt-[8px]">
+    <ul data-tight-words data-trend-tiles className="grid grid-cols-[repeat(auto-fill,minmax(70px,1fr))] gap-x-[4px] gap-y-[12px] px-[12px] pb-[12px] pt-[8px]">
       {list.map((one) => (
         <li key={one.symbol} className="min-w-0">
           <button type="button" onClick={() => onOpen(one.symbol)} className={`grid min-h-[64px] w-full content-start justify-items-center gap-[4px] rounded-control text-center text-small leading-[1.25] text-ink-2 ${PRESS}`}>
@@ -153,7 +153,7 @@ function ThemeRows({ themes, onTheme }: { themes: EvidenceTheme[]; onTheme: (slu
   return (
     <section aria-label="One square, one company" className={`${CARD} overflow-hidden`}>
       <div className="grid grid-cols-1 lg:grid-cols-2">
-        <h2 className={`${CARD_TITLE} flex justify-between gap-[8px]`}>
+        <h2 data-name-row="first" className={`${CARD_TITLE} flex justify-between gap-[8px]`}>
           <span>One square, one company</span>
           <span className="whitespace-nowrap">To check</span>
         </h2>
@@ -217,14 +217,14 @@ function HowOld({ theme, today, onOpen }: { theme: EvidenceTheme; today: string;
   return (
     <section aria-label="How old is each source?" className={CARD}>
       <h2 className={CARD_TITLE}>How old is each source?</h2>
-      <div aria-hidden className={`${row} px-[16px] text-small text-ink-2`}><span /><span className="text-center">1 year</span><span /></div>
+      <div aria-hidden data-pair-row className={`${row} px-[16px] text-small text-ink-2`}><span /><span className="text-center">1 year</span><span /></div>
       <ul className="px-[16px] pb-[8px]">
         {list.map((one) => {
           const share = one.published ? Math.min(1, (Date.parse(today) - Date.parse(one.published)) / DAY_MS / SCALE_DAYS) : 0;
           const colour = one.state === 'question' ? 'bg-pending' : one.state === 'old' ? 'bg-accent' : 'bg-teal';
           return (
             <li key={one.symbol}>
-              <button type="button" onClick={() => onOpen(one.symbol)} className={`${row} min-h-11 w-full text-left text-sub ${PRESS}`}>
+              <button type="button" data-pair-row="bar" onClick={() => onOpen(one.symbol)} className={`${row} min-h-11 w-full text-left text-sub ${PRESS}`}>
                 <span className="font-semibold text-ink">{one.symbol}</span>
                 <span aria-hidden className="relative block h-[12px]">
                   <span className="absolute -bottom-[6px] -top-[6px] left-1/2 w-px bg-line-strong" />
@@ -362,7 +362,7 @@ export function NewEvidence({ today, industries, filings, companies: given }: {
           <div className="lg:[&_[aria-label=Back]]:hidden">
             {view ? <PageHeader title="New evidence" sub={view === 'themes' ? `Every theme, ${companies(counts.total)}` : span} onBack={back} /> : <PageHeader title="New evidence" sub={span} backHref="/themes" />}
           </div>
-          <div className={`grid grid-cols-3 gap-[8px]${view === 'themes' ? ' max-lg:hidden' : ''}`}>
+          <div data-stack className={`grid grid-cols-3 gap-[8px]${view === 'themes' ? ' max-lg:hidden' : ''}`}>
             <Tile figure={counts.new} label="New" tone="text-blue-info" />
             <Tile figure={counts.toCheck} label="To check" tone="text-accent" />
             <Tile figure={counts.questions} label={counts.questions === 1 ? 'Question' : 'Questions'} tone="text-pending" onOpen={questions.length ? () => { setBy('theme'); open('questions'); } : undefined} />

@@ -1,10 +1,10 @@
 import type { Page } from '@playwright/test';
-import { biggest, faults, pastCard, rowFaults } from './larger-text-faults';
+import { biggest, brokenFigures, faults, pastCard, pastGlass, rowFaults } from './larger-text-faults';
 import { asReturningVisitor, expect, expectNoCrash, test } from './support';
 
 /**
  * A browser whose reader set its text to twice the usual size. Home, a stock's page and every page under it, Market, How Lyra's AI works, Plan a trade, Sold shares, What's new, Charts, Setup, Radar, Portfolio, the watchlist, Ask,
- * Saved, Updates, Account, Settings, Calculators, Guides, Goal, New listings, Calendar, Small caps, World, Economy, Commodities, signing in, Support, the legal pages, the briefing sign-up and two of Portfolio's own pages grow their words with it, and nothing runs off the side or is cut off by its box. A page that does not follow the setting yet is as it was.
+ * Saved, Updates, Account, Settings, Calculators, Guides, Goal, New listings, Calendar, Small caps, World, Economy, Commodities, Welcome, signing in, Support, the legal pages, the briefing sign-up, Lyra on Telegram, Track record, Well-known investors, Smart Money, Company filings, Supply chains, Themes, New evidence, Compare names, What Lyra found, Insiders and expansion, Company figures and two of Portfolio's own pages grow their words with it, and nothing runs off the side or is cut off by its box. A page that does not follow the setting yet is as it was.
  * An iPhone's own setting is read another way (text-size.test.ts), and needs a real iPhone to check.
  */
 test.use({ launchOptions: { args: ['--blink-settings=defaultFontSize=32'] } });
@@ -52,8 +52,9 @@ for (const width of [320, 375, 430, 1280]) {
       await page.screenshot({ path: `import-shots/larger-text-${path.replace(/\W+/g, '-')}-${info.project.name}-${width}.png`, fullPage: true });
       expect(await largest(page, '.text-sub')).toBe(28);
       expect(await faults(page)).toEqual([]);
-      // A price is never broken in two, and the line beside the score keeps its words in its box.
-      if (path === '/radar') expect(await rowFaults(page)).toEqual([]);
+      // A price is never broken in two or drawn over its ticker, a bell is never left on a line of its own, and the line
+      // beside the score keeps its words in its box.
+      expect(await rowFaults(page)).toEqual([]);
     });
   }
 }
@@ -114,6 +115,12 @@ const ACCOUNT = ['profile', 'notifications', 'schedule', 'messages', 'appearance
 const GUIDES = ['glossary', 'path', 'practice', 'progress', 'topics', 'topics/candle-closes', 'tracks', 'tracks/reading-a-chart', 'lesson/reading-a-chart/1', 'lesson/reading-a-chart/2', 'lesson/how-markets-fit-together/2'].map((page) => `/education/${page}`);
 // What a visitor can open of Goal, and two of Portfolio's own pages. Goal's form, months and limits need an account, so tests/signed-in/larger-text.shots.ts opens those.
 const GOAL = ['/goal', '/goal/pictures', '/goal/why', '/portfolio/after-tax', '/portfolio/index-or-stocks'];
+// One theme, and the parts that between them hold every kind of picture a theme draws. Two open on Lyra's own research: the longer idea, and a theme with no parts.
+const THEMES = ['quantum-computing', 'quantum-computing/idea', 'space-economy',
+  ...['what-it-is', 'what-they-sell', 'market-now', 'where-it-could-go', 'where-it-could-go/all', 'where-the-money-is', 'where-the-money-is/all', 'companies', 'who-runs-them', 'funds', 'money-going-in', 'what-could-go-wrong', 'what-could-go-wrong/all'].map((part) => `quantum-computing/${part}`),
+  ...['what-they-sell', 'where-the-money-is', 'money-going-in', 'what-could-go-wrong'].map((part) => `cybersecurity/${part}`),
+  ...['what-they-sell', 'market-now', 'where-it-could-go', 'money-going-in', 'what-could-go-wrong'].map((part) => `robotics-automation/${part}`),
+  ...['what-they-sell', 'where-the-money-is', 'funds', 'what-could-go-wrong'].map((part) => `semiconductors/${part}`)].map((page) => `/themes/${page}`);
 for (const [paths, widths] of [
   [['/ask', '/saved', '/updates', '/updates/read', '/account', '/settings', '/settings/rules'], [320, 375, 430, 1280]],
   [['/calculators', '/education', '/education/topics/rsi', '/education/lesson/reading-a-chart/4'], [320, 375, 430, 1280]],
@@ -125,6 +132,11 @@ for (const [paths, widths] of [
   [['/market', '/market/technology', '/transparency', ...['can-do', 'can-do/answer', 'can-do/answer/in-ask', 'parts/reads', 'routes', 'routes/ask', 'models', 'models/chat', 'limits', 'limits/trade', 'tests', 'built-first', 'rules', 'measures', 'helpers'].map((page) => `/transparency/${page}`)], [320, 1280]],
   // The forms themselves need the build that knows about accounts, so tests/signed-in/larger-text.shots.ts opens those.
   [['/auth/login', '/auth/signup', '/auth/forgot-pin', '/auth/new-pin', '/support', '/terms', '/privacy', '/disclaimer', '/feedback', '/subscribe'], [320, 1280]],
+  [['/track-record', '/track-record/practice-review', '/investors', '/smart-money', '/filings', '/supply-chain', '/supply-chain/how-to-read', '/supply-chain/space-launch-providers', '/supply-chain/space-launch-providers/two-steps', '/supply-chain/space-launch-providers/two-steps/1'], [320, 375, 430, 1280]],
+  [['/themes', '/themes/new-evidence', '/comparison', '/comparison?name=NVDA', '/findings', '/flows', '/fundamentals'], [320, 375, 430, 1280]],
+  [THEMES, [320, 1280]],
+  [['/intelligence', '/wire', '/briefing', '/story', '/awards', '/emerging-winners', '/emerging-winners/ASTS', '/graph', '/data', '/usage'], [320, 375, 430, 1280]],
+  [['/holdings', '/trades', '/trading', '/paper-bot', '/simulation', '/strategy-lab', '/twin', '/models', '/ai-ops'], [320, 375, 430, 1280]],
   // What a visitor sees of World is its empty pages. The full ones are in tests/signed-in/larger-text.shots.ts.
   [['/world', '/world/links', '/world/then', '/world/mood'], [320]],
   [[...ACCOUNT, ...GUIDES, ...GOAL], [320]],
@@ -185,6 +197,7 @@ for (const width of [320, 375, 1280]) {
       await page.screenshot({ path: `import-shots/larger-text-charts-${tab.replace(' ', '-')}-${info.project.name}-${width}.png`, fullPage: true });
       expect(await faults(page), tab).toEqual([]);
       expect(await pastCard(page), tab).toEqual([]);
+      expect(await brokenFigures(page), tab).toEqual([]);
     }
   });
 
@@ -385,6 +398,62 @@ for (const [name, path, open] of [
   });
 }
 
+// Welcome's title is its largest words, and its cards are glass: words that leave one do not move the page, so their edges are read here.
+for (const width of [320, 375, 430, 768, 1280]) {
+  test(`Welcome holds twice the text at ${width}`, async ({ page }, info) => {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto('/welcome');
+    await expect(page.locator('html')).toHaveAttribute('data-larger-text', '');
+    await page.waitForTimeout(1000);
+    await expectNoCrash(page);
+    await page.screenshot({ path: `import-shots/larger-text-welcome-${info.project.name}-${width}.png`, fullPage: true });
+    expect(await largest(page, '.text-base')).toBe(32);
+    expect(await biggest(page, 'h1')).toBeGreaterThanOrEqual(await biggest(page, 'h2'));
+    // The way in says its words on one line.
+    const way = page.locator('section').first().locator('[data-stack] > a').first();
+    expect(await way.evaluate((one) => {
+      const words = document.createRange();
+      words.selectNodeContents(one.firstChild!);
+      return new Set([...words.getClientRects()].map((line) => Math.round(line.top))).size;
+    })).toBe(1);
+    expect(await faults(page)).toEqual([]);
+    expect(await pastGlass(page)).toEqual([]);
+    for (const more of await page.getByRole('button', { name: /^Show \d+ more in / }).filter({ visible: true }).all()) await more.click({ timeout: 2000 }).catch(() => {});
+    expect(await faults(page), 'with every tool shown').toEqual([]);
+    expect(await pastGlass(page), 'with every tool shown').toEqual([]);
+  });
+
+  test(`Lyra on Telegram holds twice the text at ${width}`, async ({ page }, info) => {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto('/telegram');
+    for (const tab of ['Start', 'Alerts', 'Commands']) {
+      await page.getByRole('navigation', { name: 'Setup type' }).getByRole('link', { name: tab }).click();
+      await expect(page.getByRole('navigation', { name: 'Setup type' }).getByRole('link', { name: tab })).toHaveAttribute('aria-current', 'page');
+      await page.evaluate(() => document.querySelectorAll('details').forEach((one) => { one.open = true; }));
+      await page.screenshot({ path: `import-shots/larger-text-telegram-${tab}-${info.project.name}-${width}.png`, fullPage: true });
+      expect(await biggest(page, 'h1'), tab).toBeGreaterThan(29);
+      expect(await largest(page, '.text-sm'), tab).toBe(28);
+      expect(await faults(page), tab).toEqual([]);
+    }
+  });
+}
+
+for (const path of ['/support', '/terms']) {
+  test(`the support address on ${path} breaks only after its @`, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 844 });
+    await page.goto(path);
+    await expect(page.locator('html')).toHaveAttribute('data-larger-text', '');
+    const gap = page.locator('[data-follows-text] wbr').first();
+    await expect(gap).toBeAttached();
+    // Each half of the address is drawn on one line of its own.
+    expect(await gap.evaluate((one) => [one.previousSibling, one.nextSibling].map((half) => {
+      const words = document.createRange();
+      words.selectNodeContents(half!);
+      return new Set([...words.getClientRects()].map((line) => Math.round(line.top))).size;
+    }))).toEqual([1, 1]);
+  });
+}
+
 test('two boxes side by side go one under the other', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 844 });
   await asReturningVisitor(page);
@@ -397,8 +466,8 @@ test('two boxes side by side go one under the other', async ({ page }) => {
 
 test('a page that does not follow the setting yet keeps its size', async ({ page }) => {
   await asReturningVisitor(page);
-  await page.goto('/support');
+  await page.goto('/visual-library');
   await expect(page.locator('html')).toHaveAttribute('data-larger-text', '');
   await expect(page.locator('[data-follows-text]')).toHaveCount(0);
-  expect(await page.locator('main .text-\\[16px\\]').filter({ visible: true }).first().evaluate((one) => getComputedStyle(one).fontSize)).toBe('16px');
+  expect(await page.locator('main .text-body').filter({ visible: true }).first().evaluate((one) => getComputedStyle(one).fontSize)).toBe('16px');
 });

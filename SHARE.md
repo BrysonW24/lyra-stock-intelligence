@@ -21,7 +21,7 @@ difference at a glance.
 
 ## The two-link message (detailed - the one to send)
 
-> This is Lyra - a research-first scanner that hunts beaten-down tech stocks showing an
+> This is Lyra - a research-first scanner that hunts beaten-down US-listed stocks showing an
 > early turn. It looks for names with RSI resetting up out of oversold, a MACD histogram
 > that is still negative but curling up, and a price sitting near its recent low. A high
 > score means "beaten down and starting to turn", not "breaking out to new highs". It is
@@ -49,7 +49,7 @@ difference at a glance.
 
 ## The short version (one line each)
 
-> Lyra - a scanner for beaten-down tech stocks starting to turn.
+> Lyra - a scanner for beaten-down US-listed stocks starting to turn.
 > - Try it with no sign-up (all on your phone): https://solo.lyra.vivacityai.com.au
 > - Full version with sync, notifications and AI (free AI for 2 weeks): https://lyra.vivacityai.com.au
 

@@ -30,7 +30,7 @@ export function newYorkTime(iso: string): string | null {
 
 /**
  * In the news on the stock page, as mockups/ticker-v3.html draws it (frame 1e): the three newest stories tagged
- * for the name, each with its outlet and when it came out in New York, each opening at the outlet. A headline several
+ * for the name, each with its outlet and when it came out in New York, in words as other pages use the reader's own clock, each opening at the outlet. A headline several
  * outlets ran is one row, with the others one tap down. Only a real
  * web address is ever linked: a story stored with none, or with something that is not one, opens Lyra's own
  * story page instead. A company whose news was read and has no story it is sure of
@@ -97,9 +97,7 @@ export function TickerNews({ signal, news, newsSource, newsReadAt, newsBehind, p
                     {when ? (
                       <>
                         {' · '}
-                        <time dateTime={story.publishedAt} title="New York time">
-                          {when}
-                        </time>
+                        <time dateTime={story.publishedAt}>{when} New York time</time>
                       </>
                     ) : null}
                     {sample ? (
@@ -113,11 +111,11 @@ export function TickerNews({ signal, news, newsSource, newsReadAt, newsBehind, p
                 href={outlet ?? storyHref(story.id, signal.symbol, false, true)}
                 external={outlet !== null}
               />
-              {headlineLinks.length > 0 ? <li className="border-b border-line last:border-b-0"><HeadlineLinks links={headlineLinks} zone="America/New_York" /></li> : null}
+              {headlineLinks.length > 0 ? <li className="border-b border-line last:border-b-0"><HeadlineLinks links={headlineLinks} zone="America/New_York" zoneWords="New York time" /></li> : null}
             </Fragment>
           );
         })}
-        {disputed.length > 0 ? <li className="border-b border-line py-[12px] last:border-b-0"><DisputedReports reports={disputed} zone="America/New_York" /></li> : null}
+        {disputed.length > 0 ? <li className="border-b border-line py-[12px] last:border-b-0"><DisputedReports reports={disputed} zone="America/New_York" zoneWords="New York time" /></li> : null}
         {behind}
         {/* Only US companies' stories are counted by day. */}
         {newsCountsOn() && !sample && tradingCurrency(signal.symbol) === 'USD' ? <PlainRow tall name="How loud it is, day by day" href={newsPageHref(signal.symbol)} chevron /> : null}

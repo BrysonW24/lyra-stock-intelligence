@@ -52,9 +52,9 @@ function BandRow({ band, colour }: { band: FlagBand; colour: keyof typeof COLOUR
   const of = band.againstAverage;
   return (
     <span className="grid gap-[6px] text-sub text-ink-2">
-      <span className="flex justify-between gap-[8px]">
+      <span data-name-row="first" className="flex justify-between gap-[8px]">
         <span>{band.label}</span>
-        <span className="whitespace-nowrap font-semibold tabular-nums text-ink">{of ? times(of.beat, of.measured) : noCount(band)}</span>
+        <span data-whole-line className="whitespace-nowrap font-semibold tabular-nums text-ink">{of ? times(of.beat, of.measured) : noCount(band)}</span>
       </span>
       {enough(of) ? (
         <span aria-hidden data-band-bar className="relative block h-[8px] rounded-full bg-track">
@@ -212,7 +212,7 @@ function FlagRow({ flag, year }: { flag: MeasuredFlag; year: string }) {
   const tone = roundsToNothing(flag.returnPct) ? 'text-ink-3' : flag.returnPct > 0 ? 'text-positive' : 'text-negative-soft';
   return (
     <li className="border-t border-line first:border-t-0">
-      <Link href={`/tickers/${encodeURIComponent(flag.symbol)}`} prefetch={false} className="flex min-h-[52px] items-center gap-[12px] py-[6px] transition hover:bg-panel">
+      <Link href={`/tickers/${encodeURIComponent(flag.symbol)}`} prefetch={false} data-name-row className="flex min-h-[52px] items-center gap-[12px] py-[6px] transition hover:bg-panel">
         <LogoTile symbol={flag.symbol} />
         <span className="min-w-0 flex-1">
           <span className="block break-words text-body font-semibold text-ink">{flag.symbol}</span>

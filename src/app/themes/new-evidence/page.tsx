@@ -18,7 +18,7 @@ export default async function NewEvidencePage() {
   const [data, zone, filings] = await Promise.all([getDashboardData(), savedZone(), readFilingQuestions(companies)]);
   return (
     <AppShell data={data}>
-      <div className="grid min-w-0 grid-cols-1 gap-[12px] pb-28 xl:pb-6">
+      <div data-follows-text className="grid min-w-0 grid-cols-1 gap-[12px] pb-28 xl:pb-6">
         <NewEvidence today={localDayIso(new Date(), zone)} industries={industries} filings={filings} />
       </div>
     </AppShell>

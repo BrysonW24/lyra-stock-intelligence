@@ -56,7 +56,7 @@ export function PractisedFirst({ trade, now = new Date() }: { trade: PretendTrad
     <div data-practised className="mb-[12px] space-y-[8px] rounded-control bg-panel p-[12px]">
       <Tag>Pretend money</Tag>
       <div>
-        <p className="flex items-baseline justify-between gap-[12px]">
+        <p data-name-row={own ? 'first' : undefined} className="flex items-baseline justify-between gap-[12px]">
           <b className="min-w-0 break-words text-body font-semibold text-ink">You practised {trade.symbol} first</b>
           {own ? <span className={`shrink-0 font-mono text-body font-semibold tabular-nums ${tone}`}>{own.text}</span> : null}
         </p>

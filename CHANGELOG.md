@@ -6,6 +6,128 @@ All notable changes to Lyra are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.1278.13] - 2027-01-01
+
+A fault that stopped the site from building is mended.
+
+### Changed
+
+- Lyra's own test questions for Ask were missing one new list, and the site's build refused it. The list is there now. Nothing you see changes.
+
+## [0.1278.12] - 2027-01-01
+
+Practice alerts: a fault that stopped the site from building is mended.
+
+### Changed
+
+- The practice alerts feed reads each request as it did before. One line was written in a way the site's build refused, so the release did not go out; it is written plainly now and nothing you see changes.
+
+## [0.1278.11] - 2027-01-01
+
+Ask gives the ABS and RBA dates the Calendar page shows.
+
+### Changed
+
+- Asked what is on the calendar, Ask could say nothing was dated while the Calendar page showed Australian inflation figures. Ask now reads the same published ABS and RBA dates, each with its source and the day it was read.
+- Ask no longer gives the date its hand-kept catalyst list was last updated as the date the calendar was read.
+
+## [0.1278.10] - 2027-01-01
+
+Insider filings of foreign companies are read.
+
+### Changed
+
+- Lyra now reads the insider filings of companies based outside the US, such as TSMC, Arm and Spotify. Since March 2026 the insiders of many of them have had to file with SEC. Some countries are excused. Each company is read within a week.
+- Where Lyra has not read a company's insider filings yet, What Lyra has read says Not read yet. It used to say none were held.
+- Where a company's insiders file nothing with SEC, it says so, and the ranking does not count that as a year without trades.
+
+## [0.1278.9] - 2027-01-01
+
+Theme evidence for nearly every company.
+
+### Changed
+
+- A company in no theme is now placed by how its industry has moved, so 94 of 98 companies have this evidence, up from 43.
+- Companies in the same theme or on the same supply chain link now share a place. Before, the one that fell most was placed highest.
+- The ranking's places change with this, and its track record starts counting again.
+
+## [0.1278.8] - 2027-01-01
+
+Prices stay whole at the largest text size.
+
+### Changed
+
+- On a phone set to a much larger text size, a price in Today's scan is no longer broken over two lines. Where it does not fit beside the ticker it takes the next line, at the right.
+- The line under the score ("A reading list...") now grows with its words, so it no longer runs into the words above it or out of its card. This holds on Home too.
+
+## [0.1278.7] - 2027-01-01
+
+Ask ranks companies when you ask in everyday words.
+
+### Changed
+
+- Rank the whole database over three years now gets the ranking. It used to get an answer that Lyra had no data.
+- Where does TSMC rank? now gives Taiwan Semiconductor's place. A company is known by what people call it.
+
+## [0.1278.6] - 2027-01-01
+
+More ranked companies get a government contract figure.
+
+### Changed
+
+- Each night Lyra now checks up to 20 of the companies it ranks for US government contracts, those never checked first. Before, more than half of them had never had their turn.
+
+## [0.1278.5] - 2027-01-01
+
+Today in the market leads with the latest session.
+
+### Changed
+
+- Today in the market now leads with the latest session's Pulse and group moves, the same day Updates shows.
+
+## [0.1278.4] - 2027-01-01
+
+A stopped scan is noticed sooner.
+
+### Changed
+
+- If no scan has finished since the last hourly price was due, the owner's quiet night note now comes after 35 minutes, not 85.
+
+## [0.1278.3] - 2027-01-01
+
+Portfolio says where a score is, and after tax can read the rates again.
+
+### Changed
+
+- Without an account, a holding Lyra lists but does not score on the Portfolio list now opens its own page for its score. It used to say Lyra does not scan it.
+- What you would keep after tax says when the exchange rates did not load, and Try again reads them again and counts the shares left out.
+
+## [0.1278.2] - 2027-01-01
+
+One day's move is one figure everywhere.
+
+### Changed
+
+- A company Lyra does not score now shows the same move for a day on its own page and in its theme
+- When the close before was not sent, no move is shown
+
+## [0.1278.1] - 2027-01-01
+
+Ask on Solo no longer says what an index did.
+
+### Changed
+
+- Solo's market read covers the names Lyra lists and holds no index figure. Ask is now told so plainly, so it does not say a day was or was not driven by an index.
+
+## [0.1278.0] - 2027-01-01
+
+Supply records say what was supplied.
+
+### Changed
+
+- Each supply record now keeps what was supplied, in its source's own words, ready for a company's own suppliers and customers.
+- Nothing looks different yet.
+
 ## [0.1277.4] - 2027-01-01
 
 Share splits in practice trading.
@@ -22938,7 +23060,21 @@ technology stocks. Runs on built-in demo data with zero setup.
 
 - Research software, not financial advice. See [`DISCLAIMER.md`](DISCLAIMER.md).
 
-[Unreleased]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1277.4...HEAD
+[Unreleased]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1278.13...HEAD
+[0.1278.13]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1278.12...v0.1278.13
+[0.1278.12]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1278.11...v0.1278.12
+[0.1278.11]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1278.10...v0.1278.11
+[0.1278.10]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1278.9...v0.1278.10
+[0.1278.9]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1278.8...v0.1278.9
+[0.1278.8]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1278.7...v0.1278.8
+[0.1278.7]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1278.6...v0.1278.7
+[0.1278.6]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1278.5...v0.1278.6
+[0.1278.5]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1278.4...v0.1278.5
+[0.1278.4]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1278.3...v0.1278.4
+[0.1278.3]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1278.2...v0.1278.3
+[0.1278.2]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1278.1...v0.1278.2
+[0.1278.1]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1278.0...v0.1278.1
+[0.1278.0]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1277.4...v0.1278.0
 [0.1277.4]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1277.3...v0.1277.4
 [0.1277.3]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1277.2...v0.1277.3
 [0.1277.2]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1277.1...v0.1277.2

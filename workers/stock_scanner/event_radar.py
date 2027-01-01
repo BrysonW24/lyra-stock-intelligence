@@ -79,7 +79,7 @@ def earnings_notices(
                 title=f"{ticker} reports earnings {when}",
                 body=(
                     f"{event.get('title') or f'{ticker} earnings'} lands on "
-                    f"{event_day.strftime('%d %b')} (US reporting time). You track this "
+                    f"{event_day.day} {event_day:%b} (US reporting time). You track this "
                     "name, and earnings prints are where oversold-recovery setups get "
                     "confirmed or broken. Nothing to do - just know it is coming."
                 ),
@@ -124,7 +124,7 @@ def ipo_notices(
                 title=f"IPO {when}: {ipo.get('company_name') or symbol} ({symbol})",
                 body=(
                     f"{ipo.get('company_name') or symbol} lists on "
-                    f"{ipo.get('exchange') or 'a US exchange'} on {ipo_day.strftime('%d %b')}."
+                    f"{ipo.get('exchange') or 'a US exchange'} on {ipo_day.day} {ipo_day:%b}."
                     f"{valuation_text} First prints are volatile by nature - the scanner "
                     "needs candle history before it can score a new name."
                 ),

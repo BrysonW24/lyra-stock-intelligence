@@ -16,7 +16,9 @@ import type { WeekContract, WeekContracts } from '@/lib/new-this-week';
 import { dollars, isLiveAward, winnersOf, type YearSales } from './award-figures';
 import { AWARDS_SUB, awardTitle, type AwardNames } from './awards-words';
 import { EveryContract, heardFor, OnRecordCard, WinnersCard, type ContractOrder } from './ContractCards';
+import { AwardChangesPage, changesSaid } from './AwardChanges';
 import { AwardDetail, AwardsFoot, CompanyDetail, contractAmount, contractTitle, HOW_IT_WORKS, NewContractDetail } from './OpenedContract';
+import { useAwardChanges } from './useAwardChanges';
 
 /** The row leaves "Department of" to the opened contract, which has the agency's name whole. */
 const shortAgency = (agency: string) => agency.replace(/^Department of (the )?/i, '');
@@ -42,8 +44,18 @@ function awardIn(state: unknown): string | null {
 /** A company is opened by its ticker, beside contracts opened by their own ids. */
 const COMPANY = 'company:';
 
-/** The row that opened something: a contract's by its id, a company's by its place in the card. */
+/** An opened contract's changes, and one of them by its place in that list. The contract's own id follows. */
+const CHANGES = 'changes:';
+const CHANGE = /^change:(\d+):/;
+
+/** The contract an id is about, whether it is the contract, its changes or one of them. */
+const contractIn = (id: string) => (id.startsWith(CHANGES) ? id.slice(CHANGES.length) : id.replace(CHANGE, ''));
+
+/** The row that opened something: a contract's by its id, a company's or a change's by its place in the card. */
 function rowOf(id: string, winners: readonly { symbol: string }[]): HTMLElement | undefined {
+  if (id.startsWith(CHANGES)) return document.querySelector<HTMLElement>('[data-how-it-got-here] button') ?? undefined;
+  const change = CHANGE.exec(id);
+  if (change) return document.querySelectorAll<HTMLElement>('[data-changes] li > button')[Number(change[1])];
   if (id.startsWith(COMPANY)) return document.querySelectorAll<HTMLElement>('[data-winners] li > button')[winners.findIndex(({ symbol }) => symbol === id.slice(COMPANY.length))];
   return [...document.querySelectorAll<HTMLElement>('button[data-award]')].find((row) => row.dataset.award === id);
 }
@@ -54,7 +66,7 @@ const keptOrder = oneOf<ContractOrder>(['largest', 'newest']);
 const scrollPage = (top: number) => document.documentElement.scrollTo?.({ top, behavior: 'instant' });
 
 export function GovAwardsView({
-  title = 'Government contracts', awards, companies = {}, industries = {}, themes = {}, fetchedAt = '', lastReadAt, missingRecipients, truncatedRecipients, foundCounts = {}, emptyCounts = {}, readStatus, recipientsSucceeded = 0, recipientsQueried = 0, sourceSilent = false, stillReading = false, week, stockPages = [], sales = {}, watchThemes = [],
+  title = 'Government contracts', awards, companies = {}, industries = {}, themes = {}, fetchedAt = '', lastReadAt, missingRecipients, truncatedRecipients, foundCounts = {}, emptyCounts = {}, readStatus, recipientsSucceeded = 0, recipientsQueried = 0, sourceSilent = false, stillReading = false, week, stockPages = [], sales = {}, watchThemes = [], searched = [], noWeekHere = false,
 }: {
   /** The name the menu opens the page by. The view draws the header, since an opened award takes its place. */
   title?: string;
@@ -88,6 +100,10 @@ export function GovAwardsView({
   sales?: Record<string, YearSales>;
   /** The themes of every company searched for, so one with no contracts can say so. */
   watchThemes?: string[];
+  /** Every company searched for by name, so the page can say who is, and who is not. */
+  searched?: { symbol: string; name: string }[];
+  /** This copy of Lyra has no database to keep the week's contracts in, so there is no card for them. */
+  noWeekHere?: boolean;
 }) {
   // Kept with the page's place in history, so Back from a company's page finds the lists as they were left. An opened
   // contract is an entry of its own: the choices are put on it on the next draw, beside what it names.
@@ -108,7 +124,9 @@ export function GovAwardsView({
   const winners = winnersOf(live).map((winner) => ({ ...winner, found: foundCounts[winner.symbol], empty: emptyCounts[winner.symbol] }));
   // Public closes asked for by ticker once the page is up. Every company here is on a public record.
   const prices = useRowCloses(winners.map(({ symbol }) => symbol));
-  const opened = openId ? live.find((award) => award.id === openId) : undefined;
+  const opened = openId ? live.find((award) => award.id === contractIn(openId)) : undefined;
+  // Read once as the contract opens, and held here so its row, its list and each change share one answer.
+  const changes = useAwardChanges(opened?.source.url ?? '');
   const openedNew = openId ? week?.contracts.find((contract) => contract.id === openId) : undefined;
   const company = openId?.startsWith(COMPANY) ? winners.find(({ symbol }) => symbol === openId.slice(COMPANY.length)) : undefined;
   /** What is really on screen: an id that names nothing here opens nothing. */
@@ -200,6 +218,25 @@ export function GovAwardsView({
       ) : null}
     />
   );
+  // Who is looked for, and who is not: a company left out of the searches is never taken for one with no contracts.
+  const whoIsSearched = (
+    <>
+      {searched.length ? (
+        <details className="text-small text-ink-2">
+          <summary className="min-h-11 cursor-pointer py-3 font-semibold">The {searched.length} companies this page looks for</summary>
+          <p className="pb-2">
+            This page looks for these small companies by name.<br />
+            It does not look for the larger companies Lyra scores.
+            {week === undefined ? null : <><br />New this week can name one of those, but only from the week&apos;s largest contracts.</>}
+          </p>
+          <ul className="grid gap-x-[16px] gap-y-[4px] pb-2 sm:grid-cols-2 xl:grid-cols-3">
+            {[...searched].sort((a, b) => a.symbol.localeCompare(b.symbol)).map(({ symbol, name }) => <li key={symbol}>{symbol} · {name}</li>)}
+          </ul>
+        </details>
+      ) : null}
+      {noWeekHere ? <p className="text-small text-ink-2">This copy of Lyra does not keep a list of each week&apos;s new contracts.</p> : null}
+    </>
+  );
   if (readStatus === 'failed') {
     // explore-awards.html "Could not load": one red notice, Try again, and nothing stale.
     return (
@@ -229,6 +266,7 @@ export function GovAwardsView({
         <Notice headline={headline} lines={outcome} />
         {limited}
         {gaps}
+        {whoIsSearched}
         <p className="text-sub text-ink-2">US contracts come from USAspending.gov.<br />AusTender and GrantConnect are not connected yet.</p>
         {part ? readTimes : fetchedAt && <p className="text-xs text-ink-3">{readStatus === 'complete' ? 'Last checked' : 'Last attempted'} <LocalTime iso={fetchedAt} /></p>}
         {readStatus !== 'complete' && <Action quiet wide onClick={() => window.location.reload()}>Try again</Action>}
@@ -242,11 +280,20 @@ export function GovAwardsView({
       </div>
     );
   }
+  if (opened && openId && openId !== opened.id && changes.status !== 'none') {
+    const place = CHANGE.exec(openId)?.[1];
+    return (
+      // One key for the list and each change, so Back from a change finds the list as it was left.
+      <div key={CHANGES + opened.id} ref={view} tabIndex={-1} role="group" aria-label={place ? 'One change, opened' : 'How it got here'} className="mx-auto w-full max-w-3xl outline-none xl:max-w-none">
+        <AwardChangesPage award={opened} names={names} read={changes} amountReadAt={opened.readAt ?? fetchedAt} close={close} opened={place === undefined ? undefined : Number(place)} onOpen={(at) => open(`change:${at}:${opened.id}`)} />
+      </div>
+    );
+  }
   if (opened) {
     const winner = winners.find(({ symbol }) => symbol === opened.tickers[0]);
     return (
       <div key={opened.id} ref={view} tabIndex={-1} role="group" aria-label={awardTitle(opened, names)} className={OPENED}>
-        <AwardDetail award={opened} winner={winner} sales={winner && sales[winner.symbol]} names={names} prices={prices} readAt={opened.readAt ?? fetchedAt} hasStockPage={Boolean(winner && stockPages.includes(winner.symbol))} close={close} />
+        <AwardDetail award={opened} winner={winner} sales={winner && sales[winner.symbol]} names={names} prices={prices} readAt={opened.readAt ?? fetchedAt} hasStockPage={Boolean(winner && stockPages.includes(winner.symbol))} close={close} changes={changes.status === 'none' ? undefined : { says: changesSaid(changes), onOpen: () => open(`${CHANGES}${opened.id}`) }} />
       </div>
     );
   }
@@ -287,6 +334,7 @@ export function GovAwardsView({
           theme={filter} themes={groups} onTheme={(next) => { setFilter(next); setAll(false); }}
           all={all} onAll={setAll} onOpen={(award) => open(award.id)} />
       </div>
+      {whoIsSearched}
       <AwardsFoot>Contracts: USAspending{fetchedAt && <>, read <LocalTime iso={fetchedAt} /></>}{Object.keys(prices.rows).length ? ' · Prices: Yahoo Finance' : ''}</AwardsFoot>
     </section>
   );

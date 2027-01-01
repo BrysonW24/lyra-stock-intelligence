@@ -355,7 +355,7 @@ export function ModelLab({ data, ew: sent, readAt }: { data: DashboardData; ew: 
 
   if (view === 'previous' || view === 'methods') {
     return (
-      <div className={`mx-auto w-full max-w-3xl pt-1 ${bottom}`}>
+      <div data-follows-text className={`mx-auto w-full max-w-3xl pt-1 ${bottom}`}>
         <div className="mb-3">
           <PageHeader title={view === 'previous' ? 'Previous runs' : 'Models and methods'} sub="Model Lab" onBack={backToLab} />
         </div>
@@ -382,7 +382,7 @@ export function ModelLab({ data, ew: sent, readAt }: { data: DashboardData; ew: 
 
   if (view === 'run' && (run || stopped)) {
     return (
-      <div className={`mx-auto w-full max-w-6xl pt-1 ${bottom}`}>
+      <div data-follows-text className={`mx-auto w-full max-w-6xl pt-1 ${bottom}`}>
         <div className={`mb-3 ${run ? '' : 'mx-auto max-w-xl lg:max-w-none'}`}>
           <PageHeader title="Model Lab" sub="Models" onBack={backToLab} />
         </div>
@@ -450,7 +450,7 @@ export function ModelLab({ data, ew: sent, readAt }: { data: DashboardData; ew: 
 
   return (
     // A reading page: one centred column on a phone or a tablet, the question beside the rest on a wide screen.
-    <div className={`mx-auto w-full max-w-xl pt-1 lg:max-w-5xl ${bottom}`}>
+    <div data-follows-text className={`mx-auto w-full max-w-xl pt-1 lg:max-w-5xl ${bottom}`}>
       <div className="mb-3">
         {/* The drawn head has its back arrow. It returns to the page the reader came from, and to Learn
             (where the lab is listed) when they opened it from outside Lyra. */}

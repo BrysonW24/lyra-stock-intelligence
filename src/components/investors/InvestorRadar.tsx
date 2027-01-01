@@ -478,6 +478,7 @@ export function InvestorRadar({ investors, themesBySlug, smallCapSymbols, filing
               <li className="border-b border-line last:border-b-0" key={inv.id}>
                 <button
                   type="button"
+                  data-name-row="first"
                   aria-current={column?.id === inv.id ? 'true' : undefined}
                   onClick={() => open(inv.id)}
                   className={`-mx-4 flex min-h-[52px] w-[calc(100%+32px)] items-center gap-3 px-4 py-2 text-left transition ${column?.id === inv.id ? 'bg-blue-tint' : 'hover:bg-well'}`}

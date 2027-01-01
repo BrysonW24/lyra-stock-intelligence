@@ -8,7 +8,8 @@ which publishes two working days late; a chart worked out from others, the slowe
 repeating itself. A market that did not trade is not a stale feed: when no chart on an exchange has a bar for the
 session that should have closed, that exchange's session steps back a weekday at a time, up to three, so a
 two-day close (Boxing Day then Christmas, Easter) leaves its charts current. An exchange still empty after three
-steps is named "exchange_closed_or_feed_stopped" in the summary (its charts' rows say "behind"), so a feed that has really stopped is reported within three weekdays. A chart's changes are reported once, by the first
+steps is named "exchange_closed_or_feed_stopped" in the summary (its charts' rows say "behind"), so a feed that has really stopped is reported within three weekdays. A file published once a week (the RBA's
+government bond yields) is named "weekly" until one is missed; it is never counted as current. A chart's changes are reported once, by the first
 run that sees its new bar, and only while it is current. Under nine charts in ten current there is no read.
 One publisher that could not be read at all (sources_down) is counted apart: its charts are set aside and nine in
 ten of the rest must still be current. Only one publisher a day, never Yahoo, and the read names it.
@@ -32,6 +33,10 @@ Series = list[tuple[str, float]]
 
 MIN_SESSIONS = 60
 ALLOWED_LAG = {"rba": 2, "ecb_yc": 2, "mof": 2, "boc": 2, "norges": 2, "ofr": 3}  # weekdays; every other source 1
+# A file that comes out once a week: the RBA's table F2 is published each Friday with closes to that Wednesday, so the
+# day before the next one its newest figure is six weekdays old. Older than that, a file was missed and it is behind.
+WEEKLY_LAG = 6
+WEEKLY = "weekly"
 PUBLISHED = set(PUBLISHERS)  # sources whose series are keyed "<source>:<series>"
 MAX_STEPS_BACK = 3  # weekdays an exchange's expected session may step back when none of its charts traded
 CLOSED_OR_STOPPED = "exchange_closed_or_feed_stopped"
@@ -311,9 +316,14 @@ def compile_day(registry: dict[str, Any], raw: dict[str, Series], members: list[
     own = charts + [e for e in funds if not e.get("same_as")]
     sessions, closed = exchange_sessions(own, built, contract, now, settle_minutes)
 
-    def hold(state: dict[str, Any], exchange: str | None) -> dict[str, Any]:
+    def hold(state: dict[str, Any], entry: dict[str, Any]) -> dict[str, Any]:
         """A chart behind on an exchange that is empty even three weekdays back is named for that in the
-        summary. Its row still says "behind": the table takes only that or "not_updating" (migration 120)."""
+        summary, and so is one whose file comes out weekly and is no older than that. Neither is counted as
+        current. The row still says "behind": the table takes only that or "not_updating" (migration 120)."""
+        exchange = entry.get("exchange")
+        if state["why"] == "behind" and entry.get("published") == WEEKLY and f.staleness(
+                built[entry["id"]], sessions[exchange].isoformat(), allowed_weekdays=WEEKLY_LAG, market_price=False) is None:
+            state["why"] = WEEKLY
         if state["why"] == "behind" and closed.get(exchange, {}).get("status") == "capped":
             state["why"] = CLOSED_OR_STOPPED
         return state
@@ -323,12 +333,12 @@ def compile_day(registry: dict[str, Any], raw: dict[str, Series], members: list[
         pair = (built.get(chart["pair"]), units[chart["pair"]]) if chart.get("pair") else None
         exchange = chart.get("exchange")
         states[chart["id"]] = hold(chart_state(chart, built[chart["id"]], pair, sessions[exchange],
-                                               last_stored.get(chart["id"]), allowed_lag(chart, by_id)), exchange)
+                                               last_stored.get(chart["id"]), allowed_lag(chart, by_id)), chart)
     for etf in funds:
         if etf.get("same_as"):
             states[etf["id"]] = {**states[etf["same_as"]], "new": False}  # the chart's row stands for it
             continue
-        states[etf["id"]] = hold(chart_state(etf, built[etf["id"]], None, sessions[etf["exchange"]], last_stored.get(etf["id"])), etf["exchange"])
+        states[etf["id"]] = hold(chart_state(etf, built[etf["id"]], None, sessions[etf["exchange"]], last_stored.get(etf["id"])), etf)
 
     links = partners(charts)
     for chart in charts:

@@ -376,9 +376,18 @@ const SILENT_KEY = 'ingestion:gov-awards:silent:v1';
 /** When each company last failed to answer, so it waits behind the ones that have not had a turn since. */
 const FAILED_KEY = 'ingestion:gov-awards:failed:v1';
 
+/**
+ * Which rules made a kept answer. ADD ONE whenever a company's answer is read, matched, counted or marked
+ * differently: every answer older rules made is then asked for again on the next visit, not up to six hours on.
+ * Until the new one comes, the old one still shows with its own time.
+ */
+export const READ_RULES = 1;
+
 /** One company's last good answer. An empty list is an answer too: nothing matched. */
 interface CompanyAwards extends RecipientPage {
   readAt: string;
+  /** The READ_RULES it was made by. Missing on answers kept before they were numbered. */
+  rules?: number;
   /** An answer kept before `found` was counted may be marked for either limit, and stays marked until it is read again. */
   truncated?: boolean;
   found?: number;
@@ -425,7 +434,7 @@ function startPass(kept: Kept, due: WatchlistRecipient[], options: FetchAwardsOp
       }
       answered += 1;
       kept[entry.symbol] = {
-        readAt: new Date().toISOString(), awards: read.awards, observations: read.observations,
+        readAt: new Date().toISOString(), rules: READ_RULES, awards: read.awards, observations: read.observations,
         ...(read.truncated ? { truncated: true } : {}),
         ...(read.found ? { found: read.found } : {}),
         ...(read.empty ? { empty: read.empty } : {}),
@@ -543,7 +552,8 @@ export async function resolveGovAwards(options: FetchAwardsOptions & { waitMs?: 
 
   const watchlist = usaspendingWatchlist();
   const kept = running?.kept ?? (await loadKept());
-  const due = watchlist.filter(({ symbol }) => !kept[symbol] || Date.now() - Date.parse(kept[symbol].readAt) >= FRESH_MS);
+  // Newer rules are left alone: another copy of the app may be a release ahead, and the two must not take turns asking.
+  const due = watchlist.filter(({ symbol }) => !kept[symbol] || (kept[symbol].rules ?? 0) < READ_RULES || Date.now() - Date.parse(kept[symbol].readAt) >= FRESH_MS);
   if (due.length === 0) return fromKept(watchlist, kept);
 
   const holding = watchlist.some(({ symbol }) => kept[symbol]);

@@ -23,9 +23,11 @@ const DYNAMIC: Record<string, string> = {
   '/tickers/[symbol]/evidence': '/tickers/NVDA/evidence',
   '/tickers/[symbol]/fair-value': '/tickers/NVDA/fair-value',
   '/tickers/[symbol]/industry': '/tickers/NVDA/industry',
+  '/tickers/[symbol]/counted': '/tickers/NVDA/counted',
   '/tickers/[symbol]/first-and-newest': '/tickers/NVDA/first-and-newest',
   '/tickers/[symbol]/more': '/tickers/NVDA/more',
   '/tickers/[symbol]/news': '/tickers/NVDA/news',
+  '/tickers/[symbol]/supply/[record]': '/tickers/AAPL/supply/tsmc-to-apple',
   '/tickers/[symbol]/coverage': '/tickers/NVDA/coverage',
   // A name of the sample run: CI has no database, so the page says the model is not running here.
   '/emerging-winners/[symbol]': '/emerging-winners/QBIT',
@@ -45,6 +47,9 @@ const DYNAMIC: Record<string, string> = {
   '/themes/[slug]/idea': '/themes/cybersecurity/idea',
   // A link of the written supply-chain research, which CI serves with no database.
   '/supply-chain/[link]': '/supply-chain/agi-transformers-switchgear',
+  '/portfolio/linked/[record]': '/portfolio/linked/tsmc-to-apple',
+  '/supply-chain/[link]/two-steps': '/supply-chain/space-launch-providers/two-steps',
+  '/supply-chain/[link]/two-steps/[step]': '/supply-chain/space-launch-providers/two-steps/1',
 };
 
 function routes(dir = join(process.cwd(), 'src/app'), prefix = ''): string[] {

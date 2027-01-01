@@ -8,7 +8,7 @@ Scores based on symbol/company-name match, category weight, and recency.
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from datetime import datetime, timezone
 
 from workers.intelligence_worker.company_names import MESSAGE_NAMES, SAME_COMPANY, Names, how_named, prepared
@@ -21,6 +21,7 @@ def map_news_to_tickers(
     published_at: datetime,
     universe: dict[str, dict] | None = None,
     companies: Mapping[str, Names] | None = None,
+    sent_for: Collection[str] = (),
 ) -> list[tuple[str, str, int]]:
     """
     Map a news item to relevant ticker symbols.
@@ -30,7 +31,7 @@ def map_news_to_tickers(
     and relevance_score is 0-100.
 
     `companies` are the other scanned companies (company_names.companies_from), looked for by the stricter rule
-    there. `universe` keeps its own rule, so what the Telegram reads take their stories from does not move.
+    there. `sent_for` is the companies the source gave this story for. `universe` keeps its own rule, so what the Telegram reads take their stories from does not move.
     """
     if universe is None:
         universe = _default_universe()
@@ -63,7 +64,7 @@ def map_news_to_tickers(
         for symbol, company in companies.items():
             if symbol in SAME_COMPANY:
                 continue
-            by_ticker, by_name = how_named(strict, company)
+            by_ticker, by_name = how_named(strict, company, symbol in sent_for)
             if by_ticker or by_name:
                 score = _score(by_ticker, by_name, _infer_category(headline), published_at)
                 matched.append((symbol, _level(score), score))
