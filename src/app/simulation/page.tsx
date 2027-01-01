@@ -23,10 +23,10 @@ export default async function SimulationPage({ searchParams }: SimulationPagePro
     <AppShell data={data}>
       {/* The form draws its own header: "Example" sits beside the name until a figure is changed. */}
       {constraints?.unread ? (
-        <>
+        <div data-follows-text>
           <div className="mb-3"><PageHeader title="What-if tests" /></div>
           <DataUnavailable what="your cash and currency" />
-        </>
+        </div>
       ) : (
         <SimulationLab
           portfolio={data.portfolio}

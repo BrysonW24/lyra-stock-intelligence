@@ -78,6 +78,9 @@ class EmergingWinnerResult:
     company: dict | None = None
     # Yearly volatility over the three months before the pick. Never scored: monitor.py ranks by it alone, to compare.
     volatility: float | None = None
+    # "no-match" when USAspending was searched for the company and had no record of it. None = a record was found, or the
+    # search did not run: the name was refused, the time ran out or the source did not answer. Never scored.
+    contract_search: str | None = None
 
     def to_dict(self) -> dict:
         return {
@@ -117,6 +120,7 @@ class EmergingWinnerResult:
             "insider_other_not_kept": self.insider_other_not_kept,
             "company": self.company,
             "volatility": None if self.volatility is None else round(self.volatility, 4),
+            "contract_search": self.contract_search,
         }
 
 
@@ -231,6 +235,7 @@ def run_engine(symbol: str, features: dict, *, generated_at: str | None = None) 
         insider_other_not_kept=insider_other_not_kept,
         company=features.get("company"),
         volatility=features.get("volatility"),
+        contract_search=features.get("contract_search"),
     )
 
 

@@ -1,4 +1,4 @@
--- price-trail.sql - run by migrate-from-zero.sh after the migrations (177).
+-- price-trail.sql - run by migrate-from-zero.sh after the migrations (177, 180).
 -- A saved price that is written over leaves the first one behind, a price that did not change leaves nothing, a trail that
 -- cannot be written never stops a price being saved, and no reader can reach either table. It then measures a month.
 -- Every company is made up, and everything here is rolled back.
@@ -76,6 +76,31 @@ begin
   end if;
   if (kept.changed -> 0 -> 1 ->> 3)::numeric <> 100.0004 or (kept.changed -> 0 -> 2 ->> 3)::numeric <> 103 then raise exception 'the first price is lost: %', kept.changed; end if;
   if (select close from public.stock_candles where symbol = 'ZZONE' and candle_time = kept.first_bar) <> 103 then raise exception 'the corrected price was not saved'; end if;
+end $$;
+
+-- The source goes back to the first price, and to the second again: both are kept already. A third price is new.
+select pg_temp.save('ZZONE', 1, 100.0004, first_hour => 8);
+do $$ begin
+  if (select close from public.stock_candles where symbol = 'ZZONE' and candle_time = timestamptz '2026-12-01 22:30+00') <> 100.0004 then raise exception 'going back was not saved'; end if;
+end $$;
+select pg_temp.save('ZZONE', 1, 103, first_hour => 8);
+do $$ begin
+  if (select count(*) from public.price_corrections) <> 1 then raise exception 'a price already kept for the hour was kept again'; end if;
+end $$;
+select pg_temp.save('ZZONE', 1, 104, first_hour => 8);
+-- Another hour going to a price that only this hour has held is new, and a save of both keeps that one alone.
+set local timezone = 'Australia/Sydney';
+select pg_temp.save('ZZONE', 2, 103, first_hour => 7);
+set local timezone = 'UTC';
+do $$
+declare
+  kept record;
+begin
+  if (select count(*) from public.price_corrections) <> 3 then raise exception 'a new price was not kept once'; end if;
+  select * into strict kept from public.price_corrections order by id desc limit 1;
+  if (kept.bars, kept.first_bar, kept.last_bar, jsonb_array_length(kept.changed)) is distinct from (1, timestamptz '2026-12-01 21:30+00', timestamptz '2026-12-01 21:30+00', 1) then
+    raise exception 'a save of one new price and one repeat is not the new one alone: %', kept;
+  end if;
 end $$;
 
 -- A two for one split put through the past: one row, and only five of the hours.

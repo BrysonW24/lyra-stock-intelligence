@@ -33,7 +33,7 @@ export default async function ThemeDetailPage({ params }: { params: Promise<{ sl
 
   return (
     <AppShell data={await getDashboardData()}>
-      <div className="pb-28 xl:pb-6">
+      <div data-follows-text className="pb-28 xl:pb-6">
         <TwinCaptureBeacon eventType="theme_open" entityType="theme" entityId={slug} />
         <ThemeOverview facts={facts} name={theme.name} companies={appList(slug)} opens={new Set()} />
       </div>

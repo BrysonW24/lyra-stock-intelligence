@@ -51,7 +51,7 @@ describe('News this week', () => {
     const { rerender } = render(<NewsAgainstUsualCard symbol="FTNT" read={read({ count: 2, usual: 2 })} stories={[]} />);
     expect(card().textContent).toContain('2 stories, as usual');
     rerender(<NewsAgainstUsualCard symbol="FTNT" read={read({ count: 0, usual: 2, feeds: [], weeks: weeks([2, 2, 0, 2, 2, 2, 2, 2, 2, 2, 2, 2, 0]) })} stories={[]} />);
-    expect(card().textContent).toContain('No stories, usually 2');
+    expect(card().textContent).toContain('No stories in the 4 feeds counted, usually 2');
     // A week read with no stories keeps its place on the line; there is no list to open.
     expect(columns()).toHaveLength(13);
     expect(card().querySelector('summary')).toBeNull();
@@ -72,6 +72,14 @@ describe('News this week', () => {
     expect(card().querySelector('[data-usual]')).toBeNull();
     expect(columns()).toEqual([1, 2, 1, 0, 1, 4]);
     expect(within(card()).getByRole('list', { name: 'What the chart shows' }).textContent).toBe('This week');
+  });
+
+  it('with none, says which feeds were looked in, so the headlines under it do not prove it wrong', () => {
+    render(<NewsAgainstUsualCard symbol="NVDA" read={read({ count: 0, usual: null, weeksCounted: 0, feeds: [], weeks: weeks([...Array<null>(12).fill(null), 0]) })} stories={[]} />);
+    const [first, where] = [...card().querySelectorAll('p')].map((line) => line.textContent);
+    expect(first).toBe('No stories in the 4 feeds counted, no usual yet');
+    expect(where).toBe("Only CISA, EIA, NASA and Robohub are counted. Other outlets' stories are not in this number.");
+    expect(within(card()).getByRole('img').getAttribute('aria-label')).toContain('this week, No stories in the 4 feeds counted');
   });
 
   it('shows no count for a week that is not whole yet, and says the list could not be read when it could not', () => {

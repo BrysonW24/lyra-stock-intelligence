@@ -16,7 +16,7 @@
 import { SCORE_FROM_HOURLY } from '@/lib/score-words';
 import { isReaderLevel } from './router';
 import type { NotificationEvent, NotificationSeverity, NotificationType, VoiceId } from './types';
-import { RESEARCH_SUFFIX, withoutResearchLine } from './templates';
+import { printsScore, RESEARCH_SUFFIX, withoutResearchLine } from './templates';
 import { renderVoiceFraming } from './voice';
 import { cardHtml, telegramCard } from './telegram-cards';
 
@@ -165,21 +165,6 @@ export function visibleText(html: string): string {
 }
 
 /**
- * A 10-cell relevance meter, coloured by band so the bar carries meaning on its own:
- * green = strong (70+), amber = middling (40-69), red = weak (<40).
- *
- * Deliberately emoji, not the ▓/░ block characters: Telegram renders those in a monospace
- * face where they come out as a solid black rectangle with a dotted tail - it reads as
- * redacted text, not a score. Emoji render identically on every client.
- */
-export function scoreBar(score: number, cells = 10): string {
-  const clamped = Math.max(0, Math.min(100, score));
-  const filled = Math.round((clamped / 100) * cells);
-  const fill = clamped >= 70 ? '🟩' : clamped >= 40 ? '🟨' : '🟥';
-  return fill.repeat(filled) + '⬜'.repeat(cells - filled);
-}
-
-/**
  * Only http(s) links are emitted - anything else is dropped rather than rendered as a tag. A path
  * inside the app (`/tickers/NVDA`, what dispatch builds) becomes a full address on the app's public
  * URL, because Telegram cannot open a bare path. With no public URL configured there is no link.
@@ -224,15 +209,9 @@ function actionLine(event: NotificationEvent): string {
   }
 }
 
-/** The scanner's own messages, whose scores come from the hourly scan. A practice order's figures are the app's. */
-const SCANNED_TYPES: ReadonlySet<NotificationType> = new Set<NotificationType>(['signal_alert', 'signal_followup', 'daily_digest', 'weekly_report']);
-
-/** "78/100" or "score 78", in the words the message prints. */
-const printsScore = (event: NotificationEvent): boolean =>
-  SCANNED_TYPES.has(event.type) && /\b\d{1,3}\/100\b|\bscore:? \d/i.test(`${event.title}\n${event.body}`);
-
 /**
- * Render the Telegram message for an event. Layout:
+ * Render the Telegram message for an event. How relevant an event is decides whether it is sent and is never
+ * printed: out of 100, it reads as the stock's score. Layout:
  *
  *   🎯 <b>Signal</b> · $AMD          <- type emoji, label, symbol chip
  *   🔴 High priority                  <- severity, high/critical only
@@ -240,8 +219,6 @@ const printsScore = (event: NotificationEvent): boolean =>
  *
  *   <b>title</b>
  *   body
- *
- *   <code>███████░░░</code> 71/100    <- relevance, made visual
  *
  *   Scores here are from hourly prices...  <- once, where a scanned score is printed
  *
@@ -266,7 +243,7 @@ export function buildTelegramTextForEvent(
     const url = options.linkPath ? safeUrl(options.linkPath) : null;
     return cardHtml(card, url ? `<a href="${escapeHtml(url)}">${escapeHtml(card.button.label)}</a>` : null, event.delayNote);
   }
-  // The reader's own rule reads as exactly that: no framing, score meter or action line around it.
+  // The reader's own rule reads as exactly that: no framing or action line around it.
   if (isReaderLevel(event)) {
     const url = safeUrl(event.url);
     const symbol = event.relatedEntityId ? ` · <code>$${escapeHtml(event.relatedEntityId.toUpperCase())}</code>` : '';
@@ -295,12 +272,6 @@ export function buildTelegramTextForEvent(
     .filter(Boolean)
     .join(' · ');
 
-  // No <code> wrapper - emoji need no monospace, and Telegram's mono face mangles them.
-  // A reader's guide is not a scored signal, so it carries no meter.
-  const meter = Number.isFinite(event.relevanceScore) && !event.dedupeKey.startsWith('reader_guide:')
-    ? `${scoreBar(event.relevanceScore)}  <b>${Math.round(event.relevanceScore)}</b>/100`
-    : '';
-
   const evidence =
     event.evidenceRefs.length > 0
       ? `📎 ${event.evidenceRefs.length} linked item${event.evidenceRefs.length === 1 ? '' : 's'}`
@@ -320,7 +291,7 @@ export function buildTelegramTextForEvent(
   const footer = [evidence, link].filter(Boolean).join('  ·  ');
 
   // Everything except the body is fixed cost; the body gets whatever budget is left.
-  const fixed = [head, title, framingLine, meter, hourly, why, footer, action, suffix].filter(Boolean);
+  const fixed = [head, title, framingLine, hourly, why, footer, action, suffix].filter(Boolean);
   const fixedLength = fixed.reduce((sum, block) => sum + block.length + 2, 0);
   const bodyBudget = TELEGRAM_MESSAGE_LIMIT - fixedLength;
   const rawBody = suffix ? withoutResearchLine(event.body) : event.body.trim();
@@ -328,7 +299,6 @@ export function buildTelegramTextForEvent(
 
   const blocks = [
     [head, title, framingLine].filter(Boolean).join('\n'),
-    meter,
     body,
     hourly,
     why,

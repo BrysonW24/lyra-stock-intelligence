@@ -173,6 +173,7 @@ export function fallCard(held: HoldingsFall, span: FallSpan, limit: LimitRead, c
   const limitPct = limit.state === 'set' ? limit.pct : null;
   const past = limitPct === null ? null : pastLimit(fall, limitPct);
   const facts = held.lastDayOpen ? ['The last point is today so far, not a close.'] : [];
+  if (held.currencyLeftOut) facts.push('Currency moves are left out.');
   if (limit.state === 'nowhere') facts.push("Your own limit can't be saved yet, so none is drawn.");
   if (limit.state === 'unread') facts.push('Your limit could not be read just now, so it is not drawn.');
 

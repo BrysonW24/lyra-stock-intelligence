@@ -4,7 +4,6 @@ import {
   escapeHtml,
   formatPct,
   performanceBadge,
-  scoreBar,
   TELEGRAM_MESSAGE_LIMIT,
 } from '../telegram-templates';
 import type { NotificationEvent } from '../types';
@@ -36,24 +35,6 @@ describe('escapeHtml', () => {
   it('escapes ampersands before angle brackets so entities are not double-broken', () => {
     // A naive ordering turns "<" into "&lt;" then "&" into "&amp;lt;" - check we do not.
     expect(escapeHtml('a < b')).toBe('a &lt; b');
-  });
-});
-
-describe('scoreBar', () => {
-  it('colours by band: green strong, amber middling, red weak', () => {
-    expect(scoreBar(71)).toContain('🟩');
-    expect(scoreBar(55)).toContain('🟨');
-    expect(scoreBar(12)).toContain('🟥');
-  });
-
-  it('always renders exactly `cells` cells and fills proportionally', () => {
-    expect([...scoreBar(70)].filter((c) => c === '🟩')).toHaveLength(7);
-    expect([...scoreBar(70)].filter((c) => c === '⬜')).toHaveLength(3);
-  });
-
-  it('clamps out-of-range scores instead of over/under-filling', () => {
-    expect([...scoreBar(999)].filter((c) => c === '⬜')).toHaveLength(0);
-    expect([...scoreBar(-50)].filter((c) => c === '⬜')).toHaveLength(10);
   });
 });
 
@@ -127,6 +108,13 @@ describe('buildTelegramTextForEvent', () => {
   it('leads with the type emoji, label and an uppercased symbol chip', () => {
     const text = buildTelegramTextForEvent(event());
     expect(text.startsWith('🎯 <b>Signal</b> · <code>$AMD</code>')).toBe(true);
+  });
+
+  it('never prints how relevant an alert is, which reads as the score of the stock', () => {
+    for (const type of ['signal_alert', 'portfolio_risk', 'portfolio_news', 'theme_breakout'] as const) {
+      const text = buildTelegramTextForEvent(event({ type, title: 'AMD alert', relevanceScore: 100 }));
+      expect(text).not.toMatch(/\/100|🟩|🟨|🟥|⬜/u);
+    }
   });
 
   it('always carries the deterministic trigger reason in a blockquote', () => {

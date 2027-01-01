@@ -36,6 +36,8 @@ it('shows a headline three outlets ran once, with the others a tap down, so thre
   const others = shown.getByText('Same headline elsewhere').closest('details')!;
   expect(others.open).toBe(false);
   expect([...others.querySelectorAll('a')].map((link) => link.getAttribute('href'))).toEqual(['https://south.example/articles/11', 'https://east.example/articles/11']);
+  // The list under it is on the same clock as the row, and says which.
+  expect([...others.querySelectorAll('a')].map((link) => link.textContent)).toEqual(['South · Wed, 23 Dec, 1:00 pm New York time', 'East · Wed, 23 Dec, 12:00 pm New York time']);
 });
 
 it('says when a correction and what it corrects carry one time, shows neither, and links the publisher', () => {
@@ -46,6 +48,7 @@ it('says when a correction and what it corrects carry one time, shows neither, a
   expect(shown.queryByText(/ships 80? units/)).toBeNull();
   expect(shown.getByText(/^A report is left out here:/)).toBeTruthy();
   expect(shown.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual(['https://north.example/articles/11']);
+  expect(shown.getAllByRole('link')[0]!.textContent).toBe('North · Wed, 23 Dec, 2:00 pm New York time');
 });
 
 it('shows a later correction, and says nothing is left out', () => {

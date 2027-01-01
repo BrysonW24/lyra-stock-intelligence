@@ -71,6 +71,16 @@ def test_end_to_end_over_the_real_pages_quotes_the_rate(monkeypatch):
     assert sent_to[0]["title"] == "RBA holds at 4.85%"
 
 
+def test_the_dollar_move_is_sent_with_the_name_of_whose_prices_it_is_from(monkeypatch):
+    sent_to = _stub_world(monkeypatch, fetch=lambda _now: STATEMENT)
+    job.execute(now=NOW, sleep=lambda _s: None)
+    monkeypatch.setattr(job, "fetch_audusd_move_since", lambda _c: (0.65, 0.6526))
+    job.execute(now=NOW, sleep=lambda _s: None)
+    without, with_move = (sent["payload"] for sent in sent_to)
+    assert (without["aud_after"], without["aud_source"]) == (None, None)
+    assert (with_move["aud_after"], with_move["aud_source"]) == (0.6526, "Yahoo Finance")
+
+
 def test_a_window_that_ends_unparsed_still_alerts_but_is_flagged(monkeypatch):
     sent_to = _stub_world(monkeypatch, fetch=lambda _now: None)
     sent, unparsed, nobody = job.execute(now=NOW, sleep=lambda _s: None)

@@ -65,7 +65,7 @@ Deterministic templates in `src/lib/notifications/templates.ts` render one dense
 
 ### WhatsApp (the template channel)
 
-- Architecture is built (signed webhook, closed command grammar, outbound stub); real sends are future and require Meta setup. Business-initiated messages must use the five pre-approved templates in `src/lib/notifications/whatsapp-templates.ts`: `lyra_signal_alert`, `lyra_summary_ready`, `lyra_price_note`, `lyra_portfolio_risk`, `lyra_order_approval_required` (which hard-codes "This is a research platform - live execution disabled."). Every body ends with "Research, not advice." Details: `docs/integrations/whatsapp.md`.
+- Architecture is built (signed webhook, closed command grammar, outbound stub); real sends are future and require Meta setup. Business-initiated messages must use the six pre-approved templates in `src/lib/notifications/whatsapp-templates.ts`: `lyra_signal_alert`, `lyra_summary_ready`, `lyra_price_note`, `lyra_calendar_notice`, `lyra_portfolio_risk`, `lyra_order_approval_required` (which hard-codes "This is a research platform - live execution disabled."). Every body ends with "Research, not advice." Details: `docs/integrations/whatsapp.md`.
 
 ```mermaid
 flowchart LR

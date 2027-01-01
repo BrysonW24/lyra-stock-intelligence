@@ -1,0 +1,7 @@
+{
+  "title": "The practice account can keep which way a pretend trade goes",
+  "highlights": [
+    "Each pretend trade now says whether the shares were bought or borrowed and sold first. Nothing looks different yet, and every trade you have still counts as a buy."
+  ],
+  "bump": "patch"
+}

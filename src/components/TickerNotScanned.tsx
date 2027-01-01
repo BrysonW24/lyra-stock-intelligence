@@ -51,6 +51,8 @@ export function TickerNotScanned({
   daily: read,
   coverage,
   listedName = null,
+  chart,
+  doing,
 }: {
   symbol: string;
   /**
@@ -72,6 +74,10 @@ export function TickerNotScanned({
   coverage?: ReactNode;
   /** The company's name when Lyra's weekly list holds it by name alone, so the page says what is not known. */
   listedName?: string | null;
+  /** The chart of its daily closes, under the price (NotScannedChart). */
+  chart?: ReactNode;
+  /** "How it is doing", under the price card: the card a scored stock has. */
+  doing?: ReactNode;
 }) {
   const clean = symbol.trim().toUpperCase();
   const daily = read === 'unread' ? undefined : read;
@@ -104,8 +110,10 @@ export function TickerNotScanned({
             <HeadlineFigure label="Price" value={known.figure} lines={known.move ? [{ ...known.move, words: MOVE_FROM }] : []} />
             <p className="mt-1 text-xs text-ink-3">{known.when}</p>
             {known.href ? <SourceLink name={known.source} href={known.href} className="mt-[8px]" /> : null}
+            {chart}
           </section>
         ) : null}
+        {known ? doing : null}
         {!known && !retired && !notFound ? <NotScannedPrice symbol={clean} accountLots={accountLots} initial={priceRead} saysNoScore={!read} /> : null}
       </div>
 
@@ -137,7 +145,7 @@ export function TickerNotScanned({
               ) : read === 'unread' ? (
                 <>The score for {clean} could not be read just now.</>
               ) : priced ? (
-                <>Price only for {clean}. Lyra has no score, RSI or chart for this listing.</>
+                <>Price only for {clean}. Lyra has no score or RSI for this listing.</>
               ) : (
                 <>Lyra has no score, RSI or chart for {clean}.</>
               )}

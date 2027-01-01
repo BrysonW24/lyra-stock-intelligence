@@ -32,6 +32,15 @@ const row = (over: Partial<IdeaRow> = {}): IdeaRow => ({
 });
 const trade = (over: Partial<IdeaRow> = {}) => pretendTrade(row(over), NOW);
 
+describe("the day a reader's reason was written", () => {
+  const written = (reason_written_on?: string | null) => trade({ paper_trades: { entry_price: 182, reason_written_on, exit_time: null, exit_price: null } });
+
+  it('is there only for a trade an order made later, and never a day that is not one', () => {
+    expect(written('2026-11-02').reasonWrittenOn).toBe('2026-11-02');
+    for (const none of [undefined, null, '', 'yesterday']) expect(written(none)).not.toHaveProperty('reasonWrittenOn');
+  });
+});
+
 describe('the day a result is due', () => {
   it("counts the stock's own exchange's trading days, past weekends and holidays", () => {
     // Thanksgiving, 26 November, is not a trading day in New York. It is one in Sydney.

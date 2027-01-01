@@ -12,7 +12,7 @@
     },
     {
       "path": "/api/notifications/scan-watch",
-      "schedule": "25,55 13-22 * * 1-5"
+      "schedule": "5,35 13-22 * * 1-5"
     },
     {
       "path": "/api/ingestion/gov-awards",

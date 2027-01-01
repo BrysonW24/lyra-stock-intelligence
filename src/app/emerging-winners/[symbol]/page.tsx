@@ -37,7 +37,7 @@ export default async function EmergingWinnerNamePage({ params }: { params: Promi
   if (queue.unavailable) {
     return (
       <AppShell data={data}>
-        <div className="mx-auto max-w-3xl space-y-3">
+        <div data-follows-text className="mx-auto max-w-3xl space-y-3">
           {back}
           <RunUnread />
         </div>
@@ -48,7 +48,7 @@ export default async function EmergingWinnerNamePage({ params }: { params: Promi
   if (queue.demo || queue.empty) {
     return (
       <AppShell data={data}>
-        <div className="mx-auto max-w-3xl space-y-3">
+        <div data-follows-text className="mx-auto max-w-3xl space-y-3">
           {back}
           <NoRun queue={queue} />
           <Action quiet wide href="/emerging-winners">Back to Rising names</Action>
@@ -63,7 +63,7 @@ export default async function EmergingWinnerNamePage({ params }: { params: Promi
     if (!TICKER.test(symbol)) notFound();
     return (
       <AppShell data={data}>
-        <div className="mx-auto max-w-3xl space-y-3">
+        <div data-follows-text className="mx-auto max-w-3xl space-y-3">
           {back}
           <Notice
             kind="info"
@@ -80,7 +80,7 @@ export default async function EmergingWinnerNamePage({ params }: { params: Promi
 
   return (
     <AppShell data={data}>
-      <div className="mx-auto max-w-3xl space-y-[16px]">
+      <div data-follows-text className="mx-auto max-w-3xl space-y-[16px]">
         <PageHeader title={result.symbol} sub={rowOf(result, names[result.symbol], undefined, themed && { theme: themed.theme.slug, company: themed.company }).line ?? undefined} backFallback="/emerging-winners" />
         <OpenedName result={result} demo={false} about={withFiled(about, result.company, queue.generated_at)} theme={themed?.theme} />
         <SourceLine words={`Emerging Winner model, test run${queue.generated_at ? ` ${runDay(queue.generated_at)}` : ''}`} href="/models" />

@@ -19,7 +19,7 @@ Confidence is breadth math (items x sources), never a model opinion.
 
 ## What already exists (build WITH it)
 
-- **Registry** - `content/scout-sources.jsonl`: 37 free sources. Kinds: `api` (Finnhub general
+- **Registry** - `content/scout-sources.jsonl`: 36 free sources. Kinds: `api` (Finnhub general
   news, free key) and `rss` (open feeds, fetch with stdlib XML parsing - no feedparser
   dependency). Nothing that needs a paid key or X access is listed (row 635).
   Access gating lives in `workers/scout/sources.py::active_sources`.

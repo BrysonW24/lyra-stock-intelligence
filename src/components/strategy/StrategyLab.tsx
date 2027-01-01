@@ -151,7 +151,7 @@ export function StrategyLab({ signals: read, industries = {}, failed = false }: 
   const scoreRule = activeStrategy.rules.some((rule) => rule.field === 'score');
 
   return (
-    <div className="space-y-3 pb-20 md:pb-0">
+    <div data-follows-text className="space-y-3 pb-20 md:pb-0">
       <div className={chosen ? 'max-lg:hidden' : ''}>
         <PageHeader title="Test a rule" sub="Seven rule sets, checked at each scan" />
       </div>
@@ -184,7 +184,7 @@ export function StrategyLab({ signals: read, industries = {}, failed = false }: 
                 return (
                   <li key={strat.id}>
                     <button type="button" aria-current={open ? 'true' : undefined} onClick={() => choose(strat.id)} className="grid min-h-[46px] w-full content-center gap-[6px] text-left">
-                      <span className="flex items-baseline justify-between gap-[12px] text-sub">
+                      <span data-name-row={failed ? undefined : 'first'} className="flex items-baseline justify-between gap-[12px] text-sub">
                         <span className={`min-w-0 break-words text-ink-2 ${open ? 'lg:font-semibold lg:text-blue-info' : ''}`}>{strat.name}</span>
                         {failed ? null : checked ? (
                           <span className="shrink-0 whitespace-nowrap">

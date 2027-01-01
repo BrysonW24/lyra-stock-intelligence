@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /** What you would keep after tax, on made-up holdings and sales. */
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AfterTaxView } from '@/components/portfolio/AfterTaxView';
 import { forgetPortfolioFrame } from '@/lib/request-portfolio-frame';
@@ -165,9 +165,41 @@ describe('with no answer to give', () => {
     await typeRate('32');
     expect(text()).toContain('Received A$4,800');
     const left = screen.getByRole('region', { name: 'Not counted' }).textContent;
-    expect(left).toContain('NVDANo exchange rate for a day it needs, sold 1 Oct 2026');
+    expect(left).toContain('NVDAThe exchange rates did not load, sold 1 Oct 2026');
     // The shares held are what could not be read, and the notice says that.
     expect(left).not.toContain('MSFT');
+  });
+
+  it.each([
+    ['the read fails', () => new Response('{}', { status: 503 })],
+    ['the reply comes without them', () => new Response(JSON.stringify({ audPerUsd: null, rateSession: null, indices: { USD: null, AUD: null }, rates: null }))],
+  ])('a share left out because %s says so, and Try again reads the rates again and counts it', async (_, noRates) => {
+    sold([]);
+    const whole = vi.mocked(fetch).getMockImplementation()!;
+    let down = true;
+    vi.mocked(fetch).mockImplementation(async (url, init) => (down && url === '/api/portfolio/frame' ? noRates() : whole(url, init)));
+    render(<AfterTaxView data={data([...HELD, holding('NVDA', 100, 140, '2026-12-22', { currency: 'USD' })])} />);
+    await typeRate('32');
+    const left = screen.getByRole('region', { name: 'Not counted' }).textContent;
+    expect(left).toContain('NVDAThe exchange rates did not load');
+    expect(left).not.toContain('No exchange rate for a day');
+    const before = text();
+    expect(screen.getAllByRole('button', { name: 'Try again' })).toHaveLength(1);
+    down = false;
+    press('Try again');
+    // The rate typed is kept, and the share is now in the answer.
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Not counted' })).toBeNull());
+    await waitFor(() => expect(text()).toContain('Sold today, you keep about'));
+    expect(text()).not.toBe(before);
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+  });
+
+  it('a day the bank gave no rate for keeps its own words, with nothing to try again', async () => {
+    sold([]);
+    render(<AfterTaxView data={data([...HELD, holding('NVDA', 100, 140, '2024-02-01', { currency: 'USD' })])} />);
+    await typeRate('32');
+    expect(screen.getByRole('region', { name: 'Not counted' }).textContent).toContain('NVDANo exchange rate for a day it needs');
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
   });
 
   it('a sale kept at an average price is named, not taxed, and said beside the answer and the sums', async () => {

@@ -48,6 +48,14 @@ describe('a place by size', () => {
     expect(twice).toMatchObject({ rank: { place: 2, of: 6, withoutSize: 0 } });
   });
 
+  it('names the listing a size comes from only when it is the company\u2019s other one', () => {
+    const all = [[...tickers, { symbol: 'AAB', isActive: true }], [...signals, priced('AAB', { close: 10.1 })], [...industries, industry('AAB', 8)], { ...values, AAB: filed('AAB', 2000) }, NOW] as const;
+    expect(rankBySize('AAB', ...all)).toMatchObject({ rank: { usd: 2e10, sizedBy: 'AAA' } });
+    const first = rankBySize('AAA', ...all);
+    expect(first).toMatchObject({ rank: { usd: 2e10 } });
+    expect(JSON.stringify(first)).not.toContain('sizedBy');
+  });
+
   it('counts a company whose size is not known, and never ranks past it in silence', () => {
     const more = rankBySize('NWR', tickers, [...signals, priced('FOR')], [...industries, industry('FOR', 90)], { ...values, FOR: filed('FOR', null, 'foreign_accounts') }, NOW);
     expect(more).toMatchObject({ rank: { place: 2, of: 6, withoutSize: 1 } });

@@ -1,7 +1,0 @@
-{
-  "title": "A model that fails its test stops ordering companies",
-  "highlights": [
-    "If the Emerging Winner model or the company ranking fails its test on live results, Lyra can now stop it from listing companies and say so in plain words. Neither is stopped today."
-  ],
-  "bump": "patch"
-}

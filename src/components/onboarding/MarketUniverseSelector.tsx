@@ -19,6 +19,7 @@ const CATEGORY_LABELS: Record<string, string> = {
   cybersecurity: 'Cybersecurity',
   consumer_internet: 'Consumer internet',
   fintech_tech: 'Fintech technology',
+  healthcare: 'Health care',
   small_cap_emergence: 'Emerging small caps',
 };
 

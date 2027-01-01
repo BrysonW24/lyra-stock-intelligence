@@ -122,13 +122,13 @@ function NothingFinished({ trades, now }: { trades: readonly PretendTrade[]; now
 
 export function PracticeReviewView({ read, notes, open, onRetry, now = new Date() }: { read: PretendTradesState; notes: TradeNotesState; open: OpenGroup; onRetry: () => void; now?: Date }) {
   const frame = (sub: string, inside: ReactNode) => (
-    <div className="mx-auto max-w-[1160px] space-y-[12px] pb-28 xl:pb-6">
+    <div data-follows-text className="mx-auto max-w-[1160px] space-y-[12px] pb-28 xl:pb-6">
       <PageHeader title="Practice review" sub={`Pretend money · ${sub}`} backHref="/trades" />
       {inside}
     </div>
   );
   if (read.state === 'signed_out' || notes.state === 'signed_out') {
-    // With no accounts there is nobody to sign in, and a pretend trade made here is only in memory.
+    // With no accounts there is nobody to sign in, and a pretend trade made here is kept on this device, not on an account.
     if (!isSupabaseConfigured()) return frame('no accounts here', <EmptyState line="A review needs an account, and this copy of Lyra has none." />);
     return frame('signed out', <EmptyState line="A pretend trade is kept on an account." second="Sign in to see yours." action={<Action href="/auth/login">Sign in</Action>} />);
   }
@@ -172,7 +172,7 @@ export function PracticeReviewView({ read, notes, open, onRetry, now = new Date(
   );
   if (!group) return frame(finishedWords(count), lists);
   return (
-    <div className="mx-auto max-w-[1160px] space-y-[12px] pb-28 xl:pb-6">
+    <div data-follows-text className="mx-auto max-w-[1160px] space-y-[12px] pb-28 xl:pb-6">
       {/* One name at a time: the group's own on a phone, where it is the whole screen, and the page's on a laptop. */}
       <div className="lg:hidden"><PageHeader title={group.name} sub={finishedWords(group.trades.length)} backHref={REVIEW_PAGE} /></div>
       <div className="max-lg:hidden"><PageHeader title="Practice review" sub={`Pretend money · ${finishedWords(count)}`} backHref="/trades" /></div>

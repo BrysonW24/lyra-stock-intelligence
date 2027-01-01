@@ -35,7 +35,7 @@ export default async function InvestorsPage() {
 
   return (
     <AppShell data={data}>
-      <div className="space-y-3 pb-28 xl:pb-6">
+      <div data-follows-text className="space-y-3 pb-28 xl:pb-6">
         <PageHeader title="Well-known investors" sub={investors.length ? `What ${COUNT_WORDS[investors.length] ?? investors.length} managers last disclosed` : 'What managers last disclosed'} backHref="/" />
         {failed ? (
           <section aria-label="Data unavailable" className="space-y-3">

@@ -26,7 +26,7 @@ export default async function SupplyChainLinkPage({ params }: { params: Promise<
 
   return (
     <AppShell data={data}>
-      <div className="mx-auto max-w-3xl pb-28 xl:pb-6">
+      <div data-follows-text className="mx-auto max-w-3xl pb-28 xl:pb-6">
         <SupplyChainLink id={link} twoSteps={path && { path, known: knownIn(path) }} />
       </div>
     </AppShell>

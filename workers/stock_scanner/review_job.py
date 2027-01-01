@@ -13,9 +13,10 @@ Performance doctrine: every number is measured, never inferred. A position held 
 window open is measured from the first stored close at/after the window start; a position
 BOUGHT during the window is measured from its actual cost base (quantity * avg price +
 fee) - measuring it from the window open would credit or blame price action the user
-never held. Positions with no stored candles are skipped and the skip is counted, not
-hidden. No currency symbols: positions may be in mixed currencies, so the review speaks
-in percentages and counts only.
+never held. A position with no stored candle at the end, or none in the first days of a
+window it was held through, is skipped and the skip is counted, not hidden. A share bought
+both before and during the window is skipped whole when its first part is. No currency
+symbols: positions may be in mixed currencies, so the review speaks in percentages and counts only.
 
 Run via digest_job (nightly-maintenance.yml). Demo-safe: no Supabase / no dispatch
 secret = clean no-op.
@@ -68,7 +69,7 @@ class ReviewTarget:
 class PortfolioPerformance:
     """Engine-measured portfolio return over a window, from stored candles."""
 
-    performance_pct: float | None  # None: nothing could be measured for want of a cost
+    performance_pct: float | None  # None: nothing held could be measured
     positions_measured: int
     positions_skipped: int
     positions_from_entry: int  # measured from cost base (bought inside the window)
@@ -180,6 +181,7 @@ def compute_portfolio_performance(
     position has both a baseline and a current close)."""
     # Counted by name: a holding bought on several days is several lots, and one position to its reader.
     skipped: set[str] = set()
+    unopened: set[str] = set()
     from_entry: set[str] = set()
     without_cost: set[str] = set()
     without_day: set[str] = set()
@@ -205,13 +207,12 @@ def compute_portfolio_performance(
             start_value = cost_base
         else:
             start_close = start_close_by_symbol.get(position.symbol)
-            if start_close is not None and start_close > 0:
-                start_value = position.quantity * start_close
-            else:
-                # No candle covers the window open (e.g. symbol added recently) - fall
-                # back to cost base, which measures honestly from the user's entry.
-                start_value = cost_base
-                bought_in_window = True
+            if start_close is None or start_close <= 0:
+                # Held from before the window, and no price says what it was worth when the window opened. Its cost
+                # would measure it from before the period, and the review would call it bought during the period.
+                unopened.add(position.symbol)
+                continue
+            start_value = position.quantity * start_close
 
         if start_value is None:
             # Only the cost could say where this one started.
@@ -227,6 +228,14 @@ def compute_portfolio_performance(
         held[1] += end_value
         if bought_in_window:
             from_entry.add(position.symbol)
+
+    # One share is one line to its reader, so what was bought later does not stand in for the whole of it.
+    for symbol in unopened:
+        values.pop(symbol, None)
+    skipped |= unopened
+    from_entry -= unopened
+    without_cost -= unopened
+    without_day -= unopened
 
     total_start = sum(start for start, _ in values.values())
     total_end = sum(end for _, end in values.values())
@@ -299,10 +308,14 @@ def portfolio_performance_for_user(
             ended.append(f"{symbol}: {why}")  # why it was left out is already said above
         else:
             ended.append(f"{symbol} left out - {why}")
+    if performance is None:
+        # They do hold something, and Lyra has no price to measure it by: counted, never told as no holdings.
+        unpriced = len({position.symbol for position in positions if position.quantity > 0})
+        performance = PortfolioPerformance(None, 0, unpriced, 0, ()) if unpriced or unclear or unread or ended else None
     if not unclear and not unread and not ended:
         return performance
     return replace(
-        performance or PortfolioPerformance(None, 0, 0, 0, ()), positions_split_unclear=unclear, positions_splits_unread=unread, ended=tuple(ended)
+        performance, positions_split_unclear=unclear, positions_splits_unread=unread, ended=tuple(ended)
     )
 
 
@@ -385,7 +398,8 @@ def compose_review(
         )
         title = f"{target.period_label} review: no positions tracked"
     elif performance.performance_pct is None:
-        lines.append(f"No return to show this {cadence_word}: {left_out_words(performance)}.")
+        left_out = left_out_words(performance)
+        lines.append(f"No return to show this {cadence_word}{f': {left_out}' if left_out else ''}.")
         if performance.positions_skipped:
             lines.append(
                 f"{performance.positions_skipped} position"

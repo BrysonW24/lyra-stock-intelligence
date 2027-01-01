@@ -15,6 +15,7 @@ vi.mock('@/lib/data', async () => {
   return { getDashboardData: mocks.dashboard };
 });
 vi.mock('@/components/tickers/next-results', async (own) => ({ ...(await own<typeof import('@/components/tickers/next-results')>()), nextResultsOnce: mocks.results }));
+vi.mock('@/components/tickers/read-doing', async (own) => ({ ...(await own<typeof import('@/components/tickers/read-doing')>()), closesBefore: async () => [] }));
 vi.mock('@/lib/retired-symbols', () => ({ isRetired: async () => false }));
 vi.mock('@/components/AppShell', () => ({ AppShell: ({ children }: { children: React.ReactNode }) => children }));
 vi.mock('@/components/twin/TwinCaptureBeacon', () => ({ TwinCaptureBeacon: () => null }));

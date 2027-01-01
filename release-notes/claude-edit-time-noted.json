@@ -1,0 +1,5 @@
+{
+  "title": "Lyra notes when a stored story was edited",
+  "highlights": ["When a news source changes a story Lyra already has, Lyra now keeps the time it first saw the change. No page shows it yet."],
+  "bump": "patch"
+}

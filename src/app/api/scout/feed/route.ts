@@ -90,7 +90,7 @@ const DEMO_SCORES: ScoutSourceScore[] = [
 const DEMO_ITEMS: ScoutFeedItem[] = [
   { id: 'demo-f1', title: 'US Department of Energy announces fusion pilot funding round', url: 'https://example.com/doe-fusion', sourceName: 'DOE Newsroom', publishedAt: '2026-07-17T14:00:00.000Z', themes: [], unmapped: true },
   { id: 'demo-f2', title: 'Hyperscaler expands data-centre campus with dedicated substation', url: 'https://example.com/dc-substation', sourceName: 'Data Center Dynamics', publishedAt: '2026-07-17T11:00:00.000Z', themes: ['agi-infrastructure'], unmapped: false },
-  { id: 'demo-f3', title: 'Rare-earth processing plant clears final permitting hurdle', url: 'https://example.com/rare-earth', sourceName: 'Mining.com', publishedAt: '2026-07-17T08:00:00.000Z', themes: ['critical-minerals'], unmapped: false },
+  { id: 'demo-f3', title: 'Rare-earth processing plant clears final permitting hurdle', url: 'https://example.com/rare-earth', sourceName: 'Sample mining news', publishedAt: '2026-07-17T08:00:00.000Z', themes: ['critical-minerals'], unmapped: false },
 ];
 
 function isMissingTable(error: { code?: string; message?: string } | null): boolean {

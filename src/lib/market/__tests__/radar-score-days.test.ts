@@ -40,6 +40,8 @@ describe("keeping a session's Radar scores", () => {
     const { db, table, saves } = store(Object.keys(answers));
     expect(await saveRadarScoreDay(db, NOW)).toEqual({ status: 'saved', day: DAY, listed: 6, scored: 4, unasked: 0, written: 6, changedSince: 0, top: ['TOP', 'ANT', 'ZED', 'NIL', 'GONE', 'LATE'] });
     expect(saves).toEqual([DAY]);
+    // The score its figures give now: asked plainly, the list answers with the one already saved.
+    expect(live).toHaveBeenCalledWith('TOP', undefined, undefined, { worked: true });
     expect(table.get('LATE')).toEqual({ symbol: 'LATE', score: null, missing: 'behind', scored_day: '2026-12-29' });
     expect(table.get('GONE')).toEqual({ symbol: 'GONE', score: null, missing: 'no-score', scored_day: null });
     expect(table.get('NIL')).toEqual({ symbol: 'NIL', score: 0, missing: null, scored_day: DAY });

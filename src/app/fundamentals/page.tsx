@@ -37,7 +37,7 @@ export default async function FundamentalsPage() {
       {nothing ? (
         // explore-fundamentals-v3.html, "Could not load": one red notice, Try again, and nothing in its place.
         // A read kept from earlier would have given its rows, so there is none to show here.
-        <div className="mx-auto max-w-xl space-y-[12px] pb-28 xl:pb-6">
+        <div data-follows-text className="mx-auto max-w-xl space-y-[12px] pb-28 xl:pb-6">
           <PageHeader title="Company figures" sub="Could not load" backHref="/" />
           <Notice kind="trouble" headline="This page did not load." lines={['Nothing is shown rather than something out of date.']} />
           <TryAgain />

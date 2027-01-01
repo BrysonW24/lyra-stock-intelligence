@@ -46,7 +46,7 @@ export function HowItWorksPanel({ open, onToggle }: { open: boolean; onToggle: (
                     <Icon aria-hidden size={13} />
                   </span>
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5">
+                    <div data-name-row="first" className="flex items-center gap-1.5">
                       <span className="text-xs font-semibold text-ink-title">{i + 1}. {step.title}</span>
                       <span className={`rounded-sm border px-1 py-px text-[8px] font-semibold ${OWNER_TONE[step.owner]}`}>{step.owner}</span>
                     </div>

@@ -9,7 +9,7 @@ import { stockOnPage } from './asked-names';
  */
 
 import { validTimezone } from '@/lib/timezone';
-import { calendarNothingComing, calendarReadNote } from '@/lib/ai/calendar-facts';
+import { calendarNothingComing, calendarReadNote, calendarReadSentence } from '@/lib/ai/calendar-facts';
 import { CATALYSTS, CATALYSTS_CURATED_AS_OF, daysUntil, deriveCatalystRadar, type Catalyst } from '@/lib/catalysts';
 
 const plural = (n: number, unit: string) => `${n} ${unit}${n === 1 ? '' : 's'}`;
@@ -271,11 +271,24 @@ function usesItem(answer: string, item: Catalyst): boolean {
 }
 
 /**
+ * "The last update to the calendar was on 13 June 2026": the hand-kept list's date, given as the calendar's (live
+ * walk of 1 January 2027, on a day the calendar had been read that morning). `updated` is "13 June 2026".
+ */
+function givesListDateToCalendar(sentence: string, updated: string): boolean {
+  const [day, month] = updated.split(' ');
+  const short = month!.slice(0, 3);
+  const date = new RegExp(String.raw`\b${day}(?:st|nd|rd|th)?\s+(?:of\s+)?${short}[a-z]*\b|\b${short}[a-z]*\.?\s+${day}(?:st|nd|rd|th)?\b`, 'i');
+  return date.test(sentence) && /\bcalendar\b/i.test(sentence) && /\b(?:updat\w+|read|refresh\w+|check\w+|as (?:of|at))\b/i.test(sentence)
+    && !/\b(?:list|hand[- ]kept)\b/i.test(sentence);
+}
+
+/**
  * The answer check for the hand-kept catalyst list. An answer that uses an item from it, without the
  * list's date, gets one line saying where it came from. A sentence saying nothing is coming is put
- * right: the list has nothing dated ahead, which only means it was not updated.
+ * right: the list has nothing dated ahead, which only means it was not updated. A sentence that gives the list's
+ * date as when the calendar was read or updated is replaced by when the calendar was read (`listDate`).
  */
-export function datedCatalystAnswer(text: string, context: string, catalysts: Catalyst[] = CATALYSTS): { text: string; noted: boolean; corrected: boolean } {
+export function datedCatalystAnswer(text: string, context: string, catalysts: Catalyst[] = CATALYSTS): { text: string; noted: boolean; corrected: boolean; listDate: boolean } {
   const updated = /hand-kept catalyst list[^\n]*?last updated (\d{1,2} [A-Z][a-z]+ \d{4})/.exec(context)?.[1];
   const listTruth = updated ? `Lyra's catalyst list is kept by hand and was last updated ${updated}, so it cannot show that nothing is coming.` : null;
   // The stored calendar, when the model was given it, decides first: a sentence it makes true is left alone.
@@ -297,12 +310,22 @@ export function datedCatalystAnswer(text: string, context: string, catalysts: Ca
     }, text)
     .replace(/[ \t]{2,}/g, ' ')
     .trim();
+  // The list's date is never the calendar's: the calendar's own read goes in its place, once. Read line by line, with
+  // a row's mark left out: rows with no full stop are one sentence to splitSentences, so a true row beside the
+  // wrong one went with it and a whole list was wiped (a reader's finding, 1 January 2027).
+  const rows = out.split('\n').flatMap(splitSentences).map((sentence) => sentence.trim().replace(/^(?:[-*\u2022]|\d+[.)])\s+/, ''));
+  const wrong = updated ? rows.filter((sentence) => sentence && givesListDateToCalendar(sentence, updated)) : [];
+  const readTruth = calendarReadSentence(context) ?? `Lyra's hand-kept catalyst list was last updated ${updated}, and that list is not a calendar.`;
+  for (const [at, sentence] of wrong.entries()) out = out.replace(sentence, at === 0 && !out.includes(readTruth) ? readTruth : '');
+  const listDate = wrong.length > 0;
+  // A second wrong row leaves only its mark: the row goes whole.
+  if (listDate) out = out.replace(/[ \t]{2,}/g, ' ').replace(/[ \t]+$/gm, '').replace(/^(?:[-*\u2022]|\d+[.)])\n/gm, '').trim();
   // An answer from Lyra's calendar says when the calendar was read.
   out = calendarReadNote(out, context).text;
-  if (!updated) return { text: out, noted: false, corrected };
+  if (!updated) return { text: out, noted: false, corrected, listDate };
   const listed = catalysts.filter((item) => context.includes(`- ${item.title} on `));
   const datedAlready = out.includes(updated) || /\bhand[- ]kept\b/i.test(out);
   const noted = !datedAlready && listed.some((item) => usesItem(out, item));
   if (noted) out = `${out}\n\nThose events come from a list Lyra keeps by hand, last updated ${updated}.`;
-  return { text: out, noted, corrected };
+  return { text: out, noted, corrected, listDate };
 }

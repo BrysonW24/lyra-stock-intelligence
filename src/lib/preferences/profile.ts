@@ -10,6 +10,8 @@ import { normaliseCheckIn, type CheckIn } from './check-in';
 import { normaliseAnswers, type Answers } from './floor';
 import { goalMessageOf, type GoalMessageChoice } from './goal-message';
 import { marketReadsOf, type MarketReads } from './market-reads';
+import type { Horizon } from '@/lib/research/horizons';
+import { placeViewOf } from './place-view';
 import { readTuneOf, type ReadTune } from './read-tune';
 import choices from '../../../contracts/preferences/choices.json';
 import { DEFAULT_SCHEDULE, normaliseSchedule, type Schedule } from './schedule';
@@ -67,6 +69,8 @@ export interface PreferenceProfile {
   goalMessage?: GoalMessageChoice;
   /** What they asked a read to be built around, kept only once they have saved it. No message is built from it (see read-tune.ts). */
   readTune?: ReadTune;
+  /** Which horizon's places the lists show, kept only once they have chosen (see place-view.ts). */
+  placeView?: Horizon;
 }
 
 export const EMPTY_PROFILE: PreferenceProfile = {
@@ -110,6 +114,7 @@ export function normaliseProfile(raw: unknown, nowMs: number = Date.now()): Pref
         return name && Number.isFinite(at) && at >= oldest ? [{ symbol: name, at: item.at as string }] : [];
       })
     : [];
+  const placeView = placeViewOf(input);
   return {
     version: 1,
     capTiers: known(input.capTiers, TIER_IDS) as CapTier[],
@@ -126,6 +131,7 @@ export function normaliseProfile(raw: unknown, nowMs: number = Date.now()): Pref
     ...(input.marketReads ? { marketReads: marketReadsOf(input) } : {}),
     ...(input.goalMessage ? { goalMessage: goalMessageOf(input) } : {}),
     ...(input.readTune ? { readTune: readTuneOf(input) } : {}),
+    ...(placeView ? { placeView } : {}),
   };
 }
 

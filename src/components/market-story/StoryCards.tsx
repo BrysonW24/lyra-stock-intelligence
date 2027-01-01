@@ -127,9 +127,9 @@ function oldestRead(times: Array<string | null | undefined>, timeZone: string): 
 function YieldRow({ yield10y, now }: { yield10y: StoryYield; now: Date }) {
   const { moved, span } = yieldWords(yield10y, now);
   return (
-    <li data-yield className="flex min-h-[52px] items-center gap-3 py-1.5">
+    <li data-yield data-fact-row className="flex min-h-[52px] items-center gap-3 py-1.5">
       {yieldHasLine(yield10y) ? <Spark values={yield10y.closes} /> : null}
-      <span className="min-w-0 flex-1">
+      <span data-row-words className="min-w-0 flex-1">
         <span className="block text-body font-semibold text-ink">US 10-year yield</span>
         {moved || span ? (
           <span className="block text-xs text-ink-3">
@@ -139,7 +139,7 @@ function YieldRow({ yield10y, now }: { yield10y: StoryYield; now: Date }) {
           </span>
         ) : null}
       </span>
-      <span className="shrink-0 text-right font-mono text-body font-semibold tabular-nums text-ink">{yieldText(yield10y.level)}</span>
+      <span data-row-figure className="shrink-0 text-right font-mono text-body font-semibold tabular-nums text-ink">{yieldText(yield10y.level)}</span>
     </li>
   );
 }

@@ -40,6 +40,9 @@ const OWN: Record<string, number> = {
   // Back on a stock against its industry, and the same Back while it loads.
   'app/tickers/[symbol]/industry/page.tsx': 1,
   'components/tickers/AgainstIndustryHead.tsx': 1,
+  // Back on who a stock is compared with, and the same Back while it loads.
+  'app/tickers/[symbol]/counted/page.tsx': 1,
+  'components/tickers/CountedHead.tsx': 1,
   // Back on All coverage, and the same Back while it loads.
   'app/tickers/[symbol]/coverage/page.tsx': 1,
   'components/tickers/CoverageHead.tsx': 1,

@@ -33,7 +33,7 @@ export default async function TradesPage() {
 
   return (
     <AppShell data={data}>
-      <div className="mx-auto max-w-2xl pb-28 lg:max-w-[1160px] xl:pb-6">
+      <div data-follows-text className="mx-auto max-w-2xl pb-28 lg:max-w-[1160px] xl:pb-6">
         <TradeLogView solo={solo} names={names} data={data} />
       </div>
     </AppShell>

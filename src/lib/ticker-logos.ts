@@ -46,7 +46,9 @@ const TICKER_DOMAINS: Record<string, string> = {
   // Consumer internet
   NFLX: 'netflix.com', UBER: 'uber.com', TSLA: 'tesla.com', DASH: 'doordash.com',
   ABNB: 'airbnb.com', RBLX: 'roblox.com', SPOT: 'spotify.com', PINS: 'pinterest.com',
-  SNAP: 'snap.com', RDDT: 'redditinc.com', MAR: 'marriott.com',
+  SNAP: 'snap.com', RDDT: 'redditinc.com', MAR: 'marriott.com', MELI: 'mercadolibre.com',
+  // Health care
+  LLY: 'lilly.com',
   // Fintech
   PYPL: 'paypal.com', COIN: 'coinbase.com', HOOD: 'robinhood.com', XYZ: 'block.xyz',
   AFRM: 'affirm.com', SOFI: 'sofi.com',

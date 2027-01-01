@@ -56,7 +56,7 @@ jobs:
           PARTS: ${{ strategy.job-total }}
         run: npm run test:e2e -- --shard="$((INDEX + 1))/$PARTS"
       # A part cut by its time limit is cancelled, not failed, so both are named.
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure() || cancelled()
         with:
           name: playwright-report-${{ matrix.part }}
@@ -65,7 +65,7 @@ jobs:
             test-results
           retention-days: 7
       # Pictures of the import screens, kept on a pass too, so a change to them can be looked at before it merges.
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: import-shots-${{ matrix.part }}

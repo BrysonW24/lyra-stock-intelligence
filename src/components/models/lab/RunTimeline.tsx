@@ -196,7 +196,7 @@ export function Funnel({ title, counts, missing, source }: { title: string; coun
     <ListCard title={title} titleLook="label" foot={source ? [source] : undefined}>
       {counts.map(({ name, value, last }) => (
         <li key={name} className="grid gap-[6px] pb-[12px] text-sub text-ink-2">
-          <span className="flex justify-between gap-[8px]">
+          <span data-name-row className="flex justify-between gap-[8px]">
             {name}
             <span className="whitespace-nowrap font-semibold tabular-nums text-ink">
               {value === null && missing ? (

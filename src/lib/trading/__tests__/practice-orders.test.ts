@@ -325,6 +325,122 @@ describe('the ticket', () => {
   });
 });
 
+describe("the reader's reason on a limit order", () => {
+  const WORDS = { why: 'A good company, but only at a lower price.', wrongIf: 'fund', lookAgainDays: 20 };
+  const reasons = () => rowsOf('paper_trade_reasons');
+  const reached = () => {
+    market.days = { AAPL: [TUESDAY, WEDNESDAY, THURSDAY, FRIDAY] };
+    at('2026-12-13T02:00:00Z');
+  };
+
+  it('is asked for only where both the order and its trade can keep it', async () => {
+    expect((await offer()).asksReason).toBe(true);
+    db.fail['paper_trade_reasons.select'] = { code: 'PGRST205' };
+    const without = await offer();
+    expect(without).toMatchObject({ ok: true, price: 190 });
+    expect(without).not.toHaveProperty('asksReason');
+    db.canWait = false;
+    expect(await offer()).not.toHaveProperty('asksReason');
+  });
+
+  it('waits with the order, and has no dates until it buys', async () => {
+    expect(await place({ reason: WORDS })).toMatchObject({ ok: true, id: ID });
+    expect(orderRow().placed).toEqual({ reason: WORDS });
+    expect(reasons()).toEqual([]);
+    expect((await view()).reason).toEqual({ given: WORDS, bought: null });
+  });
+
+  it('goes with the trade when it buys, dated the day it was written', async () => {
+    await place({ reason: WORDS });
+    reached();
+    await account();
+    expect(trades()).toHaveLength(1);
+    expect(reasons()).toMatchObject([{ paper_trade_id: trades()[0]!.id, user_id: reader, why: WORDS.why, wrong_if: 'fund', wrong_words: null, look_again_days: 20 }]);
+    // The order was placed on Tuesday and bought on Friday.
+    expect(trades()[0]!.signal_snapshot).toMatchObject({ priceDay: '2026-12-11', reasonWrittenOn: '2026-12-08' });
+    const { reason } = await view();
+    expect(reason).toMatchObject({ given: WORDS, bought: { on: '2026-12-11', days: [{ days: 5, on: '2026-12-18' }, { days: 20, on: '2027-01-12' }, { days: 60 }] } });
+    await account();
+    expect(reasons()).toHaveLength(1);
+  });
+
+  it('keeps the trade, and the words with the order, when they could not be saved with it', async () => {
+    await place({ reason: WORDS });
+    reached();
+    db.fail['paper_trade_reasons.insert'] = { code: '57014' };
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await account();
+    expect(trades()).toHaveLength(1);
+    expect(reasons()).toEqual([]);
+    expect((await view()).reason?.given).toEqual(WORDS);
+    // What is logged never holds the words.
+    expect(JSON.stringify(warned.mock.calls)).not.toContain('good company');
+    warned.mockRestore();
+  });
+
+  it('puts words that could not be saved with the trade there on the next visit, once', async () => {
+    await place({ reason: WORDS });
+    reached();
+    db.fail['paper_trade_reasons.insert'] = { code: '57014' };
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await account();
+    expect(reasons()).toEqual([]);
+    warned.mockRestore();
+    await account();
+    await account();
+    expect(trades()).toHaveLength(1);
+    expect(reasons()).toMatchObject([{ paper_trade_id: trades()[0]!.id, user_id: reader, why: WORDS.why }]);
+  });
+
+  it('still shows the account when the words kept so far cannot be read', async () => {
+    await place({ reason: WORDS });
+    reached();
+    await account();
+    db.fail['paper_trade_reasons.select'] = { code: '57014' };
+    expect(await account()).toMatchObject({ fillCount: 1, finished: [{ id: ID, end: 'filled' }] });
+    expect(reasons()).toHaveLength(1);
+  });
+
+  it('can be skipped, and then nothing says there was one', async () => {
+    await place();
+    expect(orderRow()).not.toHaveProperty('placed');
+    expect(await view()).not.toHaveProperty('reason');
+    reached();
+    await account();
+    expect(reasons()).toEqual([]);
+    expect(trades()[0]!.signal_snapshot).not.toHaveProperty('reasonWrittenOn');
+  });
+
+  it('keeps the first words when the same order is sent again with others', async () => {
+    await place({ reason: WORDS });
+    expect(await place({ reason: { why: 'Something else' } })).toMatchObject({ ok: true, id: ID });
+    expect(rowsOf('paper_orders')).toHaveLength(1);
+    expect((await view()).reason?.given).toEqual(WORDS);
+  });
+
+  it('stays on an order that was cancelled, and is kept with no trade', async () => {
+    await place({ reason: WORDS });
+    await ask({ action: 'cancel', id: ID });
+    expect(await view()).toMatchObject({ outcome: { state: 'cancelled' }, reason: { given: WORDS, bought: null } });
+    expect(reasons()).toEqual([]);
+  });
+
+  it('refuses a stop, which a limit buy does not have, and a reason with no answer in it', async () => {
+    for (const reason of [{ wrongIf: 'stop' }, {}, { wrongIf: 'own' }, { why: 'x'.repeat(301) }, { why: 'Yes', score: 99 }]) expect((await place({ reason })).status).toBe(400);
+    expect(rowsOf('paper_orders')).toEqual([]);
+  });
+
+  it('leaves out words this app did not write, and still buys', async () => {
+    await place();
+    orderRow().placed = { reason: { wrongIf: 'stop' } };
+    expect(await view()).not.toHaveProperty('reason');
+    reached();
+    await account();
+    expect(trades()).toHaveLength(1);
+    expect(reasons()).toEqual([]);
+  });
+});
+
 describe('placing one', () => {
   it('keeps a waiting order, buys nothing, and sets its most cost aside', async () => {
     expect(await place()).toMatchObject({ ok: true, id: ID });
@@ -792,6 +908,29 @@ describe('a buy that waits for the open', () => {
     await account();
     expect(rowsOf('paper_trade_reasons')).toHaveLength(1);
     expect(JSON.stringify(rowsOf('paper_trade_reasons')[0])).toContain('Sales are growing');
+    expect(trades()[0]!.signal_snapshot).toMatchObject({ reasonWrittenOn: '2026-12-08' });
+  });
+
+  it('tries the words again on the next visit when they could not be saved with the trade', async () => {
+    await buy({ reason: REASON });
+    opened();
+    db.fail['paper_trade_reasons.insert'] = { code: '57014' };
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await account();
+    expect(trades()).toHaveLength(1);
+    expect(rowsOf('paper_trade_reasons')).toEqual([]);
+    warned.mockRestore();
+    await account();
+    expect(rowsOf('paper_trade_reasons')).toMatchObject([{ paper_trade_id: trades()[0]!.id, why: REASON.why }]);
+  });
+
+  it("says on the order's own screen that a reason is kept with it, and only then", async () => {
+    await buy({ reason: REASON });
+    expect((await shown()).reasonKept).toBe(true);
+    db.tables.paper_orders = [];
+    at('2026-12-08T22:05:00Z');
+    await buy();
+    expect(await shown()).not.toHaveProperty('reasonKept');
   });
 
   it('is one buy however many times it is sent, and is bought once', async () => {

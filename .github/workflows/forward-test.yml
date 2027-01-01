@@ -52,7 +52,7 @@ jobs:
             -H "x-notification-secret: $NOTIFICATION_DISPATCH_SECRET") || true
           echo "forward test HTTP $STATUS"
           # Named counts and labels only, never the answer itself.
-          jq -c '{status, detail, rules, readTo}, (.readings[]? | {horizon, verdict, from, periods, firstReadingAt, readAt, notCounted, leftOut, challenger})' \
+          jq -c '{status, detail, rules, readTo, corrections}, (.readings[]? | {horizon, verdict, from, periods, firstReadingAt, readAt, notCounted, leftOut, challenger})' \
             "$RUNNER_TEMP/forward-test-body" 2>/dev/null || echo "no counts in the answer"
           if [ "$STATUS" != "200" ]; then exit 1; fi
           # This job runs only while its own switch is on, so an app that answers `off` is a switch left unset.

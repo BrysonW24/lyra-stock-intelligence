@@ -21,7 +21,7 @@ const gone = (missing: FactorReading['missing'], more: Partial<FactorReading> = 
 const AMD = company('AMD', 0, {
   funds: gone('not-applicable'),
   insiders: gone('too-old', { asOf: '2026-12-11', readAt: '2026-12-12T02:00:00Z' }),
-  awards: gone('not-collected'),
+  awards: gone('not-collected', { asOf: '2026-12-30' }),
   news: gone('not-read'),
 });
 const evidence = (rows = [company('TOP', 1), AMD, company('LOW', -1)], symbol = 'AMD') => evidenceOf(rows, symbol)!;
@@ -105,6 +105,27 @@ it('dates an old figure by the day its limit counts from', () => {
   const old = (factor: Factor) => evidence([company('OLD', 0, { [factor]: gone('too-old', { asOf: '2026-12-10', readAt: '2026-12-29T02:00:00Z' }) })], 'OLD').horizons['six-month'].parts.find((part) => part.factor === factor)!;
   expect(missingWords(old('financial'))).toBe('Too old: from 10 Dec, limit 8 days');
   expect(missingWords(old('insiders'))).toBe('Too old: read 29 Dec, limit 14 days');
+});
+
+it('never calls insiders Lyra has not read "none", and says when a company\'s insiders file nothing with SEC', () => {
+  const insiders = (reason: FactorReading['missing']) => evidence([company('TSM', 0, { insiders: gone(reason) })], 'TSM').horizons['six-month'].parts.find((part) => part.factor === 'insiders')!;
+  expect(missingWords(insiders('not-collected'))).toBe('Not read yet');
+  expect(missingWords(insiders('not-applicable'))).toBe('Its insiders file nothing with SEC');
+  expect(missingWords(insiders('not-read'))).toBe('Did not load');
+  render(<EvidenceScreen evidence={evidence([company('TOP', 1), company('TSM', 0, { insiders: gone('not-collected') }), company('LOW', -1)], 'TSM')} />);
+  expect(within(area('Missing, 7 points')).getAllByRole('listitem').map(words)).toEqual(['Insiders 7Not read yet']);
+  expect(screen.queryByText(/No insider filings held/)).toBeNull();
+});
+
+it('says no contract match only for a search that ran, and not read yet for a company nobody has looked for', () => {
+  const awards = (asOf: string | null) => evidence([company('MSFT', 0, { awards: gone('not-collected', { asOf }) })], 'MSFT').horizons['six-month'].parts.find((part) => part.factor === 'awards')!;
+  expect(missingWords(awards('2026-12-30'))).toBe('No match in US contract records');
+  expect(missingWords(awards(null))).toBe('Not read yet');
+});
+
+it('with no news, claims no number of days and not that there were no headlines', () => {
+  const news = evidence([company('MCHP', 0, { news: gone('not-collected') })], 'MCHP').horizons['six-month'].parts.find((part) => part.factor === 'news')!;
+  expect(missingWords(news)).toBe('No story Lyra is sure is about it');
 });
 
 it('never says buy, sell or a chance', () => {
