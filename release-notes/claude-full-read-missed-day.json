@@ -1,8 +1,0 @@
-{
-  "title": "The full read no longer compares across a missed trading day",
-  "highlights": [
-    "If Lyra missed a trading day, the full read no longer shows a score change or price move that covers several days as if it were one.",
-    "A name with a price but no scan from the day before now says \"Not compared\", not \"No price\"."
-  ],
-  "bump": "patch"
-}

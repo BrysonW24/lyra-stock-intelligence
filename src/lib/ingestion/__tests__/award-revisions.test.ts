@@ -93,10 +93,12 @@ it('uses revisions below the cap without admitting a different contract below it
   expect(revised).toMatchObject({ liveAwardCount: 2, readStatus: 'complete' });
   expect(totalOf(revised.awards)).toBe(300);
   const clipped = await limited([top, row(125)]);
-  expect(clipped).toMatchObject({ liveAwardCount: 2, readStatus: 'partial', truncatedRecipients: ['SUB'] });
+  expect(clipped).toMatchObject({ liveAwardCount: 2, readStatus: 'complete', foundCounts: { SUB: 2 } });
+  expect(clipped.truncatedRecipients).toBeUndefined();
   expect(totalOf(clipped.awards)).toBe(300);
   const split = await limited([top, b, zero]);
-  expect(split).toMatchObject({ liveAwardCount: 2, readStatus: 'partial', truncatedRecipients: ['SUB'] });
+  expect(split).toMatchObject({ liveAwardCount: 2, readStatus: 'complete', foundCounts: { SUB: 2 } });
+  expect(split.truncatedRecipients).toBeUndefined();
   expect(totalOf(split.awards)).toBe(400);
 });
 

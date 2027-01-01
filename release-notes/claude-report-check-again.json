@@ -1,7 +1,0 @@
-{
-  "title": "Try again when a report check fails",
-  "highlights": [
-    "On a stock page, What is new now has a Try again button when Lyra could not check what changed in the company's reports."
-  ],
-  "bump": "patch"
-}

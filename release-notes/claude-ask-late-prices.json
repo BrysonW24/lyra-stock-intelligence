@@ -1,9 +1,0 @@
-{
-  "title": "Ask says when a company's score is from an older price",
-  "highlights": [
-    "When a company has no new price while the rest of the scan does, Ask now knows it and says the day of the last price it holds.",
-    "Such a company is left out of Ask's top signals and strong setups until a new price arrives, as it is on Radar and Updates.",
-    "Asked about one, Ask gives its score with the day of that last price and no longer treats the score as today's."
-  ],
-  "bump": "patch"
-}

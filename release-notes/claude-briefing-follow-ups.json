@@ -1,9 +1,0 @@
-{
-  "title": "Evening messages: late runs are reported and the AI briefing is not marked failed by mistake",
-  "highlights": [
-    "If you choose scheduled briefings only and nobody else is due the AI briefing, it still shows on its page and is not marked as failed.",
-    "An evening message whose run starts after midnight is reported as too late, not too early.",
-    "The AI Briefing page keeps the time the research finished, even when that edition is sent again."
-  ],
-  "bump": "patch"
-}

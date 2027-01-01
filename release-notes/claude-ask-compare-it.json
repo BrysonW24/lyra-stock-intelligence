@@ -1,9 +1,0 @@
-{
-  "title": "Ask compares a company with the one you asked about before",
-  "highlights": [
-    "Ask about one company, then say \"compare it with\" another, and Ask now reads what Lyra holds on both.",
-    "Before, it read the newly named company alone, so the comparison had one company's figures.",
-    "A new company named with no comparison is still a change of subject, and a company set beside its peers, the market or its own past brings nothing extra."
-  ],
-  "bump": "patch"
-}

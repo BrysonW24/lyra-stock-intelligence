@@ -20,7 +20,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Any, Callable
 
-from workers.investor_filings.parse import aggregate, build_positions, parse_info_table, tidy_name
+from workers.investor_filings.parse import aggregate, build_positions, in_thousands, parse_info_table, tidy_name
 from workers.stock_scanner.config import load_settings
 from workers.stock_scanner.logger import get_logger
 from workers.stock_scanner.supabase_repo import SupabaseRepository
@@ -61,13 +61,13 @@ def amendment_type(primary_doc: str) -> str | None:
 
 
 class AmendmentUnreadable(Exception):
-    """An amendment's type could not be read tonight: the stored row for the manager must be left as it is."""
+    """An amendment could not be read tonight: the stored row for the manager must be left as it is."""
 
 
 def usable_amendment(cik: int, filing: dict[str, str], get: Callable[[str], bytes] = http_get) -> bool:
     """True for an original or an amendment that restates the quarter; False for one positively read as
-    NEW HOLDINGS (only the added lines, so using it would replace a whole book with a handful: ignored,
-    logged, the original stays). A failed or typeless read is not "no": it raises AmendmentUnreadable so
+    NEW HOLDINGS (only the added lines, so using it would replace a whole book with a handful: the original
+    stays, and `later_lines` adds them to it). A failed or typeless read is not "no": it raises AmendmentUnreadable so
     the caller keeps whatever is stored this run instead of flipping a stored restatement to the original."""
     if filing["form"] != "13F-HR/A":
         return True
@@ -80,7 +80,7 @@ def usable_amendment(cik: int, filing: dict[str, str], get: Callable[[str], byte
         raise AmendmentUnreadable("no amendmentType")
     if kind == "RESTATEMENT":
         return True
-    LOGGER.info("13F-HR/A %s is %s, not a restatement: ignored, the original stays", filing["accession"], kind)
+    LOGGER.info("13F-HR/A %s is %s, not a restatement: the original stays", filing["accession"], kind)
     return False
 
 
@@ -113,6 +113,45 @@ def info_table_xml(cik: int, accession: str, get: Callable[[str], bytes] = http_
         raise RuntimeError(f"{accession}: no information table in the filing")
     biggest = max(xmls, key=lambda i: int(i.get("size") or 0))
     return get(base + biggest["name"]).decode("utf-8", errors="replace")
+
+
+def later_lines(cik: int, period_end: str, supplements: list[dict[str, str]], first: str,
+                get: Callable[[str], bytes] = http_get) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """The lines later NEW HOLDINGS filings add to a quarter's book, and each filing with whether it was counted.
+
+    SEC has such a filing read together with the original, so its lines belong in the book. One that names a security
+    the book already has is not counted at all: it may be more shares, or the same ones told again, and the filing
+    does not say which. Its values are read in the units of the `first` filing, as a line or two cannot show their own.
+    One that cannot be fetched raises AmendmentUnreadable, so tonight's stored row is kept."""
+    book = parse_info_table(first, period_end, strict=True, thousands=False)
+    thousands = in_thousands(book)
+    seen = {line["cusip"] for line in book}
+    added: list[dict[str, Any]] = []
+    told: list[dict[str, Any]] = []
+    for filing in sorted(supplements, key=lambda f: (f["filing_date"], f["accession"])):
+        try:
+            table = info_table_xml(cik, filing["accession"], get)
+        except Exception as exc:  # noqa: BLE001
+            raise AmendmentUnreadable(f"later holdings: {type(exc).__name__}") from exc
+        try:
+            lines = parse_info_table(table, period_end, strict=True, thousands=thousands)
+        except (ValueError, ET.ParseError):
+            lines = []
+        counted = bool(lines) and not seen & {line["cusip"] for line in lines}
+        if counted:
+            seen |= {line["cusip"] for line in lines}
+            added += [{**line, "filing": filing} for line in lines]
+        else:
+            LOGGER.warning("13F-HR/A %s: its added holdings are not counted (repeated or unreadable)", filing["accession"])
+        told.append({"accession": filing["accession"], "filing_date": filing["filing_date"], "counted": counted})
+    return added, told[::-1]
+
+
+def _same_later(stored: list[dict[str, Any]] | None, supplements: list[dict[str, str]]) -> bool:
+    """Whether a stored row already dealt with exactly these later filings. One stored before they were counted did not."""
+    rows = stored or []
+    return ([(f.get("accession"), f.get("filing_date")) for f in rows] == [(f["accession"], f["filing_date"]) for f in supplements]
+            and all("counted" in f for f in rows))
 
 
 def figi_symbols(cusips: list[str], post: Callable[[list[dict[str, str]]], list[Any]] | None = None, classes: dict[str, str] | None = None) -> dict[str, str]:
@@ -250,11 +289,12 @@ def _full_report(cover: bytes, cik: int, filing: dict[str, str], count: int) -> 
 def build_row(manager: dict[str, Any], filing: dict[str, str], current: str, previous: str | None,
               known: dict[str, str], post=None, by_name: dict[str, str] | None = None, *,
               previous_filing=None, covers=None, original_pair=False,
-              added_later: list[dict[str, str]] | None = None) -> dict[str, Any]:
+              added_later: list[dict[str, Any]] | None = None, added_lines: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     prior = previous_filing or {}
     current_lines = parse_info_table(current, filing["period_end"], strict=True)
     previous_lines = parse_info_table(previous, prior.get("period_end", "2023-01-01"), strict=True) if previous else []
-    cur = aggregate(current_lines)
+    cur = aggregate(current_lines + (added_lines or []))
+    filed_later = {line["cusip"]: line["filing"] for line in added_lines or []}
     verified = bool(original_pair and covers and previous_lines
                     and _full_report(covers[0], int(manager["cik"]), filing, len(current_lines))
                     and _full_report(covers[1], int(manager["cik"]), prior, len(previous_lines)))
@@ -286,7 +326,7 @@ def build_row(manager: dict[str, Any], filing: dict[str, str], current: str, pre
     if built["positions"]:
         built["positions"][0].update(comparison_version=COMPARISON_VERSION, original_pair=original_pair)
         if added_later:
-            # Beside the other whole-filing marks: the page says these exist. Their lines are not in this row.
+            # Beside the other whole-filing marks: the page says these exist, and whether their lines are in this row.
             built["positions"][0]["added_later"] = added_later
     for item in built["positions"] + built["options"]:
         figi = symbols.get(item["cusip"])
@@ -296,6 +336,9 @@ def build_row(manager: dict[str, Any], filing: dict[str, str], current: str, pre
         if named and item["cusip"] in classes:
             item["share_class"] = classes[item["cusip"]]  # the ticker is the ISSUER's; this line is not its common stock
         item["name"] = tidy_name(item["name"])
+        if item["cusip"] in filed_later:
+            filed = filed_later[item["cusip"]]  # the filing that reported this holding, after the row's own
+            item.update(filed_later=filed["filing_date"], filed_later_accession=filed["accession"])
     return {
         "manager_id": manager["id"], "period_end": filing["period_end"], "cik": str(manager["cik"]), "accession": filing["accession"],
         "form": filing["form"], "filing_date": filing["filing_date"],
@@ -330,8 +373,8 @@ def run(client: Any, get: Callable[[str], bytes] = http_get, post=None) -> dict[
                 counts["failed"] += 1
                 continue
             newest = filings[0]
-            added_later = [{"accession": f["accession"], "filing_date": f["filing_date"]}
-                           for f in supplements if f["period_end"] == newest["period_end"]]
+            later = sorted((f for f in supplements if f["period_end"] == newest["period_end"]),
+                           key=lambda f: (f["filing_date"], f["accession"]), reverse=True)
             for filing in filings:
                 if (not re.fullmatch(r"[0-9]{10}-[0-9]{2}-[0-9]{6}", filing["accession"])
                         or date.fromisoformat(filing["filing_date"]) < date.fromisoformat(filing["period_end"])):
@@ -347,23 +390,25 @@ def run(client: Any, get: Callable[[str], bytes] = http_get, post=None) -> dict[
                     first.get("comparison_version") == COMPARISON_VERSION and first.get("original_pair") == original_pair
                     and first.get("previous_period_end") == prior.get("period_end")
                     and first.get("previous_accession") == prior.get("accession")
-                    and (first.get("added_later") or []) == added_later))):
+                    and _same_later(first.get("added_later"), later)))):
                 counts["current"] += 1
                 continue
             current = info_table_xml(cik_int, newest["accession"], get)
             previous = info_table_xml(cik_int, prior["accession"], get) if original_pair else None
             covers = [get(ARCHIVE.format(cik=cik_int, acc=f["accession"].replace("-", "")) + "primary_doc.xml")
                       for f in filings] if original_pair else None
+            added_lines, added_later = later_lines(
+                cik_int, newest["period_end"], later, current, get) if later else ([], [])
             if by_name is None:
                 by_name = name_symbols(get)
             row = build_row(manager, newest, current, previous, known, post, by_name,
-                            previous_filing=prior, covers=covers, original_pair=original_pair, added_later=added_later)
+                            previous_filing=prior, covers=covers, original_pair=original_pair, added_later=added_later, added_lines=added_lines)
             client.table("investor_filings").upsert(row, on_conflict="manager_id,period_end").execute()
             known.update({p["cusip"]: p["symbol"] for p in row["positions"] if p.get("symbol") and p.get("symbol_via") == "figi"})
             counts["written"] += 1
         except AmendmentUnreadable as exc:
             # Leave this manager's stored rows exactly as they are tonight; try again tomorrow.
-            LOGGER.warning("13F for %s: amendment type unreadable (%s); stored rows kept", manager["id"], exc)
+            LOGGER.warning("13F for %s: amendment unreadable (%s); stored rows kept", manager["id"], exc)
             counts["current"] += 1
         except Exception as exc:  # noqa: BLE001 - one manager failing must not stop the rest
             LOGGER.warning("13F for %s failed: %s", manager["id"], type(exc).__name__)

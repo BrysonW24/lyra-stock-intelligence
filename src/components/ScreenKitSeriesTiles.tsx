@@ -74,7 +74,7 @@ export function SeriesTiles({ tiles, label }: { tiles: SeriesTile[]; label: stri
   const range = oneScale(tiles.map(({ values, plain }) => (plain ? undefined : values)));
   return (
     <>
-      <ul aria-label={label} aria-busy={tiles.some(({ reading }) => reading) || undefined} className="grid grid-cols-2 gap-[8px]">
+      <ul data-stack aria-label={label} aria-busy={tiles.some(({ reading }) => reading) || undefined} className="grid grid-cols-2 gap-[8px]">
         {tiles.map(({ name, icon: Icon, since, sinceTone = 'flat', figure, figureTone, reading = false, values, plain = false, days, price, day, dayTone = 'flat', note, noteSlot, said, href, prefetch, onOpen, picked = false }) => {
           const look = `grid min-h-11 w-full min-w-0 content-start gap-[6px] rounded-control border border-line p-[8px] text-left${Icon ? ' max-[374px]:px-[4px]' : ''}${picked ? ' xl:border-blue xl:bg-blue-tint' : ''}`;
           const inside: ReactNode = (

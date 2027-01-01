@@ -194,9 +194,9 @@ export default async function TickerPage({ params, searchParams }: TickerPagePro
           book={
             <>
               {position ? (
-                <div className="grid gap-[12px]">
+                <div data-book-cards className="grid gap-[12px]">
                   {/* A phone has it under the price instead: one copy is always hidden. */}
-                  <div className="min-w-0 max-lg:hidden"><YourPositionCard symbol={signal.symbol} position={position} /></div>
+                  <div data-laptop-copy className="min-w-0 max-lg:hidden"><YourPositionCard symbol={signal.symbol} position={position} /></div>
                   <NameFallCard symbol={signal.symbol} currency={currencyOf(held[0]!)} account />
                   {bookSentence}
                 </div>

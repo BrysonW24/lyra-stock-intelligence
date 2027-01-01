@@ -18,6 +18,7 @@ import { KnowsView } from '../KnowsView';
 import { MessageCentre } from '../MessageCentre';
 import { ReadTuner } from '../ReadTuner';
 import { SchedulePicker } from '../SchedulePicker';
+import { WhatLyraSends } from '../WhatLyraSends';
 
 vi.mock('next/link', () => ({ default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => <a href={href} {...rest}>{children}</a> }));
 vi.mock('next/navigation', () => ({ usePathname: () => '/account/x', useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
@@ -44,6 +45,7 @@ const screens: [string, () => ReactElement][] = [
   ['/account/read', () => <ReadTuner />],
   ['/account/changes', () => <ChangesView />],
   ['/account/messages', () => <MessageCentre />],
+  ['/account/sends', () => <WhatLyraSends />],
   ['/account/appearance', () => <AppearanceSettings viewMode="simple" shortNav={false} />],
   ['/account/advanced', () => <AdvancedSettings />],
   ['/account/how-it-works', () => <HowItWorksPage />],

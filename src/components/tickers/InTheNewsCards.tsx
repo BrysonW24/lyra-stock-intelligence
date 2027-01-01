@@ -125,7 +125,7 @@ export function HowLoud({ symbol, days, peak, numbers, picked, usual, latest, no
         </div>
         {keys.length > 1 ? <ColumnKeys label="What the bars mean" keys={keys} /> : null}
         <p className={`${LABEL} ${picker.tileOnly}`}>Open a day</p>
-        <ul aria-label="Pick a day" className={`grid grid-cols-[repeat(auto-fit,minmax(44px,1fr))] gap-[4px] ${picker.days}`}>
+        <ul aria-label="Pick a day" data-days className={`grid grid-cols-[repeat(auto-fit,minmax(44px,1fr))] gap-[4px] ${picker.days}`}>
           {kept.map((day) => {
             const inside = <span className={picker.tileOnly}><span className="block text-ink-3">{weekday(day.day)}</span><span className="block font-semibold tabular-nums">{Number(day.day.slice(8))}</span></span>;
             const look = 'grid h-full min-h-[44px] place-items-center rounded-control text-center text-small leading-[1.3]';
@@ -336,7 +336,7 @@ export function IsItFading({ peak, fade, usual }: { peak: StoryDay; fade: Fade; 
         <PeakRing share={fade.share} usual={usual === null ? null : usual / peak.stories} />
         <dl className="grid min-w-0 flex-1 gap-[8px] text-sub text-ink-2">
           {[[`Peak, ${dayWords(peak.day)}`, peak.stories], [dayWords(latest.day), latest.stories], ...(usual === null ? [] : [['Usual (mark)', usualFigure(usual)]])].map(([name, count]) => (
-            <div key={name} className="flex items-center justify-between gap-[8px]">
+            <div key={name} data-name-row className="flex items-center justify-between gap-[8px]">
               <dt className="min-w-0">{name}</dt>
               <dd className="font-semibold tabular-nums text-ink">{count}</dd>
             </div>

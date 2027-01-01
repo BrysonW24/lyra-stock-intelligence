@@ -1,5 +1,0 @@
-{
-  "title": "Practice shows its alerts plainly",
-  "highlights": ["Practice trading no longer shows an alerts switch that did nothing, or promises an alert when a practice share moves 5%. The row now lists the alerts there are."],
-  "bump": "patch"
-}

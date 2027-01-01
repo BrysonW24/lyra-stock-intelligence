@@ -18,6 +18,7 @@ import { tradingCurrency } from '@/lib/fx';
 import type { DashboardData, PortfolioHolding, SignalRow } from '@/types/scanner';
 import type { MarketContextSnapshot } from '@/lib/market-context';
 import { dayMove } from '@/lib/day-move';
+import { bookDayFigures } from '@/lib/ai/answer-pictures';
 import { moveSide } from '@/lib/updates/flat-band';
 import { SAMPLE_MACRO_LINE, catalystListLines, scanBasisLine, screenLine } from '@/lib/ai/scan-basis';
 import { dataSourceWords } from '@/lib/data-source-words';
@@ -380,6 +381,26 @@ function soloMarketLines(close: CloseSetups | null): string[] {
   ];
 }
 
+/**
+ * What moved the reader's own portfolio over its latest session, for a question about how it went: the whole move, then
+ * each holding's part of it in money with that holding's own price move. The figures are the ones Ask draws as bars
+ * under the same answer (`bookPicture`) and Portfolio draws in "What moved your day", so the words cannot give another.
+ * Null when there is no account's book to read.
+ */
+export function bookDayLines(...read: Parameters<typeof bookDayFigures>): string | null {
+  const day = bookDayFigures(...read);
+  if (!day) return null;
+  if (day === 'unread') return "YOUR PORTFOLIO'S DAY: no day's move was read for any holding, so there is no figure for the day. Say so plainly, and never call it a flat or unchanged day.";
+  return [
+    'YOUR PORTFOLIO\'S DAY (worked out by code over each holding\'s latest session: the same figures as "What moved your day" on Portfolio and as the bars drawn under your answer. Give them as they are, and add none up yourself):',
+    `- The whole portfolio: ${day.whole}${day.wholeMoney ? ` (${day.wholeMoney})` : ''}.`,
+    ...day.parts.map(({ symbol, money, price }) => `- ${symbol}: ${money} of that${price ? `, its price ${price}` : ''}.`),
+    ...(day.rest ? [`- ${day.rest.count} other ${day.rest.count === 1 ? 'holding' : 'holdings'}: ${day.rest.money} together.`] : []),
+    ...(day.leftOut.length ? [`- No move to count for ${day.leftOut.join(', ')}: left out of these figures, and never unmoved.`] : []),
+    'Lyra does not know why a price moved. Say which holdings moved the portfolio and by how much, and never give a cause.',
+  ].join('\n');
+}
+
 const signalLine = (s: SignalRow, first = '') =>
   `- ${s.symbol}: ${first}${comparedPhrase(s)}, RSI ${s.rsi.toFixed(1)} (${rsiBandWord(s.rsi).text}), MACD ${s.macdState}, vol ${formatVolumeRatio(s.volumeRatio)}, ${plainStatus(s.status)}`;
 
@@ -607,6 +628,13 @@ export function buildGrounding(
     lines.push(signalLine(s));
   }
   lines.push(...askedNameLines(data.signals, asked, soloMode, data.mode === 'supabase' && !soloMode ? data.portfolio : [], cardOwnsBook, now, data.mode !== 'demo' && !data.unavailable));
+
+  // The count alone: a model that counted them itself, from the eight names above, got it wrong (27 December 2026).
+  // A name with no new price is in no band on Updates, so it is not counted here either.
+  const watchlistSetups = closeSetups ? closeSetups.watchlist : data.signals.filter((s) => s.status === 'watchlist_setup' && !s.late).length;
+  if (watchlistSetups !== undefined) {
+    lines.push(`WATCHLIST SETUPS: ${watchlistSetups} on the scan${closeSetups ? ` at the close of the US session of ${sessionLabel(closeSetups.session)}` : ''}. This is the engine's name for a setup short of strong, not the reader's own watchlist. Never count them yourself.`);
+  }
 
   // Every name the engine calls a strong setup - the same list and count the Updates page shows. The
   // prime list below is a stricter subset; "which names are strong" is answered from THIS list.

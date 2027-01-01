@@ -24,7 +24,7 @@ export default async function TrackPage({ params }: Props) {
   });
   return (
     <AppShell data={data}>
-      <div className="mx-auto max-w-xl space-y-3 pb-28 xl:pb-6">
+      <div data-follows-text className="mx-auto max-w-xl space-y-3 pb-28 xl:pb-6">
         <PageHeader title={track.title} backHref="/education" />
         <TrackLessons track={track} topics={topics} />
       </div>

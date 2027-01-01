@@ -1,9 +1,0 @@
-{
-  "title": "Count only the price moves Lyra can compare",
-  "highlights": [
-    "Ask distinguishes stocks on the list, stocks with a price and stocks with a comparable move.",
-    "Ask checks claims about the whole scan even when the answer spells out the number of companies.",
-    "The contact links on the Terms page have more room to tap."
-  ],
-  "bump": "patch"
-}

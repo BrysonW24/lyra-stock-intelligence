@@ -1,5 +1,0 @@
-{
-  "title": "The model check fails when it has nothing to check",
-  "highlights": ["The nightly check that the live model still gives its trained answers now fails if the saved model holds no test answers, or broken ones. It used to pass."],
-  "bump": "patch"
-}

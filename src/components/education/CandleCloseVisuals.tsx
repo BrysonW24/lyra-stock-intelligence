@@ -54,7 +54,7 @@ export function CandleCloseVisuals() {
           <p className="mt-1 text-xs text-ink-2">
             <Sentences plain headline="A candle tells the truth only when it closes." lines={['Compare these two scenarios:']} />
           </p>
-          <div className="mt-3 grid grid-cols-2 gap-2">
+          <div data-stack className="mt-3 grid grid-cols-2 gap-2">
             <div className="flex flex-col items-center rounded bg-panel p-2 text-center">
               <p className="font-mono text-xs font-bold text-positive">Scenario A: Bullish Close</p>
               <p className="text-xs text-ink-3 mt-0.5">Buyers sustain control</p>

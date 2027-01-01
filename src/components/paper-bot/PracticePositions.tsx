@@ -87,7 +87,7 @@ export function PracticePositions({ account, held, reading = false, closing, onC
         <section aria-label="Open positions" className="terminal-panel rounded-panel p-4">
           <h2 className="text-body font-[650] text-ink">Open positions</h2>
           <p className="mt-[2px] text-xs text-ink-3">
-            <Sentences plain headline="Since each fill, before fees." lines={tiles.some(({ values, reading: waits }) => values || waits) ? ['The dashed line is your fill price.'] : []} />
+            <Sentences plain headline="Since each fill, before dividends and fees." lines={tiles.some(({ values, reading: waits }) => values || waits) ? ['The dashed line is your fill price.'] : []} />
           </p>
           <div className="mt-[12px]">
             <HoldingTiles tiles={tiles} label="Open positions, a small chart for each" />

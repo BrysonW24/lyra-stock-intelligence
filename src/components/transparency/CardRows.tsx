@@ -32,7 +32,7 @@ export function CardPage({ title, sub, backHref, wide = false, busy = false, chi
   return (
     <main aria-busy={busy || undefined} className="min-h-screen bg-ground pt-[env(safe-area-inset-top)] text-ink">
       <BrandBar />
-      <div className={`mx-auto flex max-w-xl flex-col gap-[12px] px-[16px] pb-[24px] pt-[12px] ${wide ? 'xl:max-w-[1160px]' : ''}`}>
+      <div data-follows-text className={`mx-auto flex max-w-xl flex-col gap-[12px] px-[16px] pb-[24px] pt-[12px] ${wide ? 'xl:max-w-[1160px]' : ''}`}>
         <PageHeader title={title} sub={sub} backHref={backHref} />
         {children}
       </div>

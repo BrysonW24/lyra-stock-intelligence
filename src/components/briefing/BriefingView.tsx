@@ -15,6 +15,7 @@ import { Chips, OpeningRow, PageHeader } from '@/components/ScreenKitForms';
 import { Action, EmptyState, HeadlineRow, ListCard, Notice, SourceLine } from '@/components/ScreenKit';
 import { panelClass, panelSoftClass, tagPillClass } from '@/lib/ui';
 import { useBookSymbols } from '@/components/briefing/useDeviceSymbols';
+import { onOrOff, useKeptChoice, type Fit } from '@/components/use-kept-choice';
 import { EditionWeek } from './EditionWeek';
 import { StoryView } from './StoryView';
 import { movesWords, type BriefingPrice } from './item-prices';
@@ -309,6 +310,14 @@ function EditionItems({ briefing, groups, only, tonight, note, prices, onOpen }:
 /** What the page says of the newest edition's age, once it is known in the reader's browser. */
 type Age = { tonight: boolean; words: string | null; stopped: boolean };
 
+/** No section picked: every section of the evening shown. */
+const NO_SECTION = { date: '', section: 'all' };
+/** The section read back on Back. Whether that evening still has it is asked where it is drawn. */
+const keptSection: Fit<typeof NO_SECTION> = (kept) => {
+  const { date, section } = (kept && typeof kept === 'object' ? kept : {}) as { date?: unknown; section?: unknown };
+  return typeof date === 'string' && typeof section === 'string' ? { date, section } : undefined;
+};
+
 /**
  * AI Briefing, as explore-briefing-v3.html draws it: a chip for each section with items, the newest edition's items as
  * rows with their price and move, and the week's editions as a line of dots. An item opens to a view of its own, and so
@@ -325,9 +334,10 @@ export function BriefingView({ briefings, source, failed = false, companies = {}
   const evening = place.edition ? earlier.find((briefing) => briefing.date === place.edition) : undefined;
   const shown = asked ?? evening ?? latest;
   const sizeOf = useCompanySizes(useMemo(() => (shown ? shown.items.flatMap((item) => [...itemSymbols(item)]) : []), [shown]), capTiers.length > 0);
-  // A section picked on one evening is not a choice about another.
-  const [picked, setPicked] = useState({ date: '', section: 'all' });
-  const [older, setOlder] = useState(false);
+  // A section picked on one evening is not a choice about another. It, and the older evenings once shown, are there
+  // again on Back from a company's page.
+  const [picked, setPicked] = useKeptChoice('briefing.section', NO_SECTION, keptSection);
+  const [older, setOlder] = useKeptChoice('briefing.older', false, onOrOff);
   const [age, setAge] = useState<Age | null>(null);
   // Read after mount: the server and the reader can be on different sides of midnight.
   useEffect(() => {

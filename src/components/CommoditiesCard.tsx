@@ -7,6 +7,7 @@ import { percentFromStart } from '@/components/ScreenKitCharts';
 import { PriceChart } from '@/components/ScreenKitPrice';
 import { SeriesTiles, type SeriesTile } from '@/components/ScreenKitSeriesTiles';
 import { Sentences } from '@/components/Sentences';
+import { oneOf, onOrOff, useKeptChoice } from '@/components/use-kept-choice';
 import { TryAgain } from '@/components/TryAgain';
 import { BiggestMove } from '@/components/commodities/BiggestMove';
 import { markWords, priceMarks } from '@/components/tickers/candles';
@@ -28,6 +29,8 @@ import type { MonthlyPrice, MonthlyPrices } from '@/lib/world/monthly-prices';
  */
 
 const groups = ['All', 'AI build-out', 'Metals', 'Energy'] as const;
+const keptGroup = oneOf(groups);
+const keptPeriod = oneOf<Period>(['1M', '3M', 'Max']);
 const energy = new Set(['Crude oil', 'Natural gas', 'Uranium']);
 /** The drawing's own order leads; the rest keep the catalogue's. */
 const LEADS = ['Gold', 'Crude oil', 'Copper', 'Uranium', 'Natural gas', 'Lithium'];
@@ -126,7 +129,8 @@ function tileOf(name: string, price: CommodityPrice, line: ClosesLine | undefine
  * the period starts. `named` is for the chart beside the list, where no page heading says which material it is.
  */
 function PriceCard({ name, price, line, named = false }: { name: string; price: CommodityPrice; line?: ClosesLine; named?: boolean }) {
-  const [wanted, setWanted] = useState<Period>('3M');
+  // Kept with the page's place in history, so Back finds the chart on the period left. One chart is drawn a page.
+  const [wanted, setWanted] = useKeptChoice<Period>('commodity.period', '3M', keptPeriod);
   const periods = line ? periodsOf(line) : [];
   const period = periods.includes(wanted) ? wanted : periods[periods.length - 1];
   const drawn = line && period ? inPeriod(line, period) : null;
@@ -182,8 +186,9 @@ export function CommoditiesCard({
   lines?: Record<string, ClosesLine>;
 }) {
   const averages = monthlyOf(monthly);
-  const [group, setGroup] = useState<(typeof groups)[number]>('All');
-  const [all, setAll] = useState(false);
+  // Both kept with the page's place in history, so Back from a material's page finds the list as it was left.
+  const [group, setGroup] = useKeptChoice<(typeof groups)[number]>('commodities.group', 'All', keptGroup);
+  const [all, setAll] = useKeptChoice('commodities.all', false, onOrOff);
   const [opened, setOpened] = useState<string | null>(null);
   const materials = LISTED.filter((item) => {
     if (group === 'All') return true;
@@ -315,7 +320,8 @@ export function CommodityOpened({
   /** The scan could not be read, so which companies are scanned is not known: say so, never "none". */
   scanUnread?: boolean;
 }) {
-  const [all, setAll] = useState(false);
+  // Kept with the page's place in history, so Back from a company's page finds every company still listed.
+  const [all, setAll] = useKeptChoice('commodity.companies', false, onOrOff);
   const shown = all ? companies : companies.slice(0, FIRST);
   const average = price ? undefined : monthlyOf(monthly)[commodity.name];
   const unread = !price && monthly?.status === 'failed' && commodity.name in MONTHLY_SERIES;

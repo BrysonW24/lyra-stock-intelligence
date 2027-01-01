@@ -5,7 +5,7 @@ import { ChartOutline } from '@/components/ScreenKitCharts';
 /** The page's shape while the message and its prices are read. */
 export default function Loading() {
   return (
-    <div role="status" className="mx-auto max-w-3xl space-y-[16px] p-[16px] lg:max-w-[1160px]">
+    <div data-follows-text role="status" className="mx-auto max-w-3xl space-y-[16px] p-[16px] lg:max-w-[1160px]">
       <KeepBar />
       <span className="sr-only">Loading your goal message</span>
       <PageHeader title="Goal message" backHref="/goal" />

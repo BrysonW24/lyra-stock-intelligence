@@ -1,5 +1,0 @@
-{
-  "title": "A contract whose amount no longer stands stops showing",
-  "highlights": ["When the last search for a company should have returned a saved US government contract and did not, the stock page, the full read and Ask stop showing it at its old amount.", "A contract that bigger ones only pushed out of the three Lyra keeps still shows."],
-  "bump": "patch"
-}

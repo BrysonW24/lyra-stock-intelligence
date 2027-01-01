@@ -296,7 +296,7 @@ function readDay(day: string, rows: readonly Assessment[], length: number, price
   };
 }
 
-function gapOf(values: readonly number[], line: number): Gap {
+export function gapOf(values: readonly number[], line: number): Gap {
   const average = mean(values);
   const spread = Math.sqrt(values.reduce((sum, value) => sum + (value - average) ** 2, 0) / (values.length - 1));
   const error = spread / Math.sqrt(values.length);

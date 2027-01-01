@@ -1,9 +1,9 @@
 'use client';
 
-import { useState } from 'react';
 import { PlainRow, RowActions, TextAction, kitLabelClass } from '@/components/ScreenKit';
 import { PinShape } from '@/components/ScreenKitCharts';
 import { Sentences } from '@/components/Sentences';
+import { onOrOff, useKeptChoice } from '@/components/use-kept-choice';
 import type { LineEvent, OnYourLine as Read } from '@/lib/line-marks';
 
 /** Rows before "Show all": a few years of quarterly dividends is a long list. */
@@ -20,7 +20,8 @@ export interface WaysIn {
  * first, each with the shape its mark has on the chart. What it says is worked out in `@/lib/line-marks`.
  */
 export function OnYourLine({ read: { events, notes }, onOpen, hrefOf }: { read: Read } & WaysIn) {
-  const [all, setAll] = useState(false);
+  // Kept with the page's place in history, so Back from a holding's page finds the whole list still shown.
+  const [all, setAll] = useKeptChoice('line.all', false, onOrOff);
   const way = ({ kind, symbol }: LineEvent) => {
     if (kind === 'sell') return { href: '/portfolio/sold', chevron: true };
     if (onOpen) return { onClick: () => onOpen(symbol), chevron: true };

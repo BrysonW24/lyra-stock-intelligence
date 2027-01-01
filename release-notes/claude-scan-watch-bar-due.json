@@ -1,1 +1,0 @@
-{"title": "A stopped scan is noticed sooner", "highlights": ["If no scan has finished since the last hourly price was due, the owner's quiet night note now comes about an hour and a half later, not after three hours."], "bump": "patch"}

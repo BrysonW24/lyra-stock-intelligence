@@ -6,6 +6,7 @@
  */
 import { practiceCurrencyCost } from './practice-decimal';
 import { commissionFor, PAPER_SLIPPAGE_RATE } from '@/lib/edge/costs';
+import type { NextOpen } from './order-rules';
 import { PAPER_BOT_MAX_SHARES } from './paper-bot-link';
 
 export interface LimitMoney {
@@ -26,6 +27,9 @@ export function setAsideFor(shares: number, limit: number, { perUnit, changes }:
   return cents((notional + commissionFor(notional) + practiceCurrencyCost(notional, changes)) * perUnit);
 }
 
+/** About what a share costs at the next open, from its price now: the usual 0.1% goes on, as it does when the buy is saved. */
+export const aboutAtOpen = (price: number): number => cents(price * (1 + PAPER_SLIPPAGE_RATE));
+
 /** The most whole shares whose whole cost at the limit stays inside the amount. */
 export function sharesAtLimit(amount: number, limit: number, money: LimitMoney): number {
   let shares = Math.min(PAPER_BOT_MAX_SHARES, Math.floor(amount / (limit * money.perUnit)));
@@ -44,8 +48,8 @@ function tooFine(price: number): string | null {
 /** What is wrong with a limit buy's price against the share's price now, or null when it can wait there. */
 export function limitWrong(limit: number, price: number): string | null {
   if (!isPrice(limit)) return 'Enter a price.';
-  if (limit > price) return 'This is above the price, so pick Market to buy now.';
-  if (limit === price) return 'This is the price now, so pick Market to buy now.';
+  if (limit > price) return 'This is above the price, so pick Market instead.';
+  if (limit === price) return 'This is the price now, so pick Market instead.';
   return tooFine(limit);
 }
 
@@ -89,7 +93,11 @@ export interface WaitingLine {
   id: string;
   symbol: string;
   quantity: number;
-  /** The most a buy pays, or the least a sale takes. Null for a stop, which has none. */
+  /** A practice buy that waits for the market to open, and when that is. Its `setAside` is about what it will cost. */
+  opens?: NextOpen;
+  /** The company's name, for a buy that waits for the open. */
+  company?: string;
+  /** The most a buy pays, or the least a sale takes. Null for a stop and a buy at the open, which have none. */
   limit: number | null;
   /** How it sells. Absent for a limit buy. */
   sells?: SellKind;
@@ -111,6 +119,8 @@ export interface FinishedLine {
   symbol: string;
   end: 'filled' | 'ended' | 'short';
   on: string;
+  /** It was to be bought at the open. */
+  opens?: true;
   /** How it sold. Absent for a limit buy. */
   sells?: SellKind;
   /** A stop that ended on shares still held. It is listed, opened or not, until a new one is set or they are sold. */

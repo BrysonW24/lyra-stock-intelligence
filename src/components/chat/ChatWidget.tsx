@@ -52,7 +52,7 @@ import { cardChatReader, forgetCardChat, keepCardChat, keptCardChat, sameAsk } f
 import { ASK_PATH, rememberPage } from '@/components/chat/ask-from';
 import type { CameFrom } from '@/components/chat/came-from';
 import { forgetChat, joinChat, keepChat, keptChat, newChatId, onKeptChat, reopenChat, settleChat, withLate, type KeptChat } from '@/components/chat/kept-chat';
-import { figureStarters, learnStarters, pageStarters, starterQuestions } from '@/components/chat/starters';
+import { figureStarters, learnStarters, pageStarters, starterQuestions, startersFor } from '@/components/chat/starters';
 import { ASK_WAIT_MS, STATUS_WAIT_MS, askBody, failureLines, lostReason, refusedReason, type AskFailure } from '@/components/chat/ask-request';
 import { factsAsText } from '@/components/chat/card-facts';
 import { CompanyRows } from '@/components/chat/CompanyRows';
@@ -67,7 +67,7 @@ import { PretendTradeSheet } from '@/components/practice/PretendTradeSheet';
 import type { AccountsPicture, AskSource, BookPicture } from '@/lib/ai/answer-pictures';
 import type { IdeaAnswer } from '@/lib/ai/idea-question';
 import { tutorAsked, withoutBookTurns, type TutorCardData } from '@/lib/ai/tutor-question';
-import type { CardAsk, CardFacts } from '@/lib/launcher-events';
+import { ASK_HERE_EVENT, type CardAsk, type CardFacts } from '@/lib/launcher-events';
 
 interface ProposedAction {
   type: 'add_watchlist' | 'add_portfolio' | 'log_trade' | 'set_level';
@@ -322,6 +322,8 @@ interface AiRuntimeStatus {
   account?: string;
   // Whether a signed-in reader watches anything. Absent when it could not be read.
   watches?: boolean;
+  // Whether a signed-in reader has a saved holding. Absent when it could not be read.
+  owns?: boolean;
   // The day's free answers are spent. Then also the names the scan has figures for, one of them the reader watches, and
   // whether they hold any of them, for what figures can still say.
   freeUsedUp?: boolean;
@@ -674,6 +676,18 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
   // open and back to the launcher on close, Tab stays inside the sheet, Escape closes, and the
   // page behind stops scrolling.
   useModalDialog({ open: open && !onPage, container: sheetRef, initialFocus: closeBtnRef, onEscape: onClose });
+
+  // One search (v4-03): a question typed in the search box while the Ask page is open lands in this page's own box,
+  // with the keyboard on it. It is not sent: the reader sees their words where Ask answers, and sends them.
+  useEffect(() => {
+    if (!onPage) return;
+    const take = (event: Event) => {
+      setInput((event as CustomEvent<string>).detail);
+      sheetRef.current?.querySelector('textarea')?.focus();
+    };
+    window.addEventListener(ASK_HERE_EVENT, take);
+    return () => window.removeEventListener(ASK_HERE_EVENT, take);
+  }, [onPage]);
 
   // The first question moves the box from the top of the sheet to its foot, and the one being typed in is gone: the
   // keyboard's place would fall to the page behind. With a mouse it goes to the new box, ready for a follow-up. On a
@@ -1191,16 +1205,19 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
   const watchedInScan = deviceBook ? loadLocalWatchlist().find(({ symbol }) => inScan(symbol))?.symbol : runtime?.watched;
   // Opened from Learn, Ask is the tutor: four ways in, none of which asks an AI.
   const learning = (page ? page.screen : pathname)?.startsWith('/education') === true;
+  // What Ask can read for this reader. A book or list kept on the device is given to Ask without the day's moves or
+  // the distance to a level, so the questions about those are for an account alone.
+  const ownAccount = runtime?.authenticated === true && !bookless;
+  const reader = bookless
+    ? { watches: false }
+    : soloMode
+      ? { watches: loadLocalWatchlist().length > 0 }
+      : { watches: runtime?.watches !== false, holds: ownAccount && runtime?.owns === true };
+  const usual = (onPage ? pageStarters : starterQuestions)(reader);
   const starters = learning ? learnStarters({ holds: !visitor }) : freeSpent ? figureStarters({
     symbol: [page?.from?.symbol, watchedInScan, 'NVDA', scanned[0]].find(inScan) ?? null,
     holds: canAskHoldings,
-  }) : (onPage ? pageStarters : starterQuestions)(
-    bookless
-      ? { watches: false }
-      : soloMode
-        ? { watches: loadLocalWatchlist().length > 0 }
-        : { watches: runtime?.watches !== false },
-  );
+  }) : ownAccount ? startersFor(page ? page.screen : pathname, usual, reader) : usual;
   // Under the title: the card a question came from, else what Ask can be asked about, once that is known.
   const under = onCard ? `From ${onCard.card}` : learning && empty && !visitor ? 'Learn with what you hold' : runtime == null ? null : `About any name or ${bookless ? 'the market' : 'your portfolio'}`;
   const topics = categories

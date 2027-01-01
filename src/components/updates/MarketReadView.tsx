@@ -3,6 +3,7 @@ import { LocalTime } from '@/components/LocalTime';
 import { Action, Notice } from '@/components/ScreenKit';
 import { PageHeader } from '@/components/ScreenKitForms';
 import { TryAgain } from '@/components/TryAgain';
+import { ReadSub } from '@/components/updates/DayReads';
 import { ExplainFacts } from '@/components/updates/ExplainFacts';
 import { GroupBars, PulseCard, WorthALook } from '@/components/updates/OneRead';
 import { SessionRows } from '@/components/updates/SessionRows';
@@ -76,7 +77,7 @@ export function MarketReadView({ read, available, failed, retryInRows, solo, vie
   const weekday = read && new Date(`${read.session}T12:00:00Z`).toLocaleDateString('en-AU', { weekday: 'long', timeZone: 'UTC' });
   return (
     <section data-follows-text className="grid grid-cols-[minmax(0,1fr)] gap-[12px]">
-      <PageHeader title="Updates" sub={read ? (closed && !stale ? dayLabel(today) : `US session · ${dayLabel(read.session)}`) : undefined} />
+      <PageHeader title="Updates" sub={<ReadSub page="updates" day={read ? (closed && !stale ? dayLabel(today) : `US session · ${dayLabel(read.session)}`) : undefined} />} />
       {read === undefined ? (
         <Notice headline="Working out the last session from public prices…" />
       ) : !read ? (

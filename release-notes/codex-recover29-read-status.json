@@ -1,5 +1,0 @@
-{
-  "title": "Clearer Telegram delivery checks",
-  "highlights": ["When storage stays offline, each failed briefing attempt is visible. The team gets one outage alert per briefing."],
-  "bump": "patch"
-}

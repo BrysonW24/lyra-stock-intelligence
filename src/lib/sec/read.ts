@@ -128,7 +128,7 @@ async function quartersOf(symbol: string, read: typeof cacheGet): Promise<Compan
 const ASKED_KEY = (symbol: string) => `sec:quarters:asked:v1:${symbol}`;
 const ASK_AGAIN_SECONDS = 3_600;
 
-/** SEC refused a company's read a moment ago, so a list of holdings asks it nothing until this lapses. */
+/** SEC refused a read a moment ago, here or in ./client.ts, so nothing is asked of it until this lapses. */
 const REFUSED_KEY = 'sec:refused:v1';
 const REFUSED_SECONDS = 600;
 
@@ -143,7 +143,8 @@ export const quartersAreDue = (kept: Pick<CompanyQuarters, 'readAt'> | null, now
 export async function refreshQuarters(symbol: string, { nowMs = Date.now(), fetchImpl = fetch }: Pick<ReadOptions, 'nowMs' | 'fetchImpl'> = {}): Promise<void> {
   const ticker = symbol.toUpperCase();
   if (!SCANNED_NAMES.some(([scanned]) => scanned === ticker) || !quartersAreDue(await keptQuarters(ticker), nowMs)) return;
-  if (await take<string>(ASKED_KEY(ticker))) return;
+  // Looked at before the hour is marked: a company SEC was never asked about has not used its turn.
+  if ((await take<string>(REFUSED_KEY)) || (await take<string>(ASKED_KEY(ticker)))) return;
   await keep(ASKED_KEY(ticker), new Date(nowMs).toISOString(), ASK_AGAIN_SECONDS);
   // `money`: an annual reading kept from before the quarters began is read again too.
   await companyRead(ticker, { nowMs, fetchImpl, money: true });
@@ -232,7 +233,10 @@ async function pass({ budgetMs = 8_000, nowMs = Date.now(), fetchImpl = fetch, s
     const timer = budgetMs > 0 ? setTimeout(() => budget.abort(), budgetMs) : undefined;
     if (!timer) budget.abort();
     let nextStart = 0;
+    let resting: Promise<string | null> | null = null;
     const get = async (url: string): Promise<Response> => {
+      // Looked up once a pass. SEC refused something of Lyra's in the last ten minutes, so this asks for nothing.
+      if (await (resting ??= take<string>(REFUSED_KEY))) throw new Refused('SEC refused in the last ten minutes');
       const start = Math.max(Date.now(), nextStart);
       nextStart = start + spacingMs;
       if (start > Date.now()) await new Promise((resolve) => setTimeout(resolve, start - Date.now()));
@@ -242,7 +246,12 @@ async function pass({ budgetMs = 8_000, nowMs = Date.now(), fetchImpl = fetch, s
         cache: 'no-store',
         signal: AbortSignal.any([budget.signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]),
       });
-      if (res.status === 403 || res.status === 429) throw new Refused(`SEC ${res.status}`);
+      if (res.status === 403 || res.status === 429) {
+        const now = new Date().toISOString();
+        resting = Promise.resolve(now);
+        await keep(REFUSED_KEY, now, REFUSED_SECONDS);
+        throw new Refused(`SEC ${res.status}`);
+      }
       return res;
     };
 
@@ -329,7 +338,7 @@ export async function readSecCompany(symbol: string, options: CompanyReadOptions
 type CompanyReadOptions = Pick<ReadOptions, 'nowMs' | 'fetchImpl'>;
 
 /** One company's reading. With `money`, one kept from before sales by year were read is read again rather than waited out. */
-async function companyRead(symbol: string, { nowMs = Date.now(), fetchImpl = fetch, money = false, heedRefusal = false }: CompanyReadOptions & { money?: boolean; /** Ask nothing for a while after SEC refused a read. */ heedRefusal?: boolean }): Promise<{ row: FundamentalsRow; kept: CompanyQuarters | null; /** SEC was not asked, or did not answer: `row` and `kept` are what was held. */ unanswered?: true; /** SEC answered 403 or 429: ask it nothing more now. */ refused?: true } | null> {
+async function companyRead(symbol: string, { nowMs = Date.now(), fetchImpl = fetch, money = false }: CompanyReadOptions & { money?: boolean }): Promise<{ row: FundamentalsRow; kept: CompanyQuarters | null; /** SEC was not asked, or did not answer: `row` and `kept` are what was held. */ unanswered?: true; /** SEC answered 403 or 429: ask it nothing more now. */ refused?: true } | null> {
   const ticker = secTicker(symbol);
   if (!ticker) return null;
   // The row carries the symbol it was asked for (BRK.B); SEC is asked, and the reading kept, under SEC's spelling (BRK-B).
@@ -350,7 +359,8 @@ async function companyRead(symbol: string, { nowMs = Date.now(), fetchImpl = fet
   }
   // The last reading, under its own date, beats none.
   const last = (): FundamentalsRow => (known ? rowOf(known) : { symbol: asked, name, state: 'failed' });
-  if (heedRefusal && (await take<string>(REFUSED_KEY))) return { row: last(), kept, unanswered: true };
+  // SEC counts every request of Lyra's as one caller's, so a page asks nothing for a while after any read was refused.
+  if (await take<string>(REFUSED_KEY)) return { row: last(), kept, unanswered: true };
 
   const get = async (url: string) => {
     const res = await fetchImpl(url, {
@@ -466,7 +476,7 @@ export type CompanyMoney =
  * the last ones kept, under their own day, or null.
  */
 export async function readQuarters(symbol: string, options: CompanyReadOptions = {}): Promise<{ quarters: CompanyQuarters | null; answered: boolean }> {
-  const read = await companyRead(symbol, { ...options, money: true, heedRefusal: true });
+  const read = await companyRead(symbol, { ...options, money: true });
   return { quarters: read?.kept ?? null, answered: !read?.unanswered };
 }
 
