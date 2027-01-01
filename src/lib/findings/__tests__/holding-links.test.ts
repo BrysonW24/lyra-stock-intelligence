@@ -31,6 +31,12 @@ describe('links between holdings', () => {
     expect(links('CBA.AX', 'CSL.AX', 'MSTR')).toEqual({ shared: [], supplies: [] });
   });
 
+  it('reads both classes of Alphabet share as one company', () => {
+    const toGoogle = [{ supplier: 'A Maker', supplierSymbol: 'AAA', customer: 'Google', customerSymbol: 'GOOGL', short: 'Parts' }];
+    expect(holdingLinks(['AAA', 'GOOG'], toGoogle).supplies).toHaveLength(1);
+    expect(holdingLinks(['GOOG', 'GOOGL'], toGoogle)).toEqual({ shared: [], supplies: [] });
+  });
+
   it('never calls NVIDIA a supplier to Dell: its part is only inside what Dell sold', () => {
     expect(links('NVDA', 'DELL')).toEqual({ shared: [], supplies: [] });
   });

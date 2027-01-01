@@ -39,10 +39,13 @@ export interface HoldingLinks {
   supplies: LinkRecord[];
 }
 
+/** The ticker a holding's records are kept under: Alphabet's two classes of share are one company. */
+export const recordSymbol = (symbol: string): string => (symbol.toUpperCase() === 'GOOG' ? 'GOOGL' : symbol.toUpperCase());
+
 const customerKey = ({ customer, customerSymbol }: Pick<LinkRecord, 'customer' | 'customerSymbol'>) => customerSymbol ?? customer;
 
 export function holdingLinks(symbols: readonly string[], records: readonly LinkRecord[]): HoldingLinks {
-  const held = new Set(symbols.map((symbol) => symbol.toUpperCase()));
+  const held = new Set(symbols.map(recordSymbol));
   const ours = records.filter(({ supplierSymbol, customerSymbol }) => held.has(supplierSymbol) && supplierSymbol !== customerSymbol);
   const customers = new Map<string, LinkRecord[]>();
   for (const record of ours) {

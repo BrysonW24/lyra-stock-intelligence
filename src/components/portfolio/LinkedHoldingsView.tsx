@@ -9,7 +9,7 @@ import { PageHeader } from '@/components/ScreenKitForms';
 import { RecordCard } from '@/components/supply-chain/TwoSteps';
 import { shortStage } from '@/components/supply-chain/two-step-words';
 import { TickerLogo } from '@/components/TickerLogo';
-import { holdingLinks, linksLine, LINKED_HREF, recordHref, type HoldingLinks, type LinkRecord, type SharedCustomer } from '@/lib/findings/holding-links';
+import { holdingLinks, linksLine, LINKED_HREF, recordHref, recordSymbol, type HoldingLinks, type LinkRecord, type SharedCustomer } from '@/lib/findings/holding-links';
 import type { SupplyRecord } from '@/lib/findings/supply-records';
 import { stageWords } from '@/lib/findings/supply-stage';
 import { howItWorks } from '@/lib/how-it-works-links';
@@ -27,7 +27,7 @@ export function LinkedHoldingsRow({ holdings, records }: { holdings: PortfolioHo
 export function shareHeld(holdings: PortfolioHolding[], symbols: readonly string[], fx: DashboardData['fx']): number | null {
   if (!holdings.every((holding) => isPriced(holding) && !holding.splitCheck && !holding.splitUnclear)) return null;
   const shares = sharesOfAll(withPortfolioWeights(holdings), fx ?? null);
-  const sum = shares?.filter(({ symbol }) => symbols.includes(symbol.toUpperCase())).reduce((total, { portfolioWeight }) => total + portfolioWeight, 0);
+  const sum = shares?.filter(({ symbol }) => symbols.includes(recordSymbol(symbol))).reduce((total, { portfolioWeight }) => total + portfolioWeight, 0);
   return sum !== undefined && Number.isFinite(sum) && sum > 0 ? sum : null;
 }
 
