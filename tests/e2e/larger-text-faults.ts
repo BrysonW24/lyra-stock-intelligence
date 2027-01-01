@@ -22,6 +22,11 @@ export const faults = (page: Page) => page.evaluate(() => {
     if (one.childElementCount || one.scrollWidth <= one.clientWidth + 1 || getComputedStyle(one).textOverflow !== 'ellipsis') continue;
     if (/^[A-Z]{1,6}(\.AX)?$/.test(one.innerText.trim()) || one.closest('[data-moved-foot]')) found.push(`cut to dots: ${one.outerHTML.slice(0, 160)}`);
   }
+  // The upright line of a row's bar starts under the words above it.
+  for (const row of document.querySelectorAll<HTMLElement>('[data-follows-text] [data-pair-row].grid-cols-subgrid')) {
+    const line = row.children[1]?.firstElementChild;
+    if (line && row.offsetWidth && line.getBoundingClientRect().top < row.children[0]!.getBoundingClientRect().bottom) found.push(`a line touches the words: ${row.outerHTML.slice(0, 160)}`);
+  }
   return found;
 });
 
