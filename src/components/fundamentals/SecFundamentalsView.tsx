@@ -123,7 +123,7 @@ export function SecFundamentalsView({ rows, industries = {} }: { rows: Fundament
   ].filter(Boolean).join(' · ');
 
   return (
-    <div ref={page} tabIndex={-1} className={`${PAGE} outline-none`}>
+    <div data-follows-text ref={page} tabIndex={-1} className={`${PAGE} outline-none`}>
       <PageHeader title="Company figures" sub="Latest annual figures, as filed" backHref="/" />
       <Chips oneRow label="Rank companies by" value={by} options={RANK_NAMES.map((name) => ({ value: name, label: RANKS[name].chip }))} onChange={setBy} />
       <Beside opened={company(OPENED_COLUMN)}>

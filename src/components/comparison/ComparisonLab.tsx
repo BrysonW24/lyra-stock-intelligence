@@ -398,7 +398,7 @@ export function ComparisonLab({ data, start, companies = NO_COMPANIES, unread = 
                 aria-expanded={scoresOpen}
                 aria-controls={scoresId}
                 onClick={() => setScoresOpen((was) => !was)}
-                className="flex h-[52px] min-h-11 w-full items-center justify-between gap-[12px] text-left text-body font-semibold text-ink xl:hidden"
+                className="flex min-h-[52px] w-full items-center justify-between gap-[12px] text-left text-body font-semibold text-ink xl:hidden"
               >
                 Scores and signals
                 <ChevronDown aria-hidden size={ICON.small} strokeWidth={ICON.stroke} className={`shrink-0 text-ink-3 transition-transform ${scoresOpen ? 'rotate-180' : ''}`} />
@@ -500,7 +500,7 @@ function NameRow({ signal, about, onAdd, onRemove, slot, price: close, move, asO
   const named = Boolean(about) || (asOf && signal.priceFinal === false);
   const both = !named ? '' : chosen ? 'min-[375px]:row-span-2' : 'row-span-2';
   return (
-    <li className="grid min-h-[52px] grid-cols-[auto_minmax(min-content,1fr)_minmax(0,auto)_auto] items-center gap-x-[8px] border-b border-line py-[8px] last:border-b-0">
+    <li data-chosen-row={chosen ? '' : undefined} className="grid min-h-[52px] grid-cols-[auto_minmax(min-content,1fr)_minmax(0,auto)_auto] items-center gap-x-[8px] border-b border-line py-[8px] last:border-b-0">
       <span className={`col-start-1 row-start-1 flex items-center gap-[8px] ${both}`}>
         {slot !== undefined ? <span aria-hidden data-line-dot className={`h-[8px] w-[8px] shrink-0 rounded-full ${seriesLook(slot).bg}`} /> : null}
         <TickerLogo symbol={signal.symbol} companyName={signal.companyName} size={36} drawn />
