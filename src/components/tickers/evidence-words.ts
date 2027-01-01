@@ -22,7 +22,7 @@ const KIND: Record<Factor, { name: string; source: string; none: string; unfit: 
   technical: { name: 'Price setup', source: "Lyra's recovery score", none: 'Lyra has no score for it', unfit: 'Does not fit this company' },
   financial: { name: 'Company figures', source: 'Finnhub', none: 'Sales growth or margin not held', unfit: 'Does not fit this company' },
   funds: { name: 'Big funds', source: 'SEC 13F filings', none: 'No checked change from a fund', unfit: 'No fund Lyra follows names it' },
-  insiders: { name: 'Insiders', source: 'SEC Form 4 filings', none: 'No insider filings held', unfit: 'Does not fit this company' },
+  insiders: { name: 'Insiders', source: 'SEC Form 4 filings', none: 'Not read yet', unfit: 'Its insiders file nothing with SEC' },
   awards: { name: 'US contracts', source: 'USAspending.gov', none: 'No match in US contract records', unfit: 'Does not fit this company' },
   chain: { name: 'Supply chain', source: 'Closes of linked companies', none: 'Too few linked companies have prices', unfit: 'On no supply chain link Lyra follows' },
   theme: { name: 'Theme', source: 'Closes of its theme or industry', none: 'Too few companies in its industry to compare', unfit: 'Does not fit this company' },
