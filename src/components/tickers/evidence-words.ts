@@ -45,6 +45,8 @@ export function missingWords(part: EvidencePart): string {
     const day = read ? `read ${noYear(read.slice(0, 10))}` : part.asOf ? `from ${noYear(part.asOf)}` : null;
     return `Too old${day ? `: ${day}` : ''}${part.limitDays ? `, limit ${part.limitDays} days` : ''}`;
   }
+  // Only a search that ran has a day. Without one nobody has looked, and "no match" would not be true.
+  if (part.factor === 'awards' && !part.asOf) return 'Not read yet';
   // A figure with no value: it is held, and fewer than five others have one to set it beside.
   return Object.keys(part.figures).length ? 'Too few other companies have one to compare' : kind.none;
 }

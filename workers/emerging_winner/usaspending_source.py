@@ -494,6 +494,10 @@ def net_from_source(recipient_id: str, as_of: str, *, window_days: int = 730, ti
 
 # --- composition: the government domain's context ------------------------------------------------
 
+# No-match reasons given without asking USAspending.
+_NEVER_SEARCHED = frozenset({"generic_single_token", "empty_normalized_name"})
+
+
 def government_features(cik: int, company_name: str, cache_dir: str, as_of: str, *,
                         window_days: int = 730, cached_only: bool = False, timeout: int = 30,
                         ua: Optional[str] = None) -> Optional[dict]:
@@ -502,6 +506,7 @@ def government_features(cik: int, company_name: str, cache_dir: str, as_of: str,
     Honest no-match  -> {"available": False, "reason": "no_recipient_match"} (a real answer: this
                         company has no UEI-bearing exact-normalized recipient, or its name failed
                         a guard - the domain reports unavailable-with-reason, it never guesses).
+                        "searched": True is added only when USAspending was asked and had none.
     Matched          -> {"available": True, "recipient_id", "uei", "matched_name",
                          "award_count_2y", "obligations_2y_usd", "first_award_date", "as_of",
                          "truncated"} - only observed award IDs count when a cap cuts the window.
@@ -515,7 +520,9 @@ def government_features(cik: int, company_name: str, cache_dir: str, as_of: str,
     if bridge is None:
         return None
     if bridge.get("match") is None:
-        return {"available": False, "reason": "no_recipient_match"}
+        out = {"available": False, "reason": "no_recipient_match"}
+        # A name the guard refused was never looked for, so it does not count as searched.
+        return out if bridge.get("reason") in _NEVER_SEARCHED else {**out, "searched": True}
     aggregates = awards_asof(bridge["recipient_id"], cache_dir, as_of, window_days=window_days,
                              cached_only=cached_only, timeout=timeout, ua=ua)
     if aggregates is None or aggregates["award_count_2y"] is None:

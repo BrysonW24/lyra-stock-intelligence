@@ -1,0 +1,5 @@
+{
+  "title": "Contracts not checked yet now say so",
+  "highlights": ["A company's page said \"No match in US contract records\" even when Lyra had not looked. It now says \"Not read yet\" until a search has run, and \"No match\" only when a search found nothing."],
+  "bump": "patch"
+}
