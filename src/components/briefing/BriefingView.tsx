@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ExternalLink, Newspaper } from 'lucide-react';
-import { briefingAgeLabel, briefingDayLabel, briefingHasStopped, briefingSections, itemStyle, storyId, type Briefing, type BriefingItem } from '@/lib/briefing';
+import { briefingAgeLabel, briefingDayLabel, briefingHasStopped, briefingSections, briefingStamp, itemStyle, storyId, type Briefing, type BriefingItem } from '@/lib/briefing';
 import { onDemoTour } from '@/lib/account-save';
 import type { BriefingBook } from '@/lib/updates/book';
 import { itemSymbols, personalise } from '@/lib/updates/personalise';
@@ -15,6 +15,7 @@ import { Chips, OpeningRow, PageHeader } from '@/components/ScreenKitForms';
 import { Action, EmptyState, HeadlineRow, ListCard, Notice, SourceLine } from '@/components/ScreenKit';
 import { panelClass, panelSoftClass, tagPillClass } from '@/lib/ui';
 import { useBookSymbols } from '@/components/briefing/useDeviceSymbols';
+import { onOrOff, useKeptChoice, type Fit } from '@/components/use-kept-choice';
 import { EditionWeek } from './EditionWeek';
 import { StoryView } from './StoryView';
 import { movesWords, type BriefingPrice } from './item-prices';
@@ -309,6 +310,14 @@ function EditionItems({ briefing, groups, only, tonight, note, prices, onOpen }:
 /** What the page says of the newest edition's age, once it is known in the reader's browser. */
 type Age = { tonight: boolean; words: string | null; stopped: boolean };
 
+/** No section picked: every section of the evening shown. */
+const NO_SECTION = { date: '', section: 'all' };
+/** The section read back on Back. Whether that evening still has it is asked where it is drawn. */
+const keptSection: Fit<typeof NO_SECTION> = (kept) => {
+  const { date, section } = (kept && typeof kept === 'object' ? kept : {}) as { date?: unknown; section?: unknown };
+  return typeof date === 'string' && typeof section === 'string' ? { date, section } : undefined;
+};
+
 /**
  * AI Briefing, as explore-briefing-v3.html draws it: a chip for each section with items, the newest edition's items as
  * rows with their price and move, and the week's editions as a line of dots. An item opens to a view of its own, and so
@@ -325,9 +334,10 @@ export function BriefingView({ briefings, source, failed = false, companies = {}
   const evening = place.edition ? earlier.find((briefing) => briefing.date === place.edition) : undefined;
   const shown = asked ?? evening ?? latest;
   const sizeOf = useCompanySizes(useMemo(() => (shown ? shown.items.flatMap((item) => [...itemSymbols(item)]) : []), [shown]), capTiers.length > 0);
-  // A section picked on one evening is not a choice about another.
-  const [picked, setPicked] = useState({ date: '', section: 'all' });
-  const [older, setOlder] = useState(false);
+  // A section picked on one evening is not a choice about another. It, and the older evenings once shown, are there
+  // again on Back from a company's page.
+  const [picked, setPicked] = useKeptChoice('briefing.section', NO_SECTION, keptSection);
+  const [older, setOlder] = useKeptChoice('briefing.older', false, onOrOff);
   const [age, setAge] = useState<Age | null>(null);
   // Read after mount: the server and the reader can be on different sides of midnight.
   useEffect(() => {
@@ -374,7 +384,9 @@ export function BriefingView({ briefings, source, failed = false, companies = {}
   const only = picked.date === shown.date && groups.some((group) => group.key === picked.section) ? picked.section : 'all';
   const lost = place.story ? 'That story is not in these briefings.' : place.edition && !evening && place.edition !== shown.date ? 'That evening is not in these briefings.' : null;
   const priced = shown.items.some(({ lyraSymbols: [symbol] }) => symbol && prices[symbol]);
-  const sourceLine = <SourceLine source={[researchLine(shown), priced ? 'Prices: Yahoo Finance' : ''].filter(Boolean).join(' · ') || undefined} />;
+  // When the research for this edition ended: nothing later is in it. A saved edition says its own time.
+  const ended = shown.savedCopy ? '' : briefingStamp(shown.generatedAt);
+  const sourceLine = <SourceLine source={[ended && `Research finished ${ended} Sydney`, researchLine(shown), priced ? 'Prices: Yahoo Finance' : ''].filter(Boolean).join(' · ') || undefined} />;
 
   return frame(
     <>
@@ -388,7 +400,7 @@ export function BriefingView({ briefings, source, failed = false, companies = {}
           <Action quiet wide onClick={() => window.location.reload()}>Try again</Action>
         </>
       ) : (
-        <Notice kind={age.stopped ? 'caution' : 'info'} headline={`The last briefing is ${age.words}.`} facts={[briefingDayLabel(shown.date)]} />
+        <Notice kind={age.stopped ? 'caution' : 'info'} headline={`The last briefing is ${age.words}.`} facts={[briefingDayLabel(shown.date), ...(age.stopped ? ['The evening AI briefing is paused'] : [])]} />
       )) : null}
       {!evening && age?.stopped ? <Action quiet wide href="/updates">Read Updates instead</Action> : null}
       {lost ? <Notice headline={lost} lines={[failed ? 'Only the editions that loaded are shown.' : 'They are the newest ones Lyra holds.']} /> : null}

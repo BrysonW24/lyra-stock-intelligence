@@ -65,7 +65,7 @@ export function PaperBotAnimation({ onComplete }: PaperBotAnimationProps) {
         <div className="flex items-center justify-between border-b border-line bg-chrome px-3 py-2">
           <div className="flex items-center gap-2">
             <span className="grid h-5 w-5 place-items-center rounded border border-pending/40 bg-blue-tint text-pending">
-              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+              <svg aria-hidden width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                 <circle cx="12" cy="12" r="10"/><path d="M12 8v4l3 3"/>
               </svg>
             </span>

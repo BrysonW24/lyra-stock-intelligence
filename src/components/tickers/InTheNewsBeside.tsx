@@ -54,7 +54,7 @@ export function CompanyOrEveryone({ beside, groupName, days, to }: { beside: Bes
   );
   return (
     <NewsCard title="This company, or everyone?" answer={<><Strong>{answer}</Strong>{` ${rest}`}</>}>
-      <ul aria-label="Stories this week" className="grid grid-cols-2 gap-[8px]">
+      <ul aria-label="Stories this week" data-lines className="grid grid-cols-2 gap-[8px]">
         {tile(own, own.name, true)}
         {peers.map((peer) => tile(peer, peer.name))}
         {middle ? tile(middle, groupName) : null}
@@ -168,7 +168,7 @@ export function IfItRepeats({ share, past, whole }: { share: number; past: reado
       <p className={LABEL}>{`${whole.charAt(0).toUpperCase()}${whole.slice(1)}, if it repeats`}</p>
       <ul className="grid grid-cols-[auto_minmax(0,1fr)_auto] gap-x-[8px] text-sub">
         {rows.map(({ name, value }) => (
-          <li key={name} className="col-span-full grid min-h-[28px] grid-cols-subgrid items-center">
+          <li key={name} data-pair-row className="col-span-full grid min-h-[28px] grid-cols-subgrid items-center">
             <span className="tabular-nums text-ink-2">{name}</span>
             <span aria-hidden className="relative block h-[12px]">
               <span className="absolute inset-y-[-6px] w-px bg-line-strong" style={{ left: `${nought}%` }} />

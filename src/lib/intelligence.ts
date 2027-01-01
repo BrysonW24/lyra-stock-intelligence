@@ -14,9 +14,12 @@ export type IntelligenceCategory =
   | 'Macro'
   | 'Litigation'
   | 'Guidance'
-  | 'M&A';
+  | 'M&A'
+  /** The story came with no category Lyra knows. Never shown as Macro, which says it is about the whole economy. */
+  | 'Unclassified';
 
-export type Sentiment = 'positive' | 'neutral' | 'negative';
+/** 'mixed': good and bad in one story. 'unknown': nothing in it said which way it leans, which is never shown as neutral, a reading. */
+export type Sentiment = 'positive' | 'mixed' | 'neutral' | 'negative' | 'unknown';
 export type Relevance = 'high' | 'medium' | 'low';
 export type HypeImpact = 'rising' | 'steady' | 'cooling';
 export type Confidence = 'high' | 'medium' | 'low';
@@ -27,6 +30,8 @@ export interface IntelligenceItem {
   sourceType: 'earnings' | 'press_release' | 'analyst' | 'news' | 'sec_filing' | 'industry' | 'macro';
   sourceName: string;
   sourceDomain: string;
+  /** The outlet its link really opens at, where that is not `sourceName` (outlet-name.ts). For showing only: stories are matched by `sourceName`. */
+  opensAt?: string;
   /** The stored address of the article, when the source gave one. Never invented. */
   sourceUrl?: string;
   /** When Lyra last read it (ISO). */

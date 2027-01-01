@@ -22,7 +22,7 @@ export type ResultDays = (typeof RESULT_DAYS)[number];
 const COLUMNS =
   'paper_trade_id, symbol, bought_at, reason, currency, entry_price, stop_price, target_price, index_symbol, index_entry_price, index_exit_price, ' +
   'stop_reached_on, target_reached_on, levels_checked_to, return_5d, return_20d, return_60d, index_return_5d, index_return_20d, index_return_60d, ' +
-  'paper_trades(quantity, entry_price, price_day:signal_snapshot->>priceDay, reasons:signal_snapshot->reasons, exit_time, exit_price)';
+  'paper_trades(quantity, entry_price, price_day:signal_snapshot->>priceDay, reasons:signal_snapshot->reasons, opened_from:signal_snapshot->>openedFrom, reason_written_on:signal_snapshot->>reasonWrittenOn, exit_time, exit_price)';
 
 interface TradeRow {
   entry_price: number | null;
@@ -30,6 +30,10 @@ interface TradeRow {
   price_day?: string | null;
   /** The reason tags Lyra's scan showed when it was bought, as kept with the trade. Missing on a trade saved before they were kept. */
   reasons?: unknown;
+  /** 'message_link' on a trade made on the practice form a message's link opened (practice-form.ts). Missing on every other. */
+  opened_from?: string | null;
+  /** The day the reader wrote their reason, on a trade that an order made later. Missing on every other. */
+  reason_written_on?: string | null;
   /** How many shares the pretend money bought. Missing from a reply made before it was read. */
   quantity?: number | null;
   exit_time: string | null;
@@ -102,6 +106,8 @@ export interface PretendTrade {
    * of the reasons held), so the page says only that. Null: none was kept, as on every trade made before they were.
    */
   lyraReasons: { tags: string[]; day: string } | null;
+  /** The day their reason was written, where an order waited and the trade came later. Left out where the two are one day's work. */
+  reasonWrittenOn?: string;
   currency: string | null;
   /** The exchange's own day. The result days are counted from the day the price is from, which can be earlier. */
   boughtOn: string;
@@ -243,6 +249,7 @@ export function pretendTrade(row: IdeaRow, now: Date, splitsOf: SplitsOf = () =>
     symbol: row.symbol,
     reason: row.reason?.trim() || null,
     lyraReasons: tags ? { tags, day: from } : null,
+    ...(/^\d{4}-\d{2}-\d{2}$/.test(row.paper_trades?.reason_written_on ?? '') ? { reasonWrittenOn: row.paper_trades!.reason_written_on! } : {}),
     currency: row.currency,
     boughtOn,
     countedFrom: from,
@@ -323,12 +330,35 @@ export async function readPretendTrades(client: SupabaseClient, userId: string, 
 /** The list's columns (they already hold how many shares were bought), with where the idea came from. */
 const ONE_COLUMNS = `came_from, ${COLUMNS}`;
 
+/** Some of the shares of one buy, sold before the rest. `sold` reads as a whole sale's does. */
+export interface PartSold {
+  shares: number;
+  sold: NonNullable<PretendTrade['sold']>;
+}
+
 export type PretendTradeRead =
-  /** `shares`, `cameFrom` and `fundPaid` (the index fund's price kept with the buy) are null when the row does not hold them. */
-  | { state: 'ready'; trade: PretendTrade; shares: number | null; cameFrom: string | null; fundPaid: number | null }
+  /** `parts` is there when some of the shares were sold before the rest, oldest first, and `partsUnread` when Lyra could not read whether any were. `shares`, `cameFrom` and `fundPaid` (the index fund's price kept with the buy) are null when the row does not hold them. */
+  | { state: 'ready'; trade: PretendTrade; shares: number | null; cameFrom: string | null; fundPaid: number | null; parts?: PartSold[]; partsUnread?: true }
   /** No such trade of theirs: another person's reads the same as one that never was. */
   | { state: 'not_found' }
   | { state: 'failed' };
+
+/** One part sale as the database answers: the closed trade that holds the shares sold, and the index price beside it. */
+interface PartRow {
+  index_exit_price: number | null;
+  paper_trades: { quantity: number | null; exit_time: string | null; exit_price: number | null } | null;
+}
+
+/** The parts of one buy sold before the rest (migration 170), each as the idea's row would read had it been that sale. Null: not read. */
+async function readParts(client: SupabaseClient, userId: string, row: IdeaRow): Promise<IdeaRow[] | null> {
+  const { data, error } = await client.from('paper_part_sales').select('index_exit_price, paper_trades!paper_part_sales_sold_fkey(quantity, exit_time, exit_price)').eq('user_id', userId).eq('idea_trade_id', row.paper_trade_id).limit(200);
+  if (error) return NO_TABLE.has(error.code) ? [] : null;
+  return ((data ?? []) as unknown as PartRow[])
+    .flatMap((part) => (part.paper_trades?.exit_time && price(part.paper_trades.quantity) !== null
+      ? [{ ...row, index_exit_price: part.index_exit_price, paper_trades: { ...row.paper_trades, ...part.paper_trades, entry_price: row.paper_trades?.entry_price ?? null } }]
+      : []))
+    .sort((a, b) => Date.parse(a.paper_trades.exit_time!) - Date.parse(b.paper_trades.exit_time!));
+}
 
 /**
  * One idea of one signed-in person's, for its own page. `client` is that person's own client, so row-level
@@ -342,12 +372,20 @@ export async function readPretendTrade(client: SupabaseClient, userId: string, i
     if (!row) return { state: 'not_found' };
     const shares = Number(row.paper_trades?.quantity);
     const fundPaid = Number(row.index_entry_price);
+    const parts = await readParts(client, userId, row).catch(() => null);
+    const splitsOf = await readSplits([...new Set([row, ...(parts ?? [])].flatMap(splitsNeeded))]);
+    const sold = (parts ?? []).flatMap((part): PartSold[] => {
+      const sale = pretendTrade(part, now, splitsOf).sold;
+      return sale ? [{ shares: Number(part.paper_trades!.quantity), sold: sale }] : [];
+    });
     return {
       state: 'ready',
-      trade: pretendTrade(row, now, await readSplits(splitsNeeded(row))),
+      trade: pretendTrade(row, now, splitsOf),
       shares: Number.isFinite(shares) && shares > 0 ? shares : null,
-      cameFrom: row.came_from ?? null,
+      cameFrom: row.paper_trades?.opened_from ?? row.came_from ?? null,
       fundPaid: row.index_entry_price !== null && Number.isFinite(fundPaid) && fundPaid > 0 ? fundPaid : null,
+      ...(sold.length ? { parts: sold } : {}),
+      ...(parts === null ? { partsUnread: true as const } : {}),
     };
   } catch {
     return { state: 'failed' };

@@ -29,6 +29,11 @@ describe('the world today', () => {
     expect(['A', 'B', 'D', 'E'].map((id) => [shown[id]!.state, shown[id]!.trends.w])).toEqual([['ok', 'flat'], ['none', null], ['late', null], ['stuck', null]]);
   });
 
+  it('shows a chart published once a week as weekly, not late, and with no direction', () => {
+    const shown = tiles(build([row('D', { as_of: '2026-12-16', stale: 'behind' })], summary({}, { not_current: [{ chart: 'Ten year yield', why: 'weekly' }] })));
+    expect([shown.D!.state, shown.D!.trends.w]).toEqual(['weekly', null]);
+  });
+
   it('takes a reason it does not know, or none at all, as late', () => {
     const shown = tiles(build([row('A'), row('B', { stale: 'a_later_reason' }), row('C'), row('E')], summary({}, { not_current: [{ chart: 'Alpha index', why: 'not_read' }, { chart: 'US energy fund' }] })));
     expect(['A', 'B', 'C', 'E'].map((id) => [shown[id]!.state, shown[id]!.trends.w])).toEqual([['late', null], ['late', null], ['late', null], ['ok', 'flat']]);

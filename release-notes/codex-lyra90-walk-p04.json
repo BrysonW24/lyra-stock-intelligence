@@ -1,7 +1,0 @@
-{
-  "title": "Check portfolio and stock price sources together",
-  "highlights": [
-    "The signed-in screen tests check price sources at five widths in light and dark, including the return from a holding on phones."
-  ],
-  "bump": "patch"
-}

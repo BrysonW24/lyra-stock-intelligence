@@ -14,6 +14,11 @@ describe('what Lyra knows, in words', () => {
     expect(section.actions?.map((a) => a.item)).toEqual(['setup']);
   });
 
+  it('says which horizon the places are shown for once one is chosen, and nothing before', () => {
+    expect(setupSection({ placeView: 'Three years' }, 'account').facts).toEqual([{ label: 'Places shown for', value: 'Three years' }]);
+    expect(setupSection({ placeView: null }, 'account').facts).toEqual([]);
+  });
+
   it('offers no clear when only a name and currency are held', () => {
     expect(setupSection({ displayName: 'Sam', baseCurrency: 'AUD' }, 'device').actions).toEqual([]);
   });

@@ -22,7 +22,8 @@ from pathlib import Path
 
 from workers.stock_scanner.models import Candle, Ticker
 
-# Trading days without a new bar. Five tolerates a holiday week; a dead listing passes it quickly.
+# Trading days without a new bar: the outer limit, for every market. A US name is held back sooner, after the first
+# session the market traded without it (price_batch.behind_reason).
 STALE_AFTER_WEEKDAYS = 5
 
 _FUND_TYPES = {"ETF", "MUTUALFUND"}

@@ -69,9 +69,18 @@ class EmergingWinnerResult:
     insider_filings: list[dict] | None
     # Form 4 filings in the window the bounded read left out: 0 = all were read, None = no filing details kept.
     insider_filings_not_read: int | None = None
+    # Grants, exercises, tax withholding and gifts in the filings read. Never trades and never scored. None = not kept.
+    insider_other: list[dict] | None = None
+    # Filings read before those lines were kept, so what they held is not known. None = no such lines kept at all.
+    insider_other_not_kept: int | None = None
     # The company's name, industry and exchange as the SEC has them on file, for the page to name. Never scored.
     # None = not a US filer, or the file could not be read.
     company: dict | None = None
+    # Yearly volatility over the three months before the pick. Never scored: monitor.py ranks by it alone, to compare.
+    volatility: float | None = None
+    # "no-match" when USAspending was searched for the company and had no record of it. None = a record was found, or the
+    # search did not run: the name was refused, the time ran out or the source did not answer. Never scored.
+    contract_search: str | None = None
 
     def to_dict(self) -> dict:
         return {
@@ -107,7 +116,11 @@ class EmergingWinnerResult:
             "risks": self.risks,
             "insider_filings": self.insider_filings,
             "insider_filings_not_read": self.insider_filings_not_read,
+            "insider_other": self.insider_other,
+            "insider_other_not_kept": self.insider_other_not_kept,
             "company": self.company,
+            "volatility": None if self.volatility is None else round(self.volatility, 4),
+            "contract_search": self.contract_search,
         }
 
 
@@ -120,6 +133,13 @@ def _insider_read(sponsorship: dict) -> tuple[list[dict] | None, int | None]:
         return None, None
     read_to = sponsorship.get("form4_read_truncated_to")
     return filings, max(0, in_window - read_to) if read_to is not None and in_window is not None else 0
+
+
+def _insider_other(sponsorship: dict) -> tuple[list[dict] | None, int | None]:
+    """The lines that are not purchases or sales, and how many filings were read before they were kept."""
+    if sponsorship.get("form4_filings_90d") == 0:
+        return [], 0
+    return sponsorship.get("recent_other"), sponsorship.get("other_not_kept")
 
 
 def run_engine(symbol: str, features: dict, *, generated_at: str | None = None) -> EmergingWinnerResult:
@@ -177,6 +197,7 @@ def run_engine(symbol: str, features: dict, *, generated_at: str | None = None) 
         risks.insert(0, "BLOCKED by a risk gate - excluded from the research queue until the flag clears.")
 
     insider_filings, insider_not_read = _insider_read(features.get("sponsorship") or {})
+    insider_other, insider_other_not_kept = _insider_other(features.get("sponsorship") or {})
 
     return EmergingWinnerResult(
         symbol=symbol,
@@ -210,7 +231,11 @@ def run_engine(symbol: str, features: dict, *, generated_at: str | None = None) 
         risks=risks,
         insider_filings=insider_filings,
         insider_filings_not_read=insider_not_read,
+        insider_other=insider_other,
+        insider_other_not_kept=insider_other_not_kept,
         company=features.get("company"),
+        volatility=features.get("volatility"),
+        contract_search=features.get("contract_search"),
     )
 
 

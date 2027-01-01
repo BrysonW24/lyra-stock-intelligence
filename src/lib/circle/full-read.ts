@@ -339,7 +339,7 @@ export function ownSections(input: OwnInputs, date: string, ms = Date.now()): Fu
     // A move the scan does not have is the world board's, which can be from another day than the scan's.
     const board = scanned === null ? input.world?.moves.find((m) => m.symbol === symbol && m.change1d !== null) : undefined;
     const moved = scanned ?? board?.change1d ?? null;
-    return { kind: 'company', symbol, company: names.get(symbol), ...(moved === null ? { value: 'No price', tone: 'flat' as const } : change(moved)), note: words(board && boardDay(board), note) };
+    return { kind: 'company', symbol, company: names.get(symbol), ...(moved === null ? { value: days.get(symbol)?.close == null ? 'No price' : 'Not compared', tone: 'flat' as const } : change(moved)), note: words(board && boardDay(board), note) };
   };
   const own = [...new Set((input.holdings ?? []).filter(valid))];
   /** The scan is of US shares, and its newest bar can be from a session still open. */

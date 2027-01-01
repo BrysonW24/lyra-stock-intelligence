@@ -131,6 +131,10 @@ export interface EmergingWinnerResult {
   }[] | null;
   /** Form 4 filings in the 90-day window the scan did not read: 0 = it read them all. Omitted in older predictions. */
   insider_filings_not_read?: number | null;
+  /** Grants, exercises, tax withholding and gifts in the filings read: never trades, never scored. Omitted in older predictions. */
+  insider_other?: { filed: string; url: string; date: string | null; code: string; direction: 'in' | 'out' | null; shares: number | null }[] | null;
+  /** Filings the scan read before it kept those lines, so what they held is not known. */
+  insider_other_not_kept?: number | null;
   /** The company as the SEC has it on file, never scored. Null for a name that files elsewhere; omitted in older predictions. */
   company?: EWFiledCompany | null;
 }
@@ -181,9 +185,10 @@ export interface EmergingWinnerQueue {
    * a run; `unfinished` = none of the recent runs has a complete result (the newest started at `runAt`).
    * A run with no rows is never read as "ranked nobody": it looks the same as one just started or one
    * that died, so it counts as unfinished. /emerging-winners says which; the Model Lab reads the
-   * illustrative set on its own.
+   * illustrative set on its own. `stopped` = the model failed its test on live picks (the day is `on`), so it lists
+   * nobody until the owner decides.
    */
-  empty?: { reason: 'no_run' } | { reason: 'unfinished'; runAt: string };
+  empty?: { reason: 'no_run' } | { reason: 'unfinished'; runAt: string } | { reason: 'stopped'; on: string };
   /** Live mode only: a newer run (started `runAt`) had no complete result, so this queue is the finished run before it. */
   passedOver?: { runAt: string };
   /**

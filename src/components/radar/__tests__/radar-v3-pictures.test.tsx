@@ -202,7 +202,7 @@ describe('a 30-day line on every row', () => {
 
   it('names the list by the order it is in', () => {
     draw();
-    expect(screen.getByRole('heading', { level: 2, name: 'Highest first' })).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 2, name: 'Highest score first' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Filter and sort' }));
     fireEvent.click(within(screen.getByRole('dialog', { name: 'Filter and sort' })).getByText('Ticker, A to Z'));
     expect(screen.getByRole('heading', { level: 2, name: 'A to Z' })).toBeTruthy();
@@ -312,6 +312,18 @@ describe('the price on an opened name', () => {
     render(<OpenedPrice signal={SIGNALS[0]!} mode="supabase" example={false} />);
     await screen.findByRole('img', { name: /^NWRX daily closes since 14 Dec/ });
     expect(document.querySelector('[data-price-source]')!.textContent).toBe('Daily closes since 14 Dec: Yahoo Finance, to Wed 23 Dec');
+  });
+
+  it('reads the closes again when asked, draws them, and keeps focus on the card', async () => {
+    closesRead.mockResolvedValueOnce(null).mockResolvedValue({ NWRX: yearOf('2026-12-23', 367) });
+    render(<OpenedPrice signal={SIGNALS[0]!} mode="supabase" example={false} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Try again to read the price' }));
+    expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Price' }));
+    expect(await screen.findByRole('img', { name: /^NWRX daily closes over a month/ })).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Price' }));
+    expect(screen.queryByText('Data unavailable')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Try again to read the price' })).toBeNull();
+    expect(closesRead).toHaveBeenCalledTimes(2);
   });
 
   it.each([

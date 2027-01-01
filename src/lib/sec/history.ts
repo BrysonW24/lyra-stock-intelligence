@@ -5,6 +5,7 @@
  * the same rules: US dollars under US accounting rules, periods keyed by their last day, the latest filing of a period
  * wins, and a figure the filings do not carry is null, never zero and never carried over from another year.
  */
+import { totalDebt } from './debt';
 import { CAPEX, CASH, COST, NET_INCOME, OPERATING_CASH, REVENUE, SHARES, annual, days, isPart, latestSalesRows, type CompanyFacts, type Point } from './parse';
 
 export interface YearFigures {
@@ -31,7 +32,7 @@ export interface AccountsHistory {
   form: string;
   /** At the newest year's end. */
   cash: number | null;
-  /** Everything borrowed, the part due within a year included. Null when the filing gives no long-term debt figure. */
+  /** Everything borrowed, the part due within a year included. Null when the filing gives no long-term debt figure, or only a part of it. */
   debt: number | null;
 }
 
@@ -78,21 +79,6 @@ function salesByYear(facts: CompanyFacts, ends: string[]): Array<Point | null> {
     });
     return onlyPart ? null : found[year]![chosen]!;
   });
-}
-
-/**
- * Long-term debt with the part due within a year, plus short-term borrowings. Null without a long-term figure. The part due
- * within a year is often filed a second time inside short-term borrowings (AMD files 874m under both; Analog Devices' 1,681m
- * is 1,343m of it plus commercial paper), so borrowings at least that large are read as holding it, and it counts once.
- */
-function totalDebt(held: (concepts: string[]) => number | null): number | null {
-  const whole = held(['LongTermDebt']);
-  const later = held(['LongTermDebtNoncurrent']);
-  if (whole === null && later === null) return null;
-  const due = held(['LongTermDebtCurrent']) ?? (whole !== null && later !== null ? Math.max(whole - later, 0) : 0);
-  const borrowed = held(['ShortTermBorrowings']);
-  const short = borrowed === null ? (held(['CommercialPaper']) ?? 0) : borrowed >= due ? borrowed - due : borrowed;
-  return (whole ?? later! + due) + short;
 }
 
 /** The last year-ends the accounts give, oldest first, with no year missing between them. Empty without a US-dollar annual figure. */
@@ -172,6 +158,6 @@ export function accountsHistory(facts: CompanyFacts, maxYears = HISTORY_YEARS): 
     filed: report.filed,
     form: report.form,
     cash: held(CASH),
-    debt: totalDebt(held),
+    debt: totalDebt((concept) => held([concept])),
   };
 }

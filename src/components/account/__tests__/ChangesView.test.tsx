@@ -181,6 +181,74 @@ describe('Changes Lyra made with an account', () => {
     expect(screen.getByRole('button', { name: /^Undo: Logged/ })).toBeTruthy();
   });
 
+  /** An undo with no usable answer. What the list says when it is read after it is up to each test. */
+  const lostUndo = (answer: () => Response, after: () => Response) => {
+    accounts();
+    let tried = false;
+    vi.stubGlobal('fetch', async (_url: string, init?: RequestInit) => {
+      if (init?.method === 'DELETE') {
+        tried = true;
+        return answer();
+      }
+      return tried ? after() : new Response(JSON.stringify({ ok: true, changes: [change()] }));
+    });
+  };
+  const list = (over: Partial<MadeChange>) => new Response(JSON.stringify({ ok: true, changes: [change(over)] }));
+  const pressUndo = async () => {
+    fireEvent.click(await screen.findByRole('button', { name: 'Undo: Added ADBE to your watchlist' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Undo' }));
+  };
+  const LOST: Array<[string, () => Response]> = [
+    ['no answer came', () => { throw new TypeError('Failed to fetch'); }],
+    ['the answer was a gateway page', () => new Response('<html>Gateway Timeout</html>', { status: 504 })],
+    ['the server lost its own answer', () => new Response(JSON.stringify({ ok: false, unsure: true, error: 'Lyra could not confirm it.' }), { status: 400 })],
+  ];
+
+  it.each(LOST)('shows an undo that went through as undone, when %s', async (_why, answer) => {
+    lostUndo(answer, () => list({ state: 'undone' }));
+    render(<ChangesView />);
+    await pressUndo();
+
+    expect(await screen.findByText('Undone')).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toBe('ADBE is off your watchlist.');
+    expect(words(document.body)).not.toMatch(/could not/);
+  });
+
+  it.each(LOST)('says it could not confirm an undo the list does not show, when %s', async (_why, answer) => {
+    lostUndo(answer, () => list({}));
+    render(<ChangesView />);
+    await pressUndo();
+
+    expect(await screen.findByText('Lyra could not confirm this was undone.')).toBeTruthy();
+    expect(words(document.body)).toContain('The list was read again and it is not undone.');
+    expect(words(document.body)).not.toContain('could not be undone');
+    expect(screen.getByRole('button', { name: 'Undo: Added ADBE to your watchlist' })).toBeTruthy();
+  });
+
+  it('goes by the row when the name came off and could not be marked undone', async () => {
+    lostUndo(LOST[0]![1], () => list({ state: 'gone', why: 'ADBE is no longer on your watchlist.' }));
+    render(<ChangesView />);
+    await pressUndo();
+
+    expect(await screen.findByText('This one cannot be undone now')).toBeTruthy();
+    // Once, by the row's own notice, for a reader who hears the page as well.
+    expect(screen.getAllByRole('status').filter((said) => said.textContent?.includes('ADBE is no longer on your watchlist.'))).toHaveLength(1);
+    expect(words(document.body)).not.toContain('could not confirm');
+  });
+
+  it('asks the reader to check a list that could not be read either, and goes by it once it is', async () => {
+    let reads = 0;
+    lostUndo(LOST[0]![1], () => (++reads === 1 ? new Response('{}', { status: 500 }) : list({ state: 'undone' })));
+    render(<ChangesView />);
+    await pressUndo();
+
+    expect(await screen.findByText('Lyra could not confirm this was undone.')).toBeTruthy();
+    expect(words(document.body)).toContain('Check the list before you try again.');
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('Undone')).toBeTruthy();
+    expect(screen.queryByText('Lyra could not confirm this was undone.')).toBeNull();
+  });
+
   it('says only trades are listed while the account cannot list adds yet', async () => {
     accounts();
     vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ ok: true, changes: [], addsListed: false })));

@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { demoDashboardData } from '@/lib/demo-data';
 import type { DashboardData, PortfolioHolding, SignalRow } from '@/types/scanner';
 
-const mocks = vi.hoisted(() => ({ authenticated: true, data: null as unknown, readAskIdeas: vi.fn(), newIdeaReply: vi.fn(), nothingNewReply: vi.fn() }));
+const mocks = vi.hoisted(() => ({ authenticated: true, data: null as unknown, readAskIdeas: vi.fn(), newIdeaReply: vi.fn(), nothingNewReply: vi.fn(), practice: vi.fn() }));
 vi.mock('@/lib/api/ai-guard', () => ({
   guardAiRoute: async (request: NextRequest) => ({ ok: true, body: await request.json(), authenticated: mocks.authenticated, aiIncluded: false, identity: 'ip:test' }),
 }));
@@ -17,7 +17,10 @@ vi.mock('@/lib/data', () => ({
 vi.mock('@/lib/ai/idea-live', () => ({ readAskIdeas: mocks.readAskIdeas }));
 vi.mock('@/lib/ai/idea-answer', () => ({ newIdeaReply: mocks.newIdeaReply, nothingNewReply: mocks.nothingNewReply }));
 
+vi.mock('@/lib/trading/paper-account-repo', async (original) => ({ ...(await original<object>()), getPaperAccountSummaryAuthAware: mocks.practice }));
+
 import { POST } from '@/app/api/ai/tutor/route';
+import { practiceFormStart } from '@/lib/trading/practice-form';
 
 const scan = (symbol: string, companyName: string, more: Partial<SignalRow> = {}): SignalRow => ({
   ...demoDashboardData.signals[0]!, symbol, companyName, sample: undefined, score: 71, close: 388, priceDay: '2026-12-24', lastUpdated: '2026-12-24T21:00:00Z', lifecycleState: 'unchanged', ...more,
@@ -28,6 +31,8 @@ const held: PortfolioHolding = {
 const account = (more: Partial<DashboardData> = {}): DashboardData => ({
   ...demoDashboardData, mode: 'supabase', signals: [scan('QZXW', 'Quozwick'), scan('JVKQ', 'Javlok Quarries')], portfolio: [held], watchlist: [], baseCurrency: 'USD', fx: null, ...more,
 });
+
+const practiceCash = (cash: number) => ({ positions: [], startingEquity: cash, equity: cash, currency: 'USD', totalInvested: 0, marketValue: 0, realisedPnl: 0, unrealisedPnl: 0 });
 
 const ask = async (body: unknown) => {
   const response = await POST(new NextRequest('http://localhost/api/ai/tutor', { method: 'POST', body: JSON.stringify(body) }));
@@ -40,6 +45,7 @@ beforeEach(() => {
   vi.setSystemTime(new Date('2026-12-26T02:00:00Z'));
   mocks.authenticated = true;
   mocks.data = account();
+  mocks.practice.mockReset().mockResolvedValue(practiceCash(5_000));
   mocks.readAskIdeas.mockReset().mockResolvedValue({ state: 'ready', picks: [] });
   mocks.newIdeaReply.mockReset().mockResolvedValue(null);
   mocks.nothingNewReply.mockReset().mockReturnValue({ text: 'Nothing new worth a look today.\nLyra checked 40 companies.', suggestions: [], link: { label: 'Open radar', href: '/radar' } });
@@ -79,6 +85,29 @@ describe('a pretend trade', () => {
       expect(body.trial, name).toEqual({ symbol: 'JVKQ', company: 'Javlok Quarries', shares: 10, price: 'US$388.00', total: 'US$3,880', from: 'Yahoo Finance, Thu 24 Dec' });
     }
     expect(mocks.readAskIdeas).not.toHaveBeenCalled();
+  });
+
+  it('is the most that fit the practice money, never more than 10, as the form it opens has it', async () => {
+    mocks.data = account({ signals: [scan('JVKQ', 'Javlok Quarries', { close: 640 })] });
+    expect((await ask({ ask: 'trial', name: 'JVKQ' })).body.trial).toMatchObject({ shares: 7, total: 'US$4,480' });
+    expect(await practiceFormStart({ symbol: 'JVKQ', from: 'ask' }, (mocks.data as DashboardData).signals)).toMatchObject({ quantity: 7 });
+    mocks.newIdeaReply.mockResolvedValue({ idea: { symbol: 'JVKQ' } });
+    expect((await ask({ ask: 'trial' })).body.trial).toMatchObject({ shares: 7 });
+  });
+
+  it('says so when not one share fits, and never how much practice money there is', async () => {
+    mocks.practice.mockResolvedValue(practiceCash(321));
+    const { body } = await ask({ ask: 'trial', name: 'JVKQ' });
+    expect(body).toEqual({ ok: true, trial: null, why: ['One JVKQ share, at about US$388.00, is more than your practice account can buy in one order right now.'] });
+    expect(JSON.stringify(body)).not.toContain('321');
+  });
+
+  it('keeps the usual 10 when the practice account could not be read', async () => {
+    mocks.data = account({ signals: [scan('JVKQ', 'Javlok Quarries', { close: 640 })] });
+    for (const read of [async () => null, async () => { throw new Error('the read broke'); }]) {
+      mocks.practice.mockImplementation(read);
+      expect((await ask({ ask: 'trial', name: 'JVKQ' })).body.trial).toMatchObject({ shares: 10 });
+    }
   });
 
   it('is refused in the words the pretend trade itself uses, and for a name Lyra does not scan', async () => {

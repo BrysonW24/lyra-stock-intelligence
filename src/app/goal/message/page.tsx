@@ -14,6 +14,9 @@ import { dayLabel } from '@/lib/local-day';
 import { createSupabaseServerClient, createSupabaseServiceClient } from '@/lib/supabase/server';
 
 export const metadata = { title: 'Goal message' };
+
+/** Solo has no accounts, so there is nobody to sign in and no message to keep. */
+const solo = () => !(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
 export const dynamic = 'force-dynamic';
 
 /**
@@ -46,9 +49,11 @@ export default async function GoalMessagePage({ searchParams }: { searchParams?:
 
   return (
     <AppShell data={data}>
-      <div className="mx-auto max-w-3xl space-y-[16px] pb-28 text-ink lg:max-w-[1160px] xl:pb-6">
+      <div data-follows-text className="mx-auto max-w-3xl space-y-[16px] pb-28 text-ink lg:max-w-[1160px] xl:pb-6">
         <PageHeader title="Goal message" sub={day ? dayLabel(day) : undefined} backHref="/goal" />
-        {!mine ? (
+        {solo() ? (
+          <Notice headline="Solo does not send goal messages." link={{ label: 'Back to Home', href: '/' }} />
+        ) : !mine ? (
           <Notice headline="Sign in to see your goal messages." link={{ label: 'Sign in', href: '/auth/login' }} />
         ) : open === false ? (
           <Notice headline="This page is not open to your account yet." lines={['Your goal and everything on its page work as before.']} link={{ label: 'Your goal', href: '/goal' }} />

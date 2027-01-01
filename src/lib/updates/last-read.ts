@@ -12,9 +12,11 @@
  * the store went away, Monday's was published through another server): the newer of the two is
  * shown. It asks at most once a minute, so a database that is slow as well does not slow every draw.
  * After an outage, the shared store can answer with an older edition. Updates also checks the
- * database when the store is behind the last completed US session. A current answer costs no extra read.
+ * database when the store is behind the last completed US session, or behind a read this server holds.
+ * A current answer costs no extra read. When both answered and the database's copy is the newer, nothing
+ * failed: that copy is the latest read, and the page says nothing about a check it could not make.
  */
-import { sessionView, type SessionView } from '@/lib/updates/session-view';
+import { sessionView, stillListed, type SessionView } from '@/lib/updates/session-view';
 import { loadLatestReadCopy, type SavedReadLookup } from '@/lib/updates/saved-read';
 import { loadFacts, loadLatestRead, type PublishedRead } from '@/lib/updates/store';
 
@@ -27,6 +29,8 @@ export interface LatestRead {
   /** Null when none is published, or when the load failed and none is kept. */
   read: PublishedRead | null;
   figures: Figures | null;
+  /** The read is the database's copy, newer than the store's, and both were checked. Its figures are in the database too. */
+  saved?: true;
   /** When the store failed or fell behind, the last successful load time if known. */
   failed?: {
     lastGoodAt: string | null;
@@ -58,7 +62,7 @@ export function isNewerRead(a: PublishedRead, b: PublishedRead): boolean {
 async function figuresFor(read: PublishedRead): Promise<Figures | null> {
   try {
     const facts = await loadFacts(read.session);
-    return facts && facts.session === read.session && facts.hash === read.factsHash ? { view: sessionView(facts, 'worker'), computedAt: facts.computedAt } : null;
+    return facts && facts.session === read.session && facts.hash === read.factsHash ? { view: sessionView(stillListed(facts), 'worker'), computedAt: facts.computedAt } : null;
   } catch {
     return null;
   }
@@ -75,13 +79,16 @@ async function checkCopy(now: Date, saved: () => Promise<SavedReadLookup>): Prom
   return 'checked';
 }
 
-const savedEdition = (read: PublishedRead): LatestRead => ({ read, figures: null, failed: { lastGoodAt: null, saved: true } });
-
-/** All readers share this cache. An older result must not displace a newer one, even across requests. */
-function newerLocal(read: PublishedRead | null): LatestRead | null {
-  if (copy && (!kept || isNewerRead(copy, kept.read)) && (!read || isNewerRead(copy, read))) return savedEdition(copy);
+/**
+ * All readers share this cache. An older result must not displace a newer one, even across requests.
+ * `checked` is true only when the store and the database both answered: then the newer read is simply the latest.
+ */
+function newerLocal(read: PublishedRead | null, checked = false): LatestRead | null {
+  if (copy && (!kept || isNewerRead(copy, kept.read)) && (!read || isNewerRead(copy, read))) {
+    return checked ? { read: copy, figures: null, saved: true } : { read: copy, figures: null, failed: { lastGoodAt: null, saved: true } };
+  }
   if (kept && (!read || isNewerRead(kept.read, read))) {
-    return { read: kept.read, figures: kept.figures, failed: { lastGoodAt: kept.at } };
+    return checked ? { read: kept.read, figures: kept.figures } : { read: kept.read, figures: kept.figures, failed: { lastGoodAt: kept.at } };
   }
   return null;
 }
@@ -105,17 +112,19 @@ export async function latestReadForPage(
   // A publication can succeed only in the database. Even a newly started server must check
   // there before showing an older session or saying there is no published read.
   let newerUnknown = false;
-  if (lastCompleted && (!read || read.session < lastCompleted)) {
-    newerUnknown = (await checkCopy(now, saved)) === 'unreadable';
+  let checked = false;
+  if (lastCompleted && (!read || read.session < lastCompleted || newerLocal(read))) {
+    checked = (await checkCopy(now, saved)) === 'checked';
+    newerUnknown = !checked;
     if (!read && newerUnknown) return lastOrUnavailable();
   } else lastCheck = null;
   // A caller without a session can get an explicit empty answer, but cannot roll the cache back.
   if (!read && !lastCompleted) return { read: null, figures: null };
-  const newer = newerLocal(read);
+  const newer = newerLocal(read, checked);
   if (newer) return newer;
   if (!read) return { read: null, figures: null };
   const loaded = await figuresFor(read);
-  const arrivedDuringLoad = newerLocal(read);
+  const arrivedDuringLoad = newerLocal(read, checked);
   if (arrivedDuringLoad) return arrivedDuringLoad;
   if (copy && !isNewerRead(copy, read)) copy = null;
   // An interrupted refresh can still return the published words. Preserve only this edition's

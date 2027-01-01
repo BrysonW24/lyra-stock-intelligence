@@ -1054,7 +1054,7 @@ export function WinCard({ title = 'Lesson done', line, track }: { title?: string
       <div className="px-[16px] pb-[20px] pt-[26px] text-center">
         <span aria-hidden className="mx-auto mb-[12px] grid h-[84px] w-[84px] animate-pop place-items-center rounded-full bg-positive-tint text-positive motion-reduce:animate-none">
           {/* The render's own tick, a touch narrower than lucide's. */}
-          <svg width={44} height={44} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+          <svg aria-hidden width={44} height={44} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
             <path d="M5 12l5 5 9-11" />
           </svg>
         </span>

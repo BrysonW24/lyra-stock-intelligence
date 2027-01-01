@@ -1,6 +1,8 @@
 import json
 
-from workers.investor_filings.main import build_row, figi_symbols, info_table_xml, latest_13f, run
+import pytest
+
+from workers.investor_filings.main import build_row, figi_symbols, fund_moves, info_table_xml, issuers_to_ask, latest_13f, run
 from workers.investor_filings.parse import aggregate, build_positions, parse_info_table, tidy_name
 
 NS = 'xmlns="http://www.sec.gov/edgar/document/thirteenf/informationtable"'
@@ -271,7 +273,7 @@ def _cover(period, count, cik=1):
 
 
 def _import(monkeypatch, *, stored=(), subs=None, current=CURRENT, previous=PREVIOUS,
-            current_cover=None, previous_cover=None, seen=None):
+            current_cover=None, previous_cover=None, seen=None, scanned=None, tickers=None, keep=None):
     monkeypatch.setattr("workers.investor_filings.main.roster", lambda: [{"id": "m1", "cik": 1}])
 
     def get(url):
@@ -291,10 +293,90 @@ def _import(monkeypatch, *, stored=(), subs=None, current=CURRENT, previous=PREV
     def post(jobs):
         if seen is not None:
             seen.extend(j["idValue"] for j in jobs)
-        return [{"data": [{"ticker": "T", "securityType": "Common Stock"}]} for _ in jobs]
+        if tickers == "down":
+            raise OSError("down")
+        return [{"data": [{"ticker": (tickers or {}).get(j["idValue"], "T"), "securityType": "Common Stock"}]} for j in jobs]
 
     client = Client(stored)
-    return run(client, get, post), client.written
+    return run(client, get, post, scanned=scanned, keep=keep), client.written
+
+
+SCANNED = {"TXN": "Texas Instruments", "ASML": "ASML Holding"}
+SMALL = {"882508104": "TXN", "882491103": "TXI", "N07059210": "ASML"}
+
+
+def _small_lines(**more):
+    """Sixteen large holdings nobody changed, and three under 0.1% of the book each: two bought, one held."""
+    def book(bought):
+        return table(*[line(f"Holding {i}", f"{i:09}", 10_000 + i, 100) for i in range(1, 17)],
+                     line("TEXAS INSTRS INC", "882508104", 5 * bought, bought), line("TEXAS INDS INC", "882491103", 5 * bought, bought),
+                     line("ASML HOLDING N V", "N07059210", 100, 5))
+
+    return dict(current=book(20), previous=book(10), current_cover=_cover("09-30-2026", 19), previous_cover=_cover("06-30-2026", 19),
+                **{"scanned": SCANNED, "tickers": SMALL, **more})
+
+
+def test_a_small_purchase_and_an_unchanged_holding_of_a_scanned_company_are_kept(monkeypatch):
+    _, rows = _import(monkeypatch, **_small_lines())
+    extra = [p for p in rows[0]["positions"] if p.get("comparison_only")]
+    # Texas Industries was looked up and is not scanned, so it is gone again.
+    assert {p["symbol"]: p["action"] for p in extra} == {"TXN": "increase", "ASML": "hold"}
+    assert all(p["comparison_verified"] and p["weight_pct"] < 0.1 for p in extra)
+    assert not any("kept_for_scan" in p for p in rows[0]["positions"])
+    assert fund_moves(rows, SCANNED) == {"TXN": (1, 1), "ASML": (0, 1)}
+    _, before = _import(monkeypatch, **_small_lines(scanned=None))
+    assert not any(p.get("comparison_only") for p in before[0]["positions"])
+
+
+def test_a_row_is_read_again_only_when_the_scan_list_changed_or_a_lookup_failed(monkeypatch):
+    _, rows = _import(monkeypatch, **_small_lines())
+    assert _import(monkeypatch, stored=rows, **_small_lines())[0]["current"] == 1
+    wider = {**SCANNED, "NVDA": "Nvidia"}
+    assert _import(monkeypatch, stored=rows, **_small_lines(scanned=wider))[0]["written"] == 1
+    _, unanswered = _import(monkeypatch, **_small_lines(tickers="down"))
+    assert "scan_list" not in unanswered[0]["positions"][0]
+    assert _import(monkeypatch, stored=unanswered, **_small_lines())[0]["written"] == 1
+
+
+def test_a_share_split_is_never_read_as_buying(monkeypatch):
+    split = _small_lines()
+    split["current"] = split["current"].replace("<value>100</value><shrsOrPrnAmt><sshPrnamt>20<", "<value>52</value><shrsOrPrnAmt><sshPrnamt>40<", 1)
+    _, rows = _import(monkeypatch, **split)
+    txn = next(p for p in rows[0]["positions"] if p["symbol"] == "TXN")
+    assert txn["action"] == "increase" and not txn["comparison_verified"]
+    assert "TXN" not in fund_moves(rows, SCANNED)
+
+
+def test_two_lots_that_read_the_same_count_only_when_the_cover_counts_both(monkeypatch):
+    lot = line("BROADCOM INC", "11135F101", 900, 5, put_call="Call")
+    xml = CURRENT.replace("</informationTable>", lot + lot + "</informationTable>")
+    counts, rows = _import(monkeypatch, current=xml, current_cover=_cover("09-30-2026", 8))
+    assert counts["written"] == 1 and rows[0]["shares_value_usd"] == 1_304_000
+    assert next(o for o in rows[0]["options"] if o["kind"] == "call")["value_usd"] == 1_800
+    counts, rows = _import(monkeypatch, current=xml, current_cover=_cover("09-30-2026", 7))
+    assert counts["failed"] == 1 and not rows
+
+
+def test_a_company_registered_abroad_is_looked_up_by_its_cins():
+    asked = []
+
+    def post(jobs):
+        asked.extend(j["idType"] for j in jobs)
+        return [{"data": [{"ticker": "X", "securityType": "NY Reg Shrs"}]} for _ in jobs]
+
+    assert figi_symbols(["882508104", "N07059210"], post) == {"882508104": "X", "N07059210": "X"}
+    assert asked == ["ID_CUSIP", "ID_CINS"]
+
+
+def test_a_run_that_only_looks_writes_nothing(monkeypatch):
+    fresh = []
+    counts, written = _import(monkeypatch, **_small_lines(keep=fresh.append))
+    assert counts["written"] == 1 and written == [] and len(fresh) == 1
+
+
+def test_an_issuer_is_asked_about_by_its_first_word_and_the_next_letter():
+    names = {"TEXAS INSTRS INC", "TEXAS ROADHOUSE INC", "ASML HOLDING N V", "ALPHABET INC", "INTEL CORP", ""}
+    assert issuers_to_ask(names, {**SCANNED, "GOOG": "Alphabet Class C"}, {}) == {"TEXAS INSTRS INC", "ASML HOLDING N V", "ALPHABET INC"}
 
 
 def test_all_exits_beyond_rank_15_while_display_and_lookups_remain_bounded(monkeypatch):
@@ -381,6 +463,117 @@ def test_supplement_and_restatement_both_invalidate_cached_comparison(monkeypatc
         doc = f"<amendmentType>{kind}</amendmentType>".encode()
         _, refreshed = _import(monkeypatch, stored=rows, subs=subs, previous_cover=doc)
         assert all(p["action"] == "unknown" and not p["comparison_verified"] for p in refreshed[0]["positions"])
+
+
+def _amended_current_quarter(*rows):
+    subs = json.loads(fake_get("submissions"))
+    for row in rows:
+        for key, value in zip(("form", "accessionNumber", "filingDate", "reportDate"), row):
+            subs["filings"]["recent"][key].append(value)
+    return subs
+
+
+def test_a_later_filing_that_repeats_a_holding_is_named_once_and_never_used(monkeypatch):
+    _, before = _import(monkeypatch)
+    assert "added_later" not in before[0]["positions"][0]
+    subs = _amended_current_quarter(("13F-HR/A", "0000000001-26-000003", "2026-11-20", "2026-09-30"))
+    doc = b"<amendmentType>NEW HOLDINGS</amendmentType>"
+    _, rows = _import(monkeypatch, stored=before, subs=subs, previous_cover=doc)
+    assert rows[0]["accession"] == "0000000001-26-000002"
+    assert rows[0]["positions"][0]["added_later"] == [{"accession": "0000000001-26-000003", "filing_date": "2026-11-20", "counted": False}]
+    assert sum("added_later" in p for p in rows[0]["positions"]) == 1
+    assert {p["cusip"] for p in rows[0]["positions"]} <= {p["cusip"] for p in before[0]["positions"]}
+    # Stored once: the same filings the next night write nothing.
+    assert _import(monkeypatch, stored=rows, subs=subs, previous_cover=doc)[0]["current"] == 1
+
+
+def _add_later(monkeypatch, tables, *, stored=(), down=False, current=CURRENT):
+    """One import where each later filing (accession ending) of the current quarter has its own table."""
+    subs = _amended_current_quarter(*[("13F-HR/A", f"0000000001-26-00000{n}", f"2026-11-2{n}", "2026-09-30") for n in tables])
+    monkeypatch.setattr("workers.investor_filings.main.roster", lambda: [{"id": "m1", "cik": 1}])
+
+    def get(url):
+        if "submissions" in url:
+            return json.dumps(subs).encode()
+        n = next((n for n in tables if f"00000000012600000{n}" in url), None)
+        if n and url.endswith("primary_doc.xml"):
+            return b"<amendmentType>NEW HOLDINGS</amendmentType>"
+        if n and not url.endswith("index.json"):
+            if down:
+                raise OSError("down")
+            return tables[n].encode()
+        if "000000000126000002" in url and not url.endswith(("index.json", "primary_doc.xml")):
+            return current.encode()
+        return b"{}" if url.endswith("company_tickers.json") else fake_get(url)
+
+    client = Client(stored)
+    return run(client, get, lambda jobs: [{"data": [{"ticker": "T", "securityType": "Common Stock"}]} for _ in jobs]), client.written
+
+
+INTEL = line("INTEL CORP", "458140100", 696_000, 10_000)
+
+
+def test_holdings_a_later_filing_adds_join_the_book_with_their_own_day(monkeypatch):
+    _, before = _import(monkeypatch)
+    _, rows = _add_later(monkeypatch, {3: table(INTEL)}, stored=before)
+    row, book = rows[0], {p["cusip"]: p for p in rows[0]["positions"]}
+    assert row["accession"] == "0000000001-26-000002" and row["filing_date"] == "2026-11-16"
+    assert row["shares_value_usd"] == before[0]["shares_value_usd"] + 696_000 == 2_000_000
+    assert book["458140100"]["weight_pct"] == 34.8 and book["11135F101"]["weight_pct"] == 50
+    assert book["458140100"]["filed_later"] == "2026-11-23"
+    assert book["458140100"]["filed_later_accession"] == "0000000001-26-000003"
+    assert [c for c, p in book.items() if "filed_later" in p] == ["458140100"]
+    assert row["positions"][0]["added_later"] == [{"accession": "0000000001-26-000003", "filing_date": "2026-11-23", "counted": True}]
+    # A book with a part filed later is never called a change on the quarter before.
+    assert all(p["action"] == "unknown" and not p["comparison_verified"] for p in row["positions"])
+    assert _add_later(monkeypatch, {3: table(INTEL)}, stored=rows)[0]["current"] == 1
+
+
+@pytest.mark.parametrize("bad", [
+    table(INTEL, line("BROADCOM INC", "11135F101", 100_000, 500)), table(INTEL).replace("696000", "NaN"), "<not xml",
+], ids=["one security is already in the book", "a line cannot be read", "the table cannot be read"])
+def test_a_later_filing_is_added_whole_or_not_at_all(monkeypatch, bad):
+    _, before = _import(monkeypatch)
+    _, rows = _add_later(monkeypatch, {3: bad})
+    assert rows[0]["shares_value_usd"] == before[0]["shares_value_usd"]
+    assert "458140100" not in {p["cusip"] for p in rows[0]["positions"]}
+    assert rows[0]["positions"][0]["added_later"][0]["counted"] is False
+
+
+def test_a_later_filing_is_read_in_the_units_of_the_first(monkeypatch):
+    # Half a million dollars of a 50 cent share, in dollars like the book: alone it would look like thousands.
+    _, rows = _add_later(monkeypatch, {3: table(line("PENNY CO", "111111111", 500_000, 1_000_000))})
+    assert {p["cusip"]: p["value_usd"] for p in rows[0]["positions"]}["111111111"] == 500_000
+    # A fund that files in thousands, and a US$1,200 share: alone it would look like dollars.
+    book = table(line("ONE CO", "222222222", 50_000, 1_000_000), line("TWO CO", "333333333", 30_000, 1_000_000))
+    _, rows = _add_later(monkeypatch, {3: table(line("DEAR CO", "444444444", 120_000, 100_000))}, current=book)
+    assert {p["cusip"]: p["value_usd"] for p in rows[0]["positions"]} == {"222222222": 50_000_000, "333333333": 30_000_000, "444444444": 120_000_000}
+    assert rows[0]["shares_value_usd"] == 200_000_000
+
+
+def test_the_same_holding_in_two_later_filings_is_counted_once_from_the_first(monkeypatch):
+    _, rows = _add_later(monkeypatch, {3: table(INTEL), 4: table(INTEL)})
+    assert rows[0]["shares_value_usd"] == 2_000_000
+    assert [(f["accession"][-1], f["counted"]) for f in rows[0]["positions"][0]["added_later"]] == [("4", False), ("3", True)]
+
+
+def test_a_later_filing_that_cannot_be_fetched_leaves_the_stored_row_alone(monkeypatch):
+    _, before = _import(monkeypatch)
+    counts, rows = _add_later(monkeypatch, {3: table(INTEL)}, stored=before, down=True)
+    assert rows == [] and counts["failed"] == 0
+
+
+def test_a_row_stored_before_later_holdings_were_counted_is_read_once_more(monkeypatch):
+    _, rows = _add_later(monkeypatch, {3: table(INTEL)})
+    old = json.loads(json.dumps(rows))
+    del old[0]["positions"][0]["added_later"][0]["counted"]
+    assert _add_later(monkeypatch, {3: table(INTEL)}, stored=old)[0]["written"] == 1
+
+
+def test_an_addition_to_the_quarter_before_is_not_named_on_this_one(monkeypatch):
+    subs = _amended_current_quarter(("13F-HR/A", "0000000001-26-000003", "2026-11-20", "2026-06-30"))
+    _, rows = _import(monkeypatch, subs=subs, previous_cover=b"<amendmentType>NEW HOLDINGS</amendmentType>")
+    assert "added_later" not in rows[0]["positions"][0]
 
 
 def test_changed_identifier_or_issuer_has_no_verified_move(monkeypatch):

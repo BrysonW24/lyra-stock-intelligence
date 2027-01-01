@@ -11,7 +11,8 @@ import { SCANNED_NAMES } from '@/lib/sec/names';
 import { CompanyHealth } from '../CompanyHealth';
 
 /** Made-up companies: ZZQ files yearly accounts, ZZF (a fund) files none. The figures are samples. */
-const YEAR = new Date().getUTCFullYear() - 1;
+// The newest year whose report (3 February of the next) is already out: a filing with a later day is not read.
+const YEAR = new Date(Date.now() - 60 * 86_400_000).getUTCFullYear() - 1;
 const flow = (...vals: number[]) => ({
   units: { USD: vals.map((val, back) => ({ start: `${YEAR - back}-01-01`, end: `${YEAR - back}-12-31`, val, filed: `${YEAR + 1}-02-03`, form: '10-K', fp: 'FY' })) },
 });
@@ -54,6 +55,22 @@ describe('the health checks on a stock\'s own page', () => {
     const page = await shown('ZZQ');
     expect(page).toContain('Passes 3 of 4 checks, 1 not in the filing');
     expect(page).toContain(`year to 31 Dec ${YEAR}`);
+  });
+
+  it('say how far its yearly revenue moved, beside the filing it is from', async () => {
+    const page = await shown('ZZQ');
+    expect(page).toContain('Revenue up 11.1% on the year before, as filed.');
+    expect(page).toContain(`SEC EDGAR: year to 31 Dec ${YEAR}, 10-K filed 3 Feb ${YEAR + 1}.`);
+  });
+
+  it('give no revenue change when the year before is not in its accounts', async () => {
+    const { Revenues } = accounts.facts['us-gaap'];
+    accounts.facts['us-gaap'].Revenues = flow(1000);
+    try {
+      expect(await shown('ZZQ')).not.toContain('on the year before');
+    } finally {
+      accounts.facts['us-gaap'].Revenues = Revenues;
+    }
   });
 
   it('say why there are none for a US fund, instead of showing nothing', async () => {

@@ -21,7 +21,7 @@ export default async function PilotGatesPage() {
 
   const gates = await loadPilotGates();
   return (
-    <main className="mx-auto max-w-xl space-y-3 p-4">
+    <main data-follows-text className="mx-auto max-w-xl space-y-3 p-4">
       <PageHeader title="Pilot gates" sub="Where each number stands now" backHref="/ai-ops" />
       <p className="text-sub text-ink-2">No pass or fail is judged here.</p>
       {gates.map((gate) => (

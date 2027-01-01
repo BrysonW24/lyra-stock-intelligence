@@ -19,7 +19,7 @@ const MOVE = { up: 'text-positive', down: 'text-negative-soft', flat: 'text-ink-
 export function FilingRow({ filing, price, href, external = false, onOpen, picked = false }: {
   filing: LiveFiling;
   price?: RowPrice;
-  /** The filing on SEC EDGAR, or its summary in Lyra. Not followed with `onOpen`. */
+  /** The filing on SEC EDGAR, or its page in Lyra. Not followed with `onOpen`. */
   href: string;
   external?: boolean;
   onOpen?: () => void;
@@ -29,7 +29,7 @@ export function FilingRow({ filing, price, href, external = false, onOpen, picke
   const Arrow = external ? ArrowUpRight : ChevronRight;
   const inside = (
     <>
-      <span className="flex min-w-0 items-center gap-[12px]">
+      <span data-name-row className="flex min-w-0 items-center gap-[12px]">
         <LogoTile symbol={filing.symbol} name={filing.name} />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-body font-semibold text-ink">{filing.symbol}</span>

@@ -7,6 +7,7 @@
  * event; this file formats and never works a number out. An event with no card below, or one whose
  * figures are not all there, returns null and keeps the longer look in telegram-templates.ts.
  */
+import { CGT_CHANGE_DAY, CGT_SOURCE_SHORT, anniversaryOf } from '@/lib/cgt';
 import { exchangeOf } from '@/lib/market-calendar';
 import { moneyNamed } from '@/lib/money-named';
 import { SCORE_FROM_HOURLY, STRONG_LIST_UNTESTED } from '@/lib/score-words';
@@ -117,8 +118,10 @@ function levelCard(event: NotificationEvent, symbol: string, figures: Figures): 
   const up = side === 'above';
   const setOn = shortDay(figures.target_price_set_at, event.createdAt);
   const note = words(figures.level_note);
+  // A close on the level itself has reached it, not passed it.
+  const on = money(price, symbol) === money(level, symbol);
   return card(
-    `${up ? 'Rose above' : 'Fell below'} your ${roundMoney(level, symbol)} level`,
+    `${up ? 'Rose' : 'Fell'} ${on ? 'to' : up ? 'above' : 'below'} your ${roundMoney(level, symbol)} level`,
     companyLine(symbol, figures),
     [
       `${arrow(up)} <b>${escape(money(price, symbol))}</b> at the hourly close, ${read}`,
@@ -202,6 +205,10 @@ function followupCard(event: NotificationEvent, symbol: string, figures: Figures
   );
 }
 
+/** The parts behind the score's change, as the scanner wrote them: "Momentum +8, Trading volume -2". Anything else is left out. */
+const MOVED = /^(RSI|[A-Z][a-z ]+) [+-]\d{1,3}(, (RSI|[A-Z][a-z ]+) [+-]\d{1,3}){0,4}$/;
+const movedParts = (value: unknown): string | null => (typeof value === 'string' && MOVED.test(value) ? value : null);
+
 /**
  * A name the scan newly reads as a strong setup. It says what was read and the figures: the price at
  * that reading with its move on the day, and the score with its change. It never says what to do about
@@ -213,6 +220,7 @@ function setupCard(event: NotificationEvent, symbol: string, figures: Figures): 
   const price = number(figures.close);
   const change = number(figures.score_delta);
   const by = change === null ? 0 : Math.round(Math.abs(change));
+  const moved = by === 0 ? null : movedParts(figures.score_moved);
   const read = marketDay(figures.candle_time, event, symbol);
   const pct = number(figures.day_change_pct);
   const move = pct === null ? null : Number(pct.toFixed(1));
@@ -223,6 +231,7 @@ function setupCard(event: NotificationEvent, symbol: string, figures: Figures): 
     [
       ...(price === null || price <= 0 ? [] : [`${move === null || move === 0 ? '' : `${arrow(move > 0)} `}<b>${escape(money(price, symbol))}${move === null ? '' : `, ${signed(move)} on the day`}</b>`]),
       `Setup score ${Math.round(score)} out of 100${by === 0 ? '' : `, ${change! > 0 ? 'up' : 'down'} ${by}`}.`,
+      ...(moved ? [`Points gained or lost: ${moved}.`] : []),
       escape(SCORE_FROM_HOURLY),
       UNTESTED,
     ],
@@ -233,16 +242,22 @@ function setupCard(event: NotificationEvent, symbol: string, figures: Figures): 
 
 /**
  * A year of holding coming up, from the reader's own records. A sale on the anniversary itself is a day
- * early, so the date is followed by the day it counts from.
+ * early, so the date is followed by the day it counts from. Shares bought from the day the tax rule changes
+ * have no gain from before it, so they get the date with no line about the discount.
  */
 function yearHeldCard(symbol: string, figures: Figures): TelegramCard | null {
   const left = number(figures.days_left);
   const date = longDate(figures.anniversary);
   if (left === null || left < 0 || !date) return null;
+  const discount = String(figures.anniversary) < anniversaryOf(CGT_CHANGE_DAY);
   return card(
     `One year of holding, ${left === 0 ? 'today' : `in ${left} day${left === 1 ? '' : 's'}`}`,
     companyLine(symbol, figures),
-    [`<b>${date}</b>`, 'Counts as held over a year from the day after.', 'Gains on shares held over a year can be taxed at half.'],
+    [
+      `<b>${date}</b>`,
+      'Counts as held over a year from the day after.',
+      ...(discount ? ['For shares held over a year, gain made before 1 July 2027 can be taxed at half.', CGT_SOURCE_SHORT] : []),
+    ],
     closing('Not tax advice; check with your accountant'),
     { label: 'Open your holding', path: '/portfolio' },
   );
@@ -268,14 +283,16 @@ function rateCard(figures: Figures): TelegramCard | null {
       if (rate === null || !verb) return null;
       const before = number(figures.aud_before);
       const after = number(figures.aud_after);
-      const move = before !== null && after !== null && before > 0 ? Number((((after - before) / before) * 100).toFixed(1)) : null;
+      // The rate is the Reserve Bank's and the dollar is a market price, so the dollar is shown only with the name of its own source.
+      const from = words(figures.aud_source);
+      const move = from && before !== null && after !== null && before > 0 ? Number((((after - before) / before) * 100).toFixed(1)) : null;
       const dollar =
         move === null
           ? []
           : move === 0
             ? ['The Australian dollar has not moved since the announcement.']
             : [`${arrow(move > 0)} <b>Australian dollar ${signed(move)}</b>`, `US shares are worth about ${Math.abs(move).toFixed(1)}% ${move > 0 ? 'less' : 'more'} in Australian dollars.`];
-      return card(`Interest rates ${verb} ${rate.toFixed(2)}%`, null, dollar, RBA, CALENDAR);
+      return card(`Interest rates ${verb} ${rate.toFixed(2)}%`, null, dollar, move === null ? RBA : closing(`Source: RBA for the rate, ${from} for the dollar`), CALENDAR);
     }
     default:
       return null;

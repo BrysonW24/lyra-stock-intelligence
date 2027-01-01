@@ -1,10 +1,12 @@
 'use client';
 
 import { Chips } from '@/components/ScreenKitForms';
+import { oneOf, useKeptChoice } from '@/components/use-kept-choice';
 import { Notice, SourceLine } from '@/components/ScreenKit';
 import { oneScale, percentFromStart } from '@/components/ScreenKitCharts';
 import { Beside, useBeside, useCursorBeside } from '@/components/radar/Beside';
 import { LineRoom, LinedList } from '@/components/radar/LinedList';
+import { RetryPrices } from '@/components/radar/RetryPrices';
 import { useRowCloses, type RowPrice } from '@/components/radar/useRowCloses';
 import { useScanLines } from '@/components/radar/useScanLines';
 import { rowMove } from '@/components/radar/words';
@@ -12,7 +14,7 @@ import { FlaskConical } from 'lucide-react';
 import { useBookSymbols } from '@/components/briefing/useDeviceSymbols';
 import type { BriefingBook } from '@/lib/updates/book';
 
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { DEMO_FINDINGS, EXAMPLE_CLOSES } from '@/lib/findings/demo-findings';
 import { FEED_SECTION_LABELS, type DrawerStackItem, type FeedSection, type Finding } from '@/lib/findings/types';
@@ -44,6 +46,9 @@ const SECTION_ORDER: FeedSection[] = [
   'watchlist_movement',
   'top_signal',
 ];
+
+/** A kept group is one of the chips the feed can draw. */
+const keptGroup = oneOf<string>(['all', 'mine', ...SECTION_ORDER]);
 
 function sectionFor(f: Finding): FeedSection {
   if (f.state === 'Paper-bot research queue') return 'paper_bot_queue';
@@ -104,7 +109,9 @@ export function FindingsFeed({ findings, book, statusesUnavailable = false, sign
   const close = useCallback(() => setStack([]), [setStack]);
 
   const symbols = useBookSymbols(book);
-  const [selection, setSelection] = useState('all');
+  // Kept with the page's place in history, so Back from a stock's page finds the group left. A group the feed no
+  // longer has reads as All, by the rule below.
+  const [selection, setSelection] = useKeptChoice<string>('findings.group', 'all', keptGroup);
   const groups = useMemo(
     () =>
       SECTION_ORDER.map((sec) => ({ sec, findings: all.filter((f) => sectionFor(f) === sec) })).filter(
@@ -213,6 +220,12 @@ export function FindingsFeed({ findings, book, statusesUnavailable = false, sign
                   />
                 ))}
               </LinedList>
+            </div>
+          ) : null}
+          {isLive && others.status === 'failed' ? (
+            <div>
+              <p role="status" className="text-xs text-ink-3">{priced ? 'Some prices could not be read just now.' : 'Prices could not be read just now.'}</p>
+              <RetryPrices again={others.again} />
             </div>
           ) : null}
           {/* The drawing's foot line. A reader's own findings come from their alerts and the prices from Yahoo Finance; the examples come from nowhere real. */}

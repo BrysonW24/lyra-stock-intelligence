@@ -39,6 +39,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.clearAllMocks();
   window.localStorage.clear();
+  window.sessionStorage.clear();
 });
 
 const onOpen = vi.fn();
@@ -100,6 +101,16 @@ describe('the limit', () => {
 });
 
 describe('the states', () => {
+  it('says under the chart that currency moves are left out, for a book in two currencies only', async () => {
+    const { unmount } = show([held('NWR'), held('OAK', { currency: 'AUD' })]);
+    expect(await screen.findByText('-8.0%')).toBeTruthy();
+    expect(yours().textContent).toContain('Currency moves are left out.');
+    unmount();
+    show();
+    expect(await screen.findByText('-8.0%')).toBeTruthy();
+    expect(yours().textContent).not.toContain('Currency moves');
+  });
+
   it('past the limit says so once, and opens the name that lost most', async () => {
     saved = { ok: true, limitPct: 20 };
     closes.mockResolvedValue({ NWR: line(60), OAK: line(90) });

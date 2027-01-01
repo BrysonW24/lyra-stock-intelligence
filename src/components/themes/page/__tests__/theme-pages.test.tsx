@@ -55,17 +55,29 @@ describe('the ten tiles', () => {
     ['quantum-computing', 'where-it-could-go', 'Makers, news'],
     ['quantum-computing', 'money-going-in', "IonQ's accounts, news"],
     ['quantum-computing', 'what-could-go-wrong', 'News'],
+    ['semiconductors', 'market-now', 'WSTS'],
+    ['semiconductors', 'where-it-could-go', 'PwC, news'],
+    ['semiconductors', 'money-going-in', 'TSMC'],
+    ['semiconductors', 'what-could-go-wrong', 'WSTS'],
+    ['robotics-automation', 'where-the-money-is', 'Intuitive Surgical'],
+    ['robotics-automation', 'money-going-in', 'Waymo'],
+    ['robotics-automation', 'what-could-go-wrong', 'IFR'],
   ])('%s, %s: the tile credits only who gave its own line', async (slug, id, credit) => {
     const { container } = render(await ThemeDetailPage({ params: Promise.resolve({ slug }) }));
     const tile = container.querySelector(`a[href="/themes/${slug}/${id}"]`)!;
     expect(tile.lastElementChild!.textContent).toBe(credit);
   });
 
-  it('leaves a theme with no approved facts on its own page', async () => {
-    render(await ThemeDetailPage({ params: Promise.resolve({ slug: 'robotics-automation' }) }));
+  it.each(['semiconductors', 'robotics-automation'])('%s says on the page that what a company kept is before interest and tax', async (slug) => {
+    await openPart('where-the-money-is', slug);
+    expect(screen.getByText('Kept: what is left after running costs, before interest and tax.')).toBeTruthy();
+  });
+
+  it('leaves a theme with no facts file on its own page', async () => {
+    render(await ThemeDetailPage({ params: Promise.resolve({ slug: 'fusion-energy' }) }));
     expect(screen.getByText('The idea')).toBeTruthy();
-    await expect(PartPage(params('funds', 'robotics-automation'))).rejects.toBeInstanceOf(NotAPage);
-    await expect(ThemeIdeaPage({ params: Promise.resolve({ slug: 'robotics-automation' }) })).rejects.toBeInstanceOf(NotAPage);
+    await expect(PartPage(params('funds', 'fusion-energy'))).rejects.toBeInstanceOf(NotAPage);
+    await expect(ThemeIdeaPage({ params: Promise.resolve({ slug: 'fusion-energy' }) })).rejects.toBeInstanceOf(NotAPage);
   });
 });
 
@@ -114,8 +126,8 @@ describe('one part opened', () => {
     expect(screen.getByText('Agreed, not finished').closest('[hidden]')).toBeTruthy();
     cleanup();
     await openAll('money-going-in');
-    expect(screen.getAllByText('Not finished')).toHaveLength(2);
-    expect(screen.getAllByText('Finished')).toHaveLength(5);
+    expect(screen.getAllByText('Not finished')).toHaveLength(1);
+    expect(screen.getAllByText('Finished')).toHaveLength(6);
   });
 
   it('says which way each government went in words as well as colour, under its own headline', async () => {
@@ -160,12 +172,24 @@ describe('one part opened', () => {
 
   it("lists every company the app lists, and the longer idea keeps Lyra's own research", async () => {
     await openAll('companies');
-    expect(screen.getByRole('heading', { level: 1, name: `All ${listed} companies` })).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1, name: `All ${listed} on Lyra's list` })).toBeTruthy();
     for (const { name } of getThemeCompanies('cybersecurity')) expect(screen.getByText(name)).toBeTruthy();
     cleanup();
     render(await ThemeIdeaPage({ params: Promise.resolve({ slug: 'cybersecurity' }) }));
     expect(screen.getByText('The idea')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Back' }).getAttribute('href')).toBe('/themes/cybersecurity');
+  });
+
+  it("says a company named for its sales is not on Lyra's list, on both pages", async () => {
+    const listed = new Set(getThemeCompanies('cybersecurity').map(({ symbol }) => symbol));
+    const named = getThemeFacts('cybersecurity')!.parts.companies.blocks.flatMap((block) => (block.kind === 'companies' ? block.companies : []));
+    // The note names one company, so it is right only while that is the one left out.
+    expect(named.filter(({ symbol }) => symbol && !listed.has(symbol)).map(({ name }) => name)).toEqual(['Cisco']);
+    await openPart('companies');
+    expect(screen.getByText(/Cisco is not on Lyra's cybersecurity list\./)).toBeTruthy();
+    cleanup();
+    await openAll('companies');
+    expect(screen.getByText(/Cisco is not on Lyra's cybersecurity list\./)).toBeTruthy();
   });
 
   it('gives every link to another site a new tab', async () => {
@@ -220,6 +244,81 @@ describe('quantum, on the same page', () => {
     cleanup();
     await openPart('money-going-in', slug);
     for (const stage of ['Part set', 'Announced', 'A pledge', 'Not law yet']) expect(screen.getByText(stage)).toBeTruthy();
+  });
+});
+
+describe('semiconductors, on the same page', () => {
+  const slug = 'semiconductors';
+  it("counts the app's own companies and says why each is there", async () => {
+    render(await ThemeDetailPage({ params: Promise.resolve({ slug }) }));
+    expect(screen.getByText(`${getThemeCompanies(slug).length} companies · 12 funds`)).toBeTruthy();
+    cleanup();
+    await openAll('companies', slug);
+    expect(screen.getByText(/ONTO · Machines that check chips/)).toBeTruthy();
+  });
+
+  it('names the best company on a line, never an earlier year, and reads the rest out', async () => {
+    const { container } = await openPart('where-the-money-is', slug);
+    const line = (name: string) => [...container.querySelectorAll('li')].find((item) => item.textContent?.startsWith(name))!;
+    expect(line('Memory').textContent).toBe('MemoryMicron $75SK hynix $49, Samsung $19, SK hynix in 2023 \u2212$24');
+    expect(line('Materials').textContent).toContain('SUMCO less than $1');
+    expect(line('Making for others').querySelectorAll('[data-dot="lost"]')).toHaveLength(1);
+  });
+
+  it('writes a company count nobody gives as "Not stated"', async () => {
+    const { container } = await openAll('funds', slug);
+    const cards = [...container.querySelectorAll('li')].map((item) => item.textContent ?? '');
+    expect(cards.find((words) => words.startsWith('SHOC'))).toContain('CompaniesNot stated');
+    expect(cards.find((words) => words.startsWith('SEMI'))).toBe('SEMIASXGlobal X SemiconductorCostA$4.50Companies30Top 5, 24 Dec52%');
+  });
+
+  it('reads out the unfinished year as unfinished, and every guess for 2030', async () => {
+    await openPart('market-now', slug);
+    expect(screen.getByRole('img', { name: /2023: 526\.9B, down\..*2026, ten months: 1\.4T\./ })).toBeTruthy();
+    cleanup();
+    await openPart('where-it-could-go', slug);
+    expect(screen.getByRole('img', { name: /Guesses for 2030: PwC 2\.7T, McKinsey 2\.3T, McKinsey, Jan 1\.6T, PwC, last year 1T\. No line after 2030\./ })).toBeTruthy();
+  });
+});
+
+describe('robotics, on the same page', () => {
+  const slug = 'robotics-automation';
+  it("counts the app's own companies, and says nothing of robots where the company does not", async () => {
+    render(await ThemeDetailPage({ params: Promise.resolve({ slug }) }));
+    expect(screen.getByText(`${getThemeCompanies(slug).length} companies · 11 funds`)).toBeTruthy();
+    cleanup();
+    await openAll('companies', slug);
+    expect(screen.getByText('RRX · Motors and controls for automated factories')).toBeTruthy();
+  });
+
+  it('puts every loss at one end, names no best where all lose, and still reads each out', async () => {
+    const { container } = await openPart('where-the-money-is', slug);
+    const line = (name: string) => [...container.querySelectorAll('li')].find((item) => item.textContent?.startsWith(name))!;
+    expect(line('Robot cars').textContent).toBe('Robot carsLoses moneyPony AI \u2212$290, Aurora lost US$901M on sales of US$3M');
+    expect(line('Factory arms').textContent).toBe('Factory armsFanuc $21ABB Robotics $13, Yaskawa $8, KUKA $1.50, Teradyne Robotics \u2212$32, Doosan Robotics \u2212$180');
+    const lost = [...container.querySelectorAll<HTMLElement>('[data-dot="lost"]')];
+    expect(lost).toHaveLength(5);
+    expect(new Set(lost.map(({ style }) => style.left))).toEqual(new Set(['0%']));
+    expect([...container.querySelectorAll<HTMLElement>('[data-dot="kept"]')].every(({ style }) => parseFloat(style.left) >= 12 && parseFloat(style.left) <= 100)).toBe(true);
+  });
+
+  it('reads out the few sold today beside the guesses, with no forecast nobody made', async () => {
+    await openPart('where-it-could-go', slug);
+    expect(screen.getByRole('img', { name: 'Sold 7k in 2025. Guesses for 2035: Roland Berger 30M, Two firms 10M, Goldman Sachs 6.5M, Interact 0.7M. No line after 2035.' })).toBeTruthy();
+    expect(screen.queryByText('Sold, then forecast')).toBeNull();
+  });
+
+  it('writes each deal with its month, and two in one month one under the other', async () => {
+    const { container } = await openPart('money-going-in', slug);
+    const deal = (name: string) => [...container.querySelectorAll('li')].find((item) => item.textContent?.includes(name))!;
+    expect(deal('SoftBank for ABB').textContent).toBe('$5.4B SoftBank for ABB robots, not finished, Oct 2025');
+    const middle = (name: string) => parseFloat((deal(name).firstElementChild as HTMLElement).style.top);
+    expect(middle('Wayve')).toBeGreaterThan(middle('Waymo'));
+  });
+
+  it('says Tesla was not read, and never that it has no chief', async () => {
+    await openAll('who-runs-them', slug);
+    expect(screen.getByText('Tesla: not read.')).toBeTruthy();
   });
 });
 

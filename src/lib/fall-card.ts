@@ -173,6 +173,7 @@ export function fallCard(held: HoldingsFall, span: FallSpan, limit: LimitRead, c
   const limitPct = limit.state === 'set' ? limit.pct : null;
   const past = limitPct === null ? null : pastLimit(fall, limitPct);
   const facts = held.lastDayOpen ? ['The last point is today so far, not a close.'] : [];
+  if (held.currencyLeftOut) facts.push('Currency moves are left out.');
   if (limit.state === 'nowhere') facts.push("Your own limit can't be saved yet, so none is drawn.");
   if (limit.state === 'unread') facts.push('Your limit could not be read just now, so it is not drawn.');
 
@@ -241,7 +242,7 @@ export interface FallTile {
   symbol: string;
   /** Depths over the year, null before its first close. Null when no prices were read for it. */
   depths: Array<number | null> | null;
-  /** "2.1% below, 11% at worst". */
+  /** "2.1% below, 11% at worst", and "34% at worst from its Aug 2025 high" when that high came before the year shown. */
   words: string;
 }
 
@@ -266,10 +267,14 @@ export function fallTiles(symbols: string[], closes: ClosesBySymbol, limitPct: n
     if (!fall || !depths) return { symbol, depths: null, words: 'No past prices read' };
     const worst = Math.min(...depths);
     const now = fall.now === 0 ? 'At its peak' : `${downWords(fall.now)} below`;
+    // The stock page counts a year's fall from a high inside that year, so an older high is named here or the two figures disagree.
+    const start = spanStart(fall, '1Y');
+    const deepest = deepestSince(fall, start);
+    const older = deepest && deepest.peakDay < start ? ` from its ${monthOf(deepest.peakDay, fall.days[fall.days.length - 1]!)} high` : '';
     return {
       symbol,
       depths: [...Array<null>(length - depths.length).fill(null), ...depths],
-      words: worst === 0 ? `${now}, no fall in a year` : `${now}, ${worstWords(worst)} at worst`,
+      words: worst === 0 ? `${now}, no fall in a year` : `${now}, ${worstWords(worst)} at worst${older}`,
     };
   });
   const deepest = Math.max(0, ...tiles.flatMap(({ depths }) => (depths ?? []).map((depth) => Math.abs(depth ?? 0))));

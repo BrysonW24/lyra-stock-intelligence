@@ -45,7 +45,7 @@ export function AgainstOthers({ symbol, groups }: { symbol: string; groups: read
           <h3 className="pt-[12px] text-body font-[650] text-ink">{symbol} month by month</h3>
           <ul className="grid gap-[12px] py-[8px]">
             {group.months.map(({ label, parts }) => (
-              <li key={label} className="grid grid-cols-[84px_minmax(0,1fr)_auto] items-center gap-[12px] text-sub text-ink-2">
+              <li key={label} data-pair-row className="grid grid-cols-[84px_minmax(0,1fr)_auto] items-center gap-[12px] text-sub text-ink-2">
                 <span>{label}</span>
                 <SplitBar label={`${label}: ${heard(parts)}`} parts={bar(first(parts))} />
                 <b className="min-w-[36px] text-right font-semibold tabular-nums text-ink">{shareWords(own(parts))}</b>

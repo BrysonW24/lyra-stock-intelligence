@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
+import { RetryPrices } from '@/components/radar/RetryPrices';
 import { Action, HeadlineFigure, KeyValueLine, ListCard, Notice, PlainRow, ScoreChip, SourceLine, Tag, TickerRow, type Reason } from '@/components/ScreenKit';
 import { ChartKeys, CheckDots, SplitBar, oneScale, percentFromStart, type LineRange } from '@/components/ScreenKitCharts';
 import { Chips, OpeningRow, PageHeader } from '@/components/ScreenKitForms';
@@ -92,7 +93,7 @@ export function Explain({ label, children }: { label: string; children: React.Re
         className="-m-[14.5px] inline-flex h-11 w-11 shrink-0 items-center justify-center text-ink-3 hover:text-ink-title"
       >
         <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-line">
-          <Info size={10} />
+          <Info aria-hidden size={10} />
         </span>
       </button>
       {open && (
@@ -122,7 +123,7 @@ const COVERAGE_STYLE: Record<string, string> = {
 function DomainRow({ domain, effect }: { domain: EWDomain; effect?: number }) {
   return (
     <div className="py-1.5">
-      <div className="flex items-baseline justify-between gap-2">
+      <div data-name-row="first" className="flex items-baseline justify-between gap-2">
         <span className="text-sub text-ink-2">
           {areaWords(domain.key, domain.label)}
           {effect !== undefined ? (
@@ -160,7 +161,7 @@ function DomainRow({ domain, effect }: { domain: EWDomain; effect?: number }) {
 function GateRow({ gate }: { gate: EWGate }) {
   return (
     <div className="py-1.5">
-      <div className="flex items-center justify-between gap-2">
+      <div data-name-row="first" className="flex items-center justify-between gap-2">
         <span className="text-sub text-ink-2">{gate.label}</span>
         <span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${RISK_STYLE[gate.verdict] ?? ''}`}>
           {gate.verdict}
@@ -443,7 +444,7 @@ function ModelRead({ result: d, demo, about, theme }: { result: EmergingWinnerRe
             A coarse distribution derived from the classifier probability and the risk penalty, not a trained
             competing-risk model. A modelled estimate, never a promise.
           </p>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <div data-part-tiles className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             <OutlookStat title="Doubles (2x)" sub="within 24 months" value={pct(dist.p_2x_24m)} />
             <OutlookStat title="5x" sub="within 36 months" value={pct(dist.p_5x_36m)} />
             <OutlookStat title="10x" sub="within 60 months" value={pct(dist.p_10x_60m)} />
@@ -526,7 +527,7 @@ export function TrainedOnWords({ demo }: { demo: boolean }) {
         <span className="font-semibold text-ink">The backtest evidence, exactly.</span>{' '}
         The current exam is generation 3 (3 Aug 2026), on an untouched one-shot holdout: 1.69x lift at top-5% (90%
         range 1.39 to 2.10) and calibration error 0.084. Read it with three things: picking by volatility alone
-        scores 1.40x; the sample leaves out delisted companies; and a challenger that scored 2.13x was refused
+        scores 1.40x, and the model&apos;s lead over that is not clear of chance; the sample leaves out delisted companies; and a challenger that scored 2.13x was refused
         because its lead over the champion was not clear of chance.
       </p>
       <p>
@@ -545,7 +546,7 @@ export function TrainedOnWords({ demo }: { demo: boolean }) {
           : 'You are viewing beta output: real scores logged to an immutable ledger, not surfaced as truth until they earn it.'}
       </p>
       <Link href="/models" className="inline-flex min-h-11 md:min-h-7 md:[@media(pointer:coarse)]:min-h-11 items-center gap-1 text-sm text-blue-info hover:text-blue-focus">
-        Open Model Lab <ArrowRight size={13} />
+        Open Model Lab <ArrowRight aria-hidden size={13} />
       </Link>
     </div>
   );
@@ -693,7 +694,7 @@ export function EmergingWinnerView({ list: run }: { list: EmergingWinnerList }) 
   const also = [...(everyone.some(({ kind }) => kind) ? ['Names and industries: SEC.'] : []), ...(drawn.size > 0 ? ['Prices: Yahoo Finance.'] : [])];
 
   return (
-    <div className="mx-auto max-w-3xl space-y-3 pb-28 xl:max-w-none xl:pb-6">
+    <div data-follows-text className="mx-auto max-w-3xl space-y-3 pb-28 xl:max-w-none xl:pb-6">
       <PageHeader title="Rising names" sub={theme ? `${theme.name} · ${rankedCount(byTheme.get(theme.slug) ?? 0)} ranked` : 'Small companies that resemble past winners'} {...(theme ? { onBack: () => pickTheme(EVERY) } : { backHref: '/' })} />
       <Beside
         opened={
@@ -784,7 +785,8 @@ export function EmergingWinnerView({ list: run }: { list: EmergingWinnerList }) 
                 {surfaced.map(row)}
               </LinedList>
             )}
-            {closes.status === 'failed' ? <p role="status" className="text-sub text-ink-2">Prices: data unavailable just now.</p> : null}
+            {closes.status === 'failed' ? <p role="status" className="text-sub text-ink-2">{drawn.size > 0 ? 'Some prices could not be read just now.' : 'Prices: data unavailable just now.'}</p> : null}
+            <RetryPrices again={closes.again} />
 
             {blocked.length > 0 && (
               <>

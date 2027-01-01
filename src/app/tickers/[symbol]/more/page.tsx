@@ -2,15 +2,20 @@ import { priceDayOf } from '@/lib/price-as-of';
 import { Suspense } from 'react';
 import { AppShell } from '@/components/AppShell';
 import { ScanCoverageLine } from '@/components/ScanCoverageLine';
+import { Sentences } from '@/components/Sentences';
 import { ListCard, Notice, PlainRow, SourceLine } from '@/components/ScreenKit';
 import { LinkChips, PageHeader } from '@/components/ScreenKitForms';
+import { SaveQuestionButton } from '@/components/research/SaveQuestion';
 import { SaveButton } from '@/components/research/SaveButton';
 import { ShareButton } from '@/components/native/ShareButton';
 import { TickerChartView } from '@/components/TickerChartView';
 import { MoreRow } from '@/components/tickers/MoreRow';
 import { NextCatalyst, earningsLine } from '@/components/tickers/TickerInsightsPanel';
-import { FundamentalsPanel } from '@/components/tickers/TickerFundamentals';
+import { FundamentalsPanel, type CompanySize } from '@/components/tickers/TickerFundamentals';
+import { readRank } from '@/components/tickers/WhereItSits';
+import { worthWords } from '@/components/tickers/where-it-sits';
 import { CompanyHealth } from '@/components/tickers/CompanyHealth';
+import { PriceAgainstFiledProfit } from '@/components/tickers/PriceAgainstFiledProfit';
 import { PriceAgainstOthers } from '@/components/tickers/PriceAgainstOthers';
 import { InsiderFilingsPanel } from '@/components/tickers/InsiderFilingsPanel';
 import { InsiderCount } from '@/components/tickers/InsiderCount';
@@ -24,8 +29,11 @@ import { savedZone } from '@/lib/local-day-server';
 import { getCalendarEventsLive } from '@/lib/calendar-live';
 import { getInsiderFilings, getInsiderFilingsKept } from '@/lib/emerging-winner/insider-filings';
 import { getTickerFundamentals } from '@/lib/fundamentals-live';
+import { tradingCurrency } from '@/lib/fx';
+import { figuresAt, readCompanyValues } from '@/lib/sec/company-value';
 import { readDailyScores } from '@/lib/daily-scores';
 import { localDayIso } from '@/lib/local-day';
+import { sourceName } from '@/lib/price-context';
 import { isRetired } from '@/lib/retired-symbols';
 import { EODHD_ASX_SOURCE, readAsxFundamentals } from '@/lib/market/eodhd-asx';
 import { listedByNameOnly } from '@/lib/market/listed-company';
@@ -71,7 +79,10 @@ export default async function TickerMorePage({ params, searchParams }: MorePageP
     getDashboardData({ symbol, receive: (series) => { history.series = series; } }),
     getCalendarEventsLive().catch(() => null),
   ]);
-  const signal = data.signals.find((candidate) => candidate.symbol.toUpperCase() === symbol);
+  // `asked` is a name whose last scan is over five days old: it is in no list, and what is stored about it is still here.
+  const found = data.signals.find((candidate) => candidate.symbol.toUpperCase() === symbol) ?? data.asked;
+  // With no new price there is no score for now, as on the stock page: the last one came from old prices.
+  const signal = found?.late ? { ...found, score: null } : found;
   const retired = (data.retiredSymbols?.includes(symbol) ?? false) || (await isRetired(symbol));
 
   // A name Lyra lists but does not score: what is stored about it, and the names it does score.
@@ -88,7 +99,7 @@ export default async function TickerMorePage({ params, searchParams }: MorePageP
     const company = known && known.toUpperCase() !== symbol ? known : null;
     return (
       <AppShell data={data}>
-        <div className="mx-auto max-w-2xl space-y-3 px-3 pb-28 pt-2">
+        <div data-follows-text className="mx-auto max-w-2xl space-y-3 px-3 pb-28 pt-2">
           <MoreHead symbol={symbol} sub={retired ? `Lyra no longer covers ${symbol}, so nothing is stored to show.` : company ?? `Lyra does not score ${symbol}, so little is stored.`} />
           {listedName && !asxClose ? <p className="text-sub leading-relaxed text-ink-2">Lyra does not know this company&apos;s size, industry or website.</p> : null}
           {basics ? (
@@ -124,19 +135,29 @@ export default async function TickerMorePage({ params, searchParams }: MorePageP
   // read. A closed insider row counts the trades from what is already known (the scan's read, or SEC EDGAR's last read
   // kept). When nothing is, the row draws its plain line and the count follows once SEC answers, so the page never waits.
   // A read that failed is said to have failed, never shown as empty.
-  const [insider, figures, zone] = await Promise.all([
+  // Its size is the one under Where it sits on the stock page, for the same names: never the supplier's, which differs.
+  const sized = data.mode === 'supabase' && !signal.sample && signal.close > 0 && tradingCurrency(signal.symbol) === 'USD';
+  const [insider, figures, zone, values, rank] = await Promise.all([
     open.includes('insider') ? getInsiderFilings(signal.symbol) : getInsiderFilingsKept(signal.symbol),
     getTickerFundamentals(signal.symbol),
     savedZone(),
+    sized ? readCompanyValues() : null,
+    sized ? readRank(signal.symbol, data.tickers, data.signals) : null,
   ]);
   // The reader's own day, so a coming report is never counted from the server's.
   const clock = { now: new Date(), zone };
+  // A company with two listings has one size: the stock page's, from whichever listing that page worked it out from.
+  const sizedBy = rank && rank !== 'unread' && 'rank' in rank ? rank.rank.sizedBy : undefined;
+  const other = sizedBy ? data.signals.find((row) => row.symbol === sizedBy) : undefined;
+  const listing = other ?? signal;
+  const size: CompanySize | null = values && { figure: figuresAt(listing.close, values[listing.symbol], clock.now.getTime()).companyValue, priceDay: priceDayOf(listing), listing: other?.symbol };
   const insiderFailed = insider?.status === 'unavailable';
   const figuresFailed = figures.status === 'unavailable';
   const failed = [figuresFailed ? 'Company figures' : null, insiderFailed ? 'insider trades' : null].filter((name): name is string => name !== null);
   // The score's two rows moved here from the stock page, where they sat under its red notice. An open row prints the
   // score and its figures, so the same notice comes with them: the live read failed, or the prices are out of date.
-  const scoreNotice = open.includes('read') || open.includes('metrics') ? readNotice(signal, data.mode) : null;
+  // A late company has neither row, even from a kept link that asks for one.
+  const scoreNotice = !signal.late && (open.includes('read') || open.includes('metrics')) ? readNotice(signal, data.mode) : null;
 
   return (
     <AppShell data={data}>
@@ -146,6 +167,7 @@ export default async function TickerMorePage({ params, searchParams }: MorePageP
           last two rows (the last one stretches), so the source line sits right under history. */}
       <div
         className="mx-auto grid max-w-2xl gap-[12px] px-3 pb-28 pt-2 xl:pb-6 lg:max-w-none lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] lg:grid-rows-[auto_auto_1fr] lg:items-start lg:gap-x-[16px]"
+        data-follows-text
         data-testid="more-screen"
       >
         <div className="grid min-w-0 gap-[12px] lg:col-start-1 lg:row-start-1" data-testid="more-who">
@@ -161,9 +183,20 @@ export default async function TickerMorePage({ params, searchParams }: MorePageP
         <div className="flex flex-wrap items-center gap-2 lg:col-start-2 lg:row-start-1" data-testid="ticker-save-share">
           <SaveButton symbol={signal.symbol} label={signal.companyName} score={signal.score ?? undefined} price={signal.close}
             priceDay={priceDayOf(signal)} priceFinal={signal.priceFinal} scoreDay={signal.scoredDay} />
+          {/* A made-up row's figures are not the company's, so no question is kept beside them. */}
+          {signal.sample ? null : (
+            <SaveQuestionButton
+              symbol={signal.symbol}
+              company={signal.companyName}
+              figures={{
+                ...(signal.close > 0 ? { price: signal.close, priceDay: priceDayOf(signal) ?? undefined } : {}),
+                ...(isKnown(signal.score) ? { score: signal.score, scoreDay: signal.scoredDay ?? undefined } : {}),
+              }}
+            />
+          )}
           <ShareButton
             title={`${signal.symbol} on Lyra`}
-            text={`${signal.symbol} (${signal.companyName}) - Lyra oversold-recovery signal, ${isKnown(signal.score) ? `score ${signal.score}` : NO_SCORE_YET}`}
+            text={`${signal.symbol} (${signal.companyName}) - Lyra oversold-recovery signal, ${signal.late ? 'no score for now' : isKnown(signal.score) ? `score ${signal.score}` : NO_SCORE_YET}`}
             url={`/tickers/${encodeURIComponent(signal.symbol)}`}
             copyWithoutSheet
           />
@@ -182,8 +215,21 @@ export default async function TickerMorePage({ params, searchParams }: MorePageP
           <section aria-label="The company" className="terminal-panel rounded-panel px-4">
             <h2 className="-mx-4 px-[16px] pb-[4px] pt-[12px] text-xs font-semibold uppercase tracking-[0.08em] text-ink-3">The company</h2>
             <ul>
-              <MoreRow id="figures" name="Company figures" line={figures.status === 'ok' ? `${figuresLine(figures)} · stored ${dayWords(figures.fundamentals.snapshotDate.slice(0, 10))}` : figuresLine(figures)} tone={figuresFailed ? 'trouble' : 'flat'} symbol={signal.symbol} open={open} view={view}>
-                <FundamentalsPanel symbol={signal.symbol} read={figures} />
+              <MoreRow id="figures" name="Company figures" line={figures.status === 'ok' ? `${figuresLine(figures, size?.figure.value ? worthWords(size.figure.value) : '')} · stored ${dayWords(figures.fundamentals.snapshotDate.slice(0, 10))}` : figuresLine(figures)} tone={figuresFailed ? 'trouble' : 'flat'} symbol={signal.symbol} open={open} view={view}>
+                <FundamentalsPanel symbol={signal.symbol} read={figures} size={size} />
+                {/* The P/E Lyra works out itself, with what makes it: the supplier's above cannot be traced. A made-up row has no filings. */}
+                {open.includes('figures') && !signal.sample ? (
+                  <Suspense fallback={<p className="mt-3 text-xs text-ink-3">Reading its filed profit.</p>}>
+                    <PriceAgainstFiledProfit
+                      symbol={signal.symbol}
+                      price={signal.close}
+                      priceDay={priceDayOf(signal)}
+                      tickers={data.tickers}
+                      signals={data.signals}
+                      supplier={figures.status === 'ok' && figures.fundamentals.pe !== null ? sourceName(figures.fundamentals.source?.name) ?? 'a data supplier' : null}
+                    />
+                  </Suspense>
+                ) : null}
                 {/* Read from SEC only once the row is open; it follows the stored figures, so neither waits on the other. */}
                 {open.includes('figures') ? (
                   <Suspense fallback={null}>
@@ -213,14 +259,18 @@ export default async function TickerMorePage({ params, searchParams }: MorePageP
           {/* The stock page's old "More detail" block, whole, as two rows of its own (ticker-v3.html moves it here). */}
           <section aria-label="The score" className="terminal-panel rounded-panel px-4">
             <h2 className="-mx-4 px-[16px] pb-[4px] pt-[12px] text-xs font-semibold uppercase tracking-[0.08em] text-ink-3">The score</h2>
-            <ul>
+            {signal.late ? (
+              <p data-no-score-for-now className="pb-[12px] text-sub leading-relaxed text-ink-2">
+                <Sentences headline="No score for now." lines={['The last one used old prices.']} headlineClassName="font-semibold text-ink" />
+              </p>
+            ) : <ul>
               <MoreRow id="read" name="The setup read" line="What triggered it, what is missing and the risks" symbol={signal.symbol} open={open} view={view}>
                 <SetupReadPanel signal={signal} solo={solo} />
               </MoreRow>
               <MoreRow id="metrics" name="The figures behind the score" line="RSI, MACD, moving averages and any score change" symbol={signal.symbol} open={open} view={view}>
                 <ScoreFiguresPanel signal={signal} mode={data.mode} />
               </MoreRow>
-            </ul>
+            </ul>}
           </section>
         </div>
 
@@ -254,9 +304,10 @@ export default async function TickerMorePage({ params, searchParams }: MorePageP
                 accountLevelNote={data.mode === 'supabase' ? watch?.levelNote : undefined}
               />
             </MoreRow>
-            <MoreRow id="outcomes" name="Past similar setups" line="How watch-band signals turned out" symbol={signal.symbol} open={open} view={view}>
+            {/* Counted for the band its last score was in. */}
+            {signal.late ? null : <MoreRow id="outcomes" name="Past similar setups" line="How watch-band signals turned out" symbol={signal.symbol} open={open} view={view}>
               <OutcomeHistoryPanel signalType={signal.signalType} signalStatus={signal.status} />
-            </MoreRow>
+            </MoreRow>}
           </ul>
         </section>
 

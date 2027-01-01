@@ -1,12 +1,13 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { Coins, LineChart, Search, Shield, X, type LucideIcon } from 'lucide-react';
 import { dayLabel } from '@/lib/local-day';
 import type { SignalRow } from '@/types/scanner';
 import { Action, ListCard, PlainRow, SourceLine, Tag, TickerRow } from '@/components/ScreenKit';
 import { Chips, OpeningRow, PageHeader } from '@/components/ScreenKitForms';
+import { onOrOff, oneOf, useKeptChoice, type Fit } from '@/components/use-kept-choice';
 import { CandleCloseVisuals } from '@/components/education/CandleCloseVisuals';
 import { RsiReading } from '@/components/education/RsiReading';
 import { rowMove } from '@/components/radar/words';
@@ -21,15 +22,19 @@ const SAMPLE_RSI = 38;
 
 /** Topics shown before "Show all". */
 const TOP = 8;
+/** A kept search is words a reader typed: text, and no longer than a search is. */
+const keptSearch: Fit<string> = (kept) => (typeof kept === 'string' && kept.length <= 80 ? kept : undefined);
+const keptCategory = oneOf<string>(['all', ...getCategories()]);
 
 /**
  * All topics (learn-topic.html, the list): a search, the category chips, and one row per topic that
  * opens its own page. Eight first, then "Show all".
  */
 export function EducationHub() {
-  const [searchQuery, setSearchQuery] = useState('');
-  const [categoryFilter, setCategoryFilter] = useState<string>('all');
-  const [showAll, setShowAll] = useState(false);
+  // Kept with the page's place in history, so Back from a topic finds the list as it was left.
+  const [searchQuery, setSearchQuery] = useKeptChoice<string>('lessons.search', '', keptSearch);
+  const [categoryFilter, setCategoryFilter] = useKeptChoice<string>('lessons.category', 'all', keptCategory);
+  const [showAll, setShowAll] = useKeptChoice('lessons.all', false, onOrOff);
   const categories = getCategories();
 
   const filteredModules = useMemo(() => {

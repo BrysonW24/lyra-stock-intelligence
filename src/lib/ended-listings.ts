@@ -17,6 +17,8 @@ export interface EndedListing {
   /** The ticker the same shares trade under now; null when the company was bought. */
   now: string | null;
   source: { name: string; url: string };
+  /** What one share was worth on the day it ended, for testing old rankings. Left out when not known: never read that as 0. */
+  final?: { worth: number; currency: string; how: string; source: { name: string; url: string } };
 }
 
 const LISTINGS: readonly EndedListing[] = contract.listings;
@@ -26,6 +28,12 @@ export const ENDED_SYMBOLS: readonly string[] = LISTINGS.map((listing) => listin
 export function endedListing(symbol: string): EndedListing | null {
   const upper = symbol.trim().toUpperCase();
   return LISTINGS.find((listing) => listing.symbol === upper) ?? null;
+}
+
+/** Whether the letters had stopped standing for the company by `day`: a results day or a dividend from then on is not coming. */
+export function hasEndedBy(symbol: string | null | undefined, day: string): boolean {
+  const listing = symbol ? endedListing(symbol) : null;
+  return listing !== null && listing.ended <= day.slice(0, 10);
 }
 
 /** What to do about a saved holding of it. Lyra never swaps the shares or moves the holding itself. */

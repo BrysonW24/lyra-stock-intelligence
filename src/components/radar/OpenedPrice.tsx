@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { HeadlineFigure, Notice, type FigureLine } from '@/components/ScreenKit';
+import { useEffect, useRef, useState } from 'react';
+import { Action, HeadlineFigure, Notice, type FigureLine } from '@/components/ScreenKit';
 import { Segmented } from '@/components/ScreenKitForms';
 import { PriceChart } from '@/components/ScreenKitPrice';
 import { SKELETON } from '@/components/phone/Figure';
@@ -13,7 +13,7 @@ import { formatSharePrice } from '@/lib/format';
 import { DAY_NOT_KNOWN } from '@/lib/home-words';
 import type { DailyPriceSeries } from '@/lib/live-signals';
 import { noYear, withWeekday, writtenDay } from '@/lib/local-day';
-import { PRICE_RANGES, rangeRead, type PriceRange } from '@/lib/price-range';
+import { PRICE_RANGES, measuredRange, type PriceRange } from '@/lib/price-range';
 import { requestHoldingCloses } from '@/lib/request-holding-closes';
 import { figuresShown, priceText, type TickerPageMode } from '@/lib/ticker-screen';
 import { formatMove, moveSide } from '@/lib/updates/flat-band';
@@ -23,8 +23,8 @@ import type { SignalRow } from '@/types/scanner';
 const RANGES = PRICE_RANGES.filter((range) => range.value !== '1W');
 const OPENS_ON: PriceRange = '1M';
 
-/** A year of one name's daily closes: still being read, not readable just now, or read. */
-export type Closes = { kind: 'reading' } | { kind: 'failed' } | { kind: 'read'; series: DailyPriceSeries };
+/** A year of one name's daily closes: still being read, not readable just now, or read. `again` asks once more after a failed read. */
+export type Closes = { kind: 'reading' } | { kind: 'failed'; again?: () => void } | { kind: 'read'; series: DailyPriceSeries };
 
 /** A day the page is about, marked on the line: its date, and the words beside the dot ("11 Dec" over "Contract"). */
 export type MarkedDay = { date: string; title: string; detail?: string };
@@ -39,6 +39,7 @@ export type PriceFigure = { label: string; value: string; tone?: FigureLine['ton
  */
 export function useCloses(symbol: string, wanted: boolean): Closes {
   const [closes, setCloses] = useState<Closes>({ kind: 'reading' });
+  const [turn, setTurn] = useState(0);
   useEffect(() => {
     if (!wanted) return undefined;
     let here = true;
@@ -47,7 +48,7 @@ export function useCloses(symbol: string, wanted: boolean): Closes {
       if (!here) return;
       const read = answer?.[symbol];
       if (!read || read.closes.length === 0) {
-        setCloses({ kind: 'failed' });
+        setCloses({ kind: 'failed', again: () => setTurn((last) => last + 1) });
         return;
       }
       setCloses({ kind: 'read', series: finishedCloses(symbol, read) });
@@ -55,8 +56,30 @@ export function useCloses(symbol: string, wanted: boolean): Closes {
     return () => {
       here = false;
     };
-  }, [symbol, wanted]);
+  }, [symbol, wanted, turn]);
   return closes;
+}
+
+/**
+ * Said where a price chart would be when its closes could not be read, with one more try. The button goes away while it
+ * reads, so focus moves to the card it was in: a keyboard or a screen reader is not sent back to the top of the page.
+ */
+export function ClosesNotRead({ again, line = 'The daily closes could not be read just now.' }: { again?: () => void; line?: string }) {
+  const place = useRef<HTMLDivElement>(null);
+  const retry = () => {
+    const card = place.current?.closest('section');
+    if (card) {
+      card.tabIndex = -1;
+      card.focus({ preventScroll: true });
+    }
+    again?.();
+  };
+  return (
+    <div ref={place} className="grid gap-[12px]">
+      <Notice kind="trouble" headline="Data unavailable" lines={[line]} />
+      {again ? <Action quiet wide onClick={retry}>Try again{' '}<span className="sr-only">to read the price</span></Action> : null}
+    </div>
+  );
 }
 
 /** "24 Nov", or "24 Nov 2025" when the year is not the newest close's year. */
@@ -65,8 +88,8 @@ export const footDay = (date: string, newest: string) => (date.slice(0, 4) === n
 /** The shortest range that holds the marked day, so the chart opens with its dot on it. A month without one. */
 function opensOn(closes: Closes, day: MarkedDay | undefined): PriceRange {
   if (!day || closes.kind !== 'read') return OPENS_ON;
-  const holds = RANGES.find(({ days }) => {
-    const read = rangeRead(closes.series, days);
+  const holds = RANGES.find(({ value }) => {
+    const read = measuredRange(closes.series, value);
     return read.kind === 'line' && read.points[0]!.date <= day.date;
   });
   return holds?.value ?? OPENS_ON;
@@ -89,13 +112,13 @@ function Chart({ symbol, closes, range, day, source, priceFrom }: { symbol: stri
   if (closes.kind === 'failed') {
     return (
       <>
-        <Notice kind="trouble" headline="Data unavailable" lines={['The daily closes could not be read just now.']} />
+        <ClosesNotRead again={closes.again} />
         {credit}
       </>
     );
   }
   const chosen = RANGES.find((option) => option.value === range) ?? RANGES[0]!;
-  const read = rangeRead(closes.series, chosen.days);
+  const read = measuredRange(closes.series, chosen.value);
   if (read.kind !== 'line') {
     const last = closes.series.points.at(-1);
     return (

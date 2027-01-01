@@ -2,6 +2,8 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { demoDashboardData } from '@/lib/demo-data';
 import { researchFor, researchText } from '@/lib/ai/company-research';
 import { addStoredResearch, companyLines, NO_ACCOUNTS, storedLines, usdInWords } from '@/lib/ai/company-research-live';
+import { companyContradiction, companyEvidence } from '@/lib/ai/guardrails/company-claims';
+import { SCORE_RULES_VERSION } from '@/lib/score-model';
 import { getIntelligenceLive, type IntelligenceDataset } from '@/lib/intelligence-live';
 import { getTickerFundamentals, type FundamentalsRead } from '@/lib/fundamentals-live';
 import type { NewContractList } from '@/lib/ingestion/new-contracts';
@@ -44,8 +46,13 @@ describe('Behind the read', () => {
     expect(text).toContain('AMD, AVGO');
     expect(text).toContain('NVDA +9 points. Of 2 other names with comparable scores, 1 rose, 1 fell and 0 held steady');
     expect(text).toContain('Theme notes, June 2026');
-    expect(text).toContain('Supply chain');
+    expect(text).toContain('Supply chain, June 2026');
     expect(text).toContain('What could weaken the theme');
+    // Lyra's own notes say whose they are on the line, so they are not given to the source of the line beside them.
+    expect(text).toContain("What could weaken the theme (Lyra's own note of June 2026, not the company's words or any outlet's): ");
+    expect(text).toContain("Theme notes, June 2026 (Lyra's own note, not the company's words or any outlet's): ");
+    expect(text).toContain("Supply chain, June 2026 (Lyra's own note, not the company's words or any outlet's): ");
+    expect(text).not.toMatch(/^(?:Industry|Score changes)[^:\n]*Lyra's own note/m);
     expect(text).not.toContain('EXAMPLE');
   });
 
@@ -59,14 +66,25 @@ describe('Behind the read', () => {
     expect(researchFor({ ...data, mode: 'demo' }, ['NVDA'])).toEqual([]);
   });
 
+  it('names the parts behind the change, and compares no name across a missing trading day', () => {
+    const scoreBreakdown = { rsiScore: 20, macdScore: 20, priceLocationScore: 7, trendScore: 12, volumeScore: 5 };
+    const rules = { before: SCORE_RULES_VERSION, after: SCORE_RULES_VERSION };
+    const paired = row('NVDA', 9, { scoreBreakdown, dailyComparison: { symbol: 'NVDA', from: '2026-12-17', to: '2026-12-18', rules, before: { ...scoreBreakdown, macdScore: 11 } } });
+    const read = (rows: SignalRow[]) => researchText(researchFor({ ...data, signals: rows }, ['NVDA']));
+    expect(read([paired, ...signals.slice(1)])).toContain('NVDA +9 points: Momentum +9.');
+    expect(read([row('NVDA', 9, { dailyComparison: null }), ...signals.slice(1)])).not.toContain('Score changes');
+    // One of the only two peers has a gap, so too few are left to compare with.
+    expect(read([paired, row('AMD', 3, { dailyComparison: null }), ...signals.slice(2)])).not.toContain('Score changes');
+  });
+
   it('keeps zero growth, names the snapshot date and uses the original article address only on the card', () => {
     const lines = storedLines('NVDA', now, news('New partnership'), facts);
     expect(lines[0]?.business).toEqual({
-      change: 'Sales were flat year on year.',
+      change: 'Sales were flat over the last 12 months, against the 12 before.',
       context: 'Sales alone cannot tell you how much the business kept after expenses.',
       source: 'Finnhub, stored 20 Dec 2026',
     });
-    expect(lines[0]?.detail).toBe('Revenue growth year on year 0%. Operating margin 15.2%. The snapshot does not establish the annual filing margin.');
+    expect(lines[0]?.detail).toBe('Revenue growth year on year 0% over the last 12 months. Operating margin 15.2%. The snapshot does not establish the annual filing margin. Growth here is the last 12 months against the 12 before, not a filed year.');
     expect(lines[0]?.title).toContain('2026-12-20');
     expect(lines[0]?.from).toBe('Growth and margin: Finnhub, stored 20 Dec 2026');
     expect(lines[1]?.from).toBeUndefined();
@@ -87,7 +105,19 @@ describe('Behind the read', () => {
     expect(lines[0]?.title).toBe(title);
     expect(lines[0]?.from).toBe(`Growth and margin: ${credit}, stored 20 Dec 2026`);
     expect(lines[0]?.business?.source).toBe(`${credit}, stored 20 Dec 2026`);
+    // Its period is not known, so none is claimed.
+    expect(lines[0]?.business?.change).toBe('Sales were flat year on year.');
     expect(researchText([{ symbol: 'NVDA', lines }])).toBe(`NVDA\n${title}: Revenue growth year on year 0%. Operating margin 15.2%. The snapshot does not establish the annual filing margin.`);
+  });
+
+  it.each(['Finnhub company profile and metrics', 'Example Metrics'])('writes growth in words the answer check can read back (%s)', (name) => {
+    if (facts.status !== 'ok') throw new Error('Expected a snapshot');
+    const lines = storedLines('NVDA', now, undefined, { ...facts, fundamentals: { ...facts.fundamentals, revenueGrowthPct: 22.4, epsGrowthPct: -31, source: { name, url: null, readAt: null } } });
+    const known = companyEvidence(signals, [{ symbol: 'NVDA', lines }]);
+    expect(companyContradiction('NVDA sales rose 22.4% and EPS fell 31%.', known)).toBeUndefined();
+    expect(companyContradiction('NVDA sales rose 22.4% over the last 12 months.', known)).toBeUndefined();
+    expect(companyContradiction('NVDA sales rose 31%.', known)).toBeTruthy();
+    expect(companyContradiction('NVDA EPS rose 31%.', known)).toBeTruthy();
   });
 
   it('omits unsafe, unrelated, stale, future and sample material', () => {
@@ -129,6 +159,9 @@ describe('Behind the read', () => {
     const work = addStoredResearch(researchFor(data, ['NVDA']), new Date(now));
     await vi.advanceTimersByTimeAsync(1201);
     expect(researchText(await work)).toContain('Operating margin 15.2%');
+    // The name the scan lists it under goes with it, so an answer that writes the name is read as this company's.
+    expect(researchFor(data, ['NVDA'])[0]?.companyName).toBe(signals[0]!.companyName);
+    expect((await work)[0]?.companyName).toBe(signals[0]!.companyName);
   });
 
   const accounts = {
@@ -154,10 +187,29 @@ describe('Behind the read', () => {
     expect(read({ ...proof, operating: 21 })).not.toContain('Annual operating margin');
   });
 
+  it('gives two growth figures for one company two different periods', () => {
+    if (facts.status !== 'ok') throw new Error('Expected a snapshot');
+    const snapshot = { ...facts, fundamentals: { ...facts.fundamentals, revenueGrowthPct: 22.21, epsGrowthPct: 31 } };
+    const lines = [...companyLines('NVDA', now, { accounts: { ...accounts, figures: { ...accounts.figures, revenueGrowth: 15.1 } } }), ...storedLines('NVDA', now, undefined, snapshot)];
+    expect(lines.map((line) => line.business?.change)).toEqual([
+      'Sales rose 15.1% in the year to 25 Jan 2026, against the year before.',
+      'Sales rose 22.21% over the last 12 months, against the 12 before.',
+    ]);
+    expect(lines[1]?.business?.context).toBe('Earnings per share rose 31% over the same 12 months.');
+    const text = researchText([{ symbol: 'NVDA', lines }]);
+    expect(text).toContain('Sales rose 15.1% in the year to 25 Jan 2026');
+    expect(text).toContain('Growth here is the last 12 months against the 12 before, not a filed year.');
+    // The answer check still reads both, each under its own source.
+    const records = companyEvidence([row('NVDA', null)], [{ symbol: 'NVDA', lines }]);
+    expect(companyContradiction('NVDA sales rose 15.1% in the year to 25 Jan 2026, on its annual accounts.', records)).toBeUndefined();
+    expect(companyContradiction('NVDA sales rose 22.21% over the last 12 months, on the Finnhub snapshot.', records)).toBeUndefined();
+    expect(companyContradiction('On its annual accounts, NVDA sales rose 22.21%.', records)).toBeTruthy();
+  });
+
   it('describes the change and contrary evidence together, only from an identifiable filing', () => {
     const brief = (extra: object) => companyLines('NVDA', now, { accounts: { ...accounts, figures: { ...accounts.figures, ...extra } } })[0]?.business;
     expect(brief({})).toEqual({
-      change: 'Sales fell 3% year on year.',
+      change: 'Sales fell 3% in the year to 25 Jan 2026, against the year before.',
       context: 'The business still made a profit after expenses.',
       source: 'SEC annual accounts, year to 25 Jan 2026, filed 25 Feb 2026',
     });
@@ -261,6 +313,53 @@ describe('Behind the read', () => {
     expect(line([empty])).toEqual({ title: 'SEC insider filings, read 2026-12-20', detail: 'No purchases or sales found in the last 90 days.' });
     expect(line([filing('2026-12-11', 'http://www.sec.gov/Archives/form4.xml')])?.url).toBeUndefined();
     expect(line([filing('2026-12-11', 'javascript:alert(1)')])?.url).toBeUndefined();
+  });
+
+  it('names a grant or an exercise as what it is, never as a purchase or a sale', () => {
+    const at = 'https://www.sec.gov/Archives/edgar/data/1045810/000104581026000130/form4.xml';
+    const grant = { filed: '2026-12-15', url: at, date: '2026-12-14', code: 'A', meaning: 'Grant or award', direction: 'in' as const, shares: 1000 };
+    const line = (other: (typeof grant)[], withIdentity = true) => companyLines('NVDA', now, {
+      ...(withIdentity ? { accounts } : {}), insiders: { ...insiders('2026-12-20T00:00:00Z'), origin: 'sec', other },
+    }).find((item) => item.title.startsWith('SEC insider'));
+    expect(line([grant])).toEqual({
+      title: 'SEC insider filings, read 2026-12-20', detail: 'No purchases or sales found in the last 90 days.',
+      more: ['Not a purchase or a sale, filed 2026-12-15: Grant or award (A): 1,000 shares received.'], url: at,
+    });
+    // Newest filing first, and what was left out is counted.
+    const days = ['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05'];
+    const many = line(days.map((filed) => ({ ...grant, filed })))?.more;
+    expect(many).toHaveLength(5);
+    expect(many?.[0]).toContain('filed 2026-12-05');
+    expect(many?.at(-1)).toBe('Lyra left out 1 older line like these.');
+    // Another company's folder, a filing from after the read, an old one, or no matched company: nothing is said of it.
+    for (const wrong of [{ url: at.replace('/1045810/', '/1234/') }, { filed: '2026-12-21' }, { filed: '2026-08-01' }]) expect(line([{ ...grant, ...wrong }])?.more).toBeUndefined();
+    expect(line([grant], false)?.more).toBeUndefined();
+  });
+
+  it('asked about a grant, says what the read cannot show, and says it only then', async () => {
+    own.accounts.mockResolvedValue(accounts);
+    const said = async (question: string, origin: 'scan' | 'sec', kept: object = {}) => {
+      own.insiders.mockResolvedValue({ ...insiders('2026-12-20T00:00:00Z'), origin, ...kept });
+      return researchText(await addStoredResearch([{ symbol: 'NVDA', lines: [] }], new Date(now), question));
+    };
+    const words = 'It does not hold grants, option exercises, gifts or shares withheld for tax';
+    expect(await said('Did an NVDA director get a stock grant?', 'scan')).toContain(words);
+    expect(await said('Did an NVDA director buy?', 'scan')).not.toContain(words);
+    expect(await said('Did an NVDA director get a stock grant?', 'sec')).not.toContain(words);
+    // Options sit in a table neither read opens, so no read, from the scan or from SEC, can say there was no option grant.
+    const table = 'an option grant may be missing';
+    for (const asked of ['Did the NVDA CFO get an option grant?', 'Was an NVDA director given stock options?']) {
+      expect(await said(asked, 'sec')).toContain(table);
+      expect(await said(asked, 'scan', { other: [] })).toContain(table);
+    }
+    expect(await said('Did an NVDA director buy?', 'sec')).not.toContain(table);
+    // The reader sees these lines under "Behind the read", so none of them is an order to the model.
+    for (const origin of ['scan', 'sec'] as const) expect(await said('Did the NVDA CFO get an option grant?', origin, { other: [], otherNotKept: 1 })).not.toMatch(/\bNever\b|\bnever say\b/);
+    // Filings read before the scan kept these lines are said as well.
+    const grants = 'Did an NVDA director get a stock grant?';
+    expect(await said(grants, 'scan', { other: [] })).not.toContain(words);
+    expect(await said(grants, 'scan', { other: [] })).not.toContain('there may be more');
+    expect(await said(grants, 'scan', { other: [], otherNotKept: 2 })).toContain('Lyra read 2 of these filings before it kept grants');
   });
 
   it('leaves out another company\'s accounts and an old insider read', () => {

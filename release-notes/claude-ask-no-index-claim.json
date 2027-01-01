@@ -1,0 +1,8 @@
+{
+  "title": "Ask no longer says what an index did when it has no index figure",
+  "highlights": [
+    "In Solo, Ask reads the names Lyra lists and holds no index figure. An answer there could still say the day was not an index story. It now says what its read covers instead.",
+    "The counts and moves given beside such a sentence are kept."
+  ],
+  "bump": "patch"
+}

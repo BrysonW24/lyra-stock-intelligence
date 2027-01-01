@@ -16,6 +16,9 @@ import { askOnRecord } from '@/components/chat/card-questions';
 import { STATE_WORD, type DrawerStackItem, type EvidenceSourceType, type Finding, type FindingState } from '@/lib/findings/types';
 import { loadAi } from '@/lib/account';
 import { EXAMPLE_CLOSES } from '@/lib/findings/demo-findings';
+import { UNVERIFIED } from '@/lib/findings/graph';
+import { furthest, stageWords, supplyVerb } from '@/lib/findings/supply-stage';
+import { writtenDay } from '@/lib/local-day';
 import type { TickerPageMode } from '@/lib/ticker-screen';
 import type { SignalRow } from '@/types/scanner';
 import { buildAllowedMetrics, buildDefaultGenUIView, type GenUIView } from '@/lib/findings/default-view';
@@ -115,6 +118,7 @@ export function InvestigationDrawerStack({ finding, stack, onPush, onBack, onClo
     <aside
       ref={asideRef}
       role={beside ? 'region' : 'dialog'}
+      data-follows-text={beside ? undefined : ''}
       aria-modal={beside ? undefined : true}
       aria-label="Investigation detail"
       className={beside ? OPENED_COLUMN : 'flex h-full w-full max-w-xl flex-col border-l border-line bg-ground shadow-2xl md:w-[34rem]'}
@@ -149,7 +153,7 @@ export function InvestigationDrawerStack({ finding, stack, onPush, onBack, onClo
               <ChevronLeft aria-hidden size={16} /> Back
             </button>
           )}
-          <nav className="min-w-0 flex-1 truncate text-xs text-ink-3">
+          <nav data-whole-line className="min-w-0 flex-1 truncate text-xs text-ink-3">
             {stack.map((item, i) => (
               <span key={`${item.type}:${item.id}:${i}`}>
                 {i > 0 && <span className="px-1 text-line-hair">/</span>}
@@ -336,7 +340,7 @@ function FindingBody({
           </OpeningRow>
         ) : null}
         <OpeningRow name="The scores">
-          <div className="grid grid-cols-3 gap-1.5">
+          <div data-stack className="grid grid-cols-3 gap-1.5">
             {([['Total', s.total], ['Government', s.government], ['Technical', s.technical], ['Volume', s.volume], ['Theme fit', s.themeFit], ['Risk penalty', s.riskPenalty]] as [string, number | undefined][])
               .filter(([, v]) => typeof v === 'number')
               .map(([label, v]) => (
@@ -451,7 +455,7 @@ function SourceRecordBody({ finding, evidenceId }: { finding: Finding; evidenceI
       <Section title="Raw record">
         <dl className="space-y-1">
           {Object.entries(payload).map(([k, v]) => (
-            <div key={k} className="flex justify-between gap-3 border-b border-line/50 py-0.5">
+            <div key={k} data-name-row="first" className="flex justify-between gap-3 border-b border-line/50 py-0.5">
               <dt className="text-xs uppercase tracking-[0.08em] text-ink-3">{k}</dt>
               <dd className="text-right font-mono text-xs tabular-nums text-ink-2">{String(v)}</dd>
             </div>
@@ -497,12 +501,16 @@ function EntityBody({ finding, entityId, onPush }: { finding: Finding; entityId:
       if (!other) return null;
       // A connection may be announced without the drawer heading. Keep both ends in the sentence.
       const peerName = connectionName(other);
+      const step = furthest(r.steps?.filter((each) => r.evidenceIds.includes(each.evidenceId) && finding.evidence.some((e) => e.id === each.evidenceId)));
       const supply = r.relationshipType === 'supplies'
-        ? r.fromEntityId === entityId
-          ? `${focusName} supplies ${peerName}`
-          : `${focusName} is supplied by ${peerName}`
+        ? `${focusName} ${supplyVerb(r.fromEntityId === entityId ? 'supplies' : 'supplied-by', step?.stage)} ${peerName}`
         : undefined;
-      return { other, rel: r.relationshipType, supply, peerName };
+      // What stands behind a supply link: the newest record's day, never a claim that it still runs today.
+      const records = finding.evidence.filter((e) => r.evidenceIds.includes(e.id));
+      const newest = records.map((e) => e.eventDate).filter(Boolean).sort().at(-1);
+      const dated = newest ? `Newest record ${writtenDay(newest)}` : 'Record has no date';
+      const basis = !supply ? undefined : records.length === 0 ? UNVERIFIED : `${step ? stageWords(step) : 'Planned or delivered: not recorded'} · ${dated}`;
+      return { other, rel: r.relationshipType, supply, basis, peerName };
     })
     .filter((c): c is NonNullable<typeof c> => Boolean(c));
   // Evidence that touches this entity - the proof attached to the node, walkable from the graph too.
@@ -517,7 +525,7 @@ function EntityBody({ finding, entityId, onPush }: { finding: Finding; entityId:
         <Section title="Detail">
           <dl className="space-y-1">
             {entity.facts.map((f) => (
-              <div key={f.label} className="flex justify-between gap-3 border-b border-line/50 py-0.5">
+              <div key={f.label} data-name-row="first" className="flex justify-between gap-3 border-b border-line/50 py-0.5">
                 <dt className="text-xs uppercase tracking-[0.08em] text-ink-3">{f.label}</dt>
                 <dd className="text-right text-xs text-ink-2">{f.value}</dd>
               </div>
@@ -533,9 +541,10 @@ function EntityBody({ finding, entityId, onPush }: { finding: Finding; entityId:
                 key={ev.id}
                 type="button"
                 onClick={() => onPush({ type: 'evidence', id: ev.id, title: ev.sourceName })}
+                data-name-row="first"
                 className="flex min-h-11 md:min-h-7 md:[@media(pointer:coarse)]:min-h-11 w-full items-center justify-between rounded-cell border border-line px-2 py-1 text-left transition hover:border-line-strong"
               >
-                <span className="min-w-0 truncate text-xs text-ink-title">{ev.sourceName}</span>
+                <span data-whole-line className="min-w-0 truncate text-xs text-ink-title">{ev.sourceName}</span>
                 <span className={`shrink-0 text-xs uppercase ${confidenceTone[ev.confidence]}`}>{ev.confidence} -&gt;</span>
               </button>
             ))}
@@ -549,11 +558,15 @@ function EntityBody({ finding, entityId, onPush }: { finding: Finding; entityId:
               <button
                 key={i}
                 type="button"
-                aria-label={c.supply ? `Open ${c.peerName}. ${c.supply}` : undefined}
+                aria-label={c.supply ? `Open ${c.peerName}. ${c.supply}. ${c.basis}` : undefined}
                 onClick={() => onPush({ type: drawerTypeForEntity(c.other.type), id: c.other.id, title: c.other.name })}
+                data-name-row="first"
                 className="flex min-h-11 md:min-h-7 md:[@media(pointer:coarse)]:min-h-11 w-full items-center justify-between gap-2 rounded-cell border border-line px-2 py-1 text-left transition hover:border-line-strong"
               >
-                <span className="min-w-0 break-words text-xs text-ink-title">{c.supply ?? c.other.name}</span>
+                <span className="min-w-0 break-words text-xs text-ink-title">
+                  {c.supply ?? c.other.name}
+                  {c.basis ? <span className="block text-ink-3">{c.basis}</span> : null}
+                </span>
                 <span className="text-xs uppercase tracking-[0.08em] text-ink-3">{!c.supply && c.rel.replace(/_/g, ' ')} -&gt;</span>
               </button>
             ))}
@@ -701,7 +714,7 @@ function GenUIBody({ finding, example, onPush }: { finding: Finding; example: bo
           return (
             <Section key={i} title={b.title || 'Metrics'}>
               {!example ? <p className="mb-1 text-xs text-ink-3">{scoreCredit(finding)}</p> : null}
-              <div className="grid grid-cols-3 gap-1.5">
+              <div data-stack className="grid grid-cols-3 gap-1.5">
                 {cells.map((m) => (
                   <div key={m.key} className="rounded-cell bg-well p-1.5">
                     <p className="text-xs uppercase tracking-[0.1em] text-ink-3">{m.label}</p>
@@ -735,9 +748,10 @@ function GenUIBody({ finding, example, onPush }: { finding: Finding; example: bo
                     key={ev.id}
                     type="button"
                     onClick={() => onPush({ type: 'evidence', id: ev.id, title: ev.sourceName })}
+                    data-name-row="first"
                     className="flex min-h-11 md:min-h-7 md:[@media(pointer:coarse)]:min-h-11 w-full items-center justify-between rounded-cell border border-line px-2 py-1 text-left transition hover:border-line-strong"
                   >
-                    <span className="min-w-0 truncate text-xs text-ink-title">{ev.sourceName}</span>
+                    <span data-whole-line className="min-w-0 truncate text-xs text-ink-title">{ev.sourceName}</span>
                     <span className="shrink-0 text-xs uppercase text-ink-3">{ev.freshness} -&gt;</span>
                   </button>
                 ))}
@@ -809,7 +823,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 
 function Meta({ rows }: { rows: [string, string][] }) {
   return (
-    <dl className="grid grid-cols-2 gap-1.5">
+    <dl data-stack className="grid grid-cols-2 gap-1.5">
       {rows.map(([k, v]) => (
         <div key={k} className="rounded-cell bg-well p-1.5">
           <dt className="text-xs uppercase tracking-[0.1em] text-ink-3">{k}</dt>

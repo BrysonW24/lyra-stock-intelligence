@@ -3,6 +3,7 @@
 import { Suspense, use, useState, type ReactNode } from 'react';
 import { Banknote, CalendarClock, CircleAlert, RotateCw } from 'lucide-react';
 import { Action, HeadlineFigure, ICON, IconTile, Notice } from '@/components/ScreenKit';
+import { oneOf, onOrOff, useKeptChoice } from '@/components/use-kept-choice';
 import { ChartKeys, DatesLine, SplitBar, type SeriesSlot } from '@/components/ScreenKitCharts';
 import { Chips, PageHeader, Segmented } from '@/components/ScreenKitForms';
 import { SeriesTiles, type SeriesTile } from '@/components/ScreenKitSeriesTiles';
@@ -15,7 +16,10 @@ import { ThemeToday, averageOf } from '@/components/themes/ThemeToday';
 import { themeSides, type ThemesDay } from '@/components/themes/day';
 import { themeIcon } from '@/components/themes/theme-icons';
 import { NoFiguresYet } from '@/components/market/NoFiguresYet';
+import { SourceLink } from '@/components/SourceLink';
+import { AskAgain } from '@/components/themes/AskAgain';
 import { TurningCard } from '@/components/themes/TurningCard';
+import { TryAgain } from '@/components/TryAgain';
 import type { TurningRead } from '@/lib/market/turning-read';
 import { capitalAmount, capitalEventSource, capitalEventWords, getThemeCompanies, themeStage, themeStageLine, type Theme, type CapitalEvent } from '@/lib/world-radar';
 import { RESEARCH_AS_OF } from '@/lib/research-as-of';
@@ -61,10 +65,27 @@ function NewsDates({ events }: { events: CapitalEvent[] }) {
   );
 }
 
+/** The themes whose pages rest on newer sources than the written research, a line for each day they were checked. */
+function newerPages(themes: Theme[], checked: Record<string, string>): string[] {
+  const days = new Map<string, string[]>();
+  for (const { slug, name } of themes) {
+    const day = checked[slug];
+    if (day) days.set(day, [...(days.get(day) ?? []), themeWords(name)]);
+  }
+  return [...days].map(([day, names]) => {
+    const said = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)!} have newer pages` : `${names[0]!} has a newer page`;
+    return `${said}, with sources checked ${writtenDay(day)}.`;
+  });
+}
+
 type Sort = 'confidence' | 'capitalFlow' | 'crowdingRisk';
 const OPTIONS: { value: Sort; label: string }[] = [
   { value: 'confidence', label: 'Highest score' }, { value: 'capitalFlow', label: 'Most capital' }, { value: 'crowdingRisk', label: 'Least crowded' },
 ];
+const VIEWS = ['list', 'turning'] as const;
+type View = (typeof VIEWS)[number];
+const keptView = oneOf(VIEWS);
+const keptSort = oneOf(OPTIONS.map((option) => option.value));
 
 /** What the closes said, once they are in. */
 function WithDay({ day, children }: { day?: Promise<ThemesDay | null>; children: (read: ThemesDay | null) => ReactNode }) {
@@ -73,7 +94,12 @@ function WithDay({ day, children }: { day?: Promise<ThemesDay | null>; children:
 
 /** How many themes rose on the newest finished day, as one bar. */
 function DayCard({ count, read }: { count: number; read: ThemesDay | null | 'reading' }) {
-  if (read === null) return <Notice kind="trouble" icon={CircleAlert} headline="Data unavailable" lines={["Lyra could not read the themes' prices.", 'Nothing is shown in their place.']} />;
+  if (read === null) return (
+    <>
+      <Notice kind="trouble" icon={CircleAlert} headline="Data unavailable" lines={["Lyra could not read the themes' prices.", 'Nothing is shown in their place.']} />
+      <TryAgain />
+    </>
+  );
   const look = 'terminal-panel grid gap-[12px] rounded-panel p-[16px]';
   if (read === 'reading') {
     return (
@@ -154,18 +180,24 @@ function OpenedTheme({ theme, onBack }: { theme: Theme; onBack: () => void }) {
   );
 }
 
-export function ThemeRadar({ themes, day, newest = [], turning = { status: 'none' }, source }: {
+export function ThemeRadar({ themes, day, newest = [], turning = { status: 'none' }, checked = {}, source, evidence }: {
   themes: Theme[];
   /** Every theme's move and 30-day line, still being read when the page is sent. Left out, it is as if they could not be read. */
   day?: Promise<ThemesDay | null>;
   newest?: CapitalEvent[];
   turning?: TurningRead;
+  /** The day each theme's own page had its sources checked, by slug. A theme with no such page is not in it. */
+  checked?: Record<string, string>;
   /** Where the list's research is from. The Turning chart has a source line of its own. */
   source?: ReactNode;
+  /** The way in to New evidence, first under the page's name. The page writes it, as it knows the reader's day. */
+  evidence?: ReactNode;
 }) {
-  const [view, setView] = useState<'list' | 'turning'>('list');
-  const [sort, setSort] = useState<Sort>('confidence');
-  const [allNews, setAllNews] = useState(false);
+  // Kept with the page's place in history, so Back from a theme's page finds the list as it was left. With no
+  // database (Solo) there is no switch, so no view is kept or read.
+  const [view, setView] = useKeptChoice<View>(turning.status === 'none' ? null : 'themes.view', 'list', keptView);
+  const [sort, setSort] = useKeptChoice<Sort>('themes.sort', 'confidence', keptSort);
+  const [allNews, setAllNews] = useKeptChoice('themes.news', false, onOrOff);
   const beside = useBeside();
   const [pressed, setPressed] = useState<string | null>(null);
   const sorted = [...themes].sort((a, b) => sort === 'crowdingRisk' ? a[sort] - b[sort] : b[sort] - a[sort]);
@@ -185,7 +217,7 @@ export function ThemeRadar({ themes, day, newest = [], turning = { status: 'none
             <li key={event.id} className="border-b border-line last:border-0">
               <details>
                 {/* The render's row: what happened, then the theme and who put the money in, then the day. The full story and its source open under it. */}
-                <summary className="flex min-h-11 cursor-pointer list-none items-center gap-[12px] py-[10px] hover:bg-well [&::-webkit-details-marker]:hidden">
+                <summary data-day-row className="flex min-h-11 cursor-pointer list-none items-center gap-[12px] py-[10px] hover:bg-well [&::-webkit-details-marker]:hidden">
                   <IconTile group="discover" icon={Banknote} row />
                   <span className="min-w-0 flex-1 break-words">
                     <span className="block text-body font-semibold leading-tight text-ink">
@@ -203,7 +235,7 @@ export function ThemeRadar({ themes, day, newest = [], turning = { status: 'none
                   <time className="shrink-0 text-right text-body font-semibold text-ink" dateTime={event.date}>{newsDay(event.date)}</time>
                 </summary>
                 <p className="text-sub text-ink-2">{event.summary}</p>
-                <p className="pb-3 pt-1 text-xs text-ink-3">{capitalEventSource(event)}</p>
+                <div className="pb-3 pt-1"><SourceLink name={capitalEventSource(event)} href={event.sourceUrl} /></div>
               </details>
             </li>
           );
@@ -227,17 +259,21 @@ export function ThemeRadar({ themes, day, newest = [], turning = { status: 'none
     <>
       {/* The version 3 drawing has no line under the name: the first card and the tiles' own heading count the themes. */}
       <PageHeader title={TITLE} backHref="/" />
+      {evidence}
       {/* No database here (Solo): there will never be figures, so there is no switch. */}
       {turning.status === 'none' ? null : (
         <Segmented label="Show the themes as" value={view} onChange={setView} options={[{ value: 'list', label: 'List' }, { value: 'turning', label: 'Turning' }]} />
       )}
       {view === 'turning' ? (
         turning.status === 'ok' && turning.turning ? <TurningCard turning={turning.turning} /> : turning.status !== 'failed' ? <NoFiguresYet name="Ahead or behind, and turning" /> : (
-          <Notice kind="trouble" icon={CircleAlert} headline="Data unavailable" lines={["Lyra could not read the themes' prices.", 'Nothing is shown in its place.']} />
+          <>
+            <Notice kind="trouble" icon={CircleAlert} headline="Data unavailable" lines={["Lyra could not read the themes' prices.", 'Nothing is shown in its place.']} />
+            <AskAgain />
+          </>
         )
       ) : (
       <>
-      <Notice kind="caution" icon={CalendarClock} headline={`Written research to ${RESEARCH_AS_OF}`} lines={['The themes are not a live feed.', 'Daily prices can change without a new review.']} />
+      <Notice kind="caution" icon={CalendarClock} headline={`Written research to ${RESEARCH_AS_OF}`} lines={['The themes are not a live feed.', 'Daily prices can change without a new review.', ...newerPages(themes, checked)]} />
       <div className="grid min-w-0 grid-cols-1 items-start gap-[12px] lg:grid-cols-2">
         <div className="min-w-0 space-y-[12px]">
           <Suspense fallback={<DayCard count={themes.length} read="reading" />}>

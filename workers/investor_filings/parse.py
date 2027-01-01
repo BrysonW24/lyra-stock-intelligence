@@ -35,8 +35,15 @@ def _text(node: ET.Element, name: str) -> str:
     return ""
 
 
-def parse_info_table(xml_text: str, period_end: str, *, strict: bool = False) -> list[dict[str, Any]]:
-    """Every line: {cusip, name, kind: 'shares'|'put'|'call'|'debt', shares, value_usd}."""
+def parse_info_table(xml_text: str, period_end: str, *, strict: bool = False, thousands: bool | None = None,
+                     repeats: list[str] | None = None) -> list[dict[str, Any]]:
+    """Every line: {cusip, name, kind: 'shares'|'put'|'call'|'debt', shares, value_usd}.
+
+    `thousands` says whether the values are in thousands against the rules, when another filing has settled it. Left
+    out, the filing's own prices tell (`in_thousands`), which needs a whole book: one or two lines prove nothing.
+
+    A fund may list two lots that read the same. With `repeats` given, a strict read puts such a line's CUSIP there and
+    counts it, and the caller must check the cover's own count of lines; without it, a repeat is refused."""
     scale = 1000 if period_end < "2023-01-01" else 1
     root = ET.fromstring(xml_text)
     if strict and (_local(root.tag) != "informationTable" or not len(root) or "\ufffd" in xml_text):
@@ -56,8 +63,12 @@ def parse_info_table(xml_text: str, period_end: str, *, strict: bool = False) ->
                     or kind_raw not in ("", "put", "call") or unit not in ("PRN", "SH")
                     or not re.fullmatch(r"[0-9]{1,20}", _text(node, "value"))
                     or not re.fullmatch(r"[0-9]{1,20}", _text(node, "sshPrnamt"))
-                    or int(_text(node, "sshPrnamt")) <= 0 or cells in seen):
-                raise ValueError("invalid or repeated 13F line")
+                    or int(_text(node, "sshPrnamt")) <= 0):
+                raise ValueError(f"invalid 13F line {len(lines) + 1}, CUSIP {cusip[:12]!r}")
+            if cells in seen:
+                if repeats is None:
+                    raise ValueError(f"repeated 13F line {len(lines) + 1}, CUSIP {cusip[:12]!r}")
+                repeats.append(cusip)
             seen.add(cells)
         if not cusip:
             continue
@@ -70,11 +81,13 @@ def parse_info_table(xml_text: str, period_end: str, *, strict: bool = False) ->
         lines.append({"cusip": cusip, "name": _text(node, "nameOfIssuer"), "kind": kind, "shares": shares, "value_usd": value})
     if strict and (len(lines) != len(root) or any(_local(n.tag) != "infoTable" for n in root)):
         raise ValueError("unexpected 13F table layout")
-    return fix_units(lines)
+    if in_thousands(lines) if thousands is None else thousands:
+        return [{**l, "value_usd": l["value_usd"] * 1000} for l in lines]
+    return lines
 
 
-def fix_units(lines: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Rescale a filing whose values are in thousands although the rules say dollars.
+def in_thousands(lines: list[dict[str, Any]]) -> bool:
+    """Whether a filing's values are in thousands although the rules say dollars.
 
     Some filers (Duquesne Family Office, 2026-09-30, accession 0001536411-26-000011) still report in
     thousands. The share lines' median implied price (value / shares) tells: listed stocks do not
@@ -87,12 +100,12 @@ def fix_units(lines: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """
     prices = sorted(l["value_usd"] / l["shares"] for l in lines if l["kind"] == "shares" and l["shares"] > 0 and l["value_usd"] > 0)
     if not prices:
-        return lines
+        return False
     median = prices[len(prices) // 2]
     if median < 1.0 and 2.0 <= median * 1000 <= 5000:
         LOGGER.info("13F values rescaled x1000: median implied price was $%.4f a share (a filing in thousands)", median)
-        return [{**l, "value_usd": l["value_usd"] * 1000} for l in lines]
-    return lines
+        return True
+    return False
 
 
 def aggregate(lines: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
@@ -125,8 +138,12 @@ def _action(shares: float, prev: float | None) -> str:
     return "hold"
 
 
-def build_positions(current: dict[str, dict[str, Any]], previous: dict[str, dict[str, Any]] | None, top: int = TOP_POSITIONS) -> dict[str, Any]:
-    """Compare full share books. Preserve the short display list and flag analytical additions."""
+def build_positions(current: dict[str, dict[str, Any]], previous: dict[str, dict[str, Any]] | None, top: int = TOP_POSITIONS,
+                    keep: set[str] | frozenset[str] = frozenset()) -> dict[str, Any]:
+    """Compare full share books. Preserve the short display list and flag analytical additions.
+
+    Every complete sale is kept, and a change beyond the list only when it is large. Read alone, that leans to selling,
+    so each line whose CUSIP is in `keep` stays too, whatever its size and whichever way it moved, marked `kept_for_scan`."""
     def ranked_shares(book):
         return sorted((c for c, r in book.items() if r["shares"] > 0), key=lambda c: -book[c]["value_usd"])
 
@@ -144,14 +161,15 @@ def build_positions(current: dict[str, dict[str, Any]], previous: dict[str, dict
         action = _action(row["shares"], prev_shares) if comparable else "unknown"
         weight = row["value_usd"] * 100 / total if total else None
         prev_weight = before.get("value_usd", 0) * 100 / prev_total if comparable else None
-        if rank >= top and (action not in ("increase", "reduce", "new")
-                            or max(weight, prev_weight) < MATERIAL_WEIGHT_PCT):
+        small = rank >= top and (action not in ("increase", "reduce", "new")
+                                 or max(weight, prev_weight) < MATERIAL_WEIGHT_PCT)
+        if small and cusip not in keep:
             continue
         (display if rank < top else extra).append({
             "cusip": cusip, "name": row["name"], "shares": row["shares"], "value_usd": row["value_usd"],
             "weight_pct": round(weight, 3) if weight is not None else None,
             "prev_weight_pct": round(prev_weight, 6) if prev_weight is not None else None,
-            "action": action, "prev_shares": prev_shares,
+            "action": action, "prev_shares": prev_shares, **({"kept_for_scan": True} if small else {}),
         })
     if comparable:
         for rank, cusip in enumerate(prev_ranked):

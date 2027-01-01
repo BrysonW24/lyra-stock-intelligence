@@ -12,11 +12,12 @@ import { LogoTile } from '@/components/LogoTile';
 import { PageHeader } from '@/components/ScreenKitForms';
 import { ResearchCheck } from '@/components/themes/ResearchCheck';
 import { writtenDay } from '@/lib/local-day';
+import type { FilingQuestions } from '@/lib/theme-filings';
 import { fundCount, linesOf, PARTS, sourcesOf, tileBlock, type PartId, type Source, type ThemeFacts } from '@/lib/theme-facts';
 import { FACT_ICONS } from './fact-icons';
 import { Face, FactBlocks, Lines, type FactContext } from './FactBlocks';
-import { FactChart, FundsSmall, Shield, SpreadSmall } from './FactCharts';
-import { Bits } from './pictures';
+import { FactChart, FundsSmall, SpreadSmall } from './FactCharts';
+import { PICTURES } from './pictures';
 
 export interface ThemePageProps {
   facts: ThemeFacts;
@@ -24,6 +25,8 @@ export interface ThemePageProps {
   name: string;
   companies: FactContext['companies'];
   opens: FactContext['opens'];
+  /** What new SEC filings put in question, for the part that lists the open questions. */
+  filings?: FilingQuestions | null;
 }
 
 const counted = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
@@ -32,9 +35,9 @@ function TilePicture({ facts, part, companies, narrow = false }: { facts: ThemeF
   const block = tileBlock(facts.parts[part]);
   if (part === 'companies') return <span aria-hidden className="flex gap-[4px] max-[359px]:[&>*:nth-child(4)]:hidden">{companies.slice(0, narrow ? 2 : 4).map(({ symbol }) => <LogoTile key={symbol} symbol={symbol} size="tile" />)}</span>;
   switch (block?.kind) {
-    case 'picture': return block.picture === 'bits' ? <Bits small /> : <Shield small />;
+    case 'picture': { const Picture = PICTURES[block.picture]; return <Picture small />; }
     case 'card': return block.chart ? <FactChart chart={block.chart} small /> : null;
-    case 'spread': return <SpreadSmall rows={block.rows} reach={block.reach} />;
+    case 'spread': return <SpreadSmall rows={block.rows} reach={block.reach} losses={block.losses} />;
     case 'people': return <span aria-hidden className="flex max-[359px]:[&>*:nth-child(4)]:hidden [&>*+*]:-ml-[6px]">{block.people.slice(0, narrow ? 2 : 4).map(({ name }, at) => <Face key={name} name={name} at={at} small />)}</span>;
     case 'funds': return <FundsSmall funds={block.funds} />;
     default: return null;
@@ -71,12 +74,12 @@ export function ThemeOverview({ facts, name, companies }: ThemePageProps) {
   return (
     <div className="min-w-0 space-y-[12px]">
       <PageHeader title={name} backHref="/themes" mark={<IconTile icon={FACT_ICONS[facts.icon]} group="research" row />} sub={`${counted(companies.length, 'company', 'companies')} · ${counted(fundCount(facts), 'fund', 'funds')}`} />
-      <ul className="grid grid-cols-2 gap-[8px] lg:grid-cols-5">
+      <ul data-part-tiles className="grid grid-cols-2 gap-[8px] lg:grid-cols-5">
         {PARTS.map((part) => (
           <li key={part.id} className="min-w-0">
             <Link href={`/themes/${facts.slug}/${part.id}`} className="terminal-panel flex h-full min-w-0 flex-col gap-[6px] rounded-card p-[12px] transition hover:bg-well lg:p-[16px]">
               <span className="text-small text-ink-3">{part.name}</span>
-              <span className="grid h-[52px] content-center overflow-hidden lg:h-[118px]"><TilePicture facts={facts} part={part.id} companies={companies} /></span>
+              <span data-keeps-size className="grid h-[52px] content-center overflow-hidden lg:h-[118px]"><TilePicture facts={facts} part={part.id} companies={companies} /></span>
               <span className="text-sub font-semibold leading-[1.3] text-ink">{facts.parts[part.id].tile ?? `${companies.length} on Lyra's list`}</span>
               {/* Who gave this line, which can be fewer than its page credits. A tile with no words of its own counts Lyra's list, and says so. */}
               {facts.parts[part.id].tile ? <span className="text-small leading-[1.3] text-ink-3">{facts.parts[part.id].tileCredit ?? facts.parts[part.id].credit}</span> : null}
@@ -96,8 +99,8 @@ function PartList({ facts, companies, open }: { facts: ThemeFacts; companies: Fa
       <ul>
         {PARTS.map((part) => (
           <li key={part.id} className="border-b border-line last:border-b-0">
-            <Link href={`/themes/${facts.slug}/${part.id}`} aria-current={part.id === open ? 'page' : undefined} className={`flex min-h-[58px] items-center gap-[12px] px-[16px] text-sub ${part.id === open ? 'bg-blue-tint font-semibold text-blue-info' : 'font-medium text-ink hover:bg-well'}`}>
-              <span className="grid h-[34px] w-[64px] shrink-0 content-center overflow-hidden [&_*]:max-h-[34px]"><TilePicture facts={facts} part={part.id} companies={companies} narrow /></span>
+            <Link href={`/themes/${facts.slug}/${part.id}`} aria-current={part.id === open ? 'page' : undefined} className={`flex min-h-[58px] items-center gap-[12px] px-[16px] py-[8px] text-sub ${part.id === open ? 'bg-blue-tint font-semibold text-blue-info' : 'font-medium text-ink hover:bg-well'}`}>
+              <span data-keeps-size className="grid h-[34px] w-[64px] shrink-0 content-center overflow-hidden [&_*]:max-h-[34px]"><TilePicture facts={facts} part={part.id} companies={companies} narrow /></span>
               {part.name}
             </Link>
           </li>
@@ -122,7 +125,7 @@ export function allLabel(label: string, companies: number): string {
   return label.replace('{n}', String(companies));
 }
 
-export function ThemePart({ facts, name, companies, opens, part: id }: ThemePageProps & { part: PartId }) {
+export function ThemePart({ facts, name, companies, opens, filings, part: id }: ThemePageProps & { part: PartId }) {
   const at = PARTS.findIndex((part) => part.id === id);
   const part = facts.parts[id];
   const next = PARTS[at + 1];
@@ -137,9 +140,9 @@ export function ThemePart({ facts, name, companies, opens, part: id }: ThemePage
       <FactBlocks blocks={part.blocks} context={{ slug: facts.slug, all, companies, opens }} />
       <Notes notes={part.notes} />
       <CameFrom credit={part.credit} checked={facts.checked} sources={sourcesOf(facts, part.blocks)} />
-      {id === 'what-could-go-wrong' && <ResearchCheck slug={facts.slug} />}
+      {id === 'what-could-go-wrong' && <ResearchCheck slug={facts.slug} filings={filings} />}
       {next ? (
-        <Link href={`/themes/${facts.slug}/${next.id}`} className="flex min-h-[48px] items-center justify-between gap-[12px] rounded-control border border-line-strong bg-panel px-[16px] text-body font-medium text-ink hover:bg-well lg:hidden">
+        <Link href={`/themes/${facts.slug}/${next.id}`} className="flex min-h-[48px] items-center justify-between gap-[12px] rounded-control border border-line-strong bg-panel px-[16px] py-[8px] text-body font-medium text-ink hover:bg-well lg:hidden">
           {`Next: ${next.name}`}
           <ChevronRight aria-hidden size={ICON.small} strokeWidth={ICON.stroke} className="shrink-0" />
         </Link>

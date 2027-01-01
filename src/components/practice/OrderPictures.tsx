@@ -65,7 +65,7 @@ function SalePicture({ kind }: { kind: SellKind }) {
   );
 }
 
-function KindPicture({ kind }: { kind: OrderKind }) {
+function KindPicture({ kind, opens }: { kind: OrderKind; opens?: boolean }) {
   const line = 'stroke-series-1';
   return (
     <svg aria-hidden width="108" height="72" viewBox="0 0 108 72" className="shrink-0" strokeLinejoin="round" strokeLinecap="round">
@@ -73,7 +73,7 @@ function KindPicture({ kind }: { kind: OrderKind }) {
         <>
           <path d="M4 50 24 42 44 52 66 36 86 38" fill="none" className={line} strokeWidth={2.5} />
           <circle cx="86" cy="38" r="6" className="fill-ink stroke-panel" strokeWidth={2} />
-          <text x="86" y="22" textAnchor="middle" className="fill-ink-2 text-small">Now</text>
+          <text x="86" y="22" textAnchor="middle" className="fill-ink-2 text-small">{opens ? 'Open' : 'Now'}</text>
         </>
       ) : (
         <>
@@ -87,17 +87,17 @@ function KindPicture({ kind }: { kind: OrderKind }) {
   );
 }
 
-type KindRowProps = { picked?: boolean; disabled?: boolean; onClick: () => void } & ({ kind: OrderKind; sale?: undefined } | { kind: SaleKind; sale: true });
+type KindRowProps = { picked?: boolean; disabled?: boolean; onClick: () => void } & ({ kind: OrderKind; sale?: undefined; /** A market buy waits for the market to open. */ opens?: boolean } | { kind: SaleKind; sale: true; opens?: undefined });
 
 /** One kind of order: its picture, its name and what it does. `picked` is the one in use, which a press changes. */
 export function KindRow({ picked = false, disabled, onClick, ...row }: KindRowProps) {
-  const { name, lines } = row.sale ? SALES[row.kind] : KINDS[row.kind];
+  const { name, lines } = row.sale ? SALES[row.kind] : row.opens && row.kind === 'market' ? { name: 'Market', lines: ['Buys when the market next opens.'] } : KINDS[row.kind];
   const Mark = picked ? ChevronDown : ChevronRight;
   return (
     <li className="border-b border-line last:border-b-0">
-      <button type="button" onClick={onClick} disabled={disabled} aria-label={picked ? [`${name}.`, ...lines, 'Change the kind of order'].join(' ') : undefined} className="flex min-h-[88px] w-full items-center gap-3 py-2 text-left transition hover:bg-panel">
-        {row.kind === 'market' || !row.sale ? <KindPicture kind={row.kind as OrderKind} /> : <SalePicture kind={row.kind} />}
-        <span className="min-w-0 flex-1">
+      <button type="button" onClick={onClick} disabled={disabled} aria-label={picked ? [`${name}.`, ...lines, 'Change the kind of order'].join(' ') : undefined} data-fact-row className="flex min-h-[88px] w-full items-center gap-3 py-2 text-left transition hover:bg-panel">
+        {row.kind === 'market' || !row.sale ? <KindPicture kind={row.kind as OrderKind} opens={row.opens} /> : <SalePicture kind={row.kind} />}
+        <span data-row-words className="min-w-0 flex-1">
           <span className="block text-[16px] font-semibold leading-6 text-ink">{name}</span>
           {lines.map((line) => <span key={line} className="block text-sub text-ink-2">{line}</span>)}
         </span>

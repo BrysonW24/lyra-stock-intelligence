@@ -4,7 +4,7 @@
     "HARNESS.md"
   ],
   "stats": {
-    "sections": 46,
+    "sections": 47,
     "chains": 16,
     "gates": 13,
     "layers": 5
@@ -122,6 +122,9 @@
       "paths": [
         "src/lib/live-signals.ts",
         "src/lib/score-comparison.ts",
+        "src/lib/score-change.ts",
+        "src/lib/research/",
+        "supabase/migrations/166_ranking_factor_days.sql",
         "src/lib/day-move.ts",
         "src/lib/engine-read.ts",
         "src/lib/outcomes.ts",
@@ -255,6 +258,8 @@
         "src/lib/world/",
         "src/app/api/circle/",
         "scripts/circle-read.mjs",
+        "scripts/circle-destination-slots.sql",
+        "supabase/migrations/165_circle_destination_slots.sql",
         ".github/workflows/circle-reads.yml",
         ".github/workflows/account-reads.yml"
       ],
@@ -272,6 +277,7 @@
         "workers/stock_scanner/briefing_subscribers.py",
         "src/lib/briefing.ts",
         "src/lib/briefing-live.ts",
+        "src/lib/briefing-public.ts",
         "src/lib/briefing-schedule.ts",
         "src/app/briefing/page.tsx",
         "src/lib/subscribe.ts",
@@ -358,6 +364,7 @@
         "src/lib/alerts-head.ts",
         "src/lib/use-account-alerts.ts",
         "src/lib/alert-status.ts",
+        "src/lib/level-check.ts",
         "src/lib/alert-health.ts",
         "src/lib/timezone.ts",
         "contracts/"
@@ -400,6 +407,7 @@
         "src/lib/local-portfolio.ts",
         "src/lib/holding-plans.ts",
         "src/lib/local-trades.ts",
+        "src/lib/practice-on-device.ts",
         "src/lib/account-trade.ts",
         "src/lib/demo-carryover.ts",
         "src/lib/come-along.ts",
@@ -456,6 +464,7 @@
         "src/lib/supabase/",
         "src/lib/merge-lots.ts",
         "src/lib/cache.ts",
+        "src/lib/store-use.ts",
         "src/lib/server-hold.ts",
         "src/lib/done-within.ts",
         "src/lib/today-here.ts",
@@ -473,6 +482,7 @@
         "src/lib/fx.ts",
         "src/lib/retired-symbols.ts",
         "src/lib/ended-listings.ts",
+        "src/lib/gone-told.ts",
         "src/lib/portfolio-totals.ts",
         "src/lib/cost-basis.ts",
         "src/lib/solo-trade-words.ts",
@@ -493,6 +503,7 @@
         "src/lib/bar-basis.ts",
         "src/lib/portfolio-lines.ts",
         "src/lib/comparison-lines.ts",
+        "src/lib/comparison-company.ts",
         "src/lib/steps.ts",
         "src/lib/day-steps.ts"
       ],
@@ -503,9 +514,11 @@
     {
       "section": "Market-intel data libs",
       "paths": [
+        "src/lib/solo-host.ts",
         "src/lib/reads",
         "src/lib/price-context.ts",
         "src/lib/price-context-live.ts",
+        "src/lib/price-spread.ts",
         "src/lib/backing-checks.ts",
         "src/lib/calendar.ts",
         "src/lib/calendar-live.ts",
@@ -524,6 +537,9 @@
         "src/lib/fundamentals.ts",
         "src/lib/gov-awards.ts",
         "src/lib/award-identity.ts",
+        "src/lib/award-money.ts",
+        "src/lib/award-changes.ts",
+        "src/lib/award-subsidiaries.ts",
         "src/lib/insider-flow.ts",
         "src/lib/intelligence.ts",
         "src/lib/intelligence-live.ts",
@@ -546,6 +562,10 @@
         "src/lib/value-chain.ts",
         "src/lib/chain-tier.ts",
         "src/lib/world-radar.ts",
+        "src/lib/theme-library.ts",
+        "src/lib/theme-accounts.ts",
+        "src/lib/theme-filings.ts",
+        "src/lib/new-evidence.ts",
         "src/lib/sec/",
         "src/lib/holding-splits.ts",
         "src/lib/holding-splits-server.ts",
@@ -590,6 +610,7 @@
       "paths": [
         "src/lib/latest-day-anywhere.ts",
         "src/app/api/company-about/",
+        "src/app/api/gov-awards/",
         "src/app/api/portfolio/",
         "src/app/api/trades/",
         "src/app/api/trading/",
@@ -624,13 +645,15 @@
       ]
     },
     {
-      "section": "True return (what a sale sold and its tax dates, and the return with sold shares, dividends and currency counted)",
+      "section": "True return (what a sale sold and its tax dates, the return with sold shares, dividends and currency counted, and the history of a holding)",
       "paths": [
         "src/lib/true-return/",
         "src/lib/saved-sales-client.ts",
         "src/lib/goal-lots.ts",
         "src/lib/logged-buys.ts",
-        "src/lib/what-if-sell.ts"
+        "src/lib/what-if-sell.ts",
+        "src/lib/holding-history.ts",
+        "src/lib/holding-history-client.ts"
       ],
       "chains": [
         "data-integrity"
@@ -643,6 +666,8 @@
         "contracts/world/",
         ".github/workflows/world-sessions.yml",
         "supabase/migrations/063_world_sessions.sql",
+        "supabase/migrations/167_world_session_versions.sql",
+        "scripts/world-session-versions.sql",
         "workers/market_events/",
         "contracts/market-events.json",
         "supabase/migrations/080_market_events.sql"
@@ -680,6 +705,10 @@
         "workers/intelligence_worker/",
         "workers/dividends/",
         "supabase/migrations/094_dividends.sql",
+        "workers/price_history/",
+        "supabase/migrations/169_price_history.sql",
+        "supabase/migrations/177_price_trail.sql",
+        "supabase/migrations/180_price_trail_repeats.sql",
         "supabase/migrations/160_next_results.sql",
         "supabase/migrations/162_company_story_days.sql",
         "workers/crossover/",
@@ -703,7 +732,11 @@
         "workers/investor_filings/",
         ".github/workflows/investor-filings.yml",
         "supabase/migrations/091_investor_filings.sql",
-        "src/lib/investor-filings.ts"
+        "supabase/migrations/183_fund_holders.sql",
+        "src/lib/investor-filings.ts",
+        "src/lib/research-evidence.ts",
+        "src/lib/research-evidence-types.ts",
+        "src/app/api/research"
       ],
       "chains": [
         "data-integrity"
@@ -714,7 +747,12 @@
       "paths": [
         "workers/filing_summaries/",
         ".github/workflows/filing-summaries.yml",
+        "workers/filing_compare/",
+        ".github/workflows/fifty-filings.yml",
+        ".github/workflows/supply-names.yml",
         "supabase/migrations/117_filing_summaries.sql",
+        "supabase/migrations/173_filing_comparisons.sql",
+        "src/lib/sec/filing-comparison.ts",
         "src/lib/sec/filing-summaries.ts",
         "src/lib/sec/filing-accession.ts",
         "src/app/filings/[accession]/"
@@ -861,6 +899,7 @@
         "src/lib/goal-why-read.ts",
         "src/lib/goal-messages/",
         "src/lib/moving-together.ts",
+        "src/lib/one-company.ts",
         "src/lib/together-card.ts"
       ],
       "chains": [
@@ -1045,13 +1084,17 @@
         "src/lib/nav-prefs.ts",
         "src/lib/nav-pages.ts",
         "src/lib/research-queue.ts",
+        "src/lib/research-questions.ts",
+        "src/lib/use-research-questions.ts",
         "src/lib/saved-price-since.ts",
         "src/lib/scan-freshness.ts",
         "src/lib/scan-health.ts",
         "src/lib/surfaces.ts",
         "src/lib/theme.ts",
+        "src/lib/text-size.ts",
         "src/lib/ticker-logos.ts",
         "src/lib/use-relative-time.ts",
+        "src/lib/use-minute.ts",
         "src/lib/ui.ts",
         "src/lib/view-mode.ts",
         "src/lib/usage.ts",
@@ -1090,6 +1133,18 @@
       ],
       "chains": [
         "production-keeper"
+      ]
+    },
+    {
+      "section": "Valuation (the one set of sums the lessons, the workbook and the tests share, the six worked examples, and one company's accounts read on its own branch, and the workbook built from them)",
+      "paths": [
+        "src/lib/valuation/",
+        "workers/valuation/",
+        "scripts/valuation/",
+        "lyra-modelling/valuation/"
+      ],
+      "chains": [
+        "signal-quality"
       ]
     },
     {
@@ -1214,7 +1269,7 @@
       "title": "Layer 2 - Git hooks + CI",
       "items": [
         "Pre-push hook (.githooks/pre-push, wired by npm install via the prepare script): blocks any push that changes shippable code (src/supabase/workers/ public/content/sql/contracts) without a release note or a version bump. Emergency bypass VD_SKIP_VERSION=1 exists; normal flow never uses it.",
-        "CI (.github/workflows/ci.yml) on every push/PR: version-guard (server-side, so the local hook cannot be dodged), type-check (strict TS, no any), lint, Vitest, production build, pytest, and the parity/coverage gates. A change that touches only notes folders (the paths-ignore list in that file) skips the run; root docs and docs/ do not.",
+        "CI (.github/workflows/ci.yml) on every push/PR: version-guard (server-side, so the local hook cannot be dodged), type-check (strict TS, no any), lint, Vitest, production build, pytest, and the parity/coverage gates. A pull request into main always runs it. On main itself, a change that touches only notes folders (the paths-ignore list in that file) skips the run; root docs and docs/ do not.",
         "Actions are pinned to commit SHAs with the release in a comment (Dependabot moves both). circle-reads.yml, free-daily-read.yml and model-bakeoff.yml still use tags."
       ]
     },

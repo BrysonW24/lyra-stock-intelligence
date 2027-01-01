@@ -24,7 +24,7 @@ import { createSupabaseServiceClient } from '@/lib/supabase/server';
 import type { SessionFacts } from '@/lib/updates/facts';
 import type { LatestRead } from '@/lib/updates/last-read';
 import { COPY_LIMIT_MS, DAY_RE, Saved, within, type Answer } from '@/lib/updates/saved-read-shape';
-import { sessionView } from '@/lib/updates/session-view';
+import { sessionView, stillListed } from '@/lib/updates/session-view';
 import type { PublishedRead } from '@/lib/updates/store';
 
 const FACTS_TABLE = 'published_read_facts';
@@ -157,8 +157,8 @@ export async function loadSavedReadFor(session: string, client: SupabaseLike | n
  * ones the read quotes. Anything else is returned as it came.
  */
 export async function withSavedFigures(latest: LatestRead | null, facts: (session: string) => Promise<SessionFacts | null> = savedFacts): Promise<LatestRead | null> {
-  if (!latest?.read || !latest.failed?.saved || latest.figures) return latest;
+  if (!latest?.read || !(latest.saved || latest.failed?.saved) || latest.figures) return latest;
   const saved = await facts(latest.read.session).catch(() => null);
   if (!saved || saved.session !== latest.read.session || saved.hash !== latest.read.factsHash) return latest;
-  return { ...latest, figures: { view: sessionView(saved, 'worker'), computedAt: saved.computedAt } };
+  return { ...latest, figures: { view: sessionView(stillListed(saved), 'worker'), computedAt: saved.computedAt } };
 }

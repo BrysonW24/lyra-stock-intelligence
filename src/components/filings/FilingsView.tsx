@@ -5,7 +5,7 @@ import { TickerLogo } from '@/components/TickerLogo';
 import { SourceFavicon } from '@/components/SourceFavicon';
 import { FILINGS_SAMPLE, listFilings } from '@/lib/filings';
 import { TRANSCRIPTS_SAMPLE, listTranscripts, type PassageSentiment } from '@/lib/transcripts';
-import { LiveFilingsSection } from './LiveFilingsSection';
+import { LiveFilingsSection, type Unchecked } from './LiveFilingsSection';
 import type { RowPrice } from '@/components/radar/useRowCloses';
 import type { LiveFilingsBoard } from '@/lib/sec/filings-live';
 
@@ -21,7 +21,7 @@ function FilingsSection() {
     <section className="terminal-panel overflow-hidden rounded-md">
       <div className="flex items-center gap-2 border-b border-line px-3 py-2">
         <span className="grid h-7 w-7 shrink-0 place-items-center rounded-md border border-line-strong bg-panel text-blue-info">
-          <FileText size={14} />
+          <FileText aria-hidden size={14} />
         </span>
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.16em] text-ink-3">What changed · filings</p>
@@ -67,7 +67,7 @@ function TranscriptSection() {
     <section className="terminal-panel overflow-hidden rounded-md">
       <div className="flex items-center gap-2 border-b border-line px-3 py-2">
         <span className="grid h-7 w-7 shrink-0 place-items-center rounded-md border border-line-strong bg-panel text-[#a78bfa]">
-          <Quote size={14} />
+          <Quote aria-hidden size={14} />
         </span>
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.16em] text-ink-3">Transcript evidence</p>
@@ -111,14 +111,16 @@ export function FilingsView({
   live,
   book,
   summarised,
+  compared,
+  unchecked,
   groups,
   read,
   prices,
-}: { live?: LiveFilingsBoard; book?: BriefingBook; summarised?: string[]; groups?: Record<string, string>; read?: string; prices?: Record<string, RowPrice> } = {}) {
+}: { live?: LiveFilingsBoard; book?: BriefingBook; summarised?: string[]; compared?: string[]; unchecked?: Unchecked; groups?: Record<string, string>; read?: string; prices?: Record<string, RowPrice> } = {}) {
   if (live) {
     return (
       <div className="space-y-[12px]">
-        <LiveFilingsSection board={live} book={book} summarised={summarised} groups={groups} read={read} prices={prices} />
+        <LiveFilingsSection board={live} book={book} summarised={summarised} compared={compared} unchecked={unchecked} groups={groups} read={read} prices={prices} />
         {TRANSCRIPTS_SAMPLE ? null : <TranscriptSection />}
       </div>
     );

@@ -3,6 +3,7 @@
 import { Sentences } from '@/components/Sentences';
 import { useState } from 'react';
 import { File } from 'lucide-react';
+import { RetryPrices } from '@/components/radar/RetryPrices';
 import { Action, EmptyState, Notice, SourceLine, TickerRow } from '@/components/ScreenKit';
 import { ChartKeys, DatesLine, oneScale, percentFromStart, PinKeys, SplitBar } from '@/components/ScreenKitCharts';
 import { Chips, PageHeader } from '@/components/ScreenKitForms';
@@ -28,9 +29,12 @@ const FILTERS = [
 ];
 const PAGE = 12;
 
-/** The last 30 days in two pictures: bought against sold by value, and a mark for each day either was filed. */
+/**
+ * The last 30 days in two pictures: bought against sold by value, and a mark for each day either was filed. With filings
+ * still unread (`partial`) it draws the ones that were, and its title says so.
+ */
 function ThirtyDaysCard({ trades, scanned, read, partial }: { trades: InsiderTrade[]; scanned: string; /** Whose filings were read. */ read: string; partial: boolean }) {
-  if (partial) {
+  if (partial && !trades.length) {
     return (
       <section aria-label="Insider filings in the last 30 days" className="terminal-panel min-w-0 rounded-panel p-[16px] pt-[12px]">
         <h2 className="text-body font-[650] text-ink">Insider filings in the last 30 days</h2>
@@ -40,7 +44,9 @@ function ThirtyDaysCard({ trades, scanned, read, partial }: { trades: InsiderTra
     );
   }
   const { bought, sold, dots, ticks, said } = thirtyDays(scanned, trades);
-  const title = `${trades.length.toLocaleString('en-AU')} insider ${trades.length === 1 ? 'trade' : 'trades'} in 30 days`;
+  const title = `${trades.length.toLocaleString('en-AU')} insider ${trades.length === 1 ? 'trade' : 'trades'} in ${partial ? 'the filings read' : '30 days'}`;
+  // A side with no trade is left out while filings are unread: US$0 would say there was none.
+  const sides = ([{ name: 'Bought', did: 'bought', slot: BOUGHT, ...bought }, { name: 'Sold', did: 'sold', slot: SOLD, ...sold }] as const).filter(({ count }) => count > 0 || !partial);
   return (
     <section aria-label={title} className="terminal-panel min-w-0 rounded-panel p-[16px] pt-[12px]">
       <h2 className="text-body font-[650] text-ink">{title}</h2>
@@ -49,11 +55,11 @@ function ThirtyDaysCard({ trades, scanned, read, partial }: { trades: InsiderTra
           <p className="mb-[8px] text-xs text-ink-3">By value, then by the day filed</p>
           {/* Two series colours, never green and red: an insider's sale is not bad news. */}
           <SplitBar
-            label={`${usd(bought.value)} bought, ${usd(sold.value)} sold`}
-            parts={[{ name: 'Bought', share: bought.value, tone: BOUGHT }, { name: 'Sold', share: sold.value, tone: SOLD }]}
+            label={sides.map(({ value, did }) => `${usd(value)} ${did}`).join(', ')}
+            parts={sides.map(({ name, value, slot }) => ({ name, share: value, tone: slot }))}
           />
           <div className="mt-[8px]">
-            <ChartKeys label="By value" keys={[{ name: 'Bought', value: usd(bought.value), slot: BOUGHT }, { name: 'Sold', value: usd(sold.value), slot: SOLD }]} />
+            <ChartKeys label="By value" keys={sides.map(({ name, value, slot }) => ({ name, value: usd(value), slot }))} />
           </div>
           <DatesLine dots={dots} ticks={ticks} label={said} />
           <div className="flex flex-wrap items-center gap-x-[12px]">
@@ -66,6 +72,7 @@ function ThirtyDaysCard({ trades, scanned, read, partial }: { trades: InsiderTra
           </div>
         </>
       ) : null}
+      {partial ? <p className="mt-[8px] text-sub text-ink-2">Some trades may be missing.</p> : null}
       <p className="mt-[8px] text-xs text-ink-3">{read}</p>
     </section>
   );
@@ -104,7 +111,7 @@ export function CapitalFlowsView({ feed = { status: 'empty' }, companies = {}, i
   const header = (sub: string) => <PageHeader title={TITLE} sub={sub} backHref="/" />;
   if (feed.status === 'unavailable') {
     return (
-      <div className={frame}>
+      <div data-follows-text className={frame}>
         {header('Could not load')}
         <Notice kind="trouble" headline="This page did not load." lines={['Nothing is shown rather than something out of date.']} />
         <Action quiet wide onClick={() => window.location.reload()}>Try again</Action>
@@ -114,7 +121,7 @@ export function CapitalFlowsView({ feed = { status: 'empty' }, companies = {}, i
   }
   if (!ready) {
     return (
-      <div className={frame}>
+      <div data-follows-text className={frame}>
         {header(SUB)}
         <Notice headline="No data yet." lines={['Insider and expansion records are not connected.']} />
         <SourceLine words="Nothing is shown here until it is real" href={howItWorks('insiders')} />
@@ -132,7 +139,7 @@ export function CapitalFlowsView({ feed = { status: 'empty' }, companies = {}, i
   const chips = <Chips label="Filter activity" value={filter} options={FILTERS} onChange={(next) => { setFilter(next); setLimit(PAGE); }} />;
   if (filter === 'expansion') {
     return (
-      <div className={frame}>
+      <div data-follows-text className={frame}>
         {header(SUB)}
         {chips}
         <section aria-label="Expansion" className="terminal-panel rounded-panel"><EmptyState icon={File} group="research" line="Expansion has no source yet" /></section>
@@ -153,7 +160,7 @@ export function CapitalFlowsView({ feed = { status: 'empty' }, companies = {}, i
     : `Filings read for ${ready.covered} of the ${ready.candidates} companies in the Rising names scan`;
   const priced = shown.some(({ symbol }) => prices.rows[symbol]);
   return (
-    <div className={frame}>
+    <div data-follows-text className={frame}>
       {header(SUB)}
       {chips}
       <div className="grid gap-3 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] xl:grid-rows-[auto_1fr] xl:items-start xl:gap-[16px]">
@@ -172,7 +179,7 @@ export function CapitalFlowsView({ feed = { status: 'empty' }, companies = {}, i
               <LinedList title="Newest first" lines drawn={drawn.size > 0} range={range}>
                 {shown.map((row) => {
                   const price = prices.rows[row.symbol]?.price;
-                  const did = ready.notReadBySymbol[row.symbol] === 0 ? didWords(row) : `${didWords(row)} in checked filings`;
+                  const did = didWords(row);
                   return (
                     <TickerRow
                       key={row.id}
@@ -189,7 +196,8 @@ export function CapitalFlowsView({ feed = { status: 'empty' }, companies = {}, i
                   );
                 })}
               </LinedList>
-              {prices.status === 'failed' ? <p role="status" className="text-xs text-ink-3">Prices could not be read just now.</p> : null}
+              {prices.status === 'failed' ? <p role="status" className="text-xs text-ink-3">{shown.some(({ symbol }) => prices.rows[symbol]) ? 'Some prices could not be read just now.' : 'Prices could not be read just now.'}</p> : null}
+              <RetryPrices again={prices.again} />
               {shown.length < rows.length ? <Action quiet wide onClick={() => setLimit(shown.length + PAGE)}>Show more trades</Action> : null}
             </>
           )}

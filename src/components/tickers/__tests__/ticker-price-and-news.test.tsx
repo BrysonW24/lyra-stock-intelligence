@@ -137,9 +137,9 @@ describe('the In the news card', () => {
     const rows = within(card).getAllByRole('listitem');
     // 19:20 UTC on 23 Dec is 2:20pm in New York, whatever zone the machine is in.
     expect(rows.map((row) => row.textContent)).toEqual([
-      'Headline aReuters · 23 Dec, 2:20pm',
-      'Headline bThe Verge · 23 Dec, 11:05am',
-      'Headline cReuters · 23 Dec, 9:30am',
+      'Headline aReuters · 23 Dec, 2:20pm New York time',
+      'Headline bThe Verge · 23 Dec, 11:05am New York time',
+      'Headline cReuters · 23 Dec, 9:30am New York time',
     ]);
     const links = rows.map((row) => within(row).getByRole('link'));
     expect(links.map((link) => link.getAttribute('href'))).toEqual(['https://www.reuters.com/a', 'https://www.theverge.com/b', 'https://www.reuters.com/c']);
@@ -153,11 +153,11 @@ describe('the In the news card', () => {
   it('gives the day in New York, not the day in UTC', () => {
     // 03:30 UTC on 24 Dec is still 10:30pm on 23 Dec in New York.
     render(<TickerNews signal={signal} news={[story('late', '2026-12-24T03:30:00Z')]} newsSource="live" pageMode="supabase" />);
-    expect(screen.getByRole('listitem').textContent).toBe('Headline lateReuters · 23 Dec, 10:30pm');
+    expect(screen.getByRole('listitem').textContent).toBe('Headline lateReuters · 23 Dec, 10:30pm New York time');
     cleanup();
     // In July New York is four hours behind UTC, not five.
     render(<TickerNews signal={signal} news={[story('summer', '2026-07-01T13:30:00Z')]} newsSource="live" pageMode="supabase" />);
-    expect(screen.getByRole('listitem').textContent).toBe('Headline summerReuters · 1 Jul, 9:30am');
+    expect(screen.getByRole('listitem').textContent).toBe('Headline summerReuters · 1 Jul, 9:30am New York time');
   });
 
   it('never links to a stored value that is not a web address: that story opens Lyra\'s own story page', () => {

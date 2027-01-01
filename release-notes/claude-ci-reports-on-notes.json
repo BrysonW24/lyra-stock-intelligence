@@ -1,0 +1,7 @@
+{
+  "title": "How Lyra is checked: every proposed change",
+  "highlights": [
+    "The page that maps Lyra's own checks now says that every proposed change is checked, one that only edits notes included."
+  ],
+  "bump": "patch"
+}

@@ -5,7 +5,7 @@
  * records (suffix OFF - they carry their own not-tax-advice wording in the body).
  */
 import { describe, expect, it } from 'vitest';
-import { renderNotificationText } from '../templates';
+import { renderNotificationPushBody, renderNotificationText } from '../templates';
 import { buildSlackTextForEvent } from '../slack-templates';
 import { buildTelegramTextForEvent } from '../telegram-templates';
 import { routeNotification } from '../router';
@@ -43,6 +43,21 @@ describe('macro_event rendering', () => {
     expect(buildSlackTextForEvent(e)).toContain('Research, not advice.');
     expect(buildTelegramTextForEvent(e)).toContain('Macro');
     expect(buildTelegramTextForEvent(e)).toContain('Research, not advice.');
+  });
+
+  it.each([
+    ['held at 3.85%', '0.6534 since just before the announcement (+0.21%)', '0.21% less'],
+    ['raised to 13.85%', '0.5820 since just before the announcement (-10.74%)', '10.74% more'],
+  ])('has room in a push message for both sources when the rate is %s', (rate, move, worth) => {
+    // The body compose_decision_alert writes (rba_decision_job.py), held word for word in test_macro_fleet.py.
+    const body = [
+      `Decision at 2:30pm Sydney: the cash rate target was ${rate}.`,
+      `AUD/USD moved 0.6520 to ${move}, so USD holdings are worth about ${worth} in AUD terms.`,
+      'Full statement: rba.gov.au/media-releases. Sources: RBA for the rate, Yahoo Finance for the dollar.',
+    ].join('\n');
+    const push = renderNotificationPushBody(event({ body, triggerReason: 'RBA monetary policy decision, 2027-02-09 (seeded calendar)' }));
+    expect(push).toContain(body);
+    expect(push).not.toContain('...');
   });
 });
 

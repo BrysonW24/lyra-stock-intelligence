@@ -1,0 +1,92 @@
+name: Factor Days
+
+# Once a US trading day, after the day's scores are kept: the app works out the nine ranking factors of every
+# scanned company and keeps the day in ranking_factor_days (migration 166), so the ranking can later be tested on
+# what Lyra knew then. The app does the work (POST /api/ingestion/factor-days, src/lib/research/factor-day.ts).
+#
+# OFF. The job does not start until the repository variable FACTOR_DAYS_ENABLED is 1, and the app saves nothing
+# until its own FACTOR_DAYS_ENABLED is 1. Only the founder sets either. Migration 166 must be applied first.
+#
+# The scan failed or covered only some names, no company has its score of the day, or the migration is not applied:
+# nothing is saved, the run is red and its answer says why. The second firing is the same New York day, so it saves what the first could not, and changes
+# nothing the first saved. A run that cannot save looks whether the day is already held, and is green when it is.
+# A store that did not answer, or a company with no score of the day yet, holds the first firing back. The second, and
+# a run started by hand, save the day with that factor marked not read or the company's newest score under its own
+# date, and the answer names the store.
+#
+# The first save of a day stands for good, so each firing comes just after the day's scores are kept: the app's timer
+# /api/ingestion/radar-scores keeps them at 02:40 UTC, and at 03:40 for any company the first read missed. Nightly
+# Maintenance, which writes the company figures and the research run from 22:05 UTC, is long over by then.
+#
+# This job's switch on and the app's off is red: the app answers `off` and saves nothing, and a green run would hide
+# that every day is being lost.
+#
+# Free runner, no AI, nothing personal. This repository is public, so its logs are: counts and labels only.
+on:
+  schedule:
+    # 9:50pm in New York in winter, 10:50pm in summer. This time is also in LAST_TRY and in the paging step below:
+    # change all three together, or the first firing counts as the last.
+    - cron: '50 2 * * 2-6'
+    # The second try: 10:42pm in New York in winter, 11:42pm in summer. Still the same day there, and it must start
+    # before midnight there: GitHub starts a job some minutes late.
+    - cron: '42 3 * * 2-6'
+  workflow_dispatch:
+
+# Least privilege. `actions: write` is only for the keepalive step (see its action for why).
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: factor-days
+  cancel-in-progress: false
+
+jobs:
+  save:
+    if: ${{ vars.FACTOR_DAYS_ENABLED == '1' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: Production
+    env:
+      APP_BASE_URL: ${{ vars.APP_BASE_URL || secrets.APP_BASE_URL }}
+      NOTIFICATION_DISPATCH_SECRET: ${{ secrets.NOTIFICATION_DISPATCH_SECRET }}
+      # The day's last try is every run but the first firing.
+      LAST_TRY: ${{ github.event.schedule == '50 2 * * 2-6' && '0' || '1' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Keep the day's factors
+        run: |
+          if [ -z "$APP_BASE_URL" ] || [ -z "$NOTIFICATION_DISPATCH_SECRET" ]; then
+            echo "::error::APP_BASE_URL or NOTIFICATION_DISPATCH_SECRET is not set, so nothing was saved."
+            exit 1
+          fi
+          STATUS=$(curl -s -m 90 -o "$RUNNER_TEMP/factor-days-body" -w '%{http_code}' \
+            -X POST "$APP_BASE_URL/api/ingestion/factor-days?last=$LAST_TRY" \
+            -H "x-notification-secret: $NOTIFICATION_DISPATCH_SECRET") || true
+          echo "factor days HTTP $STATUS"
+          # Named counts and labels only, never the answer itself.
+          jq -c '{status, day, reason, detail, companies, added, already, ranked, measured, unread}' "$RUNNER_TEMP/factor-days-body" 2>/dev/null || echo "no counts in the answer"
+          if [ "$STATUS" != "200" ]; then exit 1; fi
+          # This job runs only while its own switch is on, so an app that answers `off` is a switch left unset.
+          if [ "$(jq -r '.status // empty' "$RUNNER_TEMP/factor-days-body" 2>/dev/null)" = "off" ]; then
+            echo "::error::The app's FACTOR_DAYS_ENABLED is not 1 while this job's is, so nothing was saved."
+            exit 1
+          fi
+
+      - name: Keepalive (reset the 60-day cron auto-disable clock)
+        if: always()
+        uses: ./.github/actions/keepalive
+        with:
+          token: ${{ github.token }}
+
+      # The first firing can be early for a late scan, a late score or a late evening run. Only the day's last try, or a run started by hand, pages.
+      - name: Page the operator
+        if: ${{ failure() && github.event.schedule != '50 2 * * 2-6' }}
+        uses: ./.github/actions/notify-failure
+        with:
+          title: Lyra factor days - today's ranking factors were not kept
+          detail: Nothing was saved for the day. The run's answer says why. A day missed is not made up later.
+          telegram-bot-token: ${{ secrets.OPS_TELEGRAM_BOT_TOKEN }}
+          telegram-chat-id: ${{ secrets.OPS_TELEGRAM_CHAT_ID }}
+          slack-webhook: ${{ secrets.OPS_SLACK_WEBHOOK_URL }}

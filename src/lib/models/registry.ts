@@ -130,7 +130,7 @@ export const MODEL_GROUPS: ModelGroup[] = [
           'Winner similarity 0-100, a 4-stage conviction ladder (weak / interesting / strong / breakout archetype), and which domains drove the call.',
         stage: 'not-on',
         provenance:
-          'Champion emerging-winner-classifier-real-v1: a calibrated logistic trained on a point-in-time backtest corpus of real historical outcomes - 991 US symbols, 27,420 quarterly rows (2016-2025), matured 12-month first-touch labels, EDGAR facts as-of entry dates. Current exam (generation 3, 3 Aug 2026), one-shot untouched holdout: 1.69x lift at top-5% (90% range 1.39 to 2.10), calibration error 0.084. Read it with three things: picking by volatility alone scores 1.40x; the sample is survivor-biased (it leaves out delisted companies), so precision is an optimistic bound; and a challenger that scored 2.13x was refused because its lead was not clear of chance - built, not switched on, research only.',
+          'Champion emerging-winner-classifier-real-v1: a calibrated logistic trained on a point-in-time backtest corpus of real historical outcomes - 991 US symbols, 27,420 quarterly rows (2016-2025), matured 12-month first-touch labels, EDGAR facts as-of entry dates. Current exam (generation 3, 3 Aug 2026), one-shot untouched holdout: 1.69x lift at top-5% (90% range 1.39 to 2.10), calibration error 0.084. Read it with three things: picking by volatility alone scores 1.40x, and the model\'s lead over that is not clear of chance; the sample is survivor-biased (it leaves out delisted companies), so precision is an optimistic bound; and a challenger that scored 2.13x was refused because its lead was not clear of chance - built, not switched on, research only.',
         surface: { href: '/emerging-winners', label: 'Rising names' },
         code: 'workers/emerging_winner/classifier.py',
       },
@@ -265,3 +265,9 @@ export const ROADMAP: RoadmapPhase[] = [
   { phase: 5, title: 'Live research queue', status: 'pending', note: 'Built, not switched on: the ranked queue and ledger exist, the nightly job has not scored a real company, and the queue shown is an illustrative set.' },
   { phase: 6, title: 'Feedback loop', status: 'next', note: 'The live-calibration gate is wired but nothing has been logged for it yet; outcomes mature over 12 months, then surfacing and challenger promotion can be earned.' },
 ];
+
+/** The phases that read differently once the engine has a stored run. The rest are the same on every site. */
+export const RAN_PHASES: Record<number, Pick<RoadmapPhase, 'status' | 'note'>> = {
+  5: { status: 'ongoing', note: 'The nightly job scores real companies and ranks them for research, but the queue has not earned Live yet.' },
+  6: { status: 'next', note: 'Picks are being logged, and each one counts only after a full year, so no result can be read before the first year is over.' },
+};

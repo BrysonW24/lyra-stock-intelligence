@@ -4,7 +4,7 @@ import { IconTile, Tag, type TileGroup } from '@/components/ScreenKit';
 import { SeriesDot } from '@/components/ScreenKitCharts';
 import { HeadlineLinks } from '@/components/market-story/HeadlineLinks';
 import { safeSourceUrl } from '@/components/SourceLink';
-import { KIND_SLOT, fromWords, whatWords, whenWords } from '@/components/wire/words';
+import { KIND_SLOT, alsoWords, fromWords, whatWords, whenWords } from '@/components/wire/words';
 import type { FeedItem, FeedKind } from '@/lib/feed';
 
 /** A name's price and its move that day, worked out by the page from the scan. */
@@ -27,19 +27,20 @@ export const opensHere = (item: FeedItem) => !item.sample && (item.kind === 'sig
  * row, then its kind's dot, where it came from and when. One tap a row: a signal change or an event opens its view, a
  * headline opens the page it was read from, and a row with nothing to open is plain. No link sits inside another.
  */
-export function WireRow({ item, price, zone, picked = false, onOpen }: { item: FeedItem; price?: WirePrice; zone?: string; picked?: boolean; onOpen: () => void }) {
+export function WireRow({ item, price, zone, picked = false, fresh = false, onOpen }: { item: FeedItem; price?: WirePrice; zone?: string; picked?: boolean; /** Read by Lyra since the reader last opened the page. */ fresh?: boolean; onOpen: () => void }) {
   const url = item.kind === 'news' && !item.sample ? safeSourceUrl(item.url) : null;
   const time = whenWords(item, zone);
+  const also = alsoWords(item);
   const what = <span className="min-w-0 flex-1 break-words text-sub leading-[1.35] text-ink">{whatWords(item)}</span>;
   const body = (
     <>
       {item.ticker ? (
         <>
-          <span className="flex items-center gap-[12px]">
+          <span data-name-row className="flex items-center gap-[12px]">
             <LogoTile symbol={item.ticker} name={item.company} />
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-body font-semibold text-ink">{item.ticker}</span>{' '}
-              {item.company ? <span className="block truncate text-xs text-ink-3">{item.company}</span> : null}
+              <span data-whole-line className="block truncate text-body font-semibold text-ink">{item.ticker}</span>{' '}
+              {item.company ? <span data-whole-line className="block truncate text-xs text-ink-3">{item.company}</span> : null}
             </span>{' '}
             {price ? (
               <span className="shrink-0 text-right font-mono tabular-nums">
@@ -58,8 +59,10 @@ export function WireRow({ item, price, zone, picked = false, onOpen }: { item: F
       )}{' '}
       <span className="flex min-w-0 flex-wrap items-center gap-[6px]">
         <SeriesDot slot={KIND_SLOT[item.kind]} />
+        {fresh ? <><Tag>New</Tag>{' '}</> : null}
         <Tag kind="plain">{fromWords(item, Boolean(url))}</Tag>{' '}
         {time ? <Tag kind="plain">{time}</Tag> : null}
+        {also ? <>{' '}<Tag kind="plain">{also}</Tag></> : null}
       </span>
     </>
   );

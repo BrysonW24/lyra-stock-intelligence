@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { Fragment, useEffect, useMemo, useState, type RefObject } from 'react';
+import { RetryPrices } from '@/components/radar/RetryPrices';
 import { ListingPriceCard } from '@/components/ipos/ListingPrice';
 import { LEAST_CLOSES, closesSoFar } from '@/components/ipos/listing-run';
 import { useListingRuns, type ListingRuns } from '@/components/ipos/useListingRuns';
@@ -18,6 +19,7 @@ import { ChoiceList, OpeningRow, PageHeader, Segmented, Sheet } from '@/componen
 import { SKELETON } from '@/components/phone/Figure';
 import { ArrowUpDown, CalendarX } from 'lucide-react';
 import { TableHeading, sortedTableRows, useTableSort } from '@/components/tables/heading';
+import { oneOf, onOrOff, useKeptChoice, type Fit } from '@/components/use-kept-choice';
 import {
   compareIpoDates,
   hasListingDay,
@@ -65,6 +67,11 @@ const SORTS: { value: SortKey; label: string; menu: string }[] = [
   { value: 'proceedsUsdM', label: 'Amount raised', menu: 'Sort: Raised' },
   { value: 'revenueGrowthPct', label: 'Revenue growth', menu: 'Sort: Rev growth' },
 ];
+const SORT_KEYS = SORTS.map(({ value }) => value);
+/** What a kept choice may be: one the page offers. A sort can also be none, which is the page's own order. */
+const keptSort: Fit<SortKey | null> = (kept) => (kept === null ? null : oneOf(SORT_KEYS)(kept));
+const keptStatus = oneOf<IpoStatus | 'all'>(['all', 'recent', 'priced', 'upcoming', 'filed', 'unconfirmed']);
+const keptTab = oneOf(['recent', 'upcoming'] as const);
 
 function billions(usdM: number): string {
   // '-' for unmeasured - the live sync writes placeholder zeros which map to NaN, and
@@ -200,7 +207,10 @@ function OpenedListing({ ipo, runs, status, column, onClose }: { ipo: IpoCompany
 }
 
 export function IpoExplorer({ ipos: given, source, updatedAt }: IpoExplorerProps) {
-  const [phoneAll, setPhoneAll] = useState(false);
+  // The choices here are kept with the page's place in history, so Back from a listing's page finds the list as it
+  // was left. Opening a listing beside the list writes the address, which clears the entry: they are put back on the
+  // next draw.
+  const [phoneAll, setPhoneAll] = useKeptChoice('ipos.all', false, onOrOff);
   // Closes are read for the listings on show: the recent ones, then the rest of the year a read covers once Show all is pressed.
   // Each name is a question to the price source and to the shared store. A sample has none: its figures are made up.
   const listed = useMemo(() => {
@@ -208,7 +218,7 @@ export function IpoExplorer({ ipos: given, source, updatedAt }: IpoExplorerProps
     const from = new Date(Date.now() - (phoneAll ? 365 : RECENT_DAYS + 2) * DAY_MS).toISOString().slice(0, 10);
     return source === 'sample' ? [] : given.filter((i) => i.status === 'recent' && i.ipoDate >= from);
   }, [given, source, phoneAll]);
-  const { status: closesRead, runs } = useListingRuns(listed);
+  const { status: closesRead, runs, again: readCloses } = useListingRuns(listed);
   // The calendar holds no return, so the change since the first close stands in its place everywhere on the page.
   const all = useMemo(() => given.map((ipo) => ({ ...ipo, returnSinceIpoPct: runs[ipo.symbol]?.move ?? ipo.returnSinceIpoPct })), [given, runs]);
   const beside = useBeside();
@@ -218,17 +228,19 @@ export function IpoExplorer({ ipos: given, source, updatedAt }: IpoExplorerProps
     setOpened(symbol);
     keepInAddress(symbol);
   };
-  const [statusFilter, setStatusFilter] = useState<IpoStatus | 'all'>('all');
-  const [categoryFilter, setCategoryFilter] = useState<IpoCategory | 'all'>('all');
-  const [chosenSort, setSortKey] = useState<SortKey | null>(null);
+  const [statusFilter, setStatusFilter] = useKeptChoice<IpoStatus | 'all'>('ipos.status', 'all', keptStatus);
+  // A kept sector counts only while a listing here is in it: a filter that returns nothing is not a choice.
+  const [categoryFilter, setCategoryFilter] = useKeptChoice<IpoCategory | 'all'>('ipos.sector', 'all', (kept) =>
+    kept === 'all' ? 'all' : given.find((ipo) => ipo.category === kept)?.category);
+  const [chosenSort, setSortKey] = useKeptChoice<SortKey | null>('ipos.sort', null, keptSort);
   // A figure is offered to sort by only when a listing holds one: with none, every row ties and the choice means nothing.
   const sorts = useMemo(() => SORTS.filter(({ value }) => value === 'ipoDate' || all.some((i) => Number.isFinite(i[value] ?? Number.NaN))), [all]);
   const sortable = (key: SortKey) => (sorts.some(({ value }) => value === key) ? key : undefined);
   const chosen = chosenSort ? sortable(chosenSort) : undefined;
   const sortKey = chosen ?? 'ipoDate';
-  const { sort: headingSort, toggle: toggleHeadingSort, clear: clearHeadingSort } = useTableSort<SortKey>();
+  const { sort: headingSort, toggle: toggleHeadingSort, clear: clearHeadingSort } = useTableSort<SortKey>(null, { as: 'ipos.heading', keys: SORT_KEYS });
   // Phone only: the Recent or Upcoming tab, and the Sort sheet. The desktop table and its filters are as they were.
-  const [tab, setTab] = useState<'recent' | 'upcoming'>('recent');
+  const [tab, setTab] = useKeptChoice<'recent' | 'upcoming'>('ipos.tab', 'recent', keptTab);
   // Recent opens on the best first, once there is a change since the first close to order by.
   const phoneSort = chosen ?? (tab === 'recent' && Object.keys(runs).length > 0 ? sortable('returnSinceIpoPct') : undefined) ?? 'ipoDate';
   const [sortOpen, setSortOpen] = useState(false);
@@ -482,7 +494,10 @@ export function IpoExplorer({ ipos: given, source, updatedAt }: IpoExplorerProps
         </div>
       )}
       {closesRead === 'failed' && Object.keys(runs).length > 0 && (
-        <p role="status" className="text-sub text-ink-2">Some daily closes could not be read.</p>
+        <div>
+          <p role="status" className="text-sub text-ink-2">Some daily closes could not be read.</p>
+          <RetryPrices again={readCloses} />
+        </div>
       )}
       {/* The pictures (explore-ipos-v3.html): how many listed and when, then a small chart each, with the one opened beside them on a laptop.
           Recent and Upcoming are the phone's: the table under this is the whole calendar, with its own filters. */}
@@ -550,7 +565,7 @@ export function IpoExplorer({ ipos: given, source, updatedAt }: IpoExplorerProps
               <div aria-hidden data-tiles-outline>
                 <p className="text-body">{'\u00a0'}</p>
                 <p className="pb-[12px] text-xs">{'\u00a0'}</p>
-                <span className="grid grid-cols-2 gap-[8px]">
+                <span data-strip className="grid grid-cols-2 gap-[8px]">
                   {Array.from({ length: Math.min(TILES, phoneHead.length) }, (_, at) => <span key={at} data-skeleton className={`block h-[138px] ${SKELETON}`} />)}
                 </span>
                 <p className="mt-[8px] text-xs">{'\u00a0'}</p>
@@ -740,11 +755,18 @@ export function IpoExplorer({ ipos: given, source, updatedAt }: IpoExplorerProps
         {withReturns.length === 0 && rows.length > 0 && !(closesRead === 'reading' && listed.length > 0) && (
           <p className="border-t border-line px-3 py-2 text-xs text-ink-3 max-md:hidden">{noReturnWords}, so the Return column is empty.</p>
         )}
+        {readCloses && Object.keys(runs).length === 0 ? (
+          <div className={`px-3 py-2 ${rows.length === 0 ? 'md:hidden' : ''}`}>
+            {/* A phone has no Return column, so the line above is not on it. */}
+            <p className="text-xs text-ink-3 md:hidden">The daily closes could not be read just now.</p>
+            <RetryPrices again={readCloses} />
+          </div>
+        ) : null}
       </section>
 
       {/* Phone foot: Sort and Show all side by side under the rows. With charts, both are rows of the charts' card. */}
       {tiles.length > 0 || reading ? null : (
-        <div className={more ? 'hidden grid-cols-2 gap-2 max-md:grid' : 'hidden max-md:block'}>
+        <div data-stack className={more ? 'hidden grid-cols-2 gap-2 max-md:grid' : 'hidden max-md:block'}>
           <Action quiet wide onClick={() => setSortOpen(true)}>
             <ArrowUpDown aria-hidden size={ICON.small} strokeWidth={ICON.stroke} className="shrink-0" />
             {sortWords}
@@ -785,7 +807,7 @@ export function IpoExplorer({ ipos: given, source, updatedAt }: IpoExplorerProps
         </summary>
         {/* Every figure stands still: the render draws no rolling tile, and a phone had no way to hold one. */}
         {/* Two across on a phone, so a figure and its label are never cut. */}
-        <section className="grid grid-cols-2 gap-2 md:grid-cols-4 xl:grid-cols-6">
+        <section data-stack className="grid grid-cols-2 gap-2 md:grid-cols-4 xl:grid-cols-6">
           {heldTiles.map((tile) => (
             <div className="terminal-panel space-y-[12px] rounded-panel p-2" key={tile.key}>
               {source === 'sample' && <ExampleChip />}

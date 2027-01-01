@@ -23,14 +23,17 @@ import { exchangeOf } from '@/lib/market-calendar';
 import { priceDayOf } from '@/lib/price-as-of';
 import { tradingCurrency } from '@/lib/fx';
 import { changesMoney } from '@/lib/symbols';
-import { ideaForSave, noteIndexAtSale, noteLyrasReading, type PaperIdea } from './paper-idea';
+import { ideaForSave, noteIndexAtSale, noteLyrasReading, notePartSale, type PaperIdea } from './paper-idea';
 import { beforeCurrencyCost, currencyCostOn, isOverCash, paperRates, paysCurrencyCost, practiceRoom, ratesFrom, type BeforeCurrencyCost, type PaperRates } from './paper-money';
 import { getPaperAccountSummary as getInMemorySummary, emptyPaperAccountSummary, computeTradeAnalytics, withPriceSessions, type PaperAccountSummary } from './paper-account-store';
 import { buyBecame, buyDay, exchangeDay, heldInLaterShares, soldBuyBecame, type SavedBuy, type SplitsOf } from './trade-splits';
 import { planPracticeSale, pricePracticeSale } from './practice-fifo';
 import { readTradeSplits } from './trade-splits-read';
-import { orderDays } from './order-rules';
-import { SELL_KINDS, setAsideFor, usesStop, type SellKind, type WaitingLine } from './waiting-orders';
+import { openingAllowed, type OpeningChange } from './opening-amount';
+import { nextOpen, orderDays } from './order-rules';
+import type { ReasonGiven } from './paper-reasons';
+import { limitReasonOf, OPEN_TICKET, placedOf, type PlacedBuy } from './placed-buy';
+import { aboutAtOpen, SELL_KINDS, setAsideFor, usesStop, type SellKind, type WaitingLine } from './waiting-orders';
 import type { OrderIntent } from './types';
 import type { PaperFill } from './paper-bot';
 
@@ -325,7 +328,7 @@ export async function inTime<T>(read: Promise<T>, late: T, limitMs = READ_LIMIT_
 
 /**
  * Whose alerts a request reads and writes: the reader's own when signed in, none for a visitor, and the
- * session's on a site with no accounts. `unread` when the sign-in could not be checked: do nothing then.
+ * reader's own browser's on a site with no accounts. `unread` when the sign-in could not be checked: do nothing then.
  */
 export async function alertOwner(caller: { authenticated: boolean; identity: string }): Promise<{ owner: string | null } | 'unread'> {
   if (caller.authenticated) return { owner: caller.identity };
@@ -408,6 +411,37 @@ export async function getOrCreateAccount(supabase: ServerClient, userId: string)
 
 // ---- Public API (auth-aware; safe to call from any request) ----------------
 
+/**
+ * Change what the reader's practice account starts with, while nothing was ever bought or ordered in it: an order that
+ * ended with nothing bought counts too (ruled 27 Dec 2026). It looks and then saves, so a buy saved from another tab
+ * between the two is not seen. No step in the database holds both.
+ */
+export async function changeOpeningAmount(amount: number): Promise<OpeningChange> {
+  const writer = await resolveWriter();
+  if (!writer || writer === 'not_saved') return 'unread';
+  const { supabase, userId } = writer;
+  const account = await getOrCreateAccount(supabase, userId);
+  if (!account) return 'unread';
+  if (account === 'no_currency') return account;
+  if (!openingAllowed(amount, account.currency)) return 'not_allowed';
+  const [trades, holdings, ordered] = await Promise.all([
+    supabase.from('paper_trades').select('id').eq('paper_account_id', account.id).limit(1),
+    supabase.from('paper_positions').select('quantity').eq('paper_account_id', account.id),
+    everOrdered(supabase, account.id),
+  ]);
+  if (trades.error || holdings.error || ordered === null) return 'unread';
+  const holds = ((holdings.data ?? []) as Array<{ quantity: number }>).some((row) => Number(row.quantity) > 0);
+  if (trades.data?.length || holds || ordered) return 'started';
+  const { data, error } = await supabase
+    .from('paper_accounts')
+    .update({ starting_cash: amount, current_cash: amount, updated_at: new Date().toISOString() })
+    .eq('id', account.id)
+    .eq('user_id', userId)
+    .select('id');
+  if (error) return afterError(error);
+  return data?.length ? 'changed' : 'not_saved';
+}
+
 /** Add a point to the equity curve. The curve is a drawing of the account, so a missed point does not undo a trade. */
 async function snapshotEquity(supabase: ServerClient, userId: string, account: PaperAccount): Promise<void> {
   try {
@@ -448,7 +482,7 @@ export async function persistFillIfAuthed(fill: PaperFill, intent: OrderIntent, 
 export async function orderSaved(orderId: string): Promise<boolean | 'unread'> {
   try {
     const writer = await resolveWriter();
-    // With no account to look in, a pretend trade may still be in this server's memory, so "not bought" is not known.
+    // With no account to look in, a pretend trade is in the reader's own browser, so "not bought" is not known here.
     if (!writer || writer === 'not_saved') return 'unread';
     await fillSaves.get(`${writer.userId}:${orderId}`);
     const { data, error } = await writer.supabase.from('paper_trades').select('id').eq('user_id', writer.userId).eq('source_order_id', orderId).limit(1);
@@ -490,7 +524,7 @@ async function datedFill({ supabase, userId }: PaperWriter, tradeId: string, rea
  * The trade, then the averaged position, then the order line and a point on the equity curve. `filledAt` is for a
  * waiting order, whose reason code is its own and no other order's.
  */
-export async function saveFill({ supabase, userId }: PaperWriter, simulated: PaperFill, intent: OrderIntent, idea?: PaperIdea, filledAt?: string): Promise<KeptFill | FillNotKept> {
+export async function saveFill({ supabase, userId }: PaperWriter, simulated: PaperFill, intent: OrderIntent, idea?: PaperIdea, filledAt?: string, atOpen?: boolean): Promise<KeptFill | FillNotKept> {
   let started = false;
   try {
     const account = await getOrCreateAccount(supabase, userId);
@@ -535,7 +569,7 @@ export async function saveFill({ supabase, userId }: PaperWriter, simulated: Pap
         // Another server, or this one before a restart, saved it. Telling it as a new fill would name a new price.
         if (kept.already_saved) return 'already_filled';
         await snapshotEquity(supabase, userId, account);
-        if (idea) await noteLyrasReading({ tradeId: kept.saved_trade_id, userId, fill, signal: intent.signalSnapshot, boughtAt: filledAt });
+        if (idea) await noteLyrasReading({ tradeId: kept.saved_trade_id, userId, fill, signal: intent.signalSnapshot, boughtAt: filledAt, atOpen });
         return { fill };
       }
       // Until 134 is applied the function is not there, nothing was written, and the steps below save it.
@@ -669,6 +703,8 @@ export interface OrderSale {
   /** The order sells the shares bought by then. Any bought since stay held. */
   placedAt: string;
   soldAt: string;
+  /** It sold as that day opened. */
+  atOpen?: boolean;
 }
 /** The reason kept on each trade an order sold, so a sale that stopped halfway can be finished and is never made twice. */
 export const orderReason = (id: string) => `order:${id}`;
@@ -686,10 +722,40 @@ export interface KeptClose {
   exitPrice: number;
   currencyCost: number | null;
   beforeCurrencyCost?: BeforeCurrencyCost;
+  /** The waiting order's own line was completed in the same save. */
+  orderFilled?: true;
 }
 
 /** Sell everything held in one share, by hand. False: there is no account to save to. */
 export interface SaleSelection { quantity: number; expectedShares: number; selectionId?: string }
+
+/** A part sale as it was saved. `made` is null when a trade in it has no result. */
+export interface SavedSale { symbol: string; quantity: number; price: number; made: number | null }
+
+/**
+ * The signed-in reader's part sale with this request's id. Null: there is none. 'unread': Lyra could not tell, or the
+ * sale is there and its trades could not be read, so nobody may be told that nothing was sold. The order line keeps the id, and the order and the trades it closed are written in one step at the same instant
+ * (save_practice_sale, migration 164). Never throws.
+ */
+export async function savedSale(selectionId: string): Promise<SavedSale | null | 'unread'> {
+  try {
+    const writer = await resolveWriter();
+    if (!writer || writer === 'not_saved') return null;
+    const { supabase, userId } = writer;
+    const { data: line, error } = await supabase.from('paper_orders').select('symbol, quantity, filled_at').eq('id', selectionId).eq('user_id', userId).eq('side', 'sell').eq('status', 'filled').maybeSingle();
+    if (error) return 'unread';
+    if (!line?.filled_at) return null;
+    const { data: closed, error: unread } = await supabase.from('paper_trades').select('exit_price, realised_pnl').eq('user_id', userId).eq('symbol', line.symbol).eq('exit_time', line.filled_at).eq('exit_reason', 'manual_close');
+    if (unread || !closed?.length) return 'unread';
+    const results = closed.map((row) => row.realised_pnl);
+    return {
+      symbol: String(line.symbol), quantity: Number(line.quantity), price: Number(closed[0]!.exit_price),
+      made: results.some((result) => result === null) ? null : round2(results.reduce<number>((sum, result) => sum + Number(result), 0)),
+    };
+  } catch {
+    return 'unread';
+  }
+}
 
 export async function persistCloseIfAuthed(symbol: string, exitPrice: number, exitFee: number, priceDay: string | null, selection?: SaleSelection): Promise<false | CloseNotKept | KeptClose> {
   const writer = await resolveWriter().catch(() => 'not_saved' as const);
@@ -790,10 +856,17 @@ export async function saveClose({ supabase, userId }: PaperWriter, { symbol, exi
         p_account: account.id, p_symbol: sym, p_request: selectionId, p_price: exitPrice,
         p_quantity: quantity, p_fee: exitFee, p_expected: expectedShares, p_original: original, p_pieces: pieces,
       });
-      if (error) return ['PGRST202', '42883', '22023', '40001', '42501', '23505'].includes(error.code) ? 'not_saved' : 'unsure';
+      // 23505: this same sale is there already, so "nothing was sold" would be false. `savedSale` finds it.
+      if (error) return ['PGRST202', '42883', '22023', '40001', '42501'].includes(error.code) ? 'not_saved' : 'unsure';
       if (!data || data.saved !== true || Number(data.quantity) !== quantity || data.request !== selectionId) return 'unsure';
       const before = beforeCurrencyCost(sym, pieces.map(({ id }) => byId.get(id)!.row), account.currency);
       await snapshotEquity(supabase, userId, account).catch(() => undefined);
+      // A buy sold in full keeps its own row and idea. Part of one is a new row, and the idea stays with the shares
+      // still held, so that part's index price is kept beside it instead.
+      const soldInFull = priced.filter((row) => row.originalSold === row.originalQuantity).map((row) => row.id);
+      await noteIndexAtSale({ tradeIds: soldInFull, userId, symbol: sym, priceDay });
+      const split = priced.find((row) => row.originalSold < row.originalQuantity);
+      if (split) await notePartSale({ orderId: selectionId, ideaTradeId: split.id, soldInFull, userId, symbol: sym, priceDay });
       return { realisedPnl: round2(net), exitPrice, currencyCost: round2(cost), soldQuantity: quantity, ...(before ? { beforeCurrencyCost: before } : {}) };
     }
     // More shares held than there are open trades: an earlier close kept some of the sale and stopped. This
@@ -813,6 +886,39 @@ export async function saveClose({ supabase, userId }: PaperWriter, { symbol, exi
     const soldQty = (counted ?? open).reduce((sum, row) => sum + Number(row.quantity), 0) + earlier.quantity;
     const fee = exitFee ?? commissionFor(round2(exitPrice * soldQty));
     const realisedRows = charged && realisedForClose(charged, exitPrice, totalQty > 0 ? (fee * openQty) / totalQty : fee);
+    const result = (): KeptClose => {
+      const before = beforeCurrencyCost(sym, [...open, ...earlier.rows], account.currency);
+      return {
+        // Worked out on the value sold, so it is not known either when the number of shares is not.
+        currencyCost: charged && round2(charged.reduce((sum, row) => sum + row.exitCurrencyCost, 0) + earlier.rows.reduce((sum, row) => sum + (saleCost(row, Number(row.exit_price)) ?? 0), 0)),
+        ...(before ? { beforeCurrencyCost: before } : {}),
+        realisedPnl: realisedRows && earlier.realisedPnl !== null ? round2(realisedRows.reduce((sum, pnl) => sum + pnl, earlier.realisedPnl)) : null,
+        // One price for the whole close: the average, when part of it was sold earlier at another one.
+        exitPrice: earlier.quantity ? Math.round(((earlier.proceeds + (soldQty - earlier.quantity) * exitPrice) / soldQty) * 10_000) / 10_000 : exitPrice,
+      };
+    };
+
+    // All of it or none (migration 174). A sale an older version left half saved is finished by the steps below instead.
+    if (open.length && held && earlier.quantity === 0 && Math.abs(Number(held.quantity) - openQty - stayingQty) <= 1e-8) {
+      started = true;
+      const results = new Map(open.map((row, i) => [row.id, realisedRows ? realisedRows[i]! : null]));
+      const { data, error: closeErr } = await supabase.rpc('save_practice_close', {
+        p_account: account.id, p_symbol: sym, p_price: exitPrice, p_quantity: soldQty,
+        p_lots: all.map((row) => ({ id: row.id, quantity: row.quantity, fees: row.fees, price: row.entry_price, entered: row.entry_time, sold: results.has(row.id), pnl: results.get(row.id) ?? null })),
+        ...(order ? { p_order: order.id, p_sold_at: order.soldAt } : {}),
+      });
+      if (!closeErr) {
+        if ((data as { saved?: boolean } | null)?.saved !== true) return 'unsure';
+        // The sale is kept, so a missed point on the line does not undo it.
+        await snapshotEquity(supabase, userId, account).catch(() => undefined);
+        await noteIndexAtSale({ tradeIds: open.map((trade) => trade.id), userId, symbol: sym, priceDay, atOpen: order?.atOpen });
+        return { ...result(), ...(order ? { orderFilled: true as const } : {}) };
+      }
+      // Until 174 is applied the function is not there, nothing was written, and the steps below save it.
+      if (closeErr.code !== 'PGRST202' && closeErr.code !== '42883') return afterError(closeErr);
+      started = false;
+    }
+
     for (const [i, t] of open.entries()) {
       const { error: rowErr } = await supabase
         .from('paper_trades')
@@ -841,16 +947,8 @@ export async function saveClose({ supabase, userId }: PaperWriter, { symbol, exi
     }
     await snapshotEquity(supabase, userId, account);
     // Last, because it can wait on an outside price and the sale is already kept.
-    await noteIndexAtSale({ tradeIds: open.map((trade) => trade.id), userId, symbol: sym, priceDay });
-    const before = beforeCurrencyCost(sym, [...open, ...earlier.rows], account.currency);
-    return {
-      // Worked out on the value sold, so it is not known either when the number of shares is not.
-      currencyCost: charged && round2(charged.reduce((sum, row) => sum + row.exitCurrencyCost, 0) + earlier.rows.reduce((sum, row) => sum + (saleCost(row, Number(row.exit_price)) ?? 0), 0)),
-      ...(before ? { beforeCurrencyCost: before } : {}),
-      realisedPnl: realisedRows && earlier.realisedPnl !== null ? round2(realisedRows.reduce((sum, pnl) => sum + pnl, earlier.realisedPnl)) : null,
-      // One price for the whole close: the average, when part of it was sold earlier at another one.
-      exitPrice: earlier.quantity ? Math.round(((earlier.proceeds + (soldQty - earlier.quantity) * exitPrice) / soldQty) * 10_000) / 10_000 : exitPrice,
-    };
+    await noteIndexAtSale({ tradeIds: open.map((trade) => trade.id), userId, symbol: sym, priceDay, atOpen: order?.atOpen });
+    return result();
   } catch {
     return started ? 'unsure' : 'not_saved';
   }
@@ -868,32 +966,56 @@ interface OrderLine {
 /** One line of paper_orders for a limit buy, waiting or over. */
 export interface LimitRow extends OrderLine {
   sells: null;
+  opens?: undefined;
   limit_price: number;
+  /** What the reader wrote about it when they placed it. Null when they skipped it. */
+  reason: ReasonGiven | null;
 }
 /** One for a sale that waits, or did: the prices it uses are there, and the other is not. */
 export interface SaleRow extends OrderLine {
   sells: SellKind;
+  opens?: undefined;
   limit_price: number | null;
   stop_price: number | null;
 }
-export type OrderRow = LimitRow | SaleRow;
-export const ORDER_COLUMNS = 'id, symbol, side, order_type, quantity, limit_price, stop_price, status, reason_code, filled_at, created_at';
+/** One for a buy that waits for the open, or did, with what was kept when it was made. Null: that could not be read, so it is not bought. */
+export interface OpenRow extends OrderLine {
+  sells: null;
+  opens: true;
+  limit_price: null;
+  placed: PlacedBuy | null;
+}
+export type OrderRow = LimitRow | SaleRow | OpenRow;
+/** Every column: naming `placed` would fail each read of an order until migration 178 is applied. */
+export const ORDER_COLUMNS = '*';
+/** Whether a saved line is an order a person placed. Any other market line is a record beside a trade. */
+export const isOrder = (line: { order_type: string; reason_code: string | null }): boolean => (SELL_KINDS as readonly string[]).includes(line.order_type) || line.reason_code === OPEN_TICKET;
 
 /** A saved line as this app writes one. */
 export function orderRowOf(saved: unknown): OrderRow {
-  const { side, order_type, limit_price, stop_price, ...line } = saved as Omit<OrderLine, 'quantity'> & { quantity: number | string; side: string; order_type: SellKind; limit_price: number | string | null; stop_price: number | string | null };
+  const { side, order_type, limit_price, stop_price, placed, ...line } = saved as Omit<OrderLine, 'quantity'> & { quantity: number | string; side: string; order_type: SellKind; limit_price: number | string | null; stop_price: number | string | null; placed?: unknown };
   const row = { ...line, quantity: Number(line.quantity) };
+  if (line.reason_code === OPEN_TICKET) return { ...row, sells: null, opens: true, limit_price: null, placed: placedOf(placed) };
   const price = (value: number | string | null) => (value === null || value === undefined ? null : Number(value));
-  return side === 'sell' ? { ...row, sells: order_type, limit_price: price(limit_price), stop_price: usesStop(order_type) ? price(stop_price) : null } : { ...row, sells: null, limit_price: Number(limit_price) };
+  return side === 'sell' ? { ...row, sells: order_type, limit_price: price(limit_price), stop_price: usesStop(order_type) ? price(stop_price) : null } : { ...row, sells: null, limit_price: Number(limit_price), reason: limitReasonOf(placed) };
 }
 
-/** The orders still waiting, oldest first: a limit buy's type is one of the three as well, and a market line never waits. Null when they could not be read, which is never "there are none". */
+/** The orders still waiting, oldest first. Null when they could not be read, which is never "there are none". */
 export async function readWaiting(supabase: ServerClient, accountId: string): Promise<OrderRow[] | null> {
   const { data, error } = await supabase.from('paper_orders').select(ORDER_COLUMNS).eq('paper_account_id', accountId).eq('status', 'open').order('created_at', { ascending: true });
-  return error ? null : (data ?? []).filter((row) => (SELL_KINDS as readonly string[]).includes(row.order_type)).map(orderRowOf);
+  return error ? null : (data ?? []).filter(isOrder).map(orderRowOf);
 }
 
-function waitingLines(rows: OrderRow[], currency: string, rates: PaperRates): Pick<PaperAccountSummary, 'waiting' | 'setAside'> {
+/**
+ * Whether an order was ever placed in the account, whatever became of it: a limit, or a buy that waited for the open.
+ * A buy made at once is counted by its trade. Null: it could not be read.
+ */
+async function everOrdered(supabase: ServerClient, accountId: string): Promise<boolean | null> {
+  const { data, error } = await supabase.from('paper_orders').select('order_type, reason_code').eq('paper_account_id', accountId);
+  return error ? null : (data ?? []).some(isOrder);
+}
+
+function waitingLines(rows: OrderRow[], currency: string, rates: PaperRates, companyOf: (symbol: string) => string | undefined): Pick<PaperAccountSummary, 'waiting' | 'setAside'> {
   if (rows.length === 0) return {};
   const waiting = rows.map((row): WaitingLine => {
     const own = tradingCurrency(row.symbol);
@@ -901,7 +1023,11 @@ function waitingLines(rows: OrderRow[], currency: string, rates: PaperRates): Pi
     // A sale keeps no cash back: what it sells is in the shares already.
     if (row.sells) return { ...line, sells: row.sells, ...(row.stop_price === null ? {} : { stop: row.stop_price }), setAside: 0 };
     const perUnit = rates.perUnit(row.symbol);
-    return { ...line, setAside: perUnit === null ? null : setAsideFor(row.quantity, row.limit_price, { perUnit, changes: changesMoney(own, currency) === true }) };
+    const price = row.opens ? row.placed && aboutAtOpen(row.placed.price) : row.limit_price;
+    const setAside = perUnit === null || price === null ? null : setAsideFor(row.quantity, price, { perUnit, changes: changesMoney(own, currency) === true });
+    if (!row.opens) return { ...line, setAside };
+    const company = companyOf(row.symbol);
+    return { ...line, opens: nextOpen(row.symbol, row.created_at, new Date()), ...(company ? { company } : {}), setAside };
   });
   return { waiting, setAside: round2(waiting.reduce((sum, order) => sum + (order.setAside ?? 0), 0)) };
 }
@@ -992,13 +1118,15 @@ export async function readPersistedSummary(
     rates,
     currency,
   }), data);
-  return { ...summary, ...waitingLines(waitingRows, currency, rates) };
+  // Asked only where nothing else says so: a trade or a waiting order already fixes what the account starts with.
+  const ordered = tradeRows.length === 0 && waitingRows.length === 0 && await everOrdered(supabase, account.id);
+  return { ...summary, ...waitingLines(waitingRows, currency, rates, (symbol) => signalOf(symbol)?.companyName), ...(ordered ? { ordered } : {}) };
 }
 
 /**
  * The practice account to show: the reader's own when they are signed in, an empty one marked signedOut
- * when nobody is, and null when it could not be read. The session store is only for a site with no
- * accounts at all. `selling`: the share about to be sold, whose splits are then asked for again (trade-splits-read.ts).
+ * when nobody is, and null when it could not be read. On a site with no accounts at all it is the book
+ * the reader's browser sent (device-book.ts). `selling`: the share about to be sold, whose splits are then asked for again (trade-splits-read.ts).
  */
 export async function getPaperAccountSummaryAuthAware(selling?: string): Promise<PaperAccountSummary | null> {
   return inTime(readSummary(selling), null);
@@ -1015,8 +1143,8 @@ async function readSummary(selling?: string): Promise<PaperAccountSummary | null
       return account ? await readPersistedSummary(writer.supabase, writer.userId, account, selling) : null;
     }
   } catch {
-    return hasAccounts ? null : getInMemorySummary();
+    return hasAccounts ? null : getInMemorySummary(selling);
   }
   // It says nobody is signed in, so the page can say a fill made now is not saved. The pretend money is US dollars, as it is for anyone with no cash saved.
-  return hasAccounts ? { ...emptyPaperAccountSummary(), currency: 'USD', signedOut: true } : getInMemorySummary();
+  return hasAccounts ? { ...emptyPaperAccountSummary(), currency: 'USD', signedOut: true } : getInMemorySummary(selling);
 }

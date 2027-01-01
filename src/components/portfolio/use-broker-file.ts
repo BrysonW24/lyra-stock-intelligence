@@ -263,6 +263,8 @@ export function useBrokerFile({ held, onSaving, onSaved }: {
         checkHoldings?: string[];
         sales?: KeptSales;
         error?: string;
+        /** The save may have gone through, though its answer was lost. */
+        unsure?: boolean;
       };
       let inBook = result.held ?? [];
       let failed = result.failed ?? [];
@@ -278,7 +280,8 @@ export function useBrokerFile({ held, onSaving, onSaved }: {
         undated = merged.holdings.filter(({ symbol, purchaseDate }) => !purchaseDate && chosen.some((row) => row.symbol === symbol && row.purchaseDate)).map(({ symbol }) => symbol);
         failed = [];
       } else if (!result.ok && !result.failed?.length) {
-        setTrouble({ kind: 'refused', why: result.error });
+        setTrouble(result.unsure ? { kind: 'unreachable' } : { kind: 'refused', why: result.error });
+        if (result.unsure) onSaved?.();
         return;
       }
       const skipped = inBook.filter((symbol) => !replacing.includes(symbol));
@@ -293,6 +296,8 @@ export function useBrokerFile({ held, onSaving, onSaved }: {
       onSaved?.();
     } catch {
       setTrouble({ kind: 'unreachable' });
+      // It may have been saved, so the screen reads the holdings again and names what is held before another try.
+      onSaved?.();
     } finally {
       setSaving(false);
       onSaving?.(false);

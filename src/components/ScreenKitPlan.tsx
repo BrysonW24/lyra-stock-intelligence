@@ -164,7 +164,7 @@ export type RangeFill = {
   figure?: string;
 };
 
-const FILL = { quiet: 'bg-ink-3', accent: 'bg-accent', blue: 'bg-blue', own: 'bg-series-1', positive: 'bg-positive', negative: 'bg-negative', ink: 'bg-ink-2' } as const;
+const FILL = { quiet: 'bg-ink-3', accent: 'bg-accent', blue: 'bg-blue', own: 'bg-series-1', third: 'bg-series-3', positive: 'bg-positive', negative: 'bg-negative', ink: 'bg-ink-2' } as const;
 const RANGE_KEYS = 'flex flex-wrap gap-x-[12px] gap-y-[4px] text-small text-ink-2';
 
 /** One entry of a bar's key: the fill's colour, or the mark's line when there is no `tone`. */
@@ -265,7 +265,7 @@ export function BandBar({ from, to, marks = [], head, label }: {
     <div data-band-bar>
       <p data-range-head className="mb-[8px] flex flex-wrap items-baseline justify-between gap-x-[12px] text-sub text-ink-2">
         <span data-band-words className="min-w-0 break-words">{head.name}</span>
-        {head.figure ? <>{' '}<span data-band-figure className="whitespace-nowrap font-semibold tabular-nums text-ink">{head.figure}</span></> : null}
+        {head.figure ? <>{' '}<span data-band-figure data-whole-line className="whitespace-nowrap font-semibold tabular-nums text-ink">{head.figure}</span></> : null}
       </p>
       <div role="img" aria-label={label} className="relative h-[8px] rounded-full bg-track">
         {end > start ? <span data-band className="absolute inset-y-0 min-w-[2px] rounded-full bg-series-1" style={{ left: percent(start), width: percent(end - start) }} /> : null}

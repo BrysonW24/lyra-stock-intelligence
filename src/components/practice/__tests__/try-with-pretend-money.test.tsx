@@ -69,6 +69,12 @@ describe('the first tap', () => {
     expect(buyButton(sheet)?.textContent).toBe('Buy 7 with pretend money');
   });
 
+  it('says the practice cash there is before the trade, which after the first one is not what it opened with', async () => {
+    expect((await open()).getByText('From A$10,000, after the price and its costs')).toBeTruthy();
+    cleanup();
+    expect((await open({ ...OFFER, account: 'USD', rate: null, cash: 4055.2 })).getByText('From US$4,055, after the price and its costs')).toBeTruthy();
+  });
+
   it('gives the cost of changing money its own line, and none when no money is changed', async () => {
     const sheet = await open({ ...OFFER, sizes: [size(1000, 7, 911.19, { currencyCost: 1.82 })] });
     expect(sheet.getByText('Currency cost').closest('li, div')!.parentElement!.textContent).toContain('A$1.82');
@@ -194,6 +200,23 @@ describe('the second tap', () => {
     const sheet = within(await screen.findByRole('dialog', { name: 'Try it with pretend money' }));
     expect(await sheet.findByText(`${expected} on Wednesday`)).toBeTruthy();
     expect(sheet.queryByText(/Your goal card showed/)).toBeNull();
+  });
+
+  it.each([
+    [{ priceAt: '2026-12-23T19:30:00Z' }, 'Your goal card showed US$84.10 (+1.1%) as the close of Wed 23 Dec. The price here is from Wed 23 Dec, 14:30 New York.'],
+    [{ priceAt: '2026-12-23T14:30:00Z', priceFinal: true }, "Your goal card showed US$84.10 (+1.1%) as the close of Wed 23 Dec. The price here is another read of the same close."],
+    [{ priceAt: '2026-12-23T20:30:00Z' }, 'Your goal card showed US$84.10 (+1.1%) as the close of Wed 23 Dec. The price here is another read of the same close.'],
+    [{ priceDay: '2026-12-24', priceAt: '2026-12-24T15:30:00Z' }, 'Your goal card showed US$84.10 (+1.1%) on Wed 23 Dec.'],
+  ])('says how the price here stands to the close on the goal card: %o', async (from, said) => {
+    const idea = { symbol: 'NWR', company: 'Northwind Robotics', price: { value: 84.1, currency: 'USD', change: 1.1, at: '2026-12-23T20:30:00.000Z' }, priced: { on: '2026-12-23', source: 'Yahoo Finance' },
+      cost: null, record: null, reasons: [], risks: [], cautions: [], sources: [] };
+    render(<GoalNextIdea read={{ state: 'idea', idea }} twoTaps trying={false} cannotTry={null} />);
+    answers.push({ body: { ...OFFER, price: 84.6, dayChangePct: 1.7, ...from } });
+    fireEvent.click(screen.getByRole('button', { name: 'Try it with pretend money' }));
+    const sheet = within(await screen.findByRole('dialog', { name: 'Try it with pretend money' }));
+    expect((await sheet.findByText(/Your goal card showed/)).textContent?.replace(/\u00a0/g, ' ')).toContain(said);
+    // The last bar's own start is never given as the time of a close.
+    expect(sheet.queryByText(/15:30/)).toBeNull();
   });
 
   it.each([1.1, 0.4])('keeps the goal card snapshot distinct from a practice quote moving %s percent', async (change) => {
@@ -523,7 +546,7 @@ describe('the second tap', () => {
     const sheet = await open();
     answers.push({ body: { ...BOUGHT, checks: null } });
     fireEvent.click(buyButton(sheet)!);
-    expect(await sheet.findByText('This copy of Lyra keeps it until it restarts.')).toBeTruthy();
+    expect(await sheet.findByText('It is saved on this device.')).toBeTruthy();
     expect(sheet.queryByRole('link', { name: 'See it in Track Record' })).toBeNull();
   });
 });

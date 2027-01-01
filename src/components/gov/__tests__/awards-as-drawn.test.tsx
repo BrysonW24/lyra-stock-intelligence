@@ -22,8 +22,9 @@ const AWARDS = [
   award('c', 'FEIM', 314_000, '2026-04-13'), award('d', 'UMAC', 6_000, '2026-08-27'), award('e', 'RCAT', 500, '2025-12-29'),
 ];
 const THEMES = { 'defence-drones': 'Defence & Drones', 'power-grid': 'Power Grid', 'space-economy': 'Space Economy' };
-const show = (extra: Partial<ComponentProps<typeof GovAwardsView>> = {}) =>
-  render(<GovAwardsView awards={AWARDS} companies={{ AMSC: 'American Superconductor', FEIM: 'Frequency Electronics' }} themes={THEMES} watchThemes={Object.keys(THEMES)} readStatus="complete" fetchedAt={NOW.toISOString()} {...extra} />);
+const page = (extra: Partial<ComponentProps<typeof GovAwardsView>> = {}) =>
+  <GovAwardsView awards={AWARDS} companies={{ AMSC: 'American Superconductor', FEIM: 'Frequency Electronics' }} themes={THEMES} watchThemes={Object.keys(THEMES)} readStatus="complete" fetchedAt={NOW.toISOString()} {...extra} />;
+const show = (extra: Partial<ComponentProps<typeof GovAwardsView>> = {}) => render(page(extra));
 
 /** Forty finished days ending on Wednesday 23 Dec, as /api/holdings/closes sends them, up 1% on the last. */
 function closesOf() {
@@ -142,8 +143,29 @@ describe('who is winning them', () => {
     expect(closesRead).toHaveBeenCalledWith('AMSC,FEIM,RCAT,UMAC', '1y');
     await settle();
     expect(winners().textContent).toContain('Prices could not be read just now.');
+    // What failed is said first, Try again comes straight after it, then the rest of the companies.
+    expect(winners().textContent).toContain('Prices could not be read just now.Try againShow all 4 companies');
     expect(winners().textContent).not.toContain('Lines show 30 days');
     expect(document.body.textContent).not.toContain('Prices: Yahoo Finance');
+  });
+
+  it('says only some prices could not be read when a company joins and its read fails, and never beside a price it has', async () => {
+    closesRead.mockResolvedValueOnce({ AMSC: closesOf() });
+    const { rerender } = show({ awards: AWARDS.slice(0, 2) });
+    await settle();
+    expect(winners().textContent).not.toContain('could not be read');
+    rerender(page({ awards: AWARDS.slice(0, 3) }));
+    await settle();
+    expect(closesRead).toHaveBeenLastCalledWith('FEIM', '1y');
+    expect(winners().textContent).toContain('Some prices could not be read just now.');
+    expect(within(winners()).getByRole('button', { name: 'Try again to read the prices' })).toBeTruthy();
+    const opened = (at: number) => {
+      fireEvent.click(within(winners()).getAllByRole('listitem')[at]!.querySelector('button')!);
+      return screen.getByRole('region', { name: /'s contracts$/ }).textContent;
+    };
+    expect(opened(0)).not.toContain('could not be read');
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(opened(1)).toContain('Prices could not be read just now.');
   });
 
   it('shows the three largest and offers the rest', () => {
@@ -222,7 +244,7 @@ describe('a contract opened', () => {
   const openLargest = () => fireEvent.click(document.querySelector<HTMLElement>('[data-award="usa-a"]')!);
 
   it('sets its amount against a year of the company\'s sales, and says whose figure that is and which year', () => {
-    show({ sales: { AMSC: { usd: 223_000_000, yearTo: '2026-03-31' } } });
+    show({ awards: AWARDS.map((one) => ({ ...one, endDate: '2026-09-23' })), sales: { AMSC: { usd: 223_000_000, yearTo: '2026-03-31' } } });
     openLargest();
     const view = screen.getByRole('group', { name: 'Power works a' });
     expect(view.textContent).toContain('Against a year of its sales');
@@ -231,6 +253,15 @@ describe('a contract opened', () => {
     expect(view.textContent).toContain('Sales: company filings, year to 31 Mar 2026');
     // Then its company's other contracts, on the same line of days.
     expect(within(view).getByRole('region', { name: "AMSC's contracts" }).querySelectorAll('[data-date-dot]')).toHaveLength(2);
+  });
+
+  it('leaves the bar out where the record gives no end date, and says why', () => {
+    show({ sales: { AMSC: { usd: 223_000_000, yearTo: '2026-03-31' } } });
+    openLargest();
+    const view = screen.getByRole('group', { name: 'Power works a' });
+    expect(view.textContent).toContain('Its record does not give both a start and an end date, so it is not set against a year of sales.');
+    expect(view.querySelector('[data-range-bar]')).toBeNull();
+    expect(view.textContent).not.toContain('Sales:');
   });
 
   it('leaves the bar out where Lyra holds no sales, never guessed', () => {
@@ -268,6 +299,28 @@ describe('the figures', () => {
     expect(amountWithCode({ ...own[0]!, amountUsd: undefined })).toBe('US$3M');
   });
 
+  it('says how many a finished search found where only the largest are listed', () => {
+    show({ foundCounts: { AMSC: 48, FEIM: 1 } });
+    expect(winners().textContent).toContain('US$5.0M · 2 largest of 48 contracts');
+    expect(winners().textContent).toContain('US$314K · 1 contract');
+    expect(document.body.textContent).not.toContain('may be missing');
+    fireEvent.click(document.querySelector<HTMLElement>('[data-winners] li > button')!);
+    expect(screen.getByRole('region', { name: "AMSC's contracts" }).textContent).toContain('2 largest of 48 contracts · US$5.0M in reported award amounts');
+  });
+
+  it('says on an opened company how many more contracts have nothing committed, and nothing where there are none', () => {
+    show({ emptyCounts: { AMSC: 1, FEIM: 2 } });
+    expect(document.body.textContent).not.toContain('nothing committed');
+    const row = (symbol: string) => [...document.querySelectorAll<HTMLElement>('[data-winners] li > button')].find((each) => each.textContent!.includes(symbol))!;
+    fireEvent.click(row('AMSC'));
+    const card = screen.getByRole('region', { name: "AMSC's contracts" });
+    expect(card.textContent).toContain('1 more contract has nothing committed on record.');
+    expect(card.textContent).toContain('2 contracts · US$5.0M in reported award amounts');
+    cleanup();
+    show({ emptyCounts: { FEIM: 2 } });
+    expect(document.body.textContent).not.toContain('nothing committed');
+  });
+
   it('adds up what has an amount, and says nothing where nothing has', () => {
     const none = award('x', 'AMSC', 0, '2026-01-01', { amountUsd: null });
     expect(totalOf([AWARDS[0]!, none])).toBe(4_600_000);
@@ -279,10 +332,13 @@ describe('the figures', () => {
 
   it('keeps a small share from reading as nought, and says one over a year of sales', () => {
     const sales = { usd: 1_000_000_000, yearTo: '2026-03-31' };
-    expect(againstSales(AWARDS[0]!, sales)!.words).toBe('Under 1% of US$1.0B');
-    expect(againstSales(AWARDS[0]!, { ...sales, usd: 2_300_000 })!.words).toBe('200% of US$2.3M');
-    expect(againstSales(AWARDS[0]!, { ...sales, usd: 0 })).toBeNull();
-    expect(againstSales({ ...AWARDS[0]!, amountUsd: null }, sales)).toBeNull();
+    const dated = { ...AWARDS[0]!, endDate: '2026-09-23' };
+    expect(againstSales(dated, sales)!.words).toBe('Under 1% of US$1.0B');
+    expect(againstSales(dated, { ...sales, usd: 2_300_000 })!.words).toBe('200% of US$2.3M');
+    expect(againstSales(dated, { ...sales, usd: 0 })).toBeNull();
+    expect(againstSales({ ...dated, amountUsd: null }, sales)).toBeNull();
+    // No end, an end before the start, or no start: no period to state, so no comparison.
+    for (const undated of [{}, { endDate: '2025-01-01' }, { date: '1970-01-01', endDate: '2026-09-23' }]) expect(againstSales({ ...AWARDS[0]!, ...undated }, sales)).toBeNull();
   });
 
   it('runs the line past the day it was read for work still to start, and names days on a short one', () => {

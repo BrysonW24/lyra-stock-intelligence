@@ -85,7 +85,8 @@ describe('renderVoiceFraming + slack integration', () => {
     for (const voice of VOICE_IDS) {
       const text = buildSlackTextForEvent(event(), { voice });
       expect(text).toContain('*NVDA oversold-recovery signal*');
-      expect(text).toContain('> *Relevance:* 85/100');
+      expect(text).toContain('> *Why:* score crossed 80 with volume 2.4x average');
+      expect(text).not.toContain('Relevance');
       expect(text).toContain(':dart: *Signal*');
     }
   });

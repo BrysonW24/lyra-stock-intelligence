@@ -65,7 +65,7 @@ export default async function TickerNewsPage(props: NewsPageProps) {
     : [];
   return (
     <AppShell data={data}>
-      <div className="grid gap-[12px] pb-28 xl:pb-6" data-testid="in-the-news">
+      <div className="grid gap-[12px] pb-28 xl:pb-6" data-follows-text data-testid="in-the-news">
         {/* Back is not loaded ahead of a tap: the name may be the reader's own. */}
         <PageHeader title={company ?? symbol} sub={`${symbol} · in the news`} mark={<LogoTile symbol={symbol} />} backHref={`/tickers/${encodeURIComponent(symbol)}`} backPrefetch={false} />
         {real ? (

@@ -1,7 +1,0 @@
-{
-  "title": "Fund move evidence regression",
-  "highlights": [
-    "A fictional filing regression checks that missing current shares do not become an exit and that dated SEC links and unknown trade dates remain explicit."
-  ],
-  "bump": "patch"
-}

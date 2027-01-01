@@ -28,13 +28,27 @@ const OWN: Record<string, number> = {
   // Back on how a fair-value estimate was worked out returns to the name it is about, and so does Back while it loads.
   'app/tickers/[symbol]/fair-value/page.tsx': 1,
   'components/tickers/FairValueHead.tsx': 1,
+  // Back on what Lyra has read about a name returns to it.
+  'components/tickers/EvidenceHead.tsx': 1,
+  // Back on First and newest returns to the name it is about, and so does Back while it loads.
+  'app/tickers/[symbol]/first-and-newest/page.tsx': 1,
+  'components/tickers/FirstNewestHead.tsx': 1,
   // Back on a name's news returns to it.
   'app/tickers/[symbol]/news/page.tsx': 1,
   // The same Back while that page loads.
   'components/tickers/InTheNewsHead.tsx': 1,
+  // Back on a stock against its industry, and the same Back while it loads.
+  'app/tickers/[symbol]/industry/page.tsx': 1,
+  'components/tickers/AgainstIndustryHead.tsx': 1,
+  // Back on who a stock is compared with, and the same Back while it loads.
+  'app/tickers/[symbol]/counted/page.tsx': 1,
+  'components/tickers/CountedHead.tsx': 1,
   // Back on All coverage, and the same Back while it loads.
   'app/tickers/[symbol]/coverage/page.tsx': 1,
   'components/tickers/CoverageHead.tsx': 1,
+  // Back on a company's supply record, the same Back while it loads, and the row to the company at its other end.
+  'components/tickers/SuppliersAndCustomers.tsx': 2,
+  'components/tickers/SupplyRecordHead.tsx': 1,
   // A story opened from the ticker page goes back to that name.
   'app/intelligence/[story]/page.tsx': 1,
   'components/TickerDetail.tsx': 1,
@@ -98,6 +112,8 @@ const OWN: Record<string, number> = {
 
 /** The same list for everyone, so a prefetch says nothing about the reader. */
 const PUBLIC: Record<string, number> = {
+  // The scan's own names with no new price: the same for every reader. Not prefetched either.
+  'components/radar/LatePrices.tsx': 1,
   // The names talked about more than usual, counted for everyone alike.
   'components/simple/TalkedAbout.tsx': 1,
   // Lyra's own past signals, the same rows for everyone.
@@ -276,4 +292,10 @@ describe('links to ticker pages', () => {
     expect(tags.filter((tag) => !drawsNoPrefetch(tag))).toEqual([]);
     expect(tags.length).toBeGreaterThan(0);
   });
+});
+
+it('does not load Compare ahead of a tap when its address names a stock', () => {
+  const drawn = (href: string) => renderToStaticMarkup(createElement(PlainRow, { name: 'Compare side by side', href }));
+  expect(drawn('/comparison?name=NWR')).toContain('data-prefetch="false"');
+  expect(drawn('/comparison')).toContain('data-prefetch="undefined"');
 });

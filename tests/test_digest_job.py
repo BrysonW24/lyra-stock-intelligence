@@ -16,6 +16,7 @@ import pytest
 
 from workers.stock_scanner import digest_job
 from workers.stock_scanner.config import Settings
+from workers.stock_scanner.models import PortfolioPosition
 from workers.stock_scanner.notification_dispatch import DispatchResult
 from workers.stock_scanner.supabase_repo import SupabaseRepository
 
@@ -164,6 +165,16 @@ class TestSendDigests:
         assert [c["notification_type"] for c in calls] == ["weekly_report"]
         assert sent == 1
         assert all(a["symbol"] is None for a in repo.saved_alerts)
+
+    def test_holdings_with_no_price_leave_the_weekly_report_as_it_was(self, monkeypatch):
+        calls = _capture(monkeypatch)
+        held = FakeRepo()
+        held.load_portfolio_positions = lambda user_id: [PortfolioPosition(id="p1", symbol="NVDA", quantity=1, average_buy_price=100, brokerage_fee=0, purchase_date="2026-01-05")]
+        held.first_close_at_or_after = held.latest_close = lambda *_: None
+        for repo in (FakeRepo(), held):
+            digest_job.send_digests(repo, dispatch_settings(), now=FRIDAY)
+        assert calls[0]["body"] == calls[1]["body"]
+        assert "positions_measured" not in calls[1]["payload"]
 
     def test_a_reader_with_the_weekly_off_keeps_fridays_digest_and_one_with_the_digest_off_keeps_the_weekly(self, monkeypatch):
         calls = _capture(monkeypatch)

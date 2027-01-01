@@ -105,7 +105,7 @@ function Since({ changePct }: { changePct: number }) {
  * latest close, and the cash with what the share has done since. Tapping it opens the reader's reason with Undo beside
  * it. An undone trade keeps its cash, says Undone, and does not open.
  */
-export function TradeRow({ log, company, open, onToggle, since, room, range, undo }: {
+export function TradeRow({ log, company, open, onToggle, since, room, range, undo, practised = null }: {
   log: TradeLog;
   company?: string;
   open: boolean;
@@ -117,6 +117,8 @@ export function TradeRow({ log, company, open, onToggle, since, room, range, und
   range: LineRange | null;
   /** The way to undo it, beside the reason's own buttons. */
   undo: ReactNode;
+  /** The practice trade that came before this one, under the row (PractisedFirst.tsx). */
+  practised?: ReactNode;
 }) {
   const applied = log.status === 'applied';
   const currency = tradeCurrency(log.symbol, log.currency);
@@ -130,13 +132,14 @@ export function TradeRow({ log, company, open, onToggle, since, room, range, und
   return (
     <li data-trade={log.id} className="border-b border-line last:border-b-0">
       {/* A long amount takes a line of its own, at the right, where the row has no room beside the words for it. */}
-      <div className="relative flex min-h-[64px] flex-wrap items-center gap-x-[12px] gap-y-[2px] py-[10px]">
+      <div data-fact-row className="relative flex min-h-[64px] flex-wrap items-center gap-x-[12px] gap-y-[2px] py-[10px]">
         <LogoTile symbol={log.symbol} name={company} />
         {/* The press area is the whole row, not the words: static and transform-none undo the 44px area a touch screen
             gives every button (globals.css). The words' own box fills the row inside its padding, 44px, even on one line. */}
         {applied ? (
           <button
             type="button"
+            data-row-words
             aria-expanded={open}
             aria-label={`${log.side.toUpperCase()} ${log.symbol} ${formatShares(Math.abs(log.quantity_delta))} shares at ${tradePrice(log)}, ${tradeDate(log)}, reason`}
             onClick={onToggle}
@@ -144,13 +147,13 @@ export function TradeRow({ log, company, open, onToggle, since, room, range, und
           >
             {words}
           </button>
-        ) : <div className="min-w-0 flex-[1_1_96px]">{words}</div>}
+        ) : <div data-row-words className="min-w-0 flex-[1_1_96px]">{words}</div>}
         {room ? (
           <span data-line-room className="flex h-[24px] w-[44px] shrink-0 max-[359px]:hidden">
             {since ? <Spark values={since.points} range={range} /> : null}
           </span>
         ) : null}
-        <span className="ml-auto text-right">
+        <span data-row-figure className="ml-auto text-right">
           <span data-cash className={`block text-body font-semibold tabular-nums text-ink ${known(currency) ? 'whitespace-nowrap' : 'max-w-[45vw]'}`}>
             {Number.isFinite(log.cash_delta) ? (
               <>{log.cash_delta < 0 ? '-' : log.cash_delta > 0 ? '+' : ''}<span>{cashAmount(Math.abs(log.cash_delta), currency)}</span></>
@@ -169,6 +172,7 @@ export function TradeRow({ log, company, open, onToggle, since, room, range, und
           </div>
         </div>
       ) : null}
+      {practised}
     </li>
   );
 }

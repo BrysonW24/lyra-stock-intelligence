@@ -14,8 +14,9 @@
  * Portfolio's pictures (portfolio-v3.html) close the file: marks on your line with the label a touch opens,
  * a tile a holding, dates along a line, and a dot a check.
  */
-import { Fragment, useId, type CSSProperties, type MouseEvent } from 'react';
+import { Fragment, useId, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
 import Link from 'next/link';
+import { CircleDollarSign } from 'lucide-react';
 import { SKELETON } from '@/components/phone/Figure';
 import { loadsAhead } from '@/components/kitLink';
 import { LogoTile } from '@/components/LogoTile';
@@ -237,7 +238,7 @@ export function LinesChart({
  * dark part, as explore-emerging-winners-v3.html draws "Ranked" beside "Not ranked".
  * A `DayMark` names the days of a `DatesLine` ("Tonight", "An edition", "None").
  */
-export type ChartKey = { name: string; value?: string } & ({ slot: SeriesSlot | StatusTone | DayMark | 'index' | 'own' | 'ring' } | { slot: 'number'; number: number });
+export type ChartKey = { name: string; value?: string } & ({ slot: SeriesSlot | StatusTone | DayMark | 'index' | 'own' | 'ring' | 'coin' } | { slot: 'number'; number: number });
 
 /**
  * A day that stands for itself on a `DatesLine`, not for a holding, as explore-briefing-v3.html draws a week of
@@ -267,12 +268,14 @@ export function ChartKeys({ keys, label }: { keys: ChartKey[]; label: string }) 
             <NumberDot number={key.number} />
           ) : slot === 'index' ? (
             <span aria-hidden className="w-[16px] shrink-0 border-t-2 border-dashed border-ink-3" />
+          ) : slot === 'coin' ? (
+            <DividendCoin small />
           ) : slot === 'ring' ? (
             <span aria-hidden data-key-ring className="h-[12px] w-[12px] shrink-0 rounded-full border-[3px] border-ink bg-panel" />
           ) : (
             <span aria-hidden className={`${key.slot === 'own' ? ownDot : 'h-[10px] w-[10px]'} shrink-0 rounded-full ${key.slot === 'own' ? 'bg-ink' : isStatus(key.slot) ? STATUS[key.slot] : isDayMark(key.slot) ? DAY_MARK[key.slot] : look(key.slot as SeriesSlot).bg}`} />
           )}
-          <span className={slot === 'index' || slot === 'number' || isStatus(slot) || isDayMark(slot) ? undefined : 'font-semibold text-ink'}>{name}</span>
+          <span className={slot === 'index' || slot === 'number' || slot === 'coin' || isStatus(slot) || isDayMark(slot) ? undefined : 'font-semibold text-ink'}>{name}</span>
           {value ? <span className="tabular-nums">{value}</span> : null}
         </li>
         );
@@ -284,8 +287,10 @@ export function ChartKeys({ keys, label }: { keys: ChartKey[]; label: string }) 
 /**
  * One bar of `MoveBars`: `value` sets its side and length, `text` is the figure as printed ("+A$410", "-1.4%").
  * `plain` draws the bar and its figure in grey, for a figure that prints as nought or cannot be vouched for.
+ * `lead` is a small mark before the name, such as a company's logo, and `picked` tints the row the others are set against, both as
+ * stock-against-industry-v3.html draws them.
  */
-export type MoveBar = { name: string; value: number; text: string; slot?: SeriesSlot; plain?: boolean };
+export type MoveBar = { name: string; value: number; text: string; slot?: SeriesSlot; plain?: boolean; lead?: ReactNode; picked?: boolean };
 
 /**
  * Bars that run up and down from one line, as the renders draw "What moved your portfolio today" and "Biggest
@@ -308,12 +313,13 @@ export function MoveBars({ rows, label, words = false, whole = false }: { rows: 
   const nought = span > 0 ? (fall / span) * 100 : 0;
   return (
     <ul aria-label={label} className={`grid gap-x-[8px] gap-y-[4px] text-sub ${words ? 'grid-cols-[96px_minmax(0,1fr)_minmax(64px,auto)]' : 'grid-cols-[84px_minmax(0,1fr)_minmax(64px,auto)]'}`}>
-      {shown.map(({ name, value, text, slot, plain }) => {
+      {shown.map(({ name, value, text, slot, plain, lead, picked }) => {
         const width = span > 0 ? (Math.abs(value) / span) * 100 : 0;
         const tone = plain ? 'text-ink' : value > 0 ? 'text-positive' : value < 0 ? 'text-negative-soft' : 'text-ink';
         return (
-          <li key={name} className="col-span-full grid min-h-[28px] grid-cols-subgrid items-center">
+          <li key={name} data-pair-row data-picked={picked || undefined} className={`col-span-full grid min-h-[28px] grid-cols-subgrid items-center${picked ? ' rounded-[4px] bg-blue-tint' : ''}`}>
             <span className="inline-flex min-w-0 items-center gap-[6px] font-semibold text-ink">
+              {lead}
               {slot === undefined ? null : <span aria-hidden className={`h-[10px] w-[10px] shrink-0 rounded-full ${look(slot).bg}`} />}
               {whole ? <span className="min-w-0 break-words">{name}</span> : <span className="truncate" title={name}>{name}</span>}
             </span>
@@ -590,6 +596,7 @@ const PRESS_AREA =
  * top half of the plot, over it in the lower half. They sit in a row across the plot, beside the mark and not inside
  * it: the room either side of them is shared in the mark's own proportion, so they stay over the mark, never leave the
  * plot, and a long line wraps at the plot's width (Lyra-marketing, 24 Dec 2026: at 320 they ran off the card).
+ * The plot is `isolate`: the words are over everything in it, and never over a bar that stays in view as the page moves.
  */
 export function MarkWords({ left, down, title, detail }: { left: number; down: number; title: string; detail?: string }) {
   const under = down < 50;
@@ -642,6 +649,8 @@ export function AgainstIndexChart({
   pins = [],
   openPin = null,
   onPin,
+  pinWords = true,
+  over,
   wash = true,
 }: {
   own: Array<number | null>;
@@ -652,6 +661,10 @@ export function AgainstIndexChart({
   pins?: ChartPin[];
   openPin?: number | null;
   onPin?: (pin: number | null) => void;
+  /** `false` draws no words beside the open mark, where the page opens a panel with them under the chart. */
+  pinWords?: boolean;
+  /** Anything else drawn in the plot, placed by percent of its width: a split's upright line, its tag in the 40px left above. */
+  over?: ReactNode;
   /** `false` leaves the space between the lines bare, on a page that takes neither side (`MoneyPairChart`). */
   wash?: boolean;
 }) {
@@ -714,8 +727,8 @@ export function AgainstIndexChart({
     return dots.reduce((best, dot) => (away(dot) < away(best) ? dot : best)).place;
   };
   return (
-    <div className="pb-[24px] pr-[48px]">
-      <div className="relative h-[112px]">
+    <div className={`pb-[24px] pr-[48px] ${over ? 'pt-[40px]' : ''}`}>
+      <div className="relative isolate h-[112px]">
         <svg role="img" aria-label={label} viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 h-full w-full overflow-visible">
           {between ? (
             <defs>
@@ -746,6 +759,7 @@ export function AgainstIndexChart({
           </span>
         ))}
         <FootDays days={days} />
+        {over}
         {inOrder.map(({ pin, place }) => {
           const value = own[pin.at];
           if (!finite(value)) return null;
@@ -754,7 +768,7 @@ export function AgainstIndexChart({
           const open = openPin === place;
           const words = pin.detail ? `${pin.title}, ${pin.detail}` : pin.title;
           const target = 'grid h-[44px] w-[44px] place-items-center';
-          const shape = pin.number !== undefined ? <NumberDot number={pin.number} /> : pin.kind ? <PinShape kind={pin.kind} /> : null;
+          const shape = pin.number !== undefined ? <NumberDot number={pin.number} on={open} /> : pin.kind ? <PinShape kind={pin.kind} /> : null;
           return (
             <Fragment key={`${pin.kind ?? pin.number}-${pin.at}-${place}`}>
               {onPin && pin.number !== undefined ? (
@@ -780,7 +794,7 @@ export function AgainstIndexChart({
                   <span className={target}>{shape}</span>
                 )}
               </span>
-              {open ? <MarkWords left={left} down={down} title={pin.title} detail={pin.detail} /> : null}
+              {open && pinWords ? <MarkWords left={left} down={down} title={pin.title} detail={pin.detail} /> : null}
             </Fragment>
           );
         })}
@@ -1014,23 +1028,37 @@ export type PinKind = 'buy' | 'sell' | 'dividend' | 'results' | 'insider';
  * list of figures, so a mark always sits on its true date. `title` is the label's bold line ("Bought · 3 Nov
  * 2024") and `detail` the line under it ("20 NVDA at US$141.20"). A mark has a `kind`, drawn as that kind's
  * shape, or a `number`, drawn as a numbered dot whose number leads the matching row in a list under the
- * chart (`NumberDot`), as ticker-v3.html draws What is new.
+ * chart (`NumberDot`), as ticker-v3.html draws What is new. `href` is what the mark came from, for the caller to
+ * link once it is open: the mark itself only opens its words.
  */
-export type ChartPin = { at: number; title: string; detail?: string } & ({ kind: PinKind; number?: undefined } | { number: number; kind?: undefined });
+export type ChartPin = { at: number; title: string; detail?: string; href?: string } & ({ kind: PinKind; number?: undefined } | { number: number; kind?: undefined });
 
 /**
  * A number on an ink dot, 20px: the mark on the line and the same mark at the start of its row, so a reader
  * can match the two. One or two digits. It is silent: the row's words, or the mark's button, say the number.
+ * `on` rings the one that is open, on the line and at the top of its panel (mockups/company-page-dots-v3.html).
  */
-export function NumberDot({ number }: { number: number }) {
+export function NumberDot({ number, on = false }: { number: number; on?: boolean }) {
   return (
-    <span aria-hidden data-number-dot={number} className="grid h-[20px] min-w-[20px] shrink-0 place-items-center rounded-full border-2 border-panel bg-ink px-[2px] text-small font-semibold leading-none tabular-nums text-panel">
+    <span aria-hidden data-number-dot={number} data-keeps-size className={`grid h-[20px] min-w-[20px] shrink-0 place-items-center rounded-full border-2 border-panel bg-ink px-[2px] text-small font-semibold leading-none tabular-nums text-panel ${on ? 'ring-[3px] ring-blue' : ''}`}>
       {number}
     </span>
   );
 }
 
 const PIN_WORD: Record<PinKind, string> = { buy: 'Bought', sell: 'Sold', dividend: 'Dividend', results: 'Results', insider: 'Insider buying' };
+
+/**
+ * A dividend on the row under a chart (mockups/company-page-dots-v3.html): a coin, 28px, or `small` in the legend. `on` rings
+ * the one that is open. It is silent: its button or the legend's word says what it is.
+ */
+export function DividendCoin({ on = false, small = false }: { on?: boolean; small?: boolean }) {
+  return (
+    <span aria-hidden data-coin className={`grid shrink-0 place-items-center rounded-full border border-line-strong bg-panel text-ink-2 ${small ? 'h-[20px] w-[20px]' : 'h-[28px] w-[28px]'} ${on ? 'ring-[3px] ring-blue' : ''}`}>
+      <CircleDollarSign className={small ? 'h-[12px] w-[12px]' : 'h-[16px] w-[16px]'} />
+    </span>
+  );
+}
 
 /**
  * A mark's shape, 12px, in ink: a triangle pointing up for a buy and down for a sale, a filled dot for a
@@ -1119,7 +1147,7 @@ export function HoldingTiles({ tiles, label }: { tiles: HoldingTile[]; label: st
   const range = oneScale(tiles.map(({ values }) => values));
   const waits = tiles.some(({ reading, values }) => reading && !values);
   const list = (
-    <ul aria-label={label} aria-busy={waits || undefined} className="grid grid-cols-2 gap-[8px]">
+    <ul data-strip aria-label={label} aria-busy={waits || undefined} className="grid grid-cols-2 gap-[8px]">
       {tiles.map(({ symbol, company, since, sinceTone, price, day, dayTone = 'flat', values, reading = false, start, days, note, slot, href, onOpen, openKey }, place) => {
         const inside = (
           <>

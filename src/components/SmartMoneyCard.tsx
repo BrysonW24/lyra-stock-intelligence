@@ -8,10 +8,12 @@ import { DataMark } from '@/components/phone/DataLabel';
 import { Beside, OPENED_COLUMN, useBeside, useCursorBeside } from '@/components/radar/Beside';
 import { LineRoom, LinedList } from '@/components/radar/LinedList';
 import { ClosesPrice } from '@/components/radar/OpenedPrice';
+import { RetryPrices } from '@/components/radar/RetryPrices';
 import { useRowCloses } from '@/components/radar/useRowCloses';
 import { Action, HeadlineFigure, HeadlineRow, ListCard, Notice, PlainRow, TickerRow } from '@/components/ScreenKit';
 import { ChartKeys, DatesLine, oneScale, percentFromStart } from '@/components/ScreenKitCharts';
 import { Chips, PageHeader } from '@/components/ScreenKitForms';
+import { atLeast, oneOf, useKeptChoice } from '@/components/use-kept-choice';
 import { safeSourceUrl } from '@/components/SourceLink';
 import { ScoreLabel } from '@/components/track-record/ScoreLabel';
 import { localDayIso, withWeekday } from '@/lib/local-day';
@@ -40,6 +42,7 @@ const HELD_OPEN = '\u00a0';
 
 /** Events shown before "Show older". */
 const PAGE = 10;
+const keptChoice = oneOf<string>(['all', 'mine', ...Object.keys(BACKER_KIND)]);
 
 /**
  * What names each event in the address: its ticker, the moment it surfaced and who backed it. One headline can name two
@@ -180,8 +183,10 @@ export function SmartMoneyCard({ items: given = EXAMPLE_ROWS, live = false, book
   const beside = useBeside();
 
   const names = useBookSymbols(book);
-  const [choice, setChoice] = useState('all');
-  const [limit, setLimit] = useState(PAGE);
+  // Kept with the page's place in history, so Back from a company's page finds the list as it was left. The event
+  // open is in the address already: writing it there clears the entry, and the choices are put back on the next draw.
+  const [choice, setChoice] = useKeptChoice<string>('smart.choice', 'all', keptChoice);
+  const [limit, setLimit] = useKeptChoice('smart.limit', PAGE, atLeast(PAGE));
   const groups = (Object.keys(BACKER_KIND) as Backer[]).map((value) => ({
     value, label: BACKER_KIND[value],
     count: items.filter((item) => item.backer === value).length,
@@ -199,7 +204,7 @@ export function SmartMoneyCard({ items: given = EXAMPLE_ROWS, live = false, book
   const closes = useRowCloses(shown.filter(hasPrice).map((item) => item.ticker));
   const drawn = new Map(shown.filter(hasPrice).flatMap(({ ticker }) => (closes.rows[ticker] ? [[ticker, percentFromStart(closes.rows[ticker].line)] as const] : [])));
   const range = oneScale([...drawn.values()]);
-  const lines = shown.some(hasPrice) && closes.status !== 'failed';
+  const lines = shown.some(hasPrice) && (closes.status !== 'failed' || drawn.size > 0);
   // Both lines of a price keep their room while it is read, then say it was not. A name whose company is not confirmed has none to
   // wait for, and where the whole read failed the page says so once.
   const priceOf = (item: SmartMoneyItem) => {
@@ -259,6 +264,8 @@ export function SmartMoneyCard({ items: given = EXAMPLE_ROWS, live = false, book
       {newest || (shown.some(hasPrice) && closes.status === 'failed') ? (
         <p data-price-source className="text-small text-ink-3">{newest ? `Daily closes: Yahoo Finance, to ${withWeekday(newest)}` : 'The prices could not be read just now.'}</p>
       ) : null}
+      {newest && closes.status === 'failed' ? <p role="status" className="text-small text-ink-3">Some prices could not be read just now.</p> : null}
+      <RetryPrices again={closes.again} />
       {visible.length > limit && (
         <Action quiet wide onClick={() => setLimit((n) => n + PAGE)}>
           Show older

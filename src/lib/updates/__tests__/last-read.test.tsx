@@ -11,7 +11,7 @@ const store = vi.hoisted(() => ({ loadLatestRead: vi.fn(), loadFacts: vi.fn() })
 const database = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/supabase/server', () => ({ createSupabaseServiceClient: database }));
 vi.mock('@/lib/updates/store', () => store);
-vi.mock('@/lib/updates/session-view', () => ({ sessionView: (facts: { session: string }) => ({ drawnFrom: facts.session }) }));
+vi.mock('@/lib/updates/session-view', () => ({ sessionView: (facts: { session: string }) => ({ drawnFrom: facts.session }), stillListed: (facts: unknown) => facts }));
 
 import { MarketReadView } from '@/components/updates/MarketReadView';
 import { forgetLastReadForTests, latestReadForPage } from '@/lib/updates/last-read';
@@ -108,7 +108,7 @@ describe('the last saved read, from the database', () => {
       expect(words(screen.getByRole('alert'))).toContain('The last published read could not be loaded.');
       expect(document.body.textContent).not.toContain('No read has been published');
       expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
-      expect(await load()).toEqual({ read: friday, figures: null, failed: { lastGoodAt: null, saved: true } });
+      expect(await load()).toEqual({ read: friday, figures: null, saved: true });
       expect(limit).toHaveBeenCalledTimes(2);
     } finally {
       vi.useRealTimers();
@@ -199,10 +199,12 @@ describe('the newer of the read this server holds and the database copy', () => 
     const check = () => latestReadForPage(minutesOn(120), saved, monday.session);
     const shown = { read: monday, figures: null, failed: { lastGoodAt: null, saved: true } };
     expect(await Promise.all([check(), check()])).toEqual([shown, shown]);
+    // The store answers again, behind the database: the copy stays, and nothing is failing any more.
+    const latest = { read: monday, figures: null, saved: true };
     store.loadLatestRead.mockResolvedValue(friday);
-    expect(await check()).toEqual(shown);
+    expect(await check()).toEqual(latest);
     store.loadLatestRead.mockResolvedValue(null);
-    expect(await check()).toEqual(shown);
+    expect(await check()).toEqual(latest);
     store.loadLatestRead.mockResolvedValue(monday);
     store.loadFacts.mockResolvedValue({ session: monday.session, hash: monday.factsHash, computedAt: monday.publishedAt });
     const current = await check();
@@ -238,7 +240,7 @@ describe('the newer of the read this server holds and the database copy', () => 
       cleanup();
     }
     expect(saved).toHaveBeenCalledTimes(1);
-    expect(await load(60)).toEqual({ read: monday, figures: null, failed: { lastGoodAt: null, saved: true } });
+    expect(await load(60)).toEqual({ read: monday, figures: null, saved: true });
     expect(saved).toHaveBeenCalledTimes(2);
     store.loadLatestRead.mockResolvedValue(monday);
     expect((await load(61)).failed).toBeUndefined();
@@ -346,6 +348,54 @@ describe('the newer of the read this server holds and the database copy', () => 
     store.loadLatestRead.mockRejectedValue(down);
     await latestReadForPage(minutesOn(1), saved);
     expect(saved).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe('a store that answers with an older read than the database', () => {
+  const thursday: PublishedRead = { ...friday, session: '2026-12-10', factsHash: 'thu', publishedAt: '2026-12-10T22:10:00Z' };
+  const draw = (latest: Awaited<ReturnType<typeof latestReadForPage>>) =>
+    render(<MarketReadView read={latest.read} failed={latest.failed} available now={SUNDAY} />);
+  const load = (saved: () => Promise<PublishedRead | null>, seconds = 0) =>
+    latestReadForPage(new Date(SUNDAY.getTime() + seconds * 1000), saved, friday.session);
+
+  it('shows the newer read with no word of a failed check and no Try again', async () => {
+    store.loadLatestRead.mockResolvedValue(thursday);
+    const latest = await load(async () => friday);
+    expect(latest).toEqual({ read: friday, figures: null, saved: true });
+    draw(latest);
+    expect(document.body.textContent).not.toContain('could not check');
+    expect(document.body.textContent).not.toContain('Saved read');
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    expect(screen.getByText('41 closed higher, 20 lower, 3 flat.')).toBeTruthy();
+  });
+
+  it('still says so when the database stops answering, and when the store does', async () => {
+    store.loadLatestRead.mockResolvedValue(thursday);
+    await load(async () => friday);
+    const away = async () => { throw new Error('database away'); };
+    draw(await load(away, 60));
+    expect(document.body.textContent).toContain('Lyra could not check for revisions.');
+    cleanup();
+    store.loadLatestRead.mockRejectedValue(down);
+    draw(await load(async () => friday, 120));
+    expect(document.body.textContent).toContain('Lyra could not check for revisions.');
+  });
+
+  it("asks the database again when the store holds an earlier version of the same day's read", async () => {
+    const final: PublishedRead = { ...friday, factsHash: 'fri-final', updatedAt: '2026-12-12T02:00:00Z' };
+    store.loadLatestRead.mockRejectedValueOnce(down).mockResolvedValue(friday);
+    const saved = vi.fn(async () => final);
+    expect((await load(saved)).failed).toEqual({ lastGoodAt: null, saved: true });
+    expect(await load(saved, 60)).toEqual({ read: final, figures: null, saved: true });
+    expect(saved).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the newer read this server holds, with its figures, when the database has none newer', async () => {
+    const held = await load(async () => null);
+    store.loadLatestRead.mockResolvedValue(thursday);
+    expect(await load(async () => thursday, 60)).toEqual(held);
+    expect(held.failed).toBeUndefined();
+    expect(held.figures?.view).toEqual({ drawnFrom: friday.session });
   });
 });
 

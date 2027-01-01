@@ -43,7 +43,7 @@ export function TelegramCommands({ bot }: { bot: string | null }) {
         <details key={group.name} open={i === 0} className="group rounded-control border border-line bg-panel">
           <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 p-3 [&::-webkit-details-marker]:hidden">
             <span className="min-w-0 flex-1">
-              <span className="font-semibold">{group.name}</span>
+              <span className="text-[15px] font-semibold">{group.name}</span>
               <span className="block text-sm text-ink-2">{group.hint}</span>
             </span>
             <span className="text-sm tabular-nums text-ink-2">{group.rows.length}</span>

@@ -1,0 +1,8 @@
+{
+  "title": "The year review leaves out a share with no price at the start of the year",
+  "highlights": [
+    "A share you held before the year began is left out when Lyra has no price for it from the first week, and the review says how many were left out.",
+    "When none of your shares has a price to measure from, the review says so. It no longer asks you to add your holdings."
+  ],
+  "bump": "patch"
+}

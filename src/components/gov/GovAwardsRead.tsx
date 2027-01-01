@@ -58,6 +58,8 @@ export async function GovAwardsRead({ title, data }: { title: string; data: Awai
       industries={Object.fromEntries(data.tickers.filter((t) => t.industry).map((t) => [t.symbol, t.industry]))}
       themes={Object.fromEntries(getThemes().map((theme) => [theme.slug, theme.name]))}
       watchThemes={[...new Set(getSmallCapCompanies().map(({ theme }) => theme))]}
+      searched={getSmallCapCompanies().map(({ symbol, name }) => ({ symbol, name }))}
+      noWeekHere={db === null}
       sales={sales}
       week={week}
       stockPages={Object.keys(pages).filter((symbol) => pages[symbol] === 'scanned')}
@@ -67,6 +69,8 @@ export async function GovAwardsRead({ title, data }: { title: string; data: Awai
       lastReadAt={awards.lastReadAt}
       missingRecipients={awards.missingRecipients}
       truncatedRecipients={awards.truncatedRecipients}
+      foundCounts={awards.foundCounts}
+      emptyCounts={awards.emptyCounts}
       liveAwardCount={awards.liveAwardCount}
       readStatus={awards.readStatus}
       recipientsSucceeded={awards.recipientsSucceeded}

@@ -1,7 +1,8 @@
 'use client';
 
 import { ChevronDown, X } from 'lucide-react';
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { useEffect, useId, useMemo, useRef, useState, useTransition } from 'react';
 import { Action, CompareTable, HeadlineFigure, ICON, ListCard, Notice, SourceLine } from '@/components/ScreenKit';
 import { ChartOutline, LinesChart, seriesLook, type SeriesSlot } from '@/components/ScreenKitCharts';
 import { SpanSwitch, TextField } from '@/components/ScreenKitForms';
@@ -10,20 +11,28 @@ import { TickerLogo } from '@/components/TickerLogo';
 import { hourlyMark } from '@/components/HourlyBarsMark';
 import { AsOfMark } from '@/components/tickers/AsOfMark';
 import { DataMark } from '@/components/phone/DataLabel';
+import { ComparePlaces } from '@/components/places/ComparePlaces';
+import { usePlaces } from '@/components/places/usePlaces';
+import { placesDay } from '@/components/places/words';
 import { SKELETON } from '@/components/phone/Figure';
 import { ScoreLabel } from '@/components/track-record/ScoreLabel';
 import { TAP } from '@/lib/tap';
 import type { DashboardData, SignalRow } from '@/types/scanner';
+import type { ComparedCompanies, UnreadFigures } from '@/lib/comparison-company';
 import { COMPARE_SPANS, SPAN_WORDS, compareFootDays, compareLines, type CompareSpan } from '@/lib/comparison-lines';
 import { loadLocalHoldings } from '@/lib/local-portfolio';
 import { besideAName, moveSession, moveWithDay } from '@/lib/home-words';
-import { dayLabel, localDayIso, noYear, sessionDayWords, withWeekday } from '@/lib/local-day';
+import { dayLabel, localDayIso, noYear, sessionDayWords, withWeekday, writtenDay } from '@/lib/local-day';
 import type { ClosesBySymbol } from '@/lib/portfolio-lines';
 import { scoreDayWords } from '@/lib/mark-price';
 import { listingOf, priceDaysWords, sharedCloseDay } from '@/lib/price-as-of';
+import { byTicker } from '@/lib/score-words';
+import { secTicker } from '@/lib/sec/identity';
 import { formatListingPrice, formatNumber, formatSignedNumber, formatSignedPercent } from '@/lib/format';
 import { holdingsKey } from '@/lib/request-holding-actions';
 import { requestHoldingCloses } from '@/lib/request-holding-closes';
+import { comparedDelta } from '@/lib/score-comparison';
+import type { Places } from '@/lib/research/places';
 
 /**
  * Compare names, as explore-comparison-v3.html draws it: the chosen names as rows under the field, each leading
@@ -31,8 +40,13 @@ import { requestHoldingCloses } from '@/lib/request-holding-closes';
  * from the same day; then the figures side by side. The score and what it is made of are one tap down, behind
  * "Scores and signals". A tap on a figure's name sorts the names by it.
  *
- * The lines are each name's daily closes, the record the stock page draws. Every other figure is the latest
- * scan's, as the engine computed it. A line is a company and not a gain or a loss, so it takes a series colour,
+ * Where Lyra's own scan runs, the score and its change come out of there to a card of their own, and under them is each
+ * name's place on all nine kinds of evidence (mockups/nine-factor-beside-score-v3.html). What is left one tap down is then
+ * "Signals". A place sorts nothing.
+ *
+ * The lines are each name's daily closes, the record the stock page draws. P/E, sales growth and operating margin are
+ * from each company's own filings (src/lib/comparison-company.ts). Every other figure is the latest scan's, as the
+ * engine computed it. A line is a company and not a gain or a loss, so it takes a series colour,
  * never green or red; the dashed line is the start, 0%.
  */
 
@@ -45,7 +59,7 @@ const known = (value: number | null | undefined): value is number => typeof valu
 /** The score as the page prints it, so two names that both read 80 are the same score. */
 const shownScore = (s: SignalRow) => (known(s.score) ? Math.round(s.score) : null);
 
-type Measure = { name: string; read: (s: SignalRow) => number | null; format: (value: number, s: SignalRow) => string; signed?: boolean };
+type Measure = { name: string; read: (s: SignalRow) => number | null; format: (value: number, s: SignalRow) => string; signed?: boolean; /** Why there is no figure, where that is known. */ none?: (s: SignalRow) => string | null };
 
 /** The day's move. A stored row whose move was not read holds NaN, never 0: it prints "-" and sorts last, and is not a flat day. */
 const dayChange = (s: SignalRow) => s.priceChange1d;
@@ -79,14 +93,14 @@ const FIGURES: Measure[] = [
 /** One tap down: the score and what it is made of. */
 const SCORES: Measure[] = [
   { name: 'Score', read: shownScore, format: (v) => `${v}` },
-  { name: 'Change in score', read: (s) => s.scoreDelta, format: (v) => formatSignedNumber(v, 0), signed: true },
+  { name: 'Change in score', read: comparedDelta, format: (v) => formatSignedNumber(v, 0), signed: true },
   { name: 'Momentum (RSI)', read: (s) => s.rsi, format: (v) => formatNumber(v, 1) },
   { name: 'Trend (MACD)', read: (s) => s.macdHistogram, format: (v) => formatSignedNumber(v, 2), signed: true },
 ];
 
 const cell = (m: Measure, s: SignalRow): { text: string; tone?: Tone } => {
   const value = m.read(s);
-  if (!known(value)) return { text: '-' };
+  if (!known(value)) return { text: m.none?.(s) ?? '-' };
   return { text: m.format(value, s), tone: m.signed ? signedTone(value) : undefined };
 };
 
@@ -97,7 +111,7 @@ function orderNames(names: SignalRow[], m: Measure, direction: 'ascending' | 'de
     const y = m.read(b);
     if (known(x) !== known(y)) return known(x) ? -1 : 1;
     if (known(x) && known(y) && x !== y) return direction === 'descending' ? y - x : x - y;
-    return a.symbol.localeCompare(b.symbol);
+    return byTicker(a, b);
   });
 }
 
@@ -117,7 +131,43 @@ function freeSlot(picks: Chosen[]): number {
 const inOrder = (symbols: string[]): Chosen[] => symbols.map((symbol, slot) => ({ symbol, slot }));
 const list = (names: string[]) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0] ?? '');
 
-export function ComparisonLab({ data }: { data: DashboardData }) {
+const NO_COMPANIES: ComparedCompanies = {};
+/** What the price is for the business behind it. No colour: a higher figure here is not a gain. */
+const companyFigures = (companies: ComparedCompanies): Measure[] => [
+  { name: 'P/E', read: (s) => companies[s.symbol]?.priceToProfit ?? null, format: (v) => formatNumber(v, 1), none: (s) => (companies[s.symbol]?.loss ? 'Loss' : null) },
+  { name: 'Sales growth', read: (s) => companies[s.symbol]?.salesGrowth ?? null, format: (v) => formatSignedPercent(v) },
+  { name: 'Operating margin', read: (s) => companies[s.symbol]?.operatingMargin ?? null, format: (v) => `${formatNumber(v, 1)}%` },
+];
+/** Asks the server again and keeps the names the reader picked, which a reload would lose. */
+function CompanyRetry({ unread }: { unread: UnreadFigures }) {
+  const router = useRouter();
+  const [asking, startAsking] = useTransition();
+  return (
+    <div aria-busy={asking || undefined} className="grid gap-[8px] border-t border-line py-[12px]">
+      <p role="status" className="text-sub text-ink-2">{unread} did not load.</p>
+      <Action quiet onClick={() => startAsking(() => router.refresh())}>Try again</Action>
+    </div>
+  );
+}
+/** Whose figures those are, the time they cover, and the report each company's are from. Two companies' years can end on different days, and then each says its own. */
+function companySource(names: SignalRow[], companies: ComparedCompanies): string[] {
+  const read = names.flatMap((s) => companies[s.symbol] ?? []);
+  const yearly = names.flatMap(({ symbol }) => {
+    const company = companies[symbol];
+    return company?.yearTo && (company.salesGrowth !== null || company.operatingMargin !== null) ? [{ symbol, yearTo: company.yearTo, report: company.report }] : [];
+  });
+  const years = new Set(yearly.map(({ yearTo }) => yearTo));
+  const [only] = years;
+  return [
+    ...(read.some((company) => company.loss || company.priceToProfit !== null) ? ['P/E: SEC filings, last four quarters'] : []),
+    ...(only ? [years.size > 1 ? 'Sales, margin: SEC, latest full years' : `Sales, margin: SEC, year to ${writtenDay(only)}`] : []),
+    ...yearly.flatMap(({ symbol, yearTo, report }) => (report ? [`${symbol}: ${years.size > 1 ? `year to ${writtenDay(yearTo)}, ` : ''}${report.form} filed ${writtenDay(report.filed)}`] : [])),
+  ];
+}
+
+/** `start` is the name a link brought the reader here for: it is chosen first, in place of their own names. */
+export function ComparisonLab({ data, start, companies = NO_COMPANIES, unread = null, places: placesRead }: { data: DashboardData; start?: string; companies?: ComparedCompanies; unread?: UnreadFigures | null; /** Still being read when the page is drawn. Left out where Lyra's own scan is not running. */ places?: Promise<Places | null> }) {
+  const places = usePlaces(placesRead);
   const scanned = data.signals;
   const bySymbol = useMemo(() => new Map(scanned.map((s) => [s.symbol, s])), [scanned]);
   const industry = useMemo(() => new Map(data.tickers.map((t) => [t.symbol, t.industry])), [data.tickers]);
@@ -128,8 +178,9 @@ export function ComparisonLab({ data }: { data: DashboardData }) {
     return [...new Set(holdings.map((holding) => holding.symbol.toUpperCase()).filter((symbol) => bySymbol.has(symbol)))].slice(0, 6);
   };
   const [portfolioMissing, setPortfolioMissing] = useState(false);
-  // Nothing is chosen for the reader: their own names, or the render's "Pick two names to compare".
-  const [picks, setPicks] = useState<Chosen[]>([]);
+  // Nothing is chosen for the reader: the name they came with, their own names, or the render's "Pick two names to compare".
+  const came = start !== undefined && bySymbol.has(start);
+  const [picks, setPicks] = useState<Chosen[]>(came ? inOrder([start]) : []);
   const selected = picks.map((pick) => pick.symbol);
   const [search, setSearch] = useState('');
   // The names stay in the order they were chosen, which is the order of the rows above, until a figure is tapped.
@@ -146,6 +197,7 @@ export function ComparisonLab({ data }: { data: DashboardData }) {
 
   // Start from the reader's own names when Lyra scans any of them.
   useEffect(() => {
+    if (came) return;
     const owned = portfolioNames();
     if (owned.length > 0) setPicks(inOrder(owned));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -190,7 +242,11 @@ export function ComparisonLab({ data }: { data: DashboardData }) {
   const slotOf = (symbol: string): SeriesSlot => picks.find((pick) => pick.symbol === symbol)?.slot ?? 'other';
 
   const OVER_PERIOD: Measure = { name: OVER, read: (s) => over.get(s.symbol)?.changePct ?? null, format: (v) => formatSignedPercent(v), signed: true };
-  const figures = [DAY_MOVE, ...(charted ? [OVER_PERIOD] : []), ...FIGURES];
+  // A row is drawn once one chosen name has its figure, or a loss in place of a P/E: never a row of dashes.
+  const filed = companyFigures(companies).filter((m) => chosen.some((s) => known(m.read(s)) || Boolean(m.none?.(s))));
+  // Only a US company has these figures, so a failed read is not said of names that would have none.
+  const unreadHere = chosen.some((s) => !s.sample && secTicker(s.symbol) !== null) ? unread : null;
+  const figures = [DAY_MOVE, ...(charted ? [OVER_PERIOD] : []), ...FIGURES, ...filed];
   const measure = sort ? [...figures, ...SCORES].find((m) => m.name === sort.measure) : undefined;
   const ordered = sort && measure ? orderNames(chosen, measure, sort.direction) : chosen;
   // The table is only drawn once names are chosen in the browser, so reading the clock here never differs from the server.
@@ -246,7 +302,7 @@ export function ComparisonLab({ data }: { data: DashboardData }) {
   const matches = query
     ? scanned.filter((s) => !selected.includes(s.symbol) && (s.symbol.toLowerCase().includes(query) || s.companyName.toLowerCase().includes(query))).slice(0, 8)
     : [];
-  // Every figure is the scan's, so one line covers them: whose prices, and the close they share or the days they are from.
+  // Every price figure is the scan's, so one line covers them: whose prices, and the close they share or the days they are from.
   const stamps = chosen.map((s) => ({ symbol: s.symbol, stamp: s.lastUpdated, priceDay: s.priceDay, priceFinal: s.priceFinal }));
   const closeDay = sharedCloseDay(stamps);
   // A sample row's figures are made up, so no day is claimed for them.
@@ -271,6 +327,21 @@ export function ComparisonLab({ data }: { data: DashboardData }) {
   // A score counts to a close of its own, which can be the one before the price: it says which, or that it was not kept.
   const scored = unscored.length < chosen.length ? scoreDayWords(chosen) ?? 'Scores: Lyra, not every close was recorded' : null;
 
+  // The score leads beside its place. With no places to show, it stays with what it is made of, as it was.
+  const lead = places.state === 'none' ? [] : SCORES.slice(0, 2);
+  const placed = lead.length > 0 && chosen.length >= 2;
+  const below = lead.length ? { name: 'Signals', measures: SCORES.slice(2), what: 'signals' } : { name: 'Scores and signals', measures: SCORES, what: 'scores and signals' };
+  const scoreNotes = (
+    <>
+      {unscored.length ? (
+        <p className="mt-[8px] text-xs text-ink-2">
+          {unscored.length === chosen.length ? 'Not scored yet.' : `${list(unscored)} ${unscored.length > 1 ? 'are' : 'is'} not scored yet.`}
+        </p>
+      ) : null}
+      <ScoreLabel />
+    </>
+  );
+
   return (
     <div className="space-y-[12px]">
       <TextField label="Add a name" value={search} onChange={(next) => { setSearch(next); setFull(false); }} placeholder="Any name in the scan" input={{ autoCapitalize: 'characters', autoComplete: 'off', enterKeyHint: 'search' }} />
@@ -294,8 +365,8 @@ export function ComparisonLab({ data }: { data: DashboardData }) {
       {portfolioMissing ? <Notice headline="No holdings match the latest scan." lines={['Your choice is unchanged.']} /> : null}
 
       {/* From 1280 the names and the chart are on the left, with both tables beside them. */}
-      <div className={`grid min-w-0 gap-[12px] ${chosen.length >= 2 ? 'xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] xl:items-start xl:gap-[16px]' : ''}`} data-compare>
-        <div className="grid min-w-0 gap-[12px]">
+      <div className={`grid min-w-0 gap-[12px] ${chosen.length >= 2 ? 'xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] xl:items-start xl:gap-[16px]' : ''} ${placed ? 'xl:grid-rows-[auto_1fr_auto]' : ''}`} data-compare>
+        <div className={`grid min-w-0 gap-[12px] ${placed ? 'xl:col-start-1 xl:row-span-2 xl:row-start-1' : ''}`}>
           {chosen.length ? (
             <ListCard label="Chosen names">
               {chosen.map((s) => (
@@ -343,32 +414,40 @@ export function ComparisonLab({ data }: { data: DashboardData }) {
           ) : null}
         </div>
 
+        {placed ? (
+          <>
+            <section aria-label="Score" data-score-lead className={`${CARD} min-w-0 px-4 pb-[12px] xl:col-start-2 xl:row-start-1`}>
+              <CompareTable {...table(lead, 'score')} />
+              {scoreNotes}
+            </section>
+            {/* Across the page from 1280, where a column a name does not fit beside the chart. An example has no place, and none is said to be missing for it. */}
+            <div className="min-w-0 xl:col-span-2 xl:row-start-3">
+              <ComparePlaces names={ordered.filter((s) => !s.sample).map((s) => ({ symbol: s.symbol, companyName: s.companyName, slot: charted ? slotOf(s.symbol) : undefined }))} read={places} />
+            </div>
+          </>
+        ) : null}
         {chosen.length >= 2 ? (
-          <div className="grid min-w-0 gap-[12px]">
+          <div className={`grid min-w-0 gap-[12px] ${placed ? 'xl:col-start-2 xl:row-start-2' : ''}`}>
             <section aria-label="Side by side" className={`${CARD} px-4`}>
               <CompareTable {...table(figures, 'side by side')} />
+              {unreadHere ? <CompanyRetry unread={unreadHere} /> : null}
             </section>
-            <section aria-label="Scores and signals" className={`${CARD} px-4`}>
+            <section aria-label={below.name} className={`${CARD} px-4`}>
               {/* On a phone the scores are one tap down. From 1280 both tables are open, under a plain heading. */}
               <button
                 type="button"
                 aria-expanded={scoresOpen}
                 aria-controls={scoresId}
                 onClick={() => setScoresOpen((was) => !was)}
-                className="flex h-[52px] min-h-11 w-full items-center justify-between gap-[12px] text-left text-body font-semibold text-ink xl:hidden"
+                className="flex min-h-[52px] w-full items-center justify-between gap-[12px] text-left text-body font-semibold text-ink xl:hidden"
               >
-                Scores and signals
+                {below.name}
                 <ChevronDown aria-hidden size={ICON.small} strokeWidth={ICON.stroke} className={`shrink-0 text-ink-3 transition-transform ${scoresOpen ? 'rotate-180' : ''}`} />
               </button>
-              <h2 className="hidden pt-[16px] text-body font-[650] text-ink xl:block">Scores and signals</h2>
+              <h2 className="hidden pt-[16px] text-body font-[650] text-ink xl:block">{below.name}</h2>
               <div id={scoresId} data-scores className={`pb-[12px] ${scoresOpen ? '' : 'hidden xl:block'}`}>
-                <CompareTable {...table(SCORES, 'scores and signals')} />
-                {unscored.length ? (
-                  <p className="mt-[8px] text-xs text-ink-2">
-                    {unscored.length === chosen.length ? 'Not scored yet.' : `${list(unscored)} ${unscored.length > 1 ? 'are' : 'is'} not scored yet.`}
-                  </p>
-                ) : null}
-                <ScoreLabel />
+                <CompareTable {...table(below.measures, below.what)} />
+                {lead.length ? null : scoreNotes}
               </div>
             </section>
           </div>
@@ -378,7 +457,7 @@ export function ComparisonLab({ data }: { data: DashboardData }) {
       <Action quiet={chosen.length > 0} wide onClick={usePortfolio}>
         Use my portfolio
       </Action>
-      {priced ? <SourceLine lines={[{ text: priced }, ...(scored ? [{ text: scored }] : [])]} /> : <SourceLine source="Scores: the latest scan" />}
+      {priced ? <SourceLine lines={[{ text: priced }, ...(scored ? [{ text: scored }] : []), ...(chosen.length >= 2 && placesDay(places.places) ? [{ text: placesDay(places.places)! }] : []), ...(chosen.length >= 2 ? companySource(chosen, companies).map((text) => ({ text })) : [])]} /> : <SourceLine source="Scores: the latest scan" />}
     </div>
   );
 }
@@ -457,7 +536,7 @@ function NameRow({ signal, about, onAdd, onRemove, slot, price: close, move, asO
   const named = Boolean(about) || (asOf && signal.priceFinal === false);
   const both = !named ? '' : chosen ? 'min-[375px]:row-span-2' : 'row-span-2';
   return (
-    <li className="grid min-h-[52px] grid-cols-[auto_minmax(min-content,1fr)_minmax(0,auto)_auto] items-center gap-x-[8px] border-b border-line py-[8px] last:border-b-0">
+    <li data-chosen-row={chosen ? '' : undefined} className="grid min-h-[52px] grid-cols-[auto_minmax(min-content,1fr)_minmax(0,auto)_auto] items-center gap-x-[8px] border-b border-line py-[8px] last:border-b-0">
       <span className={`col-start-1 row-start-1 flex items-center gap-[8px] ${both}`}>
         {slot !== undefined ? <span aria-hidden data-line-dot className={`h-[8px] w-[8px] shrink-0 rounded-full ${seriesLook(slot).bg}`} /> : null}
         <TickerLogo symbol={signal.symbol} companyName={signal.companyName} size={36} drawn />

@@ -47,6 +47,8 @@ def build_telegram_message(signal: SignalResult, ticker: Ticker, previous_score:
 
     previous_line = f"Previous score: {previous_score:.0f}/100\n" if previous_score is not None else ""
     metrics = signal.raw_payload
+    if metrics.get("score_moved"):
+        previous_line += f"Points gained or lost: {metrics['score_moved']}\n"
     triggered = signal.explanation.get("triggered_because", [])
     triggered_lines = "\n".join(f"- {reason}" for reason in triggered[:5]) or "- No trigger reasons recorded"
 

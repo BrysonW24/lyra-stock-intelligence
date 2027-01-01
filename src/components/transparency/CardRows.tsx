@@ -32,7 +32,7 @@ export function CardPage({ title, sub, backHref, wide = false, busy = false, chi
   return (
     <main aria-busy={busy || undefined} className="min-h-screen bg-ground pt-[env(safe-area-inset-top)] text-ink">
       <BrandBar />
-      <div className={`mx-auto flex max-w-xl flex-col gap-[12px] px-[16px] pb-[24px] pt-[12px] ${wide ? 'xl:max-w-[1160px]' : ''}`}>
+      <div data-follows-text className={`mx-auto flex max-w-xl flex-col gap-[12px] px-[16px] pb-[24px] pt-[12px] ${wide ? 'xl:max-w-[1160px]' : ''}`}>
         <PageHeader title={title} sub={sub} backHref={backHref} />
         {children}
       </div>
@@ -144,7 +144,7 @@ export function RuleRow({ text, second, allowed }: { text: string; second?: stri
   return (
     <li className={`flex min-h-[52px] items-center gap-[12px] py-[8px] ${LINE}`}>
       <span aria-hidden className={`grid h-[36px] w-[36px] shrink-0 place-items-center rounded-cell ${allowed ? 'bg-positive-tint text-positive' : 'bg-accent-tint text-accent'}`}>
-        <Icon size={ICON.body} strokeWidth={ICON.stroke} />
+        <Icon aria-hidden size={ICON.body} strokeWidth={ICON.stroke} />
       </span>
       <span className="min-w-0 flex-1">
         <span className="block text-[16px] font-semibold leading-[1.3] text-ink">{text}</span>

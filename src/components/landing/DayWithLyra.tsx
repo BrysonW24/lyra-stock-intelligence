@@ -34,7 +34,7 @@ export function DayWithLyra({ steps, soloMode }: { steps: DayStep[]; soloMode: b
       <h2 id="welcome-day" className={H2}>
         A day with Lyra
       </h2>
-      <p className={`mb-[18px] mt-2 ${INK_2}`}>{soloMode ? 'In Solo, it all happens in the app.' : 'Sydney time.'}</p>
+      <p className={`mb-[18px] mt-2 text-[15px] ${INK_2}`}>{soloMode ? 'In Solo, it all happens in the app.' : 'Sydney time.'}</p>
       <div className={`${GLASS} px-[14px] pb-[14px] pt-[18px] lg:px-[26px] lg:pb-5 lg:pt-[26px]`}>
         <ol
           className="relative grid list-none gap-[14px] lg:grid-cols-[repeat(var(--steps),minmax(0,1fr))] lg:gap-0 lg:text-center"
@@ -49,10 +49,10 @@ export function DayWithLyra({ steps, soloMode }: { steps: DayStep[]; soloMode: b
           {steps.map((step) => {
             const Icon = STEP_ICONS[step.id];
             return (
-              <li key={step.id} className="relative grid grid-cols-[50px_76px_1fr] items-center gap-3 lg:grid-cols-1 lg:justify-items-center lg:gap-2">
+              <li key={step.id} data-day-step className="relative grid grid-cols-[50px_76px_1fr] items-center gap-3 lg:grid-cols-1 lg:justify-items-center lg:gap-2">
                 <span className={`col-start-2 row-start-1 text-[15px] font-bold tracking-[-0.02em] lg:col-start-1 lg:text-[19px] ${INK}`}>{step.when}</span>
                 <span aria-hidden className="w-ring col-start-1 row-start-1 grid h-[50px] w-[50px] place-items-center rounded-full text-white lg:row-start-2" style={{ background: TONES[step.tone] }}>
-                  <Icon size={24} strokeWidth={1.8} />
+                  <Icon aria-hidden size={24} strokeWidth={1.8} />
                 </span>
                 <b className={`col-start-3 row-start-1 text-[15px] font-[650] lg:col-start-1 lg:row-start-3 ${INK}`}>{step.name}</b>
               </li>

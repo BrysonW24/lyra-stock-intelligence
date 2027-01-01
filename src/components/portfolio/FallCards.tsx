@@ -11,7 +11,9 @@ import { FallChart, FallRow, FallSpark } from '@/components/FallPictures';
 import { HandsOver } from '@/components/HandsOver';
 import { LogoTile } from '@/components/LogoTile';
 import { SKELETON } from '@/components/phone/Figure';
+import { useKeptRange } from '@/components/tickers/chart-choice';
 import { useFallLimit } from '@/components/portfolio/useFallLimit';
+import { oneOf, onOrOff, useKeptChoice } from '@/components/use-kept-choice';
 import { Action, HeadlineFigure, ICON, Notice, RowActions, SourceLine, Tag, TextAction, kitLabelClass } from '@/components/ScreenKit';
 import { OpeningRow, Sheet, SpanSwitch, TextField } from '@/components/ScreenKitForms';
 import { Sentences } from '@/components/Sentences';
@@ -41,6 +43,7 @@ const ONE_NAME: Array<{ value: FallSpan; label: string }> = [
 ];
 /** Tiles shown before "Show all": a broker file can bring thirty names. */
 const TILES = 6;
+const keptSpan = oneOf(YOURS.map((option) => option.value));
 const LINKS = 3;
 const CARD = 'terminal-panel rounded-panel p-4';
 
@@ -164,9 +167,10 @@ export function FallCards({ holdings, account, currency, nowOf, onOpen }: {
   const { closes, again } = useCloses(holdingsKey(holdings));
   const { limit, save } = useFallLimit(account);
   const [rate, setRate] = useState<{ audPerUsd: number | null } | null>(null);
-  const [span, setSpan] = useState<FallSpan>('1Y');
+  // Both kept with the page's place in history, so Back from a holding's page finds the cards as they were left.
+  const [span, setSpan] = useKeptChoice<FallSpan>('fall.period', '1Y', keptSpan);
   const [asking, setAsking] = useState(false);
-  const [all, setAll] = useState(false);
+  const [all, setAll] = useKeptChoice('fall.all', false, onOrOff);
   useEffect(() => {
     let live = true;
     requestPortfolioFrame().then((market) => {
@@ -287,7 +291,7 @@ export const fallSymbol = (key: string | null) => (key?.startsWith(FALL) ? key.s
 export function NameFallCard({ symbol, currency, account, reason, priceFrom }: { symbol: string; currency: string; account: boolean; reason?: string; /** Where the price in the heading is from: said until the past closes are in, and beside them when they are from another source or day. */ priceFrom?: string | null }) {
   const { closes, again } = useCloses(symbol);
   const { limit } = useFallLimit(account);
-  const [span, setSpan] = useState<FallSpan>('1Y');
+  const [span, setSpan] = useKeptRange<FallSpan>(`fall:${symbol}`, '1Y', ONE_NAME.map((option) => option.value));
   const loading = closes === undefined || limit === null;
   const name = loading || !closes ? null : nameFall(symbol, closes[symbol], currency, span, limit.state === 'set' ? limit.pct : null);
   const apart = name && priceFrom && priceFrom !== sourceOf(closes, 'Share prices');

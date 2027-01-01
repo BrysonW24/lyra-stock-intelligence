@@ -8,11 +8,13 @@ import { cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FundamentalsRead } from '@/lib/fundamentals-live';
 import type { InsiderFilingsRead } from '@/lib/emerging-winner/insider-filings';
+import { ofWords, worthWords } from '@/components/tickers/where-it-sits';
+import { figuresAt } from '@/lib/sec/company-value';
 import MorePage from './page';
 
 const series = { currency: 'USD', points: Array.from({ length: 60 }, (_, i) => ({ date: new Date(Date.UTC(2026, 9, 13 + i)).toISOString().slice(0, 10), value: 100 + i })) };
 
-const mocks = vi.hoisted(() => ({ figures: vi.fn(), insider: vi.fn(), insiderKept: vi.fn(), quote: vi.fn(), retired: vi.fn(), data: { mode: 'demo' as 'demo' | 'solo' | 'supabase', amd: {} as Record<string, unknown>, series: null as unknown } }));
+const mocks = vi.hoisted(() => ({ figures: vi.fn(), insider: vi.fn(), insiderKept: vi.fn(), quote: vi.fn(), retired: vi.fn(), data: { mode: 'demo' as 'demo' | 'solo' | 'supabase', asked: null as Record<string, unknown> | null, amd: {} as Record<string, unknown>, series: null as unknown } }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => {}, push: () => {} }), usePathname: () => '/tickers/AMD/more' }));
 vi.mock('@/lib/data', async () => {
   const { demoDashboardData } = await import('@/lib/demo-data');
@@ -20,7 +22,7 @@ vi.mock('@/lib/data', async () => {
   const visitor = () => (mocks.data.mode === 'supabase' ? { mode: 'supabase' as const, portfolio: [], watchlist: [] } : {});
   // `mocks.data.amd` shapes AMD's row for one case: a stored scan, a daily read, an example row.
   const signals = () => demoDashboardData.signals.map((signal) => (signal.symbol === 'AMD' ? { ...signal, ...mocks.data.amd } : signal));
-  return { getDashboardData: async (history?: { receive?: (read: unknown) => void }) => (mocks.data.series && history?.receive?.(mocks.data.series), { ...demoDashboardData, signals: signals(), ...visitor(), ...(mocks.data.mode === 'solo' ? { mode: 'solo' as const } : {}), latestRun: { ...demoDashboardData.latestRun, coverage: { listed: 62, scored: 9, priceOnly: 0 } } }) };
+  return { getDashboardData: async (history?: { receive?: (read: unknown) => void }) => (mocks.data.series && history?.receive?.(mocks.data.series), { ...demoDashboardData, signals: signals(), ...(mocks.data.asked ? { signals: signals().filter((signal) => signal.symbol !== 'AMD'), asked: { ...demoDashboardData.signals.find((signal) => signal.symbol === 'AMD')!, ...mocks.data.asked } } : {}), ...visitor(), ...(mocks.data.mode === 'solo' ? { mode: 'solo' as const } : {}), latestRun: { ...demoDashboardData.latestRun, coverage: { listed: 62, scored: 9, priceOnly: 0 } } }) };
 });
 vi.mock('@/lib/calendar-live', () => ({ getCalendarEventsLive: async () => ({ events: [], source: 'live', unavailable: false }) }));
 vi.mock('@/lib/local-day-server', () => ({ savedZone: async () => null }));
@@ -29,11 +31,16 @@ vi.mock('@/lib/market/quote', () => ({ lookupMarketQuote: mocks.quote }));
 const listed = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/market/listed-company', () => ({ listedByNameOnly: listed }));
 vi.mock('@/lib/fundamentals-live', () => ({ getTickerFundamentals: mocks.figures }));
+const values = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/sec/company-value', async (load) => ({ ...(await load<typeof import('@/lib/sec/company-value')>()), readCompanyValues: values }));
 vi.mock('@/lib/emerging-winner/insider-filings', () => ({ getInsiderFilings: mocks.insider, getInsiderFilingsKept: mocks.insiderKept }));
+const rank = vi.hoisted(() => vi.fn());
+vi.mock('@/components/tickers/WhereItSits', () => ({ readRank: rank }));
 vi.mock('@/components/AppShell', () => ({ AppShell: ({ children }: { children: React.ReactNode }) => children }));
 vi.mock('@/components/ScanCoverageLine', () => ({ ScanCoverageLine: () => <p>scan coverage line</p> }));
 vi.mock('@/components/research/SaveButton', () => ({ SaveButton: () => <button type="button">Save for research</button> }));
 vi.mock('@/components/TickerChartView', () => ({ TickerChartView: () => null }));
+vi.mock('@/components/tickers/PriceAgainstFiledProfit', () => ({ PriceAgainstFiledProfit: ({ supplier }: { supplier: string | null }) => <p>price against filed profit, beside {supplier}</p> }));
 vi.mock('@/components/tickers/PriceAgainstOthers', () => ({ PriceAgainstOthers: () => <p>price against others</p> }));
 vi.mock('@/components/tickers/CompanyHealth', () => ({ CompanyHealth: () => <p>company health</p> }));
 vi.mock('@/components/tickers/ResearchSummary', () => ({ ResearchSummary: () => null }));
@@ -43,7 +50,7 @@ vi.mock('@/components/tickers/TickerMonthPrice', () => ({ TickerMonthPrice: () =
 const OK_FIGURES: FundamentalsRead = {
   status: 'ok',
   fundamentals: {
-    symbol: 'AMD', snapshotDate: '2026-12-11', marketCapBillions: 4450, revenueGrowthPct: null, grossMarginPct: null, operatingMarginPct: null,
+    symbol: 'AMD', snapshotDate: '2026-12-11', revenueGrowthPct: null, grossMarginPct: null, operatingMarginPct: null,
     epsGrowthPct: null, pe: 52.31, forwardPe: null, priceToSales: null, evToEbitda: null, source: null,
   },
 };
@@ -66,11 +73,14 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.data.mode = 'demo';
   mocks.data.amd = {};
+  mocks.data.asked = null;
   mocks.data.series = null;
   mocks.figures.mockResolvedValue(OK_FIGURES);
   mocks.insiderKept.mockResolvedValue(TWO_SALES);
   mocks.insider.mockResolvedValue(TWO_SALES);
   mocks.quote.mockResolvedValue(null);
+  values.mockResolvedValue({});
+  rank.mockResolvedValue(null);
   listed.mockResolvedValue(null);
   mocks.retired.mockResolvedValue(false);
 });
@@ -79,14 +89,84 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+describe('A name with no new price', () => {
+  const late = { late: true as const, sample: undefined, score: 81 };
+  const noScore = () => {
+    expect(document.querySelector('[data-no-score-for-now]')?.textContent).toMatch(/No score for now\..*The last one used old prices\./);
+    for (const id of ['read', 'metrics', 'outcomes']) expect(screen.queryByTestId(`more-row-${id}`)).toBeNull();
+    expect(row('figures')).toBeTruthy();
+    expect(row('prices')).toBeTruthy();
+    expect(document.body.textContent).not.toContain('81');
+  };
+
+  it('shows no score from the old prices, and the rest as usual', async () => {
+    mocks.data.mode = 'supabase';
+    // An old price is what the notice above the score's rows is about, and a kept link still asks for those rows.
+    mocks.data.amd = { ...late, lastUpdated: '2026-01-05T21:00:00Z', priceDay: '2026-01-05' };
+    await open({ open: 'read,metrics' });
+    noScore();
+    expect(screen.queryByTestId('more-score-notice')).toBeNull();
+  });
+
+  it('keeps what is stored about one whose last scan is over five days old, though it is in no list', async () => {
+    mocks.data.mode = 'supabase';
+    mocks.data.asked = late;
+    await open();
+    noScore();
+    expect(document.body.textContent).not.toMatch(/does not score|Names Lyra scores now/);
+  });
+});
+
 describe('More about a name', () => {
+  it("puts Lyra's own P/E under the supplier's once the row is open, and never on a made-up row", async () => {
+    mocks.data.amd = { sample: false };
+    await open({ open: 'figures' });
+    expect(within(row('figures')).getByText('price against filed profit, beside a data supplier')).toBeTruthy();
+    cleanup();
+    await open();
+    expect(screen.queryByText(/price against filed profit/)).toBeNull();
+    cleanup();
+    mocks.data.amd = { sample: true };
+    await open({ open: 'figures' });
+    expect(screen.queryByText(/price against filed profit/)).toBeNull();
+  });
+
   it('names what each company row holds while it is shut, and never asks SEC for a shut row', async () => {
     await open();
-    expect(row('figures').textContent).toContain('Market cap $4.45T · P/E 52.3x · stored 11 Dec 2026');
+    expect(row('figures').textContent).toContain('P/E 52.3x · stored 11 Dec 2026');
+    // A made-up copy has no size of its own, and the supplier's is never shown.
+    expect(row('figures').textContent).not.toContain('Market cap');
     expect(row('insider').textContent).toContain('2 sales in the 90 days to 12 Dec 2026');
     expect(mocks.figures).toHaveBeenCalledOnce();
     expect(mocks.insiderKept).toHaveBeenCalledWith('AMD');
     expect(mocks.insider).not.toHaveBeenCalled();
+  });
+
+  it('gives one size, the stock page\u2019s own, on the shut row and inside it', async () => {
+    const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+    const filed = { symbol: 'AMD', read_at: yesterday, price_at_read: 100, profit_usd: null, profit_from: null, profit_to: null, no_profit_reason: null, diluted_shares: null, cover_shares: 32e9, cover_on: yesterday, no_value_reason: null };
+    mocks.data.mode = 'supabase';
+    mocks.data.amd = { sample: undefined, close: 100 };
+    values.mockResolvedValue({ AMD: filed });
+    await open({ open: 'figures' });
+    expect(row('figures').textContent).toContain('Market cap US$3.2tn by its SEC share count · P/E 52.3x · stored 11 Dec 2026');
+    expect(within(row('figures')).getByTestId('ticker-fundamentals').textContent).toContain('US$3.2tn');
+    expect(ofWords(({ place: 1, of: 6, withoutSize: 0, industry: 'Semiconductors', sharesOn: yesterday, pricesOn: null, usd: figuresAt(100, filed, Date.now()).companyValue.value! }))).toContain('worth US$3.2tn');
+  });
+
+  it('gives a company with two listings the size the stock page works out, and says whose price it is', async () => {
+    const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+    const filed = (symbol: string, price: number) => ({ symbol, read_at: yesterday, price_at_read: price, profit_usd: null, profit_from: null, profit_to: null, no_profit_reason: null, diluted_shares: null, cover_shares: 32e9, cover_on: yesterday, no_value_reason: null });
+    const { demoDashboardData } = await import('@/lib/demo-data');
+    const second = demoDashboardData.signals.find((signal) => signal.symbol !== 'AMD')!;
+    mocks.data.mode = 'supabase';
+    mocks.data.amd = { sample: undefined, close: second.close * 2 };
+    values.mockResolvedValue({ AMD: filed('AMD', second.close * 2), [second.symbol]: filed(second.symbol, second.close) });
+    rank.mockResolvedValue({ rank: { sizedBy: second.symbol } });
+    await open({ open: 'figures' });
+    const worth = worthWords(second.close * 32e9);
+    expect(row('figures').textContent).toContain(`Market cap ${worth} by its SEC share count`);
+    expect(within(row('figures')).getByTestId('ticker-fundamentals').textContent).toContain(`${second.symbol}'s price`);
   });
 
   it('reads the trades in full once their row is open, and draws the figures panel from the same one read', async () => {
@@ -192,14 +272,14 @@ describe('More about a name', () => {
       expect(link.className.split(/\s+/).filter((cls) => /min-h-/.test(cls))).toEqual(['min-h-[52px]']);
     }
     expect(screen.queryByText('Current metrics')).toBeNull();
-    expect(screen.queryByText('Triggered because')).toBeNull();
+    expect(screen.queryByText('Signs it shows')).toBeNull();
   });
 
   it('opens each of the two rows on its own, with the words and figures the stock page used to hold', async () => {
     mocks.data.mode = 'supabase';
     const first = await open({ open: 'read' });
-    expect(within(row('read')).getByText('Triggered because')).toBeTruthy();
-    expect(within(row('read')).getByText('Risk notes')).toBeTruthy();
+    expect(within(row('read')).getByText('Signs it shows')).toBeTruthy();
+    expect(within(row('read')).getByText('Risks to know')).toBeTruthy();
     expect(row('read').textContent).toMatch(/Score \d+ out of 100|No score yet\./);
     expect(screen.queryByText('Current metrics')).toBeNull();
     first.unmount();
@@ -208,7 +288,7 @@ describe('More about a name', () => {
     expect(within(row('metrics')).getByText('Current metrics')).toBeTruthy();
     expect(within(row('metrics')).getByText('Price vs moving averages', { exact: false })).toBeTruthy();
     expect(row('metrics').textContent).toMatch(/Since (last scan|the previous day)/);
-    expect(screen.queryByText('Triggered because')).toBeNull();
+    expect(screen.queryByText('Signs it shows')).toBeNull();
   });
 });
 

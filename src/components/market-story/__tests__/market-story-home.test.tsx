@@ -109,6 +109,51 @@ describe("Today's market story on Home", () => {
     expect(container.textContent).toContain('News could not be read just now.');
   });
 
+  const full = (at: string, limit = 200) => ({ kind: 'cut' as const, at, limit });
+  const picture = () => screen.queryByRole('img', { name: /^Lyra read the latest/ });
+
+  it('draws once that a day held more headlines than are read, with the gap at the start of the day', async () => {
+    serve({ ...enough, newsNotes: [full('2026-12-09T17:00:00Z'), full('2026-12-10T17:00:00Z')] });
+    const { container } = render(<MarketStoryCard />);
+    await screen.findByText(/S&P 500/);
+    expect(screen.getAllByRole('img', { name: 'Lyra read the latest 200 headlines. There may be earlier ones that day.' })).toHaveLength(1);
+    expect(screen.getAllByText('A busy day, so an earlier story can be missing.')).toHaveLength(1);
+    // The gap comes before the bars, and has no number: how many were missed is not known.
+    const gap = container.querySelector('[data-gap]')!;
+    expect(gap.compareDocumentPosition(container.querySelector('[data-bar]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(gap.textContent).toBe('');
+    expect(screen.getByText('Maybe more')).toBeTruthy();
+    // Which days they were stays on /story.
+    expect(container.textContent).not.toContain('looked for earlier reports');
+    expect(screen.queryByText('How much news was read')).toBeNull();
+  });
+
+  it('takes the number from the read itself', async () => {
+    serve({ ...enough, newsNotes: [full('2026-12-10T17:00:00Z', 350)] });
+    render(<MarketStoryCard />);
+    expect(await screen.findByText('Latest 350 headlines')).toBeTruthy();
+    expect(picture()?.getAttribute('aria-label')).toContain('350');
+  });
+
+  it.each<[string, StoryPayload]>([
+    ['on a usual day', { ...enough, newsNotes: [] }],
+    ['with no story to tell', { ...base, newsNotes: [full('2026-12-10T17:00:00Z')] }],
+    ['when a day was not read at all', { ...enough, newsNotes: [{ kind: 'unread', at: '2026-12-10T17:00:00Z' }] }],
+  ])('draws nothing %s', async (_, payload) => {
+    serve(payload);
+    const { container } = render(<MarketStoryCard />);
+    await screen.findByText(payload.held.length ? /S&P 500/ : 'No story yet today');
+    expect(picture()).toBeNull();
+    expect(container.textContent).not.toMatch(/headlines|busy day/);
+  });
+
+  it('keeps news that could not be read apart from a day that was cut', async () => {
+    serve({ ...enough, newsNotes: [full('2026-12-09T17:00:00Z'), { kind: 'unread', at: '2026-12-10T17:00:00Z' }] });
+    render(<MarketStoryCard />);
+    expect(await screen.findByText(/^News could not be read for \w{3} \d+ Dec\.$/)).toBeTruthy();
+    expect(picture()).toBeTruthy();
+  });
+
   it('when the story cannot be read, says so, shows no sentence, and tries again on a tap', async () => {
     const fetchMock = serve('fail', enough);
     const { container } = render(<MarketStoryCard />);

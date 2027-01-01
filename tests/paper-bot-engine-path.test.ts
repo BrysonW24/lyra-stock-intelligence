@@ -34,6 +34,7 @@ vi.mock('@/lib/data', async (importOriginal) => {
 });
 
 import { proposeBotRun, executeBotRun } from '@/lib/trading/paper-bot';
+import { withDeviceBook } from '@/lib/trading/device-book';
 import type { AiCreds } from '@/lib/ai/run-agent';
 
 describe("the reader's own stop", () => {
@@ -83,7 +84,10 @@ describe('paper bot engine path (un-mocked propose -> approve -> execute)', () =
     expect(proposal.report?.passed).toBe(true);
 
     const approved = { ...proposal.intent!, status: 'approved' as const };
-    const filled = await executeBotRun(approved, 'engine-path-test');
+    // With no accounts on the site, the fill goes in the book the browser sends.
+    const kept = await withDeviceBook(undefined, () => executeBotRun(approved, 'engine-path-test'));
+    const filled = kept!.answer;
+    expect(kept!.book).toMatchObject({ fills: 1, positions: [{ symbol: symbol.toUpperCase(), quantity: 1 }] });
 
     expect(filled.status).toBe('paper_executed');
     expect(filled.fill).toBeDefined();

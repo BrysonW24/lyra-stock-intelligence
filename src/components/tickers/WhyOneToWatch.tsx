@@ -35,6 +35,17 @@ export function WhyOneToWatch({ signal, mode, tags, ask, nudges }: { signal: Sig
   const scan = scanReasons(signal, solo);
   const band = shown ? SCORE_TAG[signal.status] : undefined;
   const read = scoreRead(signal, solo);
+  // No new price: the last score came from old ones, so none is shown (partial-on-pages-v3.html, frame 3).
+  if (signal.late) {
+    return (
+      <ListCard title={SCORE}>
+        <li className="pb-[12px] text-sub leading-relaxed text-ink-2" data-no-score-for-now>
+          <Sentences headline="No score for now." lines={['The last one used old prices.']} headlineClassName="font-semibold text-ink" />
+        </li>
+        {ask ? <li className="empty:hidden [&>ul]:border-t-0">{ask}</li> : null}
+      </ListCard>
+    );
+  }
   return (
     <ListCard title={scan.length > 0 ? TITLE : undefined} label={scan.length > 0 ? undefined : SCORE}>
       {scan.length > 0 ? <li className="pb-[8px] pt-[4px]">{tags ?? <WatchTags scan={scan} />}</li> : null}

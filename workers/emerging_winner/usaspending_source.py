@@ -62,6 +62,7 @@ logger = logging.getLogger("emerging_winner.usaspending")
 USASPENDING_API = "https://api.usaspending.gov/api/v2"
 RECIPIENT_SEARCH_URL = f"{USASPENDING_API}/recipient/"
 TRANSACTION_SEARCH_URL = f"{USASPENDING_API}/search/spending_by_transaction/"
+TOTAL_URL = f"{USASPENDING_API}/search/spending_over_time/"
 
 # Contract award types only (A/B/C/D = definitive contracts + purchase orders); IDVs, grants and
 # loans are out of scope for the government domain's v1 read.
@@ -96,6 +97,36 @@ GENERIC_SINGLE_TOKENS = frozenset({
     "PINNACLE", "IMPERIAL", "SUMMIT", "CATALYST", "VELOCITY",
 })
 _MIN_SINGLE_TOKEN_LEN = 8
+
+# Companies whose one-word name the guard refuses, each tied by hand to its own federal recipient ID (UEI), by SEC number.
+# Read on 1 Jan 2027 from USAspending's record of each: the address is the company's own office, and for Oracle, whose
+# parent record has no address, the businesses under it are Oracle's. A name alone is not enough: SNAP, INC (Chantilly,
+# Virginia, US$412M) is not Snap of Santa Monica, and DROPBOX INCORPORATED (Wurtland, Kentucky) is not Dropbox.
+# Left out as not certain: GitLab (an address not known to be its own), Vertiv and Arm (each record names another
+# company as its parent), and Intel: its contracts are won by INTEL FEDERAL LLC, whose record is its own parent, so
+# Intel's ID alone would read a nought that is not true. To add one, read its record and look for such a business first.
+CHECKED_RECIPIENTS: dict[int, str] = {
+    320193: "HJAKCN4NEU95",   # AAPL, 1 Apple Park Way, Cupertino
+    796343: "SGQ3ZSBJ4P77",   # ADBE, 345 Park Ave, San Jose
+    1467623: "HAULH3E9MTU3",  # DBX, 1800 Owens St, San Francisco
+    1561550: "L8UFWSCC3JF5",  # DDOG, 45th floor, New York
+    1404655: "QMVEND4LYWT5",  # HUBS, 25 First St, Cambridge, Massachusetts
+    896878: "RG4TM6RGNXH6",   # INTU, 2700 Coast Ave, Mountain View
+    319201: "MDYMRNJZ36U3",   # KLAC, 1 Technology Drive, Milpitas
+    1441816: "WLEGNSKC3L73",  # MDB, 38th floor, New York
+    1002047: "NZAJBE12ACR9",  # NTAP, 1395 Crossman Ave, Sunnyvale
+    1045810: "ESRLMLGWDNM3",  # NVDA, 2788 San Tomas Expy, Santa Clara
+    1660134: "PZPPUW81KDT2",  # OKTA, 100 First St, San Francisco
+    1341439: "ZFKQZW16QPU3",  # ORCL, over Oracle America and Oracle Health Government Services
+    1734722: "DF48TL3JJDF3",  # PATH, 1 Vanderbilt Ave, New York
+    857005: "T6HMTJ6CTRF5",   # PTC, 121 Seaport Blvd, Boston
+    1107843: "HDQCQBRKNL91",  # QLYS, 919 E Hillsdale Blvd, Foster City
+    1560327: "MTXQGJKU6256",  # RPD, 120 Causeway St, Boston
+    1660280: "MFF8VMAX1LN5",  # TENB, 6100 Merriweather Dr, Columbia, Maryland
+    1318605: "TBTHGLM2G9D3",  # TSLA, 3500 Deer Creek Rd, Palo Alto
+    1447669: "LR6HEB6T5C69",  # TWLO, 101 Spear St, San Francisco
+    1327811: "PKNUEWLXJBT6",  # WDAY, 6110 Stoneridge Mall Rd, Pleasanton
+}
 
 # EDGAR state-of-incorporation markers ("/DE/", "/MD", "/NEW/") that ride on registrant titles.
 _STATE_MARKER_RE = re.compile(r"/[A-Z]{2,4}/?")
@@ -223,6 +254,9 @@ def build_recipient_bridge(cik: int, company_name: str, cache_dir: str, *,
                 not evidence of federal business)}
     No match:  {"cik", "name", "normalized", "match": None, "reason": <why>}
 
+    A company in CHECKED_RECIPIENTS is looked up by its recipient ID instead of its name ("match": "checked"), and no
+    other recipient is ever taken for it. If the ID is not found, that is a no-match.
+
     Guard (c) rejections are deterministic (no network needed), so they resolve and cache even
     under cached_only - the contract is "never network", not "never compute".
     Candidate selection among exact-normalized UEI-bearing records: prefer the P (parent) level
@@ -231,7 +265,9 @@ def build_recipient_bridge(cik: int, company_name: str, cache_dir: str, *,
     SAM-registered operating hierarchy; a P-only twin can be a bare shell - the Kratos case,
     verified live 2026-08-03: parent Q6GURCYL7V59 has zero transactions while parent
     H6BWMHGJ5AF5, whose UEI also appears at C level, rolls up the whole subsidiary family)."""
-    path = _cache_path(cache_dir, "bridge", str(int(cik)))
+    checked = CHECKED_RECIPIENTS.get(int(cik))
+    # Its own cache name: an older cache may hold the guard's refusal of this company.
+    path = _cache_path(cache_dir, "bridge-checked" if checked else "bridge", str(int(cik)))
     cached = _read_cache(path)
     if cached is not None:
         return cached
@@ -242,7 +278,7 @@ def build_recipient_bridge(cik: int, company_name: str, cache_dir: str, *,
         out = {**base, "match": None, "reason": "empty_normalized_name"}
         _write_cache(path, out)
         return out
-    if not passes_single_token_guard(normalized):
+    if not checked and not passes_single_token_guard(normalized):
         out = {**base, "match": None, "reason": "generic_single_token"}
         _write_cache(path, out)
         return out
@@ -257,7 +293,7 @@ def build_recipient_bridge(cik: int, company_name: str, cache_dir: str, *,
         }, timeout=timeout, ua=ua)
         return [r for r in (resp.get("results", []) or []) if isinstance(r, dict)]
 
-    keyword = search_keyword(company_name) or normalized
+    keyword = checked or search_keyword(company_name) or normalized
     try:
         results = _search(keyword)
         # Bounded fallback: if the punctuation-preserving phrase found no exact-normalized
@@ -268,7 +304,7 @@ def build_recipient_bridge(cik: int, company_name: str, cache_dir: str, *,
             return any(r.get("uei") and
                        normalize_company_name(str(r.get("name") or "")) == normalized
                        for r in rows)
-        if not _usable(results) and normalized != keyword:
+        if not checked and not _usable(results) and normalized != keyword:
             results = results + _search(normalized)
     except Exception:  # noqa: BLE001 - transient failure: do NOT cache
         logger.warning("usaspending recipient search failed for cik=%s (%r) - left uncached",
@@ -276,10 +312,12 @@ def build_recipient_bridge(cik: int, company_name: str, cache_dir: str, *,
         return None
 
     exact = [r for r in results
-             if normalize_company_name(str(r.get("name") or "")) == normalized]
+             if (r.get("uei") == checked if checked
+                 else normalize_company_name(str(r.get("name") or "")) == normalized)]
     with_uei = [r for r in exact if r.get("uei")]
     if not with_uei:
-        reason = "uei_less_name_shells_only" if exact else "no_exact_normalized_match"
+        reason = ("checked_recipient_not_found" if checked
+                  else "uei_less_name_shells_only" if exact else "no_exact_normalized_match")
         out = {**base, "match": None, "reason": reason}
         _write_cache(path, out)
         return out
@@ -299,7 +337,7 @@ def build_recipient_bridge(cik: int, company_name: str, cache_dir: str, *,
     best = sorted(with_uei, key=_rank)[0]
     out = {
         **base,
-        "match": "exact",
+        "match": "checked" if checked else "exact",
         "recipient_id": str(best.get("id")),
         "uei": str(best.get("uei")),
         "matched_name": str(best.get("name")),
@@ -467,7 +505,35 @@ def awards_asof(recipient_id: str, cache_dir: str, as_of: str, *, window_days: i
     return aggregates_from_transactions(blob, as_of, window_days=window_days)
 
 
+def net_from_source(recipient_id: str, as_of: str, *, window_days: int = 730, timeout: int = 30,
+                    ua: Optional[str] = None) -> Optional[float]:
+    """USAspending's own net for the recipient over the same window, for a company with more contract changes than
+    the capped list holds (Palantir, 1 Jan 2027: 300 changes read came to $2.46B, and the whole was $3.77B).
+    None when it did not answer in full. Never cached: it is a figure for one day."""
+    end = date.fromisoformat(str(as_of)[:10])
+    # The window is (as_of - window_days, as_of]. USAspending counts both the days it is given.
+    first = end - timedelta(days=window_days - 1)
+    try:
+        reply = _post_json(TOTAL_URL, {
+            "group": "fiscal_year", "subawards": False,
+            "filters": {
+                "recipient_id": recipient_id,
+                "award_type_codes": list(CONTRACT_AWARD_TYPE_CODES),
+                "time_period": [{"start_date": first.isoformat(), "end_date": end.isoformat()}],
+            },
+        }, timeout=timeout, ua=ua)
+        amounts = [float(row["aggregated_amount"]) for row in reply["results"]]
+    except Exception:  # noqa: BLE001 - no whole answer, so the net stays unknown
+        logger.warning("usaspending total failed for %s - net left unknown", recipient_id)
+        return None
+    return round(sum(amounts), 2) if amounts and all(map(math.isfinite, amounts)) else None
+
+
 # --- composition: the government domain's context ------------------------------------------------
+
+# No-match reasons given without asking USAspending.
+_NEVER_SEARCHED = frozenset({"generic_single_token", "empty_normalized_name"})
+
 
 def government_features(cik: int, company_name: str, cache_dir: str, as_of: str, *,
                         window_days: int = 730, cached_only: bool = False, timeout: int = 30,
@@ -477,10 +543,12 @@ def government_features(cik: int, company_name: str, cache_dir: str, as_of: str,
     Honest no-match  -> {"available": False, "reason": "no_recipient_match"} (a real answer: this
                         company has no UEI-bearing exact-normalized recipient, or its name failed
                         a guard - the domain reports unavailable-with-reason, it never guesses).
+                        "searched": True is added only when USAspending was asked and had none.
     Matched          -> {"available": True, "recipient_id", "uei", "matched_name",
                          "award_count_2y", "obligations_2y_usd", "first_award_date", "as_of",
                          "truncated"} - only observed award IDs count when a cap cuts the window.
-                         Missing changes leave net obligations unknown.
+                         When the cap hides changes, the net is USAspending's own total for the window;
+                         under cached_only, or if it does not answer, the net is unknown.
     None             -> transient: some needed piece could not be resolved THIS RUN (or, under
                         cached_only, is absent from the cache). All-or-nothing: a matched bridge
                         with unavailable awards is None, never a fake partial."""
@@ -489,11 +557,16 @@ def government_features(cik: int, company_name: str, cache_dir: str, as_of: str,
     if bridge is None:
         return None
     if bridge.get("match") is None:
-        return {"available": False, "reason": "no_recipient_match"}
+        out = {"available": False, "reason": "no_recipient_match"}
+        # A name the guard refused was never looked for, so it does not count as searched.
+        return out if bridge.get("reason") in _NEVER_SEARCHED else {**out, "searched": True}
     aggregates = awards_asof(bridge["recipient_id"], cache_dir, as_of, window_days=window_days,
                              cached_only=cached_only, timeout=timeout, ua=ua)
     if aggregates is None or aggregates["award_count_2y"] is None:
         return None
+    if aggregates["obligations_2y_usd"] is None and aggregates["truncated"] and not cached_only:
+        aggregates["obligations_2y_usd"] = net_from_source(
+            bridge["recipient_id"], as_of, window_days=window_days, timeout=timeout, ua=ua)
     return {
         "available": True,
         "recipient_id": bridge["recipient_id"],

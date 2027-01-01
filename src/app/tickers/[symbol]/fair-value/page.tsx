@@ -30,6 +30,8 @@ export default async function FairValuePage(props: FairValuePageProps) {
   if (!fairValueOn()) redirect(`/tickers/${encodeURIComponent(symbol)}`);
   const [data, query] = await Promise.all([getDashboardData(), props.searchParams]);
   const signal = data.signals.find((row) => row.symbol.toUpperCase() === symbol);
+  // Scanned, but its last price is too old for a row: it is not one Lyra does not scan.
+  const late = data.late?.find((name) => name.symbol === symbol);
   const company = signal?.companyName ?? data.tickers.find((row) => row.symbol.toUpperCase() === symbol)?.companyName ?? symbol;
   // Without a price there is nothing to set beside a range, so a name not on the scan is answered before any read. A
   // failed read has no rows either, and is not the same thing.
@@ -37,6 +39,7 @@ export default async function FairValuePage(props: FairValuePageProps) {
     data.unavailable ? null
     : data.mode === 'demo' || signal?.sample ? 'It is worked out from company accounts, and sample data has none.'
     : data.mode !== 'supabase' ? 'It is worked out from stored company accounts, and this copy of Lyra keeps none.'
+    : !signal && late ? `Lyra has no new price for ${symbol}, so there is nothing to set beside a range.`
     : !signal && query?.basis !== undefined ? `Lyra no longer has a price for ${symbol} in this scan.`
     : !signal ? `Lyra does not scan ${symbol}, so it has no price to set beside a range.`
     : null;
@@ -46,7 +49,7 @@ export default async function FairValuePage(props: FairValuePageProps) {
   const changed = view && query?.basis !== undefined && query.basis !== view.basis;
   return (
     <AppShell data={data}>
-      <div className="grid gap-[12px] pb-28 xl:pb-6" data-testid="fair-value-screen">
+      <div className="grid gap-[12px] pb-28 xl:pb-6" data-follows-text data-testid="fair-value-screen">
         {/* Back is not loaded ahead of a tap: the name may be the reader's own. */}
         <PageHeader title="How this was worked out" sub={view && !changed ? `${company}, ${writtenDay(view.today)}` : company} backHref={`/tickers/${encodeURIComponent(symbol)}`} backPrefetch={false} />
         {typeof result === 'string' ? <FairValueUnread reason={result} /> : changed ? (

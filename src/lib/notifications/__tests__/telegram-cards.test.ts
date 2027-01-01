@@ -259,6 +259,16 @@ describe('a new strong setup', () => {
     ]);
   });
 
+  it('says which parts moved the score, only with a change and only in the scanner’s own form', () => {
+    const line = (figures: Record<string, unknown>) => buildTelegramTextForEvent(setup(figures)).split('\n').find((said) => said.startsWith('Points gained or lost'));
+    expect(line({ score_moved: 'Momentum +8, Trading volume +5, Trend -4' })).toBe('Points gained or lost: Momentum +8, Trading volume +5, Trend -4.');
+    expect(line({ score_moved: 'RSI +10, Momentum -4' })).toBe('Points gained or lost: RSI +10, Momentum -4.');
+    expect(line({ score_moved: 'Momentum -4, RSI +10' })).toBe('Points gained or lost: Momentum -4, RSI +10.');
+    expect(line({})).toBeUndefined();
+    expect(line({ score_moved: 'Momentum +8', score_delta: null })).toBeUndefined();
+    for (const odd of ['', '<b>Momentum</b> +8', 'Momentum', 8, null]) expect(line({ score_moved: odd })).toBeUndefined();
+  });
+
   it('names a company Lyra has no words for by the name on the alert, and dates the reading by the exchange’s own day', () => {
     // 11:30pm UTC on the 14th is the 15th in Sydney, where this share trades.
     const text = buildTelegramTextForEvent(setup({ company_name: 'Zeta Minerals', close: 2.15, candle_time: '2026-12-14T23:30:00+00:00' }, { relatedEntityId: 'ZZM.AX', dedupeKey: 'signal_alert:ZZM.AX:strong_setup:2026-12-15' }));
@@ -276,7 +286,7 @@ describe('a new strong setup', () => {
 });
 
 describe('which prices a printed score is from', () => {
-  const times = (text: string) => text.split(HOURLY.replace("'", '&#39;')).length + text.split(HOURLY).length - 2;
+  const times = (text: string) => text.split(HOURLY.replaceAll("'", '&#39;')).length + text.split(HOURLY).length - 2;
   const digestText = (body: string) =>
     buildTelegramTextForEvent(event({ type: 'daily_digest', title: 'Today', body, triggerReason: 'Scheduled daily digest', relatedEntityType: undefined, relatedEntityId: undefined, dedupeKey: 'daily_digest:u1:x', payload: {} }));
 
@@ -379,10 +389,18 @@ describe('a year of holding coming up', () => {
         '',
         '<b>14 January 2027</b>',
         'Counts as held over a year from the day after.',
-        'Gains on shares held over a year can be taxed at half.',
+        'For shares held over a year, gain made before 1 July 2027 can be taxed at half.',
+        'Source: Australian Taxation Office, updated 18 Dec 2026.',
         '<i>Not tax advice; check with your accountant · Research, not advice.</i>',
       ].join('\n'),
     );
+  });
+
+  it('says nothing about the discount for shares bought from the day the rule changes', () => {
+    expect(year({ anniversary: '2028-06-30', days_left: 7 })).toContain('can be taxed at half');
+    const after = year({ anniversary: '2028-07-01', days_left: 7 });
+    expect(after).toContain('<b>1 July 2028</b>\nCounts as held over a year from the day after.\n<i>Not tax advice');
+    expect(after).not.toMatch(/half|Taxation Office/);
   });
 
   it('counts one day and the day itself in plain words', () => {
@@ -422,20 +440,27 @@ describe('a central-bank day', () => {
   });
 
   it('says the result and what the dollar did since the announcement', () => {
-    expect(rates({ kind: 'rba_decision', action: 'held', rate_pct: 3.6, aud_before: 0.65, aud_after: 0.6526 })).toBe(
+    const yahoo = { aud_source: 'Yahoo Finance' };
+    expect(rates({ kind: 'rba_decision', action: 'held', rate_pct: 3.6, aud_before: 0.65, aud_after: 0.6526, ...yahoo })).toBe(
       [
         '<b>Interest rates stay at 3.60%</b>',
         '',
         '🔺 <b>Australian dollar +0.4%</b>',
         'US shares are worth about 0.4% less in Australian dollars.',
-        '<i>Source: RBA · Research, not advice.</i>',
+        '<i>Source: RBA for the rate, Yahoo Finance for the dollar · Research, not advice.</i>',
       ].join('\n'),
     );
-    const cut = rates({ kind: 'rba_decision', action: 'cut', rate_pct: 3.35, aud_before: 0.65, aud_after: 0.6461 });
+    const cut = rates({ kind: 'rba_decision', action: 'cut', rate_pct: 3.35, aud_before: 0.65, aud_after: 0.6461, ...yahoo });
     expect(cut).toContain('<b>Interest rates cut to 3.35%</b>');
     expect(cut).toContain('🔻 <b>Australian dollar -0.6%</b>\nUS shares are worth about 0.6% more in Australian dollars.');
     expect(rates({ kind: 'rba_decision', action: 'raised', rate_pct: 3.85 })).toBe('<b>Interest rates raised to 3.85%</b>\n\n<i>Source: RBA · Research, not advice.</i>');
-    expect(rates({ kind: 'rba_decision', action: 'held', rate_pct: 3.6, aud_before: 0.65, aud_after: 0.6501 })).toContain('The Australian dollar has not moved since the announcement.');
+    expect(rates({ kind: 'rba_decision', action: 'held', rate_pct: 3.6, aud_before: 0.65, aud_after: 0.6501, ...yahoo })).toContain('The Australian dollar has not moved since the announcement.');
+  });
+
+  it('credits the dollar to the prices it is from, and leaves it out when they are not named', () => {
+    const decision = { kind: 'rba_decision', action: 'held', rate_pct: 3.6, aud_before: 0.65, aud_after: 0.6526 };
+    expect(rates({ ...decision, aud_source: 'Another Feed' })).toContain('<i>Source: RBA for the rate, Another Feed for the dollar · Research, not advice.</i>');
+    expect(rates(decision)).toBe('<b>Interest rates stay at 3.60%</b>\n\n<i>Source: RBA · Research, not advice.</i>');
   });
 
   it('quotes no rate when the statement could not be read', () => {
@@ -796,7 +821,7 @@ describe('sent through the dispatcher', () => {
   type Sent = { text: string; reply_markup?: { inline_keyboard: { text: string; url?: string }[][] } };
   let fetchMock: ReturnType<typeof vi.fn>;
   const sent = (): Sent[] =>
-    fetchMock.mock.calls.filter(([target]) => String(target).includes('api.telegram.org')).map(([, init]) => JSON.parse(String((init as RequestInit).body)) as Sent);
+    fetchMock.mock.calls.filter(([target]) => String(target).startsWith('https://api.telegram.org/')).map(([, init]) => JSON.parse(String((init as RequestInit).body)) as Sent);
 
   const tables = (): Record<string, Row[]> => ({
     user_alert_preferences: [{ user_id: 'u1', quiet_hours_enabled: false, telegram_enabled: true, min_signal_score: 40, alert_mode: 'live' }],

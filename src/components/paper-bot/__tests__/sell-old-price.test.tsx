@@ -100,6 +100,17 @@ describe('a practice position with no price at all', () => {
     expect(row().queryByText(/^Last price/)).toBeNull();
   });
 
+  it('says what happened to a company that was bought, and never that a price is still coming', () => {
+    render(<PaperAccountPanel account={withPosition({ ...nwr, symbol: 'QRVO', priceMissing: true })} closing={null} onClosePosition={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: /^QRVO/ }));
+    const opened = within(screen.getByRole('dialog'));
+    const words = opened.getByRole('status').textContent ?? '';
+    expect(words).toContain('Bought by Skyworks, 5 Oct 2026.');
+    expect(words).toContain('Practice has no price to close it at, so it stays as it is.');
+    expect(opened.queryByText(/yet/)).toBeNull();
+    expect(opened.queryByRole('button', { name: 'Close practice trade in QRVO' })).toBeNull();
+  });
+
   it('gives no day for a price it does not have', () => {
     render(<PaperAccountPanel account={withPosition({ ...old, priceMissing: true })} closing={null} onClosePosition={() => {}} />);
     expect(row().getByRole('status').textContent).not.toContain('26 Oct');

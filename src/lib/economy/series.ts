@@ -66,7 +66,7 @@ export interface EconomySeriesDef {
 const ANA_RELEASE =
   'https://www.abs.gov.au/statistics/economy/national-accounts/australian-national-accounts-national-income-expenditure-and-product/latest-release';
 const CPI_RELEASE =
-  'https://www.abs.gov.au/statistics/economy/price-indexes-and-inflation/monthly-consumer-price-index-indicator/latest-release';
+  'https://www.abs.gov.au/statistics/economy/price-indexes-and-inflation/consumer-price-index-australia/latest-release';
 const LF_RELEASE =
   'https://www.abs.gov.au/statistics/labour/employment-and-unemployment/labour-force-australia/latest-release';
 const LF_UNDER_RELEASE =
@@ -307,7 +307,8 @@ export function seriesKeyLabel(def: EconomySeriesDef): string {
  * series (jobs growth, house prices) read through the same ABS client as the verdict series.
  * They feed no verdict: `readEconomy` carries them as `context`. Columns were checked against
  * the published CSVs on 18 Dec 2026, including that each still has 2026 data (the RBA's
- * "Credit; Total" column DGFAC12 stopped in 2019; the live total is DGFACNW12).
+ * "Credit; Total" column DGFAC12 stopped in 2019; the "Total credit" its monthly release leads with is DGFACNF12).
+ * DGFACNW12 is a wider total that also counts some financial businesses, and can sit 0.1 above it.
  */
 const RBA_STATS = 'https://www.rba.gov.au/statistics/';
 export const CONTEXT_SERIES: EconomySeriesDef[] = [
@@ -347,9 +348,9 @@ export const CONTEXT_SERIES: EconomySeriesDef[] = [
     id: 'creditGrowth',
     label: 'Credit growth',
     unit: 'yearChange',
-    measures: 'How fast total lending to households and businesses grew over the past year.',
+    measures: 'How fast total lending to households and to businesses outside finance grew over the past year.',
     sourceUrl: `${RBA_STATS}tables/`,
-    source: { agency: 'RBA', table: 'd1', seriesId: 'DGFACNW12' },
+    source: { agency: 'RBA', table: 'd1', seriesId: 'DGFACNF12' },
   },
   {
     id: 'dollar',
@@ -363,7 +364,7 @@ export const CONTEXT_SERIES: EconomySeriesDef[] = [
     id: 'commodityPrices',
     label: 'Commodity prices',
     unit: 'yearChange',
-    measures: "The RBA's index of what Australia's exports sell for, in Australian dollars, against a year ago.",
+    measures: "The RBA's index of what Australia's exports sell for, in Australian dollars, against a year ago; worked out from the rounded index, so it can sit 0.1 from the RBA's own figure.",
     sourceUrl: `${RBA_STATS}tables/`,
     source: { agency: 'RBA', table: 'i2', seriesId: 'GRCPAIAD', yearChange: true },
   },
@@ -371,7 +372,7 @@ export const CONTEXT_SERIES: EconomySeriesDef[] = [
     id: 'termsOfTrade',
     label: 'Terms of trade',
     unit: 'yearChange',
-    measures: 'Export prices against import prices, against a year ago; higher means exports buy more imports.',
+    measures: "Export prices against import prices, against a year ago; higher means exports buy more imports; worked out from the rounded index, so it can sit 0.1 from the ABS's own figure.",
     sourceUrl: `${RBA_STATS}tables/`,
     source: { agency: 'RBA', table: 'h1', seriesId: 'GOPITT', frequency: 'quarterly', yearChange: true },
   },

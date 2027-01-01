@@ -1,0 +1,818 @@
+[
+  {
+    "symbol": "FCX",
+    "name": "Freeport",
+    "material": "Copper",
+    "makes": true,
+    "says": "One of the largest listed copper producers",
+    "source": {
+      "kind": "release",
+      "day": "2025-11-18",
+      "url": "https://investors.fcx.com/investors/news-releases/news-release-details/2025/Freeport-Provides-Update-on-Restart-Plans-for-Grasberg-Minerals-District/default.aspx"
+    },
+    "read": {
+      "by": "Codex branch, commit 65e1cf55e",
+      "on": "2026-12-29"
+    },
+    "openedAgain": {
+      "by": "lyra-wave7-a",
+      "on": "2026-12-31"
+    }
+  },
+  {
+    "symbol": "MP",
+    "name": "MP Materials",
+    "material": "Rare earths",
+    "makes": true,
+    "says": "Makes a rare earth metal used in magnets",
+    "source": {
+      "kind": "release",
+      "day": "2025-01-22",
+      "url": "https://investors.mpmaterials.com/investor-news/news-details/2025/MP-Materials-Restores-U.S.-Rare-Earth-Magnet-Production/"
+    },
+    "read": {
+      "by": "Codex branch, commit 65e1cf55e",
+      "on": "2026-12-29"
+    },
+    "openedAgain": {
+      "by": "lyra-wave7-a",
+      "on": "2026-12-31"
+    }
+  },
+  {
+    "symbol": "CCJ",
+    "name": "Cameco",
+    "material": "Uranium",
+    "makes": true,
+    "says": "Its share of 2025 output was 21 million pounds",
+    "source": {
+      "kind": "release",
+      "day": "2026-02-13",
+      "covers": "Year to 31 Dec 2025",
+      "url": "https://www.cameco.com/invest/financial-information/quarterly-reports/2025/q4"
+    },
+    "read": {
+      "by": "Codex branch, commit 65e1cf55e",
+      "on": "2026-12-29"
+    },
+    "openedAgain": {
+      "by": "lyra-reader-2",
+      "on": "2026-12-31"
+    }
+  },
+  {
+    "symbol": "UUUU",
+    "name": "Energy Fuels",
+    "material": "Uranium",
+    "makes": true,
+    "says": "Made over a million pounds in 2025",
+    "source": {
+      "kind": "release",
+      "day": "2025-12-29",
+      "url": "https://investors.energyfuels.com/2025-12-29-Energy-Fuels-U-S-Uranium-Business-Continues-to-Deliver%2C-with-Year-End-Production-and-Sales-Exceeding-Guidance"
+    },
+    "read": {
+      "by": "Codex branch, commit 65e1cf55e",
+      "on": "2026-12-29"
+    },
+    "openedAgain": {
+      "by": "lyra-reader-2",
+      "on": "2026-12-31"
+    }
+  },
+  {
+    "symbol": "FCX",
+    "name": "Freeport",
+    "material": "Gold",
+    "makes": true,
+    "says": "Mines gold beside its copper in Indonesia",
+    "source": {
+      "kind": "release",
+      "day": "2025-11-18",
+      "url": "https://investors.fcx.com/investors/news-releases/news-release-details/2025/Freeport-Provides-Update-on-Restart-Plans-for-Grasberg-Minerals-District/default.aspx"
+    },
+    "read": {
+      "by": "lyra-wave7-a",
+      "on": "2026-12-31"
+    },
+    "openedAgain": {
+      "by": "lyra-wave3-b",
+      "on": "2027-01-01"
+    }
+  },
+  {
+    "symbol": "UUUU",
+    "name": "Energy Fuels",
+    "material": "Rare earths",
+    "makes": true,
+    "says": "Makes rare earths beside its uranium",
+    "source": {
+      "kind": "release",
+      "day": "2025-12-29",
+      "url": "https://investors.energyfuels.com/2025-12-29-Energy-Fuels-U-S-Uranium-Business-Continues-to-Deliver%2C-with-Year-End-Production-and-Sales-Exceeding-Guidance"
+    },
+    "read": {
+      "by": "lyra-wave7-a",
+      "on": "2026-12-31"
+    },
+    "openedAgain": {
+      "by": "lyra-reader-2",
+      "on": "2026-12-31"
+    }
+  },
+  {
+    "symbol": "FCX",
+    "name": "Freeport",
+    "material": "Copper",
+    "makes": true,
+    "hedge": "market",
+    "says": "Some sales at a fixed price are hedged back to the market price",
+    "source": {
+      "kind": "yearly-report",
+      "day": "2026-02-13",
+      "covers": "Year to 31 Dec 2025",
+      "url": "https://www.sec.gov/Archives/edgar/data/831259/000083125926000012/fcx-20251231.htm"
+    },
+    "read": {
+      "by": "lyra-draw-2",
+      "on": "2026-12-31"
+    },
+    "openedAgain": null
+  },
+  {
+    "symbol": "SCCO",
+    "name": "Southern Copper",
+    "material": "Copper",
+    "makes": true,
+    "says": "One of the largest copper miners",
+    "source": {
+      "kind": "yearly-report",
+      "day": "2026-02-27",
+      "covers": "Year to 31 Dec 2025",
+      "url": "https://www.sec.gov/Archives/edgar/data/1001838/000110465926021492/scco-20251231x10k.htm"
+    },
+    "read": {
+      "by": "lyra-draw-2",
+      "on": "2026-12-31"
+    },
+    "openedAgain": null
+  },
+  {
+    "symbol": "VRT",
+    "name": "Vertiv",
+    "material": "Copper",
+    "buys": true,
+    "hedge": "ahead",
+    "says": "Hedges some of the copper it plans to buy",
+    "source": {
+      "kind": "yearly-report",
+      "day": "2026-02-13",
+      "covers": "Year to 31 Dec 2025",
+      "url": "https://www.sec.gov/Archives/edgar/data/1674101/000167410126000008/vrt-20251231.htm"
+    },
+    "read": {
+      "by": "lyra-draw-2",
+      "on": "2026-12-31"
+    },
+    "openedAgain": null
+  },
+  {
+    "symbol": "GM",
+    "name": "GM",
+    "material": "Copper",
+    "buys": true,
+    "hedge": "ahead",
+    "says": "Hedges some of the copper it plans to buy",
+    "source": {
+      "kind": "yearly-report",
+      "day": "2026-01-27",
+      "covers": "Year to 31 Dec 2025",
+      "url": "https://www.sec.gov/Archives/edgar/data/1467858/000146785826000013/gm-20251231.htm"
+    },
+    "read": {
+      "by": "lyra-draw-2",
+      "on": "2026-12-31"
+    },
+    "openedAgain": null
+  },
+  {
+    "symbol": "TSLA",
+    "name": "Tesla",
+    "material": "Copper",
+    "buys": true,
+    "says": "Lists copper as a raw material",
+    "source": {
+      "kind": "yearly-report",
+      "day": "2026-01-29",
+      "covers": "Year to 31 Dec 2025",
+      "url": "https://www.sec.gov/Archives/edgar/data/1318605/000162828026003952/tsla-20251231.htm"
+    },
+    "read": {
+      "by": "lyra-draw-2",
+      "on": "2026-12-31"
+    },
+    "openedAgain": null
+  },
+  {
+    "symbol": "ETN",
+    "name": "Eaton",
+    "material": "Copper",
+    "buys": true,
+    "hedge": "unclear",
+    "says": "Hedges some raw materials, but the part read does not say which",
+    "source": {
+      "kind": "yearly-report",
+      "day": "2026-02-26",
+      "covers": "Year to 31 Dec 2025",
+      "url": "https://www.sec.gov/Archives/edgar/data/1551182/000155118226000007/etn-20251231.htm"
+    },
+    "read": {
+      "by": "lyra-draw-2",
+      "on": "2026-12-31"
+    },
+    "openedAgain": null
+  },
+  {
+    "symbol": "HUBB",
+    "name": "Hubbell",
+    "material": "Copper",
+    "buys": true,
+    "says": "Lists copper as a raw material",
+    "source": {
+      "kind": "yearly-report",
+      "day": "2026-02-12",
+      "covers": "Year to 31 Dec 2025",
+      "url": "https://www.sec.gov/Archives/edgar/data/48898/000162828026007500/hubb-20251231.htm"
+    },
+    "read": {
+      "by": "lyra-draw-2",
+      "on": "2026-12-31"
+    },
+    "openedAgain": null
+  },
+  {
+    "symbol": "POWL",
+    "name": "Powell",
+    "material": "Copper",
+    "buys": true,
+    "hedge": "unclear",
+    "says": "Hedges some raw materials, but the part read does not say which",
+    "source": {
+      "kind": "yearly-report",
+      "day": "2026-11-17",
+      "covers": "Year to 30 Sep 2026",
+      "url": "https://www.sec.gov/Archives/edgar/data/80420/000008042026000143/powl-20260930.htm"
+    },
+    "read": {
+      "by": "lyra-draw-2",
+      "on": "2026-12-31"
+    },
+    "openedAgain": null
+  },
+  {
+    "symbol": "CEG",
+    "name": "Constellation",
+    "material": "Uranium",
+    "buys": true,
+    "says": "Buys uranium mostly on long contracts",
+    "source": {
+      "kind": "yearly-report",
+      "day": "2026-02-24",
+      "covers": "Year to 31 Dec 2025",
+      "url": "https://www.sec.gov/Archives/edgar/data/1868275/000186827526000032/ceg-20251231.htm"
+    },
+    "read": {
+      "by": "lyra-draw-2",
+      "on": "2026-12-31"
+    },
+    "openedAgain": null
+  },
+  {
+    "symbol": "VST",
+    "name": "Vistra",
+    "material": "Uranium",
+    "buys": true,
+    "hedge": "ahead",
+    "says": "Hedges part of the uranium it needs",
+    "source": {
+      "kind": "yearly-report",
+      "day": "2026-02-27",
+      "covers": "Year to 31 Dec 2025",
+      "url": "https://www.sec.gov/Archives/edgar/data/1692819/000169281926000006/vistra-20251231.htm"
+    },
+    "read": {
+      "by": "lyra-draw-2",
+      "on": "2026-12-31"
+    },
+    "openedAgain": null
+  },
+  {
+    "symbol": "CEG",
+    "name": "Constellation",
+    "material": "Natural gas",
+    "buys": true,
+    "hedge": "ahead",
+    "says": "Holds natural gas contracts as hedges",
+    "source": {
+      "kind": "yearly-report",
+      "day": "2026-02-24",
+      "covers": "Year to 31 Dec 2025",
+      "url": "https://www.sec.gov/Archives/edgar/data/1868275/000186827526000032/ceg-20251231.htm"
+    },
+    "read": {
+      "by": "lyra-draw-2",
+      "on": "2026-12-31"
+    },
+    "openedAgain": null
+  },
+  {
+    "symbol": "VST",
+    "name": "Vistra",
+    "material": "Natural gas",
+    "buys": true,
+    "hedge": "ahead",
+    "says": "Hedges part of the natural gas it needs",
+    "source": {
+      "kind": "yearly-report",
+      "day": "2026-02-27",
+      "covers": "Year to 31 Dec 2025",
+      "url": "https://www.sec.gov/Archives/edgar/data/1692819/000169281926000006/vistra-20251231.htm"
+    },
+    "read": {
+      "by": "lyra-draw-2",
+      "on": "2026-12-31"
+    },
+    "openedAgain": null
+  },
+  {
+    "symbol": "ALB",
+    "name": "Albemarle",
+    "material": "Lithium",
+    "makes": true,
+    "says": "Takes lithium from brine and hard rock",
+    "source": {
+      "kind": "yearly-report",
+      "day": "2026-02-11",
+      "covers": "Year to 31 Dec 2025",
+      "url": "https://www.sec.gov/Archives/edgar/data/915913/000091591326000018/alb-20251231.htm"
+    },
+    "read": {
+      "by": "lyra-draw-2",
+      "on": "2026-12-31"
+    },
+    "openedAgain": null
+  },
+  {
+    "symbol": "GM",
+    "name": "GM",
+    "material": "Lithium",
+    "buys": true,
+    "hedge": "ahead",
+    "says": "Hedges some of the lithium it plans to buy",
+    "source": {
+      "kind": "yearly-report",
+      "day": "2026-01-27",
+      "covers": "Year to 31 Dec 2025",
+      "url": "https://www.sec.gov/Archives/edgar/data/1467858/000146785826000013/gm-20251231.htm"
+    },
+    "read": {
+      "by": "lyra-draw-2",
+      "on": "2026-12-31"
+    },
+    "openedAgain": null
+  },
+  {
+    "symbol": "TSLA",
+    "name": "Tesla",
+    "material": "Lithium",
+    "buys": true,
+    "says": "Lists lithium as a raw material",
+    "source": {
+      "kind": "yearly-report",
+      "day": "2026-01-29",
+      "covers": "Year to 31 Dec 2025",
+      "url": "https://www.sec.gov/Archives/edgar/data/1318605/000162828026003952/tsla-20251231.htm"
+    },
+    "read": {
+      "by": "lyra-draw-2",
+      "on": "2026-12-31"
+    },
+    "openedAgain": null
+  },
+  {
+    "symbol": "GM",
+    "name": "GM",
+    "material": "Nickel",
+    "buys": true,
+    "hedge": "ahead",
+    "says": "Hedges some of the nickel it plans to buy",
+    "source": {
+      "kind": "yearly-report",
+      "day": "2026-01-27",
+      "covers": "Year to 31 Dec 2025",
+      "url": "https://www.sec.gov/Archives/edgar/data/1467858/000146785826000013/gm-20251231.htm"
+    },
+    "read": {
+      "by": "lyra-draw-2",
+      "on": "2026-12-31"
+    },
+    "openedAgain": null
+  },
+  {
+    "symbol": "TSLA",
+    "name": "Tesla",
+    "material": "Nickel",
+    "buys": true,
+    "says": "Lists nickel as a raw material",
+    "source": {
+      "kind": "yearly-report",
+      "day": "2026-01-29",
+      "covers": "Year to 31 Dec 2025",
+      "url": "https://www.sec.gov/Archives/edgar/data/1318605/000162828026003952/tsla-20251231.htm"
+    },
+    "read": {
+      "by": "lyra-draw-2",
+      "on": "2026-12-31"
+    },
+    "openedAgain": null
+  },
+  {
+    "symbol": "ETN",
+    "name": "Eaton",
+    "material": "Nickel",
+    "buys": true,
+    "hedge": "unclear",
+    "says": "Hedges some raw materials, but the part read does not say which",
+    "source": {
+      "kind": "yearly-report",
+      "day": "2026-02-26",
+      "covers": "Year to 31 Dec 2025",
+      "url": "https://www.sec.gov/Archives/edgar/data/1551182/000155118226000007/etn-20251231.htm"
+    },
+    "read": {
+      "by": "lyra-draw-2",
+      "on": "2026-12-31"
+    },
+    "openedAgain": null
+  },
+  {
+    "symbol": "HUBB",
+    "name": "Hubbell",
+    "material": "Nickel",
+    "buys": true,
+    "says": "Lists nickel as a raw material",
+    "source": {
+      "kind": "yearly-report",
+      "day": "2026-02-12",
+      "covers": "Year to 31 Dec 2025",
+      "url": "https://www.sec.gov/Archives/edgar/data/48898/000162828026007500/hubb-20251231.htm"
+    },
+    "read": {
+      "by": "lyra-draw-2",
+      "on": "2026-12-31"
+    },
+    "openedAgain": null
+  },
+  {
+    "symbol": "MP",
+    "name": "MP Materials",
+    "material": "Rare earths",
+    "makes": true,
+    "hedge": "floor",
+    "says": "A US government deal sets a lowest price for its main product",
+    "source": {
+      "kind": "yearly-report",
+      "day": "2026-02-26",
+      "covers": "Year to 31 Dec 2025",
+      "url": "https://www.sec.gov/Archives/edgar/data/1801368/000180136826000008/mp-20251231.htm"
+    },
+    "read": {
+      "by": "lyra-draw-2",
+      "on": "2026-12-31"
+    },
+    "openedAgain": null
+  },
+  {
+    "symbol": "GM",
+    "name": "GM",
+    "material": "Rare earths",
+    "buys": true,
+    "filedBy": "MP Materials",
+    "deal": {
+      "step": "delivered",
+      "when": "early 2025"
+    },
+    "says": "Buys magnets and magnet parts from MP Materials",
+    "source": {
+      "kind": "yearly-report",
+      "day": "2026-02-26",
+      "covers": "Year to 31 Dec 2025",
+      "url": "https://www.sec.gov/Archives/edgar/data/1801368/000180136826000008/mp-20251231.htm"
+    },
+    "read": {
+      "by": "lyra-draw-2",
+      "on": "2026-12-31"
+    },
+    "openedAgain": null
+  },
+  {
+    "symbol": "AAPL",
+    "name": "Apple",
+    "material": "Rare earths",
+    "buys": true,
+    "filedBy": "MP Materials",
+    "deal": {
+      "step": "signed",
+      "when": "July 2025"
+    },
+    "says": "Has a long supply deal with MP Materials",
+    "source": {
+      "kind": "yearly-report",
+      "day": "2026-02-26",
+      "covers": "Year to 31 Dec 2025",
+      "url": "https://www.sec.gov/Archives/edgar/data/1801368/000180136826000008/mp-20251231.htm"
+    },
+    "read": {
+      "by": "lyra-draw-2",
+      "on": "2026-12-31"
+    },
+    "openedAgain": null
+  },
+  {
+    "symbol": "ETN",
+    "name": "Eaton",
+    "material": "Silver",
+    "buys": true,
+    "hedge": "unclear",
+    "says": "Lists silver as a raw material",
+    "source": {
+      "kind": "yearly-report",
+      "day": "2026-02-26",
+      "covers": "Year to 31 Dec 2025",
+      "url": "https://www.sec.gov/Archives/edgar/data/1551182/000155118226000007/etn-20251231.htm"
+    },
+    "read": {
+      "by": "lyra-draw-2",
+      "on": "2026-12-31"
+    },
+    "openedAgain": null
+  },
+  {
+    "symbol": "ETN",
+    "name": "Eaton",
+    "material": "Gold",
+    "buys": true,
+    "hedge": "unclear",
+    "says": "Lists gold as a raw material",
+    "source": {
+      "kind": "yearly-report",
+      "day": "2026-02-26",
+      "covers": "Year to 31 Dec 2025",
+      "url": "https://www.sec.gov/Archives/edgar/data/1551182/000155118226000007/etn-20251231.htm"
+    },
+    "read": {
+      "by": "lyra-draw-2",
+      "on": "2026-12-31"
+    },
+    "openedAgain": null
+  },
+  {
+    "symbol": "AAPL",
+    "name": "Apple",
+    "material": "Rare earths",
+    "buys": true,
+    "says": "Committed in 2025 to buying magnets made in Texas",
+    "source": {
+      "kind": "release",
+      "day": "2025-07-15",
+      "url": "https://www.apple.com/newsroom/2025/07/apple-expands-us-supply-chain-with-500-million-usd-commitment/"
+    },
+    "read": {
+      "by": "lyra-wave3-b",
+      "on": "2027-01-01"
+    },
+    "openedAgain": {
+      "by": "lyra-reader-1",
+      "on": "2027-01-01"
+    }
+  },
+  {
+    "symbol": "GM",
+    "name": "GM",
+    "material": "Rare earths",
+    "buys": true,
+    "filedBy": "MP Materials",
+    "says": "Named as a buyer of magnets made by MP Materials",
+    "source": {
+      "kind": "release",
+      "day": "2025-01-22",
+      "url": "https://investors.mpmaterials.com/investor-news/news-details/2025/MP-Materials-Restores-U.S.-Rare-Earth-Magnet-Production/"
+    },
+    "read": {
+      "by": "lyra-wave3-b",
+      "on": "2027-01-01"
+    },
+    "openedAgain": {
+      "by": "lyra-reader-1",
+      "on": "2027-01-01"
+    }
+  },
+  {
+    "symbol": "AMZN",
+    "name": "Amazon",
+    "material": "Copper",
+    "buys": true,
+    "filedBy": "Rio Tinto",
+    "says": "Agreed to use copper from a new Rio Tinto process in its US data centres",
+    "source": {
+      "kind": "release",
+      "day": "2026-01-15",
+      "url": "https://www.riotinto.com/en/news/releases/2026/rio-tinto-and-amazon-web-services-collaborate-to-bring-low-carbon-nuton-copper-to-u-s--data-centres"
+    },
+    "read": {
+      "by": "lyra-wave3-b",
+      "on": "2027-01-01"
+    },
+    "openedAgain": {
+      "by": "lyra-reader-1",
+      "on": "2027-01-01"
+    }
+  },
+  {
+    "symbol": "LNG",
+    "name": "Cheniere",
+    "material": "Natural gas",
+    "buys": true,
+    "deal": {
+      "step": "signed",
+      "when": "May 2025"
+    },
+    "says": "Signed to buy gas from 2030, if it goes ahead with a larger plant",
+    "source": {
+      "kind": "release",
+      "day": "2025-05-28",
+      "url": "https://lngir.cheniere.com/news-events/press-releases/detail/319/cheniere-signs-long-term-integrated-production-marketing"
+    },
+    "read": {
+      "by": "lyra-wave3-b",
+      "on": "2027-01-01"
+    },
+    "openedAgain": {
+      "by": "lyra-reader-1",
+      "on": "2027-01-01"
+    }
+  },
+  {
+    "symbol": "MP",
+    "name": "MP Materials",
+    "material": "Rare earths",
+    "makes": true,
+    "hedge": "floor",
+    "says": "A US government deal sets a lowest price of US$110 a kilogram for its main product",
+    "source": {
+      "kind": "release",
+      "day": "2026-02-26",
+      "covers": "Year to 31 Dec 2025",
+      "url": "https://investors.mpmaterials.com/investor-news/news-details/2026/MP-Materials-Reports-Fourth-Quarter-and-Full-Year-2025-Results/default.aspx"
+    },
+    "read": {
+      "by": "lyra-wave7-a",
+      "on": "2027-01-01"
+    },
+    "openedAgain": {
+      "by": "lyra-reader-1",
+      "on": "2027-01-01"
+    }
+  },
+  {
+    "symbol": "GM",
+    "name": "GM",
+    "material": "Lithium",
+    "buys": true,
+    "filedBy": "Lithium Americas",
+    "deal": {
+      "step": "signed",
+      "when": "February 2023"
+    },
+    "says": "Signed to buy lithium from the Thacker Pass mine project in Nevada",
+    "source": {
+      "kind": "release",
+      "day": "2024-10-16",
+      "url": "https://lithiumamericas.com/news/news-details/2024/Unlocking-Thacker-Pass-General-Motors-to-Contribute-Combined-625-Million-in-Cash-and-Letters-of-Credit-to-New-Joint-Venture-with-Lithium-Americas/default.aspx"
+    },
+    "read": {
+      "by": "lyra-wave7-a",
+      "on": "2027-01-01"
+    },
+    "openedAgain": {
+      "by": "lyra-reader-1",
+      "on": "2027-01-01"
+    }
+  },
+  {
+    "symbol": "EQT",
+    "name": "EQT",
+    "material": "Natural gas",
+    "makes": true,
+    "hedge": "ahead",
+    "says": "Hedges part of the natural gas it will sell in 2027",
+    "source": {
+      "kind": "release",
+      "day": "2026-10-27",
+      "url": "https://ir.eqt.com/newsroom/news-releases/news-release-details/2026/EQT-Reports-Third-Quarter-2026-Results/default.aspx"
+    },
+    "read": {
+      "by": "lyra-source-to-screen",
+      "on": "2027-01-01"
+    },
+    "openedAgain": {
+      "by": "lyra-wave7-a",
+      "on": "2027-01-01"
+    }
+  },
+  {
+    "symbol": "WPM",
+    "name": "Wheaton",
+    "material": "Gold",
+    "buys": true,
+    "says": "Buys a share of the gold some mines produce",
+    "source": {
+      "kind": "release",
+      "day": "2026-11-05",
+      "url": "https://www.prnewswire.com/news-releases/wheaton-precious-metals-announces-third-quarter-2026-results-and-record-year-to-date-production-sales-volume-revenue-earnings-and-cash-flow-302931280.html"
+    },
+    "read": {
+      "by": "lyra-source-to-screen",
+      "on": "2027-01-01"
+    },
+    "openedAgain": {
+      "by": "lyra-wave7-a",
+      "on": "2027-01-01"
+    }
+  },
+  {
+    "symbol": "WPM",
+    "name": "Wheaton",
+    "material": "Silver",
+    "buys": true,
+    "says": "Buys a share of the silver some mines produce",
+    "source": {
+      "kind": "release",
+      "day": "2026-11-05",
+      "url": "https://www.prnewswire.com/news-releases/wheaton-precious-metals-announces-third-quarter-2026-results-and-record-year-to-date-production-sales-volume-revenue-earnings-and-cash-flow-302931280.html"
+    },
+    "read": {
+      "by": "lyra-source-to-screen",
+      "on": "2027-01-01"
+    },
+    "openedAgain": {
+      "by": "lyra-wave7-a",
+      "on": "2027-01-01"
+    }
+  },
+  {
+    "symbol": "TSLA",
+    "name": "Tesla",
+    "material": "Nickel",
+    "buys": true,
+    "filedBy": "Vale",
+    "deal": {
+      "step": "signed",
+      "when": "by May 2022"
+    },
+    "says": "Had a long contract in 2022 for nickel from Vale in Canada",
+    "source": {
+      "kind": "release",
+      "day": "2022-05-06",
+      "url": "https://vale.com/w/vale-confirms-supply-deal-with-tesla-for-low-carbon-nickel"
+    },
+    "read": {
+      "by": "lyra-source-to-screen",
+      "on": "2027-01-01"
+    },
+    "openedAgain": {
+      "by": "lyra-reader-2",
+      "on": "2027-01-01"
+    }
+  },
+  {
+    "symbol": "PSX",
+    "name": "Phillips 66",
+    "material": "Crude oil",
+    "buys": true,
+    "says": "Buys crude oil in Western Canada for its refineries",
+    "source": {
+      "kind": "release",
+      "day": "2026-10-01",
+      "url": "https://www.phillips66.com/newsroom/today-tomorrow-central-corridor/"
+    },
+    "read": {
+      "by": "lyra-source-to-screen",
+      "on": "2027-01-01"
+    },
+    "openedAgain": {
+      "by": "lyra-reader-2",
+      "on": "2027-01-01"
+    }
+  }
+]

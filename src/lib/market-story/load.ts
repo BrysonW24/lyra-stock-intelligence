@@ -7,6 +7,7 @@ import type { CalendarDataset } from '@/lib/calendar-live';
 import type { NewsNote, StoryCatalyst, StoryHeadline, StoryInputs, StorySignal, StorySnapshot } from './build-facts';
 import type { StoryPictures } from './pictures';
 import { closeOn, nyParts, US_MARKET_CALENDAR_END, US_MARKET_HOLIDAYS } from '@/lib/market-calendar';
+import { changeFields } from '@/lib/score-comparison';
 
 /**
  * What the server sends: StoryInputs with plain-JSON values. The reader's browser adds the zone and composes.
@@ -60,6 +61,12 @@ export function storySession(now: Date): { date: string; closed: boolean } {
     while (!isTradingDay(session)) session = shiftDay(session, -1);
   }
   return { date: session, closed: now.getTime() >= closeOn(session).getTime() };
+}
+
+/** The last US session whose cash close has passed: the one before, while today's is still running. */
+export function lastCompletedSession(now: Date): string {
+  const session = storySession(now);
+  return session.closed ? session.date : previousUsClose(now).slice(0, 10);
 }
 
 /** The session the story's figures are from: "Wed 16 Dec, at the US close", or "..., US session open" while it runs. */
@@ -158,7 +165,7 @@ export function signalsForStory(data: DashboardData): StorySignal[] {
     symbol: s.symbol,
     companyName: s.companyName,
     score: s.score,
-    scoreDelta: s.scoreDelta,
+    ...changeFields(s),
     status: String(s.status),
     priceChange1d: s.priceChange1d,
     move: moveSession(s),
@@ -167,6 +174,7 @@ export function signalsForStory(data: DashboardData): StorySignal[] {
     // A daily row's time is when Lyra read it; a stored scan's is its price's own.
     readAt: s.scoredDay ? s.lastUpdated : null,
     dataSource: s.sample || data.mode === 'demo' ? 'sample' : 'live',
+    ...(s.late ? { late: true as const } : {}),
   }));
 }
 
@@ -176,7 +184,9 @@ export function catalystsForStory(calendar: CalendarDataset | null): StoryCataly
     id: e.id,
     title: e.title,
     date: e.date,
-    dateConfidence: 'confirmed',
+    // Only the Reserve Bank's and the Fed's own published schedules are confirmed. Finnhub gives a results day with no
+    // word on whether the company has named it, so it is expected.
+    dateConfidence: e.source?.dayOnly ? 'confirmed' : 'expected',
     tickers: e.ticker ? [upper(e.ticker)] : [],
     category: e.type,
     dataSource: calendar.source === 'live' ? 'live' : 'sample',

@@ -184,7 +184,7 @@ export function StrategyPicker(props: StrategyPickerProps) {
   return (
     <div data-setup-form className="space-y-3">
       <p className="flex items-start gap-1.5 text-xs leading-snug text-ink-2">
-        <TrendingUp className="mt-px shrink-0 text-blue-focus" size={14} />
+        <TrendingUp aria-hidden className="mt-px shrink-0 text-blue-focus" size={14} />
         <span>Tell us how you operate and Lyra tunes what it watches for - plain questions, no jargon. Change it anytime. (Research software, not advice.)</span>
       </p>
 
@@ -230,9 +230,9 @@ export function StrategyPicker(props: StrategyPickerProps) {
       )}
       {hasMatch && (
       <section className={`rounded-cell border p-3 ${profileComplete ? 'border-accent/60 bg-accent-tint/60' : 'border-line bg-chrome'}`}>
-        <div className="flex items-center justify-between gap-2">
+        <div data-name-row className="flex items-center justify-between gap-2">
           <span className="flex items-center gap-1.5">
-            <Sparkles size={13} className="text-accent" />
+            <Sparkles aria-hidden size={13} className="text-accent" />
             <span className={kitLabelClass}>
               {profileComplete ? 'Recommended for you' : 'Your match so far'}
             </span>
@@ -259,7 +259,7 @@ export function StrategyPicker(props: StrategyPickerProps) {
           <span className={kitLabelClass}>
             Advanced - pick a specific strategy &amp; fine-tune (optional)
           </span>
-          <ChevronDown size={14} className={`text-ink-3 transition-transform ${showAdvanced ? 'rotate-180' : ''}`} />
+          <ChevronDown aria-hidden size={14} className={`text-ink-3 transition-transform ${showAdvanced ? 'rotate-180' : ''}`} />
         </button>
 
         {showAdvanced && (
@@ -474,7 +474,7 @@ function renderThresholdControls(
     controls.push(
       <div key="rsi" className="space-y-2">
         <label className="block text-xs font-semibold uppercase tracking-[0.12em] text-ink-3">RSI range (momentum, 0-100)</label>
-        <div className="grid grid-cols-2 gap-2">
+        <div data-stack className="grid grid-cols-2 gap-2">
           <NumberField label="RSI low" refuse={(v) => (v >= max ? 'The low must be under the high.' : null)} value={min} min={0} max={100} onCommit={(v) => onChange('rsiMin', v)} className="min-h-11 w-full rounded-control border border-line-strong bg-well px-3 font-mono text-body text-ink" />
           <NumberField label="RSI high" refuse={(v) => (v <= min ? 'The high must be over the low.' : null)} value={max} min={0} max={100} onCommit={(v) => onChange('rsiMax', v)} className="min-h-11 w-full rounded-control border border-line-strong bg-well px-3 font-mono text-body text-ink" />
         </div>
@@ -539,7 +539,7 @@ const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outli
 function AnswerCard({ name, second, picture, line, picked, onClick }: { name: string; second?: string; picture: ReactNode; /** A small line at the end. */ line?: ReactNode; picked: boolean; onClick: () => void }) {
   return (
     <li>
-      <button type="button" aria-pressed={picked} onClick={onClick}
+      <button type="button" data-name-row aria-pressed={picked} onClick={onClick}
         className={`flex min-h-[60px] w-full items-center gap-[12px] rounded-panel border px-[16px] py-[8px] text-left ${FOCUS} ${picked ? 'border-blue bg-blue-tint' : 'border-line-strong bg-panel hover:bg-well'}`}>
         {picture}
         <span className="min-w-0 flex-1">
@@ -558,7 +558,7 @@ function AllSeven({ inUse, tagged, tag, onUse }: { inUse: string; tagged: string
     <ul aria-label="All seven" className="terminal-panel overflow-hidden rounded-panel">
       {getStrategyList().map(({ id, name, description }) => (
         <li key={id} className="border-t border-line first:border-t-0">
-          <button type="button" aria-pressed={id === inUse} onClick={() => onUse(id)}
+          <button type="button" data-name-row aria-pressed={id === inUse} onClick={() => onUse(id)}
             className="flex min-h-[52px] w-full items-center gap-[12px] px-[16px] py-[8px] text-left hover:bg-well focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue">
             <StrategyShape id={id} />
             <span className="min-w-0 flex-1">
@@ -690,8 +690,8 @@ function StrategyQuestions({ value, onChange, onClose, onNext, selected, riskCom
             <SetupCard title={SET_LINE[selected.id] ?? selected.description}>
               <SampleShapeChart id={selected.id} />
               <dl>
-                <div className={FACT}><dt className="font-semibold text-ink">Fits</dt><dd className="text-right text-ink-2">{SUITABILITY[selected.riskLevel].label}</dd></div>
-                <div className={FACT}><dt className="font-semibold text-ink">Track record</dt><dd className="text-right text-ink-2">Not measured yet</dd></div>
+                <div data-name-row className={FACT}><dt className="font-semibold text-ink">Fits</dt><dd className="text-right text-ink-2">{SUITABILITY[selected.riskLevel].label}</dd></div>
+                <div data-name-row className={FACT}><dt className="font-semibold text-ink">Track record</dt><dd className="text-right text-ink-2">Not measured yet</dd></div>
               </dl>
             </SetupCard>
           )}

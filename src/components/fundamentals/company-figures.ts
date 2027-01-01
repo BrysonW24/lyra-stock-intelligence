@@ -6,7 +6,7 @@ import type { FundamentalsRow } from '@/lib/sec/read';
 /** A company whose latest annual figures were read. */
 export type FiledRow = Extract<FundamentalsRow, { state: 'ok' }>;
 
-/** "$130.5B", "-$420M", "-". A filing's figures are in US dollars, which the page's source line says once. */
+/** "$130.5B", "-$420M", "-". A filing's figures are in US dollars, which the source line says, on the list and on an opened company. */
 export function usd(value: number | null): string {
   if (value === null) return '-';
   const size = Math.abs(value);
@@ -23,7 +23,7 @@ export function changeWords(value: number): string {
 }
 
 // Both the ranking and the opened company must use the same annual filing.
-export function filingMargins({ figures }: FiledRow) {
+export function filingMargins({ figures }: Pick<FiledRow, 'figures'>) {
   const margin = figures.marginFiling;
   const sameFiling = margin && /^\d{10}-\d{2}-\d{6}$/.test(margin.accession) &&
     margin.periodEnd === figures.periodEnd && margin.filed === figures.filed;

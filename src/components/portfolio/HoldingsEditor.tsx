@@ -196,7 +196,7 @@ export function HoldingsEditor({ data }: { data: DashboardData }) {
 
   const send = async (url: string, method: string, body: unknown) => {
     const response = await accountSave(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }, 'device');
-    return (await response.json()) as { ok: boolean; demo?: boolean; error?: string; failed?: { reason: string }[] };
+    return (await response.json()) as { ok: boolean; demo?: boolean; error?: string; failed?: { reason: string }[]; unsure?: boolean; checkHoldings?: string[] };
   };
 
   const finish = (message: string) => {
@@ -236,6 +236,8 @@ export function HoldingsEditor({ data }: { data: DashboardData }) {
       if (!result.ok) {
         if (!result.demo) {
           setError(result.failed?.[0]?.reason || result.error || 'Could not save. Try again.');
+          // It may have been saved: the holdings are read again, and a new one that is there now can't be added twice.
+          if (result.unsure || result.checkHoldings?.length) router.refresh();
           return;
         }
         if (!addLocalHolding(holding)) {
@@ -245,7 +247,9 @@ export function HoldingsEditor({ data }: { data: DashboardData }) {
       }
       finish(`Saved ${symbol}.`);
     } catch {
-      setError('Could not save. Check your connection and try again.');
+      // No answer came, which is not the same as not saved.
+      setError('Could not reach Lyra, so check your holdings before you try again.');
+      router.refresh();
     } finally {
       setBusy(false);
     }
@@ -259,6 +263,7 @@ export function HoldingsEditor({ data }: { data: DashboardData }) {
         const result = await send('/api/portfolio', 'DELETE', { id: row.id });
         if (!result.ok) {
           setError(result.error || `Could not remove ${row.symbol}. Try again.`);
+          if (result.unsure) router.refresh();
           return;
         }
         setRows((prev) => prev.filter((r) => r.id !== row.id));
@@ -268,7 +273,8 @@ export function HoldingsEditor({ data }: { data: DashboardData }) {
       }
       finish(`Removed ${row.symbol}.`);
     } catch {
-      setError('Could not remove it. Check your connection and try again.');
+      setError(`Could not reach Lyra, so check whether ${row.symbol} is still in your holdings.`);
+      router.refresh();
     } finally {
       setBusy(false);
     }
@@ -287,7 +293,7 @@ export function HoldingsEditor({ data }: { data: DashboardData }) {
 
   if (screen.name === 'import') {
     return (
-      <div ref={top} tabIndex={-1} className={frame}>
+      <div ref={top} tabIndex={-1} data-follows-text className={frame}>
         <PageHeader title="Import from a broker" onBack={back} />
         <ImportHoldings held={rows} onView={back} onSaving={setBusy} />
       </div>
@@ -297,7 +303,7 @@ export function HoldingsEditor({ data }: { data: DashboardData }) {
   if (screen.name === 'remove') {
     const { row } = screen;
     return (
-      <div ref={top} tabIndex={-1} className={frame}>
+      <div ref={top} tabIndex={-1} data-follows-text className={frame}>
         <PageHeader title={`Remove ${row.symbol}?`} onBack={back} />
         <p className="text-body text-ink-2">
           {shares(row.quantity)} shares{row.price > 0 ? ` bought at ${money(row.price, row.symbol)}` : ', no cost saved'}. This takes it out of your holdings.
@@ -315,7 +321,7 @@ export function HoldingsEditor({ data }: { data: DashboardData }) {
     const title = editing ? `Edit ${symbol}` : 'Add holding';
     const notesAllowed = !editing?.id;
     return (
-      <div ref={top} tabIndex={-1} className={frame}>
+      <div ref={top} tabIndex={-1} data-follows-text className={frame}>
         <PageHeader title={title} onBack={back} />
         <form noValidate onSubmit={(event) => { event.preventDefault(); void save(); }}>
           <fieldset disabled={busy} className="grid min-w-0 gap-3">
@@ -337,7 +343,7 @@ export function HoldingsEditor({ data }: { data: DashboardData }) {
                   <div className="absolute top-full z-20 mt-1 w-full rounded-panel border border-line-strong bg-panel shadow-lg">
                     {suggestions.map((stock) => (
                       <button
-                        key={stock.symbol} type="button"
+                        key={stock.symbol} type="button" data-fact-row
                         className="flex min-h-11 w-full items-center gap-2 px-2 py-1.5 text-left hover:bg-well"
                         onMouseDown={(event) => event.preventDefault()}
                         onClick={() => {
@@ -348,7 +354,7 @@ export function HoldingsEditor({ data }: { data: DashboardData }) {
                       >
                         <TickerLogo symbol={stock.symbol} companyName={stock.name} size={24} />
                         <span className="text-sub font-semibold text-ink">{stock.symbol}</span>
-                        <span className="truncate text-xs text-ink-3">{stock.name}</span>
+                        <span data-row-words data-whole-line className="truncate text-xs text-ink-3">{stock.name}</span>
                         <SuggestionNote stock={stock} />
                       </button>
                     ))}
@@ -405,14 +411,16 @@ export function HoldingsEditor({ data }: { data: DashboardData }) {
   const groups = groupsBySymbol(data.tickers ?? []);
   const companies = new Map([...(data.signals ?? []), ...(data.tickers ?? [])].filter((item) => item.companyName && item.companyName !== item.symbol).map((item) => [item.symbol, item.companyName]));
   const readSucceeded = !data.unavailable && (fromAccount || soloMode || data.lookAround);
+  // After a failed read, Try again is the one blue button.
+  const readAgain = rows.length === 0 && !readSucceeded;
   const actions = (
     <div className="w-full text-center">
-      <Action wide onClick={startAdd}>Add holding</Action>
+      <Action wide quiet={readAgain} onClick={startAdd}>Add holding</Action>
       {importLink}
     </div>
   );
   return (
-    <div ref={top} tabIndex={-1} className={frame}>
+    <div ref={top} tabIndex={-1} data-follows-text className={frame}>
       <PageHeader title="Your holdings" backHref="/portfolio" />
       {done && <p role="status" className="text-sub text-positive">{done}</p>}
       {readFeedback && <p role="status" className="text-sub text-ink-2">{readFeedback}</p>}
@@ -423,7 +431,7 @@ export function HoldingsEditor({ data }: { data: DashboardData }) {
             line={readSucceeded ? 'No holdings yet.' : 'Could not read your holdings.'}
             second={readSucceeded ? 'Add one to see what it is worth.' : 'Check your connection and try again.'}
             action={<>
-              {!readSucceeded && <Action wide disabled={retrying} onClick={retryRead}>{retrying ? 'Reading…' : 'Try again'}</Action>}
+              {readAgain && <Action wide className="mb-[8px]" disabled={retrying} onClick={retryRead}>{retrying ? 'Reading…' : 'Try again'}</Action>}
               {actions}
             </>}
           />

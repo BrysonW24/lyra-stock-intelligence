@@ -2,10 +2,16 @@
 interface Report {
   title: string;
   publisher: string;
+  /** The outlet its link opens at, where that is another one. Named beside the link; copies are told by `publisher`. */
+  opensAt?: string;
   url?: string | null;
   publishedAt: string;
   symbols: string[];
   official?: boolean;
+  /** The outlet's own summary, where the page has it: what tells one story sent twice from two (sentTwiceKey). */
+  summary?: string;
+  /** Every company the story names, where the page lists it under only one of them. */
+  named?: readonly string[];
 }
 
 const COPY_WINDOW_MS = 6 * 60 * 60 * 1000;
@@ -30,6 +36,24 @@ export function reportAddress(raw?: string | null): URL | null {
     return null;
   }
 }
+
+/**
+ * A news feed's own forwarding address. Finnhub can give one for a story from any outlet, so it says who passed the
+ * story on and never who wrote it: two of them are not one publisher, and their query is only the story's number.
+ */
+const forwarded = (url: URL): boolean => /^(?:www\.)?finnhub\.io$/i.test(url.hostname) && url.pathname === '/api/news' && url.searchParams.has('id');
+
+/** An address whose whole query is the article's own number, as /story?id=81 is. Any other query can be a search or a changing page. */
+function numbered(url: URL): boolean {
+  const [only, ...rest] = [...url.searchParams];
+  return only !== undefined && rest.length === 0 && /^(?:id|p|(?:article|story|news|post)_?id)$/i.test(only[0]) && /^(?=.*\d)[\w-]{1,80}$/.test(only[1]);
+}
+
+/** Whether an address opens one article, so another outlet's report with the same words can be set beside it. */
+const oneArticle = (url: URL): boolean => !url.hash && (!url.search || forwarded(url) || numbered(url));
+
+/** An outlet's name without its spacing and marks, so "Seeking Alpha" and "SeekingAlpha" are one outlet. */
+const outletKey = (publisher: string): string => publisher.replace(/[^\p{L}\p{N}]/gu, '');
 
 /** The publisher explicitly labels a correction and gives it a child URL of the original article. */
 function correctedAddress(url: URL, title: string): { href: string; direct: boolean } | null {
@@ -78,6 +102,28 @@ function compactCopy(title: string, symbols: string[], a: string, b: string): bo
   return words.length >= 4 || (words.length === 3 && words.some((word) => /^\p{Sc}?[+-]?\d+(?:[.,]\d+)*(?:%|[kmbt]|bn)?$/u.test(word)));
 }
 
+/** Words a headline can gain or lose when it is put in another order: "says he should" and "says the chief should". */
+const SMALL_WORD = new Set(['a', 'an', 'the', 'he', 'she', 'they', 'it']);
+
+/**
+ * One outlet can send one story twice in the same second with its headline put in another order. What marks it: the
+ * outlet, the second, the companies, a whole summary and the headline's words are all the same. Null where that cannot
+ * be told. An outlet also sends different stories in one second and puts one standard summary under each, so a word
+ * that differs (a name, a figure, rose or fell) keeps two stories apart.
+ */
+function sentTwiceKey(report: Report, url: URL, time: number): string | null {
+  const summary = report.summary?.normalize('NFKC').replace(/\s+/g, ' ').trim() ?? '';
+  const outlet = outletKey(report.publisher?.trim().toLowerCase() ?? '');
+  const companies = [...(report.named ?? report.symbols)].sort();
+  const words = report.title.normalize('NFKC').toLowerCase().split(/\s+/)
+    .map((word) => word.replace(/^["'\u2018\u201c(]+|["'\u2019\u201d),.:;!?]+$/g, '')).filter((word) => word && !SMALL_WORD.has(word)).sort();
+  // A link to one part of a page is its own update. In a short headline, the order can be the news: who bought whom.
+  if (url.hash || !outlet || companies.length === 0 || words.length < 8 || CORRECTION_LABEL.test(report.title)) return null;
+  // A summary that is only a link, or a few words, can stand under any number of bulletins.
+  if (summary.split(' ').length < 10) return null;
+  return JSON.stringify([companies, outlet, time, summary, words]);
+}
+
 interface PageCopy { time: number; section: boolean; title: string }
 
 /**
@@ -123,17 +169,28 @@ export interface HeadlineLink {
   publishedAt: string;
 }
 
+/** A report left out because two versions of it carry one time, with the companies it is about. */
+export interface DisputedReport extends HeadlineLink {
+  symbols?: readonly string[];
+}
+
 interface ReportGroup<T> {
   primary: T;
   headlineLinks: HeadlineLink[];
 }
 
-export function groupReports<T>(items: readonly T[], describe: (item: T) => Report, limit = Infinity): ReportGroup<T>[] {
+/**
+ * `onDisputed` hears once of each address whose newest correction has the same time as what it corrects. Neither version
+ * is shown, because nothing says which is right, so the page has to say so and give the way to the publisher.
+ */
+export function groupReports<T>(items: readonly T[], describe: (item: T) => Report, limit = Infinity, onDisputed?: (report: HeadlineLink, symbols: readonly string[]) => void): ReportGroup<T>[] {
+  const disputed = new Set<string>();
   const selected: ReportGroup<T>[] = [];
   const links = new Set<string>();
   const correctedAddresses = new Map<string, { title: string; direct: boolean }>();
   const pages = new Map<string, PageCopy[]>();
   const anchors = new Map<string, Set<string>>();
+  const sent = new Map<string, string>();
   const titles = new Map<string, { time: number; url: URL; title: string; publisher: string; group: ReportGroup<T> }[]>();
   const newest = items.map((item) => {
     const report = describe(item);
@@ -180,8 +237,14 @@ export function groupReports<T>(items: readonly T[], describe: (item: T) => Repo
       const identity = JSON.stringify([scope, publisher, url.href, rolling ? title : '']);
       const addressKey = JSON.stringify([[...report.symbols].sort(), publisher, url.href]);
       const correctedHere = corrections.get(addressKey);
+      const isTied = tied.has(JSON.stringify([addressKey, time]));
+      // A later correction settles an earlier tie, and is shown.
+      if (isTied && time === correctedHere && report.url && !disputed.has(addressKey)) {
+        disputed.add(addressKey);
+        onDisputed?.({ name: report.opensAt ?? report.publisher.trim(), url: report.url, publishedAt: report.publishedAt }, report.symbols);
+      }
       // An older copy of a tied correction must not decide the disputed amount.
-      if (tied.has(JSON.stringify([addressKey, time])) || (correctedHere !== undefined && time < correctedHere)) continue;
+      if (isTied || (correctedHere !== undefined && time < correctedHere)) continue;
       const replacement = correctedAddresses.get(JSON.stringify([scope, publisher, url.href]));
       if (links.has(identity) || (replacement && (replacement.direct || sameCorrectionSubject(replacement.title, report.title)))) continue;
       const key = scope + title;
@@ -190,16 +253,25 @@ export function groupReports<T>(items: readonly T[], describe: (item: T) => Repo
         // Two anchor targets make a page ambiguous even if its bare URL ranks first.
         const current = { time, section: Boolean(url.hash), title };
         if (page && (anchors.get(page)?.size ?? 0) < 2 && pages.get(page)?.some((other) => samePageCopy(other, current))) continue;
+        const sentKey = rolling ? null : sentTwiceKey(report, url, time);
+        const sentAs = sentKey ? sent.get(sentKey) : undefined;
+        // Two stories under the very same headline are for the rules below, which look at their addresses.
+        if (sentAs !== undefined && sentAs !== title) continue;
         const detailed = title.split(' ').length >= 6;
         const duplicate = previous.find((other) => {
           if (other.time - time > COPY_WINDOW_MS) return false;
-          if (other.url.hostname === url.hostname) {
+          const twoOutlets = outletKey(publisher) !== '' && outletKey(other.publisher) !== '' && outletKey(publisher) !== outletKey(other.publisher);
+          if (forwarded(other.url) || forwarded(url)) {
+            // The address does not say whose story it is, so the outlets' names have to.
+            if (!twoOutlets) return false;
+          } else if (other.url.hostname === url.hostname) {
             // Preserve different company bulletins from a publisher even if one is in all caps.
             // A reformatted market headline can still be a copy on another path.
             if (report.symbols.length || other.url.search !== url.search || other.url.hash !== url.hash) return false;
             return other.url.pathname !== url.pathname && other.title !== report.title;
           }
-          if (url.search || other.url.search || url.hash || other.url.hash) return false;
+          // One outlet can run separate bulletins under one headline, told apart only by the number in their query.
+          if (!oneArticle(url) || !oneArticle(other.url) || ((url.search || other.url.search) && !twoOutlets)) return false;
           return detailed || compactCopy(title, report.symbols, report.title, other.title);
         });
         // Past the limit, keep looking for links to displayed headlines.
@@ -209,11 +281,11 @@ export function groupReports<T>(items: readonly T[], describe: (item: T) => Repo
         if (duplicate) {
           const related = duplicate.group.headlineLinks;
           if (report.url && publisher && duplicate.publisher &&
-              url.hostname !== duplicate.url.hostname && !url.username && !url.password &&
+              (url.hostname !== duplicate.url.hostname || forwarded(url)) && !url.username && !url.password &&
               !duplicate.url.username && !duplicate.url.password &&
               !CORRECTION_LABEL.test(duplicate.title) && !CORRECTION_LABEL.test(report.title) &&
               !related.some((link) => reportAddress(link.url)?.href === url.href)) {
-            related.push({ name: report.publisher.trim(), url: report.url, publishedAt: report.publishedAt });
+            related.push({ name: report.opensAt ?? report.publisher.trim(), url: report.url, publishedAt: report.publishedAt });
           }
           continue;
         }
@@ -225,6 +297,7 @@ export function groupReports<T>(items: readonly T[], describe: (item: T) => Repo
           kept.push(current);
           pages.set(page, kept);
         }
+        if (sentKey && sentAs === undefined) sent.set(sentKey, title);
         previous.push({ time, url, title: report.title, publisher, group });
         titles.set(key, previous);
       }

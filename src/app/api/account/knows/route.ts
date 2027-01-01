@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
+import { HORIZON } from '@/components/tickers/evidence-words';
 import { circleStoreConfigured, upstashRedis } from '@/lib/circle/store';
 import { KEPT_GROUPS, SHOWN_IN_SECTIONS, type KeptGroup } from '@/lib/knows/coverage';
 import { captureOn, markCaptureChoice } from '@/lib/twin/consent';
@@ -166,6 +167,7 @@ export async function GET() {
             defaultTradeAmount: num(o.default_trade_amount),
             primaryOutcome: text(o.primary_outcome),
             goalTarget: num(o.goal_target_amount),
+            placeView: preference?.placeView ? HORIZON[preference.placeView].name : null,
           },
       'account',
     ),

@@ -12,13 +12,15 @@ vi.mock('@/lib/market/quote', () => ({ lookupMarketQuote: lookup }));
 
 import TickerPage from '../page';
 
+/** Every element the page itself writes, at any depth. */
+const within = (node: ReactNode): ReactElement[] =>
+  Children.toArray(node).flatMap((child) => (isValidElement<{ children?: ReactNode }>(child) ? [child, ...within(child.props.children)] : []));
+
 const notScanned = async (symbol: string) => {
   const page = (await TickerPage({ params: Promise.resolve({ symbol }), searchParams: Promise.resolve({}) })) as ReactElement<{
     children: ReactNode;
   }>;
-  const panel = Children.toArray(page.props.children).find(
-    (child) => isValidElement(child) && child.type === TickerNotScanned,
-  );
+  const panel = within(page.props.children).find((child) => child.type === TickerNotScanned);
   if (!isValidElement<{ retired?: boolean; priceRead?: { valid: boolean } | null }>(panel)) throw new Error('TickerNotScanned missing');
   return panel.props;
 };
@@ -41,5 +43,14 @@ describe('Solo ticker page for a name Lyra stopped covering', () => {
     expect((await notScanned('CBA.AX')).priceRead).toBeNull();
     lookup.mockRejectedValueOnce(new Error('the lookup itself failed'));
     expect((await notScanned('ZZZZ')).priceRead).toBeNull();
+  });
+
+  it('asks for the closes of the listing its price is for, and for none without a price', async () => {
+    const { chart, doing } = await notScanned('ZZZZ') as { chart?: unknown; doing?: unknown };
+    expect([chart, doing]).toEqual([undefined, undefined]);
+    lookup.mockResolvedValueOnce({ valid: true, symbol: 'EXM.AX', price: 4.2, currency: 'AUD', sessionDate: '2026-12-31', source: 'Yahoo Finance' });
+    const shown = await notScanned('EXM') as unknown as Record<'chart' | 'doing', ReactElement<{ children: ReactElement<Record<string, unknown>> }>>;
+    expect(shown.chart.props.children.props).toMatchObject({ symbol: 'EXM.AX', currency: 'AUD', solo: true, paid: null });
+    expect(shown.doing.props.children.props).toEqual({ symbol: 'EXM.AX', rowsShown: false });
   });
 });

@@ -36,11 +36,12 @@ import { AgainstIndexCard } from '@/components/portfolio/AgainstIndexCard';
 import { TogetherCards } from '@/components/portfolio/TogetherCards';
 import { FallCards, NameFallPage, fallKey, fallSymbol, type NameNow } from '@/components/portfolio/FallCards';
 import { CheckInRow, HoldingCheckInPage, checkInKey, checkInOf } from '@/components/portfolio/HoldingCheckIn';
+import { AllChangesRow, HoldingHistoryPage, HoldingHistoryRow, historyOf } from '@/components/portfolio/HoldingHistory';
 import { WhatIfRow, WhatIfSellPage, whatIfOf } from '@/components/portfolio/WhatIfSell';
 import { BookFigures } from '@/components/portfolio/BookFigures';
 import { HoldingTilesCard } from '@/components/portfolio/HoldingTilesCard';
 import { firstSpan } from '@/lib/portfolio-first-card';
-import type { LineSpan } from '@/lib/portfolio-lines';
+import { LINE_SPANS, type LineSpan } from '@/lib/portfolio-lines';
 import { HoldingsMapCard, HoldingsMapPending } from '@/components/portfolio/HoldingsMapCard';
 import { holdingsMap } from '@/lib/portfolio-map';
 import { AfterTaxRow } from '@/components/portfolio/AfterTaxRow';
@@ -49,14 +50,15 @@ import { SoldSharesRow } from '@/components/portfolio/SoldSharesRow';
 import { NeedsALookCard } from '@/components/portfolio/NeedsALookCard';
 import type { AccountLimits } from '@/lib/next-reader';
 import type { LookInput } from '@/lib/portfolio-look';
-import { askYourDay } from '@/components/chat/card-questions';
+import { AskAboutCard } from '@/components/chat/AskAbout';
+import { askHolding, askYourDay } from '@/components/chat/card-questions';
 import { DayStepsCard } from '@/components/portfolio/DayStepsCard';
 import { dayParts } from '@/lib/portfolio-figures';
 import { TradeCheckRow } from '@/components/portfolio/TradeCheckRow';
 import { TickerLogo } from '@/components/TickerLogo';
 import type { DashboardData, PortfolioHolding } from '@/types/scanner';
 import { formatSharePrice, formatNumber, formatPercent, formatSignedPercent, formatShares, formatWholeMoney, toneClass, scanTimeframe } from '@/lib/format';
-import { RISK_READ } from '@/lib/portfolio-actions';
+import { flagReason, RISK_READ } from '@/lib/portfolio-actions';
 import { CGT_SOURCE, cgtBadgeClass, cgtRuleLines, cgtStatusFor } from '@/lib/cgt';
 import { loadLocalHoldings, removeLocalHolding, PORTFOLIO_CHANGED_EVENT, type LocalHolding } from '@/lib/local-portfolio';
 import { buildLocalPortfolioHoldings } from '@/lib/local-dashboard';
@@ -66,6 +68,8 @@ import { useOneNameLimit } from '@/lib/use-one-name-limit';
 import { useSoloPricesReading } from '@/lib/solo-prices-reading';
 import { Action, EmptyState, HeadlineFigure, ListCard, Notice, PlainRow, RowActions, SourceLine, Tag, TextAction, TickerRow, kitLabelClass, type Fact, type FigureLine } from '@/components/ScreenKit';
 import { SAMPLE_CURRENCY } from '@/lib/sample-book';
+import type { LinkRecord } from '@/lib/findings/holding-links';
+import { LinkedHoldingsRow } from '@/components/portfolio/LinkedHoldingsView';
 import { SAMPLE_LABELS } from '@/lib/portfolio-first-card';
 import type { TourShown } from '@/lib/looking-around';
 import { comeAlong, TourBookSwitch, useTourBook } from '@/components/portfolio/TourBookSwitch';
@@ -81,12 +85,14 @@ import { HourlyBarsMark } from '@/components/HourlyBarsMark';
 import { isSupabaseConfigured } from '@/lib/supabase/client';
 import { AllColumnsButton, FIT_BOX, LIST_UNTIL, TABLE_FROM, hiddenColumns, showFrom, useAllColumns, useBoxRem, FIXED_KEY_HEAD, FIXED_KEY_CELL, FIXED_ACTION_HEAD, FIXED_ACTION_CELL, type ShowFrom } from '@/components/tables/fit';
 import { TableHeading, sortedTableRows, useTableSort } from '@/components/tables/heading';
+import { oneOf, useKeptChoice, type Fit } from '@/components/use-kept-choice';
 import { HoldingLine } from '@/components/portfolio/HoldingLine';
 import { LevelGap } from '@/components/ScreenKitTracks';
 import { LogTradeForm } from '@/components/trades/LogTradeForm';
 import { useTradeLogs } from '@/components/trades/useTradeLogs';
 import { noScoreFrom } from '@/lib/no-score';
 import { noTickerPageWords, tickerPageState } from '@/lib/scan-coverage';
+import { scoredOnOwnPage, scoredOnPageWords } from '@/lib/solo-not-scored';
 import { changeText, isKnown, NO_SCORE_YET } from '@/lib/score-words';
 import { currencyLabel } from '@/lib/money-named';
 import { TAP_INLINE } from '@/lib/tap';
@@ -117,7 +123,10 @@ const COLUMNS = {
 } as const satisfies Record<string, readonly [string, ShowFrom]>;
 const COLUMN_FROMS = Object.values(COLUMNS).map(([, from]) => from);
 type ColumnName = keyof typeof COLUMNS;
-type PortfolioSortKey = 'ticker' | 'qty' | 'pnl' | 'held' | 'signal';
+const SORT_KEYS = ['ticker', 'qty', 'pnl', 'held', 'signal'] as const;
+type PortfolioSortKey = (typeof SORT_KEYS)[number];
+/** The charts' period read back on Back: one the charts offer, or none picked yet. */
+const keptPeriod: Fit<LineSpan | null> = (kept) => (kept === null ? null : oneOf(LINE_SPANS)(kept));
 
 /**
  * The portfolio's first view (row 418): each holding by name, your plan, what it is worth, the gain
@@ -170,7 +179,7 @@ const sameHolding = (a: PortfolioHolding, b: PortfolioHolding) => (a.id && b.id 
  * is lost: the table is one view switch away.
  */
 
-export function PortfolioView({ data, firstView: startShort = false, showDividends = false, simple = false, calendar, limits, sample = null, start = 'sample', inTheNews }: {
+export function PortfolioView({ data, firstView: startShort = false, showDividends = false, simple = false, calendar, limits, sample = null, start = 'sample', inTheNews, linkRecords }: {
   data: DashboardData;
   firstView?: boolean;
   showDividends?: boolean;
@@ -179,6 +188,8 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
   sample?: PortfolioHolding[] | null;
   /** "Your holdings in the news today" (news-coverage-v3.html), read by the page for an account while it is switched on. */
   inTheNews?: ReactNode;
+  /** The checked supplies a holding could be linked by, matched to the holdings here in the browser. */
+  linkRecords?: readonly LinkRecord[];
   /** What this visitor's browser last showed, so the page the server sends is already the right one. */
   start?: TourShown;
   /** The results dates, for Needs a look. */
@@ -278,8 +289,9 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
     askedOf.current = null;
     openHolding(checkInKey(keyOf(held)));
   }, [holdings, readOnly, openHolding]);
-  // The charts' one period. Null until the reader picks one: the holdings can arrive after the page does.
-  const [period, setPeriod] = useState<LineSpan | null>(null);
+  // The charts' one period. Null until the reader picks one: the holdings can arrive after the page does. The one
+  // picked is there again on Back from a holding's page, as the table's order is.
+  const [period, setPeriod] = useKeptChoice<LineSpan | null>('portfolio.period', null, keptPeriod);
   const [lastTrade, setLastTrade] = useState('-');
   const [removing, setRemoving] = useState<string | null>(null);
   // The add form waits behind the one Add holding button; a link to #add-holding opens it, and #import opens it at the broker file.
@@ -310,7 +322,7 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
   const firstView = startShort && !moreColumns;
   const showAll = startShort ? moreColumns : allColumns;
   const [tableBox, tableBoxRem] = useBoxRem<HTMLDivElement>();
-  const { sort: tableSort, toggle: toggleTableSort } = useTableSort<PortfolioSortKey>();
+  const { sort: tableSort, toggle: toggleTableSort } = useTableSort<PortfolioSortKey>(null, { as: 'portfolio.sort', keys: SORT_KEYS });
   const firstViewColumns = FIRST_VIEW_HOLDING_COLUMNS.map((name) => COLUMNS[name][1]);
   const shortHidden = COLUMN_FROMS.length - firstViewColumns.length + (hiddenColumns(firstViewColumns, tableBoxRem) ?? 0);
   const shown = (name: ColumnName) =>
@@ -371,7 +383,7 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
     solo: soloMode || demo,
     names: holdings.map(({ symbol }) => {
       const rule = watched.get(symbol);
-      return { symbol, companyName: companies.get(symbol), targetBuyZone: rule?.targetBuyZone, levelUnchecked: rule?.levelUnchecked, startPrice: movesFrom(holdings, symbol, tradeCurrency(symbol)) };
+      return { symbol, companyName: companies.get(symbol), targetBuyZone: rule?.targetBuyZone, levelUnchecked: rule?.levelUnchecked, levelBarAt: rule?.levelBarAt, levelSetAt: rule?.levelSetAt, startPrice: movesFrom(holdings, symbol, tradeCurrency(symbol)) };
     }),
   });
   // Leaving an opened holding, by the row, the tab or the phone's own Back, closes the sheet it had open:
@@ -430,9 +442,10 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ id: holding.id }),
         });
-        const result = (await res.json()) as { ok: boolean; error?: string };
+        const result = (await res.json()) as { ok: boolean; error?: string; unsure?: boolean };
         if (!result.ok) {
           setRemoveError(result.error || `Could not remove ${holding.symbol}. Try again.`);
+          if (result.unsure) router.refresh();
           return;
         }
         setHoldings((prev) => prev.filter((h) => h.id !== holding.id));
@@ -447,8 +460,9 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
         // Not while the sample is drawn: a removal started on Mine may end here, and the sample keeps its row.
         if (!readOnly) setHoldings((prev) => prev.filter((h) => h.symbol !== holding.symbol));
       }
-    } catch (err) {
-      setRemoveError(err instanceof Error ? err.message : `Could not remove ${holding.symbol}.`);
+    } catch {
+      setRemoveError(holding.id ? `Could not reach Lyra, so check whether ${holding.symbol} is still in your holdings.` : `Could not remove ${holding.symbol}.`);
+      if (holding.id) router.refresh();
     } finally {
       setRemoving(null);
     }
@@ -592,8 +606,13 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
   const isFlagged = (holding: PortfolioHolding) => holding.scanned !== false && !holding.retired && ['elevated_risk', 'invalidated', 'overextended'].includes(holding.riskState);
   // A button must lead somewhere. The ticker page scores only a name the scan carries (scan-coverage.ts), so
   // Open is drawn only for one. A retired name already says it is no longer covered, so it gets no second line.
-  const openState = (holding: PortfolioHolding) => (holding.retired ? ('retired' as const)
-    : tickerPageState(holding.symbol, { signals: data.signals ?? [], retiredSymbols: data.retiredSymbols, unavailable: data.unavailable }));
+  // On Solo the lists score only some of the names Lyra lists, and the page of any other listed name asks for its score.
+  const ownPage = new Set(soloMode ? scoredOnOwnPage(data.tickers ?? [], data.signals ?? []) : []);
+  const onOwnPage = (holding: PortfolioHolding) => !holding.retired && !data.retiredSymbols?.includes(holding.symbol.toUpperCase()) && ownPage.has(holding.symbol.toUpperCase());
+  const openState = (holding: PortfolioHolding) => (holding.retired ? ('retired' as const) : onOwnPage(holding) ? ('scanned' as const)
+    : tickerPageState(holding.symbol, { signals: data.signals ?? [], late: data.late, retiredSymbols: data.retiredSymbols, unavailable: data.unavailable }));
+  /** An opened holding's "Ask about this". The sample is nobody's holding, and a retired name is no longer read. */
+  const askOpened = (holding: PortfolioHolding) => (readOnly || holding.retired ? null : askHolding(data, holding.symbol, holding.symbol, data.signals ?? []));
   const noOpenWords = (holding: PortfolioHolding) => {
     const state = openState(holding);
     return state === 'scanned' || state === 'retired' ? null : noTickerPageWords(holding.symbol, state, noScoreFrom(data.latestRun, holding.symbol));
@@ -680,6 +699,9 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
   // One holding's what-if opens over the page at any width too. The sample is nobody's own, so it has none.
   const whatIfFor = adding || readOnly ? null : whatIfOf(openedKey);
   const whatIfHeld = whatIfFor ? holdings.find((holding) => keyOf(holding) === whatIfFor) : undefined;
+  // One company's history opens over the page at any width too, its purchases joined. The sample is nobody's own, so it has none.
+  const historyFor = adding || readOnly ? null : historyOf(openedKey);
+  const historyHeld = historyFor ? holdings.find((holding) => holding.symbol === historyFor.symbol) : undefined;
   /** One holding's move with its day, coloured only when the move is printed. */
   function placed(holding: PortfolioHolding, move: number): { text: string; tone: 'up' | 'down' | 'flat' } {
     const { text, known } = moveWithDay(formatSignedPercent(move), dayOfMove(moveSource(holding)));
@@ -710,11 +732,10 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
   }
   /** Its state in one notice. What a split did to the figures comes before the scan's state, which the list still tags. */
   function stateOf(holding: PortfolioHolding): HoldingState {
-    const note = holding.explanation.riskNotes[0];
     const ended = holding.retired ? endedListing(holding.symbol) : null;
     return holding.splitNote ? { headline: holding.splitUnclear ? 'Share count unclear' : splitSince, lines: [holding.splitNote], split: true }
       : ended ? { headline: ended.short, lines: [ended.sentence, ...holdingAdvice(ended)], source: ended.source }
-      : isFlagged(holding) ? { headline: RISK_READ[holding.riskState], lines: note ? [note] : [] }
+      : isFlagged(holding) ? { headline: RISK_READ[holding.riskState], lines: flagReason(holding) }
       : null;
   }
   /** Where the reader's own plan stands, with the bar to its level. With no plan the row says so only where it has no button. */
@@ -750,12 +771,14 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
         plan={planRowOf(holding)}
         trades={tradeRead}
         tradesNote={cgt ? cgtWords(cgt) : null}
+        history={readOnly ? undefined : <HoldingHistoryRow holding={holding} account={salesKept} onOpen={openHolding} />}
         account={data.mode === 'supabase'}
         quiet={planFor !== null || logFor !== null || alerts.sheetOpen}
         canOpen={openState(holding) === 'scanned'}
         noOpen={noOpenWords(holding)}
         checkIn={readOnly || holding.retired ? undefined : <CheckInRow card symbol={symbol} holdingKey={keyOf(holding)} onOpen={openHolding} />}
         whatIf={readOnly || holding.retired ? undefined : <WhatIfRow card symbol={symbol} holdingKey={keyOf(holding)} onOpen={openHolding} />}
+        ask={askOpened(holding)}
         onBack={closeHolding}
         onLog={soloMode ? () => setLogFor(symbol) : undefined}
         logHref={!soloMode && !readOnly ? '/trades' : undefined}
@@ -776,7 +799,7 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
     const price = !Number.isFinite(holding.currentPrice) ? null
       : day ? `Price at the last close, ${day}${feed}.`
       : read ? `Price as of ${read.label}${feed}${read.stale ? ' - stale' : ''}.` : null;
-    const unscored = !holding.retired && holding.scanned === false ? 'Priced, not scored.' : null;
+    const unscored = !holding.retired && holding.scanned === false ? (onOwnPage(holding) ? scoredOnPageWords(holding.symbol) : 'Priced, not scored.') : null;
     return [price, unscored, 'Gain is before tax.'].filter((line): line is string => Boolean(line));
   }
   const openedSource = (holding: PortfolioHolding) => openedSourceLines(holding).join(' ');
@@ -828,8 +851,20 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
         onAgain={() => router.refresh()}
       />
     )}
-    {/* Kept in place under an opened fall, check-in or what-if, so Back finds the list as it was left. */}
-    <div hidden={Boolean(fallHeld || checkInHeld || whatIfHeld)} className="mx-auto max-w-3xl space-y-[12px] pb-28 xl:max-w-none xl:pb-6">
+    {historyFor && historyHeld && (
+      <HoldingHistoryPage
+        key={historyHeld.symbol}
+        symbol={historyHeld.symbol}
+        company={companies.get(historyHeld.symbol)}
+        change={historyFor.change}
+        account={salesKept}
+        // One step back in history: the list of entries, the holding's own page on a phone, or the list on a laptop.
+        onBack={() => window.history.back()}
+        onOpen={openHolding}
+      />
+    )}
+    {/* Kept in place under an opened fall, check-in, what-if or history, so Back finds the list as it was left. */}
+    <div hidden={Boolean(fallHeld || checkInHeld || whatIfHeld || historyHeld)} className="mx-auto max-w-3xl space-y-[12px] pb-28 xl:max-w-none xl:pb-6">
     {pending && (
       <div
         role="status"
@@ -958,6 +993,8 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
       )}
       {/* A person who has sold everything still has their return, and can see and remove their saved sales. */}
       {empty && !adding && !readOnly && <SoldEverything account={data.mode === 'supabase'} salesKept={salesKept} base={baseCurrency ?? null} />}
+      {/* Only here can a holding that was removed be looked up, so it stays when the last one is, with or without a saved sale. */}
+      {empty && !adding && !readOnly && salesKept && <ListCard label="All changes"><AllChangesRow /></ListCard>}
       {/* What it is worth and the day's move lead the page; the gap to the index comes second, over its chart
           (review fix list, row 19). The order changed and nothing was added. */}
       {bookRead && !empty && !adding && !opened && !mineWaits && (
@@ -995,27 +1032,15 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
       {/* The first chart of portfolio-v3.html: the holdings against the S&P 500 as a picture. A sample book's says it is one. */}
       {bookRead && !empty && !adding && !opened && readOnly && <AgainstIndexCard holdings={holdings} account={data.mode === 'supabase'} labels={SAMPLE_LABELS} />}
       {bookRead && !empty && !adding && !opened && !sampleBook && !pricesPending && !mineWaits && (
-        <>
-          <AgainstIndexCard
-            holdings={holdings}
-            account={data.mode === 'supabase'}
-            salesKept={salesKept}
-            period={period ?? firstSpan(holdings)}
-            onPeriod={setPeriod}
-            onOpen={phone ? (symbol) => openHolding(keyOf(holdings.find((holding) => holding.symbol === symbol)!)) : undefined}
-            hrefOf={(symbol) => (holdings.some((holding) => holding.symbol === symbol && openState(holding) === 'scanned') ? `/tickers/${symbol}` : undefined)}
-          />
-          <FallCards
-            holdings={holdings}
-            // A visitor's limit stays on this device, as their holdings do.
-            account={salesKept}
-            // A book in one currency is given in it, as its worth is.
-            currency={worth.length === 1 ? worth[0]!.currency : baseCurrency === 'USD' ? 'USD' : 'AUD'}
-            nowOf={nowOf}
-            onOpen={(symbol) => openHolding(fallKey(symbol))}
-          />
-          <TogetherCards holdings={holdings} account={salesKept} />
-        </>
+        <AgainstIndexCard
+          holdings={holdings}
+          account={data.mode === 'supabase'}
+          salesKept={salesKept}
+          period={period ?? firstSpan(holdings)}
+          onPeriod={setPeriod}
+          onOpen={phone ? (symbol) => openHolding(keyOf(holdings.find((holding) => holding.symbol === symbol)!)) : undefined}
+          hrefOf={(symbol) => (holdings.some((holding) => holding.symbol === symbol && openState(holding) === 'scanned') ? `/tickers/${symbol}` : undefined)}
+        />
       )}
       {bookRead && !empty && !adding && !opened && !mineWaits && (
       <div className="space-y-2">
@@ -1043,6 +1068,26 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
       </div>
       )}
 
+      {/* Facts about your own holdings (portfolio-v3.html, frame 1d). First under the index card and its notes: what needs
+          you is asked daily (v4-08). A sample is nobody's, so nothing in it needs a look. */}
+      {bookRead && !empty && !adding && !opened && !sampleBook && !mineWaits && !pricesPending && (
+        <NeedsALookCard
+          holdings={holdings}
+          calendar={calendar}
+          reader={{ place: soloMode ? 'solo' : onDevice ? 'visitor' : 'account', mode: data.mode, signals: data.signals, maxPositionPct: limits ? limits.maxPositionPct : sizeLimit.own ? sizeLimit.pct : null, riskComfort: limits?.riskComfort, limitsUnread: data.mode === 'supabase' && !onDevice && limits === null, unavailable: data.unavailable, fx: data.fx, baseCurrency }}
+          onDevice={onDevice}
+          hrefOf={(holding) => (openState(holding) === 'retired' ? undefined : `/tickers/${holding.symbol}`)}
+          onOpen={phone ? (holding) => openHolding(keyOf(holding)) : undefined}
+          onRest={showList}
+        />
+      )}
+
+      {/* What moved the day, over the holdings it moved (chart-waterfall-v3.html). Real figures only, so never a sample book. */}
+      {bookRead && !empty && !adding && !opened && !sampleBook && !pricesPending && !mineWaits && <DayStepsCard days={days} ask={(card, pushes) => askYourDay(data, card, pushes, (symbol) => (moves.has(symbol) ? moveDayWords([moves.get(symbol)!]) : null))} />}
+
+      {/* Straight after what moved it, as drawn. The page's own holdings, so never over a list kept on the device. */}
+      {inTheNews && bookRead && !empty && !adding && !opened && !sampleBook && !mineWaits ? inTheNews : null}
+
       {/* A small chart for each holding (portfolio-v3.html, 1c), on the first card's period. Kept in place under an opened
           holding, so Back finds the chart it came from. */}
       {bookRead && !empty && !adding && !sampleBook && !pricesPending && !mineWaits && (
@@ -1059,40 +1104,6 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
             keyOf={keyOf}
           />
         </div>
-      )}
-
-      {/* What moved the day, over the holdings it moved (chart-waterfall-v3.html). Real figures only, so never a sample book. */}
-      {bookRead && !empty && !adding && !opened && !sampleBook && !pricesPending && !mineWaits && <DayStepsCard days={days} ask={(card, pushes) => askYourDay(data, card, pushes, (symbol) => (moves.has(symbol) ? moveDayWords([moves.get(symbol)!]) : null))} />}
-
-      {/* Straight after what moved it, as drawn. The page's own holdings, so never over a list kept on the device. */}
-      {inTheNews && bookRead && !empty && !adding && !opened && !sampleBook && !mineWaits ? inTheNews : null}
-
-      {/* Then the same holdings by size (chart-heat-map-v3.html). Look around's sample is priced on the day's real prices, so it is drawn too, in its own words. */}
-      {bookRead && !empty && !adding && !opened && (!sampleBook || readOnly) && !mineWaits && (pricesPending ? <HoldingsMapPending names={uniqueNames(holdings).length} /> : (
-        <HoldingsMapCard
-          sample={readOnly}
-          holdings={holdings}
-          read={heldMap}
-          day={mapDay}
-          whenOf={(holding) => dayOfMove(moveSource(holding))}
-          hrefOf={(holding) => (openState(holding) === 'retired' ? undefined : stockPage(holding.symbol))}
-          onOpen={phone ? (holding) => openHolding(keyOf(holding)) : undefined}
-          onRest={showList}
-          source={eachDay ?? `Prices: ${from}`}
-        />
-      ))}
-
-      {/* Facts about your own holdings (portfolio-v3.html, frame 1d). A sample is nobody's, so nothing in it needs a look. */}
-      {bookRead && !empty && !adding && !opened && !sampleBook && !mineWaits && !pricesPending && (
-        <NeedsALookCard
-          holdings={holdings}
-          calendar={calendar}
-          reader={{ place: soloMode ? 'solo' : onDevice ? 'visitor' : 'account', mode: data.mode, signals: data.signals, maxPositionPct: limits ? limits.maxPositionPct : sizeLimit.own ? sizeLimit.pct : null, riskComfort: limits?.riskComfort, limitsUnread: data.mode === 'supabase' && !onDevice && limits === null, unavailable: data.unavailable, fx: data.fx, baseCurrency }}
-          onDevice={onDevice}
-          hrefOf={(holding) => (openState(holding) === 'retired' ? undefined : `/tickers/${holding.symbol}`)}
-          onOpen={phone ? (holding) => openHolding(keyOf(holding)) : undefined}
-          onRest={showList}
-        />
       )}
 
       {/* What the holdings paid last year, a year on (portfolio-v3.html, frame 1e). */}
@@ -1140,7 +1151,7 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
               {/* relative: keeps the header's screen-reader label inside this scroll box, not past the page edge */}
               <div ref={tableBox} className={FIT_BOX}>
               <div data-view="table" className={`relative ${simple ? 'hidden' : TABLE_FROM} overflow-x-auto`}>
-                <table className={`w-full table-fixed text-left text-xs ${showAll ? 'min-w-[108rem]' : ''}`}>
+                <table className={`w-full table-fixed text-left text-xs ${showAll ? 'min-w-[108rem] [--table-min:108rem]' : ''}`}>
                   <thead className="bg-chrome font-mono uppercase text-ink-3">
                     <tr>
                       <TableHeading label="Ticker" help="Holding symbol. Opens the name page." className={`${head('ticker')} ${FIXED_KEY_HEAD}`} sortKey="ticker" sort={tableSort} onSort={toggleTableSort} />
@@ -1167,7 +1178,7 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
                         <td className={`px-3 py-2 font-semibold text-ink ${FIXED_KEY_CELL}`}>
                           <Link prefetch={false} href={`/tickers/${holding.symbol}`} className="inline-flex min-h-7 items-center gap-1.5 [@media(pointer:coarse)]:min-h-11">
                             <TickerLogo symbol={holding.symbol} size={16} />
-                            {holding.symbol} <ArrowUpRight size={11} />
+                            {holding.symbol} <ArrowUpRight aria-hidden size={11} />
                           </Link>
                           {!readOnly && alerts.bell(holding.symbol)}
                           {holding.splitNote && <p className="mt-1 max-w-xs whitespace-normal font-sans text-xs font-normal leading-4 text-ink-3" data-testid="split-note">{holding.splitNote}</p>}
@@ -1225,7 +1236,7 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
                             those rows say "not scanned" instead (2026-08-11 audit). */}
                         {holding.scanned === false ? (
                           <>
-                            <td className={`${cell('signal')} text-ink-dim`}>- <span className="text-xs">{holding.retired ? `${endedListing(holding.symbol)?.short ?? 'no longer covered'}, not priced` : 'not scanned, price only'}</span></td>
+                            <td className={`${cell('signal')} text-ink-dim`}>- <span className="text-xs">{holding.retired ? `${endedListing(holding.symbol)?.short ?? 'no longer covered'}, not priced` : onOwnPage(holding) ? scoredOnPageWords(holding.symbol) : 'not scanned, price only'}</span></td>
                             <td className={`${cell('rsi')} text-ink-dim`}>-</td>
                           </>
                         ) : (
@@ -1252,7 +1263,7 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
                             aria-label={`Remove ${holding.symbol}`}
                             className="inline-grid h-11 w-11 place-items-center rounded-cell text-ink-dim transition hover:bg-negative/10 hover:text-negative disabled:opacity-40"
                           >
-                            <Trash2 size={14} />
+                            <Trash2 aria-hidden size={14} />
                           </button>}
                         </td>
                       </tr>
@@ -1334,18 +1345,19 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
                             {!readOnly && !holding.retired && (
                               <CheckInRow card symbol={holding.symbol} holdingKey={keyOf(holding)} onOpen={openHolding} />
                             )}
-                            {!holding.retired && holding.scanned === false && <p className="text-ink-3">priced, not scored</p>}
+                            {!holding.retired && holding.scanned === false && <p className="text-ink-3">{onOwnPage(holding) ? scoredOnPageWords(holding.symbol) : 'priced, not scored'}</p>}
                           </div>
                           <div className="grid min-w-0 content-start gap-[12px]">
                             <HoldingFigures figures={heldFigures(holding)} sample={readOnly} />
                             {/* The plan's own button is under More here, so the row says where the plan stands and has none. */}
-                            <HoldingRecord holding={holding} account={data.mode === 'supabase'} plan={{ ...planRowOf(holding), onOpen: undefined }} trades={tradeRead} tradesNote={words} sample={readOnly} />
+                            <HoldingRecord holding={holding} account={data.mode === 'supabase'} plan={{ ...planRowOf(holding), onOpen: undefined }} trades={tradeRead} tradesNote={words} history={readOnly ? undefined : <HoldingHistoryRow holding={holding} account={salesKept} onOpen={openHolding} />} sample={readOnly} />
                             {/* Quiet: Add holding is the page's one primary. Capped so it does not stretch across a 1280 card. */}
                             {openState(holding) === 'scanned'
                               ? <Action quiet wide className="md:max-w-[320px] lg:max-w-none" href={`/tickers/${holding.symbol}`}>Open {holding.symbol}</Action>
                               : noOpenWords(holding) && <p className="text-ink-3">{noOpenWords(holding)}</p>}
                             {/* What a sale of some of it would come to: a page of its own, with nothing placed. */}
                             {!readOnly && !holding.retired && <WhatIfRow card symbol={holding.symbol} holdingKey={keyOf(holding)} onOpen={openHolding} />}
+                            <AskAboutCard ask={askOpened(holding)} />
                             {/* The rest one tap down, as on the phone page: Remove no longer sits beside the first thing pressed. */}
                             {!readOnly && (
                               <ul className="terminal-panel rounded-card px-[16px]" data-row-more>
@@ -1440,10 +1452,44 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
           {!opened && <Action quiet onClick={closePlan}>Done</Action>}
         </div>
       )}
+      {/* The deep dives, opened now and then, sit under the holdings (v4-08): how far it could fall, then what moves
+          together. Above the holdings they pushed what needs a look and what moved the day down the page. */}
+      {bookRead && !empty && !adding && !opened && !sampleBook && !pricesPending && !mineWaits && (
+        <>
+          <FallCards
+            holdings={holdings}
+            // A visitor's limit stays on this device, as their holdings do.
+            account={salesKept}
+            // A book in one currency is given in it, as its worth is.
+            currency={worth.length === 1 ? worth[0]!.currency : baseCurrency === 'USD' ? 'USD' : 'AUD'}
+            nowOf={nowOf}
+            onOpen={(symbol) => openHolding(fallKey(symbol))}
+          />
+          {/* In the total's own dollars, as the falls above are. */}
+          <TogetherCards holdings={holdings} account={salesKept} currency={worth.length === 1 ? worth[0]!.currency : baseCurrency === 'USD' ? 'USD' : 'AUD'} />
+        </>
+      )}
+
+      {/* Last of the deep dives: the same holdings by size (chart-heat-map-v3.html). Look around's sample is priced on the day's real prices, so it is drawn too, in its own words. */}
+      {bookRead && !empty && !adding && !opened && (!sampleBook || readOnly) && !mineWaits && (pricesPending ? <HoldingsMapPending names={uniqueNames(holdings).length} /> : (
+        <HoldingsMapCard
+          sample={readOnly}
+          holdings={holdings}
+          read={heldMap}
+          day={mapDay}
+          whenOf={(holding) => dayOfMove(moveSource(holding))}
+          hrefOf={(holding) => (openState(holding) === 'retired' ? undefined : stockPage(holding.symbol))}
+          onOpen={phone ? (holding) => openHolding(keyOf(holding)) : undefined}
+          onRest={showList}
+          source={eachDay ?? `Prices: ${from}`}
+        />
+      ))}
       {bookRead && !empty && !adding && !opened && !sampleBook && !mineWaits && <CompanyHealthCard holdings={holdings} hrefOf={stockPage} />}
       {bookRead && holdings.length > 0 && !adding && !opened && !mineWaits && (
         <ListCard title="Look closer">
           <PlainRow name="Every holding as a list" second="Shares, cost and gain" icon={ListChecks} chevron onClick={showList} />
+          {/* The sample holds no two companies a record links. */}
+          {linkRecords && !readOnly ? <LinkedHoldingsRow holdings={holdings} records={linkRecords} /> : null}
           <NewOrLasting symbols={uniqueNames(holdings)} />
           {/* The whole-book view counts only priced holdings, so it waits for the prices too. The book's
               counts, cost and scan timeframe are one tap deeper here (they were a row of their own). */}
@@ -1472,6 +1518,7 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
             </OpeningRow>
           )}
           {salesKept && !readOnly && <SoldSharesRow />}
+          {salesKept && !readOnly && <AllChangesRow />}
         </ListCard>
       )}
       <div className="px-1" data-portfolio-source>

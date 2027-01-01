@@ -101,7 +101,7 @@ describe('the limit ticket', () => {
     expect(sent.map(({ action }) => action)).toEqual(['offer']);
   });
 
-  it.each([['195', 'This is above the price, so pick Market to buy now.'], ['190', 'This is the price now, so pick Market to buy now.'], ['abc', 'Enter a price.']])('does not place %s, and says why', async (typed, why) => {
+  it.each([['195', 'This is above the price, so pick Market instead.'], ['190', 'This is the price now, so pick Market instead.'], ['abc', 'Enter a price.']])('does not place %s, and says why', async (typed, why) => {
     await ticket(typed);
     expect(screen.getByText(why)).toBeTruthy();
     expect(button('Fix your price first')).toHaveProperty('disabled', true);
@@ -158,7 +158,7 @@ describe('the limit ticket', () => {
     fireEvent.click(button('Place the pretend order')!);
     expect(await screen.findByText('US$179.00')).toBeTruthy();
     expect(screen.getByText('No order was placed because the share is now at your price or under it.')).toBeTruthy();
-    expect(screen.getByText('This is above the price, so pick Market to buy now.')).toBeTruthy();
+    expect(screen.getByText('This is above the price, so pick Market instead.')).toBeTruthy();
     expect(sent.filter(({ action }) => action === 'place')).toHaveLength(1);
   });
 
@@ -170,6 +170,138 @@ describe('the limit ticket', () => {
     expect(screen.getByText('Nothing was bought and no new order was placed.')).toBeTruthy();
     fireEvent.click(button('Try again')!);
     expect(await screen.findByRole('textbox', { name: /Most you will pay/ })).toBeTruthy();
+  });
+});
+
+describe('your reason on a limit order', () => {
+  const ASKS = { ...OFFER, asksReason: true as const };
+  const WHY = 'A good company, but only at a lower price.';
+  const GIVEN = { why: WHY, wrongIf: 'fund' as const, lookAgainDays: 20 as const };
+  const places = () => sent.filter(({ action }) => action === 'place');
+  const title = (name: string) => screen.findByRole('heading', { level: 1, name });
+  const answer = async () => {
+    replies.offer = [{ body: ASKS }];
+    await ticket('180');
+    fireEvent.click(button(/^Your reason.*3 quick questions, or skip them/)!);
+    await title('Your reason');
+    fireEvent.change(screen.getByRole('textbox', { name: 'Why this one?' }), { target: { value: WHY } });
+    fireEvent.click(screen.getByText('It trails the index fund'));
+    fireEvent.click(button('Day 20')!);
+  };
+
+  it('is not asked for where it cannot be kept', async () => {
+    await ticket('180');
+    expect(screen.queryByText('Your reason')).toBeNull();
+  });
+
+  it('is skipped by not opening it, and the order is sent without one', async () => {
+    replies.offer = [{ body: ASKS }];
+    replies.place = [{ body: { ok: true, id: 'x' } }];
+    replies.view = [{ body: { ok: true, order: ORDER } }];
+    await ticket('180');
+    fireEvent.click(button('Place the pretend order')!);
+    await screen.findByText('Still waiting');
+    expect(places()[0]).not.toHaveProperty('reason');
+  });
+
+  it('asks three questions with no stop and no dates, and goes with the order', async () => {
+    replies.place = [{ body: { ok: true, id: 'x' } }];
+    replies.view = [{ body: { ok: true, order: { ...ORDER, reason: { given: GIVEN, bought: null } } } }];
+    await answer();
+    expect(screen.queryByText(/It closes under/)).toBeNull();
+    expect(screen.getByText('Lyra can check the first one.')).toBeTruthy();
+    expect(screen.getByText('The dates are set when it buys.')).toBeTruthy();
+    expect(screen.getByText('Look again on day 20')).toBeTruthy();
+    expect(screen.getAllByText('No real money and no real order.')).toHaveLength(1);
+    fireEvent.click(button('Done')!);
+    await title('Practice trade');
+    const row = button(/^Your reason.*3 of 3 answered/)!;
+    expect(document.activeElement).toBe(row);
+    // The price typed before the questions is still there.
+    expect(price()).toHaveProperty('value', '180');
+    fireEvent.click(button('Place the pretend order')!);
+    await screen.findByText('Still waiting');
+    expect(places()).toHaveLength(1);
+    expect(places()[0]).toMatchObject({ shares: 5, limit: 180, reason: GIVEN });
+  });
+
+  it('goes back to the ticket from Back, not out of it, and keeps the answers', async () => {
+    await answer();
+    fireEvent.click(button('Back')!);
+    await title('Practice trade');
+    expect(button(/3 of 3 answered/)).toBeTruthy();
+  });
+
+  it('does not follow the reader to another company', async () => {
+    await answer();
+    fireEvent.click(button('Done')!);
+    fireEvent.click(button('Change company')!);
+    fireEvent.change(screen.getByRole('textbox', { name: 'Which company?' }), { target: { value: 'north' } });
+    fireEvent.click(button(/Northwind Robotics/)!);
+    fireEvent.click(button(/^Limit/)!);
+    expect(await screen.findByText('3 quick questions, or skip them')).toBeTruthy();
+  });
+
+  it('says the words are still here after a lost answer, and sends the same order and words again', async () => {
+    replies.place = ['lost', { body: { ok: true, id: 'x' } }];
+    replies.view = [{ body: { ok: true, order: ORDER } }];
+    await answer();
+    fireEvent.click(button('Done')!);
+    fireEvent.click(button('Place the pretend order')!);
+    expect(await screen.findByText('Lyra did not get an answer.')).toBeTruthy();
+    expect(screen.getByText('Your words are still here.')).toBeTruthy();
+    expect(screen.getByText('The same order is only placed once.')).toBeTruthy();
+    // The words went with an order that cannot change now, so there is nothing to open.
+    expect(screen.getByText('3 of 3 answered')).toBeTruthy();
+    expect(button(/^Your reason/)).toBeNull();
+    fireEvent.click(button('Place the same order again')!);
+    await screen.findByText('Still waiting');
+    expect(places()).toHaveLength(2);
+    expect(places()[1]).toEqual(places()[0]);
+  });
+
+  const card = () => screen.getByRole('heading', { name: 'Your reason, as you wrote it' }).closest('section') as HTMLElement;
+
+  it('is on the order while it waits, as it was written and with nothing to press', async () => {
+    await opened({ ...ORDER, reason: { given: GIVEN, bought: null } });
+    expect(card().textContent).toContain(`Why${WHY}`);
+    expect(card().textContent).toContain('Wrong ifIt trails the index fund');
+    expect(within(card()).getByRole('img').getAttribute('aria-label')).toBe('Lyra checks 5, 20 and 60 trading days after it buys. Look again on day 20.');
+    expect(within(card()).queryByRole('button')).toBeNull();
+    expect(button('Cancel the pretend order')).toBeTruthy();
+  });
+
+  it('has its dates once it buys, and leads to Track Record', async () => {
+    await opened({
+      ...ORDER, today: '2026-12-18', outcome: { state: 'filled', on: '2026-12-17', price: 180, paid: 903, open: false, low: 179.6 },
+      reason: { given: GIVEN, bought: { on: '2026-12-17', days: [{ days: 5, on: '2026-12-24' }, { days: 20, on: '2027-01-19' }, { days: 60, on: '2027-03-17' }] } },
+    });
+    expect(within(card()).getByText('Bought 17 Dec')).toBeTruthy();
+    expect(within(card()).getByText('Look again 19 Jan')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'See it in Track Record' }).getAttribute('href')).toBe('/track-record#pretend-trades');
+  });
+
+  it('keeps only the words on an order that bought nothing', async () => {
+    await opened({ ...ORDER, outcome: { state: 'cancelled' }, reason: { given: GIVEN, bought: null } });
+    expect(card().textContent).toContain(WHY);
+    expect(card().textContent).not.toContain('index fund');
+    expect(within(card()).getByText('Nothing was bought, so there is nothing to check.')).toBeTruthy();
+    expect(within(card()).queryByRole('img')).toBeNull();
+    expect(button('Place it again')).toBeTruthy();
+  });
+
+  it('keeps their own words for what would prove it wrong, too', async () => {
+    await opened({ ...ORDER, outcome: { state: 'cancelled' }, reason: { given: { wrongIf: 'own', wrongWords: 'Sales fall two quarters running' }, bought: null } });
+    expect(card().textContent).toContain('Wrong ifSales fall two quarters running');
+  });
+
+  it.each<[string, PracticeOrderView]>([
+    ['no reason was written', ORDER],
+    ['it bought nothing and no words were written', { ...ORDER, outcome: { state: 'cancelled' }, reason: { given: { lookAgainDays: 5 }, bought: null } }],
+  ])('has no card when %s', async (_when, order) => {
+    await opened(order);
+    expect(screen.queryByText('Your reason, as you wrote it')).toBeNull();
+    expect(document.querySelector('[data-order-reason]')).toBeNull();
   });
 });
 
@@ -284,5 +416,32 @@ describe("an order's own screen", () => {
     expect(screen.getByText(/No prices for Tue 15 Dec\./)).toBeTruthy();
     expect(button('Try again')).toBeTruthy();
     expect(button('Cancel the pretend order')).toBeTruthy();
+  });
+});
+
+describe('the company before a kind is picked', () => {
+  const accounts = (on: boolean) => {
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', on ? 'https://example.supabase.co' : '');
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', on ? 'test-anon-key' : '');
+  };
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('does not say a price is missing on a copy with no accounts, where none was asked for', async () => {
+    accounts(false);
+    replies.offer = [{ body: { ok: false, wait: true, reason: 'A waiting order is kept in an account, and this copy of Lyra has none.' } }];
+    await picker();
+    expect(await screen.findByText('Price not read yet')).toBeTruthy();
+    expect(screen.queryByText('No price read')).toBeNull();
+  });
+
+  it.each([
+    ['did not come', { status: 500, body: { ok: false, reason: 'Lyra could not read a price just now, so try again.' } }],
+    ['is too old to try', { body: { ok: false, wait: true, reason: 'The latest price Lyra has for this is from 26 Oct, so it can’t be tried yet.' } }],
+  ])('says so when a price was asked for and %s', async (_, reply) => {
+    accounts(true);
+    replies.offer = [reply];
+    await picker();
+    expect(await screen.findByText('No price read')).toBeTruthy();
+    expect(screen.queryByText('Price not read yet')).toBeNull();
   });
 });

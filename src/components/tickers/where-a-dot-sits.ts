@@ -1,4 +1,4 @@
-import { ASX_MARKET_CALENDAR_END, closeOn, exchangeOf, isTradingDayOn, nyParts, US_MARKET_CALENDAR_END, US_MARKET_CALENDAR_START, type Exchange } from '@/lib/market-calendar';
+import { ASX_MARKET_CALENDAR_END, ASX_MARKET_CALENDAR_START, clockOn, closeOf, exchangeOf, isTradingDayOn, SHORT_CLOSE, US_MARKET_CALENDAR_END, US_MARKET_CALENDAR_START, type Exchange } from '@/lib/market-calendar';
 
 /**
  * Where a dated item sits on a stock's price line (mockups/ticker-v3.html, "Where a dot sits"; the rule as
@@ -69,26 +69,23 @@ const isDay = (day: string) => {
 };
 const dayBefore = (day: string) => new Date(Date.parse(`${day}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
 
-/** New York's clock at an instant, as minutes after midnight on its own day. */
-const newYork = (ms: number) => nyParts(new Date(ms));
-
 /**
- * The last day New York traded before `day`. Outside the calendar's years only weekends are skipped, so a
+ * The last day the exchange traded before `day`. Outside the calendar's years only weekends are skipped, so a
  * holiday there reads as a trading day: the answer is then later than the truth, never earlier.
  */
-function sessionBefore(day: string): string {
+function sessionBefore(day: string, exchange: Exchange): string {
   let before = dayBefore(day);
-  while (!isTradingDayOn(before, 'US')) before = dayBefore(before);
+  while (!isTradingDayOn(before, exchange)) before = dayBefore(before);
   return before;
 }
 
-/** The years each exchange's holidays are listed for. The ASX list starts with 2026 and keeps no start of its own. */
+/** The years each exchange's holidays and short days are listed for. */
 const LISTED: Record<Exchange, readonly [string, string]> = {
   US: [US_MARKET_CALENDAR_START, US_MARKET_CALENDAR_END],
-  ASX: ['2026-01-01', ASX_MARKET_CALENDAR_END],
+  ASX: [ASX_MARKET_CALENDAR_START, ASX_MARKET_CALENDAR_END],
 };
 /** The calendar can say whether this day was a session. Outside its years a weekday holiday reads as a trading day. */
-const listed = (day: string, exchange: Exchange) => day >= LISTED[exchange][0] && day <= LISTED[exchange][1];
+export const listed = (day: string, exchange: Exchange) => day >= LISTED[exchange][0] && day <= LISTED[exchange][1];
 const isWeekend = (day: string) => [0, 6].includes(new Date(`${day}T00:00:00Z`).getUTCDay());
 
 /** The sessions that have a close: every day handed over, but for a last day that is still trading. */
@@ -104,28 +101,26 @@ function publishedAt(at: string, days: string[], symbol: string): DotPlace {
   const when = Date.parse(stamp);
   // The day as written must be one the calendar has: 30 February is not read as 2 March.
   if (!Number.isFinite(when) || !isDay(stamp.slice(0, 10))) return no('unreadable');
-  // Lyra holds New York's closing times and its short days. It holds none for the ASX, whose last sessions
-  // before Christmas and the new year close early, so a published item there is not placed.
-  if (exchangeOf(symbol) !== 'US') return no('close-unknown');
   if (days.length === 0) return no('not-yet');
 
-  const index = days.findIndex((day) => closeOn(day).getTime() > when);
+  const exchange = exchangeOf(symbol);
+  const index = days.findIndex((day) => closeOf(day, exchange).getTime() > when);
   if (index === -1) return no('not-yet');
   const session = days[index]!;
-  // Outside the calendar's years its short days are not listed, so a 1pm close reads as 4pm. An item published
-  // on such a day from 1pm New York cannot be told from one published after the close.
-  if (session < US_MARKET_CALENDAR_START || session > US_MARKET_CALENDAR_END) {
-    const clock = newYork(when);
-    if (clock.date === session && clock.minutes >= 13 * 60) return no('close-unknown');
+  // Outside the calendar's years its short days are not listed, so an early close reads as 4pm. An item published
+  // on such a day from the hour a short day ends cannot be told from one published after the close.
+  if (!listed(session, exchange)) {
+    const clock = clockOn(new Date(when), exchange);
+    if (clock.date === session && clock.minutes >= SHORT_CLOSE[exchange]) return no('close-unknown');
   }
   // The day found is right only when the trading day before it had already closed. Published before that close,
   // the item belongs to an earlier session, one the chart does not hold: older than the chart when the day found
   // is its first, missing from the middle otherwise. (When the day before is on the chart it had closed, or the
   // search above would have stopped there.) Outside the calendar's years that day may have been a holiday, which
   // would make the day found right, so the answer there is that it is not known.
-  const before = sessionBefore(session);
-  if (when < closeOn(before).getTime()) {
-    if (!listed(before, 'US')) return no('close-unknown');
+  const before = sessionBefore(session, exchange);
+  if (when < closeOf(before, exchange).getTime()) {
+    if (!listed(before, exchange)) return no('close-unknown');
     return index === 0 ? no('before-chart') : no('no-close');
   }
   return { placed: true, session };

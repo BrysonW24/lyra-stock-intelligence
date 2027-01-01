@@ -33,14 +33,14 @@ beforeEach(() => {
 
 describe('the accounts kept for a list of holdings', () => {
   it('says which are not read yet and which the SEC does not cover, asking nothing', async () => {
-    expect(await keptCompanies(['AAA', 'CBA.AX'])).toEqual({ AAA: undefined, 'CBA.AX': null });
+    expect(await keptCompanies(['AAA', 'CBA.AX'], NOW)).toEqual({ AAA: undefined, 'CBA.AX': null });
   });
 
   it('reads four a view, and the next few on the next view', async () => {
     const fetchImpl = sec();
     await refreshCompanies([...NAMES, 'CBA.AX'], { nowMs: NOW, fetchImpl });
     expect(files(fetchImpl)).toBe(4);
-    const kept = await keptCompanies(NAMES);
+    const kept = await keptCompanies(NAMES, NOW);
     expect(NAMES.filter((name) => kept[name]?.figures)).toEqual(['AAA', 'BBB', 'CCC', 'DDD']);
     await refreshCompanies(NAMES, { nowMs: NOW, fetchImpl });
     expect(files(fetchImpl)).toBe(6);
@@ -90,7 +90,7 @@ describe('the accounts kept for a list of holdings', () => {
         await server.refreshCompanies(NAMES, { nowMs: NOW, fetchImpl });
         expect(files(fetchImpl)).toBe(total);
       }
-      const kept = await server.keptCompanies(NAMES);
+      const kept = await server.keptCompanies(NAMES, NOW);
       expect(NAMES.filter((name) => kept[name]?.figures)).toEqual(NAMES);
     });
 
@@ -117,6 +117,6 @@ describe('the accounts kept for a list of holdings', () => {
     await refreshCompanies(['AAA'], { nowMs: NOW, fetchImpl });
     await refreshCompanies(['AAA'], { nowMs: NOW, fetchImpl });
     expect(files(fetchImpl)).toBe(1);
-    expect(await keptCompanies(['AAA'])).toEqual({ AAA: undefined });
+    expect(await keptCompanies(['AAA'], NOW)).toEqual({ AAA: undefined });
   });
 });

@@ -15,6 +15,7 @@ import type { AnnualFigures } from '@/lib/sec/parse';
 import { readSecCompany, type FundamentalsRow } from '@/lib/sec/read';
 import { keptFilingIndex, type CompanyFilingIndex } from '@/lib/sec/filings-live';
 import { archiveUrl } from '@/lib/sec/client';
+import { otherForm4Lines, type Form4Other } from '@/lib/sec/form4-codes';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { insiderLine } from '@/lib/ticker-more';
 import { currentAnnualFiling, FILING_DATES_UNVERIFIED, knownDay, sourceText, usdInWords, type ResearchLine, type CompanyResearch } from './company-research';
@@ -23,10 +24,11 @@ export { usdInWords };
 
 const DAY = 86_400_000;
 
-function changeIn(what: string, pct: number) {
-  if (pct === 0) return what + ' were flat year on year.';
+/** `over` says which period the change covers: a filed year and the last 12 months can both be "year on year". */
+function changeIn(what: string, pct: number, over = 'year on year') {
+  if (pct === 0) return `${what} ${what === 'Sales' ? 'were' : 'was'} flat ${over}.`;
   const amount = Math.abs(pct) < 0.01 ? 'less than 0.01' : Number(Math.abs(pct).toFixed(2));
-  return `${what} ${pct > 0 ? 'rose' : 'fell'} ${amount}% year on year.`;
+  return `${what} ${pct > 0 ? 'rose' : 'fell'} ${amount}% ${over}.`;
 }
 
 /** Keep the counterpoint in the same year as the sales change, even when a newer snapshot is available. */
@@ -44,7 +46,7 @@ function annualChange(figures: AnnualFigures, health: CompanyHealth): ResearchLi
     : cash !== null && cash > 0 ? 'The business had cash left after spending on long-term assets.'
     : 'Sales alone cannot tell you how much the business kept after expenses.';
   return {
-    change: changeIn('Sales', revenueGrowth), context,
+    change: changeIn('Sales', revenueGrowth, `in the year to ${writtenDay(periodEnd)}, against the year before`), context,
     source: `SEC annual accounts, year to ${writtenDay(periodEnd)}, filed ${writtenDay(filed)}`,
   };
 }
@@ -100,6 +102,7 @@ export const NO_ACCOUNTS: Record<'none' | 'pending' | 'failed' | 'unclear', stri
 };
 /** "In the last 90 days" is counted from the read, so an old read is left out. */
 const INSIDER_DAYS = 14;
+const INSIDER_TITLE = 'SEC insider filings, read ';
 
 /** A transaction detail needs an original SEC document for the issuer, not a search page. */
 function filingLink(href: string | undefined, cik?: number) {
@@ -120,6 +123,46 @@ function filingDetails(filing: Extract<InsiderFilingsRead, { status: 'available'
     const total = value.toLocaleString('en-US', { maximumFractionDigits: 2 });
     return [`Reported ${side === 'buy' ? 'purchase' : 'sale'} on ${date}, filed ${filing.filed}: ${quantity} ${shares === 1 ? 'share' : 'shares'} for US$${total}.`];
   }).slice(0, 3);
+}
+
+/** The most lines on grants, exercises and the like one answer is given. */
+const OTHER_LINES = 4;
+
+/**
+ * A grant, an option exercise or shares withheld for tax, named as what it is and never as a purchase or a sale. Only
+ * from this company's own SEC filings in the 90 days, newest first, a line for each kind on each filing day.
+ */
+function otherDetails(other: readonly Form4Other[], read: number, cik: number | undefined): { lines: string[]; url?: string } {
+  if (cik === undefined) return { lines: [] };
+  const own = other
+    .filter(({ filed, url }) => knownDay(filed, read) && read - Date.parse(filed) < 90 * DAY && filingLink(url, cik))
+    .sort((a, b) => b.filed.localeCompare(a.filed));
+  const lines = [...new Set(own.map(({ filed }) => filed))].flatMap((day) =>
+    otherForm4Lines(own.filter(({ filed }) => filed === day)).map((line) => `Not a purchase or a sale, filed ${day}: ${line}.`));
+  const left = lines.length - OTHER_LINES;
+  return {
+    lines: left > 0 ? [...lines.slice(0, OTHER_LINES), `Lyra left out ${left} older ${left === 1 ? 'line' : 'lines'} like these.`] : lines,
+    url: own[0]?.url,
+  };
+}
+
+/** A question about shares an insider was given, or gave up, rather than bought or sold. */
+const ASKS_OTHER_CODES = /\b(?:grant(?:s|ed)?|(?:stock|share|equity) awards?|vest(?:s|ed|ing)?|exercis(?:e|es|ed|ing)|gift(?:s|ed)?|withheld|(?:stock|share|employee) options?)\b/i;
+const NOT_KEPT = ['This read keeps purchases and sales only.', 'It does not hold grants, option exercises, gifts or shares withheld for tax, so it cannot say whether there were any.'];
+/** Form 4 lists options and other rights in a second table, which neither read opens (./sec/form4.ts, form4_source.py). Readers see this line too, so it is a fact, never an order to the model. */
+const SHARES_ONLY = 'Lyra reads the share table of each Form 4, not the table of options and other rights, so an option grant may be missing and Lyra cannot say there was none.';
+
+/** What the read cannot say of grants and the like, whoever read it, so a question about one is never told there was none. */
+function sayNotKept(lines: ResearchLine[], insiders: CompanyFacts['insiders'], question: string): ResearchLine[] {
+  if (insiders?.status !== 'available' || !ASKS_OTHER_CODES.test(question)) return lines;
+  const older = insiders.otherNotKept ?? 0;
+  const said = insiders.origin === 'scan' && !insiders.other
+    ? NOT_KEPT
+    : [
+      ...(older > 0 ? [`Lyra read ${older} of these filings before it kept grants, option exercises, gifts and shares withheld for tax, so there may be more of them.`] : []),
+      SHARES_ONLY,
+    ];
+  return lines.map((line) => (line.title.startsWith(INSIDER_TITLE) ? { ...line, more: [...(line.more ?? []), ...said] } : line));
 }
 
 function annualMargins({ marginFiling, periodEnd, filed, grossMargin, operatingMargin }: AnnualFigures) {
@@ -189,9 +232,11 @@ export function companyLines(symbol: string, now: number, { accounts, price, ins
       if (insiders.filings.some((filing) => !knownDay(filing.filed, read)
         || (cik !== undefined && filingLink(filing.url) && !filingLink(filing.url, cik)))) return lines;
       // Without a verified issuer CIK, a syntactically valid archive URL could belong to another company.
-      const url = cik !== undefined ? filingLink(newest?.url, cik) : undefined;
-      const more = newest && url ? filingDetails(newest, read) : [];
-      lines.push({ title: 'SEC insider filings, read ' + new Date(insiders.predictedAt).toISOString().slice(0, 10), detail: insiderLine(insiders) + '.', ...(more.length ? { more } : {}), ...(url ? { url } : {}) });
+      const tradeUrl = cik !== undefined ? filingLink(newest?.url, cik) : undefined;
+      const other = otherDetails(insiders.other ?? [], read, cik);
+      const more = [...(newest && tradeUrl ? filingDetails(newest, read) : []), ...other.lines];
+      const url = newest ? tradeUrl : other.url;
+      lines.push({ title: INSIDER_TITLE + new Date(insiders.predictedAt).toISOString().slice(0, 10), detail: insiderLine(insiders) + '.', ...(more.length ? { more } : {}), ...(url ? { url } : {}) });
     }
   }
   return lines;
@@ -202,21 +247,26 @@ export function storedLines(symbol: string, now: number, news?: Pick<Intelligenc
   if (company?.status === 'ok' && company.fundamentals.symbol === symbol) {
     const f = company.fundamentals;
     const age = now - Date.parse(f.snapshotDate);
-    const metrics = [['Revenue growth year on year', f.revenueGrowthPct], ['EPS growth year on year', f.epsGrowthPct], ['Operating margin', f.operatingMarginPct]] as const;
-    const figures = metrics.flatMap(([label, n]) => Number.isFinite(n) ? [label + ' ' + Number(n!.toFixed(2)) + '%'] : []);
+    const name = sourceText(f.source?.name, 60);
+    const provider = name === 'Finnhub company profile and metrics' ? 'Finnhub' : name;
+    // Finnhub's growth is the last 12 months against the 12 before. Another source's period is not known, so none is claimed.
+    const last12 = provider?.startsWith('Finnhub') === true;
+    // The answer check reads 'growth year on year N%' back out of this line, so the period goes after the figure.
+    const over = last12 ? ' over the last 12 months' : '';
+    const metrics = [['Revenue growth year on year', f.revenueGrowthPct, over], ['EPS growth year on year', f.epsGrowthPct, over], ['Operating margin', f.operatingMarginPct, '']] as const;
+    const figures = metrics.flatMap(([label, n, period]) => Number.isFinite(n) ? [label + ' ' + Number(n!.toFixed(2)) + '%' + period] : []);
     if (figures.length && knownDay(f.snapshotDate, now) && age >= 0 && age <= 120 * DAY) {
-      const name = sourceText(f.source?.name, 60);
-      const provider = name === 'Finnhub company profile and metrics' ? 'Finnhub' : name;
       const source = (provider ?? 'Provider unknown') + ', stored ' + writtenDay(f.snapshotDate);
       const title = provider ? `${provider} snapshot, ${f.snapshotDate}` : `Company snapshot, ${f.snapshotDate} (provider unknown)`;
       const business = f.revenueGrowthPct !== null && Number.isFinite(f.revenueGrowthPct) ? {
-        change: changeIn('Sales', f.revenueGrowthPct),
+        change: changeIn('Sales', f.revenueGrowthPct, last12 ? 'over the last 12 months, against the 12 before' : undefined),
         context: f.epsGrowthPct !== null && Number.isFinite(f.epsGrowthPct)
-          ? changeIn('Earnings per share', f.epsGrowthPct)
+          ? changeIn('Earnings per share', f.epsGrowthPct, last12 ? 'over the same 12 months' : undefined)
           : 'Sales alone cannot tell you how much the business kept after expenses.',
         source,
       } : undefined;
       if (Number.isFinite(f.operatingMarginPct)) figures.push('The snapshot does not establish the annual filing margin');
+      if (last12 && [f.revenueGrowthPct, f.epsGrowthPct].some((n) => Number.isFinite(n))) figures.push('Growth here is the last 12 months against the 12 before, not a filed year');
       lines.push({ title, detail: figures.join('. ') + '.', from: 'Growth and margin: ' + source, business });
     }
   }
@@ -281,7 +331,7 @@ export async function addStoredResearch(entries: CompanyResearch[], now: Date, q
     const { news: feed, newsSource: source } = withCompanyNews(symbol, shared ?? null, own[index] ?? null);
     return { feed, source };
   };
-  return entries.map(({ symbol, lines }, index) => ({
-    symbol, lines: [...(sinceResults ? [sinceResultsLine(dated[index])] : []), ...lines, ...companyLines(symbol, now.getTime(), { ...facts[index]!, filingIndex: filingIndexes[index] }), ...storedLines(symbol, now.getTime(), newsOf(symbol, index), companies[index], contracts)],
+  return entries.map(({ symbol, companyName, lines }, index) => ({
+    symbol, ...(companyName ? { companyName } : {}), lines: [...(sinceResults ? [sinceResultsLine(dated[index])] : []), ...lines, ...sayNotKept(companyLines(symbol, now.getTime(), { ...facts[index]!, filingIndex: filingIndexes[index] }), facts[index]!.insiders, question), ...storedLines(symbol, now.getTime(), newsOf(symbol, index), companies[index], contracts)],
   }));
 }

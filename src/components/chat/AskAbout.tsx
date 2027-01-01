@@ -16,3 +16,8 @@ export function AskAbout({ ask }: { ask: CardAsk | null }) {
 export function AskAboutAtFoot({ ask, padded = false }: { ask: CardAsk | null; padded?: boolean }) {
   return ask ? <div className={`[&>ul>li]:px-[16px] ${padded ? '-mx-[16px] -mb-[16px]' : ''}`}><AskAbout ask={ask} /></div> : null;
 }
+
+/** The same row as a card of its own, on a page made of one-row cards (an opened holding): no line above it. */
+export function AskAboutCard({ ask }: { ask: CardAsk | null }) {
+  return ask ? <div data-ask-card className="terminal-panel rounded-card [&>ul>li]:px-[16px] [&>ul]:border-t-0"><AskAbout ask={ask} /></div> : null;
+}

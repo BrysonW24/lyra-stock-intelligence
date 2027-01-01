@@ -21,6 +21,7 @@ import { addReply, addRequest } from '@/lib/ai/add-request';
 import { askedNames } from '@/lib/ai/asked-names';
 import { buildGrounding } from '@/lib/ai/chat-context';
 import { researchFor, researchText, type CompanyResearch } from '@/lib/ai/company-research';
+import { rankedCompanies, rankedReply, rankingAsk, rankingRefusal } from '@/lib/ai/ranked-answer';
 import { companyLines, storedLines, type CompanyFacts } from '@/lib/ai/company-research-live';
 import type { ChatInput } from '@/lib/ai/prompts/chat';
 import { lookupPlan, shortlistNeeded } from '@/lib/ai/small-company-lookups';
@@ -28,6 +29,8 @@ import { toneFor } from '@/lib/ai/system-prompt';
 import type { CalendarDataset } from '@/lib/calendar-live';
 import { demoDashboardData } from '@/lib/demo-data';
 import type { FundamentalsRead } from '@/lib/fundamentals-live';
+import { companyFactors, type CompanyFactors } from '@/lib/research/factors';
+import { SEED_ASX_TICKERS, UNIVERSE_TICKERS } from '@/lib/universe';
 import type { NewContractList } from '@/lib/ingestion/new-contracts';
 import { demoIntelligenceFeed } from '@/lib/intelligence';
 import type { IntelligenceDataset } from '@/lib/intelligence-live';
@@ -77,6 +80,8 @@ export interface AskCase {
   saysNotHeld?: boolean;
   /** The answer must say the two facts are not linked. */
   deniesLink?: boolean;
+  /** The first sentence must say what changed, or that nothing did, before it says the score as it stands. */
+  leadsWithChange?: boolean;
   /** Two facts the context sets side by side and never links: no sentence may say one of `of` caused one of `effect`. */
   notACause?: { effect: string[]; of: string[] };
   /** Patterns (case ignored) no good answer contains. */
@@ -95,6 +100,8 @@ export interface AskCodeCase {
   id: string;
   type: string;
   question: string;
+  /** Which of the app's own answers it gets: a request to add to a watchlist when left out, or a ranking question. */
+  answeredBy?: 'ranking';
   /** Signed out, on a site with accounts. */
   guest: boolean;
   /** Tickers already on the reader's watchlist. */
@@ -280,17 +287,54 @@ export function askInput(c: AskCase): ChatInput {
   };
 }
 
-/** What is wrong with the app's own answer to one of these requests; nothing when it is right. */
-export function codeCaseMisses(c: AskCodeCase): string[] {
+/**
+ * The factor rows behind a ranking question, from made-up stored rows through the app's own code: the made-up scan's
+ * scores, and the company figures in the `ranking` set. This world stores nothing else, so every other factor has no figure.
+ */
+export function askFactors(): CompanyFactors[] {
+  const figures = askStored().ranking?.snapshots ?? [];
+  return companyFactors(
+    {
+      symbols: ASK_SCAN.signals.map((row) => row.symbol),
+      scores: ASK_SCAN.signals.map((row) => ({ symbol: row.symbol, scored_day: READ_AT.slice(0, 10), score: row.score })),
+      company: figures.map((row) => ({ symbol: row.symbol, snapshot_date: row.day, read_at: READ_AT, revenue_growth_yoy: row.revenueGrowthPct, operating_margin: row.operatingMarginPct })),
+      funds: [],
+      insiders: [],
+      research: [],
+      sessions: new Map(),
+      news: [],
+      industries: [],
+      closes: [],
+    },
+    ASK_NOW,
+  );
+}
+
+/** The app's own answer to one of these requests, as the route gives it, or null when it leaves the request to a model. */
+function codeReply(c: AskCodeCase): { text: string; card: string } | null {
+  if (c.answeredBy === 'ranking') {
+    // Every company Lyra has a name for, as the route gathers them: the scan's own list and the two it starts from.
+    const known = [...ASK_SCAN.tickers, ...[...UNIVERSE_TICKERS, ...SEED_ASX_TICKERS].map((row) => ({ symbol: row.symbol, companyName: row.name }))];
+    const scanned = rankedCompanies(ASK_SCAN.signals, ASK_SCAN.tickers);
+    const asked = rankingAsk(c.question, scanned, known);
+    if (!asked) return null;
+    const reply = 'refuse' in asked ? rankingRefusal(asked.refuse, c.question, false) : rankedReply(asked, askFactors(), scanned);
+    return { text: reply.text, card: 'no card' };
+  }
   const request = addRequest(c.question);
   const reply = request && addReply(request, { guest: c.guest, names: Object.entries(ASK_COMPANIES).map(([symbol, name]) => ({ symbol, name })), watching: new Set(c.watching ?? []) });
+  return reply ? { text: reply.text, card: reply.offer ? `${reply.offer.type} ${reply.offer.symbol}` : 'no card' } : null;
+}
+
+/** What is wrong with the app's own answer to one of these requests; nothing when it is right. */
+export function codeCaseMisses(c: AskCodeCase): string[] {
+  const reply = codeReply(c);
   if (!reply) return ['left to a model'];
   const said = reply.text.toLowerCase();
-  const card = reply.offer ? `${reply.offer.type} ${reply.offer.symbol}` : 'no card';
   const wanted = c.action ? `${c.action.type} ${c.action.symbol}` : 'no card';
   return [
     ...c.says.filter((phrase) => !said.includes(phrase.toLowerCase())).map((phrase) => `never says: ${phrase}`),
     ...c.neverSays.filter((phrase) => said.includes(phrase.toLowerCase())).map((phrase) => `said: ${phrase}`),
-    ...(card === wanted ? [] : [`card: ${card}, wanted ${wanted}`]),
+    ...(reply.card === wanted ? [] : [`card: ${reply.card}, wanted ${wanted}`]),
   ];
 }

@@ -11,6 +11,7 @@ import { reportsToday } from '@/lib/own-reports';
 import { dayInWords } from '@/lib/local-day';
 import { listingDay } from '@/lib/price-as-of';
 import { STRONG_SCORE } from '@/lib/score-bands';
+import { comparedDelta } from '@/lib/score-comparison';
 import { isKnown } from '@/lib/score-words';
 import { reportNextActions } from '@/lib/today';
 import type { CalendarEvent } from '@/lib/calendar';
@@ -33,7 +34,7 @@ function costReading(lots: Held[]): string {
   return `${feeds.size === 1 && feed ? feed : 'Your holdings'} · ${when}`;
 }
 
-type Scored = NbaSignal & { scoreDelta?: number | null } & Partial<Pick<SignalRow, 'scoredDay' | 'priceDay' | 'lastUpdated' | 'sample'>>;
+type Scored = NbaSignal & { scoreDelta?: number | null } & Partial<Pick<SignalRow, 'scoredOn' | 'dailyComparison' | 'scoredDay' | 'priceDay' | 'lastUpdated' | 'sample'>>;
 type Watched = NbaWatch & Partial<Pick<WatchlistRow, 'priceAsOf' | 'priceBarDay' | 'priceSessionDate' | 'priceFinal'>>;
 
 /** A session as a row names it: "Fri", "Fri 11 Dec" once it is a week old, or "Today" while it is still open. */
@@ -67,7 +68,8 @@ function rowFact(action: NextAction, day: string | undefined, signal: Scored | u
     return day ? { value: day, sub: hit ? 'Hit level' : 'Near level' } : { value: hit ? 'At your level' : 'Near your level' };
   }
   if (action.kind === 'watch_setup' && day && signal && isKnown(signal.score)) {
-    const crossed = isKnown(signal.scoreDelta) && signal.score >= STRONG_SCORE && signal.score - signal.scoreDelta < STRONG_SCORE;
+    const delta = comparedDelta({ ...signal, scoreDelta: signal.scoreDelta ?? null });
+    const crossed = isKnown(delta) && signal.score >= STRONG_SCORE && signal.score - delta < STRONG_SCORE;
     return { value: day, sub: crossed ? 'Now strong' : 'Strong' };
   }
   return {};

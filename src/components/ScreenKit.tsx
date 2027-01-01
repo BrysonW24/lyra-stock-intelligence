@@ -294,13 +294,15 @@ export function PlainRow({
   const big = tiled || tall;
   const out = external ? safeSourceUrl(href) : null;
   const figure = `font-mono tabular-nums ${strong ? 'text-[16px] font-semibold leading-6' : 'text-sm'} ${strong && tone === 'flat' ? 'text-ink' : TONE[tone]}`;
-  // With a note or a picture the value is its own column at the right, and the second line stays under the name.
-  const column = Boolean(mark) || (Boolean(value) && Boolean(valueNote));
+  // Between a tile and an arrow, both mid-row, the value is mid-row too, as account-ai-v3.html draws "Off".
+  const level = Boolean(mark) || (tiled && chevron && !tag);
+  // With a note, a picture or that middle place, the value is its own column at the right, and the second line stays under the name.
+  const column = Boolean(mark) || (Boolean(value) && (Boolean(valueNote) || (level && Boolean(second))));
   const under = second ? <SecondLine slot={slot} look={`mt-0.5 text-xs ${secondStrong ? 'font-semibold text-ink' : 'text-ink-3'}`}>{second}</SecondLine> : null;
   const text = (
     <>
       {column ? (
-        <span data-value-column className={`flex justify-between gap-3 ${mark ? 'items-center' : 'items-baseline'}`}>
+        <span data-value-column className={`flex justify-between gap-3 ${level ? 'items-center' : 'items-baseline'}`}>
           <span className="min-w-0">
             <span className={`block break-words font-semibold text-ink ${big ? 'text-[16px] leading-6' : 'text-sm'}`}>{name}</span>
             {under}
@@ -318,7 +320,7 @@ export function PlainRow({
         </span>
       ) : (
         <>
-          <span className="flex items-baseline justify-between gap-3">
+          <span data-name-row={value ? '' : undefined} className="flex items-baseline justify-between gap-3">
             {/* 16px by pixels: on the 15px root, `text-base` paints 15px. */}
             <span className={`min-w-0 break-words font-semibold text-ink ${big ? 'text-[16px] leading-6' : 'text-sm'}`}>{name}</span>
             {value ? <span className={`shrink-0 ${figure}`}>{value}</span> : null}
@@ -572,7 +574,7 @@ export function ScoreChip({
   const inside = word === 'inside' && band !== 'none';
   // As every render's .score: 28px high, 44px at least, 8px in, 8px corners.
   const chip = (
-    <span className={`relative inline-grid h-[28px] min-w-11 grid-flow-col place-items-center gap-[6px] overflow-hidden rounded-[8px] px-[8px] font-mono text-sm font-bold tabular-nums ${look}`}>
+    <span className={`relative inline-grid min-h-[28px] min-w-11 grid-flow-col place-items-center gap-[6px] overflow-hidden rounded-[8px] px-[8px] font-mono text-sm font-bold tabular-nums ${look}`}>
       <span className="sr-only">Score </span>
       {score == null ? '-' : Math.round(score)}
       {inside ? <span>{said}</span> : null}
@@ -783,7 +785,7 @@ export function KeyValueRow({ label, value, second }: { label: string; value: st
 /** A label and its value on one line, as in a row's opened area: "You hold" (muted) ... "20 at $120.20" (bold). */
 export function KeyValueLine({ label, value }: { label: string; value: string }) {
   return (
-    <p className="flex items-baseline justify-between gap-[12px]">
+    <p data-name-row className="flex items-baseline justify-between gap-[12px]">
       <span className="min-w-0 text-ink-3">{label}</span>
       <b className="shrink-0 text-right tabular-nums">{value}</b>
     </p>
@@ -968,6 +970,8 @@ type TickerRowBase = {
    * no bell and nothing to open, the company takes the full width too on a phone, with `spark` at its end.
    */
   reasons?: Reason[];
+  /** The last line inside the row's link or button, after `reasons`: a company's place on all nine kinds of evidence. Not with `bell` or `opened`. */
+  place?: ReactNode;
   /**
    * What the row opens is showing, beside the list on a laptop or in a half-height sheet over it on a phone: the row is
    * tinted blue and a screen reader hears "current". One row a list, in a `ListCard` or a `Sheet`.
@@ -1032,6 +1036,7 @@ export function TickerRow({
   subTone,
   below,
   reasons,
+  place,
   bell,
   opened,
   openLabel,
@@ -1078,8 +1083,11 @@ export function TickerRow({
     const columns = bell ? 'grid-cols-[auto_minmax(min-content,1fr)_minmax(0,auto)_auto]' : 'grid-cols-[auto_minmax(min-content,1fr)_minmax(0,auto)]';
     // What spans the row takes its width from it and never widens the symbol's column.
     const across = 'col-span-full w-0 min-w-full';
+    // The marks (data-figure-row, data-row-figure, data-row-bell, data-row-under) are for larger text on a phone, where the
+    // figure goes to the next line with its bell when it does not fit beside the symbol (globals.css). That rule counts on
+    // this order: mark, symbol, then the rest.
     return (
-      <li data-picked={picked || undefined} className={`relative grid min-w-0 ${columns} items-center gap-x-[12px] border-b border-line py-[12px] last:border-b-0${picked ? PICKED : ''}`}>
+      <li data-picked={picked || undefined} data-figure-row={bell ? 'bell' : ''} className={`relative grid min-w-0 ${columns} items-center gap-x-[12px] border-b border-line py-[12px] last:border-b-0${picked ? PICKED : ''}`}>
         <span className={`col-start-1 row-start-1 flex ${both}`}>
           <LogoTile symbol={symbol} name={company} />
         </span>
@@ -1098,7 +1106,7 @@ export function TickerRow({
           )}
         </span>
         {lined ? (
-          <span data-company className={`${across} row-start-2 mt-[4px] flex min-h-[24px] items-center gap-[12px] sm:col-span-1 sm:col-start-2 sm:mt-0 sm:w-auto sm:min-w-0 sm:self-start`}>
+          <span data-company data-row-under className={`${across} row-start-2 mt-[4px] flex min-h-[24px] items-center gap-[12px] sm:col-span-1 sm:col-start-2 sm:mt-0 sm:w-auto sm:min-w-0 sm:self-start`}>
             <span className="min-w-0 flex-1">
               {company ? <span className="block break-words text-xs text-ink-3">{company}</span> : null}
               {note}
@@ -1106,19 +1114,19 @@ export function TickerRow({
             {spark}
           </span>
         ) : named ? (
-          <span data-company className={beside ? 'col-start-2 row-start-2 min-w-0 self-start' : `${across} row-start-2 mt-[4px] sm:col-span-1 sm:col-start-2 sm:mt-0 sm:w-auto sm:min-w-0 sm:self-start`}>
+          <span data-company data-row-under className={beside ? 'col-start-2 row-start-2 min-w-0 self-start' : `${across} row-start-2 mt-[4px] sm:col-span-1 sm:col-start-2 sm:mt-0 sm:w-auto sm:min-w-0 sm:self-start`}>
             {company ? <SecondLine slot={slot} look="break-words text-xs text-ink-3">{company}</SecondLine> : null}
             {note}
           </span>
         ) : null}
-        {score === undefined ? <span className={corner}>{figure}</span> : null}
+        {score === undefined ? <span data-row-figure className={corner}>{figure}</span> : null}
         {facts?.length || factsTag ? (
-          <div className={`${across} row-start-3 mt-[8px]`}>
+          <div data-row-under className={`${across} row-start-3 mt-[8px]`}>
             <FactLine facts={facts ?? []} join={factsJoin} end={factsTag} />
           </div>
         ) : null}
         {why.length || below ? (
-          <div className={`${across} row-start-4`}>
+          <div data-row-under className={`${across} row-start-4`}>
             {/* Under the row's own button, so a tap on a reason opens the row as a tap on its name does. */}
             {why.length ? (
               <span data-reasons className={`mt-[6px] ${REASONS}`}>
@@ -1128,8 +1136,8 @@ export function TickerRow({
             {below}
           </div>
         ) : null}
-        {score !== undefined ? <span className={corner}>{figure}</span> : null}
-        {bell ? <span className={`relative z-10 col-start-4 row-start-1 -my-[4px] -ml-[4px] -mr-[12px] flex ${both}`}>{bell}</span> : null}
+        {score !== undefined ? <span data-row-figure className={corner}>{figure}</span> : null}
+        {bell ? <span data-row-bell className={`relative z-10 col-start-4 row-start-1 -my-[4px] -ml-[4px] -mr-[12px] flex ${both}`}>{bell}</span> : null}
         {opened !== undefined ? (
           <RowOpener label={openLabel ?? `${symbol} details`} className={`${across} row-start-5`}>
             {opened}
@@ -1165,12 +1173,14 @@ export function TickerRow({
   // company under the symbol, the small line before the price. On a phone the company had under 50px there and its
   // words broke in the middle, so it takes the full width under the symbol and price, with the small line at its end.
   // Then the reasons, 12px above the line.
-  const twoLines = why.length > 0 || companyBelow;
-  const frame = why.length ? 'block min-w-0 pb-[12px]' : companyBelow ? 'block min-h-[52px] min-w-0' : look;
+  const twoLines = why.length > 0 || companyBelow || Boolean(place);
+  const frame = why.length || place ? 'block min-w-0 pb-[12px]' : companyBelow ? 'block min-h-[52px] min-w-0' : look;
   const body = twoLines ? (
     <>
-      {/* The symbol keeps its whole width: where both do not fit, the day of the move goes to a second line. */}
-      <span className="grid min-w-0 grid-cols-[auto_minmax(min-content,1fr)_minmax(0,auto)] items-center gap-x-[12px] gap-y-[4px] py-1.5 sm:gap-y-0">
+      {/* The symbol keeps its whole width: where both do not fit, the day of the move goes to a second line. At larger
+          text on a phone the figure takes a line of its own where it does not fit beside the symbol (data-head-row in
+          globals.css), so a price is never broken in two. That rule counts on this order: mark, symbol, company, figure. */}
+      <span data-head-row className="grid min-w-0 grid-cols-[auto_minmax(min-content,1fr)_minmax(0,auto)] items-center gap-x-[12px] gap-y-[4px] py-1.5 sm:gap-y-0">
         <span className="flex sm:row-span-2">
           <LogoTile symbol={symbol} name={company} />
         </span>
@@ -1191,20 +1201,23 @@ export function TickerRow({
           {why.map((reason) => <ReasonTag key={reason.short} {...reason} />)}
         </span>
       ) : null}
+      {place ? <span className={`block ${why.length > 0 ? 'mt-[8px]' : ''}`}>{place}</span> : null}
     </>
   ) : (
     inside
   );
+  // At larger text a row of one line lets its figure go under the name (globals.css), so a ticker is never cut.
+  const oneLine = twoLines ? undefined : '';
   const head = onOpen ? (
-    <button type="button" onClick={onOpen} aria-current={picked || undefined} className={`${frame} w-full text-left transition${picked ? '' : ' hover:bg-panel'}`}>
+    <button type="button" data-name-row={oneLine} onClick={onOpen} aria-current={picked || undefined} className={`${frame} w-full text-left transition${picked ? '' : ' hover:bg-panel'}`}>
       {body}
     </button>
   ) : href ? (
-    <Link href={href} prefetch={prefetch} aria-current={picked || undefined} className={`${frame} transition${picked ? '' : ' hover:bg-panel'}`}>
+    <Link href={href} data-name-row={oneLine} prefetch={prefetch} aria-current={picked || undefined} className={`${frame} transition${picked ? '' : ' hover:bg-panel'}`}>
       {body}
     </Link>
   ) : (
-    <div className={frame}>{body}</div>
+    <div data-name-row={oneLine} className={frame}>{body}</div>
   );
   // The line between rows sits on the li: on the head, the row's only child, `last:` always matched it.
   if (!extra) return <li data-picked={picked || undefined} className={`border-b border-line last:border-b-0${picked ? PICKED : ''}`}>{head}</li>;
@@ -1242,7 +1255,7 @@ export function FactLine({ facts, join = 'dot', end }: { facts: Fact[]; join?: F
         {facts.map((fact, index) => (
           <Fragment key={`${index}-${fact.text}`}>
             {index > 0 ? ' ' : null}
-            <span className={`whitespace-nowrap ${factLook(fact)}`}>{fact.text}</span>
+            <span data-whole-line className={`whitespace-nowrap ${factLook(fact)}`}>{fact.text}</span>
           </Fragment>
         ))}
         {end ? (
@@ -1257,7 +1270,7 @@ export function FactLine({ facts, join = 'dot', end }: { facts: Fact[]; join?: F
   return (
     <p className="flex flex-wrap items-baseline gap-x-1.5 font-mono text-sub tabular-nums">
       {facts.map((fact, index) => (
-        <span key={`${index}-${fact.text}`} className="inline-flex items-baseline gap-x-1.5 whitespace-nowrap">
+        <span key={`${index}-${fact.text}`} data-whole-line className="inline-flex items-baseline gap-x-1.5 whitespace-nowrap">
           {index > 0 ? <span aria-hidden className="text-ink-3">·</span> : null}
           <span className={factLook(fact)}>{fact.text}</span>
         </span>
@@ -1276,6 +1289,7 @@ export function FactLine({ facts, join = 'dot', end }: { facts: Fact[]; join?: F
  * last row, one sentence to a line, as explore-economy.html closes its digest ("Lyra's comparison ...").
  * `actions` are the card's own buttons, inside it under the last row and stacked, as look-around-v3.html
  * closes "Still to ask" with "Answer 4 questions" over "Skip for now": pass `Action`s with `wide`.
+ * `ask` is the card's "Ask about this" row (`AskAbout`), last in the card, its line from edge to edge.
  */
 export function ListCard({
   children,
@@ -1285,6 +1299,7 @@ export function ListCard({
   sub,
   foot,
   actions,
+  ask,
 }: {
   children: ReactNode;
   label?: string;
@@ -1300,6 +1315,8 @@ export function ListCard({
   foot?: string[];
   /** The card's buttons, stacked under the last row. */
   actions?: ReactNode;
+  /** `<AskAbout ask={...} />`. Leave it out when the card has no question, so no room is held for one. */
+  ask?: ReactNode;
 }) {
   return (
     <section aria-label={label ?? title} className="terminal-panel rounded-panel px-4">
@@ -1309,9 +1326,11 @@ export function ListCard({
       ) : null}
       {title && sub ? <p className="-mx-4 px-[16px] pb-[4px] text-xs text-ink-3">{sub}</p> : null}
       {/* A picked first or last row has the card's own corners: its tint reaches the card's edges. */}
-      <ul className={`${title ? '' : '[&>li:first-child]:rounded-t-panel'} ${actions || foot?.length ? '' : '[&>li:last-child]:rounded-b-panel'}`}>{children}</ul>
+      <ul className={`${title ? '' : '[&>li:first-child]:rounded-t-panel'} ${actions || foot?.length || ask ? '' : '[&>li:last-child]:rounded-b-panel'}`}>{children}</ul>
       {actions ? <div data-card-actions className="grid gap-[12px] py-[16px]">{actions}</div> : null}
       {foot?.length ? <p className="pb-[12px] pt-[6px] text-small leading-[1.4] text-ink-3"><Sentences plain headline={foot[0]} lines={foot.slice(1)} /></p> : null}
+      {/* -mx-4 undoes the card's sides, so the row's line and its tap reach both edges. */}
+      {ask ? <div data-card-ask className="-mx-4 [&>ul>li]:px-[16px]">{ask}</div> : null}
     </section>
   );
 }
@@ -1347,7 +1366,7 @@ export function Notice({
    * One place to go, as the notice's last line at 12px (desk-plan.html: "Your money, in setup"). Blue
    * and underlined, as the source line's link is, and 44px to tap without moving the line.
    */
-  link?: { label: string; href: string; /** Another site, such as the post on GitHub: a new tab, with the arrow out. */ external?: boolean };
+  link?: { label: ReactNode; href: string; /** Another site, such as the post on GitHub: a new tab, with the arrow out. */ external?: boolean };
 }) {
   const role = kind === 'trouble' ? 'alert' : 'status';
   const words = (
@@ -1472,7 +1491,7 @@ export function HeadlineRow({ onOpen, opensView = false, valueNoteTone, symbolHr
         </>
       )}
       {icon ? <IconTile icon={icon} group={group} row /> : symbol && !alone ? <LogoTile symbol={symbol} /> : null}
-      <span className="min-w-0 flex-1">
+      <span data-row-words className="min-w-0 flex-1">
         {/* The number takes room from the words, so on a small phone they go onto another line and none are cut. */}
         <span data-whole-words={whole && wholeWords ? '' : undefined} className={`${whole ? (wholeWords ? 'block overflow-hidden text-ellipsis [overflow-wrap:normal]' : 'block break-words') : number === undefined ? 'line-clamp-2' : 'line-clamp-3'} text-body font-semibold leading-[1.3] text-ink`}>{title}</span>
         {valueUnder && value ? (
@@ -1483,7 +1502,7 @@ export function HeadlineRow({ onOpen, opensView = false, valueNoteTone, symbolHr
               {valueNote ? <span className="text-xs font-normal text-ink-3">{` ${valueNote}`}</span> : null}
             </span>
           </span>
-        ) : meta ? <span className={`block ${number === undefined && !whole && !metaWraps ? 'truncate' : 'break-words'} text-xs text-ink-3`}>{meta}</span> : null}
+        ) : meta ? <span data-whole-line className={`block ${number === undefined && !whole && !metaWraps ? 'truncate' : 'break-words'} text-xs text-ink-3`}>{meta}</span> : null}
       </span>
       {tag ? (
         <span className="shrink-0 whitespace-nowrap">
@@ -1491,7 +1510,7 @@ export function HeadlineRow({ onOpen, opensView = false, valueNoteTone, symbolHr
         </span>
       ) : null}
       {value && !valueUnder ? (
-        <span data-headline-value className="shrink-0 text-right text-body font-semibold tabular-nums text-ink">
+        <span data-headline-value data-row-figure className="shrink-0 text-right text-body font-semibold tabular-nums text-ink">
           {value}
           {valueNote ? <span className={`block ${valueNoteTone ? `text-sub font-semibold ${TONE[valueNoteTone]}` : 'text-xs font-normal text-ink-3'}`}>{valueNote}</span> : null}
         </span>
@@ -1501,6 +1520,8 @@ export function HeadlineRow({ onOpen, opensView = false, valueNoteTone, symbolHr
   );
   // The render's two-line row: 8px above and below; a one-line row keeps the 52px floor.
   const look = `flex min-h-[52px] items-center gap-[12px] ${under ? 'pt-[8px]' : 'py-[8px]'}`;
+  // At a larger text size a figure that does not fit beside the words goes under them (globals.css).
+  const wraps = value && !valueUnder ? '' : undefined;
   return (
     <li className={`border-b border-line last:border-b-0${alone ? ' flex items-center gap-[12px]' : ''}`}>
       {/* A 44px tap round the 36px logo: the 8px over comes out of the gap, so the words line up with any other row's. */}
@@ -1510,19 +1531,19 @@ export function HeadlineRow({ onOpen, opensView = false, valueNoteTone, symbolHr
         </Link>
       ) : null}
       {href && external ? (
-        <a href={href} target="_blank" rel="noopener noreferrer" className={`${look} transition hover:bg-panel`}>
+        <a href={href} target="_blank" rel="noopener noreferrer" data-fact-row={wraps} className={`${look} transition hover:bg-panel`}>
           {inside}
         </a>
       ) : href ? (
-        <Link href={href} prefetch={loadsAhead(href)} className={`${look} transition hover:bg-panel`}>
+        <Link href={href} prefetch={loadsAhead(href)} data-fact-row={wraps} className={`${look} transition hover:bg-panel`}>
           {inside}
         </Link>
       ) : onOpen ? (
-        <button type="button" aria-haspopup={opensView ? undefined : 'dialog'} onClick={onOpen} className={`${look} w-full text-left transition hover:bg-panel${alone ? ' min-w-0 flex-1' : ''}`}>
+        <button type="button" aria-haspopup={opensView ? undefined : 'dialog'} onClick={onOpen} data-fact-row={wraps} className={`${look} w-full text-left transition hover:bg-panel${alone ? ' min-w-0 flex-1' : ''}`}>
           {inside}
         </button>
       ) : (
-        <div className={`${look}${alone ? ' min-w-0 flex-1' : ''}`}>{inside}</div>
+        <div data-fact-row={wraps} className={`${look}${alone ? ' min-w-0 flex-1' : ''}`}>{inside}</div>
       )}
       {under ? (
         <button type="button" aria-label={under.ariaLabel} onClick={under.onClick} className={`flex min-h-[44px] items-center text-left text-sub text-ink-2 transition hover:text-ink ${icon || symbol ? 'ml-[48px]' : ''}`}>
@@ -1563,7 +1584,8 @@ export function CompareTable({
   /** Says what is compared; read out, not drawn. */
   caption: string;
   names: string[];
-  rows: { measure: string; values: { text: string; tone?: keyof typeof TONE }[] }[];
+  /** `picked` tints the one row the others are set around, as company-page-dots-v3.html draws a pressed day. */
+  rows: { measure: string; picked?: boolean; values: { text: string; tone?: keyof typeof TONE }[] }[];
   /** The measure the names are ordered by, and which way; the caller orders `names` and `values`. */
   sorted?: { measure: string; direction: 'ascending' | 'descending' };
   /** With it, a tap on a measure sorts the names by it (explore-comparison.html). */
@@ -1591,11 +1613,11 @@ export function CompareTable({
         </thead>
         <tbody>
           {rows.map((row) => (
-            <tr key={row.measure} className="border-t border-line">
+            <tr key={row.measure} data-picked={row.picked || undefined} className={`border-t border-line ${row.picked ? 'bg-blue-tint' : ''}`}>
               <th
                 scope="row"
                 aria-sort={sorted?.measure === row.measure ? sorted.direction : undefined}
-                className={`sticky left-0 bg-panel text-left font-normal text-ink-2 ${onSort ? 'p-0' : tight ? 'hyphens-auto py-3 pr-[2px] [overflow-wrap:anywhere]' : 'py-3 pr-3'}`}
+                className={`sticky left-0 text-left font-normal text-ink-2 ${row.picked ? 'bg-blue-tint' : 'bg-panel'} ${onSort ? 'p-0' : tight ? 'hyphens-auto py-3 pr-[2px] [overflow-wrap:anywhere]' : 'py-3 pr-3'}`}
               >
                 {onSort ? (
                   <button

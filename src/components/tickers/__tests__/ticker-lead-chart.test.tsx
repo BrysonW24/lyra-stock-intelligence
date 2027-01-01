@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 /** The dated chart the stock page leads with (v3 review, money screens, 2), and the price paid drawn on it. */
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { TickerLeadChart } from '@/components/tickers/TickerLeadChart';
 import { pricePaid } from '@/components/tickers/price-paid';
 import type { PortfolioHolding } from '@/types/scanner';
 
-afterEach(cleanup);
+afterEach(() => { cleanup(); window.sessionStorage.clear(); });
 
 // A close every calendar day through 23 Dec 2026: 100 a year back, rising by one a day, so the last month runs 435 to 465.
 const points = Array.from({ length: 366 }, (_, i) => ({ date: new Date(Date.UTC(2025, 11, 23 + i)).toISOString().slice(0, 10), value: 100 + i }));
@@ -29,6 +29,36 @@ describe('the chart the stock page leads with', () => {
       expect(screen.getByText('1 day +1.1%')).toBeTruthy();
       expect(screen.getByText(`${range} closes ${change}`)).toBeTruthy();
     }
+  });
+
+  it('measures its year from the close a year back once that arrives, and from its first close until then', async () => {
+    const series = { currency: 'USD', points: [{ date: '2026-01-02', value: 125 }, { date: '2026-11-30', value: 100 }, { date: '2026-12-01', value: 99 }, { date: '2026-12-31', value: 90 }] };
+    let arrive: (points: typeof series.points) => void = () => undefined;
+    const earlier = new Promise<typeof series.points>((resolve) => { arrive = resolve; });
+    const { container } = render(<TickerLeadChart symbol="NWR" series={series} earlier={earlier} />);
+    // A month back from 31 December is 30 November, as How it is doing has it, and not 1 December.
+    expect(screen.getByText('1M closes -10.0%')).toBeTruthy();
+    fireEvent.click(screen.getByRole('radio', { name: '1Y' }));
+    expect(screen.getByText('1Y closes -28.0%')).toBeTruthy();
+    await act(async () => arrive([{ date: '2025-12-31', value: 120 }]));
+    expect(screen.getByText('1Y closes -25.0%')).toBeTruthy();
+    expect(days(container)[0]).toBe('31 Dec 2025');
+    expect(screen.getByRole('radio', { name: '1Y' }).getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('opens on the range last chosen for the stock, unless the page says which range to open on', () => {
+    const chosen = () => screen.getAllByRole('radio').find((radio) => radio.getAttribute('aria-checked') === 'true')!.textContent;
+    render(<TickerLeadChart symbol="NVDA" series={usd} />);
+    fireEvent.click(screen.getByRole('radio', { name: '3M' }));
+    cleanup();
+    render(<TickerLeadChart symbol="NVDA" series={usd} />);
+    expect(chosen()).toBe('3M');
+    cleanup();
+    render(<TickerLeadChart symbol="NVDA" series={usd} opensOn="1Y" />);
+    expect(chosen()).toBe('1Y');
+    cleanup();
+    render(<TickerLeadChart symbol="KSL" series={usd} />);
+    expect(chosen()).toBe('1M');
   });
 
   it('labels short history by its first actual close and never guesses a daily move', () => {

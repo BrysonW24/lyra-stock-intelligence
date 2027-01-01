@@ -214,7 +214,7 @@ export default async function TwinPage() {
       : { line: 'Sign in to see how you trade', action: <Action href="/auth/login" className="min-h-[44px]">Sign in</Action> };
   return (
     <AppShell data={data}>
-      <div className={`mx-auto space-y-3 pb-28 text-ink xl:pb-6 ${twin?.hasEnoughData ? 'max-w-3xl lg:max-w-[1160px]' : 'max-w-3xl'}`}>
+      <div data-follows-text className={`mx-auto space-y-3 pb-28 text-ink xl:pb-6 ${twin?.hasEnoughData ? 'max-w-3xl lg:max-w-[1160px]' : 'max-w-3xl'}`}>
         <PageHeader title="How you trade" sub="Learned from what you watch and practise" backHref="/" />
         {twin?.hasEnoughData ? <Reflection twin={twin} /> : failed ? (
           <>

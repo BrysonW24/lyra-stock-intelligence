@@ -24,7 +24,8 @@ import { DIRECTION_LINE, ruleBand, ruleDirection } from '@/components/strategy/r
 import { DataMark } from '@/components/phone/DataLabel';
 import { FIXED_KEY_HEAD, FIXED_KEY_CELL } from '@/components/tables/fit';
 import { TableHeading, sortedTableRows, useTableSort } from '@/components/tables/heading';
-import { changeText, isKnown, scoreText } from '@/lib/score-words';
+import { comparedDelta, comparedText } from '@/lib/score-comparison';
+import { isKnown, scoreText } from '@/lib/score-words';
 import { ScoreLabel } from '@/components/track-record/ScoreLabel';
 
 interface StrategyLabProps {
@@ -150,7 +151,7 @@ export function StrategyLab({ signals: read, industries = {}, failed = false }: 
   const scoreRule = activeStrategy.rules.some((rule) => rule.field === 'score');
 
   return (
-    <div className="space-y-3 pb-20 md:pb-0">
+    <div data-follows-text className="space-y-3 pb-20 md:pb-0">
       <div className={chosen ? 'max-lg:hidden' : ''}>
         <PageHeader title="Test a rule" sub="Seven rule sets, checked at each scan" />
       </div>
@@ -183,7 +184,7 @@ export function StrategyLab({ signals: read, industries = {}, failed = false }: 
                 return (
                   <li key={strat.id}>
                     <button type="button" aria-current={open ? 'true' : undefined} onClick={() => choose(strat.id)} className="grid min-h-[46px] w-full content-center gap-[6px] text-left">
-                      <span className="flex items-baseline justify-between gap-[12px] text-sub">
+                      <span data-name-row={failed ? undefined : 'first'} className="flex items-baseline justify-between gap-[12px] text-sub">
                         <span className={`min-w-0 break-words text-ink-2 ${open ? 'lg:font-semibold lg:text-blue-info' : ''}`}>{strat.name}</span>
                         {failed ? null : checked ? (
                           <span className="shrink-0 whitespace-nowrap">
@@ -305,12 +306,12 @@ export function StrategyLab({ signals: read, industries = {}, failed = false }: 
                       <tr className="font-mono text-ink-title hover:bg-line/30" key={signal.symbol}>
                         <td className={`px-3 py-2 font-semibold text-ink ${FIXED_KEY_CELL}`}>
                           <Link href={`/tickers/${signal.symbol}`} className="inline-flex items-center gap-1 [@media(pointer:coarse)]:min-h-11">
-                            {signal.symbol} <ArrowUpRight size={11} />
+                            {signal.symbol} <ArrowUpRight aria-hidden size={11} />
                           </Link>
                           {/* A sample row says so, as on Radar: the Solo banner promises samples are labelled. */}
                           {signal.sample ? <span className="ml-2"><DataMark kind="sample" /></span> : <span className="ml-2">{hourlyMark(signal)}</span>}
                         </td>
-                        <td className="px-3 py-2">{scoreText(signal.score)} <span className={toneClass(signal.scoreDelta)}>{isKnown(signal.score) ? changeText(signal.scoreDelta, signal.score) : ''}</span> <AsOfMark open={signal.priceFinal === false} scoredThrough={signal.scoredThrough} className="block font-sans" /></td>
+                        <td className="px-3 py-2">{scoreText(signal.score)} <span className={toneClass(comparedDelta(signal))}>{isKnown(signal.score) ? comparedText(signal) : ''}</span> <AsOfMark open={signal.priceFinal === false} scoredThrough={signal.scoredThrough} className="block font-sans" /></td>
                         <td className="px-3 py-2">{formatNumber(signal.rsi)}</td>
                         <td className="px-3 py-2">{formatNumber(signal.histDelta, 2)}</td>
                         <td className="px-3 py-2">{formatNumber(signal.volumeRatio, 2)}x</td>

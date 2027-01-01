@@ -84,6 +84,9 @@ export function phoneRows(parts: Array<string | null | undefined | false>): stri
   return lines.join('\n');
 }
 
+/** One name: who it is, then its price and what follows. The price always starts a line, so it is in one place down the list. */
+export const nameRows = (who: Array<string | null | undefined | false>, facts: Array<string | null | undefined | false>) => [phoneRows(who), phoneRows(facts)].filter(Boolean).join('\n');
+
 /** Lead with the publisher so it cannot be stranded after the link. */
 export function newsLine({ text, url, source }: { text: string; url: string; source: string }): string {
   const publisher = source.trim();
@@ -364,9 +367,7 @@ export function holdingSection(held: Name[], details: (n: Name) => Array<string 
       const quote = n.last === null ? 'no price read' : dots([
         price(n.symbol, n.last), n.change !== null && formatChange(n.change),
       ]) + (n.trading ? ' so far' : '') + when;
-      const title = phoneRows([heading, industryWords(n.industry)]);
-      const change = phoneRows([quote, ...details(n)]);
-      return n.last === null || title.includes('\n') || change.includes('\n') ? `${title}\n${change}` : phoneRows([title, change]);
+      return nameRows([heading, industryWords(n.industry)], [quote, ...details(n)]);
     }),
   };
 }
@@ -482,8 +483,8 @@ function economy(indicators: readonly EconomyIndicator[] | undefined): Section |
     return one ? words(id === 'cashRate' ? one.value.toFixed(2) : one.value.toFixed(1), one.period ? ` (${shortPeriod(one.period)})` : '') : null;
   };
   const lines = [
-    phoneRows([read('cashRate', (v, p) => `Cash rate ${v}%${p}`), read('cpi', (v, p) => `inflation ${v}% a year${p}`)]),
-    phoneRows([read('unemployment', (v, p) => `Unemployment ${v}%${p}`), read('wages', (v, p) => `wages ${v}% a year${p}`)]),
+    phoneRows([read('cashRate', (v, p) => `Cash rate ${v}%${p}`), read('cpi', (v, p) => `Inflation ${v}% a year${p}`)]),
+    phoneRows([read('unemployment', (v, p) => `Unemployment ${v}%${p}`), read('wages', (v, p) => `Wages ${v}% a year${p}`)]),
   ].filter(Boolean);
   return lines.length ? { head: `📈 ${bold('Australian economy')}, latest figures`, lines } : null;
 }
@@ -604,7 +605,7 @@ export function composeMorning(date: string, ms: number, raw: MorningInputs, app
 
   const yours: Array<Section | null> = [
     holdingSection(held, (n) => [n.week !== null && `5 sessions ${formatChange(n.week)}`]),
-    watched.length ? { head: `👀 ${bold('Names you watch')}${day1(watchedDay)}`, lines: watched.map((n) => phoneRows([`${mark(n.change)} ${titled(n)}`, industryWords(n.industry), priced(n, watchedDay), againstLevel(n), scored(n)])) } : null,
+    watched.length ? { head: `👀 ${bold('Names you watch')}${day1(watchedDay)}`, lines: watched.map((n) => nameRows([`${mark(n.change)} ${titled(n)}`, industryWords(n.industry)], [priced(n, watchedDay), againstLevel(n), scored(n)])) } : null,
     setups.length && session
       ? {
           head: `🎯 ${bold('Setups turning up')} · ${esc(dayLabel(session))}`,
@@ -661,5 +662,21 @@ export function composeMorning(date: string, ms: number, raw: MorningInputs, app
     const result = inMessages(TITLE, '☀️', date, intro, trial, app);
     if (result.messages.length === original.messages.length && result.messages.every(m => visibleText(m).length <= NOTE_CHARS)) return result;
   }
-  return original;
+  return withLeftOut(original, `1 fund move left out, ${link(`${app}/investors?manager=${encodeURIComponent(move.manager)}`, 'see Lyra')}`);
+}
+
+/**
+ * The note with one line saying a fund move did not fit: above the link that ends it, or at the end of an earlier message
+ * when the last has no room. The move's keys are not kept, because it was not told. The line never adds a message, and it
+ * is left off only when no message has room for it, which takes a note within about 35 characters of its limit.
+ */
+export function withLeftOut(note: MorningNote, line: string): MorningNote {
+  const last = note.messages.length - 1;
+  for (let at = last; at >= 0; at--) {
+    const blocks = note.messages[at]!.split('\n\n');
+    blocks.splice(at === last ? -1 : blocks.length, 0, line);
+    const html = blocks.join('\n\n');
+    if (visibleText(html).length <= NOTE_CHARS) return { ...note, messages: note.messages.map((m, i) => (i === at ? html : m)) };
+  }
+  return note;
 }

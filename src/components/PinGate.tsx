@@ -57,7 +57,7 @@ export function PinGate() {
       <div className="absolute inset-0 grid place-items-center bg-ground/95 px-4 backdrop-blur-sm">
         <div className="w-full max-w-xs rounded-panel border border-line-strong bg-panel-deep p-6 text-center shadow-2xl">
           <span className="mx-auto grid h-12 w-12 place-items-center rounded-full border border-line-strong bg-panel text-accent">
-            <Lock size={20} />
+            <Lock aria-hidden size={20} />
           </span>
           <h1 className="mt-4 text-sm font-semibold uppercase tracking-[0.16em] text-ink-title">Lyra is locked</h1>
           <p className="mt-1 text-xs text-ink-3">Enter your PIN to continue on this device.</p>
