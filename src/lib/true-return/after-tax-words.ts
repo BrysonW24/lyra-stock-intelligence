@@ -156,13 +156,16 @@ const WHY: Record<AfterTax['leftOut'][number]['reason'], string> = {
   rate: 'No exchange rate for a day it needs',
 };
 
+/** Said in place of "no rate for a day" when no rate was read at all: the bank may well have one. */
+export const RATES_NOT_LOADED = 'The exchange rates did not load';
+
 /** Each name not in the figures and why, once. A sale says its day, and a name partly counted says so. */
-export function notCounted(book: Parcels, leftOut: AfterTax['leftOut']): Array<{ name: string; why: string }> {
+export function notCounted(book: Parcels, leftOut: AfterTax['leftOut'], ratesRead = true): Array<{ name: string; why: string }> {
   const out = new Map<string, { name: string; why: string }>();
   for (const { symbol, soldOn, reason } of leftOut) {
     const same = book.parcels.filter((parcel) => parcel.symbol === symbol && parcel.soldOn === soldOn).length;
     const missed = leftOut.filter((row) => row.symbol === symbol && row.soldOn === soldOn && (row.reason === 'rate' || row.reason === 'currency')).length;
-    const why = `${WHY[reason]}${same > missed ? ', for part of it' : ''}${soldOn ? `, sold ${writtenDay(soldOn)}` : ''}`;
+    const why = `${reason === 'rate' && !ratesRead ? RATES_NOT_LOADED : WHY[reason]}${same > missed ? ', for part of it' : ''}${soldOn ? `, sold ${writtenDay(soldOn)}` : ''}`;
     out.set(`${symbol} ${why}`, { name: displaySymbol(symbol), why });
   }
   return [...out.values()];

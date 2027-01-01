@@ -1,8 +1,0 @@
-{
-  "title": "Solo no longer points at messages it cannot send",
-  "highlights": [
-    "In Solo, Messages offers a free account in place of Turn on alerts.",
-    "In Solo, the times under Message times now say Not sent in Solo."
-  ],
-  "bump": "patch"
-}

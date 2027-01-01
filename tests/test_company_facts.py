@@ -292,10 +292,11 @@ class _Response:
         return False
 
 
-def company(*listed, city="PITTSBURGH"):
-    rows = [("10-K", "2026-02-20", "0000000007-26-000001", "report.htm"), *listed]
+def company(*listed, city="PITTSBURGH", annual="10-K"):
+    """`annual` is the yearly report it files: a 20-F is a foreign company's."""
+    rows = [(annual, "2026-02-20", "0000000007-26-000001", "report.htm"), *listed]
     recent = {key: [row[at] for row in rows] for at, key in enumerate(("form", "filingDate", "accessionNumber", "primaryDocument"))}
-    recent["reportDate"] = ["2025-12-31" if row[0] == "10-K" else row[1] for row in rows]
+    recent["reportDate"] = ["2025-12-31" if row[0] == annual else row[1] for row in rows]
     return {"cik": "0000000007", "sic": "3569", "sicDescription": "General Industrial Machinery", "addresses": {"business": {"city": city, "stateOrCountry": "PA"}}, "filings": {"recent": recent, "files": []}}
 
 
@@ -433,6 +434,61 @@ def test_no_strip_is_stored_when_a_filing_could_not_be_read():
 def test_a_year_without_trades_is_stored_as_that_and_not_as_unknown():
     rows, *_ = go({**PAGES, "submissions/": company()})
     assert rows[("NWR", "insiders")]["value"] == {"v": 2, "from": "2026-01", "to": "2026-12", "months": {}, "latest": []}
+
+
+def test_a_foreign_companys_insider_filings_are_read_like_any_others():
+    rows, counts, *_ = go({**PAGES, "submissions/": company(DEC, NOV, annual="20-F")})
+    strip = rows[("NWR", "insiders")]
+    assert strip["value"]["months"] == {"2026-11": {"d": [200, 0, 0]}, "2026-12": {"o": [0, 5000, 0]}}
+    assert [row[:5] for row in strip["value"]["latest"]] == [["o", "s", "2026-12-10", 5000, 100], ["d", "b", "2026-11-10", 200, 10]]
+    assert strip["as_of"] == "2026-12-24" and strip["source_url"].endswith("CIK=7&type=4&owner=only")
+    assert counts["insiders:stored"] == 1 and "insiders:none_filed" not in counts
+
+
+NONE_FILED = {"v": 2, "none_filed": True}
+ABROAD = {**PAGES, "submissions/": company(annual="20-F")}
+
+
+def test_a_foreign_company_whose_insiders_file_nothing_is_stored_as_that_and_not_as_a_year_without_trades():
+    rows, counts, *_ = go(ABROAD)
+    kept = rows[("NWR", "insiders")]
+    assert kept["value"] == NONE_FILED and kept["as_of"] == "2026-12-24" and kept["source_url"].endswith("CIK=7&type=4&owner=only")
+    assert counts["insiders:none_filed"] == 1 and "insiders:stored" not in counts
+
+
+def test_a_foreign_company_that_only_filed_about_another_companys_shares_has_no_insider_filing_of_its_own():
+    rows, counts, *_ = go({**PAGES, "submissions/": company(NOV, annual="20-F"), "nov.xml": form4(role="isTenPercentOwner", title="", rows=(("P", "A", 1000, 20),), issuer=8)})
+    assert rows[("NWR", "insiders")]["value"] == NONE_FILED and counts["insider_filing_of_another_company"] == 1
+
+
+def test_a_foreign_company_with_a_filing_that_could_not_be_read_is_not_called_one_with_none():
+    rows, counts, *_ = go({**PAGES, "submissions/": company(NOV, annual="20-F"), "nov.xml": 500})
+    assert ("NWR", "insiders") not in rows and counts["insiders:incomplete"] == 1 and "insiders:none_filed" not in counts
+
+
+def test_what_the_old_rule_left_empty_is_read_in_full_the_next_time():
+    # Before, a foreign company's row was stored empty whatever it had filed.
+    empty = {"symbol": "NWR", "fact": "insiders", "value": None, "source_url": None, "as_of": None, "read_at": "2026-12-10T06:35:00+00:00"}
+    rows, *_ = go({**PAGES, "submissions/": company(DEC, NOV, annual="20-F")}, {"NWR": {"insiders": empty}})
+    assert rows[("NWR", "insiders")]["value"]["months"] == {"2026-11": {"d": [200, 0, 0]}, "2026-12": {"o": [0, 5000, 0]}}
+
+
+def test_the_strip_starts_the_week_its_insiders_first_file_and_never_goes_back_to_none():
+    first, *_ = go(ABROAD)
+    none = {"NWR": {fact: row for (_, fact), row in first.items()}}
+    still, counts, _, web = go(ABROAD, none, now=WEEK_LATER)
+    assert still[("NWR", "insiders")]["value"] == NONE_FILED and counts["insiders:none_filed"] == 1
+    filed, *_ = go({**PAGES, "submissions/": company(DEC, annual="20-F")}, none, now=WEEK_LATER)
+    strip = filed[("NWR", "insiders")]["value"]
+    assert strip == {"v": 2, "from": "2026-01", "to": "2026-12", "months": {"2026-12": {"o": [0, 5000, 0]}}, "latest": strip["latest"]}
+    assert [row[:5] for row in strip["latest"]] == [["o", "s", "2026-12-10", 5000, 100]]
+    # A month with no filing after that is a month without trades: the strip stays. February reads from January on.
+    kept = {"NWR": {fact: row for (_, fact), row in filed.items()}}
+    for now in (datetime(2027, 1, 10, 7, tzinfo=timezone.utc), datetime(2027, 2, 7, 7, tzinfo=timezone.utc)):
+        quiet, counts, _, web = go({**PAGES, "submissions/": company(DEC, annual="20-F")}, kept, now=now)
+        kept = {"NWR": {**kept["NWR"], **{fact: row for (_, fact), row in quiet.items()}}}
+    assert quiet[("NWR", "insiders")]["value"]["months"] == {"2026-12": {"o": [0, 5000, 0]}}
+    assert quiet[("NWR", "insiders")]["value"]["from"] == "2026-03" and counts["insiders:stored"] == 1 and "insiders:none_filed" not in counts
 
 
 def test_the_next_week_reads_only_this_months_filings_and_writes_no_new_sentence():

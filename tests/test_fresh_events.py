@@ -46,7 +46,7 @@ class Store:
     """The stored tables; one that is not given cannot be read."""
 
     def __init__(self, **tables):
-        self.tables = {"gov_awards": [], "insider_buys": [], "filing_summaries": [], "ticker_news_map": [], "emerging_winner_predictions": [], **tables}
+        self.tables = {"gov_awards": [], "insider_buys": [], "filing_summaries": [], "ticker_news_map": [], "emerging_winner_predictions": [], "stock_tickers": [], **tables}
 
     def table(self, name):
         if self.tables[name] is None:
@@ -131,6 +131,65 @@ def test_the_queue_never_stalls_however_many_go_first():
             # Some nights nobody goes first, some nights far more than there are places for.
             first = [f"U{(runs * 37 + i) % 700}" for i in range([0, 3, 50][runs % 3])]
             seen.update(us.load_candidate_symbols(limit=limit, pools=POOLS, today=day, first=first))
+            runs += 1
+        day += datetime.timedelta(days=1)
+    assert set(POOLS["us"]) | set(POOLS["au"]) <= seen
+
+
+def ticker(symbol, scanned=True):
+    return {"symbol": symbol, "is_active": True, "scan_enabled": scanned}
+
+
+def read_on(symbol, day, total=None):
+    signals = [{"name": "contract_value_usd", "value": total}]
+    return {"symbol": symbol, "predicted_at": f"{day}T22:20:00", "domains": [{"key": "government", "subsignals": signals}]}
+
+
+def ranked(tickers, reads):
+    return fe.ranked_names(Store(stock_tickers=tickers, emerging_winner_predictions=reads), today=MONDAY)
+
+
+def test_a_ranked_company_never_read_comes_first_then_the_one_read_longest_ago():
+    reads = [read_on("LATE", "2026-05-24"), read_on("OLDR", "2026-05-15")]
+    assert ranked([ticker("LATE"), ticker("NEVR"), ticker("OLDR"), ticker("SKIP", scanned=False)], reads) == ["NEVR", "OLDR", "LATE"]
+
+
+def test_a_total_is_asked_for_again_after_three_weeks_and_no_total_after_five_days():
+    reads = [read_on("ZERO", "2026-05-12", 0), read_on("AGED", "2026-05-10", 5.0), read_on("NONE", "2026-05-28")]
+    # Nought is a total: the company was matched and has no contract.
+    assert ranked([ticker(s) for s in ("AGED", "NONE", "ZERO")], reads) == ["AGED"]
+    # A later read that gave none does not hide the total held.
+    assert ranked([ticker("KEPT")], [read_on("KEPT", "2026-05-14", 9.0), read_on("KEPT", "2026-05-20")]) == []
+
+
+def test_ranked_companies_wait_for_their_turn_when_the_store_does_not_answer():
+    assert ranked(None, []) == []
+    assert ranked([ticker("NEVR")], None) == []
+    assert fe.ranked_names(None, today=MONDAY) == []
+
+
+def test_ranked_companies_come_after_what_is_new_and_the_night_stays_the_same_size():
+    curated = us._emergence_first()
+    new, due = [f"U{i}" for i in range(600, 640)], ["GONE", "U600", *[f"U{i}" for i in range(500, 560)]]
+    names = us.load_candidate_symbols(limit=100, pools=POOLS, today=MONDAY, first=new, ranked=due)
+    assert len(names) == len(set(names)) == 100
+    kept = min(us.RANKED_PLACES, (100 - len(curated) - us.FIRST_PLACES) // 2)
+    at = len(curated) + us.FIRST_PLACES
+    assert names[at : at + kept] == [f"U{i}" for i in range(500, 500 + kept)]
+    for none_due in ([], ["GONE"]):
+        assert len(us.load_candidate_symbols(limit=100, pools=POOLS, today=MONDAY, first=[], ranked=none_due)) == 100
+
+
+def test_everyone_else_still_gets_a_turn_while_ranked_companies_go_first():
+    limit = 100
+    places = us.FIRST_PLACES + min(us.RANKED_PLACES, (limit - len(us._emergence_first()) - us.FIRST_PLACES) // 2)
+    turns = -(-860 // (limit - len(us._emergence_first()) - places)) + 1
+    seen: set[str] = set()
+    day, runs = MONDAY, 0
+    while runs < turns:
+        if day.weekday() < 5:
+            due = [f"U{(runs * 37 + i) % 700}" for i in range([0, 9, 60][runs % 3])]
+            seen.update(us.load_candidate_symbols(limit=limit, pools=POOLS, today=day, first=[], ranked=due))
             runs += 1
         day += datetime.timedelta(days=1)
     assert set(POOLS["us"]) | set(POOLS["au"]) <= seen
