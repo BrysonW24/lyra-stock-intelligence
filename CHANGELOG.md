@@ -6,6 +6,14 @@ All notable changes to Lyra are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.1278.13] - 2027-01-01
+
+A fault that stopped the site from building is mended.
+
+### Changed
+
+- Lyra's own test questions for Ask were missing one new list, and the site's build refused it. The list is there now. Nothing you see changes.
+
 ## [0.1278.12] - 2027-01-01
 
 Practice alerts: a fault that stopped the site from building is mended.
@@ -23052,7 +23060,8 @@ technology stocks. Runs on built-in demo data with zero setup.
 
 - Research software, not financial advice. See [`DISCLAIMER.md`](DISCLAIMER.md).
 
-[Unreleased]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1278.12...HEAD
+[Unreleased]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1278.13...HEAD
+[0.1278.13]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1278.12...v0.1278.13
 [0.1278.12]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1278.11...v0.1278.12
 [0.1278.11]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1278.10...v0.1278.11
 [0.1278.10]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1278.9...v0.1278.10
