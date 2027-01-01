@@ -968,6 +968,8 @@ type TickerRowBase = {
    * no bell and nothing to open, the company takes the full width too on a phone, with `spark` at its end.
    */
   reasons?: Reason[];
+  /** The last line inside the row's link or button, after `reasons`: a company's place on all nine kinds of evidence. Not with `bell` or `opened`. */
+  place?: ReactNode;
   /**
    * What the row opens is showing, beside the list on a laptop or in a half-height sheet over it on a phone: the row is
    * tinted blue and a screen reader hears "current". One row a list, in a `ListCard` or a `Sheet`.
@@ -1032,6 +1034,7 @@ export function TickerRow({
   subTone,
   below,
   reasons,
+  place,
   bell,
   opened,
   openLabel,
@@ -1168,8 +1171,8 @@ export function TickerRow({
   // company under the symbol, the small line before the price. On a phone the company had under 50px there and its
   // words broke in the middle, so it takes the full width under the symbol and price, with the small line at its end.
   // Then the reasons, 12px above the line.
-  const twoLines = why.length > 0 || companyBelow;
-  const frame = why.length ? 'block min-w-0 pb-[12px]' : companyBelow ? 'block min-h-[52px] min-w-0' : look;
+  const twoLines = why.length > 0 || companyBelow || Boolean(place);
+  const frame = why.length || place ? 'block min-w-0 pb-[12px]' : companyBelow ? 'block min-h-[52px] min-w-0' : look;
   const body = twoLines ? (
     <>
       {/* The symbol keeps its whole width: where both do not fit, the day of the move goes to a second line. At larger
@@ -1196,6 +1199,7 @@ export function TickerRow({
           {why.map((reason) => <ReasonTag key={reason.short} {...reason} />)}
         </span>
       ) : null}
+      {place ? <span className={`block ${why.length > 0 ? 'mt-[8px]' : ''}`}>{place}</span> : null}
     </>
   ) : (
     inside
