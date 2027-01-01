@@ -129,6 +129,7 @@ import { NextRequest } from 'next/server';
 import { GET as readAccount } from '@/app/api/trading/paper-account/route';
 import { POST as typeCommand } from '@/app/api/trading/paper-bot/command/route';
 import { POST as pressButton } from '@/app/api/trading/paper-bot/route';
+import { withDeviceBook } from '../device-book';
 import { signClaim } from '../intent-signing';
 import { buildPaperOrderIntent } from '../order-intent-builder';
 import { listFlags } from '../notifications-store';
@@ -285,9 +286,11 @@ describe('a pretend buy by a signed-in reader', () => {
 });
 
 describe('a pretend buy by nobody', () => {
-  it('fills for the session as before: the page has already said it is not saved', async () => {
+  it('with no accounts on the site, goes in the book their own browser sent, and nowhere else', async () => {
     Object.assign(db, { user: null, signInError: { name: 'AuthSessionMissingError' } });
-    expect((await executeBotRun(order(), owner)).status).toBe('paper_executed');
+    const done = await withDeviceBook(undefined, () => executeBotRun(order(), owner));
+    expect(done!.answer.status).toBe('paper_executed');
+    expect(done!.book).toMatchObject({ fills: 1, positions: [{ quantity: 1 }] });
     expect(trades()).toHaveLength(0);
   });
 });

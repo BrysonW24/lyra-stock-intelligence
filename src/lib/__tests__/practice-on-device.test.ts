@@ -61,11 +61,12 @@ describe('a practice request', () => {
   });
 
   it('fails when this device cannot keep the trade, so no screen says it was made', async () => {
-    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    const full = vi.spyOn(window.localStorage, 'setItem').mockImplementation(() => {
       throw new DOMException('full', 'QuotaExceededError');
     });
     ask.mockResolvedValue(answers({ ok: true, book: { fills: 1 } }));
     await expect(practiceFetch('/buy', { method: 'POST', body: '{}' })).rejects.toThrow();
+    expect(full).toHaveBeenCalled();
     expect(kept()).toBeNull();
   });
 
