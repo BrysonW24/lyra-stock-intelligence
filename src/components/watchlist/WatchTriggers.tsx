@@ -132,14 +132,14 @@ function ruleText(item: Row): string {
 /** A Solo name saved with no price level: on the list with its price and score, and no level line. */
 type Row = WatchlistRow & LateMarks & { watchOnly?: boolean };
 
-type LocalQuote = { price?: number | null; changePercent?: number | null; asOf?: string | null; sessionDate?: string; source?: string };
+type LocalQuote = { name?: string; price?: number | null; changePercent?: number | null; asOf?: string | null; sessionDate?: string; source?: string };
 
 function watchOnlyRow(item: LocalWatchItem, signal: SignalRow | undefined, quote: LocalQuote | undefined): Row {
   const scanned = signal != null && signal.close > 0 && !signal.sample;
   return {
     watchOnly: true,
     symbol: item.symbol,
-    companyName: signal?.companyName ?? item.symbol,
+    companyName: signal?.companyName ?? quote?.name ?? item.symbol,
     category: 'Local watchlist',
     targetBuyZone: null,
     currentPrice: scanned ? signal.close : (quote?.price ?? Number.NaN),
