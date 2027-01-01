@@ -35,6 +35,25 @@ export const askPastLimit = (page: Page, symbol: string): CardAsk | null =>
   signedIn(page) ? { card: 'Past your limit', question: `How much of my portfolio is ${symbol}, and what limit did I set?`, about: symbol } : null;
 
 /**
+ * A holding, opened on Portfolio: what its price did and what was written about it. Ask is given a scanned name's own
+ * row, with a signed-in reader's own figures for it, and may be given a recent headline. `scanned` is the scan's names:
+ * a holding outside it has no row, so nothing is asked of it. Nor is one with no new price while the rest of the scan
+ * has one (`late`): its row is from an older price, and it is left out of every list for that.
+ */
+export const askHolding = (page: Page, card: string, symbol: string, scanned: readonly { symbol: string; late?: boolean }[]): CardAsk | null =>
+  signedIn(page) && scanned.some((row) => row.symbol === symbol && !row.late) ? { card, question: `What is happening with ${symbol}?`, about: symbol } : null;
+
+/**
+ * Needs a look, on Portfolio: about the holding its first row names. A row on a limit the reader set asks what Home's
+ * Past your limit asks, since the two cards say that fact from one rule. Any other row asks what a holding's page asks.
+ */
+export function askNeedsALook(page: Page, first: { key: string; symbol: string } | undefined, ownLimit: boolean, scanned: readonly { symbol: string; late?: boolean }[]): CardAsk | null {
+  if (!first) return null;
+  const limit = first.key.startsWith('size:') && ownLimit ? askPastLimit(page, first.symbol) : null;
+  return limit ? { ...limit, card: 'Needs a look' } : askHolding(page, 'Needs a look', first.symbol, scanned);
+}
+
+/**
  * A stock page: what came after its last results. With no dated results held, why it is one to watch, if it is. With
  * neither, what Lyra has on record: Ask is given every scanned name's own row, so each of their pages has a question.
  */
