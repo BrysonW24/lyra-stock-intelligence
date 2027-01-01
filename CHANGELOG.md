@@ -6,6 +6,15 @@ All notable changes to Lyra are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.1301.2] - 2027-01-01
+
+Clearer company figures and portfolio history.
+
+### Changed
+
+- Screen readers separate the company count from the number on file.
+- Company pages show the source and limits of each figure on separate lines.
+
 ## [0.1301.1] - 2027-01-01
 
 Investor filings on the project map.
@@ -23942,7 +23951,8 @@ technology stocks. Runs on built-in demo data with zero setup.
 
 - Research software, not financial advice. See [`DISCLAIMER.md`](DISCLAIMER.md).
 
-[Unreleased]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1301.1...HEAD
+[Unreleased]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1301.2...HEAD
+[0.1301.2]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1301.1...v0.1301.2
 [0.1301.1]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1301.0...v0.1301.1
 [0.1301.0]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1300.0...v0.1301.0
 [0.1300.0]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1299.0...v0.1300.0

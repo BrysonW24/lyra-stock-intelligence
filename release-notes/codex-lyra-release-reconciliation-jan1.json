@@ -1,8 +1,0 @@
-{
-  "title": "Clearer company figures and portfolio history",
-  "highlights": [
-    "Screen readers separate the company count from the number on file.",
-    "Company pages show the source and limits of each figure on separate lines."
-  ],
-  "bump": "patch"
-}

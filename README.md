@@ -341,6 +341,7 @@ Generated from [release entries](src/lib/version.ts). See the [changelog](CHANGE
 ```text
 BUILD    DATE        FEATURE THEME
 -------  ----------  ----------------------------------------------------------------------
+0.1301.2  2027-01-01  Clearer company figures and portfolio history
 0.1301.1  2027-01-01  Investor filings on the project map
 0.1301.0  2027-01-01  Clearer fund movements and practice balances
 0.1300.0  2027-01-01  Follow a story across publishers
@@ -2824,7 +2825,7 @@ BUILD    DATE        FEATURE THEME
 0.2.0    2026-06-12  Thematic intelligence + research platform
 0.1.0    2026-06-08  Initial release
 
-(2482 builds - full per-build highlights in CHANGELOG.md and in-app /whats-new)
+(2483 builds - full per-build highlights in CHANGELOG.md and in-app /whats-new)
 ```
 <!-- BUILD-HISTORY:END -->
 
