@@ -43,7 +43,7 @@ describe('a guide', () => {
   it.each(WAYS.map((way) => [way.id, way] as const))('%s says what it is, how, what to look for, examples and what goes wrong', (_, way) => {
     const { container } = render(<WayGuide way={way} />);
     for (const name of ['What it is', 'How it is done', 'What to look for', 'Examples']) expect(screen.getByRole('heading', { name })).toBeTruthy();
-    expect(screen.getByRole('status').textContent!.replace(/\s+/g, '')).toContain(way.wrong.replace(/\s+/g, ''));
+    expect(screen.getByRole('status').textContent!.replace(/\s+/g, '')).toContain([way.wrong].flat().join('').replace(/\s+/g, ''));
     expect(way.how.length).toBeGreaterThanOrEqual(4);
     expect(way.look.length).toBeGreaterThanOrEqual(3);
     expect(way.examples.some((example) => !example.good)).toBe(true);

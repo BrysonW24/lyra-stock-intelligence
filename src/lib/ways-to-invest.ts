@@ -1,6 +1,9 @@
 import { lessonLink } from '@/lib/lessons';
 import type { WayPicture } from '@/lib/ways-pictures';
 
+/** One sentence, or one to a line. */
+export type Words = string | string[];
+
 /**
  * The ways to invest and borrow: one full guide each, opened from Explore under Learn and from Guides
  * (learn-ways-to-invest-v4.html). What it is, how it is done, what to look for, worked examples and what goes wrong.
@@ -8,7 +11,7 @@ import type { WayPicture } from '@/lib/ways-pictures';
  */
 export interface WayExample {
   name: string;
-  why: string;
+  why: Words;
   /** What it came to. */
   result: string;
   good: boolean;
@@ -21,13 +24,13 @@ export interface Way {
   short: string;
   /** What you pay, the most you can gain and the most you can lose. */
   facts: [label: string, value: string][];
-  what: string;
+  what: Words;
   picture: WayPicture;
-  how: [step: string, more: string][];
-  look: [name: string, why: string][];
+  how: [step: string, more: Words][];
+  look: [name: string, why: Words][];
   examples: WayExample[];
-  wrong: string;
-  also?: { title: string; words: string };
+  wrong: Words;
+  also?: { title: string; words: Words };
   /** The two-minute lesson on the same thing. */
   lesson: string;
 }
@@ -38,7 +41,7 @@ export const WAYS: readonly Way[] = [
     name: 'ETFs',
     short: 'A basket in one unit',
     facts: [['You pay', 'Price + yearly fee'], ['Most to gain', 'No set limit'], ['Most to lose', 'What you put in']],
-    what: 'An exchange-traded fund owns many shares at once. One unit gives you a slice of all of them, and it trades on the market like a share.',
+    what: ['An exchange-traded fund owns many shares at once.', 'One unit gives you a slice of all of them, and it trades on the market like a share.'],
     picture: 'fee',
     how: [
       ['Choose what it follows', 'A country, an industry, dividend payers, or a manager who picks.'],
@@ -57,7 +60,7 @@ export const WAYS: readonly Way[] = [
       { name: 'One company halves', why: 'It is 1 of 50 equal holdings, so the basket loses 1%.', result: '-1%', good: false },
       { name: 'The whole market falls 20%', why: 'The basket holds the market, so it falls too.', result: '-20%', good: false },
     ],
-    wrong: 'A narrow fund is not spread out. ARKK fell 69% from its high in the five years to December 2026.',
+    wrong: ['A narrow fund is not spread out.', 'ARKK fell 69% from its high in the five years to December 2026.'],
     lesson: lessonLink('what-you-can-own', 'etfs'),
   },
   {
@@ -65,13 +68,13 @@ export const WAYS: readonly Way[] = [
     name: 'Options',
     short: 'A choice, with a deadline',
     facts: [['You pay', 'A premium'], ['Buyer can lose', 'The premium'], ['Seller can lose', 'Far more']],
-    what: 'An option is the right to trade a share at a set price until a set day. A call is the right to buy. A put is the right to sell. The buyer has the choice. The seller has to go along with it.',
+    what: ['An option is the right to trade a share at a set price until a set day.', 'A call is the right to buy.', 'A put is the right to sell.', 'The buyer has the choice.', 'The seller has to go along with it.'],
     picture: 'four',
     how: [
       ['Ask the broker for options access', 'They check you know the risks first.'],
       ['Choose the share, strike and end date', 'The strike is the set price.'],
-      ['Pay the premium', 'Priced per share. One ASX or US contract is usually 100 shares.'],
-      ['It ends one of three ways', 'Sold on, used, or left to run out. Most are sold on.'],
+      ['Pay the premium', ['Priced per share.', 'One ASX or US contract is usually 100 shares.']],
+      ['It ends one of three ways', ['Sold on, used, or left to run out.', 'Most are sold on.']],
     ],
     look: [
       ['Break-even', 'The strike plus the premium for a call, minus it for a put.'],
@@ -81,7 +84,7 @@ export const WAYS: readonly Way[] = [
     ],
     examples: [
       { name: 'Right on direction and time', why: 'The share moves past break-even before the end date.', result: 'Gain', good: true },
-      { name: 'Right, but too late', why: 'The share moves a week after it ends. The premium is gone.', result: '-100%', good: false },
+      { name: 'Right, but too late', why: ['The share moves a week after it ends.', 'The premium is gone.'], result: '-100%', good: false },
     ],
     wrong: 'Selling an option you have not covered can cost many times what you were paid.',
     lesson: lessonLink('orders-and-instruments', 'options-selling-a-call'),
@@ -91,7 +94,7 @@ export const WAYS: readonly Way[] = [
     name: 'Calls',
     short: 'The right to buy',
     facts: [['You pay', '$300'], ['Most to gain', 'No set limit'], ['Most to lose', '$300']],
-    what: 'A call gains when the share rises past the strike by more than you paid. Here the strike is $50, the premium is $3 and the contract covers 100 shares.',
+    what: ['A call gains when the share rises past the strike by more than you paid.', 'Here the strike is $50, the premium is $3 and the contract covers 100 shares.'],
     picture: 'call',
     how: [
       ['Pick a strike', 'Nearer today’s price costs more and needs a smaller move.'],
@@ -105,8 +108,8 @@ export const WAYS: readonly Way[] = [
       ['Results dates', 'Premiums often fall the day after.'],
     ],
     examples: [
-      { name: 'Share ends at $60', why: 'Worth $1,000. It cost $300.', result: '+$700', good: true },
-      { name: 'Share ends at $52', why: 'Worth $200. It cost $300.', result: '-$100', good: false },
+      { name: 'Share ends at $60', why: ['Worth $1,000.', 'It cost $300.'], result: '+$700', good: true },
+      { name: 'Share ends at $52', why: ['Worth $200.', 'It cost $300.'], result: '-$100', good: false },
       { name: 'Share ends at $48', why: 'Worth nothing.', result: '-$300', good: false },
     ],
     wrong: 'A share can rise and the call still lose, because the rise was too small or too slow.',
@@ -117,7 +120,7 @@ export const WAYS: readonly Way[] = [
     name: 'Puts',
     short: 'The right to sell',
     facts: [['You pay', '$300'], ['Most to gain', '$4,700'], ['Most to lose', '$300']],
-    what: 'A put gains when the share falls. People use one as insurance on shares they own, or to gain from a fall. Here the strike is $50 and the premium is $3, for 100 shares.',
+    what: ['A put gains when the share falls.', 'People use one as insurance on shares they own, or to gain from a fall.', 'Here the strike is $50 and the premium is $3, for 100 shares.'],
     picture: 'put',
     how: [
       ['Decide what it is for', 'Cover for shares you hold, or a view on a fall.'],
@@ -131,8 +134,8 @@ export const WAYS: readonly Way[] = [
       ['When it ends', 'Cover stops that day.'],
     ],
     examples: [
-      { name: 'As insurance: share ends at $35', why: 'Your shares lose $1,500. The put makes $1,200.', result: '-$300', good: false },
-      { name: 'As insurance: share ends at $55', why: 'Your shares make $500. The put cost $300.', result: '+$200', good: true },
+      { name: 'As insurance: share ends at $35', why: ['Your shares lose $1,500.', 'The put makes $1,200.'], result: '-$300', good: false },
+      { name: 'As insurance: share ends at $55', why: ['Your shares make $500.', 'The put cost $300.'], result: '+$200', good: true },
       { name: 'On its own: share ends at $50', why: 'Worth nothing.', result: '-$300', good: false },
     ],
     wrong: 'Cover bought after a fall is dear, because everyone wants it then.',
@@ -143,7 +146,7 @@ export const WAYS: readonly Way[] = [
     name: 'Shorts',
     short: 'Gains when a price falls',
     facts: [['You pay', 'Borrow fee'], ['Most to gain', '$5,000'], ['Most to lose', 'No limit']],
-    what: 'Borrowed shares are sold now, then bought back later and returned. If the price fell, you keep the difference. If it rose, you pay it. Here it is 100 shares sold at $50.',
+    what: ['Borrowed shares are sold now, then bought back later and returned.', 'If the price fell, you keep the difference.', 'If it rose, you pay it.', 'Here it is 100 shares sold at $50.'],
     picture: 'short',
     how: [
       ['Open an account that allows it', 'Not every Australian broker does.'],
@@ -162,7 +165,7 @@ export const WAYS: readonly Way[] = [
       { name: 'Share rises to $80', why: 'Bought back $30 higher.', result: '-$3,000', good: false },
       { name: 'A $1 dividend is paid', why: 'You owe it on 100 shares.', result: '-$100', good: false },
     ],
-    wrong: 'A share can only fall to nought, but it can rise without end. That is why the loss has no limit.',
+    wrong: ['A share can only fall to nought, but it can rise without end.', 'That is why the loss has no limit.'],
     lesson: lessonLink('orders-and-instruments', 'short-selling'),
   },
   {
@@ -170,13 +173,13 @@ export const WAYS: readonly Way[] = [
     name: 'Futures',
     short: 'A deal for a set day',
     facts: [['You put down', 'A deposit'], ['Most to gain', 'No set limit'], ['Most to lose', 'More than it']],
-    what: 'A future is a promise to trade something at a set price on a set day. Both sides are bound. You leave a deposit and every day’s move is settled in cash. Here it is one Micro E-mini S&P 500 contract, worth US$5 a point.',
+    what: ['A future is a promise to trade something at a set price on a set day.', 'Both sides are bound.', 'You leave a deposit and every day’s move is settled in cash.', 'Here it is one Micro E-mini S&P 500 contract, worth US$5 a point.'],
     picture: 'future',
     how: [
       ['Open a futures account', 'It is separate from a share account.'],
       ['Learn the contract', 'What one point is worth, and when it ends.'],
-      ['Leave the deposit', 'Called margin. The exchange and broker set it.'],
-      ['Settle each day', 'Gains are paid in. Losses are taken out.'],
+      ['Leave the deposit', ['Called margin.', 'The exchange and broker set it.']],
+      ['Settle each day', ['Gains are paid in.', 'Losses are taken out.']],
       ['Close or roll it', 'Most people close before the last day.'],
     ],
     look: [
@@ -189,7 +192,7 @@ export const WAYS: readonly Way[] = [
       { name: 'Index rises 100 points', why: '100 x US$5.', result: '+US$500', good: true },
       { name: 'Index falls 600 points', why: '600 x US$5, more than the US$2,500 deposit.', result: '-US$3,000', good: false },
     ],
-    wrong: 'The deposit is not the most you can lose. You can owe more.',
+    wrong: ['The deposit is not the most you can lose.', 'You can owe more.'],
     lesson: lessonLink('orders-and-instruments', 'futures'),
   },
   {
@@ -197,7 +200,7 @@ export const WAYS: readonly Way[] = [
     name: 'Margin loans',
     short: 'Borrow to buy more',
     facts: [['You pay', 'Interest'], ['Gains', 'Doubled here'], ['Losses', 'Doubled here']],
-    what: 'You borrow to buy more shares, and the shares are the lender’s security. Here $10,000 of your own sits beside $10,000 borrowed.',
+    what: ['You borrow to buy more shares, and the shares are the lender’s security.', 'Here $10,000 of your own sits beside $10,000 borrowed.'],
     picture: 'margin',
     how: [
       ['Apply to a lender', 'They check your income and debts.'],
@@ -212,7 +215,7 @@ export const WAYS: readonly Way[] = [
       ['How fast you must pay', 'Often about a day.'],
     ],
     examples: [
-      { name: 'Shares rise 20%', why: '$20,000 becomes $24,000. Before interest.', result: '+40%', good: true },
+      { name: 'Shares rise 20%', why: ['$20,000 becomes $24,000.', 'Before interest.'], result: '+40%', good: true },
       { name: 'Shares fall 30%', why: '$14,000 is left, and $10,000 is owed.', result: '-60%', good: false },
     ],
     wrong: 'A margin call often comes at the low, so shares are sold at the worst time.',
@@ -223,7 +226,7 @@ export const WAYS: readonly Way[] = [
     name: 'Borrow on shares',
     short: 'Cash without selling',
     facts: [['You pay', 'Interest'], ['You keep', 'Your shares'], ['The risk', 'A forced sale']],
-    what: 'You offer shares you own as security and take a loan in cash. It can fund something else while you stay invested. Here $50,000 of shares backs a $15,000 loan.',
+    what: ['You offer shares you own as security and take a loan in cash.', 'It can fund something else while you stay invested.', 'Here $50,000 of shares backs a $15,000 loan.'],
     picture: 'lvr',
     how: [
       ['List what you own', 'Large, often-traded shares count for more.'],
@@ -235,14 +238,14 @@ export const WAYS: readonly Way[] = [
       ['The gap to the limit', 'Here the loan is 30%, and the limit is 50%.'],
       ['Fixed or changing rate', 'At 9%, $15,000 costs $1,350 a year.'],
       ['One share or many', 'One share as security can fall fast.'],
-      ['What the cash is for', 'It sets whether the interest can be claimed. Ask a tax adviser.'],
+      ['What the cash is for', ['It sets whether the interest can be claimed.', 'Ask a tax adviser.']],
     ],
     examples: [
       { name: 'Shares stay flat for a year', why: 'You had the cash, and kept the shares.', result: '-$1,350', good: false },
-      { name: 'Shares fall 40%', why: '$30,000 of shares behind $15,000. At the limit.', result: 'Margin call', good: false },
+      { name: 'Shares fall 40%', why: ['$30,000 of shares behind $15,000.', 'At the limit.'], result: 'Margin call', good: false },
     ],
     wrong: 'Falls in shares and hard times often come together, just when cash is short.',
-    also: { title: 'When a company does it', words: 'A company can raise money by making new shares. It owes no interest, but each old share is then a smaller slice. 100 shares become 120, so 10% becomes 8.3%.' },
+    also: { title: 'When a company does it', words: ['A company can raise money by making new shares.', 'It owes no interest, but each old share is then a smaller slice.', '100 shares become 120, so 10% becomes 8.3%.'] },
     lesson: lessonLink('orders-and-instruments', 'margin-loans'),
   },
 ];
