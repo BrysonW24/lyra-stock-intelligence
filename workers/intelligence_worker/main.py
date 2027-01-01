@@ -23,6 +23,7 @@ from workers.finnhub_http import skip_without_key
 from workers.intelligence_worker.company_names import MESSAGE_NAMES, SAME_COMPANY, Names, companies_from
 from workers.intelligence_worker.hype_engine import build_hype_map, compute_hype_per_ticker
 from workers.intelligence_worker.news_provider import NewsCutShort, create_news_provider
+from workers.intelligence_worker.outlet_clocks import put_right
 from workers.intelligence_worker.relevance_engine import map_news_to_tickers
 from workers.intelligence_worker.sentiment_engine import score_sentiment
 from workers.intelligence_worker import story_days
@@ -123,6 +124,9 @@ def run_intelligence_worker(settings: Settings, repo: SupabaseRepository) -> dic
             logger.warning("No news items fetched")
             summary["status"] = "no_news"
             return summary
+
+        if provider.is_live and repo.enabled and repo.client:
+            all_news = put_right(all_news, repo.client, finished)
 
         # Score sentiment and relevance
         companies = companies_from(tickers)
@@ -229,7 +233,7 @@ def _score_news_items(
 
     for item in news_items:
         # Score sentiment
-        sentiment, sentiment_score = score_sentiment(item.headline + " " + item.summary)
+        sentiment, sentiment_score = score_sentiment(item.headline, item.summary)
 
         # Map to tickers and compute relevance
         ticker_matches = map_news_to_tickers(

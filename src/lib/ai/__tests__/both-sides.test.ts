@@ -1,9 +1,10 @@
 /** A read of one company carries a fact, what goes the other way and what to check next, all from stored evidence. */
 import { describe, expect, it } from 'vitest';
-import { sidesOf, withBothSides } from '@/lib/ai/both-sides';
+import { opensWithScore, sidesOf, withBothSides, type Sides } from '@/lib/ai/both-sides';
 import type { CompanyResearch, ResearchLine } from '@/lib/ai/company-research';
 import { companyLines, type CompanyFacts } from '@/lib/ai/company-research-live';
 import { askInput, loadAskCases } from '@/lib/ai/eval/ask-cases';
+import { leadsWithScore } from '@/lib/ai/eval/ask-score';
 import { CHAT_ANSWER } from '@/lib/ai/prompts/chat';
 import type { AnnualFigures } from '@/lib/sec/parse';
 
@@ -15,6 +16,8 @@ const accounts = (figures: AnnualFigures) => companyLines('HLDN', Date.parse('20
 const scan = (points: string): ResearchLine => ({ title: 'Score changes', detail: `HLDN ${points} points.`, more: ['Of 4 other names with comparable scores, 1 rose.', 'Lyra daily close 2026-12-18.'] });
 const theme: ResearchLine[] = [{ title: 'Theme notes, June 2026', detail: 'Data centres.' }, { title: 'What could weaken the theme', detail: 'Orders for new sites slow.' }];
 const sides = (...lines: ResearchLine[]) => sidesOf([{ symbol: 'HLDN', lines }]);
+/** The fact of a read of one company; a comparison has none of its own. */
+const factOf = (read: Sides | null | undefined) => (read && 'fact' in read ? read.fact : undefined);
 const burning = sides(scan('+4'), ...accounts({ ...sound, freeCashFlow: -5 }), ...theme);
 const ASKED = 'How is HLDN doing?';
 const OTHER = "The other side: In HLDN's SEC annual accounts for the year to 30 Jun 2026, it did not bring in more cash than it spent.";
@@ -51,6 +54,17 @@ describe('which side is the other one', () => {
     expect(text).not.toContain('did not bring in');
   });
 
+  it('is still what went right when the fall names the parts that moved', () => {
+    const split: ResearchLine = { ...scan('-9'), detail: 'HLDN -9 points: Momentum -6, Price position -3.' };
+    const fell = sides(split, ...accounts({ ...sound, freeCashFlow: -5 }));
+    expect(factOf(fell)).toBe("HLDN's score fell 9 points (Lyra daily close 2026-12-18).");
+    const { text } = withBothSides('HLDN scores 40, down 9.', ASKED, fell);
+    expect(text).toContain('The other side: HLDN: Sales rose 8%');
+    expect(text).not.toContain('did not bring in');
+    // A rise that names its parts is read by its first figure too, never by a part's.
+    expect(factOf(sides({ ...scan('+4'), detail: 'HLDN +4 points: Momentum +6, Price position -2.' }, ...accounts({ ...sound, freeCashFlow: -5 })))).toBe("HLDN's score rose 4 points (Lyra daily close 2026-12-18).");
+  });
+
   it('is the theme\'s own weak point, with its month, when every check passed', () => {
     expect(withBothSides('HLDN scores 82.', ASKED, sides(...accounts(sound), ...theme)).text)
       .toContain("Lyra's theme notes of June 2026 say what could weaken it: Orders for new sites slow.");
@@ -58,10 +72,73 @@ describe('which side is the other one', () => {
 
   it('is nothing when Lyra holds nothing, and it never says so as good news', () => {
     expect(sides(...accounts(sound))).toBeNull();
-    expect(sides(scan('-3'), ...accounts({ ...sound, revenueGrowth: -2 }))).toBeNull();
+    // A score change with nothing against it is kept for the opening, and is never an other side.
+    const changeOnly = sides(scan('-3'), ...accounts({ ...sound, revenueGrowth: -2 }));
+    expect(changeOnly).toMatchObject({ against: null, opens: "HLDN's score fell 3 points (Lyra daily close 2026-12-18)." });
+    expect(withBothSides('HLDN fell again.', ASKED, changeOnly)).toEqual({ text: 'HLDN fell again.', added: [] });
     expect(withBothSides('HLDN scores 82.', ASKED, null)).toEqual({ text: 'HLDN scores 82.', added: [] });
   });
 
+});
+
+describe('a read that opens with the score', () => {
+  const ROSE = "HLDN's score rose 4 points (Lyra daily close 2026-12-18).";
+
+  it('gets the stored score change put first, and still gets what it left out', () => {
+    expect(withBothSides('HLDN scores 82. Its RSI is 41.', ASKED, burning)).toEqual({
+      text: `${ROSE} HLDN scores 82. Its RSI is 41.\n\n${OTHER}\n${NEXT}`, added: ['change_first', 'other_side', 'next_check'],
+    });
+  });
+
+  it('gets it on a narrower question too, with nothing else added', () => {
+    expect(withBothSides('**HLDN** has a score of 82 and an RSI of 41.', 'Is HLDN oversold?', burning)).toEqual({
+      text: `${ROSE} **HLDN** has a score of 82 and an RSI of 41.`, added: ['change_first'],
+    });
+  });
+
+  it('says a score that held steady, and a change Lyra holds nothing against', () => {
+    expect(withBothSides('HLDN scores 82.', 'Is HLDN oversold?', sides(scan('0'), ...accounts({ ...sound, freeCashFlow: -5 }))).text)
+      .toBe("HLDN's score held steady (Lyra daily close 2026-12-18). HLDN scores 82.");
+    expect(withBothSides('HLDN scores 40.', ASKED, sides(scan('-3'), ...accounts({ ...sound, revenueGrowth: -2 })))).toEqual({
+      text: "HLDN's score fell 3 points (Lyra daily close 2026-12-18). HLDN scores 40.", added: ['change_first'],
+    });
+  });
+
+  it.each([
+    ['the first sentence says the change after the score', 'HLDN scores 82, up 4 points. Its RSI is 41.', 'Is HLDN oversold?'],
+    ['the first sentence opens with the change', "HLDN's score rose 4 to 82. Its RSI is 41.", 'Is HLDN oversold?'],
+    ['the answer opens with something else', 'HLDN is a watchlist setup. It scores 82.', 'Is HLDN oversold?'],
+    ['the question is about the score', 'HLDN scores 82.', "What is HLDN's score?"],
+    ['the question asks why it scores so', 'HLDN scores 82 because its RSI is in the band.', 'Why does HLDN score 82?'],
+    ['the answer refuses', 'Sorry, I cannot say whether HLDN, which scores 82, is one to buy.', 'Is HLDN oversold?'],
+    // A figure out of 100 that is not the scan's: the scan's change is never set in front of it.
+    ['the first sentence gives a bottleneck score set by hand', 'HLDN sits on the copper foil bottleneck, rated 82/100, scored by hand in June 2026.', 'Is HLDN a choke point?'],
+    ['the first sentence gives the tightest point in a chain', 'The tightest point in its chain is copper foil, at 82 out of 100.', 'Where is HLDN exposed?'],
+    ['the first sentence gives a conviction score', 'HLDN has a conviction of 71/100 from 3 independent signals.', 'Who is buying HLDN?'],
+    ["the first sentence gives a theme's momentum", "HLDN's theme has momentum of 77/100 in June 2026.", 'What theme is HLDN in?'],
+  ])('is left alone when %s', (_, answer, question) => {
+    expect(withBothSides(answer, question, burning)).toEqual({ text: answer, added: [] });
+  });
+
+  it('still leads an answer that names the momentum part of the score', () => {
+    expect(withBothSides('HLDN scores 82 and its momentum is recovering.', 'Is HLDN oversold?', burning).added).toEqual(['change_first']);
+  });
+
+  it('takes a line of its own before an answer that opens with a list or a heading', () => {
+    expect(withBothSides('- Score: 82\n- RSI: 41', 'Is HLDN oversold?', burning).text).toBe(`${ROSE}\n\n- Score: 82\n- RSI: 41`);
+    expect(withBothSides('## HLDN\nIt scores 82.', 'Is HLDN oversold?', burning).text).toBe(`${ROSE}\n\n## HLDN\nIt scores 82.`);
+  });
+
+  it('is left alone when Lyra holds no score change for the company', () => {
+    expect(withBothSides('HLDN scores 82.', 'Is HLDN oversold?', sides(...accounts({ ...sound, freeCashFlow: -5 })))).toEqual({ text: 'HLDN scores 82.', added: [] });
+  });
+
+  it('reads an opening the way the Ask evals mark it', () => {
+    for (const answer of [
+      'Harrow Uranium (HRWU) scores 64, up 9 since the last scan.', "Harrow Uranium's (HRWU) score rose 9 since the last scan, to 64.", 'HRWU scores 64.',
+      'Its score is 64 out of 100.', 'HRWU is up US$1.20 today and scores 64.', 'Following up on HRWU: it scores 64.', 'HRWU fell 3% today.', 'Looking up HRWU, it has a score of 64.',
+    ]) expect([answer, opensWithScore(answer)]).toEqual([answer, leadsWithScore(answer)]);
+  });
 });
 
 describe('two or three companies read together', () => {
@@ -150,4 +227,5 @@ it('reaches the reader through the answer check, and never the prompt', () => {
   expect(checked.status).toBe('ok');
   expect(checked.value?.text).toContain(OTHER);
   expect(checked.value?.text).toContain(NEXT);
+  expect(checked.value?.text.startsWith("HLDN's score rose 4 points (Lyra daily close 2026-12-18). HLDN scores 82.")).toBe(true);
 });

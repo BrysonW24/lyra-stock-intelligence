@@ -93,3 +93,31 @@ it('offers what changed beside the list on a laptop, and only for the report tha
   await act(async () => { await Promise.resolve(); });
   expect(screen.queryByRole('link', { name: 'See what changed' })).toBeNull();
 });
+
+const FAILED = { data: null, error: { message: 'no answer' } };
+const notice = () => screen.queryAllByRole('status').filter((element) => element.textContent?.includes('Lyra could not check for'));
+
+it.each([
+  ['the summaries', { summaries: FAILED }, 'Lyra could not check for summaries.'],
+  ['the comparisons', { comparisons: FAILED }, 'Lyra could not check for what changed in reports.'],
+  ['both', { summaries: FAILED, comparisons: FAILED }, 'Lyra could not check for summaries or what changed in reports.'],
+])('says once, above the list, that %s could not be checked', async (_, replies: { summaries?: unknown; comparisons?: unknown }, words) => {
+  if (replies.summaries) reads.summaries.mockResolvedValue(replies.summaries);
+  if (replies.comparisons) reads.comparisons.mockResolvedValue(replies.comparisons);
+  await open();
+  expect(notice()).toHaveLength(1);
+  expect(notice()[0]!.textContent).toContain(words);
+  expect(notice()[0]!.compareDocumentPosition(row('AMAT')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(screen.getAllByRole('button', { name: 'Try again' })).toHaveLength(1);
+  expect(row('AMAT').getAttribute('href')).toBe(ANNUAL.url);
+});
+
+it('says nothing when both lists were read and hold none, or there is no table of comparisons yet', async () => {
+  await open();
+  expect(notice()).toHaveLength(0);
+  cleanup();
+  reads.comparisons.mockResolvedValue({ data: null, error: { code: 'PGRST205', message: 'no table' } });
+  await open();
+  expect(notice()).toHaveLength(0);
+  expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+});

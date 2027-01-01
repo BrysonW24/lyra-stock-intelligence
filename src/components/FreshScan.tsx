@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef } from 'react';
-import { scanAge } from '@/lib/scan-freshness';
+import { scanAge, type ScanRead } from '@/lib/scan-freshness';
 import { useMinute } from '@/lib/use-minute';
 
 /** How long after one read of the page before the next. During an outage a page that is being looked at asks this often. */
@@ -14,7 +14,7 @@ export const ASK_AGAIN_MS = 10 * 60_000;
  * newest scan and not of the newest one this page has seen. Only while it is being looked at. What is typed or opened on
  * the page stays as it is. Draws nothing.
  */
-export function FreshScan({ run }: { run: { status: string; finishedAt: string } }) {
+export function FreshScan({ run }: { run: ScanRead }) {
   const router = useRouter();
   const minute = useMinute();
   const asked = useRef<number | null>(null);

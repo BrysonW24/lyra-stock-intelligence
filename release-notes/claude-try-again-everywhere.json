@@ -1,8 +1,0 @@
-{
-  "title": "Try again wherever a list's prices did not load",
-  "highlights": [
-    "Calendar, company filings, investors' filings, insider trades, new listings, contracts, supply chain, findings and the model's names now offer Try again when prices do not load. Before, you had to reload the page.",
-    "A score with nothing to compare it with now says Lyra has no score for the trading day before. It used to say there was no such day."
-  ],
-  "bump": "patch"
-}

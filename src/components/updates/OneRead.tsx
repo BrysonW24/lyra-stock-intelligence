@@ -55,7 +55,7 @@ export function PulseCard({ view }: { view: SessionView }) {
           ]}
         />
       </div>
-      <dl className="mt-[12px] grid grid-cols-3 gap-[8px]">
+      <dl data-stack className="mt-[12px] grid grid-cols-3 gap-[8px]">
         {keys.map(({ figure, label }) => (
           <div key={label} className="flex flex-col-reverse">
             <dt className="text-xs text-ink-3">{label}</dt>

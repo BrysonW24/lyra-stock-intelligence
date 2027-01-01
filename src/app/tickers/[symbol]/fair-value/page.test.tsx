@@ -123,6 +123,13 @@ describe('how a fair-value estimate was worked out, as a page', () => {
     expect(mocks.read).not.toHaveBeenCalled();
   });
 
+  it('says a name with no new price has none, not that it is not scanned', async () => {
+    mocks.data = { ...mocks.data, late: [{ symbol: 'WOLF', companyName: 'Wolfspeed', priceDay: '2026-12-24' }] };
+    await open('wolf');
+    expect(screen.getByText('Lyra has no new price for WOLF, so there is nothing to set beside a range.')).toBeTruthy();
+    expect(mocks.read).not.toHaveBeenCalled();
+  });
+
   it('works nothing out for sample data', async () => {
     mocks.data = { mode: 'demo' };
     await open();

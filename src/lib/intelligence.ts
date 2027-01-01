@@ -14,10 +14,12 @@ export type IntelligenceCategory =
   | 'Macro'
   | 'Litigation'
   | 'Guidance'
-  | 'M&A';
+  | 'M&A'
+  /** The story came with no category Lyra knows. Never shown as Macro, which says it is about the whole economy. */
+  | 'Unclassified';
 
-/** 'unknown': nothing in the story said which way it leans. It is never shown as neutral, which is a reading. */
-export type Sentiment = 'positive' | 'neutral' | 'negative' | 'unknown';
+/** 'mixed': good and bad in one story. 'unknown': nothing in it said which way it leans, which is never shown as neutral, a reading. */
+export type Sentiment = 'positive' | 'mixed' | 'neutral' | 'negative' | 'unknown';
 export type Relevance = 'high' | 'medium' | 'low';
 export type HypeImpact = 'rising' | 'steady' | 'cooling';
 export type Confidence = 'high' | 'medium' | 'low';

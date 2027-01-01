@@ -1,7 +1,0 @@
-{
-  "title": "A check on which headlines are one story",
-  "highlights": [
-    "The rule that joins copies of one headline is now tested on 100 made-up pairs whenever it changes."
-  ],
-  "bump": "patch"
-}

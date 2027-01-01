@@ -354,6 +354,55 @@ describe('the stand-in, with the loop test\'s rows', () => {
     expect((await reader().rpc('log_buy_trade', buy)).error?.message).toContain('Cross-currency trade not supported yet');
   });
 
+  it("keeps the mark setup leaves on the reader's own account, until the rows start again", async () => {
+    const DOLLARS = '00000000-0000-4000-8000-0000000100d5';
+    const as = (id: string) => ({ authorization: `Bearer ${tokenFor(id)}`, 'content-type': 'application/json' });
+    const marks = async (id: string) => ((await (await fetch(`${addressOf(loop)}/auth/v1/user`, { headers: as(id) })).json()) as { user_metadata?: { setup_seen?: boolean } }).user_metadata?.setup_seen;
+    const mark = (id: string) => fetch(`${addressOf(loop)}/auth/v1/user`, { method: 'PUT', headers: as(id), body: JSON.stringify({ data: { setup_seen: true } }) });
+    await fetch(`${addressOf(loop)}/start-again`, { method: 'POST' });
+
+    expect(await (await mark(DOLLARS)).json()).toMatchObject({ id: DOLLARS, user_metadata: { setup_seen: true } });
+    expect(await marks(DOLLARS)).toBe(true);
+    expect(await marks(READER)).toBeUndefined();
+    expect((await mark('00000000-0000-4000-8000-00000000dead')).status).toBe(401);
+    await fetch(`${addressOf(loop)}/start-again`, { method: 'POST' });
+    expect(await marks(DOLLARS)).toBeUndefined();
+  });
+
+  it('saves holdings by the two functions the app calls, as migration 164 has them', async () => {
+    const DOLLARS = '00000000-0000-4000-8000-0000000100d5';
+    const dollars = reader(DOLLARS);
+    const again = () => fetch(`${addressOf(loop)}/start-again`, { method: 'POST' });
+    const lots = async () => (await dollars.from('portfolio_positions').select('*').eq('user_id', DOLLARS)).data ?? [];
+    const lot = { symbol: 'NWRB', quantity: 12, average_buy_price: 75, brokerage_fee: 0, purchase_date: null };
+    const add = (...sent: object[]) => dollars.rpc('add_holdings_if_absent', { p_holdings: sent });
+    await again();
+
+    expect((await add(lot)).data).toEqual({ added: ['NWRB'], already_held: [], inserted: 1 });
+    expect(await lots()).toMatchObject([{ symbol: 'NWRB', quantity: 12, purchase_date: null, currency: 'USD', is_active: true }]);
+    // The same name again is left as it is, and two lots with one undated are not saved at all.
+    expect((await add({ ...lot, quantity: 99 })).data).toEqual({ added: [], already_held: ['NWRB'], inserted: 0 });
+    expect((await add({ ...lot, symbol: 'KO' }, { ...lot, symbol: 'KO', purchase_date: '2026-12-01' })).error?.code).toBe('P0001');
+    expect(await lots()).toMatchObject([{ symbol: 'NWRB', quantity: 12 }]);
+
+    const seen = await lots();
+    const change = (rows: object[], shown = seen) => dollars.rpc('replace_imported_holding', { p_symbol: 'NWRB', p_seen: shown, p_rows: rows });
+    const kept = { id: seen[0].id, quantity: 7, average_buy_price: 75, brokerage_fee: 0, purchase_date: null };
+    expect((await change([kept])).data).toBe(1);
+    expect(await lots()).toMatchObject([{ id: seen[0].id, quantity: 7, is_active: true }]);
+    // What the page was shown has changed since, so nothing is written.
+    expect((await change([{ ...kept, quantity: 1 }])).error?.code).toBe('40001');
+    expect(await lots()).toMatchObject([{ quantity: 7 }]);
+    // A lot is known by its price and day: the same one sent with another price is refused, and nothing is written.
+    expect((await change([{ ...kept, average_buy_price: 60 }], await lots())).error?.code).toBe('40001');
+    expect(await lots()).toMatchObject([{ quantity: 7, average_buy_price: 75 }]);
+    // At another price it is another lot, and the first is switched off.
+    expect((await change([{ ...kept, id: null, average_buy_price: 60 }], await lots())).data).toBe(1);
+    expect((await lots()).map((row) => [row.average_buy_price, row.is_active])).toEqual([[75, false], [60, true]]);
+
+    await again();
+  });
+
   it("keeps a holding added, changed and removed, and only in the reader's own book", async () => {
     const DOLLARS = '00000000-0000-4000-8000-0000000100d5';
     const dollars = reader(DOLLARS);

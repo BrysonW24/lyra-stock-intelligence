@@ -1,1 +1,0 @@
-{"title":"Circle identity caller regressions","highlights":["Join and broadcast regressions confirm identity read failures cannot create an account, claim a copy or send a read; a valid signup remains possible."],"bump":"patch"}

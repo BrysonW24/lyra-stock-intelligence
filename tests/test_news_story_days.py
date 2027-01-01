@@ -144,8 +144,8 @@ def test_a_full_reply_with_no_whole_day_is_not_counted_and_a_story_with_no_time_
 
 def test_before_the_migration_is_applied_the_news_is_still_a_success(read, caplog) -> None:
     summary = read(_Database(refuses=_Refused("PGRST202")))
-    assert (summary["status"], summary["story_days_counted"]) == ("success", "waiting for migration 162")
-    assert "migration 162" in caplog.text
+    assert (summary["status"], summary["story_days_counted"]) == ("success", "waiting for migration 171")
+    assert "migration 171" in caplog.text
 
 
 @pytest.mark.parametrize("database", [_Database(refuses=_Refused("57014")), _Database(answer=None)])

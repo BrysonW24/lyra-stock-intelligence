@@ -1,1 +1,0 @@
-{"title": "No fair flag without a figure", "highlights": ["The stored valuation flag is now empty when a company has none of the figures it reads. It used to say fair.", "An opened company on Company figures now says its amounts are in US dollars."], "bump": "patch"}

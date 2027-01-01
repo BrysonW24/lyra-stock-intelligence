@@ -245,7 +245,7 @@ export function SimpleBook({ data, market, sample = false }: { /** Look around's
   // The index's own day is said only when it is not the day in the label.
   const heldOver = index?.movingDay && index.movingDay !== localDayIso(new Date(), NEW_YORK) ? index.movingDay : null;
   const indexDay = heldOver ? ` so far on ${withinTheWeek(heldOver) ? dayLabel(heldOver).slice(0, 3) : dayLabel(heldOver)}` : !index || (index.day ? session?.day === sessionDayWords(index.day) : session?.open) ? '' : index.day ? ` on ${dayLabel(index.day).slice(0, 3)}` : ', latest';
-  const indexWords = index ? `· S&P 500 ${signedPct(index.pct)}${indexDay}${index.sample ? ' (sample)' : ''}` : '· S&P 500 not read';
+  const indexWords = index ? `· S&P 500 ${signedPct(index.pct)}${indexDay}${index.sample ? ' (sample)' : ''}` : '· S&P 500 move not read';
   // With no US share held the card says it is not set against the S&P 500, so the index's day is not put beside it either.
   const besideIndex = canChartHome(holdings);
   const names = uniqueNames(holdings).length;

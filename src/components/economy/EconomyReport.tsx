@@ -503,7 +503,7 @@ export function EconomyReport({ read, today }: { read: EconomyRead; today?: stri
       <PageHeader title={ECONOMY_TITLE} sub={kept || blank.length ? 'Official figures · ABS and RBA' : 'Latest official figures · ABS and RBA'} backHref="/" />
       {kept + blank.length > 0 && (
         <p className="text-sub text-ink-2">
-          {tiles.length} figures · {tiles.length - kept - blank.length} direct · {kept} saved · {blank.length} unavailable
+          {countWords(tiles)}
         </p>
       )}
       {unrefreshed > 0 && (
@@ -554,6 +554,22 @@ export function EconomyReport({ read, today }: { read: EconomyRead; today?: stri
       </DetailDrawer>
     </div>
   );
+}
+
+/** How many figures there are and where each group came from. A group with none in it is left out. */
+export function countWords(tiles: EconomyIndicator[]): string {
+  const have = tiles.filter((i) => readable(i));
+  const read = have.filter((i) => i.provenance !== 'kept');
+  const through = have.filter((i) => i.provenance === 'kept' && i.kept?.via).length;
+  const earlier = have.length - read.length - through;
+  const blank = tiles.length - have.length;
+  return [
+    `${tiles.length} ${tiles.length === 1 ? 'figure' : 'figures'}`,
+    read.length ? `${read.length} from the ${[...new Set(read.map((i) => i.agency))].sort().join(' and ')}` : '',
+    through ? `${through} ABS ${through === 1 ? 'figure' : 'figures'} through the RBA` : '',
+    earlier ? `${earlier} from an earlier read` : '',
+    blank ? `${blank} not read` : '',
+  ].filter(Boolean).join(' · ');
 }
 
 /** Nothing could be read, as explore-economy-v3.html frame 5 draws it: say so, offer to try again, and point to the agencies' own figures. */

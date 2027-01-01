@@ -2,8 +2,8 @@ import type { Page } from '@playwright/test';
 import { asReturningVisitor, expect, expectNoCrash, test } from './support';
 
 /**
- * A browser whose reader set its text to twice the usual size. Home, a stock's page, Radar, Portfolio and the watchlist grow
- * their words with it, and nothing runs off the side or is cut off by its box. A page that does not follow the setting yet is as it was.
+ * A browser whose reader set its text to twice the usual size. Home, a stock's page, Radar, Portfolio, the watchlist, Ask,
+ * Saved, Updates, Account and Settings grow their words with it, and nothing runs off the side or is cut off by its box. A page that does not follow the setting yet is as it was.
  * An iPhone's own setting is read another way (text-size.test.ts), and needs a real iPhone to check.
  */
 test.use({ launchOptions: { args: ['--blink-settings=defaultFontSize=32'] } });
@@ -129,10 +129,71 @@ for (const width of [320, 375]) {
   });
 }
 
+// Every page Account opens has the one frame, so each is looked at once on the narrowest phone.
+const ACCOUNT = ['profile', 'notifications', 'schedule', 'messages', 'appearance', 'ai', 'knows', 'knows/where', 'read', 'data', 'data/handling', 'changes', 'advanced', 'how-it-works'].map((page) => `/account/${page}`);
+for (const [paths, widths] of [
+  [['/ask', '/saved', '/updates', '/updates/read', '/account', '/settings', '/settings/rules'], [320, 375, 430, 1280]],
+  [ACCOUNT, [320]],
+] as const) {
+  for (const path of paths) for (const width of widths) {
+    test(`${path} holds twice the text at ${width}`, async ({ page }, info) => {
+      await page.setViewportSize({ width, height: 844 });
+      await asReturningVisitor(page);
+      await page.addInitScript(() => {
+        localStorage.setItem('lyra.tourSeen', 'true');
+        localStorage.setItem('lyra.researchQueue.v1', JSON.stringify(['NVDA', 'BHP.AX'].map((symbol) => ({ symbol, kind: 'ticker', savedPrice: 100, savedScore: 61, savedAt: '2026-12-01T00:00:00.000Z' }))));
+      });
+      await page.goto(path);
+      await expect(page.locator('html')).toHaveAttribute('data-larger-text', '');
+      await expect(page.locator('[data-follows-text] h1').filter({ visible: true }).first()).toBeVisible();
+      await page.waitForTimeout(1500);
+      await expectNoCrash(page);
+      await page.screenshot({ path: `import-shots/larger-text-${path.replace(/\W+/g, '-')}-${info.project.name}-${width}.png`, fullPage: true });
+      expect(await biggest(page, 'h1')).toBe(30);
+      expect(await faults(page)).toEqual([]);
+    });
+  }
+}
+
+// A sheet grows over any page, one that does not follow the setting yet included.
+for (const [name, path, open] of [
+  ['Filter and sort', '/radar', (page: Page) => page.getByRole('button', { name: 'Filter and sort' })],
+  ['Try it with pretend money', '/visual-library/pretend-trade', (page: Page) => page.getByRole('region', { name: 'From a stock' }).getByRole('button', { name: 'Try it with pretend money' })],
+  ['Send feedback', '/feedback', (page: Page) => page.locator('section').filter({ hasText: 'What should Lyra do next?' }).getByRole('button', { name: 'Send feedback' })],
+] as const) for (const width of [320, 375, 430]) {
+  test(`the sheet ${name} holds twice the text at ${width}`, async ({ page }, info) => {
+    await page.setViewportSize({ width, height: 844 });
+    await asReturningVisitor(page);
+    await page.addInitScript(() => localStorage.setItem('lyra.tourSeen', 'true'));
+    await page.route('**/api/feedback', (route) => route.fulfill({ json: { publicRepo: 'example/repo', privateContact: false } }));
+    await page.route('**/api/feedback/mine*', (route) => route.fulfill({ json: { ok: true, raised: [], states: {}, readAt: null } }));
+    await page.goto(path);
+    await open(page).click();
+    const sheet = page.getByRole('dialog', { name });
+    await expect(sheet).toBeVisible();
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: `import-shots/larger-text-sheet-${name.replace(/\W+/g, '-')}-${info.project.name}-${width}.png` });
+    expect(await sheet.locator('h2').first().evaluate((one) => getComputedStyle(one).fontSize)).toBe('30px');
+    // The sheet scrolls down by itself, so what runs off its side would not move the page.
+    expect(await sheet.evaluate((one) => one.scrollWidth - one.clientWidth), 'nothing runs off the side of the sheet').toBeLessThanOrEqual(1);
+    expect(await faults(page)).toEqual([]);
+  });
+}
+
+test('two boxes side by side go one under the other', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 844 });
+  await asReturningVisitor(page);
+  await page.goto('/account/profile');
+  const [currency, region] = [await page.locator('#acct-currency').boundingBox(), await page.locator('#acct-region').boundingBox()];
+  expect(region!.y).toBeGreaterThan(currency!.y + currency!.height - 1);
+  // "United States" at twice the text needs about 200px of the box.
+  expect(region!.width).toBeGreaterThan(220);
+});
+
 test('a page that does not follow the setting yet keeps its size', async ({ page }) => {
   await asReturningVisitor(page);
-  await page.goto('/account');
+  await page.goto('/calculators');
   await expect(page.locator('html')).toHaveAttribute('data-larger-text', '');
   await expect(page.locator('[data-follows-text]')).toHaveCount(0);
-  expect(await page.locator('main .text-body').filter({ visible: true }).first().evaluate((one) => getComputedStyle(one).fontSize)).toBe('16px');
+  expect(await page.locator('main .text-\\[16px\\]').filter({ visible: true }).first().evaluate((one) => getComputedStyle(one).fontSize)).toBe('16px');
 });

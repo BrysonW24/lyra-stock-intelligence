@@ -14,11 +14,11 @@ import { getDashboardData, soloShellRow } from '@/lib/data';
 import { demoDashboardData } from '@/lib/demo-data';
 import { getUserConstraints } from '@/lib/ai/user-context';
 import { runTradeReadiness } from '@/lib/ai/run-agent';
-import { readSignals, readTradePlan } from '@/lib/ai/tools';
+import { LATE_PRICE, readConvergence, readSignals, readTradePlan } from '@/lib/ai/tools';
 import { proposeBotRun } from '@/lib/trading/paper-bot';
 import { buildLocalWatchlistRows } from '@/lib/local-dashboard';
 import { buildWhatsAppMessageForEvent } from '@/lib/notifications/whatsapp-templates';
-import { getThemeCompanies } from '@/lib/world-radar';
+import { getSmallCapCompanies, getThemeCompanies } from '@/lib/world-radar';
 
 const base = demoDashboardData.signals[0]!;
 const row = (symbol: string, score: number | null, scoreDelta: number | null): SignalRow => ({ ...base, symbol, companyName: symbol, score, scoreDelta, sample: false, close: 50 });
@@ -37,6 +37,26 @@ describe('the AI tools', () => {
     expect(by.BBB).toMatchObject({ score: 60, scoreChange: 'first scan' });
     expect(by.CCC).toMatchObject({ score: 'no score yet', scoreChange: 'no score yet' });
     expect(JSON.stringify(out)).not.toContain('null');
+  });
+
+  it('readSignals leaves a company with no new price out of the top signals, and says so when it is asked for by name', async () => {
+    withSignals([row('AAA', 72, 3), { ...row('LTE', 95, 1), late: true }, row('BBB', 60, null)]);
+    expect((await readSignals()).map((s) => s.symbol)).toEqual(['AAA', 'BBB']);
+    expect(await readSignals('lte')).toEqual([expect.objectContaining({ symbol: 'LTE', score: 95, price: LATE_PRICE })]);
+    expect((await readSignals('AAA'))[0]).not.toHaveProperty('price');
+  });
+
+  it('readConvergence takes no score from a company with no new price', async () => {
+    // Every small company at 95: fresh, that moves the ranking; late, it must read as if the rows were not there.
+    const small = getSmallCapCompanies().map(({ symbol }) => symbol);
+    const ranked = async (signals: SignalRow[]) => {
+      withSignals([row('AAA', 72, 3), ...signals]);
+      const { convergence, stats } = await readConvergence(100, 1);
+      return JSON.stringify({ convergence, stats });
+    };
+    const none = await ranked([]);
+    expect(await ranked(small.map((symbol) => ({ ...row(symbol, 95, 1), late: true as const })))).toBe(none);
+    expect(await ranked(small.map((symbol) => row(symbol, 95, 1)))).not.toBe(none);
   });
 
   it('readTradePlan stands no 50 in for a missing score: the stage is left out and the plan says what is missing', async () => {

@@ -157,7 +157,8 @@ describe('a ranking question that asks for more than a place', () => {
     for (const { text, suggestions } of [forecast, measure]) {
       expect(text).toContain('nine measured factors: recovery score, sales growth and margin, fund filings, insider trades, federal contracts, supply chain neighbours, theme neighbours, headline tone and deepest fall in 180 days.');
       expect(text).toContain('It is research with untested weights, not advice.');
-      expect(text).not.toMatch(/\d|Micron|highest first/);
+      // The only number is the span one factor is named by: no score, no place and no company.
+      expect(text.replace('deepest fall in 180 days', 'deepest fall')).not.toMatch(/\d|Micron|highest first/);
       expect(suggestions).toEqual(['Rank the companies over three years', 'Rank the companies over six months']);
     }
     expect(rankingRefusal('advice', 'What are the best stocks to buy for the long term?', false).text).toContain('Lyra is research only, so I will not tell you whether to buy, sell or hold.');
@@ -315,7 +316,7 @@ describe("one company's place", () => {
     expect(text).toContain('- Sales growth and margin: 1, from sales growth of 46% and an operating margin of 22.5% (Finnhub company figures, 30 Dec 2026).');
     expect(text).toContain('- Fund filings: 1, from 2 more tracked funds adding than cutting, among 5 whose change could be checked (SEC 13F filings, 30 Dec 2026).');
     expect(text).toContain('- Insider trades: 1, from insider purchases of US$1,200,000 and sales outside a plan of US$300,000, over the months Lyra holds (SEC Form 4 filings, 30 Dec 2026).');
-    expect(text).toContain('- Federal contracts: 1, from federal contracts of US$150,000,000 over two years, 0.13% of its market value (USAspending.gov, 30 Dec 2026).');
+    expect(text).toContain('- Federal contracts: 1, from net federal contracts of US$150,000,000 over two years, 0.13% of its market value (USAspending.gov, 30 Dec 2026).');
     expect(text).toContain('- Headline tone: 1, from an average tone of 0.21 over 14 headlines in the last 10 days (Stored headlines, tone scored by Lyra, 30 Dec 2026).');
     expect(text).toContain('- Deepest fall in 180 days: 1, from a deepest fall of 34.6% from a high (Stored closing prices, 30 Dec 2026).');
   });
