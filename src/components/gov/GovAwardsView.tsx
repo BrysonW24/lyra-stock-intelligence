@@ -66,7 +66,7 @@ const keptOrder = oneOf<ContractOrder>(['largest', 'newest']);
 const scrollPage = (top: number) => document.documentElement.scrollTo?.({ top, behavior: 'instant' });
 
 export function GovAwardsView({
-  title = 'Government contracts', awards, companies = {}, industries = {}, themes = {}, fetchedAt = '', lastReadAt, missingRecipients, truncatedRecipients, foundCounts = {}, emptyCounts = {}, readStatus, recipientsSucceeded = 0, recipientsQueried = 0, sourceSilent = false, stillReading = false, week, stockPages = [], sales = {}, watchThemes = [],
+  title = 'Government contracts', awards, companies = {}, industries = {}, themes = {}, fetchedAt = '', lastReadAt, missingRecipients, truncatedRecipients, foundCounts = {}, emptyCounts = {}, readStatus, recipientsSucceeded = 0, recipientsQueried = 0, sourceSilent = false, stillReading = false, week, stockPages = [], sales = {}, watchThemes = [], searched = [], noWeekHere = false,
 }: {
   /** The name the menu opens the page by. The view draws the header, since an opened award takes its place. */
   title?: string;
@@ -100,6 +100,10 @@ export function GovAwardsView({
   sales?: Record<string, YearSales>;
   /** The themes of every company searched for, so one with no contracts can say so. */
   watchThemes?: string[];
+  /** Every company searched for by name, so the page can say who is, and who is not. */
+  searched?: { symbol: string; name: string }[];
+  /** This copy of Lyra has no database to keep the week's contracts in, so there is no card for them. */
+  noWeekHere?: boolean;
 }) {
   // Kept with the page's place in history, so Back from a company's page finds the lists as they were left. An opened
   // contract is an entry of its own: the choices are put on it on the next draw, beside what it names.
@@ -214,6 +218,25 @@ export function GovAwardsView({
       ) : null}
     />
   );
+  // Who is looked for, and who is not: a company left out of the searches is never taken for one with no contracts.
+  const whoIsSearched = (
+    <>
+      {searched.length ? (
+        <details className="text-small text-ink-2">
+          <summary className="min-h-11 cursor-pointer py-3 font-semibold">{searched.length} companies searched</summary>
+          <p className="pb-2">
+            Lyra searches for these small companies by name.<br />
+            It does not search for the larger companies it scores.
+            {week === undefined ? null : <><br />New this week can name one of those, but only from the week&apos;s largest contracts.</>}
+          </p>
+          <ul className="grid gap-x-[16px] gap-y-[4px] pb-2 sm:grid-cols-2 xl:grid-cols-3">
+            {[...searched].sort((a, b) => a.symbol.localeCompare(b.symbol)).map(({ symbol, name }) => <li key={symbol}>{symbol} · {name}</li>)}
+          </ul>
+        </details>
+      ) : null}
+      {noWeekHere ? <p className="text-small text-ink-2">This copy of Lyra does not keep a list of each week&apos;s new contracts.</p> : null}
+    </>
+  );
   if (readStatus === 'failed') {
     // explore-awards.html "Could not load": one red notice, Try again, and nothing stale.
     return (
@@ -243,6 +266,7 @@ export function GovAwardsView({
         <Notice headline={headline} lines={outcome} />
         {limited}
         {gaps}
+        {whoIsSearched}
         <p className="text-sub text-ink-2">US contracts come from USAspending.gov.<br />AusTender and GrantConnect are not connected yet.</p>
         {part ? readTimes : fetchedAt && <p className="text-xs text-ink-3">{readStatus === 'complete' ? 'Last checked' : 'Last attempted'} <LocalTime iso={fetchedAt} /></p>}
         {readStatus !== 'complete' && <Action quiet wide onClick={() => window.location.reload()}>Try again</Action>}
@@ -310,6 +334,7 @@ export function GovAwardsView({
           theme={filter} themes={groups} onTheme={(next) => { setFilter(next); setAll(false); }}
           all={all} onAll={setAll} onOpen={(award) => open(award.id)} />
       </div>
+      {whoIsSearched}
       <AwardsFoot>Contracts: USAspending{fetchedAt && <>, read <LocalTime iso={fetchedAt} /></>}{Object.keys(prices.rows).length ? ' · Prices: Yahoo Finance' : ''}</AwardsFoot>
     </section>
   );
