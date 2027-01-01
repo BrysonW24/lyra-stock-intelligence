@@ -526,6 +526,7 @@ export function AppShellClient({ data, children, viewMode = DEFAULT_VIEW_MODE, s
                   isActive={isActive}
                   pinned={isSimple ? [] : primaryHrefs}
                   onNavigate={closeExplore}
+                  solo={soloMode}
                   yourFeedback={showYourFeedback}
                   onFeedback={() => {
                     closeExplore();
