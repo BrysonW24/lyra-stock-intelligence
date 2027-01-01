@@ -69,6 +69,10 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(result);
     }
 
+    if (body.type === 'ai_briefing') {
+      return NextResponse.json({ ok: false, error: 'Scheduled briefings require the dispatch secret.' }, { status: 403 });
+    }
+
     const supabase = await createSupabaseServerClient();
     if (!supabase) return NextResponse.json({ ok: false, demo: true, error: 'Supabase not configured.' }, { status: 200 });
 

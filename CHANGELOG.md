@@ -6,6 +6,14 @@ All notable changes to Lyra are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.1278.15] - 2027-01-01
+
+The account briefing shares the Telegram evening reservation.
+
+### Changed
+
+- The account briefing checks Telegram pairing, mute and quiet hours just before sending. Only a confirmed temporary refusal can be retried within the send window.
+
 ## [0.1278.14] - 2027-01-01
 
 Telegram subscribers use the shared evening delivery reservation.
@@ -23068,7 +23076,8 @@ technology stocks. Runs on built-in demo data with zero setup.
 
 - Research software, not financial advice. See [`DISCLAIMER.md`](DISCLAIMER.md).
 
-[Unreleased]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1278.14...HEAD
+[Unreleased]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1278.15...HEAD
+[0.1278.15]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1278.14...v0.1278.15
 [0.1278.14]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1278.13...v0.1278.14
 [0.1278.13]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1278.12...v0.1278.13
 [0.1278.12]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1278.11...v0.1278.12

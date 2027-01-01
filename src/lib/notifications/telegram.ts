@@ -74,6 +74,10 @@ export interface SendTelegramOptions {
   replyMarkup?: unknown;
   /** How long to wait for Telegram's answer, 8 seconds unless given. A plain-text retry gets the same again. */
   timeoutMs?: number;
+  /** Recheck a scheduled send before a second provider call after a confirmed markup refusal. */
+  beforeFallback?: () => Promise<boolean>;
+  /** An answer without a Telegram message ID is uncertain for a scheduled send. */
+  requireMessageId?: boolean;
 }
 
 /** Plain text cut to Telegram's limit, never through the middle of an emoji: Telegram refuses half of one. */
@@ -199,7 +203,7 @@ export async function sendTelegramMessage(
       reply.saidNo &&
       reply.status === 400 &&
       /can't parse entities|unsupported start tag|unclosed|entity/i.test(reply.description);
-    if (isParseFailure) {
+    if (isParseFailure && (!options.beforeFallback || await options.beforeFallback())) {
       refused = ` (plain-text retry, after 400: ${reply.description})`;
       console.warn(
         JSON.stringify({
@@ -220,7 +224,7 @@ export async function sendTelegramMessage(
     }
 
     // The message number is the only proof of delivery Lyra can hold. Without one the outcome is unknown.
-    if (recovery && !(Number.isSafeInteger(reply.messageId) && (reply.messageId ?? 0) > 0)) {
+    if ((recovery || options.requireMessageId) && !(Number.isSafeInteger(reply.messageId) && (reply.messageId ?? 0) > 0)) {
       return { ...base, status: 'failed', failureKind: 'unknown', errorMessage: `telegram sendMessage ${reply.status}: accepted without a message number${refused}` };
     }
 
