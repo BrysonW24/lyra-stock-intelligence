@@ -89,7 +89,7 @@ export function PaperTickerInput({
   }
   return (
     <div className="space-y-2">
-      <div className="grid grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)] gap-3">
+      <div data-stack className="grid grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)] gap-3">
         <label className={fieldLabelClass}>Ticker
           <input value={input} className={compactFieldClass} autoCapitalize="characters" spellCheck={false}
             onChange={e => { const next=e.target.value.toUpperCase();setInput(next);onSymbolChange(next); }}
@@ -109,9 +109,9 @@ export function PaperTickerInput({
       </div>
       {showSuggestions && <div className="divide-y divide-line">
         {/* The arrow keys and Return choose. Tab goes on to the next box: this list closes as the ticker is left. */}
-        {suggestions.slice(0,7).map((s,i) => <button key={s.symbol} type="button" tabIndex={-1} onMouseDown={e=>e.preventDefault()}
+        {suggestions.slice(0,7).map((s,i) => <button key={s.symbol} type="button" data-fact-row tabIndex={-1} onMouseDown={e=>e.preventDefault()}
           onClick={() => pick(s.symbol)} className={`flex min-h-[44px] w-full items-center gap-2 text-left text-sub ${i===activeIdx?'bg-blue-tint':''}`}>
-          <TickerLogo symbol={s.symbol} companyName={s.name} size={26} /><strong>{s.symbol}</strong><span>{s.name}</span><SuggestionNote stock={s}/>
+          <TickerLogo symbol={s.symbol} companyName={s.name} size={26} /><strong>{s.symbol}</strong><span data-row-words>{s.name}</span><SuggestionNote stock={s}/>
         </button>)}
       </div>}
       {quantityError && <p id={quantityErrorId} role="alert" className="text-sub text-negative">{quantityError}</p>}

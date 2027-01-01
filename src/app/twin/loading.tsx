@@ -22,7 +22,7 @@ export default function TwinLoading() {
         </div>
       </div>
       <main aria-busy="true" className="mx-auto w-full max-w-[1120px] px-[16px] py-[12px] md:px-[24px] md:py-4">
-        <div className="mx-auto max-w-3xl space-y-[12px] lg:max-w-[1160px]">
+        <div data-follows-text className="mx-auto max-w-3xl space-y-[12px] lg:max-w-[1160px]">
           <PageHeader title="How you trade" sub="Learned from what you watch and practise" backHref="/" />
           <p role="status" className="sr-only">Loading the page</p>
           <div aria-hidden className="grid gap-[12px] lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-start">

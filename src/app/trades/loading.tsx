@@ -20,7 +20,7 @@ export default function TradesLoading() {
         </div>
       </div>
       <main aria-busy="true" className="mx-auto w-full max-w-[1120px] px-[16px] py-[12px] md:px-[24px] md:py-4">
-        <div className="mx-auto max-w-2xl space-y-3 lg:max-w-[1160px]">
+        <div data-follows-text className="mx-auto max-w-2xl space-y-3 lg:max-w-[1160px]">
           <PageHeader title="Trade log" backHref="/portfolio" />
           <TradesWaiting />
           <LoadingWatchdog />

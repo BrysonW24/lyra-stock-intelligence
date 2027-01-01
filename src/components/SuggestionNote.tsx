@@ -5,6 +5,6 @@ export function SuggestionNote({ stock }: { stock: UniverseTicker }) {
   if (stock.scored !== false) return null;
   return (
     // Visible words, not a hover title: Lyra holds and prices the name but does not score it yet.
-    <span className="shrink-0 text-xs text-accent">priced, not scored yet</span>
+    <span data-row-figure className="shrink-0 text-xs text-accent">priced, not scored yet</span>
   );
 }

@@ -204,7 +204,7 @@ export function TradingReadiness({ report, killSwitches, demoIntent, unsetLimits
   // learn-live-trading-v3.html: Off and how far from on, the gates, then the two display-only rows and the
   // Paper Bot, which a laptop puts beside them.
   return (
-    <div className="mx-auto max-w-xl space-y-[12px] pb-8 xl:max-w-[1160px]">
+    <div data-follows-text className="mx-auto max-w-xl space-y-[12px] pb-8 xl:max-w-[1160px]">
       <PageHeader title="Live trading" sub="Switched off" backHref="/education" />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-[12px] xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] xl:items-start xl:gap-[16px]">
         <div className="grid grid-cols-[minmax(0,1fr)] gap-[12px]">
@@ -236,11 +236,11 @@ export function TradingReadiness({ report, killSwitches, demoIntent, unsetLimits
           <ListCard label="Trading safeguards">
             {(['switches', 'example'] as const).map(key => (
               <li key={key} className="border-b border-line last:border-0">
-                <button className={ROW} type="button" aria-haspopup="dialog"
+                <button data-fact-row className={ROW} type="button" aria-haspopup="dialog"
                   onClick={() => { setAll(false); setPanel(key); }}>
-                  <span className="min-w-0 flex-1"><span className={NAME}>{panels[key]}</span>{' '}
+                  <span data-row-words className="min-w-0 flex-1"><span className={NAME}>{panels[key]}</span>{' '}
                     <span className={UNDER}>{key === 'switches' ? 'Display only' : 'Not a real company'}</span></span>
-                  <span className="shrink-0 text-sub text-ink-2">{key === 'switches' ? `${killSwitches.length} ready` : `${blocked} ${blocked === 1 ? 'block' : 'blocks'}`}</span>
+                  <span data-row-figure className="shrink-0 text-sub text-ink-2">{key === 'switches' ? `${killSwitches.length} ready` : `${blocked} ${blocked === 1 ? 'block' : 'blocks'}`}</span>
                   <ChevronRight aria-hidden size={ICON.small} strokeWidth={ICON.stroke} className="shrink-0 text-ink-3" />
                 </button>
               </li>
@@ -255,8 +255,8 @@ export function TradingReadiness({ report, killSwitches, demoIntent, unsetLimits
       </div>
       <Sheet open={!!gate} title={gate?.label ?? ''} onClose={() => setGate(null)}>
         {gate && <div className="space-y-3">
-          <div className="flex items-center justify-between gap-[12px]">
-            <p className="min-w-0 text-body text-ink">{gate.summary}</p>
+          <div data-fact-row className="flex items-center justify-between gap-[12px]">
+            <p data-row-words className="min-w-0 text-body text-ink">{gate.summary}</p>
             <Tag kind={gate.met ? 'good' : 'muted'}>{gate.met ? 'Met' : 'Not met'}</Tag>
           </div>
           <p className="text-sub text-ink-2">{gate.requirement}</p>
@@ -272,8 +272,8 @@ export function TradingReadiness({ report, killSwitches, demoIntent, unsetLimits
           <p className="text-sub text-ink-3">Display only. These are the safety switches for the example account.</p>
           <ul>
             {switches.slice(0, all ? undefined : 6).map(sw => (
-              <li key={sw.id} className={`${ROW} border-b border-line last:border-b-0`}>
-                <span className="min-w-0 flex-1"><span className={NAME}>{sw.label}</span><span className={UNDER}>{SWITCH_WORDS[sw.id] ?? sw.description}</span></span>
+              <li key={sw.id} data-fact-row className={`${ROW} border-b border-line last:border-b-0`}>
+                <span data-row-words className="min-w-0 flex-1"><span className={NAME}>{sw.label}</span><span className={UNDER}>{SWITCH_WORDS[sw.id] ?? sw.description}</span></span>
                 <Tag kind="muted">Inactive</Tag>
               </li>
             ))}
@@ -298,14 +298,14 @@ export function TradingReadiness({ report, killSwitches, demoIntent, unsetLimits
           {/* As the render's sheet: the order, then one line a check, an amber tag on a block (the kit
               keeps red for "down"). */}
           <ul>
-            <li className={`${ROW} border-b border-line`}>
-              <span className="min-w-0 flex-1"><span className={NAME}>Example Co · {demoIntent.side} {demoIntent.quantity}</span>
+            <li data-fact-row className={`${ROW} border-b border-line`}>
+              <span data-row-words className="min-w-0 flex-1"><span className={NAME}>Example Co · {demoIntent.side} {demoIntent.quantity}</span>
                 <span className={UNDER}>{demoIntent.symbol}, a made-up company</span></span>
               <Tag kind="muted">Sample</Tag>
             </li>
             {checks.slice(0, all ? undefined : 2).map(c => (
-              <li key={c.id} className={`${ROW} border-b border-line last:border-b-0`}>
-                <span className={`min-w-0 flex-1 ${NAME}`}>{checkLine(c, unsetLimits, tradingMode)}</span>
+              <li key={c.id} data-fact-row className={`${ROW} border-b border-line last:border-b-0`}>
+                <span data-row-words className={`min-w-0 flex-1 ${NAME}`}>{checkLine(c, unsetLimits, tradingMode)}</span>
                 <Tag kind={c.passed ? 'good' : 'caution'}>{c.passed ? 'Pass' : c.severity === 'blocking' ? 'Block' : 'Warning'}</Tag>
               </li>
             ))}

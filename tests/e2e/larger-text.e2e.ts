@@ -133,6 +133,7 @@ for (const [paths, widths] of [
   [['/themes', '/themes/new-evidence', '/comparison', '/comparison?name=NVDA', '/findings', '/flows', '/fundamentals'], [320, 375, 430, 1280]],
   [THEMES, [320, 1280]],
   [['/intelligence', '/wire', '/briefing', '/story', '/awards', '/emerging-winners', '/emerging-winners/ASTS', '/graph', '/data', '/usage'], [320, 375, 430, 1280]],
+  [['/holdings', '/trades', '/trading', '/paper-bot', '/simulation', '/strategy-lab', '/twin'], [320, 375, 430, 1280]],
   // What a visitor sees of World is its empty pages. The full ones are in tests/signed-in/larger-text.shots.ts.
   [['/world', '/world/links', '/world/then', '/world/mood'], [320]],
   [[...ACCOUNT, ...GUIDES, ...GOAL], [320]],

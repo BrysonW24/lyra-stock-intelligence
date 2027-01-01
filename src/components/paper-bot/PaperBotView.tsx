@@ -422,13 +422,13 @@ export function PaperBotView({ isTour, guest = false, start }: {
     void loadAccount();
   };
   if (order) {
-    return <div className="mx-auto max-w-xl pb-8 lg:has-[[data-open-bought]]:max-w-[1160px]"><PracticeOrder key={order} id={order} onClose={closeOrder} onAgain={(start) => { setOrder(null); setTicket(start); void loadAccount(); }} /></div>;
+    return <div data-follows-text className="mx-auto max-w-xl pb-8 lg:has-[[data-open-bought]]:max-w-[1160px]"><PracticeOrder key={order} id={order} onClose={closeOrder} onAgain={(start) => { setOrder(null); setTicket(start); void loadAccount(); }} /></div>;
   }
-  if (ticket) return <div className="mx-auto max-w-xl pb-8"><PracticeTicket start={ticket === true ? undefined : ticket} held={account?.positions} onPlaced={openOrder} onClose={closeTicket} onExample={startTour} signedOut={unsaved} needsCurrency={needsCurrency} /></div>;
+  if (ticket) return <div data-follows-text className="mx-auto max-w-xl pb-8"><PracticeTicket start={ticket === true ? undefined : ticket} held={account?.positions} onPlaced={openOrder} onClose={closeTicket} onExample={startTour} signedOut={unsaved} needsCurrency={needsCurrency} /></div>;
 
   // The account takes the width of a laptop once it has something for two columns. An order stays one narrow column.
   const wide = !form && !guest && !notTheirs && !needsCurrency && (!account || hasPaperTrades(account));
-  return <div className={`mx-auto max-w-xl space-y-3 pb-8 ${wide ? 'lg:max-w-[1160px]' : ''}`}>
+  return <div data-follows-text className={`mx-auto max-w-xl space-y-3 pb-8 ${wide ? 'lg:max-w-[1160px]' : ''}`}>
     <PageHeader title={form ? 'Practice trade' : 'Practice account'} onBack={form ? exit : undefined} />
     <p className="flex flex-wrap gap-[8px] px-1"><Tag>Pretend money</Tag>{form && start?.fromAsk && symbol === start.symbol ? <Tag kind="plain">From Ask</Tag> : null}</p>
     {form ? <>

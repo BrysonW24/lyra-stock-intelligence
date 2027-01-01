@@ -572,7 +572,7 @@ pre[class*='font-mono'] {
 /*
  * Larger text (src/lib/text-size.ts). When the reader's phone or browser asks for larger text, <html> says so and how much,
  * and a page marked `data-follows-text` grows its words with it. Home, a stock's page and every page under it, Market, How Lyra's AI works, Plan a trade, Sold shares, What's new, Charts, Setup, Radar, Portfolio, the watchlist, Ask as a page, Saved, Updates,
- * Account with every page under it, Settings, Calculators, Guides, Goal, New listings, Calendar, Small caps, World, Economy, Commodities, signing in, Support, the legal pages and the briefing sign-up with every page under them, Track record, Well-known investors, Smart Money, Company filings and Supply chains with every page under them, Themes with every page under it, New evidence, News that matters, Latest news, AI Briefing, Today in the market, US government contracts, Rising names, the Connections map, Stored data, Your activity, Compare names, What Lyra found, Insiders and expansion, Company figures, and Portfolio's After tax and Index fund or stocks are marked so far, and so are the shared sheet and side panel, over any page; the bars and every other page keep their size. Nothing here applies at the usual size. Big figures and titles grow less, as
+ * Account with every page under it, Settings, Calculators, Guides, Goal, New listings, Calendar, Small caps, World, Economy, Commodities, signing in, Support, the legal pages and the briefing sign-up with every page under them, Track record, Well-known investors, Smart Money, Company filings and Supply chains with every page under them, Themes with every page under it, New evidence, News that matters, Latest news, AI Briefing, Today in the market, US government contracts, Rising names, the Connections map, Stored data, Your activity, Holdings, the Trade log, Live trading, Practice account, What-if tests, Test a rule, How you trade, Compare names, What Lyra found, Insiders and expansion, Company figures, and Portfolio's After tax and Index fund or stocks are marked so far, and so are the shared sheet and side panel, over any page; the bars and every other page keep their size. Nothing here applies at the usual size. Big figures and titles grow less, as
  * Apple's do, so an amount still fits a phone. A drawn chart keeps its own labels: its figures are also in words.
  */
 [data-follows-text] { --lyra-text: var(--lyra-phone-text, 1); }
@@ -671,6 +671,8 @@ html[data-larger-text] [role='dialog'][data-follows-text] .whitespace-nowrap:not
 }
 /* The days of a week stay seven, or four, to a row and 44px to tap, so their short names stop growing a little sooner. So do three words that stand over, or under, what they name. */
 [data-follows-text] :is([data-days], [data-tight-words]) { --lyra-text: min(var(--lyra-phone-text, 1), 1.6); }
+/* A scale's three step names stand over one track, side by side on the narrowest phone, so they grow less. The keys under it say both steps at the full size. */
+[data-follows-text] [data-step-scale] > p { --lyra-text: min(var(--lyra-phone-text, 1), 1.4); }
 /* A calendar's seven days share the width of the narrowest phone, so they grow a little, and each number's round grows with it. */
 [data-follows-text] [data-day-grid] { --lyra-text: min(var(--lyra-phone-text, 1), 1.3); }
 html[data-larger-text] [data-follows-text] [data-day-number] { width: calc(28px * var(--lyra-text)); height: calc(28px * var(--lyra-text)); line-height: calc(28px * var(--lyra-text)); }
