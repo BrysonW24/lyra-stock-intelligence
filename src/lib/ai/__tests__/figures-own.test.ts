@@ -37,6 +37,13 @@ describe('stops and targets', () => {
     expect(planAnswer([held('NVDA')]).lines).toEqual(['- No stop or target saved: NVDA.']);
   });
 
+  it('says how many of the holdings the card did not have, since one of those may be past its stop', () => {
+    const inside = held('MSFT', { plan: 'inside', stop: 90 });
+    expect(planAnswer([inside], ['MSFT', 'msft', 'AMD', 'AMD', 'CRM']).lines.at(-1)).toBe('- 2 more holdings were not checked.');
+    expect(planAnswer([inside], ['MSFT', 'AMD']).lines.at(-1)).toBe('- 1 more holding was not checked.');
+    expect(planAnswer([inside], ['MSFT']).lines.join()).not.toContain('not checked.');
+  });
+
   it('counts the names past the room', () => {
     const { lines } = planAnswer(Array.from({ length: 9 }, (_, index) => held(`AA${index}`, { plan: 'at_or_above_target', target: 90 })));
     expect(lines.at(-1)).toBe('- 3 more on the page.');

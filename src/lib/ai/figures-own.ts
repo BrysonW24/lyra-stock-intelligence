@@ -46,8 +46,11 @@ const PLAN: Partial<Record<CardHolding['plan'], string>> = {
   inside: 'inside your plan',
 };
 
-/** Each holding with a stop or target, those at or past one first. `holdings` is null when they could not be read. */
-export function planAnswer(holdings: readonly CardHolding[] | null): TopicAnswer {
+/**
+ * Each holding with a stop or target, those at or past one first. `holdings` is null when they could not be read. The
+ * card reads only so many companies, so those of `held` it does not have are counted as not checked.
+ */
+export function planAnswer(holdings: readonly CardHolding[] | null, held: readonly string[] = []): TopicAnswer {
   if (!holdings) return { lines: ['- Your stops and targets could not be read just now, so nothing can be said about them.'], link: PORTFOLIO };
   if (!holdings.length) return { lines: ['- No holding is saved, so there is no stop or target to check.'], link: PORTFOLIO };
   const past = holdings.filter(({ plan }) => plan === 'at_or_below_stop' || plan === 'at_or_above_target');
@@ -57,6 +60,8 @@ export function planAnswer(holdings: readonly CardHolding[] | null): TopicAnswer
   const unpriced = rest.filter((holding) => !holding.levelsLeftOut && (holding.stop !== null || holding.target !== null));
   const none = rest.filter((holding) => !leftOut.includes(holding) && !unpriced.includes(holding));
   const checked = [...past, ...inside];
+  const read = new Set(holdings.map(({ symbol }) => symbol.toUpperCase()));
+  const unread = new Set(held.map((symbol) => symbol.toUpperCase()).filter((symbol) => !read.has(symbol))).size;
   const line = (holding: CardHolding) => {
     const figures = [
       holding.stop === null ? '' : `stop ${formatListingPrice(holding.stop, holding.symbol)}`,
@@ -73,6 +78,7 @@ export function planAnswer(holdings: readonly CardHolding[] | null): TopicAnswer
       ...(leftOut.length ? [`- Not checked, because of a share split: ${names(leftOut)}.`] : []),
       ...(unpriced.length ? [`- Not checked, with no recent price: ${names(unpriced)}.`] : []),
       ...(none.length ? [`- No stop or target saved: ${names(none)}.`] : []),
+      ...(unread ? [`- ${unread} more ${unread === 1 ? 'holding was' : 'holdings were'} not checked.`] : []),
     ],
     link: PORTFOLIO,
   };
