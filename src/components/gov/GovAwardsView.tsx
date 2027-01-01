@@ -223,10 +223,10 @@ export function GovAwardsView({
     <>
       {searched.length ? (
         <details className="text-small text-ink-2">
-          <summary className="min-h-11 cursor-pointer py-3 font-semibold">{searched.length} companies searched</summary>
+          <summary className="min-h-11 cursor-pointer py-3 font-semibold">The {searched.length} companies this page looks for</summary>
           <p className="pb-2">
-            Lyra searches for these small companies by name.<br />
-            It does not search for the larger companies it scores.
+            This page looks for these small companies by name.<br />
+            It does not look for the larger companies Lyra scores.
             {week === undefined ? null : <><br />New this week can name one of those, but only from the week&apos;s largest contracts.</>}
           </p>
           <ul className="grid gap-x-[16px] gap-y-[4px] pb-2 sm:grid-cols-2 xl:grid-cols-3">
