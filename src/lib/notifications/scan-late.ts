@@ -13,8 +13,9 @@
  * included: this asks whether scans are being started and finished, and a failed scan pages on its own.
  *
  * Late too, for the check that runs with the US market: an hourly bar has closed, and BAR_GRACE_MS later no scan has
- * finished since. A scan that stops just before a bar is due is then noted about an hour and a half later, not three.
- * Once such a note has gone, the daytime check goes by the bar as well: a scan two hours old is not "back".
+ * finished since. A scan that stops just before a bar is due is then noted 35 minutes after it, not three hours.
+ * Once such a note has gone, the daytime check goes by the bar as well: a scan two hours old is not "back". It makes a
+ * sound only after SOUND_GRACE_MS, so one start GitHub skipped does not ring at 8am.
  *
  * Once per outage with a sound, and at most once before that without one. The night check is silent, so what it says is
  * kept in a row of its own: a scan still missing at the next daytime check is told again, with a sound.
@@ -40,10 +41,13 @@ import { ownerAlertReady, sendOwnerAlert } from './owner-alert';
  */
 export const LATE_AFTER_MS = 3 * 3_600_000;
 /**
- * How long after a bar is due a scan has to finish. Longer than the 1.3 hours above, so no gap in those 36 days would
- * have rung. The check runs at :25 and :55, and bars are due on the half hour, so in practice it speaks 85 minutes on.
+ * How long after a bar is due a scan has to finish. For the 196 bars due from 20 November to 31 December 2026 the longest
+ * wait was 29 minutes, so none of them would have rung. Bars are due on the half hour and the check runs at :05 and :35
+ * (vercel.json), so it speaks 35 minutes on. One start GitHub skips is noted too, then called back at the next check.
  */
-export const BAR_GRACE_MS = 80 * 60_000;
+export const BAR_GRACE_MS = 30 * 60_000;
+/** The same for a message with a sound: longer than the 1.3 hours above, so one skipped start is never a sound. */
+export const SOUND_GRACE_MS = 80 * 60_000;
 const HOUR_MS = 3_600_000;
 /** How long the database gets for each step. */
 const STEP_LIMIT_MS = 1_500;
@@ -78,9 +82,9 @@ async function newestFinish(client: SupabaseLike): Promise<number | null> {
   return Number.isFinite(at) ? at : null;
 }
 
-/** Has a bar been due for longer than BAR_GRACE_MS with no scan finished since? A bar is due an hour after it opens. */
-function barWentUnread(finished: number, nowMs: number): boolean {
-  const bar = expectedScanBar(nowMs - BAR_GRACE_MS);
+/** Has a bar been due for longer than `grace` with no scan finished since? A bar is due an hour after it opens. */
+function barWentUnread(finished: number, nowMs: number, grace: number): boolean {
+  const bar = expectedScanBar(nowMs - grace);
   return bar !== null && bar + HOUR_MS > finished;
 }
 
@@ -121,7 +125,8 @@ export async function checkScanIsCurrent(client: SupabaseLike, nowMs: number, { 
     const [finished, told, noted] = await Promise.all([newestFinish(client), isHeld(client, TOLD_ROW), isHeld(client, NOTED_ROW)]);
     if (finished === null) return 'unknown';
 
-    const late = nowMs - finished > LATE_AFTER_MS || ((silent || noted) && barWentUnread(finished, nowMs));
+    const stopped = nowMs - finished > LATE_AFTER_MS;
+    const late = stopped || ((silent || noted) && barWentUnread(finished, nowMs, BAR_GRACE_MS));
     if (!late) {
       const said = [...(told ? [TOLD_ROW] : []), ...(noted ? [NOTED_ROW] : [])];
       if (!said.length) return 'current';
@@ -131,6 +136,8 @@ export async function checkScanIsCurrent(client: SupabaseLike, nowMs: number, { 
     }
 
     if (told || (silent && noted)) return 'already_told';
+    // Noted, still unread, and too soon for a sound.
+    if (!silent && !stopped && !barWentUnread(finished, nowMs, SOUND_GRACE_MS)) return 'already_told';
     if (!isTradingDayOn(nyParts(new Date(nowMs)).date, 'US')) return 'closed_day';
     const text = [
       `Lyra: no scan has finished since ${sydneyTime(finished)}.`,

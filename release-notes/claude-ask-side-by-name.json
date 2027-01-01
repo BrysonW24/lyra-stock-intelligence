@@ -1,8 +1,0 @@
-{
-  "title": "Ask reads a comparison by company name, not only by ticker",
-  "highlights": [
-    "When you compare two or three companies, Ask adds each one's other side only if the answer left it out. It now sees that side when the answer writes Nvidia or Micron in place of the ticker.",
-    "Lines under a company's heading, and a sentence that says it of both, count for the right companies, so the same point is not added a second time."
-  ],
-  "bump": "patch"
-}

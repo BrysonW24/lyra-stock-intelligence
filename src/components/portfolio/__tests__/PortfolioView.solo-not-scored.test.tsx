@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /** Solo hand-added names are priced but not scored, and the screen says so (row 332). */
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PortfolioView } from '@/components/portfolio/PortfolioView';
 import { HowLyraWorks } from '@/components/HowLyraWorks';
@@ -45,6 +45,32 @@ describe('Solo book, names that are not scored', () => {
     expect(page.querySelector('#watchlist-portfolio')?.textContent).toContain(SOLO_NOT_SCORED_NOTE);
     expect(page.querySelector('#pipeline')?.textContent).toMatch(/The scan runs about twice an hour; the score shown is recomputed on daily bars, and alerts use the bars the scan stored\./);
     expect(container.textContent).not.toMatch(/stays on this device|never see|cannot score/i);
+  });
+
+  const listed = (patch: object = {}) => ({ ...solo, tickers: [{ symbol: 'DBX', isActive: true }], ...patch }) as unknown as DashboardData;
+
+  it('a listed name its own page scores is never said to have no score, and has the way to it', async () => {
+    addLocalHolding({ symbol: 'DBX', quantity: 5, averageBuyPrice: 10 });
+    const { container } = render(<PortfolioView data={listed()} />);
+    await waitFor(() => expect(container.querySelector('[data-view="list"] > li')?.textContent).toContain('Open DBX for its score.'));
+    fireEvent.click(screen.getByRole('button', { name: 'DBX details' }));
+    expect(container.textContent).not.toMatch(/does not scan DBX|no score to open|priced, not scored|not scanned, price only/i);
+    expect(screen.getAllByRole('link', { name: 'Open DBX' })[0]!.getAttribute('href')).toBe('/tickers/DBX');
+  });
+
+  it.each([
+    ['not on the list', { tickers: [] }],
+    ['retired from the list', { tickers: [{ symbol: 'DBX', isActive: false }] }],
+    ['retired by the scan', { retiredSymbols: ['DBX'] }],
+    // The main site's scan is the whole answer: a name with no row there has no score on its page either.
+    ['a visitor to the main site holds', { mode: 'supabase', generatedFrom: 'supabase', lookAround: true }],
+  ])('promises no score for a name %s', async (_, patch) => {
+    addLocalHolding({ symbol: 'DBX', quantity: 5, averageBuyPrice: 10 });
+    const { container } = render(<PortfolioView data={listed(patch)} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'DBX details' }));
+    expect(container.textContent).toContain('Lyra does not scan DBX yet, so it has no score to open.');
+    expect(container.textContent).not.toContain('Open DBX for its score.');
+    expect(screen.queryByRole('link', { name: 'Open DBX' })).toBeNull();
   });
 
   it('says nothing when the book is empty', () => {
