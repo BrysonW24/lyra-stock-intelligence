@@ -25,6 +25,7 @@ import { MarketContextStrip } from '@/components/MarketContextStrip';
 import { MacroContextStrip } from '@/components/MacroContextStrip';
 import { IntelligenceTicker } from '@/components/IntelligenceTicker';
 import { SimpleSignals } from '@/components/simple/SimpleSignals';
+import { PracticeOnDevice } from '@/components/simple/PracticeOnDevice';
 import { SimplePractice } from '@/components/simple/SimplePractice';
 import { SimpleAsk } from '@/components/simple/SimpleAsk';
 import { SimpleLesson } from '@/components/simple/SimpleLesson';
@@ -125,7 +126,8 @@ export default async function OverviewPage({ searchParams }: { searchParams?: Pr
     getMarketContextLive(),
     getMacroContextLive(),
     getSetupStatus(),
-    getPaperAccountSummaryAuthAware(),
+    // With no accounts it is kept in the reader's own browser, and PracticeOnDevice reads it there.
+    soloMode ? null : getPaperAccountSummaryAuthAware(),
     money,
     // Live calendar feeds the countdown hero (RBA/FOMC/IPO/earnings). Degrades to the
     // sample set inside getCalendarEventsLive; a hard failure just means no live moments.
@@ -355,7 +357,7 @@ export default async function OverviewPage({ searchParams }: { searchParams?: Pr
     { id: 'alerts', node: user && !soloMode ? <SimpleAlerts alerts={account.alerts} data={data} /> : null },
     { id: 'au-tape', node: <MacroContextStrip data={macroContext} /> },
     { id: 'scores', node: <SimpleScores data={data} /> },
-    { id: 'paper-bot', node: <SimplePractice account={paperAccount} /> },
+    { id: 'paper-bot', node: soloMode ? <PracticeOnDevice /> : <SimplePractice account={paperAccount} /> },
     { id: 'ai-offer', node: <SimpleAsk /> },
     // The share is of the reader's own holdings only: the sample's are nobody's, and a limit that could not be read is not guessed.
     { id: 'insight', node: <SimpleLesson largest={data.mode === 'supabase' && user && !data.lookAround && !data.unavailable && !constraints?.unread ? largestPastLimit({ holdings: data.portfolio, fx: data.fx, riskComfort: constraints?.riskComfort ?? null, maxPositionPct: constraints?.maxPositionSizePct ?? null }) : null} /> },

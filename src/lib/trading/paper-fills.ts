@@ -280,7 +280,7 @@ export async function executeBotRun(intent: OrderIntent, owner: string | null, i
   // An idea only ever comes from someone signed in, whose alerts are off, so there `owner` is null.
   if (!kept && siteHasAccounts() && (owner !== null || idea)) return { status: 'error', error: FILL_NOT_KEPT.not_saved, saved: 'not_saved' };
   const fill = kept ? kept.fill : simulatedBuy;
-  // The session store is shared by everyone on this server, so it is only for a site with no accounts.
+  // With no accounts it goes in the book the reader's browser sent, which goes back to be kept there.
   if (!kept && !siteHasAccounts()) recordPaperFill({ symbol: fill.symbol, side: fill.side, quantity: fill.quantity, fillPrice: fill.fillPrice, simulatedFee: fill.simulatedFee });
   recordFlag(owner, { kind: 'fill', symbol: fill.symbol, message: `Paper filled ${fill.side.toUpperCase()} ${fill.quantity} ${fill.symbol} @ ${moneyNamed(fill.fillPrice, fill.currency)} (notional ${moneyNamed(fill.notional, fill.currency)})` });
   return { status: 'paper_executed', intent: { ...intent, status: 'paper_executed' }, report, fill, ...(data && signal ? { price: orderPriceFrom(data, intent.symbol) } : {}) };

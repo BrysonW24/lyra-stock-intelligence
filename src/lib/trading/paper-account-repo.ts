@@ -325,7 +325,7 @@ export async function inTime<T>(read: Promise<T>, late: T, limitMs = READ_LIMIT_
 
 /**
  * Whose alerts a request reads and writes: the reader's own when signed in, none for a visitor, and the
- * session's on a site with no accounts. `unread` when the sign-in could not be checked: do nothing then.
+ * reader's own browser's on a site with no accounts. `unread` when the sign-in could not be checked: do nothing then.
  */
 export async function alertOwner(caller: { authenticated: boolean; identity: string }): Promise<{ owner: string | null } | 'unread'> {
   if (caller.authenticated) return { owner: caller.identity };
@@ -448,7 +448,7 @@ export async function persistFillIfAuthed(fill: PaperFill, intent: OrderIntent, 
 export async function orderSaved(orderId: string): Promise<boolean | 'unread'> {
   try {
     const writer = await resolveWriter();
-    // With no account to look in, a pretend trade may still be in this server's memory, so "not bought" is not known.
+    // With no account to look in, a pretend trade is in the reader's own browser, so "not bought" is not known here.
     if (!writer || writer === 'not_saved') return 'unread';
     await fillSaves.get(`${writer.userId}:${orderId}`);
     const { data, error } = await writer.supabase.from('paper_trades').select('id').eq('user_id', writer.userId).eq('source_order_id', orderId).limit(1);
@@ -1061,8 +1061,8 @@ export async function readPersistedSummary(
 
 /**
  * The practice account to show: the reader's own when they are signed in, an empty one marked signedOut
- * when nobody is, and null when it could not be read. The session store is only for a site with no
- * accounts at all. `selling`: the share about to be sold, whose splits are then asked for again (trade-splits-read.ts).
+ * when nobody is, and null when it could not be read. On a site with no accounts at all it is the book
+ * the reader's browser sent (device-book.ts). `selling`: the share about to be sold, whose splits are then asked for again (trade-splits-read.ts).
  */
 export async function getPaperAccountSummaryAuthAware(selling?: string): Promise<PaperAccountSummary | null> {
   return inTime(readSummary(selling), null);

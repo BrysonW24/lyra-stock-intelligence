@@ -2,8 +2,9 @@
  * Paper account - where the bot's simulated fills LIVE so they can be viewed and analysed. Each
  * approved+filled paper order accrues into a position (averaged on adds, reduced on sells); the
  * summary marks positions to the latest scan price so you can see simulated P/L, win signal, and a
- * growing track record. In-memory per server process today (the demo path); a Supabase
- * paper_positions/paper_trades table backs it durably once configured (migration 020 exists).
+ * growing track record. This is the account on a site with no accounts: it works on the book the
+ * reader's own browser sent (device-book.ts) and keeps nothing here. A signed-in reader's is in
+ * Supabase (paper-account-repo.ts).
  *
  * This is the "why" of the paper bot: practise the exact AI-explained, risk-gated, deterministic
  * pipeline with pretend money + real prices, building an auditable track record before any real money.
@@ -12,7 +13,9 @@ import { markPrice, markSessions, oldPriceDay, type MarkSession } from '@/lib/ma
 import { priceDayOf } from '@/lib/price-as-of';
 import { getDashboardData } from '@/lib/data';
 import { DEFAULT_PAPER_STARTING_CASH } from '@/lib/edge/costs';
+import { deviceBook, type DeviceBook } from './device-book';
 import { maybeFlagPositionMove, DEMO_OWNER } from './notifications-store';
+import { siteHasAccounts } from './site-accounts';
 import type { FinishedLine, WaitingLine } from './waiting-orders';
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -27,27 +30,17 @@ export function setPaperStartingCash(cash: number): void {
   if (Number.isFinite(cash) && cash > 0) STARTING_PAPER_CASH = round2(cash);
 }
 
-// A live, session-scoped equity curve: equity = starting cash + cumulative unrealised P/L, sampled
-// each time the account is marked. Durable cross-restart history lands with Supabase persistence.
-interface EquityPoint { t: string; equity: number; }
-const EQUITY_SERIES: EquityPoint[] = [];
 const MAX_POINTS = 120;
-let lastSnapshotMs = 0;
+/** Sales kept whole. Of an older one only what it made is kept, so every total still counts it. */
+const MOST_CLOSED = 300;
 
-function snapshotEquity(equity: number): void {
-  const now = Date.now();
-  // Seed a baseline point so the curve renders immediately once there's any activity.
-  if (EQUITY_SERIES.length === 0) {
-    EQUITY_SERIES.unshift({ t: new Date().toISOString(), equity: STARTING_PAPER_CASH });
-  }
-  // Throttle to >=3s between points; within the window just refresh the latest so the curve stays current.
-  if (now - lastSnapshotMs < 3000) {
-    EQUITY_SERIES[0] = { t: new Date().toISOString(), equity };
-    return;
-  }
-  EQUITY_SERIES.unshift({ t: new Date().toISOString(), equity });
-  lastSnapshotMs = now;
-  if (EQUITY_SERIES.length > MAX_POINTS) EQUITY_SERIES.length = MAX_POINTS;
+/** The account's value over time, a point each time it is marked at a new value. Nothing is drawn before the first trade. */
+function snapshotEquity({ line, fills }: DeviceBook, equity: number): void {
+  if (fills === 0 || line[0]?.equity === equity) return;
+  const t = new Date().toISOString();
+  if (line.length === 0) line.push({ t, equity: STARTING_PAPER_CASH });
+  line.unshift({ t, equity });
+  if (line.length > MAX_POINTS) line.length = MAX_POINTS;
 }
 
 export interface PaperPosition {
@@ -66,9 +59,6 @@ export interface RecordedFill {
   simulatedFee: number;
 }
 
-const POSITIONS = new Map<string, PaperPosition>();
-let fillCount = 0;
-
 export interface ClosedTrade {
   symbol: string;
   quantity: number;
@@ -78,18 +68,16 @@ export interface ClosedTrade {
   openedAt: string;
   closedAt: string;
 }
-const CLOSED: ClosedTrade[] = [];
-let realisedTotal = 0;
-
 /**
  * Close a position at the exit price (full close). Computes realised P/L net of entry + exit fees,
  * records a closed round-trip trade, and removes the position. Returns the closed trade, or null when
  * there is nothing to close.
  */
 export function closePaperPosition(symbol: string, exitPrice: number, exitFee: number): ClosedTrade | null {
+  const book = deviceBook();
   const key = symbol.toUpperCase();
-  const p = POSITIONS.get(key);
-  if (!p || p.quantity <= 0) return null;
+  const p = book?.positions.find((position) => position.symbol === key);
+  if (!book || !p || p.quantity <= 0) return null;
   const gross = (exitPrice - p.avgEntryPrice) * p.quantity;
   const realised = round2(gross - p.totalFees - exitFee);
   const trade: ClosedTrade = {
@@ -101,10 +89,10 @@ export function closePaperPosition(symbol: string, exitPrice: number, exitFee: n
     openedAt: p.openedAt,
     closedAt: new Date().toISOString(),
   };
-  CLOSED.unshift(trade);
-  realisedTotal = round2(realisedTotal + realised);
-  POSITIONS.delete(key);
-  fillCount += 1;
+  book.closed.unshift(trade);
+  book.older.push(...book.closed.splice(MOST_CLOSED).map((old) => old.realisedPnl));
+  book.positions = book.positions.filter((position) => position !== p);
+  book.fills += 1;
   return trade;
 }
 
@@ -135,21 +123,27 @@ export function computeTradeAnalytics(realisedPnls: number[]): TradeAnalytics {
 
 /** Accrue a simulated fill into the paper account. Buys open/average; sells reduce/close. */
 export function recordPaperFill(fill: RecordedFill): void {
-  fillCount += 1;
+  const book = deviceBook();
+  if (!book) {
+    // With accounts there is nothing to keep here. Without, a fill nobody can keep must never be told as made.
+    if (siteHasAccounts()) return;
+    throw new Error('A practice trade needs the book it is kept in.');
+  }
+  book.fills += 1;
   const key = fill.symbol.toUpperCase();
-  const existing = POSITIONS.get(key);
+  const existing = book.positions.find((position) => position.symbol === key);
   if (fill.side === 'buy') {
     if (existing) {
       const totalQty = existing.quantity + fill.quantity;
       const avg = (existing.avgEntryPrice * existing.quantity + fill.fillPrice * fill.quantity) / totalQty;
-      POSITIONS.set(key, { ...existing, quantity: totalQty, avgEntryPrice: round2(avg), totalFees: round2(existing.totalFees + fill.simulatedFee) });
+      Object.assign(existing, { quantity: totalQty, avgEntryPrice: round2(avg), totalFees: round2(existing.totalFees + fill.simulatedFee) });
     } else {
-      POSITIONS.set(key, { symbol: key, quantity: fill.quantity, avgEntryPrice: fill.fillPrice, totalFees: fill.simulatedFee, openedAt: new Date().toISOString() });
+      book.positions.push({ symbol: key, quantity: fill.quantity, avgEntryPrice: fill.fillPrice, totalFees: fill.simulatedFee, openedAt: new Date().toISOString() });
     }
   } else if (existing) {
     const remaining = existing.quantity - fill.quantity;
-    if (remaining <= 0) POSITIONS.delete(key);
-    else POSITIONS.set(key, { ...existing, quantity: remaining, totalFees: round2(existing.totalFees + fill.simulatedFee) });
+    if (remaining <= 0) book.positions = book.positions.filter((position) => position !== existing);
+    else Object.assign(existing, { quantity: remaining, totalFees: round2(existing.totalFees + fill.simulatedFee) });
   }
 }
 
@@ -241,13 +235,15 @@ export function withPriceSessions(summary: PaperAccountSummary, data: Parameters
 
 /** Mark the open positions to the latest scan price and roll up the account analytics. */
 export async function getPaperAccountSummary(): Promise<PaperAccountSummary> {
+  const book = deviceBook();
+  if (!book) return emptyPaperAccountSummary();
   const data = await getDashboardData();
   const priceOf = (symbol: string) => markPrice(data.signals.find((s) => s.symbol === symbol));
 
   let totalInvested = 0;
   let marketValue = 0;
   let totalPnl = 0;
-  const positions = [...POSITIONS.values()].map((p) => {
+  const positions = book.positions.map((p) => {
     const currentPrice = priceOf(p.symbol) || p.avgEntryPrice;
     const cost = p.avgEntryPrice * p.quantity;
     const mv = currentPrice * p.quantity;
@@ -256,9 +252,7 @@ export async function getPaperAccountSummary(): Promise<PaperAccountSummary> {
     const unrealisedPnl = round2(mv - cost - p.totalFees);
     totalPnl += unrealisedPnl;
     const unrealisedPnlPct = cost > 0 ? round2((unrealisedPnl / cost) * 100) : 0;
-    // Raise a flag when a position crosses a fresh ±5% band (deduped inside the store). The in-memory
-    // store is the demo/single-user path (authed users read the persisted summary), so its flags
-    // belong to the shared demo feed.
+    // Raise a flag when a position crosses a fresh ±5% band (deduped inside the store). It goes in this same book.
     maybeFlagPositionMove(DEMO_OWNER, p.symbol, unrealisedPnlPct);
     return {
       ...p,
@@ -273,10 +267,10 @@ export async function getPaperAccountSummary(): Promise<PaperAccountSummary> {
 
   // Account P/L sums the fee-inclusive position P/L so the rollup reconciles with the rows.
   const unrealisedPnl = round2(totalPnl);
-  const analytics = computeTradeAnalytics(CLOSED.map((t) => t.realisedPnl));
+  const analytics = computeTradeAnalytics([...book.closed.map((t) => t.realisedPnl), ...book.older]);
   // Equity = starting cash + locked-in realised P/L + open unrealised P/L.
   const equity = round2(STARTING_PAPER_CASH + analytics.realisedPnl + unrealisedPnl);
-  snapshotEquity(equity);
+  snapshotEquity(book, equity);
   return withPriceSessions({
     positions: positions.sort((a, b) => b.marketValue - a.marketValue),
     totalInvested: round2(totalInvested),
@@ -284,11 +278,11 @@ export async function getPaperAccountSummary(): Promise<PaperAccountSummary> {
     unrealisedPnl,
     unrealisedPnlPct: totalInvested > 0 ? round2((unrealisedPnl / totalInvested) * 100) : 0,
     openPositions: positions.length,
-    fillCount,
+    fillCount: book.fills,
     startingEquity: STARTING_PAPER_CASH,
     equity,
     // Oldest -> newest for the sparkline (series stored newest-first).
-    equityCurve: [...EQUITY_SERIES].reverse().map((p) => p.equity),
+    equityCurve: book.line.length ? book.line.map((p) => p.equity).reverse() : [STARTING_PAPER_CASH],
     realisedPnl: analytics.realisedPnl,
     closedTrades: analytics.closedTrades,
     wins: analytics.wins,
@@ -302,9 +296,8 @@ export async function getPaperAccountSummary(): Promise<PaperAccountSummary> {
 }
 
 /**
- * A zero-state summary. Used when Supabase IS configured but the caller has no session: the
- * process-global in-memory store aggregates every operator's fills, so an anonymous caller in
- * a live deploy must get an empty account, never the shared store (cross-tenant leak).
+ * A zero-state summary: for a caller with no session on a site with accounts, and for a page drawn
+ * on the server of a site with none, which has no book to read.
  */
 export function emptyPaperAccountSummary(): PaperAccountSummary {
   return {

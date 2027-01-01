@@ -7,10 +7,11 @@
  * OWNER-SCOPED (security). The store was a single process-global array: on a multi-user deploy every
  * operator's proposals/fills landed in ONE feed, so any signed-in user read (and could mark-read)
  * another user's trading activity. Flags are now bucketed by owner (the user id when signed in, else
- * DEMO_OWNER), so listFlags/markAllRead/unreadCount only ever touch the caller's own flags. In-memory
- * per server process still (the demo path); per-user durability lands with the Supabase persistence
- * pass. Authenticated deploys already have the durable per-user path (dispatchNotificationEvent).
+ * DEMO_OWNER), so listFlags/markAllRead/unreadCount only ever touch the caller's own flags. A signed-in
+ * reader's are in memory per server process, beside the durable per-user path (dispatchNotificationEvent).
+ * DEMO_OWNER's are never kept here: they are in the book the reader's browser sent (device-book.ts).
  */
+import { deviceBook } from './device-book';
 import { deliverFlag } from './notify-delivery';
 
 /** The bucket on a site with no accounts. Where there are accounts, a visitor has no feed (alertOwner). */
@@ -46,7 +47,11 @@ const SEVERITY_OF: Record<FlagKind, FlagSeverity> = {
   info: 'info',
 };
 
+/** The caller's flags, to read. */
+const flagsOf = (owner: string): Flag[] => (owner === DEMO_OWNER ? deviceBook()?.flags : flagsByOwner.get(owner)) ?? [];
+
 function feedFor(owner: string): Flag[] {
+  if (owner === DEMO_OWNER) return flagsOf(owner);
   let feed = flagsByOwner.get(owner);
   if (!feed) {
     if (flagsByOwner.size > MAX_OWNERS) flagsByOwner.clear(); // bounded on a long-lived process
@@ -64,7 +69,8 @@ export function recordFlag(
   if (owner === null) return null;
   seq += 1;
   const flag: Flag = {
-    id: `flag-${seq}`,
+    // A device's flags come from more than one server, so the count alone is not one of a kind.
+    id: `flag-${Date.now()}-${seq}`,
     kind: input.kind,
     severity: input.severity ?? SEVERITY_OF[input.kind],
     message: input.message,
@@ -86,25 +92,26 @@ export function recordFlag(
  */
 export function maybeFlagPositionMove(owner: string, symbol: string, unrealisedPnlPct: number): void {
   const key = `${owner}:${symbol}`;
-  const bucket = Math.trunc(unrealisedPnlPct / 5); // ..., -1 (=-5..-10), 0 (=-5..5), 1 (=5..10)
-  if (Math.abs(bucket) < 1) {
-    lastMoveBucket.set(key, bucket);
-    return;
-  }
-  if (lastMoveBucket.get(key) === bucket) return;
-  lastMoveBucket.set(key, bucket);
+  const moves = owner === DEMO_OWNER ? deviceBook()?.moves : undefined;
+  if (owner === DEMO_OWNER && !moves) return;
+  const last = moves ? moves[symbol] : lastMoveBucket.get(key);
+  const bucket = Math.trunc(unrealisedPnlPct / 5) || 0; // ..., -1 (=-5..-10), 0 (=-5..5), 1 (=5..10)
+  if (last === bucket) return;
+  if (moves) moves[symbol] = bucket;
+  else lastMoveBucket.set(key, bucket);
+  if (bucket === 0) return;
   const dir = unrealisedPnlPct >= 0 ? 'up' : 'down';
   recordFlag(owner, { kind: 'position_move', symbol, message: `${symbol} paper position ${dir} ${unrealisedPnlPct.toFixed(1)}%` });
 }
 
 export function listFlags(owner: string, limit = 20): Flag[] {
-  return (flagsByOwner.get(owner) ?? []).slice(0, limit);
+  return flagsOf(owner).slice(0, limit);
 }
 
 export function unreadCount(owner: string): number {
-  return (flagsByOwner.get(owner) ?? []).filter((f) => !f.read).length;
+  return flagsOf(owner).filter((f) => !f.read).length;
 }
 
 export function markAllRead(owner: string): void {
-  for (const f of flagsByOwner.get(owner) ?? []) f.read = true;
+  for (const f of flagsOf(owner)) f.read = true;
 }
