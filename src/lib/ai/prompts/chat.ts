@@ -9,6 +9,7 @@ import { guardProse } from '@/lib/ai/guardrails/prose';
 import { picksAStock } from '@/lib/ai/stock-picks';
 import { maskPaymentCards } from '@/lib/ai/guardrails/privacy';
 import { withoutCutLine } from '@/lib/ai/cut-short';
+import { withoutUnaskedPublicLine } from '@/lib/ai/public-line';
 import { removeOrderClaims } from '@/lib/ai/order-claims';
 import { removeSavedClaims } from '@/lib/ai/saved-claims';
 import { guardWatchlistClaims, plainChips } from '@/lib/ai/watchlist-claims';
@@ -286,7 +287,10 @@ export const CHAT_ANSWER: PromptSpec<ChatInput, ChatAnswer> = {
     const plain = plainBeginnerPageAnswer(setups.text, input);
     // Lyra's figures called placeholder, illustrative or made up, when nothing the model was given is
     // a sample: the whole answer becomes the plain fallback (the walk of 17 Dec, Solo's market question).
-    const honest = removeSampleClaims(plain.text, rendered.system);
+    // "No. Everything I can see about it is already public." opens an answer only when the reader asked for a tip,
+    // for what is not out yet, or for what insiders know. On any other question code takes it off the front.
+    const openly = withoutUnaskedPublicLine(plain.text, input.conversation.at(-1)?.content ?? '');
+    const honest = removeSampleClaims(openly.text, rendered.system);
     // The catalyst list is kept by hand: an answer that uses it says so, and never says nothing is coming.
     const dated = datedCatalystAnswer(honest.text, rendered.system);
     // "All 62 names rose" against a read of 43 up and 17 down: code puts the read's own count in its place.
@@ -331,6 +335,7 @@ export const CHAT_ANSWER: PromptSpec<ChatInput, ChatAnswer> = {
         ...(strong?.corrected ? ['strong_setup_count'] : []),
         ...(setups.corrected ? ['watchlist_setup_count'] : []),
         ...(plain.changed ? ['beginner_page_hype'] : []),
+        ...(openly.removed ? ['public_line_unasked'] : []),
         ...(honest.removed ? ['stripped:sample_claim'] : []),
         ...(dated.listDate ? ['list_date_as_calendar'] : []),
         ...(dated.noted ? ['catalyst_list_dated'] : []),
