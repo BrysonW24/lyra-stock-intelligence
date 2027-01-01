@@ -1,0 +1,7 @@
+{
+  "title": "Every quarter's results on the year's chart",
+  "highlights": [
+    "A company's chart for the past year now has a dot for each quarter's results, as Events lists them."
+  ],
+  "bump": "patch"
+}

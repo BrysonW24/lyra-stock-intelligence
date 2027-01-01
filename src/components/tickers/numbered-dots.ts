@@ -7,9 +7,10 @@ import { whereADotSits, type ChartSessions } from '@/components/tickers/where-a-
  * The numbered dots on the stock page's price line, and the number each row under What is new starts with
  * (mockups/ticker-v3.html, "The dots"). Pure: it reads no clock.
  *
- * - The five newest items that have a place on the line. Where an item sits is `whereADotSits`; one it cannot place
+ * - Every quarter's results that have a place on the line, and the five newest of anything else. Where an item sits is `whereADotSits`; one it cannot place
  *   keeps its row and has no number.
- * - Dots too close to press one without the other share one, on the newest item's day, and their rows carry its number.
+ * - Dots too close to press one without the other share one, and their rows carry its number. It is on the results' day when
+ *   results are among them, so a quarter never loses its dot to a purchase beside it, and on the newest item's day when not.
  * - The dots are numbered from 1, the oldest, with none left out: a shared dot is one number.
  * - Numbers are worked out once, on the longest span, so a row's number does not change with the span. A shorter
  *   span shows the dots that fall in it.
@@ -61,16 +62,19 @@ export function numberDots(items: readonly NewItem[], longest: DoingView | undef
       const place = spot?.placed ? placeIn(longest, sessions.dates, spot.session) : -1;
       return spot?.placed && place >= 0 ? [{ item, session: spot.session, place }] : [];
     })
-    .sort((a, b) => b.place - a.place)
-    .slice(0, MOST);
-  // Newest first, each with the rows that share it.
+    .sort((a, b) => b.place - a.place);
+  const results = placed.filter(({ item }) => item.kind === 'results');
+  const others = placed.filter(({ item }) => item.kind !== 'results').slice(0, MOST);
+  // Each with the rows that share it. Results take their places first.
   const shared: Array<{ item: NewItem; session: string; place: number; ids: string[] }> = [];
-  for (const { item, session, place } of placed) {
-    const newer = shared[shared.length - 1];
-    if (newer && (newer.place - place) / (longest.own.length - 1) < TOO_CLOSE) newer.ids.push(item.id);
+  for (const { item, session, place } of [...results, ...others]) {
+    const apart = (dot: { place: number }) => Math.abs(dot.place - place) / (longest.own.length - 1);
+    const near = shared.filter((dot) => apart(dot) < TOO_CLOSE).sort((a, b) => apart(a) - apart(b))[0];
+    if (near) near.ids.push(item.id);
     else shared.push({ item, session, place, ids: [item.id] });
   }
-  const dots = shared.reverse().map(({ item, session }, index) => ({ number: index + 1, session, title: item.short ?? item.title, detail: detailOf(item, session), href: item.dotHref ?? item.href }));
+  shared.sort((a, b) => a.place - b.place);
+  const dots = shared.map(({ item, session }, index) => ({ number: index + 1, session, title: item.short ?? item.title, detail: detailOf(item, session), href: item.dotHref ?? item.href }));
   return { dots, rows: Object.fromEntries(shared.flatMap(({ ids }, index) => ids.map((id) => [id, index + 1]))) };
 }
 

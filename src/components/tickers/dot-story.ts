@@ -42,7 +42,7 @@ export interface DotStory {
   /** One sentence each. */
   foot: string[];
   source: { label: string; href: string };
-  /** What else shares this dot, newest first, because it would sit too close to have its own. */
+  /** What else shares this dot, results first and then the newest, because it would sit too close to have its own. */
   others: Array<{ id: string; title: string; when: string; href: string }>;
 }
 
@@ -108,7 +108,8 @@ export function dotStories(items: readonly NewItem[], { dots, rows }: NumberedDo
   const exchange = exchangeOf(symbol);
   return Object.fromEntries(
     dots.flatMap(({ number, session, title, href }) => {
-      const [item, ...others] = items.filter(({ id }) => rows[id] === number);
+      // The dot is on the results' day when results are among the rows that share it (`numberDots`).
+      const [item, ...others] = items.filter(({ id }) => rows[id] === number).sort((a, b) => Number(b.kind === 'results') - Number(a.kind === 'results'));
       if (!item) return [];
       const out = cameOut(item, exchange);
       const why = out && session > out.date ? `${isTradingDayOn(out.date, exchange) ? 'After the close' : 'The market was shut that day'}, so it sits on ${weekday(session)}.` : undefined;
