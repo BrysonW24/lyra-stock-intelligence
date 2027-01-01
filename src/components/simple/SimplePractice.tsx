@@ -26,6 +26,9 @@ export function SimplePractice({ account }: { account: PaperAccountSummary | nul
   // Not read is not "no trades yet".
   if (!account) return <SimpleSection title="Practice trading" icon={Bot} group="practice" sub="Could not be read just now" href="/paper-bot" linkLabel="Open practice trading" />;
   const hasTraded = account.fillCount > 0 || account.openPositions > 0;
+  const waiting = account.waiting?.length ?? 0;
+  // Nothing is bought yet, and it is not "no trades yet" either: the first one is waiting on its page.
+  if (!hasTraded && waiting) return <SimpleSection title="Practice trading" icon={Bot} group="practice" sub={`${waiting} pretend ${waiting === 1 ? 'order' : 'orders'} waiting`} href="/paper-bot" linkLabel="Open practice trading" />;
   if (!hasTraded) return <NoPracticeYet />;
   // Money in two currencies with no rate between them has no total, nor has an account with a sale whose result is not known.
   if (account.notCounted) {

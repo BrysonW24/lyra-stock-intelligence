@@ -749,7 +749,7 @@ async function openView(row: OpenRow, kept: OpenKept, now: Date): Promise<Practi
 
   let outcome: PracticeOpenView['outcome'];
   if (row.status === 'filled' && row.filled_at) {
-    const trade = await tradeOf(writer, row.id);
+    const trade = await kept.trade();
     if (trade === 'unread' || !trade) return 'unread';
     const since = sharesBecame(row.symbol, exchangeDay(new Date(row.filled_at), exchange), today, splitsOf) ?? 1;
     const costs = Number(trade.fees ?? 0);
