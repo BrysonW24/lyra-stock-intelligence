@@ -49,7 +49,7 @@ function Cell({ side, rows, none = false }: { side: string; rows: MaterialRole[]
   const first = rows[0];
   return (
     <span className="flex min-w-0 flex-wrap items-center gap-[4px] text-xs font-semibold text-ink-2">
-      <span className="sr-only">{`, ${side}: ${first ? rows.map((row) => row.name).join(', ') : none ? 'none in the reports read' : 'not known yet'}`}</span>
+      <span className="sr-only">{`, ${side}: ${first ? rows.map((row) => row.name).join(', ') : none ? 'none in the reports read' : 'not checked yet'}`}</span>
       {first ? <CompanyMark symbol={first.symbol} /> : none ? <Minus aria-hidden data-none size={20} strokeWidth={ICON.stroke} className="shrink-0 text-ink-3" /> : <NotRead />}
       {rows.length > 1 ? (
         <>
@@ -124,7 +124,7 @@ export function MaterialBoard({ sides }: { sides: MaterialSidesRead[] }) {
           </ul>
         </div>
         <p className="flex flex-wrap gap-x-[12px] gap-y-[4px] text-xs text-ink-2">
-          <Key icon={CircleDashed} tone="text-ink-3">Not known yet</Key>
+          <Key icon={CircleDashed} tone="text-ink-3">Not checked yet</Key>
           {sides.some((side) => side.noHedge) ? <Key icon={Minus} tone="text-ink-3">None in the reports read</Key> : null}
           <Key icon={Lock} tone="text-pending">Hedges: fixes a price ahead</Key>
         </p>
