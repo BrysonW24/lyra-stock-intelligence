@@ -150,6 +150,8 @@ const SCREENS: Screen[] = [
   { name: 'test-an-idea', path: '/visual-library/test-an-idea', only: ['alerts-on'] },
   // A goal message and what became of its idea, from made-up ones: drawn in full, words only, and a day with no company.
   { name: 'goal-message', path: '/visual-library/goal-message', only: ['alerts-on'] },
+  // The Telegram reads and an alert with a score, printed by the code that sends them: no page of the app shows a message.
+  { name: 'telegram-messages', path: '/visual-library/telegram-messages', only: ['alerts-on'], darkAt320: true },
   // Made-up contracts: on the real page they depend on the week.
   { name: 'this-weeks-contracts', path: '/visual-library/this-weeks-contracts?state=many', only: ['alerts-on'], darkAt320: true },
   { name: 'portfolio', path: '/portfolio', darkAt320: true },
