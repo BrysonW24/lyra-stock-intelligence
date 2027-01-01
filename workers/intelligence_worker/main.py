@@ -20,7 +20,7 @@ from typing import Any
 from urllib.parse import quote, urlsplit
 
 from workers.finnhub_http import skip_without_key
-from workers.intelligence_worker.company_names import MESSAGE_NAMES, SAME_COMPANY, Names, companies_from
+from workers.intelligence_worker.company_names import MESSAGE_NAMES, SAME_COMPANY, Names, companies_from, how_named, prepared
 from workers.intelligence_worker.hype_engine import build_hype_map, compute_hype_per_ticker
 from workers.intelligence_worker.news_provider import NewsCutShort, create_news_provider
 from workers.intelligence_worker.opening_outlet import name_openings
@@ -135,6 +135,7 @@ def run_intelligence_worker(settings: Settings, repo: SupabaseRepository, *, by_
         # Score sentiment and relevance
         companies = companies_from(tickers)
         scored_items = _score_news_items(all_news, companies)
+        names_past_the_cut(all_news, companies)
 
         # Persist to Supabase ONLY when the source is live (mirror events_worker). The demo
         # provider (used when FINNHUB_API_KEY is unset) returns FABRICATED items; persisting
@@ -226,6 +227,30 @@ def run_intelligence_worker(settings: Settings, repo: SupabaseRepository, *, by_
         }
 
 
+def names_past_the_cut(stories: list, companies: dict[str, Names]) -> dict[str, tuple[int, int, int]]:
+    """How many stories were sent for each company, how many name it as stored, and how many name it only past the cut.
+    Just the companies with a name lost to the cut, or with none of their stories naming them.
+
+    Names are looked for in the summary as stored, so a company named later is missed. This measures how often. The log
+    gets counts and never a story's words.
+    """
+    counts: dict[str, list[int]] = {}
+    for story in stories:
+        company = companies.get(story.symbol)
+        if company is None or story.symbol in SAME_COMPANY:
+            continue
+        kept = any(how_named(prepared(story.headline, story.summary), company, sent=True))
+        whole = kept or any(how_named(prepared(story.headline, story.whole_summary), company, sent=True))
+        count = counts.setdefault(story.symbol, [0, 0, 0])
+        count[0] += 1
+        count[1] += kept
+        count[2] += whole and not kept
+    found = {symbol: (sent, kept, past) for symbol, (sent, kept, past) in sorted(counts.items()) if past or not kept}
+    for symbol, (sent, kept, past) in found.items():
+        logger.info(f"{symbol}: {sent} stories sent, {kept} name it as stored, {past} only past the summary's cut")
+    return found
+
+
 def _score_news_items(
     news_items: list,
     companies: dict[str, Names] | None = None,
@@ -248,6 +273,7 @@ def _score_news_items(
             source_domain=item.source_domain,
             published_at=item.published_at,
             companies=companies,
+            sent_for=(item.symbol,),
         )
 
         # Create a record for each ticker match
@@ -745,8 +771,10 @@ def _compute_and_persist_hype(
         ticker_to_items = {SAME_COMPANY.get(symbol, symbol): [] for symbol in answered}
         # A story Finnhub gave for several companies is one story, so it is counted once for each it names.
         latest = {}
+        sent_for: dict[tuple, set[str]] = {}
         for item in news_items:
             key = (item.headline, item.source, _address(item.url))
+            sent_for.setdefault(key, set()).add(item.symbol)
             if key not in latest or item.published_at > latest[key].published_at:
                 latest[key] = item
         told: dict[tuple[str, str], list] = {}
@@ -758,6 +786,7 @@ def _compute_and_persist_hype(
                 source_domain=item.source_domain,
                 published_at=item.published_at,
                 companies=companies,
+                sent_for=sent_for[(item.headline, item.source, _address(item.url))],
             )
             for ticker, relevance, score in matches:
                 # Only a story that counts can stand for its copies, so the relevance is looked at first.

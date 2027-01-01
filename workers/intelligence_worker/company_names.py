@@ -9,6 +9,7 @@ A name counts in one of three ways:
   and S are also words;
 - its full name, or a short name checked here to mean the company and nothing else;
 - any other single word (Block, Snap, Workday) only beside its ticker or a legal ending: "Snap Inc", "Block (XYZ)".
+  Two such names (SENT_AND_NAMED) also count alone in a story Finnhub sent for that company.
 
 A name nobody has checked falls under the same rule as the contract matcher (one word needs eight letters and must
 not be an everyday word), so a longer list needs no change here. It may miss stories; it should not add wrong ones.
@@ -66,6 +67,13 @@ ALSO_PRINTED: dict[str, tuple[str, ...]] = {
     "ZM": ("Zoom Video Communications",),
 }
 
+# Names that are also ordinary words or another body's initials, so they never count alone in any story. In a story
+# Finnhub sent for that very company they do: its answer and the printed name are each weak, and together they are enough.
+SENT_AND_NAMED: dict[str, tuple[str, ...]] = {"MCHP": ("Microchip Technology",), "PTC": ("PTC",)}
+# Other companies that go by the same letters. A story that names one may call it just "PTC" further on, so in that story
+# the letters alone prove nothing. "PTC Inc" and "(NASDAQ: PTC)" still count.
+NAMESAKES: dict[str, re.Pattern[str]] = {"PTC": re.compile(r"\bptc (?:therapeutics|india|industries)\b|\bptct\b", re.IGNORECASE)}
+
 # Tickers that are no word and no other body's initials, so a headline's "PLTR stock falls" names the company.
 BARE_TICKERS = frozenset("""
     ABNB ADSK AFRM AKAM AMAT ANET ASML CDNS COHR CRWV CSCO CTSH DOCN ENTG ESTC FTNT GTLB INTC INTU KLAC LLY LRCX MCHP MELI MRVL
@@ -90,6 +98,7 @@ PHRASES = tuple(re.compile(phrase, re.IGNORECASE) for phrase in (
     r"\brobinhood foundation\b",
     r"\bsofi (?:stadium|tukker)\b",
     r"\btaiwan semiconductor industry\b",
+    r"\b(?:an?|new|this|latest|advanced|next-gen(?:eration)?) microchip technology\b(?!,? (?:inc|incorporated|corp|corporation)\b)",
     r"\buber[- ](?:bullish|bearish|rich|wealthy|cheap|luxury|cool)\b",
 ))
 
@@ -190,9 +199,12 @@ def _starts_as_a_name(printed: str, name: str) -> bool:
     return all(not known[0].isupper() or word[0].isupper() for word, known in zip(words, name.split(), strict=False))
 
 
-def how_named(text: str, company: Names) -> tuple[bool, bool]:
-    """(by its ticker, by its name) in text from `prepared`."""
+def how_named(text: str, company: Names, sent: bool = False) -> tuple[bool, bool]:
+    """(by its ticker, by its name) in text from `prepared`. `sent` is whether Finnhub gave the story for this company."""
+    namesake = NAMESAKES.get(company.symbol)
+    trusted = SENT_AND_NAMED.get(company.symbol, ()) if sent and not (namesake and namesake.search(text)) else ()
+    alone = (*company.alone, *trusted)
     by_name = any(
-        _starts_as_a_name(found.group(0), name) for name in company.alone for found in _alone(name).finditer(text)
+        _starts_as_a_name(found.group(0), name) for name in alone for found in _alone(name).finditer(text)
     ) or any(_beside(name, company.symbol).search(text) for name in company.beside)
     return _ticker(company.symbol).search(text) is not None, by_name
