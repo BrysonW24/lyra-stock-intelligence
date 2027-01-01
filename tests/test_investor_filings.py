@@ -111,24 +111,28 @@ def fake_get(url, timeout=60):
     return (CURRENT if "000000000126000002" in url else PREVIOUS).encode()
 
 
+def fake_post(jobs):
+    # Stub only the OpenFIGI transport so both tests exercise the real lookup contract.
+    return [{"data": [{"ticker": "T", "securityType": "Common Stock"}]} for _ in jobs]
+
+
 def test_a_new_filing_is_stored_with_its_real_dates_and_a_stored_quarter_is_not_read_again(monkeypatch):
     monkeypatch.setattr("workers.investor_filings.main.roster", lambda: [{"id": "m1", "cik": 1}])
-    post = lambda jobs: [{"data": [{"ticker": "T", "securityType": "Common Stock"}]} for _ in jobs]
-    monkeypatch.setattr("workers.investor_filings.main.figi_symbols", lambda c, p=None, classes=None: {x: "T" for x in c})
     client = Client()
-    assert run(client, fake_get, post)["written"] == 1
+    assert run(client, fake_get, fake_post)["written"] == 1
     row = client.written[0]
+    assert any(p.get("symbol_via") == "figi" for p in row["positions"])
     assert (row["filing_date"], row["period_end"], row["form"]) == ("2026-11-16", "2026-09-30", "13F-HR")
     again = Client(stored=[{"manager_id": "m1", "period_end": "2026-09-30", "accession": row["accession"], "positions": []}])
-    counts = run(again, fake_get, post)
+    counts = run(again, fake_get, fake_post)
     assert counts["written"] == 0 and counts["current"] == 1
 
 
 def test_an_amended_quarter_is_read_again_when_its_accession_changed(monkeypatch):
     monkeypatch.setattr("workers.investor_filings.main.roster", lambda: [{"id": "m1", "cik": 1}])
-    monkeypatch.setattr("workers.investor_filings.main.figi_symbols", lambda c, p=None, classes=None: {x: "T" for x in c})
     again = Client(stored=[{"manager_id": "m1", "period_end": "2026-09-30", "accession": "an-older-accession", "positions": []}])
-    assert run(again, fake_get, None)["written"] == 1
+    assert run(again, fake_get, fake_post)["written"] == 1
+    assert again.written[0]["accession"] == "0000000001-26-000002"
 
 
 def _table(rows):
