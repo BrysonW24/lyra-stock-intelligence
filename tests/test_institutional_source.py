@@ -34,3 +34,9 @@ def test_one_big_manager_does_not_dominate_each_manager_counts_once():
         _row("small", "2026-09-30", [{"symbol": "X", "shares": 150, "prev_shares": 100}]),  # +50%
     ]
     assert changes_by_symbol(rows) == {"X": 25.5}
+
+
+def test_fund_comparison_tail_does_not_change_sponsorship():
+    positions = [{"symbol": "X", "shares": 120, "prev_shares": 100},
+                 {"symbol": "Y", "shares": 0, "prev_shares": 70, "comparison_only": True}]
+    assert changes_by_symbol([_row("a", "2026-09-30", positions)]) == {"X": 20.0}

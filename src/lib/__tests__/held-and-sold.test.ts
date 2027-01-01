@@ -64,6 +64,16 @@ describe('the one return on Portfolio', () => {
     expect(facts).toContain('Index figures: Yahoo Finance, to 23 Dec 2026.');
   });
 
+  it('keeps the same return but drops the closing-price claim for a mix of prices', () => {
+    const now = new Date('2026-12-24T15:00:00Z');
+    const allClosed = read({ now, holdings: [held(), held({ symbol: 'TSM' })] });
+    const point = held({ symbol: 'TSM', scanned: false, priceBarDay: undefined, priceFinal: undefined, priceAsOf: '2026-12-23T20:30:00Z' });
+    const mixed = read({ now, holdings: [held(), point] });
+    expect(allClosed.facts).toContain('Your shares: prices at the last close, Wed 23 Dec, Yahoo Finance.');
+    expect(mixed.facts).toContain('Your shares: the prices on this page, Yahoo Finance.');
+    expect(mixed.figure).toEqual(allClosed.figure);
+  });
+
   it('keeps the price line of a name bought twice when only one purchase has a day', () => {
     const card = read({ holdings: [held(), held({ purchaseDate: null })], sold: sales() });
     expect(card.figure!.value).toBe('+50.0%');

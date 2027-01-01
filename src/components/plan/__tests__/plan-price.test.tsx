@@ -129,7 +129,7 @@ describe('no price', () => {
     pick('ZZZZQ');
     expect(await screen.findByText(NONE)).toBeTruthy();
     expect(screen.getByText("Lyra is using an example 10,000 in this share's currency.")).toBeTruthy();
-    expect(screen.getByRole('button', { name: /^Your limits/ }).textContent).toContain("10,000 example account in this share's currency");
+    expect(screen.getByRole('button', { name: /^Your limits/ }).getAttribute('aria-label')).toContain("10,000 example account in this share's currency");
     // Known, it takes its own sign and needs no words.
     pick('BHP.AX');
     expect(screen.getByText('Lyra is using an example A$10,000.')).toBeTruthy();

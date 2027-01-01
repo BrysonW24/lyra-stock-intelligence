@@ -9,6 +9,7 @@
  * The Python worker owns every number; this only reads them back.
  */
 import { cacheGet, cacheSet } from '@/lib/cache';
+import { stoppedModel } from '@/lib/models/standing';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { DEMO_QUEUE } from './demo';
 import type { EmergingWinnerQueue, EmergingWinnerResult, EWCompanyFacts } from './types';
@@ -97,6 +98,8 @@ async function newestFinishedRun(supabase: Client): Promise<FinishedRun> {
 export async function loadEmergingWinnerQueue(): Promise<EmergingWinnerQueue> {
   const supabase = await createSupabaseServerClient();
   if (!supabase) return DEMO_QUEUE;
+  const stopped = stoppedModel('emerging-winner');
+  if (stopped) return nothingToShow({ reason: 'stopped', on: stopped.on });
 
   try {
     const found = await newestFinishedRun(supabase);
@@ -107,6 +110,27 @@ export async function loadEmergingWinnerQueue(): Promise<EmergingWinnerQueue> {
     // One failed page, or a count that moved under the read, fails the whole read: a part of a run is never shown.
     if (!rows || rows.length !== count) return UNAVAILABLE;
     return { queue: rows.map((row) => row.payload), ...aboutRun(run, newest) };
+  } catch {
+    return UNAVAILABLE;
+  }
+}
+
+/**
+ * The same run with one company in its queue, for a name opened: the whole run comes to over 2 MB. The queue is empty
+ * when the run does not hold the name. `symbol` is a ticker in capitals, as the worker stores it.
+ */
+export async function loadEmergingWinnerName(symbol: string): Promise<EmergingWinnerQueue> {
+  const supabase = await createSupabaseServerClient();
+  if (!supabase) return { ...DEMO_QUEUE, queue: DEMO_QUEUE.queue.filter((company) => company.symbol === symbol) };
+  const stopped = stoppedModel('emerging-winner');
+  if (stopped) return nothingToShow({ reason: 'stopped', on: stopped.on });
+  try {
+    const found = await newestFinishedRun(supabase);
+    if (found.status === 'unavailable') return UNAVAILABLE;
+    if (found.status === 'none') return nothingToShow(found.empty);
+    const { data, error } = await supabase.from('emerging_winner_predictions').select('payload').eq('run_id', found.run.id).eq('symbol', symbol).limit(1);
+    if (error || !data) return UNAVAILABLE;
+    return { queue: (data as { payload: EmergingWinnerResult }[]).map((row) => row.payload), ...aboutRun(found.run, found.newest) };
   } catch {
     return UNAVAILABLE;
   }
@@ -124,11 +148,12 @@ const FACTS = 'symbol:payload->>symbol,archetype:payload->>archetype,market_cap:
 
 /**
  * The same run for the Model Lab's page. Its companies come to over 2 MB, and until a run starts the page only counts
- * them, so it is sent what it counts by (`waiting`) and the rest stays here. With no finished run, the illustrative set.
+ * them, so it is sent what it counts by (`waiting`) and the rest stays here. With no finished run, or the model stopped, the illustrative set.
  */
 export async function loadLabQueue(): Promise<EmergingWinnerQueue> {
   const supabase = await createSupabaseServerClient();
   if (!supabase) return DEMO_QUEUE;
+  if (stoppedModel('emerging-winner')) return DEMO_QUEUE;
   try {
     const found = await newestFinishedRun(supabase);
     if (found.status === 'unavailable') return UNAVAILABLE;

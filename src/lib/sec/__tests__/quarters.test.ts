@@ -296,3 +296,42 @@ describe('keeping the quarters', () => {
     expect(await keptQuarters(FIRST)).toBeNull();
   });
 });
+
+// Equal instants in different offsets cannot establish an original filing order.
+it('uses acceptance instants, not lexical offset text, for first reported sales', () => {
+  const a = fact('2025-01-01', '2025-03-31', 100, '2025-05-01', 'A-25-1', 'Q1');
+  const b = fact('2025-01-01', '2025-03-31', 90, '2025-05-01', 'A-25-2', 'Q1');
+  const next = fact('2025-04-01', '2025-06-30', 110, '2025-08-01', 'A-25-3', 'Q2');
+  const read = (times: Record<string, string>) => quarterlyFigures(company({ Revenues: [a, b, next] }), times);
+  expect(read({ 'A-25-1': '2025-05-01T13:00:00Z', 'A-25-2': '2025-05-01T09:00:00-04:00' }).map(q => q.periodEnd)).toEqual(['2025-06-30']);
+  expect(read({ 'A-25-1': '2025-05-01T13:00:00Z', 'A-25-2': '2025-05-01T08:00:00-04:00' })[0]?.sales)
+    .toMatchObject({ value: 90, accession: 'A-25-2' });
+  expect(read({ 'A-25-1': '2025-05-01T13:00:00Z', 'A-25-2': '2025-05-01T10:00:00-04:00' })[0]?.sales)
+    .toMatchObject({ value: 100, accession: 'A-25-1' });
+});
+
+it('keeps a matching original source stable and records a genuinely later same-day correction', () => {
+  const original = fact('2025-01-01', '2025-03-31', 100, '2025-05-01', 'A', 'Q1');
+  const repeated = { ...original, accn: 'B' };
+  const correction = { ...original, accn: 'C', form: '10-Q/A', val: 90 };
+  const clocks = { A: '2025-05-01T13:00:00Z', B: '2025-05-01T09:00:00-04:00', C: '2025-05-01T13:00:00.000001Z' };
+  const untimed = { ...repeated, form: '10-Q/A' };
+  for (const rows of [[untimed, original], [original, untimed]]) {
+    expect(quarterlyFigures(company({ Revenues: rows }), { A: clocks.A })[0]?.sales)
+      .toMatchObject({ value: 100, accession: 'A' });
+  }
+  for (const rows of [[original, repeated, correction], [correction, repeated, original]]) {
+    expect(quarterlyFigures(company({ Revenues: rows }), clocks)[0]?.sales)
+      .toMatchObject({ value: 100, accession: 'A', revisions: [{ value: 90, accession: 'C' }] });
+  }
+});
+
+it('withholds conflicting amounts when either clock is absent, unzoned, impossible or equivalent', () => {
+  const original = fact('2025-01-01', '2025-03-31', 100, '2025-05-01', 'A', 'Q1');
+  const other = { ...original, accn: 'B', val: 90 };
+  for (const time of ['', '2025-05-01T14:00:00', '2025-04-31T15:00:00Z', '2025-05-01T24:00:00Z', '2025-05-01T09:00:00.100000-0400']) {
+    for (const rows of [[original, other], [other, original]]) {
+      expect(quarterlyFigures(company({ Revenues: rows }), { A: '2025-05-01T13:00:00.100Z', B: time })).toEqual([]);
+    }
+  }
+});

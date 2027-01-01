@@ -39,6 +39,79 @@ async function waited(fetchImpl: FetchImpl) {
 }
 
 describe('contracts from a slow source', () => {
+  it('names a clipped search even after every company answered, including the kept and uncached paths', async () => {
+    const clipped = all[0]!;
+    const calls: number[] = [];
+    const fetchImpl: FetchImpl = async (_url, init) => {
+      calls.push(JSON.parse(String(init.body)).page);
+      return {
+        ok: true, status: 200,
+        json: async () => ({ results: [], page_metadata: { hasNext: nameIn(init) === clipped.recipient } }),
+      };
+    };
+    const expected = { recipientsSucceeded: all.length, readStatus: 'partial', truncatedRecipients: [clipped.symbol] };
+    expect(await resolveGovAwards({ fetchImpl })).toMatchObject(expected);
+    expect((await waited(fetchImpl)).result).toMatchObject(expected);
+    expect(await read(fetchImpl)).toMatchObject(expected);
+    expect(calls).toEqual(Array(2 * all.length).fill(1));
+  });
+
+  it('treats an unmarked full page conservatively and keeps verified hits within the award limit', async () => {
+    const fetchImpl: FetchImpl = async (_url, init) => ({
+      ok: true, status: 200,
+      json: async () => ({ results: Array.from({ length: 60 }, (_, i) => ({
+        'Award ID': 'ID-' + i, 'Recipient Name': i === 0 ? nameIn(init) : 'Other name', 'Award Amount': 500,
+      })) }),
+    });
+    const result = await resolveGovAwards({ fetchImpl });
+    expect(result.truncatedRecipients).toHaveLength(all.length);
+    expect(result.awards).toHaveLength(all.length);
+    const limited = await resolveGovAwards({ limit: 1, fetchImpl: async (_url, init) => ({
+      ok: true, status: 200,
+      json: async () => ({ page_metadata: { hasNext: false }, results: ['A', 'B'].map((id) => ({
+        'Award ID': id, 'Recipient Name': nameIn(init), 'Award Amount': 100,
+      })) }),
+    }) });
+    expect(limited.readStatus).toBe('complete');
+    expect(limited.foundCounts).toEqual(Object.fromEntries(all.map(({ symbol }) => [symbol, 2])));
+    expect(limited.awards).toHaveLength(all.length);
+  });
+
+  it('counts what a finished search found, kept and uncached, and gives no count for one that was cut short', async () => {
+    const of = (cut: boolean): FetchImpl => async (_url, init) => ({
+      ok: true, status: 200,
+      json: async () => ({ page_metadata: { hasNext: cut }, results: Array.from({ length: nameIn(init) === all[0]!.recipient ? 48 : 1 }, (_, i) => ({
+        'Award ID': `ID-${i}`, 'Recipient Name': nameIn(init), 'Award Amount': 500 - i,
+      })) }),
+    });
+    const cut = await resolveGovAwards({ fetchImpl: of(true) });
+    expect(cut).toMatchObject({ readStatus: 'partial', recipientsSucceeded: all.length });
+    expect(cut.truncatedRecipients).toHaveLength(all.length);
+    expect(cut.foundCounts).toBeUndefined();
+    for (const whole of [await resolveGovAwards({ fetchImpl: of(false) }), (await waited(of(false))).result, await read(of(false))]) {
+      expect(whole).toMatchObject({ readStatus: 'complete', foundCounts: { [all[0]!.symbol]: 48 } });
+      expect(Object.keys(whole.foundCounts!)).toHaveLength(1);
+      expect(whole.truncatedRecipients).toBeUndefined();
+      expect(whole.awards.filter(({ tickers }) => tickers[0] === all[0]!.symbol)).toHaveLength(3);
+    }
+  });
+
+  it('counts the contracts with nothing committed, once a record, and none for a search cut short or a disputed amount', async () => {
+    const link = (id: string) => ({ 'Award ID': id, generated_internal_id: `CONT_AWD_${id}` });
+    const of = (cut: boolean): FetchImpl => async (_url, init) => ({
+      ok: true, status: 200,
+      json: async () => ({ page_metadata: { hasNext: cut }, results: nameIn(init) !== all[0]!.recipient ? [] : [
+        { ...link('PAID'), 'Award Amount': 500 }, { ...link('ARGUED'), 'Award Amount': 400 }, { ...link('ARGUED'), 'Award Amount': 0 },
+        { ...link('NONE'), 'Award Amount': 0 }, { ...link('NONE'), 'Award Amount': 0 }, { ...link('BACK'), 'Award Amount': -20 }, { ...link('ABSENT') },
+      ].map((row) => ({ ...row, 'Recipient Name': nameIn(init) })) }),
+    });
+    expect((await resolveGovAwards({ fetchImpl: of(true) })).emptyCounts).toBeUndefined();
+    for (const whole of [await resolveGovAwards({ fetchImpl: of(false) }), (await waited(of(false))).result]) {
+      expect(whole.emptyCounts).toEqual({ [all[0]!.symbol]: 2 });
+      expect(whole.awards.every(({ amountUsd }) => amountUsd === null || amountUsd! > 0)).toBe(true);
+    }
+  });
+
   it('with nothing kept and no answer, says the read failed after eight seconds, never that there are none', async () => {
     const { result, ms } = await waited(silent);
     expect(ms).toBe(8_000);
@@ -55,8 +128,11 @@ describe('contracts from a slow source', () => {
     const { result } = await waited(slow(5_000));
     expect(result.readStatus).toBe('partial');
     expect(result.recipientsSucceeded).toBe(4);
+    expect(result.missingRecipients).toHaveLength(result.recipientsQueried - 4);
     await vi.advanceTimersByTimeAsync(40_000);
-    expect((await result.rest!).recipientsSucceeded).toBeGreaterThan(20);
+    const finished = await result.rest!;
+    expect(finished.recipientsSucceeded).toBeGreaterThan(20);
+    expect(finished.missingRecipients?.length ?? 0).toBe(finished.recipientsQueried - finished.recipientsSucceeded);
     const next = await waited(answers());
     expect(next.ms).toBe(0);
     expect(next.result.recipientsSucceeded).toBeGreaterThan(20);

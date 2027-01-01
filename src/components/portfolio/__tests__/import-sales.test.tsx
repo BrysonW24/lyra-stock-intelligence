@@ -60,7 +60,7 @@ it('sends the sales of ticked names only: none of one unticked or left out', asy
   // Three sentences on three lines.
   expect(said).toContain('The file sells more ZZD.AX than it shows bought.');
   expect(said).toContain('A sale Lyra has no purchase for is saved without one, and is in no gain or tax figure.');
-  expect(said).toContain('Import the earlier files to add the purchases.');
+  expect(said).toContain('To include earlier purchases, choose the purchase and sale files together.');
   // Unticking was the reader's own choice, so it is not called a failure.
   expect(said).not.toMatch(/ZZB|ZZC|could not be saved/);
 });
@@ -87,6 +87,52 @@ const STATEMENT = [
   'Trades,Header,DataDiscriminator,Asset Category,Currency,Symbol,Date/Time,Quantity,T. Price,C. Price,Proceeds,Comm/Fee,Basis,Realized P/L,MTM P/L,Code',
   'Trades,Data,Order,Stocks,AUD,ZZA,"2025-05-05, 10:30:00",-4,150,0,0,-6,0,0,0,O',
 ].join('\n');
+
+it('shows one live warning before Save when the same name is held and sold without its purchase', async () => {
+  await open(
+    { ...ok, held: ['ZZA.AX'], sales: { added: 1, already: 0, noPurchase: ['ZZA.AX'], lost: [] } },
+    STATEMENT, 'ZZA.AX', [{ symbol: 'ZZA.AX', quantity: 6, averageBuyPrice: 100 }],
+  );
+  const sale = screen.getByRole('checkbox', { name: /^ZZA\.AX/ });
+  const checkWarning = () => {
+    const warning = screen.getByRole('region', { name: 'Purchase cost warning' });
+    expect(warning.getAttribute('aria-live')).toBe('polite');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(warning.textContent).toContain('Purchase cost unknown for ZZA.AX');
+    expect(warning.textContent).not.toContain('ZZB.AX');
+    expect(warning.textContent).toContain('gains and tax figures');
+    expect(warning.textContent).toContain('choose the purchase and sale files together');
+    expect(screen.getAllByText(/Purchase cost unknown/)).toHaveLength(1);
+    expect(screen.queryByRole('status')).toBeNull();
+    const submit = screen.getByRole('button', { name: 'Save 2 names' });
+    expect(warning.compareDocumentPosition(submit) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(sent).toEqual({});
+  };
+  checkWarning();
+  fireEvent.click(sale);
+  expect(screen.queryByRole('region', { name: 'Purchase cost warning' })).toBeNull();
+  expect(screen.queryByText(/Purchase cost unknown/)).toBeNull();
+  expect(screen.getByRole('button', { name: 'Save 1 name' })).toBeTruthy();
+  fireEvent.click(sale);
+  checkWarning();
+  const result = await save();
+  expect(screen.queryByRole('region', { name: 'Purchase cost warning' })).toBeNull();
+  expect(screen.getByRole('status').textContent).toBe(result);
+  expect(result).toContain('Saved 1 sale from the file.');
+  expect(result).toContain('To include earlier purchases, choose the purchase and sale files together.');
+  expect(sent.sales).toMatchObject([{ symbol: 'ZZA.AX', quantity: 4, boughtOn: null, cost: null }]);
+  expect(JSON.parse(body).replace).toEqual([]);
+});
+
+it('uses the earlier purchase when a statement covers the buy, sale and remaining shares', async () => {
+  const purchase = 'Trades,Data,Order,Stocks,AUD,ZZA,"2025-02-03, 10:30:00",10,100,0,0,-10,0,0,0,O';
+  const history = STATEMENT.replace('Trades,Data,Order', `${purchase}\nTrades,Data,Order`);
+  await open({ ...ok, sales: { added: 1, already: 0, lost: [] } }, history);
+  expect(screen.queryByRole('region', { name: 'Purchase cost warning' })).toBeNull();
+  expect(screen.queryByText(/Purchase cost unknown/)).toBeNull();
+  expect(await save()).not.toMatch(/no purchase|sells more|Import the earlier/);
+  expect(sent.sales).toMatchObject([{ symbol: 'ZZA.AX', quantity: 4, boughtOn: '2025-02-03', cost: 404 }]);
+});
 
 it('lists a share once when the file shows it held and sold with no purchase, and sends its sale with that tick', async () => {
   await open({ ...ok, sales: { added: 1, already: 0, noPurchase: ['ZZA.AX'], lost: [] } }, STATEMENT);
@@ -119,20 +165,26 @@ it('says a file read before is counted once', async () => {
 });
 
 it.each([['the answer names them', { sales: { added: 0, already: 0, lost: ['ZZA.AX', 'ZZB.AX', 'ZZC.AX', 'ZZD.AX'] } }], ['the answer says nothing of them', {}]])(
-  'says the sales could not be saved and the holdings were, when %s',
+  'distinguishes a refusal from a missing acknowledgement when %s',
   async (_when, answer) => {
     await open({ ...ok, ...answer });
     const said = await save();
     // Four names were ticked and two of them have sales only, so two holdings is every one.
     expect(said).toContain('Saved 2 holdings.');
-    expect(said).toContain('Your sales of ZZA.AX, ZZB.AX, ZZC.AX, ZZD.AX could not be saved.Your holdings were.');
+    if ('sales' in answer) {
+      expect(said).toContain('Your sales of ZZA.AX, ZZB.AX, ZZC.AX, ZZD.AX could not be saved.Your holdings were.');
+      expect(screen.queryByRole('link', { name: 'View sales' })).toBeNull();
+    } else {
+      expect(said).toContain('Lyra couldn’t confirm the sales of ZZA.AX, ZZB.AX, ZZC.AX, ZZD.AX.');
+      expect(screen.getByRole('link', { name: 'View sales' }).getAttribute('href')).toBe('/portfolio/sold');
+    }
   },
 );
 
 it.each([['one was already held', { held: ['ZZA.AX'] }], ['one failed', { ok: false, failed: [{ symbol: 'ZZA.AX', reason: 'No.' }] }]])('does not say the holdings were saved when %s', async (_when, answer) => {
   await open({ ...ok, ...answer });
   const said = await save();
-  expect(said).toContain('could not be saved.');
+  expect(said).toContain('Check your saved sales before trying again.');
   expect(said).not.toContain('Your holdings were');
 });
 
@@ -235,7 +287,11 @@ it.each([
   ['the holdings, when they were already there', { held: ['ZZA.AX', 'ZZB.AX'], sales: { added: 1, already: 0, lost: [] } }, ['View holdings', 'Import another file']],
 ])('after no holding was saved, leads to %s', async (_where, answer, buttons) => {
   await open({ ...ok, ...answer, ok: !('failed' in answer) });
-  await save();
+  // When a save is unconfirmed the outcome cannot assert a saved count.
+  fireEvent.click(screen.getByRole('button', { name: /^save/i }));
+  const status = await screen.findByRole('status');
+  if ('checkHoldings' in answer) expect(status.textContent).not.toMatch(/Saved 0|ZZA\.AX was not saved/);
+  else expect(status.textContent).toMatch(/^Saved 0 (name|holding)s?\./);
   expect([...document.querySelectorAll('a, button')].map((action) => action.textContent)).toEqual(buttons);
 });
 
@@ -274,4 +330,77 @@ it('keeps in view a note that asks the reader to check something', async () => {
   await open(ok, file);
   const form = screen.getByRole('button', { name: /^save/i }).closest('form')!;
   expect(form.textContent).toContain('This file has no date column; rows are imported without a trade date.');
+});
+
+it.each([
+  'Lyra could not confirm this holding was saved, so check your portfolio before you try again.',
+  'Only part of this holding was replaced. Check it on your portfolio page.',
+])('does not label a holding as refused when it needs checking (%s)', async (reason) => {
+  await open({ ...ok, ok: false, checkHoldings: ['ZZA.AX'], failed: [
+    { symbol: 'ZZA.AX', reason },
+    { symbol: 'ZZB.AX', reason: 'Check the listing.' },
+  ] });
+  fireEvent.click(screen.getByRole('button', { name: /^save/i }));
+  const said = (await screen.findByRole('status')).textContent;
+  expect(said).toContain(reason);
+  expect(said).toContain('ZZA.AX');
+  expect(said).not.toMatch(/ZZA\.AX was not saved|Saved 0/);
+  expect(said).toContain('ZZB.AX was not saved. Check the listing.');
+  expect(screen.getByRole('button', { name: 'View holdings' })).toBeTruthy();
+});
+
+it('distinguishes sales that can be saved without a purchase from rows that cannot be saved', async () => {
+  await open({ ...ok, sales: { added: 4, already: 0, noPurchase: ['ZZD.AX'], lost: [] } });
+  expect(screen.getByText('Check before saving')).toBeTruthy();
+  expect(screen.getByText(/without a matching purchase/i)).toBeTruthy();
+  fireEvent.click(screen.getByRole('checkbox', { name: /ZZD\.AX/ }));
+  expect(screen.queryByText(/without a matching purchase/i)).toBeNull();
+});
+
+// Two sales have no shown purchase. Another row is genuinely omitted because its
+// trade date is unreadable. The UI must not collapse those two reasons into one.
+it('separates multiple unknown-purchase sales from an unrelated omitted trade', async () => {
+  const mixed = [
+    'Date,Reference,Type,Code,Quantity,Unit Price,Brokerage',
+    '04/05/2026,N1,S,ZZA.AX,-2,150,10',
+    '04/05/2026,N2,S,ZZB.AX,-3,80,10',
+    'not-a-date,N3,B,ZZC.AX,4,25,2',
+    '03/02/2025,N4,B,ZZD.AX,5,40,2',
+  ].join('\n');
+  await open(ok, mixed, 'Check before saving');
+  const missing = screen.getByText('Check before saving').parentElement!.textContent!;
+  const excluded = screen.getByText('Left out').parentElement!.textContent!;
+  expect(missing).toContain('ZZA.AX');
+  expect(missing).toContain('ZZB.AX');
+  expect(missing).not.toContain('ZZC.AX');
+  expect(excluded).not.toMatch(/ZZA|ZZB/);
+  expect(excluded).toContain('Line 4');
+  const visible = document.body.textContent ?? '';
+  expect(visible).toContain('Check before saving');
+  expect(visible).toContain('Left out');
+  expect(visible).toContain('ZZA.AX');
+  expect(visible).toContain('ZZB.AX');
+  expect(visible).toContain('ZZC.AX');
+  expect(visible).toContain('date');
+  // ZZD is a real, dated holding; the omitted Z Z C row must not make the
+  // whole file disappear or masquerade as an unknown-purchase sale.
+  expect(visible).toContain('ZZD.AX');
+});
+
+
+it('explains an unnumbered price conflict and links to the saved sales', async () => {
+  await open({ ...ok, sales: { added: 0, already: 0, lost: [], review: ['ZZA.AX'] } });
+  await save();
+  expect(await screen.findByText(/same date and quantity but a different price/)).toBeTruthy();
+  expect(screen.getByRole('link', { name: 'Check saved sales' }).getAttribute('href')).toBe('/portfolio/sold');
+  // View holdings is the one blue button there.
+  expect([...document.querySelectorAll('a, button')].filter((action) => action.className.includes('--lyra-brand-gradient')).map((action) => action.textContent)).toEqual(['View holdings']);
+});
+
+it('offers readback after a committed sale loses its response, even when an older client would see lost', async () => {
+  await open({ ...ok, sales: { added: 0, already: 0, lost: ['ZZC.AX'], uncertain: ['ZZC.AX'] } }, ALL_SOLD, 'ZZC.AX');
+  fireEvent.click(screen.getByRole('button', { name: 'Save 1 name' }));
+  expect(await screen.findByText(/couldn’t confirm the sales of ZZC.AX/)).toBeTruthy();
+  expect(screen.getByRole('link', { name: 'View sales' }).getAttribute('href')).toBe('/portfolio/sold');
+  expect(screen.queryByText(/could not be saved/)).toBeNull();
 });

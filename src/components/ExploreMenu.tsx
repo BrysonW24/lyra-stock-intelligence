@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useState, type MouseEvent, type ReactNode } from 'react';
 import { GitHubMark } from '@/components/GitHubMark';
-import { EmptyState, GroupLabel, ICON, IconTile, ListCard, PlainRow, TextAction } from '@/components/ScreenKit';
+import { EmptyState, GroupLabel, ICON, IconTile, ListCard, PlainRow, Tag, TextAction, type TagKind } from '@/components/ScreenKit';
 import { panelClass } from '@/lib/ui';
 import { ChevronDown, Megaphone, Pin, Search, SlidersHorizontal, Sparkles, type LucideIcon } from 'lucide-react';
 
@@ -23,8 +23,32 @@ export type ExploreItem = {
   gloss?: string;
   /** The name this page had before the plain one, so a search for it still finds the page. */
   was?: string;
+  /** Words people type when they are looking for what is on this page. Never shown: a search finds the page by them. */
+  find?: string;
 };
 export type ExploreBucket = { id: ExploreBucketId; label: string; icon: LucideIcon };
+
+/**
+ * Solo has no store, so some pages can never show anything real there, and the menu says which before the tap (v4-15).
+ * "Not on Solo": the page draws only a notice that it has nothing (its model, its history or its charts live in the
+ * store). "Example": the page draws only its own example set, which it marks as one. Read from each page's loader on
+ * 1 Jan 2027, and six of the loaders are held by solo-tags.test.tsx. Not here, on purpose: Calendar, Latest news,
+ * Smart Money and the briefing, whose answer depends on the copy (the public Solo site borrows two of them from main).
+ */
+export const ON_SOLO: Readonly<Record<string, 'Not on Solo' | 'Example'>> = {
+  '/twin': 'Not on Solo',
+  '/emerging-winners': 'Not on Solo',
+  '/world': 'Not on Solo',
+  '/flows': 'Not on Solo',
+  '/track-record': 'Not on Solo',
+  '/ipos': 'Example',
+  '/findings': 'Example',
+  '/intelligence': 'Example',
+  '/graph': 'Example',
+  '/models': 'Example',
+};
+/** "Example" in the amber every page marks its example with; "Not on Solo" in the kit's quiet tag for a thing that is off. */
+const SOLO_TAG: Record<(typeof ON_SOLO)[string], TagKind> = { Example: 'caution', 'Not on Solo': 'muted' };
 
 /** The laptop's right-hand column, as drawn. The others stand in the wider one at the left. */
 const RIGHT: ExploreBucketId[] = ['research', 'learn'];
@@ -65,11 +89,11 @@ function usePhone(): boolean {
   return phone;
 }
 
-/** Does this page answer the search? Its plain name, its old name, its bar name or its one-line note. */
+/** Does this page answer the search? Its plain name, its old name, its bar name, its one-line note or the words people type for it. */
 export function matchesPage(item: ExploreItem, query: string): boolean {
   const q = query.trim().toLowerCase();
   if (!q) return false;
-  return [item.label, item.was, item.short, item.gloss].some((text) => text?.toLowerCase().includes(q));
+  return [item.label, item.was, item.short, item.gloss, item.find].some((text) => text?.toLowerCase().includes(q));
 }
 
 type Props = {
@@ -83,9 +107,13 @@ type Props = {
   /** Opens Ask. Left out, a search does not offer it. */
   onAsk?: () => void;
   yourFeedback?: boolean;
+  /** A copy with no store: the pages in `ON_SOLO` carry their tag. */
+  solo?: boolean;
 };
 
-export function ExploreMenu({ items, buckets, isActive, pinned, onNavigate, onFeedback, onAsk, yourFeedback = false }: Props) {
+export function ExploreMenu({ items, buckets, isActive, pinned, onNavigate, onFeedback, onAsk, yourFeedback = false, solo = false }: Props) {
+  /** What a page's tile or row says about it on this copy, if anything. */
+  const markOf = (href: string) => (solo ? ON_SOLO[href] : undefined);
   const foot = yourFeedback ? [...FOOT, YOUR_FEEDBACK] : FOOT;
   const phone = usePhone();
   const [query, setQuery] = useState('');
@@ -106,6 +134,7 @@ export function ExploreMenu({ items, buckets, isActive, pinned, onNavigate, onFe
     <div className="grid grid-cols-2 gap-[8px] px-[16px] pb-[12px] pt-[12px] min-[375px]:max-[389px]:px-[12px]">
       {pages.map((item) => {
         const active = isActive(item.href);
+        const mark = markOf(item.href);
         return (
           <Link
             key={item.href}
@@ -126,7 +155,18 @@ export function ExploreMenu({ items, buckets, isActive, pinned, onNavigate, onFe
                 </span>
               )}
             </span>
-            <span className="min-w-0 max-w-full break-words text-sub font-semibold leading-[1.25] text-ink">{item.label}</span>
+            {mark ? (
+              // The tag stands under the name, so the name keeps the tile's width. It keeps to one line: at 375 wide
+              // "Not on Solo" fits with 4px to spare, and a scrollbar that takes that room left it on two lines.
+              <span className="flex min-w-0 max-w-full flex-col items-start gap-[4px]">
+                <span className="max-w-full break-words text-sub font-semibold leading-[1.25] text-ink">{item.label}</span>
+                <span data-solo-tag className="whitespace-nowrap">
+                  <Tag kind={SOLO_TAG[mark]}>{mark}</Tag>
+                </span>
+              </span>
+            ) : (
+              <span className="min-w-0 max-w-full break-words text-sub font-semibold leading-[1.25] text-ink">{item.label}</span>
+            )}
           </Link>
         );
       })}
@@ -177,9 +217,22 @@ export function ExploreMenu({ items, buckets, isActive, pinned, onNavigate, onFe
               {/* A tap on a page closes the menu, as a tile does. */}
               <div className="mt-[12px]" onClick={closeOnLink}>
                 <ListCard>
-                  {hits.map((item) => (
-                    <PlainRow key={item.href} name={item.label} second={item.was ? `was ${item.was}` : undefined} icon={item.icon} group={item.bucket} href={item.href} picked={isActive(item.href)} chevron />
-                  ))}
+                  {hits.map((item) => {
+                    const mark = markOf(item.href);
+                    return (
+                      <PlainRow
+                        key={item.href}
+                        name={item.label}
+                        second={item.was ? `was ${item.was}` : undefined}
+                        icon={item.icon}
+                        group={item.bucket}
+                        href={item.href}
+                        picked={isActive(item.href)}
+                        chevron
+                        tag={mark ? { label: mark, kind: SOLO_TAG[mark] } : undefined}
+                      />
+                    );
+                  })}
                   {footHits.map(({ label, icon, href, ask }) =>
                     href ? (
                       <PlainRow key={label} name={label} icon={icon} href={href} picked={isActive(href)} chevron />

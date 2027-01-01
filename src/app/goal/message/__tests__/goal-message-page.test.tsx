@@ -36,9 +36,14 @@ const show = async (day?: string) => render(await Page({ searchParams: Promise.r
 const words = () => document.body.textContent?.replace(/\u00a0/g, ' ') ?? '';
 
 beforeEach(() => {
+  vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://example.supabase.co');
+  vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', 'made-up');
   Object.assign(at, { data: { mode: 'supabase', portfolio: [], signals: [] }, user: { id: 'me' }, open: true, kept: EXAMPLE_PAST.map((row) => row.message), asked: [] });
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllEnvs();
+});
 
 describe('/goal/message', () => {
   it('opens the newest message, with the others under it', async () => {
@@ -76,6 +81,21 @@ describe('/goal/message', () => {
       expect(words()).toContain('Sign in to see your goal messages.');
       cleanup();
     }
+    expect(at.asked).toEqual([]);
+  });
+
+  it('in Solo, where there are no accounts, sends nobody to sign in and gives a way back', async () => {
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', '');
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', '');
+    Object.assign(at, { user: null, data: { mode: 'demo' } });
+    await show();
+    expect(words()).toContain('Solo does not send goal messages.');
+    expect(words()).not.toContain('Sign in');
+    const ways = screen.getAllByRole('link').map((link) => link.getAttribute('href'));
+    // Solo keeps no goal, so the notice leads Home.
+    expect(ways).toContain('/');
+    expect(words()).not.toContain('Your goal and everything on its page');
+    expect(ways).not.toContain('/auth/login');
     expect(at.asked).toEqual([]);
   });
 

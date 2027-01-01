@@ -5,7 +5,7 @@
  * Next's unbranded white error screen - the only truly unbranded surface in the app.
  * Deliberately dependency-light: an error boundary must not be able to crash itself.
  */
-import { RefreshCw, RotateCw } from 'lucide-react';
+import { RotateCw, TriangleAlert } from 'lucide-react';
 import { useEffect } from 'react';
 import { SystemMessage } from '@/components/SystemMessage';
 import { claimReload, fileIsGone, isChunkLoadError, UPDATED_BUTTON, UPDATED_HINT, UPDATED_TITLE } from '@/lib/chunk-reload';
@@ -24,13 +24,13 @@ export default function ErrorBoundary({ error, reset }: { error: Error & { diges
 
   // The one reload is spent (or impossible) and the page's files are still gone: say so, never "something broke".
   if (isChunkLoadError(error)) {
-    return <SystemMessage icon={RefreshCw} title={UPDATED_TITLE} line={UPDATED_HINT} action={{ label: UPDATED_BUTTON, icon: RotateCw, onClick: () => window.location.reload() }} />;
+    return <SystemMessage icon={RotateCw} title={UPDATED_TITLE} line={UPDATED_HINT} action={{ label: UPDATED_BUTTON, icon: RotateCw, onClick: () => window.location.reload() }} />;
   }
 
-  // As system-states.html: one plain line, Try again re-renders the page, Home stays as a quiet link.
+  // As system-states-v3.html: one plain line, Try again re-renders the page, Home stays as a quiet link.
   return (
     <SystemMessage
-      icon={RefreshCw}
+      icon={TriangleAlert}
       title="This page hit a problem"
       line="The rest of Lyra is working."
       action={{ label: 'Try again', icon: RotateCw, onClick: reset }}

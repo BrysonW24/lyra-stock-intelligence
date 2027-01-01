@@ -3,7 +3,7 @@
  * Row 634: insider Form 4 trades reach the ticker page for any US name, read from SEC EDGAR, not only
  * for names inside the emerging-winners scorecard. A non-US name says SEC holds nothing for it.
  */
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const store = new Map<string, unknown>();
@@ -40,10 +40,24 @@ const FORM4 = `<?xml version="1.0"?><ownershipDocument><nonDerivativeTable>
 const NOW = Date.parse('2026-12-13T00:00:00Z');
 
 describe('reading one Form 4', () => {
-  it('keeps open-market purchases and sales only, with shares, price and value', () => {
+  it('keeps reported purchases and sales only, with shares, price and value', () => {
     expect(parseForm4Trades(FORM4)).toEqual([
       { date: '2026-12-01', side: 'sell', shares: 1000, price_usd: 120.5, value_usd: 120500 },
       { date: '2026-12-02', side: 'buy', shares: 200, price_usd: 118, value_usd: 23600 },
+    ]);
+  });
+
+  it('rejects directions that contradict P or S and invalid trade amounts', () => {
+    const rows = [
+      tx('P', '10', '2', 'A'), tx('S', '4', '3', 'D'),
+      tx('P', '10', '2', 'D'), tx('S', '10', '2', 'A'),
+      tx('P', '-10', '2', 'A'), tx('S', '10', '-2', 'D'),
+      tx('P', 'Infinity', '2', 'A'), tx('S', '10', 'NaN', 'D'),
+      tx('P', '1e308', '1e308', 'A'),
+    ];
+    expect(parseForm4Trades(`<ownershipDocument>${rows.join('')}</ownershipDocument>`)).toMatchObject([
+      { side: 'buy', shares: 10, price_usd: 2, value_usd: 20 },
+      { side: 'sell', shares: 4, price_usd: 3, value_usd: 12 },
     ]);
   });
 
@@ -82,6 +96,40 @@ describe('reading SEC EDGAR for a ticker page', () => {
     expect(read.filings[0]!.transactions).toHaveLength(2);
     expect(read.notRead).toBe(0);
     expect(calls.some((url) => url.includes('CIK0001045810.json'))).toBe(true);
+  });
+
+  it.each([
+    { reason: 'issuer', issuer: '88', period: '2026-12-02', form: '4' },
+    { reason: 'period', issuer: '77', period: '2026-11-30', form: '4' },
+    { reason: 'amendment', issuer: '77', period: '2026-12-02', form: '4/A' },
+  ])('withholds an archive $reason conflict but keeps the separate filing and repeated lots', async ({ issuer, period, form }) => {
+    // Oldest first in submissions, newest first when fetched. Compare each document with its own row.
+    const recent = {
+      form: ['4', '4'], filingDate: ['2026-12-03', '2026-12-05'], reportDate: ['2026-12-01', '2026-12-02'],
+      accessionNumber: ['0000000077-26-000001', '0000000077-26-000002'], primaryDocument: ['own.xml', 'own.xml'],
+    };
+    const valid = 'https://www.sec.gov/Archives/edgar/data/77/000000007726000001/own.xml';
+    const lot = tx('P', '2', '10', 'A');
+    const fetchImpl: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url.endsWith('company_tickers.json')) return Response.json({ 0: { cik_str: 77, ticker: 'TEST' } });
+      if (url.includes('/submissions/')) return Response.json({ cik: 77, tickers: ['TEST'], filings: { recent } });
+      const good = url === valid;
+      return new Response(`<ownershipDocument>
+        <documentType>${good ? '4' : form}</documentType>
+        <periodOfReport>${good ? '2026-12-01' : period}</periodOfReport>
+        <issuer><issuerCik>${good ? '0000000077' : issuer}</issuerCik></issuer>
+        <reportingOwner><reportingOwnerId><rptOwnerCik>88</rptOwnerCik></reportingOwnerId></reportingOwner>
+        <nonDerivativeTable>${lot}${lot}</nonDerivativeTable>
+      </ownershipDocument>`);
+    };
+    const read = await readForm4FromSec('TEST', { nowMs: NOW, fetchImpl, spacingMs: 0 });
+    const buy = { date: '2026-12-01', side: 'buy', shares: 2, price_usd: 10, value_usd: 20 };
+    expect(read).toMatchObject({
+      status: 'available', filingsInWindow: 2, notRead: 1,
+      filings: [{ url: valid, filed: '2026-12-03', transactions: [buy, buy] }],
+    });
+    expect(await keptForm4Read('TEST')).toEqual(read);
   });
 
   it('never asks SEC about an ASX, Tokyo or London listing', async () => {
@@ -125,20 +173,47 @@ describe('the insider panel on a ticker page', () => {
         }}
       />,
     );
+    expect(screen.getByText('1 purchase and 1 sale in 90 days')).toBeTruthy();
+    const method = screen.getByText('Which trades count?').closest('details')!;
+    expect(method.open).toBe(false);
+    screen.getByText('Which trades count?').click();
+    expect(method.open).toBe(true);
     expect(screen.getByText(/Read from SEC EDGAR/)).toBeTruthy();
+    expect(screen.getByText(/Insiders can trade privately or on an exchange/)).toBeTruthy();
     expect(screen.getByText(/Sold 1,000 shares/)).toBeTruthy();
     expect(screen.getByText(/Bought 200 shares/)).toBeTruthy();
     expect(screen.getByRole('link', { name: /Source: SEC EDGAR Form 4/ }).getAttribute('href')).toBe('https://www.sec.gov/Archives/edgar/data/1/2/f.xml');
   });
 
-  it('says how many filings the scan did not read, and nothing when it read them all or never kept the count', () => {
+  it('announces two unchecked filings while preserving the dated SEC source link', () => {
+    render(<InsiderFilingsPanel read={{ status: 'available', origin: 'sec', predictedAt: '2026-12-13T00:00:00Z', notRead: 2,
+      filings: [{ filed: '2026-12-05', url: 'https://www.sec.gov/Archives/edgar/data/1/2/f.xml', read_at: '2026-12-13T00:00:00Z', transactions: parseForm4Trades(FORM4) }],
+    }} />);
+    const region = screen.getByRole('region', { name: 'Insider Form 4 trades' });
+    const warning = within(region).getByRole('status');
+    expect(warning.textContent).toMatch(/2 Form 4 filings? (?:were |not )?not checked|2.*filings.*not read/);
+    const source = within(region).getByRole('link', { name: /SEC EDGAR Form 4/ });
+    expect(source.getAttribute('href')).toBe('https://www.sec.gov/Archives/edgar/data/1/2/f.xml');
+    expect(within(region).getByText(/Filed 5 Dec 2026/)).toBeTruthy();
+  });
+
+  it('distinguishes incomplete, complete and unknown coverage', () => {
     const read = { status: 'available', origin: 'scan', predictedAt: '2026-12-13T00:00:00Z', filings: [] } as const;
     const { rerender } = render(<InsiderFilingsPanel read={{ ...read, filings: [], notRead: 3 }} />);
-    expect(screen.getByText('3 more Form 4 filings in the window were not read.')).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toContain('3 Form 4 filings were not checked.');
     rerender(<InsiderFilingsPanel read={{ ...read, filings: [], notRead: 0 }} />);
-    expect(screen.queryByText(/not read/)).toBeNull();
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(screen.getByText('No purchases or sales in 90 days.')).toBeTruthy();
     rerender(<InsiderFilingsPanel read={{ ...read, filings: [] }} />);
-    expect(screen.queryByText(/not read/)).toBeNull();
+    expect(screen.getByRole('status').textContent).toContain('didn’t record');
+    expect(screen.getByText('No purchases or sales in the filings checked.')).toBeTruthy();
+    expect(screen.queryByText('No purchases or sales in 90 days.')).toBeNull();
+  });
+
+  it('distinguishes an unavailable SEC read from an empty result', () => {
+    render(<InsiderFilingsPanel read={{ status: 'unavailable' }} />);
+    expect(screen.getByText(/couldn’t check the SEC filings/)).toBeTruthy();
+    expect(screen.queryByText(/found no purchases or sales/)).toBeNull();
   });
 
   it('tells a reader of a non-US name that Form 4 is a US filing', () => {

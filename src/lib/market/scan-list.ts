@@ -116,9 +116,11 @@ function rowFor(signal: SignalRow, stored: Stored, filed: CompanyValueRow | unde
 
 /**
  * The whole scan, in the order of the signal rows given (the ones the page already holds). A sample row and a row with
- * no price are left out. Null when the stored read failed, so a screen can say so and never draw an empty chart.
+ * no price are left out. Null when the stored prices or the company figures could not be read, so a screen can say so and
+ * never draw an empty chart. `needsFigures` false is for the map, whose words for a failed read are about prices alone: it
+ * counts each name with no figure instead.
  */
-export async function readScanList(signals: readonly SignalRow[], now = new Date()): Promise<ScanList | null> {
+export async function readScanList(signals: readonly SignalRow[], now = new Date(), needsFigures = true): Promise<ScanList | null> {
   try {
     const key = `${CACHE_KEY}:${threeMonthsBefore(now)}`;
     let stored = await cacheGet<Stored>(key);
@@ -131,6 +133,8 @@ export async function readScanList(signals: readonly SignalRow[], now = new Date
     const kept = stored;
     const shown = signals.filter((signal) => !signal.sample && signal.close > 0);
     const filed = await readCompanyValues();
+    // A failed read of these answers with no rows at all, and once stored there is never none.
+    if (needsFigures && Object.keys(filed).length === 0) return null;
     return { since: kept.since, rows: shown.map((signal) => rowFor(signal, kept, filed[signal.symbol], now)) };
   } catch {
     return null;

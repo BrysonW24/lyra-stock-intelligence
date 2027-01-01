@@ -15,12 +15,26 @@ const SHORT_GROUP: Record<string, string> = { Semiconductors: 'Chips', 'Cloud an
 export const shortGroup = (name: string): string => SHORT_GROUP[name] ?? name;
 
 /**
+ * A bar's name has 96px, and these five are wider than that. Each short form is the one Home or setup already uses,
+ * or a word of the full name. The pulse line has room for the full name, so it keeps it.
+ */
+const BAR_GROUP: Record<string, string> = {
+  'AI infrastructure': 'AI infra',
+  Cybersecurity: 'Cyber',
+  'Mega-cap platforms': 'Mega-cap',
+  'Consumer internet': 'Internet',
+  'Enterprise software': 'Enterprise',
+};
+export const barGroup = (name: string): string => BAR_GROUP[name] ?? shortGroup(name);
+
+/**
  * One sentence a line: which way most names went, then the group that led that way. A group is named
  * only when its own average went that way too, by the same flat band the up and down counts use, so a
  * group whose bar reads 0.0% never "led". With as many up as down no group is said to lead.
  */
 export function pulseLines(view: Pick<SessionView, 'up' | 'down' | 'flat' | 'groups'>): string[] {
   if (view.up + view.down + view.flat === 0) return [];
+  if (view.up + view.down === 0) return ['All measured moves were flat.'];
   if (view.up === view.down) return ['As many rose as fell.'];
   const rose = view.up > view.down;
   const lead = rose ? view.groups[0] : view.groups[view.groups.length - 1];

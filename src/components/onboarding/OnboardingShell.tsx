@@ -118,7 +118,7 @@ export function OnboardingShell({
                 aria-label={single ? 'Back to Lyra' : 'Go back'}
                 type="button"
               >
-                <ChevronLeft size={18} />
+                <ChevronLeft aria-hidden size={18} />
               </button>
             )}
             <BrandLogo size={24} showWordmark />
@@ -144,7 +144,7 @@ export function OnboardingShell({
 
       {/* Keep the question's left edge and width stable across every desktop step.
           A visual uses the second track; steps without one keep that track empty. */}
-      <main className="px-3 py-3 md:px-6 md:py-10">
+      <main data-follows-text className="px-3 py-3 md:px-6 md:py-10">
         <div className="mx-auto grid max-w-6xl items-start gap-8 lg:grid-cols-[1.05fr_0.95fr]">
           {/* Left column: form / content */}
           <div className="setup-question-column min-w-0 space-y-2.5 md:space-y-4">
@@ -162,7 +162,7 @@ export function OnboardingShell({
             </div>
             )}
 
-            <h1 className="text-lg font-semibold tracking-tight md:text-2xl">{stepInfo?.title}</h1>
+            <h1 data-setup-title className="text-lg font-semibold tracking-tight md:text-2xl">{stepInfo?.title}</h1>
             {notice}
 
             <div data-setup-action-region className="space-y-3 md:space-y-4">{children}</div>
@@ -182,7 +182,7 @@ export function OnboardingShell({
                   canGoBack ? 'text-ink-2 hover:text-ink' : 'cursor-not-allowed text-ink-dim'
                 }`}
               >
-                <ChevronLeft size={14} /> Back
+                <ChevronLeft aria-hidden size={14} /> Back
               </button>
               {canGoBack ? (
                 <span />
@@ -197,6 +197,8 @@ export function OnboardingShell({
           {/* Right column: visual */}
           {visual && (
             <div
+              // An example picture in a box of a set height, so its words keep their size.
+              data-keeps-size
               className={`terminal-panel items-center justify-center overflow-hidden lg:order-none lg:flex lg:h-auto lg:min-h-[420px] lg:rounded-panel lg:p-6 ${
                 mobileVisual ? 'order-first flex h-[120px] rounded-panel p-2' : 'hidden'
               }`}

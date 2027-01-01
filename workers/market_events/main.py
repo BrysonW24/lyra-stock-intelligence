@@ -17,6 +17,7 @@ from workers.market_events.names import daily_closes, detect_name
 from workers.market_events.scheduled import scheduled_events
 from workers.market_events.read import load_events
 from workers.stock_scanner.config import load_settings
+from workers.stock_scanner.ended_listings import still_listed
 from workers.stock_scanner.log_safety import describe_error
 from workers.stock_scanner.logger import get_logger
 from workers.stock_scanner.provenance_columns import upsert_with_provenance
@@ -101,7 +102,7 @@ def universe_symbols(client: Any) -> set[str]:
     from workers.stock_scanner.supabase_repo import every_row
 
     rows = every_row(lambda: client.table("stock_tickers").select("symbol").eq("is_active", True).eq("scan_enabled", True).order("symbol"))
-    return {row["symbol"] for row in rows}
+    return {row["symbol"] for row in still_listed(rows)}
 
 
 def name_events(client: Any, contract: dict[str, Any], now: datetime) -> list[dict[str, Any]]:

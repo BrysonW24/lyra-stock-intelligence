@@ -236,5 +236,6 @@ it('comes back from a stock\'s page to the dots, with the same one pressed', asy
 it('has no switch where Lyra\'s own scan is not running', async () => {
   await draw(null, { dots: undefined });
   expect(screen.queryByRole('radio', { name: 'Dots' })).toBeNull();
-  expect(text()).toContain('Every scanned name, by score');
+  // explore-radar-v3.html: with no day to name, the count sits under the title.
+  expect(text()).toContain('15 names, by score');
 });

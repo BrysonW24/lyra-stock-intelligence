@@ -1,0 +1,8 @@
+{
+  "title": "The economy pages give the right reason for no call",
+  "highlights": [
+    "When a figure is a saved reading or the RBA's copy, the page now says it did not come fresh from the ABS.",
+    "It used to say the figure could not be loaded, beside the figure itself."
+  ],
+  "bump": "patch"
+}

@@ -61,6 +61,8 @@ export interface GoalIdeaRows {
   /** Every stored filing, planned ones too: a correction can be the one that says a purchase was planned. */
   insiders: InsiderRow[] | null;
   sales: QuarterSales[] | null;
+  /** True only when the SEC sales cache read failed solely with typed store quota refusals. */
+  salesOverLimit?: boolean;
   /** Results dates still to come, with when each was read. */
   earnings: Array<Earning & { readAt: string | null }> | null;
   /** Every labelled setup, with its yardsticks: the same rows the Track Record tests. */
@@ -178,10 +180,19 @@ function insiderBuys(rows: InsiderRow[], symbols: ReadonlySet<string>, date: str
 }
 
 type Read = { [K in keyof GoalIdeaRows]: K extends 'priceSource' ? GoalIdeaRows[K] : NonNullable<GoalIdeaRows[K]> };
-const allRead = (rows: GoalIdeaRows): rows is Read =>
-  [rows.scans, rows.prior, rows.month, rows.companies, rows.insiders, rows.sales, rows.earnings, rows.outcomes, rows.labelledOn].every((part) => part !== null) &&
+const REQUIRED = ['scans', 'prior', 'month', 'companies', 'insiders', 'sales', 'earnings', 'outcomes', 'labelledOn'] as const;
+type IdeaSource = (typeof REQUIRED)[number] | 'yardsticks' | 'priceSource';
+
+/** Fixed source labels only. Never return row values, names or the underlying database error. */
+export function missingIdeaSources(rows: GoalIdeaRows): IdeaSource[] {
+  const missing: IdeaSource[] = REQUIRED.filter((part) => rows[part] == null);
+  if (rows.month === null && rows.priceSource === null) missing.push('priceSource');
   // Without the yardstick columns the market test can only answer "too early", which would hide a fail.
-  (!rows.outcomes!.length || rows.outcomes!.some((row) => row.scan_return_20d !== undefined && row.index_return_20d !== undefined));
+  if (rows.outcomes?.length && !rows.outcomes.some((row) => row.scan_return_20d !== undefined && row.index_return_20d !== undefined)) missing.push('yardsticks');
+  return missing;
+}
+
+const allRead = (rows: GoalIdeaRows): rows is Read => !missingIdeaSources(rows).length;
 
 /** The session the scan is from, and whether it is recent enough to tell a setup from. */
 function sessionOf(rows: Read) {
@@ -263,7 +274,7 @@ export function goalIdeas(rows: GoalIdeaRows): Idea[] | null {
       symbol,
       company: company.company_name!.trim(),
       industry: company.industry!.trim(),
-      price: close ? { value: close, change: believed(day!.change), source: priceSource!, on: session! } : null,
+      price: close ? { value: close, change: believed(day!.change), source: priceSource!, on: session!, at: new Date(lastBar).toISOString() } : null,
       reasons,
       risks,
       ...(growth === null || !growthSource ? { salesUnknown: true as const } : {}),

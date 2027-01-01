@@ -2,10 +2,11 @@ import { AppShell } from '@/components/AppShell';
 import { SupplyChainGraph } from '@/components/supply-chain/SupplyChainGraph';
 import { getDashboardData } from '@/lib/data';
 
-export const metadata = { title: 'Who supplies whom' };
+export const metadata = { title: 'Supply chains' };
 
 /**
- * explore-supply-chain.html: a theme's chain from demand down to the bottleneck. A link can name the
+ * explore-supply-chain-v3.html: a theme's chain from demand down to the bottleneck, and who sits at its tightest link,
+ * beside each other on a laptop. A link can name the
  * theme to open on: /supply-chain?theme=power-grid (Small Caps, See its value chain; Back from a link).
  */
 export default async function SupplyChainPage({ searchParams }: { searchParams?: Promise<{ theme?: string }> }) {
@@ -14,7 +15,7 @@ export default async function SupplyChainPage({ searchParams }: { searchParams?:
 
   return (
     <AppShell data={data}>
-      <div className="mx-auto max-w-3xl pb-28 xl:pb-6">
+      <div className="mx-auto max-w-3xl pb-28 xl:max-w-none xl:pb-6">
         <SupplyChainGraph initialSlug={theme} />
       </div>
     </AppShell>

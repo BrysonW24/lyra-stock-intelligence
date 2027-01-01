@@ -9,6 +9,8 @@ import { HowItIsDoingCard } from '../HowItIsDoingCard';
 import { doingViews } from '../how-it-is-doing';
 
 const mocks = vi.hoisted(() => ({ closes: vi.fn(), days: vi.fn(), refresh: vi.fn() }));
+// Its splits and dividends have their own tests, in share-marks.test.tsx: here it had none, and nothing leaves the machine.
+vi.mock('@/components/tickers/read-actions', () => ({ actionsForChart: async () => ({ currency: 'USD', dividends: [], splits: [], readAt: '2026-12-30T22:00:00Z' }) }));
 vi.mock('@/lib/market/daily-closes', () => ({ readDailyCloses: mocks.closes }));
 vi.mock('@/lib/market/day-bars', () => ({ readDayBars: mocks.days }));
 vi.mock('@/components/tickers/read-new', () => ({ readNewRows: async () => [] }));
@@ -34,10 +36,21 @@ const DOT = [{ number: 3, session: '2026-12-01', title: 'An officer bought', det
 const show = (days: DayBarsRead = read(DAYS)) => render(<HowItIsDoingCard symbol="NWR" indexName="S&P 500" views={VIEWS} candles={candlesFrom(days, DOT, NOW)} />);
 const pick = (name: string) => fireEvent.click(screen.getByRole('radio', { name }));
 
-beforeEach(() => { vi.clearAllMocks(); window.localStorage.clear(); });
+beforeEach(() => { vi.clearAllMocks(); window.localStorage.clear(); window.sessionStorage.clear(); });
 afterEach(cleanup);
 
 describe('the Line and Candles switch', () => {
+  it('says what a dot is on the candles: its row, or only the day where the page has no such row', () => {
+    const card = (rowsShown?: boolean) => render(<HowItIsDoingCard symbol="NWR" indexName="S&P 500" views={VIEWS} candles={candlesFrom(read(DAYS), DOT, NOW)} rowsShown={rowsShown} />);
+    const first = card();
+    pick('Candles');
+    expect(screen.getByText('Its row under What is new')).toBeTruthy();
+    first.unmount();
+    card(false);
+    expect(screen.getByText('What happened that day')).toBeTruthy();
+    expect(screen.queryByText('Its row under What is new')).toBeNull();
+  });
+
   it('opens on the line, and remembers candles on this device until the line is chosen again', () => {
     const first = show();
     expect(screen.getByRole('radio', { name: 'Line' }).getAttribute('aria-checked')).toBe('true');

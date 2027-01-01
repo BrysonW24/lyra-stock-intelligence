@@ -74,10 +74,10 @@ export function FigureSource({ id, asOf, sample = false, label, sourceText, fixe
           : 'group -m-[14px] grid h-11 w-11 shrink-0 place-items-center text-ink-3 transition hover:text-ink'}
       >
         {large ? (
-          <Info size={16} />
+          <Info aria-hidden size={16} />
         ) : (
           <span className="grid h-4 w-4 place-items-center rounded-full border border-line-strong group-hover:border-line-hair">
-            <Info size={10} />
+            <Info aria-hidden size={10} />
           </span>
         )}
       </button>

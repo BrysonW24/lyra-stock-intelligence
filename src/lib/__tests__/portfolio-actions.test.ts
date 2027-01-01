@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { computePortfolioActions, thresholdsForRisk } from '@/lib/portfolio-actions';
+import { computePortfolioActions, flagReason, thresholdsForRisk } from '@/lib/portfolio-actions';
 import type { PortfolioHolding } from '@/types/scanner';
 
 /** The gain and value behind a percentage on 1,000 paid: the loss mark works its own from these. */
@@ -34,6 +34,31 @@ describe('thresholdsForRisk', () => {
     expect(thresholdsForRisk('aggressive').cutLossPct).toBe(-12);
     expect(thresholdsForRisk('balanced').cutLossPct).toBe(-8);
     expect(thresholdsForRisk('aggressive').takeProfitPct).toBeGreaterThan(thresholdsForRisk('conservative').takeProfitPct);
+  });
+});
+
+describe('why a holding is flagged', () => {
+  const why = (over: Partial<PortfolioHolding>) => flagReason(mk(over)).join(' ');
+  it('gives the fall in the score that set it', () => {
+    expect(why({ riskState: 'elevated_risk', signalScore: 48, scoreDelta: -14 })).toBe('Its setup is weakening. Its score fell 14 to 48.');
+    expect(why({ riskState: 'invalidated', signalScore: 41, scoreDelta: -33 })).toBe('It was a strong setup. Its score fell 33 to 41.');
+  });
+
+  it('gives no figure for a change that is not known, or that goes the other way', () => {
+    for (const scoreDelta of [null, 0, 6]) {
+      expect(why({ riskState: 'elevated_risk', signalScore: 48, scoreDelta })).toBe('Its setup is weakening. Its score fell.');
+      expect(why({ riskState: 'invalidated', signalScore: 41, scoreDelta })).toBe('It was a strong setup. Its score fell too low to be one.');
+    }
+    expect(why({ riskState: 'elevated_risk', signalScore: null, scoreDelta: -14 })).toBe('Its setup is weakening. Its score fell.');
+  });
+
+  it('says a gain is over 20% only when it is, and nothing for a name with no flag', () => {
+    expect(why({ riskState: 'overextended', unrealisedPnlPercent: 31 })).toBe('It is up more than 20% on what you paid. It had also risen fast when last scored: RSI over 70.');
+    expect(why({ riskState: 'overextended', unrealisedPnlPercent: 18 })).toBe('');
+    expect(why({ riskState: 'overextended', unrealisedPnlPercent: Number.NaN })).toBe('');
+    // A share split not read yet, or not readable, can make the gain wrong.
+    for (const splitCheck of ['pending', 'failed'] as const) expect(why({ riskState: 'overextended', unrealisedPnlPercent: 31, splitCheck })).toBe('');
+    expect(why({ riskState: 'neutral', signalScore: 48, scoreDelta: -14 })).toBe('');
   });
 });
 

@@ -13,7 +13,7 @@ interface YourBookOnNameProps {
   lookAround?: boolean;
   /** Lots the signed-in book holds of this name (0 when none, and always 0 in Solo and for a visitor: read on the device). */
   heldLots: number;
-  /** The signed-in watchlist has a rule on this name. */
+  /** The name is on the signed-in watchlist. Being on it is all this says: the reader may have set no rule. */
   watching: boolean;
 }
 
@@ -24,7 +24,7 @@ const LINK = 'inline-flex min-h-11 items-center font-semibold text-accent underl
 
 /**
  * What the reader already has on this name, said where they are reading about it (board row 574): a
- * holding and a watch rule, each with the way to its own screen. No figure is printed: a share count
+ * holding and a watched name, each with the way to its own screen. No figure is printed: a share count
  * or level here could disagree with the screen it links to (an old count before its splits are read).
  */
 export function YourBookOnName({ symbol, mode, lookAround = false, heldLots, watching }: YourBookOnNameProps) {
@@ -66,7 +66,7 @@ export function YourBookOnName({ symbol, mode, lookAround = false, heldLots, wat
       ) : null}
       {watched ? (
         <p className={LINE}>
-          <span className={WORDS}>You have a watch rule on {symbol}.</span>{' '}
+          <span className={WORDS}>{symbol} is on your watchlist.</span>{' '}
           <Link href="/watchlist" className={LINK}>
             See it in Watchlist
           </Link>

@@ -39,6 +39,8 @@ export interface MoversStrip {
   flat: number;
   /** Scanned names whose move was not read. */
   unread: number;
+  /** Which names those are, A to Z. */
+  unreadNames: string[];
   dots: MoverDot[];
   /** The line runs from minus this to plus this, in percent. */
   end: number;
@@ -73,6 +75,7 @@ export function moversStrip(signals: readonly SignalRow[], own: ReadonlySet<stri
   });
   if (movers.length < ENOUGH_NAMES) return null;
 
+  const measured = new Set(movers.map(({ symbol }) => symbol));
   const end = endFor(movers);
   const at = (move: number) => 50 + (Math.max(-end, Math.min(end, move)) / end) * 50;
   const heights = new Map<number, number>();
@@ -95,6 +98,7 @@ export function moversStrip(signals: readonly SignalRow[], own: ReadonlySet<stri
     down: count('down'),
     flat: count('flat'),
     unread: real.length - movers.length,
+    unreadNames: real.map(({ symbol }) => symbol).filter((symbol) => !measured.has(symbol)).sort(),
     dots,
     end,
     past: movers.filter(({ move }) => Math.abs(move) > end).sort((a, b) => Math.abs(b.move) - Math.abs(a.move)),

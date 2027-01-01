@@ -5,6 +5,7 @@
  */
 import type { SupabaseLike } from '@/lib/subscribe-store';
 import { LEVEL_HELD, levelHold, type LevelHold } from '@/lib/alert-status';
+import { hasEndedBy } from '@/lib/ended-listings';
 import { RESEARCH_SUFFIX } from './templates';
 import { DEFAULT_NOTIFICATION_PREFERENCES } from './types';
 
@@ -99,7 +100,7 @@ const ONLY_SCANNED = 'A level is only checked on names Lyra scans.';
 /** Which of these Lyra scans, or null when that could not be read - then nothing is promised either way. */
 async function scanned(ctx: AccountContext, symbols: string[]): Promise<Set<string> | null> {
   const { data, error } = await ctx.client.from('stock_tickers').select('symbol').in('symbol', symbols).eq('is_active', true).eq('scan_enabled', true);
-  return error || !Array.isArray(data) ? null : new Set((data as { symbol: string }[]).map((row) => row.symbol));
+  return error || !Array.isArray(data) ? null : new Set((data as { symbol: string }[]).map((row) => row.symbol).filter((symbol) => !hasEndedBy(symbol, ctx.now.toISOString())));
 }
 
 async function level(ctx: AccountContext, args: string): Promise<string> {

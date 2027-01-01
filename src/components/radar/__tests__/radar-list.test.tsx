@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { upTheList } from '@/lib/market/up-the-list';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RadarList } from '@/components/radar/RadarList';
@@ -152,15 +153,110 @@ describe('coming back to the list', () => {
     window.history.replaceState(null, '', '/radar');
     expect(tickers(draw({ signals: [...level].reverse() }).container)).toEqual(order);
   });
+
+  it('puts a name with no volume read last on the volume sort, wherever the scan had it', async () => {
+    const read = [row('LOW', 90, 'strong_setup', { volumeRatio: 0.5 }), row('GAP', 80, 'no_signal', { volumeRatio: Number.NaN }), row('TOP', 70, 'no_signal', { volumeRatio: 3 }), row('MID', 60, 'no_signal', { volumeRatio: 1.2 })];
+    const order = ['/tickers/TOP', '/tickers/MID', '/tickers/LOW', '/tickers/GAP'];
+    for (const signals of [read, [...read].reverse(), [read[1]!, read[3]!, read[0]!, read[2]!]]) {
+      window.history.replaceState(kept('volume'), '', '/radar');
+      const view = draw({ signals });
+      await waitFor(() => expect(tickers(view.container)).toEqual(order));
+      view.unmount();
+    }
+  });
+
+  describe('by company size', () => {
+    afterEach(() => vi.unstubAllGlobals());
+    const words = () => [...document.querySelectorAll('[data-order-words] p')].map((line) => line.textContent);
+    /** The reference list: it answers for 40 names at most, whatever it is asked. Resolves `sizes` in US$ millions. Returns the reads of sizes alone. */
+    const reference = (sizes: Record<string, number>, answers: (part: number) => boolean = () => true) => {
+      let part = 0;
+      const asked = vi.fn(async (url: string) => {
+        const symbols = new URL(url, 'https://lyra.test').searchParams.get('symbols')!.split(',').slice(0, 40);
+        const tiers = Object.fromEntries(symbols.filter((symbol) => sizes[symbol]).map((symbol) => [symbol, { tier: sizes[symbol]! >= 200_000 ? 'mega' : 'small', marketCapUsdM: sizes[symbol] }]));
+        return { ok: answers(part++), json: async () => ({ tiers, usdPer: {} }) };
+      });
+      // The reading-list line under the list reads the score's own verdict once a page. That is not a read of sizes.
+      vi.stubGlobal('fetch', vi.fn(async (url: string) => (url.startsWith('/api/reference/stocks?') ? asked(url) : { ok: false, json: async () => ({ ok: false }) })));
+      return asked;
+    };
+
+    it('lists the largest first, then settles level names and names with no size by the score, and says so', async () => {
+      reference({ BIG: 900_000, TWA: 5_000, TWB: 5_000 });
+      window.history.replaceState(kept('size'), '', '/radar');
+      const { container } = draw({ signals: [row('NOA', 60, 'no_signal'), row('NOB', 90, 'strong_setup'), row('TWA', 40, 'no_signal'), row('TWB', 80, 'no_signal'), row('BIG', 10, 'no_signal')] });
+      await waitFor(() => expect(tickers(container)).toEqual(['/tickers/BIG', '/tickers/TWB', '/tickers/TWA', '/tickers/NOB', '/tickers/NOA']));
+      expect(words()).toEqual(['Names level on size, or with no size on file, go by the score, then A to Z.']);
+    });
+
+    it('knows the size of every name on a long list, not only the first 40 by ticker', async () => {
+      const long = Array.from({ length: 99 }, (_, at) => row(`N${String(at).padStart(2, '0')}`, 50, 'no_signal'));
+      const asked = reference(Object.fromEntries(long.map(({ symbol }, at) => [symbol, 1_000 + at])));
+      window.history.replaceState(kept('size'), '', '/radar');
+      const { container } = draw({ signals: long });
+      await waitFor(() => expect(tickers(container).slice(0, 3)).toEqual(['/tickers/N98', '/tickers/N97', '/tickers/N96']));
+      expect(asked).toHaveBeenCalledTimes(3);
+    });
+
+    it('uses no size at all when part of a long list did not answer', async () => {
+      const long = Array.from({ length: 50 }, (_, at) => row(`N${String(at).padStart(2, '0')}`, 50, 'no_signal'));
+      const asked = reference(Object.fromEntries(long.map(({ symbol }, at) => [symbol, 1_000 + at])), (part) => part === 0);
+      window.history.replaceState(kept('size'), '', '/radar');
+      const { container } = draw({ signals: long });
+      await waitFor(() => expect(asked).toHaveBeenCalledTimes(2));
+      await act(async () => {});
+      expect(tickers(container).slice(0, 2)).toEqual(['/tickers/N00', '/tickers/N01']);
+      expect(words()).toEqual(['Company sizes could not be read, so this is by the score, then A to Z.']);
+    });
+
+    it('still puts shares under US$5 first when no size could be read, and says both', async () => {
+      window.localStorage.setItem('lyra.preferences.v1', JSON.stringify({ capTiers: ['penny'] }));
+      reference({}, () => false);
+      const { container } = draw({ signals: SIGNALS.map((signal) => ({ ...signal, close: signal.symbol === 'BBB' ? 4.99 : 50 })) });
+      await waitFor(() => expect(words()).toEqual(['Company sizes could not be read.', 'US shares under US$5 are still first.', 'Each group goes by the score, then A to Z.']));
+      expect(tickers(container).slice(0, 2)).toEqual(['/tickers/BBB', '/tickers/HHH']);
+    });
+
+    it('is a list by score, and says so, when the reader kept their sizes first and has since cleared them', async () => {
+      const asked = reference({ AAA: 900_000 });
+      window.history.replaceState(kept('mine'), '', '/radar');
+      const { container } = draw();
+      await waitFor(() => expect(tickers(container)).toHaveLength(8));
+      expect(tickers(container)[0]).toBe('/tickers/HHH');
+      expect(words()).toEqual(['Ordered by the score from daily closes.', 'Names level on the score go A to Z.']);
+      expect(asked).not.toHaveBeenCalled();
+    });
+
+    it('says how the reader\'s own sizes are put first', async () => {
+      window.localStorage.setItem('lyra.preferences.v1', JSON.stringify({ capTiers: ['mega'] }));
+      reference({ BIG: 900_000, SML: 1_000 });
+      window.history.replaceState(kept('mine'), '', '/radar');
+      const { container } = draw({ signals: [row('NOA', 95, 'strong_setup'), row('SML', 90, 'strong_setup'), row('BIG', 10, 'no_signal')] });
+      await waitFor(() => expect(tickers(container)).toEqual(['/tickers/BIG', '/tickers/SML', '/tickers/NOA']));
+      expect(words()).toEqual(['Your sizes first, then the rest, then names with no size on file.', 'Each group goes by the score, then A to Z.']);
+    });
+  });
+
+  it('says which score the order is by, how many rows use the other one, and what settles a tie', () => {
+    const words = () => [...document.querySelectorAll('[data-order-words] p')].map((line) => line.textContent);
+    const daily = draw();
+    expect(words()).toEqual(['Ordered by the score from daily closes.', 'Names level on the score go A to Z.']);
+    daily.unmount();
+    draw({ signals: [row('HRS', 95, 'strong_setup', { scoredOn: undefined }), ...SIGNALS] });
+    expect(words()).toEqual(['Ordered by the score from daily closes.', '1 of 9 uses the hourly scan’s score instead.', 'Names level on the score go A to Z.']);
+  });
 });
 
 describe("Today's scan, drawn to its render", () => {
   it('opens on the six best scores, each row opening its name, and Show all lists the rest', () => {
     const { container } = draw();
     expect(screen.getByRole('heading', { level: 1, name: "Today's scan" })).toBeTruthy();
-    expect(screen.getByText('Every scanned name, by score')).toBeTruthy();
+    // explore-radar-v3.html: the count sits under the title, and the figure is how many are strong.
+    expect(screen.getByText('8 names, by score')).toBeTruthy();
     expect(screen.getByText('Scanned today')).toBeTruthy();
-    expect(screen.getByText('2 strong · 1 forming')).toBeTruthy();
+    const figure = screen.getByRole('region', { name: 'Setting up' });
+    expect(figure.textContent).toContain('2strong');
+    expect(within(figure).getByText('1 forming · 5 neither')).toBeTruthy();
     expect(tickers(container)).toEqual(['/tickers/HHH', '/tickers/GGG', '/tickers/FFF', '/tickers/EEE', '/tickers/DDD', '/tickers/CCC']);
     // Company and group share the second line; a name with no group shows its company alone.
     expect(screen.getByText('HHH Inc · Semiconductors')).toBeTruthy();
@@ -174,6 +270,24 @@ describe("Today's scan, drawn to its render", () => {
     fireEvent.click(screen.getByRole('button', { name: 'Show all 8' }));
     expect(tickers(container)).toHaveLength(8);
     expect(screen.queryByRole('button', { name: /^Show all/ })).toBeNull();
+  });
+
+  it('has Filter and sort right after the last chip, over the list, and still there when nothing matches', () => {
+    const { container } = draw();
+    const controls = () => within(container.querySelector<HTMLElement>('[data-list-controls]')!).getAllByRole('button').map((button) => button.textContent);
+    const all = ['All', 'Strong', 'Forming', 'Your list', 'Portfolio', 'Filter and sort'];
+    expect(controls()).toEqual(all);
+    const filter = screen.getByRole('button', { name: 'Filter and sort' });
+    const firstRow = container.querySelector('a[href="/tickers/HHH"], li > button')!;
+    expect(filter.compareDocumentPosition(firstRow) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // It is a way into the sheet and not one of the five choices.
+    expect(screen.getByRole('group', { name: 'Which names' }).contains(filter)).toBe(false);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Portfolio' }));
+    expect(tickers(container)).toEqual([]);
+    expect(controls()).toEqual(all);
+    fireEvent.click(screen.getByRole('button', { name: 'Filter and sort' }));
+    expect(screen.getByRole('dialog', { name: 'Filter and sort' })).toBeTruthy();
   });
 
   it('keeps the engine tags and the reader lists apart, and says so when nothing matches', () => {
@@ -196,8 +310,39 @@ describe("Today's scan, drawn to its render", () => {
     expect(within(chips).getByRole('button', { name: 'All' }).getAttribute('aria-pressed')).toBe('true');
   });
 
+  const paired = (signal: SignalRow, from = '2026-12-10'): SignalRow => ({
+    ...signal,
+    scoredDay: '2026-12-11',
+    dailyComparison: { symbol: signal.symbol, from, to: '2026-12-11', before: signal.scoreBreakdown },
+  });
+
+  it('ranks only measured changes and keeps new, missing and stale rows out of the rise filter', () => {
+    const signals = [
+      row('NEW', 99, 'strong_setup', { scoreDelta: null, dailyComparison: null }),
+      paired(row('GAP', 83, 'strong_setup', { scoreDelta: 23 }), '2026-12-09'),
+      row('MISS', 72, 'watchlist_setup', { scoreDelta: 12, dailyComparison: null }),
+      paired(row('OK', 68, 'watchlist_setup', { scoreDelta: 8 })),
+      paired(row('DOWN', 51, 'no_signal', { scoreDelta: -1 })),
+    ];
+    const { container } = draw({ signals });
+    expect(tickers(container)[0]).toBe('/tickers/NEW');
+    fireEvent.click(screen.getByRole('button', { name: 'Filter and sort' }));
+    const sort = within(screen.getByRole('dialog', { name: 'Filter and sort' }));
+    fireEvent.click(sort.getByRole('radio', { name: 'Biggest score change' }));
+    fireEvent.click(sort.getByRole('button', { name: 'Show 5 names' }));
+    expect(tickers(container)).toEqual(['/tickers/OK', '/tickers/DOWN', '/tickers/GAP', '/tickers/MISS', '/tickers/NEW']);
+    fireEvent.click(screen.getByRole('button', { name: 'Filter and sort' }));
+    const filter = within(screen.getByRole('dialog', { name: 'Filter and sort' }));
+    fireEvent.click(filter.getByRole('button', { name: 'Score up 8 or more' }));
+    fireEvent.click(filter.getByRole('button', { name: 'Show 1 name' }));
+    expect(tickers(container)).toEqual(['/tickers/OK']);
+  });
+
   it('filters and sorts in one sheet, where Show is the one gradient button', () => {
-    const { container } = draw();
+    const { container } = draw({ signals: SIGNALS.map((signal) => ({
+      ...signal, scoredDay: '2026-12-11',
+      dailyComparison: { symbol: signal.symbol, from: '2026-12-10', to: '2026-12-11', before: signal.scoreBreakdown },
+    })) });
     fireEvent.click(screen.getByRole('button', { name: 'Filter and sort' }));
     const sheet = screen.getByRole('dialog', { name: 'Filter and sort' });
     expect(within(sheet).getAllByRole('button').filter((button) => button.closest('[role="group"]')?.getAttribute('aria-label') === 'Show only').map((chip) => chip.textContent)).toEqual([
@@ -392,5 +537,64 @@ describe('Up the list', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Filter and sort' }));
     fireEvent.click(screen.getByRole('radio', { name: 'Ticker, A to Z' }));
     expect(row()).toBeNull();
+  });
+});
+
+describe('the chart and the current Radar list', () => {
+  const dates = ['2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11'];
+  const names = [...'ABCDEFGHIJ'];
+  const snapshot = names.map((symbol, i) => ({ symbol, score: 90 - i * 5 }));
+  const signals = snapshot.map(({ symbol, score }, i) => row(symbol, score, i < 2 ? 'strong_setup' : 'no_signal'));
+  const history = (missed: number) => snapshot.map(({ symbol, score }, i) => ({
+    symbol,
+    days: dates.filter((_, j) => i >= missed || j !== 2).map(day => ({ day, score })),
+  }));
+  const openChart = async (list: ReturnType<typeof upTheList>) => {
+    const { container } = await act(async () => draw({ signals, topEight: Promise.resolve(list) }));
+    fireEvent.click(screen.getByRole('button', { name: 'Show all 10' }));
+    expect(screen.getByText('Compare stocks with scores at all five closes')).toBeTruthy();
+    await act(async () => { fireEvent.click(screen.getByText('Up the list')); });
+    return container;
+  };
+
+  it.each([0, 1, 2])('names the comparison when %i leaders lack Wednesday scores', async (missed) => {
+    const container = await openChart(upTheList(history(missed)));
+    expect(tickers(container).slice(0, 8)).toEqual(names.slice(0, 8).map(s => '/tickers/' + s));
+    const chart = screen.getByRole('img', { name: /scored at all five closes/i });
+    expect(chart.getAttribute('aria-label')).toContain('1 ' + names[missed] + ' ' + (90 - 5 * missed));
+    expect(screen.getByText(/scored at all five closes/i)).toBeTruthy();
+    names.slice(0, missed).forEach(name => expect(chart.querySelector('[data-line="' + name + '"]')).toBeNull());
+    if (missed) expect(chart.getAttribute('aria-label')).toContain(names.slice(0, missed).join(', '));
+    fireEvent.click(within(screen.getByRole('group', { name: 'Which names' })).getByRole('button', { name: 'Strong' }));
+    expect(tickers(container)).toEqual(['/tickers/A', '/tickers/B']);
+    expect(screen.getByText(/List filters don’t change this chart/)).toBeTruthy();
+    expect(screen.getByText('The scores on the right are for the last close shown.')).toBeTruthy();
+    expect(screen.getByRole('img', { name: /scored at all five closes/i })).toBe(chart);
+  });
+
+  it('keeps ticker order for tied scores and excludes a name with no score', async () => {
+    const rows = history(0);
+    rows[1]!.days[4]!.score = 90;
+    rows[9]!.days = [];
+    await openChart(upTheList(rows.reverse()));
+    expect(screen.getByRole('img', { name: /scored at all five closes/i }).getAttribute('aria-label')).toContain('1 A 90, 2 B 90');
+    expect(screen.getByText(/1 name left out.*J/)).toBeTruthy();
+  });
+
+  it('keeps the changed membership in the spoken account', async () => {
+    const rows = history(0);
+    rows[8]!.days[0]!.score = 91;
+    await openChart(upTheList(rows));
+    const chart = screen.getByRole('img', { name: /scored at all five closes/i });
+    expect(chart.getAttribute('aria-label')).toContain('I left after Monday');
+    expect(chart.querySelector('[data-dot-of="I"]')).toBeTruthy();
+    expect(within(chart).queryByText(/^I [0-9]/)).toBeNull();
+    expect(within(chart).getByText('H 55')).toBeTruthy();
+  });
+
+  it.each([history(3), history(0).map(r => ({ ...r, days: r.days.slice(0, 4) })), history(0).map(r => ({ ...r, days: [] }))].map(rows => ({ rows })))('withholds the comparison on incomplete inputs %#', async ({ rows }) => {
+    await openChart(upTheList(rows));
+    expect(screen.getByText('Not drawn')).toBeTruthy();
+    expect(document.querySelector('[data-up-the-list]')).toBeNull();
   });
 });

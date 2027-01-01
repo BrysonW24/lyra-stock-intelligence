@@ -100,17 +100,20 @@ interface Query extends PromiseLike<{ data: unknown; error: unknown }> {
   limit(count: number): Query;
 }
 
+/** Every scanned company's industry in SEC's own code and words. Null when the read did not come back. */
+export async function readIndustries(db: FactsDb): Promise<IndustryRow[] | null> {
+  const { data, error } = await (db.from('company_facts') as Query).select('symbol,value,read_at').eq('fact', 'sits').limit(1000);
+  return error || !Array.isArray(data) ? null : (data as IndustryRow[]);
+}
+
 /** One small read of every scanned company's industry. 'unread' when it did not come back. */
 export async function readSizeRank(db: FactsDb | null, symbol: string, tickers: readonly Scanned[], signals: readonly Priced[], now = new Date()): Promise<RankAnswer | 'unread'> {
   if (!db) return 'unread';
   try {
-    const [industries, values] = await Promise.all([
-      (db.from('company_facts') as Query).select('symbol,value,read_at').eq('fact', 'sits').limit(1000),
-      readCompanyValues(),
-    ]);
+    const [industries, values] = await Promise.all([readIndustries(db), readCompanyValues()]);
     // The sizes answer a failed read with no rows at all, and once stored there is never none.
-    if (industries.error || !Array.isArray(industries.data) || Object.keys(values).length === 0) return 'unread';
-    return rankBySize(symbol, tickers, signals, industries.data as IndustryRow[], values, now);
+    if (!industries || Object.keys(values).length === 0) return 'unread';
+    return rankBySize(symbol, tickers, signals, industries, values, now);
   } catch {
     return 'unread';
   }

@@ -25,9 +25,22 @@ export default function PrivacyPage() {
         <p>Account details you provide at sign-up: email address and display name.</p>
         <p>Preferences you set: profile/onboarding answers, base currency, dashboard settings, and any optional community membership flag.</p>
         <p>Company sizes you tick at setup and your ticks at the one-time check-in (both optional), to shape what Lyra tells you about. Kept with your account and in your data export; without an account, only in your browser.</p>
-        <p>Data you enter: your portfolio holdings and watchlist items, including the date you set a price level on one, and, if you write them, your plan for a holding (reason, price level, review date) and your reason for a trade. Those notes are kept in your account where that is switched on, and otherwise only on your device. Other users cannot read them. The people who run Lyra can read the ones kept in your account, to run the service.</p>
+        <p>Data you enter: your portfolio holdings and watchlist items, including the date you set a price level on one, and, if you write them, your plan for a holding (reason, price level, review date), your reason for a trade, and your check-ins on a holding (how confident you said you were from 1 to 5, the day, and why). Those notes are kept in your account where that is switched on, and otherwise only on your device. Other users cannot read them. The people who run Lyra can read the ones kept in your account, to run the service. Your reason in a check-in is matched to company facts in your browser, and is not sent to an AI model.</p>
+        <p>
+          The history of your holdings, once it is switched on.
+          <br />
+          Each time you add, correct, close or remove a holding in your account, Lyra keeps what the purchase said before and after, and when it changed.
+          <br />
+          That is the share, how many, what you paid, the fee, the day you bought, the currency and whether you still hold it.
+          <br />
+          The old figures stay after you correct or remove the holding, until you delete your account, and they are in your data export.
+          <br />
+          They cannot be changed or removed one at a time.
+          <br />
+          Other users cannot see them; the people who run Lyra can, to run the service.
+        </p>
         <p>Pretend trades, if you make one: the share, how many, the price, the fee, the time, your stop and target, your reason if you type one, which screen you came from, what Lyra&apos;s reading of the share was, and how it did in the weeks after. They are kept in your account until you delete it, and they are in your data export. Other users cannot see them; the people who run Lyra can, to run the service. Lyra does not send them to an AI model.</p>
-        <p>In Solo your book is saved in your browser, not on our server. Setup, the add-holding and watch rule forms, the broker file import and adding a suggested name to your watchlist save there; your entries are not sent to our server to be saved. A ticker you add is sent to look up its price. Without an account, Lyra does not send its own events for your setup steps or for the tickers and themes you open. The usage analytics under What we collect still run. In Solo, the last 30 tickers you opened or searched are also kept in this browser for up to 90 days; you can switch that off or delete it under Account. The Daily brief is a Home widget. It is off unless you add it, or you had arranged the old Full view and left it showing. While it is on Home, it also sends our server a summary of your book when it opens: your gain or loss in percent, names from your holdings and watchlist, and how far a watched name is from your target. With your own AI key it goes on to that model; the free model gets it only if you ask for the brief with Include my book switched on. The chat sends your book to our server and on to the AI model that answers; with the free model it does so only when you switch on Include my book. Confirming a holding, a watchlist name or a trade the chat offers to save keeps it on this device, without sending the entry again. Your trade log is saved there too. A trade you log in the chat is sent to our server, where code tries to read it. If the code can read it, the trade goes to an AI model only if you use your own key or turn on Include my book. Anything else you type in the chat, including a trade the code cannot read, is a message to the AI. To price your book and show dividends and splits, your browser sends our server the tickers you hold, up to 30 per request, with no name, account, quantity, price or date. Opening a signal, or a trade in your journal, sends that one ticker the same way. Our server does not save these requests to a database or tie them to you; it asks Yahoo Finance for the same tickers, keeps each ticker&apos;s price for up to 6 hours so the next request is quicker, and counts requests by network address for a short time to limit abuse. Our hosting provider keeps request logs that record the address and time. Opening a ticker&apos;s own page, in Solo too, sends that ticker to our server as part of the page address, which server logs can record.</p>
+        <p>In Solo your book is saved in your browser, not on our server. Setup, the add-holding and watch rule forms, the broker file import and adding a suggested name to your watchlist save there; your entries are not sent to our server to be saved. A ticker you add is sent to look up its price. Without an account, Lyra does not send its own events for your setup steps or for the tickers and themes you open. The usage analytics under What we collect still run. In Solo, the last 30 tickers you opened or searched are also kept in this browser for up to 90 days; you can switch that off or delete it under Account. The Daily brief is a Home widget. It is off unless you add it, or you had arranged the old Full view and left it showing. While it is on Home, it also sends our server a summary of your book when it opens: your gain or loss in percent, names from your holdings and watchlist, and how far a watched name is from your target. With your own AI key it goes on to that model; the free model gets it only if you ask for the brief with Include my portfolio switched on. The chat sends your book to our server and on to the AI model that answers; with the free model it does so only when you switch on Include my portfolio. Confirming a holding, a watchlist name or a trade the chat offers to save keeps it on this device, without sending the entry again. Your trade log is saved there too. A trade you log in the chat is sent to our server, where code tries to read it. If the code can read it, the trade goes to an AI model only if you use your own key or turn on Include my portfolio. Anything else you type in the chat, including a trade the code cannot read, is a message to the AI. To price your book and show dividends and splits, your browser sends our server the tickers you hold, up to 30 per request, with no name, account, quantity, price or date. Opening a signal, or a trade in your journal, sends that one ticker the same way. Our server does not save these requests to a database or tie them to you; it asks Yahoo Finance for the same tickers, keeps each ticker&apos;s price for up to 6 hours so the next request is quicker, and counts requests by network address for a short time to limit abuse. Our hosting provider keeps request logs that record the address and time. Opening a ticker&apos;s own page, in Solo too, sends that ticker to our server as part of the page address, which server logs can record.</p>
         <p>Things you ask Lyra to remember, if you use it: short notes only you can add and forget. Lyra stops reading each one after a year. Other users cannot see them; the people who run Lyra can, to run the service. They are in your data export.</p>
         <p>
           Delivery destination, only if you set up alerts: a Telegram chat ID, a WhatsApp number or a Slack webhook address.
@@ -58,6 +71,15 @@ export default function PrivacyPage() {
           A copy is kept in your message history, and Lyra records whether the read is on and when you were told about it.
           <br />
           Turn it off with the button under any read, or under Settings &gt; Notifications.
+        </p>
+        <p>
+          What you ask a read to be built around, if you choose it under Account &gt; Your read: the themes you pick, any words you type, how much you want and when.
+          <br />
+          It is kept in your account until you change it or delete your account, and it is in your data export.
+          <br />
+          No message is built from it yet, and Lyra does not send it to an AI model.
+          <br />
+          Other users cannot see it; the people who run Lyra can, to run the service.
         </p>
         <p>Usage analytics (via Vercel Web Analytics and Speed Insights): the kind of page that was opened, such as a stock&apos;s page but not which stock, how long you stayed on it and how fast it loaded, and each time Ask or Explore is opened from the menu. Counts never carry a share&apos;s name, a page&apos;s full address, or what a button or row says. Vercel also gets the address of the site you came from and what every web request carries, such as your browser type and network address. Vercel also runs Lyra&apos;s website, so it receives the address of each page you ask for, which can name a share. No cookies, no account details and no profile of you are attached. This runs with or without an account.</p>
         <p>
@@ -120,11 +142,53 @@ export default function PrivacyPage() {
       </LegalSection>
 
       <LegalSection title="How we use it">
-        <p>To provide the service: personalise signals to what you own and watch, generate your daily brief, and deliver the alerts you opt into.</p>
-        <p>When you use AI assistance, Lyra sends only the grounded dashboard/profile context needed for that response to the selected AI provider. Beta AI may use a server-side hosted OpenAI key, and any optional bring-your-own key stays browser-local.</p>
-        <p>Free answers are written by an open-source model hosted by Cloudflare or Groq. Your question and the conversation so far are sent to whichever of them answers, together with what Lyra uses to ground the answer and a one-line tone instruction based on the experience level and risk comfort you entered.</p>
-        <p>Without an account, that is the market scan only. Your holdings, watchlist, cash and goal settings stay on your device unless you switch on &quot;Include my book&quot; in the chat (switching it off again starts a new conversation, so earlier answers about your book are no longer sent); while it is on, each question carries your holdings with their quantities and average prices, your watchlist and its targets, and the cash, monthly contribution, position limit and goal you entered. With an account, each question carries your holdings and their profit or loss, your watchlist, your cash, goal, horizon and risk settings and, if you have chat memory switched on, your recent earlier questions and answers.</p>
-        <p>Tapping &quot;Explain this setup&quot; sends that ticker&apos;s figures and nothing about you; tapping &quot;Write this brief in plain English&quot; sends the lines of the brief as shown - without an account, only its market lines unless &quot;Include my book&quot; is on. Cloudflare states that it neither trains on nor keeps this content; Groq states that it does not train on it and may keep request logs for up to 30 days. Neither is sent your name or email address. If the hosted model is the one that normally answers you and it cannot - its daily budget is spent, or its provider is unavailable - the free model answers that question instead, on the terms above, and the reply says so. If you would rather they saw nothing, add your own model key in AI settings and your requests go only to the provider you chose.</p>
+        <p>Lyra uses what you own and watch to personalise your signals, daily brief and the alerts you choose.</p>
+
+        <section aria-labelledby="ask-solo" className="space-y-2 border-t border-line pt-3">
+          <h3 id="ask-solo" className="font-semibold text-ink">Without an account</h3>
+          <p>In free chat, <strong>Include my portfolio</strong> is off by default.</p>
+          <p>Lyra uses the market scan and keeps your portfolio on this device.</p>
+          <p><strong>Turn it on</strong> to share these details with each question.</p>
+          <ul className="list-disc space-y-1 pl-5">
+            <li>Shares you hold, quantities and average prices</li>
+            <li>Watchlist and price targets</li>
+            <li>Cash, monthly contribution, position limit and goal</li>
+          </ul>
+          <p><strong>Turn it off</strong> and Lyra starts a new chat.</p>
+          <p>Lyra stops sending earlier replies about your portfolio.</p>
+        </section>
+
+        <section aria-labelledby="ask-account" className="space-y-2 border-t border-line pt-3">
+          <h3 id="ask-account" className="font-semibold text-ink">When you’re signed in</h3>
+          <p>Each question includes your holdings, profit or loss, watchlist, cash, goal, time horizon and risk settings.</p>
+          <p>With <strong>chat memory</strong> on, Lyra can also send recent questions and replies from past chats.</p>
+        </section>
+
+        <section aria-labelledby="ask-actions" className="space-y-2 border-t border-line pt-3">
+          <h3 id="ask-actions" className="font-semibold text-ink">Other AI tools</h3>
+          <p><strong>Explain this setup</strong> sends only that stock’s figures.</p>
+          <p><strong>Write this brief in plain English</strong> sends the brief you see.</p>
+          <p>Without an account, it sends only the market section unless <strong>Include my portfolio</strong> is on.</p>
+        </section>
+
+        <section aria-labelledby="ask-provider" className="space-y-2 border-t border-line pt-3">
+          <h3 id="ask-provider" className="font-semibold text-ink">Who sees your chat?</h3>
+          <p>The AI provider gets your question, the current chat and the details needed to answer.</p>
+          <p>If you connect your own Telegram chat, a question you type there goes to the same free AI service that answers chat (Groq or Cloudflare), without your name, holdings or watchlist. Lyra does not add it to your kept chat messages.</p>
+          <p><strong>Free answers</strong> use an open-source model hosted by Cloudflare or Groq.</p>
+          <p>Lyra suggests a tone based on your experience and comfort with risk.</p>
+          <p>Lyra doesn’t add your name or email address.</p>
+          <ul className="list-disc space-y-1 pl-5">
+            <li><strong>Cloudflare</strong> says it neither keeps this content nor uses it for training.</li>
+            <li><strong>Groq</strong> says it does not train on this content and may keep request logs for up to 30 days.</li>
+          </ul>
+          <p><strong>Beta AI</strong> may use Lyra’s OpenAI key.</p>
+          <p>If that service is unavailable or hits its daily budget, the free model answers instead.</p>
+          <p>The reply tells you when this happens.</p>
+          <p><strong>Your own key</strong> routes requests only to the provider you choose in AI settings.</p>
+          <p>Lyra saves your key only in this browser.</p>
+          <p>If you use your own key in Solo, each question includes your portfolio.</p>
+        </section>
       </LegalSection>
 
       <LegalSection title="Lyra on Telegram (the invite-only circle)">
@@ -134,7 +198,7 @@ export default function PrivacyPage() {
       </LegalSection>
 
       <LegalSection title="Your rights">
-        <p>You can access and correct your information at any time in the app, except that a sale saved from a broker file can be removed but not changed. You can delete your account, which cascades to remove your associated data (portfolio, watchlist, alerts, settings, and analytics references).</p>
+        <p>You can access and correct your information at any time in the app, except that a sale saved from a broker file can be removed but not changed, and that the history of your holdings, once it is switched on, keeps the figures you had before. You can delete your account, which cascades to remove your associated data (portfolio, watchlist, alerts, settings, and analytics references).</p>
         <p>The download and the deletion cover your account, and briefing subscriptions made while signed in or under your confirmed email address. What is held under a Telegram chat (the invite-only circle, and briefings signed up for on Telegram without signing in) is covered only for a private chat connected with the Connect Telegram button in the app: Lyra keeps a record that the chat opened your link, until you send STOP there or delete your account. After STOP the chat is no longer covered: its circle record stays until you send /leave there. Deleting your account also deletes what is filed under your linked record, including for a chat joined to it. STOP in that chat takes it off your record. For any other chat, including one where you sent STOP, /leave there deletes your circle record (feedback notes you sent stay) and STOP ends the briefings, after which /forget there deletes the ended sign-up, with any ratings and written replies filed under it.</p>
         <p>{BRAND_NAME} operates with regard to the Australian Privacy Principles. You may request access to, correction of, or deletion of your data.</p>
       </LegalSection>

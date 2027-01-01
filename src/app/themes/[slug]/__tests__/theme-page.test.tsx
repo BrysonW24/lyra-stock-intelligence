@@ -34,7 +34,7 @@ describe('/themes/[slug]', () => {
     const [first] = getThemeCompanies('power-grid').map((company) => company.symbol);
     scan = { signals: [{ symbol: first!, score: 60, scoredDay: '2026-12-11' }] };
     render(await ThemeDetailPage({ params: Promise.resolve({ slug: 'power-grid' }) }));
-    expect(document.body.textContent?.replace(/\u00a0/g, ' ')).toContain(`Lyra research, written ${RESEARCH_AS_OF}, with prices from the Fri 11 Dec scan`);
+    expect(document.body.textContent?.replace(/\u00a0/g, ' ')).toContain(`Lyra research, written ${RESEARCH_AS_OF}, with scores from the Fri 11 Dec scan`);
   });
 
   it('hands on the companies the last scan read and could not score, with its day', async () => {

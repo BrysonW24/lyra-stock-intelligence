@@ -1,7 +1,7 @@
 'use client';
 
 import { accountSave } from '@/lib/account-save';
-import { alertsChoice, alertsChoiceLabel, onlyImportant } from '@/lib/alerts-control';
+import { SYDNEY } from '@/lib/notifications/briefing-mode';
 import { deviceTimezone } from '@/lib/timezone';
 import { useEffect, useState } from 'react';
 
@@ -52,13 +52,15 @@ export interface AlertPrefs {
   mutedUntil: number | null;
   /**
    * False when the account has never been given a mode by the reader: it gets no single-stock
-   * pings, so the badge must not say "Live" from the device default. Set from the account read.
+   * pings, so the bell must not say "Alerts on" from the device default. Set from the account read.
    */
   modeChosen: boolean;
   /** The account's delivery is briefings only: no stock alerts, only the scheduled briefs. From the account read. */
   briefsOnly?: boolean;
   /** The account's alerts switch is off. From the account read. */
   stockAlertsOff?: boolean;
+  /** The reader switched off the price levels they set. From the account read. */
+  levelAlertsOff?: boolean;
 }
 
 export const ALERT_DEFAULTS: AlertPrefs = {
@@ -131,7 +133,7 @@ function commitAlertPrefs(patch: Partial<AlertPrefs>, sync = true): { prefs: Ale
       if ('mutedUntil' in patch) preferences.mutedUntil = next.mutedUntil !== null ? new Date(next.mutedUntil).toISOString() : null;
     }
     if (touchesQuiet) {
-      // Same columns the notifications page writes and the router reads - the AccountMenu quiet
+      // Same columns the notifications page writes and the router reads - the bell's quiet
       // hours are now real, not a localStorage-only ghost (audit V6 split-brain fix).
       preferences.quietHoursEnabled = next.quietHoursEnabled;
       preferences.quietStart = next.quietStart;
@@ -141,7 +143,8 @@ function commitAlertPrefs(patch: Partial<AlertPrefs>, sync = true): { prefs: Ale
       void accountSave('/api/notifications', {
         method: 'PATCH',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ preferences: { ...preferences, timezone: deviceTimezone() } }),
+        // Briefs only runs on Sydney time (send-edition.ts), so a phone somewhere else must not move it.
+        body: JSON.stringify({ preferences: { ...preferences, timezone: next.briefsOnly ? SYDNEY : deviceTimezone() } }),
       }).catch(() => {});
     } catch {
       /* never let a sync failure break the local save */
@@ -194,6 +197,7 @@ const sameQuietHours = (a: QuietHours, b: QuietHours) =>
 export async function readAccountSnooze(): Promise<boolean> {
   const before = loadAlertPrefs().mutedUntil;
   const modeBefore = loadAlertPrefs().mode;
+  const chosenBefore = loadAlertPrefs().modeChosen;
   const quietBefore = quietHoursOf(loadAlertPrefs());
   try {
     const state = (await (await fetch('/api/notifications', { cache: 'no-store' })).json()) as {
@@ -201,6 +205,7 @@ export async function readAccountSnooze(): Promise<boolean> {
       briefingsOnly?: boolean;
       preferences?: {
         instantAlerts?: boolean;
+        levelAlerts?: boolean;
         perStockPings?: boolean;
         alertMode?: string;
         muteAll?: boolean;
@@ -216,8 +221,9 @@ export async function readAccountSnooze(): Promise<boolean> {
     if (account) {
       // The account's own test: a mode counts once chosen, and Muted is a choice.
       const chosen = account.perStockPings === true || account.alertMode === 'muted';
-      if (loadAlertPrefs().modeChosen !== chosen) saveAlertPrefsOnDevice({ modeChosen: chosen });
-      // A chosen mode is the account's: this device shows it, so the badge never says Alerts on for an
+      // Left alone if the reader pressed Turn on while the account was being read.
+      if (loadAlertPrefs().modeChosen === chosenBefore && chosenBefore !== chosen) saveAlertPrefsOnDevice({ modeChosen: chosen });
+      // A chosen mode is the account's: this device shows it, so the bell never says Alerts on for an
       // account that is muted. A mute with no end time is Muted whatever mode it sits over, as the
       // dispatcher reads it (muteAll also counts a running snooze, which is not Muted).
       // Left alone if the reader changed it here meanwhile.
@@ -237,14 +243,19 @@ export async function readAccountSnooze(): Promise<boolean> {
         };
         if (sameQuietHours(here, quietBefore) && !sameQuietHours(here, theirs)) saveAlertPrefsOnDevice(theirs);
       }
-      // Briefings only and the alerts switch decide the header's word (src/lib/alert-status.ts), so it
+      // Briefings only and the alerts switch decide the bell's word (src/lib/alert-status.ts), so it
       // says what Home and Notifications say. Only the account sets them; this device never does.
-      const delivery = { briefsOnly: state.briefingsOnly === true, stockAlertsOff: account.instantAlerts === false };
+      const delivery = {
+        briefsOnly: state.briefingsOnly === true,
+        stockAlertsOff: account.instantAlerts === false,
+        levelAlertsOff: account.levelAlerts === false,
+      };
       const held = loadAlertPrefs();
-      if (Boolean(held.briefsOnly) !== delivery.briefsOnly || Boolean(held.stockAlertsOff) !== delivery.stockAlertsOff) saveAlertPrefsOnDevice(delivery);
+      if ((Object.keys(delivery) as (keyof typeof delivery)[]).some((name) => Boolean(held[name]) !== delivery[name])) saveAlertPrefsOnDevice(delivery);
       // Quiet hours run on the stored zone, which only a save used to write.
       const zone = deviceTimezone();
-      if (zone && account.timezone !== zone) await syncTimezone(zone);
+      // Briefs only runs on Sydney time, so it is left where it is.
+      if (zone && account.timezone !== zone && !delivery.briefsOnly) await syncTimezone(zone);
     }
     const until = state.snoozedUntil ? Date.parse(state.snoozedUntil) : null;
     // Left alone if the reader changed it here while the account was being read.
@@ -256,7 +267,7 @@ export async function readAccountSnooze(): Promise<boolean> {
   }
 }
 
-/** Shared alert-prefs state: read, update, and the derived status used by the header badge. */
+/** Shared alert-prefs state: read, update and mute. What it says to a reader is src/lib/alerts-head.ts. */
 export function useAlertPrefs() {
   const [prefs, setPrefs] = useState<AlertPrefs>(ALERT_DEFAULTS);
   const [now, setNow] = useState(() => Date.now());
@@ -282,8 +293,6 @@ export function useAlertPrefs() {
   };
 
   const tempMuted = prefs.mutedUntil !== null && prefs.mutedUntil > now;
-  const isMuted = prefs.mode === 'muted' || tempMuted;
-  const activeMode: AlertMode = tempMuted ? 'muted' : prefs.mode;
 
   const muteFor = (ms: number | 'tomorrow') => {
     if (ms === 'tomorrow') {
@@ -295,16 +304,5 @@ export function useAlertPrefs() {
     }
   };
 
-  // The Alerts control's words (src/lib/alerts-control.ts), so the badge says what the menu and
-  // Notifications say: On, Quiet hours or Muted.
-  const choice = alertsChoice(prefs);
-  const statusLabel = isMuted
-    ? tempMuted
-      ? `Muted ${Math.max(1, Math.round((prefs.mutedUntil! - now) / 60000))}m`
-      : 'Muted'
-    : choice === null
-      ? 'Not set'
-      : alertsChoiceLabel(choice);
-
-  return { prefs, update, now, tempMuted, isMuted, activeMode, choice, important: onlyImportant(prefs), muteFor, statusLabel };
+  return { prefs, update, now, tempMuted, muteFor };
 }

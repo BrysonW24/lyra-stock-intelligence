@@ -169,7 +169,7 @@ describe('a busy day in the month grid on a phone', () => {
 describe('the week strip and local announcement times', () => {
   it('filters a date, lets the reader clear it and switches to another type', () => {
     view();
-    fireEvent.click(screen.getByRole('button', { name: 'Fri 11 Dec, events' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Fri 11 Dec, Earnings' }));
     expect(row('NVDA')).toBeTruthy();
     expect(row('ZZZZ')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Show all dates' }));
@@ -183,11 +183,12 @@ describe('the week strip and local announcement times', () => {
     const fed = { ...events[1], id: 'fomc-decision-2026-12-15', title: 'Fed decision (2:00pm ET)' };
     // NVDA is a name the scan carries, with no setup: its row is named and raises no risk alert.
     render(<CalendarView zone="Australia/Sydney" signals={[{ symbol: 'NVDA', status: 'no_signal' }] as unknown as SignalRow[]} events={[events[0], fed]} source="live" todayIso="2026-12-10" />);
-    expect(screen.getByText('6:00am Sydney')).toBeTruthy();
+    expect(screen.getByText('6:00am')).toBeTruthy();
+    expect(screen.getByText('Sydney')).toBeTruthy();
     expect(screen.getByText('Wed 16 Dec')).toBeTruthy();
     expect(screen.getByText('Fri 11 Dec')).toBeTruthy();
     expect(screen.queryByText('Tue 15 Dec')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Wed 16 Dec, events' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Wed 16 Dec, Economy' }));
     expect(screen.getByText('Fed decision')).toBeTruthy();
     expect(row('NVDA')).toBeNull();
   });
@@ -221,7 +222,7 @@ describe('the event types sheet', () => {
 
   it('says Nothing on this date for a chosen day that has no events left', () => {
     const { rerender } = render(<CalendarView signals={signals} events={events} source="live" todayIso="2026-12-10" />);
-    fireEvent.click(screen.getByRole('button', { name: 'Fri 11 Dec, events' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Fri 11 Dec, Earnings' }));
     rerender(<CalendarView signals={signals} events={events.filter((e) => e.id !== 'e1')} source="live" todayIso="2026-12-10" />);
     expect(screen.getByText('Nothing on this date')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Show all events' })).toBeTruthy();

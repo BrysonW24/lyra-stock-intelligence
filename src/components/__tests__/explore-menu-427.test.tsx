@@ -212,7 +212,7 @@ describe('the Live Bot is not filed under "no real money" (V4-034)', () => {
 describe('pins', () => {
   it('gives the Simple and Full switch 44px buttons, and shows no pin in Simple view', async () => {
     const { ViewModeToggle } = await vi.importActual<typeof import('@/components/simple/ViewModeToggle')>('@/components/simple/ViewModeToggle');
-    render(<ViewModeToggle mode="simple" hint={false} />);
+    render(<ViewModeToggle mode="simple" />);
     const [simple, full] = [screen.getByText('Simple'), screen.getByText('Full')];
     for (const button of [simple, full]) expect(button.className.split(' ')).toContain('min-h-11');
     cleanup();

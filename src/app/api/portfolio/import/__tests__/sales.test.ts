@@ -2,6 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 type Row = Record<string, unknown>;
+type ImportArgs = { p_holdings: Row[] } | { p_seen: string[]; p_undo: string[]; p_rows: Row[] };
 const db = vi.hoisted(() => ({ holdings: [] as Record<string, unknown>[], sold: [] as Record<string, unknown>[], fail: {} as Record<string, unknown>, asked: [] as unknown[] }));
 
 vi.mock('@/lib/supabase/ticker', () => ({ ensureTickerExists: async (symbol: string) => ({ ok: true, symbol: symbol === 'ZZR' ? 'ZZR.AX' : symbol }) }));
@@ -42,7 +43,34 @@ vi.mock('@/lib/supabase/server', () => {
     select: () => ({ eq: async () => ({ data: db.holdings, error: null }) }),
     insert: (row: Row) => ({ select: () => ({ single: async () => (db.holdings.push({ id: `h${db.holdings.length}`, ...row }), { data: db.holdings.at(-1), error: null }) }) }),
   };
-  return { createSupabaseServerClient: async () => ({ auth: { getUser: async () => ({ data: { user: { id: 'u1' } } }) }, from: (table: string) => (table === 'sold_lots' ? sold() : holdings) }) };
+  const fakeRpc = async (name: string, args: ImportArgs, who: string) => {
+    if (name === 'add_holdings_if_absent' && 'p_holdings' in args) {
+      const input: Row[] = args.p_holdings;
+      const fresh = [...new Set(input.map((row) => String(row.symbol)))].filter((symbol) =>
+        !db.holdings.some((row) => row.user_id === who && row.symbol === symbol && row.is_active !== false));
+      const rows = input.filter((row) => fresh.includes(String(row.symbol)));
+      db.holdings.push(...rows.map((row) => ({ id: `h${db.holdings.length}`, ...row, user_id: who, is_active: true })));
+      return { data: { added: fresh, already_held: [...new Set(input.map((row) => String(row.symbol)))].filter((s) => !fresh.includes(s)), inserted: rows.length }, error: null };
+    }
+    if (name === 'save_imported_sales' && 'p_rows' in args) {
+      const seen: string[] = args.p_seen, undo: string[] = args.p_undo, rows: Row[] = args.p_rows;
+      const activeIds = db.sold.filter(row => row.user_id === who && !row.undone_at).map(row => String(row.id)).sort();
+      if (JSON.stringify(activeIds) !== JSON.stringify([...seen].sort())) return { data: null, error: { code: '40001' } };
+      const before = db.sold.map((row) => ({ ...row }));
+      if (db.fail?.update && undo.length) return { data: null, error: db.fail.update };
+      for (const row of db.sold) if (row.user_id === who && undo.includes(String(row.id))) row.undone_at = new Date().toISOString();
+      const key = (row: Row) => JSON.stringify([row.user_id, row.trade_number ?? row.fingerprint, row.trade_number !== null, row.piece]);
+      const live = new Set(db.sold.filter((row) => !row.undone_at).map(key));
+      if (db.fail?.insert || rows.some((row) => live.has(key({ ...row, user_id: who })))) {
+        db.sold = before;
+        return { data: null, error: db.fail?.insert ?? { code: '23505' } };
+      }
+      db.sold.push(...rows.map((row, n) => ({ id: `s${db.sold.length + n}`, undone_at: null, ...row, user_id: who })));
+      return { data: rows.length, error: null };
+    }
+    return { data: null, error: { code: '42883' } };
+  };
+  return { createSupabaseServerClient: async () => ({ auth: { getUser: async () => ({ data: { user: { id: 'u1' } } }) }, rpc: async (name: string, args: ImportArgs) => fakeRpc(name, args, 'u1'), from: (table: string) => (table === 'sold_lots' ? sold() : holdings) }) };
 });
 
 import { BOOK_SAVE_BYTES } from '@/lib/api/body';
@@ -154,6 +182,22 @@ describe('POST /api/portfolio/import with sales', () => {
     db.fail = { insert: { code: '57014' } };
     expect((await send(soldLots([earlier]))).sales.lost).toEqual(['ZZA.AX']);
     expect(live()).toMatchObject([{ cost: 1010 }]);
+  });
+
+  it('retries a cancelled fuller import after its sale write fails without doubling the kept sale', async () => {
+    const bare = soldLots([], [sale({ pieces: [] })]);
+    const corrected = soldLots([sale()]);
+    expect((await send(bare)).sales).toMatchObject({ added: 1, noPurchase: ['ZZA.AX'] });
+    db.fail = { insert: { code: '57014' } };
+    // The reader leaves after the failed save: the old, uncosted row must be restored.
+    expect((await send(corrected)).sales).toMatchObject({ added: 0, lost: ['ZZA.AX'] });
+    expect(live()).toMatchObject([{ bought_on: null, cost: null, proceeds: 1490 }]);
+    db.fail = {};
+    expect((await send(corrected)).sales).toMatchObject({ added: 0, already: 1, lost: [] });
+    expect((await send(corrected)).sales).toMatchObject({ added: 0, already: 1, lost: [] });
+    expect(live()).toMatchObject([{ bought_on: '2025-02-03', cost: 1010, proceeds: 1490 }]);
+    expect(live()).toHaveLength(1);
+    expect(db.sold).toHaveLength(2); // The replaced bare row remains marked undone.
   });
 
   it('leaves out the whole name of a row the table would refuse, and keeps the others', async () => {

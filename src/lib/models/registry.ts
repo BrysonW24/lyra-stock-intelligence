@@ -43,6 +43,8 @@ export interface ModelEntry {
   /** What the model answers, in one user-facing line. */
   answers: string;
   stage: ModelStage;
+  /** The basis of an existing model, shown even before opening its details. */
+  basis?: string;
   /** Honest provenance: what the numbers actually come from today. */
   provenance: string;
   /** Where its output is accessible in the app, when it surfaces anywhere. */
@@ -74,22 +76,24 @@ export const MODEL_GROUPS: ModelGroup[] = [
     entries: [
       {
         key: 'score-model',
+        basis: 'Fixed rules measure the setup.',
         name: 'Deterministic Score Model',
         family: 'Deterministic rules (TS + Python, golden-vector parity)',
         answers:
           'The 0-100 score behind every scan: reset-band RSI, improving-but-negative MACD histogram, and proximity to the 60-period low.',
         stage: 'live',
         provenance:
-          'Fully deterministic - same inputs, same outputs. The TS and Python implementations are cross-checked by golden vectors so they can never drift apart.',
+          'Fully deterministic - same inputs, same outputs. The TS and Python implementations are cross-checked by golden vectors to detect drift apart.',
         surface: { href: '/radar', label: 'Signal Radar' },
         code: 'src/lib/score-model.ts · workers/stock_scanner/signal_engine.py',
       },
       {
         key: 'recovery-probability',
+        basis: 'Trained on simulated examples, with real recovery rates still unverified.',
         name: 'Recovery Probability Model',
         family: 'Logistic regression (frozen coefficients, calibrated)',
         answers:
-          'A calibrated probability band that a beaten-down name recovers, from the same signals the score already computes.',
+          'Estimates a recovery range from the same inputs as the scan.',
         stage: 'built',
         provenance:
           'Trained offline on synthetic fixtures - real-data training is still pending, so it informs research context only. Frozen coefficients; a drift guard keeps the TS mirror byte-identical to the Python trainer.',
@@ -106,6 +110,7 @@ export const MODEL_GROUPS: ModelGroup[] = [
     entries: [
       {
         key: 'ew-m1-domain-score',
+        basis: 'Ten groups of rules leave missing evidence unassessed.',
         name: 'Model 1 - Domain Score Engine',
         family: 'Rules: deterministic 10-domain scorecard',
         answers:
@@ -113,23 +118,25 @@ export const MODEL_GROUPS: ModelGroup[] = [
         stage: 'not-on',
         provenance:
           'Real deterministic logic, coverage-honest: a domain with no data pipeline yet reads "not yet assessed" and is never counted as a weak trait.',
-        surface: { href: '/emerging-winners', label: 'Emerging Winners' },
+        surface: { href: '/emerging-winners', label: 'Rising names' },
         code: 'workers/emerging_winner/domains.py · scorecard.py',
       },
       {
         key: 'ew-m2-classifier',
+        basis: 'Missing failures can inflate results because training included only companies that survived.',
         name: 'Model 2 - Emerging Winner Classifier',
         family: 'Trained model: calibrated logistic on real historical outcomes',
         answers:
           'Winner similarity 0-100, a 4-stage conviction ladder (weak / interesting / strong / breakout archetype), and which domains drove the call.',
         stage: 'not-on',
         provenance:
-          'Champion emerging-winner-classifier-real-v1: a calibrated logistic trained on a point-in-time backtest corpus of real historical outcomes - 991 US symbols, 27,420 quarterly rows (2016-2025), matured 12-month first-touch labels, EDGAR facts as-of entry dates. Current exam (generation 3, 3 Aug 2026), one-shot untouched holdout: 1.69x lift at top-5% (90% range 1.39 to 2.10), calibration error 0.084. Read it with three things: picking by volatility alone scores 1.40x; the sample is survivor-biased (it leaves out delisted companies), so precision is an optimistic bound; and a challenger that scored 2.13x was refused because its lead was not clear of chance - built, not switched on, research only.',
-        surface: { href: '/emerging-winners', label: 'Emerging Winners' },
+          'Champion emerging-winner-classifier-real-v1: a calibrated logistic trained on a point-in-time backtest corpus of real historical outcomes - 991 US symbols, 27,420 quarterly rows (2016-2025), matured 12-month first-touch labels, EDGAR facts as-of entry dates. Current exam (generation 3, 3 Aug 2026), one-shot untouched holdout: 1.69x lift at top-5% (90% range 1.39 to 2.10), calibration error 0.084. Read it with three things: picking by volatility alone scores 1.40x, and the model\'s lead over that is not clear of chance; the sample is survivor-biased (it leaves out delisted companies), so precision is an optimistic bound; and a challenger that scored 2.13x was refused because its lead was not clear of chance - built, not switched on, research only.',
+        surface: { href: '/emerging-winners', label: 'Rising names' },
         code: 'workers/emerging_winner/classifier.py',
       },
       {
         key: 'ew-m3-analogue',
+        basis: 'Comparison with example profiles.',
         name: 'Model 3 - Historical Analogue Model',
         family: 'Stand-in: cosine similarity against invented reference profiles',
         answers:
@@ -137,11 +144,12 @@ export const MODEL_GROUPS: ModelGroup[] = [
         stage: 'not-on',
         provenance:
           'Matches against an illustrative analogue library until the real point-in-time snapshot store lands (Phase 1). Every match is labelled with that caveat.',
-        surface: { href: '/emerging-winners', label: 'Emerging Winners' },
+        surface: { href: '/emerging-winners', label: 'Rising names' },
         code: 'workers/emerging_winner/analogue.py · reference_data.py',
       },
       {
         key: 'ew-m4-archetype-ranker',
+        basis: 'Rules with weights chosen by hand.',
         name: 'Model 4 - Archetype & Research Queue Ranker',
         family: 'Rules: archetypes + weighted priority (stands where a learned ranker will go)',
         answers:
@@ -149,11 +157,12 @@ export const MODEL_GROUPS: ModelGroup[] = [
         stage: 'not-on',
         provenance:
           'Reference v1 ranking weights; actions are research actions only (deep research, watchlist, paper-bot candidate). A learned ranker replaces the weights in Phase 3.',
-        surface: { href: '/emerging-winners', label: 'Emerging Winners' },
+        surface: { href: '/emerging-winners', label: 'Rising names' },
         code: 'workers/emerging_winner/ranker.py',
       },
       {
         key: 'ew-m5-risk-gates',
+        basis: 'Five risk checks applied by rule.',
         name: 'Model 5 - Risk Gate Stack',
         family: 'Rules: five deterministic gates',
         answers:
@@ -161,11 +170,12 @@ export const MODEL_GROUPS: ModelGroup[] = [
         stage: 'not-on',
         provenance:
           'Gate logic shown on the illustrative set: a speculative pump with a tiny float and thin liquidity is caught and excluded. Missing data reads INSUFFICIENT - never a silent pass.',
-        surface: { href: '/emerging-winners', label: 'Emerging Winners' },
+        surface: { href: '/emerging-winners', label: 'Rising names' },
         code: 'workers/emerging_winner/risk_gates.py',
       },
       {
         key: 'ew-m6-timing-network',
+        basis: 'Timing rules for reference only.',
         name: 'Model 6 - Timing & Network Intelligence',
         family: 'Rules: temporal + network heuristics (challenger)',
         answers:
@@ -173,7 +183,7 @@ export const MODEL_GROUPS: ModelGroup[] = [
         stage: 'not-on',
         provenance:
           'A strict challenger: it annotates every finding but contributes nothing to ranking or risk until it earns promotion. When attention runs ahead of evidence it says the crowd likely arrived first.',
-        surface: { href: '/emerging-winners', label: 'Emerging Winners' },
+        surface: { href: '/emerging-winners', label: 'Rising names' },
         code: 'workers/emerging_winner/timing.py',
       },
     ],
@@ -255,3 +265,9 @@ export const ROADMAP: RoadmapPhase[] = [
   { phase: 5, title: 'Live research queue', status: 'pending', note: 'Built, not switched on: the ranked queue and ledger exist, the nightly job has not scored a real company, and the queue shown is an illustrative set.' },
   { phase: 6, title: 'Feedback loop', status: 'next', note: 'The live-calibration gate is wired but nothing has been logged for it yet; outcomes mature over 12 months, then surfacing and challenger promotion can be earned.' },
 ];
+
+/** The phases that read differently once the engine has a stored run. The rest are the same on every site. */
+export const RAN_PHASES: Record<number, Pick<RoadmapPhase, 'status' | 'note'>> = {
+  5: { status: 'ongoing', note: 'The nightly job scores real companies and ranks them for research, but the queue has not earned Live yet.' },
+  6: { status: 'next', note: 'Picks are being logged, and each one counts only after a full year, so no result can be read before the first year is over.' },
+};

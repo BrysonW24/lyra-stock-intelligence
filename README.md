@@ -139,7 +139,7 @@ What made Tallow score 78 in the sample alert? And how well does a model pick ou
 
 **Emerging Winner · Research.** The team tracked 27,420 quarterly observations of 991 US stocks from 2016 to 2025. The target was a stock that doubled within 12 months, stayed listed and gained liquidity. The data excludes delisted companies, so this test misses some failures.
 
-On the 2024–25 test data, the highest-ranked 5% met that target **1.69 times as often** as the full test set. The backtest measured how often stocks qualified. It did not measure portfolio returns. A challenger scored 2.13×, but the comparison was too uncertain to justify switching models.
+On the 2024–25 test data, the highest-ranked 5% met that target **1.69 times as often** as the full test set. The backtest measured how often stocks qualified. It did not measure portfolio returns. Picking the stocks whose prices jump about most scored 1.40×, and the model's lead over that is not clear of chance. A challenger scored 2.13×, but the comparison was too uncertain to justify switching models.
 
 [Open Model Lab](https://lyra.vivacityai.com.au/models) · [Inspect the model registry](src/lib/models/registry.ts) · [Read the backtest results](lyra-evals/generations/GENERATION-LOG.md)
 
@@ -322,6 +322,422 @@ Generated from [release entries](src/lib/version.ts). See the [changelog](CHANGE
 ```text
 BUILD    DATE        FEATURE THEME
 -------  ----------  ----------------------------------------------------------------------
+0.1232.10  2027-01-01  Nine more theme companies rest on 2026 sources
+0.1232.9  2027-01-01  33 theme roles on 2026 sources
+0.1232.8  2027-01-01  Type a question to Lyra in Telegram
+0.1232.7  2027-01-01  A day the price source sends twice is one day
+0.1232.6  2027-01-01  A bought-out idea waits for its result on Track Record
+0.1232.5  2027-01-01  Past alerts give you a way to sign in
+0.1232.4  2027-01-01  Index fund or stocks opens sooner
+0.1232.3  2027-01-01  Your watchlist points to a score it does not show
+0.1232.2  2027-01-01  Ask answers its own suggested questions with no AI model
+0.1232.1  2027-01-01  Your saved questions are easier to find
+0.1232.0  2027-01-01  A stock Lyra does not score shows its day's move
+0.1231.4  2027-01-01  Practice shows its alerts plainly
+0.1231.3  2027-01-01  A second chart on the Model page fits a small laptop
+0.1231.2  2027-01-01  Ask says when it does not know a company
+0.1231.1  2027-01-01  Wrong dividend prices no longer make or hide a winner
+0.1231.0  2027-01-01  Themes explains its dates, lists and moves
+0.1230.41  2027-01-01  Home says which S&P 500 figure is missing
+0.1230.40  2027-01-01  A company's events stop reporting a failure in Look around
+0.1230.39  2027-01-01  Your watchlist says which numbers are yours
+0.1230.38  2027-01-01  The chart key names only what is on the page
+0.1230.37  2027-01-01  Portfolio says why a holding is flagged
+0.1230.36  2027-01-01  Portfolio says which high a worst fall counts from
+0.1230.35  2027-01-01  Portfolio keeps to one currency
+0.1230.34  2027-01-01  The Model page explains its grades in plain words
+0.1230.33  2027-01-01  Ask keeps to the company you asked about
+0.1230.32  2027-01-01  The first chart on the Model page fits a small laptop
+0.1230.31  2027-01-01  Welcome in Solo names only the sources it reads
+0.1230.30  2027-01-01  Lyra's research assistant no longer ranks a company by an old price
+0.1230.29  2027-01-01  The Model page says which test each figure is from
+0.1230.28  2027-01-01  Ask compares a company with the one you asked about before
+0.1230.27  2027-01-01  Plan a trade says why a late company is not listed
+0.1230.26  2027-01-01  Your watchlist says when a price is late
+0.1230.25  2027-01-01  Ask says when a company's score is from an older price
+0.1230.24  2027-01-01  A stock page says when a report check failed
+0.1230.23  2027-01-01  Try again when a report check fails
+0.1230.22  2027-01-01  Ask knows a company with a late price is one Lyra scans
+0.1230.21  2027-01-01  The model check fails when it has nothing to check
+0.1230.20  2027-01-01  Long-term debt is called long-term debt
+0.1230.19  2027-01-01  Solo says which company figures are real
+0.1230.18  2027-01-01  Company figures no longer waits without end
+0.1230.17  2027-01-01  Sample headlines stand on their own
+0.1230.16  2027-01-01  Four theme roles on newer sources
+0.1230.15  2027-01-01  Past alerts for one company
+0.1230.14  2027-01-01  Goal message in Solo no longer asks you to sign in
+0.1230.13  2027-01-01  The Economy page says where its figures came from
+0.1230.12  2027-01-01  Ask opens a company read with how its score moved
+0.1230.11  2027-01-01  Why a company has no industry
+0.1230.10  2027-01-01  Clearer words on supply chains and practice
+0.1230.9  2027-01-01  Iridium no longer has a theme rule
+0.1230.8  2027-01-01  A lost connection no longer says an undo failed
+0.1230.7  2027-01-01  Company tags on news are kept when two stories share a headline
+0.1230.6  2027-01-01  See when your price level was last checked
+0.1230.5  2027-01-01  The late-price strip opens with one press
+0.1230.4  2027-01-01  A company with no new price still opens everywhere
+0.1230.3  2027-01-01  A company with no new price says so first
+0.1230.2  2027-01-01  Ask says which 12 months a growth figure covers
+0.1230.1  2027-01-01  Radar says when company figures did not load
+0.1230.0  2027-01-01  No alert just because the scoring rules changed
+0.1229.10  2027-01-01  Old company figures left out
+0.1229.9  2027-01-01  The live model must be right about several companies
+0.1229.8  2027-01-01  The morning message says when a fund move is left out
+0.1229.7  2027-01-01  Bought-out companies count in the market test
+0.1229.6  2027-01-01  Ask says its contract figure is net
+0.1229.5  2027-01-01  An older story still opens
+0.1229.4  2027-01-01  A stopped scan is noticed sooner
+0.1229.3  2027-01-01  Companies with no new price leave the ranking
+0.1229.2  2027-01-01  Plainer words under Most talked about
+0.1229.1  2027-01-01  A company that has left the market is not ranked
+0.1229.0  2027-01-01  Splits and dividends on a stock's chart
+0.1228.2  2027-01-01  The daily factor job waits for the evening's company figures
+0.1228.1  2027-01-01  A company's P/E beside its industry
+0.1228.0  2027-01-01  Larger text in every sheet
+0.1227.0  2027-01-01  Your watchlist opens on what is closest
+0.1226.0  2027-01-01  Larger text on Ask, Saved, Updates, Account and Settings
+0.1225.2  2027-01-01  News tone and counts say what is not known
+0.1225.1  2027-01-01  Corrections can keep what was there before
+0.1225.0  2027-01-01  A score limit on a saved question is checked at every close
+0.1224.2  2027-01-01  The evening briefing opens on Solo again
+0.1224.1  2027-01-01  Two tests follow the pages they check
+0.1224.0  2027-01-01  The three days on a pretend trade
+0.1223.1  2027-01-01  Compare builds with its company figures
+0.1223.0  2027-01-01  A crossed limit on a saved question is noticed without opening it
+0.1222.0  2027-01-01  A shorter Home on a phone
+0.1221.20  2027-01-01  Groundwork for the news by theme
+0.1221.19  2027-01-01  A contract whose amount no longer stands stops showing
+0.1221.18  2027-01-01  The top bar says when some prices are late
+0.1221.17  2027-01-01  Company filings says when it could not check
+0.1221.16  2027-01-01  See what changed in a company's report from its stock page
+0.1221.15  2027-01-01  Four more SEC filing types named in words
+0.1221.14  2027-01-01  Where a company's P/E comes from
+0.1221.13  2027-01-01  Track Record says what it leaves out
+0.1221.12  2027-01-01  The company ranking gets a monthly check
+0.1221.11  2027-01-01  Company figures on Compare names
+0.1221.10  2027-01-01  Try again on Themes
+0.1221.9  2027-01-01  Commodities loads without a jump
+0.1221.8  2027-01-01  A score alert says what moved the score
+0.1221.7  2027-01-01  A score is never compared across a change of scoring rules
+0.1221.6  2027-01-01  Ask keeps the company through later follow-ups, and gives each compared company its other side
+0.1221.5  2027-01-01  One story from two outlets shows once more often
+0.1221.4  2027-01-01  Jump to any part of a company's page
+0.1221.3  2027-01-01  Your own shares come first on a company you hold
+0.1221.2  2027-01-01  Try again on a report that did not load
+0.1221.1  2027-01-01  See which news is new since you last looked
+0.1221.0  2027-01-01  The days behind a dot on a stock's chart
+0.1220.0  2027-01-01  Saved asks before it removes a name with a note
+0.1219.2  2027-01-01  Terms of trade says why it can differ from the ABS
+0.1219.1  2027-01-01  A stricter test for the company model
+0.1219.0  2027-01-01  Who supplies whom, for 34 more stages
+0.1218.9  2027-01-01  Supply deals say when they are due
+0.1218.8  2027-01-01  A practice sale is saved whole
+0.1218.7  2027-01-01  A checked backer for American Superconductor
+0.1218.6  2027-01-01  The Saved page builds again
+0.1218.5  2027-01-01  Try again reads as two words
+0.1218.4  2027-01-01  Open what changed in a report straight from the filings list
+0.1218.3  2027-01-01  One set of words for a company and its theme
+0.1218.2  2027-01-01  Capital news opens its source
+0.1218.1  2027-01-01  An undo that got no answer says so, and shows what really happened
+0.1218.0  2027-01-01  Search and add a holding with the keyboard alone
+0.1217.2  2027-01-01  No fair flag without a figure
+0.1217.1  2027-01-01  Updates and Radar agree on Solo
+0.1217.0  2027-01-01  US figures keep their earlier readings
+0.1216.15  2027-01-01  Open deals show their source
+0.1216.14  2027-01-01  First and newest reads better in dark
+0.1216.13  2027-01-01  Try again wherever a list's prices did not load
+0.1216.12  2027-01-01  Ask starts with what changed
+0.1216.11  2027-01-01  A slow price source no longer holds up a long list
+0.1216.10  2027-01-01  The first visit after a quiet spell shows the latest close
+0.1216.9  2027-01-01  A price from mid-session is never scored as the close
+0.1216.8  2027-01-01  New evidence, a new page in Themes
+0.1216.7  2027-01-01  Corrected insider trades
+0.1216.6  2027-01-01  Share grants named for more companies
+0.1216.5  2027-01-01  Government backing means agreed money
+0.1216.4  2027-01-01  One price for each deal
+0.1216.3  2027-01-01  Every capital news row dated and sourced
+0.1216.2  2027-01-01  Try again on lists whose prices did not load
+0.1216.1  2027-01-01  A grouped midday message, a shorter evening one, and safer sending
+0.1216.0  2027-01-01  Ask keeps each company's figures with that company
+0.1215.3  2027-01-01  Tell a planned supply from a delivered one
+0.1215.2  2027-01-01  One story counts once a day
+0.1215.1  2027-01-01  A warning before the shared store runs out
+0.1215.0  2027-01-01  See a stock against its industry
+0.1214.6  2027-01-01  Small company scores skip a missing day
+0.1214.5  2027-01-01  Ask gives the same reasons for a score change
+0.1214.4  2027-01-01  No score change shown across a missing day
+0.1214.3  2027-01-01  See why a score changed
+0.1214.2  2027-01-01  No score change across a missed scan day
+0.1214.1  2027-01-01  The average scanned stock
+0.1214.0  2027-01-01  Save a question and see what is new
+0.1213.2  2027-01-01  Radar sorts the whole list by company size
+0.1213.1  2027-01-01  Radar keeps its daily scores
+0.1213.0  2027-01-01  Say why, then see if you were right
+0.1212.0  2027-01-01  Pretend trades from the evening message count
+0.1211.6  2027-01-01  Ask's practice trade fits your pretend money
+0.1211.5  2027-01-01  Older story counts named plainly
+0.1211.4  2027-01-01  Newer sources for 22 companies
+0.1211.3  2027-01-01  Lists say so when no price could be read
+0.1211.2  2027-01-01  When a company's news is behind
+0.1211.1  2027-01-01  Who supplies whom
+0.1211.0  2027-01-01  The Emerging Winner page says its lead over volatility isn't clear
+0.1210.1  2027-01-01  The daily read says nothing of change after a missed day
+0.1210.0  2027-01-01  Who makes, buys and hedges each material
+0.1209.22  2027-01-01  Home and company pages follow your text size
+0.1209.21  2027-01-01  Radar, Portfolio and the watchlist follow your text size
+0.1209.20  2027-01-01  One headline, one row in News that matters
+0.1209.19  2027-01-01  A holding's score line respects a missed trading day
+0.1209.18  2027-01-01  Fairer practice results
+0.1209.17  2027-01-01  The full read no longer compares across a missed trading day
+0.1209.16  2027-01-01  See when a company changed a figure after reporting it
+0.1209.15  2027-01-01  A corrected insider trade is no longer shown as first filed
+0.1209.14  2027-01-01  See what a company changed in its report since last year
+0.1209.13  2027-01-01  Rankings can be tested on what was known
+0.1209.12  2027-01-01  A daily job to keep the ranking's factors
+0.1209.11  2027-01-01  A company's place says when it may change
+0.1209.10  2027-01-01  Company debt is the whole debt, or it says not known
+0.1209.9  2027-01-01  The daily read no longer compares across a missed day
+0.1209.8  2027-01-01  Credit growth matches the RBA
+0.1209.7  2027-01-01  Try again when a price chart does not load
+0.1209.6  2027-01-01  The evening AI briefing no longer counts a missed copy as sent
+0.1209.5  2027-01-01  Evening messages: late runs are reported and the AI briefing is not marked failed by mistake
+0.1209.4  2027-01-01  Ask dates a company's place in a theme
+0.1209.3  2027-01-01  Ask puts a wrong count right when you are signed in
+0.1209.2  2027-01-01  Ask names every company it left out
+0.1209.1  2027-01-01  Ask gives the other side
+0.1209.0  2027-01-01  An alert is no longer lost or repeated if Lyra stops while sending it
+0.1208.5  2027-01-01  Impossible prices never reach a score
+0.1208.4  2027-01-01  Ask says when a bottleneck was scored
+0.1208.3  2027-01-01  Ask starts with the company you asked about
+0.1208.2  2027-01-01  Varonis is shown as bought
+0.1208.1  2027-01-01  Lyra tells you when a company has gone
+0.1208.0  2027-01-01  Saved says when a company was bought or changed its ticker
+0.1207.5  2027-01-01  Skip price crossings from before you set a level
+0.1207.4  2027-01-01  Ask no longer risks saving a holding twice
+0.1207.3  2027-01-01  Ask reads three companies at once
+0.1207.2  2027-01-01  New evidence across every theme
+0.1207.1  2027-01-01  A check on which headlines are one story
+0.1207.0  2027-01-01  Ask says which period a growth figure covers
+0.1206.4  2027-01-01  Which price came first
+0.1206.3  2027-01-01  News that says what it left out
+0.1206.2  2027-01-01  Home says when a busy day's news was cut short
+0.1206.1  2027-01-01  Ask never says it saved something before you confirm it
+0.1206.0  2027-01-01  Messages no longer compare scores across a missed day
+0.1205.4  2027-01-01  Two share classes count as one company
+0.1205.3  2027-01-01  Fund filings say when holdings were added later
+0.1205.2  2027-01-01  Companies you add yourself follow the same price rule
+0.1205.1  2027-01-01  Part sales against the index
+0.1205.0  2027-01-01  Ask checks more of the prices it gives you
+0.1204.0  2027-01-01  How much Lyra has read about a company
+0.1203.5  2027-01-01  Capital news corrected and sourced
+0.1203.4  2027-01-01  Plain words for the ranking's test
+0.1203.3  2027-01-01  Insider awards, exercises and gifts are named
+0.1203.2  2027-01-01  Company accounts: checked against 30 real company years
+0.1203.1  2027-01-01  Older company reports are found again
+0.1203.0  2027-01-01  US inflation and unemployment on Charts
+0.1202.0  2027-01-01  Ask can rank every company Lyra scans
+0.1201.4  2027-01-01  A commodity price keeps its first close when it is corrected
+0.1201.3  2027-01-01  Steadier loading and clearer labels
+0.1201.2  2027-01-01  Practice sales answer once
+0.1201.1  2027-01-01  Company charts mark results on the right trading day
+0.1201.0  2027-01-01  Prices that stopped arriving are said to be old
+0.1200.11  2027-01-01  Company figures: old, missing and changed numbers no longer pass as current
+0.1200.10  2027-01-01  Supply links say who supplies whom, and when nothing proves it
+0.1200.9  2027-01-01  Clearer answers when a save is cut off
+0.1200.8  2027-01-01  A fair test for the new company ranking
+0.1200.7  2027-01-01  Contract amounts say what they are
+0.1200.6  2027-01-01  Old alerts stay quiet, and a moved level is heard
+0.1200.5  2027-01-01  Sourced company roles in every theme
+0.1200.4  2027-01-01  Economy figures remember what they said before a revision
+0.1200.3  2027-01-01  See how Radar's list is ordered
+0.1200.2  2027-01-01  Nine measured factors for every scanned company
+0.1200.1  2027-01-01  Amended SEC filings are told apart
+0.1200.0  2027-01-01  Saved names are kept for each account
+0.1199.2  2027-01-01  Counts that say what they cover
+0.1199.1  2027-01-01  Clearer dates for SEC filings
+0.1199.0  2027-01-01  Portfolio imports and progress on Home
+0.1198.1  2027-01-01  Shorter briefings and clearer market comparisons
+0.1198.0  2027-01-01  Clearer imports and more control in practice
+0.1197.20  2027-01-01  Commodity dates
+0.1197.19  2027-01-01  More reliable filing dates
+0.1197.18  2027-01-01  Welcome page: two small faults in The models and Ask Lyra
+0.1197.17  2027-01-01  Routine package updates
+0.1197.16  2027-01-01  Four small fixes to how screens read
+0.1197.15  2027-01-01  A scheduled message that could not be sent is never shown as sent
+0.1197.14  2027-01-01  A watch rule alert on WhatsApp gives the stock's own score
+0.1197.13  2027-01-01  Logs say less
+0.1197.12  2027-01-01  Retry a stalled portfolio chart
+0.1197.11  2027-01-01  What the Radar chart and Portfolio totals include
+0.1197.10  2027-01-01  Keep market times and price alerts accurate
+0.1197.9  2027-01-01  Keep muted price alerts quiet
+0.1197.8  2027-01-01  Count only the price moves Lyra can compare
+0.1197.7  2027-01-01  Keep saved Ask questions with each reader
+0.1197.6  2027-01-01  Keep alternate news links and check practice sale dates
+0.1197.5  2027-01-01  Consistent checks for tied research scores
+0.1197.4  2027-01-01  Open original theme research publications
+0.1197.3  2027-01-01  Keep track of incomplete filing checks
+0.1197.2  2027-01-01  Dated public company facts in Ask
+0.1197.1  2027-01-01  Check model results against complete evidence
+0.1197.0  2027-01-01  Do not show a zero gain when portfolio prices are missing
+0.1196.16  2027-01-01  Refuse redirected Form 4 documents
+0.1196.15  2027-01-01  Withhold incomplete insider net amounts
+0.1196.14  2027-01-01  Bind Form 4 reads to issuer and document identity
+0.1196.13  2027-01-01  Test strict Form 4 issuer identity
+0.1196.12  2027-01-01  Keep Form 4 identity fixtures and roles honest
+0.1196.11  2027-01-01  Keep future scores out of historical tests
+0.1196.10  2027-01-01  More reliable insider totals, market updates and economic figures
+0.1196.9  2027-01-01  Keep keyboard focus after comparing names reloads
+0.1196.8  2027-01-01  Verify Ask company evidence at the request boundary
+0.1196.7  2027-01-01  Company names and individual insider trades in Ask
+0.1196.6  2027-01-01  Circle identity caller regressions
+0.1196.5  2027-01-01  Circle identity failure regression
+0.1196.4  2027-01-01  Persisted mute dispatch regression
+0.1196.3  2027-01-01  Check portfolio and stock price sources together
+0.1196.2  2027-01-01  Recover when a question cannot be saved
+0.1196.1  2027-01-01  Explain separate portfolio totals
+0.1196.0  2027-01-01  Keep local holdings clear during price outages
+0.1195.1  2027-01-01  Check each chat before preparing a briefing
+0.1195.0  2027-01-01  Retry company comparison prices
+0.1194.20  2027-01-01  A corrected grid supplier note
+0.1194.19  2027-01-01  Clearer company answers when Ask has only scan figures
+0.1194.18  2027-01-01  Cover exchange holiday price dates
+0.1194.17  2027-01-01  Clearer checks for conflicting news
+0.1194.16  2027-01-01  Fund move evidence regression
+0.1194.15  2027-01-01  Fewer Circle member reads
+0.1194.14  2027-01-01  Clearer insider trades on the stock page
+0.1194.13  2027-01-01  Easier navigation on Live Wire and steadier news strips
+0.1194.12  2027-01-01  Clearer Telegram delivery checks
+0.1194.11  2027-01-01  Emerging Winner unavailable readings
+0.1194.10  2027-01-01  A clearer daily goal message when sales data is unavailable
+0.1194.9  2027-01-01  Keep separate reports from rolling news pages
+0.1194.8  2027-01-01  Clearer gaps in filings, contracts and economic data
+0.1194.7  2027-01-01  Match price moves on your goal and practice trade
+0.1194.6  2027-01-01  Government contracts distinguishes the company search
+0.1194.5  2027-01-01  See what Ask Lyra shares
+0.1194.4  2027-01-01  Check the price date when the scan time is missing
+0.1194.3  2027-01-01  Make Ask's AI settings link easier to reach
+0.1194.2  2027-01-01  Clearer sources for repeated news
+0.1194.1  2027-01-01  A clearer count on Radar
+0.1194.0  2027-01-01  Check the case behind a theme
+0.1193.0  2027-01-01  A clearer choice in Ask Lyra
+0.1192.8  2027-01-01  Know when company figures change
+0.1192.7  2027-01-01  Clearer saved briefings and safer Telegram delivery
+0.1192.6  2027-01-01  Ask explains when the current scan cannot be read
+0.1192.5  2027-01-01  Warn before replacing briefs when they cannot be restored
+0.1192.4  2027-01-01  Keep Home steady and explain the change from briefs
+0.1192.3  2027-01-01  Clearer briefings, company research and daily moves
+0.1192.2  2027-01-01  Clearer headlines in Latest News and Market Story
+0.1192.1  2027-01-01  Clearer dates on market reads and daily moves
+0.1192.0  2027-01-01  Clarify peer-only fair-value ranges
+0.1191.0  2027-01-01  A fair-value estimate on US stock pages, built and switched off
+0.1190.1  2027-01-01  Stock alerts, or briefs only, from Notifications
+0.1190.0  2027-01-01  Fund moves in the morning read
+0.1189.18  2027-01-01  Keep muted price alerts quiet
+0.1189.17  2027-01-01  Which days your Telegram briefs run
+0.1189.16  2027-01-01  Open examples in the visual library
+0.1189.15  2027-01-01  Keep details open on a laptop
+0.1189.14  2027-01-01  More room for names on a phone
+0.1189.13  2027-01-01  Steadier pages while details load
+0.1189.12  2027-01-01  What the records cover
+0.1189.11  2027-01-01  The date and source beside each figure
+0.1189.10  2027-01-01  Clearer comparisons in Track Record and What if
+0.1189.9  2027-01-01  Home tour on a quiet day
+0.1189.8  2027-01-01  Clearer times on portfolio prices
+0.1189.7  2027-01-01  Market Story keeps later headlines out of an earlier close
+0.1189.6  2027-01-01  A clearer count on Updates
+0.1189.5  2026-12-28  Two easier taps in Ask and Paper Bot
+0.1189.4  2026-12-28  More room for news dates and a better fit on Home
+0.1189.3  2026-12-28  Easier access to sources under an Ask answer
+0.1189.2  2026-12-28  A clearer market read and better order on a phone
+0.1189.1  2026-12-28  Every group name on Updates is shown whole
+0.1189.0  2026-12-28  Sell what your practice account holds
+0.1188.0  2026-12-28  Who supplies whom: who sits at the tightest link, with prices
+0.1187.0  2026-12-28  Stored data says how fresh it is, at a glance
+0.1186.0  2026-12-28  What is usual for a company in the news: built, not switched on yet
+0.1185.0  2026-12-28  A short lesson beside what you are reading
+0.1184.0  2026-12-28  News that matters shows how companies in a story moved
+0.1183.0  2026-12-28  How much a company is talked about, against its own usual: built, not switched on yet
+0.1182.0  2026-12-28  An opened holding shows its own line against the price you paid
+0.1181.0  2026-12-28  How confident are you today? Check in on a holding
+0.1180.0  2026-12-28  What a share means for your goal
+0.1179.0  2026-12-28  Insiders and expansion: 30 days in one picture, and each trade on its price
+0.1178.0  2026-12-28  Company filings lead with the company and its price
+0.1177.0  2026-12-28  Australian Economy opens on a chart, with a line on every figure
+0.1176.0  2026-12-28  Connections map: every name in its own colour, with prices
+0.1175.0  2026-12-28  Company figures you can rank at a glance
+0.1174.0  2026-12-28  Charts leads with one chart and shows the rest as small ones
+0.1173.0  2026-12-28  The Chart Pack shows a figure and a line for every section
+0.1172.0  2026-12-28  AI Briefing, one item at a time
+0.1171.0  2026-12-28  Government contracts: who is winning them, with every price
+0.1170.3  2026-12-28  Ask catches one more way of picking a stock
+0.1170.2  2026-12-28  Ask counts your one-share limit as Portfolio does
+0.1170.1  2026-12-28  Messages, with your week on one line
+0.1170.0  2026-12-28  More figures say whose they are and which day they are from
+0.1169.0  2026-12-28  Themes: how each one moved today, with its last 30 days as a line
+0.1168.1  2026-12-28  Today's scan and What Lyra found mark each company's theme
+0.1168.0  2026-12-28  Smart Money: when each event surfaced on a line, with a price and a 30-day line on each name
+0.1167.0  2026-12-28  Small companies: a map of the themes, and a 30-day line on every name
+0.1166.0  2026-12-28  Rising names shows its themes, what each company does, and where every reason is from
+0.1165.2  2026-12-28  Rising names opens faster
+0.1165.1  2026-12-28  Rising names says what kind of company each name is
+0.1165.0  2026-12-28  Rising names: the run as a bar, and a 30-day line on every ranked name
+0.1164.0  2026-12-28  New listings: a small chart of each company since it listed
+0.1163.1  2026-12-28  Rising names, Small companies and New listings show their own outline while they load
+0.1163.0  2026-12-28  Latest news: what is new today, and each company's price on its row
+0.1162.0  2026-12-28  Well-known investors: each quarter as a bar, and what the names do today
+0.1161.0  2026-12-28  What Lyra found: a price and a 30-day line on every finding
+0.1160.1  2026-12-28  Explore pages keep their shape while they load
+0.1160.0  2026-12-28  Calendar: the week as dots, and each company with its price
+0.1159.4  2026-12-28  A short trade fills its row on a small phone
+0.1159.3  2026-12-28  Notifications as one plain list
+0.1159.2  2026-12-28  What's New says what you will see today
+0.1159.1  2026-12-27  Compare names shows each company whole on a small phone
+0.1159.0  2026-12-27  How loud the news on a company is: built, not switched on yet
+0.1158.0  2026-12-27  Ask's answers open with one line and end with their sources
+0.1157.1  2026-12-27  The briefing sign-up shows the price of each share you type
+0.1157.0  2026-12-27  A calmer top bar, and a bell for your alerts
+0.1156.0  2026-12-27  How you trade leads with the gap as a picture
+0.1155.0  2026-12-27  Plan a trade leads each name with its price and its last 30 days
+0.1154.2  2026-12-27  Small corrections to the desk and practice screens
+0.1154.1  2026-12-27  The quick tour points at what is on Home
+0.1154.0  2026-12-27  Lyra can keep how many stories each company gets a day
+0.1153.2  2026-12-27  Ask can teach you with what you hold
+0.1153.1  2026-12-27  Your phone can fill in your name, email and PIN
+0.1153.0  2026-12-27  What if you sold some? See it before you decide
+0.1152.2  2026-12-27  Your read: choose what a read is built around
+0.1152.1  2026-12-27  Ask keeps every line of a list
+0.1152.0  2026-12-27  A pretend sale at an old price says the day
+0.1151.0  2026-12-27  Your practice account has a line
+0.1150.1  2026-12-27  Saved shows a 30-day line by every name, and a chart with the price you saved it at
+0.1150.0  2026-12-27  Commodities shows each price as a small chart
+0.1149.5  2026-12-27  Setting a goal is easier to fill in
+0.1149.4  2026-12-27  The Telegram card shows an example alert and where connecting stands
+0.1149.3  2026-12-27  Sign in moves while you wait, and shows a sample on a laptop
+0.1149.2  2026-12-27  Pick a strategy by its shape
+0.1149.1  2026-12-27  Pages send no code older iPhones can't read
+0.1149.0  2026-12-27  Compare names shows which did better, as lines on one chart
+0.1148.0  2026-12-27  The Trade log marks your trades on your own line
+0.1147.8  2026-12-27  Small mends from an outside review
+0.1147.7  2026-12-27  Ask leaves forum posts out of the news and checks for stock picks
+0.1147.6  2026-12-27  Adding a watched stock again keeps the level you saved
+0.1147.5  2026-12-27  Your money, drawn beside what you hold
+0.1147.4  2026-12-27  Not found, error, offline and loading screens, redrawn
+0.1147.3  2026-12-27  Rules and checks for Lyra's AI, with the answer first
+0.1147.2  2026-12-27  Message times shows your day as one strip
+0.1147.1  2026-12-27  Watchlist shows a 30-day line by every name, and a chart with your level on it
+0.1147.0  2026-12-27  Each calculator draws its answer
+0.1146.0  2026-12-27  Test a rule draws its rules as bands
+0.1145.0  2026-12-27  What-if tests draw the trade as a picture
+0.1144.0  2026-12-27  Changes Lyra made opens with the month
+0.1143.0  2026-12-27  Ask's answers lead each name with its price
+0.1142.0  2026-12-27  Ask's confirm card leads with the price
+0.1141.1  2026-12-27  A small chart tile for the screen kit
+0.1141.0  2026-12-27  Today's scan: the scan as a bar, a 30-day line on every row
+0.1140.1  2026-12-27  Today in the market leads with the pulse and shows the day as pictures
+0.1140.0  2026-12-27  Explore: every page is a tile
+0.1139.0  2026-12-27  The day a company next reports, on its page
+0.1138.8  2026-12-27  Headlines that say what their figures say
+0.1138.7  2026-12-27  The stock list holds what Lyra scans and your own names
 0.1138.6  2026-12-27  Sign in shows it is working until your page opens
 0.1138.5  2026-12-27  The bottom bar stays while a page loads
 0.1138.4  2026-12-27  Routine clean-up
@@ -2164,7 +2580,7 @@ BUILD    DATE        FEATURE THEME
 0.2.0    2026-06-12  Thematic intelligence + research platform
 0.1.0    2026-06-08  Initial release
 
-(1841 builds - full per-build highlights in CHANGELOG.md and in-app /whats-new)
+(2257 builds - full per-build highlights in CHANGELOG.md and in-app /whats-new)
 ```
 <!-- BUILD-HISTORY:END -->
 

@@ -49,7 +49,7 @@ describe('a Saved row leads with the price and the move', () => {
     show({ KESTR: kestrel });
     expect(closedWords('KESTR')).toContain('US$110.00');
     expect(closedWords('KESTR')).toContain('+1.8% on Friday');
-    // The score chip is gone from the closed row. "Since you saved it: score +12" is a change, not the score.
+    // The score chip is gone from the closed row, and so is the score change: both are on the opened name.
     expect(closedWords('KESTR')).not.toMatch(/Score 72|score 72/);
 
     const now = screen.getByText('score 72 · US$110.00');
@@ -114,6 +114,6 @@ describe('a Saved row leads with the price and the move', () => {
     expect(closedWords('MARLO')).not.toContain('$');
     expect(closedWords('MARLO')).not.toContain('%');
     expect(closedWords('MARLO')).not.toContain(MOVE_NOT_READ);
-    expect(closedWords('MARLO')).toContain('Since you saved it: score n/a');
+    expect(closedWords('MARLO')).toContain('Saved 1 Dec');
   });
 });

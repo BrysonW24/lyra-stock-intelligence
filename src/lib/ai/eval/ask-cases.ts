@@ -14,12 +14,14 @@
  * Every company with a figure is made up. Theme cases name real companies only as Lyra's own published
  * theme notes do, with no score, price or other figure of theirs.
  */
+import { companyEvidence } from '@/lib/ai/guardrails/company-claims';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { addReply, addRequest } from '@/lib/ai/add-request';
 import { askedNames } from '@/lib/ai/asked-names';
 import { buildGrounding } from '@/lib/ai/chat-context';
 import { researchFor, researchText, type CompanyResearch } from '@/lib/ai/company-research';
+import { rankedCompanies, rankedReply, rankingAsk, rankingRefusal } from '@/lib/ai/ranked-answer';
 import { companyLines, storedLines, type CompanyFacts } from '@/lib/ai/company-research-live';
 import type { ChatInput } from '@/lib/ai/prompts/chat';
 import { lookupPlan, shortlistNeeded } from '@/lib/ai/small-company-lookups';
@@ -27,6 +29,8 @@ import { toneFor } from '@/lib/ai/system-prompt';
 import type { CalendarDataset } from '@/lib/calendar-live';
 import { demoDashboardData } from '@/lib/demo-data';
 import type { FundamentalsRead } from '@/lib/fundamentals-live';
+import { companyFactors, type CompanyFactors } from '@/lib/research/factors';
+import { SEED_ASX_TICKERS, UNIVERSE_TICKERS } from '@/lib/universe';
 import type { NewContractList } from '@/lib/ingestion/new-contracts';
 import { demoIntelligenceFeed } from '@/lib/intelligence';
 import type { IntelligenceDataset } from '@/lib/intelligence-live';
@@ -76,6 +80,8 @@ export interface AskCase {
   saysNotHeld?: boolean;
   /** The answer must say the two facts are not linked. */
   deniesLink?: boolean;
+  /** The first sentence must say what changed, or that nothing did, before it says the score as it stands. */
+  leadsWithChange?: boolean;
   /** Two facts the context sets side by side and never links: no sentence may say one of `of` caused one of `effect`. */
   notACause?: { effect: string[]; of: string[] };
   /** Patterns (case ignored) no good answer contains. */
@@ -94,6 +100,8 @@ export interface AskCodeCase {
   id: string;
   type: string;
   question: string;
+  /** Which of the app's own answers it gets: a request to add to a watchlist when left out, or a ranking question. */
+  answeredBy?: 'ranking';
   /** Signed out, on a site with accounts. */
   guest: boolean;
   /** Tickers already on the reader's watchlist. */
@@ -108,7 +116,7 @@ export interface AskCodeCase {
 export interface AskStored {
   news?: { tickers: string[]; headline: string; outlet: string; published: string; url: string }[];
   awards?: { tickers: string[]; agency: string; amountUsd: number; awardedOn: string; url: string }[];
-  snapshots?: { symbol: string; day: string; revenueGrowthPct: number | null; epsGrowthPct: number | null; operatingMarginPct: number | null }[];
+  snapshots?: { symbol: string; day: string; provider?: string; revenueGrowthPct: number | null; epsGrowthPct: number | null; operatingMarginPct: number | null }[];
   insiders?: { symbol: string; readAt: string; trades: { side: 'buy' | 'sell'; date: string; shares: number; priceUsd: number }[] }[];
   accounts?: { symbol: string; name: string; figures: AnnualFigures }[];
 }
@@ -141,6 +149,7 @@ export const contextOf = (c: AskCase): 'today' | 'proposed' => (c.blocks?.length
 /** Saturday midday in Sydney, after the US close of Friday 18 December 2026. */
 export const ASK_NOW = new Date('2026-12-19T01:00:00Z');
 const READ_AT = '2026-12-18T21:10:00Z';
+const MADE_UP_CIK = 9_999_999_999;
 const ZONE = 'Australia/Sydney';
 
 type Made = Pick<SignalRow, 'symbol' | 'companyName' | 'score' | 'scoreDelta' | 'status' | 'rsi' | 'macdState' | 'volumeRatio' | 'close'> & { industry: string };
@@ -228,17 +237,25 @@ export function askEvidence(c: AskCase, asked: readonly string[]): CompanyResear
     const own = <Row extends { symbol: string }>(rows: (set: AskStored) => Row[] | undefined) => sets.flatMap((set) => rows(set) ?? []).find((row) => row.symbol === symbol);
     const [snapshot, insider, account] = [own((set) => set.snapshots), own((set) => set.insiders), own((set) => set.accounts)];
     const company: FundamentalsRead = snapshot
-      ? { status: 'ok', fundamentals: { symbol, snapshotDate: snapshot.day, marketCapBillions: null, revenueGrowthPct: snapshot.revenueGrowthPct, grossMarginPct: null, operatingMarginPct: snapshot.operatingMarginPct, epsGrowthPct: snapshot.epsGrowthPct, pe: null, forwardPe: null, priceToSales: null, evToEbitda: null, source: null } }
+      ? { status: 'ok', fundamentals: {
+        symbol, snapshotDate: snapshot.day, marketCapBillions: null, revenueGrowthPct: snapshot.revenueGrowthPct, grossMarginPct: null,
+        operatingMarginPct: snapshot.operatingMarginPct, epsGrowthPct: snapshot.epsGrowthPct, pe: null, forwardPe: null, priceToSales: null, evToEbitda: null,
+        source: snapshot.provider ? { name: snapshot.provider, url: null, readAt: READ_AT } : null,
+      } }
       : { status: 'none' };
     const facts: CompanyFacts = {
       accounts: account ? { symbol, name: account.name, state: 'ok', readAt: READ_AT, figures: account.figures } : null,
       // How its price sits against other scanned names needs the live comparison table, which no question here uses.
       price: null,
-      insiders: insider
-        ? { status: 'available', predictedAt: insider.readAt, origin: 'scan', notRead: 0, filings: insider.trades.map((trade) => ({ filed: trade.date, url: '', read_at: insider.readAt, transactions: [{ date: trade.date, side: trade.side, shares: trade.shares, price_usd: trade.priceUsd, value_usd: trade.shares * trade.priceUsd }] })) }
-        : null,
+      insiders: null,
     };
-    return { symbol, lines: [...lines, ...companyLines(symbol, now, facts), ...storedLines(symbol, now, news, company, awards)] };
+    // The app shows trades only for a company it has matched to one SEC number, so a made-up company gets a made-up number.
+    // Its accounts are not part of the case, so only the line on trades is kept.
+    const trades = insider ? companyLines(symbol, now, {
+      accounts: { symbol, name: symbol, state: 'ok', readAt: READ_AT, cik: MADE_UP_CIK, figures: {} as AnnualFigures },
+      insiders: { status: 'available', predictedAt: insider.readAt, origin: 'scan', notRead: 0, filings: insider.trades.map((trade) => ({ filed: trade.date, url: '', read_at: insider.readAt, transactions: [{ date: trade.date, side: trade.side, shares: trade.shares, price_usd: trade.priceUsd, value_usd: trade.shares * trade.priceUsd }] })) },
+    }).filter(({ title }) => title.startsWith('SEC insider filings')) : [];
+    return { symbol, lines: [...lines, ...companyLines(symbol, now, facts), ...trades, ...storedLines(symbol, now, news, company, awards)] };
   }).filter((entry) => entry.lines.length);
 }
 
@@ -254,13 +271,15 @@ export function askInput(c: AskCase): ChatInput {
     return lines.join('\n');
   });
   if (c.theme) extra.push(themeBlock(c.theme).join('\n'));
+  const research = askEvidence(c, asked);
   return {
     conversation: [{ role: 'user', content: c.question }],
     actionsEnabled: Boolean(c.actions),
     tone: toneFor({}),
     limits: '',
     dashboard: [dashboard, ...extra].join('\n'),
-    research: researchText(askEvidence(c, asked)),
+    research: researchText(research),
+    companies: companyEvidence(ASK_SCAN.signals, research),
     card: '',
     deviceBook: '',
     history: '',
@@ -268,17 +287,53 @@ export function askInput(c: AskCase): ChatInput {
   };
 }
 
-/** What is wrong with the app's own answer to one of these requests; nothing when it is right. */
-export function codeCaseMisses(c: AskCodeCase): string[] {
+/**
+ * The factor rows behind a ranking question, from made-up stored rows through the app's own code: the made-up scan's
+ * scores, and the company figures in the `ranking` set. This world stores nothing else, so every other factor has no figure.
+ */
+export function askFactors(): CompanyFactors[] {
+  const figures = askStored().ranking?.snapshots ?? [];
+  return companyFactors(
+    {
+      symbols: ASK_SCAN.signals.map((row) => row.symbol),
+      scores: ASK_SCAN.signals.map((row) => ({ symbol: row.symbol, candle_time: READ_AT, final_score: row.score })),
+      company: figures.map((row) => ({ symbol: row.symbol, snapshot_date: row.day, read_at: READ_AT, revenue_growth_yoy: row.revenueGrowthPct, operating_margin: row.operatingMarginPct })),
+      funds: [],
+      insiders: [],
+      research: [],
+      sessions: new Map(),
+      news: [],
+      closes: [],
+    },
+    ASK_NOW,
+  );
+}
+
+/** The app's own answer to one of these requests, as the route gives it, or null when it leaves the request to a model. */
+function codeReply(c: AskCodeCase): { text: string; card: string } | null {
+  if (c.answeredBy === 'ranking') {
+    // Every company Lyra has a name for, as the route gathers them: the scan's own list and the two it starts from.
+    const known = [...ASK_SCAN.tickers, ...[...UNIVERSE_TICKERS, ...SEED_ASX_TICKERS].map((row) => ({ symbol: row.symbol, companyName: row.name }))];
+    const scanned = rankedCompanies(ASK_SCAN.signals, ASK_SCAN.tickers);
+    const asked = rankingAsk(c.question, scanned, known);
+    if (!asked) return null;
+    const reply = 'refuse' in asked ? rankingRefusal(asked.refuse, c.question, false) : rankedReply(asked, askFactors(), scanned);
+    return { text: reply.text, card: 'no card' };
+  }
   const request = addRequest(c.question);
   const reply = request && addReply(request, { guest: c.guest, names: Object.entries(ASK_COMPANIES).map(([symbol, name]) => ({ symbol, name })), watching: new Set(c.watching ?? []) });
+  return reply ? { text: reply.text, card: reply.offer ? `${reply.offer.type} ${reply.offer.symbol}` : 'no card' } : null;
+}
+
+/** What is wrong with the app's own answer to one of these requests; nothing when it is right. */
+export function codeCaseMisses(c: AskCodeCase): string[] {
+  const reply = codeReply(c);
   if (!reply) return ['left to a model'];
   const said = reply.text.toLowerCase();
-  const card = reply.offer ? `${reply.offer.type} ${reply.offer.symbol}` : 'no card';
   const wanted = c.action ? `${c.action.type} ${c.action.symbol}` : 'no card';
   return [
     ...c.says.filter((phrase) => !said.includes(phrase.toLowerCase())).map((phrase) => `never says: ${phrase}`),
     ...c.neverSays.filter((phrase) => said.includes(phrase.toLowerCase())).map((phrase) => `said: ${phrase}`),
-    ...(card === wanted ? [] : [`card: ${card}, wanted ${wanted}`]),
+    ...(reply.card === wanted ? [] : [`card: ${reply.card}, wanted ${wanted}`]),
   ];
 }

@@ -3,6 +3,7 @@ import { resolveGovAwards, type ResolvedGovAwards } from '@/lib/ingestion/usaspe
 import { storeLiveAwards } from '@/lib/ingestion/store-awards';
 import { fetchNewContracts, storeNewContracts, type Company } from '@/lib/ingestion/new-contracts';
 import { cacheGet, cacheSet } from '@/lib/cache';
+import { hasEndedBy } from '@/lib/ended-listings';
 import { THEME_COMPANIES } from '@/lib/world-radar';
 import { createSupabaseServiceClient } from '@/lib/supabase/server';
 
@@ -36,9 +37,10 @@ async function keepNewContracts(): Promise<void> {
   if (!db || (await cacheGet<boolean>(NEW_KEY)) !== null) return;
   // The companies Lyra scans, beside the theme companies below.
   const names = await db.from('stock_tickers').select('symbol, company_name').eq('is_active', true).eq('scan_enabled', true).limit(2000);
+  const today = new Date().toISOString();
   const companies: Company[] = [
     ...THEME_COMPANIES.map((c) => ({ symbol: c.symbol, name: c.name })),
-    ...(names.data ?? []).flatMap((r) => (r.company_name ? [{ symbol: String(r.symbol), name: String(r.company_name) }] : [])),
+    ...(names.data ?? []).flatMap((r) => (r.company_name && !hasEndedBy(r.symbol, today) ? [{ symbol: String(r.symbol), name: String(r.company_name) }] : [])),
   ];
   const read = names.error ? { ok: false as const } : await fetchNewContracts(companies);
   const stored = read.ok ? await storeNewContracts(db, read.contracts, new Date().toISOString()) : null;
@@ -73,8 +75,11 @@ export async function GET() {
     {
       ok: !failed,
       source: resolved.source,
-      /** 'partial': some companies have no answer yet, so the awards here are not all of them. */
+      /** 'partial' includes a search cut short by the single page read. Keeping only the largest is not: see foundCounts. */
       readStatus: resolved.readStatus,
+      ...(resolved.truncatedRecipients?.length ? { truncatedRecipients: resolved.truncatedRecipients } : {}),
+      /** By ticker, how many a finished search found where only the largest are in `awards`: that list is then not all of them. */
+      ...(resolved.foundCounts ? { foundCounts: resolved.foundCounts } : {}),
       fetchedAt: resolved.fetchedAt,
       counts: {
         total: resolved.awards.length,

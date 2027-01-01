@@ -1,6 +1,6 @@
 /** Portfolio's first card: what it says and draws for "You" and "By holding", over a period and since bought. */
 import { describe, expect, it } from 'vitest';
-import { SAMPLE_LABELS, canDrawYou, expectedHoldingsCard, firstSpan, firstView, footDays, holdingsCard, youCard, type CardMarket } from '@/lib/portfolio-first-card';
+import { SAMPLE_LABELS, canDrawYou, expectedHoldingsCard, firstSpan, firstView, footDays, holdingsCard, sharePricesLabel, youCard, type CardMarket } from '@/lib/portfolio-first-card';
 import type { IndexSeries } from '@/lib/portfolio-frame';
 import type { PortfolioHolding } from '@/types/scanner';
 
@@ -288,6 +288,26 @@ describe('a line for each holding', () => {
     expect(card.chart!.lines.map((line) => line.name)).toEqual(['CBA.AX', 'NVDA']);
     expect(card.chart!.days).toHaveLength(3);
     expect(card.facts).toEqual([]);
+  });
+
+  it("names the money of the lines and of the index when they differ, and nothing when all are in US dollars", () => {
+    const aud = held({ symbol: 'CBA.AX', currency: 'AUD' });
+    const read = { NVDA: nvda, 'CBA.AX': cba };
+    expect(holdingsCard([held({})], market(index), read, 'Bought').money).toEqual([]);
+    expect(holdingsCard([aud], market(index), read, '1Y').money).toEqual(['The shares are in Australian dollars, and the S&P 500 is in US dollars.']);
+    const each = ["Each line is in its share's own currency.", 'The S&P 500 is in US dollars.'];
+    expect(holdingsCard([held({}), aud], market(index), read, 'Bought').money).toEqual(each);
+    // A currency Lyra has no words for is never called Australian.
+    expect(holdingsCard([held({ symbol: 'CBA.AX', currency: 'GBP' })], market(index), read, '1Y').money).toEqual(each);
+    // With no index drawn there is nothing to tell apart.
+    expect(holdingsCard([aud], market(null), read, 'Bought').money).toEqual([]);
+  });
+
+  it('is named as share prices over each period, and in a sample\'s own words', () => {
+    expect((['1W', '1M', '1Y', 'Bought'] as const).map((span) => sharePricesLabel(span))).toEqual([
+      'Share prices over the past week', 'Share prices over the past month', 'Share prices over the past year', 'Share prices since you bought',
+    ]);
+    expect(sharePricesLabel('Bought', SAMPLE_LABELS)).toBe('Share prices since each was bought');
   });
 
   it('never says "you" of Look around\'s sample, over any span or when nothing was read', () => {

@@ -127,8 +127,9 @@ describe('one set of status words', () => {
 
   it('lets a reader set a finding back to Not reviewed', async () => {
     const posted: unknown[] = [];
-    vi.stubGlobal('fetch', vi.fn(async (_url: string, init: { body: string }) => {
-      posted.push(JSON.parse(init.body));
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init: { body: string }) => {
+      // An opened finding also asks for its name's closes: the status is what is written here.
+      if (url === '/api/findings/lifecycle') posted.push(JSON.parse(init.body));
       return { json: async () => ({ ok: true }) };
     }));
     const promoted = { ...live[0]!, state: 'Watchlist candidate' as const };

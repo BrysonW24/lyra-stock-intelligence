@@ -34,7 +34,7 @@ function Line({ from, to, value, apart, mark = 0.5 }: { from: Point; to: Point; 
   return (
     <g className={tone} data-line={value > 0 ? 'together' : 'opposite'}>
       <line x1={`${from.x}%`} y1={from.y} x2={`${to.x}%`} y2={to.y} strokeWidth={1 + Math.abs(value) * 6} strokeDasharray={apart ? '7 6' : undefined} />
-      <svg x={`${at.x}%`} y={at.y} overflow="visible">
+      <svg aria-hidden x={`${at.x}%`} y={at.y} overflow="visible">
         <circle r="8" className="fill-panel" strokeWidth="1.5" />
         <path d={value > 0 ? 'M-3.5 0h7M0 -3.5v7' : 'M-3.5 0h7'} strokeWidth="2" fill="none" />
       </svg>
@@ -51,7 +51,7 @@ export function Star({ of, links, names, view, onPick }: { of: string; links: Ma
   const own = links.filter(({ a, b }) => a === of || b === of).sort((a, b) => size(b) - size(a));
   const tall = own.length * (ROW + GAP) - GAP;
   return (
-    <div className="grid grid-cols-[68px_minmax(20px,1fr)_minmax(0,auto)] items-center min-[360px]:grid-cols-[88px_minmax(20px,1fr)_minmax(0,auto)]">
+    <div data-keeps-size className="grid grid-cols-[68px_minmax(20px,1fr)_minmax(0,auto)] items-center min-[360px]:grid-cols-[88px_minmax(20px,1fr)_minmax(0,auto)]">
       <span className={`${NODE} ${kitChipOnClass} h-[48px]`}>{names[of]!.short}</span>
       <svg aria-hidden width="100%" height={tall} className="block">
         {own.map((link, at) => {
@@ -115,7 +115,7 @@ export function WholeMap({ of, links, names, view, onPick }: { of: string | null
   const near = new Set(own.flatMap(({ a, b }) => [a, b]));
   const tall = Math.max(...[...places.values()].map(({ y }) => y)) + BOX.tall / 2;
   return (
-    <div className="relative" style={{ height: tall }}>
+    <div data-keeps-size className="relative" style={{ height: tall }}>
       <svg aria-hidden width="100%" height={tall} className="absolute inset-0">
         {own.map((link) => {
           const shown = link.views[view];

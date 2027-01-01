@@ -118,6 +118,27 @@ describe('each gate goes red on the thing it exists to catch', () => {
   });
 });
 
+describe('older iPhones: what the build made for a browser', () => {
+  const built = (code) => withDefect('.next/static/chunks/zz.js', () => code, 'check-older-iphones.mjs');
+
+  it('passes a script file with none in it, a named group included', () => {
+    expect(built('const a=/(?<year>\\d+)(?=x)(?!y)/;')).toMatchObject({ status: 0 });
+  });
+
+  it.each([
+    ['written straight into the code', 'const a=/(?<![0-9])x/;'],
+    ['made from words when it runs', 'const a=new RegExp("(?<=[.!?])\\\\s+");'],
+  ])('a look-behind %s', (_name, code) => {
+    const result = built(code);
+    expect(result.status).toBe(1);
+    expect(result.output).toContain('chunks/zz.js: const a=');
+  });
+
+  it('does not pass when there is no build to read', () => {
+    expect(run('check-older-iphones.mjs').status).toBe(2);
+  });
+});
+
 describe('the loop map', () => {
   const loops = (file, damage) => {
     const result = withDefect(file, damage, 'check-loops.mjs');

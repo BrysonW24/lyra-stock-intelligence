@@ -104,6 +104,17 @@ describe('the rows', () => {
     expect(names().textContent).not.toContain('777');
   });
 
+  it('each say the day of their own move when the names do not share one', async () => {
+    await draw(account(undefined, {
+      signals: [signal('AAAA'), signal('BBBB', { priceDay: '2026-12-22', priceChange1d: -1.5 }), signal('CCCC', { priceDay: null, lastUpdated: '' })],
+    }));
+    expect(rowOf('AAAA').textContent).toContain('+1.2% Wed');
+    expect(rowOf('BBBB').textContent).toContain('-1.5% Tue');
+    // A move that no day came with is not printed as if it had one.
+    expect(rowOf('CCCC').textContent).toContain('Day not known');
+    expect(rowOf('CCCC').textContent).not.toContain('%');
+  });
+
   it('say which day the moves are from', async () => {
     const { unmount } = await draw(account());
     expect(within(names()).getByRole('status').textContent).toBe('Price and the move on Wednesday');

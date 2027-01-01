@@ -137,13 +137,40 @@ def http_get(url: str, timeout: int = 60) -> bytes:
     time.sleep(PAUSE_SECONDS)
     req = urllib.request.Request(url, headers={"User-Agent": user_agent()})
     with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310 - fixed SEC hosts
+        # urllib follows redirects. Another document is not the filing that was asked for.
+        if resp.geturl() != url:
+            raise ValueError("SEC sent another address")
         return resp.read()
 
 
 def cik_map(get: Callable[[str], bytes]) -> dict[str, int]:
+    """{ticker: company number}. A ticker the SEC lists for two companies is left out, never guessed."""
     data = json.loads(get(SEC_TICKERS))
-    rows = data.values() if isinstance(data, dict) else data
-    return {str(r["ticker"]).upper(): int(r["cik_str"]) for r in rows if r.get("ticker") and r.get("cik_str")}
+    claims: dict[str, set[int]] = {}
+    for r in data.values() if isinstance(data, dict) else data:
+        if r.get("ticker") and r.get("cik_str"):
+            claims.setdefault(str(r["ticker"]).upper(), set()).add(int(r["cik_str"]))
+    return {ticker: next(iter(numbers)) for ticker, numbers in claims.items() if len(numbers) == 1}
+
+
+def another_company(symbol: str, cik: int, submissions: dict[str, Any]) -> bool:
+    """True when the SEC's reply gives another company's number or none at all, or lists tickers and not this one."""
+    if str(submissions.get("cik") or "").strip().lstrip("0") != str(cik):
+        return True
+    listed = {str(t).upper().replace(".", "-") for t in submissions.get("tickers") or [] if t}
+    return bool(listed) and symbol.upper().replace(".", "-") not in listed
+
+
+def disputed_accessions(recent: dict[str, Any]) -> set[str]:
+    """Accessions the list holds more than once with different details (src/lib/sec/filing-accession.ts)."""
+    columns = [recent.get(name) or [] for name in ("form", "filingDate", "primaryDocument", "reportDate", "acceptanceDateTime", "items")]
+    first: dict[str, tuple[Any, ...]] = {}
+    disputed: set[str] = set()
+    for i, accession in enumerate(recent.get("accessionNumber") or []):
+        said = tuple(column[i] if i < len(column) else None for column in columns)
+        if first.setdefault(accession, said) != said:
+            disputed.add(accession)
+    return disputed
 
 
 def scanned_symbols() -> list[str]:
@@ -156,15 +183,16 @@ def scanned_symbols() -> list[str]:
 
 
 def recent_filings(symbol: str, cik: int, submissions: dict[str, Any], since: date) -> list[Filing]:
-    """One company's filings of the listed forms filed on or after `since`."""
+    """One company's filings of the listed forms filed on or after `since`. One the list contradicts itself about is left out."""
     recent = (submissions.get("filings") or {}).get("recent") or {}
     forms, dates = recent.get("form") or [], recent.get("filingDate") or []
     accessions, docs = recent.get("accessionNumber") or [], recent.get("primaryDocument") or []
+    disputed = disputed_accessions(recent)
     out: list[Filing] = []
     for i, form in enumerate(forms):
         if form not in FORMS or i >= len(dates) or i >= len(accessions) or i >= len(docs):
             continue
-        if not dates[i] or not accessions[i] or not docs[i] or dates[i] < since.isoformat():
+        if not dates[i] or not accessions[i] or not docs[i] or dates[i] < since.isoformat() or accessions[i] in disputed:
             continue
         out.append(Filing(symbol, cik, form, dates[i], accessions[i], docs[i]))
     return out
@@ -302,7 +330,10 @@ def run(
             continue
         counts["companies"] += 1
         try:
-            candidates += recent_filings(symbol, cik, json.loads(get(SUBMISSIONS.format(cik=cik))), since)
+            submissions = json.loads(get(SUBMISSIONS.format(cik=cik)))
+            if another_company(symbol, cik, submissions):
+                raise ValueError("the reply is another company's, or names none")
+            candidates += recent_filings(symbol, cik, submissions, since)
         except Exception as exc:  # noqa: BLE001 - one company failing must not stop the rest
             LOGGER.warning("filing summaries: %s submissions unread (%s)", symbol, type(exc).__name__)
             counts["unread"] += 1

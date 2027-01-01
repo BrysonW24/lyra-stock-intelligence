@@ -4,6 +4,8 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { useState, type ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { setupSection } from '@/lib/knows/sections';
+import { holdTimeOf } from '@/lib/hold-time';
+import { StrategyPicker } from '@/components/onboarding/StrategyPicker';
 import type { OperatorProfile } from '@/lib/onboarding';
 
 vi.mock('next/link', () => ({
@@ -25,6 +27,22 @@ describe('Change my setup', () => {
     const [profile, setProfile] = useState(start);
     return <OperatorProfileForm profile={profile} onChange={setProfile} onNext={() => kept(profile)} nextLabel="Save answers" revisiting holdPictures />;
   }
+
+  it.each([
+    ['Years', 'years'], ['A few months', 'months'], ['Days', 'days'], ['Not sure yet', 'unsure'],
+  ])('carries %s through the saved profile into strategy without asking twice', (label, expected) => {
+    const form = render(<Form start={OLDER} />);
+    fireEvent.click(screen.getByRole('button', { name: new RegExp('^' + label) }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save answers' }));
+    const saved: OperatorProfile = JSON.parse(JSON.stringify(kept.mock.calls.at(-1)![0]));
+    form.unmount();
+    const hold = holdTimeOf(saved);
+    expect(hold).toBe(expected);
+    render(<StrategyPicker value={{ strategyId: 'momentum-recovery', overrides: {} }} onChange={() => {}} onClose={() => {}} onNext={() => {}} hasSavedStrategy={false} hold={hold} />);
+    expect(screen.queryByText('How long do you hold?')).toBeNull();
+    expect(screen.getByRole('heading', { name: 'How much volatility?' })).toBeTruthy();
+    expect(screen.getByRole('progressbar').getAttribute('aria-valuetext')).toBe('1 of 1');
+  });
 
   it('says an older answer, and saves it unchanged when no picture is tapped', () => {
     render(<Form start={OLDER} />);

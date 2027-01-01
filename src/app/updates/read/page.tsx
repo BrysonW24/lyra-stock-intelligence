@@ -2,6 +2,7 @@ import { Suspense } from 'react';
 import { AppShell } from '@/components/AppShell';
 import { Notice } from '@/components/ScreenKit';
 import { PageHeader } from '@/components/ScreenKitForms';
+import { OtherReads, ReadSub } from '@/components/updates/DayReads';
 import { FullReadView, type Yours } from '@/components/updates/FullReadView';
 import { WorldBoardLoader } from '@/components/updates/WorldBoardView';
 import { readMarketPart, readOwnPart, sydneyDay } from '@/lib/circle/full-read-data';
@@ -21,8 +22,8 @@ export default async function FullReadPage() {
   const now = Date.now();
   return (
     <AppShell data={data} publicPage>
-      <div className="grid min-w-0 grid-cols-1 gap-[12px] pb-28 xl:pb-6">
-        <PageHeader title="Full read" sub={`Read ${sessionLabel(sydneyDay(now))}`} backHref="/updates" />
+      <div data-follows-text className="grid min-w-0 grid-cols-1 gap-[12px] pb-28 xl:pb-6">
+        <PageHeader title="Full read" sub={<ReadSub page="full" day={`Read ${sessionLabel(sydneyDay(now))}`} />} backHref="/updates" />
         <ul className={`${panelClass} px-[16px] empty:hidden`}>
           <Suspense fallback={null}>
             <WorldBoardLoader open />
@@ -31,6 +32,7 @@ export default async function FullReadPage() {
         <Suspense fallback={<Notice headline="Reading the markets and the news…" />}>
           <Sections solo={data.mode === 'solo'} now={now} />
         </Suspense>
+        <OtherReads page="full" />
       </div>
     </AppShell>
   );

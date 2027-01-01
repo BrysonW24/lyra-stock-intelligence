@@ -10,12 +10,22 @@ import { reader, signIn } from './session';
  */
 const SAM = 'sam@example.test';
 
-/** What a person could not read or press: sideways scroll, and any press area under 44. */
+/**
+ * What a person could not read or press: sideways scroll, and any press area under 44. One thing is left out: the email
+ * kept in the new PIN form for a password manager, which nobody can see, reach with Tab or hear. All three must be true,
+ * so a real control that shrank is still listed. It is known by being cut out of sight and not by its size: on a phone
+ * every input is at least 28px high, seen or not.
+ */
 const faults = (page: Page) => page.evaluate(() => {
+  const forNobody = (thing: HTMLElement) => {
+    const { position, clip } = getComputedStyle(thing);
+    const cutAway = position === 'absolute' && /^rect\((0(px)?[\s,]*){4}\)$/.test(clip);
+    return cutAway && thing.tabIndex < 0 && thing.closest('[aria-hidden="true"]') !== null;
+  };
   const area = (thing: Element, side: 'width' | 'height') => Math.max(thing.getBoundingClientRect()[side], parseFloat(getComputedStyle(thing, '::after')[side]) || 0);
   return {
     sideways: Math.max(0, document.documentElement.scrollWidth - innerWidth),
-    small: [...document.querySelectorAll('main button, main a, main input')].filter((thing) => area(thing, 'height') < 43.5).map((thing) => thing.textContent || thing.getAttribute('name')),
+    small: [...document.querySelectorAll<HTMLElement>('main button, main a, main input')].filter((thing) => area(thing, 'height') < 43.5 && !forNobody(thing)).map((thing) => thing.textContent || thing.getAttribute('name')),
   };
 });
 const NONE = { sideways: 0, small: [] };
@@ -59,6 +69,8 @@ for (const width of [320, 375, 1280]) {
       await page.context().addCookies([{ name: 'lyra_new_pin', value: '1', domain: 'localhost', path: '/auth' }]);
       await page.goto('/auth/new-pin');
       await expect(page.getByRole('progressbar', { name: 'Forgot your PIN' })).toHaveAttribute('aria-valuetext', '3 of 3');
+      // The form says whose PIN this is, so a phone saves it over the right sign-in.
+      await expect(page.locator('main form input[autocomplete="username"]')).toHaveValue('alerts-reader@example.test');
       // One real field drawn as six boxes: typing fills them from the left, and a paste of all six lands whole.
       const newPin = page.getByLabel('New PIN');
       await newPin.click();

@@ -52,7 +52,7 @@ describe('drainer double-send races are closed by claims', () => {
     expect(heldRow?.status).toBe('released');
   });
 
-  it('two concurrent sweeps retry a failed delivery exactly ONCE', async () => {
+  it('two concurrent sweeps retry a confirmed refusal exactly ONCE', async () => {
     const tablesA = baseTables();
     tablesA.notification_events.push(eventRow('evt-race-2'));
     tablesA.notification_deliveries.push({
@@ -60,6 +60,7 @@ describe('drainer double-send races are closed by claims', () => {
       user_id: 'u1',
       channel: 'slack',
       status: 'failed',
+      error_message: '[refused_retry] fixture never connected',
       idempotency_key: 'evt-race-2:slack:ch-1',
       created_at: new Date().toISOString(),
     });

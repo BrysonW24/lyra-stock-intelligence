@@ -10,6 +10,7 @@ import { normaliseCheckIn, type CheckIn } from './check-in';
 import { normaliseAnswers, type Answers } from './floor';
 import { goalMessageOf, type GoalMessageChoice } from './goal-message';
 import { marketReadsOf, type MarketReads } from './market-reads';
+import { readTuneOf, type ReadTune } from './read-tune';
 import choices from '../../../contracts/preferences/choices.json';
 import { DEFAULT_SCHEDULE, normaliseSchedule, type Schedule } from './schedule';
 
@@ -64,6 +65,8 @@ export interface PreferenceProfile {
   marketReads?: MarketReads;
   /** The one goal message a day, kept only once they have chosen. */
   goalMessage?: GoalMessageChoice;
+  /** What they asked a read to be built around, kept only once they have saved it. No message is built from it (see read-tune.ts). */
+  readTune?: ReadTune;
 }
 
 export const EMPTY_PROFILE: PreferenceProfile = {
@@ -122,6 +125,7 @@ export function normaliseProfile(raw: unknown, nowMs: number = Date.now()): Pref
     checkIn: normaliseCheckIn(input.checkIn),
     ...(input.marketReads ? { marketReads: marketReadsOf(input) } : {}),
     ...(input.goalMessage ? { goalMessage: goalMessageOf(input) } : {}),
+    ...(input.readTune ? { readTune: readTuneOf(input) } : {}),
   };
 }
 

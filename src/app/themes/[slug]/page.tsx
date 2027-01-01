@@ -8,6 +8,9 @@ import { getTheme, getThemes } from '@/lib/world-radar';
 import { DossierPage } from './dossier';
 import { appList } from './theme-page';
 
+/** Room to finish reading SEC after the page has answered. */
+export const maxDuration = 60;
+
 export function generateStaticParams(): { slug: string }[] {
   return getThemes().map((theme) => ({ slug: theme.slug }));
 }
@@ -18,7 +21,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   return { title: getTheme(slug)?.name ?? 'Theme' };
 }
 
-/** A theme with an approved facts file opens on its ten parts; any other opens on Lyra's research, as before. */
+/** A theme listed in `theme-facts/index.ts` opens on its ten parts; any other opens on Lyra's research, as before. */
 export default async function ThemeDetailPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const theme = getTheme(slug);

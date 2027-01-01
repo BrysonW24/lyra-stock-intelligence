@@ -8,7 +8,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { yearlyDividendWords } from '@/components/portfolio/DividendsPanel';
 import { PortfolioView } from '@/components/portfolio/PortfolioView';
-import { planRowWords } from '@/lib/holding-plans';
+import { planLevelGap, planRowWords } from '@/lib/holding-plans';
 import { addLocalHolding } from '@/lib/local-portfolio';
 import type { DashboardData } from '@/types/scanner';
 
@@ -183,10 +183,10 @@ describe('a holding opened on a phone', () => {
     expect(window.history.state).toEqual({ __NA: true });
   });
 
-  it('says its state in one amber notice, a sentence to a line', () => {
-    render(<PortfolioView data={book({ riskState: 'elevated_risk', explanation: { ...holding.explanation, riskNotes: ['Setup score fell from 71 to 55.'] } })} />);
+  it('says its state and what set it in one amber notice, never the caution every name carries', () => {
+    render(<PortfolioView data={book({ riskState: 'elevated_risk', explanation: { ...holding.explanation, riskNotes: ['Signal is technical only and does not include earnings, filings, or news context'] } })} />);
     const notice = within(tapRow()).getByTestId('state-notice');
-    expect(plain(notice)).toBe('Risk raised Setup score fell from 71 to 55.');
+    expect(plain(notice)).toBe('Risk raised Its setup is weakening. Its score fell 16 to 55.');
     expect(notice.querySelector('.bg-accent-tint')).toBeTruthy();
   });
 
@@ -318,7 +318,9 @@ describe('the plan of an opened holding', () => {
     fireEvent.click(within(sheet).getByRole('button', { name: 'Save plan' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(window.localStorage.getItem('lyra.holding.plans')).toContain('"level":110');
-    expect(within(page()).getByText('Above your level of US$110.00')).toBeTruthy();
+    // The bar says where the price stands, so the row's words do not say it a second time.
+    expect(within(page()).getByText('Now, above your level by')).toBeTruthy();
+    expect(page().textContent).not.toContain('Above your level of');
     expect(within(page()).getByRole('button', { name: 'Edit plan for NVDA' })).toBeTruthy();
     expect(screen.getByText('Plan saved on this device.')).toBeTruthy();
     expect(gradients()).toEqual(['Open NVDA']);
@@ -332,11 +334,11 @@ describe('the plan of an opened holding', () => {
     const late: string[] = [];
     const watch = new MutationObserver(() => {
       const words = plain(page());
-      if (!screen.queryByRole('dialog') && !words.includes('Above your level of US$110.00')) late.push(words);
+      if (!screen.queryByRole('dialog') && !words.includes('Now, above your level by')) late.push(words);
     });
     watch.observe(document.body, { childList: true, subtree: true, characterData: true });
     fireEvent.click(within(sheet).getByRole('button', { name: 'Save plan' }));
-    await within(page()).findByText('Above your level of US$110.00');
+    await within(page()).findByText('Now, above your level by');
     watch.disconnect();
     expect(late).toEqual([]);
   });
@@ -358,6 +360,16 @@ describe('the plan of an opened holding', () => {
     expect(planRowWords({ ...plan, level: null }, { text: 'Review date 2027-01-15', due: false })).toBe('Review 15 Jan');
     expect(planRowWords(plan, { text: 'Review due · Above your level of US$110.00', due: true })).toBe('Review due · Above your level of US$110.00');
     expect(planRowWords({ ...plan, level: null, reviewDate: null }, { text: 'Plan has no level or review date', due: false })).toBe('Plan saved');
+  });
+
+  it('gives the review alone where the bar to the level is drawn, and still says a level changed for a split', () => {
+    const plan = { symbol: 'NVDA', reason: '', level: 110, reviewDate: '2027-01-15' };
+    const above = { text: 'Above your level of US$110.00', due: false };
+    const gap = planLevelGap(plan, 130, 'USD', '2026-12-23', { splits: [] })!;
+    expect(planRowWords(plan, above, gap)).toBe('Review 15 Jan');
+    expect(planRowWords(plan, { text: 'Review due · Above your level of US$110.00', due: true }, gap)).toBe('Review due');
+    expect(planRowWords({ ...plan, reviewDate: null }, above, gap)).toBeNull();
+    expect(planRowWords(plan, above, { ...gap, adjusted: true })).toBe('Review 15 Jan · Level adjusted for a share split');
   });
 });
 

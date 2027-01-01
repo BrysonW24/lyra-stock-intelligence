@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { EconomyIndicator } from '@/lib/economy/types';
 import { visibleText } from '@/lib/notifications/telegram-templates';
 import type { InstrumentMove } from '@/lib/world/compute';
-import { calendarLine, composeMorning, NOTE_CHARS, type MorningInputs } from '../morning-note';
+import { calendarLine, composeMorning, newsLine, NOTE_CHARS, type MorningInputs } from '../morning-note';
 import { APP, board, eightAm, HOUR, monday, move, quiet } from './read-fixtures';
 
 const DATE = '2026-12-21';
@@ -34,26 +34,46 @@ describe('the morning read in full', () => {
     const text = words({ ...monday(), world });
     expect(text).toContain('United States - Fri 18 Dec close\nS&P 500 6,812 (+0.6%)');
     expect(text).toContain('🌏 Asia · Fri 18 Dec\n🔴 Nikkei 225, Thu 17 Dec -0.8%\n');
-    expect(part(text, 'Macro')).toBe('🧭 Macro - Fri 18 Dec\nAUD/USD 0.6512 (-0.3%) · USD/JPY 151.20 (+0.2%)\nGold 4,187 (+0.4%) · Crude oil 61.84 (-1.2%) · Bitcoin 88,420 (-2.6%, Sun 20 Dec)\nUS 10-year yield 4.31% (+0.04 pts)');
+    expect(part(text, 'Macro')).toBe('🧭 Macro - Fri 18 Dec\nAUD/USD 0.6512 (-0.3%)\nUSD/JPY 151.20 (+0.2%)\nGold 4,187 (+0.4%)\nCrude oil 61.84 (-1.2%)\nBitcoin 88,420 (-2.6%, Sun 20 Dec)\nUS 10-year yield 4.31% (+0.04 pts)');
   });
 
   it('gives every holding its price and move first, in its own currency', () => {
     const prices = new Map([share('KSTL', 52.4, 6.5, 4.8), share('HQB.AX', 38.6, 0.4, 1.2), share('ZLON.L', 412.5, -1.2, 0.3)]);
     const own = part(words({ ...monday(), holdings: ['KSTL', 'HQB.AX', 'ZLON.L', 'NONE'], prices }), 'Your names');
-    expect(own).toContain('🟢 Kestrel Micro (KSTL)\nUS$52.40 · +6.5% · 5 sessions +4.8% · score 40, no setup');
-    expect(own).toContain('🟢 HQB.AX\nA$38.60 · +0.4% · 5 sessions +1.2% · not scored: Lyra scores US names');
+    expect(own).toContain('🟢 Kestrel Micro (KSTL)\nUS$52.40 · +6.5%\n5 sessions +4.8%');
+    expect(own).toContain('🟢 HQB.AX\nA$38.60 · +0.4%\n5 sessions +1.2%');
     // Pence are not dollars: a currency Lyra does not know is never given a dollar sign.
     expect(own).toContain('🔴 ZLON.L\n412.50 · -1.2%');
-    expect(own).toContain('➖ NONE\nno price read · not in the scan');
+    expect(own).toContain('➖ NONE\nno price read');
+    expect(own).not.toMatch(/score|setup|scan/i);
+    expect(own.match(/Fri 18 Dec/g)).toHaveLength(1);
   });
 
   it('says "now" only of a name whose earlier scan was read', () => {
-    const base = monday();
+    const base = { ...monday(), holdings: [], watched: [{ symbol: 'KSTL', target_price: null }] };
     const scans = base.scans.map((s) => (s.symbol === 'KSTL' ? { ...s, signal_status: 'watchlist_setup' } : s));
-    expect(part(words({ ...base, scans }), 'Your names')).toContain('now a watch setup');
-    const own = part(words({ ...base, scans, prior: [] }), 'Your names');
+    expect(part(words({ ...base, scans }), 'Names you watch')).toContain('now a watch setup');
+    const own = part(words({ ...base, scans, prior: [] }), 'Names you watch');
     expect(own).toContain(', a watch setup');
     expect(own).not.toContain('now a');
+  });
+
+  it('sets no score or setup beside one from other scoring rules, and still gives the price move', () => {
+    const base = { ...monday(), holdings: [], watched: [{ symbol: 'KSTL', target_price: null }] };
+    const by = (before: string | null, now: string | null) => {
+      const scans = base.scans.map((s) => ({ ...s, signal_type: now, ...(s.symbol === 'KSTL' ? { signal_status: 'watchlist_setup', signal_score: 71 } : {}) }));
+      const prior = base.scans.map((s) => ({ ...s, candle_time: '2026-12-17T20:30:00Z', signal_type: before, signal_status: 'no_signal', signal_score: 40, raw_payload: { close: 50 } }));
+      const text = words({ ...base, scans, prior });
+      return { own: part(text, 'Names you watch'), setups: part(text, 'Setups turning up') };
+    };
+    const other = by('rules_one', 'rules_two');
+    expect(other.own).toContain('score 71, a watch setup');
+    expect(other.own).not.toMatch(/40 to|now a/);
+    expect(other.setups).not.toMatch(/Score \d+ to|Losing strength/);
+    for (const [before, now] of [['rules_one', 'rules_one'], [null, 'rules_two'], ['rules_one', null]] as const) {
+      expect(by(before, now).own).toContain('score 40 to 71, now a watch setup');
+      expect(by(before, now).setups).toContain('Score 40 to 71');
+    }
   });
 
   it('says the day of a name priced on another session, and that an open market is not finished', () => {
@@ -204,11 +224,11 @@ describe('the morning read in full', () => {
     const base = monday();
     const [seed] = base.scans;
     const symbols = Array.from({ length: 140 }, (_, i) => `H${String.fromCharCode(65 + (i % 26))}${String.fromCharCode(65 + Math.floor(i / 26))}`);
-    const { messages } = note({ ...base, holdings: symbols, scans: [...base.scans, ...symbols.map((symbol) => ({ ...seed!, symbol }))] });
+    const { messages } = note({ ...base, holdings: [], watched: symbols.map((symbol) => ({ symbol, target_price: null })), scans: [...base.scans, ...symbols.map((symbol) => ({ ...seed!, symbol }))] });
     expect(messages.length).toBeGreaterThan(2);
     const texts = messages.map((html) => visibleText(html));
     for (const text of texts) {
-      expect(text.split(line)).toHaveLength(/ · score \d|^ +Score \d/m.test(text) ? 2 : 1);
+      expect(text.split(line)).toHaveLength(/ · score \d|^ *[Ss]core \d/m.test(text) ? 2 : 1);
       expect(text.length).toBeLessThanOrEqual(NOTE_CHARS);
     }
     expect(texts.filter((text) => text.includes(line)).length).toBeGreaterThan(1);
@@ -234,7 +254,7 @@ describe('the morning read in full', () => {
     const { messages } = note(quiet(board(FRI)));
     expect(messages).toHaveLength(1);
     expect(visibleText(messages[0]!)).toContain('In the news\nNothing new since yesterday.');
-    expect(visibleText(messages[0]!)).toContain('• Today: nothing on the calendars Lyra reads');
+    expect(visibleText(messages[0]!)).toContain('• Today: no events listed');
   });
 
   it('puts what is due today first, and says whose results they are', () => {
@@ -254,19 +274,19 @@ describe('the morning read in full', () => {
     const due = (date: string) => part(words({ ...quiet(board(FRI)), calendar }, eightAm(date), date), 'Coming up');
 
     it('tells the RBA decision once, on the way to it and on its day', () => {
-      for (const date of ['2027-01-26', '2027-02-08']) expect(due(date).match(/RBA .*decision[^·]*(?= ·)/g)).toEqual(['RBA cash rate decision, 2:30pm']);
-      expect(due('2027-02-09')).toContain('• Today: RBA cash rate decision, 2:30pm · RBA');
+      for (const date of ['2027-01-26', '2027-02-08']) expect(due(date).match(/RBA .*decision, 2:30pm/g)).toEqual(['RBA rate decision, 2:30pm']);
+      expect(due('2027-02-09')).toContain('• Today: RBA rate decision, 2:30pm');
       expect(due('2027-02-09').match(/decision/g)).toHaveLength(1);
     });
 
     it('tells the minutes and the chart pack, and never calls their day empty', () => {
-      expect(due('2027-02-10')).toContain('• Today: RBA Chart Pack release, 11:30am · RBA');
-      expect(due('2027-02-23')).toContain('• Today: RBA Board Minutes, 11:30am · RBA');
-      for (const date of ['2027-02-10', '2027-02-23']) expect(due(date)).not.toContain('nothing on the calendars');
+      expect(due('2027-02-10')).toContain('• Today: RBA Chart Pack release, 11:30am');
+      expect(due('2027-02-23')).toContain('• Today: RBA Board Minutes, 11:30am');
+      for (const date of ['2027-02-10', '2027-02-23']) expect(due(date)).not.toContain('no events listed');
     });
 
     it('gives the Fed’s decision its day and time in Sydney, and drops it once it is past', () => {
-      expect(due('2027-01-27')).toContain('• Thu 28 Jan: US Fed rate decision, 6am · Federal Reserve');
+      expect(due('2027-01-27')).toContain('• 28 Jan: US Fed rate decision, 6am · Federal Reserve');
       expect(due('2027-01-28')).not.toContain('Fed');
       // New York on summer time, Sydney on standard time: the same rule, another gap.
       expect(calendarLine(row('2027-06-16', 'FOMC rate decision (2:00pm ET)', 'high', 'Federal Reserve FOMC calendar'))).toMatchObject({ on: '2027-06-17', text: 'US Fed rate decision, 4am · Federal Reserve' });
@@ -276,7 +296,7 @@ describe('the morning read in full', () => {
       for (const unread of [{ calendarUnread: true }, { earningsUnread: true }]) {
         const text = part(words({ ...quiet(board(FRI)), ...unread }), 'Coming up');
         expect(text).toContain('A calendar could not be read, so something may be missing here');
-        expect(text).not.toContain('nothing on the calendars');
+        expect(text).not.toContain('no events listed');
       }
     });
   });
@@ -296,7 +316,15 @@ describe('the morning read in full', () => {
   it('gives the Australian figures with their month, and leaves out one that was not read', () => {
     const figure = (id: string, value: number, period: string, provenance = 'live') => ({ id, value, period, provenance }) as unknown as EconomyIndicator;
     const economy = [figure('cashRate', 3.6, '2026-11'), figure('cpi', NaN, '', 'unavailable'), figure('unemployment', 4.3, '2026-11'), figure('wages', 3.4, '2026-Q3')];
-    expect(part(words({ ...monday(), economy }), 'Australian economy')).toBe('📈 Australian economy, latest figures\nCash rate 3.60% (Nov)\nUnemployment 4.3% (Nov) · wages 3.4% a year (Sep quarter)');
+    expect(part(words({ ...monday(), economy }), 'Australian economy')).toBe('📈 Australian economy, latest figures\nCash rate 3.60% (Nov)\nUnemployment 4.3% (Nov)\nWages 3.4% a year (Sep quarter)');
+    expect(part(words({ ...monday(), economy: [figure('cpi', 3.4, '2026-11')] }), 'Australian economy')).toBe('📈 Australian economy, latest figures\nInflation 3.4% a year (Nov)');
+  });
+
+  it('starts a line with the price of every name, however short the name is', () => {
+    const prices = new Map([share('AAAA', 10, 0.4, 1), share('NVRB', 42.72, -3.4, 1)]);
+    const own = words({ ...monday(), holdings: ['AAAA'], watched: [{ symbol: 'NVRB', target_price: null }], prices });
+    expect(part(own, 'Your names')).toContain('🟢 AAAA\nUS$10.00 · +0.4%');
+    expect(part(own, 'Names you watch')).toMatch(/\nUS\$42\.72 · -3\.4%/);
   });
 
   it('leaves out what the reader muted', () => {
@@ -319,4 +347,10 @@ describe('the morning read in full', () => {
       expect(text.replace(/In the news[\s\S]*/, '')).not.toMatch(/\b(buy|sell|should|must|opportunity|recommend\w*)\b/i);
     }
   });
+});
+
+it('shows a missing publisher and prints a named publisher just once', () => {
+  const item = { text: 'Rates rise — Desk', url: 'https://example.org/news', source: 'Desk' };
+  expect(visibleText(newsLine(item)).match(/Desk/g)).toHaveLength(1);
+  expect(visibleText(newsLine({ ...item, source: ' ', text: 'Rates rise' }))).toContain('Source unavailable');
 });

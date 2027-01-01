@@ -1,18 +1,19 @@
 'use client';
 
 import { DataMark } from '@/components/phone/DataLabel';
-import { useEffect, useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { MiniSparkline } from '@/components/ChartPrimitives';
 import { SourceFavicon } from '@/components/SourceFavicon';
 import { CHART_PACK_SAMPLE, COMMODITIES_EXTRA, ECONOMY, MARKETS, type MacroIndicator } from '@/lib/chart-pack';
 import { COMMODITIES_BOARD, EXCHANGES_BOARD, MARKET_BOARD_SAMPLE, RATES_BOARD, type BoardItem } from '@/lib/market-board';
 import { LocalTime } from '@/components/LocalTime';
 import { Action, Notice, PlainRow, SourceLine } from '@/components/ScreenKit';
+import { oneOf, useKeptChoice, type Fit } from '@/components/use-kept-choice';
 import { Chips } from '@/components/ScreenKitForms';
 import type { SignalRow, SignalStatus } from '@/types/scanner';
 import type { EconomyIndicator } from '@/lib/economy/types';
 import { EconomyCharts, hasEconomyCharts } from '@/components/charts/EconomyCharts';
-import { StoredCharts } from '@/components/charts/StoredCharts';
+import { StoredCharts, type SeriesKind } from '@/components/charts/StoredCharts';
 import type { ChartedRead } from '@/lib/world/charted';
 import { formatSignedPercent, toneClass } from '@/lib/format';
 import { STATUS_WORD } from '@/lib/score-words';
@@ -62,6 +63,7 @@ const TABS = ['Economy', 'Portfolio', 'Markets', 'Commodities'] as const;
 /** The tab for your own holdings is called "Your book" on screen. */
 const TAB_LABEL: Record<(typeof TABS)[number], string> = { Economy: 'Economy', Portfolio: 'Your book', Markets: 'Markets', Commodities: 'Commodities' };
 export type Tab = (typeof TABS)[number];
+const keptTab: Fit<Tab | null> = (kept) => (kept === null ? null : oneOf(TABS)(kept));
 
 /** Per-tile provenance chip - these boards are authored sample sets (demo tour only). */
 function SampleChip() {
@@ -72,13 +74,13 @@ function MacroTile({ ind }: { ind: MacroIndicator }) {
   const arrow = ind.direction === 'up' ? '▲' : ind.direction === 'down' ? '▼' : '–';
   return (
     <div className="rounded-cell border border-line bg-panel p-2">
-      <div className="flex items-center justify-between gap-1">
-        <span className="truncate text-xs font-semibold text-ink">{ind.label}</span>
+      <div data-name-row="first" className="flex items-center justify-between gap-1">
+        <span data-whole-line className="truncate text-xs font-semibold text-ink">{ind.label}</span>
         <SampleChip />
         <span className="shrink-0 rounded border border-line-strong bg-chrome px-1 py-0.5 font-mono text-xs uppercase tracking-[0.1em] text-ink-3">{ind.region}</span>
       </div>
       <MiniSparkline values={ind.series} color="#7fb0ff" height={24} />
-      <div className="mt-0.5 flex items-baseline justify-between gap-1">
+      <div data-name-row="first" className="mt-0.5 flex items-baseline justify-between gap-1">
         <span className="font-mono text-[13px] font-semibold text-ink-title">{ind.value}</span>
         <span className="font-mono text-xs text-ink-3">{arrow} {ind.delta}</span>
       </div>
@@ -90,15 +92,15 @@ function MacroTile({ ind }: { ind: MacroIndicator }) {
 function PriceTile({ item }: { item: BoardItem }) {
   return (
     <div className="rounded-cell border border-line bg-panel p-2">
-      <div className="flex items-center justify-between gap-1">
-        <span className="truncate text-xs font-semibold text-ink">{item.label}</span>
+      <div data-name-row="first" className="flex items-center justify-between gap-1">
+        <span data-whole-line className="truncate text-xs font-semibold text-ink">{item.label}</span>
         <SampleChip />
         <span className={`shrink-0 font-mono text-xs ${toneClass(item.changePct)}`}>{formatSignedPercent(item.changePct)}</span>
       </div>
       <MiniSparkline values={item.series} color={item.changePct >= 0 ? '#43d18b' : '#ff6b6b'} height={24} />
-      <div className="mt-0.5 flex items-center justify-between gap-1 font-mono text-xs">
+      <div data-name-row="first" className="mt-0.5 flex items-center justify-between gap-1 font-mono text-xs">
         <span className="text-ink-title">{item.value}</span>
-        <span className="truncate text-ink-3">{item.meta}</span>
+        <span data-whole-line className="truncate text-ink-3">{item.meta}</span>
       </div>
     </div>
   );
@@ -147,7 +149,7 @@ function NoCharts({ tab, source = 'Nothing is drawn here until it is real data' 
  * failed says so and shows nothing; with nothing recorded (Solo has no record) the tab says what is not drawn.
  * `after` sits under the charts, above the source line.
  */
-function StoredTab({ tab, stored, more, after, source }: { tab: 'Markets' | 'Commodities'; stored?: ChartedRead; more: string; after?: ReactNode; source?: string }) {
+function StoredTab({ tab, stored, kind, after, source }: { tab: 'Markets' | 'Commodities'; stored?: ChartedRead; kind: SeriesKind; after?: ReactNode; source?: string }) {
   if (stored?.status === 'failed') {
     return (
       <>
@@ -159,7 +161,7 @@ function StoredTab({ tab, stored, more, after, source }: { tab: 'Markets' | 'Com
     );
   }
   const series = stored?.status === 'ok' ? stored.series.filter((one) => one.tab === tab) : [];
-  if (series.length > 0) return <StoredCharts series={series} more={more} after={after} />;
+  if (series.length > 0) return <StoredCharts series={series} kind={kind} after={after} />;
   return (
     <>
       {after}
@@ -173,14 +175,11 @@ function StoredTab({ tab, stored, more, after, source }: { tab: 'Markets' | 'Com
  * server) plus macro tabs: Economy (growth/inflation/labour), Markets (curves, credit,
  * volatility, indices, policy rates), and Commodities. Mobile-first: swipe the tab row.
  */
-export function ChartsTabs({ portfolio, signals = [], pageMode = 'demo', defaultTab = 'Portfolio', economy, stored }: { portfolio: ReactNode; signals?: SignalRow[]; pageMode?: 'demo' | 'solo' | 'supabase'; defaultTab?: Tab; economy?: EconomyIndicator[]; stored?: ChartedRead }) {
-  const [tab, setTab] = useState<Tab>(defaultTab);
-  const [chosenTab, setChosenTab] = useState(false);
-  // Solo's device book arrives after the first render. Follow its real empty/full
-  // state until the reader has chosen a tab, then respect that choice.
-  useEffect(() => {
-    if (!chosenTab) setTab(defaultTab);
-  }, [chosenTab, defaultTab]);
+export function ChartsTabs({ portfolio, signals = [], pageMode = 'demo', defaultTab = 'Portfolio', economy, usReadOn, stored }: { portfolio: ReactNode; signals?: SignalRow[]; pageMode?: 'demo' | 'solo' | 'supabase'; defaultTab?: Tab; economy?: EconomyIndicator[]; usReadOn?: string; stored?: ChartedRead }) {
+  // Solo's device book arrives after the first render. The tab follows its real empty/full state until the reader
+  // has chosen one, then it is theirs: kept with the page's place in history, so Back from a stock's page finds it.
+  const [chosen, setChosen] = useKeptChoice<Tab | null>('charts.tab', null, keptTab);
+  const tab = chosen ?? defaultTab;
   // The macro tabs are authored sample boards - they render only on the demo tour,
   // chipped per tile; live/solo pages state the missing feeds honestly (2026-08-14).
   const showSampleBoards = pageMode === 'demo';
@@ -189,16 +188,16 @@ export function ChartsTabs({ portfolio, signals = [], pageMode = 'demo', default
   return (
     <div className="space-y-[12px]">
       {/* explore-charts.html: the four tabs on one row that scrolls sideways, never two lines. */}
-      <Chips oneRow label="Charts" value={tab} onChange={(t) => { setChosenTab(true); setTab(t); }}
+      <Chips oneRow label="Charts" value={tab} onChange={setChosen}
         options={TABS.map((t) => ({ value: t, label: TAB_LABEL[t] }))} />
 
       {tab === 'Portfolio' && portfolio}
 
-      {tab === 'Economy' && !showSampleBoards && (hasEconomyCharts(economy) ? <EconomyCharts indicators={economy} /> : <NoCharts tab="Economy" />)}
+      {tab === 'Economy' && !showSampleBoards && (hasEconomyCharts(economy) ? <EconomyCharts indicators={economy} usReadOn={usReadOn} /> : <NoCharts tab="Economy" />)}
       {tab === 'Economy' && showSampleBoards && (
         <section className="terminal-panel space-y-2 rounded-panel p-3">
           <Heading>Growth, inflation & labour</Heading>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+          <div data-stack className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
             {ECONOMY.map((i) => (
               <MacroTile key={i.key} ind={i} />
             ))}
@@ -211,7 +210,7 @@ export function ChartsTabs({ portfolio, signals = [], pageMode = 'demo', default
         <StoredTab
           tab="Markets"
           stored={stored}
-          more="More market charts"
+          kind={{ one: 'market', many: 'markets' }}
           after={scanned.length > 0 ? <ScanBreakdown scanned={scanned} /> : undefined}
           source={scanned.length > 0 ? "Setups: Lyra's own scan" : undefined}
         />
@@ -220,7 +219,7 @@ export function ChartsTabs({ portfolio, signals = [], pageMode = 'demo', default
         <section className="terminal-panel space-y-3 rounded-panel p-3">
           <div>
             <Heading>Rates, curves, credit & volatility</Heading>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+            <div data-stack className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
               {MARKETS.map((i) => (
                 <MacroTile key={i.key} ind={i} />
               ))}
@@ -228,7 +227,7 @@ export function ChartsTabs({ portfolio, signals = [], pageMode = 'demo', default
           </div>
           <div>
             <Heading>Global exchanges</Heading>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+            <div data-stack className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
               {EXCHANGES_BOARD.map((i) => (
                 <PriceTile key={i.key} item={i} />
               ))}
@@ -236,10 +235,10 @@ export function ChartsTabs({ portfolio, signals = [], pageMode = 'demo', default
           </div>
           <div>
             <Heading>Policy rates</Heading>
-            <div className="grid gap-2 sm:grid-cols-3">
+            <div data-stack className="grid gap-2 sm:grid-cols-3">
               {RATES_BOARD.map((rate) => (
                 <a key={rate.key} href={rate.sourceUrl} target="_blank" rel="noreferrer" className="rounded-cell border border-line bg-panel p-2 transition hover:border-line-hair">
-                  <div className="flex items-center justify-between gap-1">
+                  <div data-name-row="first" className="flex items-center justify-between gap-1">
                     <span className="text-xs font-semibold text-ink">{rate.label}</span>
                     <SampleChip />
                     <span className={`shrink-0 font-mono text-xs ${rate.direction === 'down' ? 'text-positive' : rate.direction === 'up' ? 'text-negative' : 'text-ink-3'}`}>{rate.change}</span>
@@ -259,11 +258,11 @@ export function ChartsTabs({ portfolio, signals = [], pageMode = 'demo', default
         </section>
       )}
 
-      {tab === 'Commodities' && !showSampleBoards && <StoredTab tab="Commodities" stored={stored} more="More commodity charts" />}
+      {tab === 'Commodities' && !showSampleBoards && <StoredTab tab="Commodities" stored={stored} kind={{ one: 'commodity', many: 'commodities' }} />}
       {tab === 'Commodities' && showSampleBoards && (
         <section className="terminal-panel space-y-2 rounded-panel p-3">
           <Heading>Energy, metals & materials</Heading>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+          <div data-stack className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
             {[...COMMODITIES_BOARD, ...COMMODITIES_EXTRA].map((i) => (
               <PriceTile key={i.key} item={i} />
             ))}

@@ -11,6 +11,14 @@ const base: AnswerMadeInput = {
 const made = (over: Partial<AnswerMadeInput> = {}) => answerMade({ ...base, ...over });
 const SCAN = 'The scan of 61 names, 3 hours ago';
 
+it('never cites an empty scan or its age, even if other evidence was read', () => {
+  const empty = made({ scanned: 0 });
+  expect(empty.read).toEqual(['Your question']);
+  expect(empty.notChecked[0]).toBe('The scan, which was unavailable for this answer');
+  expect(JSON.stringify(empty)).not.toContain('3 hours ago');
+  expect(made({ scanned: 0, research: ['NVDA'] }).read).toEqual(["Lyra's research notes on NVDA"]);
+});
+
 describe('the reader\'s own book', () => {
   const signedIn = { device: null, signedIn: true };
 
@@ -125,6 +133,25 @@ describe('what was not checked', () => {
       "The economy page's figures, which did not load",
     ]);
     expect(failed.read).toEqual([SCAN, "Lyra's research notes on NVDA"]);
+  });
+
+  it('names a company it had no room to read, and never lists it as read', () => {
+    const answer = made({ research: ['NVDA', 'AMD', 'AVGO'], researchLeftOut: ['TSLA'] });
+    expect(answer.notChecked[2]).toBe('Accounts, news and filings for TSLA: ask about it next');
+    // Five left out: every one is named, never 'and 1 more'.
+    expect(made({ research: ['NVDA', 'AMD', 'AVGO'], researchLeftOut: ['TSLA', 'INTC', 'CSCO', 'ADBE', 'ORCL'] }).notChecked[2]).toBe('Accounts, news and filings for TSLA, INTC, CSCO, ADBE and ORCL: ask about them next');
+    expect(answer.read.join(' ')).not.toContain('TSLA');
+  });
+
+  it('keeps every line drawn, and every name in it, for a whole pasted watchlist', () => {
+    const names = Array.from({ length: 97 }, (_, at) => `T${String(at).padStart(3, '0')}.AX`);
+    const answer = made({ researchLeftOut: names, funds: 'failed', calendar: 'failed', listings: 'failed' });
+    const drawn = readAnswerMade(answer);
+    expect(drawn?.notChecked).toEqual(answer.notChecked);
+    const said = drawn!.notChecked.filter((line) => line.startsWith('Accounts, news and filings for'));
+    expect(said.length).toBeGreaterThan(1);
+    expect(said.flatMap((line) => line.match(/T\d{3}\.AX/g) ?? [])).toEqual(names);
+    expect(drawn!.notChecked).toContain('New listings, which did not load');
   });
 
   it('says nothing of a list this copy does not hold', () => {

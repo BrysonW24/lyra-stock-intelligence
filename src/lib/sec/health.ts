@@ -1,5 +1,5 @@
 /**
- * Five yes-or-no checks on a company's own latest annual accounts, to set beside the recovery score. The score
+ * Five yes-or-no checks (three for a bank) on a company's own latest annual accounts, to set beside the recovery score. The score
  * reads only the price, so a sound company having a bad month and a failing one can score the same.
  *
  * What the evidence says: higher-quality companies did better in the US and 24 other countries (Asness,
@@ -60,15 +60,19 @@ function debtCovered({ longTermDebt: debt, cash, freeCashFlow: free }: AnnualFig
   return debt <= cash + Math.max(0, free) * DEBT_YEARS;
 }
 
+/** A bank borrows to lend, so its debt and spare cash say nothing about its health: those two are not asked of it. */
+const NOT_FOR_BANKS: readonly HealthId[] = ['cash', 'debt'];
+
 export function companyHealth(figures: AnnualFigures): CompanyHealth {
   const sharesUp = over(figures.sharesGrowth, SHARES_UP_PCT);
-  const checks: HealthCheck[] = [
+  const every: HealthCheck[] = [
     { id: 'profit', name: HEALTH_NAMES.profit, result: verdict(over(figures.netIncome, 0)) },
     { id: 'cash', name: HEALTH_NAMES.cash, result: verdict(over(figures.freeCashFlow, 0)) },
     { id: 'debt', name: HEALTH_NAMES.debt, result: verdict(debtCovered(figures)) },
     { id: 'sales', name: HEALTH_NAMES.sales, result: verdict(over(figures.revenueGrowth, 0)) },
     { id: 'shares', name: HEALTH_NAMES.shares, result: verdict(sharesUp === null ? null : !sharesUp) },
   ];
+  const checks = figures.bank ? every.filter(({ id }) => !NOT_FOR_BANKS.includes(id)) : every;
   return { checks, passed: checks.filter((check) => check.result === 'pass').length, known: checks.filter((check) => check.result !== 'unknown').length };
 }
 

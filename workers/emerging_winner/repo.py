@@ -211,6 +211,26 @@ class EmergingWinnerRepo:
             .order("id")
         )
 
+    def fetch_predictions_by_ids(self, ids: list[str]) -> list[dict]:
+        """Fetch only the columns needed to match older outcomes, in URL-sized batches."""
+        if not self.client:
+            return []
+        from workers.stock_scanner.supabase_repo import every_row
+
+        rows = []
+        unique = sorted(set(ids))
+        for offset in range(0, len(unique), 50):
+            batch = unique[offset:offset + 50]
+            rows.extend(every_row(
+                lambda batch=batch: self.client.table("emerging_winner_predictions")
+                .select("id, symbol, probability, volatility:payload->volatility")
+                .in_("id", batch)
+                .order("id"),
+                len(batch),
+                fail_if_truncated=True,
+            ))
+        return rows
+
     def fetch_outcomes(self, limit: int = 5000) -> list[dict]:
         """Matured first-touch outcomes (the label side). [] in demo mode."""
         if not self.client:
@@ -219,7 +239,8 @@ class EmergingWinnerRepo:
 
         return every_row(
             lambda: self.client.table("emerging_winner_outcomes")
-            .select("prediction_id, symbol, horizon_days, forward_return_pct, barrier_hit")
+            .select("prediction_id, symbol, horizon_days, forward_return_pct, barrier_hit, "
+                    "still_listed, liquidity_grew")
             .order("prediction_id")
             .order("horizon_days"),
             limit,

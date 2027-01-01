@@ -25,6 +25,9 @@ const SIGNED_OUT = {
   realisedPnl: 0, closedTrades: 0, winRate: 0, avgWin: 0, avgLoss: 0, expectancy: 0, dataSource: 'demo', currency: 'USD', signedOut: true,
 };
 
+/** An account nothing has been bought in: what it starts with can still be changed (mockups/pretend-trade, frame 6). */
+const UNTOUCHED = { ...SIGNED_OUT, dataSource: 'persisted', signedOut: undefined };
+
 /** `offer` null: the price never arrives. */
 const answers = (offer: object | null, status = 200) => async (page: Page) => {
   await page.route('**/api/reference/stocks*', (route) => route.fulfill({ json: { stocks: [{ symbol: 'NWR', name: 'Northwind Robotics' }, { symbol: 'NWRX', name: 'Northwind Exploration and Minerals Holdings' }] } }));
@@ -65,6 +68,24 @@ export const PRACTICE_TICKET_STATES = [
     open: async (page: Page) => {
       await page.getByRole('button', { name: 'Propose a practice trade' }).click();
       await expect(page.getByRole('button', { name: 'See an example trade' })).toBeVisible();
+      await fits(page);
+    },
+  },
+  {
+    ...at, name: 'practice-start-fixed',
+    before: (page: Page) => page.route('**/api/trading/paper-account', (route) => route.fulfill({ json: { ...UNTOUCHED, ordered: true } })),
+    open: async (page: Page) => {
+      await expect(page.getByText("You started with US$5,000, and that can't be changed now.")).toBeVisible();
+      await expect(page.getByRole('button', { name: /^Change what you start with/ })).toHaveCount(0);
+      await fits(page);
+    },
+  },
+  {
+    ...at, name: 'practice-start-with',
+    before: (page: Page) => page.route('**/api/trading/paper-account', (route) => route.fulfill({ json: UNTOUCHED })),
+    open: async (page: Page) => {
+      await page.getByRole('button', { name: /^Change what you start with/ }).click();
+      await expect(page.getByRole('button', { name: 'Start with US$5,000' })).toBeVisible();
       await fits(page);
     },
   },

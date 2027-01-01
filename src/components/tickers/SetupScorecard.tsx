@@ -6,6 +6,7 @@ import { locationBandWord, macdBandWord, rsiBandWord, volumeBandWord } from '@/l
 import { TrackRecordLink } from '@/components/track-record/TrackRecordLink';
 import { ScoreBar } from '@/components/visual/SharedVisuals';
 import { isKnown } from '@/lib/score-words';
+import { ScoreChanges } from './ScoreChanges';
 import { dayLabel } from '@/lib/local-day';
 import { ScoreLabel } from '@/components/track-record/ScoreLabel';
 
@@ -88,6 +89,7 @@ export function SetupScorecard({ signal, solo = false }: { signal: SignalRow; so
           Worked out by Lyra from Yahoo Finance prices{signal.scoredDay ? ` to ${dayLabel(signal.scoredDay)}` : ''}
         </p>
       ) : null}
+      <ScoreChanges signal={signal} />
       <TrackRecordLink />
     </section>
   );

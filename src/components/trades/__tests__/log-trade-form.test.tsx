@@ -54,7 +54,7 @@ describe('LogTradeForm', () => {
     fill('NVDA', '10', '100');
     submit();
     await waitFor(() => expect(loadLocalTradeLogs()).toHaveLength(1));
-    fireEvent.click(screen.getByRole('button', { name: 'Sold' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Sold' }));
     fill('NVDA', '50', '100');
     submit();
     await waitFor(() => expect(screen.getByPlaceholderText('e.g. 10').getAttribute('aria-invalid')).toBe('true'));
@@ -72,9 +72,11 @@ describe('LogTradeForm', () => {
     fill('BHP.AX', '1e3', '55');
     expect(screen.queryByText(/Cash out/)).toBeNull();
     fill('BHP.AX', '0.5', '55');
-    expect(screen.getByText(/Cash out/).textContent).toContain('A$27.50');
-    fireEvent.click(screen.getByRole('button', { name: 'Sold' }));
-    expect(screen.getByText(/Cash in/).textContent).toContain('A$27.50');
+    // The three figures: how many, what each cost, and the cash that moves.
+    const figures = () => [...document.querySelectorAll('[data-trade-figures] dl > div')].map((tile) => tile.textContent);
+    expect(figures()).toEqual(['Shares0.5', 'EachA$55.00', 'Cash outA$27.50']);
+    fireEvent.click(screen.getByRole('radio', { name: 'Sold' }));
+    expect(figures()).toEqual(['Shares0.5', 'EachA$55.00', 'Cash inA$27.50']);
     expect(loadLocalTradeLogs()).toHaveLength(0);
   });
 

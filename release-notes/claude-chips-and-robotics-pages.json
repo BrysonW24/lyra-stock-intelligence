@@ -1,0 +1,9 @@
+{
+  "title": "Chips and robotics pages say who gave each figure",
+  "highlights": [
+    "Each small picture on the chips and robotics pages names only who gave its own line.",
+    "Both pages now say that what a company kept is counted before interest and tax.",
+    "The price Synopsys paid for Ansys is now the one in its own report, US$34.9 billion."
+  ],
+  "bump": "minor"
+}

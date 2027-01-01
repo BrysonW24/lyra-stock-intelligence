@@ -16,7 +16,10 @@ vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => undefined })
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }), usePathname: () => '/' }));
 vi.mock('@/lib/data', () => ({ getDashboardData: async () => ({ ...demoDashboardData, mode: at.mode, portfolio: at.empty ? [] : [{ ...holding, currency: at.currency, marketValue: at.price, ...(Number.isFinite(at.price) ? {} : { currentPrice: Number.NaN }) }, ...at.more] }) }));
 vi.mock('@/lib/goal-saved', () => ({ readSavedGoal: async () => at.saved }));
-vi.mock('@/lib/ai/user-context', () => ({ getUserConstraints: async () => at.money }));
+vi.mock('@/lib/ai/user-context', () => ({ getUserConstraints: async () => {
+  if (at.money instanceof Error) throw at.money;
+  return at.money;
+} }));
 vi.mock('@/lib/market-context-live', () => ({
   getMarketContextLive: async () => ({ source: 'unavailable', regime: 'neutral' }),
   getMacroContextLive: async () => null,
@@ -138,6 +141,78 @@ describe("Home's goal card when a read failed", () => {
 });
 
 describe("Home's goal card with a saved goal", () => {
+  it('says the figure covers shares alone when a reader has not saved a cash balance', async () => {
+    at.money = { baseCurrency: 'AUD', cashAvailable: null, goalTargetAmount: 250_000 };
+    const said = await cardText();
+    expect(said).toContain('A$5,000 in your book');
+    expect(said).toContain('Shares only. No cash balance saved.');
+    expect(said).not.toContain('A$0 cash free');
+    expect(said).not.toMatch(/Why you are|Since 24 Jun|To 2034|to go|goal reached/i);
+    expect(screen.queryByRole('progressbar')).toBeNull();
+    expect(screen.getByRole('link', { name: 'Open your goal' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Change goal' })).toBeTruthy();
+  });
+
+  it.each([null, 0])('withholds account-wide nudges on a partial balance (cash %s)', async (cashAvailable) => {
+    at.money = { baseCurrency: 'AUD', cashAvailable, goalTargetAmount: 250_000, monthlyContribution: 10 };
+    if (cashAvailable === 0) at.more = [{ ...holding, symbol: 'CBA.AX', currentPrice: Number.NaN, marketValue: Number.NaN }];
+    const page = await import('@/app/page');
+    const card = goalCard(await page.default({ searchParams: Promise.resolve({}) }));
+    const props = card!.props as React.ComponentProps<typeof SimpleGoal>;
+    expect(props.incomplete).toBe(true);
+    expect(props.actions.map(({ id }) => id)).not.toContain('goal-pace');
+    expect(props.actions.map(({ kind }) => kind)).not.toContain('deploy_cash');
+    expect(props.plan).toMatchObject({ state: 'saved', standing: [], path: null });
+    if (cashAvailable === null) expect(props.plan).toMatchObject({ road: null });
+  });
+
+  it('keeps full progress with a saved zero balance', async () => {
+    at.money = { baseCurrency: 'AUD', cashAvailable: 0, goalTargetAmount: 250_000 };
+    const said = await cardText();
+    expect(said).toContain('Why you are behind');
+    expect(screen.getByRole('progressbar')).toBeTruthy();
+    expect(screen.getByRole('radio', { name: 'To 2034' })).toBeTruthy();
+  });
+
+  it('does not say a target was reached with unknown cash even above the target', async () => {
+    at.price = 300_000;
+    at.money = { baseCurrency: 'AUD', cashAvailable: null, goalTargetAmount: 250_000 };
+    const said = await cardText();
+    expect(said).not.toMatch(/Why you are|Since 24 Jun|To 2034|reached/i);
+    expect(screen.queryByRole('progressbar')).toBeNull();
+  });
+
+  it('with a second holding missing its exchange rate, keeps the exclusion but makes no precise comparison', async () => {
+    at.more = [{ ...holding, symbol: 'ABC', currency: 'USD' }];
+    const said = await cardText();
+    expect(said).toContain('no exchange rate applied');
+    expect(said).not.toMatch(/Why you are|Since 24 Jun|reached/i);
+    expect(screen.queryByRole('progressbar')).toBeNull();
+  });
+
+  it.each([
+    { cashAvailable: 0 }, { cashAvailable: 100 }, { cashAvailable: null, unread: true },
+    { cashAvailable: null, baseCurrency: null },
+  ])('keeps known balances and unread settings distinct from missing cash (%j)', async (money) => {
+    at.money = { baseCurrency: 'AUD', goalTargetAmount: 250_000, ...money };
+    const said = await cardText();
+    expect(said).not.toContain('No cash balance saved');
+    if (money.cashAvailable === null) expect(said).not.toMatch(/Why you are|Since 24 Jun/);
+    if (money.cashAvailable === 100) expect(said).toContain('A$100 cash free');
+  });
+
+  it.each([[null], [new Error('cash lookup failed')], [{ baseCurrency: 'AUD' }]])('does not infer missing cash from an absent, failed or incomplete profile (%j)', async (money) => {
+    at.money = money;
+    const said = await cardText();
+    expect(said).not.toContain('No cash balance saved');
+    expect(said).not.toMatch(/Why you are|Since 24 Jun/);
+  });
+
+  it.each([{ empty: true }, { price: Number.NaN }, { mode: 'demo' }])('does not label unpriced, empty or sample holdings as a share total (%j)', async (state) => {
+    Object.assign(at, state, { money: { baseCurrency: 'AUD', cashAvailable: null, goalTargetAmount: 250_000 } });
+    expect(await cardText()).not.toContain('No cash balance saved');
+  });
+
   it('carries the colour to the card: amber, with how far the shares fell and the share that took the most off', async () => {
     colour.read = { state: 'amber', changePct: -3.1, reasons: [{ symbol: 'NVDA', currency: 'USD', change: -820 }] };
     const said = await cardText();

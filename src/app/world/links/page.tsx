@@ -21,7 +21,7 @@ export default async function WorldLinksPage({ searchParams }: Props) {
   const map = read.status === 'ok' ? linksOf(read.rows) : null;
   return (
     <AppShell data={data}>
-      <div className="mx-auto max-w-3xl space-y-[12px] pb-28 xl:max-w-[1160px] xl:pb-6">
+      <div data-follows-text className="mx-auto max-w-3xl space-y-[12px] pb-28 xl:max-w-[1160px] xl:pb-6">
         {read.status === 'ok' && map ? (
           <>
             <LinksPage map={map} start={typeof of === 'string' ? of : undefined} />

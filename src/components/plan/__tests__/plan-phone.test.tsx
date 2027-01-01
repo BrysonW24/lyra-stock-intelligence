@@ -104,6 +104,12 @@ describe('the symbol list', () => {
     expect(otherNames()).toEqual(['ADBE', 'AMD']);
   });
 
+  it('says a name of the reader\'s with no new price has none, not that Lyra does not scan it', () => {
+    card({ mine: ['WOLF', 'BHP.AX', 'NVDA'], late: ['WOLF', 'CREE'] });
+    expect(document.querySelector('[data-no-new-price]')?.textContent).toBe('WOLF is not in this list: Lyra has no new price for it. Type it in the box above to plan from your own entry price.');
+    expect(document.querySelector('[data-not-scanned]')?.textContent).toMatch(/^BHP\.AX is not in this list: Lyra does not scan it\./);
+  });
+
   it('stays one plain list when the reader has no names yet', () => {
     card();
     expect(groupNames()).toEqual([]);
@@ -256,7 +262,8 @@ describe('figures that agree with the page (20 Dec walk)', () => {
 describe('the account size', () => {
   const summary = (capital: Record<string, unknown>) =>
     window.localStorage.setItem('lyra.onboarding.summary', JSON.stringify({ onboarded: true, tradedBefore: 'yes', portfolioCount: 1, watchlistCount: 0, capital }));
-  const limits = () => screen.getByRole('button', { name: /^Your limits/ }).textContent ?? '';
+  // The account is heard with the limits. The row shows the two limits alone.
+  const limits = () => (screen.getByRole('button', { name: /^Your limits/ }).getAttribute('aria-label') ?? '').replaceAll(', ', ' · ');
   // NVDA is held, so it leads the list; ADBE is reached by typing it.
   const typeAdbe = () => {
     fireEvent.change(screen.getByLabelText('Ticker or company'), { target: { value: 'adbe' } });
@@ -453,19 +460,21 @@ describe('trade plan text on a phone', () => {
 });
 
 
-it('keeps the typed decimal and refuses unfinished optional numbers before copying a plan', () => {
+it('keeps the typed decimal, and has no plan to copy while an optional number is unfinished', () => {
   card();
   pick();
   const stop = screen.getByLabelText(/^Get out at/) as HTMLInputElement;
-  const copy = screen.getByRole('button', { name: 'Copy these numbers' }) as HTMLButtonElement;
+  // It sits in More, with the figures it copies: with no figures there is nothing to press.
+  const copy = () => screen.queryByRole('button', { name: 'Copy these numbers' });
+  expect(copy()).toBeTruthy();
   fireEvent.change(stop, { target: { value: '400.' } });
   expect(stop.value).toBe('400.');
   expect(stop.getAttribute('aria-invalid')).toBe('true');
-  expect(copy.disabled).toBe(true);
+  expect(copy()).toBeNull();
   fireEvent.change(stop, { target: { value: '400.250' } });
   expect(stop.value).toBe('400.250');
   expect(stop.getAttribute('aria-invalid')).toBeNull();
-  expect(copy.disabled).toBe(false);
+  expect(copy()).toBeTruthy();
 });
 
 describe('a name whose currency Lyra cannot tell', () => {

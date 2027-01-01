@@ -62,6 +62,22 @@ describe('mapFundamentalsRow', () => {
 });
 
 describe('fundamentalsLines', () => {
+  it('does not infer a loss from a zero ratio', () => {
+    const lines = fundamentalsLines(mapFundamentalsRow({ ...ROW, pe: 0, forward_pe: 0 })!);
+    expect(lines.filter((line) => line.label.includes('P/E')).map((line) => line.value)).toEqual(['Not meaningful', 'Not meaningful']);
+  });
+
+  it('withholds nonpositive sales multiples without rounding tiny positives to zero', () => {
+    const display = (price_to_sales: number | string | null) =>
+      fundamentalsLines(mapFundamentalsRow({ ...ROW, price_to_sales })!)
+        .find((line) => line.label === 'Price / sales')?.value;
+    expect(display(null)).toBeUndefined();
+    expect(display(0)).toBe('Not meaningful');
+    expect(display(-1)).toBe('Not meaningful');
+    expect(display(0.004)).toBe('0.0040x');
+    expect(display('28.4')).toBe('28.4x');
+  });
+
   it('leaves blanks out and calls a loss-making P/E not meaningful', () => {
     const f = mapFundamentalsRow({ ...ROW, pe: -12 })!;
     const lines = fundamentalsLines(f);
@@ -77,11 +93,17 @@ describe('FundamentalsPanel', () => {
   it('shows the figures, the source link and the day Lyra stored them', () => {
     const html = renderToStaticMarkup(<FundamentalsPanel symbol="NVDA" read={{ status: 'ok', fundamentals: mapFundamentalsRow(ROW)! }} />);
     expect(html).toContain('Company figures');
+    expect(html).toContain('The stored ratios have no exact price date or reporting period attached.');
     expect(html).toContain('71.2%');
     expect(html).toContain('href="https://finnhub.io/docs/api/company-basic-financials"');
     expect(html).toMatch(/<\/a>, stored Thu 10 Dec/);
     expect(html).not.toMatch(/\bbuy\b|\bsell\b/i);
     expect(html).not.toContain('—');
+  });
+
+  it('omits the ratio warning if there is only a margin', () => {
+    const fundamentals = mapFundamentalsRow({ symbol: 'NVDA', snapshot_date: ROW.snapshot_date, gross_margin: '51' })!;
+    expect(renderToStaticMarkup(<FundamentalsPanel symbol="NVDA" read={{ status: 'ok', fundamentals }} />)).not.toContain('stored ratios');
   });
 
   it('says when nothing is stored, and when the read failed', () => {
@@ -121,7 +143,7 @@ describe('getTickerFundamentals', () => {
 
   it('reads the newest row for the upper-case symbol', async () => {
     query.result = { data: [ROW], error: null };
-    const read = await getTickerFundamentals('nvda');
+    const read = await getTickerFundamentals('nvda', new Date('2026-12-11T09:00:00Z'));
     expect(query.symbol).toBe('NVDA');
     expect(read.status).toBe('ok');
   });

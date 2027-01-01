@@ -1,3 +1,5 @@
+import type { Submissions } from './client';
+
 /** SEC accession numbers: pure, safe for the browser (no database client here). */
 const ACCESSION = /^\d{10}-\d{2}-\d{6}$/;
 
@@ -11,6 +13,20 @@ export function accessionFromUrl(url: string): string | null {
 
 export function isAccession(value: string): boolean {
   return ACCESSION.test(value);
+}
+
+/** Compare the entire submissions list before a reader applies its own date and form filters. */
+export function reconcileAccessions(submissions: Submissions) {
+  const recent = submissions.filings?.recent;
+  const first = new Map<string, number>();
+  const disputed = new Set<string>();
+  recent?.accessionNumber?.forEach((accession, index) => {
+    const prior = first.get(accession);
+    if (prior === undefined) first.set(accession, index);
+    else if ([recent.form, recent.filingDate, recent.primaryDocument, recent.reportDate, recent.acceptanceDateTime, recent.items]
+      .some((column) => column?.[prior] !== column?.[index])) disputed.add(accession);
+  });
+  return { first, disputed };
 }
 
 /** How far back the nightly job summarises (workers/filing_summaries/filing_summary.py LOOKBACK_DAYS). */

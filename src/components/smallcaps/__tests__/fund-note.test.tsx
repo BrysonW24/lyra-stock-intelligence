@@ -3,7 +3,9 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }), useSearchParams: () => new URLSearchParams() }));
+vi.mock('@/lib/request-holding-closes', () => ({ requestHoldingCloses: async () => null }));
+vi.mock('@/lib/request-portfolio-frame', () => ({ requestPortfolioFrame: async () => null }));
 vi.mock('next/link', () => ({ default: ({ href, children }: { href: string; children: React.ReactNode }) => <a href={href}>{children}</a> }));
 
 import { SmallCapsList } from '@/components/smallcaps/SmallCapsList';

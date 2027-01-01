@@ -1,6 +1,7 @@
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { expect, test } from '../e2e/support';
+import { readControls } from './in-page';
 import { claim, stopWrites, walkPage, wrongWithAddress, type Walk } from './walker';
 
 /**
@@ -56,6 +57,8 @@ const PAGES: Record<string, string> = {
      <button onclick="document.querySelector('#good').hidden=false">Open a good sheet</button>
      <button onclick="document.querySelector('#bad').hidden=false">Open a stuck sheet</button>
      <button onclick="document.querySelector('#full').hidden=false">Open a sheet over the whole screen</button>
+     <button onclick="document.querySelector('#edge').hidden=false">Open a sheet with an edge</button>
+     <button onclick="document.querySelector('#deadEdge').hidden=false">Open a sheet with a dead edge</button>
      <button onclick="fetch('${HOME}/slow', { headers: { RSC: '1' } }).then(() => { document.querySelector('#out').textContent='Arrived' })">Waits for its page</button>
      <a href="${HOME}/sound">A sound page</a>
      <a href="${HOME}/missing">A page that is not there</a>
@@ -66,6 +69,12 @@ const PAGES: Record<string, string> = {
      <a href="https://example.com/">Somewhere else</a>
      <div role="dialog" aria-label="Good sheet" id="good" hidden><p>Hello</p><button onclick="this.parentElement.hidden=true">Close</button><button>Done</button></div>
      <div role="dialog" aria-label="Stuck sheet" id="bad" hidden><p>Hello</p><button>Close</button></div>
+     <div role="dialog" aria-label="Edge" id="edge" hidden style="position:fixed;inset:0">
+       <button tabindex="-1" aria-label="Close at the edge" style="position:absolute;inset:0;width:100%;height:100%" onclick="this.parentElement.hidden=true"></button>
+       <div style="position:absolute;inset:0 4%;background:#fff"><button onclick="document.querySelector('#edge').hidden=true">Close</button></div></div>
+     <div role="dialog" aria-label="Dead edge" id="deadEdge" hidden style="position:fixed;inset:0">
+       <button tabindex="-1" aria-label="Close at the edge" style="position:absolute;inset:0;width:100%;height:100%"></button>
+       <div style="position:absolute;inset:0 4%;background:#fff"><button onclick="document.querySelector('#deadEdge').hidden=true">Close</button></div></div>
      <div role="dialog" aria-label="Whole screen" id="full" hidden style="position:fixed;inset:0">
        <button aria-label="Close from outside" style="position:absolute;inset:0;width:100%;height:100%" onclick="this.parentElement.hidden=true"></button>
        <div style="position:absolute;inset:0;background:#fff"><p>Hello</p><button onclick="document.querySelector('#full').hidden=true">Close</button>
@@ -122,6 +131,7 @@ test('the walk names every kind of fault on a made-up page, and nothing that is 
     'does nothing: Dead list',
     'does nothing: Dead tick',
     'does nothing: Open a good sheet > Done',
+    'does nothing: Open a sheet with a dead edge > Close at the edge',
     'cannot be pressed: Open a sheet over the whole screen > Dismiss',
     'error: Reads from what is down',
     'no way back: A page that forgets the way back',
@@ -136,6 +146,8 @@ test('the walk names every kind of fault on a made-up page, and nothing that is 
   // It says what was in the way, so a red can be placed without running the walk again.
   expect(report.faults.find((one) => one.path.at(-1) === 'Covered button')?.waiting).toContain('intercepts pointer events');
   expect(report.followed).toContain(`${HOME}#content`);
+  expect(report.pressed).toContain('button "Close at the edge" in "Edge"');
+  expect(report.pressed).toContain('button "Close" in "Edge"');
   expect(report.samples).toEqual(['Sample button']);
   const phone = info.project.use.hasTouch === true;
   expect(writes.filter((one) => one !== 'POST /api/walk-touch')).toEqual(['POST /api/walk-check']);
@@ -192,4 +204,120 @@ test('a made-up server closing a quiet connection is not a fault, and a page tha
     server.closeAllConnections();
     server.close();
   }
+});
+
+test('a made-up scrolling detail column can repaint without losing the press or hiding faults', async ({ page: tab, problems, browser, baseURL }, info) => {
+  const path = `${HOME}/beside`;
+  const body = page(
+    `<div style="height:180px"></div><div data-beside="true" style="display:grid;grid-template-columns:1fr 1fr;align-items:start">
+      <div style="height:1800px">A long list</div>
+      <aside aria-label="Opened" style="position:sticky;top:76px;max-height:240px;overflow-y:auto">
+        <button onclick="this.disabled=true">Back</button><div style="height:440px"></div>
+        <button role="radio" aria-checked="false" onpointerenter="redraw(this)" onclick="this.setAttribute('aria-checked','true');sessionStorage.holdings=this.dataset.drawn">Top holdings</button>
+        <div style="height:440px"></div>
+        <button onpointerenter="redraw(this)" onclick="sessionStorage.evidence=this.dataset.drawn">Evidence</button>
+        <button>Dead detail</button>
+        <div style="position:relative"><button>Covered detail</button><div style="position:absolute;inset:0"></div></div>
+      </aside>
+    </div>`,
+    `function redraw(old) {
+      const fresh = old.cloneNode(true);
+      fresh.removeAttribute('data-walk');
+      fresh.removeAttribute('onpointerenter');
+      fresh.dataset.drawn = 'again';
+      old.replaceWith(fresh);
+    }`,
+  );
+  await tab.context().route((url) => url.pathname === path, (route) => route.fulfill({ contentType: 'text/html', body }));
+  const walk: Walk = { as: 'made up', width: info.project.name, origin: baseURL!, routes: [], problems, writes: [], browser, freshPage: async () => tab };
+  await stopWrites(tab, walk.writes);
+  const report = await walkPage(tab, path, walk);
+  expect(await tab.evaluate(() => [sessionStorage.holdings, sessionStorage.evidence])).toEqual(['again', 'again']);
+  expect(report.faults.map((one) => [one.what, one.path.at(-1)])).toEqual([
+    ['does nothing', 'Dead detail'],
+    ['cannot be pressed', 'Covered detail'],
+  ]);
+});
+
+test('the phone reads the final Portfolio button even if the list first appears after an empty read', async ({ page: tab }) => {
+  await tab.setViewportSize({ width: 375, height: 812 });
+  await tab.route('**/portfolio', (route) => route.fulfill({ contentType: 'text/html', body: page('') }));
+  await tab.goto('/portfolio');
+  expect((await tab.evaluate(readControls, true))?.controls).toEqual([]);
+  await tab.evaluate(() => {
+    document.body.innerHTML = '<div data-holdings-list><ul data-view="list"><li><button aria-expanded="false">ABC details</button></li></ul></div>';
+  });
+  expect(await tab.evaluate(readControls, true)).toBeNull();
+  expect(await tab.locator('[data-walk]').count()).toBe(0);
+  expect((await tab.evaluate(readControls, false))?.controls).toMatchObject([{ detailSurface: 'list row' }]);
+  // The server row already contains check-in and sale buttons in its collapsed details.
+  // Both have a holding ID. Neither opens the holding itself on a phone.
+  await tab.evaluate(() => {
+    document.querySelector('li')!.innerHTML = `
+      <button aria-expanded="false" aria-controls="wide">ABC details</button>
+      <div id="wide" hidden><button data-open-holding="check.1">Check in</button>
+        <button data-open-holding="sale.1">What if you sold some ABC</button></div>`;
+  });
+  expect(await tab.evaluate(readControls, true)).toBeNull();
+  expect(await tab.locator('[data-walk]').count()).toBe(0);
+  await tab.evaluate(() => { document.getElementById('wide')!.hidden = false; });
+  expect(await tab.evaluate(readControls, true)).toBeNull();
+  expect((await tab.evaluate(readControls, false))?.controls.map((control) => control.name))
+    .toEqual(['ABC details', 'Check in', 'What if you sold some ABC']);
+  await tab.evaluate(() => {
+    document.querySelector('li')!.innerHTML = '<button data-open-holding="lot.1">ABC details</button>';
+  });
+  const ready = await tab.evaluate(readControls, true);
+  expect(ready?.controls).toMatchObject([{ name: 'ABC details', detailSurface: 'holding opener', holding: JSON.stringify([tab.url(), 'lot.1']) }]);
+});
+
+test('made-up holding rows can repaint but a changed holding and a covered opener still fail', async ({ page: tab, problems, browser, baseURL }, info) => {
+  const path = HOME + '/holdings';
+  const body = page(
+    `<header style="position:sticky;top:0;z-index:2;height:60px;background:white">Search</header>
+      <div style="height:500px"></div>
+      <button id="back" onclick="sessionStorage.backPressed='yes';this.disabled=true">Back</button>
+      <div data-holdings-list><ul data-view="list">
+      <li><button data-open-holding="a" onpointerenter="swap(this, 'a')" onclick="sessionStorage.opened=this.dataset.openHolding;this.disabled=true">Right details</button></li>
+      <!-- Give the second redraw its own row kind. Right and Other are already the two sampled plain rows. -->
+      <li><button class="redraw-twice" data-open-holding="lot.2" onpointerenter="twice(this)" onclick="sessionStorage.late=this.dataset.openHolding;this.disabled=true">Late details</button></li>
+      <li><button data-open-holding="b" onpointerenter="swap(this, 'c')" onclick="sessionStorage.wrong='yes'">Other details</button></li>
+      <li style="position:relative"><button class="covered" data-open-holding="d">Covered details</button><div style="position:absolute;inset:0"></div></li>
+    </ul></div><div style="height:1600px"></div>`,
+    `document.getElementById("back").scrollIntoView();
+    function twice(old) {
+      if (!old.hasAttribute('data-walk')) return;
+      const parent = old.parentElement;
+      swap(old, 'lot.2');
+      // Redraw once more as soon as the walk marks the replacement. A numeric locator now goes stale.
+      const observer = new MutationObserver(() => {
+        observer.disconnect();
+        swap(parent.firstElementChild, 'lot.2');
+      });
+      observer.observe(parent.firstElementChild, { attributeFilter: ['data-walk'] });
+    }
+    function swap(old, key) {
+      if (!old.hasAttribute('data-walk')) return;
+      const fresh = old.cloneNode(true);
+      fresh.removeAttribute('data-walk');
+      fresh.removeAttribute('onpointerenter');
+      fresh.dataset.openHolding = key;
+      old.replaceWith(fresh);
+    }`,
+  );
+  await tab.context().route((url) => url.pathname === path, (route) => route.fulfill({ contentType: 'text/html', body }));
+  const walk: Walk = { as: 'made up', width: info.project.name, origin: baseURL!, routes: [], problems, writes: [], browser, freshPage: async () => tab };
+  await stopWrites(tab, walk.writes);
+  const report = await walkPage(tab, path, walk);
+  expect(await tab.evaluate(() => sessionStorage.getItem('backPressed'))).toBe('yes');
+  expect(report.alike).toEqual({});
+  expect(report.pressed).toEqual(expect.arrayContaining([
+    'button "Right details"', 'button "Late details"', 'button "Other details"', 'button "Covered details"',
+  ]));
+  expect(await tab.evaluate(() => sessionStorage.getItem('late'))).toBe('lot.2');
+  expect(await tab.evaluate(() => [sessionStorage.getItem('opened'), sessionStorage.getItem('wrong')])).toEqual(['a', null]);
+  expect(report.faults.map((one) => [one.what, one.path.at(-1)])).toEqual([
+    ['cannot be pressed', 'Other details'],
+    ['cannot be pressed', 'Covered details'],
+  ]);
 });

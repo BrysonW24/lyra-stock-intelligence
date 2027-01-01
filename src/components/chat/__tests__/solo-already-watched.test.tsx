@@ -2,6 +2,7 @@
 /** Solo: a name this device already watches keeps its row and its price level, and a made-up name is never saved. */
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { loadLocalChanges } from '@/lib/local-changes';
 import { addLocalWatchItem, loadLocalWatchlist } from '@/lib/local-watchlist';
 import { offerText } from '@/lib/ai/action-offer';
 
@@ -65,6 +66,17 @@ it('offers the card for a new name, and saves it only on Confirm', async () => {
   fireEvent.click(confirm);
   await screen.findByText('ADBE is on your watchlist.');
   expect(loadLocalWatchlist().map((item) => item.symbol)).toEqual(['ADBE']);
+});
+
+it('keeps the level of a name added elsewhere while the card was open, and offers no Undo that would remove it', async () => {
+  ask();
+  const confirm = await screen.findByText('Confirm', { selector: 'button' });
+  addLocalWatchItem({ symbol: 'ADBE', targetBuyPrice: 300 });
+  fireEvent.click(confirm);
+  await screen.findByText('ADBE is on your watchlist.');
+  expect(loadLocalWatchlist()).toEqual([expect.objectContaining({ symbol: 'ADBE', targetBuyPrice: 300 })]);
+  expect(screen.queryByText('Undo')).toBeNull();
+  expect(loadLocalChanges()).toEqual([]);
 });
 
 it.each([

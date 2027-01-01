@@ -224,10 +224,10 @@ export function MonthlyQuestion({ monthly: latest, card = false }: { monthly: Mo
                 void saveAmount();
               }}
             >
-              <TextField label={`What you added for ${monthName(ask.month)}`} value={typed} onChange={setTyped} inputMode="decimal" placeholder="e.g. 350" error={badAmount ? 'Enter an amount above zero.' : undefined} input={{ enterKeyHint: 'done', maxLength: 16 }} />
+              <TextField label={`What you added for ${monthName(ask.month)}`} value={typed} onChange={setTyped} inputMode="decimal" money placeholder="e.g. 350" error={badAmount ? 'Enter an amount above zero.' : undefined} input={{ enterKeyHint: 'done', maxLength: 20 }} />
               {failed ? <p role="alert" className="text-sub text-ink-2">{failed === 'unsure' ? "No answer came back, so Lyra can't tell whether that amount saved." : failed === 'signed-out' ? 'You are signed out, so that amount was not saved.' : 'Lyra could not keep that amount.'}</p> : null}
               {failed === 'signed-out' ? <p><TextAction {...SIGN_IN} /></p> : failed === 'unsure' ? <MonthsReadAgain settles={null}><p><TextAction label="See your months" href={MONTHS_HREF} /></p></MonthsReadAgain> : null}
-              <div className="grid grid-cols-2 gap-[8px]">
+              <div data-stack className="grid grid-cols-2 gap-[8px]">
                 <Action type="submit" quiet wide disabled={busy}>Save</Action>
                 <Action quiet wide disabled={busy} onClick={() => { setDiffering(false); setFailed(false); setBadAmount(false); }}>Cancel</Action>
               </div>
@@ -266,7 +266,7 @@ export function MonthlyQuestion({ monthly: latest, card = false }: { monthly: Mo
           placeholder="e.g. car repairs"
           input={{ maxLength: MAX_REASON, enterKeyHint: 'done' }}
         />
-        <div className="grid grid-cols-2 gap-[8px]">
+        <div data-stack className="grid grid-cols-2 gap-[8px]">
           <Action type="submit" quiet wide disabled={busy}>Save</Action>
           <Action quiet wide disabled={busy} onClick={() => void keep('skipped')}>No reason</Action>
         </div>

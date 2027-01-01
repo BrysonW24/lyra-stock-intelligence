@@ -19,7 +19,7 @@ export const EDUCATION_MODULES: EducationModule[] = [
     id: 'rsi',
     title: 'RSI (Relative Strength Index)',
     category: 'Technical',
-    plain: 'Buying against selling, 0 to 100.',
+    plain: 'Recent rises against recent falls, 0 to 100.',
     definition:
       'RSI measures the magnitude of recent price changes to evaluate overbought or oversold conditions. It ranges from 0 to 100: above 70 indicates overbought (potential pullback), below 30 indicates oversold (potential bounce).',
     whyItMatters:
@@ -248,8 +248,8 @@ export const EDUCATION_MODULES: EducationModule[] = [
     plain: 'Cash left over after running the business and buying equipment.',
     definition: 'Cash from operations after spending on equipment and other long-lived assets.',
     whyItMatters: 'It shows how much cash remains after those necessary investments.',
-    limitations: 'It can swing when spending is uneven. One period does not establish a trend or predict the share price.',
-    howConsoleUsesIt: 'Company figures can show free cash flow when a dated source reports it. The score reads only price and does not use it.',
+    limitations: 'It can swing when spending is uneven, and one period is not a trend. A company may count its spending another way, so its own figure can differ.',
+    howConsoleUsesIt: 'Company figures works it out from the annual report: cash from operations, less payments for property and equipment, except for a bank. The score reads only price and does not use it.',
   },
   {
     id: 'market-cap',

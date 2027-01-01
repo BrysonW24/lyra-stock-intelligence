@@ -109,7 +109,20 @@ export async function stopWrites(page: Page, writes: string[]): Promise<void> {
 type Known = { control: Seen; steps: string[]; state: 'todo' | 'done'; tries: number };
 
 const label = (control: Seen) => `${control.role} "${control.name}"${control.href ? ` (${control.href})` : ''}`;
-const read = (page: Page) => page.evaluate(readControls);
+const read = async (page: Page): Promise<Reading> => {
+  const phone = (page.viewportSize()?.width ?? 640) < 640;
+  const snapshot = await page.evaluate(readControls, phone);
+  if (snapshot) return snapshot;
+  // Return the very reading that passed. A later evaluation could be back on the wide server row.
+  const ready = await page.waitForFunction(readControls, phone, { timeout: 6_000 });
+  try {
+    const reading = await ready.jsonValue();
+    if (!reading) throw new Error('The phone holding list did not finish opening');
+    return reading;
+  } finally {
+    await ready.dispose();
+  }
+};
 
 /** The page's requests to Lyra that have no answer yet, with when each was asked. */
 const waitingOn = new WeakMap<Page, Map<Request, number>>();
@@ -175,11 +188,14 @@ export async function settle(page: Page): Promise<void> {
   }
 }
 
-/** What stopped a press, in the browser's words: what was over the control, or that it was moving, hidden or off the screen. */
+/**
+ * What stopped a press, in the browser's words: what was over the control, or that it was moving, hidden or off the screen.
+ * When it gave no such reason, the last line it wrote says how far the press got. The first says only that time ran out.
+ */
 export function stoppedBy(error: unknown): string {
-  const lines = String(error).replace(/\u001b\[[0-9;]*m/g, '').split('\n').map((line) => line.replace(/^[\s-]+/, '').trim());
+  const lines = String(error).replace(/\u001b\[[0-9;]*m/g, '').split('\n').map((line) => line.replace(/^[\s-]+/, '').trim()).filter(Boolean);
   const said = lines.filter((line) => /intercepts pointer events|is not (stable|visible|enabled)|outside of the viewport|was detached/.test(line));
-  return (said.at(-1) ?? lines[0]).slice(0, 240);
+  return (said.at(-1) ?? lines.at(-1) ?? '').slice(0, 240);
 }
 
 const NOT_STILL = 'element is not stable';
@@ -230,6 +246,13 @@ export async function ignoredValue(walk: Walk, url: URL): Promise<string | null>
       await page.goto('about:blank');
       await page.goto(address);
       await settle(page);
+      if (url.pathname === '/portfolio' && url.hash === '#import' && address === url.href) {
+        // A fragment opens this panel after hydration. A title change alone cannot prove the file form opened.
+        const panel = page.locator('#portfolio-import');
+        if (!await panel.waitFor({ state: 'visible', timeout: 5_000 }).then(() => true, () => false)) {
+          return 'The portfolio file import panel did not open at #import';
+        }
+      }
       await page.waitForTimeout(500);
       readings.push(await page.evaluate(pageAsRead));
     }
@@ -320,6 +343,33 @@ async function walkInto(report: PageReport, page: Page, start: string, walk: Wal
     }
     return { reading, now };
   };
+  // The opened column stays put as the list moves, and has a scroll of its own. Reveal its control before
+  // watching the effect of a press. The browser still has to hover and click it with nothing in the way.
+  const reveal = async (control: Seen) => {
+    if (!control.beside) return;
+    await page.evaluate((id) => {
+      const target = document.querySelector(`[data-walk="${id}"]`);
+      const panel = target?.closest('[data-beside] > :last-child');
+      if (!target || !panel) return;
+      const box = target.getBoundingClientRect();
+      const clip = panel.getBoundingClientRect();
+      if (box.top < Math.max(0, clip.top) || box.bottom > Math.min(innerHeight, clip.bottom)) {
+        target.scrollIntoView({ behavior: 'instant', block: 'center', inline: 'nearest' });
+      }
+    }, control.id);
+  };
+  // The phone list can redraw again after the final read, losing even its replacement data-walk marker.
+  // Let Playwright resolve the exact row on each hit test. Never substitute another lot with the same ticker.
+  const holdingOpener = async (control: Seen, holding: string) => {
+    const [address, key] = JSON.parse(holding) as [string, string];
+    if (!key || address !== page.url() || control.role !== 'button' || control.newTab || control.disabled || control.chosen) {
+      throw new Error('The holding changed before the press');
+    }
+    const escaped = await page.evaluate((value) => CSS.escape(value), key);
+    const row = page.locator(`[data-holdings-list] [data-view="list"] button[data-open-holding="${escaped}"]`);
+    return row.and(page.getByRole('button', { name: control.name, exact: true, disabled: false }))
+      .and(page.locator(':not([aria-selected="true"],[aria-checked="true"],[aria-pressed="true"],[aria-current]:not([aria-current="false"]),[target="_blank"])'));
+  };
   const open = async (steps: string[]) => {
     await page.goto(start);
     await settle(page);
@@ -327,7 +377,13 @@ async function walkInto(report: PageReport, page: Page, start: string, walk: Wal
     for (const step of steps) {
       const found = keyed(await read(page)).find(({ key }) => key === step);
       if (!found) return false;
-      await page.locator(`[data-walk="${found.control.id}"]`).click({ timeout: 3_000 }).catch(() => undefined);
+      await reveal(found.control);
+      if (found.control.holding) {
+        const opener = await holdingOpener(found.control, found.control.holding);
+        try { await opener.click({ timeout: 3_000 }); } catch { return false; }
+      } else {
+        await page.locator(`[data-walk="${found.control.id}"]`).click({ timeout: 3_000 }).catch(() => undefined);
+      }
       await settle(page);
       opened = step;
     }
@@ -350,8 +406,10 @@ async function walkInto(report: PageReport, page: Page, start: string, walk: Wal
     return { x: spot.x, y: spot.y };
   };
   /** Presses one control, already read as `id`. Returns what it did; empty is nothing; null is that it could not be pressed. */
-  const press = async (control: Seen): Promise<string[] | null> => {
-    const target = page.locator(`[data-walk="${control.id}"]`);
+  const press = async (seen: Seen): Promise<string[] | null> => {
+    let control = seen;
+    await reveal(control);
+    let target = page.locator(`[data-walk="${control.id}"]`);
     const did: string[] = [];
     const from = page.url();
     let wrote = walk.writes.length;
@@ -362,8 +420,38 @@ async function walkInto(report: PageReport, page: Page, start: string, walk: Wal
     const file = () => did.push('gave a file');
     page.on('popup', popup).on('dialog', native).on('download', file).on('filechooser', file);
     try {
-      await target.hover({ timeout: 3_000 }).catch(() => undefined);
+      // The centre of an exposed backdrop is usually behind its own sheet.
+      const position = control.closes ? control.backdrop : undefined;
+      if (!control.clippedMotion) {
+        await target.hover({ timeout: 3_000, position }).catch(() => undefined);
+        // WebKit can restore a scroll position with the next link directly beneath the sticky
+        // search bar. Scroll the document as a reader can. Never dismiss a sheet or force a click.
+        if (!control.closes && !control.shared && !control.beside) {
+          await page.evaluate((id) => {
+            const el = document.querySelector(`[data-walk="${id}"]`);
+            if (!el || el.closest('header,dialog,[role="dialog"]')) return;
+            const box = el.getBoundingClientRect();
+            const middle = box.top + box.height / 2;
+            const bar = document.elementFromPoint(box.left + box.width / 2, middle)?.closest('header');
+            if (bar && getComputedStyle(bar).position === 'sticky' && bar.getBoundingClientRect().top <= 1) {
+              window.scrollBy({ top: middle - innerHeight / 2, behavior: 'instant' });
+            }
+          }, control.id);
+        }
+      }
       await page.evaluate(startWatching, 250);
+      if ((control.beside || control.holding) && !(await target.count())) {
+        // A repaint between reading and pressing can discard the marker. Mark again only for an unambiguous
+        // match at the same address and column position or the exact same holding, never just a ticker.
+        const same = (await read(page)).controls.filter((item) => item.beside === control.beside && item.holding === control.holding &&
+          item.role === control.role && item.name === control.name && item.href === control.href && item.newTab === control.newTab);
+        if (same.length !== 1 || same[0].disabled || same[0].chosen !== control.chosen) {
+          throw new Error('The detail control disappeared or changed before the press');
+        }
+        control = same[0];
+        target = page.locator(`[data-walk="${control.id}"]`);
+      }
+      if (control.holding) target = await holdingOpener(control, control.holding);
       pressedAt = Date.now();
       if (control.role === 'combobox') {
         const other = await target.evaluate((select) => [...(select as HTMLSelectElement).options].find((option) => !option.selected && !option.disabled)?.value).catch(() => undefined);
@@ -374,11 +462,12 @@ async function walkInto(report: PageReport, page: Page, start: string, walk: Wal
         await target.focus();
         await target.click({ trial: true, timeout: 3_000 }); // Only looks: a trial presses nothing.
         await page.keyboard.press('Enter');
-      } else if (/^(checkbox|radio)$/.test(control.role) && (await target.evaluate((box) => Boolean(box.closest('label'))))) {
+      } else if (/^(checkbox|radio)$/.test(control.role) && (await target.locator('xpath=ancestor::label[1]').count()) > 0) {
         // The box itself is often drawn by its label, which is what a finger lands on.
         await target.locator('xpath=ancestor::label[1]').click({ timeout: 3_000 });
       } else {
-        const still = await target.click({ timeout: 3_000 }).then(() => true, (error: unknown) => {
+        // Go straight to the one-lap hit test when hovering would scroll a clipped row on the reader's behalf.
+        const still = !control.clippedMotion && await target.click({ timeout: 3_000, position }).then(() => true, (error: unknown) => {
           if (stoppedBy(error) !== NOT_STILL) throw error;
           return false;
         });
@@ -401,6 +490,7 @@ async function walkInto(report: PageReport, page: Page, start: string, walk: Wal
       }
     } catch (error) {
       stopped = stoppedBy(error);
+      if (control.detailSurface) stopped += ' (Portfolio, ' + control.detailSurface + ')';
       if (held) await target.dispatchEvent('pointerup', { pointerType: 'touch', isPrimary: true }, { timeout: 1_000 }).catch(() => undefined); // The finger lets go.
       return null;
     } finally {
@@ -635,7 +725,7 @@ async function walkInto(report: PageReport, page: Page, start: string, walk: Wal
     let did = await press(control);
     if (did === null || did.length === 0) {
       const again = (await open(entry.steps)) ? keyed(await read(page)).find((one) => one.key === key) : undefined;
-      if (again && !again.control.chosen) did = await press(again.control);
+      if (again && !again.control.chosen && again.control.holding === control.holding) did = await press(again.control);
     }
     report.pressed.push(label(control));
     const path = pathTo(key);

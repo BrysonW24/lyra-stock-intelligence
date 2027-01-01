@@ -78,3 +78,25 @@ it('answers a press on every sample control that looks as if it should', async (
   press(/^Example theme/);
   expect(screen.getByText('Example reason · opened 1 times')).toBeTruthy();
 });
+
+it('opens and closes local details for both sample headlines, all ten themes and both available editions', async () => {
+  await draw();
+  const open = (button: HTMLElement, name: string, expected: RegExp) => {
+    fireEvent.click(button);
+    const sheet = screen.getByRole('dialog', { name });
+    expect(within(sheet).getByText(expected)).toBeTruthy();
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog', { name })).toBeNull();
+  };
+  const button = (name: RegExp) => screen.getByRole('button', { name, hidden: true });
+  open(button(/^Example: export rules ease/), 'Example update for EXA', /EXA can ship/);
+  open(button(/^Example: a plant opens/), 'Example update for EXB', /EXB has opened/);
+  const themes = within(screen.getByRole('list', { name: 'Example map of ten' })).getAllByRole('button');
+  expect(themes).toHaveLength(10);
+  for (const theme of themes) {
+    const name = theme.closest('[data-theme-block]')!.getAttribute('data-theme-block');
+    open(theme, `Example theme · ${name}`, /This example group moved/);
+  }
+  open(button(/^Example: Mon 21 Dec, 4 items/), 'Example edition · Mon 21 Dec', /4 example items/);
+  open(button(/^Example: Tue 22 Dec, 3 items/), 'Example edition · Tue 22 Dec', /3 example items/);
+});

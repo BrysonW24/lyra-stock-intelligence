@@ -50,6 +50,7 @@ async function send(members: CircleMember[], extra: Partial<BroadcastIo> = {}, s
   const moves = board().moves;
   const result = await sendCircleRead('morning', NOW_MS, {
     store,
+    destinationSlots: { reserve: async () => 'ticket', release: async () => {} },
     send: async (chatId, text) => {
       sent.set(chatId, text);
       return { status: 'sent' } as DeliveryRecord;

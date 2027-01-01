@@ -50,8 +50,6 @@ export interface EconomySeriesDef {
   id: string;
   label: string;
   unit: EconomyUnit;
-  /** Only these directions have a clear household interpretation on a tile. */
-  favourable?: 'up' | 'down';
   measures: string;
   sourceUrl: string;
   /** The headline series, exactly as published (e.g. the quarterly % change). */
@@ -68,7 +66,7 @@ export interface EconomySeriesDef {
 const ANA_RELEASE =
   'https://www.abs.gov.au/statistics/economy/national-accounts/australian-national-accounts-national-income-expenditure-and-product/latest-release';
 const CPI_RELEASE =
-  'https://www.abs.gov.au/statistics/economy/price-indexes-and-inflation/monthly-consumer-price-index-indicator/latest-release';
+  'https://www.abs.gov.au/statistics/economy/price-indexes-and-inflation/consumer-price-index-australia/latest-release';
 const LF_RELEASE =
   'https://www.abs.gov.au/statistics/labour/employment-and-unemployment/labour-force-australia/latest-release';
 const LF_UNDER_RELEASE =
@@ -103,7 +101,6 @@ export const ECONOMY_SERIES: EconomySeriesDef[] = [
   // --- Growth and what is driving it ------------------------------------------------
   {
     id: 'gdp',
-    favourable: 'up',
     label: 'Total output (GDP)',
     unit: 'percentChange',
     measures: 'Everything the country produced, inflation-adjusted. The headline is the change over the year; the quarter\u2019s own move is underneath.',
@@ -113,7 +110,6 @@ export const ECONOMY_SERIES: EconomySeriesDef[] = [
   },
   {
     id: 'gdpPerCapita',
-    favourable: 'up',
     label: 'Output per person',
     unit: 'percentChange',
     measures: 'The same output divided by the population - the share that grew for each of us.',
@@ -174,7 +170,6 @@ export const ECONOMY_SERIES: EconomySeriesDef[] = [
   // --- Whether people are getting better off ----------------------------------------
   {
     id: 'incomePerCapita',
-    favourable: 'up',
     label: 'Real income per person',
     unit: 'percentChange',
     measures:
@@ -185,7 +180,6 @@ export const ECONOMY_SERIES: EconomySeriesDef[] = [
   },
   {
     id: 'productivity',
-    favourable: 'up',
     label: 'Output per hour worked',
     unit: 'percentChange',
     measures:
@@ -205,7 +199,6 @@ export const ECONOMY_SERIES: EconomySeriesDef[] = [
   },
   {
     id: 'wages',
-    favourable: 'up',
     label: 'Wage growth',
     unit: 'percent',
     measures: 'Hourly pay rates across the economy, change over a year, before inflation.',
@@ -224,7 +217,6 @@ export const ECONOMY_SERIES: EconomySeriesDef[] = [
   // --- Inflation, jobs and rates -----------------------------------------------------
   {
     id: 'cpi',
-    favourable: 'down',
     label: 'Inflation (headline)',
     unit: 'percent',
     measures: 'How much prices rose over the past year. Falling inflation still means prices are rising, just slower.',
@@ -233,7 +225,6 @@ export const ECONOMY_SERIES: EconomySeriesDef[] = [
   },
   {
     id: 'cpiTrimmed',
-    favourable: 'down',
     label: 'Inflation (underlying)',
     unit: 'percent',
     measures: 'The trimmed mean - inflation with the wildest movers stripped out. The read the RBA watches.',
@@ -250,7 +241,6 @@ export const ECONOMY_SERIES: EconomySeriesDef[] = [
   },
   {
     id: 'unemployment',
-    favourable: 'down',
     label: 'Unemployment',
     unit: 'percent',
     measures: 'The share of people who want work, are available, and cannot find any.',
@@ -259,7 +249,6 @@ export const ECONOMY_SERIES: EconomySeriesDef[] = [
   },
   {
     id: 'underemployment',
-    favourable: 'down',
     label: 'Underemployment',
     unit: 'percent',
     measures: 'People who have a job but want more hours. Low unemployment can hide a high number here.',
@@ -318,13 +307,13 @@ export function seriesKeyLabel(def: EconomySeriesDef): string {
  * series (jobs growth, house prices) read through the same ABS client as the verdict series.
  * They feed no verdict: `readEconomy` carries them as `context`. Columns were checked against
  * the published CSVs on 18 Dec 2026, including that each still has 2026 data (the RBA's
- * "Credit; Total" column DGFAC12 stopped in 2019; the live total is DGFACNW12).
+ * "Credit; Total" column DGFAC12 stopped in 2019; the "Total credit" its monthly release leads with is DGFACNF12).
+ * DGFACNW12 is a wider total that also counts some financial businesses, and can sit 0.1 above it.
  */
 const RBA_STATS = 'https://www.rba.gov.au/statistics/';
 export const CONTEXT_SERIES: EconomySeriesDef[] = [
   {
     id: 'jobsGrowth',
-    favourable: 'up',
     label: 'Jobs growth',
     unit: 'yearChange',
     measures: 'The change over the year in the number of people in work (employed persons, seasonally adjusted, ABS Labour Force).',
@@ -359,9 +348,9 @@ export const CONTEXT_SERIES: EconomySeriesDef[] = [
     id: 'creditGrowth',
     label: 'Credit growth',
     unit: 'yearChange',
-    measures: 'How fast total lending to households and businesses grew over the past year.',
+    measures: 'How fast total lending to households and to businesses outside finance grew over the past year.',
     sourceUrl: `${RBA_STATS}tables/`,
-    source: { agency: 'RBA', table: 'd1', seriesId: 'DGFACNW12' },
+    source: { agency: 'RBA', table: 'd1', seriesId: 'DGFACNF12' },
   },
   {
     id: 'dollar',
@@ -375,7 +364,7 @@ export const CONTEXT_SERIES: EconomySeriesDef[] = [
     id: 'commodityPrices',
     label: 'Commodity prices',
     unit: 'yearChange',
-    measures: "The RBA's index of what Australia's exports sell for, in Australian dollars, against a year ago.",
+    measures: "The RBA's index of what Australia's exports sell for, in Australian dollars, against a year ago; worked out from the rounded index, so it can sit 0.1 from the RBA's own figure.",
     sourceUrl: `${RBA_STATS}tables/`,
     source: { agency: 'RBA', table: 'i2', seriesId: 'GRCPAIAD', yearChange: true },
   },
@@ -383,7 +372,7 @@ export const CONTEXT_SERIES: EconomySeriesDef[] = [
     id: 'termsOfTrade',
     label: 'Terms of trade',
     unit: 'yearChange',
-    measures: 'Export prices against import prices, against a year ago; higher means exports buy more imports.',
+    measures: "Export prices against import prices, against a year ago; higher means exports buy more imports; worked out from the rounded index, so it can sit 0.1 from the ABS's own figure.",
     sourceUrl: `${RBA_STATS}tables/`,
     source: { agency: 'RBA', table: 'h1', seriesId: 'GOPITT', frequency: 'quarterly', yearChange: true },
   },

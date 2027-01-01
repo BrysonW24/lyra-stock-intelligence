@@ -20,7 +20,7 @@ async function signIn(page: Page, user: SampleUser, session_id?: string) {
 
 const heading = (page: Page, name: string) => page.getByRole('heading', { name, exact: true }).first();
 const portfolio = (page: Page) => heading(page, 'Portfolio');
-const signOut = (page: Page) => page.getByRole('menuitem', { name: 'Sign out' });
+const signOut = (page: Page) => page.getByRole('button', { name: 'Sign out' });
 /** The button is drawn before it works, so it is pressed until the menu opens. */
 const openMenu = (page: Page) =>
   expect(async () => {
@@ -243,8 +243,17 @@ test.describe('a setup begun in Look around and not finished', () => {
     const typeOne = page.getByRole('button', { name: 'Type a holding', exact: true });
     await started(typeOne);
     await typeOne.click();
-    await page.getByRole('textbox', { name: 'Ticker or company name' }).fill('NVDA');
-    await page.getByRole('button', { name: 'Add', exact: true }).click();
+    const ticker = page.getByRole('textbox', { name: 'Ticker or company name' });
+    // Wait for this newly mounted controlled input, not just the earlier tab,
+    // to be hydrated before typing. React can otherwise restore empty state.
+    await started(ticker);
+    await ticker.focus();
+    await expect(ticker).toBeFocused();
+    await ticker.pressSequentially('NVDA');
+    await expect(ticker).toHaveValue('NVDA');
+    const add = page.getByRole('button', { name: 'Add', exact: true });
+    await expect(add).toBeEnabled();
+    await add.click();
     await page.getByRole('textbox', { name: 'Shares of NVDA' }).fill('10');
     await expect(page.getByRole('button', { name: 'This is mine', exact: true })).toBeVisible();
   }
@@ -261,6 +270,10 @@ test.describe('a setup begun in Look around and not finished', () => {
     }).toPass();
     await link.click();
     await expect(question(page, /1 holding found/)).toBeVisible();
+    // Reopen the actual saved draft: a count alone could hide a lost symbol or share amount.
+    await page.getByRole('button', { name: 'Fix one', exact: true }).click();
+    await expect(page.getByRole('region', { name: 'What you typed' })).toContainText('NVDA');
+    await expect(page.getByRole('textbox', { name: 'Shares of NVDA' })).toHaveValue('10');
   });
 
   test('comes along to the first account made here, which checks it before it goes on', async ({ page }) => {

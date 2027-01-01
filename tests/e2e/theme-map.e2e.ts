@@ -21,4 +21,21 @@ for (const width of [320, 375, 430]) {
     );
     expect(blocks.filter((block) => block.nameCut || block.moveCut || block.width < 44 || block.height < 43.5)).toEqual([]);
   });
+
+  test(`ten themes, with names as long as Small companies has them, fit their blocks at ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 740 });
+    await asReturningVisitor(page);
+    await page.goto('/visual-library');
+    const card = page.locator('section', { has: page.getByRole('heading', { name: 'A theme map of ten, each a button' }) });
+    await expect(card.locator('[data-theme-block]')).toHaveCount(10);
+    const blocks = await card.evaluate((frame) =>
+      [...frame.querySelectorAll('[data-theme-block]')].map((block) => {
+        const button = block.querySelector('button')!;
+        const name = button.querySelector('b')!;
+        const [box, move] = [button.getBoundingClientRect(), button.querySelector('span')!.getBoundingClientRect()];
+        return { name: name.textContent, width: box.width, height: box.height, nameCut: name.scrollWidth > name.clientWidth, moveCut: move.right > box.right + 0.5 || move.bottom > box.bottom + 0.5 };
+      }),
+    );
+    expect(blocks.filter((block) => block.nameCut || block.moveCut || block.width < 44 || block.height < 43.5)).toEqual([]);
+  });
 }

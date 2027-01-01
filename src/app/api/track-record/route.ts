@@ -1,7 +1,7 @@
 import { unstable_cache } from 'next/cache';
 import { after, type NextRequest, NextResponse } from 'next/server';
 import { createSupabasePublicClient, createSupabaseServerClient } from '@/lib/supabase/server';
-import { aggregateTrackRecord, type OutcomeRow, type TrackRecord, type TrackRecordGroup } from '@/lib/track-record';
+import { TRACK_RECORD_KEPT, aggregateTrackRecord, type OutcomeRow, type TrackRecord, type TrackRecordGroup } from '@/lib/track-record';
 import { STRONG_BAND_LABELS, flagCalibration, flagsBehindBands, type FlagCalibration, type FlagRow, type MeasuredFlag } from '@/lib/flag-calibration';
 import { testScore, YARDSTICK_COLUMNS, type ScoreTest } from '@/lib/score-test';
 import { picksProof, type PicksProof } from '@/lib/picks-proof';
@@ -56,7 +56,7 @@ const FRESH_MS = 5 * 60_000;
 const KEEP_SECONDS = 30 * 86_400;
 // v4: kept for 30 days with `measuredAt`. A copy of the site from before that would serve it and never measure again.
 // v5: `proof` is kept with it, so no answer is served from before there was one.
-const CACHE_KEY = 'track-record:v5';
+const CACHE_KEY = TRACK_RECORD_KEPT;
 // The flags behind each band, from the same measurement.
 const FLAGS_KEY = `${CACHE_KEY}:flags`;
 // Every Strong idea against the fund, from the same measurement.

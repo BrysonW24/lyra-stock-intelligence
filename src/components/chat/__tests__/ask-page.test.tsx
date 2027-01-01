@@ -10,7 +10,7 @@ import { ChatWidget } from '@/components/chat/ChatWidget';
 import { forgetCardChats } from '@/components/chat/card-answers';
 import { forgetChat, keptChat } from '@/components/chat/kept-chat';
 import { smallCompanies } from '@/lib/ai/small-company-risk';
-import { OPEN_LAUNCHER_EVENT } from '@/lib/launcher-events';
+import { OPEN_LAUNCHER_EVENT, askHere } from '@/lib/launcher-events';
 import { installMemoryStorage } from '../../../../tests/setup/memory-storage';
 
 const nav = vi.hoisted(() => ({ path: '/ask' }));
@@ -78,6 +78,16 @@ async function chatted(question: string, text: string) {
 }
 
 describe('opening it', () => {
+  it('answers a guest lesson question on the Ask page without crediting the scan or consulting a model', async () => {
+    status = signedIn(false);
+    render(<AskPage />);
+    await starters();
+    type('What should I learn next?');
+    expect(await screen.findByText('Based on lessons on this device')).toBeTruthy();
+    expect(screen.queryByText(/Lyra's last scan/)).toBeNull();
+    expect(sent).toEqual([]);
+  });
+
   it('is a page with its name as the heading, not a panel over one', async () => {
     render(<AskPage />);
     await starters();
@@ -146,6 +156,31 @@ describe('opening it', () => {
     await act(async () => known());
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]!.messages.map((m) => m.content)).toEqual(['What is RSI?']);
+  });
+});
+
+describe('a question typed in the search box at the top', () => {
+  const words = () => (box() as HTMLTextAreaElement).value;
+
+  it("lands in the page's own box with the keyboard on it, and is not sent", async () => {
+    render(<AskPage />);
+    await starters();
+    act(() => askHere('Is NVDA oversold?'));
+    expect(words()).toBe('Is NVDA oversold?');
+    expect(document.activeElement).toBe(box());
+    expect(sent).toHaveLength(0);
+    // The reader sends it from here, as anything typed in this box.
+    fireEvent.keyDown(box(), { key: 'Enter' });
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]!.messages.map((m) => m.content)).toEqual(['Is NVDA oversold?']);
+  });
+
+  it('is not taken by the panel over another page, which the search box opens with the question', async () => {
+    nav.path = '/tickers/QZXW';
+    render(<ChatWidget open onClose={() => {}} />);
+    await starters();
+    act(() => askHere('Is NVDA oversold?'));
+    expect(words()).toBe('');
   });
 });
 

@@ -9,7 +9,7 @@ import type { LocalQuotes } from '@/lib/local-dashboard';
 import { bookOf, convert, currencyOf, isPriced, splitUnresolved, uniqueNames, type Book, type FxRates } from '@/lib/portfolio-totals';
 import { Notice } from '@/components/ScreenKit';
 import { PortfolioAgainstIndex } from '@/components/simple/PortfolioAgainstIndex';
-import { signedPct } from '@/lib/portfolio-first-card';
+import { canChartHome, signedPct } from '@/lib/portfolio-first-card';
 import { tradeCurrency } from '@/lib/symbols';
 import { SimpleSection } from '@/components/simple/SimpleSection';
 import { PRICE_WAIT_MS, useHomeBook, type PriorQuote } from '@/components/simple/use-home-book';
@@ -245,7 +245,9 @@ export function SimpleBook({ data, market, sample = false }: { /** Look around's
   // The index's own day is said only when it is not the day in the label.
   const heldOver = index?.movingDay && index.movingDay !== localDayIso(new Date(), NEW_YORK) ? index.movingDay : null;
   const indexDay = heldOver ? ` so far on ${withinTheWeek(heldOver) ? dayLabel(heldOver).slice(0, 3) : dayLabel(heldOver)}` : !index || (index.day ? session?.day === sessionDayWords(index.day) : session?.open) ? '' : index.day ? ` on ${dayLabel(index.day).slice(0, 3)}` : ', latest';
-  const indexWords = index ? `· S&P 500 ${signedPct(index.pct)}${indexDay}${index.sample ? ' (sample)' : ''}` : '· S&P 500 not read';
+  const indexWords = index ? `· S&P 500 ${signedPct(index.pct)}${indexDay}${index.sample ? ' (sample)' : ''}` : '· S&P 500 move not read';
+  // With no US share held the card says it is not set against the S&P 500, so the index's day is not put beside it either.
+  const besideIndex = canChartHome(holdings);
   const names = uniqueNames(holdings).length;
   // What the total really holds: a holding in a currency with no rate is left out of it too, not only an unclear split.
   const valued = uniqueNames(book.valued.map((row) => row.holding)).length;
@@ -267,7 +269,9 @@ export function SimpleBook({ data, market, sample = false }: { /** Look around's
               value: change ? signedPct(change.pct) : money,
               tone,
               // A part has no percent of its own: its dollars lead, and the line under them is the index's.
-              line: change ? { figure: money, tone, words: indexWords } : { figure: '', words: indexWords.slice(2) },
+              line: change
+                ? { figure: money, tone, words: besideIndex ? indexWords : undefined }
+                : { figure: '', words: besideIndex ? indexWords.slice(2) : part ? `${part.of - part.read} not counted` : undefined },
             }
           : { label: sample ? 'A sample portfolio' : name, value: formatWholeMoney(book.value, book.currency), line: { figure: 'Latest move not known' } }
       }

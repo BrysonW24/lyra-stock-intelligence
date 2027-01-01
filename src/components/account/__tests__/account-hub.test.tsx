@@ -45,7 +45,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const SCREENS = ['/account/profile', '/account/notifications', '/account/schedule', '/account/ai', '/account/appearance', '/account/messages', '/account/knows', '/account/data', '/account/changes', '/account/advanced'];
+const SCREENS = ['/account/profile', '/account/notifications', '/account/schedule', '/account/ai', '/account/appearance', '/account/sends', '/account/messages', '/account/knows', '/account/read', '/account/data', '/account/changes', '/account/advanced'];
 const listed = (container: HTMLElement) => [...container.querySelectorAll('section[aria-label] a')].map((link) => link.getAttribute('href'));
 
 describe('the Account list', () => {
@@ -55,6 +55,11 @@ describe('the Account list', () => {
     (await screen.findByRole('button', { name: 'Sign out' })).click();
     await vi.waitFor(() => expect(push).toHaveBeenCalledWith('/welcome'));
     expect(signOut).toHaveBeenCalledOnce();
+  });
+
+  it('says Your read is not in use yet, so nobody takes the reads they get today for ones built from it', () => {
+    render(<AccountHub />);
+    expect(screen.getByRole('link', { name: /Your read/ }).textContent).toContain('Not in use yet');
   });
 
   describe('who an account is', () => {
@@ -128,6 +133,7 @@ describe('the Account list', () => {
     session = null;
     const { container } = render(<AccountHub />);
     expect((await screen.findByRole('link', { name: 'Create a free account' })).getAttribute('href')).toBe('/auth/signup');
+    expect(document.querySelectorAll('a[href="/auth/signup"]')).toHaveLength(1);
     expect(screen.getByRole('link', { name: 'Sign in' }).getAttribute('href')).toBe('/auth/login');
     expect(within(screen.getByRole('region', { name: 'You' })).getByText('Not signed in')).toBeTruthy();
     expect(within(screen.getByRole('link', { name: /^Notifications/ })).getByText('Not set')).toBeTruthy();
@@ -197,6 +203,7 @@ describe('the Account list', () => {
     expect(marks[1]).toBeCloseTo(75, 5);
     expect(within(screen.getByRole('link', { name: /Appearance/ })).getByText('Dark')).toBeTruthy();
     expect(within(screen.getByRole('link', { name: /Message times/ })).getByText('7:00, 18:00')).toBeTruthy();
+    expect(within(screen.getByRole('link', { name: /Message times/ })).getByText('Not sent in Solo')).toBeTruthy();
     // Appearance has its own page now (account-appearance.html, 17 Dec); /settings keeps the scan list.
     expect(screen.getByRole('link', { name: /Appearance/ }).getAttribute('href')).toBe('/account/appearance');
   });

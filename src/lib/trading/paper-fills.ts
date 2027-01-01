@@ -13,15 +13,20 @@ import { DEFAULT_TRADING_SETTINGS } from './types';
 import type { OrderIntent, PreTradeCheck, PreTradeContext, PreTradeReport, TradingSettings } from './types';
 import { commissionFor, PAPER_SLIPPAGE_RATE } from '@/lib/edge/costs';
 import { getDashboardData } from '@/lib/data';
-import { markPrice, orderPriceFrom, type OrderPriceFrom } from '@/lib/mark-price';
+import { markPrice, oldPriceDay, orderPriceFrom, type OrderPriceFrom } from '@/lib/mark-price';
 import { priceDayOf } from '@/lib/price-as-of';
-import { changeText, isKnown, NO_SCORE_YET } from '@/lib/score-words';
+import { comparedText } from '@/lib/score-comparison';
+import { isKnown, NO_SCORE_YET } from '@/lib/score-words';
 import type { SignalRow } from '@/types/scanner';
+import { DEVICE_CURRENCY } from './device-book';
 import { recordPaperFill, closePaperPosition } from './paper-account-store';
 import { recordFlag } from './notifications-store';
-import { persistFillIfAuthed, persistCloseIfAuthed, getPaperAccountSummaryAuthAware, type FillRefused, type SaveOutcome } from './paper-account-repo';
+import { persistFillIfAuthed, persistCloseIfAuthed, getPaperAccountSummaryAuthAware, type CloseNotKept, type FillRefused, type SaveOutcome } from './paper-account-repo';
 import { costIn, currencyCostOn, isOverCash, practiceRoom, type BeforeCurrencyCost, type PracticeRoom } from './paper-money';
+import { placeOpenBuy, type WaitsForOpen } from './open-buys';
+import type { ReasonGiven } from './paper-reasons';
 import { siteHasAccounts } from './site-accounts';
+import { MOST_WAITING } from './waiting-orders';
 import { realisedWords } from './no-total-words';
 
 export type BotRunStatus =
@@ -30,6 +35,8 @@ export type BotRunStatus =
   | 'proposed'
   | 'blocked_by_risk'
   | 'paper_executed'
+  /** A practice buy that is saved and waits for the market to open. `waits` says which. */
+  | 'waits_for_open'
   | 'error';
 
 export interface PaperFill {
@@ -66,6 +73,7 @@ export interface BotRun {
   /** How much of the practice account the share would be after the order, and the limit for one share, in percent. */
   accountShare?: { percent: number; limit: number };
   requiresApproval?: boolean;
+  waits?: WaitsForOpen;
   error?: string;
   /** Set when a signed-in reader's account did not keep the fill. */
   saved?: Exclude<SaveOutcome, 'saved'> | 'already_filled' | FillRefused;
@@ -79,7 +87,7 @@ export function snapshotOf(signal: SignalRow) {
   return {
     symbol: signal.symbol,
     score: isKnown(signal.score) ? signal.score : NO_SCORE_YET,
-    scoreChange: changeText(signal.scoreDelta, signal.score),
+    scoreChange: comparedText(signal),
     rsi: Math.round(signal.rsi),
     macdState: signal.macdState,
     status: signal.status,
@@ -135,7 +143,8 @@ const FILL_NOT_KEPT: Record<Exclude<SaveOutcome, 'saved'> | 'already_filled' | F
   not_saved: 'Nothing was bought because Lyra could not save it, so try again.',
   unsure: 'Check your practice account before you try again, because Lyra cannot tell if this trade was saved.',
 };
-const CLOSE_NOT_KEPT: Record<Exclude<SaveOutcome, 'saved'>, string> = {
+const CLOSE_NOT_KEPT: Record<CloseNotKept, string> = {
+  sale_dates: 'Nothing was sold because Lyra could not verify the purchase, price and sale dates.',
   not_saved: 'Nothing was sold because Lyra could not save it, so try again.',
   unsure: 'Check your practice account before you try again, because Lyra cannot tell if this sale was saved in full.',
 };
@@ -180,15 +189,29 @@ export const NO_RATE = 'Lyra has no exchange rate it can use right now, so try a
 /** Their practice account waits for a currency. The sheet knows these words, and links to where it is set. */
 export const NO_CURRENCY = "Your currency isn't set, so set it in Your money first.";
 
+export const UNREAD = 'Lyra could not read your practice account, so try again.';
+
 /** What the reader's practice account has for this share, or why it cannot be told. */
 export async function readRoom(symbol: string): Promise<PracticeRoom | string> {
   const account = await getPaperAccountSummaryAuthAware();
-  if (!account) return 'Lyra could not read your practice account, so try again.';
+  if (!account) return UNREAD;
   if (account.needsCurrency) return NO_CURRENCY;
   return (await practiceRoom(account, symbol)) ?? NO_RATE;
 }
 
-const recount = (report: PreTradeReport, checks: PreTradeCheck[]): PreTradeReport => {
+/**
+ * The engine asks these for an order with real money behind it. The practice account reads none of them, so the context
+ * above only lets them pass, and a report that listed them would say a price was seconds old when nobody measured it.
+ * What practice does check, the day of its price among them, is said on the ticket.
+ */
+const NOT_MEASURED: ReadonlySet<string> = new Set([
+  'kill_switches', 'theme_not_blocked', 'market_open', 'symbol_tradable', 'broker_connected', 'quote_fresh', 'max_daily_loss', 'max_drawdown',
+  'liquidity', 'spread', 'earnings_blackout', 'news_blackout', 'duplicate',
+]);
+
+/** The report with these checks in it, less any that passed on a figure nobody measured. One that failed always stays. */
+const recount = (report: PreTradeReport, given: PreTradeCheck[]): PreTradeReport => {
+  const checks = given.filter((check) => !check.passed || !NOT_MEASURED.has(check.id));
   const failed = (severity: PreTradeCheck['severity']) => checks.filter((check) => !check.passed && check.severity === severity);
   return { ...report, checks, blocking: failed('blocking'), warnings: failed('warning'), passed: failed('blocking').length === 0 };
 };
@@ -247,8 +270,11 @@ function checkAtFill(intent: OrderIntent): PreTradeReport {
  *
  * `checkedPrice` is the scan's price the order was just built from. The fill is then at that price, and the scan is not
  * read again: a second reading can hold a newer price than the day, the score and the checks kept with the trade.
+ *
+ * A signed-in reader's buy is not filled here: it is saved, and waits for the market to open (open-buys.ts). `reason`
+ * is what they wrote about it, which waits with it. It is filled at once only where such a buy cannot be kept.
  */
-export async function executeBotRun(intent: OrderIntent, owner: string | null, idea?: PaperIdea, checkedPrice?: number): Promise<BotRun> {
+export async function executeBotRun(intent: OrderIntent, owner: string | null, idea?: PaperIdea, checkedPrice?: number, reason?: ReasonGiven): Promise<BotRun> {
   const data = checkedPrice === undefined ? await getDashboardData() : null;
   const signal = data?.signals.find((s) => s.symbol === intent.symbol);
   const referencePrice = checkedPrice ?? signal?.close ?? intent.notionalValue / Math.max(1, intent.quantity);
@@ -256,18 +282,28 @@ export async function executeBotRun(intent: OrderIntent, owner: string | null, i
   const report = checkAtFill(intent);
   if (!report.passed) return { status: 'blocked_by_risk', intent: { ...intent, status: 'blocked' }, report };
 
-  // The account's currency is read where the trade is saved, so the cost is added there and comes back with it.
-  const simulatedBuy = simulatePaperFill(intent, referencePrice, null);
+  // The account's currency is read where the trade is saved, so the cost is added there and comes back with it. With no
+  // accounts the currency is known here.
+  const simulatedBuy = simulatePaperFill(intent, referencePrice, siteHasAccounts() ? null : DEVICE_CURRENCY);
+  // An idea only ever comes from someone signed in, whose alerts are off, so there `owner` is null.
+  const signedIn = siteHasAccounts() && (owner !== null || Boolean(idea));
+  const snapshotDay = intent.signalSnapshot?.priceDay;
+  const priceDay = typeof snapshotDay === 'string' ? snapshotDay : signal && priceDayOf(signal);
+  if (intent.side === 'buy') {
+    const placed = await placeOpenBuy({ signedIn, intent, fill: simulatedBuy, price: referencePrice, priceDay, idea, reason });
+    if (typeof placed === 'object') return { status: 'waits_for_open', intent, report, fill: simulatedBuy, waits: placed, ...(data && signal ? { price: orderPriceFrom(data, intent.symbol) } : {}) };
+    if (placed === 'too_many') return { status: 'error', error: `You have ${MOST_WAITING} pretend orders waiting, so cancel one first.` };
+    if (placed !== 'off') return { status: 'error', error: FILL_NOT_KEPT[placed], saved: placed };
+  }
   // Saved first: a signed-in reader is told it filled only when their account kept it. With no account
   // to save to (false) it is kept for the session, and the page says so before the tap.
   const kept = await persistFillIfAuthed(simulatedBuy, intent, idea);
   if (typeof kept === 'string') return { status: 'error', error: FILL_NOT_KEPT[kept], saved: kept };
   // Signed in when the request began, and not when it came to save: nothing was kept, so it is not filled.
-  // An idea only ever comes from someone signed in, whose alerts are off, so there `owner` is null.
-  if (!kept && siteHasAccounts() && (owner !== null || idea)) return { status: 'error', error: FILL_NOT_KEPT.not_saved, saved: 'not_saved' };
+  if (!kept && signedIn) return { status: 'error', error: FILL_NOT_KEPT.not_saved, saved: 'not_saved' };
   const fill = kept ? kept.fill : simulatedBuy;
-  // The session store is shared by everyone on this server, so it is only for a site with no accounts.
-  if (!kept && !siteHasAccounts()) recordPaperFill({ symbol: fill.symbol, side: fill.side, quantity: fill.quantity, fillPrice: fill.fillPrice, simulatedFee: fill.simulatedFee });
+  // With no accounts it goes in the book the reader's browser sent, which goes back to be kept there.
+  if (!kept && !siteHasAccounts()) recordPaperFill({ symbol: fill.symbol, side: fill.side, quantity: fill.quantity, fillPrice: fill.fillPrice, simulatedFee: round2(fill.simulatedFee + (fill.currencyCost ?? 0)), priceDay });
   recordFlag(owner, { kind: 'fill', symbol: fill.symbol, message: `Paper filled ${fill.side.toUpperCase()} ${fill.quantity} ${fill.symbol} @ ${moneyNamed(fill.fillPrice, fill.currency)} (notional ${moneyNamed(fill.notional, fill.currency)})` });
   return { status: 'paper_executed', intent: { ...intent, status: 'paper_executed' }, report, fill, ...(data && signal ? { price: orderPriceFrom(data, intent.symbol) } : {}) };
 }
@@ -281,6 +317,8 @@ export interface CloseRun {
   /** Set when shares in this sale were bought before practice trades paid the currency cost: they add none. */
   beforeCurrencyCost?: BeforeCurrencyCost;
   report?: PreTradeReport;
+  /** The trading day the sale's price is from, when that price was old. Absent for a price from the last session. */
+  oldPriceDay?: string;
   /** Each sentence is on its own line. */
   error?: string;
 }
@@ -289,25 +327,36 @@ export interface CloseRun {
  * CLOSE a full position at the market (a risk-reducing sell). One step: the explicit command/click IS
  * the approval. Re-runs the risk gate, simulates the sell fill, books realised P/L (in-memory + durable),
  * and removes the position. Returns no_position when there is nothing to close.
+ *
+ * `settle` brings the waiting orders up to date. It is called only when one waits to sell these shares: a stop or a
+ * limit already reached sold them on its own day, so that is saved before a sale at today's price.
  */
-export async function runClose(symbol: string, owner: string | null): Promise<CloseRun> {
+export async function runClose(symbol: string, owner: string | null, settle?: () => Promise<unknown>, request?: { quantity: number; expectedShares: number; selectionId?: string; expectedPrice?: number }): Promise<CloseRun> {
   const sym = symbol.toUpperCase();
   const data = await getDashboardData();
-  const summary = await getPaperAccountSummaryAuthAware(sym);
+  let summary = await getPaperAccountSummaryAuthAware(sym);
+  if (settle && summary?.waiting?.some((order) => order.sells && order.symbol === sym)) {
+    summary = (await settle()) ? await getPaperAccountSummaryAuthAware(sym) : null;
+  }
   // Signed in when the request began and not now: their account was not read, which is not "no position".
   if (!summary || (summary.signedOut && owner !== null)) return { status: 'error', symbol: sym, error: 'Nothing was sold because Lyra could not read your practice account, so try again.' };
   const pos = summary.positions.find((p) => p.symbol === sym);
   if (!pos || pos.quantity <= 0) return { status: 'no_position', symbol: sym };
 
+  if (request && (!Number.isFinite(request.quantity) || request.quantity <= 0 || request.quantity > request.expectedShares || request.expectedShares !== pos.quantity)) return { status: 'error', symbol: sym, error: 'Your practice shares changed, so read your holding again before selling.' };
+  const soldQuantity = request?.quantity ?? pos.quantity;
   const signal = data.signals.find((s) => s.symbol === sym);
   // A sale at the price paid would be kept as a trade that broke even, which nobody measured. A sample price is not a price.
   const referencePrice = markPrice(signal);
   if (!signal || !referencePrice) return { status: 'error', symbol: sym, error: "Lyra has no price for this share right now, so it can't be sold yet.\nYour holding is unchanged." };
+  if (request?.expectedPrice !== undefined && referencePrice !== request.expectedPrice) {
+    return { status: 'error', symbol: sym, error: 'No shares were sold because the price changed, so open the sale again to check it.' };
+  }
   const intent = buildPaperOrderIntent({
     userId: 'local',
     symbol: sym,
     side: 'sell',
-    quantity: pos.quantity,
+    quantity: soldQuantity,
     referencePrice,
     signalSnapshot: snapshotOf(signal),
     evidenceRefs: [],
@@ -319,17 +368,25 @@ export async function runClose(symbol: string, owner: string | null): Promise<Cl
   if (!report.passed) return { status: 'blocked_by_risk', symbol: sym, report };
 
   const simulated = simulatePaperFill(intent, referencePrice, summary.currency ?? null);
-  const kept = await persistCloseIfAuthed(sym, simulated.fillPrice, simulated.simulatedFee, priceDayOf(signal)); // durable if authed
+  const closeArgs = [sym, simulated.fillPrice, simulated.simulatedFee, priceDayOf(signal)] as const;
+  const kept = request
+    ? await persistCloseIfAuthed(...closeArgs, { quantity: request.quantity, expectedShares: request.expectedShares, selectionId: request.selectionId })
+    : await persistCloseIfAuthed(...closeArgs);
   if (typeof kept === 'string') return { status: 'error', symbol: sym, error: CLOSE_NOT_KEPT[kept] };
-  if (!kept && siteHasAccounts()) return { status: 'error', symbol: sym, error: CLOSE_NOT_KEPT.not_saved };
+  if (!kept && (siteHasAccounts() || request)) return { status: 'error', symbol: sym, error: CLOSE_NOT_KEPT.not_saved };
+  // What a sale made is kept for good, and with no account there is nowhere to keep one whose result is not known.
+  if (!kept && pos.splitsUnread) return { status: 'error', symbol: sym, error: 'Nothing was sold because Lyra could not read whether this share has split, so try again.' };
+  const actualQuantity = (kept && kept.soldQuantity) || soldQuantity;
   // The price the account kept, which is an earlier one when this finished an earlier close.
-  const fill = kept ? { ...simulated, fillPrice: kept.exitPrice, notional: round2(kept.exitPrice * simulated.quantity), currencyCost: kept.currencyCost } : simulated;
-  // The figure comes from the reader's own saved trades; the session store only on a site with no accounts.
-  const realisedPnl = kept ? kept.realisedPnl : closePaperPosition(sym, fill.fillPrice, fill.simulatedFee)?.realisedPnl;
+  const fill = kept ? { ...simulated, fillPrice: kept.exitPrice, quantity: actualQuantity, notional: round2(kept.exitPrice * actualQuantity), currencyCost: kept.currencyCost } : simulated;
+  // The figure comes from the reader's own saved trades; the book their browser sent only on a site with no accounts.
+  const realisedPnl = kept ? kept.realisedPnl : closePaperPosition(sym, fill.fillPrice, round2(fill.simulatedFee + (fill.currencyCost ?? 0)), pos)?.realisedPnl;
   recordFlag(owner, {
     kind: 'fill',
     symbol: sym,
-    message: `Paper closed ${pos.quantity} ${sym} @ ${moneyNamed(fill.fillPrice, fill.currency)} · realised ${realisedWords(realisedPnl, fill.currency)}`,
+    message: `Paper closed ${actualQuantity} ${sym} @ ${moneyNamed(fill.fillPrice, fill.currency)} · realised ${realisedWords(realisedPnl, fill.currency)}`,
   });
-  return { status: 'closed', symbol: sym, fill, realisedPnl, report, ...(kept && kept.beforeCurrencyCost ? { beforeCurrencyCost: kept.beforeCurrencyCost } : {}) };
+  // Said only for the price this sale was made at: a close that finished an earlier one kept that one's price.
+  const oldDay = fill.fillPrice === simulated.fillPrice ? oldPriceDay(signal) : null;
+  return { status: 'closed', symbol: sym, fill, realisedPnl, report, ...(kept && kept.beforeCurrencyCost ? { beforeCurrencyCost: kept.beforeCurrencyCost } : {}), ...(oldDay ? { oldPriceDay: oldDay } : {}) };
 }

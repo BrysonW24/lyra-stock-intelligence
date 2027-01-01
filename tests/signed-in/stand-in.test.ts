@@ -13,6 +13,8 @@ import { readMarketMood, readMoodPast } from '@/lib/market-mood/read';
 import { rankThemes } from '@/lib/world/theme-ranks';
 import { daysOf, worldOf } from '@/lib/world-today/world';
 import { newsAgainstUsual } from '@/lib/news/against-usual';
+import { daysRead, LOUD_FROM, loudestDay, storyDays, type StoryTag } from '@/lib/news/story-days';
+import { countsBySymbol, lastFullDay, risesOf, shownDays, usualBefore, withKept, type SavedDay } from '@/lib/news/usual-days';
 import { readWeekContracts } from '@/lib/new-this-week';
 // @ts-expect-error a plain Node module, run as it is by the picture job
 import { STAND_IN_PORT, holds, read, startStandIn, tokenFor } from './stand-in.mjs';
@@ -243,6 +245,51 @@ describe('the stand-in for Supabase', () => {
     expect((await named('MSFT')).data).toHaveLength(0);
   });
 
+  it('holds eight days of stories about one company for its news page: a rise, a fall and a second rise', async () => {
+    const { data: read } = await as(ALERTS).from('hype_scores').select('computed_at').eq('ticker', 'AMD').limit(1);
+    const { data: tags } = await as(ALERTS).from('ticker_news_map').select('headline, source, published_at').eq('ticker', 'AMD').limit(1000);
+    const readAt = read![0]!.computed_at as string;
+    const days = storyDays(tags as StoryTag[], daysRead(readAt, new Date()));
+    // Late in New York's evening it is already tomorrow in UTC, so the read was asked from a day later and the first day's two are out.
+    expect([68, 69, 70]).toContain(days.reduce((sum, day) => sum + day.stories, 0));
+    const peak = loudestDay(days)!;
+    expect(peak.stories).toBeGreaterThanOrEqual(LOUD_FROM);
+    // The page finds each story's link by when it ran, so every tag has its story.
+    const { data: stories } = await as(ALERTS).from('news_items').select('headline, source, url').in('published_at', (tags as StoryTag[]).slice(0, 60).map((tag) => tag.published_at));
+    expect(stories).toHaveLength(60);
+  });
+
+  it('gives the reader of both news pages one count a company, AMD with its stories, and one holding never counted', async () => {
+    const CHARTS = '00000000-0000-4000-8000-00000000c4a7';
+    const { data: counts } = await as(CHARTS).from('hype_scores').select('ticker, recent_count');
+    const named = (counts ?? []).map((row) => row.ticker as string);
+    expect(new Set(named).size).toBe(named.length);
+    expect(named).toEqual(expect.arrayContaining(['NVDA', 'AMD']));
+    expect(named).not.toContain('XOM');
+    const { data: tags } = await as(CHARTS).from('ticker_news_map').select('headline').eq('ticker', 'AMD').limit(1000);
+    expect(tags).toHaveLength(counts!.find((row) => row.ticker === 'AMD')!.recent_count as number);
+  });
+
+  it('holds a year of saved counts for one company, with a rise on the chart and two before it, and an ordinary month for another', async () => {
+    const PRESS = '00000000-0000-4000-8000-00000000be55';
+    const { data: rows } = await as(PRESS).from('company_story_days').select('symbol, day, stories, outlets').order('symbol').order('day').limit(2000);
+    const counts = countsBySymbol(rows as SavedDay[]);
+    const monthOf = async (symbol: string) => {
+      const { data: read } = await as(PRESS).from('hype_scores').select('computed_at').eq('ticker', symbol).limit(1);
+      const { data: tags } = await as(PRESS).from('ticker_news_map').select('headline, source, published_at').eq('ticker', symbol).limit(1000);
+      const kept = storyDays(tags as StoryTag[], daysRead(read![0]!.computed_at as string, new Date()));
+      const saved = withKept(counts.get(symbol)!, kept);
+      const shown = shownDays(kept, counts.get(symbol)!);
+      const usual = usualBefore(lastFullDay(shown)!.day, saved);
+      return { usual, drawn: shown.length, ...risesOf(shown, saved, usual) };
+    };
+    const loud = await monthOf('SWKS');
+    expect([loud.usual, loud.drawn, loud.now !== null, loud.before.length]).toEqual([3, 30, true, 2]);
+    expect(await monthOf('ENTG')).toMatchObject({ usual: 3, drawn: 30, now: null, before: [] });
+    // Nobody else is shown their stories.
+    expect((await as(ALERTS).from('ticker_news_map').select('id').eq('ticker', 'SWKS')).data).toHaveLength(0);
+  });
+
   it("reads the nightly job's own question: the pretend buys still short of a result", () => {
     // Asked of the job's code itself, so a new question there is a new question here.
     const open = execFileSync('python3', ['-c', 'from workers.stock_scanner.paper_idea_outcomes import STILL_OPEN; print(STILL_OPEN)'], { encoding: 'utf8' }).trim();
@@ -305,6 +352,55 @@ describe('the stand-in, with the loop test\'s rows', () => {
     await again();
     // An account kept in Australian dollars is refused, as the database refuses it.
     expect((await reader().rpc('log_buy_trade', buy)).error?.message).toContain('Cross-currency trade not supported yet');
+  });
+
+  it("keeps the mark setup leaves on the reader's own account, until the rows start again", async () => {
+    const DOLLARS = '00000000-0000-4000-8000-0000000100d5';
+    const as = (id: string) => ({ authorization: `Bearer ${tokenFor(id)}`, 'content-type': 'application/json' });
+    const marks = async (id: string) => ((await (await fetch(`${addressOf(loop)}/auth/v1/user`, { headers: as(id) })).json()) as { user_metadata?: { setup_seen?: boolean } }).user_metadata?.setup_seen;
+    const mark = (id: string) => fetch(`${addressOf(loop)}/auth/v1/user`, { method: 'PUT', headers: as(id), body: JSON.stringify({ data: { setup_seen: true } }) });
+    await fetch(`${addressOf(loop)}/start-again`, { method: 'POST' });
+
+    expect(await (await mark(DOLLARS)).json()).toMatchObject({ id: DOLLARS, user_metadata: { setup_seen: true } });
+    expect(await marks(DOLLARS)).toBe(true);
+    expect(await marks(READER)).toBeUndefined();
+    expect((await mark('00000000-0000-4000-8000-00000000dead')).status).toBe(401);
+    await fetch(`${addressOf(loop)}/start-again`, { method: 'POST' });
+    expect(await marks(DOLLARS)).toBeUndefined();
+  });
+
+  it('saves holdings by the two functions the app calls, as migration 164 has them', async () => {
+    const DOLLARS = '00000000-0000-4000-8000-0000000100d5';
+    const dollars = reader(DOLLARS);
+    const again = () => fetch(`${addressOf(loop)}/start-again`, { method: 'POST' });
+    const lots = async () => (await dollars.from('portfolio_positions').select('*').eq('user_id', DOLLARS)).data ?? [];
+    const lot = { symbol: 'NWRB', quantity: 12, average_buy_price: 75, brokerage_fee: 0, purchase_date: null };
+    const add = (...sent: object[]) => dollars.rpc('add_holdings_if_absent', { p_holdings: sent });
+    await again();
+
+    expect((await add(lot)).data).toEqual({ added: ['NWRB'], already_held: [], inserted: 1 });
+    expect(await lots()).toMatchObject([{ symbol: 'NWRB', quantity: 12, purchase_date: null, currency: 'USD', is_active: true }]);
+    // The same name again is left as it is, and two lots with one undated are not saved at all.
+    expect((await add({ ...lot, quantity: 99 })).data).toEqual({ added: [], already_held: ['NWRB'], inserted: 0 });
+    expect((await add({ ...lot, symbol: 'KO' }, { ...lot, symbol: 'KO', purchase_date: '2026-12-01' })).error?.code).toBe('P0001');
+    expect(await lots()).toMatchObject([{ symbol: 'NWRB', quantity: 12 }]);
+
+    const seen = await lots();
+    const change = (rows: object[], shown = seen) => dollars.rpc('replace_imported_holding', { p_symbol: 'NWRB', p_seen: shown, p_rows: rows });
+    const kept = { id: seen[0].id, quantity: 7, average_buy_price: 75, brokerage_fee: 0, purchase_date: null };
+    expect((await change([kept])).data).toBe(1);
+    expect(await lots()).toMatchObject([{ id: seen[0].id, quantity: 7, is_active: true }]);
+    // What the page was shown has changed since, so nothing is written.
+    expect((await change([{ ...kept, quantity: 1 }])).error?.code).toBe('40001');
+    expect(await lots()).toMatchObject([{ quantity: 7 }]);
+    // A lot is known by its price and day: the same one sent with another price is refused, and nothing is written.
+    expect((await change([{ ...kept, average_buy_price: 60 }], await lots())).error?.code).toBe('40001');
+    expect(await lots()).toMatchObject([{ quantity: 7, average_buy_price: 75 }]);
+    // At another price it is another lot, and the first is switched off.
+    expect((await change([{ ...kept, id: null, average_buy_price: 60 }], await lots())).data).toBe(1);
+    expect((await lots()).map((row) => [row.average_buy_price, row.is_active])).toEqual([[75, false], [60, true]]);
+
+    await again();
   });
 
   it("keeps a holding added, changed and removed, and only in the reader's own book", async () => {

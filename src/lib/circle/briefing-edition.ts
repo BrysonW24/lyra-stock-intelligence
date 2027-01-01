@@ -36,6 +36,8 @@ export type Scan = {
   signal_status: string;
   candle_time: string;
   signal_score?: number | null;
+  /** The scoring rules the score was worked out by. */
+  signal_type?: string | null;
   raw_payload: {
     distance_from_60_period_low?: number;
     volume_ratio?: number;
@@ -81,6 +83,8 @@ export interface Inputs extends PulseInputs {
   scans: Scan[];
   prior?: Scan[];
   reports: LiveFiling[];
+  /** Public 13F tables, read once for a morning edition. */
+  funds?: import('@/lib/investor-filings').FilingRow[];
   /** The reader's own active holdings and watchlist: symbols only, plus the level they set. */
   holdings?: string[];
   watched?: Array<{ symbol: string; target_price: number | string | null }>;
@@ -170,14 +174,16 @@ export function nameDays(scans: Scan[], prior: Scan[]): { days: Map<string, Name
     const close = finite(s.raw_payload?.close);
     const was = before.get(s.symbol);
     const priorClose = finite(was?.raw_payload?.close);
+    // A score and setup from other scoring rules are not what this one changed from. The price still is.
+    const read = was && !(was.signal_type && s.signal_type && was.signal_type !== s.signal_type) ? was : undefined;
     days.set(s.symbol, {
       symbol: s.symbol,
       close,
       change: close !== null && priorClose !== null && priorClose > 0 ? 100 * (close / priorClose - 1) : null,
       status: s.signal_status,
-      priorStatus: was?.signal_status,
+      priorStatus: read?.signal_status,
       score: finite(s.signal_score),
-      priorScore: finite(was?.signal_score),
+      priorScore: finite(read?.signal_score),
       low: finite(s.raw_payload?.distance_from_60_period_low),
       volume: finite(s.raw_payload?.volume_ratio),
     });

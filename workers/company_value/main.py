@@ -27,6 +27,7 @@ from workers.company_value import rules
 from workers.emerging_winner.edgar_source import COMPANY_FACTS_URL
 from workers.emerging_winner.universe_source import DEFAULT_UA, SEC_TICKERS_URL
 from workers.stock_scanner.config import load_settings
+from workers.stock_scanner.ended_listings import still_listed
 from workers.stock_scanner.log_safety import describe_error
 from workers.stock_scanner.logger import get_logger
 from workers.stock_scanner.same_company import saved_names
@@ -72,7 +73,7 @@ def names_with_prices(client: Any) -> tuple[dict[str, float], list[str]]:
     )
     prices: dict[str, float] = {}
     unpriced = []
-    for row in answer.data or []:
+    for row in still_listed(answer.data):
         close = float((row.get("stock_candles") or [{}])[0].get("close") or 0)
         if close > 0:
             prices[row["symbol"]] = close
@@ -167,7 +168,7 @@ def refresh(
     left = len(due) - good - failed
     first = f"SEC company values: {good} read, {failed} failed, {left} left for the next run" + (f"; {ended}" if ended else "")
     if unpriced:
-        first += f"; no stored price, so not read: {', '.join(unpriced)}"
+        first += f"; {len(unpriced)} with no stored price, so not read"
     return [first, coverage_line([kept.get(symbol) or {} for symbol in sorted(prices)], sorted(prices))]
 
 

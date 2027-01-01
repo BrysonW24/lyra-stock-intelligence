@@ -26,10 +26,10 @@ describe('Set a goal', () => {
 
   it('answers as the boxes are filled, and saves the four answers', async () => {
     show();
-    expect(text()).toContain('Type a target and a date to see what it needs');
+    expect(text()).toContain('Enter a target and a date to see what it needs');
     type('Target', '250,000');
-    type('By', 'Jun 2034');
-    type('Add each month', '500');
+    type('By', '2034-06-30');
+    type('Monthly (optional)', '500');
     expect(text()).toContain('10.1% a year');
     expect(text()).toContain('Growth has to add A$120,000');
     answer.mockResolvedValue({ json: async () => ({ ok: true }) });
@@ -43,8 +43,8 @@ describe('Set a goal', () => {
     show();
     expect(screen.queryByRole('link', { name: /^See it in six pictures/ })).toBeNull();
     type('Target', '250,000');
-    type('By', 'Jun 2034');
-    type('Add each month', '500');
+    type('By', '2034-06-30');
+    type('Monthly (optional)', '500');
     const row = screen.getByRole('link', { name: /^See it in six pictures/ });
     expect(row.getAttribute('href')).toBe('/goal/pictures');
     expect(row.textContent).toContain('Growth, adding, fees, spread, falls, the long run');
@@ -60,13 +60,13 @@ describe('Set a goal', () => {
     show();
     fireEvent.click(screen.getByRole('radio', { name: 'A growth rate' }));
     type('Growth a year', '8%');
-    type('By', 'Jun 2034');
-    type('Add each month', '500');
+    type('By', '2034-06-30');
+    type('Monthly (optional)', '500');
     expect(text()).toContain('8% a year would come to');
     expect(text()).toContain('By Jun 2034, if every year matched it');
   });
   it('says a very high rate calmly and fills the boxes from a way to lower it', () => {
-    show({ ...blank, target: '1,000,000', by: 'Jun 2031', addMonthly: '500' });
+    show({ ...blank, target: '1,000,000', by: '2031-06-30', addMonthly: '500' });
     expect(text()).toContain('a year is very high.');
     fireEvent.click(screen.getByRole('button', { name: /Same date/ }));
     expect((screen.getByLabelText('Target') as HTMLInputElement).value).not.toBe('1,000,000');
@@ -77,7 +77,7 @@ describe('Set a goal', () => {
     ['breaks off part way', () => Promise.resolve(Response.json({ ok: false }, { status: 500 })), 'No answer came back', 'tell whether that saved', 'Nothing changed'],
     ['gets no answer', () => Promise.reject(new Error('offline')), 'No answer came back', 'tell whether that saved', 'Nothing changed'],
   ])('keeps the answers when a save %s, and never says more than it knows', async (_, reply, headline, says, never) => {
-    show({ ...blank, target: '250,000', by: 'Jun 2034' });
+    show({ ...blank, target: '250,000', by: '2034-06-30' });
     answer.mockImplementation(reply);
     fireEvent.click(screen.getByRole('button', { name: 'Save goal' }));
     await waitFor(() => expect(screen.getByRole('alert').textContent).toContain(headline));
@@ -88,7 +88,7 @@ describe('Set a goal', () => {
     expect(push).not.toHaveBeenCalled();
   });
   it('gives a way to sign in when the sign-in has ended, and says how long the answers last', async () => {
-    show({ ...blank, target: '250,000', by: 'Jun 2034' });
+    show({ ...blank, target: '250,000', by: '2034-06-30' });
     answer.mockResolvedValue(Response.json({ ok: false, error: 'Sign in to set a goal.' }, { status: 401 }));
     fireEvent.click(screen.getByRole('button', { name: 'Save goal' }));
     await waitFor(() => expect(screen.getByRole('link', { name: 'Sign in' }).getAttribute('href')).toBe('/auth/login'));
@@ -98,7 +98,7 @@ describe('Set a goal', () => {
   it('stops waiting for a save that never answers', async () => {
     const limit = new AbortController();
     vi.spyOn(AbortSignal, 'timeout').mockReturnValue(limit.signal);
-    show({ ...blank, target: '250,000', by: 'Jun 2034' });
+    show({ ...blank, target: '250,000', by: '2034-06-30' });
     answer.mockImplementation((_url: string, init: RequestInit) => new Promise((_, fail) => init.signal!.addEventListener('abort', () => fail(new Error('timed out')))));
     fireEvent.click(screen.getByRole('button', { name: 'Save goal' }));
     limit.abort();
@@ -107,12 +107,58 @@ describe('Set a goal', () => {
   });
   it('sends nothing it cannot read, and names the box once it is left', () => {
     show({ ...blank, target: '250,000' });
-    type('By', 'soon');
-    expect(text()).not.toContain('Enter a month and year');
+    type('By', '2026-06-24');
+    expect(text()).not.toContain('Choose a later day');
     fireEvent.blur(screen.getByLabelText('By'));
-    expect(text()).toContain('Enter a month and year, like Jun 2034.');
+    expect(text()).toContain('Choose a later day.');
     fireEvent.click(screen.getByRole('button', { name: 'Save goal' }));
     expect(answer).not.toHaveBeenCalled();
+  });
+  it('groups every amount as it is typed, on a number keypad, and saves the plain numbers', async () => {
+    show({ ...blank, haveNow: '' });
+    for (const [label, typed, shown] of [['Target', '1000000', '1,000,000'], ['Have now', '12345', '12,345'], ['Monthly (optional)', '1500.50', '1,500.50']] as const) {
+      const amount = screen.getByLabelText(label) as HTMLInputElement;
+      type(label, typed);
+      expect(amount.value).toBe(shown);
+      expect(amount.inputMode).toBe('decimal');
+    }
+    answer.mockResolvedValue({ json: async () => ({ ok: true }) });
+    fireEvent.click(screen.getByRole('button', { name: 'Save goal' }));
+    await waitFor(() => expect(push).toHaveBeenCalled());
+    expect(JSON.parse(answer.mock.calls[0]![1].body)).toMatchObject({ targetValue: 1_000_000, startAmount: 12_345, monthlyAddition: 1500.5 });
+  });
+  it('takes the date from a calendar, from tomorrow on, and saves the day that was chosen', async () => {
+    show({ ...blank, target: '250,000' });
+    const by = screen.getByLabelText('By') as HTMLInputElement;
+    expect([by.type, by.min, by.max]).toEqual(['date', '2026-06-25', '2126-06-24']);
+    expect(text()).toContain('Choose a day');
+    type('By', '2034-06-15');
+    expect(text()).toContain('15 Jun 2034');
+    answer.mockResolvedValue({ json: async () => ({ ok: true }) });
+    fireEvent.click(screen.getByRole('button', { name: 'Save goal' }));
+    await waitFor(() => expect(push).toHaveBeenCalled());
+    expect(JSON.parse(answer.mock.calls[0]![1].body)).toMatchObject({ targetDate: '2034-06-15' });
+  });
+  it('never saves a day left half typed as no day at all', () => {
+    show({ ...blank, target: '250,000' });
+    const by = screen.getByLabelText('By');
+    // The browser alone knows: a half-typed day reads as an empty box.
+    Object.defineProperty(by, 'validity', { configurable: true, value: { badInput: true } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save goal' }));
+    expect(text()).toContain('Choose a whole day, or clear it.');
+    expect(answer).not.toHaveBeenCalled();
+    Object.defineProperty(by, 'validity', { configurable: true, value: { badInput: false } });
+    type('By', '2034-06-15');
+    expect(text()).not.toContain('Choose a whole day');
+  });
+  it('saves with the optional monthly amount left empty', async () => {
+    show({ ...blank, target: '250,000', by: '2034-06-30' });
+    expect((screen.getByLabelText('Monthly (optional)') as HTMLInputElement).value).toBe('');
+    answer.mockResolvedValue({ json: async () => ({ ok: true }) });
+    fireEvent.click(screen.getByRole('button', { name: 'Save goal' }));
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/?goal=1#goal'));
+    expect(JSON.parse(answer.mock.calls[0]![1].body)).toMatchObject({ targetValue: 250_000, monthlyAddition: 0 });
+    expect(screen.queryByRole('alert')).toBeNull();
   });
   it('clears a saved goal', async () => {
     show({ ...blank, target: '250,000' }, true);
