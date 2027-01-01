@@ -1,3 +1,4 @@
+import { readAwardChanges, readAwardMoney } from '@/lib/ingestion/award-record';
 import { NextRequest } from 'next/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetCacheForTests } from '@/lib/cache';
@@ -62,4 +63,36 @@ describe("one contract's changes", () => {
     answers();
     expect((await ask(link(ID))).status).toBe(200);
   });
+});
+
+it('shows a confirmed reversal on the next detail read even if the previous balance is still cached', async () => {
+  answers();
+  expect((await readAwardMoney(ID))?.committedUsd).toBe(3_200_000);
+  answers({ record: { generated_unique_award_id: ID, total_obligation: 0, base_and_all_options: 4_000_000 },
+    results: [...ROWS, row('2026-01-01', 'P00002', -3_200_000)] });
+  expect((await (await ask(link(ID))).json()).changes.committedUsd).toBe(0);
+  expect(await readAwardMoney(ID)).toMatchObject({ committedUsd: 0, ceilingUsd: 4_000_000 });
+  expect(source).toHaveBeenCalledTimes(3);
+});
+
+it('does not cache an incomplete history for six hours when a one-cent discrepancy is resolved', async () => {
+  answers({ results: [ROWS[0], row('2025-12-12', 'P00001', 1_199_999.99)] });
+  expect((await readAwardChanges(ID))?.changes[1]?.usd).toBe(1_199_999.99);
+  answers();
+  expect((await readAwardChanges(ID))?.changes[1]?.usd).toBe(1_200_000);
+});
+
+it('keeps a newer reconciled snapshot when an earlier detail request finishes late', async () => {
+  let finish!: (value: Response) => void;
+  const delayed = new Promise<Response>((resolve) => { finish = resolve; });
+  const started = vi.fn(() => delayed);
+  const earlier = readAwardMoney(ID, started);
+  await vi.waitFor(() => expect(started).toHaveBeenCalledOnce());
+  answers();
+  expect((await readAwardChanges(ID))?.committedUsd).toBe(3_200_000);
+  finish(Response.json({ generated_unique_award_id: ID, total_obligation: 2_000_000 }));
+  expect((await earlier)?.committedUsd).toBe(3_200_000);
+  expect((await readAwardMoney(ID))?.committedUsd).toBe(3_200_000);
+  expect((await readAwardChanges(ID))?.committedUsd).toBe(3_200_000);
+  expect(source).toHaveBeenCalledTimes(2);
 });

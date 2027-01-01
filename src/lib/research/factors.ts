@@ -154,7 +154,7 @@ interface Dates {
   publicOn: string | null;
   readAt: string | null;
 }
-type Found = ({ figures: Record<string, number> } & Dates) | ({ missing: MissingReason } & Partial<Dates>);
+type Found = ({ figures: Record<string, number> } & Dates) | ({ missing: MissingReason; held?: Record<string, number> } & Partial<Dates>);
 type Finder = (symbol: string) => Found;
 
 const NONE: Found = { missing: 'not-collected' };
@@ -290,12 +290,23 @@ function awardDollars(domains: unknown): number | null {
 function awards({ research }: StoredFactors, now: Date): Finder {
   if (!research) return unread;
   // The newest run that knew the total: a run that could not match the company says nothing against an earlier one.
-  const rows = newest(research.filter((r) => awardDollars(r.domains) !== null && (num(r.market_cap) ?? 0) > 0), (r) => r.symbol, (r) => r.predicted_at);
+  const available = research.filter((r) => ageDays(r.predicted_at, now) >= 0);
+  const totals = available.filter((r) => awardDollars(r.domains) !== null);
+  const rows = newest(totals.filter((r) => (num(r.market_cap) ?? 0) > 0), (r) => r.symbol, (r) => r.predicted_at);
+  // A known total is evidence of a match even without the market value needed for comparison.
+  const matched = newest(totals, (r) => r.symbol, (r) => r.predicted_at);
   // A search that ran and found no record keeps its day. Without one the company has not been read, which is never "no match".
-  const searched = newest(research.filter((r) => r.contract_search === 'no-match' && ageDays(r.predicted_at, now) <= FACT_DAYS), (r) => r.symbol, (r) => r.predicted_at);
+  const searched = newest(available.filter((r) => r.contract_search === 'no-match' && ageDays(r.predicted_at, now) <= FACT_DAYS), (r) => r.symbol, (r) => r.predicted_at);
   return (symbol) => {
     const row = rows.get(symbol);
     const none = searched.get(symbol);
+    const total = matched.get(symbol);
+    // An expired comparison cannot hide a current total that lacks market value.
+    if ((!row || ageDays(row.predicted_at, now) > FACT_DAYS) &&
+        total && ageDays(total.predicted_at, now) <= FACT_DAYS &&
+        (!none || Date.parse(total.predicted_at) >= Date.parse(none.predicted_at))) {
+      return { missing: 'not-collected', asOf: dayOf(total.predicted_at), held: { awardsUsd: awardDollars(total.domains)! } };
+    }
     if (!row) return none ? { ...NONE, asOf: dayOf(none.predicted_at) } : NONE;
     const dates = { asOf: dayOf(row.predicted_at), publicOn: null, readAt: null };
     // Totals over two years move slowly, so they keep as long as the company facts do.
@@ -482,7 +493,7 @@ export function companyFactors(stored: StoredFactors, now: Date, instruments: re
     const measured = found.flatMap((one) => ('figures' in one ? [one.figures] : []));
     return found.map((one): FactorReading => {
       const base = { factor, source: SOURCES[factor], asOf: one.asOf ?? null, publicOn: one.publicOn ?? null, readAt: one.readAt ?? null };
-      if ('missing' in one) return { ...base, value: null, figures: {}, missing: one.missing };
+      if ('missing' in one) return { ...base, value: null, figures: one.held ?? {}, missing: one.missing };
       const places = PLACED[factor].map((name) => place(one.figures[name]!, measured.map((figures) => figures[name]!)));
       const value = places.includes(null) ? null : mean(places as number[]);
       return { ...base, value, figures: one.figures, missing: value === null ? 'not-collected' : null };

@@ -4,7 +4,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({ db: null as unknown, contracts: vi.fn(async (_companies: { symbol: string }[]) => ({ ok: true, contracts: [] })), read: vi.fn(), store: vi.fn(async (..._args: unknown[]) => 1), later: [] as (() => unknown)[] }));
 vi.mock('next/server', async (original) => ({ ...(await original<typeof import('next/server')>()), after: (work: () => unknown) => { mocks.later.push(work); } }));
 vi.mock('@/lib/ingestion/usaspending', () => ({ resolveGovAwards: mocks.read }));
-vi.mock('@/lib/ingestion/store-awards', () => ({ storeLiveAwards: mocks.store }));
+vi.mock('@/lib/ingestion/store-awards', async (original) => ({ ...(await original<typeof import('@/lib/ingestion/store-awards')>()), storeLiveAwards: mocks.store }));
 vi.mock('@/lib/supabase/server', () => ({ createSupabaseServiceClient: () => mocks.db }));
 vi.mock('@/lib/ingestion/new-contracts', () => ({ fetchNewContracts: mocks.contracts, storeNewContracts: async () => 0 }));
 
@@ -81,4 +81,55 @@ it('looks for contracts of the companies Lyra scans and the theme companies, and
   expect(asked.length).toBeGreaterThan(1);
   expect(asked).not.toEqual(expect.arrayContaining(['ADDX']));
   expect(asked).not.toEqual(expect.arrayContaining(['OFFX']));
+});
+
+it('clears only older searched copies of a fully reversed award without adding a winner', async () => {
+  const url = 'https://www.usaspending.gov/award/CONT_AWD_FA910126PB065_9700_-NONE-_-NONE-';
+  const readAt = '2027-01-01T06:42:00Z';
+  const prior = '2026-12-27T01:00:00Z';
+  const data = [{ id: 'usa-umac-test', source_url: url, tickers: ['UMAC'], read_at: prior, amount_usd: 5780.02 }];
+  const match = vi.fn(async () => ({ data, error: null }));
+  const eq = vi.fn().mockReturnThis();
+  const update = vi.fn(() => ({ eq, error: null }));
+  mocks.db = { from: () => ({ update, select: () => ({ eq: () => ({ in: match }) }) }) };
+  const balanceUpdates = [{ url, readAt, symbol: 'UMAC', usd: 0, text: '$0' }];
+  mocks.read.mockResolvedValue(answer({ readStatus: 'complete', lastReadAt: readAt, balanceUpdates }));
+  try {
+    const body = await (await GET()).json();
+    expect(body.awards).toEqual([]);
+    expect(body.balanceUpdates).toBeUndefined();
+    expect(update).not.toHaveBeenCalled();
+    await mocks.later[0]!();
+    expect(update).toHaveBeenCalledWith({ amount_usd: 0, amount_text: '$0', read_at: readAt });
+    expect(eq).toHaveBeenCalledWith('kind', 'contract');
+    expect(match).toHaveBeenCalledWith('source_url', [url]);
+    expect(eq).toHaveBeenCalledWith('read_at', prior);
+    expect(eq).toHaveBeenCalledWith('source_url', url);
+    expect(eq).toHaveBeenCalledWith('id', data[0]!.id);
+  } finally {
+    mocks.db = null;
+  }
+});
+
+it('retries a failed top-three save before allowing displaced records to advance the read time', async () => {
+  const lastReadAt = '2027-01-01T06:43:00Z';
+  mocks.read.mockResolvedValue(answer({ readStatus: 'complete', lastReadAt, awards: [{ id: 'usa-top' }], balanceUpdates: [{ usd: 500 }] }));
+  mocks.db = {};
+  mocks.store.mockResolvedValueOnce(0);
+  try {
+    expect((await (await GET()).json()).counts.stored).toBe(0);
+    expect(mocks.later).toHaveLength(1); // Only the independent weekly read.
+    expect((await (await GET()).json()).counts.stored).toBe(1);
+    expect(mocks.store).toHaveBeenCalledTimes(2);
+  } finally {
+    mocks.db = null;
+  }
+});
+
+it('does not let a complete but superseded answer outlive the refresh', async () => {
+  const updated = answer({ readStatus: 'complete', recipientsSucceeded: 30 });
+  for (const state of [{ rest: Promise.resolve(updated) }, { sourceSilent: true }]) {
+    mocks.read.mockResolvedValue({ ...updated, ...state });
+    expect((await GET()).headers.get('cache-control')).toBe('no-store');
+  }
 });

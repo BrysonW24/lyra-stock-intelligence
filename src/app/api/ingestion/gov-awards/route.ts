@@ -1,6 +1,6 @@
 import { after, NextResponse } from 'next/server';
 import { resolveGovAwards, type ResolvedGovAwards } from '@/lib/ingestion/usaspending';
-import { storeLiveAwards } from '@/lib/ingestion/store-awards';
+import { refreshStoredBalances, storeLiveAwards } from '@/lib/ingestion/store-awards';
 import { fetchNewContracts, storeNewContracts, type Company } from '@/lib/ingestion/new-contracts';
 import { cacheGet, cacheSet } from '@/lib/cache';
 import { hasEndedBy } from '@/lib/ended-listings';
@@ -57,17 +57,37 @@ async function keepNewContracts(): Promise<void> {
 const ROUTE_WAIT_MS = 6_000;
 
 /** Store what was read, each award with its source link and its own read time (migration 095). */
-async function keep(read: ResolvedGovAwards): Promise<number> {
+async function keep(read: ResolvedGovAwards, background = false): Promise<number> {
   if (!read.lastReadAt || read.lastReadAt === lastKeptFetchAt) return 0;
   lastKeptFetchAt = read.lastReadAt;
-  return storeLiveAwards(createSupabaseServiceClient(), read.awards, read.fetchedAt);
+  const db = createSupabaseServiceClient();
+  const stored = await storeLiveAwards(db, read.awards, read.fetchedAt);
+  // A displaced row must not become the newest answer on its own.
+  if (db && read.awards.length && !stored) {
+    if (lastKeptFetchAt === read.lastReadAt) lastKeptFetchAt = '';
+    return 0;
+  }
+  const changes = read.balanceUpdates;
+  if (db && changes?.length) {
+    const refresh = async () => {
+      try {
+        await refreshStoredBalances(db, changes);
+      } catch {
+        if (lastKeptFetchAt === read.lastReadAt) lastKeptFetchAt = '';
+        console.warn('[gov-awards] could not reconcile stored balances');
+      }
+    };
+    if (background) await refresh();
+    else after(refresh);
+  }
+  return stored;
 }
 
 export async function GET() {
   const resolved = await resolveGovAwards({ waitMs: ROUTE_WAIT_MS });
   const stored = await keep(resolved);
   const { rest } = resolved;
-  if (rest) after(async () => void (await keep(await rest)));
+  if (rest) after(async () => void (await keep(await rest, true)));
   // After the reply: the source can take 20 seconds and the card reading this route gives up at 8.
   after(() => keepNewContracts().catch(() => console.warn('[gov-awards] new contracts failed')));
   const failed = resolved.readStatus === 'failed';
@@ -91,6 +111,6 @@ export async function GET() {
       awards: resolved.awards,
     },
     // Only a whole answer may be held for the next reader: a part would be handed on after the rest was read.
-    { headers: { 'cache-control': resolved.readStatus === 'complete' ? 'public, max-age=0, s-maxage=1800, stale-while-revalidate=21600' : 'no-store' } },
+    { headers: { 'cache-control': resolved.readStatus === 'complete' && !rest && !resolved.sourceSilent ? 'public, max-age=0, s-maxage=1800, must-revalidate' : 'no-store' } },
   );
 }

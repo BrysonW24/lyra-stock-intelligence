@@ -327,6 +327,7 @@ def test_cached_only_government_features_all_or_nothing(monkeypatch, tmp_path):
     cache_dir = str(tmp_path)
     # Seed ONLY the bridge cache - the transactions half is missing, so the whole read is None.
     bridge = {"cik": 936468, "name": "LOCKHEED MARTIN CORP", "normalized": "LOCKHEED MARTIN",
+              "search_complete": True, "unique_best": True,
               "match": "exact", "recipient_id": "hash-p1-P", "uei": "UEIPARENT111",
               "matched_name": "LOCKHEED MARTIN CORP", "recipient_level": "P"}
     path = us._cache_path(cache_dir, "bridge", "936468")
@@ -349,6 +350,131 @@ def test_unmatched_bridge_reads_as_unavailable_reason(monkeypatch, tmp_path):
     _no_network(monkeypatch)
     out = government_features(1341766, "Celsius Holdings, Inc.", str(tmp_path), "2026-08-01")
     assert out == {"available": False, "reason": "no_recipient_match"}
+
+
+@pytest.mark.parametrize("response", [
+    {}, {"results": None}, {"results": []}, _recipient_response([None]), _recipient_response([{}]),
+    {"results": [], "page_metadata": {"hasNext": True}},
+])
+def test_incomplete_recipient_search_cannot_claim_no_match(monkeypatch, tmp_path, response):
+    monkeypatch.setattr(us, "_post_json", lambda *a, **k: response)
+    args = (9999999, "FICTIONAL MOON SYSTEMS", str(tmp_path), "2026-12-30")
+    assert government_features(*args) is None
+    assert government_features(*args, cached_only=True) is None
+    monkeypatch.setattr(us, "_post_json", lambda *a, **k: _recipient_response([]))
+    assert government_features(*args)["searched"] is True
+    assert government_features(*args, cached_only=True)["searched"] is True
+
+
+def test_recipient_positive_coverage(monkeypatch):
+    args = (9999999, "FICTIONAL MOON SYSTEMS", "unused")
+    row = {"id": "first-P", "uei": "UEIFIRST1111", "name": args[1],
+           "recipient_level": "P", "amount": 0}
+    cache = {}
+    calls = []
+    response = {"results": [row]}
+    monkeypatch.setattr(us, "CHECKED_RECIPIENTS", {})
+    monkeypatch.setattr(us, "_cache_path", lambda *args: "key")
+    monkeypatch.setattr(us, "_read_cache", cache.get)
+    monkeypatch.setattr(us, "_write_cache", cache.__setitem__)
+    monkeypatch.setattr(us, "_post_json", lambda *a, **k: calls.append(1) or response)
+
+    assert build_recipient_bridge(*args) is None
+    response["page_metadata"] = {"hasNext": True}
+    assert build_recipient_bridge(*args) is None
+    assert not cache
+    legacy = {"match": "exact", "uei": row["uei"], "recipient_id": "old-P"}
+    for entry in (legacy, dict(legacy, search_complete=False)):
+        cache["key"] = entry
+        assert build_recipient_bridge(*args, cached_only=True) is None
+        assert build_recipient_bridge(*args) is None
+        assert cache["key"] == entry
+    assert len(calls) == 4
+    response = _recipient_response([row])
+    hit = build_recipient_bridge(*args)
+    assert hit["search_complete"] is True and hit["recipient_id"] == "first-P"
+    assert build_recipient_bridge(*args, cached_only=True) == hit
+    assert len(calls) == 5
+
+    monkeypatch.setattr(us, "CHECKED_RECIPIENTS", {args[0]: row["uei"]})
+    cache["key"] = dict(legacy, match="checked", uei="OTHERUEI1111", search_complete=True)
+    assert build_recipient_bridge(*args, cached_only=True) is None
+    checked = build_recipient_bridge(*args)
+    assert checked["match"] == "checked" and checked["search_complete"] is True
+    assert build_recipient_bridge(*args, cached_only=True) == checked
+    assert len(calls) == 6
+
+
+def test_checked_negative_only_covers_the_requested_uei(monkeypatch):
+    args = (9999999, "FICTIONAL MOON SYSTEMS", "unused")
+    first, second = "A12345678901", "B12345678901"
+    mapping = {args[0]: first}
+    cache = {}
+    queries = []
+    response = _recipient_response([])
+    monkeypatch.setattr(us, "CHECKED_RECIPIENTS", mapping)
+    monkeypatch.setattr(us, "_cache_path", lambda *args: "key")
+    monkeypatch.setattr(us, "_read_cache", cache.get)
+    monkeypatch.setattr(us, "_write_cache", cache.__setitem__)
+    monkeypatch.setattr(us, "_post_json", lambda url, body, **kw: queries.append(body["keyword"]) or response)
+
+    miss = build_recipient_bridge(*args)
+    assert government_features(*args, "2026-12-30", cached_only=True)["searched"] is True
+    mapping[args[0]] = second
+    assert government_features(*args, "2026-12-30", cached_only=True) is None
+    cache["key"] = {k: v for k, v in miss.items() if k != "requested_uei"}
+    assert build_recipient_bridge(*args, cached_only=True) is None
+    cache["key"] = dict(miss, requested_uei=second, search_complete=False)
+    assert build_recipient_bridge(*args, cached_only=True) is None
+
+    cache["key"] = miss
+    response = _recipient_response([{"name": args[1], "uei": second, "id": "moon-P", "recipient_level": "P"}])
+    response["page_metadata"]["hasNext"] = True
+    assert build_recipient_bridge(*args) is None
+    assert cache["key"] == miss
+    response["page_metadata"]["hasNext"] = False
+    assert build_recipient_bridge(*args)["recipient_id"] == "moon-P"
+    assert build_recipient_bridge(*args, cached_only=True)["uei"] == second
+    assert queries == [first, second, second]
+
+
+def test_checked_child_cannot_establish_family_on_incomplete_page(monkeypatch):
+    args = (9999999, "FICTIONAL MOON SYSTEMS", "unused")
+    child = {"id": "moon-C", "uei": "UEIFIRST1111", "name": args[1],
+             "recipient_level": "C", "amount": 100}
+    parent = dict(child, id="moon-P", recipient_level="P", amount=0)
+    cache = {}
+    pages = []
+    response = {"results": [child], "page_metadata": {"hasNext": True}}
+    monkeypatch.setattr(us, "CHECKED_RECIPIENTS", {args[0]: child["uei"]})
+    monkeypatch.setattr(us, "_cache_path", lambda *args: "key")
+    monkeypatch.setattr(us, "_read_cache", cache.get)
+    monkeypatch.setattr(us, "_write_cache", cache.__setitem__)
+    monkeypatch.setattr(us, "_post_json", lambda url, body, **kw: pages.append(body["page"]) or response)
+
+    assert build_recipient_bridge(*args) is None
+    assert not cache
+    assert build_recipient_bridge(*args, cached_only=True) is None
+    legacy = {"match": "checked", "uei": child["uei"], "recipient_id": child["id"]}
+    for entry in (legacy, dict(legacy, search_complete=False)):
+        cache["key"] = entry
+        assert build_recipient_bridge(*args, cached_only=True) is None
+    response = {"results": [child]}
+    assert build_recipient_bridge(*args) is None
+    assert cache["key"] == dict(legacy, search_complete=False)
+
+    # A subsequent complete search includes the previously unseen parent.
+    response = _recipient_response([child, parent])
+    hit = build_recipient_bridge(*args)
+    assert hit["recipient_id"] == "moon-P" and hit["search_complete"] is True
+    assert build_recipient_bridge(*args, cached_only=True) == hit
+    assert pages == [1, 1, 1]
+
+
+def test_legacy_negative_cannot_prove_a_complete_search(monkeypatch, tmp_path):
+    _no_network(monkeypatch)
+    monkeypatch.setattr(us, "_read_cache", lambda path: {"match": None, "reason": "no_exact_normalized_match"})
+    assert government_features(9999999, "FICTIONAL MOON SYSTEMS", str(tmp_path), "2026-12-30", cached_only=True) is None
 
 
 def test_only_a_search_that_ran_counts_as_searched(monkeypatch, tmp_path):
@@ -612,3 +738,42 @@ def test_a_list_read_to_its_end_asks_for_no_total(monkeypatch, tmp_path):
     _one_change_read(monkeypatch, truncated=False)
     assert _read(tmp_path)["obligations_2y_usd"] == 10.0
     assert [url for url, _ in asked] == [us.RECIPIENT_SEARCH_URL]
+
+
+def test_refresh_recipient_after_cached_coverage_ends(monkeypatch):
+    rid = "moon-P"
+    old = dict(recipient_id=rid, fetched_through="2020-12-30", transactions=[], truncated=False)
+    change = dict(action_date="2020-12-31", amount_usd=17, award_id="M", replay_checked=True)
+    fresh = dict(old, fetched_through="2020-12-31", transactions=[change])
+    saved = {"transactions": old}
+    calls = []
+    monkeypatch.setattr(us, "_cache_path", lambda folder, kind, key: kind)
+    monkeypatch.setattr(us, "_read_cache", saved.get)
+    monkeypatch.setattr(us, "_write_cache", saved.__setitem__)
+    monkeypatch.setattr(us, "_fetch_transactions", lambda *a, **k: calls.append(1) or (fresh if len(calls) > 1 else None))
+
+    assert awards_asof(rid, "unused", "2020-12-31", cached_only=True) is None
+    assert awards_asof(rid, "unused", "2020-12-30")["obligations_2y_usd"] == 0
+    assert not calls
+    assert awards_asof(rid, "unused", "2020-12-31") is None
+    assert saved["transactions"] == old
+    assert awards_asof(rid, "unused", "2020-12-31")["obligations_2y_usd"] == 17
+    assert awards_asof(rid, "unused", "2020-12-31", cached_only=True)["obligations_2y_usd"] == 17
+    assert len(calls) == 2
+
+
+def test_equal_recipient_records_remain_unresolved(monkeypatch, tmp_path):
+    args = (9999999, "FICTIONAL MOON SYSTEMS", str(tmp_path))
+    row = dict(id="first-P", name=args[1], uei="UEIFIRST1111", recipient_level="P", amount=0)
+    rows = [row, dict(row, id="other-P", uei="UEIOTHER2222")]
+    path = us._cache_path(args[2], "bridge", str(args[0]))
+    us._write_cache(path, dict(match="exact", search_complete=True, recipient_id=row["id"], uei=row["uei"]))
+    monkeypatch.setattr(us, "_post_json", lambda *a, **k: _recipient_response(rows))
+    assert build_recipient_bridge(*args, cached_only=True) is None
+    for _ in range(2):
+        rows.reverse()
+        assert build_recipient_bridge(*args) is None
+    rows[:] = [dict(row, id=None)]
+    assert build_recipient_bridge(*args) is None
+    rows[:] = [row]
+    assert build_recipient_bridge(*args)["recipient_id"] == "first-P"

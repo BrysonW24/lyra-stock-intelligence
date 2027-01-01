@@ -62,6 +62,7 @@ describe('/awards', () => {
     expect([...list.querySelectorAll('li')].map((row) => row.textContent)).toEqual(
       [...small].sort((a, b) => a.symbol.localeCompare(b.symbol)).map(({ symbol, name }) => `${symbol} · ${name}`));
     expect(list.textContent).toContain('It does not look for the larger companies Lyra scores.');
+    expect(list.textContent).toContain('The ranking counts money added over two years, less money taken back');
     expect(list.textContent).not.toContain('New this week');
     expect(screen.getByText("This copy of Lyra does not keep a list of each week's new contracts.")).toBeTruthy();
     cleanup();
