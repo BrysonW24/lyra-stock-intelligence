@@ -404,19 +404,35 @@ async function companyRead(symbol: string, { nowMs = Date.now(), fetchImpl = fet
  * company's file is a few megabytes. Undefined for a name not read yet; null for one the SEC does not cover.
  */
 export async function keptCompanies(symbols: ReadonlyArray<string>, nowMs = Date.now()): Promise<Record<string, CompanyReading | null | undefined>> {
-  const board = (await cacheGet<Readings>(CACHE_KEY)) ?? {};
-  const entries = await Promise.all(
-    symbols.map(async (symbol) => {
+  return keptOf(symbols, nowMs, cacheGet);
+}
+
+/** The same, but a store that cannot be read is a throw and not "not read yet": for a page that says which companies have no figures. */
+export async function keptCompaniesOrThrow(symbols: ReadonlyArray<string>, nowMs = Date.now()): Promise<Record<string, CompanyReading | null | undefined>> {
+  return keptOf(symbols, nowMs, cacheGetOrThrow);
+}
+
+async function keptOf(symbols: ReadonlyArray<string>, nowMs: number, read: typeof cacheGet): Promise<Record<string, CompanyReading | null | undefined>> {
+  // All asked for at the same moment, so the store is sent one request however many names there are.
+  const [stored, alone] = await Promise.all([
+    read<Readings>(CACHE_KEY),
+    Promise.all(symbols.map((symbol) => {
+      const ticker = secTicker(symbol);
+      return ticker ? take<CompanyReading>(COMPANY_KEY(ticker), read) : null;
+    })),
+  ]);
+  const board = stored ?? {};
+  return Object.fromEntries(
+    symbols.map((symbol, at) => {
       const ticker = secTicker(symbol);
       if (!ticker) return [symbol, null] as const;
-      const newest = [await take<CompanyReading>(COMPANY_KEY(ticker)), board[ticker]]
+      const newest = [alone[at] ?? null, board[ticker]]
         .map((reading) => still(reading, nowMs))
         .filter((reading): reading is CompanyReading => Boolean(reading))
         .sort((a, b) => b.readAt.localeCompare(a.readAt))[0];
       return [symbol, newest] as const;
     }),
   );
-  return Object.fromEntries(entries);
 }
 
 /**

@@ -72,6 +72,8 @@ interface ThemeDossierProps {
   backHref?: string;
   nodes: SupplyChainNode[];
   companies: ScoredCompany[];
+  /** How many of the companies have yearly figures kept. Null when that could not be read: the row then opens with no count. */
+  accounts?: { read: number; total: number } | null;
   events: CapitalEvent[];
   /** Whether each company has a stock page to open. A symbol not named here was not read. */
   tickerPages?: Record<string, TickerPageState>;
@@ -238,7 +240,7 @@ function RowFigure({ closes, reading, abroad }: { closes?: RowCloses; reading: b
   );
 }
 
-export function ThemeDossier({ theme, filings, backHref = '/themes', nodes, companies, events, tickerPages = {}, noScores = {}, investors: allInvestors, investorsFailed = false, filingsConnected = true, scanFailed = false }: ThemeDossierProps) {
+export function ThemeDossier({ theme, filings, backHref = '/themes', nodes, companies, accounts, events, tickerPages = {}, noScores = {}, investors: allInvestors, investorsFailed = false, filingsConnected = true, scanFailed = false }: ThemeDossierProps) {
   // Only managers whose filing is stored are shown, each with its quarter. A hand-typed list is never passed off as a filing.
   const investors = allInvestors.filter((i) => i.source === 'sec');
   const definition = themeDefinition(theme.slug);
@@ -384,6 +386,7 @@ export function ThemeDossier({ theme, filings, backHref = '/themes', nodes, comp
           );
         })}
         {companies.length > shownCompanies.length ? <PlainRow tall chevron name={`Show all ${companies.length}`} onClick={() => keepOpen({ all: true })} /> : null}
+        {accounts === undefined ? null : <PlainRow tall chevron name="By their own accounts" second={accounts ? `Sales growth and profit, ${accounts.read} of ${accounts.total} read` : 'Sales growth and profit'} href={`/themes/${theme.slug}/accounts`} />}
         <PlainRow tall chevron name="See the supply chain" href={`/supply-chain?theme=${theme.slug}`} />
       </LinedList>
 
