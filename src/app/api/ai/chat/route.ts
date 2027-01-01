@@ -23,6 +23,7 @@ import { readerInterests } from '@/lib/ai/reader-interests';
 import { withoutTradeTurns } from '@/lib/ai/trade-turns';
 import { briefLines, figuresAbout, figuresOnlyAnswer, scanCounts } from '@/lib/ai/figures-answer';
 import { askedTopic, calendarAnswer, closeAnswer, hoursAnswer, lessonAnswer, NO_LESSON, NO_MARKET, NONE_WATCHED, SMALL_COMPANIES, type TopicAnswer } from '@/lib/ai/figures-topics';
+import { dayAnswer, levelsAnswer, NO_PLANS, planAnswer } from '@/lib/ai/figures-own';
 import { explicitlyAsked, isOfferable, offerText, tradeOfferText } from '@/lib/ai/action-offer';
 import { addReply, addRequest } from '@/lib/ai/add-request';
 import { asksWhereGoalIsSet, goalWayIn } from '@/lib/ai/goal-question';
@@ -564,8 +565,12 @@ export async function POST(request: NextRequest) {
     };
 
     // The questions Ask suggests that are about no company. Null leaves the reader's own names, or the day's brief.
-    const topicFor = async (topic: ReturnType<typeof askedTopic>, data: Awaited<ReturnType<typeof getDashboardData>>, market: Awaited<ReturnType<typeof getMarketContextLive>> | null, own: string[]): Promise<TopicAnswer | null> => {
+    const topicFor = async (topic: ReturnType<typeof askedTopic>, data: Awaited<ReturnType<typeof getDashboardData>>, market: Awaited<ReturnType<typeof getMarketContextLive>> | null, own: string[], card: Awaited<ReturnType<typeof loadReaderCard>>): Promise<TopicAnswer | null> => {
       if (!topic || topic === 'watchlist') return null;
+      const account = authenticated && !soloContext;
+      if (topic === 'plan') return account ? planAnswer(card?.holdings ?? null) : NO_PLANS;
+      if (topic === 'levels') return levelsAnswer(data.watchlist);
+      if (topic === 'day') return account && data.portfolio.length ? dayAnswer(card?.holdings ? bookPicture(withoutSplitDoubt(data, card), market) : null, /\bwhy\b/i.test(last?.content ?? '')) : null;
       if (typeof topic === 'object') return lessonAnswer(topic);
       if (topic === 'small') return SMALL_COMPANIES;
       if (topic === 'term') return NO_LESSON;
@@ -588,10 +593,14 @@ export async function POST(request: NextRequest) {
       // "And what is its score?" is about the company named before it, never one the reader holds.
       const before = said.length ? [] : figuresAbout(question, data.signals, earlier);
       const about = said.length ? said : data.signals.map((signal) => signal.symbol).filter((symbol) => before.includes(symbol.toUpperCase()));
-      const topic = about.length || before.length ? null : askedTopic(question);
+      const subject = about.length || before.length ? null : askedTopic(question);
+      // A list kept on the device comes without the distance to a level.
+      const topic = subject === 'levels' && !(authenticated && !soloContext && data.watchlist.length) ? 'watchlist' : subject;
+      // Read only for the stops and targets, or for the day's bars: it says which holdings may not count a share split.
+      const own = authenticated && !soloContext && (topic === 'plan' || asksHowBookWent(question)) ? await loadReaderCard(data.fx) : null;
       const watched = [...(authenticated && !soloContext ? data.watchlist : []), ...(soloContext?.watchlist ?? [])].map((row) => row.symbol);
       const watchedInScan = watched.filter((symbol) => data.signals.some((signal) => signal.symbol === symbol && !signal.sample));
-      const topical = topic === 'watchlist' && !watchedInScan.length ? NONE_WATCHED : await topicFor(topic, data, market, [...ownSymbols, ...watched]);
+      const topical = topic === 'watchlist' && !watchedInScan.length ? NONE_WATCHED : await topicFor(topic, data, market, [...ownSymbols, ...watched], own);
       const text = figuresOnlyAnswer(
         question,
         data,
@@ -607,8 +616,6 @@ export async function POST(request: NextRequest) {
       const named: ReturnType<typeof answerRows> = topical ? { text } : answerRows(text, data);
       const research = researchFor(data, about).filter((entry) => entry.lines.length);
       const watching = new Set([...data.watchlist.map((row) => row.symbol), ...(soloContext?.watchlist ?? []).map((row) => row.symbol)]);
-      // Read here only when the bars would be drawn: it says which holdings may not count a share split.
-      const own = authenticated && !soloContext && asksHowBookWent(question) ? await loadReaderCard(data.fx) : null;
       return NextResponse.json({
         ok: true,
         ...named,

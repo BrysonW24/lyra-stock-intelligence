@@ -1076,6 +1076,38 @@ describe("POST /api/ai/chat and the reader's card", () => {
     expect((await ask('How is my portfolio doing?')).book).toBeUndefined();
   });
 
+  it("answers the questions about the reader's own book and watchlist with no model, from their own figures", async () => {
+    mocks.poolAvailable = false;
+    const signal = { ...live, symbol: 'AMD', sample: false, priceChange1d: 2 } as SignalRow;
+    const holding = { ...demoDashboardData.portfolio[0]!, symbol: 'AMD', quantity: 10, currentPrice: 102, marketValue: 1020 };
+    const watched = { ...demoDashboardData.watchlist[0]!, symbol: 'MSFT', targetBuyZone: 400, currentPrice: 412, distanceToTarget: 3, levelUnchecked: undefined, scanned: true, priceAsOf: '2026-12-04T20:30:00Z' };
+    mocks.data = { ...demoDashboardData, mode: 'supabase', baseCurrency: 'USD', portfolio: [holding], watchlist: [watched], signals: [signal] } as DashboardData;
+    try {
+      const day = await ask('What moved my portfolio today?');
+      expect(day).toMatchObject({ figuresOnly: true, link: { href: '/portfolio' }, book: { bars: [{ name: 'AMD', text: '+US$20' }] } });
+      expect(day.text).toMatch(/- Your portfolio: up 2\.0% /);
+      expect(day.text).toContain('- AMD moved it the most: +US$20.');
+      expect(day.text).not.toContain('score');
+
+      const plan = await ask('Is any holding past its stop or target?');
+      expect(plan).toMatchObject({ figuresOnly: true, link: { href: '/portfolio' } });
+      expect(plan.text).toContain('- AMD: at or below your stop');
+      expect(plan.text).toContain('- No stop or target saved: NVDA.');
+
+      const levels = await ask('Which names on my watchlist are closest to their level?');
+      expect(levels).toMatchObject({ figuresOnly: true, link: { href: '/watchlist' } });
+      expect(levels.text).toContain('- MSFT: 3.0% above your level');
+
+      // A card that did not come back is said to be unread, never "none saved".
+      mocks.loadReaderCard.mockResolvedValue(null);
+      expect((await ask('Is any holding past its stop or target?')).text).toContain('could not be read just now');
+      // What is kept on a device has no stop in it, and the account's is never shown for it.
+      const device = await ask('Is any holding past its stop or target?', { soloContext: { holdings: [{ symbol: 'AMD', quantity: 1, averageBuyPrice: 10 }], watchlist: [] } });
+      expect(device.text).toContain('there is none to read here');
+      expect(mocks.answerWith).not.toHaveBeenCalled();
+    } finally { mocks.poolAvailable = true; }
+  });
+
   it('reads no card for a reader who is signed out or sends a device book', async () => {
     await ask('How is my book?', { soloContext: { holdings: [], watchlist: [] } });
     mocks.authenticated = false;
