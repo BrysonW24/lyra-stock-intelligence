@@ -1,6 +1,6 @@
 /** Ask's three starters come from what it can read for the reader, and none is about the score (ask-next-steps-v3.html, C1 and C2). */
 import { describe, expect, it } from 'vitest';
-import { figureStarters, pageStarters, starterQuestions, startersFor } from '@/components/chat/starters';
+import { figureStarters, pageStarters, starterQuestions, startersFor, type StarterReader } from '@/components/chat/starters';
 import { addRequest } from '@/lib/ai/add-request';
 import { asksForAdvice } from '@/lib/ai/advice-question';
 import { alertRequest } from '@/lib/ai/alert-request';
@@ -56,16 +56,28 @@ describe('the five on the Ask page', () => {
 });
 
 describe('the page Ask was opened from', () => {
-  const both = { watches: true, holds: true };
+  const both: StarterReader = { watches: true, holds: true };
+  /** And one of the holdings has a stop or target written. */
+  const planned: StarterReader = { ...both, plans: true };
   const three = (at: string | null, reader = both) => startersFor(at, starterQuestions(reader), reader).map((starter) => starter.q);
   const five = (at: string | null, reader = both) => startersFor(at, pageStarters(reader), reader).map((starter) => starter.q);
 
   it('leads with the portfolio on Portfolio and the watchlist on Watchlist, with as many questions as before and none twice', () => {
-    expect(three('/portfolio')).toEqual([DAY, PLAN, 'What changed on my watchlist?']);
+    expect(three('/portfolio', planned)).toEqual([DAY, PLAN, 'What changed on my watchlist?']);
     expect(three('/watchlist')).toEqual([LEVEL, 'What changed on my watchlist?', DAY]);
-    expect(five('/portfolio')).toEqual([DAY, PLAN, 'What small companies stand out today?', 'What changed on my watchlist?', 'What moved the market today?']);
+    expect(five('/portfolio', planned)).toEqual([DAY, PLAN, 'What small companies stand out today?', 'What changed on my watchlist?', 'What moved the market today?']);
     expect(five('/watchlist')).toEqual([LEVEL, 'What changed on my watchlist?', 'What small companies stand out today?', DAY, 'What moved the market today?']);
     for (const at of ['/portfolio', '/watchlist']) expect(new Set(five(at)).size).toBe(5);
+  });
+
+  it('asks about a stop or target only of a reader who has one written: not known is not yes', () => {
+    // No form in the app saves one yet, so for most readers the only true answer would be "none is saved".
+    for (const reader of [both, { ...both, plans: false }, { ...both, plans: undefined }]) {
+      expect(three('/portfolio', reader)).toEqual([DAY, 'What changed on my watchlist?', 'What moved the market today?']);
+      expect(five('/portfolio', reader)).toEqual([DAY, 'What small companies stand out today?', 'What changed on my watchlist?', 'What moved the market today?', 'What is on the calendar this week?']);
+    }
+    // Nor of a reader with no holding, whatever else is said of them.
+    expect(three('/portfolio', { watches: true, holds: false, plans: true })).toEqual(asks(true));
   });
 
   it('counts a page under one of them, and no page that only starts with the same letters', () => {

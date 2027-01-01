@@ -12,7 +12,7 @@ const WATCHLIST: Starter = { q: 'What changed on my watchlist?', icon: Star, gro
 const RADAR: Starter = { q: 'What is new on the radar today?', icon: Radar, group: 'discover' };
 /** Ask is given each holding's part of the day's move, the sum Portfolio's own card draws, and draws it under the answer. */
 const PORTFOLIO_DAY: Starter = { q: 'What moved my portfolio today?', icon: Wallet, group: 'desk' };
-/** Ask is given each holding's stop and target, and whether its price is past either. */
+/** Ask is given each holding's stop and target, and whether its price is past either. Only for a reader who has one written. */
 const PAST_PLAN: Starter = { q: 'Is any holding past its stop or target?', icon: Target, group: 'desk' };
 /** Ask is given how far each watched name is from its level. */
 const NEAR_LEVEL: Starter = { q: 'Which names on my watchlist are closest to their level?', icon: Crosshair, group: 'practice' };
@@ -21,6 +21,8 @@ const NEAR_LEVEL: Starter = { q: 'Which names on my watchlist are closest to the
 export interface StarterReader {
   watches: boolean;
   holds?: boolean;
+  /** One of those holdings has a stop or a target written. Not known is not yes: the question has no answer without one. */
+  plans?: boolean;
 }
 
 /**
@@ -43,9 +45,9 @@ export function pageStarters({ watches, holds = false }: StarterReader): Starter
 }
 
 /** What a page of the reader's own leads with. Only what Ask is given the answer to, so only for an account's own book and list. */
-function ofThePage(at: string | null | undefined, { watches, holds = false }: StarterReader): Starter[] {
+function ofThePage(at: string | null | undefined, { watches, holds = false, plans = false }: StarterReader): Starter[] {
   const on = (page: string) => at === page || at?.startsWith(`${page}/`) === true || at?.startsWith(`${page}?`) === true;
-  if (on('/portfolio')) return holds ? [PORTFOLIO_DAY, PAST_PLAN] : [];
+  if (on('/portfolio')) return holds ? [PORTFOLIO_DAY, ...(plans ? [PAST_PLAN] : [])] : [];
   if (on('/watchlist')) return watches ? [NEAR_LEVEL, WATCHLIST] : [];
   return [];
 }
