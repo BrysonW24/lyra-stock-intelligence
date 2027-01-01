@@ -6,6 +6,7 @@ import { NewThisWeekCard } from '@/components/NewThisWeekCard';
 import { Action, Notice } from '@/components/ScreenKit';
 import { PageHeader } from '@/components/ScreenKitForms';
 import { useRowCloses } from '@/components/radar/useRowCloses';
+import { oneOf, onOrOff, useKeptChoice } from '@/components/use-kept-choice';
 import { nameCase } from '@/components/simple/award-text';
 import { distinctAwards } from '@/lib/award-identity';
 import type { GovAward } from '@/lib/gov-awards';
@@ -47,6 +48,8 @@ function rowOf(id: string, winners: readonly { symbol: string }[]): HTMLElement 
   return [...document.querySelectorAll<HTMLElement>('button[data-award]')].find((row) => row.dataset.award === id);
 }
 
+const keptOrder = oneOf<ContractOrder>(['largest', 'newest']);
+
 /** A test DOM without scrolling skips it. */
 const scrollPage = (top: number) => document.documentElement.scrollTo?.({ top, behavior: 'instant' });
 
@@ -86,11 +89,15 @@ export function GovAwardsView({
   /** The themes of every company searched for, so one with no contracts can say so. */
   watchThemes?: string[];
 }) {
-  const [order, setOrder] = useState<ContractOrder>('largest');
-  const [filter, setFilter] = useState('');
-  const [all, setAll] = useState(false);
-  const [allNew, setAllNew] = useState(false);
-  const [allCompanies, setAllCompanies] = useState(false);
+  // Kept with the page's place in history, so Back from a company's page finds the lists as they were left. An opened
+  // contract is an entry of its own: the choices are put on it on the next draw, beside what it names.
+  const [order, setOrder] = useKeptChoice<ContractOrder>('awards.order', 'largest', keptOrder);
+  // A kept theme counts only while a contract or a company searched for here is in it.
+  const [filter, setFilter] = useKeptChoice<string>('awards.theme', '', (kept) =>
+    kept === '' ? '' : [...(awards ?? []).map((award) => award.theme), ...watchThemes].find((theme) => theme === kept));
+  const [all, setAll] = useKeptChoice('awards.all', false, onOrOff);
+  const [allNew, setAllNew] = useKeptChoice('awards.new', false, onOrOff);
+  const [allCompanies, setAllCompanies] = useKeptChoice('awards.companies', false, onOrOff);
   const [openId, setOpenId] = useState<string | null>(null);
   const view = useRef<HTMLDivElement>(null);
   /** Each row pressed to get here: what was on screen, the row, and how far the page was scrolled, to put it all back. */
