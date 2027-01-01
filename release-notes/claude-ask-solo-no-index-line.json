@@ -1,0 +1,7 @@
+{
+  "title": "Ask on Solo no longer says what an index did",
+  "highlights": [
+    "Solo's market read covers the names Lyra lists and holds no index figure. Ask is now told so plainly, so it does not say a day was or was not driven by an index."
+  ],
+  "bump": "patch"
+}
