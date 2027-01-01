@@ -770,6 +770,10 @@
     "material": "Nickel",
     "buys": true,
     "filedBy": "Vale",
+    "deal": {
+      "step": "signed",
+      "when": "by May 2022"
+    },
     "says": "Had a long contract in 2022 for nickel from Vale in Canada",
     "source": {
       "kind": "release",
@@ -780,7 +784,10 @@
       "by": "lyra-source-to-screen",
       "on": "2027-01-01"
     },
-    "openedAgain": null
+    "openedAgain": {
+      "by": "lyra-reader-2",
+      "on": "2027-01-01"
+    }
   },
   {
     "symbol": "PSX",
@@ -797,6 +804,9 @@
       "by": "lyra-source-to-screen",
       "on": "2027-01-01"
     },
-    "openedAgain": null
+    "openedAgain": {
+      "by": "lyra-reader-2",
+      "on": "2027-01-01"
+    }
   }
 ]
