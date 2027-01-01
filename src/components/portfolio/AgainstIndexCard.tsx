@@ -9,11 +9,12 @@ import { AgainstIndexChart, ChartKeys, ChartOutline, LinesChart, PinKeys, series
 import { Segmented, SpanSwitch } from '@/components/ScreenKitForms';
 import { SKELETON } from '@/components/phone/Figure';
 import { Sentences } from '@/components/Sentences';
+import { oneOf, useKeptChoice } from '@/components/use-kept-choice';
 import { OnYourLine, type WaysIn } from '@/components/portfolio/OnYourLine';
 import { onYourLine, type OnYourLine as LineRead } from '@/lib/line-marks';
 import type { ClosesRange } from '@/lib/market/daily-closes';
-import { canChartHome, canDrawYou, expectedHoldingsCard, firstSpan, firstView, holdingsCard, sharePricesLabel, YOUR_LABELS, youCard, type CardLabels, type CardView, type HoldingsCard } from '@/lib/portfolio-first-card';
-import { namesBySize, rangeFor, type ClosesBySymbol, type LineSpan } from '@/lib/portfolio-lines';
+import { CARD_VIEWS, canChartHome, canDrawYou, expectedHoldingsCard, firstSpan, firstView, holdingsCard, sharePricesLabel, YOUR_LABELS, youCard, type CardLabels, type CardView, type HoldingsCard } from '@/lib/portfolio-first-card';
+import { LINE_SPANS, namesBySize, rangeFor, type ClosesBySymbol, type LineSpan } from '@/lib/portfolio-lines';
 import { ADD_PURCHASE_DATE_HREF } from '@/lib/portfolio-totals';
 import { holdingsKey, requestHoldingActions, type ActionsBySymbol } from '@/lib/request-holding-actions';
 import { requestHoldingCloses } from '@/lib/request-holding-closes';
@@ -29,6 +30,8 @@ const SPANS: Array<{ value: LineSpan; label: string }> = [
   { value: 'Bought', label: 'Since bought' },
 ];
 const INDEX = 'S&P 500';
+const keptView = oneOf(CARD_VIEWS);
+const keptSpan = oneOf(LINE_SPANS);
 /** Said in place of the one line when a book in both currencies has no daily rates to be restated with. */
 const NO_RATES = 'Daily exchange rates are missing for the combined chart.';
 /** By holding, in place of the rate facts' first line: the lines there are not restated, only the figure over them. */
@@ -100,8 +103,10 @@ export function AgainstIndexCard({ holdings, account = false, salesKept = accoun
 } & WaysIn) {
   const held = holdingsKey(holdings);
   const you = !labels.eachOnly && canChartHome(holdings);
-  const [view, setView] = useState<CardView>(() => (labels.eachOnly ? 'holdings' : firstView(holdings)));
-  const [own, setOwn] = useState<LineSpan>(() => firstSpan(holdings));
+  // Kept with the page's place in history, so Back from a holding's page finds the card as it was left. The picture
+  // alone has no switch, and a page that gives the period keeps it itself.
+  const [view, setView] = useKeptChoice<CardView>(plain ? null : 'index.view', labels.eachOnly ? 'holdings' : firstView(holdings), keptView);
+  const [own, setOwn] = useKeptChoice<LineSpan>(plain || period ? null : 'index.period', firstSpan(holdings), keptSpan);
   const span = period ?? own;
   const [base, setBase] = useState<{ market: FrameMarket | null; actions: ActionsBySymbol | null; sales: SalesRead | null } | null>(null);
   /** The mark whose words are open. It is one of the period's own, so another period opens with none. */
