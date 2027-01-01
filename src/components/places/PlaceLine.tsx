@@ -17,7 +17,8 @@ export function PlaceLine({ symbol, read: { state, places, view } }: { symbol: s
   const kinds = company ? KINDS.length - company.missing.length : 0;
   return (
     <span data-place={place ? 'placed' : 'none'} className="block">
-      <span className="flex min-h-[20px] items-center gap-[8px] text-small tabular-nums text-ink-2">
+      {/* Where the words do not fit beside the squares, at 320 wide, they go under them whole. */}
+      <span className="flex min-h-[20px] flex-wrap items-center gap-x-[8px] gap-y-[4px] text-small tabular-nums text-ink-2">
         {company ? <PlaceMark missing={company.missing} /> : null}
         <span className="min-w-0">
           <span className="sr-only">{` Place ${HORIZON[view].under}: `}</span>

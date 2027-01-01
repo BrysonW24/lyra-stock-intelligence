@@ -54,7 +54,7 @@ export function ComparePlaces({ names, read }: { names: readonly Name[]; read: P
             </span>
             {company ? (
               <>
-                <span className="flex flex-wrap items-center gap-x-[8px] text-small tabular-nums text-ink-2"><PlaceMark missing={company.missing} /> {reading}</span>
+                <span className="flex flex-wrap items-center gap-x-[8px] gap-y-[4px] text-small tabular-nums text-ink-2"><PlaceMark missing={company.missing} size="large" /> {reading}</span>
                 <span className="block text-small text-ink-2">{missingText(company)}</span>
               </>
             ) : null}

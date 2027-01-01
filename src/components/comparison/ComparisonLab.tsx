@@ -324,6 +324,7 @@ export function ComparisonLab({ data, start, companies = NO_COMPANIES, unread = 
 
   // The score leads beside its place. With no places to show, it stays with what it is made of, as it was.
   const lead = places.state === 'none' ? [] : SCORES.slice(0, 2);
+  const placed = lead.length > 0 && chosen.length >= 2;
   const below = lead.length ? { name: 'Signals', measures: SCORES.slice(2), what: 'signals' } : { name: 'Scores and signals', measures: SCORES, what: 'scores and signals' };
   const scoreNotes = (
     <>
@@ -359,8 +360,8 @@ export function ComparisonLab({ data, start, companies = NO_COMPANIES, unread = 
       {portfolioMissing ? <Notice headline="No holdings match the latest scan." lines={['Your choice is unchanged.']} /> : null}
 
       {/* From 1280 the names and the chart are on the left, with both tables beside them. */}
-      <div className={`grid min-w-0 gap-[12px] ${chosen.length >= 2 ? 'xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] xl:items-start xl:gap-[16px]' : ''}`} data-compare>
-        <div className="grid min-w-0 gap-[12px]">
+      <div className={`grid min-w-0 gap-[12px] ${chosen.length >= 2 ? 'xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] xl:items-start xl:gap-[16px]' : ''} ${placed ? 'xl:grid-rows-[auto_1fr_auto]' : ''}`} data-compare>
+        <div className={`grid min-w-0 gap-[12px] ${placed ? 'xl:col-start-1 xl:row-span-2 xl:row-start-1' : ''}`}>
           {chosen.length ? (
             <ListCard label="Chosen names">
               {chosen.map((s) => (
@@ -408,18 +409,20 @@ export function ComparisonLab({ data, start, companies = NO_COMPANIES, unread = 
           ) : null}
         </div>
 
+        {placed ? (
+          <>
+            <section aria-label="Score" data-score-lead className={`${CARD} min-w-0 px-4 pb-[12px] xl:col-start-2 xl:row-start-1`}>
+              <CompareTable {...table(lead, 'score')} />
+              {scoreNotes}
+            </section>
+            {/* Across the page from 1280, where a column a name does not fit beside the chart. An example has no place, and none is said to be missing for it. */}
+            <div className="min-w-0 xl:col-span-2 xl:row-start-3">
+              <ComparePlaces names={ordered.filter((s) => !s.sample).map((s) => ({ symbol: s.symbol, companyName: s.companyName, slot: charted ? slotOf(s.symbol) : undefined }))} read={places} />
+            </div>
+          </>
+        ) : null}
         {chosen.length >= 2 ? (
-          <div className="grid min-w-0 gap-[12px]">
-            {lead.length ? (
-              <>
-                <section aria-label="Score" data-score-lead className={`${CARD} px-4 pb-[12px]`}>
-                  <CompareTable {...table(lead, 'score')} />
-                  {scoreNotes}
-                </section>
-                {/* An example has no place, and none is said to be missing for it. */}
-                <ComparePlaces names={ordered.filter((s) => !s.sample).map((s) => ({ symbol: s.symbol, companyName: s.companyName, slot: charted ? slotOf(s.symbol) : undefined }))} read={places} />
-              </>
-            ) : null}
+          <div className={`grid min-w-0 gap-[12px] ${placed ? 'xl:col-start-2 xl:row-start-2' : ''}`}>
             <section aria-label="Side by side" className={`${CARD} px-4`}>
               <CompareTable {...table(figures, 'side by side')} />
               {unreadHere ? <CompanyRetry unread={unreadHere} /> : null}
