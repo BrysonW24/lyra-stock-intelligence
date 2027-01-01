@@ -124,7 +124,10 @@ export default async function OverviewPage({ searchParams }: { searchParams?: Pr
   const dashboard = getDashboardData();
   const goalRead = readSavedGoal();
   const money = getUserConstraints().catch(() => null);
-  const [data, marketContext, setupStatus, paperAccount, constraints, calendar, intel, user, account, savedGoal, next, sourcedReasons, goalMonths, goalColour, homeIdea, talked] = await Promise.all([
+  // Only a visitor on Look around has these: their Home opens on the sample. The read starts as soon as the lists say it is a visitor,
+  // beside the other reads. Read after them all, it added its whole time to a visitor's wait: 0.6 to 0.8 seconds on the live build (1 Jan 2027).
+  const sample = dashboard.then((read) => (read.lookAround ? wait.read('sample', Promise.all([getSampleBook().catch(() => null), getSampleWatchlist().catch(() => null)])) : null));
+  const [data, marketContext, setupStatus, paperAccount, constraints, calendar, intel, user, account, savedGoal, next, sourcedReasons, goalMonths, goalColour, homeIdea, talked, sampleRead] = await Promise.all([
     wait.read('lists', dashboard),
     wait.read('markets', getMarketContextLive()),
     wait.read('setup', getSetupStatus()),
@@ -154,10 +157,10 @@ export default async function OverviewPage({ searchParams }: { searchParams?: Pr
     wait.read('idea', goalRead.then((saved) => (saved.state === 'saved' ? readHomeIdea(Date.now()) : null))),
     // The names talked about more than usual, for their own card and one reason under Ones to watch. Switched off, nothing is read.
     newsCountsOn() ? wait.read('talked', dashboard.then((read) => (read.mode === 'supabase' && !read.unavailable ? readTalkedToday() : null))) : null,
+    sample,
   ]);
   const watchReasons = withTalk(sourcedReasons, talked);
-  // Only a visitor on Look around has these: their Home opens on the sample.
-  const [sampleBook, sampleNames] = data.lookAround ? await wait.read('sample', Promise.all([getSampleBook().catch(() => null), getSampleWatchlist().catch(() => null)])) : [null, null];
+  const [sampleBook, sampleNames] = sampleRead ?? [null, null];
   // The app's frame reads cookies on every page it draws, so this makes no page slower.
   const jar = await cookies();
   const tour = tourShown(sampleBook ? jar.get(TOUR_BOOK_COOKIE)?.value : undefined);
