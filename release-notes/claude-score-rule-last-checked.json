@@ -1,8 +1,0 @@
-{
-  "title": "Watchlist says when a score rule was last checked",
-  "highlights": [
-    "Open a watched name to see when its score was last held against your rule.",
-    "With an account it is the time of the last alert scan. Without one it is the last day of prices the score counts."
-  ],
-  "bump": "patch"
-}

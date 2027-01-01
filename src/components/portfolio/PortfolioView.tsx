@@ -89,6 +89,7 @@ import { LogTradeForm } from '@/components/trades/LogTradeForm';
 import { useTradeLogs } from '@/components/trades/useTradeLogs';
 import { noScoreFrom } from '@/lib/no-score';
 import { noTickerPageWords, tickerPageState } from '@/lib/scan-coverage';
+import { scoredOnOwnPage, scoredOnPageWords } from '@/lib/solo-not-scored';
 import { changeText, isKnown, NO_SCORE_YET } from '@/lib/score-words';
 import { currencyLabel } from '@/lib/money-named';
 import { TAP_INLINE } from '@/lib/tap';
@@ -600,7 +601,10 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
   const isFlagged = (holding: PortfolioHolding) => holding.scanned !== false && !holding.retired && ['elevated_risk', 'invalidated', 'overextended'].includes(holding.riskState);
   // A button must lead somewhere. The ticker page scores only a name the scan carries (scan-coverage.ts), so
   // Open is drawn only for one. A retired name already says it is no longer covered, so it gets no second line.
-  const openState = (holding: PortfolioHolding) => (holding.retired ? ('retired' as const)
+  // On Solo the lists score only some of the names Lyra lists, and the page of any other listed name asks for its score.
+  const ownPage = new Set(soloMode ? scoredOnOwnPage(data.tickers ?? [], data.signals ?? []) : []);
+  const onOwnPage = (holding: PortfolioHolding) => !holding.retired && !data.retiredSymbols?.includes(holding.symbol.toUpperCase()) && ownPage.has(holding.symbol.toUpperCase());
+  const openState = (holding: PortfolioHolding) => (holding.retired ? ('retired' as const) : onOwnPage(holding) ? ('scanned' as const)
     : tickerPageState(holding.symbol, { signals: data.signals ?? [], late: data.late, retiredSymbols: data.retiredSymbols, unavailable: data.unavailable }));
   /** An opened holding's "Ask about this". The sample is nobody's holding, and a retired name is no longer read. */
   const askOpened = (holding: PortfolioHolding) => (readOnly || holding.retired ? null : askHolding(data, holding.symbol, holding.symbol, data.signals ?? []));
@@ -786,7 +790,7 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
     const price = !Number.isFinite(holding.currentPrice) ? null
       : day ? `Price at the last close, ${day}${feed}.`
       : read ? `Price as of ${read.label}${feed}${read.stale ? ' - stale' : ''}.` : null;
-    const unscored = !holding.retired && holding.scanned === false ? 'Priced, not scored.' : null;
+    const unscored = !holding.retired && holding.scanned === false ? (onOwnPage(holding) ? scoredOnPageWords(holding.symbol) : 'Priced, not scored.') : null;
     return [price, unscored, 'Gain is before tax.'].filter((line): line is string => Boolean(line));
   }
   const openedSource = (holding: PortfolioHolding) => openedSourceLines(holding).join(' ');
@@ -1209,7 +1213,7 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
                             those rows say "not scanned" instead (2026-08-11 audit). */}
                         {holding.scanned === false ? (
                           <>
-                            <td className={`${cell('signal')} text-ink-dim`}>- <span className="text-xs">{holding.retired ? `${endedListing(holding.symbol)?.short ?? 'no longer covered'}, not priced` : 'not scanned, price only'}</span></td>
+                            <td className={`${cell('signal')} text-ink-dim`}>- <span className="text-xs">{holding.retired ? `${endedListing(holding.symbol)?.short ?? 'no longer covered'}, not priced` : onOwnPage(holding) ? scoredOnPageWords(holding.symbol) : 'not scanned, price only'}</span></td>
                             <td className={`${cell('rsi')} text-ink-dim`}>-</td>
                           </>
                         ) : (
@@ -1318,7 +1322,7 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
                             {!readOnly && !holding.retired && (
                               <CheckInRow card symbol={holding.symbol} holdingKey={keyOf(holding)} onOpen={openHolding} />
                             )}
-                            {!holding.retired && holding.scanned === false && <p className="text-ink-3">priced, not scored</p>}
+                            {!holding.retired && holding.scanned === false && <p className="text-ink-3">{onOwnPage(holding) ? scoredOnPageWords(holding.symbol) : 'priced, not scored'}</p>}
                           </div>
                           <div className="grid min-w-0 content-start gap-[12px]">
                             <HoldingFigures figures={heldFigures(holding)} sample={readOnly} />

@@ -1,8 +1,0 @@
-{
-  "title": "Ask keeps a company's own statement beside Lyra's theme note",
-  "highlights": [
-    "A company's own statement that shared only a few words with Lyra's theme note could be replaced by the note. Ask now needs a longer match before it treats a sentence as the note.",
-    "An answer that ran out of room part way through a numbered row no longer ends on the row's bare number."
-  ],
-  "bump": "patch"
-}

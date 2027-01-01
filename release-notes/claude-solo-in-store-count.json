@@ -1,7 +1,0 @@
-{
-  "title": "The count of Lyra's shared store includes Solo",
-  "highlights": [
-    "Lyra keeps a count of how much of its shared store's free monthly allowance is used, so it can warn before it runs out. Solo's requests were left out of that count. They are now in it."
-  ],
-  "bump": "patch"
-}

@@ -1,8 +1,0 @@
-{
-  "title": "Tidier stock page on a phone",
-  "highlights": [
-    "The row of jumps fits the smallest phones, and nothing passes over it.",
-    "A held stock no longer has a double gap above More about."
-  ],
-  "bump": "patch"
-}

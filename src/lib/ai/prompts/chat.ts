@@ -332,6 +332,7 @@ export const CHAT_ANSWER: PromptSpec<ChatInput, ChatAnswer> = {
         ...(setups.corrected ? ['watchlist_setup_count'] : []),
         ...(plain.changed ? ['beginner_page_hype'] : []),
         ...(honest.removed ? ['stripped:sample_claim'] : []),
+        ...(dated.listDate ? ['list_date_as_calendar'] : []),
         ...(dated.noted ? ['catalyst_list_dated'] : []),
         ...(dated.corrected ? ['catalyst_nothing_coming'] : []),
         ...(breadth.corrected || counted.corrected ? ['breadth_corrected'] : []),
