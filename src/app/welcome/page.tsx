@@ -35,7 +35,7 @@ import { WELCOME_DARK_CSS } from './welcome-theme';
 
 export const metadata: Metadata = {
   title: { absolute: `Welcome · ${BRAND_NAME}` },
-  description: 'Lyra finds US tech stocks that have fallen, and ranks the ones starting to turn up.',
+  description: 'Lyra finds US-listed stocks that have fallen, and ranks the ones starting to turn up.',
 };
 
 // Light premium "Vivacity.ai" brand surface - the calm front door before the dark command
@@ -123,7 +123,7 @@ export default async function WelcomePage() {
               Which stocks are<br />
               <span className="text-[#1E63FF]">bouncing back?</span>
             </h1>
-            <p className="mt-[14px] max-w-[400px] text-[18px] leading-normal text-[#4a5a72]">Self-driving research on US tech stocks.</p>
+            <p className="mt-[14px] max-w-[400px] text-[18px] leading-normal text-[#4a5a72]">Self-driving research on US-listed stocks.</p>
 
             <div className="mt-[22px] grid gap-2 min-[360px]:grid-cols-2">
               <Link href={setupHref} className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-control bg-gradient-to-r from-[#5b7cf0] via-[#43d18b] to-[#f3a33a] px-2 text-base font-semibold text-[#07090c] shadow-[0_8px_22px_-12px_rgba(30,99,255,0.55)] transition hover:brightness-105">

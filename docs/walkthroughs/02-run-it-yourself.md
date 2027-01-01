@@ -1,6 +1,6 @@
 # Run Lyra yourself in 5 minutes (demo mode, zero keys)
 
-Lyra is a stock momentum research console - a Next.js web app plus a Python scanner that scores tech stocks on momentum recovery. This walkthrough gets the web app running on your own machine in **demo mode**: no API keys, no database, no accounts. You get the full UI on built-in demo data.
+Lyra is a stock momentum research console - a Next.js web app plus a Python scanner that scores US-listed stocks on momentum recovery. This walkthrough gets the web app running on your own machine in **demo mode**: no API keys, no database, no accounts. You get the full UI on built-in demo data.
 
 Lyra is research tooling, not financial advice. Nothing it shows is a recommendation to buy or sell anything.
 
