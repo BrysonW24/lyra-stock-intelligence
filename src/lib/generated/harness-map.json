@@ -4,7 +4,7 @@
     "HARNESS.md"
   ],
   "stats": {
-    "sections": 46,
+    "sections": 47,
     "chains": 16,
     "gates": 13,
     "layers": 5
@@ -1130,6 +1130,15 @@
       ],
       "chains": [
         "production-keeper"
+      ]
+    },
+    {
+      "section": "Valuation (the one set of sums the lessons, the workbook and the tests share, and the six worked examples)",
+      "paths": [
+        "src/lib/valuation/"
+      ],
+      "chains": [
+        "signal-quality"
       ]
     },
     {
