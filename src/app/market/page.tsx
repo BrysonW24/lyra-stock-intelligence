@@ -12,7 +12,7 @@ export default async function MarketBySectorPage() {
   const [read, turning] = await Promise.all([readHeatMarket(data), readTurning()]);
   return (
     <AppShell data={data}>
-      <div className="mx-auto max-w-[1072px] pb-28 xl:pb-6">
+      <div data-follows-text className="mx-auto max-w-[1072px] pb-28 xl:pb-6">
         <MarketPage read={read} data={data} turning={turning} />
       </div>
     </AppShell>

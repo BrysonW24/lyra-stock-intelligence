@@ -15,7 +15,7 @@ export function BuiltFirst({ groups }: { groups: Group[] }) {
         const opens = groups.flatMap((group) => group.items.filter((item) => item.first === id).map((item) => ({ item, href: `${CAN_DO_AT}/${group.id}/${item.id}` })));
         if (id === 'queue') opens.push({ item: FINISH_LATER, href: `${ROUTES_AT}/model-fails` });
         return opens.length ? (
-          <li key={id} className="grid items-center gap-[12px] border-b border-line py-[12px] last:border-b-0 lg:grid-cols-[230px_40px_minmax(0,1fr)]">
+          <li key={id} data-stack className="grid items-center gap-[12px] border-b border-line py-[12px] last:border-b-0 lg:grid-cols-[230px_40px_minmax(0,1fr)]">
             <span className="flex items-center gap-[12px]">
               <IconTile icon={id === 'nothing' ? Check : KeyRound} group="desk" row />
               <span className="min-w-0">
@@ -23,7 +23,7 @@ export function BuiltFirst({ groups }: { groups: Group[] }) {
                 <span className="block text-xs text-ink-3">{FIRST[id].line}</span>
               </span>
             </span>
-            <ArrowRight aria-hidden size={28} strokeWidth={1.5} className="hidden text-ink-3 lg:block" />
+            <ArrowRight aria-hidden data-laptop-form size={28} strokeWidth={1.5} className="hidden text-ink-3 lg:block" />
             <span className="flex flex-wrap gap-[8px]">
               {opens.map(({ item, href }) => <Chip key={item.id} item={item} href={href} />)}
             </span>

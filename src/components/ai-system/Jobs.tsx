@@ -24,12 +24,12 @@ export function Jobs({ label, jobs, models }: { label: string; jobs: Job[]; mode
     <section aria-label={label} className="grid gap-[8px]">
       <h2 className={kitLabelClass}>{label}</h2>
       <div className="terminal-panel rounded-panel">
-        <div aria-hidden className={`hidden border-b border-line px-[16px] py-[8px] text-xs text-ink-3 ${GRID}`}>
+        <div aria-hidden data-laptop-form className={`hidden border-b border-line px-[16px] py-[8px] text-xs text-ink-3 ${GRID}`}>
           <span>Job</span><span>Asked first</span><span>Then</span><span>Then</span><span>Then</span><span>If none answers</span>
         </div>
         <ul>
           {jobs.map((job) => (
-            <li key={job.id} className={`relative flex min-h-[60px] items-center gap-[12px] border-b border-line px-[16px] py-[8px] last:border-b-0 hover:bg-well ${GRID}`}>
+            <li key={job.id} data-phone-form="flex" className={`relative flex min-h-[60px] items-center gap-[12px] border-b border-line px-[16px] py-[8px] last:border-b-0 hover:bg-well ${GRID}`}>
               <span className="flex min-w-0 flex-1 items-start gap-[8px]">
                 {job.state === 'working' ? null : <span className="flex h-[21px] items-center"><StateMark state={job.state} /></span>}
                 <span className="min-w-0">
@@ -39,8 +39,8 @@ export function Jobs({ label, jobs, models }: { label: string; jobs: Job[]; mode
                   <span className="block text-xs text-ink-3"><MarkedText text={job.line} /></span>
                 </span>
               </span>
-              <span aria-hidden className="flex shrink-0 gap-[4px] lg:hidden">{job.order.map((id) => <Dot key={id} id={id} />)}</span>
-              <span className="hidden lg:contents">
+              <span aria-hidden data-phone-form="flex" className="flex shrink-0 gap-[4px] lg:hidden">{job.order.map((id) => <Dot key={id} id={id} />)}</span>
+              <span data-laptop-form className="hidden lg:contents">
                 {job.order.map((id) => (
                   <Link key={id} href={`${PARTS_AT}/models/${id}`} prefetch={false} className={`relative z-10 flex min-h-[44px] min-w-0 items-center gap-[8px] rounded-control border border-line-strong bg-panel px-[10px] text-sub text-ink ${id === job.checks ? 'col-span-2 py-[6px]' : ''}`}>
                     <Dot id={id} />
@@ -49,7 +49,7 @@ export function Jobs({ label, jobs, models }: { label: string; jobs: Job[]; mode
                 ))}
                 <span className="col-start-6 text-sub text-ink-2">{job.none}</span>
               </span>
-              <ChevronRight aria-hidden size={ICON.small} strokeWidth={ICON.stroke} className="shrink-0 text-ink-3 lg:hidden" />
+              <ChevronRight aria-hidden data-phone-form size={ICON.small} strokeWidth={ICON.stroke} className="shrink-0 text-ink-3 lg:hidden" />
             </li>
           ))}
         </ul>
@@ -61,7 +61,7 @@ export function Jobs({ label, jobs, models }: { label: string; jobs: Job[]; mode
 /** Whose dot is whose, for a phone, where the rows have no room for the names. */
 export function ModelKey({ models, ids }: { models: Group; ids: string[] }) {
   return (
-    <ul aria-label="Key" className="flex flex-wrap gap-x-[14px] gap-y-[8px] text-xs text-ink-2 lg:hidden">
+    <ul aria-label="Key" data-phone-form="flex" className="flex flex-wrap gap-x-[14px] gap-y-[8px] text-xs text-ink-2 lg:hidden">
       {ids.map((id) => <li key={id} className="flex items-center gap-[6px]"><Dot id={id} />{nameIn(models, id)}</li>)}
     </ul>
   );
