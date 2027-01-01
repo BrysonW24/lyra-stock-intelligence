@@ -1,8 +1,0 @@
-{
-  "title": "The ranking and a company's page now use the same recovery score",
-  "highlights": [
-    "The company ranking now reads the daily recovery score, the one a company's own page and Radar show. It used to read an hourly score, so TSM was 85 in the ranking and 30 on its page.",
-    "Many companies move places in the ranking."
-  ],
-  "bump": "patch"
-}

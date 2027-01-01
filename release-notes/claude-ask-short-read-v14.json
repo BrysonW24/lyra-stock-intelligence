@@ -1,8 +1,0 @@
-{
-  "title": "Ask gives a short read when you ask about a company",
-  "highlights": [
-    "Tell me about a company now gets the short stock read, with the one or two records that matter most. It used to get a list of every record Lyra holds, which could run out of room part way.",
-    "Ask what Lyra holds on a company, or set one record beside another, and you still get every record that bears on it."
-  ],
-  "bump": "patch"
-}

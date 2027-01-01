@@ -1,7 +1,0 @@
-{
-  "title": "A large amount stays whole at a larger text size",
-  "highlights": [
-    "With your phone set to larger text, an amount such as US$1,029.95 on Charts no longer breaks over two lines on a narrow phone."
-  ],
-  "bump": "patch"
-}

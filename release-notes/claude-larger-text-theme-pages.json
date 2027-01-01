@@ -1,9 +1,0 @@
-{
-  "title": "Larger text on every page of a theme",
-  "highlights": [
-    "If your phone or browser asks for larger text, a theme now follows it: its ten parts, their longer lists and the longer idea.",
-    "At a larger size, a figure that does not fit beside its name goes under it, and the tiles use as many columns as their words need.",
-    "Charts keep their own labels, and the two wide tables scroll sideways instead of running words together."
-  ],
-  "bump": "patch"
-}

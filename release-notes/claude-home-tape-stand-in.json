@@ -1,7 +1,0 @@
-{
-  "title": "Home stays still while the Australia figures load",
-  "highlights": [
-    "While the cash rate and the dollar are being read, Home now shows the Australia strip at its full size with the two figures' names. The cards under it no longer jump down when the figures arrive."
-  ],
-  "bump": "patch"
-}

@@ -1,9 +1,0 @@
-{
-  "title": "Larger text on Welcome",
-  "highlights": [
-    "If your phone or browser asks for larger text, Welcome and Lyra on Telegram now follow it.",
-    "At a larger size their cards go one under the other, so no word is cut.",
-    "The support address goes onto a second line after its @, not in the middle of a word."
-  ],
-  "bump": "patch"
-}

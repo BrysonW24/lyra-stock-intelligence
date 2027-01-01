@@ -1,8 +1,0 @@
-{
-  "title": "A reader for who each company says it buys from and sells to",
-  "highlights": [
-    "Lyra can now read each scanned company's newest annual report for the customers and suppliers it names.",
-    "It is started by hand and keeps the company's own sentences for a person to check. No screen or ranking changes yet."
-  ],
-  "bump": "patch"
-}

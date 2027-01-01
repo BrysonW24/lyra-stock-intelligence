@@ -1,7 +1,0 @@
-{
-  "title": "Clearer fund movements and practice balances",
-  "highlights": [
-    "A fund’s reported shares stay visible if Lyra cannot verify a split. The change is left out of the briefing.",
-    "If a price or exchange rate is missing when you restart a practice account, Lyra lets you try again before saving the final balance."
-  ]
-}

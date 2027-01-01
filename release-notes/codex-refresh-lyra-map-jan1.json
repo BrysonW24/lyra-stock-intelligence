@@ -1,5 +1,0 @@
-{
-  "title": "Investor filings on the project map",
-  "highlights": ["The project map now lists the file that defines how fund holdings are stored."],
-  "bump": "patch"
-}

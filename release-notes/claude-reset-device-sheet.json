@@ -1,8 +1,0 @@
-{
-  "title": "A forgotten PIN shows what a reset clears",
-  "highlights": [
-    "Reset this device opens a sheet that says what is cleared and what is kept.",
-    "Nothing is cleared until you press the button."
-  ],
-  "bump": "patch"
-}

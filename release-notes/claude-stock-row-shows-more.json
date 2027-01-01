@@ -1,5 +1,0 @@
-{
-  "title": "The stock page's row of links shows when it has more",
-  "highlights": ["With larger text, an arrow at the right edge shows that the row under a company's name has more links."],
-  "bump": "patch"
-}
