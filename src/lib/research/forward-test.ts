@@ -6,8 +6,11 @@
  *
  * - PERIODS. Recovery is 20 trading days, six-month 126 and three-year 756, on the company's own exchange. Each runs
  *   from the close of the first session to open after the assessment was written.
- * - KNOWN ON THE DAY. A row written once the next New York session had opened is left out and counted. The first row
- *   saved for a day is the one used. The top fifth is picked before any later price is looked at.
+ * - KNOWN ON THE DAY. A row written once the next New York session had opened is left out and counted. A company is
+ *   tested on the newest row saved before that open: a correction made in time is read, and one made later never is. The
+ *   top fifth is picked before any later price is looked at.
+ *   (CHANGED on 1 January 2027. Until then only the first row was read, so an error found the same night stayed for good.
+ *   One day was saved, no correction was, and no period had finished, so no result had been seen and no count is lost.)
  * - WHO IS TESTED. Companies with COVERAGE_NEEDED or more, and with financials read for the two longer horizons, which
  *   could reach that line on price alone. The rest are tested on their own, never mixed in.
  * - THE TOP FIFTH is the highest fifth by score. Every company level with the last of them is in it too: rank.ts orders
@@ -147,8 +150,9 @@ function nextToOpen(at: number, exchange: Exchange): string | null {
 }
 
 /** Written on or after the assessment day, and before the next New York session opened. */
-function knownOnTheDay(row: Assessment): boolean {
+export function knownOnTheDay(row: Pick<Assessment, 'assessedOn' | 'recordedAt'>): boolean {
   const at = Date.parse(row.recordedAt);
+  if (!Number.isFinite(at)) return false;
   const next = tradingDayAfter(row.assessedOn, 1, 'US');
   if (next === null || clockAt(at, 'US').day < row.assessedOn) return false;
   const opening = nextToOpen(at, 'US');
