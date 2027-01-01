@@ -16,7 +16,7 @@ import { bookOf, convert, currencyOf, bookTotals, costOf, isPriced, totalsByCurr
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { ArrowUpRight, Coins, Layers, ListChecks, PieChart, Trash2 } from 'lucide-react';
+import { ArrowUpRight, Coins, History, Layers, ListChecks, PieChart, Trash2 } from 'lucide-react';
 import { StatusBadge } from '@/components/StatusBadge';
 import { AddHoldingForm } from '@/components/portfolio/AddHoldingForm';
 import { ImportHoldings } from '@/components/portfolio/ImportHoldings';
@@ -36,6 +36,7 @@ import { AgainstIndexCard } from '@/components/portfolio/AgainstIndexCard';
 import { TogetherCards } from '@/components/portfolio/TogetherCards';
 import { FallCards, NameFallPage, fallKey, fallSymbol, type NameNow } from '@/components/portfolio/FallCards';
 import { CheckInRow, HoldingCheckInPage, checkInKey, checkInOf } from '@/components/portfolio/HoldingCheckIn';
+import { HoldingHistoryPage, HoldingHistoryRow, historyOf } from '@/components/portfolio/HoldingHistory';
 import { WhatIfRow, WhatIfSellPage, whatIfOf } from '@/components/portfolio/WhatIfSell';
 import { BookFigures } from '@/components/portfolio/BookFigures';
 import { HoldingTilesCard } from '@/components/portfolio/HoldingTilesCard';
@@ -694,6 +695,9 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
   // One holding's what-if opens over the page at any width too. The sample is nobody's own, so it has none.
   const whatIfFor = adding || readOnly ? null : whatIfOf(openedKey);
   const whatIfHeld = whatIfFor ? holdings.find((holding) => keyOf(holding) === whatIfFor) : undefined;
+  // One company's history opens over the page at any width too, its purchases joined. The sample is nobody's own, so it has none.
+  const historyFor = adding || readOnly ? null : historyOf(openedKey);
+  const historyHeld = historyFor ? holdings.find((holding) => holding.symbol === historyFor.symbol) : undefined;
   /** One holding's move with its day, coloured only when the move is printed. */
   function placed(holding: PortfolioHolding, move: number): { text: string; tone: 'up' | 'down' | 'flat' } {
     const { text, known } = moveWithDay(formatSignedPercent(move), dayOfMove(moveSource(holding)));
@@ -763,6 +767,7 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
         plan={planRowOf(holding)}
         trades={tradeRead}
         tradesNote={cgt ? cgtWords(cgt) : null}
+        history={readOnly ? undefined : <HoldingHistoryRow holding={holding} account={salesKept} onOpen={openHolding} />}
         account={data.mode === 'supabase'}
         quiet={planFor !== null || logFor !== null || alerts.sheetOpen}
         canOpen={openState(holding) === 'scanned'}
@@ -842,8 +847,20 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
         onAgain={() => router.refresh()}
       />
     )}
-    {/* Kept in place under an opened fall, check-in or what-if, so Back finds the list as it was left. */}
-    <div hidden={Boolean(fallHeld || checkInHeld || whatIfHeld)} className="mx-auto max-w-3xl space-y-[12px] pb-28 xl:max-w-none xl:pb-6">
+    {historyFor && historyHeld && (
+      <HoldingHistoryPage
+        key={historyHeld.symbol}
+        symbol={historyHeld.symbol}
+        company={companies.get(historyHeld.symbol)}
+        change={historyFor.change}
+        account={salesKept}
+        // One step back in history: the list of entries, the holding's own page on a phone, or the list on a laptop.
+        onBack={() => window.history.back()}
+        onOpen={openHolding}
+      />
+    )}
+    {/* Kept in place under an opened fall, check-in, what-if or history, so Back finds the list as it was left. */}
+    <div hidden={Boolean(fallHeld || checkInHeld || whatIfHeld || historyHeld)} className="mx-auto max-w-3xl space-y-[12px] pb-28 xl:max-w-none xl:pb-6">
     {pending && (
       <div
         role="status"
@@ -1327,7 +1344,7 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
                           <div className="grid min-w-0 content-start gap-[12px]">
                             <HoldingFigures figures={heldFigures(holding)} sample={readOnly} />
                             {/* The plan's own button is under More here, so the row says where the plan stands and has none. */}
-                            <HoldingRecord holding={holding} account={data.mode === 'supabase'} plan={{ ...planRowOf(holding), onOpen: undefined }} trades={tradeRead} tradesNote={words} sample={readOnly} />
+                            <HoldingRecord holding={holding} account={data.mode === 'supabase'} plan={{ ...planRowOf(holding), onOpen: undefined }} trades={tradeRead} tradesNote={words} history={readOnly ? undefined : <HoldingHistoryRow holding={holding} account={salesKept} onOpen={openHolding} />} sample={readOnly} />
                             {/* Quiet: Add holding is the page's one primary. Capped so it does not stretch across a 1280 card. */}
                             {openState(holding) === 'scanned'
                               ? <Action quiet wide className="md:max-w-[320px] lg:max-w-none" href={`/tickers/${holding.symbol}`}>Open {holding.symbol}</Action>
@@ -1493,6 +1510,7 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
             </OpeningRow>
           )}
           {salesKept && !readOnly && <SoldSharesRow />}
+          {salesKept && !readOnly && <PlainRow name="All changes" second="Every entry you saved, newest first" icon={History} chevron href="/portfolio/history" />}
         </ListCard>
       )}
       <div className="px-1" data-portfolio-source>

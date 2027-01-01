@@ -7,6 +7,7 @@ import { CHARTS } from '../../playwright.signed-in.config';
 import { ASK_CARD_STATES } from './ask-card-states';
 import { expect, expectNoCrash, test } from '../e2e/support';
 import { AFTER_TAX_STATES } from './after-tax-states';
+import { HISTORY_STATES } from './history-states';
 import { AI_LOGO_STATES } from './ai-logo-states';
 import { ALERT_CHART_STATES } from './alert-chart-states';
 import { FALL_STATES, phoneFit } from './fall-states';
@@ -455,6 +456,8 @@ const CARD_STATES: (Screen & { user: SampleUser; before?: (page: Page) => Promis
   ...HOLDING_STATES,
   // The one return on Portfolio, held and sold shares together.
   ...RETURN_STATES, ...AFTER_TAX_STATES,
+  // The history of a holding, one change opened, and All changes.
+  ...HISTORY_STATES,
   // Index fund or stocks, every state, from a visitor's own made-up book.
   ...INDEX_OR_STOCKS_STATES,
   // The Model Lab, from the question to a finished run.
