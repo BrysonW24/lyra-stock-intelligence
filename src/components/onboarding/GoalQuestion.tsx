@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Flag } from 'lucide-react';
 import { Action, EmptyState, KeyValueRow, Notice } from '@/components/ScreenKit';
-import { Chips, Segmented, TextField } from '@/components/ScreenKitForms';
+import { Chips, DayField, HALF_DAY, Segmented, TextField, hasHalfDay } from '@/components/ScreenKitForms';
 import { GoalAnswer } from '@/components/goal/GoalSetup';
 import { RoadCredits, RoadFailed, RoadPicture, RoadSource } from '@/components/goal/RoadViews';
 import { SKELETON } from '@/components/phone/Figure';
@@ -15,7 +15,7 @@ import { formatRate, readGoal, type GoalKind } from '@/lib/goal';
 import { monthWords } from '@/lib/goal-chart';
 import type { SavedGoal } from '@/lib/goal-input';
 import type { GoalRoad } from '@/lib/goal-road';
-import { draftFrom, readDraft, tidyBox, type GoalDraft } from '@/lib/goal-setup';
+import { draftFrom, goalDays, readDraft, tidyBox, type GoalDraft } from '@/lib/goal-setup';
 import { localDayIso } from '@/lib/local-day';
 
 type Currency = (typeof CURRENCIES)[number];
@@ -138,6 +138,7 @@ export function GoalQuestion({ onNext }: { /** On to the next question. */ onNex
   const [limitWrong, setLimitWrong] = useState('');
   // A box says what is wrong once the reader leaves it, never halfway through a word.
   const [left, setLeft] = useState<Box[]>([]);
+  const [halfDay, setHalfDay] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<{ headline: string; lines: string[] } | null>(null);
   /** The goal saved on this visit, or the one the account already had: the saved frame is drawn from it. */
@@ -221,7 +222,8 @@ export function GoalQuestion({ onNext }: { /** On to the next question. */ onNex
   }
 
   const currency = held.currency ?? picked;
-  const now = currency ? readDraft(draft, localDayIso(new Date()), currency) : null;
+  const today = localDayIso(new Date());
+  const now = currency ? readDraft(draft, today, currency) : null;
   const plan = now?.state === 'plan' ? now : null;
   const errors = now?.state === 'waiting' ? now.errors : {};
   const rate = draft.kind === 'yearly_rate';
@@ -239,6 +241,8 @@ export function GoalQuestion({ onNext }: { /** On to the next question. */ onNex
     onChange: (value: string) => change({ [name]: value }),
     error: (left.includes(name) ? errors[name] : undefined) ?? (name === 'target' && left.length === BOXES.length && !draft.target.trim() ? (rate ? 'Enter a yearly rate, like 8.' : 'Enter an amount, like 250,000.') : undefined),
     input: { autoComplete: 'off', onBlur: () => leave(name) },
+    // A yearly rate is the one box that is not money.
+    money: name !== 'target' || !rate,
     compact: true,
   });
 
@@ -301,7 +305,8 @@ export function GoalQuestion({ onNext }: { /** On to the next question. */ onNex
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
-        void save();
+        if (hasHalfDay(event.currentTarget)) setHalfDay(true);
+        else void save();
       }}
     >
       {held.currency === null ? (
@@ -315,7 +320,7 @@ export function GoalQuestion({ onNext }: { /** On to the next question. */ onNex
         {plan ? (
           <GoalAnswer plain plan={plan.plan} read={plan.read} />
         ) : (
-          <EmptyState icon={Flag} line={!currency ? 'Choose your currency to start' : rate ? 'Type a yearly rate and a date to see what it comes to' : 'Type a target and a date to see what it needs'} />
+          <EmptyState icon={Flag} line={!currency ? 'Choose your currency to start' : rate ? 'Enter a yearly rate and a date to see what it comes to' : 'Enter a target and a date to see what it needs'} />
         )}
         <fieldset disabled={!currency || busy} className="grid min-w-0 gap-[16px] px-[16px] pb-[16px]">
           <Segmented<GoalKind>
@@ -325,11 +330,24 @@ export function GoalQuestion({ onNext }: { /** On to the next question. */ onNex
             onChange={(kind) => kind !== draft.kind && change({ kind, target: '' })}
             options={[{ value: 'amount', label: 'An amount' }, { value: 'yearly_rate', label: 'A rate a year' }]}
           />
-          <div className="grid grid-cols-2 items-start gap-[12px]">
+          <div data-stack className="grid grid-cols-2 items-start gap-[12px]">
             <TextField label={rate ? 'Growth a year' : 'Target'} placeholder={rate ? 'e.g. 8%' : 'e.g. 120,000'} inputMode="decimal" {...box('target')} />
-            <TextField label="By" placeholder="e.g. Dec 2034" {...box('by')} />
+            <DayField
+              label="By"
+              value={draft.by}
+              {...goalDays(today)}
+              onChange={(by) => {
+                setHalfDay(false);
+                change({ by });
+              }}
+              onLeave={(half) => {
+                setHalfDay(half);
+                leave('by');
+              }}
+              error={halfDay ? HALF_DAY : left.includes('by') ? errors.by : undefined}
+            />
             <TextField label="Have now" placeholder="e.g. 5,000" inputMode="decimal" {...box('haveNow')} />
-            <TextField label="Add a month" placeholder="e.g. 400" inputMode="decimal" {...box('addMonthly')} />
+            <TextField label={<>Monthly <span className="text-small font-normal text-ink-3">(optional)</span></>} placeholder="e.g. 400" inputMode="decimal" {...box('addMonthly')} />
           </div>
         </fieldset>
         {plan ? (

@@ -22,6 +22,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from .domains import complete_insider_net
+
 MODEL_VERSION = "timing-network-reference-v1"
 
 # Timing states (ordered roughly by evidence momentum)
@@ -121,7 +123,7 @@ def _assess_network(features: dict) -> tuple[str, float | None, list[str]]:
     theme = features.get("theme_context") or {}
     government = features.get("government") or {}
     centrality = theme.get("supply_chain_centrality")
-    insider = sponsorship.get("insider_net_buy_usd")
+    insider = complete_insider_net(sponsorship)
     inst = sponsorship.get("institutional_ownership_change_pct")
     awards = government.get("award_count")
     if insider is None and inst is None and centrality is None and awards is None:
@@ -136,7 +138,7 @@ def _assess_network(features: dict) -> tuple[str, float | None, list[str]]:
         elif float(insider) > 0:
             score += 8.0
             notes.append("Modest insider net buying.")
-        else:
+        elif float(insider) < 0:
             score -= 10.0
             notes.append("Insiders are net sellers.")
     if inst is not None:

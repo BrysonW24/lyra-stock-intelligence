@@ -41,6 +41,17 @@ describe('what Lyra knows, in words', () => {
     );
   });
 
+  it('lists what a read is built around once it is saved, with the page that changes it', () => {
+    const prefs = { quietHoursEnabled: true, quietStart: '22:00', quietEnd: '07:00', schedule: null };
+    const saved = messageSection({ ...prefs, readTune: 'Cybersecurity, Chips \u00b7 headlines \u00b7 evening' }, 'account');
+    expect(saved.facts).toContainEqual({ label: 'Your read', value: 'Cybersecurity, Chips \u00b7 headlines \u00b7 evening' });
+    expect(saved.links).toContainEqual({ href: '/account/read', label: 'Edit your read' });
+    expect(holdsSomething(saved)).toBe(true);
+    const none = messageSection(prefs, 'account');
+    expect(none.facts.map((fact) => fact.label)).not.toContain('Your read');
+    expect(none.links).toHaveLength(2);
+  });
+
   it('says when a noticed interest lapses', () => {
     const profile = normaliseProfile({ noticed: [{ symbol: 'NVDA', at: '2026-12-01T00:00:00Z' }] }, Date.parse('2026-12-07T00:00:00Z'));
     const section = noticedSection({ profile }, 'device');

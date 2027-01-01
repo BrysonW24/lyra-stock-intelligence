@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
- * The app's loading screen as system-states.html draws it: the skeleton moment (one figure card and one list
- * in grey bars) under "Loading the page", and after eight seconds the watchdog as a blue notice with Reload.
+ * The app's loading screen as system-states-v3.html draws it: one figure card and one list in grey outlines, still,
+ * under "Loading the page", and after eight seconds the watchdog as a blue notice with Reload.
  */
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -14,28 +14,27 @@ afterEach(() => {
 });
 
 describe('the loading screen skeleton', () => {
-  it('draws one card and a four-row list in grey bars, hidden from a screen reader, under the one status line', () => {
+  it('draws one figure card and one list in grey outlines, hidden from a screen reader, under the one status line', () => {
     const { container } = render(<Loading />);
     const card = container.querySelector('[data-testid="loading-card"]')!;
     const list = container.querySelector('[data-testid="loading-list"]')!;
     expect(card.getAttribute('aria-hidden')).toBe('true');
     expect(list.getAttribute('aria-hidden')).toBe('true');
-    expect(list.querySelectorAll('li')).toHaveLength(4);
+    // A label, a figure and a tag; then a title and three rows.
+    expect(card.querySelectorAll('[data-skeleton]')).toHaveLength(3);
+    expect(list.querySelectorAll('[data-skeleton]')).toHaveLength(4);
     expect(screen.getByRole('status').compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByRole('main').getAttribute('aria-busy')).toBe('true');
   });
 
-  it('pulses the bars twice and holds them still when motion is reduced', () => {
+  it('holds every outline still, for everyone', () => {
     const { container } = render(<Loading />);
     const bars = [...container.querySelectorAll('[data-skeleton]')];
-    expect(bars.length).toBeGreaterThan(10);
-    for (const bar of bars) {
-      expect(bar.className).toContain('motion-safe:animate-[pulse_2s_cubic-bezier(0.4,0,0.6,1)_2]');
-      expect(bar.className).not.toMatch(/(^|\s)animate-pulse/);
-    }
+    expect(bars.length).toBeGreaterThan(6);
+    for (const bar of bars) expect(bar.className).not.toMatch(/animate-/);
   });
 
-  it('after the wait, adds the two sentences as a blue notice and one full-width Reload', () => {
+  it('after the wait, puts the two sentences in the line\'s place as a blue notice, with one full-width Reload', () => {
     vi.useFakeTimers();
     render(<Loading />);
     act(() => void vi.advanceTimersByTime(LOADING_PATIENCE_MS + 1));
@@ -44,6 +43,7 @@ describe('the loading screen skeleton', () => {
     // Sentences joins the last words with a no-break space, so compare with whitespace folded.
     expect(notice.textContent!.replace(/\s+/g, ' ')).toContain('Lyra may have just been updated.');
     expect(screen.getByRole('button', { name: 'Reload' }).className).toContain('w-full');
+    expect(screen.queryByText('Loading the page')).toBeNull();
   });
 });
 

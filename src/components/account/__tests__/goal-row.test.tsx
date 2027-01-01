@@ -68,9 +68,9 @@ describe('the goal row on Account', () => {
     expect(row().getAttribute('href')).toBe('/goal/set');
   });
 
-  it('tells someone signed out that a free account keeps it', () => {
+  it('offers someone signed out a goal, and leaves the free account to the button above it', () => {
     render(<GoalRow goal={{ state: 'signed_out' }} />);
-    expect(row().textContent).toContain('A free account keeps it');
+    expect(row().textContent).toBe('Your goalNot set yet');
     expect(row().getAttribute('href')).toBe('/goal/set');
   });
 

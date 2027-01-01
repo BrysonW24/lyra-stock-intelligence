@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { composeStory } from '../compose';
 import { crossoverForStory, readCrossovers } from '../crossovers';
-import { payloadForStory } from '../load';
+import { payloadForStory } from '../payload';
 import type { StoryInputs } from '../build-facts';
 
 const db = vi.hoisted(() => ({ client: vi.fn(), from: vi.fn(), select: vi.fn(), order: vi.fn(), limit: vi.fn() }));

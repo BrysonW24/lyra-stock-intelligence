@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { flatBlocks, fundCount, getThemeFacts, PARTS, sourcesOf, tileBlock, themesWithFacts, type Block, type Chart } from '@/lib/theme-facts';
-import { getTheme, getThemeCompanies } from '@/lib/world-radar';
+import { capitalAmount, getCapitalEvents, getTheme, getThemeCompanies } from '@/lib/world-radar';
 
 const everyBlock = (slug: string): Block[] => {
   const facts = getThemeFacts(slug)!;
@@ -8,10 +8,10 @@ const everyBlock = (slug: string): Block[] => {
 };
 const block = <K extends Block['kind']>(kind: K, slug = 'cybersecurity') => everyBlock(slug).filter((item): item is Extract<Block, { kind: K }> => item.kind === kind);
 
-describe('the themes with approved facts', () => {
-  it('is cybersecurity and quantum: robotics and semiconductors are not in yet', () => {
-    expect(themesWithFacts()).toEqual(['cybersecurity', 'quantum-computing']);
-    expect(getThemeFacts('robotics-automation')).toBeUndefined();
+describe('the themes with a facts file', () => {
+  it('is cybersecurity, quantum, semiconductors and robotics, and no other theme', () => {
+    expect(themesWithFacts()).toEqual(['cybersecurity', 'quantum-computing', 'semiconductors', 'robotics-automation']);
+    expect(getThemeFacts('nuclear-uranium')).toBeUndefined();
   });
 
   it.each(themesWithFacts())('%s: every source is a page that can be opened, with its date, and is used', (slug) => {
@@ -57,11 +57,19 @@ describe('what cybersecurity says matches its own figures', () => {
     for (const card of block('card')) {
       if (card.chart?.kind === 'bubbles') for (const group of card.chart.groups) for (const item of group.items) finished[item.name.split(',')[0]!] = group.finished;
     }
-    expect(finished).toEqual({ Zscaler: false, Varonis: false, Wiz: true, CyberArk: true, Armis: true });
+    expect(finished).toEqual({ Zscaler: false, Varonis: true, Wiz: true, CyberArk: true, Armis: true });
     const deals = getThemeFacts('cybersecurity')!.parts['money-going-in'].all!.blocks[0] as Extract<Block, { kind: 'rows' }>;
     for (const row of deals.rows) if (row.title in finished) expect(row.tag?.label, row.title).toBe(finished[row.title] ? 'Finished' : 'Not finished');
     const next = block('rows').find(({ title }) => title === "What's next")!;
     expect(next.rows.every((row) => row.when && !row.when.sure)).toBe(true);
+  });
+
+  it.each([['Wiz', 'ce-2026-03-google-wiz-completed'], ['CyberArk', 'ce-2026-02-panw-cyberark-completed']])('gives %s the price capital news gives it, in the chart and in the list', (name, id) => {
+    const paid = capitalAmount(getCapitalEvents('cybersecurity').find((event) => event.id === id)!.amountUsdM);
+    const drawn = block('card').flatMap(({ chart }) => (chart?.kind === 'bubbles' ? chart.groups.flatMap(({ items }) => [...items]) : [])).find((item) => item.name.startsWith(`${name},`))!;
+    const deals = getThemeFacts('cybersecurity')!.parts['money-going-in'].all!.blocks[0] as Extract<Block, { kind: 'rows' }>;
+    expect(deals.rows.find(({ title }) => title === name)!.value).toBe(paid);
+    expect([`US${drawn.text}`, `US$${drawn.value}B`]).toEqual([paid, paid]);
   });
 
   it("does not say the two ASX names are missing from Lyra's list once they are on it", () => {
@@ -122,5 +130,131 @@ describe('what quantum says matches its own figures', () => {
     expect(forecast!.range!.high).toBeLessThanOrEqual(forecast!.top);
     expect(cards.filter((card) => /trillion/i.test(JSON.stringify(card)))).toEqual([]);
     expect(block('notice', 'quantum-computing').some(({ title }) => title === '“Trillions” are not sales')).toBe(true);
+  });
+});
+
+describe('what semiconductors says matches its own figures', () => {
+  const slug = 'semiconductors';
+  const facts = getThemeFacts(slug)!;
+  const chart = <K extends Chart['kind']>(kind: K) => block('card', slug).flatMap((card) => (card.chart?.kind === kind ? [card.chart as Extract<Chart, { kind: K }>] : []));
+  const allFunds = (facts.parts.funds.all!.blocks[0] as Extract<Block, { kind: 'funds' }>).funds;
+
+  it("gives every company on Lyra's list a reason and a source, and the two ASX names are still not on it", () => {
+    const listed = getThemeCompanies(slug).map(({ symbol }) => symbol);
+    const [list] = block('app-list', slug);
+    expect(Object.keys(list!.reasons!).sort()).toEqual([...listed].sort());
+    expect(Object.values(list!.reasons!).every(({ why, from }) => why.length > 0 && from.length > 0)).toBe(true);
+    expect(listed.filter((symbol) => ['WBT.AX', 'BRN.AX'].includes(symbol))).toEqual([]);
+  });
+
+  it('works out each yearly rise and fall from the yearly sales it draws', () => {
+    const [years] = chart('years');
+    const [changes] = chart('changes');
+    const worked = years!.rows.slice(1).map(([year, value], at) => [year, Math.round((value / years!.rows[at]![1] - 1) * 100)]);
+    expect(changes!.rows).toEqual(worked);
+    expect(changes!.rows.filter(([, pct]) => pct < 0).map(([year]) => year)).toEqual([2019, 2023]);
+    // Sales of an unfinished year are never counted as a year.
+    expect(years!.rows.some(([year]) => year === years!.soFar!.year)).toBe(false);
+  });
+
+  it('draws the same shares in the picture as in the rows, in the same colours', () => {
+    const [shares] = chart('shares');
+    const [rows] = facts.parts['what-they-sell'].blocks.filter((item): item is Extract<Block, { kind: 'rows' }> => item.kind === 'rows');
+    expect(rows!.rows.map(({ title, value, slot, icon }) => [title, value, slot, icon])).toEqual(shares!.columns.flat().map(({ name, share, slot, icon }) => [name, `${share}%`, slot, icon]));
+  });
+
+  it('counts the funds each company is in the top five of, and their top fives, from the funds themselves', () => {
+    const [counts] = chart('counts');
+    expect([allFunds.length, fundCount(facts)]).toEqual([counts!.of, 12]);
+    const held = new Map<string, number>();
+    for (const { largest } of allFunds) for (const { name } of largest) held.set(name, (held.get(name) ?? 0) + 1);
+    // Everyone held as often as the last one drawn is drawn too, so nobody level with it is missing.
+    const least = Math.min(...counts!.rows.map(({ count }) => count));
+    expect(Object.fromEntries(counts!.rows.map(({ name, count }) => [name, count]))).toEqual(Object.fromEntries([...held].filter(([, count]) => count >= least)));
+    for (const fund of allFunds) expect(Math.abs(fund.largest.reduce((sum, { pct }) => sum + pct, 0) - fund.topFivePct!), fund.code).toBeLessThanOrEqual(1);
+    const memory = allFunds.find(({ code }) => code === 'DRAM')!.largest.slice(0, 3).reduce((sum, { pct }) => sum + pct, 0);
+    expect(Math.round(memory)).toBe(75);
+  });
+
+  it("keeps a bad year beside memory's good one, on the tile too", () => {
+    const [swing] = chart('swing');
+    const memory = block('spread', slug)[0]!.rows.find(({ name }) => name === 'Memory')!;
+    expect(memory.dots.filter(({ company }) => company === 'SK hynix').map(({ kept }) => kept).sort((a, b) => a - b)).toEqual(swing!.rows.map(({ value }) => value));
+    const tile = tileBlock(facts.parts['where-the-money-is']);
+    expect(tile?.kind === 'card' && tile.chart).toBe(swing);
+  });
+
+  it('never calls an agreed deal finished, or a licence a purchase, and draws no won as dollars', () => {
+    const [bubbles] = chart('bubbles');
+    expect(bubbles!.groups.map(({ name, finished, slot, items }) => [name, finished, slot, items.length])).toEqual([['Agreed, not finished', false, undefined, 3], ['Finished', true, undefined, 3], ['A licence, not the company', true, 7, 1]]);
+    const spent = chart('bars').find(({ rows }) => rows.some(({ name }) => name === 'TSMC') && rows.some(({ name }) => name === 'Intel'))!;
+    expect(spent.rows.every(({ text }) => text.startsWith('US$'))).toBe(true);
+  });
+
+  it('gives Ansys the price capital news gives it', () => {
+    const paid = capitalAmount(getCapitalEvents(slug).find((event) => event.id === 'ce-2025-07-synopsys-ansys-close')!.amountUsdM);
+    const drawn = chart('bubbles')[0]!.groups.flatMap(({ items }) => [...items]).find(({ name }) => name === 'Ansys')!;
+    expect([`US${drawn.text}`, `US$${drawn.value}B`]).toEqual([paid, paid]);
+  });
+
+  it('starts the five-year range at the lowest guess still standing, not at an older one', () => {
+    const standing = chart('guesses')[0]!.guesses.filter(({ older }) => !older).map(({ value }) => value);
+    const five = block('spans', slug)[0]!.spans.find(({ label }) => label === '5 years')!;
+    expect(five.value).toBe(`${Math.min(...standing).toFixed(1)} to ${Math.max(...standing).toFixed(1)}T`);
+  });
+});
+
+describe('what robotics says matches its own figures', () => {
+  const slug = 'robotics-automation';
+  const facts = getThemeFacts(slug)!;
+  const chart = <K extends Chart['kind']>(kind: K) => block('card', slug).flatMap((card) => (card.chart?.kind === kind ? [card.chart as Extract<Chart, { kind: K }>] : []));
+  const number = (words: string) => Number(words.replace(/[^0-9.]/g, ''));
+
+  it("gives every company on Lyra's list a reason and a source", () => {
+    const [list] = block('app-list', slug);
+    expect(Object.keys(list!.reasons!).sort()).toEqual(getThemeCompanies(slug).map(({ symbol }) => symbol).sort());
+  });
+
+  it('draws one square for every 7,000 robots, in the picture and beside each row', () => {
+    const [crowd] = chart('crowd');
+    const [rows] = facts.parts['what-they-sell'].blocks.filter((item): item is Extract<Block, { kind: 'rows' }> => item.kind === 'rows');
+    const squares = Object.fromEntries(rows!.rows.map(({ title, value }) => [title, Math.round(number(value!) / 7000)]));
+    expect([crowd!.many.count, crowd!.few.count]).toEqual([squares['Factory arms'], squares.Humanoids]);
+    for (const row of rows!.rows) if (row.squares) expect(row.squares, row.title).toBe(squares[row.title]);
+    // Factory robots are a full count and the rest a sample, so no row is ever given a share.
+    expect(rows!.rows.some(({ value }) => value!.includes('%'))).toBe(false);
+  });
+
+  it('works out the growth it draws from the yearly robots, and marks only the forecasts as forecasts', () => {
+    const [years] = chart('years');
+    const [growth] = chart('growth');
+    const at = (year: number) => years!.rows.find(([named]) => named === year)![1];
+    // IFR's forecast: 655,000 in 2026 and 806,000 in 2029.
+    const worked = [at(2025) / at(2024) - 1, 655 / at(2025) - 1, (806 / 655) ** (1 / 3) - 1].map((share) => Math.round(share * 100));
+    expect(growth!.rows.map(({ pct }) => pct)).toEqual(worked);
+    expect(growth!.rows.map(({ forecast }) => Boolean(forecast))).toEqual([false, true, true]);
+  });
+
+  it('says every buyer is counted, the unknown ones too, and how far apart the guesses are', () => {
+    expect(chart('split')[0]!.parts.reduce((sum, { share }) => sum + share, 0)).toBe(100);
+    const values = chart('guesses')[0]!.guesses.map(({ value }) => value);
+    expect(Math.floor(Math.max(...values) / Math.min(...values) / 10) * 10).toBe(40);
+  });
+
+  it('keeps the ABB sale unfinished wherever it is drawn or written', () => {
+    const items = chart('timeline')[0]!.lanes.flatMap((lane) => lane.items);
+    expect(items.filter(({ finished }) => finished === false).map(({ name }) => name)).toEqual(['SoftBank for ABB robots, not finished']);
+    const all = flatBlocks(facts.parts['money-going-in'].all!.blocks).flatMap((item) => (item.kind === 'rows' ? item.rows : []));
+    expect(all.filter(({ title }) => title.includes('SoftBank')).map(({ tag }) => tag?.label)).toEqual(['Not finished']);
+    // The biggest is the biggest in the longer list too.
+    expect(all.find(({ title }) => title === 'Waymo')!.value).toBe('$16B');
+  });
+
+  it('names 16 people at 15 companies, counts 11 funds, and adds each top five up', () => {
+    const people = facts.parts['who-runs-them'].all!.blocks.flatMap((item) => (item.kind === 'people' ? item.people : []));
+    expect([people.length, new Set(people.map(({ company }) => company)).size, fundCount(facts)]).toEqual([16, 15, 11]);
+    const funds = facts.parts.funds.all!.blocks.flatMap((item) => (item.kind === 'funds' ? item.funds : []));
+    expect(funds.filter(({ exchange }) => exchange === 'ASX')).toHaveLength(3);
+    for (const { code, largest, topFivePct } of funds) if (topFivePct) expect(Math.abs(largest.reduce((sum, { pct }) => sum + pct, 0) - topFivePct), code).toBeLessThanOrEqual(1);
   });
 });

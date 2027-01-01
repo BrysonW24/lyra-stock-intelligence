@@ -155,6 +155,20 @@ describe('the read for one company\'s page', () => {
     expect(up.mock.calls).toHaveLength(asked);
   });
 
+  it('keeps each quarter as first reported beside the newest, and reads a copy kept from before that once more', async () => {
+    const got = await readCompanyMoney('KSTL', { nowMs: NOW, fetchImpl: sec() });
+    const pairs = got.state === 'ok' ? got.money?.pairs : undefined;
+    expect(pairs?.at(-1)).toMatchObject({ periodEnd: '2026-09-30', sales: { first: { value: 600 }, newest: { value: 600 } } });
+    const key = [...store.keys()].find((name) => name.startsWith('sec:quarters'))!;
+    const { pairs: _pairs, ...old } = store.get(key) as Record<string, unknown>;
+    store.set(key, old);
+    const up = sec();
+    expect(await readCompanyMoney('KSTL', { nowMs: NOW + 1, fetchImpl: up })).toMatchObject({ money: { pairs } });
+    const asked = up.mock.calls.length;
+    await readCompanyMoney('KSTL', { nowMs: NOW + 2, fetchImpl: up });
+    expect(up.mock.calls).toHaveLength(asked);
+  });
+
   it('says why there is nothing, and never asks the SEC about a stock listed elsewhere', async () => {
     const fetchImpl = sec(() => new Response('', { status: 404 }));
     expect(await readCompanyMoney('KSTL.AX', { nowMs: NOW, fetchImpl })).toEqual({ state: 'elsewhere', symbol: 'KSTL.AX' });

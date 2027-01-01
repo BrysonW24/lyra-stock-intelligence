@@ -83,7 +83,16 @@ for (const width of [320, 375, 430, 1280]) {
     await expect(card.getByText('could not be read just now.')).toBeVisible();
     await expect(card.locator('[data-kept-room]')).toHaveCount(0);
     expect(await height(), 'it is as short as what it says').toBeLessThan(waiting - 150);
-    const under = await card.evaluate((node) => node.getBoundingClientRect().bottom - Math.max(...[...node.querySelectorAll('p')].map((words) => words.getBoundingClientRect().bottom)));
-    expect(under, "nothing under its last words but the card's own edge").toBeLessThanOrEqual(20);
+    // Its words, then the one button under them, and no gap before it or after it.
+    const again = card.getByRole('button', { name: 'Try again' });
+    await expect(again).toBeVisible();
+    const { gap, under } = await again.evaluate((button) => {
+      const node = button.closest('[data-against-index]')!;
+      const words = Math.max(...[...node.querySelectorAll('p')].map((line) => line.getBoundingClientRect().bottom));
+      return { gap: button.getBoundingClientRect().top - words, under: node.getBoundingClientRect().bottom - button.getBoundingClientRect().bottom };
+    });
+    expect(gap, 'the button is under the last words, with no hole between').toBeGreaterThanOrEqual(0);
+    expect(gap, 'the button is under the last words, with no hole between').toBeLessThanOrEqual(20);
+    expect(under, "nothing under the button but the card's own edge").toBeLessThanOrEqual(20);
   });
 }

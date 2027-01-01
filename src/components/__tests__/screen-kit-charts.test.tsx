@@ -109,6 +109,16 @@ describe('ChartKeys', () => {
     expect(classOf(screen.getByText('NVDA'))).toContain('text-ink');
   });
 
+  it('gives a plain dark part and the rest their own colours on the bar and beside it, with the names plain', () => {
+    const { container } = render(<><SplitBar label="48 ranked, 113 not" parts={[{ name: 'Ranked', share: 48, tone: 'ink' }, { name: 'Not ranked', share: 113, tone: 'rest' }]} /><ChartKeys label="Ranked or not" keys={[{ name: 'Ranked', slot: 'ink' }, { name: 'Not ranked', slot: 'rest' }]} /></>);
+    const items = within(screen.getByRole('list', { name: 'Ranked or not' })).getAllByRole('listitem');
+    for (const [place, colour] of ['bg-ink-2', 'bg-line-strong'].entries()) {
+      expect(classOf(container.querySelectorAll('[data-part]')[place])).toContain(colour);
+      expect(classOf(items[place]?.firstElementChild)).toContain(colour);
+    }
+    expect(classOf(screen.getByText('Ranked'))).not.toContain('font-semibold');
+  });
+
   it('draws nothing with no names', () => {
     const { container } = render(<ChartKeys label="None" keys={[]} />);
     expect(container.firstChild).toBeNull();
@@ -121,6 +131,13 @@ describe('MoveBars', () => {
     { name: 'CBA.AX', value: 150, text: '+A$150', slot: 0 },
     { name: 'BHP.AX', value: -100, text: '-A$100', slot: 3 },
   ];
+
+  it('wraps a name and never cuts it when told to keep it whole', () => {
+    render(<MoveBars whole words label="Outcomes" rows={[{ name: 'Bear -12.5%', value: -2, text: '-$146' }]} />);
+    const name = screen.getByText('Bear -12.5%');
+    expect(name.className).toContain('break-words');
+    expect(name.className).not.toContain('truncate');
+  });
 
   it('keeps the full words of a name too long for its 84px', () => {
     render(<MoveBars label="Moves" rows={[{ name: 'Northwind Robotics Holdings', value: 2, text: '+2%' }]} />);
@@ -137,6 +154,15 @@ describe('MoveBars', () => {
     expect(classOf(items[2]?.querySelector('[data-bar]'))).toContain('bg-negative');
     expect(classOf(screen.getByText('+A$300'))).toContain('text-positive');
     expect(classOf(screen.getByText('-A$100'))).toContain('text-negative');
+  });
+
+  it('puts a mark before a name and tints the one row the others are set against', () => {
+    render(<MoveBars label="Moves" rows={[{ name: 'NVDA', value: 2, text: '+2%', lead: <i data-testid="mark" /> }, { name: 'AMD', value: 1, text: '+1%', picked: true }]} />);
+    const [first, second] = screen.getAllByRole('listitem');
+    expect(within(first!).getByTestId('mark')).toBeTruthy();
+    expect(first!.hasAttribute('data-picked')).toBe(false);
+    expect(second!.hasAttribute('data-picked')).toBe(true);
+    expect(classOf(second)).toContain('bg-blue-tint');
   });
 
   it('keeps every bar on one scale, so a bar half the size is half as long', () => {

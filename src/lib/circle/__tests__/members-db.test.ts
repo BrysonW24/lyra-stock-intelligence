@@ -10,6 +10,7 @@ function fakeRedis(): RedisCommand {
   const set = (key: string) => sets.get(key) ?? sets.set(key, new Set()).get(key)!;
   return async ([verb, key, value]) => {
     const k = String(key);
+    if (verb === 'MGET') return [key, value].filter(Boolean).map((item) => strings.get(String(item)) ?? null);
     if (verb === 'GET') return strings.get(k) ?? null;
     if (verb === 'SET') strings.set(k, String(value));
     if (verb === 'DEL') strings.delete(k);

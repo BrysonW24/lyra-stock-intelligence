@@ -585,6 +585,23 @@ def test_run_honours_force_quiet_hours_and_the_knobs(harness, monkeypatch):
     assert ab.run(now=EARLY) == 0 and len(harness.research_calls) == 2, "force also ignores the ledger"
 
 
+def test_a_chat_on_scheduled_briefings_only_gets_no_operator_or_subscriber_copy(harness):
+    harness.db["user_alert_preferences"] = [{"user_id": "user-1", "frequency": "briefings_only"}]
+    harness.db["telegram_chat_proofs"] = [{"user_id": "user-1", "chat_id": "chat-1"}, {"user_id": "user-1", "chat_id": "777"}]
+    harness.db["briefing_subscribers"] = [
+        {"id": "sub-1", "token": "t1", "channel": "telegram", "telegram_chat_id": "777", "topics": [], "holdings": [], "status": "active", "sent_count": 0},
+        {"id": "sub-2", "token": "t2", "channel": "telegram", "telegram_chat_id": "888", "topics": [], "holdings": [], "status": "active", "sent_count": 0},
+    ]
+    assert ab.run(now=EVENING) == 0
+    assert {copy["chat_id"] for copy in harness.sent} == {"888"}
+    assert len(harness.dispatched) == 2, "the app's router still decides for each account"
+
+
+def test_a_late_run_waits_out_quiet_hours_without_paying_for_research(harness):
+    assert ab.run(now=EVENING + timedelta(hours=2)) == 0
+    assert harness.research_calls == [] and harness.sent == [] and harness.dispatched == []
+
+
 def test_run_is_a_no_op_without_the_flag_or_a_destination(harness, monkeypatch):
     harness.settings_overrides["enable_ai_briefing"] = False
     assert ab.run(now=EVENING) == 0 and harness.research_calls == []

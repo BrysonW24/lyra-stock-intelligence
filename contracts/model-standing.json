@@ -1,0 +1,11 @@
+{
+  "about": "Whether each model may put companies in order. After a failed reading (lyra-evals/MODEL-REGISTRY.md, 'When a model or ranking loses its place') set `stopped` to the day it failed, as {\"on\": \"YYYY-MM-DD\"}. From the next deploy that model lists and orders nothing. Only the owner's decision sets it back to null. The result itself stays in the record.",
+  "models": {
+    "emerging-winner": {
+      "stopped": null
+    },
+    "company-ranking": {
+      "stopped": null
+    }
+  }
+}

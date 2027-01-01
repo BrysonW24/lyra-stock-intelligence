@@ -64,6 +64,8 @@ interface SaveBeatOptions {
   demoTour: boolean;
   /** Holdings already added by an earlier attempt, so a retry does not add them twice. */
   added: Set<string>;
+  /** The id each holding was first sent with. Another try sends it again, so one whose answer was lost is not saved twice. */
+  sentAs?: Map<string, string>;
   /**
    * The Money or Alerts question was left exactly as it opened on a saved answer (or on one that
    * could not be read): nothing is written, so Continue cannot put blanks or defaults over it.
@@ -92,7 +94,7 @@ async function post(url: string, body: unknown, duplicatePattern?: RegExp): Prom
   }
 }
 
-async function saveToAccount(beat: Beat, state: OnboardingState, { added, cleared = [] }: SaveBeatOptions, onKept?: (status: string) => void): Promise<string[]> {
+async function saveToAccount(beat: Beat, state: OnboardingState, { added, sentAs = new Map(), cleared = [] }: SaveBeatOptions, onKept?: (status: string) => void): Promise<string[]> {
   if (beat === 'profile' || beat === 'capital' || beat === 'alerts' || beat === 'strategy') {
     const result = await syncOperatorProfile(beat === 'profile' ? state.profile : undefined, undefined, {
       capital: beat === 'capital' ? { ...state.capital, ...Object.fromEntries(cleared.map((figure) => [figure, null])) } : undefined,
@@ -152,7 +154,10 @@ async function saveToAccount(beat: Beat, state: OnboardingState, { added, cleare
     if (added.has(symbol)) continue;
     // No duplicate tolerance: the lot index also covers removed rows, so a refusal can mean the
     // holding is not in the book.
+    const id = sentAs.get(symbol) ?? crypto.randomUUID();
+    sentAs.set(symbol, id);
     const ok = await post('/api/portfolio', {
+      id,
       symbol,
       quantity: holding.quantity,
       // A blank price is sent as no price: the account keeps the holding with no cost saved. Left
@@ -196,12 +201,18 @@ function saveToDevice(beat: Beat, state: OnboardingState, demoTour: boolean): st
   }
   if (beat === 'markets') {
     if (state.capTiers) saveDeviceProfile({ capTiers: state.capTiers });
-    const typed = typedMarketTickers(state).map((symbol) => ({ symbol }));
-    if (typed.length > 0 && !saveLocalWatchlist(merged(loadLocalWatchlist(), typed))) return ['your watchlist on this device'];
+    // A ticker already watched here is left alone: a bare name would replace its level, score and note.
+    const kept = loadLocalWatchlist();
+    const watched = new Set(kept.map((w) => w.symbol));
+    const typed = typedMarketTickers(state).filter((symbol) => !watched.has(symbol)).map((symbol) => ({ symbol }));
+    if (typed.length > 0 && !saveLocalWatchlist(merged(kept, typed))) return ['your watchlist on this device'];
   }
   if (beat === 'watchlist' && state.watchlist.length > 0) {
-    const entered = state.watchlist.map((w) => ({ symbol: w.symbol, targetBuyPrice: w.targetBuyPrice, notes: w.notes }));
-    if (!saveLocalWatchlist(merged(loadLocalWatchlist(), entered))) return ['your watchlist on this device'];
+    // This step shows the saved level, so an emptied box clears it. It never shows the score, so that is kept.
+    const kept = loadLocalWatchlist();
+    const score = new Map(kept.map((w) => [w.symbol, w.targetSignalScore]));
+    const entered = state.watchlist.map((w) => ({ symbol: w.symbol, targetBuyPrice: w.targetBuyPrice, targetSignalScore: score.get(upper(w.symbol)), notes: w.notes }));
+    if (!saveLocalWatchlist(merged(kept, entered))) return ['your watchlist on this device'];
   }
 
   const summary = loadOnboardingSummary() ?? { onboarded: true, tradedBefore: 'yes', portfolioCount: 0, watchlistCount: 0 };

@@ -3,6 +3,7 @@ import { runPaperBotCommand } from '@/lib/trading/paper-bot-commands';
 import type { AiCreds } from '@/lib/ai/run-agent';
 import { proposalCredentials } from '@/lib/trading/proposal-credentials';
 import { guardAiRoute } from '@/lib/api/ai-guard';
+import { answerWithBook, practiceRequestLimit } from '@/lib/trading/device-book';
 import { alertOwner, SIGN_IN_UNREAD } from '@/lib/trading/paper-account-repo';
 
 export const dynamic = 'force-dynamic';
@@ -12,6 +13,8 @@ interface CommandBody {
   ai?: AiCreds;
   /** The draft this page holds from an earlier command, signed by the server. */
   draft?: unknown;
+  /** The practice trades this browser keeps, on a site with no accounts. */
+  book?: unknown;
 }
 
 /**
@@ -20,7 +23,7 @@ interface CommandBody {
  * and a draft waiting for approval is held, signed, by the page that made it.
  */
 export async function POST(req: NextRequest) {
-  const guard = await guardAiRoute<CommandBody>(req, { scope: 'paper-bot' });
+  const guard = await guardAiRoute<CommandBody>(req, { scope: 'paper-bot', maxBytes: practiceRequestLimit() });
   if (!guard.ok) return guard.response;
 
   const line = typeof guard.body.line === 'string' ? guard.body.line : '';
@@ -32,6 +35,6 @@ export async function POST(req: NextRequest) {
   // The draft is signed for this identity; alerts.owner scopes the notification feed.
   const alerts = await alertOwner(guard);
   if (alerts === 'unread') return NextResponse.json({ ok: false, kind: 'error', lines: [SIGN_IN_UNREAD] });
-  const result = await runPaperBotCommand(line, creds, guard.identity, alerts.owner, guard.body.draft);
-  return NextResponse.json(result);
+  const { owner } = alerts;
+  return answerWithBook(guard.body.book, async () => NextResponse.json(await runPaperBotCommand(line, creds, guard.identity, owner, guard.body.draft)));
 }

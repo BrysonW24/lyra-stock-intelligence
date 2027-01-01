@@ -83,7 +83,8 @@ describe('how should it buy?', () => {
     expect(screen.getByText('Buys now, at the latest price.')).toBeTruthy();
     expect(screen.getByText('Waits, then buys at your price or less.')).toBeTruthy();
     expect(screen.getByText(/^Prices: Yahoo Finance, .*close$/)).toBeTruthy();
-    expect(screen.queryByText(/sell|short|stop/i)).toBeNull();
+    // Selling is the other side of the switch (sell-ticket.test.tsx). A short is not offered until it works.
+    expect(screen.queryByText(/sells|short|stop/i)).toBeNull();
   });
 });
 
@@ -100,7 +101,7 @@ describe('the limit ticket', () => {
     expect(sent.map(({ action }) => action)).toEqual(['offer']);
   });
 
-  it.each([['195', 'This is above the price, so pick Market to buy now.'], ['190', 'This is the price now, so pick Market to buy now.'], ['abc', 'Enter a price.']])('does not place %s, and says why', async (typed, why) => {
+  it.each([['195', 'This is above the price, so pick Market instead.'], ['190', 'This is the price now, so pick Market instead.'], ['abc', 'Enter a price.']])('does not place %s, and says why', async (typed, why) => {
     await ticket(typed);
     expect(screen.getByText(why)).toBeTruthy();
     expect(button('Fix your price first')).toHaveProperty('disabled', true);
@@ -157,7 +158,7 @@ describe('the limit ticket', () => {
     fireEvent.click(button('Place the pretend order')!);
     expect(await screen.findByText('US$179.00')).toBeTruthy();
     expect(screen.getByText('No order was placed because the share is now at your price or under it.')).toBeTruthy();
-    expect(screen.getByText('This is above the price, so pick Market to buy now.')).toBeTruthy();
+    expect(screen.getByText('This is above the price, so pick Market instead.')).toBeTruthy();
     expect(sent.filter(({ action }) => action === 'place')).toHaveLength(1);
   });
 
@@ -283,5 +284,32 @@ describe("an order's own screen", () => {
     expect(screen.getByText(/No prices for Tue 15 Dec\./)).toBeTruthy();
     expect(button('Try again')).toBeTruthy();
     expect(button('Cancel the pretend order')).toBeTruthy();
+  });
+});
+
+describe('the company before a kind is picked', () => {
+  const accounts = (on: boolean) => {
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', on ? 'https://example.supabase.co' : '');
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', on ? 'test-anon-key' : '');
+  };
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('does not say a price is missing on a copy with no accounts, where none was asked for', async () => {
+    accounts(false);
+    replies.offer = [{ body: { ok: false, wait: true, reason: 'A waiting order is kept in an account, and this copy of Lyra has none.' } }];
+    await picker();
+    expect(await screen.findByText('Price not read yet')).toBeTruthy();
+    expect(screen.queryByText('No price read')).toBeNull();
+  });
+
+  it.each([
+    ['did not come', { status: 500, body: { ok: false, reason: 'Lyra could not read a price just now, so try again.' } }],
+    ['is too old to try', { body: { ok: false, wait: true, reason: 'The latest price Lyra has for this is from 26 Oct, so it can’t be tried yet.' } }],
+  ])('says so when a price was asked for and %s', async (_, reply) => {
+    accounts(true);
+    replies.offer = [reply];
+    await picker();
+    expect(await screen.findByText('No price read')).toBeTruthy();
+    expect(screen.queryByText('Price not read yet')).toBeNull();
   });
 });

@@ -85,6 +85,35 @@ describe('usaspending · normaliseAward', () => {
 });
 
 describe('usaspending · fetchAwardsForRecipient', () => {
+  it('deduplicates linked contracts before the cap, withholding an unordered revision even below the cap', async () => {
+    const first = { ...SAMPLE_ROW, generated_internal_id: 'CONT_AWD_ABC' };
+    const second = { ...SAMPLE_ROW, 'Award ID': 'B', 'Award Amount': 50_000, generated_internal_id: 'CONT_AWD_DEF' };
+    const rows = [first, { ...first }, second, { ...first, 'Award Amount': 40_000 }];
+    const awards = await fetchAwardsForRecipient(LUNR, { fetchImpl: fakeFetch(rows), limit: 2 });
+    expect(awards).toHaveLength(2);
+    expect(awards[0]).toMatchObject({ amountIssue: 'conflict', amountUsd: null });
+    expect(awards[1]).toMatchObject({ amountUsd: 50_000 });
+  });
+
+  it('uses the award ID when the source has no record link, never grouping by a shared front page', async () => {
+    const rows = [SAMPLE_ROW, { ...SAMPLE_ROW, 'Award Amount': 12 }, { ...SAMPLE_ROW, 'Award ID': 'OTHER' }];
+    const awards = await fetchAwardsForRecipient(LUNR, { fetchImpl: fakeFetch(rows), limit: 2 });
+    expect(awards.map((row) => row.amountUsd)).toEqual([null, 118_400_000]);
+    expect(awards[0]?.amountIssue).toBe('conflict');
+  });
+
+  it('keeps the record link and withholds a disputed amount when the other copy shows zero and lacks a link', async () => {
+    const linked = { ...SAMPLE_ROW, generated_internal_id: 'CONT_AWD_ABC' };
+    const zero = { ...SAMPLE_ROW, 'Award Amount': 0 };
+    for (const rows of [[linked, zero], [zero, linked]]) {
+      const awards = await fetchAwardsForRecipient(LUNR, { fetchImpl: fakeFetch(rows) });
+      expect(awards).toHaveLength(1);
+      expect(awards[0]).toMatchObject({
+        amountIssue: 'conflict', amountUsd: null, source: { url: 'https://www.usaspending.gov/award/CONT_AWD_ABC' },
+      });
+    }
+  });
+
   it('returns normalised awards on success, dropping zero-amount rows', async () => {
     const rows = [SAMPLE_ROW, { ...SAMPLE_ROW, 'Award ID': 'ZERO', 'Award Amount': 0 }];
     const awards = await fetchAwardsForRecipient(LUNR, { fetchImpl: fakeFetch(rows) });

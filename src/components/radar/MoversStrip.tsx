@@ -2,9 +2,8 @@
 
 import { ChevronDown } from 'lucide-react';
 import { useId, useMemo, useState, type CSSProperties } from 'react';
-import { names } from '@/lib/market/heat-words';
 import { ENOUGH_NAMES, moversStrip, moversWords, ownLabels, pastWords, type Mover, type OwnLabel } from '@/lib/market/movers';
-import { formatMove, type MoveSide } from '@/lib/updates/flat-band';
+import { FLAT_BAND_PCT, formatMove, type MoveSide } from '@/lib/updates/flat-band';
 import type { SignalRow } from '@/types/scanner';
 
 const FILL: Record<MoveSide, string> = { up: 'bg-positive', down: 'bg-negative', flat: 'bg-ink-3' };
@@ -64,10 +63,10 @@ export function MoversStrip({ signals, own, waits }: { signals: readonly SignalR
       </section>
     );
   }
-  const { total, up, down, flat, unread, dots, end, past, middle, middleAt, tallest } = strip;
+  const { total, up, down, flat, unread, unreadNames, dots, end, past, middle, middleAt, tallest } = strip;
   const { day, source } = moversWords(signals);
   const mine = dots.filter((dot) => own.has(dot.symbol)).sort((a, b) => Math.abs(b.move) - Math.abs(a.move) || a.symbol.localeCompare(b.symbol));
-  const aside = [...(flat ? [`${flat} did not move`] : []), ...(unread ? [`${names(unread)} not read`] : [])].join(' · ');
+  const counts = [`${total} scanned`, flat && `${flat} flat`, unread && `${unread} unread`].filter(Boolean).join(' · ');
   const off = pastWords(past);
   return (
     <section aria-label="Movers strip" data-movers className="terminal-panel min-w-0 overflow-hidden rounded-panel [container-type:inline-size]">
@@ -83,6 +82,7 @@ export function MoversStrip({ signals, own, waits }: { signals: readonly SignalR
             {/* The source is never only behind the press. A wide card has its full line below. */}
             <p className="text-small leading-[16px] text-ink-3 [@container_(min-width:640px)]:hidden">Yahoo</p>
           </div>
+          <p className="text-small leading-[16px] text-ink-2">{counts}</p>
         </div>
         <button type="button" aria-expanded={open} aria-controls={more} aria-label="More about the Movers strip" onClick={() => setOpen(!open)} className="grid h-[44px] w-[44px] shrink-0 place-items-center rounded-control text-ink-3 [@container_(min-width:640px)]:hidden">
           <ChevronDown aria-hidden size={16} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
@@ -93,7 +93,7 @@ export function MoversStrip({ signals, own, waits }: { signals: readonly SignalR
       <div className={`px-[24px] ${open ? '' : 'max-[359px]:hidden'} [--dot:min(5px,var(--pitch))] [--pitch:min(5.2px,calc(42px/var(--rows)))] [@container_(min-width:640px)]:[--dot:8px] [@container_(min-width:640px)]:[--pitch:9px]`} style={{ '--rows': tallest + 1 } as CSSProperties}>
         <div
           role="img"
-          aria-label={`${up} names rose, ${down} fell${flat ? ` and ${flat} did not move` : ''}. The middle move was ${formatMove(middle)}.`}
+          aria-label={`${up} names rose, ${down} fell, ${flat} flat, ${unread} unread. The middle move was ${formatMove(middle)}.`}
           className={`relative mx-auto max-w-[640px] ${open ? 'pb-[46px] pt-[34px]' : 'pb-[20px] pt-[6px]'} [@container_(min-width:640px)]:pb-[46px] [@container_(min-width:640px)]:pt-[34px]`}
         >
           <div className="relative h-[42px] border-b border-line-strong [@container_(min-width:640px)]:h-[calc(var(--pitch)*max(10,var(--rows)))]">
@@ -129,7 +129,9 @@ export function MoversStrip({ signals, own, waits }: { signals: readonly SignalR
       <div id={more} hidden={!open} className={AWIDE}>
         <Own mine={mine} waits={waits} />
         {off ? <p className="px-[16px] pb-[8px] text-sub text-ink-2">{off}</p> : null}
-        <p className="px-[16px] pb-[8px] text-sub text-ink-2">{`Each dot is one of the ${total} names Lyra scans, placed by its day's move.${aside ? ` ${aside}.` : ''}`}</p>
+        <p className="px-[16px] pb-[8px] text-sub text-ink-2">Each dot shows one measured move.</p>
+        {unread > 0 && <p className="px-[16px] pb-[8px] text-sub text-ink-2">{`No move was read for ${unreadNames.join(', ')}.`}</p>}
+        {flat > 0 && <p className="px-[16px] pb-[8px] text-sub text-ink-2">{`Moves under ${FLAT_BAND_PCT}% either way count as flat.`}</p>}
         <p className="px-[16px] pb-[12px] text-small text-ink-3">{source}</p>
       </div>
     </section>

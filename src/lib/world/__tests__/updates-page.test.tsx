@@ -17,9 +17,14 @@ vi.mock('@/components/AppShell', () => ({ AppShell: ({ children }: { children: R
 vi.mock('@/lib/data', () => ({
   getDashboardData: async () => ({ generatedFrom: 'demo', mode: 'demo', signals: [], alerts: [], tickers: [], portfolio: [], watchlist: [], signalChanges: [], scoreHistory: [] }),
 }));
+vi.mock('@/lib/updates/saved-read', () => ({ loadLatestReadCopy: async () => null }));
 vi.mock('@/lib/updates/store', () => ({ updatesAvailable: () => true, loadLatestRead: async () => { if (store.away) throw new Error('store away'); return fixtures.read; }, loadFacts: async () => null }));
-const briefingRead = vi.hoisted(() => ({ status: 'empty' as 'empty' | 'failed' }));
-vi.mock('@/lib/briefing-live', () => ({ readLatestBriefing: async () => ({ status: briefingRead.status }) }));
+const briefingRead = vi.hoisted(() => ({ status: 'empty' as 'empty' | 'failed' | 'stored' }));
+vi.mock('@/lib/briefing-live', () => ({
+  readLatestBriefing: async () => briefingRead.status === 'stored'
+    ? { status: 'stored', briefing: { date: '2026-10-24' } }
+    : { status: briefingRead.status },
+}));
 vi.mock('@/lib/world/fetch', () => ({ getWorldSnapshot: () => new Promise(() => undefined) }));
 
 import UpdatesPage from '@/app/updates/page';
@@ -62,6 +67,45 @@ describe('the Updates page', () => {
     const card = (readView!.props as { worth: (view: SessionView) => ReactElement }).worth(view);
     const { fallback, children } = card.props as { fallback: ReactElement; children: ReactElement };
     for (const drawn of [fallback, children]) expect((drawn.props as { label?: ReactElement }).label?.type).toBe(ScoreLabel);
+  });
+
+  it('links to the last available edition even when a newer briefing cannot be ruled out', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2026-12-28T01:00:00Z'));
+      briefingRead.status = 'stored';
+      const rows = findAll((await UpdatesPage()) as ReactElement, (element) => element.type === PlainRow);
+      expect(rows.map((row) => row.props)).toContainEqual(expect.objectContaining({
+        name: 'Evening briefing', second: 'Last available · Sat 24 Oct', href: '/briefing',
+      }));
+    } finally {
+      briefingRead.status = 'empty';
+      vi.useRealTimers();
+      forgetLastReadForTests();
+    }
+  });
+
+  it('does not redate the available edition or market close when a refresh fails across Sydney midnight', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const before = '2026-12-27T12:59:55.000Z';
+    try {
+      forgetLastReadForTests();
+      vi.setSystemTime(new Date(before));
+      briefingRead.status = 'stored';
+      await UpdatesPage();
+      store.away = true;
+      vi.setSystemTime(new Date('2026-12-27T13:00:05.000Z'));
+      const page = (await UpdatesPage()) as ReactElement;
+      const [market] = findAll(page, (element) => element.type === MarketReadView);
+      expect(market!.props).toMatchObject({ read: { session: '2026-11-17' }, failed: { lastGoodAt: before } });
+      const rows = findAll(page, (element) => element.type === PlainRow);
+      expect(rows.map((row) => row.props)).toContainEqual(expect.objectContaining({ name: 'Evening briefing', second: 'Last available · Sat 24 Oct' }));
+    } finally {
+      store.away = false;
+      briefingRead.status = 'empty';
+      vi.useRealTimers();
+      forgetLastReadForTests();
+    }
   });
 
   it('says a failed briefing read failed, with Try again, and never that none is published', async () => {

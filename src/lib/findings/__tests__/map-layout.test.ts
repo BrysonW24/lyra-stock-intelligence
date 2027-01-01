@@ -1,10 +1,10 @@
 /**
- * The connections map's layout: every label keeps its own space at any width, the map that fits never moves
+ * The connections map's layout: every tag keeps its own space at any width, the map that fits never moves
  * when a name is tapped, and one that does not fit is the chosen name and the names it links to.
  */
 import { describe, expect, it } from 'vitest';
 import { buildInvestigationGraph, type GraphEdge, type GraphNode } from '../graph';
-import { layoutMap, linkedTo, wrapLabel, type PlacedName } from '../map-layout';
+import { LINE_PX, layoutMap, linkedTo, nameOnMap, wrapLabel, type PlacedName } from '../map-layout';
 
 const example = buildInvestigationGraph();
 
@@ -17,11 +17,8 @@ const many: GraphNode[] = Array.from({ length: 48 }, (_, i) => ({
   degree: edges.filter((edge) => edge.from === `n${i}` || edge.to === `n${i}`).length,
 }));
 
-/** What a name takes up: its circle, and its lines at 12px under it, 14px apart. */
-const boxes = (name: PlacedName) => {
-  const wide = Math.max(...name.lines.map((line) => line.length)) * 6.2;
-  return { left: name.x - Math.max(wide / 2, name.r), right: name.x + Math.max(wide / 2, name.r), top: name.y - name.r, bottom: name.y + name.r + name.lines.length * 14 };
-};
+/** What a name takes up: its tag. */
+const boxes = (name: PlacedName) => ({ left: name.x - name.width / 2, right: name.x + name.width / 2, top: name.y - name.height / 2, bottom: name.y + name.height / 2 });
 const overlap = (a: PlacedName, b: PlacedName) => {
   const [p, q] = [boxes(a), boxes(b)];
   return p.left < q.right && q.left < p.right && p.top < q.bottom && q.top < p.bottom;
@@ -31,14 +28,18 @@ describe('layoutMap', () => {
   it.each([
     ['the example on a 320 phone', example.nodes, example.edges, 256],
     ['the example on a 375 phone', example.nodes, example.edges, 311],
-    ['the example at 1280', example.nodes, example.edges, 736],
+    ['the example at 1280', example.nodes, example.edges, 654],
     ['48 names on a 375 phone', many, edges, 311],
-    ['48 names at 1280', many, edges, 736],
+    ['48 names at 1280', many, edges, 654],
   ])('keeps every name inside the drawing and clear of the others: %s', (_, nodes, links, width) => {
     const map = layoutMap(nodes, links, null, width);
     expect(map.names.length).toBeGreaterThan(1);
     for (const name of map.names) {
       const box = boxes(name);
+      // The whole name, inside its tag. 6.2px a letter is about the average at 12px.
+      expect(name.lines.join(' ')).toBe(nameOnMap(name.node));
+      for (const line of name.lines) expect(name.width, line).toBeGreaterThan(line.length * 6.2);
+      expect(name.height).toBeGreaterThanOrEqual(name.lines.length * LINE_PX);
       expect(box.left).toBeGreaterThanOrEqual(0);
       expect(box.right).toBeLessThanOrEqual(width);
       expect(box.top).toBeGreaterThanOrEqual(0);
@@ -48,6 +49,22 @@ describe('layoutMap', () => {
       expect(map.cell.width - 4).toBeGreaterThanOrEqual(44);
       expect(map.cell.height).toBeGreaterThanOrEqual(44);
     }
+  });
+
+  it('opens a map with few names up to the drawn height, and leaves a tall one as tall as it needs', () => {
+    // explore-graph-v3.html draws the seven names 220px high, on a phone and on a laptop.
+    for (const width of [311, 654]) {
+      const { height } = layoutMap(example.nodes, example.edges, null, width);
+      expect(height, String(width)).toBeGreaterThan(180);
+      expect(height, String(width)).toBeLessThanOrEqual(221);
+    }
+    expect(layoutMap(many, edges, null, 1100).height).toBeGreaterThan(221);
+  });
+
+  it('writes a company as its ticker and anything else by its name', () => {
+    expect(nameOnMap({ id: 'AAA', type: 'company', name: 'Alpha Co', ref: 'AAA', degree: 0 })).toBe('AAA');
+    expect(nameOnMap({ id: 'BBB', type: 'company', name: 'Beta Co', degree: 0 })).toBe('Beta Co');
+    expect(nameOnMap({ id: 'theme:x', type: 'theme', name: 'Theme X', ref: 'x', degree: 0 })).toBe('Theme X');
   });
 
   it('gives the same map for the same names, and does not move it when a name is chosen', () => {

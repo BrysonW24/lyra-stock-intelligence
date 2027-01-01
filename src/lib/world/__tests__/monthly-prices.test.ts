@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetCacheForTests } from '@/lib/cache';
 import { COMMODITIES, MONTHLY_SERIES } from '@/lib/commodities';
 import { COMMODITY_FUTURES } from '@/lib/world/commodity-prices';
-import { readMonthlyPrices, resetMonthlyPricesForTests } from '@/lib/world/monthly-prices';
+import { resetMonthlyPricesForTests } from '@/lib/world/monthly-prices';
+import { readMonthlyAt } from '@/lib/world/__tests__/monthly-clock';
 
 const NOW = Date.parse('2026-12-24T15:00:00Z');
 const HOUR = 3_600_000;
@@ -23,7 +24,7 @@ const REPLY = [
 ].join('\n');
 const answering = (body: string, status = 200) => vi.fn(async () => new Response(body, { status })) as unknown as typeof fetch;
 const pricesOf = async (body: string, now = NOW) => {
-  const read = await readMonthlyPrices(now, answering(body), URL_, KEY);
+  const read = await readMonthlyAt(now, answering(body), URL_, KEY);
   return read.status === 'ok' ? read.prices : read.status;
 };
 
@@ -59,10 +60,10 @@ describe('readMonthlyPrices', () => {
 
   it('asks once and then reads its own copy for six hours', async () => {
     const fetchImpl = answering(REPLY);
-    await readMonthlyPrices(NOW, fetchImpl, URL_, KEY);
-    await readMonthlyPrices(NOW + 5 * HOUR, fetchImpl, URL_, KEY);
+    await readMonthlyAt(NOW, fetchImpl, URL_, KEY);
+    await readMonthlyAt(NOW + 5 * HOUR, fetchImpl, URL_, KEY);
     expect(fetchImpl).toHaveBeenCalledTimes(1);
-    await readMonthlyPrices(NOW + 7 * HOUR, fetchImpl, URL_, KEY);
+    await readMonthlyAt(NOW + 7 * HOUR, fetchImpl, URL_, KEY);
     expect(fetchImpl).toHaveBeenCalledTimes(2);
   });
 
@@ -70,13 +71,13 @@ describe('readMonthlyPrices', () => {
     ['refuses', '', 503],
     ['sends a page in place of the data', '<html>busy</html>', 200],
   ])('says failed when the IMF %s and there is no earlier read', async (_what, body, status) => {
-    expect(await readMonthlyPrices(NOW, answering(body, status), URL_, KEY)).toEqual({ status: 'failed' });
+    expect(await readMonthlyAt(NOW, answering(body, status), URL_, KEY)).toEqual({ status: 'failed' });
   });
 
   it('asks once in an outage however many pages are opened, then asks again', async () => {
     const down = answering('', 503);
-    await readMonthlyPrices(NOW, down, URL_, KEY);
-    expect(await readMonthlyPrices(NOW + 60_000, down, URL_, KEY)).toEqual({ status: 'failed' });
+    await readMonthlyAt(NOW, down, URL_, KEY);
+    expect(await readMonthlyAt(NOW + 60_000, down, URL_, KEY)).toEqual({ status: 'failed' });
     expect(down).toHaveBeenCalledTimes(1);
     expect(await pricesOf(REPLY, NOW + 6 * 60_000)).toHaveProperty('Nickel');
   });
@@ -85,7 +86,7 @@ describe('readMonthlyPrices', () => {
     await pricesOf(REPLY);
     const down = answering('', 503);
     for (const minutes of [0, 1, 2]) {
-      expect(await readMonthlyPrices(NOW + 7 * HOUR + minutes * 60_000, down, URL_, KEY)).toMatchObject({ status: 'ok', prices: { Nickel: { month: '2026-11' } } });
+      expect(await readMonthlyAt(NOW + 7 * HOUR + minutes * 60_000, down, URL_, KEY)).toMatchObject({ status: 'ok', prices: { Nickel: { month: '2026-11' } } });
     }
     expect(down).toHaveBeenCalledTimes(1);
   });
@@ -104,7 +105,7 @@ describe('readMonthlyPrices', () => {
 
   it('asks nothing where there is no database', async () => {
     const fetchImpl = answering(REPLY);
-    expect(await readMonthlyPrices(NOW, fetchImpl, '', '')).toEqual({ status: 'none' });
+    expect(await readMonthlyAt(NOW, fetchImpl, '', '')).toEqual({ status: 'none' });
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 });

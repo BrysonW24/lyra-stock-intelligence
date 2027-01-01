@@ -10,9 +10,9 @@
  * - only stored records are used. The bundled samples (gov-awards.ts, insider-flow.ts) are never read here.
  */
 import { askedNames } from '@/lib/ai/asked-names';
-import { givesOrders, reportsFirst } from '@/lib/ai/news-lines';
+import { isReport, newestFirst } from '@/lib/ai/news-lines';
 import { plainStatus } from '@/lib/ai/plain-signal-words';
-import { sourceText, usdInWords } from '@/lib/ai/company-research';
+import { currentAnnualFiling, FILING_DATES_UNVERIFIED, sourceText, usdInWords } from '@/lib/ai/company-research';
 import { meansTicker, riskLine, smallCompanies } from '@/lib/ai/small-company-risk';
 import type { StoredReasons } from '@/lib/ai/small-company-rows';
 import { formatCurrency, formatSignedPercent } from '@/lib/format';
@@ -25,7 +25,8 @@ import type { CardIdea } from '@/lib/loop/read-idea';
 import { historyWords, type SignalHistory } from '@/lib/outcomes';
 import { isPennyPrice, PENNY_UNDER_USD } from '@/lib/preferences/penny';
 import { RESEARCH_AS_OF } from '@/lib/research-as-of';
-import { byScoreDesc, isKnown, scorePhrase } from '@/lib/score-words';
+import { comparedPhrase } from '@/lib/score-comparison';
+import { byScoreDesc, isKnown } from '@/lib/score-words';
 import type { KeptFilings } from '@/lib/sec/filings-live';
 import { companyHealth, HEALTH_NAMES, SHARES_UP_PCT } from '@/lib/sec/health';
 import type { CompanyReading } from '@/lib/sec/read';
@@ -144,7 +145,7 @@ function reasonLine(reason: SourcedReason): string {
   }
   const agency = sourceText(reason.agency, 110) ?? 'a US federal agency';
   const purpose = sourceText(reason.purpose, 220);
-  return `a contract with ${agency}${reason.amountUsd ? `, ${usd(reason.amountUsd)} committed so far` : ', amount not on the record'}, ${reason.dateIs === 'started' ? 'work from' : 'signed'} ${reason.date}${purpose ? `, for: ${purpose}` : ''} (USAspending)`;
+  return `a contract with ${agency}${reason.amountUsd ? `, ${usd(reason.amountUsd)} reported` : ', amount not on the record'}, ${reason.dateIs === 'started' ? 'work from' : 'signed'} ${reason.date}${purpose ? `, for: ${purpose}` : ''} (USAspending)`;
 }
 
 type Headline = { day: string; line: string };
@@ -156,10 +157,10 @@ function headlinesFor(symbol: string, news: IntelligenceDataset | undefined, now
     const age = now.getTime() - Date.parse(story.publishedAt);
     return story.tickers.includes(symbol) && age >= 0 && age <= NEWS_DAYS * DAY_MS;
   });
-  const kept = stored.filter((story) => !givesOrders(story.headline) && sourceText(story.headline, 220) && sourceText(story.sourceName, 72));
+  const kept = stored.filter((story) => isReport(story) && sourceText(story.headline, 220) && sourceText(story.sourceName, 72));
   return {
     leftOut: kept.length < stored.length,
-    given: kept.sort(reportsFirst).slice(0, MOST_HEADLINES).map((story) => {
+    given: kept.sort(newestFirst).slice(0, MOST_HEADLINES).map((story) => {
       const day = isoDay(story.publishedAt);
       return { day, line: `headline of ${day}, ${sourceText(story.sourceName, 72)}: ${sourceText(story.headline, 220)}` };
     }),
@@ -175,15 +176,17 @@ function scanWords(row: SignalRow | undefined, now: Date): string {
   const move = isKnown(row.priceChange1d) && when ? `price ${formatSignedPercent(row.priceChange1d)} ${when}` : "day's move not read";
   const penny = isPennyPrice(row.symbol, row.close) ? `, a share priced under US$${PENNY_UNDER_USD}` : '';
   const price = Number.isFinite(row.close) && row.close > 0 ? `${formatCurrency(row.close, 'USD')}${penny}, ` : '';
-  return `${price}${move}, ${scorePhrase(row.score, row.scoreDelta)}, ${plainStatus(row.status)} (Lyra's scan${scanDay(row) ? `, ${scanDay(row)}` : ''})`;
+  return `${price}${move}, ${comparedPhrase(row)}, ${plainStatus(row.status)} (Lyra's scan${scanDay(row) ? `, ${scanDay(row)}` : ''})`;
 }
 
 /** What could go wrong: the written risks first, then what its own filings say. */
-function riskLines(company: ThemeCompany, reads: LookupReads, all: boolean, raiseSaid: boolean): string[] {
+function riskLines(company: ThemeCompany, reads: LookupReads, now: Date, all: boolean, raiseSaid: boolean): string[] {
   const risks = all ? company.risks : company.risks.slice(0, 2);
   const lines = [riskLine({ symbol: company.symbol, name: company.name, source: `Lyra's notes of ${RESEARCH_AS_OF}`, risk: `${risks.join('; ')}.` })];
   const figures = reads.accounts?.[company.symbol]?.figures;
-  if (figures) {
+  if (figures && !currentAnnualFiling(figures, now.getTime())) {
+    if (all) lines.push(`Also for ${company.symbol}: ${FILING_DATES_UNVERIFIED}`);
+  } else if (figures) {
     const failed = companyHealth(figures).checks.filter((check) => check.result === 'fail').map((check) => HEALTH_NAMES[check.id].toLowerCase());
     const shares = figures.sharesGrowth;
     if (failed.length) lines.push(`Also for ${company.symbol}: in its SEC accounts for the year to ${figures.periodEnd} it fails the check${failed.length === 1 ? '' : 's'} "${failed.join('", "')}".`);
@@ -224,7 +227,7 @@ export function buildLookups({ plan, data, reads, goalSaved, solo = false, now }
     const company = companies.get(symbol);
     if (!company || risked.has(symbol)) return;
     risked.add(symbol);
-    lines.push(...riskLines(company, reads, all, plan.topics.includes('raising') && !plan.named.length));
+    lines.push(...riskLines(company, reads, now, all, plan.topics.includes('raising') && !plan.named.length));
     read.add(`Lyra's written notes of ${RESEARCH_AS_OF}`);
   };
   const newsRead = reads.news?.source === 'live';
@@ -298,7 +301,7 @@ export function buildLookups({ plan, data, reads, goalSaved, solo = false, now }
         const recipient = sourceText(contract.recipient, 110);
         if (!recipient) continue;
         const what = sourceText(contract.description, 220);
-        lines.push(`- ${contract.awardedOn}: ${agency} to ${recipient}, ${usd(contract.amountUsd)} committed so far${what ? `, for: ${what}` : ''} (${contract.tickers.length ? `listed as ${contract.tickers.join(', ')}` : 'not matched to a listed company'}).`);
+        lines.push(`- ${contract.awardedOn}: ${agency} to ${recipient}, ${usd(contract.amountUsd)} reported${what ? `, for: ${what}` : ''} (${contract.tickers.length ? `listed as ${contract.tickers.join(', ')}` : 'not matched to a listed company'}).`);
         contract.tickers.forEach((symbol) => risk(symbol));
       }
     } else {

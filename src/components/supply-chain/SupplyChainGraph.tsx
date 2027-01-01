@@ -1,50 +1,77 @@
 'use client';
 
 import { useState } from 'react';
-import { GroupLabel, HeadlineFigure, ListCard, Notice, PlainRow, SourceLine, TickerRow } from '@/components/ScreenKit';
+import Link from 'next/link';
+import { RetryPrices } from '@/components/radar/RetryPrices';
+import { ListCard, SourceLine, TickerRow } from '@/components/ScreenKit';
+import { ChartKeys } from '@/components/ScreenKitCharts';
 import { Chips, PageHeader } from '@/components/ScreenKitForms';
+import { RangeBar } from '@/components/ScreenKitPlan';
 import { Sentences } from '@/components/Sentences';
+import { useRowCloses } from '@/components/radar/useRowCloses';
+import { MoreRelationships, RelationshipCheck } from '@/components/themes/ResearchCheck';
 import { RESEARCH_AS_OF } from '@/lib/research-as-of';
 import { plainThemeName, themeChipLabel } from '@/lib/small-caps-view';
-import { getTheme, getThemes, type ExposureType, type ThemeCompany } from '@/lib/world-radar';
-import { asSentence, chainHref, chainOf, linkHref, linkPage, readingHref, type ChainLink } from './chain';
+import { getTheme, getThemes, themeTie, type ThemeCompany } from '@/lib/world-radar';
+import { asSentence, averageOf, chainHref, chainOf, companiesAtTightest, linkHref, linkPage, readingHref, type ChainLink } from './chain';
+import { pricesNotRead, TightestCompanies } from './TightestCompanies';
 
-const EXPOSURE_WORD: Record<ExposureType, string> = { direct: 'Direct', supplier: 'Supplier', 'second-order': 'Second-order' };
-
-/** How a company at a link is exposed. One filed under another theme is marked for that theme, which is named. */
-function exposureLine(company: ThemeCompany, themeSlug: string): string {
-  const word = EXPOSURE_WORD[company.exposure];
-  const other = company.theme === themeSlug ? undefined : getTheme(company.theme);
-  return other ? `${company.name} · ${word} in ${plainThemeName(other.name)}` : `${company.name} · ${word}`;
-}
-const CARD = 'terminal-panel rounded-panel p-[16px]';
-const SOURCE = 'Written research, not a live feed';
-
-/** The card's line under the score: the tightest link's name; links tied at the top are each named, or counted past two. */
-function tightestLine(links: ChainLink[]): string {
-  if (links.length === 1) return `${links[0].node.name} · out of 100`;
-  const tied = links.length === 2 ? links.map((link) => link.node.name).join(', ') : `${links.length} links`;
-  return `Tied: ${tied} · out of 100`;
+/**
+ * What a company at a link does, where the research says, and its tie to its theme in the words the theme page uses. The
+ * tie names the theme, as "it" would read as the link. A note on a company from another theme has that theme before it.
+ */
+function companyLine(company: ThemeCompany, themeSlug: string): string {
+  const theme = plainThemeName(getTheme(company.theme)?.name ?? company.theme);
+  const tie = themeTie(company, theme);
+  return [company.name, company.whatItDoes, company.themeTieNote && company.theme !== themeSlug ? `${theme}: ${tie}` : tie].filter(Boolean).join(' · ');
 }
 
-/** The notice under every head of the chain: the research is written, and when. */
-function WrittenNotice() {
-  return <Notice kind="caution" headline="Written research." lines={[`Written ${RESEARCH_AS_OF}.`]} />;
+const CARD = 'terminal-panel rounded-panel px-[16px] pb-[12px] pt-[12px]';
+const CARD_TITLE = 'text-body font-[650] text-ink';
+const CARD_LINE = 'text-xs text-ink-3';
+
+/** The research is written, and when. The prices beside it are not, so they are named once they are on the page. */
+const sourceWords = (priced: boolean) => `Written research, ${RESEARCH_AS_OF}, not a live feed${priced ? ' · Prices: Yahoo Finance' : ''}`;
+
+/** The first card's title: the tightest link by name. Two tied at the top are both named, and more are counted. */
+function tightestTitle(links: ChainLink[]): string {
+  if (links.length > 2) return `${links.length} links tied tightest`;
+  return `${links.length === 2 ? 'Tied tightest' : 'Tightest'}: ${links.map((link) => link.node.name).join(', ')}`;
+}
+
+/** A link's name and score over its bar. The tightest is in ink and the rest in the first series colour. */
+function LinkBar({ link: { node, tightest } }: { link: ChainLink }) {
+  return (
+    <li>
+      <Link href={linkHref(node.id)} className="-mx-[8px] block rounded-control px-[8px] py-[6px] transition hover:bg-well">
+        <RangeBar
+          bare
+          head={{ name: node.name, figure: String(node.bottleneck) }}
+          fills={[{ name: node.name, share: node.bottleneck / 100, tone: tightest ? 'ink' : 'own' }]}
+          label={tightest ? 'Out of 100, the tightest' : 'Out of 100'}
+        />
+      </Link>
+    </li>
+  );
 }
 
 /**
- * A theme's supply chain, as explore-supply-chain.html's first frame, with the finding first: the tightest
- * link, the theme chips, and a bar per link from demand down to the bottleneck, the tightest in amber. Each link opens
- * as its own screen (SupplyChainLink). The thesis and what the words mean sit behind How it works.
+ * A theme's supply chain, as explore-supply-chain-v3.html's first frame: the tightest link in the first card's title,
+ * a bar for each link from demand down, then the companies at the tightest one, each with its price and its 30 days.
+ * They sit side by side on a laptop. A bar opens its link (SupplyChainLink). The thesis and what the words mean sit
+ * behind How it works.
  */
 export function SupplyChainGraph({ initialSlug }: { initialSlug?: string } = {}) {
   const themes = getThemes();
   const [slug, setSlug] = useState(themes.find((t) => t.slug === initialSlug)?.slug ?? themes[0]?.slug ?? '');
   const theme = themes.find((t) => t.slug === slug) ?? themes[0];
+  const chain = theme ? chainOf(theme.slug) : [];
+  const companies = theme ? companiesAtTightest(chain, theme.slug) : [];
+  const closes = useRowCloses(companies.map(({ symbol }) => symbol));
   if (!theme) return null;
 
-  const chain = chainOf(theme.slug);
   const tightest = chain.filter((link) => link.tightest);
+  const several = tightest.length > 1;
   const pick = (next: string) => {
     setSlug(next);
     // The address follows the chip, so Back from an opened link returns to this theme.
@@ -53,72 +80,103 @@ export function SupplyChainGraph({ initialSlug }: { initialSlug?: string } = {})
 
   return (
     <div className="space-y-[12px]">
-      <PageHeader title="Who supplies whom" sub={plainThemeName(theme.name)} backFallback="/" />
-      {/* The finding leads (v3 review, money screens, 5): the tightest link, then that it is written research, then the themes to pick from. */}
-      {tightest.length > 0 ? (
-        <div className={CARD}>
-          <HeadlineFigure label={tightest.length > 1 ? 'Tightest links' : 'Tightest link'} value={String(tightest[0].node.bottleneck)} note={tightestLine(tightest)} />
+      <PageHeader title="Supply chains" sub={plainThemeName(theme.name)} backFallback="/" />
+      <Chips oneRow label="Choose a theme" options={themes.map((t) => ({ value: t.slug, label: themeChipLabel(t.slug, t.name) }))} value={theme.slug} onChange={pick} />
+      <div className="grid gap-[12px] xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] xl:items-start xl:gap-[16px]">
+        <section aria-label="Links in this chain" className={`${CARD} min-w-0`}>
+          <h2 className={CARD_TITLE}>{tightestTitle(tightest)}</h2>
+          <p className={`${CARD_LINE} pb-[6px]`}>
+            <span className="block">How tight each link is, out of 100, from demand down</span>{' '}
+            <span className="block">{`Scored by hand in ${RESEARCH_AS_OF}`}</span>
+          </p>
+          <ul>
+            {chain.map((link) => <LinkBar key={link.node.id} link={link} />)}
+          </ul>
+          <div className="pt-[6px]">
+            <ChartKeys label="Bar colours" keys={[{ name: several ? 'The tightest links' : 'The tightest link', slot: 'ink' }]} />
+          </div>
+        </section>
+        <div className="min-w-0 space-y-[12px]">
+          <TightestCompanies title={several ? 'Who sits at those links' : 'Who sits at that link'} companies={companies} closes={closes} />
+          <SourceLine source={sourceWords(companies.some(({ symbol }) => closes.rows[symbol]))} href={readingHref(theme.slug)} />
         </div>
-      ) : null}
-      <WrittenNotice />
-      {/* All eleven themes in one row that scrolls sideways, as /themes keeps its chips. */}
-      <div className="no-scrollbar min-w-0 overflow-x-auto pb-1 [&>div]:flex-nowrap [&_button]:shrink-0 [&_button]:whitespace-nowrap">
-        <Chips label="Choose a theme" options={themes.map((t) => ({ value: t.slug, label: themeChipLabel(t.slug, t.name) }))} value={theme.slug} onChange={pick} />
       </div>
-      <GroupLabel>From demand down to the bottleneck</GroupLabel>
-      <ListCard label="Links in this chain">
-        {chain.map(({ node, tier, tightest: hot }) => (
-          <PlainRow
-            key={node.id}
-            name={node.name}
-            second={tier}
-            value={String(node.bottleneck)}
-            progress={node.bottleneck / 100}
-            progressTone={hot ? 'accent' : 'blue'}
-            href={linkHref(node.id)}
-            chevron
-          />
-        ))}
-      </ListCard>
-      <SourceLine words={SOURCE} href={readingHref(theme.slug)} />
     </div>
   );
 }
 
+/** How a link stands in its chain: the tightest, tied for it, or which link is. */
+function standing(link: ChainLink, chain: ChainLink[]): string {
+  if (link.tied) return 'Tied tightest in this chain';
+  if (link.tightest) return 'The tightest link in this chain';
+  const top = chain.filter((each) => each.tightest);
+  return `The tightest here: ${top.map((each) => each.node.name).join(', ')}, ${top[0]!.node.bottleneck}`;
+}
+
 /**
- * One link opened as its own screen, as explore-supply-chain.html's second frame: how tight it is,
- * the companies at it, and what would break it - the chain's falsifier first, then the link's own risks.
+ * One link opened as its own screen, as explore-supply-chain-v3.html's third frame: how tight it is beside its chain's
+ * average, the companies at it with their prices, and what would break it - the chain's falsifier first, then the
+ * link's own risks.
  */
 export function SupplyChainLink({ id }: { id: string }) {
   const page = linkPage(id);
+  const closes = useRowCloses(page?.companies.map(({ symbol }) => symbol) ?? []);
   if (!page) return null;
-  const { link, theme, companies } = page;
+  const { link, chain, theme, companies } = page;
+  const score = link.node.bottleneck;
+  const average = averageOf(chain);
+  const priced = companies.some(({ symbol }) => closes.rows[symbol]);
 
   return (
     <div className="space-y-[12px]">
-      <PageHeader title={link.node.name} sub={`${plainThemeName(theme.name)} · ${link.tier}`} backFallback={chainHref(theme.slug)} />
-      <WrittenNotice />
-      <div className={CARD}>
-        <HeadlineFigure label="Tightness" value={String(link.node.bottleneck)} note={link.tightest ? `Out of 100 · ${link.tied ? 'tied tightest in this chain' : 'the tightest link in this chain'}` : 'Out of 100'} />
-      </div>
+      <PageHeader title={link.node.name} sub={`${plainThemeName(theme.name)} · link ${link.place} of ${chain.length} · ${link.tier}`} backFallback={chainHref(theme.slug)} />
+      <section aria-label="How tight this link is" className={CARD}>
+        <h2 className={CARD_TITLE}>{`${score} out of 100`}</h2>
+        <p className={`${CARD_LINE} pb-[12px]`}><span>{standing(link, chain)}</span> · <span>Scored by hand in {RESEARCH_AS_OF}</span></p>
+        <div className="grid gap-[12px]">
+          <RangeBar bare head={{ name: 'This link', figure: String(score) }} fills={[{ name: 'This link', share: score / 100, tone: 'ink' }]} label="Out of 100" />
+          <RangeBar bare head={{ name: 'The chain on average', figure: String(average) }} fills={[{ name: 'The chain on average', share: average / 100, tone: 'own' }]} label="Out of 100" />
+        </div>
+      </section>
       {companies.length > 0 ? (
-        <>
-          <GroupLabel>Companies at this link</GroupLabel>
-          <ListCard label="Companies at this link">
-            {/* TickerRow draws its own <li>: a second one around it is invalid nesting and breaks hydration. */}
-            {companies.map((c) => (
-              <TickerRow key={c.symbol} symbol={c.symbol} company={exposureLine(c, theme.slug)} href={`/tickers/${c.symbol}`} prefetch={false} />
-            ))}
-          </ListCard>
-        </>
+        <ListCard
+          title="Companies at this link"
+          sub={(
+            <>
+              <span className="block">A shared link does not establish a contract between these companies.</span>
+              {priced ? <span className="block">Last close, and that day&apos;s move</span> : null}
+            </>
+          )}
+        >
+          {/* TickerRow draws its own <li>: a second one around it is invalid nesting and breaks hydration. */}
+          {companies.map((company) => {
+            const price = closes.rows[company.symbol]?.price;
+            return (
+              <TickerRow
+                key={company.symbol}
+                symbol={company.symbol}
+                company={companyLine(company, theme.slug)}
+                value={price?.value}
+                sub={price?.sub}
+                subTone={price?.tone ?? 'flat'}
+                href={`/tickers/${company.symbol}`}
+                prefetch={false}
+              />
+            );
+          })}
+        </ListCard>
       ) : null}
-      <GroupLabel>What would break this</GroupLabel>
-      <div className={`${CARD} text-sub text-ink-2`}>
-        <p>
-          <Sentences headline={theme.falsifier} lines={link.node.risks.map(asSentence)} headlineClassName="text-body text-ink" />
+      {closes.status === 'failed' ? <p role="status" className={CARD_LINE}>{pricesNotRead(priced)}</p> : null}
+      <RetryPrices again={closes.again} />
+      <RelationshipCheck id={id} inputs={link.node.commodities} />
+      <MoreRelationships id={id} />
+      <section aria-label="What would break this" className={CARD}>
+        <h2 className={`${CARD_TITLE} pb-[4px]`}>What would break this</h2>
+        <p className="text-sub text-ink-2">
+          <Sentences headline={theme.falsifier} lines={link.node.risks.map(asSentence)} headlineClassName="text-ink" />
         </p>
-      </div>
-      <SourceLine words={SOURCE} href={readingHref(theme.slug)} />
+      </section>
+      <SourceLine source={sourceWords(priced)} href={readingHref(theme.slug)} />
     </div>
   );
 }

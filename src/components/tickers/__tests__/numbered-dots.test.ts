@@ -27,15 +27,31 @@ describe('the numbers on the line and on the rows', () => {
     const items = whatIsNew([buy('2026-12-10'), award('2026-09-11'), buy('2026-04-14')]);
     expect(down(items)).toEqual([3, 2, 1]);
     expect(numbered(items).dots).toEqual([
-      { number: 1, session: '2026-04-14', title: 'An officer bought shares', detail: '14 Apr · US$1.0m' },
-      { number: 2, session: '2026-09-11', title: 'US Army contract', detail: '11 Sep · US$48m so far, read 23 Dec' },
-      { number: 3, session: '2026-12-10', title: 'An officer bought shares', detail: '10 Dec · US$1.0m' },
+      { number: 1, session: '2026-04-14', title: 'An officer bought shares', detail: '14 Apr · US$1.0m', href: 'https://www.sec.gov/2026-04-14.xml' },
+      { number: 2, session: '2026-09-11', title: 'US Army contract', detail: '11 Sep · US$48m reported, read 23 Dec', href: 'https://www.usaspending.gov/2026-09-11' },
+      { number: 3, session: '2026-12-10', title: 'An officer bought shares', detail: '10 Dec · US$1.0m', href: 'https://www.sec.gov/2026-12-10.xml' },
     ]);
   });
 
   it('gives results known only by their day a row and no dot, and takes no number for them', () => {
     const items = whatIsNew([buy('2026-12-10'), award('2026-09-11')], RESULTS);
     expect(down(items)).toEqual([2, null, 1]);
+  });
+
+  it('gives results announced at a known time a dot, and says the day it is on when that is not the day they were announced', () => {
+    const at = (time: string) => numbered(whatIsNew([], { ...RESULTS, dated: { kind: 'published', at: time } })).dots;
+    expect(at('2026-11-12T12:00:00Z')).toEqual([{ number: 1, session: '2026-11-12', title: RESULTS.title, detail: 'Announced 12 Nov · US$412m', href: RESULTS.href }]);
+    expect(at('2026-11-12T21:30:00Z')).toEqual([{ number: 1, session: '2026-11-13', title: RESULTS.title, detail: 'Announced 12 Nov, first close after it 13 Nov · US$412m', href: RESULTS.href }]);
+  });
+
+  it('hands results the notice that gives their day, not the report their row opens', () => {
+    const results = { ...RESULTS, dated: { kind: 'published' as const, at: '2026-11-12T12:00:00Z' }, dotHref: 'https://www.sec.gov/notice' };
+    expect(numbered(whatIsNew([], results)).dots.map((dot) => dot.href)).toEqual(['https://www.sec.gov/notice']);
+  });
+
+  it('hands each mark on the line what its row opens', () => {
+    const { dots } = numbered(whatIsNew([buy('2026-12-10')]));
+    expect(pinsOn(longest, dots, dates).map((pin) => pin.href)).toEqual(['https://www.sec.gov/2026-12-10.xml']);
   });
 
   it('gives no dot to a contract dated by the day its work starts, or to a day the market was shut', () => {

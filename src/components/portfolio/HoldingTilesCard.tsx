@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import { onOrOff, useKeptChoice } from '@/components/use-kept-choice';
 import { RowActions, TextAction, kitLabelClass } from '@/components/ScreenKit';
 import { HoldingTiles, TilesOutline, seriesSlots } from '@/components/ScreenKitCharts';
 import { Sentences } from '@/components/Sentences';
@@ -30,7 +31,8 @@ export function HoldingTilesCard({ holdings, span, title, says, whole = false, .
   const range = rangeFor(span);
   const wanted = `${range}:${held}`;
   const [read, setRead] = useState<{ wanted: string; closes: ClosesBySymbol | null; rate: number | null } | null>(null);
-  const [all, setAll] = useState(false);
+  // Kept with the page's place in history, so Back from a holding's page finds every chart still shown.
+  const [all, setAll] = useKeptChoice('tiles.all', false, onOrOff);
   useEffect(() => {
     if (!held) return undefined;
     let live = true;

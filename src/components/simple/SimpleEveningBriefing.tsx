@@ -78,7 +78,7 @@ export function SimpleEveningBriefing({ read, onRetry, nowMs }: { read: Briefing
   const loading = read.status === 'loading';
   const sub = stored
     ? stopped
-      ? `None since ${briefingDayLabel(stored.date)}`
+      ? `Last available · ${briefingDayLabel(stored.date)}`
       : briefingStamp(stored.generatedAt) || briefingDayLabel(stored.date)
     : read.status === 'empty'
       ? 'None published yet'

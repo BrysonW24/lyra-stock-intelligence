@@ -2,11 +2,14 @@
 
 import { DataLabel } from '@/components/phone/DataLabel';
 import { Action, GroupLabel, HeadlineFigure, kitLabelClass, ListCard, Notice, PlainRow, SourceLine } from '@/components/ScreenKit';
+import { oneOf, useKeptChoice, type Fit } from '@/components/use-kept-choice';
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
-import type { DashboardData, SignalRow } from '@/types/scanner';
+import type { DashboardData, PortfolioHolding, SignalRow } from '@/types/scanner';
 import { TickerLogo } from '@/components/TickerLogo';
 import { PortfolioDonut } from '@/components/charts/PortfolioDonut';
+import { AgainstIndexCard } from '@/components/portfolio/AgainstIndexCard';
+import { HoldingTilesCard } from '@/components/portfolio/HoldingTilesCard';
 import { ChartsTabs } from '@/components/charts/ChartsTabs';
 import { buildScoreBreakdown } from '@/lib/score-breakdown';
 import { formatSharePrice, formatSignedPercent, toneClass } from '@/lib/format';
@@ -27,14 +30,20 @@ import {
 import { useSoloQuotes } from '@/lib/use-solo-quotes';
 import { useSplitHistory } from '@/lib/use-split-history';
 import { howItWorks } from '@/lib/how-it-works-links';
-import { heldPriceWords, heldSessions, scoreDayWords } from '@/lib/mark-price';
-import { lastCloseWords, priceSources, sharedCloseDay } from '@/lib/price-as-of';
-import { bookOf, uniqueNames } from '@/lib/portfolio-totals';
+import { heldPriceWords, heldSession, heldSessions, scoreDayWords } from '@/lib/mark-price';
+import { lastCloseWords, priceSources, priceStampOf, sharedCloseDay } from '@/lib/price-as-of';
+import { bookOf, isPriced, uniqueNames } from '@/lib/portfolio-totals';
+import { firstSpan, SAMPLE_LABELS } from '@/lib/portfolio-first-card';
+import { LINE_SPANS, type LineSpan } from '@/lib/portfolio-lines';
+import { dayMove } from '@/lib/day-move';
+import { dayOfMove } from '@/lib/home-words';
+import { tickerPageState } from '@/lib/scan-coverage';
 import { readBasis, sinceRead } from '@/components/tickers/ScanDeltaPanel';
 import { ScoreLabel } from '@/components/track-record/ScoreLabel';
 import type { EconomyIndicator } from '@/lib/economy/types';
 import type { ChartedRead } from '@/lib/world/charted';
-import { changeText, FIRST_SCAN, isKnown, NO_SCORE_YET, scoreText } from '@/lib/score-words';
+import { comparedDelta, comparedText, rulesChanged } from '@/lib/score-comparison';
+import { FIRST_SCAN, isKnown, NO_SCORE_YET, scoreText } from '@/lib/score-words';
 
 /**
  * Real factor card - replaces the fabricated 7-point score sparkline (2026-08-11 audit).
@@ -48,6 +57,8 @@ export function scoreChangeWords(signal: SignalRow, solo: boolean): string {
   if (readBasis(signal, solo) === 'sample') return 'sample figures';
   if (!isKnown(signal.score)) return NO_SCORE_YET;
   if (!isKnown(signal.scoreDelta)) return FIRST_SCAN;
+  if (rulesChanged(signal)) return 'scored by new rules, so not compared';
+  if (comparedDelta(signal) === null) return 'no score for the trading day before';
   const since = sinceRead(signal, solo);
   if (signal.scoreDelta === 0) return `unchanged ${since}`;
   return `${signal.scoreDelta > 0 ? 'up' : 'down'} ${Math.abs(signal.scoreDelta)} ${since}`;
@@ -61,11 +72,11 @@ export function FactorCard({ signal, solo }: { signal: SignalRow; solo: boolean 
       href={`/tickers/${signal.symbol}`}
       className="flex min-w-0 flex-col gap-1.5 rounded-cell border border-line bg-panel p-2 transition hover:border-line-hair"
     >
-      <div className="flex items-center gap-1.5">
+      <div data-name-row className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
         <TickerLogo symbol={signal.symbol} companyName={signal.companyName} size={14} />
         <span className="truncate font-mono text-xs font-semibold text-ink">{signal.symbol}</span>
-        <span className={`ml-auto shrink-0 font-mono text-xs tabular-nums ${toneClass(signal.scoreDelta)}`}>
-          {isKnown(signal.score) ? `${scoreText(signal.score)} ${changeText(signal.scoreDelta, signal.score)}` : NO_SCORE_YET}
+        <span className={`ml-auto shrink-0 font-mono text-xs tabular-nums ${toneClass(comparedDelta(signal))}`}>
+          {isKnown(signal.score) ? `${scoreText(signal.score)} ${comparedText(signal)}` : NO_SCORE_YET}
         </span>
       </div>
       <p className="text-xs leading-snug text-ink-3">
@@ -88,16 +99,21 @@ export function FactorCard({ signal, solo }: { signal: SignalRow; solo: boolean 
   );
 }
 
+const keptPeriod: Fit<LineSpan | null> = (kept) => (kept === null ? null : oneOf(LINE_SPANS)(kept));
+
 /**
  * Charts hub - a dedicated, RBA-chart-pack-style visual space. The Portfolio tab condenses
  * everything you own + watch (composition donut, sector exposure, score factor walls);
  * the Economy / Markets / Commodities tabs give the macro backdrop. This component builds
  * the Portfolio tab from real data and hands the rest to ChartsTabs. Research only.
  */
-export function ChartsView({ data, economy, stored }: { data: DashboardData; economy?: EconomyIndicator[]; stored?: ChartedRead }) {
+export function ChartsView({ data, economy, usReadOn, stored }: { data: DashboardData; economy?: EconomyIndicator[]; usReadOn?: string; stored?: ChartedRead }) {
   const soloMode = !isSupabaseConfigured();
   const [personalData, setPersonalData] = useState(data);
   const [localWatchlist, setLocalWatchlist] = useState<LocalWatchItem[]>([]);
+  // One period for the tab: the first chart's switch sets its own line and every holding's tile.
+  // Kept with the page's place in history, so Back from a holding's page finds the period left. Null is the book's own.
+  const [period, setPeriod] = useKeptChoice<LineSpan | null>('charts.period', null, keptPeriod);
 
   const quotes = useSoloQuotes(data.signals, soloMode);
   const splitHistory = useSplitHistory(localWatchlist.filter((item) => item.targetBuyPrice).map((item) => item.symbol));
@@ -181,7 +197,7 @@ export function ChartsView({ data, economy, stored }: { data: DashboardData; eco
   const from = priceSources(pricedHere);
   // Prices from different closes name each exchange's own, as Portfolio does. Null when none came with a day.
   const eachDay = heldSessions(pricedHere).some((session) => session.day) ? heldPriceWords(pricedHere, undefined, 'Prices') : null;
-  const closeDay = sharedCloseDay(pricedHere.map((h) => ({ stamp: h.priceAsOf, symbol: h.symbol, sessionDate: h.priceSessionDate, priceDay: h.priceBarDay, priceFinal: h.priceFinal })));
+  const closeDay = sharedCloseDay(pricedHere.map(priceStampOf));
 
   // With no holdings the page draws watched names' scores, so the close those count to is the day to name.
   const scoredDay = sharedCloseDay(watchSignals.map((s) => ({ symbol: s.symbol, stamp: s.lastUpdated, priceDay: s.scoredDay ?? s.priceDay, priceFinal: s.scoredDay ? true : s.priceFinal })));
@@ -189,11 +205,45 @@ export function ChartsView({ data, economy, stored }: { data: DashboardData; eco
   // The scores drawn under the book can count to an earlier close than its prices, so they name their own.
   const scoresHere = [...holdingSignals, ...watchSignals].filter((s) => !s.sample && isKnown(s.score));
   const scoredTo = scoresHere.length > 0 ? scoreDayWords(scoresHere) ?? 'Scores: Lyra, not every close was recorded' : null;
+  // The day's move of a holding, by the one rule Portfolio uses: a figure with its day, or not known. Never a zero in its place.
+  const scanned = new Map(activeData.signals.filter((signal) => !signal.sample).map((signal) => [signal.symbol, signal]));
+  const moveOf = (holding: PortfolioHolding) => dayMove(holding.symbol, { signal: scanned.get(holding.symbol), quote: soloMode ? quotes[holding.symbol] : undefined, holding });
+  const companies = new Map<string, string>();
+  for (const row of [...activeData.signals, ...activeData.tickers]) {
+    if (row.companyName && row.companyName !== row.symbol && !companies.has(row.symbol)) companies.set(row.symbol, row.companyName);
+  }
+  // A tile opens a name's page only where the scan carries it, as Portfolio's rows do.
+  const pageOf = (symbol: string) => (tickerPageState(symbol, { signals: activeData.signals, late: activeData.late, retiredSymbols: activeData.retiredSymbols, unavailable: activeData.unavailable }) === 'scanned' ? `/tickers/${symbol}` : undefined);
+  const span = period ?? firstSpan(activeData.portfolio);
+
   const priceWords = closeDay ? `${lastCloseWords(closeDay, from)}. Gain is before tax.` : eachDay ? `${eachDay}. Gain is before tax.` : from ? `Gain is before tax, on prices from ${from}.` : 'Gain is before tax.';
 
   const portfolio = (
     <div className="space-y-[12px]">
       {noBook && emptyBook}
+      {/* explore-charts-v3.html, frame 2: the holdings against the S&P 500, then a small chart for each in its own colour.
+          They are Portfolio's own two cards, so one book is one picture on both pages. From 1280 the chart sits beside
+          the tiles. */}
+      {!noBook && data.mode !== 'demo' && (
+        <div className="grid min-w-0 gap-[12px] xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] xl:items-start xl:gap-[16px]" data-book-charts>
+          <AgainstIndexCard
+            holdings={activeData.portfolio}
+            account={data.mode === 'supabase'}
+            period={span}
+            onPeriod={setPeriod}
+            hrefOf={pageOf}
+          />
+          <HoldingTilesCard
+            holdings={activeData.portfolio}
+            span={span}
+            moveOf={(holding) => (holding.retired || holding.splitCheck || holding.splitUnclear || !isPriced(holding) ? null : moveOf(holding)?.pct ?? null)}
+            whenOf={(holding) => dayOfMove(moveOf(holding)?.day ?? { symbol: holding.symbol })}
+            pricedOn={(holding) => heldSession(holding)}
+            companyOf={(symbol) => companies.get(symbol)}
+            hrefOf={(holding) => (holding.retired ? undefined : pageOf(holding.symbol))}
+          />
+        </div>
+      )}
       {!noBook && (
         <>
           <section className="terminal-panel space-y-[16px] rounded-panel p-[16px]" aria-label="Your book">
@@ -217,6 +267,9 @@ export function ChartsView({ data, economy, stored }: { data: DashboardData; eco
             </div>
           </section>
 
+          {/* The made-up book is marked Example at its top, so its chart sits under that mark. */}
+          {data.mode === 'demo' && <AgainstIndexCard holdings={activeData.portfolio} labels={SAMPLE_LABELS} />}
+
           {sectors.length > 0 && (
             <>
               <GroupLabel>By sector</GroupLabel>
@@ -233,7 +286,7 @@ export function ChartsView({ data, economy, stored }: { data: DashboardData; eco
       {[{ title: 'Holdings: what makes up each score', signals: holdingSignals }, { title: 'Watchlist: what makes up each score', signals: watchSignals }].map(({ title, signals }) => signals.length > 0 && (
         <section key={title} aria-label={title} className="space-y-[8px]">
           <GroupLabel>{title}</GroupLabel>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+          <div data-stack className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
             {signals.map((s) => (
               <FactorCard key={s.symbol} signal={s} solo={soloMode} />
             ))}
@@ -266,5 +319,5 @@ export function ChartsView({ data, economy, stored }: { data: DashboardData; eco
 
   // An empty book should open on public context. The demo has a clearly marked
   // sample Markets board; live and Solo have live ABS/RBA figures via Economy.
-  return <ChartsTabs portfolio={portfolio} signals={data.unavailable ? [] : data.signals} pageMode={data.mode} economy={economy} stored={stored} defaultTab={noBook ? (data.mode === 'demo' ? 'Markets' : 'Economy') : 'Portfolio'} />;
+  return <ChartsTabs portfolio={portfolio} signals={data.unavailable ? [] : data.signals} pageMode={data.mode} economy={economy} usReadOn={usReadOn} stored={stored} defaultTab={noBook ? (data.mode === 'demo' ? 'Markets' : 'Economy') : 'Portfolio'} />;
 }

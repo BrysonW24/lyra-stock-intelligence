@@ -12,11 +12,30 @@ test('an opened manager keeps a real name column at 375 wide', async ({ page, pr
   await page.goto('/investors');
   await page.getByRole('region', { name: 'Managers' }).getByRole('button').first().click();
 
-  // The name column of each row: the second part of the kit's ticker row, after the logo.
-  const names = page.getByRole('dialog').locator('section[aria-label="Moves"] li > div:first-child > span:nth-child(2)');
+  // The name column of each row: the second part of the kit's ticker row, after the logo. The price and the small line
+  // are read after the row is drawn and take room beside it, so the column is measured with whatever has arrived.
+  const names = page.getByRole('dialog').locator('section[aria-label="The names today"] li > div:first-child > span:nth-child(2)');
   await expect(names.first()).toBeVisible();
-  const widths = await names.evaluateAll((elements) => elements.map((element) => Math.round(element.getBoundingClientRect().width)));
-  expect(widths.length).toBeGreaterThan(0);
-  for (const width of widths) expect(width).toBeGreaterThanOrEqual(160);
+  const columns = await names.evaluateAll((elements) =>
+    elements.map((element) => {
+      const broken: string[] = [];
+      const texts = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+      for (let text = texts.nextNode(); text; text = texts.nextNode()) {
+        for (const word of (text.textContent ?? '').matchAll(/\p{L}+/gu)) {
+          const range = document.createRange();
+          range.setStart(text, word.index);
+          range.setEnd(text, word.index + word[0].length);
+          if (new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size > 1) broken.push(word[0]);
+        }
+      }
+      return { width: Math.round(element.getBoundingClientRect().width), broken };
+    }),
+  );
+  expect(columns.length).toBeGreaterThan(0);
+  for (const { width, broken } of columns) {
+    // It was 36px. A price and a line now sit beside the name (explore-investors-v3.html), and no word is cut in two.
+    expect(width).toBeGreaterThanOrEqual(90);
+    expect(broken).toEqual([]);
+  }
   expect(problems).toEqual([]);
 });

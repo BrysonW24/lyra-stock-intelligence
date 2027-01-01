@@ -38,7 +38,7 @@ export function WhatsNewClient() {
   const [tab, setTab] = useState<Tab>(initial === 'ideas' ? 'ideas' : initial === 'scout' ? 'scout' : 'updates');
 
   return (
-    <div className="mx-auto w-full max-w-2xl space-y-3 xl:max-w-[1160px]">
+    <div data-follows-text className="mx-auto w-full max-w-2xl space-y-3 xl:max-w-[1160px]">
       {/* What's New lives in Learn (its bucket, and the render's "Learn: What's New"): back goes
           there, as Learn's other pages do. */}
       <PageHeader title="What's New" sub={`${RELEASES.length.toLocaleString('en-AU')} updates so far`} backHref="/education" />

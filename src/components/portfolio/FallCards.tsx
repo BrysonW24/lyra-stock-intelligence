@@ -11,7 +11,9 @@ import { FallChart, FallRow, FallSpark } from '@/components/FallPictures';
 import { HandsOver } from '@/components/HandsOver';
 import { LogoTile } from '@/components/LogoTile';
 import { SKELETON } from '@/components/phone/Figure';
+import { useKeptRange } from '@/components/tickers/chart-choice';
 import { useFallLimit } from '@/components/portfolio/useFallLimit';
+import { oneOf, onOrOff, useKeptChoice } from '@/components/use-kept-choice';
 import { Action, HeadlineFigure, ICON, Notice, RowActions, SourceLine, Tag, TextAction, kitLabelClass } from '@/components/ScreenKit';
 import { OpeningRow, Sheet, SpanSwitch, TextField } from '@/components/ScreenKitForms';
 import { Sentences } from '@/components/Sentences';
@@ -41,6 +43,7 @@ const ONE_NAME: Array<{ value: FallSpan; label: string }> = [
 ];
 /** Tiles shown before "Show all": a broker file can bring thirty names. */
 const TILES = 6;
+const keptSpan = oneOf(YOURS.map((option) => option.value));
 const LINKS = 3;
 const CARD = 'terminal-panel rounded-panel p-4';
 
@@ -102,10 +105,14 @@ function Reading() {
   );
 }
 
-function NotRead({ says = 'Your past prices did not load.', onAgain }: { says?: string; onAgain: () => void }) {
+function NotRead({ symbol, onAgain }: { symbol?: string; onAgain: () => void }) {
   return (
     <div className="grid gap-[12px]">
-      <Notice kind="trouble" headline={says} lines={['Nothing is shown in its place.']} />
+      {symbol ? (
+        <Notice kind="trouble" headline={`Lyra could not load the chart of ${symbol}'s fall from its peak.`} />
+      ) : (
+        <Notice kind="trouble" headline="Your past prices did not load." />
+      )}
       <Action quiet wide onClick={onAgain}>Try again</Action>
     </div>
   );
@@ -138,7 +145,7 @@ function LimitSheet({ limit, account, onSave, onClose }: { limit: LimitRead; acc
           inputMode="numeric"
           input={{ name: 'limit', autoComplete: 'off', maxLength: 2, enterKeyHint: 'done' }}
           suffix={<span aria-hidden className="pr-[8px] text-body text-ink-3">%</span>}
-          hint={<Sentences plain headline={account ? 'Only you see it.' : 'Kept on this device.'} lines={['It is a line on your chart and nothing else.']} />}
+          hint={<Sentences plain headline={account ? 'Only you see it.' : 'Kept on this device.'} lines={[account ? 'Lyra marks it wherever it shows you a fall.' : 'It is a line on your chart and nothing else.']} />}
           error={error ? <Sentences plain headline={error[0]} lines={error.slice(1)} /> : undefined}
         />
         <Action wide type="submit" disabled={busy}>Save</Action>
@@ -160,9 +167,10 @@ export function FallCards({ holdings, account, currency, nowOf, onOpen }: {
   const { closes, again } = useCloses(holdingsKey(holdings));
   const { limit, save } = useFallLimit(account);
   const [rate, setRate] = useState<{ audPerUsd: number | null } | null>(null);
-  const [span, setSpan] = useState<FallSpan>('1Y');
+  // Both kept with the page's place in history, so Back from a holding's page finds the cards as they were left.
+  const [span, setSpan] = useKeptChoice<FallSpan>('fall.period', '1Y', keptSpan);
   const [asking, setAsking] = useState(false);
-  const [all, setAll] = useState(false);
+  const [all, setAll] = useKeptChoice('fall.all', false, onOrOff);
   useEffect(() => {
     let live = true;
     requestPortfolioFrame().then((market) => {
@@ -283,16 +291,16 @@ export const fallSymbol = (key: string | null) => (key?.startsWith(FALL) ? key.s
 export function NameFallCard({ symbol, currency, account, reason, priceFrom }: { symbol: string; currency: string; account: boolean; reason?: string; /** Where the price in the heading is from: said until the past closes are in, and beside them when they are from another source or day. */ priceFrom?: string | null }) {
   const { closes, again } = useCloses(symbol);
   const { limit } = useFallLimit(account);
-  const [span, setSpan] = useState<FallSpan>('1Y');
+  const [span, setSpan] = useKeptRange<FallSpan>(`fall:${symbol}`, '1Y', ONE_NAME.map((option) => option.value));
   const loading = closes === undefined || limit === null;
   const name = loading || !closes ? null : nameFall(symbol, closes[symbol], currency, span, limit.state === 'set' ? limit.pct : null);
   const apart = name && priceFrom && priceFrom !== sourceOf(closes, 'Share prices');
   return (
     <div className="grid min-w-0 gap-[12px]" data-name-fall={symbol}>
       <section className={CARD} aria-label={`${symbol} below its own peak`} aria-busy={loading || undefined}>
-        {loading ? <Reading /> : !name ? <NotRead says={`No past prices were read for ${symbol}.`} onAgain={again} /> : (
+        {loading ? <Reading /> : !name ? <NotRead symbol={symbol} onAgain={again} /> : (
           <>
-            <HeadlineFigure label={name.label} value={name.value} />
+            <HeadlineFigure label={name.label} value={name.value} note={name.basis} />
             <p className="mt-[2px] text-body text-ink-2">{name.sub}</p>
             {name.periods ? <div className="mt-[16px]"><SpanSwitch label="Period of the fall" value={span} onChange={setSpan} options={ONE_NAME} /></div> : null}
             <div className={name.periods ? 'mt-[8px]' : 'mt-[16px]'}><FallChart picture={name.picture} label={name.spoken} /></div>

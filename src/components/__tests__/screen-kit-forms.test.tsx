@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Briefcase, GraduationCap, Send, Smartphone } from 'lucide-react';
 import { kitChipOnClass } from '@/components/ScreenKit';
-import { ChoiceList, Chips, ConfirmSheet, LessonAnswers, OpeningRow, PageHeader, Segmented, SelectField, Sheet, StaticChips, StepHeader, SwitchRow, TextArea, TextField } from '@/components/ScreenKitForms';
+import { ChoiceList, Chips, ConfirmSheet, LessonAnswers, OpeningRow, PageHeader, Segmented, SelectField, Sheet, SpanSwitch, StaticChips, StepHeader, SwitchRow, TextArea, TextField } from '@/components/ScreenKitForms';
 
 afterEach(cleanup);
 
@@ -20,6 +20,16 @@ describe('PageHeader', () => {
   it('has no back link when there is nowhere to go back to', () => {
     render(<PageHeader title="Home" />);
     expect(screen.queryByRole('link')).toBeNull();
+  });
+
+  it('puts one caution word beside the name, outside its heading, and Sample wins over it', () => {
+    const { rerender } = render(<PageHeader title="What-if tests" tag="Example" />);
+    const title = screen.getByRole('heading', { level: 1 });
+    expect(title.textContent).toBe('What-if tests');
+    expect(title.nextElementSibling?.textContent).toBe('Example');
+    rerender(<PageHeader title="What-if tests" tag="Example" sample />);
+    expect(screen.queryByText('Example')).toBeNull();
+    expect(screen.getByText('Sample')).toBeTruthy();
   });
 });
 
@@ -50,7 +60,7 @@ describe('SwitchRow', () => {
   });
 });
 describe('SwitchRow in the alerts sheet (K13)', () => {
-  it('puts a 36px tile first and a word where the switch goes, with the name 16px medium', () => {
+  it('puts a 36px tile first and a word where the switch goes, with the name 16px semibold as drawn', () => {
     const connect = vi.fn();
     const { container } = render(
       <ul>
@@ -68,7 +78,8 @@ describe('SwitchRow in the alerts sheet (K13)', () => {
     expect(screen.queryByRole('switch', { name: 'Telegram' })).toBeNull();
     fireEvent.click(word);
     expect(connect).toHaveBeenCalledOnce();
-    expect(screen.getByText('Telegram').className).toContain('text-body font-medium');
+    expect(screen.getByText('Telegram').className).toContain('text-body font-semibold');
+    expect(screen.getByText('This phone').className).toContain('text-body font-semibold');
   });
 });
 
@@ -229,6 +240,27 @@ describe('Segmented and Chips', () => {
     const on = screen.getByRole('radio', { name: 'Medium' });
     expect(on.className).toContain('rounded-[7px]');
     expect(on.className).toContain('text-sub');
+  });
+
+  it.each(['Segmented', 'SpanSwitch'])('arrow keys move the choice in %s, and wrap at the ends', (which) => {
+    const change = vi.fn();
+    const props = { label: 'Text size', value: 'medium', onChange: change, options: sizes };
+    render(which === 'Segmented' ? <Segmented {...props} /> : <SpanSwitch {...props} />);
+    const [small, medium, large] = screen.getAllByRole('radio') as [HTMLElement, HTMLElement, HTMLElement];
+    medium.focus();
+    fireEvent.keyDown(medium, { key: 'ArrowRight' });
+    expect(change).toHaveBeenLastCalledWith('large');
+    expect(document.activeElement).toBe(large);
+    fireEvent.keyDown(large, { key: 'ArrowDown' });
+    expect(change).toHaveBeenLastCalledWith('small');
+    expect(document.activeElement).toBe(small);
+    fireEvent.keyDown(small, { key: 'ArrowLeft' });
+    expect(change).toHaveBeenLastCalledWith('large');
+    expect(change).toHaveBeenCalledTimes(3);
+    // Back on Alt and Left, and any other key, are the browser's.
+    fireEvent.keyDown(large, { key: 'ArrowLeft', altKey: true });
+    fireEvent.keyDown(large, { key: 'a' });
+    expect(change).toHaveBeenCalledTimes(3);
   });
 
   it('Chips mark the chosen one as pressed', () => {

@@ -18,7 +18,7 @@ export default async function TopicPage({ params }: Props) {
   const data = await getDashboardData();
   return (
     <AppShell data={data}>
-      <div className="mx-auto max-w-xl pb-28 xl:pb-6">
+      <div data-follows-text className="mx-auto max-w-xl pb-28 xl:pb-6">
         <TopicView module={topic} example={topicExample(topic.id, data.signals, data.mode === 'demo')} sample={data.mode === 'demo'} />
       </div>
     </AppShell>

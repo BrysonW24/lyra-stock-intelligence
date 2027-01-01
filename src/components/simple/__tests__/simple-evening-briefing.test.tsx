@@ -110,9 +110,10 @@ describe('Evening briefing on Home', () => {
     expect(container.textContent?.toLowerCase()).not.toContain('today');
   });
 
-  it('shows one more than four days old as stopped, as Updates does, not as the latest', () => {
+  it('dates an older edition without claiming no newer one exists', () => {
     const { container } = render(<SimpleEveningBriefing read={{ status: 'stored', briefing: CARD }} nowMs={Date.parse('2026-12-24T01:00:00Z')} />);
-    expect(container.textContent).toContain('None since Thu 17 Dec');
+    expect(container.textContent).toContain('Last available · Thu 17 Dec');
+    expect(container.textContent).not.toContain('None since');
     expect(container.textContent).not.toContain('Chip maker wins a large order');
   });
 

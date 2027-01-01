@@ -44,6 +44,13 @@ describe('a formatted message', () => {
 });
 
 describe('the plain-text retry', () => {
+  it('never repeats a message based on a proxy 400 mentioning entities', async () => {
+    const fetch = vi.fn(async () => new Response("can't parse entities", { status: 400 }));
+    vi.stubGlobal('fetch', fetch);
+    expect(await send('Hello')).toMatchObject({ status: 'failed', failureKind: 'unknown' });
+    expect(fetch).toHaveBeenCalledOnce();
+  });
+
   it('shows no tags or escapes, and keeps the buttons', async () => {
     const telegram = use(fakeTelegram());
     const replyMarkup = { inline_keyboard: [[{ text: 'Open', url: 'https://example.test' }]] };
@@ -102,6 +109,8 @@ describe('with delivery recovery on', () => {
     expect(await send('hello', false)).toMatchObject({ status: 'failed', failureKind: 'refused_retry' });
     answer({ ok: false, error_code: 403, description: 'Forbidden: bot was blocked by the user' }, 403);
     expect(await send('hello', false)).toMatchObject({ status: 'failed', failureKind: 'refused_final' });
+    answer('<html>Forbidden</html>', 403);
+    expect(await send('hello', false)).toMatchObject({ status: 'failed', failureKind: 'unknown' });
     answer('<html>Bad gateway</html>', 502);
     expect(await send('hello', false)).toMatchObject({ status: 'failed', failureKind: 'unknown' });
     expect(await send(`<b>${'x'.repeat(4097)}</b>`)).toMatchObject({ status: 'failed', failureKind: 'refused_final' });

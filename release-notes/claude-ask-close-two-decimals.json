@@ -1,0 +1,7 @@
+{
+  "title": "Ask gives a closing price to the cent",
+  "highlights": [
+    "Ask could print a closing price with stray digits after the cents, such as US$134.850006. It now gives the price to the cent, the same as the card under the answer."
+  ],
+  "bump": "patch"
+}

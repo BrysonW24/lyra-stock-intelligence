@@ -81,13 +81,36 @@ describe('Your feedback', () => {
     expect(screen.getByText('Not found on GitHub')).toBeTruthy();
     expect(screen.getByText('2 here')).toBeTruthy();
     expect(count()!.textContent).toMatch(/0\s*open/);
-    expect(within(count()!).getByRole('img', { name: '0 open, 1 closed' })).toBeTruthy();
+    expect(within(count()!).getByRole('img', { name: '0 open, 1 closed, 1 not found' })).toBeTruthy();
     await openRow(BLANK.title);
     expect(within(post()).getByRole('link', { name: 'Open on GitHub' }).getAttribute('href')).toBe(BLANK.url);
     expect(within(post()).getByText('Posted 9 Jan.')).toBeTruthy();
     expect(within(post()).getByText('Not found on GitHub.')).toBeTruthy();
     expect(post().querySelector('[data-post-steps]')).toBeNull();
     expect(screen.queryByText(/removed|deleted/i)).toBeNull();
+  });
+
+  it('accounts for all four entries in both the summary and the list, including a missing post', async () => {
+    const third = issue(8, 'Earlier report', 8);
+    const missing = issue(7, 'Missing report', 7);
+    answer = says([DARK, BLANK, third, missing], {
+      12: { state: 'open', at: DARK.at }, 9: { state: 'closed', at: BLANK.at },
+      8: { state: 'not_planned', at: third.at }, 7: { state: 'missing', at: null },
+    });
+    render(<YourFeedbackView issuesOn />);
+    expect(await screen.findByText('4 here')).toBeTruthy();
+    expect(rows()).toHaveLength(4);
+    expect(within(count()!).getByRole('img', { name: '1 open, 2 closed, 1 not found' })).toBeTruthy();
+    expect(within(count()!).getByText('Not found')).toBeTruthy();
+    expect(screen.getByText('Not found on GitHub')).toBeTruthy();
+  });
+
+  it('still explains the count when every post is missing, unlike an unread status', async () => {
+    answer = says([DARK], { 12: { state: 'missing', at: null } });
+    render(<YourFeedbackView issuesOn />);
+    expect(await screen.findByText('Not found on GitHub')).toBeTruthy();
+    expect(within(count()!).getByRole('img', { name: '0 open, 0 closed, 1 not found' })).toBeTruthy();
+    expect(within(count()!).getByRole('button', { name: 'Send feedback' })).toBeTruthy();
   });
 
   it('gives no state when GitHub could not be read, and keeps the links', async () => {

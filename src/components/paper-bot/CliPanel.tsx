@@ -70,7 +70,7 @@ export function CliPanel({ log, input, onInputChange, busy, onRun, endRef, note 
             type="button"
             onClick={() => onRun(c)}
             disabled={busy}
-            className="inline-flex min-h-11 items-center rounded-full border border-line bg-chrome px-3 font-mono text-xs text-ink-2 transition hover:border-pending/40 hover:text-pending disabled:opacity-50"
+            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full border border-line bg-chrome px-3 font-mono text-xs text-ink-2 transition hover:border-pending/40 hover:text-pending disabled:opacity-50"
           >
             {c}
           </button>

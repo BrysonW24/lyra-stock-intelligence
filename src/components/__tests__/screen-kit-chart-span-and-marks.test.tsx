@@ -59,6 +59,20 @@ describe('marks on several lines', () => {
     expect(mark?.getAttribute('aria-hidden')).toBe('true');
   });
 
+  it('draws a mark that has a number as the dot that leads its row', () => {
+    const [mark] = marks([{ name: 'CBA.AX', at: 2, number: 3 }]);
+    expect(mark?.querySelector('[data-number-dot]')?.textContent).toBe('3');
+    expect([mark?.getAttribute('data-pin'), mark?.getAttribute('aria-hidden'), mark?.style.left]).toEqual(['3', 'true', '66.7%']);
+  });
+
+  it('puts each day at the middle of its column when asked, the line, its end and its marks alike', () => {
+    const { container } = render(<LinesChart inColumns label="Two holdings" lines={lines} pins={[{ name: 'CBA.AX', at: 0, kind: 'buy' }]} />);
+    // Four days are four columns, so their middles are at 12.5, 37.5, 62.5 and 87.5 percent.
+    expect(container.querySelector('[data-line="CBA.AX"]')?.getAttribute('d')?.match(/[ML][\d.]+/g)).toEqual(['M12.5', 'L37.5', 'L62.5', 'L87.5']);
+    expect(container.querySelector<HTMLElement>('[data-pin]')?.style.left).toBe('12.5%');
+    expect(container.querySelector<HTMLElement>('.border-panel')?.style.left).toBe('87.5%');
+  });
+
   it('leaves out a mark with no place to stand: before its line starts, past its end, or on a name not drawn', () => {
     expect(marks([{ name: 'NVDA', at: 0, kind: 'buy' }, { name: 'CBA.AX', at: 9, kind: 'buy' }, { name: 'BHP.AX', at: 0, kind: 'buy' }])).toEqual([]);
   });

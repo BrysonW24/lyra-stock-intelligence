@@ -154,6 +154,8 @@ export function AddHoldingForm({ onAdded, quiet = false }: { onAdded?: (message:
         ok: boolean;
         demo?: boolean;
         error?: string;
+        /** The answer to the save was lost, so it may have been saved. */
+        unsure?: boolean;
       };
 
       if (!result.ok) {
@@ -233,6 +235,7 @@ export function AddHoldingForm({ onAdded, quiet = false }: { onAdded?: (message:
             type: 'error',
             message: result.error || 'Failed to add holding',
           });
+          if (result.unsure) router.refresh();
           return;
         }
       }
@@ -261,11 +264,10 @@ export function AddHoldingForm({ onAdded, quiet = false }: { onAdded?: (message:
       if (!onAdded) window.setTimeout(() => {
         setStatus({ type: 'idle' });
       }, countedWords ? 10_000 : 2000);
-    } catch (err) {
-      setStatus({
-        type: 'error',
-        message: err instanceof Error ? err.message : 'Unknown error',
-      });
+    } catch {
+      // No answer came, which is not the same as not saved. The holdings are read again so the reader can look.
+      setStatus({ type: 'error', message: 'Could not reach Lyra, so check your holdings before you try again.' });
+      router.refresh();
     }
   };
 
@@ -312,6 +314,8 @@ export function AddHoldingForm({ onAdded, quiet = false }: { onAdded?: (message:
               <button
                 key={s.symbol}
                 type="button"
+                // The arrow keys and Return choose. Tab goes on to the next box: this list closes as the ticker is left.
+                tabIndex={-1}
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => pickSuggestion(s.symbol)}
                 onMouseEnter={() => setActiveIdx(i)}
@@ -333,7 +337,7 @@ export function AddHoldingForm({ onAdded, quiet = false }: { onAdded?: (message:
       <FieldError id="add-holding-symbol-error" message={problems.symbol} />
       </div>
       {/* Side by side, as portfolio.html draws them; one above the other where "Average buy price" would wrap. */}
-      <div className="grid gap-[12px] min-[360px]:grid-cols-2 min-[360px]:gap-[8px]">
+      <div data-stack className="grid gap-[12px] min-[360px]:grid-cols-2 min-[360px]:gap-[8px]">
       <div className="min-w-0">
       <label className="grid min-w-0">
         <span className={LABEL}>Quantity</span>

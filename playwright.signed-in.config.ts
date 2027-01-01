@@ -19,6 +19,9 @@ export const CHARTS = 'http://localhost:3046';
 export const UPDATES = 'http://localhost:3048';
 /** What every copy of the app loads before it starts: own-answers.cjs, so it shares no saved price with another copy, then its own files. */
 export const server = (...files: string[]) => ({
+  // Off for readers (.env.example). On here, so its page is pictured and walked like every other.
+  NEWS_COUNTS_ENABLED: '1',
+  FAIR_VALUE_ENABLED: '1',
   NODE_OPTIONS: ['own-answers.cjs', ...files].map((file) => `--require "${path.resolve('tests/signed-in', file)}"`).join(' '),
 });
 
@@ -43,9 +46,9 @@ export default defineConfig({
   },
   projects: [
     { name: 'chromium', testIgnore: ['**/charts.shots.ts', '**/every-page.shots.ts'] },
-    // What two people on one browser see, a visitor's setup and look around, the phone faults, The world today, setting a goal, Home's two columns and Past your limit are checked in WebKit, Safari's engine, as well. So is Forgot your PIN.
+    // What two people on one browser see, a visitor's setup and look around, the phone faults, The world today, setting a goal, Home's two columns, Past your limit and where a link to a part of a page arrives are checked in WebKit, Safari's engine, as well. So are Forgot your PIN and Sign in.
     // Each engine has a job of its own that installs only that engine, so no file may choose its own browser.
-    { name: 'webkit', testMatch: ['**/two-accounts.shots.ts', '**/visitor-setup.shots.ts', '**/look-around.shots.ts', '**/phone-faults.shots.ts', '**/world.shots.ts', '**/goal-setup.shots.ts', '**/goal-why.shots.ts', '**/goal-made-up.shots.ts', '**/home-holds-still.shots.ts', '**/home-columns.shots.ts', '**/past-limit.shots.ts', '**/forgot-pin.shots.ts', '**/updates-one-read.shots.ts', '**/goal-in-setup.shots.ts', '**/feedback.shots.ts'], use: { ...devices['Desktop Safari'] } },
+    { name: 'webkit', testMatch: ['**/two-accounts.shots.ts', '**/visitor-setup.shots.ts', '**/look-around.shots.ts', '**/phone-faults.shots.ts', '**/world.shots.ts', '**/goal-setup.shots.ts', '**/goal-why.shots.ts', '**/goal-made-up.shots.ts', '**/home-holds-still.shots.ts', '**/home-columns.shots.ts', '**/past-limit.shots.ts', '**/forgot-pin.shots.ts', '**/sign-in.shots.ts', '**/updates-one-read.shots.ts', '**/goal-in-setup.shots.ts', '**/feedback.shots.ts', '**/hash-link-lands.shots.ts'], use: { ...devices['Desktop Safari'] } },
     // The same pictures on an iPhone, at the phone widths. One pixel per pixel, so they sit beside Chromium's.
     { name: 'iphone', testMatch: ['**/pictures.shots.ts', '**/every-page.shots.ts'], grepInvert: / at 1280 |@second-half/, use: { ...devices['iPhone 15'], deviceScaleFactor: 1 } },
     // The charts, every width in both colours. A job of their own, so they take no time from the screens above.

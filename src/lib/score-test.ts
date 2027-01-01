@@ -44,6 +44,14 @@
  * MEANINGFUL_EDGE_PCT, so its line would read "not passed". The pass mark, the costs, the yardsticks, the counting and
  * every threshold did not change.
  *
+ * WHO THE AVERAGE SCANNED STOCK COUNTS, written down on 31 December 2026, after results had been seen and before any
+ * result it applies to. The average was taken over the names scanned on the night it was measured, so a company that is
+ * bought dropped out of days it was scanned on. For a result read to a price on or after 18 January 2027 it also counts
+ * the names that have left since, wherever their own price is stored at both ends (LEAVERS_COUNT_FROM in
+ * workers/stock_scanner/outcome_baseline.py). Earlier results are measured as before: a recent average is still
+ * taken again each night over the names scanned that night. Worked out before the change, counting them in every
+ * Strong 20-day result would take the gap after costs from -0.07 to -0.08 (Qorvo and Varonis), or -0.09 with Qorvo alone.
+ *
  * A TICKER THAT CHANGES HANDS, written down on 26 December 2026, before any saved row was affected. When a company is
  * bought or renamed its ticker can pass to another company (contracts/ended-listings.json holds the day). This test does
  * not look at that: it would count a setup flagged on or after the day, and a result read on or after it, as any other.
@@ -51,11 +59,30 @@
  * both out, so the two would stop counting the same setups once one is saved. Leaving them out here too can move the pass
  * mark, so it is decided before such a row is counted, and never after seeing which way it moves the result.
  *
+ * WHAT IS LEFT OUT IS COUNTED, from 31 December 2026. A setup whose company was bought before its 20 days were up has no
+ * result, so it is in neither side of a comparison. `leftOut` counts those and names them. It moves no figure.
+ *
+ * A COMPANY THAT IS BOUGHT, a rule set by the owner on 31 December 2026, after results had been seen and before any
+ * result it applies to. A Strong setup whose company was bought before its days were up has no price of its own to be
+ * read, so it was left out. For a result due on or after 18 January 2027 it counts at what one share was worth when the
+ * listing ended, or at the last close when that is not known, and both yardsticks run over the setup's full days
+ * (workers/stock_scanner/bought_out.py). A result due earlier stays left out. `boughtOut` says how many count this way.
+ * Watchlist setups are not counted this way: the rule was asked for, and given, for Strong ones.
+ *
  * The rows are the worker's own scores, made from HOURLY bars. Screens show a score remade from daily bars.
  *
  * Pure: it only averages rows the worker already labelled.
  */
 import { HORIZONS, MIN_SAMPLE_FOR_CONFIDENCE, WIN_THRESHOLD_PCT, type Horizon } from '@/lib/track-record';
+
+/** What a Strong setup came to when its company was bought before its days were up, as the nightly job worked it out. */
+export interface BoughtOutResult {
+  return: number;
+  scan: number | null;
+  index: number | null;
+  /** What one share became, or the last close when that is not known. */
+  priced: 'final' | 'last_close';
+}
 
 export interface ScoreTestRow {
   symbol?: string | null;
@@ -73,10 +100,14 @@ export interface ScoreTestRow {
   index_return_5d?: number | null;
   index_return_20d?: number | null;
   index_return_60d?: number | null;
+  bought_out?: Partial<Record<Horizon, BoughtOutResult>> | null;
 }
 
-/** The yardstick columns, kept apart so a read can go without them until migration 124 is applied. */
-export const YARDSTICK_COLUMNS = HORIZONS.flatMap((h) => [`scan_return_${h}`, `index_return_${h}`]).join(', ');
+/**
+ * The yardstick columns, kept apart so a read can go without them until migration 124 is applied. The bought-out results
+ * come with them, so no reader of the test can count without them.
+ */
+export const YARDSTICK_COLUMNS = [...HORIZONS.flatMap((h) => [`scan_return_${h}`, `index_return_${h}`]), 'bought_out:sample_horizon_bars->bought_out'].join(', ');
 
 export const NEW_SETUP_AFTER_DAYS = 7;
 /** Calendar days in the stretch a stock counts once in. */
@@ -180,6 +211,16 @@ export interface FirstCounting {
   passMark?: PassMark;
 }
 
+/**
+ * Strong setups whose 20 days are over and that are in neither comparison: no result, or neither yardstick to set it
+ * against. One with a single yardstick is counted against that one, so it is not left out.
+ */
+export interface LeftOut {
+  setups: number;
+  /** Each company once, A to Z. */
+  symbols: string[];
+}
+
 export interface ScoreTest {
   /** The bars the tested score was made from. This and the three below are absent from an empty or older cached reply. */
   basis?: 'hourly';
@@ -188,6 +229,10 @@ export interface ScoreTest {
   /** The day the test last started again because the score changed; null when it never has. */
   restartedOn?: string | null;
   firstCounting?: FirstCounting;
+  /** Absent from an empty reply, and from one kept from before it was counted. */
+  leftOut?: LeftOut;
+  /** Strong setups that count over 20 days by the bought-out rule. Absent on a reply kept from before the rule. */
+  boughtOut?: LeftOut & { atLastClose: number };
   bands: ScoreTestBand[];
   passMark: PassMark;
   /** While the mark is "too early": the comparison that cannot be told yet, the later one when both wait. */
@@ -286,6 +331,18 @@ function compare(setups: ScoreTestRow[], horizon: Horizon, yardstick: 'scan' | '
   };
 }
 
+/** Days a result may lag the newest one before it is missing: the two exchanges close on different holidays. */
+const RESULT_LAG_DAYS = 7;
+
+/** A setup is over once setups a week newer than it have their results. One still running is not left out. */
+function leftOutOf(live: readonly ScoreTestRow[], strong: readonly ScoreTestRow[]): LeftOut {
+  const newest = live.reduce((latest, row) => (isNumber(row.return_20d) ? Math.max(latest, timeOf(row)) : latest), -Infinity);
+  const missing = strong.filter(
+    (row) => timeOf(row) < newest - RESULT_LAG_DAYS * DAY_MS && !(isNumber(row.return_20d) && (isNumber(row.scan_return_20d) || isNumber(row.index_return_20d))),
+  );
+  return { setups: missing.length, symbols: [...new Set(missing.map((row) => String(row.symbol)))].sort() };
+}
+
 /** The scan gap one stretch at a time, on the same setups and stretches as the verdict, so the two cannot disagree. */
 function stretchGaps(setups: ScoreTestRow[], from: number): StretchGap[] {
   const byStretch = new Map<number, number[]>();
@@ -345,8 +402,35 @@ function markOf(month: ScoreTestHorizon | undefined): PassMark {
   return ahead(rising) && ahead(falling) ? 'passed' : 'not_passed';
 }
 
+/** The first day a result can be due and count by the bought-out rule (BOUGHT_OUT_COUNT_FROM in workers/stock_scanner/bought_out.py). */
+export const BOUGHT_OUT_COUNT_FROM = '2027-01-18';
+
+/** One Strong setup's result by the bought-out rule. Null for every other row, and where it has a price of its own. */
+export function boughtOutAt(row: ScoreTestRow, horizon: Horizon): BoughtOutResult | null {
+  const result = row.signal_status === 'strong_setup' && !isNumber(row[`return_${horizon}`]) ? row.bought_out?.[horizon] : null;
+  return result && isNumber(result.return) ? result : null;
+}
+
+/** The row as the test reads it: a bought-out result stands in the place its own price would have. */
+function asCounted(row: ScoreTestRow): ScoreTestRow {
+  const filled = HORIZONS.flatMap((h) => {
+    const result = boughtOutAt(row, h);
+    return result ? [[`return_${h}`, result.return], [`scan_return_${h}`, result.scan], [`index_return_${h}`, result.index]] : [];
+  });
+  return filled.length ? { ...row, ...Object.fromEntries(filled) } : row;
+}
+
+/** The counted Strong setups the rule gave a 20-day result, and how many of them at the last close. */
+function boughtOutOf(strong: readonly ScoreTestRow[]): LeftOut & { atLastClose: number } {
+  const counted = strong.flatMap((row) => {
+    const result = row.bought_out?.['20d'];
+    return result && row.return_20d === result.return && (isNumber(result.scan) || isNumber(result.index)) ? [{ symbol: row.symbol!, priced: result.priced }] : [];
+  });
+  return { setups: counted.length, symbols: [...new Set(counted.map((one) => one.symbol))].sort(), atLastClose: counted.filter((one) => one.priced === 'last_close').length };
+}
+
 export function testScore(rows: readonly ScoreTestRow[], restartedOn: string | null = SCORE_CHANGED_ON): ScoreTest {
-  const { live, from, setups: counted } = countedOnce(rows, restartedOn);
+  const { live, from, setups: counted } = countedOnce(rows.map(asCounted), restartedOn);
   if (!live.length) return { bands: [], passMark: 'too_early', waitingOn: null, listBeatFund: false };
   const byBand = new Map<string, ScoreTestRow[]>();
   for (const row of counted) byBand.set(row.signal_status, [...(byBand.get(row.signal_status) ?? []), row]);
@@ -373,6 +457,8 @@ export function testScore(rows: readonly ScoreTestRow[], restartedOn: string | n
     startedOn: new Date(from).toISOString().slice(0, 10),
     restartedOn,
     firstCounting: { setups: asFirstCounted.length, scan: firstMonth.scan, index: firstMonth.index, passMark: markOf(firstMonth) },
+    leftOut: leftOutOf(live, byBand.get('strong_setup') ?? []),
+    boughtOut: boughtOutOf(byBand.get('strong_setup') ?? []),
     bands,
     passMark,
     waitingOn: passMark === 'too_early' ? waitingOnOf(month) : null,

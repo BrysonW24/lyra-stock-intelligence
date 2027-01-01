@@ -1,6 +1,6 @@
 """Which scanned names have had no new price for five trading days?
 
-The scan already refuses to score such a name (ticker_health.py), but it only says so in its own log, so QRVO and
+The scan stops scoring such a name after its first missed session (price_batch.py), but it only says so on its run record, so QRVO and
 PSTG sat with an old price until someone counted. This runs in Nightly Maintenance and prints one word per name to
 stdout, which the workflow adds to the night's failures, so the failure message names the stock.
 
@@ -15,27 +15,19 @@ Run: python -m workers.stock_scanner.price_watch   (.github/workflows/nightly-ma
 
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta, timezone
+from datetime import datetime, timezone
 from typing import Any
 
 from workers.stock_scanner.config import load_settings
-from workers.stock_scanner.daily_read import NEW_YORK, SESSION_CLOSE, _parse_time
+from workers.stock_scanner.daily_read import NEW_YORK, _parse_time
+from workers.stock_scanner.ended_listings import has_ended
 from workers.stock_scanner.logger import get_logger
-from workers.stock_scanner.morning_guide import NYSE_HOLIDAYS
+from workers.stock_scanner.nyse_calendar import sessions_since
 from workers.stock_scanner.supabase_repo import SupabaseRepository
 
 LOGGER = get_logger("stock_scanner.price_watch")
 
 QUIET_DAYS = 5
-SETTLES = timedelta(hours=2)  # the session's last bar is stored about 50 minutes after the close
-
-
-def sessions_since(last: date, now: datetime) -> int:
-    """US sessions that have ended, with time for their bars to be stored, after the day of `last`."""
-    newest = now.astimezone(NEW_YORK) - SETTLES
-    end = newest.date() if newest.time() >= SESSION_CLOSE else newest.date() - timedelta(days=1)
-    days = (last + timedelta(days=n) for n in range(1, (end - last).days + 1))
-    return sum(day.weekday() < 5 and day not in NYSE_HOLIDAYS for day in days)
 
 
 def quiet_names(rows: list[dict[str, Any]], now: datetime) -> dict[str, int]:
@@ -74,7 +66,7 @@ def run(now: datetime | None = None) -> list[str]:
         .data
         or []
     )
-    quiet = quiet_names(rows, now)
+    quiet = quiet_names([row for row in rows if not has_ended(str(row["symbol"]))], now)
     for symbol, count in quiet.items():
         LOGGER.warning("price watch: %s has had no price for %d trading days", symbol, count)
     LOGGER.info("price watch: names=%d quiet=%d", len(rows), len(quiet))

@@ -27,7 +27,8 @@ import { RsiFigureSource } from '@/components/RsiFigureSource';
 import { SignalFigureSource } from '@/components/SignalFigureSource';
 import { MacdFigureSource } from '@/components/MacdFigureSource';
 import { isSupabaseConfigured } from '@/lib/supabase/client';
-import { changeText, isKnown, NO_SCORE_YET } from '@/lib/score-words';
+import { comparedDelta, comparedText } from '@/lib/score-comparison';
+import { isKnown, NO_SCORE_YET } from '@/lib/score-words';
 
 // Plain-English "what is this" for the metrics that drive the score.
 const HELP = {
@@ -133,7 +134,7 @@ function SignalAiNarration({ symbol }: { symbol: string }) {
         onClick={() => request(true)}
         className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-cell border border-pending/40 bg-blue-tint px-3 text-xs font-semibold text-pending transition hover:bg-blue-deep/25"
       >
-        <Sparkles size={12} /> Explain this setup in plain English
+        <Sparkles aria-hidden size={12} /> Explain this setup in plain English
       </button>
     );
   }
@@ -191,14 +192,14 @@ export function SignalDrawer({ signal: snapshot, onClose, solo = !isSupabaseConf
         prefetch={false}
         className="inline-flex min-h-11 md:min-h-7 md:[@media(pointer:coarse)]:min-h-11 items-center gap-1.5 rounded-cell border border-blue-deep bg-blue-tint px-3 py-2 text-xs font-semibold uppercase tracking-[0.12em] text-pending transition hover:bg-blue-deep/30"
       >
-        <LineChart size={13} /> Full setup chart
+        <LineChart aria-hidden size={13} /> Full setup chart
       </Link>
       <Link
         href={`/tickers/${signal.symbol}`}
         prefetch={false}
         className="inline-flex min-h-11 md:min-h-7 md:[@media(pointer:coarse)]:min-h-11 items-center gap-1 rounded-cell border border-line-strong bg-panel px-3 py-2 text-xs font-semibold uppercase tracking-[0.12em] text-ink-2 transition hover:text-ink"
       >
-        Open {signal.symbol} <ArrowUpRight size={12} />
+        Open {signal.symbol} <ArrowUpRight aria-hidden size={12} />
       </Link>
     </div>
   );
@@ -213,7 +214,7 @@ export function SignalDrawer({ signal: snapshot, onClose, solo = !isSupabaseConf
         <span className="mb-1 inline-flex flex-wrap items-center gap-1.5">
           <TickerLogo symbol={signal.symbol} companyName={signal.companyName} size={16} />
           <StatusBadge status={signal.status} signal={signal} />
-          <span className={`font-mono text-xs ${toneClass(signal.scoreDelta)}`}>{changeText(signal.scoreDelta, signal.score)}</span>
+          <span className={`font-mono text-xs ${toneClass(comparedDelta(signal))}`}>{comparedText(signal)}</span>
           <AsOfMark open={signal.priceFinal === false} scoredThrough={signal.scoredThrough} />
           <SignalFigureSource id="A25" signal={signal} solo={solo} />
         </span>

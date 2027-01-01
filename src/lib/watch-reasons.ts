@@ -48,13 +48,20 @@ function weekdayOf(day: string | null | undefined, weekday: 'short' | 'long'): s
  * Volume against usual. While a session is open the price beside it is live and the volume is the last full
  * day's, so the reason names that day; with no day to name, it is not given. After the close both are one day's.
  */
-function volumeReason(signal: Facts): WatchReason | null {
+export function volumeReason(signal: Pick<Facts, 'volumeRatio' | 'priceFinal' | 'scoredDay'>): WatchReason | null {
   if (!known(signal.volumeRatio) || signal.volumeRatio < VOLUME_REASON_FROM) return null;
   const times = oneDecimal(signal.volumeRatio);
   if (signal.priceFinal !== false) return { short: `Volume ${times}x usual`, long: `Volume ${times} times its 20-day average` };
   const short = weekdayOf(signal.scoredDay, 'short');
   const long = weekdayOf(signal.scoredDay, 'long');
   return short && long ? { short: `Volume ${times}x usual on ${short}`, long: `Volume on ${long} ${times} times its 20-day average` } : null;
+}
+
+/** "4% above its 60-day low", for a price within the engine's own "near its low" band (reading-words.ts). Null outside it. */
+export function nearLowWords(signal: Pick<Facts, 'distanceFromLow'>): string | null {
+  if (!known(signal.distanceFromLow) || signal.distanceFromLow < 0 || signal.distanceFromLow > NEAR_LOW_PCT) return null;
+  const above = Math.round(signal.distanceFromLow);
+  return signal.distanceFromLow === 0 ? 'At its 60-day low' : `${above === 0 ? 'Less than 1' : above}% above its 60-day low`;
 }
 
 /**
@@ -76,12 +83,8 @@ export function watchReasons(signal: Facts, solo = false): WatchReason[] {
   const reasons: WatchReason[] = [];
   const volume = volumeReason(signal);
   if (volume) reasons.push(volume);
-  // Within the engine's own "near its low" band (reading-words.ts).
-  if (known(signal.distanceFromLow) && signal.distanceFromLow >= 0 && signal.distanceFromLow <= NEAR_LOW_PCT) {
-    const above = Math.round(signal.distanceFromLow);
-    const long = signal.distanceFromLow === 0 ? 'At its 60-day low' : `${above === 0 ? 'Less than 1' : above}% above its 60-day low`;
-    reasons.push({ short: 'Near its 60-day low', long });
-  }
+  const low = nearLowWords(signal);
+  if (low) reasons.push({ short: 'Near its 60-day low', long: low });
   if (known(signal.priceVsSma50) && signal.priceVsSma50 > 0) {
     const above = Math.round(signal.priceVsSma50);
     reasons.push({ short: 'Above its 50-day line', long: `${above === 0 ? 'Less than 1' : above}% above its 50-day average` });
@@ -106,13 +109,13 @@ function inOrder(a: SignalRow, b: SignalRow): number {
  * listed. The score orders the list and is never shown with it.
  *
  * `unread` counts the names left out only because their row is the hourly scan's, so no reason could be read
- * for them. With no names and some unread, "nothing to watch" would not be true, and the card must not say it.
+ * for them, or because they have no new price (`late`). With no names and some unread, "nothing to watch" would not be true, and the card must not say it.
  */
 export function onesToWatch(signals: readonly SignalRow[], mine: readonly string[], solo = false): { ones: OneToWatch[]; unread: number } {
   const have = new Set(mine);
   const strong = signals.filter((signal) => !signal.sample && isStrongSetup(signal.status) && isKnown(signal.score) && !have.has(signal.symbol)).sort(inOrder);
   return {
-    ones: strong.map((signal) => ({ signal, reasons: watchReasons(signal, solo) })).filter((one) => one.reasons.length > 0),
-    unread: strong.filter((signal) => isStoredRead(signal, solo)).length,
+    ones: strong.filter((signal) => !signal.late).map((signal) => ({ signal, reasons: watchReasons(signal, solo) })).filter((one) => one.reasons.length > 0),
+    unread: strong.filter((signal) => signal.late || isStoredRead(signal, solo)).length,
   };
 }

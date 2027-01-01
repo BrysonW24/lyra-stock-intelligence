@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { getIntelligenceLive } from '@/lib/intelligence-live';
+import { buildLiveWire } from '@/lib/feed';
 
 const { from } = vi.hoisted(() => ({ from: vi.fn() }));
 vi.mock('@/lib/supabase/server', () => ({ createSupabaseServerClient: async () => ({ from }) }));
@@ -8,9 +9,9 @@ const news = [
   { id: '1', headline: 'Same headline', source: 'First', published_at: '2026-12-12T11:00:00Z' },
   { id: '2', headline: 'Same headline', source: 'Second', published_at: '2026-12-12T10:00:00Z' },
 ];
-const firstPage = Array.from({ length: 1000 }, (_, i) => ({ ticker: `A${i}`, headline: 'Same headline', source: 'First' }));
-const nextPage = [{ ticker: 'ZZZ', headline: 'Same headline', source: 'First' },
-  { ticker: 'BHP.AX', headline: 'Same headline', source: 'Second' }];
+const firstPage = Array.from({ length: 1000 }, (_, i) => ({ ticker: `A${i}`, headline: 'Same headline', source: 'First', published_at: news[0]!.published_at }));
+const nextPage = [{ ticker: 'ZZZ', headline: 'Same headline', source: 'First', published_at: news[0]!.published_at },
+  { ticker: 'BHP.AX', headline: 'Same headline', source: 'Second', published_at: news[1]!.published_at }];
 const mapped = [
   { ...news[0], tickers: [...firstPage.map((row) => row.ticker), 'ZZZ'] },
   { ...news[1], tickers: ['BHP.AX'] },
@@ -54,6 +55,17 @@ describe('shared intelligence transition', () => {
     expect(from.mock.calls.map(([name]) => name)).toEqual(['news_tag_snapshot', 'hype_scores']);
   });
 
+  it('hands over when each company was counted, one with no story included, and nothing when the list may be cut short', async () => {
+    const at = '2026-12-30T23:41:07Z';
+    const snapshot = { data: { articles: mapped }, error: null };
+    setup(snapshot, false, [{ ticker: 'NVDA', recent_count: 4, computed_at: at }, { ticker: 'QUIET', recent_count: 0, computed_at: at }]);
+    const read = await getIntelligenceLive();
+    expect(Object.keys(read.hypeMap)).toEqual(['NVDA']);
+    expect(read.countedAt).toEqual({ NVDA: at, QUIET: at });
+    setup(snapshot, false, Array.from({ length: 1000 }, (_, i) => ({ ticker: `T${i}`, recent_count: 1, computed_at: at })));
+    expect((await getIntelligenceLive()).countedAt).toBeUndefined();
+  });
+
   it('lists a story the read holds twice once, and keeps two stories that open alike apart', async () => {
     const opening = 'Chip maker beats on data centre demand as hyperscalers lift spending again, and the shares';
     const rise = { headline: `${opening} rise`, source: 'Yahoo', published_at: '2026-12-12T11:00:00Z', tickers: ['NVDA'] };
@@ -62,6 +74,23 @@ describe('shared intelligence transition', () => {
     const feed = (await getIntelligenceLive()).feed;
     expect(feed.map((item) => item.headline)).toEqual([rise.headline, fall.headline]);
     expect(new Set(feed.map((item) => item.id)).size).toBe(2);
+  });
+
+  it('keeps the links and tags of separate bulletins under the same headline and source', async () => {
+    const common = { headline: 'Board statement', source: 'Business Desk' };
+    const one = { ...common, tickers: ['ALK'], url: 'https://desk.example/news?id=139', published_at: '2026-12-12T12:00:00Z' };
+    const two = { ...one, url: 'https://desk.example/news?id=142', published_at: '2026-12-12T13:30:00Z' };
+    const other = { ...one, url: 'https://desk.example/news?id=150', published_at: '2026-12-12T13:00:00Z', tickers: ['SKY'] };
+    const earlier = { ...one, url: one.url + '&utm_medium=newsletter', published_at: '2026-12-12T11:00:00Z' };
+    const rows = [earlier, other, two, one];
+    setup({ data: { articles: rows }, error: null });
+    const { feed } = await getIntelligenceLive();
+    expect(feed.map((item) => [item.sourceUrl, item.tickers])).toEqual([[two.url, ['ALK']], [other.url, ['SKY']], [one.url, ['ALK']]]);
+    expect(new Set(feed.map((item) => item.id)).size).toBe(3);
+    const displayed = buildLiveWire([], feed, [], false, false);
+    expect(displayed.map((item) => [item.url, item.ticker])).toEqual([[two.url, 'ALK'], [other.url, 'SKY'], [one.url, 'ALK']]);
+    setup({ data: { articles: [...rows].reverse() }, error: null });
+    expect((await getIntelligenceLive()).feed).toEqual(feed);
   });
 
   it('dates the news by when it was read, never by a newer talk count', async () => {

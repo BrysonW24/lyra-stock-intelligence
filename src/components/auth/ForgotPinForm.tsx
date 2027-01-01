@@ -73,7 +73,7 @@ export function ForgotPinForm() {
   }
 
   return (
-    <div className={PIN_SCREEN}>
+    <div data-follows-text className={PIN_SCREEN}>
       <PageHeader large title="Forgot your PIN" backHref="/auth/login" mark={<BrandLogo size={32} />} />
 
       {!supabase ? (
@@ -93,7 +93,7 @@ export function ForgotPinForm() {
       ) : sentTo ? (
         <>
           <StepHeader step={2} of={3} label="Forgot your PIN" />
-          <div role="status">
+          <div role="status" className="[overflow-wrap:anywhere]">
             <EmptyState icon={Mail} line="Check your email" second={`Sent to ${sentTo}`} group="discover" />
           </div>
           {/* The drawing's "Good for 1 hour" is left out: how long the link lasts is the account service's setting. */}
@@ -127,11 +127,12 @@ export function ForgotPinForm() {
           <TextField
             label="Email"
             type="email"
+            inputMode="email"
             placeholder="name@example.com"
             value={email}
             onChange={(typed) => { setEmail(typed); if (problem) setProblem(undefined); }}
             error={problem}
-            input={{ name: 'email', autoComplete: 'email' }}
+            input={{ name: 'email', autoComplete: 'email', autoCapitalize: 'none' }}
           />
           <div className="grid gap-2 pt-2">
             <Action type="submit" block disabled={sending}>

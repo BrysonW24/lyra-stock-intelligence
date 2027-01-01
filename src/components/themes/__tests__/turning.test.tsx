@@ -8,7 +8,8 @@ import type { TurningRead } from '@/lib/market/turning-read';
 import { getThemes } from '@/lib/world-radar';
 import type { DashboardData } from '@/types/scanner';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {} }), usePathname: () => '/themes', useSearchParams: () => new URLSearchParams() }));
+const refresh = vi.hoisted(() => vi.fn());
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {}, refresh }), usePathname: () => '/themes', useSearchParams: () => new URLSearchParams() }));
 afterEach(cleanup);
 
 const OK: TurningRead = {
@@ -25,7 +26,7 @@ describe('the Turning view on Themes', () => {
     expect(screen.getByText('Lyra research')).toBeTruthy();
     press();
     expect(screen.getByText('Behind but turning up: Cyber.')).toBeTruthy();
-    expect(screen.queryByText('Newest capital news')).toBeNull();
+    expect(screen.queryByText('Capital archive · June 2026')).toBeNull();
     expect(screen.queryByText('Lyra research')).toBeNull(); // the chart's own source line speaks for it
     expect(document.querySelectorAll('[data-theme-dot]')).toHaveLength(1);
   });
@@ -44,6 +45,23 @@ describe('the Turning view on Themes', () => {
     press();
     expect(screen.getByText("Lyra could not read the themes' prices.")).toBeTruthy();
     expect(document.querySelector('[data-theme-dot]')).toBeNull();
+  });
+
+  it('asks again where it is after a failed read, and shows the chart on the same tab once it is in', () => {
+    const view = draw({ status: 'failed' });
+    press();
+    refresh.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(refresh).toHaveBeenCalledTimes(1);
+    view.rerender(<ThemeRadar themes={getThemes()} turning={OK} source={<p>Lyra research</p>} />);
+    expect(screen.getByText('Behind but turning up: Cyber.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+  });
+
+  it('has nothing to ask again while the evening job has stored no figures', () => {
+    draw({ status: 'waiting' });
+    press();
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
   });
 });
 

@@ -29,6 +29,13 @@ beforeEach(() => {
 });
 
 describe('an answer about one name', () => {
+  it.each(['Should I buy NVDA?', 'What is new on the radar today?'])('refuses to infer from an unread scan: %s', async (question) => {
+    mocks.data = { ...(mocks.data as DashboardData), unavailable: true };
+    const reply = await ask(question);
+    expect(reply.text).toContain('could not read the current scan');
+    expect(reply.action).toBeNull();
+    expect(mocks.answerWith).not.toHaveBeenCalled();
+  });
   it.each(['Should I buy NVDA?', 'Buy 20 NVDA for me'])('offers a pretend trade, then the reader\'s own: %s', async (question) => {
     const reply = await ask(question);
     expect(reply).toMatchObject({ idea: { symbol: 'NVDA' }, tryStep: { label: 'Try it with pretend money' }, logStep: { symbol: 'NVDA' } });
@@ -51,6 +58,17 @@ describe('an answer about one name', () => {
     expect(reply.tryStep).toBeUndefined();
     expect(reply.logStep?.symbol).toBe('SNOW');
     expect(mocks.answerWith).not.toHaveBeenCalled();
+  });
+
+  it('says a scanned name has no new price, never that it was not scanned', async () => {
+    mocks.data = { ...(mocks.data as DashboardData), late: [{ symbol: 'SNOW', companyName: 'Snowflake', priceDay: '2026-12-08' }] };
+    const reply = await ask('Should I buy SNOW?');
+    expect(reply.text).toBe('Lyra does not say what to buy or sell.\nLyra has had no new price for SNOW since Tue 8 Dec.\nSo there is no evidence for or against it today.');
+    expect(reply.tryStep).toBeUndefined();
+    expect(reply.logStep?.symbol).toBe('SNOW');
+    expect(mocks.answerWith).not.toHaveBeenCalled();
+    // Another listed name with no row is still said as it was.
+    expect((await ask('Should I buy PLTR?')).text).toContain('Lyra has not scanned PLTR');
   });
 
   it('never says that of a sample or a failed read', async () => {

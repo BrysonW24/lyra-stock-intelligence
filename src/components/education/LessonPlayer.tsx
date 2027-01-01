@@ -61,7 +61,7 @@ const TRY_ICON: Record<TryScreen, LucideIcon> = {
 function LessonRows({ rows }: { rows: NonNullable<Extract<LessonCardData, { kind: 'picture' }>['rows']> }) {
   if (!rows.some((row) => row.art)) {
     return (
-      <dl data-lesson-rows className="grid grid-cols-2 gap-x-[16px] gap-y-[12px] px-[16px] pb-[16px]">
+      <dl data-lesson-rows data-stack className="grid grid-cols-2 gap-x-[16px] gap-y-[12px] px-[16px] pb-[16px]">
         {rows.map(({ name, second }) => (
           <div key={name} className="min-w-0">
             <dt className="text-body font-semibold text-ink">{name}</dt>

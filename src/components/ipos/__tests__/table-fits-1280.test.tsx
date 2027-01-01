@@ -7,6 +7,9 @@
 import { cleanup, render } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+// No daily close can be read here, so a listing is a row. With closes: new-listings-v3-pictures.test.tsx.
+vi.mock('@/components/ipos/useListingRuns', () => ({ useListingRuns: () => ({ status: 'failed', runs: {} }) }));
+
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }), usePathname: () => '/ipos' }));
 
 import { IpoExplorer } from '@/components/ipos/IpoExplorer';

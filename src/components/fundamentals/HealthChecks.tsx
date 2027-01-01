@@ -12,7 +12,7 @@ export function HealthChecks({ figures }: { figures: AnnualFigures }) {
       <h3 className="font-semibold text-ink">{healthWords(health)}</h3>
       <dl className="space-y-1.5">
         {health.checks.map((check) => (
-          <div key={check.id} className="flex justify-between gap-2">
+          <div key={check.id} data-name-row className="flex justify-between gap-2">
             <dt className="text-ink-3">{check.name}</dt>
             <dd className={`shrink-0 text-right ${check.result === 'unknown' ? 'text-ink-3' : 'font-semibold text-ink'}`}>{WORD[check.result]}</dd>
           </div>
@@ -23,7 +23,7 @@ export function HealthChecks({ figures }: { figures: AnnualFigures }) {
           plain
           headline="From its latest annual accounts."
           lines={[
-            `Debt counts as covered by its cash and ${DEBT_YEARS} years of spare cash.`,
+            figures.bank ? 'A bank borrows to lend, so its debt and spare cash are not checked.' : `Long-term debt counts as covered by its cash and ${DEBT_YEARS} years of spare cash.`,
             `Steady means shares up ${SHARES_UP_PCT}% or less.`,
             "Lyra's score reads only the price, so these never change it.",
             HEALTH_TESTED,

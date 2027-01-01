@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
 /**
- * Row 520 (audit v5 A8, A9). On a phone the top bar is logo, search and account: the alert pill
- * leaves the bar below 640px, the Live Wire bell below 768px (signed in, the bar ran past a 640px
- * screen with it), and the account menu lists Live Wire instead. The
+ * Row 520 (audit v5 A8, A9). On a phone the top bar is logo, search and account: the bell is in the bar from
+ * 640px, and under that the account menu lists Alerts and Latest news instead. The
  * reader-facing words drop the leftovers the 13 Dec walk found: "MACD Hist", "this console" and the
  * "Buy Review / Watch / Do Not Add" line on /transparency.
  */
@@ -58,34 +57,35 @@ afterEach(() => {
 });
 
 describe('the phone top bar is logo, search and account (A8)', () => {
-  it('keeps the Live Wire bell out of the bar below 768px and in it from 768px', () => {
+  it('keeps the bell out of the bar below 640px and in it from 640px', () => {
     render(
       <AppShellClient data={data} viewMode="simple" shortNav={false}>
         <p>page</p>
       </AppShellClient>,
     );
     const header = document.querySelector('header')!;
-    const wire = header.querySelector<HTMLElement>('[aria-label="Latest news"]')!;
-    expect(shownAt(wire, 375)).toBe(false);
-    expect(shownAt(wire, 700)).toBe(false);
-    expect(shownAt(wire, 768)).toBe(true);
+    const bell = header.querySelector<HTMLElement>('button[aria-label="Alerts"]')!;
+    expect(shownAt(bell, 375)).toBe(false);
+    for (const width of [640, 768, 1024, 1280]) expect(shownAt(bell, width), `${width}px`).toBe(true);
 
     const shownOnPhone = [...header.querySelectorAll<HTMLElement>('a, button, input')]
       .filter((el) => shownAt(el, 375))
       .map((el) => el.getAttribute('aria-label') ?? el.getAttribute('placeholder') ?? el.textContent?.trim());
-    expect(shownOnPhone).toContain('Account menu');
-    expect(shownOnPhone).not.toContain('Latest news');
-    expect(shownOnPhone.some((label) => /^Alerts|^Solo/.test(label ?? ''))).toBe(false);
+    expect(shownOnPhone).toEqual(['Lyra home', 'Search a ticker', 'Account menu']);
   });
 
-  it('lists Live Wire in the account menu below 768px only', () => {
-    render(<AccountMenu />);
-    fireEvent.click(screen.getByRole('button', { name: /Account menu/ }));
-    const wire = screen.getByRole('menuitem', { name: /Latest news/ });
-    expect(wire.getAttribute('href')).toBe('/wire');
-    expect(shownAt(wire, 375)).toBe(true);
-    expect(shownAt(wire, 700)).toBe(true);
-    expect(shownAt(wire, 768)).toBe(false);
+  it('lists Latest news in the account menu on a phone, and under the bell from 640px', () => {
+    const open = () => {
+      render(<AccountMenu />);
+      fireEvent.click(screen.getByRole('button', { name: /Account menu/ }));
+    };
+    open();
+    expect(screen.queryByRole('link', { name: 'Latest news' })).toBeNull();
+    cleanup();
+
+    window.matchMedia = ((query: string) => ({ matches: query === '(max-width: 639px)', media: query, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia;
+    open();
+    expect(screen.getByRole('link', { name: 'Latest news' }).getAttribute('href')).toBe('/wire');
   });
 });
 

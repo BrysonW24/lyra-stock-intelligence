@@ -19,7 +19,7 @@ export default function TestsPage() {
         <PlainRow tall chevron name="As you open Rules and checks" second="The safety and quality checks run again" href={RULES} />
       </ListCard>
       <ListCard
-        title="Passed in Ask's last test"
+        title="Questions passed in Ask's last test"
         titleLook="label"
         foot={[
           `${writtenDay(askTest.day)}, ${askTest.questions} made-up questions.`,

@@ -68,10 +68,10 @@ export function WatchlistBuilder({ watchlist, onChange, onNext, hideContinue }: 
                 );
               return (
               <div key={item.symbol} className="rounded-cell border border-line-strong bg-panel px-2.5 py-2">
-                <div className="flex items-center justify-between gap-2">
+                <div data-name-row className="flex items-center justify-between gap-2">
                   <div className="flex min-w-0 items-center gap-2">
                     <TickerLogo symbol={item.symbol} size={18} />
-                    <p className="truncate font-mono text-[13px] font-semibold text-ink">
+                    <p data-whole-line className="truncate font-mono text-[13px] font-semibold text-ink">
                       {displaySymbol(item.symbol)}
                       {item.name && <span className="ml-1.5 font-sans text-xs font-normal text-ink-3">{item.name}</span>}
                     </p>
@@ -89,7 +89,7 @@ export function WatchlistBuilder({ watchlist, onChange, onNext, hideContinue }: 
                       aria-label={`Remove ${item.symbol}`}
                       className="-m-2 grid h-11 w-11 place-items-center text-ink-3 transition hover:text-negative"
                     >
-                      <X size={15} />
+                      <X aria-hidden size={15} />
                     </button>
                   </div>
                 </div>

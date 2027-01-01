@@ -48,6 +48,7 @@ export const HOME_WIDGETS: Record<string, HomeWidgetMeta> = {
   // On the left since 25 Dec: with it on the right that stack ran about 650px past the other on a laptop.
   telegram: { label: 'Lyra on Telegram', group: 'money', on: true, side: 'left' },
   setups: { label: 'Ones to watch', group: 'setups', on: true, side: 'left' },
+  'talked-about': { label: 'Talked about more than usual', group: 'setups', on: true, side: 'right' },
   world: { label: 'Markets', hint: 'By region', group: 'markets', on: true },
   movers: { label: 'Biggest moves', group: 'markets', on: true, side: 'right' },
   'themes-week': { label: 'Themes this week', group: 'markets', on: true, wide: true },
@@ -72,13 +73,34 @@ export const HOME_WIDGETS: Record<string, HomeWidgetMeta> = {
   scores: { label: 'Scores at a glance', group: 'setups', wide: true },
   signals: { label: 'Recent setup changes', group: 'setups', wide: true },
   catalysts: { label: 'Events that could move a name', group: 'setups', wide: true },
-  insight: { label: 'Tip of the day', group: 'setups', wide: true },
+  // The lesson until it is done, then the fact (learn-nudges-v3.html). Beside the portfolio on a laptop.
+  insight: { label: "Today's lesson", group: 'setups', side: 'right' },
   'paper-bot': { label: 'Practice trading', group: 'setups', wide: true },
   setup: { label: 'Finish setting up', group: 'setups' },
   prime: { label: 'Prime setups', group: 'setups', wide: true },
   'ai-offer': { label: 'Ask Lyra', group: 'setups', wide: true },
   'date-weather': { label: 'Date and weather', group: 'setups' },
 };
+
+/**
+ * Home on a phone before the reader has chosen: these cards, in this order (version 4, founder 31 Dec 2026).
+ * One column made a laptop's 17 cards a long scroll, with what moved the reader's own portfolio eighth and the names
+ * they watch ninth. So their money and their names lead, then the ideas, then the dates, alerts and Telegram. Every other
+ * card that is on for a laptop waits in Customise, one tap away. The goal card keeps its own rule here too: off until
+ * there is a goal, then right under Your portfolio. A laptop keeps its two stacks and every card.
+ */
+export const PHONE_HOME: readonly string[] = ['book', 'goal-cockpit', 'moved', 'needs-you', 'watching', 'setups', 'movers', 'coming-up', 'alerts', 'telegram'];
+
+/** A card that is on a laptop's Home before the reader has chosen, and waits in Customise on a phone. */
+export function waitsOnPhone(id: string): boolean {
+  return Boolean(HOME_WIDGETS[id]?.on) && !PHONE_HOME.includes(id);
+}
+
+/** The page's cards as a phone starts with them: its own in its own order, then the rest as the page has them. */
+export function inPhoneOrder(known: readonly string[]): string[] {
+  const first = PHONE_HOME.filter((id) => known.includes(id));
+  return [...first, ...known.filter((id) => !first.includes(id))];
+}
 
 const LISTED = new Map(Object.keys(HOME_WIDGETS).map((id, at) => [id, at]));
 
@@ -126,13 +148,16 @@ export function homeStacks(shown: string[]): HomeStacks {
   // Ones to watch is third, ahead of the tapes (25 Dec). With one narrow card between the first two and the first wide
   // one, the first row is still those two: the third waits until the wide cards after it are across the top, then heads
   // its stack. Without this the tapes would follow a narrow card and drop to the foot of the page.
-  const lead = firstWide === 1 || firstWide === 2 ? shown.slice(0, firstWide) : firstWide === 3 ? shown.slice(0, 2) : [];
+  // Talked about more than usual stands beside it, so the two wait together and each heads a stack.
+  const waiting = firstWide === 3 ? 1 : firstWide === 4 && shown[3] === 'talked-about' ? 2 : 0;
+  const lead = firstWide === 1 || firstWide === 2 ? shown.slice(0, firstWide) : waiting ? shown.slice(0, 2) : [];
   let after = shown.slice(lead.length);
-  if (firstWide === 3) {
-    const [held, ...others] = after;
+  if (waiting) {
+    const held = after.slice(0, waiting);
+    const others = after.slice(waiting);
     const narrowAt = others.findIndex((id) => !isWide(id));
     const at = narrowAt === -1 ? others.length : narrowAt;
-    after = [...others.slice(0, at), held!, ...others.slice(at)];
+    after = [...others.slice(0, at), ...held, ...others.slice(at)];
   }
   const stacks: HomeStacks = { lead, top: [], left: [], right: [], bottom: [] };
   for (const id of after) {
@@ -142,7 +167,11 @@ export function homeStacks(shown: string[]): HomeStacks {
       (narrowSeen ? stacks.bottom : stacks.top).push(id);
       continue;
     }
-    stacks[meta.side ?? (stacks.left.length <= stacks.right.length ? 'left' : 'right')].push(id);
+    // With both the news counts and regional markets on the right, Biggest moves fits under Telegram
+    // on the left. Place it in phone order here so nothing has to move after the page is drawn.
+    const balanceNews = id === 'movers' && stacks.right.includes('talked-about') && stacks.right.includes('world');
+    const side = balanceNews ? 'left' : meta.side ?? (stacks.left.length <= stacks.right.length ? 'left' : 'right');
+    stacks[side].push(id);
   }
   return stacks;
 }
@@ -238,10 +267,11 @@ export function isAustralianReader(): boolean {
   }
 }
 
-function offByDefault(id: string, australia: boolean): boolean {
+function offByDefault(id: string, australia: boolean, phone = false): boolean {
   const meta = HOME_WIDGETS[id];
   // A widget this module does not know is shown: a new card is never silently lost.
   if (!meta) return false;
+  if (phone && waitsOnPhone(id)) return true;
   if (meta.on === true) return false;
   return !(meta.on === 'australia' && australia);
 }
@@ -269,9 +299,10 @@ export function resolveOrder(saved: string[] | null | undefined, known: string[]
 /**
  * The layout before the reader has chosen. With no second argument it is the same on the server
  * and on first paint; the Australia tape joins after mount for a reader in Australia.
+ * `phone` gives a phone's shorter Home (PHONE_HOME); `known` is then already in a phone's order (inPhoneOrder).
  */
-export function defaultLayout(known: string[], australia = false, /** Cards that are on for this reader, such as the goal card once they have a goal. */ alsoOn: readonly string[] = []): CommandLayoutState {
-  return { order: [...known], hidden: known.filter((id) => offByDefault(id, australia) && !alsoOn.includes(id)) };
+export function defaultLayout(known: string[], australia = false, /** Cards that are on for this reader, such as the goal card once they have a goal. */ alsoOn: readonly string[] = [], phone = false): CommandLayoutState {
+  return { order: [...known], hidden: known.filter((id) => offByDefault(id, australia, phone) && !alsoOn.includes(id)) };
 }
 
 export interface SavedLayout {
@@ -369,9 +400,9 @@ function readMerged(): SavedLayout | null {
   return mergeOldParts(scored, OLD_GOVERNMENT_PARTS, GOVERNMENT_WIDGET);
 }
 
-/** `alsoOn` changes the default only: a layout the reader saved is their choice and is read as it was saved. */
-export function loadCommandLayout(known: string[], australia = false, alsoOn: readonly string[] = []): CommandLayoutState {
-  const base = defaultLayout(known, australia, alsoOn);
+/** `alsoOn` and `phone` change the default only: a layout the reader saved is their choice and is read as it was saved. */
+export function loadCommandLayout(known: string[], australia = false, alsoOn: readonly string[] = [], phone = false): CommandLayoutState {
+  const base = defaultLayout(known, australia, alsoOn, phone);
   try {
     const saved = readMerged();
     if (!saved) return base;
@@ -380,6 +411,8 @@ export function loadCommandLayout(known: string[], australia = false, alsoOn: re
       const had = saved.seen ?? saved.order ?? [];
       if (!known.includes('au-tape') || !had.includes('au-tape')) return base;
       const off = (saved.hidden ?? []).includes('au-tape');
+      // On a phone the tape waits in Customise for everyone, so only a reader outside Australia who switched it on chose it.
+      if (phone && (off || australia)) return base;
       return { order: base.order, hidden: [...base.hidden.filter((id) => id !== 'au-tape'), ...(off ? ['au-tape'] : [])] };
     }
     const seen = new Set(saved.seen ?? saved.order ?? []);

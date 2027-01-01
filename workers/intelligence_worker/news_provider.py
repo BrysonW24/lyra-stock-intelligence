@@ -10,9 +10,12 @@ from __future__ import annotations
 import logging
 import os
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Protocol
+
+from workers.intelligence_worker.story_category import story_category
 
 logger = logging.getLogger(__name__)
 
@@ -48,6 +51,19 @@ def clip_summary(text: object, limit: int = SUMMARY_LIMIT) -> str:
     return cut.rstrip(" \t\r\n,;:-\u2013\u2014") + "\u2026"
 
 
+# Finnhub sends at most about 250 stories a call, the newest of the days asked for: 12 companies came back with 245 to 250
+# on 22 and 23 Dec 2026. A reply this long is taken as cut.
+FULL_REPLY = 240
+
+
+class NewsCutShort(RuntimeError):
+    """A company's newest stories came, and a call for the days before them did not. `items` is what came."""
+
+    def __init__(self, items: list[NewsItem], reason: Exception) -> None:
+        super().__init__(f"{len(items)} stories came, but not the days before them: {reason}")
+        self.items = items
+
+
 class NewsProvider(Protocol):
     """Protocol for news providers."""
 
@@ -57,7 +73,7 @@ class NewsProvider(Protocol):
     is_live: bool
 
     def fetch_company_news(self, symbol: str, days: int = 7) -> list[NewsItem]:
-        """Fetch recent news for a symbol. Raises on a failed call."""
+        """Fetch every story of the last `days` days. Raises on a failed call, NewsCutShort when only the newest came."""
         ...
 
 
@@ -71,26 +87,50 @@ class FinnhubNewsProvider:
         self.base_url = "https://finnhub.io/api/v1"
 
     def fetch_company_news(self, symbol: str, days: int = 7) -> list[NewsItem]:
-        """Fetch news from Finnhub. A failed call raises; an empty list means no news."""
+        """Fetch news from Finnhub. A failed call raises; an empty list means no news.
+
+        A full reply is followed by a call for the days before it, so an answer is every day asked for. Each call ends
+        at least a day earlier than the last, so there are never more calls than days.
+        """
         from workers.finnhub_http import finnhub_get
 
-        # Calculate date range
-        now = datetime.now(timezone.utc)
-        from_date = (now - __import__("datetime").timedelta(days=days)).strftime("%Y-%m-%d")
-        to_date = now.strftime("%Y-%m-%d")
-
-        data = finnhub_get(
-            "company-news", {"symbol": symbol, "from": from_date, "to": to_date}, self.api_key
-        )
-
-        items = []
-        for article in data:
+        last = datetime.now(timezone.utc).date()
+        first = last - timedelta(days=days)
+        articles: dict[tuple, dict] = {}
+        while last >= first:
             try:
-                published_ts = article.get("datetime", 0)
-                if isinstance(published_ts, int):
-                    published_at = datetime.fromtimestamp(published_ts, tz=timezone.utc)
-                else:
-                    published_at = datetime.now(timezone.utc)
+                reply = finnhub_get(
+                    "company-news", {"symbol": symbol, "from": first.isoformat(), "to": last.isoformat()}, self.api_key
+                )
+            except Exception as error:
+                if not articles:
+                    raise
+                raise NewsCutShort(self._items(symbol, articles.values()), error) from error
+            # The day a reply was cut in is asked for again, so some of its stories come twice.
+            # Two simultaneous bulletins from one desk can have identical titles. Keep both
+            # addresses until the storage layer can check whether it can represent them.
+            articles.update({(a.get("headline"), a.get("source"), a.get("datetime"), a.get("url")): a for a in reply})
+            stamps = [a["datetime"] for a in reply if isinstance(a.get("datetime"), int) and a["datetime"] > 0]
+            if len(reply) < FULL_REPLY or not stamps:
+                break
+            oldest = datetime.fromtimestamp(min(stamps), tz=timezone.utc).date()
+            if oldest >= last:
+                logger.warning(f"{symbol} had more stories on {last} than one reply holds, so that day is short")
+            last = min(oldest, last - timedelta(days=1))
+        return self._items(symbol, articles.values())
+
+    @staticmethod
+    def _items(symbol: str, articles: Iterable[dict]) -> list[NewsItem]:
+        items = []
+        undated = 0
+        for article in articles:
+            try:
+                # A story with no readable time is left out: any date given to it would be one the publisher never gave.
+                published_ts = article.get("datetime")
+                if not isinstance(published_ts, (int, float)) or published_ts <= 0:
+                    undated += 1
+                    continue
+                published_at = datetime.fromtimestamp(published_ts, tz=timezone.utc)
 
                 item = NewsItem(
                     symbol=symbol,
@@ -98,7 +138,7 @@ class FinnhubNewsProvider:
                     summary=clip_summary(article.get("summary", "")),
                     source=article.get("source", "Unknown"),
                     source_domain=article.get("url", "").split("/")[2] if article.get("url") else "",
-                    category=_infer_category(article.get("headline", "")),
+                    category=story_category(article.get("headline", "")),
                     published_at=published_at,
                     url=article.get("url"),
                 )
@@ -107,6 +147,8 @@ class FinnhubNewsProvider:
                 logger.warning(f"Failed to parse Finnhub article for {symbol}: {e}")
                 continue
 
+        if undated:
+            logger.warning(f"{undated} of {symbol}'s stories came with no time and were left out")
         return items
 
 
@@ -382,31 +424,3 @@ def create_news_provider() -> NewsProvider:
     else:
         logger.info("Using demo news provider (no FINNHUB_API_KEY set)")
         return DemoNewsProvider()
-
-
-def _infer_category(headline: str) -> str:
-    """Infer news category from headline keywords."""
-    headline_lower = headline.lower()
-
-    if any(word in headline_lower for word in ["earnings", "q1", "q2", "q3", "q4", "revenue", "guidance", "eps"]):
-        return "Earnings"
-    elif any(word in headline_lower for word in ["upgrade", "outperform", "conviction buy"]):
-        return "Analyst upgrade"
-    elif any(word in headline_lower for word in ["downgrade", "underperform", "equal weight", "sell"]):
-        return "Analyst downgrade"
-    elif any(word in headline_lower for word in ["partnership", "collaboration", "integr"]):
-        return "Partnership"
-    elif any(word in headline_lower for word in ["launch", "announce", "release", "unveil"]):
-        return "Product launch"
-    elif any(word in headline_lower for word in ["ai", "artificial", "machine learning", "llm", "copilot"]):
-        return "AI announcement"
-    elif any(word in headline_lower for word in ["regulate", "compliance", "fda", "doe", "ftc", "antitrust"]):
-        return "Regulatory"
-    elif any(word in headline_lower for word in ["lawsuit", "settlement", "litigation", "probe"]):
-        return "Litigation"
-    elif any(word in headline_lower for word in ["merger", "acquisition", "acquire", "m&a"]):
-        return "M&A"
-    elif any(word in headline_lower for word in ["macro", "fed", "interest rate", "inflation"]):
-        return "Macro"
-    else:
-        return "News"

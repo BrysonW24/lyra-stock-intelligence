@@ -2,9 +2,12 @@
 /** The full list behind "Everything older": every kind Lyra stores, no cut-off by age, and a failed read said as one. */
 import { cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import EventsPage, { generateMetadata } from '@/app/tickers/[symbol]/events/page';
 import { EventList } from '../EventList';
 import { eventRows, eventsFor, eventsNow, MOST_OF_A_KIND } from '../read-events';
 
+vi.mock('@/components/AppShell', () => ({ AppShell: ({ children }: { children: React.ReactNode }) => children }));
+vi.mock('@/lib/data', () => ({ getDashboardData: async () => ({ signals: [], tickers: [] }) }));
 const kept = vi.hoisted(() => ({ quarters: vi.fn(), index: vi.fn(), filed: vi.fn() }));
 vi.mock('@/lib/sec/read', () => ({ keptQuarters: kept.quarters, quartersAreDue: () => false, readQuarters: vi.fn() }));
 vi.mock('@/lib/sec/filings-live', () => ({ keptFilingIndex: kept.index, keptFilingsOf: kept.filed }));
@@ -49,6 +52,21 @@ function database(tables: Record<string, Row[] | 'broken'>) {
 describe('deals and funding in the list', () => {
   const S3 = { form: 'S-3', filed: '2026-12-02', covers: 'Registration statement', url: 'https://www.sec.gov/Archives/edgar/data/1/s3.htm' };
 
+  it('keeps a partial history out of both the all-events and nothing-stored states', async () => {
+    kept.quarters.mockResolvedValue({ cik: 1, newestEnd: null, quarters: [] });
+    const props = { params: Promise.resolve({ symbol: 'nvda' }) };
+    server.db = database({});
+    try {
+      render(await EventsPage(props));
+      expect(await generateMetadata(props)).toEqual({ title: 'Events for NVDA' });
+      expect(screen.getByRole('heading', { level: 1, name: 'Events for NVDA' })).toBeTruthy();
+      expect(screen.getByText(/Deals and funding are missing here/)).toBeTruthy();
+      expect(screen.queryByText(/Nothing stored/)).toBeNull();
+    } finally {
+      server.db = null;
+    }
+  });
+
   it('lists them with the rest and says how far back they go', async () => {
     kept.filed.mockResolvedValue({ readAt: '2026-12-24T00:00:00Z', filings: [S3] });
     const read = await eventsFor(database({ insider_buys: [buy('2026-12-10')] }), 'NVDA', NOW);
@@ -71,6 +89,13 @@ describe('deals and funding in the list', () => {
 });
 
 describe('what the list reads', () => {
+  it('drops a contract its company\'s last search no longer returned', async () => {
+    const searched = (day: string, id: number, read_at: string) => award(day, id, { kind: 'contract', read_at });
+    const rows = [searched('2025-12-29', 1, '2026-12-21T13:00:28.069Z'), searched('2026-04-13', 2, '2026-12-26T13:01:05.226Z'), searched('2022-01-10', 3, '2026-12-26T13:01:05.226Z')];
+    const { items } = await eventsFor(database({ gov_awards: rows }), 'NWR', new Date('2026-12-27T01:00:00Z'));
+    expect(items.map((item) => item.day)).toEqual(['2026-04-13', '2022-01-10']);
+  });
+
   it('gives every kind, newest first, however old', async () => {
     const read = await eventsFor(database({ insider_buys: [buy('2026-12-10'), buy('2025-03-04')], gov_awards: [award('2019-05-30', 1), award('2026-01-15', 2)] }), 'nwr', NOW);
     expect(read.items.map((item) => [item.kind, item.day])).toEqual([['insider', '2026-12-10'], ['contract', '2026-01-15'], ['insider', '2025-03-04'], ['contract', '2019-05-30']]);
@@ -201,6 +226,29 @@ describe('the list', () => {
     expect(screen.getByRole('alert').textContent).toContain('Insider purchases and contracts did not load.');
     expect(screen.queryByText(/Nothing stored/)).toBeNull();
     expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+  });
+
+  it('on a copy with no store says it keeps none, and never that they did not load', async () => {
+    server.db = null;
+    const read = await eventsNow('NWR');
+    expect(read).toMatchObject({ failed: [], noStore: true });
+    const { unmount } = render(<EventList symbol="NWR" {...read} />);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    expect(screen.getAllByText('This copy of Lyra keeps no insider purchases or US government contracts.')).toHaveLength(1);
+    unmount();
+    // The results are read from elsewhere, so a gap in those is still said, with its Try again.
+    render(<EventList symbol="NVDA" {...await eventsNow('NVDA')} />);
+    expect(screen.getByRole('alert').textContent).toContain('Results did not load.');
+    expect(screen.getAllByText('This copy of Lyra keeps no insider purchases or US government contracts.')).toHaveLength(1);
+  });
+
+  it('calls a store that could not be reached a failed read, not one this copy lacks', async () => {
+    server.db = Promise.reject(new Error('down'));
+    const read = await eventsNow('KSL');
+    server.db = null;
+    expect(read.failed).toEqual(['insider purchases', 'contracts']);
+    expect(read.noStore).toBeUndefined();
   });
 
   it('names three kinds in one sentence', () => {

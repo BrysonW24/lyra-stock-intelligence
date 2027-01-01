@@ -7,6 +7,7 @@ from workers.emerging_winner.form4_source import parse_form4_xml, sponsorship_fe
 
 
 FORM4 = """<ownershipDocument>
+<issuer><issuerCik>1234</issuerCik></issuer>
 <nonDerivativeTable>
 <nonDerivativeTransaction>
 <transactionDate><value>2026-12-09</value></transactionDate>
@@ -28,6 +29,7 @@ def test_open_market_trade_reaches_latest_prediction_payload(tmp_path):
         "price_usd": 12.5, "value_usd": 2500.0,
     }]
     parsed["read_at"] = "2026-12-11T00:00:00+00:00"
+    parsed["identity"] = {"issuer_cik": 1234, "accession": "0001-26-000001", "document": "form4.xml"}
     cache = tmp_path / "form4"
     cache.mkdir()
     (cache / "000126000001.json").write_text(json.dumps(parsed))
@@ -42,18 +44,14 @@ def test_open_market_trade_reaches_latest_prediction_payload(tmp_path):
     assert result.to_dict()["insider_filings"] == [filing]
 
 
-def test_each_kept_filing_names_the_company_whose_shares_were_traded(tmp_path):
+def test_mismatched_company_cache_is_unavailable(tmp_path):
     parsed = parse_form4_xml(FORM4)
-    parsed["read_at"] = "2026-12-11T00:00:00+00:00"
+    parsed["identity"] = {"issuer_cik": 1234, "accession": "0001-26-000001", "document": "form4.xml"}
     cache = tmp_path / "form4"
     cache.mkdir()
     (cache / "000126000001.json").write_text(json.dumps(parsed))
     bundle = {"form4_index": [{"filed": "2026-12-10", "accession": "0001-26-000001", "doc": "form4.xml"}]}
-
-    named = sponsorship_features(73124, bundle, str(tmp_path), as_of="2026-12-11", company="NORTHERN TRUST CORP")
-    assert [filing["company"] for filing in named["recent_filings"]] == ["NORTHERN TRUST CORP"]
-    unnamed = sponsorship_features(73124, bundle, str(tmp_path), as_of="2026-12-11")
-    assert "company" not in unnamed["recent_filings"][0]
+    assert sponsorship_features(73124, bundle, str(tmp_path), as_of="2026-12-11", cached_only=True) is None
 
 
 def test_missing_form4_source_stays_unavailable():
@@ -67,7 +65,7 @@ def _window(tmp_path, count):
     cache.mkdir()
     index = []
     for day in range(1, count + 1):
-        parsed = {**parse_form4_xml(FORM4), "read_at": "2026-12-11T00:00:00+00:00"}
+        parsed = {**parse_form4_xml(FORM4), "read_at": "2026-12-11T00:00:00+00:00", "identity": {"issuer_cik": 1234, "accession": f"0001-26-0000{day:02d}", "document": "form4.xml"}}
         (cache / f"0001260000{day:02d}.json").write_text(json.dumps(parsed))
         index.append({"filed": f"2026-12-{day:02d}", "accession": f"0001-26-0000{day:02d}", "doc": "form4.xml"})
     return {"form4_index": index}
@@ -122,7 +120,7 @@ def test_a_joint_filing_takes_the_first_owner():
     first = "<reportingOwnerRelationship><isDirector>1</isDirector></reportingOwnerRelationship>"
     second = "<reportingOwnerRelationship><isTenPercentOwner>1</isTenPercentOwner></reportingOwnerRelationship>"
     owners = "".join(f"<reportingOwner>{relation}</reportingOwner>" for relation in (first, second))
-    assert parse_form4_xml(FORM4.replace("<nonDerivativeTable>", owners + "<nonDerivativeTable>", 1))["role"] == {"kind": "director"}
+    assert "role" not in parse_form4_xml(FORM4.replace("<nonDerivativeTable>", owners + "<nonDerivativeTable>", 1))
 
 
 def test_the_role_reaches_the_reader_payload_and_an_older_cached_filing_has_none(tmp_path):
@@ -132,6 +130,7 @@ def test_the_role_reaches_the_reader_payload_and_an_older_cached_filing_has_none
     for key, text in (("000126000001", _with_owner(director)), ("000126000002", FORM4)):
         parsed = parse_form4_xml(text)
         parsed["read_at"] = "2026-12-11T00:00:00+00:00"
+        parsed["identity"] = {"issuer_cik": 1234, "accession": f"0001-26-{key[-6:]}", "document": "form4.xml"}
         (cache / f"{key}.json").write_text(json.dumps(parsed))
     bundle = {"form4_index": [
         {"filed": "2026-12-10", "accession": "0001-26-000001", "doc": "form4.xml"},
@@ -141,3 +140,69 @@ def test_the_role_reaches_the_reader_payload_and_an_older_cached_filing_has_none
     assert [filing.get("role") for filing in filings] == [{"kind": "director"}, None]
     result = run_engine("TEST", {"sponsorship": {"recent_filings": filings, "insider_net_buy_usd": 5000.0, "form4_filings_90d": 2}}, generated_at="2026-12-11T01:00:00+00:00")
     assert result.to_dict()["insider_filings"] == filings
+
+
+def _coded(code: str, shares: str = "1,000", direction: str = "A", day: str = "2026-12-09") -> str:
+    return (FORM4.replace(">P<", f">{code}<").replace("<value>200<", f"<value>{shares}<")
+            .replace("<value>A<", f"<value>{direction}<").replace("2026-12-09", day))
+
+
+def test_a_grant_is_kept_apart_and_is_never_a_trade():
+    for code in "ACDEFGHIJKLMOUVWXZ":
+        parsed = parse_form4_xml(_coded(code))
+        assert (parsed["transactions"], parsed["n_transactions"], parsed["net_usd"]) == ([], 0, 0.0)
+        assert parsed["other"] == [{"date": "2026-12-09", "code": code, "direction": "in", "shares": 1000.0}]
+    assert parse_form4_xml(FORM4)["other"] == []
+    # A purchase or sale that cannot be used is not turned into something else.
+    assert parse_form4_xml(_coded("P", direction="D"))["other"] == []
+    assert parse_form4_xml(_coded("F", shares="", direction=""))["other"] == [{"date": "2026-12-09", "code": "F", "direction": None, "shares": None}]
+
+
+def test_grants_reach_the_payload_and_change_no_score(tmp_path):
+    bundle = _window(tmp_path, 3)
+    texts = {"01": FORM4, "02": _coded("A"), "03": _coded("F", "300", "D", "2026-12-20")}
+    for day, text in texts.items():
+        path = tmp_path / "form4" / f"0001260000{day}.json"
+        path.write_text(json.dumps({**json.loads(path.read_text()), **parse_form4_xml(text)}))
+    sponsorship = sponsorship_features(1234, bundle, str(tmp_path), as_of="2026-12-11")
+    at = "2026-12-11T01:00:00+00:00"
+    payload = run_engine("TEST", {"sponsorship": sponsorship}, generated_at=at).to_dict()
+    url = "https://www.sec.gov/Archives/edgar/data/1234/0001260000{}/form4.xml"
+    # The day after its own filing cannot be right, so it is left empty. The line is still what the form says.
+    assert payload.pop("insider_other") == [
+        {"date": None, "code": "F", "direction": "out", "shares": 300.0, "filed": "2026-12-03", "url": url.format("03")},
+        {"date": None, "code": "A", "direction": "in", "shares": 1000.0, "filed": "2026-12-02", "url": url.format("02")},
+    ]
+    assert payload.pop("insider_other_not_kept") == 0
+    assert len(payload["insider_filings"]) == 1 and sponsorship["insider_net_buy_usd"] == 2500.0
+
+    without = {key: value for key, value in sponsorship.items() if key not in ("recent_other", "other_not_kept")}
+    plain = run_engine("TEST", {"sponsorship": without}, generated_at=at).to_dict()
+    assert (plain.pop("insider_other"), plain.pop("insider_other_not_kept")) == (None, None)
+    assert plain == payload
+
+
+def test_a_filing_cached_before_grants_were_kept_is_counted_as_not_known(tmp_path):
+    bundle = _window(tmp_path, 2)
+    path = tmp_path / "form4" / "000126000001.json"
+    older = json.loads(path.read_text())
+    del older["other"]
+    path.write_text(json.dumps(older))
+    sponsorship = sponsorship_features(1234, bundle, str(tmp_path), as_of="2026-12-11")
+    payload = run_engine("TEST", {"sponsorship": sponsorship}, generated_at="2026-12-11T01:00:00+00:00").to_dict()
+    assert (payload["insider_other"], payload["insider_other_not_kept"]) == ([], 1)
+    assert len(payload["insider_filings"]) == 2  # its trades are still read
+    empty = sponsorship_features(1234, {"form4_index": []}, str(tmp_path), as_of="2026-12-11")
+    payload = run_engine("TEST", {"sponsorship": empty}, generated_at="2026-12-11T01:00:00+00:00").to_dict()
+    assert (payload["insider_other"], payload["insider_other_not_kept"]) == ([], 0)
+
+
+def test_the_company_on_file_reaches_the_payload_and_changes_no_score():
+    company = {"name": "NORTHWIND ROBOTICS CORP", "sic": 3674, "industry": "Semiconductors & Related Devices", "exchange": "Nasdaq"}
+    features = {"market_cap": 540_000_000, "liquidity": {"avg_dollar_volume": 7_380_000}}
+    at = "2026-12-11T01:00:00+00:00"
+    named = run_engine("TEST", {**features, "company": company}, generated_at=at).to_dict()
+    unnamed = run_engine("TEST", features, generated_at=at).to_dict()
+    assert named.pop("company") == company
+    assert unnamed.pop("company") is None
+    assert named == unnamed

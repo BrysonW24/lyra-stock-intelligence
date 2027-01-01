@@ -1,10 +1,10 @@
 'use client';
 
-import { useState } from 'react';
 import Link from 'next/link';
 import { BarChart3, ChevronRight, CircleDollarSign, Droplet, Landmark, Percent, type LucideIcon } from 'lucide-react';
 import { HeadlineRow, ICON, IconTile, ListCard, Notice, type TileGroup } from '@/components/ScreenKit';
 import { PageHeader, Segmented } from '@/components/ScreenKitForms';
+import { oneOf, useKeptChoice } from '@/components/use-kept-choice';
 import type { Counted, Kind, Route, Step } from '@/lib/world-links/routes';
 import { ENOUGH, NOT_READ, TABS, monthLabel, type Tab } from '@/lib/world-links/words';
 
@@ -24,11 +24,14 @@ const Tabs = ({ tab, onChange }: { tab: Tab; onChange: (tab: Tab) => void }) => 
   </div>
 );
 
+const keptTab = oneOf(TABS.map(({ value }) => value));
+
 const timesWords = (n: number | null) => (n === null ? 'Not read' : n >= ENOUGH ? `${n} times` : `${n}: too few`);
 
 /** The routes, as daily-charts/index.html draws them (9a, 9d): each named, with its steps as tiles and how many past cases stand behind it. */
 export function RoutesList({ routes }: { routes: Route[] }) {
-  const [tab, setTab] = useState<Tab>('week');
+  // Kept with the page's place in history, so Back from a route finds how far ahead as it was left.
+  const [tab, setTab] = useKeptChoice<Tab>('world.then.tab', 'week', keptTab);
   const kinds = (Object.keys(KIND) as Kind[]).filter((kind) => routes.some((route) => route.kind === kind || route.steps.some((step) => step.kind === kind)));
   return (
     <>
@@ -46,7 +49,7 @@ export function RoutesList({ routes }: { routes: Route[] }) {
         {routes.map((route) => (
           <li key={route.id}>
             <Link href={`/world/then/${route.id}?ahead=${tab}`} prefetch={false} className="flex min-h-[72px] items-center gap-[12px] py-[10px] xl:min-h-[60px]">
-              <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-[12px] gap-y-[6px] xl:grid-cols-[200px_minmax(0,1fr)_auto]">
+              <span data-lines className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-[12px] gap-y-[6px] xl:grid-cols-[200px_minmax(0,1fr)_auto]">
                 <b className="text-body font-semibold text-ink">{route.name}</b>
                 <span className="text-small text-ink-3 xl:order-last">{timesWords(tab === 'long' ? (route.long.unread ? null : route.long.cases.length) : route.cases[tab])}</span>
                 <span className="col-span-2 flex flex-wrap items-center gap-[2px] min-[360px]:gap-[4px] xl:col-span-1">
@@ -107,7 +110,7 @@ function Cases({ name, cases }: Pick<Route['long'], 'name' | 'cases'>) {
       <h2 className="pb-[4px] pt-[12px] text-body font-[650] text-ink">{`${name}, each past case`}</h2>
       <ul>
         {cases.map((one) => (
-          <li key={one.from} aria-label={`From ${monthLabel(one.from)}: ended ${signed(one.end)}, between ${signed(one.low)} and ${signed(one.high)}`} className="flex h-[34px] items-center gap-[12px]">
+          <li key={one.from} aria-label={`From ${monthLabel(one.from)}: ended ${signed(one.end)}, between ${signed(one.low)} and ${signed(one.high)}`} data-pair-row data-case className="flex h-[34px] items-center gap-[12px]">
             <span aria-hidden className="w-[60px] shrink-0 text-small text-ink-3">{monthLabel(one.from)}</span>
             <span aria-hidden className="relative h-full min-w-0 flex-1">
               <span className="absolute inset-y-0 w-px bg-line-strong" style={{ left: `${at(0)}%` }} />
@@ -128,7 +131,8 @@ function Cases({ name, cases }: Pick<Route['long'], 'name' | 'cases'>) {
 
 /** One route opened, as drawn in 9b, 9c and 9e: its steps down a phone and across a laptop. */
 export function RoutePage({ route, start }: { route: Route; start: Tab }) {
-  const [tab, setTab] = useState<Tab>(start);
+  // Kept with the page's place in history. A link that names how far ahead is a new entry, and opens on it.
+  const [tab, setTab] = useKeptChoice<Tab>('world.route.tab', start, keptTab);
   const { long } = route;
   const marked = tab !== 'long' && route.steps.some(({ ahead }) => !['too_few', 'unread'].includes(ahead[tab].verdict));
   return (
@@ -145,7 +149,7 @@ export function RoutePage({ route, start }: { route: Route; start: Tab }) {
         </>
       ) : (
         <section aria-label="What tended to follow" className="terminal-panel rounded-card px-[16px] pt-[16px]">
-          <ol className="xl:grid xl:auto-cols-fr xl:grid-flow-col xl:gap-[12px]">
+          <ol data-steps className="xl:grid xl:auto-cols-fr xl:grid-flow-col xl:gap-[12px]">
             {[null, ...route.steps].map((step, i, all) => (
               <li key={step?.chart ?? 'trigger'} className="grid grid-cols-[36px_minmax(0,1fr)] gap-x-[12px] xl:grid-cols-1 xl:content-start xl:gap-y-[8px]">
                 <span aria-hidden className="flex flex-col items-center xl:flex-row">

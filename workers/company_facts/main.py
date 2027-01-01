@@ -325,10 +325,12 @@ def read_company(
         submissions = json.loads(raw) if raw else None
     except ValueError:
         submissions = None
-    if not isinstance(submissions, dict):
+    # A reply with no company number does not say whose it is: nothing is taken from it, and what is stored stays.
+    named = str(submissions.get("cik") or "").strip().lstrip("0") if isinstance(submissions, dict) else ""
+    if not named:
         counts["company_unread"] += 1
         return
-    if str(submissions.get("cik", cik)).lstrip("0") != str(cik) or own_ticker_state(symbol, submissions) == "other tickers only":
+    if named != str(cik) or own_ticker_state(symbol, submissions) == "other tickers only":
         counts["company_unclear"] += 1
         rows += nothing_certain(symbol, now)
         return

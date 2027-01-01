@@ -76,7 +76,7 @@ export function TickerChartView({
           onClick={goBack}
           className="inline-flex min-h-[44px] items-center gap-1 rounded-cell border border-line-strong bg-panel px-1.5 py-1 font-mono text-xs text-ink-2 transition hover:border-line-hair hover:text-ink"
         >
-          <ArrowLeft size={12} /> Back
+          <ArrowLeft aria-hidden size={12} /> Back
         </button>
         <details className="group">
           <summary className="inline-flex min-h-[44px] cursor-pointer list-none items-center gap-1 rounded-cell border border-line-strong bg-panel px-2 py-1 font-mono text-xs text-ink-2 transition hover:text-ink [&::-webkit-details-marker]:hidden">

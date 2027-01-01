@@ -146,7 +146,7 @@ export function AdvancedSettings({ scanCount }: { /** null: the names could not 
         <h2 id="advanced-help" className="px-[16px] pb-[8px] pt-[12px] text-body font-[650] text-ink">
           Help
         </h2>
-        <ul className="grid grid-cols-2 gap-[8px] px-[16px] pb-[16px]">
+        <ul data-stack className="grid grid-cols-2 gap-[8px] px-[16px] pb-[16px]">
           <HelpTile name="How Lyra works" href="/account/how-it-works" icon={BookOpen} />
           <HelpTile name="Take the tour" href="/" icon={Flag} onClick={markTour} />
           <HelpTile name="Change my setup" href={CHANGE_SETUP_HREF} icon={SlidersHorizontal} />

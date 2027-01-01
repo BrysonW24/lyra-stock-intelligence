@@ -14,7 +14,8 @@ import { MacdFigureSource } from '@/components/MacdFigureSource';
 import { formatNumber, formatPercent, formatSignedNumber, formatSignedPercent, toneClass, trendArrow } from '@/lib/format';
 import { isStoredRead, STORED_BARS_LINE } from '@/lib/bar-basis';
 import { figuresShown, macdWord, priceNote, priceText, scoreText, priceTime } from '@/lib/ticker-screen';
-import { changeText, isKnown } from '@/lib/score-words';
+import { comparedDelta, comparedText } from '@/lib/score-comparison';
+import { isKnown } from '@/lib/score-words';
 import { Sentences } from '@/components/Sentences';
 
 /**
@@ -32,7 +33,7 @@ function MetricBar({ label, value }: { label: string; value: number }) {
 
   return (
     <div className="space-y-1">
-      <div className="flex justify-between gap-3 font-mono text-xs">
+      <div data-name-row className="flex justify-between gap-3 font-mono text-xs">
         <span className="text-ink-3">{label}</span>
         <span className={toneClass(value)}>{formatSignedPercent(value)}</span>
       </div>
@@ -129,7 +130,7 @@ export function ScoreFiguresPanel({ signal, mode }: { signal: SignalRow; mode: T
                   {/* Each row is 44px, so a figure's 44px source or help control stays inside its own row (the
                       walk on 17 Dec found them reaching 19px into the next row at 8px apart). A value is known by its
                       text-right, not by its position, so one extra child cannot push values to the wrong side. */}
-                  <div className="mt-3 grid grid-cols-2 gap-x-4 font-mono text-xs [&>*]:flex [&>*]:min-h-[44px] [&>*]:items-center [&>.text-right]:justify-end">
+                  <div data-lines className="mt-3 grid grid-cols-2 gap-x-4 font-mono text-xs [&>*]:flex [&>*]:min-h-[44px] [&>*]:items-center [&>.text-right]:justify-end">
                     {/* The price, move and score tiles left the top of the page for the render's cards. Their figures
                         and source controls stay here, one tap deeper; a stored hourly scan keeps its hourly move. */}
                     <span className="inline-flex items-center gap-1 text-ink-3">Price <FigureSource id="A01" label="the price" asOf={signal.lastUpdated} sample={signal.sample === true} /></span>
@@ -142,7 +143,7 @@ export function ScoreFiguresPanel({ signal, mode }: { signal: SignalRow; mode: T
                     <span className="inline-flex items-center gap-1 text-ink-3">Score <FigureSource id="A04" label="the score" asOf={signal.lastUpdated} sample={signal.sample === true} /></span>
                     <span className="inline-flex items-center justify-end gap-1 text-right text-ink-title">
                       {score === '-' ? '-' : `${score}/100`}
-                      {score === '-' ? null : <span className={toneClass(signal.scoreDelta)}>{changeText(signal.scoreDelta, signal.score)}</span>}
+                      {score === '-' ? null : <span className={toneClass(comparedDelta(signal))}>{comparedText(signal)}</span>}
                       <SignalFigureSource id="A25" signal={signal} solo={solo} />
                     </span>
                     <span className="inline-flex items-center gap-1 text-ink-3">RSI <MetricHelp moduleId="rsi" /></span>

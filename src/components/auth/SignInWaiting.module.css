@@ -1,0 +1,98 @@
+/*
+ * The wait after Sign in (sign-in-waiting-v3.html). The founder asked for movement here on 27 Dec 2026, for this one
+ * wait; the rest of the app stays still. The mark leaves its place beside the back arrow, lands in the middle, draws its
+ * arrow, and a line runs out of it. Whole boxes move, with transform alone, so a phone keeps them going while the next
+ * page loads. Only the arrow and the first run of the line use anything else, and both are over in 1.3 seconds.
+ */
+.screen { --mid: 42%; position: fixed; inset: 0; z-index: 50; background: var(--lyra-ground); }
+.leaving { pointer-events: none; animation: waitLeave 0.2s linear both; }
+
+.band {
+  position: absolute; left: 0; right: 0; top: calc(var(--mid) - 104px); height: 208px; overflow: hidden;
+  background: radial-gradient(circle at 50% 50%, var(--lyra-blue-tint), transparent 130px);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 24%, #000 74%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 24%, #000 74%, transparent);
+}
+.band::before {
+  content: ''; position: absolute; top: 0; bottom: 0; left: 0; right: -120px;
+  background-image: linear-gradient(90deg, var(--lyra-line) 1px, transparent 1px), linear-gradient(var(--lyra-line) 1px, transparent 1px);
+  background-size: 120px 100%, 100% 52px;
+  animation: waitGrid 1.75s linear infinite;
+}
+.run {
+  position: absolute; inset: 0 50% 0 0; overflow: hidden;
+  -webkit-mask-image: linear-gradient(270deg, transparent, #000 44px);
+  mask-image: linear-gradient(270deg, transparent, #000 44px);
+  animation: lineOut 0.77s cubic-bezier(0.3, 0.6, 0.3, 1) 0.56s both;
+}
+/* Three stretches of 480. Moved by one, it looks as it did, so it never jumps. */
+.tape {
+  position: absolute; right: -480px; top: 0; width: 1440px; height: 208px; max-width: none;
+  fill: none; stroke-width: 3.5; stroke-linecap: round; stroke-linejoin: round;
+  animation: waitTape 7s linear infinite;
+}
+.mark { position: absolute; left: 50%; top: var(--mid); width: 88px; height: 88px; margin: -44px 0 0 -44px; animation: markRide 7s linear infinite; }
+/* 32 beside the back arrow, 88 in the middle. The component says how far apart the two places are. */
+.fly { animation: markFly 0.49s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.fly svg {
+  display: block; width: 100%; height: 100%; border-radius: 24%; box-shadow: 0 8px 22px -18px rgba(0, 0, 0, 0.8);
+  fill: none; stroke: #fff; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round;
+}
+:root[data-theme='light'] .fly svg { box-shadow: 0 8px 22px -18px rgba(15, 29, 36, 0.35); }
+.shaft, .head { stroke-dasharray: 1 1.2; }
+.shaft { animation: arrowDraw 0.42s linear 0.14s both; }
+.head { animation: arrowDraw 0.21s linear 0.49s both; }
+.words {
+  position: absolute; left: 16px; right: 16px; top: calc(var(--mid) + 108px); bottom: calc(16px + env(safe-area-inset-bottom));
+  display: flex; flex-direction: column; align-items: center; text-align: center;
+}
+
+@keyframes waitLeave { to { opacity: 0; } }
+@keyframes waitGrid { to { transform: translateX(-120px); } }
+@keyframes waitTape { to { transform: translateX(-480px); } }
+@keyframes markFly { from { transform: translate(var(--dx, 0px), var(--dy, 0px)) scale(0.364); } }
+@keyframes arrowDraw { from { stroke-dashoffset: 1.1; } to { stroke-dashoffset: 0; } }
+@keyframes lineOut { from { clip-path: inset(0 0 0 100%); } to { clip-path: inset(0); } }
+/* The line's own height where it meets the mark, smoothed, so the mark rides on it. */
+@keyframes markRide {
+  0% { transform: translateY(0); }
+  4% { transform: translateY(-10.8px); }
+  8% { transform: translateY(-19.8px); }
+  12% { transform: translateY(-25.7px); }
+  16% { transform: translateY(-27.7px); }
+  20% { transform: translateY(-26.1px); }
+  24% { transform: translateY(-21.5px); }
+  28% { transform: translateY(-15.2px); }
+  32% { transform: translateY(-8.9px); }
+  36% { transform: translateY(-3.6px); }
+  40% { transform: translateY(-0.3px); }
+  44% { transform: translateY(0.9px); }
+  48% { transform: translateY(0.5px); }
+  52% { transform: translateY(-0.5px); }
+  56% { transform: translateY(-0.9px); }
+  60% { transform: translateY(0.3px); }
+  64% { transform: translateY(3.6px); }
+  68% { transform: translateY(8.9px); }
+  72% { transform: translateY(15.2px); }
+  76% { transform: translateY(21.5px); }
+  80% { transform: translateY(26.1px); }
+  84% { transform: translateY(27.7px); }
+  88% { transform: translateY(25.7px); }
+  92% { transform: translateY(19.8px); }
+  96% { transform: translateY(10.8px); }
+  100% { transform: translateY(0); }
+}
+
+/* A phone on its side has no room under the middle for the words and the button. */
+@media (max-height: 480px) {
+  .screen { --mid: 30%; }
+}
+
+/* Larger text needs the room too: the slow words and the button under them, on the shortest phone. */
+:global(html[data-larger-text]) .screen { --mid: 30%; }
+
+/* Less motion: the mark and its line are drawn in full and hold still. The words still change. */
+@media (prefers-reduced-motion: reduce) {
+  .screen, .screen *, .screen *::before { animation: none; }
+  .leaving { display: none; }
+}

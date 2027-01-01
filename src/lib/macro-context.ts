@@ -35,7 +35,7 @@ export interface MacroIndicator {
   day?: string;
   /** When a live price was read (ISO). */
   readAt?: string;
-  /** Plain-English "so what" - why this number matters for markets right now. */
+  /** A fact about the figure: what it is, or what the figures beside it show. Never what it does to a share price. */
   implication?: string;
 }
 
@@ -63,13 +63,13 @@ const AUSTRALIA_DEMO: MacroSnapshot = {
   stanceLabel: 'RBA easing',
   asOf: '2026-06-06',
   indicators: [
-    { label: 'Cash rate', value: '3.85%', change: '-0.25 percentage points since the previous reading', direction: 'down', source: 'RBA', sourceUrl: 'https://www.rba.gov.au/statistics/cash-rate/', implication: 'rate cuts ease financial conditions - a tailwind for risk assets' },
-    { label: 'CPI (YoY)', value: '2.8%', change: '-0.3 percentage points since the previous reading', direction: 'down', source: 'ABS', sourceUrl: 'https://www.abs.gov.au/statistics/economy/price-indexes-and-inflation/consumer-price-index-australia/latest-release', implication: 'inside the RBA 2-3% band - gives room to keep easing' },
-    { label: 'Unemployment', value: '4.3%', change: '+0.1 percentage points since the previous reading', direction: 'up', source: 'ABS', sourceUrl: 'https://www.abs.gov.au/statistics/labour/employment-and-unemployment/labour-force-australia/latest-release', implication: 'labour softening - dovish, supports more cuts' },
-    { label: 'GDP (YoY)', value: '1.8%', change: '+0.2% in the March quarter 2026', direction: 'up', source: 'ABS', sourceUrl: 'https://www.abs.gov.au/statistics/economy/national-accounts/australian-national-accounts-national-income-expenditure-and-product/latest-release', implication: 'soft but positive growth - no recession signal' },
-    { label: 'Wages (WPI)', value: '3.5%', change: '-0.1 percentage points since the previous reading', direction: 'down', source: 'ABS', sourceUrl: 'https://www.abs.gov.au/statistics/labour/earnings-and-working-conditions/wage-price-index-australia/latest-release', implication: 'wage pressure easing - keeps inflation contained' },
-    { label: 'AUD/USD', value: '0.668', change: '+0.34% since the previous close', direction: 'up', source: 'RBA', sourceUrl: 'https://www.rba.gov.au/statistics/frequency/exchange-rates.html', implication: 'a softer AUD flatters offshore-earning exporters', changePct: 0.34 },
-    { label: 'ASX 200', value: '8,120.5', change: '+0.41% since the previous close', direction: 'up', source: 'ASX', sourceUrl: 'https://finance.yahoo.com/quote/%5EAXJO/', implication: 'local market firm - risk appetite holding up', changePct: 0.41 },
+    { label: 'Cash rate', value: '3.85%', change: '-0.25 percentage points since the previous reading', direction: 'down', source: 'RBA', sourceUrl: 'https://www.rba.gov.au/statistics/cash-rate/', implication: 'the rate the RBA sets for overnight loans between banks' },
+    { label: 'CPI (YoY)', value: '2.8%', change: '-0.3 percentage points since the previous reading', direction: 'down', source: 'ABS', sourceUrl: 'https://www.abs.gov.au/statistics/economy/price-indexes-and-inflation/consumer-price-index-australia/latest-release', implication: 'how much prices rose over the year' },
+    { label: 'Unemployment', value: '4.3%', change: '+0.1 percentage points since the previous reading', direction: 'up', source: 'ABS', sourceUrl: 'https://www.abs.gov.au/statistics/labour/employment-and-unemployment/labour-force-australia/latest-release', implication: 'the share of people wanting work who have none' },
+    { label: 'GDP (YoY)', value: '1.8%', change: '+0.2% in the March quarter 2026', direction: 'up', source: 'ABS', sourceUrl: 'https://www.abs.gov.au/statistics/economy/national-accounts/australian-national-accounts-national-income-expenditure-and-product/latest-release', implication: 'how much more was produced than a year before' },
+    { label: 'Wages (WPI)', value: '3.5%', change: '-0.1 percentage points since the previous reading', direction: 'down', source: 'ABS', sourceUrl: 'https://www.abs.gov.au/statistics/labour/earnings-and-working-conditions/wage-price-index-australia/latest-release', implication: 'how much hourly pay rose over the year' },
+    { label: 'AUD/USD', value: '0.668', change: '+0.34% since the previous close', direction: 'up', source: 'RBA', sourceUrl: 'https://www.rba.gov.au/statistics/frequency/exchange-rates.html', implication: 'what one Australian dollar buys in US dollars', changePct: 0.34 },
+    { label: 'ASX 200', value: '8,120.5', change: '+0.41% since the previous close', direction: 'up', source: 'ASX', sourceUrl: 'https://finance.yahoo.com/quote/%5EAXJO/', implication: 'an index of 200 of the largest companies on the ASX', changePct: 0.41 },
   ],
   chartPackUrl: 'https://www.rba.gov.au/chart-pack/',
   chartPackLabel: 'RBA chart pack',

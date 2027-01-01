@@ -16,11 +16,11 @@ function CountCard({ groups }: { groups: Group[] }) {
   return (
     <section aria-label="Working today" className="terminal-panel grid gap-[8px] rounded-panel p-[16px]">
       <h2 className={kitLabelClass}>Working today</h2>
-      <p className="text-title text-ink-2"><b className="text-figure font-bold leading-none tracking-[-0.02em] tabular-nums text-ink">{count.working}</b> of {items.length}</p>
+      <p className="text-title text-ink-2"><b className="text-figure font-bold leading-none tracking-[-0.02em] tabular-nums text-ink">{count.working}</b> of {items.length} tasks</p>
       <div aria-hidden className="flex h-[12px] gap-[2px] overflow-hidden rounded-full">
         {STATES.filter((state) => count[state]).map((state) => <span key={state} className={BAR[state]} style={{ flexGrow: count[state], flexBasis: 0 }} />)}
       </div>
-      <StateKey items={items} />
+      <StateKey items={items} unit="task" />
     </section>
   );
 }
@@ -31,7 +31,7 @@ export function CanDo({ groups }: { groups: Group[] }) {
   return (
     <>
       <CountCard groups={groups} />
-      <div data-can-do="wide" className="hidden grid-cols-5 items-start gap-[12px] lg:grid">
+      <div data-can-do="wide" data-laptop-form className="hidden grid-cols-5 items-start gap-[12px] lg:grid">
         {COLUMNS.map((ids) => (
           <div key={ids[0]} className="grid gap-[12px]">
             {ids.map(by).map((group) => (
@@ -46,10 +46,10 @@ export function CanDo({ groups }: { groups: Group[] }) {
           </div>
         ))}
       </div>
-      <ul data-can-do="phone" className="terminal-panel rounded-panel px-[16px] lg:hidden">
+      <ul data-can-do="phone" data-phone-form className="terminal-panel rounded-panel px-[16px] lg:hidden">
         {groups.map((group) => (
           <li key={group.id} className="border-b border-line last:border-b-0">
-            <Link href={`${CAN_DO_AT}/${group.id}`} prefetch={false} className="flex min-h-[52px] items-center gap-[12px] py-[6px]">
+            <Link href={`${CAN_DO_AT}/${group.id}`} prefetch={false} data-name-row className="flex min-h-[52px] items-center gap-[12px] py-[6px]">
               <IconTile icon={LOOK[group.id]!.icon} group={LOOK[group.id]!.tile} row />
               <span className="min-w-0 flex-1">
                 <span className="block text-body font-semibold leading-[1.3] text-ink">{group.name}</span>

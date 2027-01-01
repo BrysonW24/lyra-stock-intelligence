@@ -3,7 +3,7 @@ import { LIFECYCLE_LABEL, REAL_BACKING_ONLY, buildLifecycleCandidates } from '@/
 import { fundStatusWords, quarterEnded, type FundFilingsStatus, type StoredFundMove } from '@/lib/world-radar';
 import { buildSignalIntelligence, topConvergence } from '@/lib/signal-intelligence';
 import { companyChainPosition, traceThemeChain } from '@/lib/value-chain';
-import { crowdingWord, getNode, getTheme, getThemes, scoreThemeCompanies, type ScoredCompany, type SupplyChainNode } from '@/lib/world-radar';
+import { capitalEventWords, crowdingWord, getCapitalEvents, getNode, getTheme, getThemes, isAgreed, scoreThemeCompanies, type ScoredCompany, type SupplyChainNode } from '@/lib/world-radar';
 import { dayLabel } from '@/lib/local-day';
 import type { MomentumRow } from '@/lib/daily-scores';
 import type { ScannerRun } from '@/types/scanner';
@@ -39,8 +39,8 @@ export type SmallCapsView = {
 /** One line of the opened name: a name, at most one muted line under it, and a value. */
 export type SmallCapLine = { name: string; second?: string; value?: string };
 
-/** An outside page behind the evidence: whose it is, its address and the day it was checked. */
-export type SmallCapSource = { name: string; href: string; checkedOn: string };
+/** An outside page behind the evidence: whose it is, its address and the day it was checked. No day when none is on record. */
+export type SmallCapSource = { name: string; href: string; checkedOn?: string };
 
 /** One part of the research score: what it reads, in words, and how full its bar is. No share is a part not measured. */
 export type SmallCapPart = { name: string; reading: string; share: number | null };
@@ -56,6 +56,8 @@ export type SmallCapDetail = {
   why: string;
   evidence: SmallCapLine[];
   sources: SmallCapSource[];
+  /** Its step in its theme's value chain. Missing when the chain does not place it. */
+  place?: { theme: string; step: string; at: number; of: number };
   /** Set when the last scan covered it and could not score it. */
   noScore?: NoScore;
 };
@@ -186,8 +188,12 @@ function stepWords(company: ScoredCompany): string {
 const part = (name: string, score: number, words?: string): SmallCapPart => ({ name, reading: words ?? crowdingWord(score), share: score / 100 });
 
 /** Price momentum is the scan's, not the June research's, so it gives the scan's own day where the row carries one. */
-const momentumWords = (score: number, row: MomentumRow | undefined): string =>
-  row?.scoredDay ? `${crowdingWord(score)}, ${row.onceADay ? 'once-a-day read' : 'scan'} of ${dayLabel(row.scoredDay)}` : crowdingWord(score);
+function momentumWords(score: number, row: MomentumRow | undefined): string {
+  const source = row?.onceADay ? 'once-a-day read' : 'scan';
+  const day = row?.scoredDay ? dayLabel(row.scoredDay) : null;
+  const when = day && day !== row?.scoredDay ? `of ${day}` : 'date unavailable';
+  return `${crowdingWord(score)}, ${source} ${when}`;
+}
 
 /**
  * The opened name. `scanFailed` is a failed read of today's scan: the price momentum part then says
@@ -227,14 +233,19 @@ export function buildSmallCapDetail(symbol: string, signals: MomentumRow[], scan
       if (source.kind !== 'government' || !source.detail.trim()) continue;
       evidence.push({ name: source.name, second: source.detail.trim(), value: backingDate(source.date) });
     }
+    // A deal still open is listed so nobody misses it, and says so. It counts as no backing.
+    for (const deal of getCapitalEvents()) {
+      if (deal.symbol !== company.symbol || isAgreed(deal)) continue;
+      const kind = capitalEventWords({ ...deal, beneficiary: undefined });
+      evidence.push({ name: `${kind.charAt(0).toUpperCase()}${kind.slice(1)}, not agreed yet`, second: deal.summary, value: backingDate(deal.date) });
+      // The row above gives the day, so the source drops its own. No day was kept for checking it, so none is given.
+      if (!sources.some((source) => source.href === deal.sourceUrl)) sources.push({ name: deal.sourceName.replace(/ \(\d{4}-\d{2}-\d{2}\)$/, ''), href: deal.sourceUrl });
+    }
     for (const note of check?.notes ?? []) {
       evidence.push({ name: note.name, second: note.text, value: backingDate(note.date) });
       sources.push({ name: note.source, href: note.url, checkedOn: check!.checkedOn });
     }
     evidence.push({ name: 'Stage', value: LIFECYCLE_LABEL[life.stage] });
-  }
-  if (position && step >= 0) {
-    evidence.push({ name: 'Value chain', second: `${position.node.name} · step ${step + 1} of ${tiers.length}` });
   }
   // The penalty is taken off the total; it is listed only when it takes something off.
   if (score.riskPenalty >= 1) {
@@ -258,6 +269,7 @@ export function buildSmallCapDetail(symbol: string, signals: MomentumRow[], scan
     why: company.whyItMatters,
     evidence,
     sources,
+    place: position && step >= 0 ? { theme: themeName, step: position.node.name, at: step + 1, of: tiers.length } : undefined,
     noScore,
   };
 }

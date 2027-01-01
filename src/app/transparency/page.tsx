@@ -23,13 +23,13 @@ export default function AiSystemPage() {
   const canDo = allItems(canDoNow());
   const failing = measuresOf(buildAiSystemCard().evaluations).filter((measure) => measure.ok === false);
   return (
-    <Frame title="How Lyra's AI works" sub="Everything it touches" backHref="/" beside={<StateKey items={allItems(parts)} />}>
+    <Frame title="How Lyra's AI works" sub={`${allItems(parts).length} AI components`} backHref="/" beside={<StateKey items={allItems(parts)} unit="component" />}>
       {failing.length > 0 ? (
         <Notice kind="trouble" headline={failingHeadline(failing)} lines={['Lyra shows this rather than a green tick.']} facts={[`Checked ${checkedAt(new Date())}`]} />
       ) : null}
       <AiMap groups={parts} />
       <ListCard label="More about the AI">
-        <PlainRow tall chevron name="What it can do" second={`${countOf(canDo).working} of ${canDo.length} work today`} href={CAN_DO_AT} />
+        <PlainRow tall chevron name="What it can do" second={`${countOf(canDo).working} of ${canDo.length} tasks work today`} href={CAN_DO_AT} />
         <PlainRow tall chevron name="The route each job takes" second="Step by step, and where it stops" href={ROUTES_AT} />
         <PlainRow tall chevron name="Which model does which job" second="And what you get when none answers" href={MODELS_AT} />
         <PlainRow tall chevron name="What it may never do" second="And what stops it" href={LIMITS_AT} />

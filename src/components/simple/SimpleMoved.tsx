@@ -13,7 +13,7 @@ import { useHomeBook } from '@/components/simple/use-home-book';
 import { formatWholeMoney } from '@/lib/format';
 import { moveDayWords } from '@/lib/home-words';
 import type { CardAsk } from '@/lib/launcher-events';
-import { RATES_CREDIT } from '@/lib/market/aud-per-usd';
+import { rateCredit } from '@/lib/market/aud-per-usd';
 import { bookOf, currencyOf, splitUnresolved } from '@/lib/portfolio-totals';
 import { priceSources } from '@/lib/price-as-of';
 import type { DashboardData, PortfolioHolding } from '@/types/scanner';
@@ -49,15 +49,6 @@ function signedMoney(value: number, currency: string): string {
 }
 
 /**
- * The two lines the European Central Bank's terms ask for beside a figure that uses its rate: the bank named as the
- * source, with the rate's day, and that Lyra worked the rate out. "Rate of 24 Dec", or "Rate read 10 Dec" when only
- * the day it was read is known.
- */
-export function rateCredit(asOf: string): string[] {
-  return [`Rate ${asOf.startsWith('read ') ? asOf : `of ${asOf}`}: ${RATES_CREDIT.name}`, RATES_CREDIT.workedShort];
-}
-
-/**
  * The card: one line under the name, the rows, the lines at the foot. It is as tall as what it holds. `kept` is the
  * room it had while the prices were read, which it never drops below when they arrive, so nothing under it moves.
  * `ask` is its last row, for an account only: that card waited for nothing, so the row is there from the start.
@@ -76,7 +67,7 @@ function MovedCard({ day, foot, kept, ask = null, children }: { day: string; foo
   );
 }
 
-const footLines = (lines: Array<string | null>) => lines.filter(Boolean).map((line) => <p key={line} className="truncate">{line}</p>);
+const footLines = (lines: Array<string | null>) => lines.filter(Boolean).map((line) => <p key={line} data-whole-line className="truncate">{line}</p>);
 
 /**
  * Before the prices are in: a grey bar for each row, and an empty line for each line at the foot, in the room the real

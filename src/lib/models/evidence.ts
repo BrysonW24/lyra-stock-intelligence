@@ -8,6 +8,9 @@
 
 import rawEvidence from '@/lib/generated/model-evidence.json';
 
+/** The record's calibration line (lyra-evals/model-registry.json, guardrail `ece`). Over it, calibration fails. */
+export const CALIBRATION_LINE = 0.05;
+
 export interface EvidenceCorpus {
   sha256: string | null;
   dataEnd: string | null;

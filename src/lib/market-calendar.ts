@@ -19,6 +19,9 @@ import sessions from '../../contracts/us-market-days.json';
 /** Early closes (13:00 New York), same source and coverage as the holidays. */
 export const US_MARKET_HALF_DAYS: ReadonlySet<string> = new Set(sessions.shortSessions);
 
+/** Normal trading ends at 14:10 Sydney on these days (ASX calendar above, checked 28 Dec 2026). */
+export const ASX_MARKET_HALF_DAYS: ReadonlySet<string> = new Set(asxSessions.shortSessions);
+
 const NY = 'America/New_York';
 const nyFormatter = new Intl.DateTimeFormat('en-US', { timeZone: NY, hour12: false, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', weekday: 'short' });
 
@@ -39,6 +42,29 @@ export function closeOn(date: string): Date {
   return new Date(Date.UTC(y, m - 1, d, hour + 5));
 }
 
+const sydneyClock = new Intl.DateTimeFormat('en-CA', { timeZone: 'Australia/Sydney', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+
+/** An exchange's own day and minutes past midnight at an instant. */
+export function clockOn(at: Date, exchange: Exchange): { date: string; minutes: number } {
+  if (exchange === 'US') return nyParts(at);
+  const parts = sydneyClock.formatToParts(at);
+  const get = (type: string) => parts.find((part) => part.type === type)?.value ?? '';
+  return { date: `${get('year')}-${get('month')}-${get('day')}`, minutes: Number(get('hour')) * 60 + Number(get('minute')) };
+}
+
+/** Minutes past midnight, on the exchange's own clock, that a short session ends. */
+export const SHORT_CLOSE: Record<Exchange, number> = { US: 13 * 60, ASX: 14 * 60 + 10 };
+
+/** When normal trading ends on `date`, as an instant: `closeOn` for New York, and 16:00 Sydney (14:10 on a short day) for the ASX. */
+export function closeOf(date: string, exchange: Exchange): Date {
+  if (exchange === 'US') return closeOn(date);
+  const [y, m, d] = date.split('-').map(Number);
+  const minutes = ASX_MARKET_HALF_DAYS.has(date) ? SHORT_CLOSE.ASX : 16 * 60;
+  // Sydney is 11 hours ahead of UTC in summer time and 10 the rest of the year.
+  const summer = new Date(Date.UTC(y, m - 1, d, 0, minutes - 11 * 60));
+  return clockOn(summer, 'ASX').minutes === minutes ? summer : new Date(Date.UTC(y, m - 1, d, 0, minutes - 10 * 60));
+}
+
 export const US_MARKET_HOLIDAYS: ReadonlySet<string> = new Set(sessions.closed);
 
 export const ASX_MARKET_HOLIDAYS: ReadonlySet<string> = new Set(asxSessions.closed);
@@ -46,6 +72,7 @@ export const ASX_MARKET_HOLIDAYS: ReadonlySet<string> = new Set(asxSessions.clos
 /** The last day each list is known for. Past it a holiday would count as a trading day. */
 export const US_MARKET_CALENDAR_START = sessions.start;
 export const US_MARKET_CALENDAR_END = sessions.end;
+export const ASX_MARKET_CALENDAR_START = asxSessions.start;
 export const ASX_MARKET_CALENDAR_END = asxSessions.end;
 
 export type Exchange = 'US' | 'ASX';
@@ -58,7 +85,10 @@ const HOLIDAYS: Record<Exchange, ReadonlySet<string>> = { US: US_MARKET_HOLIDAYS
 /** YYYY-MM-DD is a day the exchange trades: not a weekend, not on its holiday list. */
 export function isTradingDayOn(date: string, exchange: Exchange): boolean {
   const [y, m, d] = date.split('-').map(Number);
-  const dow = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+  const day = new Date(Date.UTC(y, m - 1, d));
+  // Date.UTC rolls impossible dates into another month. Never call those sessions.
+  if (!Number.isFinite(day.getTime()) || day.toISOString().slice(0, 10) !== date) return false;
+  const dow = day.getUTCDay();
   return dow !== 0 && dow !== 6 && !HOLIDAYS[exchange].has(date);
 }
 
@@ -84,4 +114,11 @@ const CALENDAR_END: Record<Exchange, string> = { US: US_MARKET_CALENDAR_END, ASX
 export function tradingDaysSkipped(from: string, to: string, exchange: Exchange): number | null {
   if (to > CALENDAR_END[exchange]) return null;
   return Math.max(0, tradingDaysBetween(from, to, exchange) - (isTradingDayOn(to, exchange) ? 1 : 0));
+}
+
+/** No assumption about holidays outside the dated exchange calendars. */
+export function adjacentSessions(from: string, to: string, exchange: Exchange): boolean {
+  const start = exchange === 'ASX' ? ASX_MARKET_CALENDAR_START : US_MARKET_CALENDAR_START;
+  return from >= start && from < to && isTradingDayOn(from, exchange) && isTradingDayOn(to, exchange)
+    && tradingDaysSkipped(from, to, exchange) === 0;
 }

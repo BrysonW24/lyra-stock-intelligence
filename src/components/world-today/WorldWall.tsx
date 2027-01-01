@@ -1,9 +1,9 @@
 'use client';
 
-import { useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { GroupLabel, HeadlineRow, ICON, ListCard } from '@/components/ScreenKit';
 import { Segmented } from '@/components/ScreenKitForms';
+import { oneOf, useKeptChoice } from '@/components/use-kept-choice';
 import { TrendTiles, type TrendTile } from '@/components/world-today/TrendTiles';
 import { WhatChanged } from '@/components/world-today/WhatChanged';
 import type { Market, Tile, World } from '@/lib/world-today/world';
@@ -70,13 +70,17 @@ function Key({ counted }: { counted: [string, string] | null }) {
   );
 }
 
+const keptFrame = oneOf(FRAMES.map(({ value }) => value));
+
 /**
  * The wall. On a phone each market is one bar, and pressing it opens its tiles under it, one market at a time. On a
  * laptop every tile shows at once, with what changed beside it. The day and the counts all come from `world`.
  */
 export function WorldWall({ world }: { world: World }) {
-  const [frame, setFrame] = useState<Frame>('w');
-  const [open, setOpen] = useState<string | null>(null);
+  // Kept with the page's place in history, so Back from a chart finds the trend shown and the market opened as they
+  // were left. A kept market counts only while it is one of the markets here.
+  const [frame, setFrame] = useKeptChoice<Frame>('world.frame', 'w', keptFrame);
+  const [open, setOpen] = useKeptChoice<string | null>('world.open', null, (kept) => (kept === null ? null : world.markets.find(({ key }) => key === kept)?.key));
   const frameName = FRAMES.find(({ value }) => value === frame)!.label;
   const { changed, markets } = world;
   const frames = <Segmented label="Trend shown" value={frame} onChange={setFrame} options={FRAMES} />;

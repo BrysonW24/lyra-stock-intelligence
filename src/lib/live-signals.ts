@@ -20,14 +20,14 @@ import type {
   SignalRow,
   SignalStatus,
 } from '@/types/scanner';
-import { computeLyraScore } from '@/lib/score-model';
+import { computeLyraScore, SCORE_RULES, SCORE_RULES_VERSION, scoreRules, type ScoreInputs } from '@/lib/score-model';
 import { chartAddress } from '@/lib/market/chart-address';
 import { answersForAnotherCompany } from '@/lib/market/same-company';
 import { isRetired } from '@/lib/retired-symbols';
 import { macdStateOf, plainReadOf, trendStateOf } from '@/lib/engine-read';
 import { STRONG_SCORE, WATCH_SCORE } from '@/lib/score-bands';
 import { PRICE_HISTORY_DAYS } from '@/lib/price-range';
-import { exchangeOf, isTradingDayOn, tradingDaysSkipped } from '@/lib/market-calendar';
+import { adjacentSessions, clockOn, closeOf as closeOfDay, exchangeOf, isTradingDayOn, tradingDaysSkipped } from '@/lib/market-calendar';
 
 // One source for the two lines: the wording on every screen is built from the same constants (board row 516, C5).
 const ALERT_THRESHOLD = STRONG_SCORE;
@@ -63,6 +63,8 @@ interface Ohlcv {
    * so the series ends at the day before. Null or absent when the newest bar was read (row 629).
    */
   unreadStamp?: number | null;
+  /** When the company first traded, in epoch seconds, or null when Yahoo did not say. */
+  firstTrade?: number | null;
 }
 
 interface Snap {
@@ -132,28 +134,80 @@ export function settledClose(
 /** A cached price answer older than this is not read: its own cache lasts 10 minutes, so it has outlived it. */
 const CACHE_STALE_MS = 15 * 60_000;
 
+/** Second asks that may fail while one list is read before the rest of it stands on what it has. */
+const SECOND_ASK_MISSES = 3;
+
+/** The longest one list waits on second asks in all, from its first. A source that answers slowly never fails, so misses alone cannot stop it. */
+const SECOND_ASK_MS = 8_000;
+
 /**
- * Next serves an expired cache entry once, while it fetches a fresh one behind it, so after a quiet stretch
- * (a weekend) the first reader got Thursday's bars on a Sunday and every later one got Friday's. Solo's
- * Updates, the first to ask, then worked out and kept a read of the session before the one the ticker page
- * and the radar showed (walk fault 8, 20 Dec).
- *
- * Only `askAgain` callers pay for the second ask, and only `buildLiveSession` is one: Solo's Updates facts and
- * the probe that names the session. Every other reader (the dashboard's per-name signals, the chat route) keeps
- * the one cached read, so a quiet spell never makes ~63 names wait on fresh Yahoo reads, and a Yahoo hang cannot
- * stall them. For an `askAgain` caller an answer that has outlived its cache is asked for again, past the
- * cache; if that fails, the old answer stands, dated by its own `readAt`.
+ * The longest one list waits on the price source in all. Eight names are read at a time and each may take eight
+ * seconds, so with no limit on the list a source that hung held every page for over a minute (31 Dec).
  */
-async function fetchOhlcv(symbol: string, { askAgain = false }: { askAgain?: boolean } = {}): Promise<Ohlcv | null> {
-  const cached = await readOhlcv(symbol, { next: { revalidate: 600 } });
-  if (askAgain && cached && Date.now() - Date.parse(cached.readAt) > CACHE_STALE_MS) {
-    const fresh = await readOhlcv(symbol, { cache: 'no-store' });
-    if (fresh) return fresh;
-  }
-  return cached;
+const LIST_MS = 12_000;
+
+/** Past that, each name left still gets this long: enough for an answer already in the cache, not for the source. */
+const CACHE_ONLY_MS = 400;
+
+/** Shared by the names of one list, so a price source that hangs costs the page one timeout and not one per name. */
+interface ListAsks {
+  missed: number;
+  /** When the list stops waiting on the source. */
+  by: number;
+  /** When the list stops asking again. Set by its first second ask. */
+  until?: number;
 }
 
-async function readOhlcv(symbol: string, caching: Pick<RequestInit, 'cache'> & { next?: { revalidate: number } }): Promise<Ohlcv | null> {
+/**
+ * Whether the exchange has finished a session since `readAtMs`: then an answer from that moment is missing a day,
+ * or holds its last bar half formed. A session counts once its close has settled, as in `lastBarIsFinal`.
+ */
+function sessionFinishedSince(symbol: string, readAtMs: number, nowMs: number): boolean {
+  const exchange = exchangeOf(symbol);
+  const settle = (exchange === 'ASX' ? ASX_SETTLE_SECONDS : SETTLE_SECONDS) * 1000;
+  const cursor = new Date(`${clockOn(new Date(nowMs), exchange).date}T00:00:00Z`);
+  // No exchange here shuts for ten days, so the newest finished session is always inside them.
+  for (let back = 0; back < 10; back++, cursor.setUTCDate(cursor.getUTCDate() - 1)) {
+    const day = cursor.toISOString().slice(0, 10);
+    if (!isTradingDayOn(day, exchange)) continue;
+    const settled = closeOfDay(day, exchange).getTime() + settle;
+    if (settled <= nowMs) return readAtMs < settled;
+  }
+  return false;
+}
+
+/**
+ * Next serves an expired cache entry once, while it fetches a fresh one behind it, so after a quiet stretch
+ * (a weekend) the first reader got Thursday's bars on a Sunday and every later one got Friday's (walk fault 8,
+ * 20 Dec). On 31 Dec Solo's Home still gave its first reader the 24 Dec close, because only Updates asked again.
+ *
+ * So an answer that has outlived its cache is asked for again, past the cache, when a session has finished since
+ * it was read. That is once per close at most, so an ordinary quiet spell still never makes ~63 names wait on
+ * fresh reads. `askAgain` callers ask again whatever was missed: `buildLiveSession` (Solo's Updates facts and the
+ * probe that names the session), and a stock set against its industry, which reads one industry's names on the
+ * stock's own page (`recentCloses` with `askAgain`).
+ *
+ * If the second ask fails, the old answer stands, dated by its own `readAt`. A list passes `asks`: after a few
+ * failures, or `SECOND_ASK_MS` after its first second ask, the rest of its names are not asked for again.
+ */
+async function fetchOhlcv(symbol: string, { askAgain = false, asks, least }: { askAgain?: boolean; asks?: ListAsks; least?: number } = {}): Promise<Ohlcv | null> {
+  const cached = await readOhlcv(symbol, { next: { revalidate: 600 } }, asks && Math.min(YAHOO_TIMEOUT_MS, Math.max(CACHE_ONLY_MS, asks.by - Date.now())), least);
+  if (!cached || (asks && asks.missed >= SECOND_ASK_MISSES)) return cached;
+  const now = Date.now();
+  const readAt = Date.parse(cached.readAt);
+  if (now - readAt <= CACHE_STALE_MS || !(askAgain || sessionFinishedSince(symbol, readAt, now))) return cached;
+  const until = asks ? (asks.until ??= Math.min(now + SECOND_ASK_MS, asks.by)) : now + YAHOO_TIMEOUT_MS;
+  if (now >= until) return cached;
+  const fresh = await readOhlcv(symbol, { cache: 'no-store' }, Math.min(YAHOO_TIMEOUT_MS, until - now), least);
+  if (!fresh && asks) asks.missed += 1;
+  return fresh ?? cached;
+}
+
+/** Fewer closes than this and a name has no score. */
+const CLOSES_TO_SCORE = 35;
+
+/** Null when the read failed or sent fewer than `least` closes. */
+async function readOhlcv(symbol: string, caching: Pick<RequestInit, 'cache'> & { next?: { revalidate: number } }, timeoutMs: number = YAHOO_TIMEOUT_MS, least: number = CLOSES_TO_SCORE): Promise<Ohlcv | null> {
   try {
     const url = chartAddress(symbol, 'range=1y&interval=1d');
     const res = await fetch(url, {
@@ -163,7 +217,7 @@ async function readOhlcv(symbol: string, caching: Pick<RequestInit, 'cache'> & {
       // A price source that hangs must not hang the page - or the chat route, which loads this
       // before it asks a model and has 60 seconds in all. Past the deadline the name is treated
       // as unavailable, exactly like any other failed fetch.
-      signal: AbortSignal.timeout(YAHOO_TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     if (!res.ok) return null;
     const json = (await res.json()) as {
@@ -178,6 +232,7 @@ async function readOhlcv(symbol: string, caching: Pick<RequestInit, 'cache'> & {
             currentTradingPeriod?: { regular?: { start?: number; end?: number } };
             regularMarketPrice?: number;
             regularMarketTime?: number;
+            firstTradeDate?: number | null;
           };
           indicators?: { quote?: Array<Record<string, (number | null)[]>> };
         }>;
@@ -194,6 +249,8 @@ async function readOhlcv(symbol: string, caching: Pick<RequestInit, 'cache'> & {
     const low: number[] = [];
     const volume: number[] = [];
     const time: number[] = [];
+    const zoneName = result?.meta?.exchangeTimezoneName;
+    const zone = typeof zoneName === 'string' && validZone(zoneName) ? zoneName : exchangeZoneFor(symbol);
     const n = q.close?.length ?? 0;
     const lastClose = settledClose(result, q, n - 1);
     for (let i = 0; i < n; i++) {
@@ -203,25 +260,31 @@ async function readOhlcv(symbol: string, caching: Pick<RequestInit, 'cache'> & {
       const v = q.volume?.[i];
       // Yahoo includes null candles (holidays); drop any row without a close.
       if (c == null || h == null || l == null) continue;
-      close.push(c);
-      high.push(h);
-      low.push(l);
-      volume.push(v ?? 0);
-      const stamp = result?.timestamp?.[i];
-      time.push(typeof stamp === 'number' && Number.isFinite(stamp) ? stamp : Number.NaN);
+      const sent = result?.timestamp?.[i];
+      const stamp = typeof sent === 'number' && Number.isFinite(sent) ? sent : Number.NaN;
+      // Yahoo can send the open day twice: its bar, then its latest trade as a bar of its own. The later one is the
+      // day. Kept as two, the day's move was measured from itself and read 0.0%.
+      const again = sameDay(time.at(-1), stamp, zone);
+      const at = again ? time.length - 1 : time.length;
+      close[at] = c;
+      // One trade is not the whole day: the day keeps its widest range and its largest volume.
+      high[at] = again ? Math.max(high[at]!, h) : h;
+      low[at] = again ? Math.min(low[at]!, l) : l;
+      volume[at] = again ? Math.max(volume[at]!, v ?? 0) : (v ?? 0);
+      time[at] = stamp;
     }
     const regular = result?.meta?.currentTradingPeriod?.regular;
     const period =
       typeof regular?.start === 'number' && typeof regular?.end === 'number' && regular.end > regular.start
         ? { start: regular.start, end: regular.end }
         : null;
-    const zoneName = result?.meta?.exchangeTimezoneName;
-    const zone = typeof zoneName === 'string' && validZone(zoneName) ? zoneName : exchangeZoneFor(symbol);
     const answered = Date.parse(res.headers?.get('date') ?? '');
     const readAt = new Date(Number.isFinite(answered) ? answered : Date.now()).toISOString();
-    const newestStamp = result?.timestamp?.[n - 1];
+    const lastSent = result?.timestamp?.[n - 1];
+    // An empty bar for a day that has already been read is not a newer day.
+    const newestStamp = typeof lastSent === 'number' && sameDay(time.at(-1), lastSent, zone) ? null : lastSent;
     const unreadStamp = n > 0 && lastClose == null && typeof newestStamp === 'number' && Number.isFinite(newestStamp) ? newestStamp : null;
-    return close.length >= 35 ? { close, high, low, volume, time, period, zone, readAt, unreadStamp, currency: result?.meta?.currency } : null;
+    return close.length >= least ? { close, high, low, volume, time, period, zone, readAt, unreadStamp, firstTrade: result?.meta?.firstTradeDate ?? null, currency: result?.meta?.currency } : null;
   } catch {
     return null;
   }
@@ -323,11 +386,8 @@ function buildSnap(ohlcv: Ohlcv, rsi: number[], macdLine: number[], signal: numb
 
 // ---- Scoring + states (ports of signal_engine.py) --------------------------
 
-function scoreSnap(s: Snap, prev: Snap | null): ScoreBreakdown & { final: number } {
-  // One canonical TS scorer now lives in src/lib/score-model.ts (guarded against Python drift
-  // by contracts/score-golden-vectors.json). This used to be a hand-inlined third copy of the
-  // weights; it delegates so a weight can only be edited in one place.
-  const c = computeLyraScore({
+function scoreInputs(s: Snap, prev: Snap | null): ScoreInputs {
+  return {
     rsi14: s.rsi14,
     rsiD1: s.rsiD1,
     rsiD2: s.rsiD2,
@@ -344,7 +404,14 @@ function scoreSnap(s: Snap, prev: Snap | null): ScoreBreakdown & { final: number
     volumeRatio: s.volumeRatio,
     volume: s.volume,
     prevVolume: prev ? prev.volume : null,
-  });
+  };
+}
+
+function scoreSnap(s: Snap, prev: Snap | null): ScoreBreakdown & { final: number } {
+  // One canonical TS scorer now lives in src/lib/score-model.ts (guarded against Python drift
+  // by contracts/score-golden-vectors.json). This used to be a hand-inlined third copy of the
+  // weights; it delegates so a weight can only be edited in one place.
+  const c = computeLyraScore(scoreInputs(s, prev));
   return {
     final: c.final,
     rsiScore: c.rsiScore,
@@ -353,6 +420,13 @@ function scoreSnap(s: Snap, prev: Snap | null): ScoreBreakdown & { final: number
     trendScore: c.trendScore,
     volumeScore: c.volumeScore,
   };
+}
+
+/** The rules whose points differ between two bars, worked out by the same scorer as both scores. */
+function movedRules(snap: Snap, prev: Snap, prevPrev: Snap | null) {
+  const before = scoreRules(scoreInputs(prev, prevPrev));
+  const after = scoreRules(scoreInputs(snap, prev));
+  return SCORE_RULES.flatMap(({ key }) => (before[key] === after[key] ? [] : [{ rule: key, before: before[key], after: after[key] }]));
 }
 
 export function statusFor(score: number, prev: number | null): SignalStatus {
@@ -427,9 +501,9 @@ function summaryFor(s: Snap): SignalRow['summary'] {
 
 // Exported for the per-symbol refresh route (/api/signals/[symbol]) so an open
 // drawer can pull current engine numbers instead of the page-load snapshot.
-export async function buildLiveSignal(symbol: string, receiveHistory?: DashboardPriceHistory['receive']): Promise<Partial<SignalRow> | null> {
+export async function buildLiveSignal(symbol: string, receiveHistory?: DashboardPriceHistory['receive'], asks?: ListAsks): Promise<Partial<SignalRow> | null> {
   if (await isRetired(symbol)) return null;
-  const ohlcv = await fetchOhlcv(symbol);
+  const ohlcv = await fetchOhlcv(symbol, { asks });
   if (!ohlcv) return null;
 
   const { close } = ohlcv;
@@ -440,7 +514,8 @@ export async function buildLiveSignal(symbol: string, receiveHistory?: Dashboard
   // its volume reads 0.05x and every status moves. So the engine reads the last full day; only the
   // price and the day's change stay live.
   const last = close.length - 1;
-  const sessionFinal = lastBarIsFinal(ohlcv, Date.now());
+  const judgedAt = judgedAtOf(ohlcv, Date.now());
+  const sessionFinal = lastBarIsFinal(ohlcv, judgedAt);
   const i = sessionFinal ? last : last - 1;
   if (receiveHistory && ohlcv.currency && /^[A-Z]{3}$/.test(ohlcv.currency)) {
     const end = sessionDayOf(ohlcv, i);
@@ -459,7 +534,7 @@ export async function buildLiveSignal(symbol: string, receiveHistory?: Dashboard
     }
   }
   // A finished session Yahoo sent without its close: what is read is the day before, and the screen says so.
-  const behind = sessionBehind(ohlcv, Date.now());
+  const behind = sessionBehind(ohlcv, judgedAt);
   const snap = buildSnap(ohlcv, rsi, macdLine, signal, hist, i);
   const prevSnap = buildSnap(ohlcv, rsi, macdLine, signal, hist, i - 1);
   // Third snapshot (i-2) so the previous candle's score and STATUS are computed like-for-like
@@ -476,6 +551,20 @@ export async function buildLiveSignal(symbol: string, receiveHistory?: Dashboard
   // No previous bar to score: a first scan, so the change is null (never "+0"). The lifecycle still
   // reads it as no move, as before.
   const scoreDelta = prevScore ? score.final - prevScore.final : null;
+  const from = sessionDayOf(ohlcv, i - 1);
+  const to = sessionDayOf(ohlcv, i);
+  const exchange = exchangeOf(symbol);
+  // Two finished bars scored by this call only. Never mix a stored hourly scan or an older set of rules.
+  const dailyComparison = prevSnap && prevScore && from && to && adjacentSessions(from, to, exchange)
+    ? {
+        symbol, from, to, before: prevScore,
+        rules: { before: SCORE_RULES_VERSION, after: SCORE_RULES_VERSION },
+        moved: movedRules(snap, prevSnap, prevPrevSnap),
+        readings: {
+          rsi: prevSnap.rsi14, macdHistogram: prevSnap.hist, distanceFromLow: prevSnap.distFrom60Low,
+          priceVsSma200: prevSnap.priceVsSma200, volumeRatio: prevSnap.volumeRatio,
+        },
+      } : null;
   const status = statusFor(score.final, prevScore ? prevScore.final : null);
   const prevStatus = prevScore ? statusFor(prevScore.final, prevPrevScore ? prevPrevScore.final : null) : null;
   const action = actionFor(status);
@@ -537,7 +626,8 @@ export async function buildLiveSignal(symbol: string, receiveHistory?: Dashboard
     ...(sessionFinal ? {} : { scoredThrough: sessionDayOf(ohlcv, i) }),
     ...(behind ? { priceBehind: true, scoredThrough: sessionDayOf(ohlcv, i) } : {}),
     // The exchange's own day of the bar every engine field was read from, for every path to name (row 639).
-    scoredDay: sessionDayOf(ohlcv, i),
+    scoredDay: to,
+    dailyComparison,
     priceDay: sessionDayOf(ohlcv, last),
     explanation: {
       ...explanationFor(snap, action),
@@ -573,6 +663,15 @@ export interface LiveSession {
   prior: LiveSessionBar;
   /** When the prices behind it were read from the source: an old cached answer keeps its old time. */
   readAt?: string;
+}
+
+/**
+ * The instant a kept price answer is judged at: when it was read, or `nowMs` when that is earlier. An answer read while
+ * the market was open holds a price from mid-session. Told by the clock alone, that price would pass for the close as
+ * soon as the market shut, for as long as the answer was kept.
+ */
+function judgedAtOf(ohlcv: Pick<Ohlcv, 'readAt'>, nowMs: number): number {
+  return Math.min(nowMs, Date.parse(ohlcv.readAt));
 }
 
 /**
@@ -632,6 +731,12 @@ export function sessionDayOf(ohlcv: Pick<Ohlcv, 'time' | 'zone'>, index: number)
   return new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(stamp * 1000));
 }
 
+/** Whether two bars, one straight after the other, are one day on the exchange. Bars a day or more apart never are, so the calendar is asked only of the rest. */
+function sameDay(earlier: number | undefined, later: number, zone: string): boolean {
+  if (earlier === undefined || !(Math.abs(later - earlier) < 86_400)) return false;
+  return sessionDayOf({ time: [earlier], zone }, 0) === sessionDayOf({ time: [later], zone }, 0);
+}
+
 /**
  * Whether the exchange held a session between these two bars that the series has no bar for. A day's move is one
  * bar against the bar before it, so with a session missing between them it is two days' move under one day's name.
@@ -668,7 +773,7 @@ export async function buildLiveSession(symbol: string, nowMs: number = Date.now(
   const { close, time } = ohlcv;
   const { rsi, macdLine, signal, hist } = indicatorsOf(close);
 
-  const k = lastBarIsFinal(ohlcv, nowMs) ? close.length - 1 : close.length - 2;
+  const k = lastBarIsFinal(ohlcv, judgedAtOf(ohlcv, nowMs)) ? close.length - 1 : close.length - 2;
   if (k < 4 || !Number.isFinite(time[k]) || !Number.isFinite(time[k - 1])) return null;
   // The session's move is its bar against the one before: no figures when that is not the session before.
   if (sessionSkipped(ohlcv, symbol, k - 1, k)) return null;
@@ -701,26 +806,34 @@ export interface ScoreDay {
   score: number;
 }
 
+interface FinishedScore {
+  day: string;
+  final: number;
+  close: number;
+}
+
 /** The engine's own score, unrounded, at each finished session of the last `days` calendar days, oldest first. */
-async function finishedScores(symbol: string, days: number, nowMs: number): Promise<Array<{ day: string; final: number }>> {
+async function finishedScores(symbol: string, days: number, nowMs: number): Promise<FinishedScore[]> {
   if (await isRetired(symbol)) return [];
   const ohlcv = await fetchOhlcv(symbol);
-  if (!ohlcv) return [];
+  return ohlcv ? scoresIn(ohlcv, days, nowMs) : [];
+}
 
+function scoresIn(ohlcv: Ohlcv, days: number, nowMs: number): FinishedScore[] {
   const { close } = ohlcv;
   const { rsi, macdLine, signal, hist } = indicatorsOf(close);
   const snapAt = (i: number) => buildSnap(ohlcv, rsi, macdLine, signal, hist, i);
-  const end = lastBarIsFinal(ohlcv, nowMs) ? close.length - 1 : close.length - 2;
+  const end = lastBarIsFinal(ohlcv, judgedAtOf(ohlcv, nowMs)) ? close.length - 1 : close.length - 2;
   const newest = sessionDayOf(ohlcv, end);
   if (!newest) return [];
   const cutoff = new Date(Date.parse(newest) - days * 86_400_000).toISOString().slice(0, 10);
 
-  const out: Array<{ day: string; final: number }> = [];
+  const out: FinishedScore[] = [];
   for (let i = end; i > 0; i--) {
     const day = sessionDayOf(ohlcv, i);
     const snap = snapAt(i);
     if (!day || day < cutoff || !snap) break;
-    out.push({ day, final: scoreSnap(snap, snapAt(i - 1)).final });
+    out.push({ day, final: scoreSnap(snap, snapAt(i - 1)).final, close: close[i]! });
   }
   return out.reverse();
 }
@@ -733,6 +846,42 @@ async function finishedScores(symbol: string, days: number, nowMs: number): Prom
  */
 export async function buildScoreHistory(symbol: string, days = 30, nowMs: number = Date.now()): Promise<ScoreDay[]> {
   return (await finishedScores(symbol, days, nowMs)).map(({ day, final }) => ({ day, score: Math.round(final) }));
+}
+
+/** A name's past scores with the close each was worked out at, for the line on its own page. */
+export interface ScoreRead {
+  days: Array<ScoreDay & { close: number }>;
+  /** The day of the first close the source sent. A year back for most names, and later for one that listed since. */
+  since: string | null;
+  currency: string | null;
+}
+
+/** How far the first close may sit after the first day of trading: a new listing's first days can come without a close. */
+const FIRST_DAYS_MS = 7 * 86_400_000;
+
+/** Too few closes for a score, from a company that was trading well before the first of them: Yahoo left the rest out. */
+function cutShort({ close, time, firstTrade }: Ohlcv): boolean {
+  const from = time[0];
+  return close.length < CLOSES_TO_SCORE && typeof firstTrade === 'number' && from !== undefined && (from - firstTrade) * 1000 > FIRST_DAYS_MS;
+}
+
+/**
+ * The scores of `buildScoreHistory` with their closes. Null when the prices could not be read or came back cut short,
+ * which is not the same as a company too new to have enough of them.
+ */
+export async function buildScoreLine(symbol: string, days: number, nowMs: number = Date.now()): Promise<ScoreRead | null> {
+  if (await isRetired(symbol)) return null;
+  let ohlcv = await fetchOhlcv(symbol, { least: 1 });
+  // A short answer is kept for ten minutes like any other, so it is asked for once more past the cache: without that, Try again reads the same one.
+  if (ohlcv && cutShort(ohlcv)) ohlcv = await readOhlcv(symbol, { cache: 'no-store' }, YAHOO_TIMEOUT_MS, 1);
+  if (!ohlcv || cutShort(ohlcv)) return null;
+  // A name too new for a score today has none on its past days either.
+  const scores = ohlcv.close.length < CLOSES_TO_SCORE ? [] : scoresIn(ohlcv, days, nowMs);
+  return {
+    days: scores.map(({ day, final, close }) => ({ day, score: Math.round(final), close })),
+    since: sessionDayOf(ohlcv, 0),
+    currency: ohlcv.currency ?? null,
+  };
 }
 
 /** Whether a name was a strong setup at one finished session, on the exchange's own day (YYYY-MM-DD). */
@@ -766,17 +915,21 @@ export interface DatedClose {
  * and a finished day whose close has not been sent yet. A day still trading is not a close and is left out.
  *
  * Null when the prices cannot be read, carry no dates, or hold under two closes in the span.
+ *
+ * The newest bar is a close only if it already was when the answer was read (judgedAtOf), so the line ends on the day the
+ * score beside it was read from. `askAgain` asks past the cache for an answer that has outlived it.
  */
-export async function recentCloses(symbol: string, days = 30, nowMs: number = Date.now()): Promise<DatedClose[] | null> {
+export async function recentCloses(symbol: string, days = 30, nowMs: number = Date.now(), { askAgain = false }: { askAgain?: boolean } = {}): Promise<DatedClose[] | null> {
   if (await isRetired(symbol)) return null;
-  const ohlcv = await fetchOhlcv(symbol);
+  const ohlcv = await fetchOhlcv(symbol, { askAgain });
   if (!ohlcv) return null;
 
-  const newest = lastBarIsFinal(ohlcv, nowMs) ? ohlcv.close.length - 1 : ohlcv.close.length - 2;
+  const judgedAt = judgedAtOf(ohlcv, nowMs);
+  const newest = lastBarIsFinal(ohlcv, judgedAt) ? ohlcv.close.length - 1 : ohlcv.close.length - 2;
   const read = sessionDayOf(ohlcv, newest);
   if (!read) return null;
   // A finished day sent without its close ends the span, as a day with no close.
-  const unread = sessionBehind(ohlcv, nowMs) ? sessionDayOf({ time: [ohlcv.unreadStamp ?? Number.NaN], zone: ohlcv.zone }, 0) : null;
+  const unread = sessionBehind(ohlcv, judgedAt) ? sessionDayOf({ time: [ohlcv.unreadStamp ?? Number.NaN], zone: ohlcv.zone }, 0) : null;
   const end = unread && unread > read ? unread : read;
   const start = new Date(Date.parse(end) - days * 86_400_000).toISOString().slice(0, 10);
 
@@ -827,11 +980,15 @@ export async function applyLiveSignals(
   // nothing; this only caps the cold-cache burst that used to block the render with ~80 parallel calls.
   const out = new Array<SignalRow>(signals.length);
   let cursor = 0;
+  const asks: ListAsks = { missed: 0, by: Date.now() + LIST_MS };
+  // The name a page is about is read first, so it is never one of those the list ran out of time for.
+  const own = signals.findIndex(({ symbol }) => symbol.toUpperCase() === history?.symbol);
+  const order = [...signals.keys()].sort((a, b) => Number(b === own) - Number(a === own));
   async function worker(): Promise<void> {
     while (cursor < signals.length) {
-      const index = cursor++;
-      const signal = signals[index];
-      const computed = await buildLiveSignal(signal.symbol, history?.symbol === signal.symbol.toUpperCase() ? history?.receive : undefined);
+      const index = order[cursor++]!;
+      const signal = signals[index]!;
+      const computed = await buildLiveSignal(signal.symbol, history?.symbol === signal.symbol.toUpperCase() ? history?.receive : undefined, asks);
       out[index] = computed
         ? {
             ...signal,
