@@ -1,5 +1,6 @@
 'use client';
 
+import { Sentences } from '@/components/Sentences';
 import { useState, type ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { HeadlineFigure, ICON, kitLabelClass } from '@/components/ScreenKit';
@@ -164,7 +165,7 @@ function Outlets({ outlets, days }: { outlets: readonly Outlet[]; days: string }
   return (
     <section aria-label="Who is talking about it" data-testid="talk-outlets" className={CARD}>
       <h2 className={TITLE}>Who is talking about it</h2>
-      <p className="text-xs text-ink-3">{`Stories from ${days}`}. Grouped by feed source.</p>
+      <p className="text-xs text-ink-3"><Sentences plain headline={`Stories from ${days}.`} lines={['Grouped by feed source.']} /></p>
       <ul className="grid gap-[12px] py-[12px]">
         {shown.map(({ name, stories }) => (
           <li key={name}>

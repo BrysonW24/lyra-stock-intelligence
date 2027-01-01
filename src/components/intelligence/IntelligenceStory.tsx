@@ -1,3 +1,4 @@
+import { Sentences } from '@/components/Sentences';
 import { Action, HeadlineFigure, Notice, SourceLine } from '@/components/ScreenKit';
 import { safeSourceUrl } from '@/components/SourceLink';
 import { MovesBar } from '@/components/intelligence/MovesBar';
@@ -106,7 +107,7 @@ export function IntelligenceStory({
       {source === 'sample' ? <Notice kind="caution" headline="Sample headlines." lines={['Not real news.']} /> : null}
       <section className="terminal-panel space-y-[12px] rounded-panel p-[16px]" aria-label="The story">
         <div>
-          <h2 className="text-body font-[650] text-ink">{superseded?.kind === 'Disputed' ? 'Conflicting versions have the same publication time. Check the publisher.' : superseded ? 'The publisher issued a correction. Check the latest version below.' : item.headline}</h2>
+          <h2 className="text-body font-[650] text-ink">{superseded?.kind === 'Disputed' ? <Sentences plain headline="Conflicting versions have the same publication time." lines={["Check the publisher."]} /> : superseded ? <Sentences plain headline="The publisher issued a correction." lines={["Check the latest version below."]} /> : item.headline}</h2>
           {summary && !superseded ? <p className="mt-[4px] text-sub text-ink-2">{summary}</p> : null}
           {source === 'live' ? (
             <div className="mt-[12px] space-y-[2px] text-caption text-ink-2" aria-label="Story dates">
@@ -151,7 +152,7 @@ export function IntelligenceStory({
             })}
           </ol>
           {original && original !== link ? <a href={original} target="_blank" rel="noopener noreferrer" className="block min-h-[44px] py-2 text-blue-info underline">Read the original article</a>
-            : !original && !timeline.some(entry => entry.kind === 'Credited original') && <p className="text-caption text-ink-2">Original publisher unconfirmed. The earliest report shown may be a copy.</p>}
+            : !original && !timeline.some(entry => entry.kind === 'Credited original') && <p className="text-caption text-ink-2"><Sentences plain headline="Original publisher unconfirmed." lines={["The earliest report shown may be a copy."]} /></p>}
         </section>
       )}
       {listed.length ? (

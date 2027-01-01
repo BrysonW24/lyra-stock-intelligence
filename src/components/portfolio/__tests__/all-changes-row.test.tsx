@@ -7,7 +7,11 @@ import type { DashboardData } from '@/types/scanner';
 import { installMemoryStorage } from '../../../../tests/setup/memory-storage';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => {}, push: () => {} }), usePathname: () => '/portfolio' }));
-vi.mock('@/lib/use-solo-quotes', () => ({ useSoloQuotes: () => ({}) }));
+vi.mock('@/lib/use-solo-quotes', () => {
+  // The hook keeps the same snapshot until prices change. A fresh object retriggers the book effect.
+  const quotes = {};
+  return { useSoloQuotes: () => quotes };
+});
 
 const account = { generatedFrom: 'supabase', mode: 'supabase', portfolio: [], signals: [], latestRun: { timeframe: '1h' } };
 const parcel = {

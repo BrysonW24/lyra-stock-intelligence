@@ -5,6 +5,7 @@ import { LocalTime } from '@/components/LocalTime';
 import { NewThisWeekCard } from '@/components/NewThisWeekCard';
 import { Action, Notice } from '@/components/ScreenKit';
 import { PageHeader } from '@/components/ScreenKitForms';
+import { Sentences } from '@/components/Sentences';
 import { useRowCloses } from '@/components/radar/useRowCloses';
 import { oneOf, onOrOff, useKeptChoice } from '@/components/use-kept-choice';
 import { nameCase } from '@/components/simple/award-text';
@@ -239,12 +240,18 @@ export function GovAwardsView({
         <details className="text-small text-ink-2">
           <summary className="min-h-11 cursor-pointer py-3 font-semibold">The {searched.length} companies this page looks for</summary>
           <p className="pb-2">
-            This page looks for these small companies by name. It excludes known namesakes and contracts under a subsidiary’s own name.
-            The counts below include repeat records and amounts of zero.<br />
-            It does not look for the larger companies Lyra scores.<br />
-            The list shows up to three of each company’s largest contracts, including money committed before the last two years.
-            The ranking counts money added over two years, less money taken back, and can include subsidiaries.
-            {week === undefined ? null : <><br />New this week can name one of those, but only from the week&apos;s largest contracts.</>}
+            <Sentences
+              plain
+              headline="This page looks for these small companies by name."
+              lines={[
+                'It excludes known namesakes and contracts under a subsidiary’s own name.',
+                'The counts below include repeat records and amounts of zero.',
+                'It does not look for the larger companies Lyra scores.',
+                'The list shows up to three of each company’s largest contracts, including money committed before the last two years.',
+                'The ranking counts money added over two years, less money taken back, and can include subsidiaries.',
+                ...(week === undefined ? [] : ["New this week can name one of those, but only from the week's largest contracts."]),
+              ]}
+            />
           </p>
           <ul className="grid gap-x-[16px] gap-y-[4px] pb-2 sm:grid-cols-2 xl:grid-cols-3">
             {[...searched].sort((a, b) => a.symbol.localeCompare(b.symbol)).map(({ symbol, name }) => <li key={symbol}>{symbol} · {name}<span className="block text-xs text-ink-3">{searchOutcome(symbol)}</span></li>)}

@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { composeGoalNote, type GoalNoteInput, type Idea } from '@/lib/circle/goal-note';
 import { visibleText } from '@/lib/notifications/telegram-templates';
-import { SCORE_FROM_HOURLY } from '@/lib/score-words';
+import { SCORE_FROM_HOURLY, STRONG_LIST_UNTESTED } from '@/lib/score-words';
 import { dayBefore, readSaid } from '../words';
 
 const close = { source: 'Yahoo Finance', on: '2026-12-23' };
@@ -81,7 +81,7 @@ describe('a goal message read back', () => {
     const scored = read(withIdea({ reasons: [idea.reasons[0]!, { kind: 'setup', score: 78, word: 'strong setup', source: 'Lyra', on: '2026-12-23' }] }));
     if (scored.kind !== 'idea') throw new Error('no company');
     expect(scored.idea.why.map((line) => line.text)).toEqual(['Lyra score 78 of 100, a strong setup']);
-    expect(scored.idea.notes).toEqual(SCORE_FROM_HOURLY.split('\n'));
+    expect(scored.idea.notes).toEqual([...SCORE_FROM_HOURLY.split('\n'), STRONG_LIST_UNTESTED]);
   });
 
   it('leaves out what was sent above the message, on a day with no company too', () => {

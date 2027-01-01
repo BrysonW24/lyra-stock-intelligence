@@ -36,7 +36,7 @@ describe('market story news read', () => {
       const body = await response.json();
       expect(body.now).toBe(now);
       expect(body.previousCloseAt).toBe('2026-12-23T21:00:00.000Z');
-      expect(body.headlines).toEqual([{ headline: close.title, source: close.source, url: close.url, at: close.published_at }]);
+      expect(body.headlines).toEqual([{ headline: close.title, source: close.source, url: close.url, at: close.published_at, tickers: [] }]);
       expect(body.newsNotes).toEqual([]);
     } finally {
       vi.useRealTimers();

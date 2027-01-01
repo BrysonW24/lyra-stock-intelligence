@@ -77,7 +77,7 @@ export function HoldingHistoryRow({ holding, account, onOpen }: { holding: Portf
   const key = historyKey(symbol);
   return (
     <li data-holding-history-row={symbol} className="border-b border-line last:border-b-0">
-      <button type="button" data-open-holding={key} onClick={() => onOpen(key)} className={`flex min-h-[52px] w-full items-center gap-[12px] py-1.5 text-left ${PRESS}`}>
+      <button type="button" aria-label={[`History of ${symbol}`, second, last && kept ? entriesCount(kept.entries.length) : null].filter(Boolean).join(', ')} data-open-holding={key} onClick={() => onOpen(key)} className={`flex min-h-[52px] w-full items-center gap-[12px] py-1.5 text-left ${PRESS}`}>
         <IconTile icon={History} row />
         <span className="min-w-0 flex-1">
           <span className="block text-body font-semibold text-ink">History<span className="sr-only"> of {symbol}</span></span>
