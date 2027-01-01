@@ -131,6 +131,46 @@ export interface EmergingWinnerResult {
   }[] | null;
   /** Form 4 filings in the 90-day window the scan did not read: 0 = it read them all. Omitted in older predictions. */
   insider_filings_not_read?: number | null;
+  /** Grants, exercises, tax withholding and gifts in the filings read: never trades, never scored. Omitted in older predictions. */
+  insider_other?: { filed: string; url: string; date: string | null; code: string; direction: 'in' | 'out' | null; shares: number | null }[] | null;
+  /** Filings the scan read before it kept those lines, so what they held is not known. */
+  insider_other_not_kept?: number | null;
+  /** The company as the SEC has it on file, never scored. Null for a name that files elsewhere; omitted in older predictions. */
+  company?: EWFiledCompany | null;
+}
+
+/** Only what the file holds: `industry` is the SEC's own words for the code `sic`, and `exchange` the SEC's word for the exchange. */
+export interface EWFiledCompany {
+  name?: string;
+  sic?: number;
+  industry?: string;
+  exchange?: string;
+}
+
+/** A Lyra theme a name is in: its name as Themes writes it, and the short word a chip or a tag has room for. */
+export interface EWTheme {
+  slug: string;
+  name: string;
+  label: string;
+}
+
+/** What a company does and where it is listed, in stored words, with where they are from. */
+export interface EWAbout {
+  text: string;
+  /** Null for a market the page has no words for. */
+  listed: string | null;
+  source: string;
+  /** The page those words are from, where there is one. */
+  href?: string;
+}
+
+/** What the Model Lab counts a company by before a run starts, sent in place of the whole company. */
+export interface EWCompanyFacts {
+  symbol: string;
+  archetype: string;
+  market_cap: number | null;
+  /** Whether a risk gate stopped it, or null where the stored company does not say. */
+  blocked: boolean | null;
 }
 
 export interface EmergingWinnerQueue {
@@ -145,10 +185,16 @@ export interface EmergingWinnerQueue {
    * a run; `unfinished` = none of the recent runs has a complete result (the newest started at `runAt`).
    * A run with no rows is never read as "ranked nobody": it looks the same as one just started or one
    * that died, so it counts as unfinished. /emerging-winners says which; the Model Lab reads the
-   * illustrative set on its own.
+   * illustrative set on its own. `stopped` = the model failed its test on live picks (the day is `on`), so it lists
+   * nobody until the owner decides.
    */
-  empty?: { reason: 'no_run' } | { reason: 'unfinished'; runAt: string };
+  empty?: { reason: 'no_run' } | { reason: 'unfinished'; runAt: string } | { reason: 'stopped'; on: string };
   /** Live mode only: a newer run (started `runAt`) had no complete result, so this queue is the finished run before it. */
   passedOver?: { runAt: string };
+  /**
+   * The Model Lab's page only: this run's companies are still on the server, so `queue` is empty, and these are the
+   * few facts the page counts them by. The rest is asked for when a run starts. Never read as a run of nobody.
+   */
+  waiting?: { companies: EWCompanyFacts[] };
   note: string;
 }

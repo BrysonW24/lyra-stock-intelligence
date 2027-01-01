@@ -51,6 +51,8 @@ export function writtenDay(iso: string): string {
 export const noYear = (day: string) => writtenDay(day).replace(/ \d{4}$/, '');
 /** "Tue 16 Jun". Not `dayLabel`, which writes June, July and Sept: the two ends of one line would spell a month two ways. */
 export const withWeekday = (day: string) => `${dayLabel(day).split(' ')[0]} ${noYear(day)}`;
+/** "Seven days to Thu 3 Dec 2026": the line under New evidence, whether or not the page loaded. */
+export const sevenDaysTo = (day: string) => `Seven days to ${withWeekday(day)} ${day.slice(0, 4)}`;
 
 /**
  * The two ends of a chart's line, in the fewest words that cannot be read as another day. `from` and `to` are the

@@ -1,0 +1,7 @@
+{
+  "title": "CNBC and Benzinga stories show the right time",
+  "highlights": [
+    "Stories from CNBC were shown five hours early and stories from Benzinga four hours early, because the news feed sends them with the wrong clock. New ones now carry the right time. The ones already saved keep the old time and are gone within ten days."
+  ],
+  "bump": "patch"
+}

@@ -1,6 +1,5 @@
 import { AppShell } from '@/components/AppShell';
 import { TradePlanCard, type PlanSymbolContext } from '@/components/plan/TradePlanCard';
-import { groupsBySymbol } from '@/lib/group-names';
 import { getDashboardData } from '@/lib/data';
 import { getUserConstraints } from '@/lib/ai/user-context';
 import { getThemeCompanies } from '@/lib/world-radar';
@@ -12,6 +11,7 @@ import { Notice } from '@/components/ScreenKit';
 import { readSignalHistory } from '@/lib/signal-history';
 import { bookTotals } from '@/lib/portfolio-totals';
 import { oneNameLimit } from '@/lib/size-limit';
+import { readScanLines } from '@/lib/watch-lines';
 
 export const metadata = { title: 'Plan a trade' };
 
@@ -44,7 +44,6 @@ export default async function PlanPage({ searchParams }: Props) {
   const fundMoves = funds.moves;
   // Only a failed read is a notice: with no database connected (Solo) there is nothing to read and nothing to warn about.
   const fundUnknown = funds.status === 'failed' ? fundStatusWords('failed') : null;
-  const groups = groupsBySymbol(data.tickers ?? []);
 
   // Cash with no saved currency is not on file in any currency: the plan starts from an example instead.
   const baseCurrency = constraints?.baseCurrency ?? null;
@@ -91,12 +90,12 @@ export default async function PlanPage({ searchParams }: Props) {
       return {
         symbol: s.symbol,
         name: s.companyName,
-        group: groups[s.symbol],
         lastUpdated: s.lastUpdated,
         // The bar's own day dates the price: lastUpdated is when the prices were read, a Sunday as often as not.
         priceDay: s.priceDay ?? null,
         priceFinal: s.priceFinal,
         close: Number(s.close) || 0,
+        move: Number.isFinite(s.priceChange1d) ? s.priceChange1d : undefined,
         status: String(s.status),
         liquidity: company?.liquidity,
         lifecycleStage,
@@ -112,15 +111,15 @@ export default async function PlanPage({ searchParams }: Props) {
   const defaultAccountSize = hasCapitalOnFile ? Math.round(((cash ?? 0) + (heldValue ?? 0)) * 100) / 100 : 5000;
   const defaultMaxPositionPct = oneNameLimit(constraints?.maxPositionSizePct).pct;
 
-  // Row 539 (V6-015): with no scored name the picker is empty. Say why, above it, instead of leaving
-  // a blank list: every name on screen is a sample (no price to size from), or none is scored yet.
+  // Row 539 (V6-015): with no scored name the picker is empty. Say why, under "No names to list yet",
+  // instead of leaving a blank list: every price is a sample (nothing to size from), or none is scored yet.
   const onlySamples = symbols.length === 0 && data.signals.length > 0 && data.signals.every((s) => s.sample);
   const emptyWhy =
     symbols.length > 0
       ? null
       : onlySamples
-        ? 'The list is empty because the available prices are samples. You can type a ticker and enter your own price.'
-        : 'The list has no scored names with a price yet. You can type a ticker and enter your own price.';
+        ? 'The prices here are samples, so type any ticker above.'
+        : 'None has a score and a price yet, so type any ticker above.';
 
   return (
     <AppShell data={data}>
@@ -129,7 +128,10 @@ export default async function PlanPage({ searchParams }: Props) {
         emptyWhy={emptyWhy}
         onlySamples={onlySamples}
         mine={[...data.portfolio, ...data.watchlist].map((item) => item.symbol)}
+        late={data.late?.map((name) => name.symbol)}
         symbols={symbols}
+        // Not waited for: the list opens at once and each line is drawn when they arrive.
+        lines={readScanLines(data)}
         defaultAccountSize={defaultAccountSize}
         baseCurrency={baseCurrency}
         defaultMaxPositionPct={defaultMaxPositionPct}

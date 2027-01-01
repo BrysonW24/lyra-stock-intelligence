@@ -15,8 +15,10 @@ import { moneyNamed, wholeMoneyNamed } from '@/lib/money-named';
 import { isSupabaseConfigured } from '@/lib/supabase/client';
 import { tradeCurrency } from '@/lib/symbols';
 import { didItPay, drawnLines, type DrawnLines, type PointsAgainst } from '@/lib/trading/did-it-pay';
-import type { Level, Move, PretendTrade, ResultStep } from '@/lib/trading/pretend-trades';
+import type { Level, Move, PartSold, PretendTrade, ResultStep } from '@/lib/trading/pretend-trades';
 import { PRETEND_TRADES_ID, dayOf, indexNames, moveWords } from './PretendTrades';
+import { TradeReview, type TradeReviewProps } from './TradeReview';
+import { useTradeNotes } from './useTradeNotes';
 
 /**
  * "Did it pay?": one pretend trade as its own page, as practice-track-record-did-it-pay-v3.html draws it. The
@@ -27,6 +29,9 @@ import { PRETEND_TRADES_ID, dayOf, indexNames, moveWords } from './PretendTrades
  * A loss is drawn exactly as a win is. Once sold, the reader's own result leads and what the share did after is
  * said apart from it.
  */
+
+/** What the reader wrote about this trade, and how to keep their review. Left out, the page says nothing of either. */
+export type NotesHere = Pick<TradeReviewProps, 'notes' | 'onRetry' | 'onSave'>;
 
 type Ready = Extract<PretendTradeReply, { state: 'ready' }>;
 export type DidItPayState = PretendTradeReply | { state: 'loading' };
@@ -44,8 +49,9 @@ const CAME_FROM: Record<string, string> = {
   radar: 'the radar',
   small_caps: 'small caps',
   ask: 'Ask',
-  // Only Test an idea keeps this one: its idea is the evening message's (LoopTry.tsx).
+  // The names mislead: 'message' is the Test an idea page itself, 'message_link' a link in a message (paper-idea.ts).
   message: 'Test an idea',
+  message_link: 'a message',
   plan: 'your plan',
   own_idea: 'your own idea',
   goal_card: 'your goal card',
@@ -233,10 +239,17 @@ function Picture({ trade, lines, fund, move, now }: { trade: PretendTrade; lines
   );
 }
 
+/** What a part sold before the rest made, with the fund over the same days: "+2.0%, fund +1.5%". */
+function partWords({ sold }: PartSold): string {
+  if (!sold.move) return 'Not known';
+  return `${moveWords(sold.move.pct).text}, ${sold.move.indexPct === null ? 'no fund price' : `fund ${moveWords(sold.move.indexPct).text}`}`;
+}
+const sharesWords = (count: number) => `${count} ${count === 1 ? 'share' : 'shares'}`;
+
 /** Where the price paid, the sale and the nightly checks are from, drawn or not. Said as the practice account says it (mark-price.ts). */
 const PRICES_FROM = 'Prices: Yahoo Finance';
 
-function Result({ read, prices, lessons, now }: { read: Ready; prices: PricesState; lessons: ResultLessons; now: Date }) {
+function Result({ read, prices, lessons, written, now }: { read: Ready; prices: PricesState; lessons: ResultLessons; written: NotesHere | null; now: Date }) {
   const { trade } = read;
   const pay = didItPay(trade, read.shares);
   const money = (value: number) => moneyNamed(value, trade.currency ?? tradeCurrency(trade.symbol));
@@ -251,6 +264,9 @@ function Result({ read, prices, lessons, now }: { read: Ready; prices: PricesSta
   const checkedOn = trade.sold && pay.after === null ? null : latestDay;
   const tags = trade.lyraReasons?.tags ?? null;
   const from = read.cameFrom ? CAME_FROM[read.cameFrom] : null;
+  const parts = read.parts ?? [];
+  // The answer above is for the shares left after the parts sold, so the shares it is for are said out of all bought.
+  const bought = read.shares === null ? null : Number((read.shares + parts.reduce((sum, part) => sum + part.shares, 0)).toFixed(6));
 
   return (
     <>
@@ -313,6 +329,10 @@ function Result({ read, prices, lessons, now }: { read: Ready; prices: PricesSta
         <Points points={pay.points} now={now} />
       )}
 
+      {written ? (
+        <TradeReview {...written} trade={trade} prices={prices.state === 'ready' ? prices : null} pricesWait={pay.state === 'result' && prices.state === 'loading'} now={now} />
+      ) : null}
+
       <ListCard title="The idea you tried">
         <li className="space-y-[8px] pb-[12px]">
           {tags && tags.length ? (
@@ -335,12 +355,20 @@ function Result({ read, prices, lessons, now }: { read: Ready; prices: PricesSta
           {/* The shares and their price first, the day under them, as drawn: side by side the day broke over four lines at 320. */}
           <p data-bought>
             <b className="block break-words tabular-nums text-ink">
-              {trade.boughtPrice === null ? 'No price' : read.shares !== null ? `${read.shares} ${read.shares === 1 ? 'share' : 'shares'} at ${money(trade.boughtPrice)}` : money(trade.boughtPrice)}
+              {trade.boughtPrice === null ? 'No price' : read.shares !== null ? `${parts.length ? `${read.shares} of ${sharesWords(bought!)}` : sharesWords(read.shares)} at ${money(trade.boughtPrice)}` : money(trade.boughtPrice)}
             </b>
             <span className="block text-ink-3">{`Bought ${dayOf(trade.boughtOn, now, true)}`}</span>
           </p>
           {trade.countedFrom !== trade.boughtOn ? <KeyValueLine label="Price from" value={dayOf(trade.countedFrom, now, true)} /> : null}
           {trade.sold ? <KeyValueLine label="Sold" value={dayOf(trade.sold.on, now, true)} /> : null}
+          {parts.length ? (
+            <div data-parts-sold>
+              {parts.map((part, at) => <KeyValueLine key={at} label={`Sold ${sharesWords(part.shares)}, ${dayOf(part.sold.on, now)}`} value={partWords(part)} />)}
+              <p className="text-xs text-ink-3">Sold before the rest, so not in the answer above</p>
+            </div>
+          ) : read.partsUnread ? (
+            <p className="text-xs text-ink-3">Lyra could not read whether some of the shares were sold earlier</p>
+          ) : null}
           {trade.boughtPrice !== null && (trade.stop || trade.target) ? (
             <div className="py-[10px]">
               <TradeBar {...tradeBar(trade, trade.boughtPrice, money, now)} />
@@ -386,7 +414,7 @@ function firstResult(trade: PretendTrade, now: Date): { label: string; value: st
   return { label: first.late ? 'First result due since' : 'First result', value: dayOf(first.dueOn, now, true), note };
 }
 
-export function DidItPayView({ read, prices, onRetry, lessons = {}, now = new Date() }: { read: DidItPayState; prices: PricesState; onRetry: () => void; /** The lesson each kind of result leads to (result-lesson.ts). With none, no row is drawn. */ lessons?: ResultLessons; now?: Date }) {
+export function DidItPayView({ read, prices, onRetry, lessons = {}, written = null, now = new Date() }: { read: DidItPayState; prices: PricesState; onRetry: () => void; /** The lesson each kind of result leads to (result-lesson.ts). With none, no row is drawn. */ lessons?: ResultLessons; written?: NotesHere | null; now?: Date }) {
   const symbol = read.state === 'ready' ? read.trade.symbol : null;
   return (
     <div className="mx-auto max-w-3xl space-y-[12px] pb-28 xl:pb-6">
@@ -402,7 +430,7 @@ export function DidItPayView({ read, prices, onRetry, lessons = {}, now = new Da
           <span aria-hidden className={`block h-[168px] w-full ${SKELETON}`} />
         </section>
       ) : read.state === 'ready' ? (
-        <Result read={read} prices={prices} lessons={lessons} now={now} />
+        <Result read={read} prices={prices} lessons={lessons} written={written} now={now} />
       ) : read.state === 'failed' ? (
         <EmptyState
           line="This trade could not be read."
@@ -429,5 +457,7 @@ export function DidItPayView({ read, prices, onRetry, lessons = {}, now = new Da
 export function DidItPay({ id, lessons }: { id: string; lessons: ResultLessons }) {
   const { read, retry } = useDidItPay(id);
   const prices = useTradePrices(id, read.state === 'ready' && didItPay(read.trade, read.shares).state === 'result');
-  return <DidItPayView read={read} prices={prices} onRetry={retry} lessons={lessons} />;
+  // A site with no accounts keeps no notes, so none are asked for there.
+  const { notes, retry: notesAgain, review } = useTradeNotes(isSupabaseConfigured());
+  return <DidItPayView read={read} prices={prices} onRetry={retry} lessons={lessons} written={{ notes, onRetry: notesAgain, onSave: (given) => review(id, given) }} />;
 }

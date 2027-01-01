@@ -22,6 +22,7 @@ import { getDashboardData } from '@/lib/data';
 import { knownGroupName } from '@/lib/group-names';
 import { getTelegramConnected } from '@/lib/home-account';
 import { checkInOn } from '@/lib/preferences/check-in';
+import { strongOnRadar } from '@/lib/strong-setups';
 import { bookFor } from '@/lib/updates/book';
 import { latestReadForPage } from '@/lib/updates/last-read';
 import { withSavedFigures } from '@/lib/updates/saved-facts';
@@ -39,9 +40,9 @@ export default async function UpdatesPage() {
   const available = updatesAvailable();
   const [data, latestBriefing] = await Promise.all([getDashboardData(), readLatestBriefing()]);
   const solo = data.mode === 'solo';
-  const latest = !solo && available ? await withSavedFigures(await latestReadForPage()) : null;
   const briefing = latestBriefing.status === 'stored' ? latestBriefing.briefing : undefined;
   const now = new Date();
+  const latest = !solo && available ? await withSavedFigures(await latestReadForPage(now, undefined, sessionDay(now).last)) : null;
 
   // The reader's own names, second on the page. An account's are its record on the server; with no account
   // they are on the device and read there. A book that could not be read draws no card: that is not "none".
@@ -59,16 +60,19 @@ export default async function UpdatesPage() {
     </Suspense>
   );
   // One setup, with its price, its 30 days and one fact that could go wrong. The closes are read behind the card.
+  // Solo's read covers every listed name and its Radar scores fewer: the row that opens Radar gives Radar's own count.
+  const onRadar = solo ? strongOnRadar(data.signals) : undefined;
   const worth = (view: SessionView) => {
     const pick = view.strong.find((name) => name.isNew);
     const quote = pick ? quotes[pick.symbol.toUpperCase()] : undefined;
     return (
-      <Suspense fallback={<WorthALook view={view} quote={quote} label={<ScoreLabel />} />}>
-        <WorthALookLoader view={view} quote={quote} label={<ScoreLabel />} />
+      <Suspense fallback={<WorthALook view={view} quote={quote} label={<ScoreLabel />} onRadar={onRadar} />}>
+        <WorthALookLoader view={view} quote={quote} label={<ScoreLabel />} onRadar={onRadar} />
       </Suspense>
     );
   };
-  const story = <StoryParts />;
+  // The first card may ask about one of the reader's own names: only for an account, never the sample or a visitor.
+  const story = <StoryParts page={{ mode: data.mode, ...(data.lookAround ? { lookAround: true as const } : {}) }} />;
   const rows = (
     <>
       <Suspense fallback={null}>
@@ -90,7 +94,7 @@ export default async function UpdatesPage() {
           name="Evening briefing"
           icon={Sunrise}
           group="research"
-          second={briefing ? `None since ${briefingDayLabel(briefing.date)}` : 'None published yet'}
+          second={briefing ? `Last available · ${briefingDayLabel(briefing.date)}` : 'None published yet'}
           href="/briefing"
           chevron
         />
@@ -127,7 +131,7 @@ export default async function UpdatesPage() {
           <SoloMarketRead now={now} afterRows={afterRows} names={names} worth={worth} story={story}>{rows}</SoloMarketRead>
         </Suspense>
       ) : (
-        <MarketReadView read={latest?.read ?? null} failed={latest?.failed} available={available} view={latest?.figures?.view} computedAt={latest?.figures?.computedAt} now={now} coverage={<ScanCoverageLine data={data} />} afterRows={afterRows} names={names} worth={worth} story={story}>
+        <MarketReadView read={latest?.read ?? null} failed={latest?.failed} retryInRows={latestBriefing.status === 'failed' && !latest?.read} available={available} view={latest?.figures?.view} computedAt={latest?.figures?.computedAt} now={now} coverage={<ScanCoverageLine data={data} />} afterRows={afterRows} names={names} worth={worth} story={story}>
           {rows}
         </MarketReadView>
       )}
@@ -140,16 +144,7 @@ async function UpdatesTelegram({ closed }: { closed: boolean }) {
     <TelegramOffer
       connected={await getTelegramConnected()}
       // Connect is the page's one gradient button on a weekend too (revision 3). Only the example waits for a session day.
-      preview={!closed && (
-        <div className="rounded-control bg-well p-[12px]">
-          <p className="mb-1 text-xs text-ink-3">Example</p>
-          <p className="w-fit max-w-full rounded-panel rounded-bl-[4px] bg-panel px-[11px] py-[8px] text-sub leading-[1.35] text-ink">
-            <b className="font-semibold">Fell below your US$170 level</b>
-            <span className="block">Texas Instruments (TXN) · Chips</span>
-            <span className="block"><b className="font-semibold text-negative">US$168.40</b> at the last hourly close</span>
-          </p>
-        </div>
-      )}
+      sample={!closed}
     />
   );
 }

@@ -28,6 +28,8 @@ vi.mock('@/lib/market/quote', () => ({ lookupMarketQuote: (symbol: string) => lo
 
 import { getDashboardData } from '@/lib/data';
 import { dayMove } from '@/lib/day-move';
+import { barPriceAsOf, closeDayOf, priceStampOf } from '@/lib/price-as-of';
+import { heldPriceWords } from '@/lib/mark-price';
 import { dayOfMove } from '@/lib/home-words';
 
 const overlay = (candle_time: string, extra: object = {}) => ({
@@ -40,7 +42,7 @@ const FRIDAY_READ = { close: 120, priceDay: '2026-12-18', priceFinal: true, pric
 const THURSDAY_READ = { ...FRIDAY_READ, close: 104, priceDay: '2026-12-17' };
 /** The name is on the scan list, so it has a shared signal. */
 const scanned = () => {
-  tables.stock_tickers = [{ symbol: 'NWRB', company_name: 'NWRB', is_active: true, scan_timeframe: '1h', stock_signals: [{ symbol: 'NWRB', timeframe: '1h', candle_time: THURSDAY, signal_score: 60, signal_type: 'momentum_recovery_v1', signal_status: 'watchlist_setup', raw_payload: { close: 110 } }] }];
+  tables.stock_tickers = [{ symbol: 'NWRB', company_name: 'NWRB', is_active: true, scan_enabled: true, scan_timeframe: '1h', stock_signals: [{ symbol: 'NWRB', timeframe: '1h', candle_time: THURSDAY, signal_score: 60, signal_type: 'momentum_recovery_v1', signal_status: 'watchlist_setup', raw_payload: { close: 110 } }] }];
 };
 
 beforeEach(() => {
@@ -126,6 +128,18 @@ describe('a name added by hand, with no shared signal', () => {
     expect(day).toBe('on Friday');
   });
 
+  it('retains the score but labels the replacing quote by its own instant, without adding an hour', async () => {
+    tables.portfolio_signal_overlay = [overlay('2026-12-18T15:30:00Z')];
+    lookupMarketQuote.mockResolvedValue(quote(FRIDAY));
+    const { holding } = await book();
+    expect(holding).toMatchObject({ scanned: true, pointQuote: true, currentPrice: 120, priceAsOf: FRIDAY });
+    const price = priceStampOf(holding);
+    const weekend = new Date('2026-12-19T12:00:00Z');
+    expect(closeDayOf(price, weekend)).toBeNull();
+    expect(barPriceAsOf(price, weekend)?.label).toBe('Fri 18 Dec, 15:30 New York');
+    expect(heldPriceWords([holding], weekend)).toContain("before Friday's close");
+  });
+
   it('is valued from the quote its move is on when the scan is from earlier the same day', async () => {
     tables.portfolio_signal_overlay = [overlay('2026-12-18T15:30:00Z')];
     lookupMarketQuote.mockResolvedValue(quote('2026-12-18T21:00:00Z'));
@@ -174,6 +188,15 @@ describe('a watched name and its level', () => {
       expect(row).toMatchObject({ currentPrice: close, dayChangePct: 3, distanceToTarget: gap, triggerState: state, priceAsOf: FRIDAY_READ.lastUpdated, priceBarDay: '2026-12-18' });
       expect(row!.moveDay).toBeUndefined();
     }
+  });
+
+  it("keeps a replacement point quote separate from the watchlist score", async () => {
+    watch('2026-12-18T15:30:00Z');
+    delete tables.stock_tickers;
+    lookupMarketQuote.mockResolvedValue({ valid: true, price: 104, currency: 'USD', changePercent: 1.5, asOf: FRIDAY });
+    const [row] = (await getDashboardData()).watchlist;
+    expect(row).toMatchObject({ pointQuote: true, currentPrice: 104, priceAsOf: FRIDAY });
+    expect(closeDayOf(priceStampOf(row!), new Date('2026-12-19T12:00:00Z'))).toBeNull();
   });
 
   it("takes a hand-added name's price, move and day from its quote, not from its scan", async () => {

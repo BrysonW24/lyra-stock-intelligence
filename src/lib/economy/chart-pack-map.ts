@@ -12,7 +12,7 @@
  * Keep this in step with the edition: when a new pack is published the titles are re-read from the
  * RBA's contents page, and `CHART_PACK_EDITION` moves.
  */
-export const CHART_PACK_EDITION = { released: '2026-12-09', dataTo: '2026-12-03', next: '2027-02-10', charts: 110 } as const;
+export const CHART_PACK_EDITION = { released: '2026-12-09', dataTo: '2026-12-03', next: '2027-02-10', charts: 110, pdf: '5.4 MB' } as const;
 
 export const CHART_PACK_HOME = 'https://www.rba.gov.au/chart-pack/';
 export const CHART_PACK_PDF = 'https://www.rba.gov.au/chart-pack/pdf/chart-pack.pdf';
@@ -38,12 +38,21 @@ export interface PackSection {
   slug: string;
   num: number;
   title: string;
+  /** The title in the few words a tile has room for, where the RBA's own is long. */
+  short?: string;
+  /** The section's own page on the RBA site (`sectionAtRba`), read off its contents page on 27 Dec 2026. */
+  page: string;
+  /** The figure the section opens on, where that is not the first one Lyra draws in it. */
+  lead?: string;
   charts: PackChart[];
 }
 
+/** Where the RBA shows the section itself, with the charts Lyra may not draw. */
+export const sectionAtRba = (section: PackSection) => `${CHART_PACK_HOME}${section.page}.html`;
+
 export const CHART_PACK: PackSection[] = [
   {
-    slug: 'world-economy', num: 1, title: "World Economy",
+    slug: 'world-economy', num: 1, title: "World Economy", page: 'world-economy',
     charts: [
       { title: "GDP Growth - World", shows: "Growth of Australia's main trading partners, weighted by exports", cited: "ABS; CEIC Data; LSEG; RBA", private: true, drawn: [], part: false },
       { title: "GDP Growth - China and India", shows: "Yearly growth in the two", cited: "CEIC Data; RBA", private: true, drawn: [], part: false },
@@ -60,7 +69,7 @@ export const CHART_PACK: PackSection[] = [
     ],
   },
   {
-    slug: 'australian-growth', num: 2, title: "Australian Growth",
+    slug: 'australian-growth', num: 2, title: "Australian Growth", page: 'au-growth',
     charts: [
       { title: "GDP Growth", shows: "Quarterly and yearly growth", cited: "ABS", private: false, drawn: ['gdp'], part: false },
       { title: "Contributions to GDP Growth", shows: "What added to and took from growth this quarter", cited: "ABS; RBA", private: false, drawn: ['contribHousehold', 'contribGovernment', 'contribPublicInvestment', 'contribPrivateInvestment', 'contribExports'], part: true },
@@ -69,7 +78,7 @@ export const CHART_PACK: PackSection[] = [
     ],
   },
   {
-    slug: 'australian-inflation', num: 3, title: "Australian Inflation",
+    slug: 'australian-inflation', num: 3, title: "Australian Inflation", page: 'aus-inflation',
     charts: [
       { title: "Consumer Price Inflation", shows: "Headline inflation over the year", cited: "ABS; RBA", private: false, drawn: ['cpi'], part: false },
       { title: "Measures of Underlying Inflation", shows: "Trimmed mean, weighted median, CPI less volatile items", cited: "ABS; RBA", private: false, drawn: ['cpiTrimmed'], part: true },
@@ -77,7 +86,7 @@ export const CHART_PACK: PackSection[] = [
     ],
   },
   {
-    slug: 'household-sector', num: 4, title: "Household Sector",
+    slug: 'household-sector', num: 4, title: "Household Sector", page: 'household-sector',
     charts: [
       { title: "Household Income and Consumption", shows: "Real income, spending and the saving ratio", cited: "ABS; RBA", private: false, drawn: ['savingRatio'], part: true },
       { title: "Consumer Sentiment", shows: "How households feel about their finances", cited: "ANZ-Roy Morgan; Westpac and Melbourne Institute; RBA", private: false, drawn: [], part: false },
@@ -90,7 +99,7 @@ export const CHART_PACK: PackSection[] = [
     ],
   },
   {
-    slug: 'business-sector', num: 5, title: "Business Sector",
+    slug: 'business-sector', num: 5, title: "Business Sector", page: 'business-sector',
     charts: [
       { title: "Business Investment", shows: "Investment as a share of the economy", cited: "ABS", private: false, drawn: [], part: false },
       { title: "Capital Expenditure - Mining and Non-mining", shows: "Spending and firms' plans", cited: "ABS; RBA", private: false, drawn: [], part: false },
@@ -105,7 +114,7 @@ export const CHART_PACK: PackSection[] = [
     ],
   },
   {
-    slug: 'credit-and-money', num: 6, title: "Credit and Money",
+    slug: 'credit-and-money', num: 6, title: "Credit and Money", page: 'credit-money',
     charts: [
       { title: "Credit and Broad Money Growth", shows: "Yearly growth in lending and in money", cited: "ABS; APRA; RBA", private: false, drawn: [], part: false },
       { title: "Credit Growth", shows: "Housing (owner and investor) and business", cited: "ABS; APRA; RBA", private: false, drawn: ['creditGrowth'], part: true, note: "Lyra draws total credit growth, not the split between housing and business." },
@@ -114,7 +123,7 @@ export const CHART_PACK: PackSection[] = [
     ],
   },
   {
-    slug: 'factors-of-production-and-labour-market', num: 7, title: "Factors of Production and Labour Market",
+    slug: 'factors-of-production-and-labour-market', num: 7, title: "Factors of Production and Labour Market", short: 'Labour Market', page: 'factors-prod-labour-mkt', lead: 'unemployment',
     charts: [
       { title: "Factors of Production", shows: "Growth in capital and in working-age population", cited: "ABS; RBA", private: false, drawn: [], part: false },
       { title: "Wage Price Index Growth", shows: "Wage growth, quarterly and yearly", cited: "ABS", private: false, drawn: ['wages'], part: false },
@@ -127,7 +136,7 @@ export const CHART_PACK: PackSection[] = [
     ],
   },
   {
-    slug: 'regions-and-industry', num: 8, title: "Regions and Industry",
+    slug: 'regions-and-industry', num: 8, title: "Regions and Industry", page: 'regions-industry',
     charts: [
       { title: "State Share of Output", shows: "Each state's share of the economy", cited: "ABS", private: false, drawn: [], part: false },
       { title: "State Unemployment Rates", shows: "Unemployment by state", cited: "ABS", private: false, drawn: [], part: false },
@@ -136,7 +145,7 @@ export const CHART_PACK: PackSection[] = [
     ],
   },
   {
-    slug: 'government', num: 9, title: "Government",
+    slug: 'government', num: 9, title: "Government", page: 'government',
     charts: [
       { title: "Australian Government Budget Balance", shows: "Surplus or deficit as a share of the economy", cited: "Australian Treasury", private: false, drawn: [], part: false },
       { title: "State Budget Balances", shows: "The states' combined balance", cited: "ABS", private: false, drawn: [], part: false },
@@ -146,7 +155,7 @@ export const CHART_PACK: PackSection[] = [
     ],
   },
   {
-    slug: 'commodity-prices', num: 10, title: "Commodity Prices",
+    slug: 'commodity-prices', num: 10, title: "Commodity Prices", page: 'commodity-prices',
     charts: [
       { title: "RBA Index of Commodity Prices", shows: "Prices of what Australia exports", cited: "RBA", private: false, drawn: ['commodityPrices'], part: true },
       { title: "Oil and LNG Prices", shows: "Brent oil and Asian gas", cited: "Bloomberg; LSEG; RBA", private: true, drawn: [], part: false },
@@ -155,7 +164,7 @@ export const CHART_PACK: PackSection[] = [
     ],
   },
   {
-    slug: 'balance-of-payments-and-external-position', num: 11, title: "Balance of Payments and External Position",
+    slug: 'balance-of-payments-and-external-position', num: 11, title: "Balance of Payments and External Position", short: 'Balance of Payments', page: 'balance-payments',
     charts: [
       { title: "Export Volumes", shows: "Resources, services, rural, manufactured", cited: "ABS; RBA", private: false, drawn: [], part: false },
       { title: "Resource Exports", shows: "Iron ore, coal, LNG volumes", cited: "ABS; Dept of Industry, Science, Energy and Resources; RBA", private: true, drawn: [], part: false },
@@ -167,7 +176,7 @@ export const CHART_PACK: PackSection[] = [
     ],
   },
   {
-    slug: 'central-bank-balance-sheets-and-bond-purchases', num: 12, title: "Central Bank Balance Sheets and Bond Purchases",
+    slug: 'central-bank-balance-sheets-and-bond-purchases', num: 12, title: "Central Bank Balance Sheets and Bond Purchases", short: 'Central Banks', page: 'central-bank-balance-sheets-bond-purchases',
     charts: [
       { title: "RBA Assets", shows: "What the RBA holds", cited: "RBA", private: false, drawn: [], part: false },
       { title: "RBA Liabilities", shows: "What it owes: banknotes, settlement balances, deposits", cited: "RBA", private: false, drawn: [], part: false },
@@ -176,7 +185,7 @@ export const CHART_PACK: PackSection[] = [
     ],
   },
   {
-    slug: 'interest-rates', num: 13, title: "Interest Rates",
+    slug: 'interest-rates', num: 13, title: "Interest Rates", page: 'interest-rates',
     charts: [
       { title: "Australian Cash Rate Target", shows: "The cash rate over time", cited: "RBA", private: false, drawn: ['cashRate'], part: false, note: "Lyra draws the cash rate as a monthly average, not the target itself, so it can sit between the target's steps." },
       { title: "Policy Interest Rates", shows: "US, euro area, Japan", cited: "Central banks", private: false, drawn: [], part: false },
@@ -199,14 +208,14 @@ export const CHART_PACK: PackSection[] = [
     ],
   },
   {
-    slug: 'share-markets', num: 14, title: "Share Markets",
+    slug: 'share-markets', num: 14, title: "Share Markets", page: 'share-markets',
     charts: [
       { title: "Share Price Accumulation Indices", shows: "ASX 200 against world shares, with dividends", cited: "Bloomberg; RBA", private: true, drawn: [], part: false },
       { title: "Advanced Economies' Share Price Indices", shows: "US, euro area, Japan", cited: "Bloomberg; RBA", private: true, drawn: [], part: false },
     ],
   },
   {
-    slug: 'bond-issuance', num: 15, title: "Bond Issuance",
+    slug: 'bond-issuance', num: 15, title: "Bond Issuance", page: 'bond-issuance',
     charts: [
       { title: "Bonds on Issue in Australia", shows: "", cited: "Bloomberg; KangaNews; Private Placement Monitor; Dealogic", private: true, drawn: [], part: false },
       { title: "Total Non-government Bonds", shows: "", cited: "Bloomberg; KangaNews; Private Placement Monitor; Dealogic", private: true, drawn: [], part: false },
@@ -216,7 +225,7 @@ export const CHART_PACK: PackSection[] = [
     ],
   },
   {
-    slug: 'exchange-rates', num: 16, title: "Exchange Rates",
+    slug: 'exchange-rates', num: 16, title: "Exchange Rates", page: 'exchange-rates',
     charts: [
       { title: "Australian Dollar Trade-weighted Index", shows: "The dollar against a basket, nominal and real", cited: "ABS; LSEG; RBA; WM/Reuters", private: false, drawn: [], part: false },
       { title: "Official Reserve Assets", shows: "The RBA's foreign reserves", cited: "RBA", private: false, drawn: [], part: false },
@@ -226,7 +235,7 @@ export const CHART_PACK: PackSection[] = [
     ],
   },
   {
-    slug: 'banking-indicators', num: 17, title: "Banking Indicators",
+    slug: 'banking-indicators', num: 17, title: "Banking Indicators", page: 'banking-indicators',
     charts: [
       { title: "Australian Bank Profits", shows: "Profit and bad-debt charges", cited: "APRA; RBA", private: false, drawn: [], part: false },
       { title: "Australian Bank Profitability", shows: "Return on equity", cited: "APRA; banks' annual reports; RBA", private: false, drawn: [], part: false },

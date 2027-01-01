@@ -75,9 +75,9 @@ export function learnPage(page: LearnPage): LearnLink | null {
 
 const plain = (text: string): string => text.toLowerCase().replace(/[\u2018\u2019]/g, "'").replace(/[-\u2010-\u2015]/g, ' ').replace(/\s+/g, ' ');
 const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
-/** The term as a whole word or phrase, with a plain plural allowed. */
+/** The term as a whole word or phrase, with a plain plural allowed. What stands before it is the first part. */
 const termPattern = (term: string, atEnd = false): RegExp =>
-  new RegExp(`(?<![a-z0-9])${escaped(plain(term)).replace(/ /g, ' +')}(?:s|es)?${atEnd ? '(?=[ ?.!]*$)' : '(?![a-z0-9])'}`, 'g');
+  new RegExp(`(^|[^a-z0-9])${escaped(plain(term)).replace(/ /g, ' +')}(?:s|es)?${atEnd ? '(?=[ ?.!]*$)' : '(?![a-z0-9])'}`, 'g');
 
 /**
  * The Learn pages a question touches: at most two, in the order the question names them, and none when
@@ -90,8 +90,7 @@ export function learnLinksFor(question: string | null | undefined, max: number =
   LEARN_TERMS.forEach(({ terms, ends = [] }, entry) => {
     const patterns = [...terms.map((term) => termPattern(term)), ...ends.map((term) => termPattern(term, true))];
     for (const pattern of patterns) for (const match of text.matchAll(pattern)) {
-      const start = match.index ?? 0;
-      found.push({ entry, start, end: start + match[0].length });
+      found.push({ entry, start: match.index + match[1]!.length, end: match.index + match[0].length });
     }
   });
   // Longest first, then the list's own order: the words one page took are not given to another.

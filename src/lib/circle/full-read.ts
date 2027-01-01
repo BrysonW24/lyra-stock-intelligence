@@ -13,6 +13,7 @@ import { nextAbsRelease, nextRbaDecision } from '@/lib/economy/release-dates';
 import { edgarFilingUrl, type FilingRow } from '@/lib/investor-filings';
 import type { MarketQuote } from '@/lib/market/quote';
 import { SYDNEY } from '@/lib/notifications/briefing-mode';
+import { scanPriceReach } from '@/lib/price-as-of';
 import { mayName } from '@/lib/small-names';
 import type { InstrumentMove, WorldSnapshot } from '@/lib/world/compute';
 import { WORLD_INSTRUMENTS } from '@/lib/world/instruments';
@@ -54,6 +55,8 @@ const shown = (section: FullSection) => section.rows.length > 0;
 const time = (at: string) =>
   `${sessionLabel(new Date(at).toLocaleDateString('en-CA', { timeZone: SYDNEY }))}, ${new Date(at).toLocaleTimeString('en-AU', { timeZone: SYDNEY, hour: 'numeric', minute: '2-digit' }).replace(/\s/g, '').toLowerCase()}`;
 const change = (n: number) => ({ value: signed(n), tone: tone(n) });
+/** The day a board figure is from, or that its market has not finished the day. */
+const boardDay = (m: InstrumentMove) => (m.trading || m.movingAt ? 'Trading now' : sessionLabel(m.session));
 
 function capRows(moves: CapMove[] | null | undefined, ms: number): FullRow[] {
   return (moves ?? []).flatMap((m): FullRow[] => {
@@ -73,12 +76,14 @@ function smallCaps(input: MarketInputs, ms: number, find: Find): FullSection {
   return { id: 'small-caps', title: 'Small caps', rows: [...index, ...capRows(input.smallCaps, ms)], more: { label: 'Small companies Lyra follows', href: '/small-caps' } };
 }
 
+const FROM_USASPENDING = 'From USAspending.';
+
 function government(input: MarketInputs, ms: number, date: string): FullSection {
   const more = { label: 'All recent awards', href: '/awards' };
   const contracts = (input.govContracts?.items ?? []).flatMap((g): FullRow[] =>
     https(g.url) ? [{ kind: 'story', title: `${dollars(g.amountUsd)} to ${g.recipient}${g.purpose ? `: ${g.purpose}` : ''}`, meta: words(g.agency, sessionLabel(g.date)), url: g.url }] : [],
   );
-  if (input.govContracts && contracts.length) return { id: 'government', title: 'Government spending', rows: contracts, foot: [input.govContracts.covers], more };
+  if (input.govContracts && contracts.length) return { id: 'government', title: 'Government spending', rows: contracts, foot: [FROM_USASPENDING, input.govContracts.covers], more };
   // Without the week's largest contracts, the awards to the companies Lyra looks up by name.
   const awards = (input.awards ?? []).flatMap((a): FullRow[] => {
     const url = https(a.source_url);
@@ -86,7 +91,16 @@ function government(input: MarketInputs, ms: number, date: string): FullSection 
     if (!inPast(a.award_date, ms, 180 * day) || !/^\$[\d,.]+[KMBT]?$/.test(a.amount_text ?? '')) return [];
     return [{ kind: 'story', title: `US${a.amount_text} to ${a.recipient}`, meta: words(a.agency, sessionLabel(a.award_date)), url: url.href }];
   });
-  return { id: 'government', title: 'Government spending', rows: awards.slice(0, 8), foot: ['US federal awards to the small companies Lyra looks up by name.'], more };
+  return { id: 'government', title: 'Government spending', rows: awards.slice(0, 8), foot: [FROM_USASPENDING, 'US federal awards to the small companies Lyra looks up by name.'], more };
+}
+
+/** The day the themes' figures outside the US run to: the ranks' newest close, or the board's own days. */
+function themesElsewhere(input: MarketInputs): string[] {
+  if (input.themeRanks) return input.themesNewest ? [`The newest close in any market is ${sessionLabel(input.themesNewest)}.`] : [];
+  const days = (input.world?.moves ?? []).filter((m) => m.kind === 'stock' && m.region !== 'us' && m.themes?.length && m.change5d !== null).map((m) => m.session).sort();
+  const [first, last] = [days[0], days.at(-1)];
+  if (!first || !last) return [];
+  return [first === last ? `Figures from other markets are from ${sessionLabel(last)}.` : `Figures from other markets are from ${sessionLabel(first)} to ${sessionLabel(last)}.`];
 }
 
 function themes(input: MarketInputs): FullSection {
@@ -100,7 +114,7 @@ function themes(input: MarketInputs): FullSection {
     id: 'themes',
     title: 'Themes over five sessions',
     rows: list.filter((t) => t.count >= 3).map((t) => ({ kind: 'line', name: t.label, ...change(t.avg5d), second: words(`${t.down5d} of ${t.count} fell`, t.rankWeekAgo !== null && `${ordinal(t.rankWeekAgo)} a week ago`) })),
-    ...(us && { foot: [`US figures are from ${sessionLabel(us)}.`] }),
+    ...(us && { foot: [`US figures are from ${sessionLabel(us)}.`, ...themesElsewhere(input)] }),
     more: { label: 'Explore themes', href: '/themes' },
   };
 }
@@ -145,17 +159,22 @@ const COMPARED = ['^AXJO', '^GSPC', '^STOXX', '^FTSE', '^GDAXI', '^N225', '^HSI'
 function australia(find: Find): FullSection {
   const markets = COMPARED.flatMap((symbol) => {
     const move = find(symbol);
-    return move && move.change20d !== null ? [{ symbol, label: move.label, change20d: move.change20d }] : [];
+    return move && move.change20d !== null ? [{ symbol, label: move.label, change20d: move.change20d, day: boardDay(move) }] : [];
   }).sort((a, b) => b.change20d - a.change20d);
   const place = markets.findIndex((m) => m.symbol === '^AXJO') + 1;
   const dollar = find('AUDUSD=X');
-  const rows: FullRow[] = markets.map((m, i) => ({ kind: 'line', name: `${i + 1}. ${m.label}`, ...change(m.change20d) }));
-  if (dollar && dollar.change20d !== null) rows.push({ kind: 'line', name: 'Australian dollar, in US dollars', ...change(dollar.change20d) });
+  // The day most of them run to is said once under the rows. A row says its own only when it is another.
+  const days = markets.map((m) => m.day);
+  const most = [...new Set(days)].sort((a, b) => days.filter((day) => day === b).length - days.filter((day) => day === a).length)[0];
+  const own = (day: string) => (day === most ? {} : { second: day === 'Trading now' ? day : `To ${day}` });
+  const rows: FullRow[] = markets.map((m, i) => ({ kind: 'line', name: `${i + 1}. ${m.label}`, ...change(m.change20d), ...own(m.day) }));
+  if (dollar && dollar.change20d !== null) rows.push({ kind: 'line', name: 'Australian dollar, in US dollars', ...change(dollar.change20d), ...own(boardDay(dollar)) });
+  const unless = rows.some((row) => row.kind === 'line' && row.second) ? ', unless a row says otherwise' : '';
   return {
     id: 'australia',
     title: 'How Australia compares over 20 sessions',
     rows: place && markets.length >= 5 ? rows : [],
-    foot: [`The ASX 200 is ${ordinal(place)} of ${markets.length}.`],
+    foot: [`The ASX 200 is ${ordinal(place)} of ${markets.length}.`, `${most === 'Trading now' ? 'These markets are trading now' : `The 20 sessions run to ${most}`}${unless}.`],
     more: { label: 'Australian economy', href: '/economy' },
   };
 }
@@ -174,6 +193,15 @@ function filings(input: MarketInputs, ms: number): FullSection {
       const firm = getInvestors().find((m) => m.id === f.manager_id)?.firm;
       if (!url || !firm || !/^13F-HR/.test(f.form) || f.period_end > f.filing_date || !inPast(f.filing_date, ms, 110 * day) || !inPast(f.period_end, ms, 200 * day) || !Array.isArray(f.positions)) return [];
       return f.positions.flatMap((p) => {
+        if (p.action === 'exit') {
+          const prior = finite(p.prev_weight_pct);
+          if (!p.comparison_verified || !p.previous_period_end || !p.symbol || !valid(p.symbol) ||
+              p.shares !== 0 || !p.prev_shares || prior === null || prior < 0.1 || prior > 100) return [];
+          return [{ at: f.filing_date, share: prior, row: {
+            kind: 'story', title: `${firm} no longer listed ${p.symbol}`,
+            meta: words(`At ${sessionLabel(f.period_end).replace(/^\w+,? /, '')}`, `${prior.toFixed(1)}% of reported share value in the prior quarter`), url,
+          } as FullRow }];
+        }
         const did = DID[p.action];
         const share = finite(p.weight_pct);
         return did && p.symbol && valid(p.symbol) && share !== null && share >= 0.1 && share <= 100 ? [{ at: f.filing_date, share, row: { kind: 'story', title: `${firm} ${did} ${p.symbol}`, meta: words(`At ${sessionLabel(f.period_end).replace(/^\w+,? /, '')}`, `${share.toFixed(1)}% of its reported shares`), url } as FullRow }] : [];
@@ -191,22 +219,37 @@ function filings(input: MarketInputs, ms: number): FullSection {
   };
 }
 
+/** Whose calendar the listings are from and the days it was read, and how many rows have none on record. */
+function listingSources(listed: NonNullable<MarketInputs['ipos']>): string[] {
+  const names = [...new Set(listed.flatMap((r) => r.source_name || []))].sort();
+  const unknown = listed.filter((r) => !r.source_name).length;
+  return [
+    ...names.map((name) => {
+      const read = listed.filter((r) => r.source_name === name).map((r) => (Number.isFinite(Date.parse(r.read_at ?? '')) ? new Date(r.read_at!).toLocaleDateString('en-CA', { timeZone: SYDNEY }) : '')).sort();
+      const [first, last] = [read[0]!, read.at(-1)!];
+      if (!first) return `Source: ${name}, the day it was read is not known for every row.`;
+      return `Source: ${name}, read ${first === last ? sessionLabel(last) : `${sessionLabel(first)} to ${sessionLabel(last)}`}.`;
+    }),
+    ...(unknown ? [unknown === listed.length ? 'Where these came from was not recorded.' : `Where ${unknown} of these came from was not recorded.`] : []),
+  ];
+}
+
 function listings(input: MarketInputs, date: string): FullSection {
-  const rows = (input.ipos ?? [])
+  const listed = (input.ipos ?? [])
     .filter((r) => r.company_name && r.ipo_date && r.ipo_date >= addDays(date, -7) && r.ipo_date <= addDays(date, 14) && (r.ipo_date >= date || /priced|recent/i.test(r.status ?? '')))
     .sort((a, b) => a.ipo_date!.localeCompare(b.ipo_date!))
-    .slice(0, 12)
-    .map((r): FullRow => {
-      const price = finite(r.offer_price);
-      const ahead = r.ipo_date! >= date;
-      return {
-        kind: 'line',
-        name: `${r.company_name}${r.symbol && valid(r.symbol) ? ` (${r.symbol})` : ''}`,
-        value: price ? `US$${price.toFixed(2)}` : undefined,
-        second: words(`${ahead ? 'Due' : 'Listed'} ${sessionLabel(r.ipo_date)}`, r.exchange, ahead && /unconfirmed|expected|filed/i.test(r.status ?? '') && 'date not confirmed'),
-      };
-    });
-  return { id: 'listings', title: 'New listings', rows, more: { label: 'IPO calendar', href: '/ipos' } };
+    .slice(0, 12);
+  const rows = listed.map((r): FullRow => {
+    const price = finite(r.offer_price);
+    const ahead = r.ipo_date! >= date;
+    return {
+      kind: 'line',
+      name: `${r.company_name}${r.symbol && valid(r.symbol) ? ` (${r.symbol})` : ''}`,
+      value: price ? `US$${price.toFixed(2)}` : undefined,
+      second: words(`${ahead ? 'Due' : 'Listed'} ${sessionLabel(r.ipo_date)}`, r.exchange, ahead && /unconfirmed|expected|filed/i.test(r.status ?? '') && 'date not confirmed'),
+    };
+  });
+  return { id: 'listings', title: 'New listings', rows, foot: listingSources(listed), more: { label: 'IPO calendar', href: '/ipos' } };
 }
 
 function comingUp(input: MarketInputs, date: string): FullSection {
@@ -280,7 +323,7 @@ function dataCentres(quotes: MarketQuote[]): FullRow[] {
 }
 
 /** The reader's own names, and the day's setups across every name Lyra scans. */
-export function ownSections(input: OwnInputs, date: string): FullSection[] {
+export function ownSections(input: OwnInputs, date: string, ms = Date.now()): FullSection[] {
   const { days, session } = nameDays(input.scans, input.prior ?? []);
   const all = [...days.values()];
   // The lists the reader did not ask for leave out a small company they do not hold or watch, as the message does.
@@ -292,10 +335,21 @@ export function ownSections(input: OwnInputs, date: string): FullSection[] {
   const score = (d: NameDay | undefined) =>
     d?.score == null ? '' : d.priorScore !== null && Math.round(d.priorScore) !== Math.round(d.score) ? `Score ${Math.round(d.priorScore)} to ${Math.round(d.score)}` : `Score ${Math.round(d.score)}`;
   const company = (symbol: string, note: string): FullRow => {
-    const moved = days.get(symbol)?.change ?? input.world?.moves.find((m) => m.symbol === symbol)?.change1d ?? null;
-    return { kind: 'company', symbol, company: names.get(symbol), ...(moved === null ? { value: 'No price', tone: 'flat' as const } : change(moved)), note };
+    const scanned = days.get(symbol)?.change ?? null;
+    // A move the scan does not have is the world board's, which can be from another day than the scan's.
+    const board = scanned === null ? input.world?.moves.find((m) => m.symbol === symbol && m.change1d !== null) : undefined;
+    const moved = scanned ?? board?.change1d ?? null;
+    return { kind: 'company', symbol, company: names.get(symbol), ...(moved === null ? { value: days.get(symbol)?.close == null ? 'No price' : 'Not compared', tone: 'flat' as const } : change(moved)), note: words(board && boardDay(board), note) };
   };
   const own = [...new Set((input.holdings ?? []).filter(valid))];
+  /** The scan is of US shares, and its newest bar can be from a session still open. */
+  const reach = session ? scanPriceReach('SPY', input.scans.map((s) => s.candle_time).sort().at(-1), session, new Date(ms)) : 'close';
+  const scanDay = (symbols: string[]) => {
+    if (!session || !symbols.some((symbol) => days.has(symbol))) return [];
+    const day = sessionLabel(session);
+    const at = reach === 'close' ? `at the ${day} close` : reach === 'open' ? `so far on ${day}, with the US market open` : `on ${day}, before the close`;
+    return [`From Lyra's scan ${at}${symbols.every((symbol) => days.has(symbol)) ? '' : ', unless a row says otherwise'}.`];
+  };
   /** These scores are the scan's own, as the message's are. Said only where a row shows one. */
   const hourly = (symbols: string[]) => (symbols.some((symbol) => days.get(symbol)?.score != null) ? HOURLY_SCREEN_LINES : []);
   const watched = (input.watched ?? []).filter((w) => valid(w.symbol));
@@ -313,7 +367,7 @@ export function ownSections(input: OwnInputs, date: string): FullSection[] {
       id: 'your-names',
       title: 'Your names',
       rows: own.map((symbol) => company(symbol, words(score(days.get(symbol)), days.has(symbol) ? (STATUS[days.get(symbol)!.status] ?? 'No setup') : 'Not in the scan', results(symbol)))),
-      foot: hourly(own),
+      foot: [...scanDay(own), ...hourly(own)],
       more: { label: 'Portfolio', href: '/portfolio' },
     },
     {
@@ -325,24 +379,25 @@ export function ownSections(input: OwnInputs, date: string): FullSection[] {
         const gap = level !== null && level > 0 && d?.close != null ? 100 * (d.close / level - 1) : null;
         return company(w.symbol, words(gap !== null && `${Math.abs(gap).toFixed(1)}% ${gap >= 0 ? 'above' : 'below'} your level of US$${level!.toFixed(2)}`, score(d), results(w.symbol)));
       }),
-      foot: hourly(watched.map((w) => w.symbol)),
+      foot: [...scanDay(watched.map((w) => w.symbol)), ...hourly(watched.map((w) => w.symbol))],
       more: { label: 'Watchlist', href: '/watchlist' },
     },
     {
       id: 'setups',
-      title: 'Setups at the close',
+      title: reach === 'close' ? 'Setups at the close' : 'Setups in the scan',
       rows: [
         ...strong.slice(0, 5).map((d) => company(d.symbol, words('New strong setup', score(d)))),
         ...firming.slice(0, 5).map((d) => company(d.symbol, words('Score rising', score(d)))),
         ...fading.slice(0, 5).map((d) => company(d.symbol, words('Score falling', score(d)))),
       ],
-      foot: ['A strong setup is a beaten-down name starting to turn, not a forecast.', ...hourly([...strong, ...firming, ...fading].map((d) => d.symbol))],
+      foot: ['A strong setup is a beaten-down name starting to turn, not a forecast.', ...scanDay([...strong, ...firming, ...fading].map((d) => d.symbol)), ...hourly([...strong, ...firming, ...fading].map((d) => d.symbol))],
       more: { label: 'Every name in the scan', href: '/radar' },
     },
     {
       id: 'near-lows',
       title: 'Setups near their lows',
       rows: low.slice(0, 10).map((d) => company(d.symbol, words(`${d.low!.toFixed(1)}% above its 60-bar low`, d.volume !== null && d.volume > 0 && `volume ${d.volume.toFixed(1)} times its average`))),
+      foot: scanDay(low.map((d) => d.symbol)),
     },
     {
       id: 'scanned',

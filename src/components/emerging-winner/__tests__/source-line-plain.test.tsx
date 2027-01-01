@@ -13,6 +13,7 @@ vi.mock('next/link', () => ({
 }));
 
 import { EmergingWinnerView } from '@/components/emerging-winner/EmergingWinnerView';
+import { listOf } from '@/lib/emerging-winner/list';
 import { DEMO_QUEUE } from '@/lib/emerging-winner/demo';
 import { runDay } from '@/lib/emerging-winner/run-time';
 
@@ -28,18 +29,23 @@ const sourceLine = () => {
 describe('the Emerging Winners source line', () => {
   it('names the test run by its Sydney day, never the engine id', () => {
     // 8pm UTC on 1 Dec is 7am on 2 Dec in Sydney.
-    const { container } = render(<EmergingWinnerView queue={{ ...DEMO_QUEUE, demo: false, generated_at: '2026-12-01T20:00:00Z', engine_version: ENGINE_ID }} />);
+    const { container } = render(<EmergingWinnerView list={listOf({ ...DEMO_QUEUE, demo: false, generated_at: '2026-12-01T20:00:00Z', engine_version: ENGINE_ID })} />);
     expect(sourceLine()).toEqual({ words: 'Emerging Winner model, test run 2 Dec · How it works', href: '/models' });
     expect(container.textContent).not.toContain(ENGINE_ID);
   });
 
+  it('keeps the source and run day when the stored engine version is blank', () => {
+    render(<EmergingWinnerView list={listOf({ ...DEMO_QUEUE, demo: false, generated_at: '2026-12-01T20:00:00Z', engine_version: '' })} />);
+    expect(sourceLine()).toEqual({ words: 'Emerging Winner model, test run 2 Dec · How it works', href: '/models' });
+  });
+
   it('says a sample is sample output', () => {
-    render(<EmergingWinnerView queue={{ ...DEMO_QUEUE, engine_version: ENGINE_ID }} />);
+    render(<EmergingWinnerView list={listOf({ ...DEMO_QUEUE, engine_version: ENGINE_ID })} />);
     expect(sourceLine().words).toBe('Emerging Winner model, sample output · How it works');
   });
 
   it('leaves the day out when the run has no time', () => {
-    render(<EmergingWinnerView queue={{ ...DEMO_QUEUE, demo: false, generated_at: null, engine_version: ENGINE_ID }} />);
+    render(<EmergingWinnerView list={listOf({ ...DEMO_QUEUE, demo: false, generated_at: null, engine_version: ENGINE_ID })} />);
     expect(sourceLine().words).toBe('Emerging Winner model, test run · How it works');
   });
 });

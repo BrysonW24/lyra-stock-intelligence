@@ -7,6 +7,7 @@
  * Nothing here is recomputed: the screen formats what was stored.
  */
 import { checkedCap, listedInUsd } from '@/lib/market/cap-currency';
+import { multiplesSince } from '@/lib/price-context';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 
 export interface FundamentalsSource {
@@ -20,7 +21,7 @@ export interface TickerFundamentals {
   /** The day the snapshot is for (YYYY-MM-DD). */
   snapshotDate: string;
   marketCapBillions: number | null;
-  /** Why the market cap is left out, in one sentence. Absent or null when nothing was left out. */
+  /** Why the market cap, or every figure a share price sets, is left out, in one sentence. Absent or null when nothing was left out. */
   marketCapNote?: string | null;
   revenueGrowthPct: number | null;
   grossMarginPct: number | null;
@@ -37,6 +38,8 @@ export type FundamentalsRead =
   | { status: 'ok'; fundamentals: TickerFundamentals }
   /** The database answered and has no row for the name. */
   | { status: 'none' }
+  /** The newest row is too old to show any figure from (`GROWTH_DAYS`). `day` is the day it is for. */
+  | { status: 'old'; day: string }
   /** The database could not be read just now. */
   | { status: 'unavailable' }
   /** This copy has no database (Solo): nothing is stored to show. */
@@ -64,8 +67,14 @@ const COLUMNS =
 
 /** numeric columns arrive as strings from PostgREST; anything not a finite number is "not read". */
 function num(value: number | string | null | undefined): number | null {
-  if (value == null || value === '') return null;
-  const n = typeof value === 'number' ? value : Number(value);
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const text = value.trim();
+  const decimal = /^[+-]?(\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.exec(text);
+  if (!decimal) return null;
+  const n = Number(text);
+  // Underflow is missing data. A genuine zero has no nonzero digits before its exponent.
+  if (n === 0 && /[1-9]/.test(decimal[1]!)) return null;
   return Number.isFinite(n) ? n : null;
 }
 
@@ -107,8 +116,24 @@ export function mapFundamentalsRow(row: FundamentalsRow, listed: Record<string, 
   return figures.some((value) => value !== null) ? fundamentals : null;
 }
 
+/** Growth and margins cover a year and change each quarter. Past this the research summary leaves them out too. */
+export const GROWTH_DAYS = 120;
+
+/**
+ * A share price moves every day, so what one sets is not shown once the row is too old to compare (`multiplesSince`): the panel
+ * and the comparison under it stop on the same day. Growth and margins keep their own date, up to `GROWTH_DAYS`.
+ */
+function withoutOldPrices(f: TickerFundamentals, now: Date): TickerFundamentals {
+  if (f.snapshotDate >= multiplesSince(now)) return f;
+  const had = [f.marketCapBillions, f.pe, f.forwardPe, f.priceToSales, f.evToEbitda].some((value) => value !== null);
+  return {
+    ...f, marketCapBillions: null, pe: null, forwardPe: null, priceToSales: null, evToEbitda: null,
+    marketCapNote: had ? 'Market cap and price ratios are left out because the last read is more than a week old.' : f.marketCapNote,
+  };
+}
+
 /** The newest stored snapshot for one name. Never throws: a failure is 'unavailable', never a blank page. */
-export async function getTickerFundamentals(symbol: string): Promise<FundamentalsRead> {
+export async function getTickerFundamentals(symbol: string, now = new Date()): Promise<FundamentalsRead> {
   const supabase = await createSupabaseServerClient();
   if (!supabase) return { status: 'no_database' };
   try {
@@ -121,7 +146,10 @@ export async function getTickerFundamentals(symbol: string): Promise<Fundamental
     if (error) return { status: 'unavailable' };
     const row = (data as FundamentalsRow[] | null)?.[0];
     const fundamentals = row ? mapFundamentalsRow(row, await listedInUsd(supabase, [row])) : null;
-    return fundamentals ? { status: 'ok', fundamentals } : { status: 'none' };
+    if (!fundamentals) return { status: 'none' };
+    const day = fundamentals.snapshotDate;
+    if (now.getTime() - Date.parse(day) > GROWTH_DAYS * 86_400_000) return { status: 'old', day };
+    return { status: 'ok', fundamentals: withoutOldPrices(fundamentals, now) };
   } catch {
     return { status: 'unavailable' };
   }

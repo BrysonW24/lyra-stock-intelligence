@@ -104,6 +104,7 @@ export function livePulse(client: SupabaseLike | null, options: { deadlineMs?: n
       // Ranks with no recorded US close have no day the read could check them against: they are not sent.
       themeRanks: themes && usClose ? themeRanks(themes) : null,
       themesAsOf: usClose,
+      themesNewest: themes?.status === 'ok' ? themes.asOf : null,
     };
   };
 }

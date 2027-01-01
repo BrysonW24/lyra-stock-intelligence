@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { HeatKeys, HeatTiles, type HeatTile } from '@/components/HeatMap';
 import { MapWords } from '@/components/market/MarketMapCard';
 import { SectorCredit } from '@/components/market/SectorCredit';
+import { onOrOff, useKeptChoice } from '@/components/use-kept-choice';
 import { HeadlineFigure, ListCard, PlainRow, SourceLine, TickerRow } from '@/components/ScreenKit';
 import { formatListingPrice } from '@/lib/format';
 import type { HeatMarket, HeatName } from '@/lib/market/heat-map';
@@ -22,8 +23,10 @@ const moveText = (move: number | null) => (move === null ? 'No price' : formatMo
  * list. A press on a tile rings it and brings its row into view; the "N smaller" tile opens the rest of the list.
  */
 export function SectorMap({ name, names, unsized, market }: { name: string; names: HeatName[]; unsized: number; market: Pick<HeatMarket, 'when' | 'day' | 'open'> }) {
-  const [picked, setPicked] = useState(names[0]?.symbol);
-  const [all, setAll] = useState(false);
+  // Kept with the page's place in history, so Back from a name's page finds the tile ringed and the list as they were
+  // left. A kept name counts only while it is in this sector.
+  const [picked, setPicked] = useKeptChoice<string | undefined>('sector.picked', names[0]?.symbol, (kept) => names.find(({ symbol }) => symbol === kept)?.symbol);
+  const [all, setAll] = useKeptChoice('sector.all', false, onOrOff);
   const [goTo, setGoTo] = useState<string | null>(null);
   const list = useRef<HTMLDivElement>(null);
   const phone = useMemo(() => treeMap(names, PHONE), [names]);

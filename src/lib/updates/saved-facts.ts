@@ -128,18 +128,27 @@ export async function savedFacts(session: string): Promise<SessionFacts | null> 
   return facts === 'unreadable' ? null : facts;
 }
 
-/** The saved copy of one session's read (migration 147), or null when there is none or it could not be read. */
-export async function loadSavedReadFor(session: string, client: SupabaseLike | null = createSupabaseServiceClient(), limitMs: number = COPY_LIMIT_MS): Promise<PublishedRead | null> {
-  if (!client) return null;
+/**
+ * The saved copy of one session's read (migration 147). Null when there is none, or the row is damaged and can be
+ * written again; 'unreadable' when the database could not say, which a caller must not take for "not published".
+ */
+export async function loadReadCopy(session: string, client: SupabaseLike | null = createSupabaseServiceClient(), limitMs: number = COPY_LIMIT_MS): Promise<PublishedRead | null | 'unreadable'> {
+  if (!client) return 'unreadable';
   try {
     const found = (await within(limitMs, client.from(READS_TABLE).select('session_day, read').eq('session_day', session).limit(1))) as Answer;
-    if (found.error) return null;
-    const [row] = Array.isArray(found.data) ? (found.data as Array<{ session_day?: unknown; read?: unknown }>) : [];
+    if (found.error || !Array.isArray(found.data)) return 'unreadable';
+    const [row] = found.data as Array<{ session_day?: unknown; read?: unknown }>;
     const read = row ? Saved.safeParse(row.read) : null;
     return read?.success && read.data.session === row?.session_day && read.data.session === session ? read.data : null;
   } catch {
-    return null;
+    return 'unreadable';
   }
+}
+
+/** The saved copy of one session's read, when there is one and it could be read. */
+export async function loadSavedReadFor(session: string, client: SupabaseLike | null = createSupabaseServiceClient(), limitMs: number = COPY_LIMIT_MS): Promise<PublishedRead | null> {
+  const read = await loadReadCopy(session, client, limitMs);
+  return read === 'unreadable' ? null : read;
 }
 
 /**
@@ -148,8 +157,8 @@ export async function loadSavedReadFor(session: string, client: SupabaseLike | n
  * ones the read quotes. Anything else is returned as it came.
  */
 export async function withSavedFigures(latest: LatestRead | null, facts: (session: string) => Promise<SessionFacts | null> = savedFacts): Promise<LatestRead | null> {
-  if (!latest?.read || !latest.failed?.saved || latest.figures) return latest;
+  if (!latest?.read || !(latest.saved || latest.failed?.saved) || latest.figures) return latest;
   const saved = await facts(latest.read.session).catch(() => null);
-  if (!saved || saved.hash !== latest.read.factsHash) return latest;
+  if (!saved || saved.session !== latest.read.session || saved.hash !== latest.read.factsHash) return latest;
   return { ...latest, figures: { view: sessionView(saved, 'worker'), computedAt: saved.computedAt } };
 }

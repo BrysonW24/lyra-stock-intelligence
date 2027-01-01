@@ -33,7 +33,7 @@ afterEach(() => {
 
 function openLab() {
   render(<SimulationLab signals={demoDashboardData.signals} portfolio={demoDashboardData.portfolio} />);
-  fireEvent.click(screen.getByRole('button', { name: 'More' }));
+  fireEvent.click(screen.getByRole('button', { name: 'More boxes' }));
 }
 const note = async () => (await screen.findByRole('note')).textContent;
 
@@ -41,8 +41,8 @@ describe('Simulation lab honesty', () => {
   it('says the starting numbers are an example', () => {
     answer(record(0, 0));
     openLab();
-    expect(screen.getByText('Example numbers')).toBeTruthy();
-    expect(screen.getByText('Change them to your own.')).toBeTruthy();
+    expect(screen.getByText('Example')).toBeTruthy();
+    expect(screen.getByText('Pretend money. Sums from what you type.')).toBeTruthy();
   });
 
   it('sets the assumption beside the count Track Record holds, whatever it is', async () => {
@@ -52,6 +52,16 @@ describe('Simulation lab honesty', () => {
     expect(words).toContain('55% is your assumption.');
     expect(words).toContain('34% of 1,200 strong setups were above costs after 20 days');
     expect(words).not.toContain('50%');
+  });
+
+  it('says the day the rate was measured, or that it is not known', async () => {
+    answer({ ...record(411, 1200), measuredAt: '2026-12-24T22:00:00Z' });
+    openLab();
+    expect(await note()).toMatch(/after 20 days\. ?Measured (Thu 24|Fri 25) Dec\./);
+    cleanup();
+    answer(record(411, 1200));
+    openLab();
+    expect(await note()).toContain('The day it was measured is not known.');
   });
 
   it('flags a guess above the measured rate only', async () => {

@@ -60,6 +60,18 @@ describe('/goal', () => {
     expect(text()).toContain('your cash and currency');
     expect(text()).not.toMatch(/A\$|road over|when you set it/);
   });
+  it('draws no road from shares alone when no cash balance was saved, and draws one from a saved 0', async () => {
+    at.data = { mode: 'supabase', portfolio: [{ ...demoDashboardData.portfolio[0]!, symbol: 'BHP.AX', currency: 'AUD', currentPrice: 40, marketValue: 4_000 }] };
+    at.money = { baseCurrency: 'AUD', cashAvailable: null };
+    render(await GoalPage({}));
+    expect(text()).toContain('No cash balance saved.');
+    expect(text()).not.toContain('A$4,000 now');
+    expect(screen.getByRole('link', { name: 'Add your cash' }).getAttribute('href')).toBe('/onboarding?beat=capital&only=1');
+    cleanup();
+    at.money = { baseCurrency: 'AUD', cashAvailable: 0 };
+    render(await GoalPage({}));
+    expect(text()).toContain('A$4,000 now');
+  });
   it('draws no road when no holding has a price, and opens the holdings', async () => {
     at.data = { mode: 'supabase', portfolio: [{ ...demoDashboardData.portfolio[0]!, symbol: 'BHP.AX', currency: 'AUD', currentPrice: Number.NaN, marketValue: Number.NaN }] };
     render(await GoalPage({}));
@@ -275,12 +287,15 @@ describe('/goal/set', () => {
     expect((screen.getByLabelText('Have now') as HTMLInputElement).value).toBe('A$91,400');
     expect(screen.getByRole('button', { name: 'Clear goal' })).toBeTruthy();
   });
-  it('asks for a currency first, and for an account', async () => {
+  it('asks for a currency first, on the page itself, and for an account', async () => {
     at.saved = { state: 'none' };
     at.money = { baseCurrency: null };
     render(await SetGoalPage());
-    expect(screen.queryByLabelText('Target')).toBeNull();
-    expect(text()).toContain('Choose it first, so your goal has one.');
+    // The currency is asked for here and not on another page (first-goal-v3.html): the boxes wait until one is pressed.
+    expect(screen.getByLabelText('Target').closest('fieldset')!.disabled).toBe(true);
+    expect(text()).toContain('Your goal needs a currency, and Lyra does not guess one.');
+    expect(text()).toContain('Choose your currency to start');
+    expect(text()).not.toContain('Choose it first');
     cleanup();
     at.data = { mode: 'solo', portfolio: [] };
     render(await SetGoalPage());

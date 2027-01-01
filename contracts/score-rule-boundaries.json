@@ -1,0 +1,21 @@
+{
+  "_comment": "Each scoring rule just outside and exactly on its edge, with the points that crossing earns. Inputs left out are null. Read by both engines: src/lib/__tests__/score-change.test.ts and tests/test_score_parity.py.",
+  "cases": [
+    {"rule": "rsiBand", "off": {"rsi14": 34.99}, "on": {"rsi14": 35}, "points": 10},
+    {"rule": "rsiBand", "off": {"rsi14": 50.01}, "on": {"rsi14": 50}, "points": 10},
+    {"rule": "rsiUp1", "off": {"rsiD1": 0}, "on": {"rsiD1": 0.01}, "points": 10},
+    {"rule": "rsiUp2", "off": {"rsiD2": 0}, "on": {"rsiD2": 0.01}, "points": 5},
+    {"rule": "macdBelowZero", "off": {"hist": 0}, "on": {"hist": -0.01}, "points": 8},
+    {"rule": "macdUp1", "off": {"histD1": 0}, "on": {"histD1": 0.01}, "points": 12},
+    {"rule": "macdUp2", "off": {"histD2": 0}, "on": {"histD2": 0.01}, "points": 5},
+    {"rule": "macdTurning", "off": {"macd": 1, "macdSignal": 1, "histD1": 0.01}, "on": {"macd": 0.99, "macdSignal": 1, "histD1": 0.01}, "points": 5},
+    {"rule": "nearLow", "off": {"distFrom60Low": 10.01}, "on": {"distFrom60Low": 10}, "points": 10},
+    {"rule": "nearSma50", "off": {"close": 103.01, "sma50": 100}, "on": {"close": 103, "sma50": 100}, "points": 5},
+    {"rule": "sma200", "off": {"close": 94.99, "sma200": 100}, "on": {"close": 95, "sma200": 100}, "points": 5},
+    {"rule": "sma200", "off": {"close": 99.99, "sma200": 100}, "on": {"close": 100, "sma200": 100}, "points": 5},
+    {"rule": "sma20", "off": {"sma20": 94.99, "sma50": 100}, "on": {"sma20": 95, "sma50": 100}, "points": 5},
+    {"rule": "volume80", "off": {"volumeRatio": 0.79}, "on": {"volumeRatio": 0.8}, "points": 5},
+    {"rule": "volume100", "off": {"volumeRatio": 0.99}, "on": {"volumeRatio": 1}, "points": 5},
+    {"rule": "volumeUp", "off": {"volume": 100, "prevVolume": 100}, "on": {"volume": 101, "prevVolume": 100}, "points": 5}
+  ]
+}

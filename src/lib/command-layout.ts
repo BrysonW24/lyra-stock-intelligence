@@ -48,6 +48,7 @@ export const HOME_WIDGETS: Record<string, HomeWidgetMeta> = {
   // On the left since 25 Dec: with it on the right that stack ran about 650px past the other on a laptop.
   telegram: { label: 'Lyra on Telegram', group: 'money', on: true, side: 'left' },
   setups: { label: 'Ones to watch', group: 'setups', on: true, side: 'left' },
+  'talked-about': { label: 'Talked about more than usual', group: 'setups', on: true, side: 'right' },
   world: { label: 'Markets', hint: 'By region', group: 'markets', on: true },
   movers: { label: 'Biggest moves', group: 'markets', on: true, side: 'right' },
   'themes-week': { label: 'Themes this week', group: 'markets', on: true, wide: true },
@@ -72,13 +73,34 @@ export const HOME_WIDGETS: Record<string, HomeWidgetMeta> = {
   scores: { label: 'Scores at a glance', group: 'setups', wide: true },
   signals: { label: 'Recent setup changes', group: 'setups', wide: true },
   catalysts: { label: 'Events that could move a name', group: 'setups', wide: true },
-  insight: { label: 'Tip of the day', group: 'setups', wide: true },
+  // The lesson until it is done, then the fact (learn-nudges-v3.html). Beside the portfolio on a laptop.
+  insight: { label: "Today's lesson", group: 'setups', side: 'right' },
   'paper-bot': { label: 'Practice trading', group: 'setups', wide: true },
   setup: { label: 'Finish setting up', group: 'setups' },
   prime: { label: 'Prime setups', group: 'setups', wide: true },
   'ai-offer': { label: 'Ask Lyra', group: 'setups', wide: true },
   'date-weather': { label: 'Date and weather', group: 'setups' },
 };
+
+/**
+ * Home on a phone before the reader has chosen: these cards, in this order (version 4, founder 31 Dec 2026).
+ * One column made a laptop's 17 cards a long scroll, with what moved the reader's own portfolio eighth and the names
+ * they watch ninth. So their money and their names lead, then the ideas, then the dates, alerts and Telegram. Every other
+ * card that is on for a laptop waits in Customise, one tap away. The goal card keeps its own rule here too: off until
+ * there is a goal, then right under Your portfolio. A laptop keeps its two stacks and every card.
+ */
+export const PHONE_HOME: readonly string[] = ['book', 'goal-cockpit', 'moved', 'needs-you', 'watching', 'setups', 'movers', 'coming-up', 'alerts', 'telegram'];
+
+/** A card that is on a laptop's Home before the reader has chosen, and waits in Customise on a phone. */
+export function waitsOnPhone(id: string): boolean {
+  return Boolean(HOME_WIDGETS[id]?.on) && !PHONE_HOME.includes(id);
+}
+
+/** The page's cards as a phone starts with them: its own in its own order, then the rest as the page has them. */
+export function inPhoneOrder(known: readonly string[]): string[] {
+  const first = PHONE_HOME.filter((id) => known.includes(id));
+  return [...first, ...known.filter((id) => !first.includes(id))];
+}
 
 const LISTED = new Map(Object.keys(HOME_WIDGETS).map((id, at) => [id, at]));
 
@@ -126,13 +148,16 @@ export function homeStacks(shown: string[]): HomeStacks {
   // Ones to watch is third, ahead of the tapes (25 Dec). With one narrow card between the first two and the first wide
   // one, the first row is still those two: the third waits until the wide cards after it are across the top, then heads
   // its stack. Without this the tapes would follow a narrow card and drop to the foot of the page.
-  const lead = firstWide === 1 || firstWide === 2 ? shown.slice(0, firstWide) : firstWide === 3 ? shown.slice(0, 2) : [];
+  // Talked about more than usual stands beside it, so the two wait together and each heads a stack.
+  const waiting = firstWide === 3 ? 1 : firstWide === 4 && shown[3] === 'talked-about' ? 2 : 0;
+  const lead = firstWide === 1 || firstWide === 2 ? shown.slice(0, firstWide) : waiting ? shown.slice(0, 2) : [];
   let after = shown.slice(lead.length);
-  if (firstWide === 3) {
-    const [held, ...others] = after;
+  if (waiting) {
+    const held = after.slice(0, waiting);
+    const others = after.slice(waiting);
     const narrowAt = others.findIndex((id) => !isWide(id));
     const at = narrowAt === -1 ? others.length : narrowAt;
-    after = [...others.slice(0, at), held!, ...others.slice(at)];
+    after = [...others.slice(0, at), ...held, ...others.slice(at)];
   }
   const stacks: HomeStacks = { lead, top: [], left: [], right: [], bottom: [] };
   for (const id of after) {
@@ -142,7 +167,11 @@ export function homeStacks(shown: string[]): HomeStacks {
       (narrowSeen ? stacks.bottom : stacks.top).push(id);
       continue;
     }
-    stacks[meta.side ?? (stacks.left.length <= stacks.right.length ? 'left' : 'right')].push(id);
+    // With both the news counts and regional markets on the right, Biggest moves fits under Telegram
+    // on the left. Place it in phone order here so nothing has to move after the page is drawn.
+    const balanceNews = id === 'movers' && stacks.right.includes('talked-about') && stacks.right.includes('world');
+    const side = balanceNews ? 'left' : meta.side ?? (stacks.left.length <= stacks.right.length ? 'left' : 'right');
+    stacks[side].push(id);
   }
   return stacks;
 }
@@ -177,6 +206,20 @@ function homePairs(cards: string[]): string[][] {
   return rows.filter((row) => row.length > 0);
 }
 
+const GOAL_CARD = 'goal-cockpit';
+
+/**
+ * The first row the goal card runs under on a wide screen. On a phone it is right under Your portfolio. On a laptop it is
+ * full width, so it goes under Your portfolio and the card beside it, and neither is left with a row to itself. Empty
+ * where the goal card is not right after Your portfolio, or Your portfolio is not in the first row.
+ */
+export function rowOverGoal(shown: string[]): string[] {
+  const at = shown.indexOf(GOAL_CARD);
+  if (at < 1 || shown[at - 1] !== 'book') return [];
+  const { lead } = homeStacks(shown.filter((id) => id !== GOAL_CARD));
+  return lead.includes('book') ? lead : [];
+}
+
 export interface WideHome {
   stacks: HomeStacks;
   /** Rows drawn where the two stacks would be. Both stacks are then empty. */
@@ -192,6 +235,11 @@ export interface WideHome {
  * the reader's own order. Null when a moved card leaves no stacks to keep: all of Home is then in the reader's order.
  */
 export function stacksThenRest(shown: string[], known: string[]): WideHome | null {
+  if (rowOverGoal(shown).length) {
+    // Everything else stands as it would without the goal card, which then runs across under the first row.
+    const others = stacksThenRest(shown.filter((id) => id !== GOAL_CARD), known);
+    return others?.stacks.lead.includes('book') ? { ...others, stacks: { ...others.stacks, top: [GOAL_CARD, ...others.stacks.top] } } : null;
+  }
   const outOfOrder = shown.findIndex((id, at) => !HOME_WIDGETS[id]?.on || (at > 0 && known.indexOf(id) < known.indexOf(shown[at - 1])));
   const end = outOfOrder === -1 ? shown.length : outOfOrder;
   const lyras = shown.slice(0, end);
@@ -219,10 +267,11 @@ export function isAustralianReader(): boolean {
   }
 }
 
-function offByDefault(id: string, australia: boolean): boolean {
+function offByDefault(id: string, australia: boolean, phone = false): boolean {
   const meta = HOME_WIDGETS[id];
   // A widget this module does not know is shown: a new card is never silently lost.
   if (!meta) return false;
+  if (phone && waitsOnPhone(id)) return true;
   if (meta.on === true) return false;
   return !(meta.on === 'australia' && australia);
 }
@@ -250,9 +299,10 @@ export function resolveOrder(saved: string[] | null | undefined, known: string[]
 /**
  * The layout before the reader has chosen. With no second argument it is the same on the server
  * and on first paint; the Australia tape joins after mount for a reader in Australia.
+ * `phone` gives a phone's shorter Home (PHONE_HOME); `known` is then already in a phone's order (inPhoneOrder).
  */
-export function defaultLayout(known: string[], australia = false, /** Cards that are on for this reader, such as the goal card once they have a goal. */ alsoOn: readonly string[] = []): CommandLayoutState {
-  return { order: [...known], hidden: known.filter((id) => offByDefault(id, australia) && !alsoOn.includes(id)) };
+export function defaultLayout(known: string[], australia = false, /** Cards that are on for this reader, such as the goal card once they have a goal. */ alsoOn: readonly string[] = [], phone = false): CommandLayoutState {
+  return { order: [...known], hidden: known.filter((id) => offByDefault(id, australia, phone) && !alsoOn.includes(id)) };
 }
 
 export interface SavedLayout {
@@ -342,19 +392,27 @@ function readSaved(): SavedLayout | null {
   return { order, hidden: expandLegacy(old.hidden), seen: order };
 }
 
-/** `alsoOn` changes the default only: a layout the reader saved is their choice and is read as it was saved. */
-export function loadCommandLayout(known: string[], australia = false, alsoOn: readonly string[] = []): CommandLayoutState {
-  const base = defaultLayout(known, australia, alsoOn);
+/** What this device holds, with the old boards read as the cards that replaced them. */
+function readMerged(): SavedLayout | null {
+  const read = readSaved();
+  if (!read) return null;
+  const scored = mergeOldParts(mergeOldHoldings(read), OLD_SCORES_PARTS, SCORES_WIDGET);
+  return mergeOldParts(scored, OLD_GOVERNMENT_PARTS, GOVERNMENT_WIDGET);
+}
+
+/** `alsoOn` and `phone` change the default only: a layout the reader saved is their choice and is read as it was saved. */
+export function loadCommandLayout(known: string[], australia = false, alsoOn: readonly string[] = [], phone = false): CommandLayoutState {
+  const base = defaultLayout(known, australia, alsoOn, phone);
   try {
-    const read = readSaved();
-    if (!read) return base;
-    const scored = mergeOldParts(mergeOldHoldings(read), OLD_SCORES_PARTS, SCORES_WIDGET);
-    const saved = mergeOldParts(scored, OLD_GOVERNMENT_PARTS, GOVERNMENT_WIDGET);
+    const saved = readMerged();
+    if (!saved) return base;
     if (isOldDefault(saved, known)) {
       // The Australia tape stays as it was saved: its switch may be the one choice the reader made.
       const had = saved.seen ?? saved.order ?? [];
       if (!known.includes('au-tape') || !had.includes('au-tape')) return base;
       const off = (saved.hidden ?? []).includes('au-tape');
+      // On a phone the tape waits in Customise for everyone, so only a reader outside Australia who switched it on chose it.
+      if (phone && (off || australia)) return base;
       return { order: base.order, hidden: [...base.hidden.filter((id) => id !== 'au-tape'), ...(off ? ['au-tape'] : [])] };
     }
     const seen = new Set(saved.seen ?? saved.order ?? []);
@@ -403,6 +461,38 @@ export function moveShown(state: CommandLayoutState, id: string, dir: -1 | 1): C
 /** Turn a widget on, at the foot of Home. */
 export function addWidget(state: CommandLayoutState, id: string): CommandLayoutState {
   return { order: [...state.order.filter((x) => x !== id), id], hidden: state.hidden.filter((x) => x !== id) };
+}
+
+/** Turn a widget on right under Your portfolio, or first where that is off Home. Every other card keeps its place. */
+export function addUnderBook(state: CommandLayoutState, id: string): CommandLayoutState {
+  const hidden = state.hidden.filter((x) => x !== id);
+  const order = state.order.filter((x) => x !== id);
+  const under = hidden.includes('book') ? 0 : order.indexOf('book') + 1;
+  return { order: [...order.slice(0, under), id, ...order.slice(under)], hidden };
+}
+
+/**
+ * For a reader who arranged their own Home and has just saved a first goal: the goal card goes on, right under Your
+ * portfolio, where the way to set one was. Without this their goal would be saved and then seen nowhere on Home.
+ * A reader on Lyra's order has nothing saved here and needs nothing: a goal turns the card on for them. Once it is
+ * placed it is theirs to move or take off, and it is never placed again.
+ */
+export function placeGoalCard(): void {
+  try {
+    const saved = readMerged();
+    const order = saved?.order ?? [];
+    if (!saved || isOldDefault(saved, order)) return;
+    const seen = saved.seen ?? order;
+    const hidden = saved.hidden ?? [];
+    const shown = order.filter((id) => seen.includes(id) && !hidden.includes(id));
+    const at = shown.indexOf(GOAL_CARD);
+    // Already on, and no lower than right under Your portfolio: the reader put it there.
+    if (at >= 0 && at <= shown.indexOf('book') + 1) return;
+    const next: SavedLayout = { ...addUnderBook({ order, hidden }, GOAL_CARD), seen: [...new Set([...seen, GOAL_CARD])], bookFirst: true };
+    window.localStorage.setItem(COMMAND_LAYOUT_KEY, JSON.stringify(next));
+  } catch {
+    /* A device that keeps nothing has Lyra's order, which shows the card. */
+  }
 }
 
 /** Turn a widget off. It stays in the add list. */

@@ -52,3 +52,21 @@ it('says when an undated quote is from in plain words, on both price cards', () 
     expect(text).not.toMatch(/timestamp/i);
   }
 });
+
+it('says how far the price moved from the close before, on both price cards, and says nothing where the source gave no move', () => {
+  const quote = { valid: true, name: 'NOVONIX', price: 0.62, currency: 'USD', changePercent: -31.24, asOf: '2026-12-30T21:00:00Z', source: 'Yahoo Finance' };
+  const both = (read: typeof quote | (Omit<typeof quote, 'asOf' | 'changePercent'> & { asOf?: string | null; changePercent?: number | null; sessionDate?: string })) => {
+    const card = render(<NotScannedPrice symbol="NVX" initial={read} />).container.textContent ?? '';
+    cleanup();
+    render(<TickerNotScanned symbol="NVX" examples={[]} priceRead={read} />);
+    const page = screen.getByTestId('ticker-price').textContent ?? '';
+    cleanup();
+    return [card, page];
+  };
+  for (const text of both(quote)) expect(text).toContain('-31.2% from the close before');
+  // A read that missed the move is not a flat day, and a dated close comes with no move.
+  for (const text of [...both({ ...quote, changePercent: null }), ...both({ ...quote, asOf: null, sessionDate: '2026-12-30' })]) {
+    expect(text).not.toContain('from the close before');
+    expect(text).not.toContain('%');
+  }
+});

@@ -20,8 +20,8 @@ vi.mock('@/components/AppShell', () => ({
   },
 }));
 
-import EconomyPage from '../page';
-import FigurePage, { metadata } from './page';
+import EconomyPage from '../(list)/page';
+import FigurePage, { generateMetadata } from './page';
 import { JUNE_2026 } from '@/lib/economy/__tests__/fixtures';
 import { readEconomy } from '@/lib/economy/read';
 
@@ -31,8 +31,9 @@ it('opens a figure the read has, with its charts read, and one heading that says
   mocks.read.mockResolvedValue(readEconomy(JUNE_2026));
   render(await FigurePage({ params: Promise.resolve({ figure: 'cpi' }) }));
   expect(mocks.read).toHaveBeenCalledWith({ charts: true, kept: true });
-  expect(screen.getAllByRole('heading', { level: 1 }).map((h) => h.textContent)).toEqual([metadata.title]);
-  expect(screen.getByText('Inflation · year to Sep 2026')).toBeTruthy();
+  expect(screen.getAllByRole('heading', { level: 1 }).map((h) => h.textContent)).toEqual(['Inflation']);
+  expect((await generateMetadata({ params: Promise.resolve({ figure: 'cpi' }) })).title).toBe('Inflation');
+  expect(screen.getByText('Inflation, year to Sep 2026')).toBeTruthy();
 });
 
 it('is not a page for an id no figure has, and says so when nothing could be fetched at all', async () => {
@@ -40,7 +41,10 @@ it('is not a page for an id no figure has, and says so when nothing could be fet
   await expect(FigurePage({ params: Promise.resolve({ figure: 'noSuchFigure' }) })).rejects.toThrow('NEXT_NOT_FOUND');
   mocks.read.mockResolvedValue(readEconomy([]));
   render(await FigurePage({ params: Promise.resolve({ figure: 'noSuchFigure' }) }));
-  expect(screen.getByText('No official figures available')).toBeTruthy();
+  expect(screen.getByText('The figures could not be read just now.')).toBeTruthy();
+  // An address that names no figure is headed, and its tab named, with the page it belongs to.
+  expect(screen.getAllByRole('heading', { level: 1 }).map((h) => h.textContent)).toEqual(['Australian Economy']);
+  expect((await generateMetadata({ params: Promise.resolve({ figure: 'noSuchFigure' }) })).title).toBe('Australian Economy');
 });
 
 it('tells Ask whether the page has figures, for its source line, on both economy pages', async () => {

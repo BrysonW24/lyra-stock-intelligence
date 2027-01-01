@@ -7,15 +7,15 @@ import { MIN_SAMPLE_FOR_CONFIDENCE, type TrackRecord } from '@/lib/track-record'
  */
 export type MeasuredWinRate =
   /** `ratePct` is the whole number Track Record shows, so a guess is compared with the figure a reader can see. */
-  | { kind: 'measured'; ratePct: number; count: number }
+  | { kind: 'measured'; ratePct: number; count: number; /** When the record was worked out, ISO. */ measuredAt?: string }
   /** Nothing measured yet, or too few to read a rate from; `count` is how many there are. */
   | { kind: 'none'; count: number };
 
-export function measuredWinRate(record: Pick<TrackRecord, 'provenance' | 'groups'> & { demo?: boolean }): MeasuredWinRate {
+export function measuredWinRate(record: Pick<TrackRecord, 'provenance' | 'groups'> & { demo?: boolean; measuredAt?: string }): MeasuredWinRate {
   if (record.demo || record.provenance !== 'measured') return { kind: 'none', count: 0 };
   const month = record.groups.find((group) => group.signalStatus === 'strong_setup')?.horizons.find((row) => row.horizon === '20d');
   if (!month || month.winRatePct === null || month.n < MIN_SAMPLE_FOR_CONFIDENCE) return { kind: 'none', count: month?.n ?? 0 };
-  return { kind: 'measured', ratePct: Number(month.winRatePct.toFixed(0)), count: month.n };
+  return { kind: 'measured', ratePct: Number(month.winRatePct.toFixed(0)), count: month.n, ...(record.measuredAt ? { measuredAt: record.measuredAt } : {}) };
 }
 
 /** Reads the record Track Record reads. Null when it could not be read, which is not the same as none yet. */

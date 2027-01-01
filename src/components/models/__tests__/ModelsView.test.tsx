@@ -32,6 +32,19 @@ describe('ModelsView (Models & methods catalogue)', () => {
     }
   });
 
+  it.each([false, true])('keeps evidence visible before and after opening a model, engine ran %s', (engineRan) => {
+    render(<ModelsView engineRan={engineRan} />);
+    const classifier = screen.getByText('Model 2 - Emerging Winner Classifier').closest('button')!;
+    const recovery = screen.getByText('Recovery Probability Model').closest('button')!;
+    expect(recovery.textContent).toContain('Trained on simulated examples');
+    expect(classifier.textContent).toContain('Missing failures can inflate results');
+    expect(screen.getByText('Comparison with example profiles.')).toBeTruthy();
+    expect(screen.getByText('Rules with weights chosen by hand.')).toBeTruthy();
+    fireEvent.click(classifier);
+    expect(classifier.getAttribute('aria-expanded')).toBe('true');
+    expect(classifier.textContent).toContain('Missing failures can inflate results');
+  });
+
   it('shows the four honest availability states', () => {
     render(<ModelsView />);
     expect(screen.getAllByText('Built, not switched on').length).toBeGreaterThanOrEqual(6);
@@ -48,7 +61,9 @@ describe('ModelsView (Models & methods catalogue)', () => {
     // Expanding an EW model reveals its Open-surface link.
     fireEvent.click(screen.getByText('Model 1 - Domain Score Engine'));
     const links = screen.getAllByRole('link');
-    expect(links.some((a) => a.getAttribute('href') === '/emerging-winners')).toBe(true);
+    const page = links.find((a) => a.getAttribute('href') === '/emerging-winners');
+    // Said as the menu names the page.
+    expect(page?.textContent).toBe('Open Rising names \u2192');
   });
 
   it('keeps the research-not-advice framing on the page', () => {

@@ -56,7 +56,6 @@ it.each([['BHP.AX', 'AUD'], ['ZZZZ', 'USD']] as const)('keeps %s shares, cents a
 
   const log = render(<TradeLogView />);
   await screen.findByText(symbol);
-  expect(screen.getByText('Bought')).toBeTruthy();
-  expect(log.container.textContent).toContain(`${shares} sh`);
+  expect(log.container.textContent).toContain(`Bought ${shares} at`);
   expect(log.container.textContent).toContain(price);
 });

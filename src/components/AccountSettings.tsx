@@ -44,7 +44,7 @@ function SavedTick({ show }: { show: boolean }) {
   if (!show) return null;
   return (
     <span className="inline-flex items-center gap-1 font-mono text-xs text-positive">
-      <Check size={13} /> Saved
+      <Check aria-hidden size={13} /> Saved
     </span>
   );
 }
@@ -87,7 +87,7 @@ export function AccountSettings({ section, scanCount }: { section: SettingsSecti
   if (section !== 'notifications') return <PersonalSettings section={section} />;
   const solo = !isSupabaseConfigured();
   return (
-    <div id="notifications" className="mx-auto max-w-xl space-y-3">
+    <div id="notifications" className="mx-auto max-w-xl space-y-3 xl:has-[[data-columns]]:max-w-[960px]">
       <PageHeader backHref="/account" title="Notifications" />
       {solo ? <SoloNotificationLimits /> : <NotificationsSetup />}
     </div>
@@ -392,7 +392,7 @@ function PersonalSettings({ section }: { section: Exclude<SettingsSection, 'noti
               />
               <FieldError id="acct-email-error" message={profileProblems.email} />
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div data-stack className="grid grid-cols-2 gap-3">
               <div>
                 <label className={labelClass} htmlFor="acct-currency">Currency</label>
                 <select

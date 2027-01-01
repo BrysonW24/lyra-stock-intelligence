@@ -44,8 +44,8 @@ export function DemoConversionCta({ start = null }: { start?: LookingAround }) {
   const show = useSyncExternalStore(subscribe, inThisBrowser, () => start);
   const pathname = usePathname() ?? '';
   const showDemo = show === 'demo';
-  // Home carries the invitation in its own row. So does Portfolio on Look around, under a visitor's own holdings.
-  if (!show || pathname === '/' || pathname.startsWith('/onboarding') || (showDemo && pathname === '/portfolio')) return null;
+  // Home has a setup row. Portfolio and Account already offer a visitor their own sign-up action.
+  if (!show || pathname === '/' || pathname.startsWith('/onboarding') || (showDemo && (pathname === '/portfolio' || pathname === '/account'))) return null;
 
   return (
     // At 375 the walk (17 Dec) found two text buttons squeezed the words into four lines, about 100px. On a

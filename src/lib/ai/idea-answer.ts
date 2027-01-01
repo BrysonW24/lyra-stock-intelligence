@@ -8,19 +8,21 @@ import { priceWords } from '@/lib/ai/price-words';
 import { isStoredRead } from '@/lib/bar-basis';
 import { formatSignedPercent } from '@/lib/format';
 import { tradingCurrency } from '@/lib/fx';
+import type { GoalSize, NoGoalSize } from '@/lib/goal-size';
 import { dayInWords } from '@/lib/local-day';
 import { markPrice } from '@/lib/mark-price';
 import type { LookedAt } from '@/lib/circle/goal-ideas';
 import { LIMIT_WORDS, SALES_NOT_CHECKED, todaysIdea, type LoopIdea, type LoopSource } from '@/lib/loop/idea';
 import type { ChosenIdeas } from '@/lib/loop/read-idea';
 import { moneyNamed } from '@/lib/money-named';
+import { noNewPriceSentence } from '@/lib/no-score';
 import { priceDayOf } from '@/lib/price-as-of';
 import { isKnown } from '@/lib/score-words';
 import { isStrongSetup } from '@/lib/strong-setups';
 import { whyNotTry } from '@/lib/trading/can-try';
 import { readPracticeEvidence, type PracticeEvidence } from '@/lib/trading/practice-evidence';
 import { onesToWatch, watchReasons, WATCH_SHOWN } from '@/lib/watch-reasons';
-import type { DashboardData, SignalRow } from '@/types/scanner';
+import type { DashboardData, LateName, SignalRow } from '@/types/scanner';
 import { ideaAsText, type BuyAsk, type IdeaAnswer, type IdeaLine } from './idea-question';
 
 export interface IdeaReply {
@@ -35,6 +37,13 @@ export interface IdeaReply {
 }
 
 const UNREAD_RISK: IdeaLine = { fact: 'Lyra could not check what could go wrong', source: 'Not read just now, which does not mean there is no risk' };
+
+const NOT_AGAINST_GOAL: Record<NoGoalSize | 'unread', string> = {
+  unread: 'Your goal or your cash could not be read, so this is not checked against them.',
+  no_cash: 'No cash is saved, so this is not checked against your goal.',
+  no_currency: 'No currency is saved, so this is not checked against your goal.',
+  not_whole: 'One of your holdings has no value yet, so this is not checked against your goal.',
+};
 
 const scanDay = (signal: SignalRow) => signal.scoredDay ?? priceDayOf(signal);
 
@@ -99,9 +108,20 @@ export async function buyReply(asked: BuyAsk, symbol: string, data: DashboardDat
   return { text, said: ideaAsText(text, idea), idea, suggestions: [], goStep, ...(usable(signal) ? { tryStep } : {}) };
 }
 
-/** A listed name with no row on the scan: there is nothing to weigh, and no price for a pretend trade. */
-export function notScannedReply(asked: BuyAsk, symbol: string): Pick<IdeaReply, 'text' | 'suggestions'> {
+/**
+ * The same answer with what the name would mean for the reader's goal, after the evidence. Where the sums could not be
+ * made, the note says so in the words of the reason: a part that is missing is never "no risk".
+ */
+export function withGoal(reply: IdeaReply, size: GoalSize | NoGoalSize | 'unread' | null): IdeaReply {
+  if (size === null) return reply;
+  const idea = typeof size === 'string' ? { ...reply.idea, note: [...reply.idea.note, NOT_AGAINST_GOAL[size]] } : { ...reply.idea, goal: size };
+  return { ...reply, idea, said: ideaAsText(reply.text, idea) };
+}
+
+/** A listed name with no row on the scan: there is nothing to weigh, and no price for a pretend trade. `late` when it is scanned and only its price is old. */
+export function notScannedReply(asked: BuyAsk, symbol: string, late?: LateName): Pick<IdeaReply, 'text' | 'suggestions'> {
   const first = asked === 'order' ? NO_ORDER_PLACED : 'Lyra does not say what to buy or sell.';
+  if (late) return { text: [first, noNewPriceSentence(late), 'So there is no evidence for or against it today.'].join('\n'), suggestions: [] };
   return { text: `${first} Lyra has not scanned ${symbol}, so there is no evidence for or against it here.`, suggestions: [] };
 }
 

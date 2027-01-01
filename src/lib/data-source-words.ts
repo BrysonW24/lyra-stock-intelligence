@@ -12,7 +12,7 @@ export interface DataSource {
 }
 
 export interface DataSourceWords {
-  /** The header badge's tooltip. */
+  /** Where the figures came from, in one line. The top bar says it with src/components/ScanWords.tsx now. */
   headerTitle: string;
   /** The banner on a phone. */
   bannerShort: string;

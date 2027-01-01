@@ -39,7 +39,8 @@ describe('The market on Home', () => {
     expect(text()).toContain('4 of 9 fell');
     expect(text()).toMatch(/Together they rose \d\.\d%/);
     expect(text()).toContain('US names Lyra scans, sized by company value · Wed 23 Dec');
-    expect(text()).toContain('1 name has no price yet');
+    expect(text()).toContain('11 scanned · 10 sized · 9 with a comparable move');
+    expect(text()).not.toContain('no price yet');
     expect(text()).toContain('1 not sized: no company value');
     expect(text()).toContain('Prices: Yahoo Finance, Wed close');
     expect(screen.getByRole('link', { name: 'CC BY-SA 4.0' }).getAttribute('href')).toContain('creativecommons.org');

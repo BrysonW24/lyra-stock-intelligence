@@ -23,6 +23,7170 @@ export interface Release {
 /** Newest first. The first entry is the current build; APP_VERSION + APP_VERSION_DATE derive from it. */
 export const RELEASES: Release[] = [
   {
+    version: '0.1232.10',
+    date: '2027-01-01',
+    title: 'Nine more theme companies rest on 2026 sources',
+    highlights: [
+      'Constellation, Oklo, NextEra, Alphabet, Eni, Navitas, enCore, HEICO and AST SpaceMobile now link a page from this year',
+    ],
+  },
+  {
+    version: '0.1232.9',
+    date: '2027-01-01',
+    title: '33 theme roles on 2026 sources',
+    highlights: [
+      '33 companies on Themes, from NVIDIA to Texas Instruments, now rest on what each one published in 2026.',
+    ],
+  },
+  {
+    version: '0.1232.8',
+    date: '2027-01-01',
+    title: 'Type a question to Lyra in Telegram',
+    highlights: [
+      'In the Telegram chat you connected to your account, type a question about a market or a company and Lyra answers there. Your holdings are not shared with the AI.',
+    ],
+  },
+  {
+    version: '0.1232.7',
+    date: '2027-01-01',
+    title: 'A day the price source sends twice is one day',
+    highlights: [
+      'The day\'s move no longer reads 0.0% when the source repeats the newest day.',
+      'The score, and the moves of your holdings, read that day once too.',
+    ],
+  },
+  {
+    version: '0.1232.6',
+    date: '2027-01-01',
+    title: 'A bought-out idea waits for its result on Track Record',
+    highlights: [
+      'An idea whose company was bought shows as running until its 20 trading days are up, where it can still get a result.',
+    ],
+  },
+  {
+    version: '0.1232.5',
+    date: '2027-01-01',
+    title: 'Past alerts give you a way to sign in',
+    highlights: [
+      'If you are signed out, past alerts on a company now has a Sign in link.',
+      'The list keeps its place on the page while it loads.',
+    ],
+  },
+  {
+    version: '0.1232.4',
+    date: '2027-01-01',
+    title: 'Index fund or stocks opens sooner',
+    highlights: [
+      'With no account, the page now asks for past prices at the same moment as today\'s. It used to wait up to eight seconds for today\'s first.',
+    ],
+  },
+  {
+    version: '0.1232.3',
+    date: '2027-01-01',
+    title: 'Your watchlist points to a score it does not show',
+    highlights: [
+      'With no account, a company you add that is outside the short scan now says to open it for its score, where its own page has one. It used to say it was not scored.',
+    ],
+  },
+  {
+    version: '0.1232.2',
+    date: '2027-01-01',
+    title: 'Ask answers its own suggested questions with no AI model',
+    highlights: [
+      'With no AI model available, Ask gave the same count of the scan to nearly every question it suggests. It now answers the market, the calendar, the radar, your watchlist and what a term means from the matching page, with a link to it.',
+      'For small companies it says a model is needed, and links their page.',
+    ],
+  },
+  {
+    version: '0.1232.1',
+    date: '2027-01-01',
+    title: 'Your saved questions are easier to find',
+    highlights: [
+      'Saved now says so when you have a question saved and no names, with a button to it. If you set a limit the price or score is already under, Lyra tells you before you save. The example limit is now near that company\'s own price.',
+    ],
+  },
+  {
+    version: '0.1232.0',
+    date: '2027-01-01',
+    title: 'A stock Lyra does not score shows its day\'s move',
+    highlights: [
+      'The page of a stock with a price and no score says how far the price moved from the close before.',
+    ],
+  },
+  {
+    version: '0.1231.4',
+    date: '2027-01-01',
+    title: 'Practice shows its alerts plainly',
+    highlights: [
+      'Practice trading no longer shows an alerts switch that did nothing, or promises an alert when a practice share moves 5%. The row now lists the alerts there are.',
+    ],
+  },
+  {
+    version: '0.1231.3',
+    date: '2027-01-01',
+    title: 'A second chart on the Model page fits a small laptop',
+    highlights: [
+      'Every label under How the number was earned shows whole without sliding the chart sideways.',
+    ],
+  },
+  {
+    version: '0.1231.2',
+    date: '2027-01-01',
+    title: 'Ask says when it does not know a company',
+    highlights: [
+      'With no AI model available, asking about a company Lyra does not scan, such as Rivian, showed your own holdings instead. Ask now says it has no figures for that company.',
+    ],
+  },
+  {
+    version: '0.1231.1',
+    date: '2027-01-01',
+    title: 'Wrong dividend prices no longer make or hide a winner',
+    highlights: [
+      'When the rising-names model\'s past picks are marked, a company whose dividend-adjusted price is below zero, or does not match the cash it paid, is left out and counted.',
+      'A dividend no longer counts as more trading.',
+    ],
+  },
+  {
+    version: '0.1231.0',
+    date: '2027-01-01',
+    title: 'Themes explains its dates, lists and moves',
+    highlights: [
+      'Themes names the pages whose sources were checked after the written research, with the day.',
+      'A theme says when one company made much of its move, and what the average is without it.',
+      'Companies listed in Paris and Tokyo show their price in euros or yen, and why there is no day\'s move.',
+      'Cybersecurity says Cisco is not on Lyra\'s list, where it is shown for its share of sales.',
+    ],
+  },
+  {
+    version: '0.1230.41',
+    date: '2027-01-01',
+    title: 'Home says which S&P 500 figure is missing',
+    highlights: [
+      'When today\'s move in the S&P 500 could not be read, Home now says the move is missing. It used to say the S&P 500 was not read, above a chart that draws it.',
+    ],
+  },
+  {
+    version: '0.1230.40',
+    date: '2027-01-01',
+    title: 'A company\'s events stop reporting a failure in Look around',
+    highlights: [
+      'With no account, a company\'s Events page now says this copy keeps no insider purchases or contracts. It used to say they did not load and offer Try again, which could never help.',
+    ],
+  },
+  {
+    version: '0.1230.39',
+    date: '2027-01-01',
+    title: 'Your watchlist says which numbers are yours',
+    highlights: [
+      'If you set only a price level, the row now says the score of 60 beside it is Lyra\'s usual one, not one you chose.',
+      'A company\'s page says it is on your watchlist, not that you set a rule.',
+    ],
+  },
+  {
+    version: '0.1230.38',
+    date: '2027-01-01',
+    title: 'The chart key names only what is on the page',
+    highlights: [
+      'On a stock page with no account, the key under the chart said a numbered dot was a row under What is new, which is not shown there. It now says the dot is what happened that day.',
+    ],
+  },
+  {
+    version: '0.1230.37',
+    date: '2027-01-01',
+    title: 'Portfolio says why a holding is flagged',
+    highlights: [
+      'Open a holding marked Risk raised, Setup broken or Extended, and it now says why, such as how far its score fell. It used to give the same general caution for every company, or nothing.',
+    ],
+  },
+  {
+    version: '0.1230.36',
+    date: '2027-01-01',
+    title: 'Portfolio says which high a worst fall counts from',
+    highlights: [
+      'Portfolio\'s small picture of each share now names the high its worst fall starts from when that high is over a year old. The share\'s own page counts only highs in the past year, so the two figures can differ.',
+    ],
+  },
+  {
+    version: '0.1230.35',
+    date: '2027-01-01',
+    title: 'Portfolio keeps to one currency',
+    highlights: [
+      'How your holdings move together now gives its amounts in the same dollars as the total at the top of Portfolio. Before, a total in US dollars could be followed by Australian dollar amounts for the same shares.',
+    ],
+  },
+  {
+    version: '0.1230.34',
+    date: '2027-01-01',
+    title: 'The Model page explains its grades in plain words',
+    highlights: [
+      'Each grade on the report card gives its reason in everyday words, with the same figures and the same grade.',
+    ],
+  },
+  {
+    version: '0.1230.33',
+    date: '2027-01-01',
+    title: 'Ask keeps to the company you asked about',
+    highlights: [
+      'When no written answer is available, a second question such as "and what is its score?" now gives that company\'s figures. Before, it could give the figures of one you hold instead.',
+    ],
+  },
+  {
+    version: '0.1230.32',
+    date: '2027-01-01',
+    title: 'The first chart on the Model page fits a small laptop',
+    highlights: [
+      'Every figure on the lift chart shows whole without sliding it sideways.',
+    ],
+  },
+  {
+    version: '0.1230.31',
+    date: '2027-01-01',
+    title: 'Welcome in Solo names only the sources it reads',
+    highlights: [
+      'In Solo, the Prices and Company results cards no longer name sources only the full site reads.',
+      'The Prices card now names the European Central Bank, whose rate Lyra uses between US and Australian dollars.',
+    ],
+  },
+  {
+    version: '0.1230.30',
+    date: '2027-01-01',
+    title: 'Lyra\'s research assistant no longer ranks a company by an old price',
+    highlights: [
+      'When a company has no new price while the rest of the scan does, the research assistant leaves it out of the top signals it reads.',
+      'Such a company\'s score no longer feeds the list of names where several signals line up.',
+      'Asked about the company by name, the assistant is still given its score, with a note that it is from an older price.',
+    ],
+  },
+  {
+    version: '0.1230.29',
+    date: '2027-01-01',
+    title: 'The Model page says which test each figure is from',
+    highlights: [
+      'Calibration reads Fails while its error is over the line in the model record.',
+      'The promotion note gives its date, and the newer test the figures at the top come from.',
+      'The two base rates say which stocks each one is of.',
+    ],
+  },
+  {
+    version: '0.1230.28',
+    date: '2027-01-01',
+    title: 'Ask compares a company with the one you asked about before',
+    highlights: [
+      'Ask about one company, then say "compare it with" another, and Ask now reads what Lyra holds on both.',
+      'Before, it read the newly named company alone, so the comparison had one company\'s figures.',
+      'A new company named with no comparison is still a change of subject, and a company set beside its peers, the market or its own past brings nothing extra.',
+    ],
+  },
+  {
+    version: '0.1230.27',
+    date: '2027-01-01',
+    title: 'Plan a trade says why a late company is not listed',
+    highlights: [
+      'A company you hold with no new price is no longer called one Lyra does not scan.',
+    ],
+  },
+  {
+    version: '0.1230.26',
+    date: '2027-01-01',
+    title: 'Your watchlist says when a price is late',
+    highlights: [
+      'A company with no new price shows the day of its last one, in place of a move.',
+      'It is not counted as strong or near your level until a new price comes.',
+      'The line under the list says how many of your names moved, and which did not.',
+    ],
+  },
+  {
+    version: '0.1230.25',
+    date: '2027-01-01',
+    title: 'Ask says when a company\'s score is from an older price',
+    highlights: [
+      'When a company has no new price while the rest of the scan does, Ask now knows it and says the day of the last price it holds.',
+      'Such a company is left out of Ask\'s top signals and strong setups until a new price arrives, as it is on Radar and Updates.',
+      'Asked about one, Ask gives its score with the day of that last price and no longer treats the score as today\'s.',
+    ],
+  },
+  {
+    version: '0.1230.24',
+    date: '2027-01-01',
+    title: 'A stock page says when a report check failed',
+    highlights: [
+      'What is new now says Lyra could not check what changed in a company\'s reports, even when nothing else is new.',
+    ],
+  },
+  {
+    version: '0.1230.23',
+    date: '2027-01-01',
+    title: 'Try again when a report check fails',
+    highlights: [
+      'On a stock page, What is new now has a Try again button when Lyra could not check what changed in the company\'s reports.',
+    ],
+  },
+  {
+    version: '0.1230.22',
+    date: '2027-01-01',
+    title: 'Ask knows a company with a late price is one Lyra scans',
+    highlights: [
+      'Ask about buying a company, or an alert on it, when Lyra has no new price for it. Ask now says that and gives the day of the last price. It used to say Lyra does not scan the company.',
+    ],
+  },
+  {
+    version: '0.1230.21',
+    date: '2027-01-01',
+    title: 'The model check fails when it has nothing to check',
+    highlights: [
+      'The nightly check that the live model still gives its trained answers now fails if the saved model holds no test answers, or broken ones. It used to pass.',
+    ],
+  },
+  {
+    version: '0.1230.20',
+    date: '2027-01-01',
+    title: 'Long-term debt is called long-term debt',
+    highlights: [
+      'Ask\'s picture of a company\'s accounts and the note under the company checks now say long-term debt, because the figure leaves out short-term borrowing.',
+    ],
+  },
+  {
+    version: '0.1230.19',
+    date: '2027-01-01',
+    title: 'Solo says which company figures are real',
+    highlights: [
+      'In Solo, Welcome no longer calls company results a sample: they are read from SEC there too.',
+      'In Solo, Company figures on a stock no longer names a nightly read that Solo does not have.',
+    ],
+  },
+  {
+    version: '0.1230.18',
+    date: '2027-01-01',
+    title: 'Company figures no longer waits without end',
+    highlights: [
+      'Company figures shows what it has within about 12 seconds, or says it did not load and offers Try again. Slow prices no longer hold it up.',
+    ],
+  },
+  {
+    version: '0.1230.17',
+    date: '2027-01-01',
+    title: 'Sample headlines stand on their own',
+    highlights: [
+      'When News that matters shows sample headlines, no real price or day\'s move sits beside them, and their counts no longer say "in 7 days".',
+    ],
+  },
+  {
+    version: '0.1230.16',
+    date: '2027-01-01',
+    title: 'Four theme roles on newer sources',
+    highlights: [
+      'Microsoft, Energy Fuels, NuScale and Cleveland-Cliffs now rest on what each company published in late 2026.',
+    ],
+  },
+  {
+    version: '0.1230.15',
+    date: '2027-01-01',
+    title: 'Past alerts for one company',
+    highlights: [
+      'Open the alerts for a company and tap Past alerts to see the last three Lyra sent about it, and any that did not arrive.',
+    ],
+  },
+  {
+    version: '0.1230.14',
+    date: '2027-01-01',
+    title: 'Goal message in Solo no longer asks you to sign in',
+    highlights: [
+      'Solo has no accounts, so its Goal message page now says it does not send goal messages and links to Home.',
+    ],
+  },
+  {
+    version: '0.1230.13',
+    date: '2027-01-01',
+    title: 'The Economy page says where its figures came from',
+    highlights: [
+      'The line at the top of Economy now says how many figures came from the RBA or ABS, how many are ABS figures through the RBA, and how many could not be read.',
+    ],
+  },
+  {
+    version: '0.1230.12',
+    date: '2027-01-01',
+    title: 'Ask opens a company read with how its score moved',
+    highlights: [
+      'When an answer about one company starts with its score and leaves out how the score moved, Ask now puts the stored change first, or says the score held steady.',
+      'A question about the score itself still gets the score first.',
+      'When a score fell and the change names the parts that moved, Ask again sets the fall beside what went right, such as sales that rose.',
+    ],
+  },
+  {
+    version: '0.1230.11',
+    date: '2027-01-01',
+    title: 'Why a company has no industry',
+    highlights: [
+      'On New evidence, By industry now says when a company\'s industry was last read too long ago, or is in none of Lyra\'s groups, instead of saying there is none on file.',
+    ],
+  },
+  {
+    version: '0.1230.10',
+    date: '2027-01-01',
+    title: 'Clearer words on supply chains and practice',
+    highlights: [
+      'Every named supply now shows both companies before you open it.',
+    ],
+  },
+  {
+    version: '0.1230.9',
+    date: '2027-01-01',
+    title: 'Iridium no longer has a theme rule',
+    highlights: [
+      'Iridium was bought and its shares left the market, so the theme search no longer keeps a rule for its name.',
+    ],
+  },
+  {
+    version: '0.1230.8',
+    date: '2027-01-01',
+    title: 'A lost connection no longer says an undo failed',
+    highlights: [
+      'If the connection drops while you undo a trade, Lyra reads your trade log again and tells you if it was undone.',
+      'If it drops while you remove a name from your watchlist, Lyra says it could not confirm it, where it used to say it failed.',
+    ],
+  },
+  {
+    version: '0.1230.7',
+    date: '2027-01-01',
+    title: 'Company tags on news are kept when two stories share a headline',
+    highlights: [
+      'The one-off clean-up of company tags on news keeps a tag when either of two stories with the same headline names the company.',
+    ],
+  },
+  {
+    version: '0.1230.6',
+    date: '2027-01-01',
+    title: 'See when your price level was last checked',
+    highlights: [
+      'The alert sheet now says the last hourly close Lyra read for your price level, the next one, which market it follows and where the prices come from.',
+      'If you set a level after the last close, it says no close has been read since.',
+    ],
+  },
+  {
+    version: '0.1230.5',
+    date: '2027-01-01',
+    title: 'The late-price strip opens with one press',
+    highlights: [
+      'On a phone, pressing the strip itself lists the companies with no new price.',
+      'Today\'s scan offers Try again when no company has a new price.',
+    ],
+  },
+  {
+    version: '0.1230.4',
+    date: '2027-01-01',
+    title: 'A company with no new price still opens everywhere',
+    highlights: [
+      'Its evidence and its first and newest figures still open.',
+      'Portfolio, Charts and the theme pages still offer to open it. They no longer say Lyra does not scan it.',
+    ],
+  },
+  {
+    version: '0.1230.3',
+    date: '2027-01-01',
+    title: 'A company with no new price says so first',
+    highlights: [
+      'Its page gives the day of its last price, and how many times the market has opened since.',
+      'Its old score is not shown until a new price arrives.',
+      'It no longer reads as a company Lyra does not score.',
+    ],
+  },
+  {
+    version: '0.1230.2',
+    date: '2027-01-01',
+    title: 'Ask says which 12 months a growth figure covers',
+    highlights: [
+      'Ask is now told that Finnhub\'s sales and earnings growth covers the last 12 months, where only year on year was said.',
+    ],
+  },
+  {
+    version: '0.1230.1',
+    date: '2027-01-01',
+    title: 'Radar says when company figures did not load',
+    highlights: [
+      'When company figures cannot be read, Radar\'s dots now say they did not load, with Try again. Before, every company was listed as having a figure missing.',
+    ],
+  },
+  {
+    version: '0.1230.0',
+    date: '2027-01-01',
+    title: 'No alert just because the scoring rules changed',
+    highlights: [
+      'When Lyra changes how it scores, the first scan after that sends no score alert and calls no setup weaker or broken because of the change.',
+      'Nothing changes today, as there has only been one set of rules.',
+    ],
+  },
+  {
+    version: '0.1229.10',
+    date: '2027-01-01',
+    title: 'Old company figures left out',
+    highlights: [
+      'More about a stock no longer shows a company\'s growth and margins once they are more than 120 days old. It says the day they are from instead.',
+    ],
+  },
+  {
+    version: '0.1229.9',
+    date: '2027-01-01',
+    title: 'The live model must be right about several companies',
+    highlights: [
+      'Before the live model can earn a place, its top picks must come from at least ten different companies.',
+    ],
+  },
+  {
+    version: '0.1229.8',
+    date: '2027-01-01',
+    title: 'The morning message says when a fund move is left out',
+    highlights: [
+      'When a fund\'s reported move does not fit in the morning message, one line now says so and links to that manager\'s filed moves.',
+    ],
+  },
+  {
+    version: '0.1229.7',
+    date: '2027-01-01',
+    title: 'Bought-out companies count in the market test',
+    highlights: [
+      'From 18 January 2027 a Strong setup whose company is bought counts at the buyer\'s price, or its last close when that is not known.',
+      'How the test works says how many setups count this way.',
+    ],
+  },
+  {
+    version: '0.1229.6',
+    date: '2027-01-01',
+    title: 'Ask says its contract figure is net',
+    highlights: [
+      'When Ask explains a company\'s place in the ranking, it now says the federal contract figure is net: money taken back is already off.',
+    ],
+  },
+  {
+    version: '0.1229.5',
+    date: '2027-01-01',
+    title: 'An older story still opens',
+    highlights: [
+      'A news story you saved, shared or left open now opens for about 10 days. Before, it stopped opening after about a day, once enough newer stories had come in.',
+    ],
+  },
+  {
+    version: '0.1229.4',
+    date: '2027-01-01',
+    title: 'A stopped scan is noticed sooner',
+    highlights: [
+      'If no scan has finished since the last hourly price was due, the owner\'s quiet night note now comes about an hour and a half later, not after three hours.',
+    ],
+  },
+  {
+    version: '0.1229.3',
+    date: '2027-01-01',
+    title: 'Companies with no new price leave the ranking',
+    highlights: [
+      'Today\'s scan says how many companies are up to date, and lists the rest under the ranking with the day of their last price.',
+      'Home counts them in a row of their own, not in a score band.',
+      'They come back by themselves when their prices arrive.',
+    ],
+  },
+  {
+    version: '0.1229.2',
+    date: '2027-01-01',
+    title: 'Plainer words under Most talked about',
+    highlights: [
+      'Most talked about now says only how stories are counted, not how the counts used to be.',
+    ],
+  },
+  {
+    version: '0.1229.1',
+    date: '2027-01-01',
+    title: 'A company that has left the market is not ranked',
+    highlights: [
+      'When a company is bought or stops trading, the research ranking leaves it out from that day, instead of ranking it on its last figures.',
+    ],
+  },
+  {
+    version: '0.1229.0',
+    date: '2027-01-01',
+    title: 'Splits and dividends on a stock\'s chart',
+    highlights: [
+      'How it is doing marks a share split with an upright line, and each dividend with a coin on its own row under the chart.',
+      'Press a split to see how one share became several, and what a share closed at the day before.',
+      'Press a dividend to see the amount, the closes around its ex-dividend day, and what the past year\'s dividends add up to.',
+      'A dot, split or dividend you press near the foot of a phone now brings its details into view.',
+    ],
+  },
+  {
+    version: '0.1228.2',
+    date: '2027-01-01',
+    title: 'The daily factor job waits for the evening\'s company figures',
+    highlights: [
+      'Once the evening\'s company figures have started to arrive, the first try of a day waits half an hour more before it saves, so an evening run that starts late is much less likely to leave a day holding the day before\'s company figures.',
+      'The day\'s second try still saves the day with the figures Lyra holds, each under its own date.',
+    ],
+  },
+  {
+    version: '0.1228.1',
+    date: '2027-01-01',
+    title: 'A company\'s P/E beside its industry',
+    highlights: [
+      'More about a stock now sets its P/E beside the middle of the other companies Lyra scans in the same industry, all worked out the same way.',
+      'It says how many companies are left out, and why: no profit, an old report or no figure.',
+    ],
+  },
+  {
+    version: '0.1228.0',
+    date: '2027-01-01',
+    title: 'Larger text in every sheet',
+    highlights: [
+      'If your phone or browser is set to larger text, the panels that slide up or in from the side now grow their words too.',
+      'Buttons and boxes that sat in pairs go one under the other there, so no word is squeezed.',
+      'On the practice trading page, Tab now goes from the ticker box to the number of shares.',
+    ],
+  },
+  {
+    version: '0.1227.0',
+    date: '2027-01-01',
+    title: 'Your watchlist opens on what is closest',
+    highlights: [
+      'On a phone, the names nearest your price level now come first.',
+      'Once you have names, the add form is one row under the list. Tap Add a name, or Add at the top, to open it.',
+    ],
+  },
+  {
+    version: '0.1226.0',
+    date: '2027-01-01',
+    title: 'Larger text on Ask, Saved, Updates, Account and Settings',
+    highlights: [
+      'If your phone or browser is set to larger text, the words on Ask, Saved, Updates, Account and Settings now grow with it. Home, stock pages, Radar, Portfolio and the watchlist already did.',
+      'Where bigger words do not fit side by side, they go one under the other instead of being cut off.',
+    ],
+  },
+  {
+    version: '0.1225.2',
+    date: '2027-01-01',
+    title: 'News tone and counts say what is not known',
+    highlights: [
+      'A story is good, bad, mixed, neutral or unknown. Naming a topic such as earnings or a regulator no longer makes it good or bad news.',
+      'A story with no category is Unclassified. It used to show as Macro.',
+      'Most talked about now counts every company it leaves out, the ones never counted included.',
+    ],
+  },
+  {
+    version: '0.1225.1',
+    date: '2027-01-01',
+    title: 'Corrections can keep what was there before',
+    highlights: [
+      'Lyra is ready to keep the shares, cost and day a holding had before you correct, close or remove it.',
+      'Once it is switched on, the history is in the download of your account, and it goes when you delete your account.',
+      'Changes made before then cannot be brought back.',
+    ],
+  },
+  {
+    version: '0.1225.0',
+    date: '2027-01-01',
+    title: 'A score limit on a saved question is checked at every close',
+    highlights: [
+      'If a score went under your limit and came back before you looked, your question now says so, with the day.',
+      'The check goes back three months. If those scores did not load, Saved says the limit was not checked.',
+    ],
+  },
+  {
+    version: '0.1224.2',
+    date: '2027-01-01',
+    title: 'The evening briefing opens on Solo again',
+    highlights: [
+      'When Solo cannot reach its own store, it shows the evening briefing published on the main site, with its date.',
+    ],
+  },
+  {
+    version: '0.1224.1',
+    date: '2027-01-01',
+    title: 'Two tests follow the pages they check',
+    highlights: [
+      'The tests for the models roadmap and for a contract\'s amount match the pages again. Nothing in the app changes.',
+    ],
+  },
+  {
+    version: '0.1224.0',
+    date: '2027-01-01',
+    title: 'The three days on a pretend trade',
+    highlights: [
+      'The line that shows when Lyra checks a pretend trade is drawn a simpler way. It looks the same as before.',
+    ],
+  },
+  {
+    version: '0.1223.1',
+    date: '2027-01-01',
+    title: 'Compare builds with its company figures',
+    highlights: [
+      'A type on the margin figures now asks only for what it uses. Nothing in the app changes.',
+    ],
+  },
+  {
+    version: '0.1223.0',
+    date: '2027-01-01',
+    title: 'A crossed limit on a saved question is noticed without opening it',
+    highlights: [
+      'Saved, Home and a company\'s page say when a company went under a limit you set on a question.',
+      'If prices or scores did not load, Saved says the limit was not checked.',
+      'Saving the same question twice opens the one you already have.',
+    ],
+  },
+  {
+    version: '0.1222.0',
+    date: '2027-01-01',
+    title: 'A shorter Home on a phone',
+    highlights: [
+      'On a phone, Home now starts with what is yours: your portfolio, what moved it, what is next for you and the names you watch.',
+      'The market tapes, the map and the other market cards are one tap away in Customise.',
+      'A Home you arranged stays as you left it, and a laptop keeps every card.',
+    ],
+  },
+  {
+    version: '0.1221.20',
+    date: '2027-01-01',
+    title: 'Groundwork for the news by theme',
+    highlights: [
+      'Lyra can now work out how much of a day\'s news is about AI, chips, robotics, quantum or cybersecurity, and how that compares with the last 20 trading days. No screen shows it yet.',
+    ],
+  },
+  {
+    version: '0.1221.19',
+    date: '2027-01-01',
+    title: 'A contract whose amount no longer stands stops showing',
+    highlights: [
+      'When the last search for a company should have returned a saved US government contract and did not, the stock page, the full read and Ask stop showing it at its old amount.',
+      'A contract that bigger ones only pushed out of the three Lyra keeps still shows.',
+    ],
+  },
+  {
+    version: '0.1221.18',
+    date: '2027-01-01',
+    title: 'The top bar says when some prices are late',
+    highlights: [
+      'When a few companies have no new price, the top bar on a wide screen says how many do, such as 98 of 99.',
+      'When more than one in ten are late, it turns amber, and a phone shows a line at the top of every page.',
+    ],
+  },
+  {
+    version: '0.1221.17',
+    date: '2027-01-01',
+    title: 'Company filings says when it could not check',
+    highlights: [
+      'When Lyra cannot check which filings have a summary or a comparison, the list now says so once, with a way to try again.',
+      'The links to SEC EDGAR stay.',
+      'A filing list from SEC that names no company is no longer used for summaries.',
+    ],
+  },
+  {
+    version: '0.1221.16',
+    date: '2027-01-01',
+    title: 'See what changed in a company\'s report from its stock page',
+    highlights: [
+      'What is new on a stock page now links to what changed in the company\'s newest yearly or quarterly report, when Lyra has compared it with the one a year before.',
+    ],
+  },
+  {
+    version: '0.1221.15',
+    date: '2027-01-01',
+    title: 'Four more SEC filing types named in words',
+    highlights: [
+      'Company filings now names a bankruptcy, a material cybersecurity incident, a change of auditor and earlier accounts that can no longer be relied on, in place of SEC\'s item number.',
+    ],
+  },
+  {
+    version: '0.1221.14',
+    date: '2027-01-01',
+    title: 'Where a company\'s P/E comes from',
+    highlights: [
+      'More about a stock now shows the P/E Lyra works out from the company\'s own SEC filings, with the price, shares, profit and year behind it and a link to the reports.',
+      'It says why that figure can differ from the supplier\'s P/E above it.',
+    ],
+  },
+  {
+    version: '0.1221.13',
+    date: '2027-01-01',
+    title: 'Track Record says what it leaves out',
+    highlights: [
+      'How the test works now counts and names finished Strong setups with no result to compare, such as when a company was bought.',
+      'It also says that stocks which left the scanned list count in the average from 18 January 2027.',
+    ],
+  },
+  {
+    version: '0.1221.12',
+    date: '2027-01-01',
+    title: 'The company ranking gets a monthly check',
+    highlights: [
+      'Once its days are being kept, Lyra checks each month whether its highest ranked companies did better than the average one.',
+      'If they did worse, the owner is told straight away.',
+    ],
+  },
+  {
+    version: '0.1221.11',
+    date: '2027-01-01',
+    title: 'Company figures on Compare names',
+    highlights: [
+      'Compare names now sets each company\'s P/E, sales growth and operating margin side by side, from its own SEC filings.',
+      'A company that made no profit reads Loss, and one Lyra has no figure for shows a dash.',
+    ],
+  },
+  {
+    version: '0.1221.10',
+    date: '2027-01-01',
+    title: 'Try again on Themes',
+    highlights: [
+      'When theme prices, the Turning chart or the industries on New evidence do not load, there is now a Try again button.',
+    ],
+  },
+  {
+    version: '0.1221.9',
+    date: '2027-01-01',
+    title: 'Commodities loads without a jump',
+    highlights: [
+      'The grey outline on Commodities is now as tall as the board it stands in for, so the page should not jump when it loads.',
+      'A linked company with no page shown now says it has not been checked twice yet.',
+    ],
+  },
+  {
+    version: '0.1221.8',
+    date: '2027-01-01',
+    title: 'A score alert says what moved the score',
+    highlights: [
+      'A Telegram alert that gives a change in score now names the parts that gained or lost points. It says nothing when the parts do not add up to the change.',
+    ],
+  },
+  {
+    version: '0.1221.7',
+    date: '2027-01-01',
+    title: 'A score is never compared across a change of scoring rules',
+    highlights: [
+      'When the scoring rules change, a stock says "not compared" until it has two scores from the same rules. Lists, alerts, the daily summary, the daily market read, the morning note and the full read all leave the change out.',
+    ],
+  },
+  {
+    version: '0.1221.6',
+    date: '2027-01-01',
+    title: 'Ask keeps the company through later follow-ups, and gives each compared company its other side',
+    highlights: [
+      'Ask about a company, then keep asking with "its" or "and": the third and fourth questions are still answered from that company\'s own accounts and filings.',
+      'When a question in between is about something else, Ask no longer carries the earlier company past it.',
+      'Compare two or three companies and each gets its own line on what goes the other way, from Lyra\'s stored evidence, and what to check next.',
+      'Where Lyra holds nothing against one of the compared companies, it says that is a gap in what it holds, not a good sign.',
+    ],
+  },
+  {
+    version: '0.1221.5',
+    date: '2027-01-01',
+    title: 'One story from two outlets shows once more often',
+    highlights: [
+      'When two outlets run the same headline within six hours, Lyra now shows it once even if the news feed gave its own link for the story. Each outlet\'s link is still there under it.',
+    ],
+  },
+  {
+    version: '0.1221.4',
+    date: '2027-01-01',
+    title: 'Jump to any part of a company\'s page',
+    highlights: [
+      'A row of links under the company\'s name stays in view as you scroll.',
+    ],
+  },
+  {
+    version: '0.1221.3',
+    date: '2027-01-01',
+    title: 'Your own shares come first on a company you hold',
+    highlights: [
+      'On a phone, your position is now straight under the price.',
+      'The price card shows the next results day for a company you hold or watch.',
+    ],
+  },
+  {
+    version: '0.1221.2',
+    date: '2027-01-01',
+    title: 'Try again on a report that did not load',
+    highlights: [
+      'A report\'s page has a Try again button when Lyra could not read it.',
+      'Page numbers in a report are no longer counted as changed words.',
+    ],
+  },
+  {
+    version: '0.1221.1',
+    date: '2027-01-01',
+    title: 'See which news is new since you last looked',
+    highlights: [
+      'Latest news and News that matters now mark each story Lyra has read since you last opened that page, and say how many there are.',
+      'Only the times are kept, on your own device. Your first visit marks nothing.',
+    ],
+  },
+  {
+    version: '0.1221.0',
+    date: '2027-01-01',
+    title: 'The days behind a dot on a stock\'s chart',
+    highlights: [
+      'Press a numbered dot on How it is doing to see the closes two trading days before and after it.',
+      'It says when the news came out, and why a dot sits a day later when it does.',
+      'A day with no close at the source says so, and Lyra never says why a price moved.',
+    ],
+  },
+  {
+    version: '0.1220.0',
+    date: '2027-01-01',
+    title: 'Saved asks before it removes a name with a note',
+    highlights: [
+      'Removing a saved name that has a note now asks first, so your words are not lost by a slip.',
+      'A name with no note is still removed at once.',
+    ],
+  },
+  {
+    version: '0.1219.2',
+    date: '2027-01-01',
+    title: 'Terms of trade says why it can differ from the ABS',
+    highlights: [
+      'Terms of trade is worked out from an index the RBA rounds, so it can sit 0.1 from the ABS\'s own figure. Lyra now says so.',
+    ],
+  },
+  {
+    version: '0.1219.1',
+    date: '2027-01-01',
+    title: 'A stricter test for the company model',
+    highlights: [
+      'The model that looks for early winners now has to meet the pass line in its own written record, with a range, before it can be put forward.',
+      'It also has to do clearly better than simply picking the shares that swing the most.',
+      'If its probabilities turn out no better than the average, the nightly check now says it failed.',
+    ],
+  },
+  {
+    version: '0.1219.0',
+    date: '2027-01-01',
+    title: 'Who supplies whom, for 34 more stages',
+    highlights: [
+      'Supply chains now show a named supplier and customer for 34 more stages, each with its date, its source and what the source does not show.',
+    ],
+  },
+  {
+    version: '0.1218.9',
+    date: '2027-01-01',
+    title: 'Supply deals say when they are due',
+    highlights: [
+      'An agreed supply that is not shown as delivered now says when it is due, or that its source gives no period, where Lyra has checked.',
+    ],
+  },
+  {
+    version: '0.1218.8',
+    date: '2027-01-01',
+    title: 'A practice sale is saved whole',
+    highlights: [
+      'Selling all of a practice holding is now saved in one go, so a dropped connection can no longer leave it half sold.',
+    ],
+  },
+  {
+    version: '0.1218.7',
+    date: '2027-01-01',
+    title: 'A checked backer for American Superconductor',
+    highlights: [
+      'American Superconductor\'s page now names the US Navy as its backer, with the contract, its date and a link to the public record.',
+    ],
+  },
+  {
+    version: '0.1218.6',
+    date: '2027-01-01',
+    title: 'The Saved page builds again',
+    highlights: [
+      'Fixes a page setting that stopped the app from being built. Nothing on the page changes.',
+    ],
+  },
+  {
+    version: '0.1218.5',
+    date: '2027-01-01',
+    title: 'Try again reads as two words',
+    highlights: [
+      'The Try again button on a stock\'s price and on Small companies keeps the space before the words a screen reader adds.',
+    ],
+  },
+  {
+    version: '0.1218.4',
+    date: '2027-01-01',
+    title: 'Open what changed in a report straight from the filings list',
+    highlights: [
+      'A yearly or quarterly report that Lyra has set against last year’s now opens in Lyra, even when it has no summary.',
+      'Insider trades are read again from the SEC when the saved read is over 14 days old.',
+      'If the SEC does not answer, the older trades show the day they were read.',
+    ],
+  },
+  {
+    version: '0.1218.3',
+    date: '2027-01-01',
+    title: 'One set of words for a company and its theme',
+    highlights: [
+      'A company\'s tie to its theme now reads the same on the theme\'s page, in the supply chain and in Ask.',
+      'Where the research has its own note on a company, the supply chain and Ask now give that note too.',
+    ],
+  },
+  {
+    version: '0.1218.2',
+    date: '2027-01-01',
+    title: 'Capital news opens its source',
+    highlights: [
+      'Each piece of capital news, on Themes and inside a theme, now has a link that opens the page it was read from.',
+    ],
+  },
+  {
+    version: '0.1218.1',
+    date: '2027-01-01',
+    title: 'An undo that got no answer says so, and shows what really happened',
+    highlights: [
+      'If the connection drops while you undo a change Lyra made, Lyra reads your list again. A change that was undone is marked Undone. If it was not, Lyra says it could not confirm it and you can try again.',
+    ],
+  },
+  {
+    version: '0.1218.0',
+    date: '2027-01-01',
+    title: 'Search and add a holding with the keyboard alone',
+    highlights: [
+      'After you search for a stock with the keyboard, you land on its page instead of having to find your place again.',
+      'When you type a ticker and press Tab, you go straight to the next box. Use the arrow keys to pick a suggested name.',
+    ],
+  },
+  {
+    version: '0.1217.2',
+    date: '2027-01-01',
+    title: 'No fair flag without a figure',
+    highlights: [
+      'The stored valuation flag is now empty when a company has none of the figures it reads. It used to say fair.',
+      'An opened company on Company figures now says its amounts are in US dollars.',
+    ],
+  },
+  {
+    version: '0.1217.1',
+    date: '2027-01-01',
+    title: 'Updates and Radar agree on Solo',
+    highlights: [
+      'On Solo, the Open radar row on Updates now gives the number of strong setups Radar shows.',
+    ],
+  },
+  {
+    version: '0.1217.0',
+    date: '2027-01-01',
+    title: 'US figures keep their earlier readings',
+    highlights: [
+      'Lyra now keeps each reading of US inflation, core inflation and unemployment, so a later change no longer wipes out what was shown before.',
+      'When new US figures do not load, the Economy tab in Charts shows the last ones with the day they were read, or says they did not load.',
+      'The tab says when the US Bureau of Labor Statistics marks a figure preliminary or revised.',
+    ],
+  },
+  {
+    version: '0.1216.15',
+    date: '2027-01-01',
+    title: 'Open deals show their source',
+    highlights: [
+      'A small company\'s page now links to the source of a loan, grant or contract that is not agreed yet, as it does for agreed deals.',
+    ],
+  },
+  {
+    version: '0.1216.14',
+    date: '2027-01-01',
+    title: 'First and newest reads better in dark',
+    highlights: [
+      'On First and newest, a quarter with a figure that is not known now has a grey column you can see in dark.',
+    ],
+  },
+  {
+    version: '0.1216.13',
+    date: '2027-01-01',
+    title: 'Try again wherever a list\'s prices did not load',
+    highlights: [
+      'Calendar, company filings, investors\' filings, insider trades, new listings, contracts, supply chain, findings and the model\'s names now offer Try again when prices do not load. Before, you had to reload the page.',
+      'A score with nothing to compare it with now says Lyra has no score for the trading day before. It used to say there was no such day.',
+    ],
+  },
+  {
+    version: '0.1216.12',
+    date: '2027-01-01',
+    title: 'Ask starts with what changed',
+    highlights: [
+      'Ask about a stock and the first line now says what changed. Its score comes after that.',
+    ],
+  },
+  {
+    version: '0.1216.11',
+    date: '2027-01-01',
+    title: 'A slow price source no longer holds up a long list',
+    highlights: [
+      'The first visit after a close waits at most eight seconds more for newer prices. Any stock not read by then keeps its earlier price and day.',
+    ],
+  },
+  {
+    version: '0.1216.10',
+    date: '2027-01-01',
+    title: 'The first visit after a quiet spell shows the latest close',
+    highlights: [
+      'Prices and scores no longer start on an older day when nobody has opened Lyra since the last close. Before, the first visit could show last week\'s figures until you reloaded.',
+    ],
+  },
+  {
+    version: '0.1216.9',
+    date: '2027-01-01',
+    title: 'A price from mid-session is never scored as the close',
+    highlights: [
+      'Scores now come only from days that had finished when the price was read. A price kept from while the market was open can no longer pass for that day\'s close.',
+      'Home\'s setups card puts names level on the score, or on the rise, in A to Z order, as Radar does.',
+    ],
+  },
+  {
+    version: '0.1216.8',
+    date: '2027-01-01',
+    title: 'New evidence, a new page in Themes',
+    highlights: [
+      'Themes opens a new page that shows what came out in the last seven days, day by day.',
+      'See every theme draws one square for each company, so an old or missing source is easy to spot. It sorts by theme or by industry.',
+      'Tap a company for the source, the day it came out and when it is due another check.',
+    ],
+  },
+  {
+    version: '0.1216.7',
+    date: '2027-01-01',
+    title: 'Corrected insider trades',
+    highlights: [
+      'When an insider files a correction, the nightly scan no longer keeps the trade as it was first filed. It counts that filing as not checked.',
+    ],
+  },
+  {
+    version: '0.1216.6',
+    date: '2027-01-01',
+    title: 'Share grants named for more companies',
+    highlights: [
+      'Insider filings now name share grants, option exercises and tax withholding for the companies Lyra scans each night.',
+      'None of them is counted as a purchase or a sale.',
+    ],
+  },
+  {
+    version: '0.1216.5',
+    date: '2027-01-01',
+    title: 'Government backing means agreed money',
+    highlights: [
+      'A small company counts as government backed only when a deal is agreed. A notice, preliminary terms or a loan with conditions still to meet no longer counts.',
+      'Energy Fuels and Novonix keep the mark, now for a deal each has signed. Their government loans are still conditional, so each loan is listed as not agreed yet and counts for nothing.',
+      'A deal that is not agreed no longer adds to a company\'s theme score either, so Energy Fuels, Novonix and Oklo each score up to 2 points lower.',
+    ],
+  },
+  {
+    version: '0.1216.4',
+    date: '2027-01-01',
+    title: 'One price for each deal',
+    highlights: [
+      'The Cybersecurity page now gives what Google and Palo Alto Networks paid for Wiz and CyberArk when each deal finished, the same as capital news.',
+    ],
+  },
+  {
+    version: '0.1216.3',
+    date: '2027-01-01',
+    title: 'Every capital news row dated and sourced',
+    highlights: [
+      'All 71 capital news rows on Themes now rest on a named publication.',
+      'Nineteen had the first of the month in place of the real day, or were a day out. Each now has its real date.',
+      'SkyWater\'s US$16M was preliminary terms, not a final award, and American Superconductor\'s US$75M order was for Canada\'s navy, not the US Navy.',
+      'Google\'s purchase of Wiz, Palo Alto\'s of CyberArk and IonQ\'s of Oxford Ionics now show as finished.',
+      'The money now matches the source. Google paid US$29.5B for Wiz, Palo Alto paid US$21.1B for CyberArk, and the US$2.7B for making nuclear fuel was awarded in January 2026, not October 2024.',
+      'Each story keeps to what its source says, in shorter words.',
+    ],
+  },
+  {
+    version: '0.1216.2',
+    date: '2027-01-01',
+    title: 'Try again on lists whose prices did not load',
+    highlights: [
+      'When prices do not load on Small caps or Company figures, a Try again button now asks again on the spot. Before, you had to reload the page.',
+    ],
+  },
+  {
+    version: '0.1216.1',
+    date: '2027-01-01',
+    title: 'A grouped midday message, a shorter evening one, and safer sending',
+    highlights: [
+      'Midday groups the names you watch: near the level you set, up, down, and the rest, with a gap between groups.',
+      'In the full reads, each name\'s price starts its own line, so it is easy to find.',
+      'The evening message is shorter: three headlines, two filings, and watched names with nothing new are counted, not listed.',
+      'The AI Briefing page says when the evening AI briefing is paused.',
+      'A shared read that is more than three hours late is not sent, and the owner is told.',
+      'If a message is refused because you blocked the bot, a change you made in that moment is kept.',
+      'A chat set to scheduled briefings only no longer gets a second evening briefing, and that briefing is not sent during quiet hours.',
+      'If the database\'s reply is lost while a send slot is being kept, the slot is given back, so the next try can send.',
+      'The AI Briefing page says when an edition\'s research finished.',
+    ],
+  },
+  {
+    version: '0.1216.0',
+    date: '2027-01-01',
+    title: 'Ask keeps each company\'s figures with that company',
+    highlights: [
+      'When an answer compares companies, Ask now checks that each sales or earnings growth figure, and each score, belongs to the company it is written for. An answer that swaps them is held back.',
+      'Ask no longer mistakes a comparison such as "AMD\'s rose 22%" for a share price move, which could hold back a correct answer.',
+    ],
+  },
+  {
+    version: '0.1215.3',
+    date: '2027-01-01',
+    title: 'Tell a planned supply from a delivered one',
+    highlights: [
+      'Supply chains now says whether a supply was agreed, delivered or in use, and when it was due if the source says.',
+      'On the connections map, a deal reads as agreed to supply, never as a supply that happened.',
+    ],
+  },
+  {
+    version: '0.1215.2',
+    date: '2027-01-01',
+    title: 'One story counts once a day',
+    highlights: [
+      'In a company\'s count of stories by day, the same headline from several outlets now counts once. Every outlet that ran it is still listed',
+    ],
+  },
+  {
+    version: '0.1215.1',
+    date: '2027-01-01',
+    title: 'A warning before the shared store runs out',
+    highlights: [
+      'Lyra now keeps an estimate of how much of its shared store\'s monthly plan is used, so the release and nightly checks can warn at 80% instead of finding out when it stops.',
+    ],
+  },
+  {
+    version: '0.1215.0',
+    date: '2027-01-01',
+    title: 'See a stock against its industry',
+    highlights: [
+      'Where Lyra scans at least five other US companies in a stock\'s industry, its page now shows whether it moved with them or on its own: the companies stacked by how far each moved, with your stock ringed. With fewer, it says so.',
+      'One tap compares it with the middle company and each of the others, over a month, three months or a year. Radar has the same tap when you open a name.',
+      'Compare can now open with that stock already chosen.',
+    ],
+  },
+  {
+    version: '0.1214.6',
+    date: '2027-01-01',
+    title: 'Small company scores skip a missing day',
+    highlights: [
+      'A small company\'s research score no longer gains points from a score change when a trading day is missing between the two scores.',
+    ],
+  },
+  {
+    version: '0.1214.5',
+    date: '2027-01-01',
+    title: 'Ask gives the same reasons for a score change',
+    highlights: [
+      'Ask Lyra why a score changed and it names the parts that moved, with the two days, as the stock\'s own page does.',
+      'When two scores are not from trading days in a row, Ask says they are not compared.',
+    ],
+  },
+  {
+    version: '0.1214.4',
+    date: '2027-01-01',
+    title: 'No score change shown across a missing day',
+    highlights: [
+      'On your watchlist, holdings and Compare, a score change is left out when a trading day is missing between the two scores.',
+      'A name is called new above the strong line only when the two scores are one trading day apart.',
+    ],
+  },
+  {
+    version: '0.1214.3',
+    date: '2027-01-01',
+    title: 'See why a score changed',
+    highlights: [
+      'Open What changed in the score to see which parts gained points, which lost points and which stayed the same, with the reading behind each one.',
+      'When two scores cannot be compared fairly, Lyra now says why.',
+      'Strategy rules lists what earns each point.',
+      'The daily brief names the parts behind a change in score.',
+    ],
+  },
+  {
+    version: '0.1214.2',
+    date: '2027-01-01',
+    title: 'No score change across a missed scan day',
+    highlights: [
+      'When a score comes from the scan and a trading day was missed since the scan before, lists say "not compared" in place of a change.',
+    ],
+  },
+  {
+    version: '0.1214.1',
+    date: '2027-01-01',
+    title: 'The average scanned stock',
+    highlights: [
+      'From 18 January 2027, the average scanned stock on How past signals did also counts companies that have since left Lyra\'s list, wherever their price is on record. Results before that day are still measured the way they are now.',
+    ],
+  },
+  {
+    version: '0.1214.0',
+    date: '2027-01-01',
+    title: 'Save a question and see what is new',
+    highlights: [
+      'Save a question about a company, and Lyra shows the filings and headlines found since.',
+      'You sort each one: it backs your question, weakens it or neither. A timeline shows them by day.',
+      'Set a price or a score that would weaken it, and archive the question with how it turned out.',
+    ],
+  },
+  {
+    version: '0.1213.2',
+    date: '2027-01-01',
+    title: 'Radar sorts the whole list by company size',
+    highlights: [
+      'Company size and My sizes first now know the size of every name on Radar. On a long list, only the first 40 by ticker had one.',
+      'Both now say that level names go by the score, then A to Z.',
+    ],
+  },
+  {
+    version: '0.1213.1',
+    date: '2027-01-01',
+    title: 'Radar keeps its daily scores',
+    highlights: [
+      'Lyra is ready to keep the score behind Radar\'s list after every New York session, so a past list is not lost. It starts once its new table is switched on, and no page shows a past list yet.',
+    ],
+  },
+  {
+    version: '0.1213.0',
+    date: '2027-01-01',
+    title: 'Say why, then see if you were right',
+    highlights: [
+      'Trying an idea with pretend money now has three quick questions you can skip: why this one, what would prove you wrong, and when to look again.',
+      'Did it pay? puts your reason beside what happened, and asks what you would change.',
+      'Practice review shows your finished practice trades together, and your trade log shows when you practised a stock first.',
+    ],
+  },
+  {
+    version: '0.1212.0',
+    date: '2027-01-01',
+    title: 'Pretend trades from the evening message count',
+    highlights: [
+      'A pretend trade you start from the evening goal message now shows in Track Record, with where it came from',
+      'One you start from Ask\'s practice card shows there too, and says it came from Ask',
+      'The form it opens starts on a number of shares your pretend money can buy, up to 10',
+      'When not even one share fits, it says so and shows what one costs',
+    ],
+  },
+  {
+    version: '0.1211.6',
+    date: '2027-01-01',
+    title: 'Ask\'s practice trade fits your pretend money',
+    highlights: [
+      'Ask\'s practice card now fills in as many shares as your pretend money can buy, up to 10.',
+      'When not even one share fits, Ask says so.',
+    ],
+  },
+  {
+    version: '0.1211.5',
+    date: '2027-01-01',
+    title: 'Older story counts named plainly',
+    highlights: [
+      'Most talked about now says when a company has only an older count, instead of saying it has none.',
+    ],
+  },
+  {
+    version: '0.1211.4',
+    date: '2027-01-01',
+    title: 'Newer sources for 22 companies',
+    highlights: [
+      '22 companies in Themes now rest on something published in 2026. Their old sources were from 2023 to 2025.',
+      'Perpetua Resources, for example, had a letter of interest from a US government bank. The bank\'s board has since approved the loan, though the final agreements were still being written.',
+      'Iridium is no longer listed in Themes. Rocket Lab bought it on 17 December 2026 and its shares no longer trade.',
+    ],
+  },
+  {
+    version: '0.1211.3',
+    date: '2027-01-01',
+    title: 'Lists say so when no price could be read',
+    highlights: [
+      'When no company on a list has a price because the read failed, the list now says so. Before, some lists just left the prices out.',
+    ],
+  },
+  {
+    version: '0.1211.2',
+    date: '2027-01-01',
+    title: 'When a company\'s news is behind',
+    highlights: [
+      'If Lyra could not read all of a company\'s latest news, In the news on its page says when it last read all of it.',
+      'When Latest news leaves a report out, it names the company, and My names shows only yours.',
+    ],
+  },
+  {
+    version: '0.1211.1',
+    date: '2027-01-01',
+    title: 'Who supplies whom',
+    highlights: [
+      'Supply chains now have 15 more records of who supplies whom, each with its date, its source and what the source does not show.',
+    ],
+  },
+  {
+    version: '0.1211.0',
+    date: '2027-01-01',
+    title: 'The Emerging Winner page says its lead over volatility isn\'t clear',
+    highlights: [
+      'The model scored 1.69x and picking by volatility alone scored 1.40x. The page now says that gap could be chance.',
+    ],
+  },
+  {
+    version: '0.1210.1',
+    date: '2027-01-01',
+    title: 'The daily read says nothing of change after a missed day',
+    highlights: [
+      'When most stocks were not scanned the day before, the daily read no longer lists the few that were as what changed.',
+      'It also no longer says setups held steady, or that no names joined them, when there was nothing to compare with.',
+    ],
+  },
+  {
+    version: '0.1210.0',
+    date: '2027-01-01',
+    title: 'Who makes, buys and hedges each material',
+    highlights: [
+      'Commodities opens with one board: who makes, buys or hedges each of the ten materials, or what is not known yet.',
+      'Open a material to see its makers above and its buyers below. Press a company for what its own page says, and a link to it.',
+      'A padlock shows only where a page says a price is fixed ahead for that material, or a lowest price is set.',
+      'A link shows only after two separate checks have opened its page, so the board starts with four makers. Buyers and hedges are not shown yet, and the page says so.',
+    ],
+  },
+  {
+    version: '0.1209.22',
+    date: '2027-01-01',
+    title: 'Home and company pages follow your text size',
+    highlights: [
+      'If you set larger text on your iPhone or in your browser, Home and each company\'s page now use it.',
+      'The other pages will follow.',
+    ],
+  },
+  {
+    version: '0.1209.21',
+    date: '2027-01-01',
+    title: 'Radar, Portfolio and the watchlist follow your text size',
+    highlights: [
+      'If you set larger text on your iPhone or in your browser, Radar, Portfolio and the watchlist now use it too.',
+      'At a larger size, the watchlist\'s add form and Radar\'s short lists stack, so nothing is squeezed.',
+    ],
+  },
+  {
+    version: '0.1209.20',
+    date: '2027-01-01',
+    title: 'One headline, one row in News that matters',
+    highlights: [
+      'News that matters shows a headline several outlets ran once, with the other outlets one tap down.',
+      'It says when it holds only the newest stories, and names any report it leaves out.',
+    ],
+  },
+  {
+    version: '0.1209.19',
+    date: '2027-01-01',
+    title: 'A holding\'s score line respects a missed trading day',
+    highlights: [
+      'When there is no score for the trading day before, the line under a holding now says it is not compared. It used to say the score was rising or slipping.',
+    ],
+  },
+  {
+    version: '0.1209.18',
+    date: '2027-01-01',
+    title: 'Fairer practice results',
+    highlights: [
+      'When a waiting practice order trades as the market opens, its result is now compared with the index fund\'s opening price that day, not its close.',
+    ],
+  },
+  {
+    version: '0.1209.17',
+    date: '2027-01-01',
+    title: 'The full read no longer compares across a missed trading day',
+    highlights: [
+      'If Lyra missed a trading day, the full read no longer shows a score change or price move that covers several days as if it were one.',
+      'A name with a price but no scan from the day before now says "Not compared", not "No price".',
+    ],
+  },
+  {
+    version: '0.1209.16',
+    date: '2027-01-01',
+    title: 'See when a company changed a figure after reporting it',
+    highlights: [
+      'When a company later changes a quarter\'s sales or profit, How it makes money now says so and shows both amounts.',
+      'A new page, First and newest, sets the last eight quarters as first reported beside the newest figure, with the day of each report and a link to it.',
+      'Where only one of the two is known, the page says Not known and never fills the gap with the other figure.',
+    ],
+  },
+  {
+    version: '0.1209.15',
+    date: '2027-01-01',
+    title: 'A corrected insider trade is no longer shown as first filed',
+    highlights: [
+      'When a company insider corrects a trade with SEC, the first version is held back and the page says that form was not checked.',
+    ],
+  },
+  {
+    version: '0.1209.14',
+    date: '2027-01-01',
+    title: 'See what a company changed in its report since last year',
+    highlights: [
+      'A yearly or quarterly report\'s page shows how many of its parts have new words since the same report a year before.',
+      'Open a part to read the words then and now, each with its link to the SEC.',
+    ],
+  },
+  {
+    version: '0.1209.13',
+    date: '2027-01-01',
+    title: 'Rankings can be tested on what was known',
+    highlights: [
+      'Lyra can now keep the nine figures behind its company ranking for each day. Nothing in the app changes, and nothing is kept until it is switched on.',
+    ],
+  },
+  {
+    version: '0.1209.12',
+    date: '2027-01-01',
+    title: 'A daily job to keep the ranking\'s factors',
+    highlights: [
+      'Behind the scenes, a daily job can now keep each company\'s nine ranking factors after the US close. Nothing in the app changes, and it stays off until it is switched on.',
+      'Nothing is kept from a scan that failed or covered only some companies, and a day once kept is never changed.',
+    ],
+  },
+  {
+    version: '0.1209.11',
+    date: '2027-01-01',
+    title: 'A company\'s place says when it may change',
+    highlights: [
+      'When a kind of evidence did not load, the page says the company\'s place can change once it does.',
+      'The biggest fall is now measured over 180 days, so a share split is never read as a crash.',
+      'News is counted over 10 days, which is how long Lyra keeps headlines. The page said 30.',
+    ],
+  },
+  {
+    version: '0.1209.10',
+    date: '2027-01-01',
+    title: 'Company debt is the whole debt, or it says not known',
+    highlights: [
+      'Oracle, Snowflake, ServiceNow, Cadence, Datadog, Palo Alto Networks, Zscaler, Applied Digital, Fluence and Camtek now show their long-term debt. It was missing.',
+      'Marriott showed US$23 million of debt. It owes US$16.1 billion, and now says so.',
+      'Qualcomm, NXP, Tesla, Netflix and PayPal showed only the part due after a year. They now show all of it.',
+      'A bank is no longer marked down for its debt or spare cash: it borrows to lend, so those two checks are left out.',
+      'When a filing does not make clear that a figure is the whole debt, Lyra says it is not known.',
+    ],
+  },
+  {
+    version: '0.1209.9',
+    date: '2027-01-01',
+    title: 'The daily read no longer compares across a missed day',
+    highlights: [
+      'If Lyra missed a trading day, the daily read says how setups stand now and leaves out what changed, instead of calling an older score the previous close.',
+    ],
+  },
+  {
+    version: '0.1209.8',
+    date: '2027-01-01',
+    title: 'Credit growth matches the RBA',
+    highlights: [
+      'Credit growth on Economy is now the total the RBA leads with each month. It was a wider one, up to 0.1 higher.',
+    ],
+  },
+  {
+    version: '0.1209.7',
+    date: '2027-01-01',
+    title: 'Try again when a price chart does not load',
+    highlights: [
+      'On Radar, Themes, Small caps, Fundamentals, Filings and Insider trades, a price that could not be read now has a Try again button.',
+      'On a company page, going back to a chart shows the range you had chosen straight away.',
+    ],
+  },
+  {
+    version: '0.1209.6',
+    date: '2027-01-01',
+    title: 'The evening AI briefing no longer counts a missed copy as sent',
+    highlights: [
+      'When the first try of the evening reached nobody, the second try is now reported as a problem, not as already sent. The edition still shows on the AI Briefing page.',
+    ],
+  },
+  {
+    version: '0.1209.5',
+    date: '2027-01-01',
+    title: 'Evening messages: late runs are reported and the AI briefing is not marked failed by mistake',
+    highlights: [
+      'If you choose scheduled briefings only and nobody else is due the AI briefing, it still shows on its page and is not marked as failed.',
+      'An evening message whose run starts after midnight is reported as too late, not too early.',
+      'The AI Briefing page keeps the time the research finished, even when that edition is sent again.',
+    ],
+  },
+  {
+    version: '0.1209.4',
+    date: '2027-01-01',
+    title: 'Ask dates a company\'s place in a theme',
+    highlights: [
+      'When Ask uses a company\'s place in a theme, it is now given the source, its date and any open question.',
+      'A place with no dated source is marked as Lyra\'s own view.',
+    ],
+  },
+  {
+    version: '0.1209.3',
+    date: '2027-01-01',
+    title: 'Ask puts a wrong count right when you are signed in',
+    highlights: [
+      'Ask now knows how many scanned companies rose and fell, and on which day.',
+      'If you say every company rose and they did not, Ask gives you the real count.',
+      'A question such as "Did all 99 rise?" is answered as a question.',
+    ],
+  },
+  {
+    version: '0.1209.2',
+    date: '2027-01-01',
+    title: 'Ask names every company it left out',
+    highlights: [
+      'Name seven or more companies in one question and Ask now says which ones it did not read, instead of dropping the last ones.',
+    ],
+  },
+  {
+    version: '0.1209.1',
+    date: '2027-01-01',
+    title: 'Ask gives the other side',
+    highlights: [
+      'Ask how one company is doing and, when Lyra holds a record of what goes the other way, the answer says so and what to check next',
+      'Both come from stored records with their dates. A quick question still gets a quick answer',
+    ],
+  },
+  {
+    version: '0.1209.0',
+    date: '2027-01-01',
+    title: 'An alert is no longer lost or repeated if Lyra stops while sending it',
+    highlights: [
+      'An alert that was never sent goes out within a day.',
+      'One that may already have reached you is not sent again. Messages says it may not have arrived.',
+    ],
+  },
+  {
+    version: '0.1208.5',
+    date: '2027-01-01',
+    title: 'Impossible prices never reach a score',
+    highlights: [
+      'A company you added yourself, and the daily scores, now refuse a set of prices holding one that cannot be right. The last good score stays, under its own date.',
+    ],
+  },
+  {
+    version: '0.1208.4',
+    date: '2027-01-01',
+    title: 'Ask says when a bottleneck was scored',
+    highlights: [
+      'When Ask gives a supply chain bottleneck score, it says Lyra scored it by hand in June 2026, so it is not read as today\'s.',
+      'The supply chain line behind an answer shows its month too.',
+    ],
+  },
+  {
+    version: '0.1208.3',
+    date: '2027-01-01',
+    title: 'Ask starts with the company you asked about',
+    highlights: [
+      'Ask when a company next reports and its own date comes first, up to five weeks ahead.',
+      'Ask names a share grant or an option exercise as that, never as a purchase.',
+    ],
+  },
+  {
+    version: '0.1208.2',
+    date: '2027-01-01',
+    title: 'Varonis is shown as bought',
+    highlights: [
+      'Proofpoint bought Varonis on 28 Dec 2026. Its page now says so, with the source, and shows no old price.',
+    ],
+  },
+  {
+    version: '0.1208.1',
+    date: '2027-01-01',
+    title: 'Lyra tells you when a company has gone',
+    highlights: [
+      'If a company you hold or watch was bought or changed its ticker, Home tells you once, with the source.',
+      'Its row on your watchlist and in Practice says what happened, instead of saying a price is coming.',
+      'The calendar no longer shows results days for companies that have left the market.',
+    ],
+  },
+  {
+    version: '0.1208.0',
+    date: '2027-01-01',
+    title: 'Saved says when a company was bought or changed its ticker',
+    highlights: [
+      'A saved company that was bought or now trades under a new ticker says what happened, with the day and the source.',
+      'Where there is a new ticker, you can open it from Saved. What you saved stays as it was.',
+    ],
+  },
+  {
+    version: '0.1207.5',
+    date: '2027-01-01',
+    title: 'Skip price crossings from before you set a level',
+    highlights: [
+      'For dated alerts, Lyra checks when the price bar closed. If you set or change a level during the hour, the next close can still trigger an alert.',
+      'Lyra uses the ASX calendar to compare prices across holidays and early closes. If a trading hour is missing or the date is outside the calendar, it skips that comparison.',
+    ],
+  },
+  {
+    version: '0.1207.4',
+    date: '2027-01-01',
+    title: 'Ask no longer risks saving a holding twice',
+    highlights: [
+      'If the connection drops while Ask adds a holding or logs a trade, it now asks you to check first, instead of saying nothing changed and offering to send it again.',
+    ],
+  },
+  {
+    version: '0.1207.3',
+    date: '2027-01-01',
+    title: 'Ask reads three companies at once',
+    highlights: [
+      'Ask about three companies together and each gets its own accounts, news and filings.',
+      'Name more and Ask says which it did not read.',
+    ],
+  },
+  {
+    version: '0.1207.2',
+    date: '2027-01-01',
+    title: 'New evidence across every theme',
+    highlights: [
+      'Lyra can now read what came out this week, what is due a check and what is still open across every theme at once. No screen shows it yet.',
+      'GE Vernova, Apple and Arista have clearer places in their themes.',
+    ],
+  },
+  {
+    version: '0.1207.1',
+    date: '2027-01-01',
+    title: 'A check on which headlines are one story',
+    highlights: [
+      'The rule that joins copies of one headline is now tested on 100 made-up pairs whenever it changes.',
+    ],
+  },
+  {
+    version: '0.1207.0',
+    date: '2027-01-01',
+    title: 'Ask says which period a growth figure covers',
+    highlights: [
+      'One company can have two sales growth figures: one for its last full year, one for the last 12 months. Ask\'s evidence now names the period beside each, so they no longer look like a contradiction.',
+    ],
+  },
+  {
+    version: '0.1206.4',
+    date: '2027-01-01',
+    title: 'Which price came first',
+    highlights: [
+      'If a share\'s price has changed since your goal card showed it, the practice sheet now says whether it is another read of the same close or a price from another time that day.',
+    ],
+  },
+  {
+    version: '0.1206.3',
+    date: '2027-01-01',
+    title: 'News that says what it left out',
+    highlights: [
+      'One story that cannot be saved no longer holds up the news counts of every other company.',
+      'In the news on a stock\'s page shows a headline once, with the other outlets that ran it one tap down.',
+      'In Latest news, a story about several companies now shows under My names if you have any of them.',
+      'When a correction and the story it corrects carry the same time, Lyra shows neither, says so, and links to the publisher.',
+      'Latest news says when it holds only the newest stories.',
+    ],
+  },
+  {
+    version: '0.1206.2',
+    date: '2027-01-01',
+    title: 'Home says when a busy day\'s news was cut short',
+    highlights: [
+      'Today\'s market story on Home now says when a day held more headlines than Lyra reads, so an earlier story can be missing.',
+    ],
+  },
+  {
+    version: '0.1206.1',
+    date: '2027-01-01',
+    title: 'Ask never says it saved something before you confirm it',
+    highlights: [
+      'If an answer from Ask says it logged a trade, set an alert or saved a change, Lyra now puts the truth in its place: nothing changes until you confirm it on a card.',
+      'When there is a card to confirm, the answer says nothing is saved yet.',
+    ],
+  },
+  {
+    version: '0.1206.0',
+    date: '2027-01-01',
+    title: 'Messages no longer compare scores across a missed day',
+    highlights: [
+      'If Lyra missed a trading day, a setup alert no longer gives the score\'s change, and no jump alert is sent.',
+      'The daily digest leaves that change out too.',
+      'A new strong setup is still told.',
+    ],
+  },
+  {
+    version: '0.1205.4',
+    date: '2027-01-01',
+    title: 'Two share classes count as one company',
+    highlights: [
+      'If you hold both GOOGL and GOOG, Portfolio now shows them as one part of your money, named by both.',
+      'Two classes of one company are no longer described as holdings with something in common.',
+    ],
+  },
+  {
+    version: '0.1205.3',
+    date: '2027-01-01',
+    title: 'Fund filings say when holdings were added later',
+    highlights: [
+      'When a fund files again to add holdings to a quarter, its page now says so and links to that filing, instead of leaving it out silently.',
+    ],
+  },
+  {
+    version: '0.1205.2',
+    date: '2027-01-01',
+    title: 'Companies you add yourself follow the same price rule',
+    highlights: [
+      'A US company you added yourself is no longer scored on an old price once the market has traded without it.',
+    ],
+  },
+  {
+    version: '0.1205.1',
+    date: '2027-01-01',
+    title: 'Part sales against the index',
+    highlights: [
+      'Sell some of a practice buy and its page now shows what those shares made, beside an index fund over the same days.',
+      'If Lyra cannot check whether a practice sale was saved, it says so, and never that nothing was sold.',
+    ],
+  },
+  {
+    version: '0.1205.0',
+    date: '2027-01-01',
+    title: 'Ask checks more of the prices it gives you',
+    highlights: [
+      'Ask now checks a closing price or the day\'s rise or fall when it uses a company\'s short name, such as Micron, and when it names two companies in one sentence. A wrong one is held back.',
+      'A move before or after the trading day is no longer mistaken for the day\'s own move.',
+    ],
+  },
+  {
+    version: '0.1204.0',
+    date: '2027-01-01',
+    title: 'How much Lyra has read about a company',
+    highlights: [
+      'A company\'s page now shows how much evidence is behind its place: points out of 100 for the next six months, and what is missing.',
+      'One tap opens all nine kinds of evidence, each with its source and date or why it is missing, for recovery, six months and three years.',
+      'Every company is ranked with its points beside its place, and the page says it is too early to say the ranking works.',
+    ],
+  },
+  {
+    version: '0.1203.5',
+    date: '2027-01-01',
+    title: 'Capital news corrected and sourced',
+    highlights: [
+      'Fifteen capital news rows had a wrong date, amount or name, or no source we could find. Each now links to a published release or filing.',
+      'Rocket Lab\'s US$515M contract, for example, is from January 2024. We had listed it as March 2026.',
+    ],
+  },
+  {
+    version: '0.1203.4',
+    date: '2027-01-01',
+    title: 'Plain words for the ranking\'s test',
+    highlights: [
+      'What Lyra may say about its new company ranking is written before any result, starting with: it is too early to say it works',
+      'The rule for taking a model off the page is written down before its first real reading',
+      'The Models page no longer says the Emerging Winner engine has scored no real company, once it has',
+    ],
+  },
+  {
+    version: '0.1203.3',
+    date: '2027-01-01',
+    title: 'Insider awards, exercises and gifts are named',
+    highlights: [
+      'A company’s insider trades now also list what was awarded, exercised, withheld for tax or given away, kept apart from purchases and sales.',
+    ],
+  },
+  {
+    version: '0.1203.2',
+    date: '2027-01-01',
+    title: 'Company accounts: checked against 30 real company years',
+    highlights: [
+      'Sales, growth, margins, profit, cash and share counts for 30 real company years now have to match what the companies printed, before any release.',
+      'When a company later changes a past year\'s figures, Lyra keeps what it said first beside the new ones. No screen shows this yet.',
+    ],
+  },
+  {
+    version: '0.1203.1',
+    date: '2027-01-01',
+    title: 'Older company reports are found again',
+    highlights: [
+      'For a company that files with the SEC very often, Lyra now reads the older part of its filing list too, so an amendment or last year’s report is no longer missed.',
+    ],
+  },
+  {
+    version: '0.1203.0',
+    date: '2027-01-01',
+    title: 'US inflation and unemployment on Charts',
+    highlights: [
+      'The Economy tab now draws US inflation, core inflation and unemployment, read from the US Bureau of Labor Statistics once a day.',
+      'A month the Bureau never published is left out, not estimated.',
+      'The notes under the example charts now say what each figure is, and no longer hint at what it means for shares.',
+    ],
+  },
+  {
+    version: '0.1202.0',
+    date: '2027-01-01',
+    title: 'Ask can rank every company Lyra scans',
+    highlights: [
+      'Ask Lyra to rank the companies for a recovery, over six months or over three years, and it places every scanned company on nine measured factors.',
+      'Ask where one company ranks to see its place in each view, with the figure, the source and the day behind every factor.',
+      'Every ranking names the source and day of its figures, says how much was measured and what was not, and that the weights are untested: it is research, not advice.',
+      'A ranking question about which company to buy, or which will return most, is refused, and one about another measure or a company Lyra does not scan is told so plainly instead of being given the list.',
+    ],
+  },
+  {
+    version: '0.1201.4',
+    date: '2027-01-01',
+    title: 'A commodity price keeps its first close when it is corrected',
+    highlights: [
+      'When a commodity\'s closing price is corrected later, an earlier view shows the price as it was first read.',
+      'Prices on the page today are read exactly as before.',
+    ],
+  },
+  {
+    version: '0.1201.3',
+    date: '2027-01-01',
+    title: 'Steadier loading and clearer labels',
+    highlights: [
+      'Track Record, Lyra on Telegram and Appearance keep their shape while they load.',
+      'The test page says its marks are questions passed.',
+      'On Account, someone signed out is offered a free account once.',
+      'A screen reader reads the words and skips the small pictures beside them.',
+    ],
+  },
+  {
+    version: '0.1201.2',
+    date: '2027-01-01',
+    title: 'Practice sales answer once',
+    highlights: [
+      'If you sell some of your practice shares and the answer is lost, Lyra now finds that sale and shows it, and never sells twice.',
+      'A practice buy you sell in full as part of a smaller sale now keeps its index comparison.',
+      'Practice orders list only the checks Lyra really makes.',
+    ],
+  },
+  {
+    version: '0.1201.1',
+    date: '2027-01-01',
+    title: 'Company charts mark results on the right trading day',
+    highlights: [
+      'Results and company filings now have a numbered dot on the price chart. Results sit where they were announced, not where the full report came later. After the close means the next trading day, and the dot says so.',
+      'Open a dot and Lyra links its source. For results, that is the company\'s own notice of the day. Going there and back keeps the range you chose.',
+      'The arrow keys now move between a chart\'s ranges.',
+    ],
+  },
+  {
+    version: '0.1201.0',
+    date: '2027-01-01',
+    title: 'Prices that stopped arriving are said to be old',
+    highlights: [
+      'A company whose price stopped after the market traded on is no longer scored, or counted as up to date.',
+      'A page you leave open now keeps its scan time right, and reads the newest scan again once yours is old.',
+      'Stored data says how many companies are not up to date.',
+    ],
+  },
+  {
+    version: '0.1200.11',
+    date: '2027-01-01',
+    title: 'Company figures: old, missing and changed numbers no longer pass as current',
+    highlights: [
+      'A company\'s P/E is always the same kind of P/E. When that one is missing or zero, Lyra no longer puts another kind in its place.',
+      'Market cap and price ratios on a company\'s page are left out once the last read is more than a week old, and the page says why. Growth and margins stay, with their date.',
+      'A company whose accounts have not been read for a week, or whose last full year is too old, is no longer ranked on Company figures.',
+      'On Data, a loss is never marked cheap, and the Rule of 40 is blank when free cash flow is not known. It used to show sales growth alone.',
+    ],
+  },
+  {
+    version: '0.1200.10',
+    date: '2027-01-01',
+    title: 'Supply links say who supplies whom, and when nothing proves it',
+    highlights: [
+      'Who supplies whom is now called Supply chains, because most of that page shows roles and not contracts.',
+      'The connections map\'s list says which way each supply runs.',
+      'A supply link with no record behind it says No source, unverified.',
+      'A supply link with a record says the day of its newest record.',
+    ],
+  },
+  {
+    version: '0.1200.9',
+    date: '2027-01-01',
+    title: 'Clearer answers when a save is cut off',
+    highlights: [
+      'If the connection drops while you add, import or remove a holding, Lyra looks for it and tells you what it found, or asks you to check, instead of saying it was not saved.',
+      'After a cut-off import, one press shows your holdings, and choosing Save again never adds a share twice.',
+      'When setup asks what you own and the connection drops, pressing the button again never adds the holding twice.',
+      'Your goal no longer says ahead or behind when no cash balance is saved, or when a holding could not be added up.',
+      'Set a goal says when the amount it fills in is your shares only, and never fills in 0 because no holding had a price.',
+      'By theme always shows the part of your money in no theme, and says how much is counted in more than one.',
+    ],
+  },
+  {
+    version: '0.1200.8',
+    date: '2027-01-01',
+    title: 'A fair test for the new company ranking',
+    highlights: [
+      'The rule for testing the research ranking is set before any result is read. It compares the highest ranked companies with the average one and an index fund.',
+      'The test says too early until enough separate periods have passed. Nothing in the app shows the ranking yet.',
+      'The Emerging Winner check now waits a full year before it counts a pick, and counts each company once in that year.',
+    ],
+  },
+  {
+    version: '0.1200.7',
+    date: '2027-01-01',
+    title: 'Contract amounts say what they are',
+    highlights: [
+      'Government contracts now says its figures are the money committed so far, and that a full contract can be larger.',
+      'An opened contract shows when its work is due to end, and one lasting over a year is no longer set against a single year of sales.',
+      'Each company\'s contract total now says which contracts it covers, and that a subsidiary under another name is not counted.',
+      'A company page no longer lists one contract twice when its record changed.',
+    ],
+  },
+  {
+    version: '0.1200.6',
+    date: '2027-01-01',
+    title: 'Old alerts stay quiet, and a moved level is heard',
+    highlights: [
+      'A price that closes exactly on your level now counts as reaching it, and the alert says so.',
+      'An Australian share that crosses your level at the open is no longer missed because it also crossed the day before.',
+      'If you move a price level, an alert about the old level no longer keeps the new one quiet.',
+      'An alert still held a day after your quiet hours end is no longer sent, and muting a name also ends its held alerts.',
+      'If adding a name gets no answer, Lyra says so and keeps what you typed.',
+    ],
+  },
+  {
+    version: '0.1200.5',
+    date: '2027-01-01',
+    title: 'Sourced company roles in every theme',
+    highlights: [
+      'Open a theme to see what it covers, what it leaves out and other names for it.',
+      'Each company\'s place in a theme now shows its dated source and when that is due another check, or says it is Lyra\'s own view.',
+      'One rule now decides whether a company works in a theme, supplies it or gains from it, and 23 labels were corrected.',
+      'The evidence row shows new company sources from the last seven days and any open questions.',
+      'Corrected Furukawa Electric\'s role in fusion, moved Amprius to defence and drones, and took Varonis off the list after its sale closed.',
+    ],
+  },
+  {
+    version: '0.1200.4',
+    date: '2027-01-01',
+    title: 'Economy figures remember what they said before a revision',
+    highlights: [
+      'When the ABS, the RBA or the IMF revises a figure, Lyra now keeps the earlier reading with the day it was read.',
+      'What this measures now says if the ABS marks a figure preliminary or revised, and the day of the RBA table it came from.',
+      'The inflation link opens the ABS release the monthly figures are published in.',
+      'A material\'s page now says Lyra has not read whether each company makes, buys or hedges it.',
+    ],
+  },
+  {
+    version: '0.1200.3',
+    date: '2027-01-01',
+    title: 'See how Radar\'s list is ordered',
+    highlights: [
+      'Radar now says which score its list is ordered by, and that names level on the score go A to Z.',
+      'Up the list shows how many names were ranked. For each name that joined, left or moved three places or more, it shows the score before and after.',
+    ],
+  },
+  {
+    version: '0.1200.2',
+    date: '2027-01-01',
+    title: 'Nine measured factors for every scanned company',
+    highlights: [
+      'Behind the scenes, Lyra can now place each scanned company on nine factors from what it already stores, each with its source\'s own day.',
+      'A factor with nothing behind it says why, and never counts as nought.',
+    ],
+  },
+  {
+    version: '0.1200.1',
+    date: '2027-01-01',
+    title: 'Amended SEC filings are told apart',
+    highlights: [
+      'An insider trade said again in an amended form is counted once, and the page says a form was not checked.',
+      'A filing that was amended later says so on its summary, with a link to the amendment.',
+      'When a summary cannot be read, the page says that and not that there is none.',
+    ],
+  },
+  {
+    version: '0.1200.0',
+    date: '2027-01-01',
+    title: 'Saved names are kept for each account',
+    highlights: [
+      'Each account on a device has its own saved names and notes, and so does the copy you download.',
+      'If a save, a note or a removal is not stored, Lyra says so and you can try again.',
+      'If your saved names cannot be read, Lyra says so and leaves them as they were.',
+    ],
+  },
+  {
+    version: '0.1199.2',
+    date: '2027-01-01',
+    title: 'Counts that say what they cover',
+    highlights: [
+      'Updates now says how many of the listed names its read covers, such as 62 of 99, so it can be set beside Radar.',
+      'Open the Movers strip on Radar to see which companies\' moves could not be read.',
+      'Most talked about counts the same headline from several outlets within 6 hours as one story. A company with only an older count is left out, and the card says how many were.',
+      'A story whose tone is not known is no longer marked as neutral.',
+    ],
+  },
+  {
+    version: '0.1199.1',
+    date: '2027-01-01',
+    title: 'Clearer dates for SEC filings',
+    highlights: [
+      'Recent filings keep their SEC filing day even when the acceptance time is missing or invalid. Saved lists use the same date checks.',
+    ],
+  },
+  {
+    version: '0.1199.0',
+    date: '2027-01-01',
+    title: 'Portfolio imports and progress on Home',
+    highlights: [
+      'Home shows what your priced shares are worth. If your cash balance, a price or an exchange rate is missing, it waits to say how far ahead or behind you are. A saved zero counts.',
+      'If Lyra can\'t confirm an import, it asks you to check the holding before trying again.',
+    ],
+  },
+  {
+    version: '0.1198.1',
+    date: '2027-01-01',
+    title: 'Shorter briefings and clearer market comparisons',
+    highlights: [
+      'Holdings share a date when their prices come from the same day. Benchmarks appear on separate lines.',
+      'You can retry a failed holdings read without saving your edits.',
+      'Radar explains which stocks it can compare across five closes. Partial insider filings no longer imply a complete total.',
+      'News checks distinguish missing articles from changed publication dates and retry incomplete reads.',
+    ],
+  },
+  {
+    version: '0.1198.0',
+    date: '2027-01-01',
+    title: 'Clearer imports and more control in practice',
+    highlights: [
+      'Before you save a statement, Lyra flags sales with no matching purchase. You can keep them and add the purchase history later. Until then they stay out of gains and tax estimates.',
+      'In practice, you can choose how many shares to sell at the latest price. Lyra uses the oldest purchases first and charges one sale fee.',
+      'Returning to Radar takes you back to the company you opened.',
+    ],
+  },
+  {
+    version: '0.1197.20',
+    date: '2027-01-01',
+    title: 'Commodity dates',
+    highlights: [
+      'Commodity prices and daily moves now ignore closes dated after the day you check them.',
+    ],
+  },
+  {
+    version: '0.1197.19',
+    date: '2027-01-01',
+    title: 'More reliable filing dates',
+    highlights: [
+      'Recent company filings now use the same date checks as the report index, even when you open a saved list.',
+    ],
+  },
+  {
+    version: '0.1197.18',
+    date: '2027-01-01',
+    title: 'Welcome page: two small faults in The models and Ask Lyra',
+    highlights: [
+      'On a laptop, the Price chip in The models no longer runs under the card below it. In dark, xAI is readable again among the makers you can bring a key from.',
+    ],
+  },
+  {
+    version: '0.1197.17',
+    date: '2027-01-01',
+    title: 'Routine package updates',
+    highlights: [
+      'Lyra now runs on newer versions of some of the software it is built with. Nothing on your screens changes.',
+    ],
+  },
+  {
+    version: '0.1197.16',
+    date: '2027-01-01',
+    title: 'Four small fixes to how screens read',
+    highlights: [
+      'Insiders and expansion draws its 30-day picture from the filings Lyra has read, and says when some trades may be missing.',
+      'An opened saved name gives the day of its price and score once.',
+      'Holdings and imports show one main button at a time, with room between buttons.',
+    ],
+  },
+  {
+    version: '0.1197.15',
+    date: '2027-01-01',
+    title: 'A scheduled message that could not be sent is never shown as sent',
+    highlights: [
+      'Each chat gets one scheduled read for each morning, midday or evening slot, even when more than one part of Lyra is due to send it.',
+      'If Lyra cannot confirm that slot, it holds the message, tries again at the next scheduled time and tells the owner.',
+    ],
+  },
+  {
+    version: '0.1197.14',
+    date: '2027-01-01',
+    title: 'A watch rule alert on WhatsApp gives the stock\'s own score',
+    highlights: [
+      'When a rule on a watched name was met, the message printed a fixed 70. It now gives the score from the scan that met the rule.',
+    ],
+  },
+  {
+    version: '0.1197.13',
+    date: '2027-01-01',
+    title: 'Logs say less',
+    highlights: [
+      'Several lines in the nightly job\'s log are shorter. Nothing in the app or in any message changes.',
+    ],
+  },
+  {
+    version: '0.1197.12',
+    date: '2027-01-01',
+    title: 'Retry a stalled portfolio chart',
+    highlights: [
+      'If prices take more than ten seconds to load, you can try again from the chart. An older failed request can no longer discard a newer result.',
+    ],
+  },
+  {
+    version: '0.1197.11',
+    date: '2027-01-01',
+    title: 'What the Radar chart and Portfolio totals include',
+    highlights: [
+      'Radar explains why a stock can lead the latest list but miss the five-close chart. The chart also names stocks missing scores for screen readers.',
+      'If you have cash saved, Portfolio makes clear that the share values exclude it.',
+    ],
+  },
+  {
+    version: '0.1197.10',
+    date: '2027-01-01',
+    title: 'Keep market times and price alerts accurate',
+    highlights: [
+      'Leave Home open and the Markets card now tells you when its trading update is out of date. Returning to the tab also checks the time.',
+      'Lyra waits for readable alert settings before sending ordinary notifications. A stricter score filter can no longer hide a saved mute and bring back an old price alert.',
+    ],
+  },
+  {
+    version: '0.1197.9',
+    date: '2027-01-01',
+    title: 'Keep muted price alerts quiet',
+    highlights: [
+      'When Lyra checks a failed price alert and sees you have muted it, turning alerts back on will no longer bring that old alert back.',
+      'A new price crossing can still reach you. Quiet hours continue to delay eligible alerts.',
+    ],
+  },
+  {
+    version: '0.1197.8',
+    date: '2027-01-01',
+    title: 'Count only the price moves Lyra can compare',
+    highlights: [
+      'Ask distinguishes stocks on the list, stocks with a price and stocks with a comparable move.',
+      'Ask checks claims about the whole scan even when the answer spells out the number of companies.',
+      'The contact links on the Terms page have more room to tap.',
+    ],
+  },
+  {
+    version: '0.1197.7',
+    date: '2027-01-01',
+    title: 'Keep saved Ask questions with each reader',
+    highlights: [
+      'On a shared browser, your saved questions and downloaded copy follow the account you used to save them.',
+      'Older questions without an account label stay on the device and are hidden on sites with sign-in. Solo keeps its current list.',
+      'Saving the same question from two tabs now keeps one copy.',
+    ],
+  },
+  {
+    version: '0.1197.6',
+    date: '2027-01-01',
+    title: 'Keep alternate news links and check practice sale dates',
+    highlights: [
+      'On the Wire and in Market Story, open Same headline elsewhere to see up to two other links and their publication times.',
+      'Matching headlines still take one place in the story. The extra links do not count as independent confirmation.',
+      'Practice checks sale dates against every open purchase before it saves a manual sale. If the price predates a purchase, the holding stays open.',
+    ],
+  },
+  {
+    version: '0.1197.5',
+    date: '2027-01-01',
+    title: 'Consistent checks for tied research scores',
+    highlights: [
+      'When several companies share a score, changing their order no longer changes measured precision. A test with no observations is marked unavailable.',
+    ],
+  },
+  {
+    version: '0.1197.4',
+    date: '2027-01-01',
+    title: 'Open original theme research publications',
+    highlights: [
+      'Where Lyra has a verified publication and its date, you can open it from the company\'s theme evidence.',
+    ],
+  },
+  {
+    version: '0.1197.3',
+    date: '2027-01-01',
+    title: 'Keep track of incomplete filing checks',
+    highlights: [
+      'When a filing could not be read, Lyra keeps its company in the retry list as the usual weekly check moves forward.',
+    ],
+  },
+  {
+    version: '0.1197.2',
+    date: '2027-01-01',
+    title: 'Dated public company facts in Ask',
+    highlights: [
+      'A named company can pass its verified closing price and eligible SEC annual revenue into Ask with dates and units, without using another reader’s book.',
+    ],
+  },
+  {
+    version: '0.1197.1',
+    date: '2027-01-01',
+    title: 'Check model results against complete evidence',
+    highlights: [
+      'The stock page puts insider purchases and sales first and flags unchecked filings. Portfolio explains what is missing when it cannot draw a chart.',
+      'Lyra checks each prediction once over 252 trading days. It looks up older predictions and flags gaps in the results.',
+      'Tied forecasts now give the same calibration reading in any order. A missing stock symbol no longer counts as a match.',
+      'Ask distinguishes annual margins from snapshots. It checks both amounts against the same SEC report and year.',
+      'After a retry, keyboard focus stays with the portfolio chart or returns to Try again if prices are still missing.',
+    ],
+  },
+  {
+    version: '0.1197.0',
+    date: '2027-01-01',
+    title: 'Do not show a zero gain when portfolio prices are missing',
+    highlights: [
+      'Keep portfolio profit unavailable when no priced holding contributes to the selected currency.',
+    ],
+  },
+  {
+    version: '0.1196.16',
+    date: '2027-01-01',
+    title: 'Refuse redirected Form 4 documents',
+    highlights: [
+      'Require the SEC response URL to match the requested document and leave legacy cache entries unavailable without automatic bulk refetch.',
+    ],
+  },
+  {
+    version: '0.1196.15',
+    date: '2027-01-01',
+    title: 'Withhold incomplete insider net amounts',
+    highlights: [
+      'A mixed valid and unavailable Form 4 window no longer publishes a partial net as the window\'s net amount.',
+    ],
+  },
+  {
+    version: '0.1196.14',
+    date: '2027-01-01',
+    title: 'Bind Form 4 reads to issuer and document identity',
+    highlights: [
+      'Refuse a Form 4 whose XML issuer differs from the requested issuer, and refuse legacy or mismatched offline cache entries.',
+    ],
+  },
+  {
+    version: '0.1196.13',
+    date: '2027-01-01',
+    title: 'Test strict Form 4 issuer identity',
+    highlights: [
+      'Cover valid issuer XML, malformed and repeated issuer tags, boolean CIK, mocked fetch and legacy or conflicting cache entries.',
+    ],
+  },
+  {
+    version: '0.1196.12',
+    date: '2027-01-01',
+    title: 'Keep Form 4 identity fixtures and roles honest',
+    highlights: [
+      'Update offline positive fixtures with issuer and cache identity, and leave the role unassigned when a filing has multiple reporting owners.',
+    ],
+  },
+  {
+    version: '0.1196.11',
+    date: '2027-01-01',
+    title: 'Keep future scores out of historical tests',
+    highlights: [
+      'Historical checks now stop when a score is dated after the last day of the dataset.',
+    ],
+  },
+  {
+    version: '0.1196.10',
+    date: '2027-01-01',
+    title: 'More reliable insider totals, market updates and economic figures',
+    highlights: [
+      'When Lyra reads only some filings, you can still see the trades it found. The score and timing summary leave out the incomplete total. Balanced trades no longer appear as net selling.',
+      'The briefing uses one reading per exchange. Lyra leaves out conflicting readings for the same session when it cannot establish which came last.',
+      'If an RBA table gives two different values for one period without a revision date, Lyra withholds the series.',
+    ],
+  },
+  {
+    version: '0.1196.9',
+    date: '2027-01-01',
+    title: 'Keep keyboard focus after comparing names reloads',
+    highlights: [
+      'Keyboard retry moves focus to the recovered comparison or back to retry if prices still fail',
+      'Moving focus elsewhere during the read leaves the reader\'s choice alone',
+    ],
+  },
+  {
+    version: '0.1196.8',
+    date: '2027-01-01',
+    title: 'Verify Ask company evidence at the request boundary',
+    highlights: [
+      'A fictional company fixture checks that the named scan and dated stored news reach Ask while another reader\'s private holding stays out.',
+    ],
+  },
+  {
+    version: '0.1196.7',
+    date: '2027-01-01',
+    title: 'Company names and individual insider trades in Ask',
+    highlights: [
+      'Ask can match a ticker to the company on the scan and distinguish the score date from the share price date.',
+      'Where the records support it, Ask can describe individual purchases and sales, including share counts and the difference between the trade date and the filing date.',
+    ],
+  },
+  {
+    version: '0.1196.6',
+    date: '2027-01-01',
+    title: 'Circle identity caller regressions',
+    highlights: [
+      'Join and broadcast regressions confirm identity read failures cannot create an account, claim a copy or send a read; a valid signup remains possible.',
+    ],
+  },
+  {
+    version: '0.1196.5',
+    date: '2027-01-01',
+    title: 'Circle identity failure regression',
+    highlights: [
+      'A focused connected-account read test confirms a Circle identity read failure makes no claim or send.',
+    ],
+  },
+  {
+    version: '0.1196.4',
+    date: '2027-01-01',
+    title: 'Persisted mute dispatch regression',
+    highlights: [
+      'A focused server dispatch regression now checks that a saved symbol mute still suppresses a triggered reader-level alert after a fresh request client loads the preferences.',
+    ],
+  },
+  {
+    version: '0.1196.3',
+    date: '2027-01-01',
+    title: 'Check portfolio and stock price sources together',
+    highlights: [
+      'The signed-in screen tests check price sources at five widths in light and dark, including the return from a holding on phones.',
+    ],
+  },
+  {
+    version: '0.1196.2',
+    date: '2027-01-01',
+    title: 'Recover when a question cannot be saved',
+    highlights: [
+      'If your device cannot save a research question, Lyra says so and keeps its words ready to try again.',
+    ],
+  },
+  {
+    version: '0.1196.1',
+    date: '2027-01-01',
+    title: 'Explain separate portfolio totals',
+    highlights: [
+      'When an exchange rate is missing, Lyra explains why your holdings have separate currency totals.',
+    ],
+  },
+  {
+    version: '0.1196.0',
+    date: '2027-01-01',
+    title: 'Keep local holdings clear during price outages',
+    highlights: [
+      'Cover share-count edits while portfolio prices are unavailable.',
+    ],
+  },
+  {
+    version: '0.1195.1',
+    date: '2027-01-01',
+    title: 'Check each chat before preparing a briefing',
+    highlights: [
+      'Lyra stops the read if a saved Telegram record belongs to a different chat.',
+    ],
+  },
+  {
+    version: '0.1195.0',
+    date: '2027-01-01',
+    title: 'Retry company comparison prices',
+    highlights: [
+      'When daily prices cannot be read for a company comparison, readers can retry the chart without losing their selected names or scan figures.',
+    ],
+  },
+  {
+    version: '0.1194.20',
+    date: '2027-01-01',
+    title: 'A corrected grid supplier note',
+    highlights: [
+      'The Cleveland-Cliffs note separates its Butler steel work from the cancelled Weirton transformer plant.',
+    ],
+  },
+  {
+    version: '0.1194.19',
+    date: '2027-01-01',
+    title: 'Clearer company answers when Ask has only scan figures',
+    highlights: [
+      'A company question answered from scan figures names the matched company and answers the specific business or peer-evidence limit before showing scan figures, while technical scan and sample-only questions keep their existing fallback.',
+    ],
+  },
+  {
+    version: '0.1194.18',
+    date: '2027-01-01',
+    title: 'Cover exchange holiday price dates',
+    highlights: [
+      'Add US and ASX price date fixtures for early closes, holiday reads, reader time zones and missing quotes.',
+    ],
+  },
+  {
+    version: '0.1194.17',
+    date: '2027-01-01',
+    title: 'Clearer checks for conflicting news',
+    highlights: [
+      'When reports disagree, the news job now counts conflicting links, summaries and publication times without printing the articles.',
+    ],
+  },
+  {
+    version: '0.1194.16',
+    date: '2027-01-01',
+    title: 'Fund move evidence regression',
+    highlights: [
+      'A fictional filing regression checks that missing current shares do not become an exit and that dated SEC links and unknown trade dates remain explicit.',
+    ],
+  },
+  {
+    version: '0.1194.15',
+    date: '2027-01-01',
+    title: 'Fewer Circle member reads',
+    highlights: [
+      'Reading multiple Circle member records now uses one ordered Redis batch while preserving missing-record and database-copy handling. Incomplete or refused batches fail explicitly.',
+    ],
+  },
+  {
+    version: '0.1194.14',
+    date: '2027-01-01',
+    title: 'Clearer insider trades on the stock page',
+    highlights: [
+      'Lyra skips Form 4 trades when the filing disagrees about whether someone bought or sold shares.',
+      'The stock page explains that an insider can trade privately or on an exchange.',
+    ],
+  },
+  {
+    version: '0.1194.13',
+    date: '2027-01-01',
+    title: 'Easier navigation on Live Wire and steadier news strips',
+    highlights: [
+      'At laptop width, Back returns you to the Live Wire feed after you open a signal.',
+      'Short strips stay still. Pause appears only when the text needs to move.',
+      'Lyra reads recent public briefings together, using fewer requests to open the archive.',
+    ],
+  },
+  {
+    version: '0.1194.12',
+    date: '2027-01-01',
+    title: 'Clearer Telegram delivery checks',
+    highlights: [
+      'When storage stays offline, each failed briefing attempt is visible. The team gets one outage alert per briefing.',
+    ],
+  },
+  {
+    version: '0.1194.11',
+    date: '2027-01-01',
+    title: 'Emerging Winner unavailable readings',
+    highlights: [
+      'Nonfinite provider readings are treated as unavailable before the Emerging Winner score and their field names are logged.',
+    ],
+  },
+  {
+    version: '0.1194.10',
+    date: '2027-01-01',
+    title: 'A clearer daily goal message when sales data is unavailable',
+    highlights: [
+      'If the sales cache hits its limit, Lyra waits for the next attempt. It can then show a company with a verified price, a reason to look and a separate risk. The message flags the missing sales figures.',
+    ],
+  },
+  {
+    version: '0.1194.9',
+    date: '2027-01-01',
+    title: 'Keep separate reports from rolling news pages',
+    highlights: [
+      'Latest News and Market Story keep different events from a publisher\'s rolling page, even when the page address is reused. Explicit corrections and ordinary article links keep their existing safeguards.',
+    ],
+  },
+  {
+    version: '0.1194.8',
+    date: '2027-01-01',
+    title: 'Clearer gaps in filings, contracts and economic data',
+    highlights: [
+      'Lyra leaves disputed SEC filings out of the count and names the affected tickers.',
+      'You can see which companies have incomplete government contract searches.',
+      'Economy waits for a missing observation before updating its verdict and keeps matching revisions when the source goes offline.',
+    ],
+  },
+  {
+    version: '0.1194.7',
+    date: '2027-01-01',
+    title: 'Match price moves on your goal and practice trade',
+    highlights: [
+      'Your goal and the practice trade now round the day’s move the same way. If the price or the displayed move changes, you can still see the earlier reading.',
+    ],
+  },
+  {
+    version: '0.1194.6',
+    date: '2027-01-01',
+    title: 'Government contracts distinguishes the company search',
+    highlights: [
+      'The company search names a partial ticker result separately from this week\'s awards, with a clear retry when the source fails.',
+    ],
+  },
+  {
+    version: '0.1194.5',
+    date: '2027-01-01',
+    title: 'See what Ask Lyra shares',
+    highlights: [
+      'The privacy page separates free chat without an account from signed-in chat. It lists what each question shares and what turning off portfolio sharing does.',
+    ],
+  },
+  {
+    version: '0.1194.4',
+    date: '2027-01-01',
+    title: 'Check the price date when the scan time is missing',
+    highlights: [
+      'If Lyra cannot confirm the time of a scan, it asks you to check each price date. A missing time can happen even when prices are available.',
+      'Company links in the watchlist table are easier to press.',
+    ],
+  },
+  {
+    version: '0.1194.3',
+    date: '2027-01-01',
+    title: 'Make Ask\'s AI settings link easier to reach',
+    highlights: [
+      'The AI settings link in Ask has a larger tap area, and How it works shows clearer keyboard focus.',
+    ],
+  },
+  {
+    version: '0.1194.2',
+    date: '2027-01-01',
+    title: 'Clearer sources for repeated news',
+    highlights: [
+      'Market Story and Latest News recognise more repeat links and keep the newer report’s original address.',
+      'When a publisher reuses a headline for different articles, Lyra checks which report the company tags belong to before saving them.',
+    ],
+  },
+  {
+    version: '0.1194.1',
+    date: '2027-01-01',
+    title: 'A clearer count on Radar',
+    highlights: [
+      'Radar shows how many names it scanned and how many moves were flat or unread without opening the chart details.',
+    ],
+  },
+  {
+    version: '0.1194.0',
+    date: '2027-01-01',
+    title: 'Check the case behind a theme',
+    highlights: [
+      'Open a theme to read a dated source and a reason to question the idea. On the supply map, see which companies reported a relationship and where the connection is still uncertain.',
+    ],
+  },
+  {
+    version: '0.1193.0',
+    date: '2027-01-01',
+    title: 'A clearer choice in Ask Lyra',
+    highlights: [
+      'The switch now says Include my portfolio. The privacy page uses the same name. The information you share and your saved choice stay the same.',
+    ],
+  },
+  {
+    version: '0.1192.8',
+    date: '2027-01-01',
+    title: 'Know when company figures change',
+    highlights: [
+      'Company figures explain when the source leaves the exact price day and reporting period unknown.',
+      'The fair-value preview checks that its prices, filings and similar companies still match before showing the calculation. If a read fails twice, it names the missing source.',
+    ],
+  },
+  {
+    version: '0.1192.7',
+    date: '2027-01-01',
+    title: 'Clearer saved briefings and safer Telegram delivery',
+    highlights: [
+      'The evening briefing keeps a newer saved edition visible while the main archive catches up. Its source line shows when Lyra published it.',
+      'Sydney reads avoid repeating stories after an uncertain Telegram response. US closing figures need a final hourly bar and daily changes need consecutive sessions.',
+      'The daily goal message checks for a pause, a disconnected chat or the noon cutoff again before sending a picture or fallback text.',
+    ],
+  },
+  {
+    version: '0.1192.6',
+    date: '2027-01-01',
+    title: 'Ask explains when the current scan cannot be read',
+    highlights: [
+      'Ask Lyra tells you when a buy view or new setup cannot be checked because the current scan is unavailable.',
+    ],
+  },
+  {
+    version: '0.1192.5',
+    date: '2027-01-01',
+    title: 'Warn before replacing briefs when they cannot be restored',
+    highlights: [
+      'When an account cannot turn briefs back on here, the Stock alerts switch says that saving will stop briefs and that the choice cannot be reversed on this page.',
+    ],
+  },
+  {
+    version: '0.1192.4',
+    date: '2027-01-01',
+    title: 'Keep Home steady and explain the change from briefs',
+    highlights: [
+      'Long company names wrap on small phones so the comparison figures stay inside the card.',
+      'Stock alerts explain when you still need to turn on automatic alerts after leaving briefs.',
+    ],
+  },
+  {
+    version: '0.1192.3',
+    date: '2027-01-01',
+    title: 'Clearer briefings, company research and daily moves',
+    highlights: [
+      'Scheduled messages pause when Telegram may already have accepted a copy. The delivery report separates incomplete company data from sending errors.',
+      'Updates keeps newer saved editions during a slow recovery. Market Story checks reports against the time of the move. An unavailable briefing links to Updates.',
+      'Ask shows evidence from company results and dates its comparisons. You can see which sources a lesson answer used.',
+      'Radar and stock pages can now explain which parts of a daily score changed between comparable closes. Price charts distinguish the day from the selected period.',
+      'Market maps, filings, government contracts and economic readings identify gaps. Themes and supply chains date the research behind the figures.',
+      'On phones, guest Home puts watched companies ahead of setup. Practice shows when a quote has changed since the first tap.',
+    ],
+  },
+  {
+    version: '0.1192.2',
+    date: '2027-01-01',
+    title: 'Clearer headlines in Latest News and Market Story',
+    highlights: [
+      'When saved bulletins from one publisher share a headline, Latest News keeps each separate link with its own company tags.',
+      'Latest News and Market Story can recognise more copies of a headline when publishers change the formatting. The newer copy keeps its original link.',
+    ],
+  },
+  {
+    version: '0.1192.1',
+    date: '2027-01-01',
+    title: 'Clearer dates on market reads and daily moves',
+    highlights: [
+      'If only an older market read loads and the backup check fails, Updates dates the figures and offers Try again.',
+      'A slow repeat request keeps the last successful read time and matching figures for the same edition.',
+      'Small companies, themes, findings and new listings show a daily change only when the previous trading day\'s close is available.',
+    ],
+  },
+  {
+    version: '0.1192.0',
+    date: '2027-01-01',
+    title: 'Clarify peer-only fair-value ranges',
+    highlights: [
+      'Say when every available fair-value range comes from similar companies, and keep peer names readable in the comparison table.',
+    ],
+  },
+  {
+    version: '0.1191.0',
+    date: '2027-01-01',
+    title: 'A fair-value estimate on US stock pages, built and switched off',
+    highlights: [
+      'It is switched off, so no page looks different yet.',
+      'It sets today\'s price beside up to seven price ranges and says how many it is below, inside or above.',
+      'There is no single answer and no target, and a price below a range is not a reason to buy.',
+      'Its own page shows how each range was worked out, with the date and source of every figure.',
+      'Where Lyra has not kept the figures a range needs, it says No range and why.',
+    ],
+  },
+  {
+    version: '0.1190.1',
+    date: '2027-01-01',
+    title: 'Stock alerts, or briefs only, from Notifications',
+    highlights: [
+      'Where it is offered, Notifications has a Stock alerts switch: turn it off for up to three briefs a day in place of alerts on single stocks',
+      'Nothing changes until you press the switch and then Save',
+      'An account on briefs only now sees every other setting on the page too, and can turn stock alerts back on',
+      'The noon brief now says it comes on weekdays only',
+      'An account on briefs only stays on Sydney time when Lyra is opened, or setup is run again, on a phone somewhere else',
+    ],
+  },
+  {
+    version: '0.1190.0',
+    date: '2027-01-01',
+    title: 'Fund moves in the morning read',
+    highlights: [
+      'See a recent change in a large fund’s reported holdings with the quarter dates and links to the filings. It fits in the existing morning message.',
+      'The full read can now show a holding that disappeared even when it sat outside the fund’s largest fifteen positions.',
+    ],
+  },
+  {
+    version: '0.1189.18',
+    date: '2027-01-01',
+    title: 'Keep muted price alerts quiet',
+    highlights: [
+      'When Lyra checks a waiting price alert and finds it muted, turning alerts back on no longer sends that old crossing.',
+    ],
+  },
+  {
+    version: '0.1189.17',
+    date: '2027-01-01',
+    title: 'Which days your Telegram briefs run',
+    highlights: [
+      'Notifications and Schedule now show that the noon brief runs Monday to Friday. The 8 am and 6 pm briefs are scheduled every day in Sydney time.',
+    ],
+  },
+  {
+    version: '0.1189.16',
+    date: '2027-01-01',
+    title: 'Open examples in the visual library',
+    highlights: [
+      'Sample headlines, themes and past editions now open short examples. The Explore check presses the visible edge of the sheet backdrop.',
+    ],
+  },
+  {
+    version: '0.1189.15',
+    date: '2027-01-01',
+    title: 'Keep details open on a laptop',
+    highlights: [
+      'At 1280 pixels, changing the scroll bar no longer switches Findings and Investors between a sheet and a side panel.',
+    ],
+  },
+  {
+    version: '0.1189.14',
+    date: '2027-01-01',
+    title: 'More room for names on a phone',
+    highlights: [
+      'Updates keeps the ticker above the company name. Theme tiles give long words more room on phones.',
+      'If a stock\'s fall from its peak cannot load, the message identifies that chart and lets you try again.',
+    ],
+  },
+  {
+    version: '0.1189.13',
+    date: '2027-01-01',
+    title: 'Steadier pages while details load',
+    highlights: [
+      'Calendar makes room for the month before the event list appears. Track Record and the Telegram guide reserve their laptop columns while loading.',
+    ],
+  },
+  {
+    version: '0.1189.12',
+    date: '2027-01-01',
+    title: 'What the records cover',
+    highlights: [
+      'The events list flags missing SEC filings before the first event.',
+      'Insider trades show how many filings went unchecked. The cybersecurity fund list names the funds left out.',
+    ],
+  },
+  {
+    version: '0.1189.11',
+    date: '2027-01-01',
+    title: 'The date and source beside each figure',
+    highlights: [
+      'The scan keeps the date on an older move. A missing move stays separate from the day of the price.',
+      'Home, findings, themes, the economy and Rising names keep source details when information is missing.',
+      'New listings show where a return ends. Small companies flag momentum without a scan date.',
+    ],
+  },
+  {
+    version: '0.1189.10',
+    date: '2027-01-01',
+    title: 'Clearer comparisons in Track Record and What if',
+    highlights: [
+      'Track Record distinguishes the latest 400 bars from the totals for all finished ideas and keeps its charts together on a laptop.',
+      'What if names the holding shown in the bars and tells you when another would be largest after a sale. Cash stays outside the comparison.',
+      'Ask names the lessons used for your next steps and says when your book helped too.',
+    ],
+  },
+  {
+    version: '0.1189.9',
+    date: '2027-01-01',
+    title: 'Home tour on a quiet day',
+    highlights: [
+      'When there are no new names to watch, the tour points to Open radar. An unavailable list gets a retry hint.',
+      'Practice explains how to recover after a lost connection and when to check for an unconfirmed fill.',
+    ],
+  },
+  {
+    version: '0.1189.8',
+    date: '2027-01-01',
+    title: 'Clearer times on portfolio prices',
+    highlights: [
+      'Portfolio distinguishes a price read before the bell from a closing price. Short ASX days use the 2.10 pm Sydney finish.',
+    ],
+  },
+  {
+    version: '0.1189.7',
+    date: '2027-01-01',
+    title: 'Market Story keeps later headlines out of an earlier close',
+    highlights: [
+      'When the indices share a session, the news beside the move stops at the close or the earlier trading time shown. A busy day’s note says how many headlines Lyra checked.',
+    ],
+  },
+  {
+    version: '0.1189.6',
+    date: '2027-01-01',
+    title: 'A clearer count on Updates',
+    highlights: [
+      'The Pulse bar includes flat moves. Names without a comparable close are counted separately.',
+      'Home and Updates show the last available evening briefing without ruling out a newer one.',
+    ],
+  },
+  {
+    version: '0.1189.5',
+    date: '2026-12-28',
+    title: 'Two easier taps in Ask and Paper Bot',
+    highlights: [
+      'How it works has more room under an Ask answer. Paper Bot’s short pnl button has a wider touch area.',
+    ],
+  },
+  {
+    version: '0.1189.4',
+    date: '2026-12-28',
+    title: 'More room for news dates and a better fit on Home',
+    highlights: [
+      'When news counts are available, the days open from larger tiles on a phone. On a wide chart you can still pick a day from its bar.',
+      'Home balances the two laptop columns when news counts and regional markets appear together. Your phone order stays the same.',
+    ],
+  },
+  {
+    version: '0.1189.3',
+    date: '2026-12-28',
+    title: 'Easier access to sources under an Ask answer',
+    highlights: [
+      'Each source has its own tap area, even when the names wrap onto separate lines on a small phone.',
+    ],
+  },
+  {
+    version: '0.1189.2',
+    date: '2026-12-28',
+    title: 'A clearer market read and better order on a phone',
+    highlights: [
+      'Updates shows a quiet note when its saved read covers the latest US close. An older read still carries a warning.',
+      'Updates counts the same sources as the market story, shows each upcoming date once and keeps individual headlines in the full story.',
+      'On a phone, the stock page shows the reasons before the card about your goal.',
+    ],
+  },
+  {
+    version: '0.1189.1',
+    date: '2026-12-28',
+    title: 'Every group name on Updates is shown whole',
+    highlights: [
+      'Under By group on Updates, long group names were cut off with dots. They now have short names that fit, such as Cyber and AI infra.',
+    ],
+  },
+  {
+    version: '0.1189.0',
+    date: '2026-12-28',
+    title: 'Sell what your practice account holds',
+    highlights: [
+      'The practice ticket has a switch: Buying or Selling.',
+      'Close the pretend shares you hold at the latest price, or wait for a price of your own.',
+      'A limit waits for a higher price, and a stop sells after a fall.',
+      'A stop-limit never sells below your limit, so it may not sell at all.',
+      'When a price jumps past your stop overnight, the order\'s own screen shows the gap and what it cost.',
+      'A stop that has ended says so, for as long as you still hold the shares.',
+    ],
+  },
+  {
+    version: '0.1188.0',
+    date: '2026-12-28',
+    title: 'Who supplies whom: who sits at the tightest link, with prices',
+    highlights: [
+      'The tightest link in a chain is named first, over a bar for every link.',
+      'The companies at that link show their price, the day\'s move and a 30-day line.',
+      'An opened link sets its score beside the chain\'s average, and gives each company its price.',
+    ],
+  },
+  {
+    version: '0.1187.0',
+    date: '2026-12-28',
+    title: 'Stored data says how fresh it is, at a glance',
+    highlights: [
+      'One line of days shows when each of the four tables last had something new.',
+      'Each row is its own bar, so the biggest move of the day is the longest one.',
+      'Open a row to see the price with that day marked, every stored figure and its source.',
+    ],
+  },
+  {
+    version: '0.1186.0',
+    date: '2026-12-28',
+    title: 'What is usual for a company in the news: built, not switched on yet',
+    highlights: [
+      'The page about one company in the news now says whether a day is unusual for it, sets it beside its group and shows what its price did after earlier rises.',
+      'It needs 12 weeks of daily counts first, and says which day it is up to until then.',
+      'The page and the daily count are both still off, so nothing changes on a stock page today.',
+    ],
+  },
+  {
+    version: '0.1185.0',
+    date: '2026-12-28',
+    title: 'A short lesson beside what you are reading',
+    highlights: [
+      'Home has a card for today\'s lesson, with how far you are. Once a lesson is done it shows a sourced fact. Add it in Customise.',
+      'On a stock with reasons to watch it, one tap opens the lesson on the first reason. The trial with pretend money sits under it.',
+      'In Ask, an answer about one stock\'s readings offers the lesson, a pretend trade and a stock of yours to compare.',
+    ],
+  },
+  {
+    version: '0.1184.0',
+    date: '2026-12-28',
+    title: 'News that matters shows how companies in a story moved',
+    highlights: [
+      'Each of the most talked about companies has its price and a bar for how many stories name it.',
+      'For stories about several companies, a bar shows how many rose, fell or stayed flat where prices are available.',
+      'Open a story to see each company\'s price, its move and its last 30 days.',
+    ],
+  },
+  {
+    version: '0.1183.0',
+    date: '2026-12-28',
+    title: 'How much a company is talked about, against its own usual: built, not switched on yet',
+    highlights: [
+      'A stock page shows the stories about it on each day for 3 months, marks the unusual days, and opens the headlines behind them.',
+      'All coverage puts those days under the price, says who is talking, and gives the company\'s share of the stories in its group.',
+      'Home names the companies talked about more than usual, and Portfolio does the same for your own holdings.',
+      'It counts stories and never calls one good or bad. It stays off until the terms of the news source are settled, so nothing changes today.',
+    ],
+  },
+  {
+    version: '0.1182.0',
+    date: '2026-12-28',
+    title: 'An opened holding shows its own line against the price you paid',
+    highlights: [
+      'Open a holding on Portfolio and it now draws the share\'s own price, in the colour that holding has on the rest of the page.',
+      'The price you paid is a dashed line across it, with the space between washed green where the share is above it and red where it is below.',
+      'Marks show the day you bought and your dividends\' ex-dates, and where some have no room the card says how many.',
+      'You can switch between a week, a month, a year and since you bought.',
+      'A plan with one price level now draws how far the price is from that level.',
+      'On a laptop an opened row is two columns: what it is worth over its line, then the figures, your plan, dividends and trades.',
+    ],
+  },
+  {
+    version: '0.1181.0',
+    date: '2026-12-28',
+    title: 'How confident are you today? Check in on a holding',
+    highlights: [
+      'Open a holding on Portfolio and say how confident you are in it today, from 1 to 5, with a reason in a line.',
+      'Lyra looks up your reason in what it already reads: company filings, insider trades, the week\'s largest government contracts and the price. It shows what points for the company and what points against it, each with its source.',
+      'Your past check-ins sit on the price line, each beside what the price did over the next 20 trading days.',
+      'On a day a holding moves 5% or more, Home asks once. Tap Not now and it does not ask again that day.',
+      'Your check-ins are private to you, and no AI model is given your reason.',
+    ],
+  },
+  {
+    version: '0.1180.0',
+    date: '2026-12-28',
+    title: 'What a share means for your goal',
+    highlights: [
+      'With a goal saved, a stock page shows how much of what you have your cash in it would be, what a past fall would take off the whole, and where that leaves you on your path.',
+      'Your limits is one page now: the most in one share and the deepest fall, each beside where you are today.',
+      'Ask says the same when you ask about one name, and Ones to watch says once how your cash sits against your own limit.',
+    ],
+  },
+  {
+    version: '0.1179.0',
+    date: '2026-12-28',
+    title: 'Insiders and expansion: 30 days in one picture, and each trade on its price',
+    highlights: [
+      'The page opens on the last 30 days: what insiders bought against what they sold, and a mark for each day a trade was filed.',
+      'Each trade is now a stock row, with the price, the day\'s move, a 30-day line and what was bought or sold.',
+      'Open a trade to see its day marked on the price, who filed it, and the form itself.',
+      'Several filings by one company within a week are one row.',
+    ],
+  },
+  {
+    version: '0.1178.0',
+    date: '2026-12-28',
+    title: 'Company filings lead with the company and its price',
+    highlights: [
+      'One bar shows how the last 30 days split between results, quarterly reports, annual reports and the rest.',
+      'Each row starts with the company, its price and the day\'s move, then says what was filed.',
+      'On a laptop a filing opens beside the list, with what the price has done since that day.',
+      'A filing with a summary shows that price too, and each line opens the passage it came from.',
+    ],
+  },
+  {
+    version: '0.1177.0',
+    date: '2026-12-28',
+    title: 'Australian Economy opens on a chart, with a line on every figure',
+    highlights: [
+      'Australian Economy now opens on how much the country produced, with output and output per person drawn as two lines. Choose 1, 3 or 10 years, or all of it.',
+      'Each figure is a tile with its own small line for the last three years. What it moved by and what it means are one tap down.',
+      'Growth is drawn as the year\'s change at every quarter, so the line matches the figure above it.',
+      'What changed since the last figures shows what each one was, what it is now and how far apart they are.',
+      'On a laptop, the cards sit side by side.',
+    ],
+  },
+  {
+    version: '0.1176.0',
+    date: '2026-12-28',
+    title: 'Connections map: every name in its own colour, with prices',
+    highlights: [
+      'Each name on the map is a tag in the colour of its kind, with a key under the map.',
+      'Tap a name to see what it touches. Companies show their price and the day\'s move.',
+      'An opened company shows its price line above its links, and a laptop shows the map and the names side by side.',
+    ],
+  },
+  {
+    version: '0.1175.0',
+    date: '2026-12-28',
+    title: 'Company figures you can rank at a glance',
+    highlights: [
+      'Each company has a bar, so you see who earns the most before you read a number.',
+      'Rank by revenue, growth, margin or quality, and the bars follow.',
+      'Open a company for its price, this year against the year before, and what it keeps of each dollar.',
+    ],
+  },
+  {
+    version: '0.1174.0',
+    date: '2026-12-28',
+    title: 'Charts leads with one chart and shows the rest as small ones',
+    highlights: [
+      'On Charts, each tab now leads with one chart, with its figure, its scale and its dates, and shows every other series as a small chart you can tap to bring to the top.',
+      'One period switch sets the period for the whole tab.',
+      'Your book leads with your portfolio against the S&P 500 and a small chart for each holding.',
+      'On a laptop, the small charts sit beside the main one.',
+    ],
+  },
+  {
+    version: '0.1173.0',
+    date: '2026-12-28',
+    title: 'The Chart Pack shows a figure and a line for every section',
+    highlights: [
+      'The Chart Pack opens on how many of the RBA\'s charts Lyra draws, over one bar.',
+      'Each section Lyra draws has its main figure and up to three years of it as a small line.',
+      'Open a section for two charts in full with one period switch, then a row for each other figure.',
+      'Charts Lyra cannot draw say whose data they use, and link to that section on the RBA\'s site.',
+    ],
+  },
+  {
+    version: '0.1172.0',
+    date: '2026-12-28',
+    title: 'AI Briefing, one item at a time',
+    highlights: [
+      'AI Briefing shows each evening\'s items as short rows with the company\'s price and that day\'s move. Press a logo for the stock\'s page, or the rest of the row for what happened, why it matters, the risks and the source.',
+      'Earlier editions are a week of dots: press one to open that evening. A hollow dot means there was no edition.',
+    ],
+  },
+  {
+    version: '0.1171.0',
+    date: '2026-12-28',
+    title: 'Government contracts: who is winning them, with every price',
+    highlights: [
+      'Government contracts opens on the money on record, with a dot for each contract on the day its work starts.',
+      'Each company winning them shows its price, its last move and a 30-day line, and opens its own contracts.',
+      'An opened contract is set against a year of its company\'s sales, where Lyra holds its filed accounts.',
+      'Choose the largest or the newest, or one theme. A theme with none says so.',
+      'On a laptop the companies sit beside the list.',
+    ],
+  },
+  {
+    version: '0.1170.3',
+    date: '2026-12-28',
+    title: 'Ask catches one more way of picking a stock',
+    highlights: [
+      'An answer that picks "the first of the three" is now stopped too.',
+    ],
+  },
+  {
+    version: '0.1170.2',
+    date: '2026-12-28',
+    title: 'Ask counts your one-share limit as Portfolio does',
+    highlights: [
+      'Ask now treats the most you want in one share as a share of what you hold, as Portfolio does. It used to count it as a share of your cash.',
+    ],
+  },
+  {
+    version: '0.1170.1',
+    date: '2026-12-28',
+    title: 'Messages, with your week on one line',
+    highlights: [
+      'Messages starts with the last seven days on one line, with a mark at the hour each message was sent',
+      'Each message says when it came and why in a few quiet words, with the logo of the channel it came by',
+      'A message that was not delivered says so first',
+      'Signed out, Messages asks you to sign in, where it used to say there were none',
+      'On a laptop the week stands beside the list',
+    ],
+  },
+  {
+    version: '0.1170.0',
+    date: '2026-12-28',
+    title: 'More figures say whose they are and which day they are from',
+    highlights: [
+      'Compare names, Saved, the scan list and the names you type when you subscribe now say which close their prices or scores are from.',
+      'The card Ask shows before it saves something, your names in Today in the market, and Your money in setup now say whose prices they use.',
+      'The Trade log says the last day its lines run to, and commodities priced by the month show the year.',
+    ],
+  },
+  {
+    version: '0.1169.0',
+    date: '2026-12-28',
+    title: 'Themes: how each one moved today, with its last 30 days as a line',
+    highlights: [
+      'The page opens on how many themes rose on the last trading day.',
+      'Each theme is a tile with its move and a 30-day line, the plain average of its US-listed companies.',
+      'An opened theme starts with its own chart over a month, three months or a year, and each company shows its price and 30 days.',
+      'On a laptop a theme opens beside the list.',
+    ],
+  },
+  {
+    version: '0.1168.1',
+    date: '2026-12-28',
+    title: 'Today\'s scan and What Lyra found mark each company\'s theme',
+    highlights: [
+      'A company in a Lyra theme carries that theme\'s own icon and name on its row.',
+      'A name opened on Today\'s scan says what the company does and where it is listed, with the source.',
+    ],
+  },
+  {
+    version: '0.1168.0',
+    date: '2026-12-28',
+    title: 'Smart Money: when each event surfaced on a line, with a price and a 30-day line on each name',
+    highlights: [
+      'A dot for each backing event shows when it surfaced, in the colour of who is behind it: government, big tech or big AI.',
+      'Each name has its last close, that day\'s move and a 30-day line, where Lyra is sure it has the right company.',
+      'An opened event leads with its price, with the day the news surfaced marked on the line once that day has closed.',
+      'On a laptop an event opens beside the list, and stays open after a reload.',
+    ],
+  },
+  {
+    version: '0.1167.0',
+    date: '2026-12-28',
+    title: 'Small companies: a map of the themes, and a 30-day line on every name',
+    highlights: [
+      'The page opens on how the small companies did on their last trading day, beside the S&P 500.',
+      'A map shows each theme by size and colour, and a box opens its names.',
+      'Every name has its last close, that day\'s move and a 30-day line, with the biggest movers first.',
+      'An opened name starts with its price, and shows where it sits in its value chain.',
+    ],
+  },
+  {
+    version: '0.1166.0',
+    date: '2026-12-28',
+    title: 'Rising names shows its themes, what each company does, and where every reason is from',
+    highlights: [
+      'The themes with a ranked name are tiles at the top, and pressing one lists its names.',
+      'Each name in a Lyra theme carries that theme\'s own icon.',
+      'An opened name says what the company does and where it is listed, where Lyra has the words stored.',
+      'Every reason on an opened name now says where its figures are from and the day they were read.',
+    ],
+  },
+  {
+    version: '0.1165.2',
+    date: '2026-12-28',
+    title: 'Rising names opens faster',
+    highlights: [
+      'Rising names now sends your phone only what the list shows, not the full detail behind all 300 or so companies.',
+      'On a laptop, a name you open shows its price straight away, and the model\'s detail follows a moment later.',
+    ],
+  },
+  {
+    version: '0.1165.1',
+    date: '2026-12-28',
+    title: 'Rising names says what kind of company each name is',
+    highlights: [
+      'Every US name shows its company name and carries its industry\'s icon when it is in no Lyra theme.',
+      'The chips over the list go by industry, so you can see the medicines, software or banks on their own.',
+      'An opened name says its industry and exchange as filed with the SEC, with the day Lyra read them.',
+      'On Themes, the newest capital news shows when each piece happened on one line, and How it scores says Crowding and News in words.',
+    ],
+  },
+  {
+    version: '0.1165.0',
+    date: '2026-12-28',
+    title: 'Rising names: the run as a bar, and a 30-day line on every ranked name',
+    highlights: [
+      'The page opens on one bar, with how many small companies the model ranked and how many it did not.',
+      'Each ranked name has its last close, that day\'s move, a 30-day line and what did most for it.',
+      'An opened name shows its price over a chart, its areas as bars, and what the model\'s own test found.',
+      'On a laptop a name opens beside the list.',
+    ],
+  },
+  {
+    version: '0.1164.0',
+    date: '2026-12-28',
+    title: 'New listings: a small chart of each company since it listed',
+    highlights: [
+      'Each new company shows its change since its first close, its last price and a line, with the best first.',
+      'A line of dates shows when each one listed, green for up since then and red for down.',
+      'An opened listing starts with a dated chart, with its first close as a dashed line.',
+      'On a laptop a listing opens beside the charts.',
+    ],
+  },
+  {
+    version: '0.1163.1',
+    date: '2026-12-28',
+    title: 'Rising names, Small companies and New listings show their own outline while they load',
+    highlights: [
+      'Each of the three pages keeps its name and Back from the first moment, over a grey outline of what is coming.',
+    ],
+  },
+  {
+    version: '0.1163.0',
+    date: '2026-12-28',
+    title: 'Latest news: what is new today, and each company\'s price on its row',
+    highlights: [
+      'The page opens on how many items are new today, split into signals, news and events, and how many are on your names.',
+      'Each row has the company\'s price and its move that day, over what happened.',
+      'An opened signal change shows the score at each close over a month or three, then the price and the day\'s headlines.',
+      'On a laptop an opened signal change sits beside the list.',
+    ],
+  },
+  {
+    version: '0.1162.0',
+    date: '2026-12-28',
+    title: 'Well-known investors: each quarter as a bar, and what the names do today',
+    highlights: [
+      'Each manager has a small bar: green for names bought or added, red for names trimmed or sold.',
+      'An opened manager shows its moves as bars, then each name with its last close, that day\'s move and a 30-day line.',
+      'A name several managers hold has a dot for each manager, beside its price.',
+      'On a laptop a manager opens beside the list.',
+    ],
+  },
+  {
+    version: '0.1161.0',
+    date: '2026-12-28',
+    title: 'What Lyra found: a price and a 30-day line on every finding',
+    highlights: [
+      'Each finding is now a stock row, with its price, the day\'s move and a 30-day line.',
+      'What was found sits under the name as short tags, with its status first.',
+      'An opened finding shows its price over a chart, with a dot on the day it was found.',
+    ],
+  },
+  {
+    version: '0.1160.1',
+    date: '2026-12-28',
+    title: 'Explore pages keep their shape while they load',
+    highlights: [
+      'Today\'s scan, What Lyra found, Smart Money, Well-known investors and the Calendar show their own name at once, over grey outlines of what is coming.',
+    ],
+  },
+  {
+    version: '0.1160.0',
+    date: '2026-12-28',
+    title: 'Calendar: the week as dots, and each company with its price',
+    highlights: [
+      'Each day has a dot for each kind of date, with what each colour means under the week.',
+      'A company\'s date shows its price, the day\'s move and a 30-day line.',
+      'An opened date starts with how near it is, on a line from today, then the company\'s price.',
+      'In the month view on a phone, tapping a day shows its dates under the month.',
+    ],
+  },
+  {
+    version: '0.1159.4',
+    date: '2026-12-28',
+    title: 'A short trade fills its row on a small phone',
+    highlights: [
+      'On a small phone, a trade whose words fit on one line now takes the full height of its row in the Trade log. Pressing anywhere on the row still opens it.',
+    ],
+  },
+  {
+    version: '0.1159.3',
+    date: '2026-12-28',
+    title: 'Notifications as one plain list',
+    highlights: [
+      'Notifications is now one plain list of settings, a line for each, with a switch or what it is set to at the right',
+      'Alerts is one switch: off mutes them, and grey means nothing is sent just now, with the reason under it',
+      'Telegram, WhatsApp and Slack each show their own logo, and open their settings with one tap',
+      'The moves that send an alert on a holding are drawn on one line in How alerts work',
+      'If your settings cannot be read or saved, the page says that nothing was changed and offers Try again',
+      'On a laptop the page uses two columns',
+    ],
+  },
+  {
+    version: '0.1159.2',
+    date: '2026-12-28',
+    title: 'What\'s New says what you will see today',
+    highlights: [
+      'The words about the briefing sign-up match the page as it is now.',
+      'The words about the day a company next reports say when it first shows.',
+    ],
+  },
+  {
+    version: '0.1159.1',
+    date: '2026-12-27',
+    title: 'Compare names shows each company whole on a small phone',
+    highlights: [
+      'On a small phone, each name you compare has room for its company, its price and the day of its move.',
+      'On a material\'s page, the companies that use it show their move in green or red and their price in ink.',
+    ],
+  },
+  {
+    version: '0.1159.0',
+    date: '2026-12-27',
+    title: 'How loud the news on a company is: built, not switched on yet',
+    highlights: [
+      'A page for each US company Lyra scans counts its stories by day, who ran them and whether they are fading.',
+      'It stays off until the terms of the news source are settled, so nothing changes on a stock page today.',
+    ],
+  },
+  {
+    version: '0.1158.0',
+    date: '2026-12-27',
+    title: 'Ask\'s answers open with one line and end with their sources',
+    highlights: [
+      'An answer in Ask opens with one line that code works out, such as how many of the names below it rose.',
+      'Ask how your portfolio is doing and you see what each holding added or took today, in money. Under it is the one that fell most over 30 days, beside its own market.',
+      'Ask about a company\'s accounts and you see its five checks, the ones that fail first. Debt is drawn against the most that would pass.',
+      'Under an answer, Sources says where it came from and when. Tap one to see them all in one list.',
+    ],
+  },
+  {
+    version: '0.1157.1',
+    date: '2026-12-27',
+    title: 'The briefing sign-up shows the price of each share you type',
+    highlights: [
+      'Each ticker you type shows its price, the day\'s move and a month as a small line.',
+      'After you open Telegram, the page says it is waiting and keeps the link.',
+    ],
+  },
+  {
+    version: '0.1157.0',
+    date: '2026-12-27',
+    title: 'A calmer top bar, and a bell for your alerts',
+    highlights: [
+      'The top bar holds the logo, a bigger search, how fresh the data is, a bell and your picture.',
+      'The bell says what reaches you, with one switch for quiet hours and one row for mutes.',
+      'Simple or Full, Change my setup and What\'s new are behind your picture, in three short groups.',
+      'On a phone, your picture opens the same menu from the foot of the screen, with Alerts and Latest news in it.',
+    ],
+  },
+  {
+    version: '0.1156.0',
+    date: '2026-12-27',
+    title: 'How you trade leads with the gap as a picture',
+    highlights: [
+      'How you trade opens on one word: Bolder, In line or More careful than you said.',
+      'One scale under it marks what you said and what your practice trades show, with the gap filled.',
+      'Your attention is one bar split by theme, and each signal is a bar of how often it showed up.',
+      'On a laptop the gap sits beside attention and signals.',
+    ],
+  },
+  {
+    version: '0.1155.0',
+    date: '2026-12-27',
+    title: 'Plan a trade leads each name with its price and its last 30 days',
+    highlights: [
+      'Your names on Plan a trade show the price, the day\'s move and a small 30-day line.',
+      'Under a plan, Try it with pretend money is the main button and Log a trade is beside it.',
+      'Where one share is past your limit, a bar shows how far past it is.',
+      'The cost to buy and sell is one bar in its three parts, under More.',
+      'On a laptop your prices and size sit on the left and the pictures on the right.',
+    ],
+  },
+  {
+    version: '0.1154.2',
+    date: '2026-12-27',
+    title: 'Small corrections to the desk and practice screens',
+    highlights: [
+      'Test a rule says on a phone when a name\'s figures are from the last scan.',
+      'What-if tests take up to 600 months, so a very large number no longer stops the page.',
+      'The dollar-cost averaging chart gives each line its own price for shares under ten cents, and its first box says it is the price at the start.',
+      'Plan a trade draws one share against your limit only when the share is over it.',
+    ],
+  },
+  {
+    version: '0.1154.1',
+    date: '2026-12-27',
+    title: 'The quick tour points at what is on Home',
+    highlights: [
+      'Each of the three cards now points at a picture already on your screen: your return against the index, Ones to watch, and Ask.',
+      'On a phone the card sits on the bottom bar; on a laptop it stands beside what it is about.',
+      'It waits until Home has loaded, and closing it leaves Home where you had it.',
+      'Over the sample portfolio, it says the figures are a sample.',
+    ],
+  },
+  {
+    version: '0.1154.0',
+    date: '2026-12-27',
+    title: 'Lyra can keep how many stories each company gets a day',
+    highlights: [
+      'After each news read, Lyra can count how many stories named each US company it scans that day, and from how many outlets.',
+      'Only the numbers are kept. They are what a page will need to say whether a day was unusual for that company.',
+      'The count is switched off for now, and nothing changes on a page.',
+    ],
+  },
+  {
+    version: '0.1153.2',
+    date: '2026-12-27',
+    title: 'Ask can teach you with what you hold',
+    highlights: [
+      'Open Ask from Learn and it offers four things: explain a lesson with your holdings, quiz you, say what to learn next, and trial an idea with pretend money.',
+      'The lesson on risk is worked out on your biggest holding, with a picture and the sources.',
+      'A quiz marks each answer straight away and shows the sum.',
+      'A trial fills in the practice account and a what-if test for you. Nothing is bought and no order is placed.',
+    ],
+  },
+  {
+    version: '0.1153.1',
+    date: '2026-12-27',
+    title: 'Your phone can fill in your name, email and PIN',
+    highlights: [
+      'When you join, your phone can fill in your first name, last name and email.',
+      'Your email and PIN are marked so your phone or browser can offer to save them, and fill them in when you sign in. Lyra never keeps your PIN in the browser.',
+      'If your phone suggests a long password for your PIN, Lyra asks you to choose 6 digits of your own instead of using the digits in it.',
+      'After you choose a new PIN, your phone can update the one it saved.',
+    ],
+  },
+  {
+    version: '0.1153.0',
+    date: '2026-12-27',
+    title: 'What if you sold some? See it before you decide',
+    highlights: [
+      'Open a holding on Portfolio and tap "What if you sold some?" to see what a tenth, a fifth or a half would free, and the gain before tax.',
+      'It shows the day you reach 12 months held, and how much of your shares the name would be before and after, against your limit.',
+      'A chart of the last year marks its high, its 50-day line and the price you paid.',
+      'It is a what-if from your own numbers. Nothing is placed.',
+    ],
+  },
+  {
+    version: '0.1152.2',
+    date: '2026-12-27',
+    title: 'Your read: choose what a read is built around',
+    highlights: [
+      'Account has a new page, Your read. Pick up to three themes, add a few words of your own, and say how much you want and when.',
+      'The first theme you pick comes first, and a row of dots shows how many items each may get.',
+      'Your choice is saved, and What Lyra knows lists it.',
+      'No message is built from it yet. The page says so.',
+    ],
+  },
+  {
+    version: '0.1152.1',
+    date: '2026-12-27',
+    title: 'Ask keeps every line of a list',
+    highlights: [
+      'Ask which names are strong setups and every name in the answer now shows, where a list could lose all but its last line.',
+    ],
+  },
+  {
+    version: '0.1152.0',
+    date: '2026-12-27',
+    title: 'A pretend sale at an old price says the day',
+    highlights: [
+      'When the latest price Lyra has for a practice holding is more than a session old, the sale says the day it is from and what it was.',
+      'The button says the same, as in: Close 7 shares at the 26 Oct price.',
+      'After the sale, the page says what was sold and at which day\'s price.',
+      'A practice holding with no price at all says it cannot be sold yet, in place of a button that would fail.',
+    ],
+  },
+  {
+    version: '0.1151.0',
+    date: '2026-12-27',
+    title: 'Your practice account has a line',
+    highlights: [
+      'The practice account draws what it is worth day by day, with a mark on each pretend buy and sale.',
+      'Switch the line between a week, a month and all of it.',
+      'Each open position has a small chart from the day you bought it, with the price you paid dashed.',
+      'Tap a position to see when each buy was filled, or to close it.',
+      'An order the risk check stops shows how far it is over your free practice cash.',
+      'On a laptop the account sits in two columns.',
+    ],
+  },
+  {
+    version: '0.1150.1',
+    date: '2026-12-27',
+    title: 'Saved shows a 30-day line by every name, and a chart with the price you saved it at',
+    highlights: [
+      'Every saved name leads with its price and the day\'s move, with a small line of its last 30 days. The lines share one scale, and the card says which days they cover.',
+      'Under each name: the change since you saved it, with the day, and your note.',
+      'Open a name to see a month, three months or a year of its closes, with the price you saved it at as a dashed line. The chart opens on the range that holds the day you saved it.',
+      'When prices cannot be read, your saved names still show.',
+    ],
+  },
+  {
+    version: '0.1150.0',
+    date: '2026-12-27',
+    title: 'Commodities shows each price as a small chart',
+    highlights: [
+      'On Commodities, each material with a daily price is now a tile with its line for the last month, its price and its latest move.',
+      'Open a material to see its price over one month, three months or everything Lyra has recorded, with the dates along the bottom.',
+      'On a laptop, the chart sits beside the list.',
+    ],
+  },
+  {
+    version: '0.1149.5',
+    date: '2026-12-27',
+    title: 'Setting a goal is easier to fill in',
+    highlights: [
+      'Amounts show their commas while you type, so 1000000 reads as 1,000,000.',
+      'The date comes from a calendar: pick the month and the day.',
+      'The monthly amount says it is optional, and you can leave it empty.',
+    ],
+  },
+  {
+    version: '0.1149.4',
+    date: '2026-12-27',
+    title: 'The Telegram card shows an example alert and where connecting stands',
+    highlights: [
+      'Get Lyra on Telegram now shows an example alert, marked Example, in the words Lyra really sends. It promises only what reaches every account today: alerts on your names.',
+      'Connecting shows three steps, Lyra, Telegram, Connected, so you know you come back to Lyra.',
+      'While Lyra waits for Telegram it says the page updates by itself. A link that ran out, and a server with no Telegram, each get a plain notice.',
+      'Once connected, Home and the Telegram page show Telegram is on, what reaches you, and a Manage button.',
+      'If one check fails when you tap Connect Telegram, the button stays so you can try again.',
+    ],
+  },
+  {
+    version: '0.1149.3',
+    date: '2026-12-27',
+    title: 'Sign in moves while you wait, and shows a sample on a laptop',
+    highlights: [
+      'After you press Sign in, the Lyra mark moves to the middle of the screen and a line runs out of it until your page opens. If your phone is set to less motion, it holds still.',
+      'What you typed stays in its boxes under that screen, so a wrong PIN brings you back to them with nothing lost.',
+      'On a laptop, Sign in shows a labelled sample of a portfolio against the S&P 500 beside the form.',
+      'How it works has a line of its own under the buttons.',
+    ],
+  },
+  {
+    version: '0.1149.2',
+    date: '2026-12-27',
+    title: 'Pick a strategy by its shape',
+    highlights: [
+      'How much a share swings is asked with three lines, calm to wild.',
+      'Your match is drawn as the shape it looks for, and all seven have one.',
+      'On a laptop all seven sit beside your match.',
+    ],
+  },
+  {
+    version: '0.1149.1',
+    date: '2026-12-27',
+    title: 'Pages send no code older iPhones can\'t read',
+    highlights: [
+      'Lyra\'s pages no longer send code that an iPhone before iOS 16.4 can\'t read.',
+      'Links, addresses and amounts are taken out of feedback exactly as before.',
+      'GitHub now reads every script file after a build and stops one that older iPhones can\'t read.',
+    ],
+  },
+  {
+    version: '0.1149.0',
+    date: '2026-12-27',
+    title: 'Compare names shows which did better, as lines on one chart',
+    highlights: [
+      'Compare names now leads with which name did better over one month, three months or a year, with every name as its own line from the same day.',
+      'Each chosen name shows its price and latest move, in the colour of its line.',
+      'The scores and signals are one tap down on a phone, and open beside the chart on a laptop.',
+      'The "No holdings match" notice goes once you add or remove a name.',
+    ],
+  },
+  {
+    version: '0.1148.0',
+    date: '2026-12-27',
+    title: 'The Trade log marks your trades on your own line',
+    highlights: [
+      'The Trade log opens on your portfolio\'s line with a mark on the day of each trade.',
+      'Each share you bought has a small line and one figure for what its price has done since.',
+      'Open a trade to read or change your reason, or to undo it.',
+      'Log a trade shows the shares, the price and the cash as three figures before you save.',
+      'If a trade does not save, Lyra says so and keeps what you typed so you can try again.',
+    ],
+  },
+  {
+    version: '0.1147.8',
+    date: '2026-12-27',
+    title: 'Small mends from an outside review',
+    highlights: [
+      'Home leaves the S&P 500\'s day out when you hold no US shares, as your portfolio is not set against it.',
+      'Portfolio\'s first card is named for the share prices it draws when there is no return to set against the S&P 500, and says which currency each side is in.',
+      'That card has a Try again button when the index or the prices could not be read.',
+      'Learn says what RSI really compares: recent rises against recent falls.',
+      'Model Lab calls Rising names by the name in the menu.',
+      'Closing the account menu with Escape puts the keyboard back on its button.',
+      'The Scan list has one name in the menu and on its page.',
+    ],
+  },
+  {
+    version: '0.1147.7',
+    date: '2026-12-27',
+    title: 'Ask leaves forum posts out of the news and checks for stock picks',
+    highlights: [
+      'Ask now gives only news reports on a company. Posts from forums and social sites are left out, because anybody can write one.',
+      'Lyra now checks each answer for a favourite stock, and stops the ones it finds.',
+    ],
+  },
+  {
+    version: '0.1147.6',
+    date: '2026-12-27',
+    title: 'Adding a watched stock again keeps the level you saved',
+    highlights: [
+      'Without an account, adding a stock you already watch no longer wipes its saved price level, score or note. If you type only its name, Lyra says nothing was changed.',
+      'Setup does the same: a stock you already watch keeps what you saved for it.',
+    ],
+  },
+  {
+    version: '0.1147.5',
+    date: '2026-12-27',
+    title: 'Your money, drawn beside what you hold',
+    highlights: [
+      'Setup draws your cash beside your holdings, one colour each, in one bar.',
+      'The most you want in one holding is marked against your largest one today.',
+      'On a laptop both money screens sit side by side with one button.',
+    ],
+  },
+  {
+    version: '0.1147.4',
+    date: '2026-12-27',
+    title: 'Not found, error, offline and loading screens, redrawn',
+    highlights: [
+      'Each one sits at the top of the page under the app\'s own bar, so you can search a ticker or open your account from an error screen',
+      'Offline is a notice in the page with a Try again button under it',
+      'The loading outlines hold still, and after eight seconds Reload takes their line\'s place',
+    ],
+  },
+  {
+    version: '0.1147.3',
+    date: '2026-12-27',
+    title: 'Rules and checks for Lyra\'s AI, with the answer first',
+    highlights: [
+      'Rules and checks opens on how many of the AI\'s checks pass, with a dot for each one',
+      'The three measures that are a score are bars, each with its scale said once',
+      'What each helper can use has ticks and crosses, with Ask first and the other helpers behind one row',
+      'If the checks cannot be run, the page says so and shows no result',
+    ],
+  },
+  {
+    version: '0.1147.2',
+    date: '2026-12-27',
+    title: 'Message times shows your day as one strip',
+    highlights: [
+      'Message times starts with your day: a sun at the morning read, a moon at the evening read, and your quiet hours in grey. It moves as you change a time.',
+      'Quiet hours, From and Until are now one card, and the seven days sit in one row on most phones.',
+      'On a laptop your day and quiet hours are on the left, and the two reads are on the right.',
+    ],
+  },
+  {
+    version: '0.1147.1',
+    date: '2026-12-27',
+    title: 'Watchlist shows a 30-day line by every name, and a chart with your level on it',
+    highlights: [
+      'Every name on your Watchlist leads with its price and the day\'s move, with a small line of its last 30 days. The lines share one scale, and the card says which days they cover.',
+      'Open a name to see a month, three months or a year of its closes, with your level as a dashed line across the chart.',
+      'The setup score has moved from the row to the opened name, beside RSI, MACD Histogram and volume as three tiles.',
+      'The bar under each name has your level in the middle and shows how far the price is from it, on one scale, so you can compare names. A name close to its level turns amber and says Near.',
+    ],
+  },
+  {
+    version: '0.1147.0',
+    date: '2026-12-27',
+    title: 'Each calculator draws its answer',
+    highlights: [
+      'Compound interest draws your balance against what you put in, with the interest shaded between them.',
+      'Position size draws your account as one bar, with the position and what is lost at the stop marked on it.',
+      'Dividends, growth rate, dollar-cost averaging and profit target each draw their answer as a line.',
+      'On a laptop the list of six stays on the left with the open calculator beside it.',
+    ],
+  },
+  {
+    version: '0.1146.0',
+    date: '2026-12-27',
+    title: 'Test a rule draws its rules as bands',
+    highlights: [
+      'Test a rule opens on how many names match now, with a bar for each of the seven rule sets.',
+      'Each rule is a band on its scale, with a mark where every matching name sits.',
+      'A match leads with its price and the day\'s move.',
+      'If the last scan cannot be read, the page says so and the rule sets still open.',
+    ],
+  },
+  {
+    version: '0.1145.0',
+    date: '2026-12-27',
+    title: 'What-if tests draw the trade as a picture',
+    highlights: [
+      'The stop, the buy and the target sit on one price line, with the loss in red and the gain in green.',
+      'Three outcomes are bars, and the bear case ends at your stop.',
+      'The win rate a trade needs is a bar with your own marked on it.',
+      'Compounding is a chart with its months and its scale.',
+    ],
+  },
+  {
+    version: '0.1144.0',
+    date: '2026-12-27',
+    title: 'Changes Lyra made opens with the month',
+    highlights: [
+      'The page opens with how many changes you confirmed this month, over a line with a dot on each day one was made.',
+      'Each change has a tile for where it landed, and one that can no longer be undone says why under it.',
+      'On a laptop the count sits beside the list.',
+      'With an account, the page says which changes are not listed yet.',
+    ],
+  },
+  {
+    version: '0.1143.0',
+    date: '2026-12-27',
+    title: 'Ask\'s answers lead each name with its price',
+    highlights: [
+      'Each name under an answer in Ask now leads with its price and the day\'s move, with a small line of its last 30 days beside them. The lines share one scale, so a bigger move is drawn taller.',
+      'The score and what the scan found on the name sit as short tags under it.',
+      'While Ask reads, you see the grey shape of the answer that is coming.',
+      'When the day\'s shared free answers are used up, a meter shows it with the time they come back.',
+    ],
+  },
+  {
+    version: '0.1142.0',
+    date: '2026-12-27',
+    title: 'Ask\'s confirm card leads with the price',
+    highlights: [
+      'The card Ask shows before it changes anything now leads with the share\'s price and the day\'s move, with a small line of the last 30 days beside them.',
+      'A price alert is drawn as a dashed line on those 30 days, so you see how far away your level is before you confirm.',
+      'While a change saves the card shows that it is saving, and a card that could not be saved says so in red.',
+    ],
+  },
+  {
+    version: '0.1141.1',
+    date: '2026-12-27',
+    title: 'A small chart tile for the screen kit',
+    highlights: [
+      'The screen kit has a small chart tile for things with no logo, such as a material or an economy figure. Commodities, Charts and Australian Economy use it next.',
+    ],
+  },
+  {
+    version: '0.1141.0',
+    date: '2026-12-27',
+    title: 'Today\'s scan: the scan as a bar, a 30-day line on every row',
+    highlights: [
+      'Today\'s scan opens on how many names are strong, over one bar split into strong, forming and neither.',
+      'Each row shows a 30-day line beside the price, and the reasons it is on the list.',
+      'An opened name leads with its price over a chart of daily closes for a month, three months or a year.',
+      'On a laptop the opened name sits beside the list.',
+    ],
+  },
+  {
+    version: '0.1140.1',
+    date: '2026-12-27',
+    title: 'Today in the market leads with the pulse and shows the day as pictures',
+    highlights: [
+      'What moved now opens with the pulse line, then a bar for each group\'s average move and the US 10-year yield with its last 30 days.',
+      'Your names lead with the price, the day\'s move and a 30-day line, with the score under them.',
+      'Where sources agree shows a dot for each source, and What is next places each date on a line of the next two weeks.',
+      'On a laptop the story sits in two columns. While it loads the page keeps its shape, and a failed read offers one Try again.',
+      'Every stored fact still shows its source and when it was read. A picture whose figures were not read is left out, not filled in.',
+    ],
+  },
+  {
+    version: '0.1140.0',
+    date: '2026-12-27',
+    title: 'Explore: every page is a tile',
+    highlights: [
+      'The Explore menu shows each page as a tile with its icon, two across, in place of rows with a sentence.',
+      'On a laptop every group is open, side by side.',
+    ],
+  },
+  {
+    version: '0.1139.0',
+    date: '2026-12-27',
+    title: 'The day a company next reports, on its page',
+    highlights: [
+      'How it makes money now has a Next results row for US companies, with the day in New York and the quarter it covers when that is known.',
+      'A day that is only Yahoo Finance\'s estimate says About and says whose estimate it is.',
+      'Lyra first reads these days on Tuesday 29 December, so the row shows from then.',
+    ],
+  },
+  {
+    version: '0.1138.8',
+    date: '2026-12-27',
+    title: 'Headlines that say what their figures say',
+    highlights: [
+      'Australian Economy\'s headline now gives its two figures, such as "Output grew 1.9%, and 0.5% per person". It no longer says whether people are better off, which those two figures cannot show.',
+      'If the economy ever shrinks, Lyra\'s sentences about it no longer say it is getting bigger.',
+      'How your book is split says how many holdings its total counts, such as "4 of 5 holdings", when one has no price, and that each part is of the rest.',
+    ],
+  },
+  {
+    version: '0.1138.7',
+    date: '2026-12-27',
+    title: 'The stock list holds what Lyra scans and your own names',
+    highlights: [
+      'Each page\'s stock list is the companies Lyra scans, with the ones you added yourself.',
+    ],
+  },
+  {
+    version: '0.1138.6',
+    date: '2026-12-27',
+    title: 'Sign in shows it is working until your page opens',
+    highlights: [
+      'After you press Sign in, the screen says what is happening until the next page shows, and offers another try if it is slow.',
+      'The next page is asked for once. It was asked for twice before, which made the wait longer.',
+      'Sign in, Forgot your PIN and Choose a new PIN keep clear of the phone\'s clock and home bar, with their buttons right under the boxes.',
+    ],
+  },
+  {
+    version: '0.1138.5',
+    date: '2026-12-27',
+    title: 'The bottom bar stays while a page loads',
+    highlights: [
+      'Tap a tab and it lights at once. The bottom bar now stays on screen while the page loads, so you can change your mind and tap another.',
+      'When a page takes a moment, a thin blue line along the top shows that your tap was taken.',
+    ],
+  },
+  {
+    version: '0.1138.4',
+    date: '2026-12-27',
+    title: 'Routine clean-up',
+    highlights: [
+      'Routine clean-up behind the scenes. Nothing on a screen changes.',
+    ],
+  },
+  {
+    version: '0.1138.3',
+    date: '2026-12-27',
+    title: 'Three small lines put right',
+    highlights: [
+      'Today\'s scan shows a company alone when it has no group, in place of the word unknown.',
+      'The deepest fall says the day its prices start when Lyra read less than five years of them.',
+      'Today\'s idea colours the day\'s move, and leaves the price plain.',
+    ],
+  },
+  {
+    version: '0.1138.2',
+    date: '2026-12-27',
+    title: 'Clearer lines under prices and scores',
+    highlights: [
+      'Charts says which close its scores count to on a line of their own, apart from the prices.',
+      'One holding\'s fall names both sources when the price at the top and its past prices are not from the same one.',
+      'Setup\'s last screen names the source and day of every price it shows, also for shares that cannot be counted after a split.',
+    ],
+  },
+  {
+    version: '0.1138.1',
+    date: '2026-12-27',
+    title: 'One bad link no longer hides a whole list on the market story',
+    highlights: [
+      'Under Where sources agree, one match with a missing link or date used to hide all the others. Now only that one is left out.',
+      'Lyra\'s own scan no longer counts as one of the independent sources.',
+    ],
+  },
+  {
+    version: '0.1138.0',
+    date: '2026-12-27',
+    title: 'A first goal is easy to find',
+    highlights: [
+      'Home shows a Set a goal card right under your portfolio until you have a goal.',
+      'Once it is saved, your goal card sits in that place, near the top of Home.',
+      'Account has a Your goal row near the top, and Explore, search and Ask all find Set a goal.',
+      'Set a goal asks for your currency on the same page if your account has none.',
+    ],
+  },
+  {
+    version: '0.1137.1',
+    date: '2026-12-27',
+    title: 'Models opens faster',
+    highlights: [
+      'The Models page no longer loads the full detail of every company in the latest run before it opens. It loads when you press Run.',
+    ],
+  },
+  {
+    version: '0.1137.0',
+    date: '2026-12-27',
+    title: 'An empty Watchlist says what it is for',
+    highlights: [
+      'With nothing on it yet, Watchlist now says to add a ticker to follow its price and score.',
+    ],
+  },
+  {
+    version: '0.1136.3',
+    date: '2026-12-27',
+    title: 'The price beside your watch level says where it is from',
+    highlights: [
+      'Type a stock on Watchlist and the line with its price now names the price\'s source as well as its day.',
+    ],
+  },
+  {
+    version: '0.1136.2',
+    date: '2026-12-27',
+    title: 'Charts, Simulation and How you trade say US$',
+    highlights: [
+      'Your book on Charts, every amount in Simulation and your practice trades on How you trade now say US$ when they are in US dollars.',
+    ],
+  },
+  {
+    version: '0.1136.1',
+    date: '2026-12-27',
+    title: 'Home\'s new theme opens that theme',
+    highlights: [
+      'When one theme is new this week, its tile on Home opens that theme\'s own page. Before, it opened the list of every theme. One small company newly turning up opens its page the same way.',
+      'Government awards says its count is of awards active in the last two years.',
+      'Latest news calls itself by its own name when it is empty or could not be read.',
+    ],
+  },
+  {
+    version: '0.1136.0',
+    date: '2026-12-27',
+    title: 'Government contracts shows this week\'s',
+    highlights: [
+      'Home says how many US government contracts went to companies Lyra follows this week. The page it opens now lists each one at the top, marked New with the day it was signed, and each opens with its official record.',
+      'Government contracts now says plainly that its longer list is of small companies.',
+    ],
+  },
+  {
+    version: '0.1135.15',
+    date: '2026-12-27',
+    title: 'The market test\'s rules cover a ticker that changes hands',
+    highlights: [
+      'Written into the test\'s own rules: what it does when a ticker passes to another company. No saved result is affected and no figure changes.',
+    ],
+  },
+  {
+    version: '0.1135.14',
+    date: '2026-12-27',
+    title: 'Pages stay quick when a service is down',
+    highlights: [
+      'When the service that keeps Lyra\'s shared copies stops answering, pages no longer wait for it again and again.',
+    ],
+  },
+  {
+    version: '0.1135.13',
+    date: '2026-12-27',
+    title: 'A stock\'s page says what day its figures are from',
+    highlights: [
+      'The next earnings date counts from your own day, and a US report is not called reported until the day is over in New York.',
+      'The figures behind a score now give the price its own day, beside the day the score is from.',
+      'Government contracts, company size, health checks and insider trades now say the day they were read or the period they cover.',
+    ],
+  },
+  {
+    version: '0.1135.12',
+    date: '2026-12-27',
+    title: 'What could go wrong, with no account too',
+    highlights: [
+      'Using Lyra without an account, a stock page now says what could go wrong: the share\'s biggest fall in the past year, with both prices and days.',
+    ],
+  },
+  {
+    version: '0.1135.11',
+    date: '2026-12-27',
+    title: 'A small company\'s stock page opens its research',
+    highlights: [
+      'If Lyra has no half-hourly score for a small company but has written research on it, its stock page now has a row that opens it.',
+    ],
+  },
+  {
+    version: '0.1135.10',
+    date: '2026-12-27',
+    title: 'A place for what small companies file with the SEC',
+    highlights: [
+      'A small company\'s page has a card for what it filed with the SEC in the last 30 days, each with its day and a link to the filing. It says when the SEC was read. Until Lyra has saved a list, the card says so.',
+    ],
+  },
+  {
+    version: '0.1135.9',
+    date: '2026-12-27',
+    title: 'Contracts small companies win, built and switched off',
+    highlights: [
+      'Lyra can keep the US government contracts small listed companies win, from the 2,000 largest signed each week. It is switched off. They will show on a company\'s page once it is on and the first night\'s matches have been checked by hand.',
+    ],
+  },
+  {
+    version: '0.1135.8',
+    date: '2026-12-27',
+    title: 'Clearer cards on a small company\'s page',
+    highlights: [
+      'The latest close card appears only once small companies are being read each day.',
+      'The list of SEC filings now says exactly which kinds it holds.',
+    ],
+  },
+  {
+    version: '0.1135.7',
+    date: '2026-12-27',
+    title: 'Small companies show their latest close',
+    highlights: [
+      'A small company\'s page shows its latest close, the day it is from and the risk of a share that small. If other small companies were read lately and this one was not, the page says so.',
+    ],
+  },
+  {
+    version: '0.1135.6',
+    date: '2026-12-27',
+    title: 'The company size choices say what an uncertain size means',
+    highlights: [
+      'Under the company size choices, one line now says what happens when a company\'s size is not certain: only Penny can match it, and you can still hear about it.',
+    ],
+  },
+  {
+    version: '0.1135.5',
+    date: '2026-12-27',
+    title: 'Setup says US$',
+    highlights: [
+      'Your cash, what you add each month and the prices of your US holdings now say US$ in setup.',
+    ],
+  },
+  {
+    version: '0.1135.4',
+    date: '2026-12-27',
+    title: 'Stock search puts bigger companies first',
+    highlights: [
+      'Stock search could list companies in yen or rupiah above larger US ones, because it compared the figures without their currencies.',
+      'US companies now come first among equal matches, biggest first, and the rest follow.',
+      'A company whose size is not surely in US dollars no longer gets a size group.',
+      'Typing a one or two letter symbol now always finds that company, when the list has it.',
+    ],
+  },
+  {
+    version: '0.1135.3',
+    date: '2026-12-27',
+    title: 'A company Lyra scanned but could not score says so',
+    highlights: [
+      'Open a company on its theme, or on its own page under Small companies. If Lyra\'s last scan read it without enough data for a score, the page now says that and gives the day. It used to say "Not scanned yet".',
+    ],
+  },
+  {
+    version: '0.1135.2',
+    date: '2026-12-27',
+    title: 'New listings and Portfolio say when a company was scanned but not scored',
+    highlights: [
+      'Open a new listing, or a share you hold. If Lyra\'s last scan read it without enough data for a score, the page now says that and gives the day. It used to say Lyra does not scan it.',
+    ],
+  },
+  {
+    version: '0.1135.1',
+    date: '2026-12-27',
+    title: 'Rows on Well-known investors open the stock they name',
+    highlights: [
+      'On Well-known investors, tap a stock Lyra scans to open its page.',
+      'An opened finding no longer shows buttons that did nothing, and its links say where they go.',
+      'Rising names no longer offers a run log that was not there.',
+    ],
+  },
+  {
+    version: '0.1135.0',
+    date: '2026-12-27',
+    title: 'A pretend trade\'s result leads to a lesson',
+    highlights: [
+      'Did it pay? ends with one short lesson: how to judge the decision, or how to set an exit once your stop or target was reached. It is the same for a gain and a loss.',
+      'On Test an idea, the Did it pay? card opens that trade\'s own page.',
+    ],
+  },
+  {
+    version: '0.1134.7',
+    date: '2026-12-27',
+    title: 'Track Record calls a setup on its way Forming',
+    highlights: [
+      'Track Record now says Forming, the same word Today\'s scan uses.',
+      'Which score was tested is said once, on the first card.',
+    ],
+  },
+  {
+    version: '0.1134.6',
+    date: '2026-12-27',
+    title: 'Stocks named on Track Record open their own page',
+    highlights: [
+      'Press a stock in the list of every signal, or behind a bar of the score chart, to open its page.',
+      'While no flag is old enough to count, the button now says See today\'s scan, which is what it opens.',
+    ],
+  },
+  {
+    version: '0.1134.5',
+    date: '2026-12-27',
+    title: 'A market read you have seen is not written twice',
+    highlights: [
+      'If Lyra\'s store or database drops out for a moment, a market read that is already on the Updates page is now left as it is. Before, a second version could take its place.',
+    ],
+  },
+  {
+    version: '0.1134.4',
+    date: '2026-12-27',
+    title: 'Today\'s scan and Findings say the day behind their figures',
+    highlights: [
+      'The scan\'s list and dots say the day each year of profit runs to, from the company\'s own filings.',
+      'An opened finding says its score is from Lyra\'s scan, and from which day.',
+    ],
+  },
+  {
+    version: '0.1134.3',
+    date: '2026-12-27',
+    title: 'Notifications says quiet hours once, in plain times',
+    highlights: [
+      'Quiet hours are one line under On and Muted: "Quiet from 10pm to 7am", and a tap opens the page where you change them',
+      'When they are switched off the line says so. It used to show the hours either way',
+      'Tapping On keeps the quiet hours you saved. It used to switch them off',
+      'On the smallest phones the four move sizes sit on one line, and How alerts work no longer leaves a gap in its sentence',
+    ],
+  },
+  {
+    version: '0.1134.2',
+    date: '2026-12-27',
+    title: 'Track Record, the trade plan and a logged trade say where their figures come from',
+    highlights: [
+      'Every idea on Track Record sits over a line that says whose prices it was measured on, and when.',
+      'The count of past setups on a trade plan says its source and newest day, and the exchange rate on Log a trade names its source.',
+    ],
+  },
+  {
+    version: '0.1134.1',
+    date: '2026-12-27',
+    title: 'A pretend trade keeps the price it was checked at',
+    highlights: [
+      'A pretend trade is bought at the same price that was checked, and that price\'s own day is kept with it.',
+      'Did it pay says Test an idea when that is where you started the trade.',
+    ],
+  },
+  {
+    version: '0.1134.0',
+    date: '2026-12-27',
+    title: 'Practise a limit order with pretend money',
+    highlights: [
+      'Your practice account can now wait for your price: pick Limit, type the most you will pay, and the pretend order waits up to 90 days.',
+      'Each waiting order has its own page, with the last few days against your price, how long is left, and a button to cancel it.',
+      'The cash a waiting order needs is set aside, and shown as its own part of the bar.',
+    ],
+  },
+  {
+    version: '0.1133.1',
+    date: '2026-12-27',
+    title: 'Practice trades have one name',
+    highlights: [
+      'Notifications, setup, Home\'s next steps, Learn, Live trading, How you trade and What Lyra knows now say practice trade, and call the page your practice account. Before, they said Paper bot, Paper Bot or paper trading for the same thing.',
+      'When Lyra checks a practice trade, its read now says Fine to practise, Research only or Blocked: evidence missing. It used to say paper trade eligible.',
+      'Only the words changed: your settings, trades and alerts are as they were.',
+    ],
+  },
+  {
+    version: '0.1133.0',
+    date: '2026-12-27',
+    title: 'Buy with pretend money in two taps from your practice account',
+    highlights: [
+      'Propose a practice trade now opens a short ticket: pick a company, pick an amount, and buy.',
+      'The ticket shows what your amount buys, the total with its fee, and which day the price is from.',
+      'No AI is asked, and every trade you make there shows in Track Record like the others.',
+    ],
+  },
+  {
+    version: '0.1132.3',
+    date: '2026-12-27',
+    title: 'Rules for starting a practice account again',
+    highlights: [
+      'Groundwork for pretend shorts: the rules for a practice account that goes below nought, and for starting again with the loss kept. Nothing changes on screen yet.',
+    ],
+  },
+  {
+    version: '0.1132.2',
+    date: '2026-12-27',
+    title: 'Practice account rests in a hidden tab',
+    highlights: [
+      'The practice account stops refreshing while its tab is hidden, and reads again when you come back to it.',
+    ],
+  },
+  {
+    version: '0.1132.1',
+    date: '2026-12-27',
+    title: 'The rules for practice orders that wait for a price',
+    highlights: [
+      'The practice account is getting orders that wait: a limit, a stop and a stop-limit. This adds the rules for when one fills and at what price. There is nothing new to press yet.',
+      'An order only fills at a price the day reached. If a share jumps past your stop overnight, the rules sell at the open, which can be lower than your stop.',
+      'An order that has not filled ends after 90 days, and its practice cash comes back.',
+    ],
+  },
+  {
+    version: '0.1132.0',
+    date: '2026-12-27',
+    title: 'Practice and goal screens say what they know when an answer is missing',
+    highlights: [
+      'If your sign-in ends, the practice account keeps your own figures and says you are signed out.',
+      'A pretend trade, your road and your goal no longer wait forever for an answer.',
+      'You can close the sheet while a pretend trade is being bought. Open it again and Lyra says what became of it, and never buys it twice.',
+      'If your sign-in ends before you answer the monthly question, Lyra says so and keeps what you typed.',
+      'When no answer comes back to the monthly question, See your months reads them again.',
+      'A first tap that fails no longer sends you to look for a trade nobody made.',
+    ],
+  },
+  {
+    version: '0.1131.0',
+    date: '2026-12-27',
+    title: 'Your practice line ends on your newest trade',
+    highlights: [
+      'Fixed: after many practice trades, Account over time could stop on an old one. It now ends on the newest, and says the day.',
+      'Fixed: Trade check now names the European Central Bank as the source of its exchange rate.',
+    ],
+  },
+  {
+    version: '0.1130.9',
+    date: '2026-12-27',
+    title: 'Practice charts name their currency',
+    highlights: [
+      'On Practice, the line under a past price chart now says whether its prices are in US$ or A$.',
+    ],
+  },
+  {
+    version: '0.1130.8',
+    date: '2026-12-27',
+    title: 'The practice trade and a new idea in Ask are easier to read',
+    highlights: [
+      'The practice trade says what you are buying and what one share costs.',
+      'A stop that is too high names the price it has to be under, and the box says its currency.',
+      'An order the risk check stops says why first, then what was lost at your stop.',
+      'When you ask for a new idea, the other names to watch are one row that opens the radar.',
+    ],
+  },
+  {
+    version: '0.1130.7',
+    date: '2026-12-27',
+    title: 'More figures say where they came from',
+    highlights: [
+      'Each alert on Practice trading says when it was raised.',
+      'The status, positions and pnl commands name the source of their prices and the day they are from.',
+      'The goal pictures say which close your share prices are from.',
+      'A pretend trade and its dollar view name the source and day of the share price.',
+    ],
+  },
+  {
+    version: '0.1130.6',
+    date: '2026-12-27',
+    title: 'Your practice account, in one picture',
+    highlights: [
+      'The practice account now opens with what it is worth, and one bar showing how much is free and how much is in shares.',
+      'Every practice screen says Pretend money at the top.',
+    ],
+  },
+  {
+    version: '0.1130.5',
+    date: '2026-12-27',
+    title: 'A holding\'s fall says where its price is from while it loads',
+    highlights: [
+      'Open how far one holding has fallen, and the page says whose price is in the heading and which close it is from, while its past prices load and when they could not be read.',
+    ],
+  },
+  {
+    version: '0.1130.4',
+    date: '2026-12-27',
+    title: 'Plan a trade says US$',
+    highlights: [
+      'On Plan a trade, a price or amount in US dollars now reads US$, so it can\'t be taken for Australian dollars.',
+    ],
+  },
+  {
+    version: '0.1130.3',
+    date: '2026-12-27',
+    title: 'The sums for comparing Strong setups with an index fund',
+    highlights: [
+      'Groundwork for Track Record: the same money in each Strong setup and in an index fund, with every setup accounted for. Nothing on screen changes yet.',
+    ],
+  },
+  {
+    version: '0.1130.2',
+    date: '2026-12-27',
+    title: 'The card for every Strong idea against an index fund',
+    highlights: [
+      'Groundwork for Track Record: a card with one bar for each finished Strong idea, and a list of every idea one tap down. It appears once its figures are sent to the page, so nothing on screen changes yet.',
+    ],
+  },
+  {
+    version: '0.1130.1',
+    date: '2026-12-27',
+    title: 'Each Strong idea is measured on its own company\'s price',
+    highlights: [
+      'Groundwork for Track Record: when a ticker passes to another company, an idea on it is never given the new company\'s result. Nothing on screen changes yet.',
+    ],
+  },
+  {
+    version: '0.1130.0',
+    date: '2026-12-27',
+    title: 'Track Record sets Strong ideas against the fund',
+    highlights: [
+      'Track Record now shows what US$1,000 in each idea it could count came to after 20 trading days and costs, beside the same money in the Nasdaq-100 fund over the same days.',
+      'Those ideas are one tap down, winners and losers, each with the day it was flagged.',
+      'When Strong setups are behind the average scanned stock, the card says so and by how much.',
+    ],
+  },
+  {
+    version: '0.1129.0',
+    date: '2026-12-27',
+    title: 'A link can open one share, ready to try',
+    highlights: [
+      'Test an idea can now open on one named share, with its evidence, what could go wrong and the pretend money button.',
+      'Opening the link never places a trade: both taps stay with you.',
+      'If you are signed out, you sign in and come back to that share.',
+      'A share Lyra can\'t try yet says why, with a way on to today\'s idea.',
+    ],
+  },
+  {
+    version: '0.1128.5',
+    date: '2026-12-27',
+    title: 'One name for Track Record',
+    highlights: [
+      'The page is called Track Record everywhere: in the menu, at the top of the page and on every lesson that opens it.',
+      'Searching the menu for how past signals did still finds it.',
+    ],
+  },
+  {
+    version: '0.1128.4',
+    date: '2026-12-27',
+    title: 'Past setups are counted the same way everywhere',
+    highlights: [
+      'If Lyra starts scanning the companies on the Small Caps page, their setups will stay out of the past results shown when you check a trade or ask Lyra, as they already do on Track Record.',
+    ],
+  },
+  {
+    version: '0.1128.3',
+    date: '2026-12-27',
+    title: 'The stock page names the source of a once-a-day score',
+    highlights: [
+      'A company scored once a day now says its prices are from Yahoo Finance, beside the day of the score, on its stock page and its small company page.',
+    ],
+  },
+  {
+    version: '0.1128.2',
+    date: '2026-12-27',
+    title: 'A headline on Home opens its story',
+    highlights: [
+      'Tap a headline on Home\'s News tape and that story opens. Before, it opened the list of all the news.',
+    ],
+  },
+  {
+    version: '0.1128.1',
+    date: '2026-12-27',
+    title: 'The sums for how your holdings move together',
+    highlights: [
+      'Lyra can now work out how your holdings have moved together, what most of them share, their worst days of the past year, and what past market falls would have done to the shares you hold today.',
+      'No screen shows it yet. Nothing on your Portfolio page changes.',
+    ],
+  },
+  {
+    version: '0.1128.0',
+    date: '2026-12-27',
+    title: 'How your holdings move together',
+    highlights: [
+      'Portfolio now shows how your holdings fell on their worst days of the past year, one square for each.',
+      'It names the biggest thing they share, such as the exchange they are listed on.',
+      'It shows what past falls of the S&P 500 would have done to what you hold today. It is not a forecast.',
+    ],
+  },
+  {
+    version: '0.1127.13',
+    date: '2026-12-27',
+    title: 'More about a stock says which scan its count is from',
+    highlights: [
+      'On More about a stock Lyra does not score, the count of names it does score now says which scan that is and when it finished.',
+    ],
+  },
+  {
+    version: '0.1127.12',
+    date: '2026-12-27',
+    title: 'Latest market events counts only what it shows',
+    highlights: [
+      'The row says how many events it shows and the latest date among them, not how many were ever recorded',
+    ],
+  },
+  {
+    version: '0.1127.11',
+    date: '2026-12-27',
+    title: 'A company\'s details stay its own',
+    highlights: [
+      'When a ticker symbol passes to a different company, the old company\'s website and industry are no longer kept under the new name.',
+    ],
+  },
+  {
+    version: '0.1127.10',
+    date: '2026-12-27',
+    title: 'Stock search fills in the stocks Lyra follows first',
+    highlights: [
+      'The weekly company list was filling from A onwards, so stocks Lyra follows, such as Dell and Cloudflare, had no company size there yet.',
+      'Stocks Lyra scores are now read first each week, where the list has them.',
+    ],
+  },
+  {
+    version: '0.1127.9',
+    date: '2026-12-27',
+    title: 'More companies can be found by name',
+    highlights: [
+      'A listed US company that our source holds no details for can now be found in search by name.',
+      'Its page says that its size, industry and website are not known.',
+      'The weekly company list no longer asks for those companies again every week, so it fills in sooner.',
+    ],
+  },
+  {
+    version: '0.1127.8',
+    date: '2026-12-27',
+    title: 'Saved company details are not lost',
+    highlights: [
+      'When our source leaves out a company\'s website or industry one week, the one already saved is kept.',
+      'A company size it leaves out is cleared, because an old size would carry no date.',
+    ],
+  },
+  {
+    version: '0.1127.7',
+    date: '2026-12-27',
+    title: 'Signing straight back in works on a slow connection',
+    highlights: [
+      'If you signed out and back in while an old sign-in was still being renewed, Lyra could sign you out again.',
+      'Your new sign-in now stays.',
+    ],
+  },
+  {
+    version: '0.1127.6',
+    date: '2026-12-27',
+    title: 'The labs say which days their figures are from',
+    highlights: [
+      'Compare names and Test a rule now say the days their prices run between when they do not share one close.',
+      'Simulation says where a price filled in from your holding came from, and when Track Record\'s rate was measured.',
+    ],
+  },
+  {
+    version: '0.1127.5',
+    date: '2026-12-27',
+    title: 'All events drops rows that are gone',
+    highlights: [
+      'When a read fails, All events no longer brings back a row that had already been removed.',
+    ],
+  },
+  {
+    version: '0.1127.4',
+    date: '2026-12-27',
+    title: 'Joining says when it is saving',
+    highlights: [
+      'The button says Saving while your holdings are on their way.',
+      '"I own nothing yet" no longer shows beside holdings you brought with you, and one share reads as 1 share.',
+    ],
+  },
+  {
+    version: '0.1127.3',
+    date: '2026-12-27',
+    title: 'Clearer words when joining cannot save',
+    highlights: [
+      'If something is not saved while you join, a clear notice says what, and what to do next on its own line.',
+    ],
+  },
+  {
+    version: '0.1127.2',
+    date: '2026-12-27',
+    title: 'Setup\'s last screen says whose prices it shows',
+    highlights: [
+      'What your holdings are worth at the end of setup now says where the prices are from and which close.',
+    ],
+  },
+  {
+    version: '0.1127.1',
+    date: '2026-12-27',
+    title: 'Joining Lyra says where a price came from',
+    highlights: [
+      'When you type a holding while joining, its price now has its day, and a line under the list names who the prices came from.',
+    ],
+  },
+  {
+    version: '0.1127.0',
+    date: '2026-12-27',
+    title: 'Index fund or stocks',
+    highlights: [
+      'A new page under Portfolio: What your companies made, beside the same money in an index fund over the same days.',
+      'Every company has its own row: Its gain, and the fund\'s for the same money, with the largest amount put in first.',
+      'It names the fund, whose prices they are and the day, and lists what it could not count and why.',
+    ],
+  },
+  {
+    version: '0.1126.8',
+    date: '2026-12-27',
+    title: 'Ask why a holding moved, from Home',
+    highlights: [
+      'Home\'s What moved your portfolio card ends with a row that asks about the holding that moved it most, such as Why did NVDA move on Wednesday? One tap opens Ask with the question already asked.',
+      'The row is for a signed-in account, and only when Lyra has read that share\'s own move.',
+    ],
+  },
+  {
+    version: '0.1126.7',
+    date: '2026-12-27',
+    title: 'Home says where your total comes from, and the day of its prices',
+    highlights: [
+      'When your portfolio has no chart on Home, the card now says whose prices the total uses and which close they are from.',
+      'With a chart, the same line is one tap down, beside the chart\'s own facts.',
+      'When your shares have fallen in a month, the note now says whose prices that is worked out on and the day they run to.',
+      'A price that came with no day says so.',
+    ],
+  },
+  {
+    version: '0.1126.6',
+    date: '2026-12-27',
+    title: 'The Australian dollar says which day it is for',
+    highlights: [
+      'Under the Australia strip on Home, the dollar now gives the day its rate is for as well as when Lyra read it.',
+      'When the pay figure is for a different quarter from the growth figure, the economy line says which year it covers.',
+    ],
+  },
+  {
+    version: '0.1126.5',
+    date: '2026-12-27',
+    title: 'Home\'s cards are as tall as what they hold',
+    highlights: [
+      'What moved your portfolio has a row for each company you own, up to five, with no empty space under them.',
+      'When no market closes have been read, Markets says so in a short card.',
+    ],
+  },
+  {
+    version: '0.1126.4',
+    date: '2026-12-27',
+    title: 'An opened holding has one main button',
+    highlights: [
+      'Open is the one main button on an opened holding. Log a trade, Edit and Remove are one tap down, under More',
+      'Remove no longer sits beside the first thing you press',
+    ],
+  },
+  {
+    version: '0.1126.3',
+    date: '2026-12-27',
+    title: 'The log of the scheduled messages says when one is tried again',
+    highlights: [
+      'When a scheduled message could not be finished, the log now says that only a later send the same day tries again.',
+    ],
+  },
+  {
+    version: '0.1126.2',
+    date: '2026-12-27',
+    title: 'Your goal in setup is one card',
+    highlights: [
+      'What your goal needs, its picture and the four boxes now sit together, with your limit below.',
+    ],
+  },
+  {
+    version: '0.1126.1',
+    date: '2026-12-27',
+    title: 'A goal in US dollars says US$',
+    highlights: [
+      'Your goal in US dollars now says US$ on Home, on its own pages and in setup, so it is never mistaken for Australian dollars.',
+    ],
+  },
+  {
+    version: '0.1126.0',
+    date: '2026-12-27',
+    title: 'A range of outcomes for your goal',
+    highlights: [
+      'Your goal page has a new switch: The past, or Made-up. Made-up runs your goal through 2,000 markets built from real years in new orders, and shows a range, a bad run and a good run.',
+      'It says what it rests on and what it leaves out. You can add your own yearly fee and see the range with it taken off.',
+    ],
+  },
+  {
+    version: '0.1125.2',
+    date: '2026-12-27',
+    title: 'The sums for a range of outcomes for your goal',
+    highlights: [
+      'Lyra can now play a goal through 2,000 made-up markets, built from about 100 years of US share market history or from your own figures.',
+      'No screen shows it yet. Nothing on your goal page changes.',
+    ],
+  },
+  {
+    version: '0.1125.1',
+    date: '2026-12-27',
+    title: 'A bad run and a good run for your goal, worked out',
+    highlights: [
+      'The sums for a range of outcomes now give one bad run and one good run, each with its worst fall, and can take a yearly fee off.',
+      'No screen shows it yet. Nothing on your goal page changes.',
+    ],
+  },
+  {
+    version: '0.1125.0',
+    date: '2026-12-27',
+    title: 'Your goal messages, and what became of each idea',
+    highlights: [
+      'Being tried by the owner first, so other accounts will not see it yet: a page of past goal messages. Each one opens with its price, its reasons and its risks as they were on the day.',
+      'Every past idea shows what its price did since, from the close the message gave to the last one. A fall is shown at the same size as a rise.',
+      'A picture is drawn only when Lyra has every price for it. Otherwise the message\'s own words stay.',
+    ],
+  },
+  {
+    version: '0.1124.1',
+    date: '2026-12-27',
+    title: 'A clear way on when something is missing',
+    highlights: [
+      'After you press Sign in, you come back to the page you were on.',
+      'If you are signed out while setting a goal or reading your pretend trades, Lyra says so and offers Sign in.',
+      'Test an idea says what it is loading, and offers Reload if it takes too long.',
+    ],
+  },
+  {
+    version: '0.1124.0',
+    date: '2026-12-27',
+    title: 'One clear idea on your goal card',
+    highlights: [
+      'Your goal card on Home and Test an idea now name the same company on the same day.',
+      'The goal card says what could go wrong before you try it, with the source and day of each figure.',
+      'On a day with nothing new it says how many companies were checked, and on which day\'s prices.',
+      'A share that costs more than A$1,000 now starts on an amount that buys one, so it still takes two taps.',
+    ],
+  },
+  {
+    version: '0.1123.2',
+    date: '2026-12-27',
+    title: 'Your goal\'s range stays the same until there is new history',
+    highlights: [
+      'The Made-up view says the last month of US share history it uses. The same goal gives the same range every time, until a new month arrives or the source corrects an old one.',
+    ],
+  },
+  {
+    version: '0.1123.1',
+    date: '2026-12-27',
+    title: 'The Full read says the day and source of every figure',
+    highlights: [
+      'Your names, the names you watch and the day\'s setups now say which close they are from, and never call a session a close while it is open.',
+      'Government contracts and new listings name their source, and each market in the 20-session comparison its last day.',
+    ],
+  },
+  {
+    version: '0.1123.0',
+    date: '2026-12-27',
+    title: 'Coming up leads to where you add a name',
+    highlights: [
+      'With nothing owned or watched yet, Coming up on Home asked for a name and led nowhere. It now opens Watchlist where you add one.',
+    ],
+  },
+  {
+    version: '0.1122.8',
+    date: '2026-12-27',
+    title: 'More figures say the day they are from',
+    highlights: [
+      'When New York and Sydney closed on different days, Portfolio, the falls cards and Home name each exchange\'s own day',
+      'Since you bought says when your share prices run to a different day than the S&P 500',
+      'A holding down over a month always gives the day and where its prices are from',
+      'Scores on Home, Prime setups and the full Portfolio table say which close they count to',
+      'Dividends, government awards and Market mood name their source on the first view',
+    ],
+  },
+  {
+    version: '0.1122.7',
+    date: '2026-12-27',
+    title: 'A figure stays on one line',
+    highlights: [
+      'On a small phone, a practice trade\'s stop and a goal\'s limit no longer break over two lines.',
+    ],
+  },
+  {
+    version: '0.1122.6',
+    date: '2026-12-27',
+    title: 'A market read that is still owed is not passed over',
+    highlights: [
+      'When Lyra\'s database does not answer, the job that writes the daily market read now stops and tries again on its next run. Before, it could take a day it still had to write for a holiday.',
+    ],
+  },
+  {
+    version: '0.1122.5',
+    date: '2026-12-27',
+    title: 'Example scores say they are a reading list',
+    highlights: [
+      'The example signals in the tour and the recovery score\'s sheet on the front page say the list is not yet shown to beat the average stock.',
+    ],
+  },
+  {
+    version: '0.1122.4',
+    date: '2026-12-27',
+    title: 'More figures say where they are from and which day',
+    highlights: [
+      'On a market group\'s page, a price from an earlier day now says which day.',
+      'A company listed under a commodity always says the day of its price.',
+      'World themes on Updates say the day their five-day moves run to.',
+      'The market line in the daily brief names its day and its source.',
+    ],
+  },
+  {
+    version: '0.1122.3',
+    date: '2026-12-27',
+    title: 'The empty part of a bar shows in dark mode',
+    highlights: [
+      'In dark mode, a bar\'s empty part had almost the same colour as the card, so the bar looked as if it ended at its fill. It now shows on How you trade, Usage, Account, Themes, stock pages, Track Record, Your feedback, Learn, your goal, setup and the practice strategy page.',
+      'On If this, then what, the grey bar for a result no better than usual is darker in light mode, and shows in dark mode.',
+    ],
+  },
+  {
+    version: '0.1122.2',
+    date: '2026-12-27',
+    title: 'Economy, Themes and the market story name each figure\'s source and day',
+    highlights: [
+      'Related figures on Economy name the ABS or the RBA, and a figure with too few readings to chart keeps its credit.',
+      'A theme\'s scores say the newest scan their prices run to, and each explained line of the market story says when it was read.',
+    ],
+  },
+  {
+    version: '0.1122.1',
+    date: '2026-12-27',
+    title: 'Did it pay leads with the amount',
+    highlights: [
+      'Did it pay now shows what your pretend money became as the big figure, with a plain yes or no beside it.',
+      'Its three results against the fund each have a box of their own.',
+    ],
+  },
+  {
+    version: '0.1122.0',
+    date: '2026-12-27',
+    title: 'Deals and funding on a stock\'s page',
+    highlights: [
+      'What is new on a US stock\'s page now lists its SEC filings about deals, major agreements and funding in the last 30 days, each with its day and a link.',
+      'When Lyra finds none of those filings, the page says so, and that some sales use other forms.',
+    ],
+  },
+  {
+    version: '0.1121.20',
+    date: '2026-12-27',
+    title: 'Groundwork for scoring more companies',
+    highlights: [
+      'Lyra can now keep one score a day, read after the close, for companies its scan does not cover. It is switched off, so nothing looks different yet.',
+    ],
+  },
+  {
+    version: '0.1121.19',
+    date: '2026-12-27',
+    title: 'Commodity prices say US$',
+    highlights: [
+      'On Commodities and on the commodity charts, prices now read US$, so they can\'t be taken for Australian dollars.',
+    ],
+  },
+  {
+    version: '0.1121.18',
+    date: '2026-12-27',
+    title: 'Check your setup answers asks one picture question',
+    highlights: [
+      'How long you hold is now one tap, in place of the style and time frame questions.',
+      'Your saved answer shows beside it, and nothing changes until you press Save.',
+    ],
+  },
+  {
+    version: '0.1121.17',
+    date: '2026-12-27',
+    title: 'Charts say whose closes they draw and which day',
+    highlights: [
+      'Your book on Charts now names each exchange\'s close when your prices are from different days, and the close its scores count to.',
+      'The market and commodity charts say their closes are Yahoo Finance\'s, recorded by Lyra.',
+    ],
+  },
+  {
+    version: '0.1121.16',
+    date: '2026-12-27',
+    title: 'A missing market cap says why',
+    highlights: [
+      'When a market cap arrives with no currency named, the page now says it is left out because its currency is not certain.',
+      'A company with no market cap at all is no longer told that its currency is the reason.',
+    ],
+  },
+  {
+    version: '0.1121.15',
+    date: '2026-12-27',
+    title: 'The day\'s story says which headlines it shows',
+    highlights: [
+      'On a busy news day, the story says it shows the latest headlines and earlier ones about the companies Lyra follows most closely.',
+    ],
+  },
+  {
+    version: '0.1121.14',
+    date: '2026-12-27',
+    title: 'The evening briefing keeps going when Lyra\'s shared store is away',
+    highlights: [
+      'If Lyra\'s shared store does not answer, the evening briefing is now written, kept in Lyra\'s database and shown from there. Lyra still tells you when a newer one may be missing.',
+    ],
+  },
+  {
+    version: '0.1121.13',
+    date: '2026-12-27',
+    title: 'Setup says where a holding\'s price came from',
+    highlights: [
+      'When you add what you own in setup, a line under the list now names who the prices came from.',
+    ],
+  },
+  {
+    version: '0.1121.12',
+    date: '2026-12-27',
+    title: 'Setup dates every price and says where it came from',
+    highlights: [
+      'In setup, the last close of a name with no live price now shows its day.',
+      'The watchlist step now names who its prices came from, as the holdings step does.',
+    ],
+  },
+  {
+    version: '0.1121.11',
+    date: '2026-12-27',
+    title: 'A price and its move are from the same moment',
+    highlights: [
+      'A holding or watched name could show a price from earlier in the day beside the day\'s final move, so Lyra now takes both from its newest read.',
+      'The gap to your price level follows that same price.',
+    ],
+  },
+  {
+    version: '0.1121.10',
+    date: '2026-12-27',
+    title: 'Every picture server keeps its own prices',
+    highlights: [
+      'The app copies used for pictures, for the walk through every page and for the goal test no longer pass saved prices to each other.',
+    ],
+  },
+  {
+    version: '0.1121.9',
+    date: '2026-12-27',
+    title: 'Test an idea is easier to read at a glance',
+    highlights: [
+      'Past setups that rose are now green and stand above the line, and those that fell are red and hang below it.',
+      'Your goal\'s bar is now blue, as it is on your goal page.',
+    ],
+  },
+  {
+    version: '0.1121.8',
+    date: '2026-12-27',
+    title: 'How Lyra\'s AI works, brought up to date',
+    highlights: [
+      'The pages on how Lyra\'s AI works now say that Ask can log a sale you made, and that Test an idea shows one company, or says there is nothing new.',
+      'How it is tested now says the safety and quality checks run when you open Rules and checks, not when you open that page.',
+      'Ask\'s last test gives its day and how many it passed, and says when Ask has changed since.',
+    ],
+  },
+  {
+    version: '0.1121.7',
+    date: '2026-12-27',
+    title: 'Ask says when the free answers are used up',
+    highlights: [
+      'When the day\'s free answers are gone, the Ask page says so before you type, with the hour they come back where you are.',
+      'It then offers what still works: the figures on a stock, or on your holdings if you have any.',
+    ],
+  },
+  {
+    version: '0.1121.6',
+    date: '2026-12-27',
+    title: 'Five questions to start from in Ask',
+    highlights: [
+      'The Ask page opens on five questions, starting with the small companies that stand out in Lyra\'s notes.',
+      'What you see depends on you: your watchlist if you follow a stock, or a word to learn if you don\'t.',
+    ],
+  },
+  {
+    version: '0.1121.5',
+    date: '2026-12-27',
+    title: 'Small companies in an answer show their risk',
+    highlights: [
+      'When Ask names a small company, a row under the answer shows its newest contract or insider purchase and what could go wrong, each with its source.',
+      'Scores under an answer now say which day\'s close they are from.',
+    ],
+  },
+  {
+    version: '0.1121.4',
+    date: '2026-12-27',
+    title: 'Ask says what you can still do',
+    highlights: [
+      'When Ask can\'t answer, it now offers Today\'s scan and Updates, which need no AI.',
+      'If you use up your free answers, Ask no longer promises more each minute when it may be the day\'s share that is used.',
+      'With no connection, Ask says so first.',
+      'An older price in an answer shows its date alone, so longer tickers fit on a small phone.',
+      'A trade you log at $182.4 now reads $182.40 before you confirm it.',
+    ],
+  },
+  {
+    version: '0.1121.3',
+    date: '2026-12-27',
+    title: 'Ask and Home show the same idea',
+    highlights: [
+      'Ask Lyra what is new, or what to look at for your goal, and it names the company Home shows that day, with what could go wrong and where each figure is from.',
+      'On a quiet day or a weekend, Ask says so, as Home does.',
+    ],
+  },
+  {
+    version: '0.1121.2',
+    date: '2026-12-27',
+    title: 'Your goal counts the shares you sell through Ask',
+    highlights: [
+      'Sell shares through Ask and your goal card and goal page keep working. They count the shares up to the day you sold them.',
+      'Sell part of a holding and its buying fee is split between the shares you sold and the shares you kept.',
+      'If the price, fee or date you bought at is missing, the sale is left out and named.',
+    ],
+  },
+  {
+    version: '0.1121.1',
+    date: '2026-12-27',
+    title: 'Figures on Ask\'s cards say where and when they are from',
+    highlights: [
+      'A small company in an answer now leads with its price and the day\'s move, and says which day each figure is from.',
+      'The score on a confirm card now says which day\'s close it is from.',
+    ],
+  },
+  {
+    version: '0.1121.0',
+    date: '2026-12-27',
+    title: 'Ask Lyra has a page of its own',
+    highlights: [
+      'On a phone, Ask in the bar now opens a full page, with questions to start from and the box at your thumb.',
+      'Your chat stays while Lyra is open. Look at a stock and come back, and it is where you left it. A refresh, a new day or signing out clears it.',
+      'Leave while Lyra is answering, and a dot on Ask says when the answer is ready.',
+      'Open Ask from a stock\'s page and that stock is already in the box. Tap it to take it out.',
+      'On a laptop Ask still opens beside the page, now with a button to open it as a page. The floating button is gone: Ask is in the menu and Feedback is under Explore.',
+    ],
+  },
+  {
+    version: '0.1120.9',
+    date: '2026-12-27',
+    title: 'Ask\'s other names read out clearly',
+    highlights: [
+      'When Ask lists more names to watch, a screen reader now hears the count and the names as two parts, not one run-together word.',
+    ],
+  },
+  {
+    version: '0.1120.8',
+    date: '2026-12-27',
+    title: 'Ask says so when nothing is new',
+    highlights: [
+      'Ask what is new on the radar on a quiet day, and Lyra says there is nothing new worth a look, how many names it checked and on which day\'s prices, with the radar one tap away.',
+    ],
+  },
+  {
+    version: '0.1120.7',
+    date: '2026-12-27',
+    title: 'Ask no longer calls the last scan today\'s',
+    highlights: [
+      'Ask now says its answers come from Lyra\'s last scan, which is true at weekends and on market holidays too.',
+    ],
+  },
+  {
+    version: '0.1120.6',
+    date: '2026-12-27',
+    title: 'Ask\'s figures and the daily brief say their day and source',
+    highlights: [
+      'When Lyra answers with figures alone, the count of setups and your return now say whose they are and which close they are from.',
+      'In the daily brief, the share that moved most and the one nearest your level each name their day.',
+    ],
+  },
+  {
+    version: '0.1120.5',
+    date: '2026-12-27',
+    title: 'Ask fits a small phone better',
+    highlights: [
+      'With the keyboard up, Ask leaves only the box at the foot, and keeps the end of the last answer in view.',
+      'A price in an answer gives its day in short, so the company\'s name has room.',
+      'If you use your free answers, Ask says so first, with what you can still do.',
+      'More questions now says portfolio, Scores, Coming up and Economy.',
+    ],
+  },
+  {
+    version: '0.1120.4',
+    date: '2026-12-27',
+    title: 'A chat stays with the account it was for',
+    highlights: [
+      'The chat kept on the Ask page is only ever shown to the account it was given to.',
+      'If Lyra can\'t tell who is signed in, the chat is not kept once you leave the page.',
+    ],
+  },
+  {
+    version: '0.1120.3',
+    date: '2026-12-27',
+    title: 'The alerts sheet\'s move sizes sit in the chart\'s card',
+    highlights: [
+      'On the alerts sheet, the move sizes now sit in one card with the chart that shows where your next alert fires.',
+    ],
+  },
+  {
+    version: '0.1120.2',
+    date: '2026-12-27',
+    title: 'Prices on the alerts chart say US$',
+    highlights: [
+      'A US stock\'s prices on the alerts sheet\'s chart now say US$, like your portfolio and watchlist.',
+    ],
+  },
+  {
+    version: '0.1120.1',
+    date: '2026-12-27',
+    title: 'Set an alert opens on the right company',
+    highlights: [
+      'Set an alert on Home now opens the watchlist form with that company already filled in.',
+      'If you already watch the company, your saved note and score are kept.',
+    ],
+  },
+  {
+    version: '0.1120.0',
+    date: '2026-12-27',
+    title: 'Follow each AI job, step by step',
+    highlights: [
+      'How Lyra\'s AI works now shows the route each job takes, from your question to your answer.',
+      'Tap a route to see every step, what happens there and where it stops.',
+      'A route or a step that is not built yet says so.',
+    ],
+  },
+  {
+    version: '0.1119.0',
+    date: '2026-12-27',
+    title: 'How Lyra\'s AI works, on one map',
+    highlights: [
+      'A new map shows everything Lyra\'s AI touches: what it reads, the models that answer, how answers are checked and where it speaks.',
+      'Each part says if it is working, partly there, switched off or not built yet.',
+      'A second page lists what it can do today, and what has to be built first for the rest.',
+      'Open it from AI settings, or from How it works in Ask, with or without an account.',
+    ],
+  },
+  {
+    version: '0.1118.1',
+    date: '2026-12-27',
+    title: 'Company logos on how Lyra\'s AI works',
+    highlights: [
+      'The pages on how Lyra\'s AI works show the logo of each company they name, and which company runs each free model.',
+    ],
+  },
+  {
+    version: '0.1118.0',
+    date: '2026-12-27',
+    title: 'Which model does which job, and what Lyra\'s AI may never do',
+    highlights: [
+      'How Lyra\'s AI works now lists every job a model does, which models it asks and what you get when none answers.',
+      'A new page says what the AI may never do, and what stops it today.',
+      'Another says how it is tested, and what nobody can say yet.',
+    ],
+  },
+  {
+    version: '0.1117.2',
+    date: '2026-12-27',
+    title: 'The sums behind what you would keep after tax',
+    highlights: [
+      'Lyra can now work out an estimate of Australian capital gains tax on shares you sold and shares you hold, from a tax rate you give it. Nothing on screen has changed yet.',
+    ],
+  },
+  {
+    version: '0.1117.1',
+    date: '2026-12-27',
+    title: 'What you would keep after tax',
+    highlights: [
+      'Portfolio, under Look closer: type your tax rate to see about how much you would keep if you sold today. It is an estimate, not tax advice.',
+      'It also shows what you sold this tax year, how the tax is worked out and what it leaves out. Nothing you type is saved.',
+    ],
+  },
+  {
+    version: '0.1117.0',
+    date: '2026-12-27',
+    title: 'Home shows what moved your portfolio',
+    highlights: [
+      'Home has a new card, What moved your portfolio: one bar for each holding, in money, the largest lift first, adding up to the change on the card above.',
+      'The card says the day the moves are from, where the prices are from, and which holdings have no bar and why. When an exchange rate was used it names the rate\'s day and the European Central Bank, and says Lyra worked the rate out.',
+      'The card keeps the same height while it loads and after, so nothing under it moves.',
+    ],
+  },
+  {
+    version: '0.1116.3',
+    date: '2026-12-27',
+    title: 'Work behind the scenes',
+    highlights: [
+      'This update also has work you will not see: Lyra\'s own checks, the parts its pages are built from, and fixes to things that are new in the same update. They are not listed one by one.',
+    ],
+  },
+  {
+    version: '0.1116.2',
+    date: '2026-12-27',
+    title: 'New listings no longer calls a filing a listing',
+    highlights: [
+      'A company that has only filed to list now says Filed, with that day named as the day it filed.',
+      'Listed is kept for companies the calendar says have priced.',
+      'A few older ones that said Listed now say not confirmed, because the calendar\'s word on them was never saved.',
+      'The calendar page and Ask follow the same rule.',
+      'Two more blank-cheque companies are marked as such.',
+    ],
+  },
+  {
+    version: '0.1116.1',
+    date: '2026-12-27',
+    title: 'A holiday no longer looks like a failed market read',
+    highlights: [
+      'If Lyra\'s shared store does not answer, the job that writes the daily market read now passes over a day that has no read to write, such as a market holiday, instead of stopping there.',
+    ],
+  },
+  {
+    version: '0.1116.0',
+    date: '2026-12-27',
+    title: 'A stock\'s page says what could go wrong',
+    highlights: [
+      'Under the price, a new card gives the share\'s biggest fall in the past year, with both prices and days. If you hold it and have passed a limit you set, or a loss line, the card says that first and whose line it is.',
+    ],
+  },
+  {
+    version: '0.1115.15',
+    date: '2026-12-27',
+    title: 'US dollars are named on Home and in your trades',
+    highlights: [
+      'Your trade log, and the list of changes in Account, now say US$ for a US share, so a price can\'t be taken for Australian dollars.',
+      'If your portfolio is kept in US dollars, its total on Home and what moved it say US$ too.',
+    ],
+  },
+  {
+    version: '0.1115.14',
+    date: '2026-12-27',
+    title: 'Undo in your trade log goes newest first',
+    highlights: [
+      'Trades on the same name are undone in the order you saved them, newest first.',
+    ],
+  },
+  {
+    version: '0.1115.13',
+    date: '2026-12-27',
+    title: 'Track Record opens with its last results',
+    highlights: [
+      'Track Record opens with the last results it measured, and measures again in the background when they are more than a few minutes old. The page still says the day they are from.',
+    ],
+  },
+  {
+    version: '0.1115.12',
+    date: '2026-12-27',
+    title: 'Not scanned yet reads the same on both pages',
+    highlights: [
+      'Open a small company on its theme, and its momentum reads "Not scanned yet", as on its own page.',
+    ],
+  },
+  {
+    version: '0.1115.11',
+    date: '2026-12-27',
+    title: 'Selling on the day a share splits',
+    highlights: [
+      'When you sell, Lyra now checks again for a share split that day, for pretend trades and for sales logged on your account. That makes a false big loss much less likely.',
+      'If it cannot check, a pretend sale is kept with its result not known, and a sale on your account is not logged until it can.',
+      'Did it pay? now says when a share split around the day of the sale, instead of saying its splits could not be read.',
+    ],
+  },
+  {
+    version: '0.1115.10',
+    date: '2026-12-27',
+    title: 'Small companies say when they are not scanned yet',
+    highlights: [
+      'Home\'s New this week showed 0 small caps turning up when Lyra was not scanning them yet. Home and the company\'s own page now say not scanned yet.',
+    ],
+  },
+  {
+    version: '0.1115.9',
+    date: '2026-12-27',
+    title: 'What is new on a small company\'s page',
+    highlights: [
+      'A small company\'s page now lists the US government contracts Lyra has stored for it, newest first. Tap one to open its record.',
+      'Defense contracts are published about 90 days late, and the page says so.',
+    ],
+  },
+  {
+    version: '0.1115.8',
+    date: '2026-12-27',
+    title: 'Skip to content shows the top of the page',
+    highlights: [
+      'After Skip to content, a page\'s heading is in full view.',
+    ],
+  },
+  {
+    version: '0.1115.7',
+    date: '2026-12-27',
+    title: 'Scores in Ask carry the reading-list line',
+    highlights: [
+      'An answer in Ask that gives a score now says under it: "A reading list: not yet shown to beat the average stock", with a link to Track Record.',
+      'So do the figures behind the score, on a stock\'s More page.',
+    ],
+  },
+  {
+    version: '0.1115.6',
+    date: '2026-12-27',
+    title: 'Portfolio\'s sample chart holds its place',
+    highlights: [
+      'What is under the sample chart stays where it is when the prices arrive.',
+    ],
+  },
+  {
+    version: '0.1115.5',
+    date: '2026-12-27',
+    title: 'Prices are checked against the company\'s name',
+    highlights: [
+      'If a ticker passes to a different company, Lyra no longer shows the new owner\'s price under the old name. It shows no price instead.',
+      'The same goes for its dividends and share splits: they are left out, and Lyra says so.',
+      'A dividend date from the wrong company is left out too.',
+    ],
+  },
+  {
+    version: '0.1115.4',
+    date: '2026-12-27',
+    title: 'A fee can\'t be more than the sale',
+    highlights: [
+      'Tell Ask about a sale with a fee bigger than the sale itself, and Lyra says so and logs nothing.',
+    ],
+  },
+  {
+    version: '0.1115.3',
+    date: '2026-12-27',
+    title: 'Your return stays on Portfolio after you sell',
+    highlights: [
+      'Sold everything? Portfolio still shows the return on the shares you sold, under Look closer.',
+      'Sales you record in Ask now count in that return, at the average price you paid.',
+    ],
+  },
+  {
+    version: '0.1115.2',
+    date: '2026-12-27',
+    title: 'The last good figures when new ones do not load',
+    highlights: [
+      'If the newest figures do not load, Themes this week and the world charts can show the last ones read, and say so.',
+      'New this week has a Try again button when something is missing.',
+    ],
+  },
+  {
+    version: '0.1115.1',
+    date: '2026-12-27',
+    title: 'The pretend-money sheet stays open when you turn a tablet',
+    highlights: [
+      'Open "Try it with pretend money" from Home, then turn a tablet or resize the window, and the sheet stays open. The amount and price levels you chose are still there.',
+    ],
+  },
+  {
+    version: '0.1115.0',
+    date: '2026-12-27',
+    title: 'See why, and what you could lose, before you approve a practice trade',
+    highlights: [
+      'Before you approve a practice trade, Lyra now shows why the stock came up and one thing that could go wrong, each with where it is from.',
+      'Type your own stop and you see what you would lose there. Nothing is sold and no alert is sent.',
+      'You also see how much of your practice account the stock would take.',
+    ],
+  },
+  {
+    version: '0.1114.4',
+    date: '2026-12-27',
+    title: 'Dividends and splits are looked up less often',
+    highlights: [
+      'Lyra looks up each company\'s dividends and splits less often, not on every page you open.',
+      'A new dividend or split can show up to five minutes later.',
+    ],
+  },
+  {
+    version: '0.1114.3',
+    date: '2026-12-27',
+    title: 'One figure since you bought, on Portfolio',
+    highlights: [
+      'The By holding chart and the small charts now count your buying fee, as the list does, so a share no longer shows two different figures.',
+      'If a price is from an earlier day than the rest, the chart says so.',
+    ],
+  },
+  {
+    version: '0.1114.2',
+    date: '2026-12-27',
+    title: 'Trades says when a currency is unknown',
+    highlights: [
+      'If Lyra is not sure which currency an old trade on an ASX share was in, it now says the currency is unknown.',
+      'You see this on Trades, on a holding\'s own trades and on Changes Lyra made. Your saved trades are not changed.',
+    ],
+  },
+  {
+    version: '0.1114.1',
+    date: '2026-12-27',
+    title: 'Do more before you have an account',
+    highlights: [
+      'With no account, Add to watchlist on a stock\'s page and on Saved now keeps the name on this device.',
+      'Portfolio lets you set how deep a fall you would sit through, and keeps it on this device.',
+    ],
+  },
+  {
+    version: '0.1114.0',
+    date: '2026-12-27',
+    title: 'News for more of the companies Lyra scans',
+    highlights: [
+      'A stock\'s page now shows news that names the company, for the companies Lyra scans.',
+      'When no story names the company, its page says so, with the seven days that were read.',
+      'Most talked about counts a story once for each company it names, so its counts are lower.',
+    ],
+  },
+  {
+    version: '0.1113.6',
+    date: '2026-12-27',
+    title: 'Ask finds news about quieter companies',
+    highlights: [
+      'Ask looks up a company\'s own stories, so a quieter company\'s news is found too.',
+    ],
+  },
+  {
+    version: '0.1113.5',
+    date: '2026-12-27',
+    title: 'Names wrap between words',
+    highlights: [
+      'On a stock page, a big investor\'s name wraps between its words, with its figure on the line below.',
+      'The steps from sales to profit say US$.',
+      'On Portfolio, Needs a look says "Reading the month\'s prices" while it reads.',
+    ],
+  },
+  {
+    version: '0.1113.4',
+    date: '2026-12-27',
+    title: 'Bars you can compare from row to row',
+    highlights: [
+      'On What moved your portfolio and the other lists of bars, a long figure no longer makes its own bar shorter.',
+    ],
+  },
+  {
+    version: '0.1113.3',
+    date: '2026-12-27',
+    title: 'Model Lab opens on a picture',
+    highlights: [
+      'See how many companies your question starts with, and how many are left at each step.',
+      'Tap Change the question for its settings, and the picture counts again.',
+    ],
+  },
+  {
+    version: '0.1113.2',
+    date: '2026-12-27',
+    title: 'Market caps are shown for US companies only',
+    highlights: [
+      'A company\'s page shows its market cap when the figure is surely in US dollars, and says why when it is left out.',
+      'The briefing sorts companies by their size in US dollars.',
+    ],
+  },
+  {
+    version: '0.1113.1',
+    date: '2026-12-27',
+    title: 'Every new result has its fund beside it',
+    highlights: [
+      'If a stock has left Lyra\'s list when a result comes in, that result is now compared with the index fund too. Older results stay as they were.',
+    ],
+  },
+  {
+    version: '0.1113.0',
+    date: '2026-12-27',
+    title: 'Joining Lyra is five short screens',
+    highlights: [
+      'Create your account, open the link we send, say what you own, set a goal, then see your own line.',
+      'Load your CommSec file or type one holding. You check it before anything is saved.',
+      'The other questions wait on Home, under Finish setting up. Answers you already gave are kept.',
+    ],
+  },
+  {
+    version: '0.1112.0',
+    date: '2026-12-27',
+    title: 'Your pretend trades report back on Home',
+    highlights: [
+      'When a pretend trade reaches day 5, 20 or 60 and its result is in, Next for you on Home says how it did against its index fund.',
+      'The row names the fund and the day, says the money is pretend, and opens that test.',
+    ],
+  },
+  {
+    version: '0.1111.2',
+    date: '2026-12-27',
+    title: 'Ones to watch says what was checked',
+    highlights: [
+      'On a quiet day, Ones to watch on Home says how many names could not be checked on the day\'s prices.',
+    ],
+  },
+  {
+    version: '0.1111.1',
+    date: '2026-12-27',
+    title: 'Your US holdings say US$ too',
+    highlights: [
+      'On Portfolio, a US share\'s price, cost, value, gain and dividends now all read US$, so none of them can be taken for Australian dollars beside your total.',
+      'Your opened holdings on Home, your Watchlist and Saved for later say it the same way.',
+    ],
+  },
+  {
+    version: '0.1111.0',
+    date: '2026-12-27',
+    title: 'How long do you hold? One question, three pictures',
+    highlights: [
+      'Setup asks how long you hold once, with a small picture on each answer, in place of the style and time frame questions.',
+      'How you pick a name reads that answer and no longer asks how often you trade.',
+      'An answer you already gave stays saved until you tap a new one.',
+    ],
+  },
+  {
+    version: '0.1110.20',
+    date: '2026-12-27',
+    title: 'An easier way from a goal to a pretend trade',
+    highlights: [
+      'Home\'s setup list has Set a money goal.',
+      'Choose your currency on the way to a goal, and Lyra takes you back to the goal.',
+      'If a stock can\'t be tried with pretend money, Lyra says why.',
+      'A new practice account opens with US$5,000 when your saved cash is less than the smallest pretend trade, and says so.',
+    ],
+  },
+  {
+    version: '0.1110.19',
+    date: '2026-12-27',
+    title: 'Home\'s goal card says when it could not be read',
+    highlights: [
+      'When your goal or cash cannot be read, the goal card on Home says so.',
+    ],
+  },
+  {
+    version: '0.1110.18',
+    date: '2026-12-27',
+    title: 'More figures say where they are from',
+    highlights: [
+      'The goal card, Set a goal, Charts, Radar and Home\'s practice money now give the source or the day of more of their figures.',
+      'The cybersecurity and quantum pages say where each fact came from and the day it was checked. If this, then what says which day its counts are from.',
+    ],
+  },
+  {
+    version: '0.1110.17',
+    date: '2026-12-27',
+    title: 'Rising names looks sooner at a company with news',
+    highlights: [
+      'A company with a new government contract, insider purchase, filing or news story can now move to the front of the night\'s run, up to ten a night.',
+    ],
+  },
+  {
+    version: '0.1110.16',
+    date: '2026-12-27',
+    title: 'Your place stays in Ask',
+    highlights: [
+      'With a keyboard or a screen reader, your place stays in Ask when the finding under it closes.',
+    ],
+  },
+  {
+    version: '0.1110.15',
+    date: '2026-12-27',
+    title: 'Prices and their day agree',
+    highlights: [
+      'Your holdings, and the gap to your price levels on Home and Watchlist, use the newest price Lyra has read.',
+      'On Home and in the Practice account, a price from the middle of a session is not called that day\'s close.',
+    ],
+  },
+  {
+    version: '0.1110.14',
+    date: '2026-12-27',
+    title: 'All events keeps its rows when a read fails',
+    highlights: [
+      'If insider purchases or contracts do not load, All events shows the last ones it read, with the day.',
+      'You can try again, and the rest of the page stays.',
+    ],
+  },
+  {
+    version: '0.1110.13',
+    date: '2026-12-27',
+    title: 'You can delete your account before finishing setup',
+    highlights: [
+      'Delete your data on Support opens its page before you finish setting up.',
+    ],
+  },
+  {
+    version: '0.1110.12',
+    date: '2026-12-27',
+    title: 'Buying more of a share with no cost saved',
+    highlights: [
+      'If you hold a share on your account with no cost saved, logging another buy no longer makes one up for the shares you already had. The cost stays empty until you add it on Portfolio.',
+    ],
+  },
+  {
+    version: '0.1110.11',
+    date: '2026-12-27',
+    title: 'Clear edges on the map, and room in every switch',
+    highlights: [
+      'Every block on the heat map has a clear edge in light and dark, small moves too.',
+      'Long names in a switch, such as A growth rate, keep room at both sides on a small phone.',
+    ],
+  },
+  {
+    version: '0.1110.10',
+    date: '2026-12-27',
+    title: 'ASX closes count on the day',
+    highlights: [
+      'About half an hour after the ASX shuts, a share\'s price counts as that day\'s close, and its score is worked out from it.',
+    ],
+  },
+  {
+    version: '0.1110.9',
+    date: '2026-12-27',
+    title: 'Ask knows the currency and day of your logged trades',
+    highlights: [
+      'Ask about your past trades, and Ask is given each one in its own currency: A$ for an ASX share, US$ for a US one.',
+      'Each comes with the day you made it, or the day you logged it if that is all Lyra has.',
+    ],
+  },
+  {
+    version: '0.1110.8',
+    date: '2026-12-27',
+    title: 'Ask Lyra knows more about small companies',
+    highlights: [
+      'Ask can now look up which small companies stand out today, US government contracts signed in the last seven days, and companies that have filed to raise money.',
+      'When an answer names a small company from Lyra\'s research, it also gives a risk from Lyra\'s notes.',
+      'Ask whether past setups paid, and it answers from Lyra\'s own records.',
+    ],
+  },
+  {
+    version: '0.1110.7',
+    date: '2026-12-27',
+    title: 'Ask says what went wrong',
+    highlights: [
+      'If an answer does not arrive in about a minute, Ask says so and offers Try again.',
+      'It also says when your device is offline, when a question is too long, and when to wait a minute.',
+      'A long chat no longer stops working after many questions.',
+    ],
+  },
+  {
+    version: '0.1110.6',
+    date: '2026-12-27',
+    title: 'Ask shows both sides',
+    highlights: [
+      'Ask "Should I buy?" about a stock and you see what is on record against it and for it, with the sources.',
+      'Where the stock can be tried with pretend money, that is offered before Log a trade I made.',
+      'Ask "What is new on the radar today?" and one stock leads, with its reasons and its risk.',
+    ],
+  },
+  {
+    version: '0.1110.5',
+    date: '2026-12-27',
+    title: 'Ask about this, on every stock Lyra scans',
+    highlights: [
+      'Every stock Lyra scans now has Ask about this on its page.',
+    ],
+  },
+  {
+    version: '0.1110.4',
+    date: '2026-12-27',
+    title: 'Ask knows which stock you are on',
+    highlights: [
+      'Open Ask from a stock\'s More or events page, or its page in Rising names, Small Caps or New listings, and it knows which stock you mean.',
+      'Type "ask" in the Explore menu\'s search to find it.',
+      'Ask Lyra now opens from Model Lab and from a finding. Before, those buttons did nothing.',
+    ],
+  },
+  {
+    version: '0.1110.3',
+    date: '2026-12-27',
+    title: 'Ask knows more of the companies Lyra covers',
+    highlights: [
+      'If a company Lyra covers has no score yet, Ask is now set to say that, not that Lyra does not cover it.',
+    ],
+  },
+  {
+    version: '0.1110.2',
+    date: '2026-12-27',
+    title: 'Ask starts with your gain or loss',
+    highlights: [
+      'Ask how a holding is doing, and Ask is now set to start with your gain or loss since you bought and the day of the price, then the score.',
+      'It is also set to say when it does not know why a price moved.',
+      'When an answer uses one of Lyra\'s guides, it names the guide.',
+    ],
+  },
+  {
+    version: '0.1110.1',
+    date: '2026-12-27',
+    title: 'Ask gives its figures their day',
+    highlights: [
+      'Ask goes by the day on a share\'s own exchange, so Thursday\'s New York price is called Thursday\'s.',
+      'When Lyra answers with figures alone, the day\'s move and the score each say which day they are from.',
+      'Ask about a small company, and news reports come before forum posts.',
+    ],
+  },
+  {
+    version: '0.1110.0',
+    date: '2026-12-27',
+    title: 'See where your next alert fires',
+    highlights: [
+      'The alerts sheet draws the last 30 days of prices and shades where your next alert fires.',
+      'Only alerts that Lyra sends are drawn.',
+    ],
+  },
+  {
+    version: '0.1109.15',
+    date: '2026-12-27',
+    title: 'The news job no longer reports a failure when there is nothing new',
+    highlights: [
+      'On a quiet day Lyra can read the news and find it already has every story. That was reported as a failure. It now passes, and the log says there was nothing new.',
+      'If the news cannot be saved, the job still fails and says why.',
+    ],
+  },
+  {
+    version: '0.1109.14',
+    date: '2026-12-27',
+    title: 'US share prices say US$',
+    highlights: [
+      'On the stock page, Radar and Updates, a US share\'s price now reads US$.',
+      'Set a goal and your goal\'s pictures can show different yearly rates, so each now says what it counts from.',
+    ],
+  },
+  {
+    version: '0.1109.13',
+    date: '2026-12-27',
+    title: 'Telegram says when today\'s free answers are used up',
+    highlights: [
+      'When the free answers are gone for the day, Lyra on Telegram now says so and that they come back at 11am Sydney time (10am in winter). It used to say to ask again in a few minutes. You still get the figures for what you asked about.',
+    ],
+  },
+  {
+    version: '0.1109.12',
+    date: '2026-12-27',
+    title: 'Lyra says its Strong list is a reading list',
+    highlights: [
+      'Home and most other pages that show Lyra\'s score now say that the Strong list is a reading list, not yet shown to beat the average stock.',
+      'Ones to watch carries a short Reading list tag beside its title.',
+    ],
+  },
+  {
+    version: '0.1109.11',
+    date: '2026-12-27',
+    title: 'A sale\'s fee comes off your cash',
+    highlights: [
+      'Without an account, a logged sale now takes its brokerage fee off your saved cash. Before, the fee was added to it. Sales you logged earlier with a fee are not changed.',
+    ],
+  },
+  {
+    version: '0.1109.10',
+    date: '2026-12-27',
+    title: 'The privacy page says more about where your data goes',
+    highlights: [
+      'New on the privacy page: what TradingView gets when you open one of its charts.',
+      'New on the privacy page: what Open-Meteo gets if you add the Date and weather card to Home.',
+      'The privacy page now covers Slack alerts: what they can say, who can read them and what is kept.',
+      'The privacy page now says that Lyra keeps one record that can link your account, Telegram chat and email address.',
+    ],
+  },
+  {
+    version: '0.1109.9',
+    date: '2026-12-27',
+    title: 'Share splits and sale fees are counted properly',
+    highlights: [
+      'If a share you bought with pretend money has split since, Did it pay, your goal card and your practice account now count the split in the gain or loss.',
+      'When Lyra cannot read a share\'s splits, it says the result is not known. You can still sell, and no made-up loss is saved.',
+      'With shares in two currencies, Portfolio now names your cost as at today\'s exchange rate, and says that Since you bought leaves out what the rate itself has done.',
+      'Without an account, the fee on a new sale is no longer added to the cost of the shares you keep.',
+      'If you have sold part of a holding, Portfolio says why your return and Since you bought can differ.',
+    ],
+  },
+  {
+    version: '0.1109.8',
+    date: '2026-12-27',
+    title: 'A score\'s change is always its own',
+    highlights: [
+      'Portfolio shows a score\'s change only when both are from the same prices.',
+      'Saved compares two scores only when both are from the same prices.',
+    ],
+  },
+  {
+    version: '0.1109.7',
+    date: '2026-12-27',
+    title: 'The page stays where you went while it loads',
+    highlights: [
+      'On Portfolio, your holdings list, a holding\'s plan and the trade check stay in view while the cards above them load.',
+      'Going back from a holding on a phone puts its row back where it was.',
+      'A briefing story opened from Home stays at the top of the page.',
+    ],
+  },
+  {
+    version: '0.1109.6',
+    date: '2026-12-27',
+    title: 'Less motion now covers scrolling',
+    highlights: [
+      'If your device is set to reduce motion, Lyra now goes straight to a place on the page instead of sliding there.',
+    ],
+  },
+  {
+    version: '0.1109.5',
+    date: '2026-12-27',
+    title: 'Could not load is never shown as empty',
+    highlights: [
+      'If your holdings, watchlist or scores cannot be read, Lyra says so and offers Try again.',
+      'Home, Set a goal, Plan a trade and What-if tests no longer say your currency is not set when it could not be read.',
+      'Setup never asks for your currency again because a read failed, so your saved one stays.',
+    ],
+  },
+  {
+    version: '0.1109.4',
+    date: '2026-12-27',
+    title: 'Copy on Support, and Back from a pretend trade',
+    highlights: [
+      'Pressing Copied on Support copies the address again and says so.',
+      'Back from a pretend trade takes a visitor to the top of Track Record.',
+    ],
+  },
+  {
+    version: '0.1109.3',
+    date: '2026-12-27',
+    title: 'Ask picks a news report over a forum post',
+    highlights: [
+      'When Ask gives a company\'s latest news, it takes the newest report. It uses a forum post only when there is no report.',
+    ],
+  },
+  {
+    version: '0.1109.2',
+    date: '2026-12-27',
+    title: 'World markets says which day its count is from',
+    highlights: [
+      'On Updates, the World markets line now gives the day behind "23 of 30 tech names down". When markets are on different days it gives both, and it says when some are still trading.',
+    ],
+  },
+  {
+    version: '0.1109.1',
+    date: '2026-12-27',
+    title: 'One main button on an opened Watchlist name',
+    highlights: [
+      'Open a name on Watchlist and there is one main button, to that name\'s page. Edit level and Remove are one tap down, in More.',
+      'Remove takes a name off at once, so it no longer sits beside the first thing you press.',
+    ],
+  },
+  {
+    version: '0.1109.0',
+    date: '2026-12-27',
+    title: 'Updates says which day its news and moves are from',
+    highlights: [
+      'Under Where sources agree, a reported line now says the day it was published, beside who published it.',
+      'In Your names, a move is shown only with the day it is from. With no day, the row says Day not known.',
+    ],
+  },
+  {
+    version: '0.1108.3',
+    date: '2026-12-27',
+    title: 'Figures say where they are from, or show a dash',
+    highlights: [
+      'Stored data shows a dash for a coming date with no move, and names whose company figures it shows.',
+      'The Watchlist keeps where its prices are from, and their day, while More is open.',
+      'The Connections map says the day of its newest finding, and Commodities says its biggest move is since the close before.',
+    ],
+  },
+  {
+    version: '0.1108.2',
+    date: '2026-12-27',
+    title: 'Topic figures say where they come from',
+    highlights: [
+      'A topic\'s live example gives the RSI its close and the price its own time, with the source.',
+      'An RSI reading with no day to name is left out, and a sample row always says it is a sample.',
+      'The Candle Closes example now says its prices are made up.',
+    ],
+  },
+  {
+    version: '0.1108.1',
+    date: '2026-12-27',
+    title: 'Tech pulse says which days it is from',
+    highlights: [
+      'On Updates, Tech pulse now names the day its five sessions end on, or both days when markets differ, and says when some are still trading.',
+    ],
+  },
+  {
+    version: '0.1108.0',
+    date: '2026-12-27',
+    title: 'The Tech pulse line in messages says which day it is from',
+    highlights: [
+      'In the world reads, the Tech pulse line now says the day its five sessions end on.',
+      'Where markets stand on different days it gives both, and it says when some are still trading.',
+    ],
+  },
+  {
+    version: '0.1107.6',
+    date: '2026-12-27',
+    title: 'Home\'s Telegram card reads whole on the smallest phones',
+    highlights: [
+      'Home\'s Telegram card no longer cuts off "Alerts on your names".',
+    ],
+  },
+  {
+    version: '0.1107.5',
+    date: '2026-12-27',
+    title: 'Lyra says which prices a score comes from',
+    highlights: [
+      'Most screens use daily prices for the score, while alerts and daily messages use hourly prices, so the two can differ. How Lyra works and the stock page now say so.',
+      'Track Record says on its first view that the hourly score is the one it tests.',
+      'The full read behind a Telegram message says its scores use hourly prices.',
+      'In a list of scores, a row that is still on the hourly score now carries a small mark.',
+    ],
+  },
+  {
+    version: '0.1107.4',
+    date: '2026-12-27',
+    title: 'A name opened on Today\'s scan shows the day its past results are measured to',
+    highlights: [
+      'When you open a name on Today\'s scan, the line on how setups like it have done now shows the day those results run to, without a tap.',
+      'If Lyra cannot read that day, it shows no figure.',
+    ],
+  },
+  {
+    version: '0.1107.3',
+    date: '2026-12-27',
+    title: 'A name opened on Today\'s scan names its price feed wherever Lyra can be sure of it',
+    highlights: [
+      'When you open a name on Today\'s scan, the line under it now names Yahoo Finance for every score made from daily prices.',
+      'Where Lyra cannot be sure which feed a score came from, it names none.',
+    ],
+  },
+  {
+    version: '0.1107.2',
+    date: '2026-12-27',
+    title: 'Your whole name shows on Profile',
+    highlights: [
+      'Profile now gives your name its own row on a phone, with Change icon under it, so it is no longer cut short.',
+    ],
+  },
+  {
+    version: '0.1107.1',
+    date: '2026-12-27',
+    title: 'The pretend trade sheet names where its price and rate come from',
+    highlights: [
+      'When you try a share with pretend money, the sheet now says where the price is from.',
+      'The exchange rate on that sheet now names its source beside its day.',
+    ],
+  },
+  {
+    version: '0.1107.0',
+    date: '2026-12-27',
+    title: 'One return on Portfolio that counts shares you sold',
+    highlights: [
+      'How your book is split now opens with one return for the shares you hold and the shares you sold, with dividends where every share\'s could be read.',
+      'It sits beside what the same money came to in an index fund, and says where the figures are from and their day.',
+      'A book in US and Australian shares gets one figure in your own currency, at the exchange rate of the days you bought and sold.',
+      'A sale whose purchase Lyra does not know is left out, named and counted.',
+    ],
+  },
+  {
+    version: '0.1106.2',
+    date: '2026-12-27',
+    title: 'Portfolio names where each price came from',
+    highlights: [
+      'The map of holdings now names the price feeds actually used, where it always said Yahoo Finance.',
+      'On Look around, when only some of your prices could be read, the ones shown say their source and day.',
+      'A holding\'s 12-month line now gives only the date. The tax rule stays on the trade check and the trade plan, where its source is shown.',
+    ],
+  },
+  {
+    version: '0.1106.1',
+    date: '2026-12-27',
+    title: 'Each Portfolio row says its price\'s day on a phone',
+    highlights: [
+      'On a phone, when your holdings\' prices are not all from the same close, each row now says which day its price is from. Before, that was one tap down.',
+      'When every price is from one close, the day is still said once under the list.',
+    ],
+  },
+  {
+    version: '0.1106.0',
+    date: '2026-12-27',
+    title: 'Plan: one stand-in for a company with no logo',
+    highlights: [
+      'On Plan, a company with no logo now shows the same grey box and letters as everywhere else, in place of a coloured badge with one letter.',
+    ],
+  },
+  {
+    version: '0.1105.0',
+    date: '2026-12-27',
+    title: 'One loss mark on every list',
+    highlights: [
+      'The two lists that flag a holding for its loss now use the same mark: 5% below what you paid for Conservative, 8% for Balanced or no answer, and 12% for Aggressive and Experimental.',
+      'Each line says whether the mark comes from your own risk setting or is Lyra\'s default.',
+      'A holding with no cost saved, or with a share split still unread, is not flagged for a loss.',
+    ],
+  },
+  {
+    version: '0.1104.0',
+    date: '2026-12-27',
+    title: 'Model Lab\'s verdict says only what its chart shows',
+    highlights: [
+      'The line under the verdict chart now matches the chart: the champion\'s whole range is above chance, and one of the reference scorecard\'s two ranges crosses it.',
+      'A chart that slides sideways says so at every width where it slides.',
+      'A radar run that stopped early no longer points to cards it does not draw.',
+    ],
+  },
+  {
+    version: '0.1103.0',
+    date: '2026-12-27',
+    title: 'Model Lab says where a run\'s figures are from',
+    highlights: [
+      'A finished run now shows its day and where its prices came from under the counts and under the ranked names, without opening anything.',
+      'An opened name shows the close its score counts to.',
+      'A sample run still says it is a sample, and claims no source.',
+    ],
+  },
+  {
+    version: '0.1102.0',
+    date: '2026-12-27',
+    title: 'Model Lab\'s map and older charts fit a phone',
+    highlights: [
+      'Every dot on the opportunity map can be pressed with a thumb, and a press between two dots opens the nearer one.',
+      'The last rows of the conviction funnel no longer print over each other on a phone.',
+      'The top picks and probability charts fit a phone\'s width, and wider charts say they slide sideways.',
+    ],
+  },
+  {
+    version: '0.1101.0',
+    date: '2026-12-27',
+    title: 'Telegram says which prices a score is from',
+    highlights: [
+      'A Telegram message with a Lyra score now says, once, that it is from hourly prices. The app\'s scores use daily prices, so the two can differ.',
+    ],
+  },
+  {
+    version: '0.1100.2',
+    date: '2026-12-27',
+    title: 'More ways through: log a trade and check a trade from where you are',
+    highlights: [
+      'An opened holding in your account now has Log a trade: it opens the trade log with its form on that holding.',
+      'With a holding in your account, a stock page has Check a trade first: it opens the trade check on Portfolio with that stock in it.',
+      'A contract or an insider purchase named as a reason to watch now says its day on the screen, not only to a screen reader.',
+    ],
+  },
+  {
+    version: '0.1100.1',
+    date: '2026-12-27',
+    title: 'Lessons call the usual chart settings usual',
+    highlights: [
+      'The RSI and Bollinger Bands lessons now say that 70, 30 and the width of the band are the usual settings.',
+    ],
+  },
+  {
+    version: '0.1100.0',
+    date: '2026-12-27',
+    title: 'Six new lessons on reading a chart',
+    highlights: [
+      'Moving averages, momentum, Bollinger Bands, overbought and oversold, MACD in one picture, and what an indicator cannot tell you.',
+      'They sit in two tracks: Reading a chart, then Indicators and their limits.',
+      'Each lesson says its place in its own track, such as Lesson 2 of 6.',
+    ],
+  },
+  {
+    version: '0.1099.1',
+    date: '2026-12-27',
+    title: 'Two lessons now say where a quote comes from',
+    highlights: [
+      'Two lessons that quote an investor now name the talk, who wrote it down and the day it was read.',
+    ],
+  },
+  {
+    version: '0.1099.0',
+    date: '2026-12-27',
+    title: 'Privacy, Terms and Disclaimer fold their full text by its headings',
+    highlights: [
+      'On Privacy, Terms and Disclaimer the full text now sits under its real headings, each one opening when pressed, in place of a list of headings followed by the whole text.',
+      'A link to a section of one of these pages opens that section.',
+    ],
+  },
+  {
+    version: '0.1098.2',
+    date: '2026-12-27',
+    title: 'The level you choose on Your learning path is kept',
+    highlights: [
+      'Choosing Beginner, Intermediate or Advanced on Your learning path is now kept on this device: the page opens on it next time and Your progress shows it.',
+      'Your setup answers are not changed by it.',
+    ],
+  },
+  {
+    version: '0.1098.1',
+    date: '2026-12-27',
+    title: 'Home says whose exchange rate your total uses',
+    highlights: [
+      'With US and Australian shares in one total, Home\'s first card now says the exchange rate\'s source and day on the card itself, with nothing to press.',
+    ],
+  },
+  {
+    version: '0.1098.0',
+    date: '2026-12-27',
+    title: 'Two new market charts: how many are holding up, and which themes are turning',
+    highlights: [
+      'The market by sector now shows how many of the names Lyra scans are above their own 50-day average, over a month, six months or a year, beside three weeks ago.',
+      'Themes has a Turning view: each theme by whether it is ahead of the S&P 500 and whether it gained on it this week, with a tail through the last three weeks.',
+      'Until the first evening\'s figures are stored, both say there are none yet.',
+    ],
+  },
+  {
+    version: '0.1097.1',
+    date: '2026-12-27',
+    title: 'The goal card writes whole dollars throughout',
+    highlights: [
+      'On Home, the goal card\'s sentences no longer show cents beside whole-dollar figures.',
+    ],
+  },
+  {
+    version: '0.1097.0',
+    date: '2026-12-27',
+    title: 'See where the figures on your goal come from',
+    highlights: [
+      'Your goal now says where the share prices behind your total come from, and which close they are.',
+      'Why you are ahead or behind dates the share prices and each index.',
+      'Past your limit names whose exchange rate it used when you hold shares in two currencies.',
+    ],
+  },
+  {
+    version: '0.1096.0',
+    date: '2026-12-27',
+    title: 'Try the goal card\'s idea with pretend money in two taps',
+    highlights: [
+      'On Home, the idea at the end of your goal card now opens a pretend trade right there: one tap to open it, one to buy with pretend money.',
+      'No order is placed.',
+    ],
+  },
+  {
+    version: '0.1095.2',
+    date: '2026-12-27',
+    title: 'What Lyra found opens on its count',
+    highlights: [
+      'What Lyra found now opens on how many current findings are in your newest alerts, how many are about your names, and the day of the newest.',
+    ],
+  },
+  {
+    version: '0.1095.1',
+    date: '2026-12-27',
+    title: 'More figures say where they came from and which day',
+    highlights: [
+      'A practice trade keeps its price\'s source and day on screen from the review until it is filled.',
+      'The scan list names its prices\' source and day while you search, and each exchange\'s day when they differ.',
+      'Home\'s practice total names its exchange rate, and says when a share is counted at the price you paid.',
+      'Learn\'s past charts, the market comparison and Ask\'s facts now name where their prices came from.',
+    ],
+  },
+  {
+    version: '0.1095.0',
+    date: '2026-12-27',
+    title: 'Your feedback, redrawn: send first, and a post opens in Lyra',
+    highlights: [
+      'Send feedback is now the first thing on Your feedback, in a card with how many of your posts are open and a bar of open against closed.',
+      'Tapping a post opens it in Lyra, with what it is, when you posted it and where it stands. Open on GitHub is the first button there and Remove from this list the second, and removing still asks first.',
+      'After you post, the sheet shows the number and where it stands, with Done as the main button.',
+      'On a laptop the list sits beside the count.',
+    ],
+  },
+  {
+    version: '0.1094.5',
+    date: '2026-12-27',
+    title: 'Two Explore pages open on their finding',
+    highlights: [
+      'Who supplies whom now opens on the tightest link, with the themes to pick from under it.',
+      'Stored data now opens on the newest day stored, with its tables to pick from under it.',
+    ],
+  },
+  {
+    version: '0.1094.4',
+    date: '2026-12-27',
+    title: 'What AI and free hosting cost you, said correctly',
+    highlights: [
+      'The landing page and the setup page now give the AI price per chat, about half a US cent on gpt-5.4-mini. They said about US$0.50 a month, which is only right for about four chats a day.',
+      'Running your own copy on Vercel\'s free plan needs one schedule taken out first, or the deployment fails. The landing page, the setup page and the deploy guide now say so.',
+    ],
+  },
+  {
+    version: '0.1094.3',
+    date: '2026-12-27',
+    title: 'A commodity\'s move says what it is against',
+    highlights: [
+      'An opened commodity now says its move is since the close before, as the Commodities lead card does.',
+    ],
+  },
+  {
+    version: '0.1094.2',
+    date: '2026-12-27',
+    title: 'Commodities opens on its finding',
+    highlights: [
+      'Commodities now opens on the material that moved most at the last recorded close, with whose price it is and the day.',
+    ],
+  },
+  {
+    version: '0.1094.1',
+    date: '2026-12-27',
+    title: 'The 12-month tax date explains the rule change on 1 July 2027',
+    highlights: [
+      'Australia\'s capital gains tax rule changes on 1 July 2027: the 50% discount at 12 months covers only gain made before that day, and gain made from it is adjusted for inflation instead.',
+      'Plan a trade, the sell check, How Lyra works and the 12-month notice now say that.',
+      'Each place names its source, the Australian Taxation Office\'s page updated 18 Dec 2026, and says Lyra is not a tax adviser.',
+    ],
+  },
+  {
+    version: '0.1094.0',
+    date: '2026-12-27',
+    title: 'Ask checks what it says about your watchlist',
+    highlights: [
+      'An offer to add a name to your watchlist now stays in the answer.',
+      'Lyra checks an answer that says a name is on your watchlist against the list itself.',
+    ],
+  },
+  {
+    version: '0.1093.1',
+    date: '2026-12-27',
+    title: 'Ask sets a company\'s records side by side',
+    highlights: [
+      'Ask what Lyra holds on a company and it is asked to give the score and each outside record with its source and date, then what agrees and what does not.',
+      'If an answer says a company\'s accounts back up its score when they failed a check, Lyra\'s code names the failed check instead.',
+      'Ask for a price alert in words Lyra does not follow, and Ask is told to give you the sentence that works.',
+    ],
+  },
+  {
+    version: '0.1093.0',
+    date: '2026-12-27',
+    title: 'Ask tells you when no headline explains a fall',
+    highlights: [
+      'When a share has pulled back and Lyra holds no headline that explains it, the answer now keeps the line that says so.',
+    ],
+  },
+  {
+    version: '0.1092.0',
+    date: '2026-12-27',
+    title: 'What Lyra knows starts with how much',
+    highlights: [
+      'The first thing you see is how many things Lyra holds about you, and how many are on this device only.',
+      'Settings you never chose are no longer shown as something Lyra knows.',
+    ],
+  },
+  {
+    version: '0.1091.2',
+    date: '2026-12-27',
+    title: 'Watchlist opens on your names',
+    highlights: [
+      'Watchlist now opens on your names, with the counts in one line under the title.',
+      'Add sits beside the title and takes you to the add form, which is now under the list.',
+    ],
+  },
+  {
+    version: '0.1091.1',
+    date: '2026-12-27',
+    title: 'See how close the score\'s verdict is',
+    highlights: [
+      'Track record now shows how far the score\'s test has got: a dot for each four-week stretch, filled once it is measured, and about when the verdict is due.',
+    ],
+  },
+  {
+    version: '0.1091.0',
+    date: '2026-12-27',
+    title: 'Updates reads as one page',
+    highlights: [
+      'Updates now opens on the pulse of the session: which way most names went, the group that led, and the split of names that rose and fell.',
+      'Your own holdings and watched names come second, each with its price, the day\'s move and a 30-day line.',
+      'Worth a look shows one new strong setup with one fact that could go wrong beside it, and a link to the radar for the rest.',
+      'Each group\'s average move is drawn as a bar, followed by where sources agree and what is dated in the next two weeks.',
+      'There is one explanation, behind Explain these facts: the checked read, shown above the pulse once you ask for it.',
+    ],
+  },
+  {
+    version: '0.1090.0',
+    date: '2026-12-27',
+    title: 'Updates shows the newest read it can find',
+    highlights: [
+      'When Lyra cannot check for a newer read, Updates now shows whichever is newer: the read it last loaded or the last saved one. Before, it could keep showing an older read.',
+    ],
+  },
+  {
+    version: '0.1089.0',
+    date: '2026-12-27',
+    title: 'Pages hold still on a phone when the last scan is old',
+    highlights: [
+      'On a phone, the note that the last scan is old or did not finish is there from the start. It used to arrive a moment later and push the page down.',
+      'On Updates, when the read and the evening briefing both fail to load, there is one Try again and not two.',
+    ],
+  },
+  {
+    version: '0.1088.0',
+    date: '2026-12-27',
+    title: 'Updates keeps a saved copy of the market read',
+    highlights: [
+      'When Lyra cannot reach the newest read, Updates can show the last saved one with its figures, and says which day it is from.',
+    ],
+  },
+  {
+    version: '0.1087.2',
+    date: '2026-12-27',
+    title: 'See the practice trades behind How you trade',
+    highlights: [
+      'How you trade now opens the practice trades it judged you on, largest first, and calls it an early read until you have made 20.',
+      'When your trades run bolder than you said, one tap takes you to your limits.',
+    ],
+  },
+  {
+    version: '0.1087.1',
+    date: '2026-12-27',
+    title: 'A logged trade keeps the source of its exchange rate',
+    highlights: [
+      'A trade logged in another currency than your saved cash now keeps who published its exchange rate, and its line names that source.',
+    ],
+  },
+  {
+    version: '0.1087.0',
+    date: '2026-12-27',
+    title: 'Topics, redrawn',
+    highlights: [
+      'Each topic in All topics has an icon for its kind, so technical, risk and fundamental ideas can be told apart at a glance.',
+      'A topic now leads with its idea on a live name: the price and the day\'s move first, with no score beside it.',
+      'RSI draws the reading on its line from 0 to 100, with the 30 and 70 levels marked. When no scanned name fits, a made-up reading stands in and says so.',
+    ],
+  },
+  {
+    version: '0.1086.6',
+    date: '2026-12-27',
+    title: 'Appearance says when your theme was not kept',
+    highlights: [
+      'On Appearance, when this browser will not keep your theme, a line now says it lasts for this visit only.',
+    ],
+  },
+  {
+    version: '0.1086.5',
+    date: '2026-12-27',
+    title: 'The Telegram card stays put',
+    highlights: [
+      'The Telegram card on Home is in its place from the start, so it no longer pushes the cards under it down.',
+      'If you closed it, it stays closed, with no gap and no flash.',
+    ],
+  },
+  {
+    version: '0.1086.4',
+    date: '2026-12-27',
+    title: 'Support\'s Ask row says when it is opening',
+    highlights: [
+      'On Support, pressing Or ask Lyra now says Opening while it loads, and says so if it did not open, so a press is never met with nothing.',
+    ],
+  },
+  {
+    version: '0.1086.3',
+    date: '2026-12-27',
+    title: 'Strategy rules shows what the score is made of',
+    highlights: [
+      'Strategy rules now opens on the five parts of the score as one bar, with the fixed settings one tap down.',
+    ],
+  },
+  {
+    version: '0.1086.2',
+    date: '2026-12-27',
+    title: 'A stock\'s page leads with a dated price chart',
+    highlights: [
+      'A stock\'s page now opens on its price chart, with prices down the side, dates along the foot and a month, three months or a year to pick.',
+      'Your own price level and the price you paid are drawn across the chart and named under it.',
+    ],
+  },
+  {
+    version: '0.1086.1',
+    date: '2026-12-27',
+    title: 'Account says when your sign-in could not be checked',
+    highlights: [
+      'If Account cannot check your sign-in, it now says so and offers Try again. It no longer shows you as not signed in.',
+    ],
+  },
+  {
+    version: '0.1086.0',
+    date: '2026-12-27',
+    title: 'Settings shows the names Lyra scans, with their prices',
+    highlights: [
+      'Settings opens on how many names Lyra scans, then each name with its price, the day\'s move and a small line of its last 30 days.',
+      'Search finds any name on file, and Show all lists the ones that are not scanned too.',
+      'Strategy rules, Appearance, Account and Stored data are one tap away from the same page.',
+    ],
+  },
+  {
+    version: '0.1085.1',
+    date: '2026-12-27',
+    title: 'Advanced says when the scan list could not be read',
+    highlights: [
+      'On Advanced, the Scan list row now says Could not be read when your names could not be read. It used to show no count and no reason.',
+    ],
+  },
+  {
+    version: '0.1085.0',
+    date: '2026-12-27',
+    title: 'Sales with no purchase in the file are now saved',
+    highlights: [
+      'When a broker file sells more of a share than it shows bought, those sales are now saved, each as one sale with no purchase. Before, none of them was kept.',
+      'They are offered on the import screen as "Sold, purchase not in the file", and you can untick them.',
+      'A sale saved this way is in no gain or tax figure. Importing the earlier files later puts the purchase in its place, and nothing is removed.',
+    ],
+  },
+  {
+    version: '0.1084.0',
+    date: '2026-12-27',
+    title: 'See what changed in the Radar\'s top eight',
+    highlights: [
+      'Under Today\'s scan, Up the list shows the top eight names by score at each of the last five closes, as lines that cross.',
+      'It says which name climbed most and which is new, and each line ends in its score.',
+    ],
+  },
+  {
+    version: '0.1083.9',
+    date: '2026-12-27',
+    title: 'The same privacy words in two places',
+    highlights: [
+      'How Lyra handles your data now says Private to you, the same words as Data and privacy.',
+      'The Privacy policy still says your data is not sold.',
+    ],
+  },
+  {
+    version: '0.1083.8',
+    date: '2026-12-27',
+    title: 'Your pretend trades are shown whole or not at all',
+    highlights: [
+      'On Track Record, if only part of your pretend trades could be read, the card now says it could not be read and offers to try again, where the page could have stopped working.',
+    ],
+  },
+  {
+    version: '0.1083.7',
+    date: '2026-12-27',
+    title: 'A pretend trade keeps the reasons Lyra showed',
+    highlights: [
+      'When you buy with pretend money, the reason tags Lyra showed when you bought are now kept with the trade. Track Record shows them when you open the trade, with the day they are from.',
+      'A pretend trade made before this says honestly that no reason was kept.',
+      'Track Record no longer names a result\'s due day as still to come once that day has passed, and says which day a price is from when you bought before the market opened.',
+      'A pretend trade you have sold now says so on its row.',
+    ],
+  },
+  {
+    version: '0.1083.6',
+    date: '2026-12-27',
+    title: 'Practice account and plan: say what isn\'t known',
+    highlights: [
+      'In the practice account\'s charts, a position Lyra has no price for now says "No price yet" and shows no profit worked from its entry price.',
+      'When the practice account can\'t be read again, the page says its figures are from the last reading.',
+      'On a trade plan, a holding saved with no cost that Lyra has no price for is counted as left out, never as worth nothing.',
+    ],
+  },
+  {
+    version: '0.1083.5',
+    date: '2026-12-27',
+    title: 'The pretend-trade sheet shows the exchange rate and what it does to the trade',
+    highlights: [
+      'Under what a pretend trade costs, the sheet now says the shares in their own currency and the rate with its day, such as US$1 = A$1.5385 from Wed 23 Dec. A share priced in your account\'s own currency says there is no exchange.',
+      'One tap on How the dollar changes this opens the rate over three months, from the European Central Bank\'s daily rates, the sum in three rows that add up to what you pay, and what a 5% rise in your currency would do to the shares.',
+      'A new pretend buy keeps the rate it was worked out at with the trade. Trades from before have no kept rate.',
+      'When Lyra has no exchange rate it can use, it says so and asks you to try again. A rate more than 7 days old is still never used.',
+    ],
+  },
+  {
+    version: '0.1083.4',
+    date: '2026-12-27',
+    title: 'Practice trading says where its prices are from',
+    highlights: [
+      'Under your open positions, Practice trading now names the source of the prices and which close they are from.',
+      'Where shares in another currency are counted, the exchange rate\'s source and day are on the page too.',
+    ],
+  },
+  {
+    version: '0.1083.3',
+    date: '2026-12-27',
+    title: 'Practice shows the chart before it asks',
+    highlights: [
+      'What would you do? now names the company and draws its chart up to the day of the choice, then shows what happened after you choose.',
+    ],
+  },
+  {
+    version: '0.1083.2',
+    date: '2026-12-27',
+    title: 'Portfolio opens on what it is worth',
+    highlights: [
+      'Portfolio now leads with what your holdings are worth and the day\'s move. The chart against the index, with its gap, comes second.',
+      'Nothing was added or removed: the same figures and chart, in a new order.',
+    ],
+  },
+  {
+    version: '0.1083.1',
+    date: '2026-12-27',
+    title: 'Portfolio\'s one line for US and Australian shares',
+    highlights: [
+      'Portfolio\'s first card now draws US and Australian shares together as one line in Australian dollars against the S&P 500, each day at that day\'s exchange rate, and names the European Central Bank as the source of the rates.',
+    ],
+  },
+  {
+    version: '0.1083.0',
+    date: '2026-12-27',
+    title: 'Each small chart on Portfolio names its first and last day',
+    highlights: [
+      'On Portfolio, each holding\'s small chart now says the day its line starts and the day it ends, under the line.',
+      'A holding with no line shows no days.',
+    ],
+  },
+  {
+    version: '0.1082.0',
+    date: '2026-12-27',
+    title: 'Home shows a holding that is past the limit you set',
+    highlights: [
+      'When one holding is more of your portfolio than the limit you set, Home says so with one picture: its share, and a mark at your limit.',
+      'What it means shows how far past it is, and has places to change your limit, stop flagging that name or ask about it.',
+      'Not now puts it away until its share changes, and one row brings it back.',
+      'With no limit of your own set, Home flags nothing. Lyra\'s own 20% is never used as if it were yours.',
+    ],
+  },
+  {
+    version: '0.1081.1',
+    date: '2026-12-27',
+    title: 'Practice trades have one name',
+    highlights: [
+      'Your practice account no longer switches between paper trades and practice trades. It says practice trade everywhere, and the money in it is pretend money.',
+    ],
+  },
+  {
+    version: '0.1081.0',
+    date: '2026-12-27',
+    title: 'Every lesson has a picture',
+    highlights: [
+      'Each lesson now has a picture with a scale, so you can see the idea before you read it.',
+      'A strip of steps shows how far through a lesson you are, and the arrow takes you back a card.',
+      'If your device cannot keep a finished lesson, Lyra says so and lets you try again.',
+    ],
+  },
+  {
+    version: '0.1080.0',
+    date: '2026-12-27',
+    title: 'News this week, against a company\'s usual week',
+    highlights: [
+      'News this week on a stock\'s page: How many stories named the company in the last seven days, against its own usual week, with 13 weeks drawn and the week\'s stories listed by headline, feed and day. It is a count, never a verdict on the news.',
+      'Only four feeds are counted: NASA, Robohub, CISA and the EIA. A company they do not cover has no card, and a week with a day that was not read is left as a gap.',
+      'No usual until 12 whole weeks are counted: Until then the card says how many weeks it has, and nothing is marked as unusual.',
+    ],
+  },
+  {
+    version: '0.1079.0',
+    date: '2026-12-27',
+    title: 'Model Lab, simpler',
+    highlights: [
+      'Model Lab opens on one question, with a bar showing how many data sources are on, limited or not connected.',
+      'Press Run and the run takes the page: its steps, what is left at each one, then the ranked names. Tap a name to open it, and Back returns to the question.',
+      'If the lab cannot be read, or a run cannot be worked out, the page says so and gives one button to try again.',
+    ],
+  },
+  {
+    version: '0.1078.0',
+    date: '2026-12-27',
+    title: 'Model Lab says where a run stopped',
+    highlights: [
+      'If a Model Lab run cannot finish, the page now names the step it stopped at, shows the steps that were done and how far the companies got, and gives one button to run it again. A half run shows no company.',
+      'Previous runs now shows, for each run, how many companies it surfaced or the step it stopped at, and its empty page can start a run.',
+      'The run\'s log now names the company nearest to past winners whichever way the list is ranked.',
+    ],
+  },
+  {
+    version: '0.1077.0',
+    date: '2026-12-27',
+    title: 'Market mood: how nervous or confident US shares look, on one arc',
+    highlights: [
+      'A new Market mood page shows one reading from 0 to 100 for US shares, with the day it is from and a ring for each of its five parts.',
+      'When a part can\'t be read, its ring keeps its place with a broken outline and the page says why. With fewer than four parts there is no reading.',
+      'Home\'s Markets card has a Market mood row, and World markets on Updates shows the same arc. The crypto figure stays separate.',
+      'It is a mood gauge, not a signal to buy or sell. How it works is one tap down.',
+    ],
+  },
+  {
+    version: '0.1076.0',
+    date: '2026-12-27',
+    title: 'Test an idea: the whole loop on one page',
+    highlights: [
+      'A new page, one tap from the goal card on Home: your real goal against its path, today\'s idea, trying it with pretend money, and whether the last one paid.',
+      'Today\'s idea now shows every past setup like it as its own column, worst to best, beside the count, with the reason and the risk as short tags.',
+      'A pretend trade that lost is shown at the same size and in the same words as one that gained, and counts are shown as counts, never a rate.',
+      'Each part is read on its own, so one that fails to load says so and the other three stay on the page.',
+    ],
+  },
+  {
+    version: '0.1075.0',
+    date: '2026-12-27',
+    title: 'Seven new lessons: orders and instruments',
+    highlights: [
+      'Learn has a new track, Orders and instruments. Seven of its lessons are order types, stops and stop-limits, short selling, a call, a put, margin loans, and leveraged and inverse funds.',
+      'Each leads with a picture, states its risk as a fact, and ends with a check question.',
+      'Lyra\'s practice account does not hold these, and the lessons say so.',
+    ],
+  },
+  {
+    version: '0.1074.0',
+    date: '2026-12-27',
+    title: 'How markets behave: lessons 6 to 10',
+    highlights: [
+      'Five more lessons finish the How markets behave track: index funds, paying for advice, rules that last, a plan for a fall and your own habits.',
+      'The sums are worked in the lesson, every price in them is made up and says so, and none tells you to buy or sell.',
+    ],
+  },
+  {
+    version: '0.1073.0',
+    date: '2026-12-27',
+    title: 'How markets behave: five new lessons',
+    highlights: [
+      'A new track in Learn, How markets behave: corrections, bear markets, forecasts, sitting out and fees.',
+      'Each lesson opens on a picture, and every figure from outside Lyra names its source and the day it was read.',
+      'Made-up shapes say they are made up, and no lesson tells you to buy or sell.',
+    ],
+  },
+  {
+    version: '0.1072.0',
+    date: '2026-12-27',
+    title: 'Your lessons, as pictures',
+    highlights: [
+      'Every lesson now sits on one page, each opening on a small version of its own picture.',
+      'A filled dot marks a lesson you have done and a ring one you have not, with a count for each track.',
+      'Open it from Guides with Lessons in pictures.',
+    ],
+  },
+  {
+    version: '0.1071.0',
+    date: '2026-12-27',
+    title: 'Five more lessons: selling an option, futures, CFDs, franking and tax on a sale',
+    highlights: [
+      'Orders and instruments gains three lessons: selling a call, futures and CFDs.',
+      'A new track, Dividends and tax, has two: franking, and what 12 months changes on a sale.',
+      'The CFD lesson gives ASIC\'s count of who lost money, and the tax lesson says its rule covers growth up to 30 June 2027.',
+      'Lyra is not a tax adviser, and the lessons say so.',
+    ],
+  },
+  {
+    version: '0.1070.2',
+    date: '2026-12-27',
+    title: 'Every lesson\'s Try it names what you will find',
+    highlights: [
+      'Nine lessons now name the exact row, filter or figure to look for.',
+      'Volume opens the page where the volume figure is.',
+    ],
+  },
+  {
+    version: '0.1070.1',
+    date: '2026-12-27',
+    title: 'Your finished lessons stay ticked',
+    highlights: [
+      'A lesson you have finished stays finished when lessons are added or moved.',
+      'Lessons you finished before today are kept.',
+    ],
+  },
+  {
+    version: '0.1070.0',
+    date: '2026-12-27',
+    title: 'The last eight picture lessons',
+    highlights: [
+      'Putting it together now covers size, exits and looking back at a trade.',
+      'A new track, What you can own: ETFs, bonds, term deposits, REITs and currencies.',
+      'Every lesson in Learn now has a picture.',
+    ],
+  },
+  {
+    version: '0.1069.0',
+    date: '2026-12-27',
+    title: 'Nine more picture lessons',
+    highlights: [
+      'New lessons on RSI, MACD and which chart to read.',
+      'A new track, The calendar: earnings, rate decisions and dividend dates.',
+      'Putting it together starts with two lessons: from a score to a plan, and choosing an entry.',
+    ],
+  },
+  {
+    version: '0.1068.0',
+    date: '2026-12-27',
+    title: 'Nine new lessons, each led by a picture',
+    highlights: [
+      'New lessons in Learn on managing emotions and on reading a chart.',
+      'Each lesson opens on a picture with its parts named, then a few short lines.',
+      'Every new lesson ends with a screen in Lyra where you can try the idea.',
+    ],
+  },
+  {
+    version: '0.1067.0',
+    date: '2026-12-27',
+    title: 'Your learning path, redrawn',
+    highlights: [
+      'The path leads with your next step: the next lesson with its picture and one button, then the whole level as a list.',
+      'Each beginner step now opens its lesson, and shows Done or Next from the lessons finished on this device.',
+      'An idea on Intermediate or Advanced opens on its own screen, with a button on to the next one.',
+      'If your progress cannot be read, the page says so, and every lesson still opens.',
+    ],
+  },
+  {
+    version: '0.1066.1',
+    date: '2026-12-27',
+    title: 'Only real company logos on the welcome page',
+    highlights: [
+      'The welcome page now shows xAI by name on a plain tile, because the logo it had was not xAI\'s own.',
+    ],
+  },
+  {
+    version: '0.1066.0',
+    date: '2026-12-27',
+    title: 'Bars you can read in dark',
+    highlights: [
+      'In dark, you can now see the empty part of a score, progress or setup bar, so you can tell how full it is.',
+    ],
+  },
+  {
+    version: '0.1065.2',
+    date: '2026-12-27',
+    title: 'Suggestions says when a change was not kept',
+    highlights: [
+      'On Data and privacy, when this browser will not keep a change, the Suggestions switch now stays where it was and offers Try again, and a delete that did not happen is no longer called Deleted.',
+    ],
+  },
+  {
+    version: '0.1065.1',
+    date: '2026-12-27',
+    title: 'Well-known investors opens on its finding',
+    highlights: [
+      'Well-known investors now opens on the name held by the most tracked managers, with how many hold it and for which quarter.',
+    ],
+  },
+  {
+    version: '0.1065.0',
+    date: '2026-12-27',
+    title: 'How Lyra works is easier to take in at a glance',
+    highlights: [
+      'The six steps, from data to check, are now a picture at the top of the page.',
+      'The sections sit in three groups, and a closed one is just its icon and name.',
+      'Each section opens to a picture or a few numbers and short lines, with the rest under More detail.',
+    ],
+  },
+  {
+    version: '0.1064.0',
+    date: '2026-12-27',
+    title: 'Ones to watch moves up Home',
+    highlights: [
+      'Home now runs: your portfolio, what needs you, Ones to watch, then the market.',
+      'If you arranged Home yourself in Customise, your order stays as you left it.',
+    ],
+  },
+  {
+    version: '0.1063.2',
+    date: '2026-12-27',
+    title: 'Your holdings says when they could not be read',
+    highlights: [
+      'If your holdings could not be read, the page now says so and asks you to try again shortly. It no longer says you have no holdings yet.',
+    ],
+  },
+  {
+    version: '0.1063.1',
+    date: '2026-12-27',
+    title: 'How Lyra handles your data says who else can read it',
+    highlights: [
+      'With an account, the page now says that the people who run Lyra can read some of your data to run the service, and that some of it goes to an AI service when one writes for you, as in Ask, your brief or your Telegram read. A link goes to the privacy policy, which sets it out in full.',
+    ],
+  },
+  {
+    version: '0.1063.0',
+    date: '2026-12-27',
+    title: 'Your goal in six pictures',
+    highlights: [
+      'Your goal and Set a goal now open six short cards, each one figure, one picture and one line: how growth builds on itself, adding each month or all at once, what fees take, one share or many, how often the market fell, and its long-run average.',
+      'The first four are worked out from your own goal and your biggest holding. With no goal yet they run on an example and say so.',
+      'Two more cards show what each of your limits means: the most in one share, and the deepest fall you would sit through. Where you set no limit for one share, the card shows Lyra\'s usual one and says it is Lyra\'s. No fall limit is ever guessed.',
+    ],
+  },
+  {
+    version: '0.1062.0',
+    date: '2026-12-27',
+    title: 'See why you are ahead of or behind your goal',
+    highlights: [
+      'The goal card on Home now shows how far you have come as a bar, with a mark where your path is.',
+      'Tap it to see why: what you added, what your shares did, and the market over the same days.',
+      'Being behind stays a plain blue bar, never a warning.',
+    ],
+  },
+  {
+    version: '0.1061.0',
+    date: '2026-12-27',
+    title: 'Your saved months stay in view after you clear a goal',
+    highlights: [
+      'After Clear goal, the months and reasons you saved are still listed on Your goal, with a button to clear them.',
+      'Nothing you saved is deleted unless you ask.',
+    ],
+  },
+  {
+    version: '0.1060.0',
+    date: '2026-12-27',
+    title: 'A skipped month starts your path again, and you can give a different amount',
+    highlights: [
+      'After a skipped or doubled month your path starts again from what you have that day, so one month with nothing added does not read as behind from then on.',
+      'The question says so in one line before you answer, and the note says what the new path needs each year to reach your goal.',
+      'Where your path started before is kept with that month, and Your months shows it.',
+      'Your target, date and monthly amount stay exactly as you last saved them.',
+      'The path is left alone when a holding has no price that day, because the total would be too low.',
+      'After I did add it you can give a different amount, and your months add up with it.',
+    ],
+  },
+  {
+    version: '0.1059.0',
+    date: '2026-12-27',
+    title: 'Your goal card turns amber or red when your shares keep going backwards',
+    highlights: [
+      'Amber shows after more than a month of the shares you hold going backwards, and red after three months of it, with the one or two shares that took the most off.',
+      'Shares you sold in those months still count, up to the day you sold them, where Lyra has the sale saved.',
+      'The card says whose fall it is: the shares you hold today, or your shares with what you sold.',
+      'One tap shows what the colour means and what is counted.',
+      'Being behind your path never gets a colour.',
+      'When Lyra cannot tell, the card gives no colour and names the share and what is missing.',
+    ],
+  },
+  {
+    version: '0.1058.0',
+    date: '2026-12-27',
+    title: 'Your monthly amount: asked once, and kept month by month',
+    highlights: [
+      'The day after the day you add to your goal, Lyra asks once whether you added it, with three answers: I did add it, We\'ll double it next month, or Had to skip the month.',
+      'The question is in the goal card on Home and at the top of Your goal. Answer it in one and it is gone from the other.',
+      'Once you have set a goal, the goal card is on Home unless you have arranged Home yourself.',
+      'Your goal now lists what you said month by month, with the next amount and its day.',
+      'A month can be answered late or changed, and every answer can be cleared after asking first: the latest month stays listed as Not answered, so Lyra does not ask again.',
+      'Lyra cannot see your bank, so it never says an amount was missed.',
+    ],
+  },
+  {
+    version: '0.1057.0',
+    date: '2026-12-27',
+    title: 'Setup asks about your goal',
+    highlights: [
+      'Setup now has an optional goal question for signed-in readers: type a target, a date, what you have and what you add each month, and see the growth it needs. You can also give the deepest fall you would sit through. Nothing is filled in for you, and you can skip it.',
+    ],
+  },
+  {
+    version: '0.1056.0',
+    date: '2026-12-27',
+    title: 'Your goal card ends on one idea to try',
+    highlights: [
+      'Under your goal on Home, one share to look at next, with why it is there and how past setups like it turned out.',
+      'You can try it with pretend money. No order is placed.',
+      'A line with no stored fact behind it is left out.',
+    ],
+  },
+  {
+    version: '0.1055.3',
+    date: '2026-12-27',
+    title: 'Forgot your PIN: a way back into your account',
+    highlights: [
+      'Sign in now has a Forgot your PIN link, which emails you a link to choose a new PIN.',
+      'You type the new PIN twice, and you can choose to sign out your other devices afterwards.',
+    ],
+  },
+  {
+    version: '0.1055.2',
+    date: '2026-12-27',
+    title: 'Sample notes and lessons state facts',
+    highlights: [
+      'The sample notes in Look around say what was measured, not what to do with a share.',
+      'The lesson on overextended shares no longer says to wait for a better price.',
+      'The lesson on position size now gives the limit Lyra really uses: yours, or 20% if you have not set one.',
+    ],
+  },
+  {
+    version: '0.1055.1',
+    date: '2026-12-27',
+    title: 'Edit on the Watchlist brings the form into view and keeps it there',
+    highlights: [
+      'Edit and Set level now bring the whole form above the bottom bar, and it stays there while your prices are still loading.',
+    ],
+  },
+  {
+    version: '0.1055.0',
+    date: '2026-12-27',
+    title: 'Did it pay? One pretend trade as its own page',
+    highlights: [
+      'Open a pretend trade in Track Record and tap Did it pay? to see it as a page of its own: yes or no first, what your pretend money became, and what the same money would have done in the index fund.',
+      'A chart shows the share against the fund one trading day at a time, with where the prices are from and the close they end on.',
+      'If you sold early, your own result leads and what the share did afterwards is said apart from it.',
+      'Under it is the idea you tried: the reasons Lyra showed when you bought, what you bought, and your stop and target.',
+      'One trade is one trade: the page gives no average and no win rate.',
+    ],
+  },
+  {
+    version: '0.1054.5',
+    date: '2026-12-27',
+    title: 'Device lock no longer flashes Off',
+    highlights: [
+      'On Advanced, the Device lock row said Off for a moment before it was read, even with the lock on. It now waits until it knows.',
+    ],
+  },
+  {
+    version: '0.1054.4',
+    date: '2026-12-27',
+    title: 'The Connections map opens on its finding',
+    highlights: [
+      'The Connections map now opens on the name with the most links, above the chips and the map.',
+    ],
+  },
+  {
+    version: '0.1054.3',
+    date: '2026-12-27',
+    title: 'How Lyra checks its AI, in plain words',
+    highlights: [
+      'All six measures now says what each check means in plain words, and that the recovery check was run on made-up examples.',
+    ],
+  },
+  {
+    version: '0.1054.2',
+    date: '2026-12-27',
+    title: 'Home holds still as it opens',
+    highlights: [
+      'On a laptop, Your portfolio keeps its full width from the first moment.',
+      'On the smallest phones, the first card no longer drops a line when your US and Australian shares closed on different days.',
+    ],
+  },
+  {
+    version: '0.1054.1',
+    date: '2026-12-27',
+    title: 'Ask says how each answer was made',
+    highlights: [
+      'Under an answer in Ask, a new fold says what Lyra read for it, what the AI chose and what code filled in.',
+      'Each answer also says what was not checked, such as prices and news since the last scan.',
+    ],
+  },
+  {
+    version: '0.1054.0',
+    date: '2026-12-27',
+    title: 'Ask uses the same exchange rate as your total',
+    highlights: [
+      'When you hold US and Australian shares, Ask now converts them at the same exchange rate as the total on Home and Portfolio, so the two figures agree.',
+      'Ask is given the day and the source of that rate, so it can tell you both.',
+      'When that total has no exchange rate, Ask gives no converted figure.',
+    ],
+  },
+  {
+    version: '0.1053.1',
+    date: '2026-12-27',
+    title: 'Ask: log a sale you made',
+    highlights: [
+      'Tell Ask "I sold 10 shares of NVDA at $180" and it offers a card to record the sale, with your own shares and price. It records what you did and places no order.',
+      'A sale typed without the shares or the price is asked for both, and nothing is logged until you give them.',
+      'Changes Lyra made names a logged sale as sold.',
+    ],
+  },
+  {
+    version: '0.1053.0',
+    date: '2026-12-27',
+    title: 'The Learn link sits under the confirm card',
+    highlights: [
+      'When an answer in Ask carries a card to confirm, the Learn link now comes after it, so Confirm and Not now stay where they are.',
+    ],
+  },
+  {
+    version: '0.1052.0',
+    date: '2026-12-27',
+    title: 'Ask points you to the lesson behind your question',
+    highlights: [
+      'Ask a question about something Learn teaches, such as RSI, a moving average or position size, and the answer now carries a link to that lesson or topic.',
+      'At most two links, and none when no lesson fits. Lyra picks them from a fixed list of words, not from the model.',
+    ],
+  },
+  {
+    version: '0.1051.2',
+    date: '2026-12-27',
+    title: 'Ask shows its reasons as rows, with sources',
+    highlights: [
+      'Ask about a name on Ones to watch and each reason now has its own row with its source and date, then what could go wrong. It uses none of your free answers.',
+    ],
+  },
+  {
+    version: '0.1051.1',
+    date: '2026-12-27',
+    title: 'Choose more or fewer alerts',
+    highlights: [
+      'Notifications now asks whether you want more or fewer alerts, and says what each sends, in place of a score to set.',
+      'Price levels you set and risk alerts come either way.',
+      'Your alerts stay exactly as they are until you pick one and press Save.',
+    ],
+  },
+  {
+    version: '0.1051.0',
+    date: '2026-12-27',
+    title: 'Company logos on the AI settings',
+    highlights: [
+      'AI settings show who answers you, with each company\'s own logo beside its name.',
+      'The company your own key is with has its logo on the AI settings and on your Account page.',
+      'Picking a different AI is now five named choices with their logos, not a drop-down list.',
+    ],
+  },
+  {
+    version: '0.1050.3',
+    date: '2026-12-27',
+    title: 'Portfolio: clearer words when shares can\'t be added',
+    highlights: [
+      'When Lyra can\'t add shares to a holding that has no purchase date because of a share split, it now says that adding the date in Holdings is one way to fix it.',
+      'A note longer than 500 letters on a holding kept on this device is no longer cut short without a word: nothing is added, and you are told how long it is so you can shorten it.',
+    ],
+  },
+  {
+    version: '0.1050.2',
+    date: '2026-12-27',
+    title: 'Your activity says when it could not be read',
+    highlights: [
+      'Your activity now says when this browser\'s record could not be read, with Try again. It used to say No activity yet.',
+    ],
+  },
+  {
+    version: '0.1050.1',
+    date: '2026-12-27',
+    title: 'Profile says when your account did not take a save',
+    highlights: [
+      'On Profile, the Saved tick now waits for your account. If the account could not be reached, the page says your change is kept on this device and offers Try again.',
+    ],
+  },
+  {
+    version: '0.1050.0',
+    date: '2026-12-27',
+    title: 'AI says On or Off, and means it',
+    highlights: [
+      'The AI page opens on On or Off, worked out from who would really answer you.',
+      'What AI does is three pictures: maths scores, AI explains, you decide.',
+      'Your own key has its own sheet, and nothing changes until you save.',
+    ],
+  },
+  {
+    version: '0.1049.0',
+    date: '2026-12-27',
+    title: 'Your activity shows the days you opened Lyra',
+    highlights: [
+      'A dot for each day since the count began, filled on the days you opened Lyra.',
+      'Your four counts are tiles, and on a laptop the pages you use sit beside them.',
+    ],
+  },
+  {
+    version: '0.1048.0',
+    date: '2026-12-27',
+    title: 'What\'s New opens on the newest update',
+    highlights: [
+      'The newest update now has a card of its own, with its notes open.',
+      'A line shows how many updates came each week.',
+    ],
+  },
+  {
+    version: '0.1047.0',
+    date: '2026-12-27',
+    title: 'Themes this week: a bigger block always holds more',
+    highlights: [
+      'On the themes map, a theme with fewer companies can no longer be drawn bigger than one with more.',
+      'Every block stays wide enough for its name and tall enough to tap, whatever the counts. Today\'s five look the same.',
+    ],
+  },
+  {
+    version: '0.1046.0',
+    date: '2026-12-27',
+    title: 'Support shows you what to send, and copies the address',
+    highlights: [
+      'What to tell us is four pictures, and Copy the address is there if no mail app opens.',
+      'Where the scores come from is three short steps.',
+    ],
+  },
+  {
+    version: '0.1045.1',
+    date: '2026-12-27',
+    title: 'The strategy rules show the two score levels on one scale',
+    highlights: [
+      'Worth watching and strong setup are now the biggest figures on the page, marked on a scale from 0 to 100.',
+    ],
+  },
+  {
+    version: '0.1045.0',
+    date: '2026-12-27',
+    title: 'See what kind of names Lyra scans',
+    highlights: [
+      'The scan list opens with a bar of the kinds of company on it.',
+      'A name that is scanned has a tick, so the few that are not stand out.',
+    ],
+  },
+  {
+    version: '0.1044.0',
+    date: '2026-12-27',
+    title: 'Your progress shows your lessons as a line',
+    highlights: [
+      'Your progress now draws the lessons you have learned over time.',
+      'Each track is a bar, so you can see how far along you are.',
+      'If this device will not give your progress, the page says so instead of showing nought.',
+    ],
+  },
+  {
+    version: '0.1043.1',
+    date: '2026-12-27',
+    title: 'Your profile shows you as Lyra does',
+    highlights: [
+      'Profile in Account now opens on your icon, name, currency and region, and follows what you type before you save.',
+      'If a save fails, the message is at the top, with Try again below.',
+    ],
+  },
+  {
+    version: '0.1043.0',
+    date: '2026-12-27',
+    title: 'Practice opens on a real chart',
+    highlights: [
+      'Practice in Learn now starts with a real past chart: say what it is doing and see why, in one tap.',
+      'What would you do? draws the 20 trading days after a past setup, once you have chosen.',
+      'If nothing is logged yet, Reflect now takes you to log your first trade.',
+    ],
+  },
+  {
+    version: '0.1042.0',
+    date: '2026-12-27',
+    title: 'Dividends coming, on Portfolio',
+    highlights: [
+      'Portfolio draws the dividends your holdings may pay in the next three months, a dot for each date.',
+      'The dates and amounts are an estimate from last year\'s, and the card says so.',
+    ],
+  },
+  {
+    version: '0.1041.0',
+    date: '2026-12-27',
+    title: 'Plan a trade: a loss is never drawn green',
+    highlights: [
+      'When costs use up the gain at your target, that side of the price line is now red, to match its minus figure.',
+      'Screen readers now read the key under the size bar in Check this trade first.',
+    ],
+  },
+  {
+    version: '0.1040.1',
+    date: '2026-12-27',
+    title: 'US and Australian shares in one line and one total',
+    highlights: [
+      'Home\'s first card now draws US and Australian shares together as one line in Australian dollars against the S&P 500, each day at that day\'s exchange rate.',
+      'A total across both currencies uses the European Central Bank\'s daily rate, and the page names it.',
+    ],
+  },
+  {
+    version: '0.1040.0',
+    date: '2026-12-27',
+    title: 'See whether a move is new or has lasted',
+    highlights: [
+      'Watchlist and Portfolio have a New or lasting row. Open it to see each name\'s move over a day, a week, a month and three months, side by side.',
+      'A line under it says which names have turned. A figure that is not known is a dash, never a zero.',
+    ],
+  },
+  {
+    version: '0.1039.0',
+    date: '2026-12-27',
+    title: 'See the whole scan\'s day as one shape',
+    highlights: [
+      'Today\'s scan opens with the Movers strip: every name Lyra scans is a dot on one percent line, so you can see whether the day was broad or narrow.',
+      'The names you hold or watch are ringed. On a phone, press the strip\'s arrow for their moves, the middle move and the source. The smallest phones show the counts first and open the dots the same way.',
+    ],
+  },
+  {
+    version: '0.1038.0',
+    date: '2026-12-27',
+    title: 'Live trading is off, and the page shows why',
+    highlights: [
+      'The page opens on Off, with the seven gates live trading would have to pass.',
+      'Tap a gate to see what it needs.',
+    ],
+  },
+  {
+    version: '0.1037.0',
+    date: '2026-12-27',
+    title: 'Guides opens on today\'s lesson',
+    highlights: [
+      'Guides now opens on today\'s lesson with a picture and one button, then your week.',
+      'Each track is a tile with a step for every lesson, so you can see how far along you are.',
+    ],
+  },
+  {
+    version: '0.1036.0',
+    date: '2026-12-27',
+    title: 'Small lines you can compare',
+    highlights: [
+      'In your holdings\' small charts and in Ones to watch, every line now shares one scale. A stock that rose 20% is drawn taller than one that rose 2%.',
+      'The card says what the scale runs from and to.',
+    ],
+  },
+  {
+    version: '0.1035.1',
+    date: '2026-12-27',
+    title: 'Clearer short names on Home\'s Markets tiles',
+    highlights: [
+      'When the index on a tile has a long name, the tile now uses a plainer short one: Singapore (was Straits), US chips (was SOX) or Euro Stoxx (was Stoxx 50).',
+    ],
+  },
+  {
+    version: '0.1035.0',
+    date: '2026-12-27',
+    title: 'Home: Markets, a tile for each region',
+    highlights: [
+      'Home has a Markets card: a tile for Australia, Asia, Europe and the United States, each with its index, its latest move and a small line of its last 30 closes. It replaces the World markets card you could add before.',
+      'The card says the day the moves are from and where the closes come from, and it keeps one height while it loads. If you have set up your own Home, your layout stays as it is, and Markets is in Customise.',
+    ],
+  },
+  {
+    version: '0.1034.1',
+    date: '2026-12-27',
+    title: 'Home and the bottom bar read whole on a small phone, and Home\'s columns line up on a laptop',
+    highlights: [
+      'On the narrowest phones the Australia strip on Home now stands still, with each label above its figure, so nothing is cut off or hidden.',
+      'On the narrowest phones the words in the bottom bar no longer touch each other.',
+      'On a laptop, Home\'s two columns now end near each other: Lyra on Telegram sits in the left one.',
+    ],
+  },
+  {
+    version: '0.1034.0',
+    date: '2026-12-27',
+    title: 'Edit on a holding opens that holding',
+    highlights: [
+      'Tapping Edit on a holding you have opened in Portfolio now opens that holding\'s own form, with its shares, price and purchase date filled in. Before, it opened your whole list and you had to find the company and tap Edit again.',
+      'A company you bought more than once still opens your list.',
+    ],
+  },
+  {
+    version: '0.1033.2',
+    date: '2026-12-27',
+    title: 'A handful of results is said as its count',
+    highlights: [
+      'Where Lyra has only a few results, it now says how many went well, such as "4 of 6 rose", where it used to say only "too few to read yet". It still shows no percentage until there are 20.',
+      'On Track Record, a few setups are said as their count. No average is worked out from fewer than 20.',
+      'Practice account: under 20 closed trades you see how many won. The win rate, the averages and expectancy wait for 20.',
+      'How you trade says how many things Lyra has to go on so far.',
+    ],
+  },
+  {
+    version: '0.1033.1',
+    date: '2026-12-27',
+    title: 'The glossary draws its first four words',
+    highlights: [
+      'In Learn, the glossary shows a picture for Score, Band, Level and Reading, with the meaning under each.',
+      'The other terms are listed below, and search still covers them all.',
+    ],
+  },
+  {
+    version: '0.1033.0',
+    date: '2026-12-27',
+    title: 'Data and privacy at a glance',
+    highlights: [
+      'See, browse or take your data from three picture tiles at the top.',
+      'If a setting does not save, the page says so and lets you try again.',
+    ],
+  },
+  {
+    version: '0.1032.0',
+    date: '2026-12-27',
+    title: 'The position size calculator hands its figures to your trade plan',
+    highlights: [
+      'Take this to a trade plan now opens the plan with the account, risk, entry and stop you typed already filled in. Before, the plan opened blank and you typed every figure again.',
+      'The calculator\'s own example figures stay behind.',
+      'The entry and stop go to the first company you choose. If it is priced in another currency than your account, the plan keeps its own converted price.',
+      'The figures stay on your device and are not put in the page address.',
+    ],
+  },
+  {
+    version: '0.1031.0',
+    date: '2026-12-27',
+    title: 'Appearance shows you what each choice looks like',
+    highlights: [
+      'Light and Dark, and Simple and Full, are small pictures you tap.',
+      'The Short menu switch shows the bar it gives you.',
+    ],
+  },
+  {
+    version: '0.1030.0',
+    date: '2026-12-27',
+    title: 'Advanced is three settings, then help as four tiles',
+    highlights: [
+      'How Lyra works, Take the tour, Change my setup and What\'s new are tiles with a picture each.',
+      'Turning the device lock on or off says what happens next.',
+    ],
+  },
+  {
+    version: '0.1029.1',
+    date: '2026-12-27',
+    title: 'Adding shares keeps what you saved',
+    highlights: [
+      'When you add shares to a holding kept on this device, its purchase day, fees and note now stay. Before, they were replaced by what you typed, or lost if you left those boxes empty.',
+      'If that holding has no purchase date saved, Lyra tells you before you add that the date you typed will not be saved.',
+      'If the share split between the two buys, both are now counted in today\'s shares, and when Lyra cannot tell, it says so and adds nothing.',
+      'A day, fee or note lost this way before cannot be brought back, so check holdings you have added to.',
+    ],
+  },
+  {
+    version: '0.1029.0',
+    date: '2026-12-27',
+    title: 'Account shows your settings at a glance',
+    highlights: [
+      'Notifications, message times, AI and appearance are now four tiles that show what each is set to.',
+      'The card at the top is you, and it opens your profile.',
+    ],
+  },
+  {
     version: '0.1028.0',
     date: '2026-12-25',
     title: 'Updates keeps showing the last read',

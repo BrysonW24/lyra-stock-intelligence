@@ -42,6 +42,9 @@ export function didNotLoadHeadline(count: number): string {
 export function figuresLine(read: FundamentalsRead | null): string {
   if (read?.status === 'unavailable') return 'Did not load';
   if (read?.status === 'none') return 'None stored yet';
+  if (read?.status === 'old') return `Too old to show, from ${writtenDay(read.day)}`;
+  // No database, so no nightly read: what the row opens to is read from SEC there and then.
+  if (read?.status === 'no_database') return 'Yearly accounts from SEC, for US-listed companies';
   if (read?.status !== 'ok') return 'Reported figures, from the nightly read';
   const { marketCapBillions, pe, source } = read.fundamentals;
   const parts = [
@@ -54,22 +57,36 @@ export function figuresLine(read: FundamentalsRead | null): string {
 
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
+/** The Sydney day a read was made: "24 Dec 2026". Empty when it cannot be read. */
+export const readDay = (iso: string) => (Number.isFinite(Date.parse(iso)) ? writtenDay(localDayIso(new Date(iso))) : '');
+
 /**
  * The line under "Insider trades". `dated` ends the 90 days on the Sydney day the trades were read, however long ago:
  * "2 sales in the 90 days to 24 Dec 2026". Without it the line says "in the last 90 days", for a caller that prints
  * the day of the read beside it.
  */
 export function insiderLine(read: InsiderFilingsRead | null, { dated = false }: { dated?: boolean } = {}): string {
-  if (!read) return 'Open-market trades in the last 90 days';
+  if (!read) return 'Insider purchases and sales in the last 90 days';
   if (read.status === 'unavailable') return 'Did not load';
-  if (read.status === 'not-us') return 'None: Form 4 is a US filing';
-  if (read.status === 'unclear') return 'None: the SEC does not tie this ticker to one company';
-  const span = dated && Number.isFinite(Date.parse(read.predictedAt)) ? `the 90 days to ${writtenDay(localDayIso(new Date(read.predictedAt)))}` : 'the last 90 days';
+  if (read.status === 'not-us') return 'Form 4 only covers US filings';
+  if (read.status === 'unclear') return 'Lyra couldn’t match this ticker to a single SEC record';
+  const span = dated && readDay(read.predictedAt) ? `the 90 days to ${readDay(read.predictedAt)}` : 'the last 90 days';
+  const said = insiderTradeCount(read);
+  if (read.notRead === undefined) {
+    const result = said ? `${said} in ${span}` : 'No trades in the filings checked';
+    return `${result} · Coverage unknown`;
+  }
+  if (read.notRead) {
+    const summary = said ? `${said} found in ${span}` : `Incomplete history for ${span}`;
+    return `${summary}. Lyra did not check ${count(read.notRead, 'Form 4 filing', 'Form 4 filings')}`;
+  }
+  return said ? `${said} in ${span}` : `No purchases or sales found in ${span}`;
+}
+
+/** Count reported purchases and sales, leaving out directions with no observed trades. */
+export function insiderTradeCount(read: Extract<InsiderFilingsRead, { status: 'available' }>): string {
   const trades = read.filings.flatMap((filing) => filing.transactions);
   const bought = trades.filter((trade) => trade.side === 'buy').length;
   const sold = trades.length - bought;
-  const more = read.notRead ? ', more not read' : '';
-  if (trades.length === 0) return `No open-market trades in ${span}${more}`;
-  const said = [bought > 0 ? count(bought, 'purchase', 'purchases') : null, sold > 0 ? count(sold, 'sale', 'sales') : null].filter(Boolean).join(' and ');
-  return `${said} in ${span}${more}`;
+  return [bought > 0 ? count(bought, 'purchase', 'purchases') : null, sold > 0 ? count(sold, 'sale', 'sales') : null].filter(Boolean).join(' and ');
 }

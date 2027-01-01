@@ -13,14 +13,14 @@ import { panelClass } from '@/lib/ui';
 function Name({ move }: { move: InstrumentMove }) {
   const tone = move.change1d === null ? 'text-ink-2' : move.change1d >= 0 ? 'text-positive' : 'text-negative';
   return (
-    <li className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-baseline gap-x-3 py-1 text-xs">
+    <li data-stack className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-baseline gap-x-3 py-1 text-xs">
       <span className="min-w-0 break-words text-ink" title={`${move.label} (${move.market})`}>
         {move.label}
         {move.kind === 'fund' ? <span className="ml-1.5 text-xs text-ink-3">fund</span> : null}
         {move.trading ? <span className="ml-1.5 text-xs uppercase tracking-wide text-ink-3">live</span> : null}
       </span>
       <span className="text-right text-xs text-ink-3">{dayLabel(move.session)}</span>
-      <span className={`w-14 text-right tabular-nums ${tone}`}>{formatChange(move.change1d, move.unit)}</span>
+      <span className={`min-w-14 text-right tabular-nums ${tone}`}>{formatChange(move.change1d, move.unit)}</span>
     </li>
   );
 }

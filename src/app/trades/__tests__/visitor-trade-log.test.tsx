@@ -58,7 +58,7 @@ describe('/trades for a visitor on Look around', () => {
     book.data = served({ lookAround: true });
     render(await TradesPage());
     expect(await screen.findByRole('button', { name: /^BUY KESTR 10 shares at US\$100\.00/ })).toBeTruthy();
-    expect(screen.getByText('Bought')).toBeTruthy();
+    expect(screen.getByText(/^Bought 10 at/)).toBeTruthy();
     expect(asked()).not.toContain('/api/trades');
   });
 

@@ -4,7 +4,7 @@
  * phone row and the Model Lab's radar evidence carry a visible "hourly bars" mark; Solo never does, since
  * Solo has no stored scan (its rows are read live or are samples).
  */
-import { cleanup, render } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SignalTable } from '@/components/SignalTable';
 import { hourlyMark } from '@/components/HourlyBarsMark';
@@ -82,6 +82,15 @@ describe('the hourly bars mark (row 589)', () => {
     const marks = [...container.querySelectorAll('[data-hourly-mark]')];
     expect(marks).toHaveLength(1);
     expect(marks[0]!.closest('li')?.textContent).toContain(stored.symbol);
+  });
+
+  it('marks a match on Strategy Lab in the phone row and in the wide table', () => {
+    const early = { ...stored, rsi: 40, rsiChange: 3, macdHistogramChange: 0.2, distanceFromLow: 4, volumeRatio: 1.4 };
+    const { container } = render(<StrategyLab signals={[early]} />);
+    fireEvent.click(within(screen.getByRole('list', { name: 'Rule sets' })).getAllByRole('button')[0]!);
+    const marks = [...container.querySelectorAll('[data-hourly-mark]')];
+    expect(marks.filter((mark) => mark.closest('ul'))).toHaveLength(1);
+    expect(marks.filter((mark) => mark.closest('table'))).toHaveLength(1);
   });
 
   it('marks nothing on Strategy Lab in Solo, and gives no mark to a daily, sample or unscored row', () => {

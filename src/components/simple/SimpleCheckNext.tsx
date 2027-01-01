@@ -8,18 +8,33 @@ import { SimpleSection } from '@/components/simple/SimpleSection';
 import { loadOnboardingSummary } from '@/lib/onboarding-summary';
 import { companyLine, sharedSession } from '@/lib/home-words';
 import { reportsToday } from '@/lib/own-reports';
+import { dayInWords } from '@/lib/local-day';
+import { listingDay } from '@/lib/price-as-of';
 import { STRONG_SCORE } from '@/lib/score-bands';
+import { comparedDelta } from '@/lib/score-comparison';
 import { isKnown } from '@/lib/score-words';
 import { reportNextActions } from '@/lib/today';
 import type { CalendarEvent } from '@/lib/calendar';
-import type { DashboardData, SignalRow, WatchlistRow } from '@/types/scanner';
+import type { DashboardData, PortfolioHolding, SignalRow, WatchlistRow } from '@/types/scanner';
 import { withRisk } from '@/lib/loss-mark';
 import { computeNextBestActions, type NbaHolding, type NbaProfile, type NbaSignal, type NbaWatch, type NextAction } from '@/lib/next-best-actions';
 
 /** Home shows this many. */
 const SHOWN = 3;
 
-type Scored = NbaSignal & { scoreDelta?: number | null } & Partial<Pick<SignalRow, 'scoredDay' | 'priceDay' | 'lastUpdated' | 'sample'>>;
+type Held = NbaHolding & Partial<Pick<PortfolioHolding, 'priceBarDay' | 'priceSessionDate' | 'priceAsOf' | 'priceSource'>>;
+
+/** This percentage is from all the lots of the same name. Only name a price day they share. */
+function costReading(lots: Held[]): string {
+  const days = new Set(lots.map((lot) => lot.priceBarDay ?? lot.priceSessionDate ?? listingDay(lot.symbol, lot.priceAsOf)));
+  const [day] = days;
+  const when = days.has(null) || !day ? 'price date unavailable' : days.size > 1 ? 'mixed price dates' : dayInWords(day);
+  const feeds = new Set(lots.map((lot) => lot.priceSource));
+  const [feed] = feeds;
+  return `${feeds.size === 1 && feed ? feed : 'Your holdings'} · ${when}`;
+}
+
+type Scored = NbaSignal & { scoreDelta?: number | null } & Partial<Pick<SignalRow, 'scoredOn' | 'dailyComparison' | 'scoredDay' | 'priceDay' | 'lastUpdated' | 'sample'>>;
 type Watched = NbaWatch & Partial<Pick<WatchlistRow, 'priceAsOf' | 'priceBarDay' | 'priceSessionDate' | 'priceFinal'>>;
 
 /** A session as a row names it: "Fri", "Fri 11 Dec" once it is a week old, or "Today" while it is still open. */
@@ -53,7 +68,8 @@ function rowFact(action: NextAction, day: string | undefined, signal: Scored | u
     return day ? { value: day, sub: hit ? 'Hit level' : 'Near level' } : { value: hit ? 'At your level' : 'Near your level' };
   }
   if (action.kind === 'watch_setup' && day && signal && isKnown(signal.score)) {
-    const crossed = isKnown(signal.scoreDelta) && signal.score >= STRONG_SCORE && signal.score - signal.scoreDelta < STRONG_SCORE;
+    const delta = comparedDelta({ ...signal, scoreDelta: signal.scoreDelta ?? null });
+    const crossed = isKnown(delta) && signal.score >= STRONG_SCORE && signal.score - delta < STRONG_SCORE;
     return { value: day, sub: crossed ? 'Now strong' : 'Strong' };
   }
   return {};
@@ -75,7 +91,7 @@ export function SimpleCheckNext({
   riskComfort,
 }: {
   signals: Scored[];
-  portfolio: NbaHolding[];
+  portfolio: Held[];
   watchlist: Watched[];
   /** For the industry beside the company. */
   tickers?: DashboardData['tickers'];
@@ -118,6 +134,10 @@ export function SimpleCheckNext({
         const fact: ReturnType<typeof rowFact> = typeof row === 'string' ? { value: 'Today', sub: 'Earnings' } : rowFact(row, dayOf(row, signal, watches.get(symbol)), signal);
         // With no day to name, a setup shows its score and band instead.
         const scored = typeof row !== 'string' && row.kind === 'watch_setup' && !fact.value && signal && isKnown(signal.score) ? signal.score : undefined;
+        const credit = typeof row === 'string' ? null
+          : row.kind === 'review_position' ? costReading(portfolio.filter((lot) => lot.symbol === symbol))
+          : row.kind === 'watch_setup' ? (signal?.sample ? 'Sample score' : fact.value ? 'Lyra scan' : 'Lyra scan · date unavailable')
+          : null;
         return (
           <TickerRow
             key={typeof row === 'string' ? `reports-${row}` : row.id}
@@ -125,7 +145,12 @@ export function SimpleCheckNext({
             company={company || undefined}
             score={scored}
             word={scored !== undefined}
-            note={scored !== undefined ? hourlyMark(signal) : undefined}
+            note={credit ? (
+              <>
+                <span className="block break-words text-xs text-ink-3">{credit}</span>
+                {scored !== undefined ? hourlyMark(signal) : null}
+              </>
+            ) : undefined}
             value={fact.value}
             sub={fact.sub}
             tone={fact.tone ?? 'flat'}

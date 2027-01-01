@@ -84,7 +84,7 @@ export function SetupSummaryCard({ state, onFinish, isSaving }: SetupSummaryCard
       <div className="overflow-hidden rounded-cell border border-line-strong bg-panel">
         <div className="divide-y divide-line">
           {rows.map((r) => (
-            <div key={r.label} className="flex items-center justify-between gap-3 px-3 py-2">
+            <div key={r.label} data-name-row className="flex items-center justify-between gap-3 px-3 py-2">
               <span className="shrink-0 text-xs font-semibold uppercase tracking-[0.14em] text-ink-3">{r.label}</span>
               <span className="min-w-0 text-right font-mono text-[12px] tabular-nums text-ink-title">{r.value}</span>
             </div>
@@ -112,7 +112,7 @@ export function SetupSummaryCard({ state, onFinish, isSaving }: SetupSummaryCard
         disabled={isSaving}
         className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-cell bg-[image:var(--lyra-cta-gradient)] px-4 py-2.5 text-sm font-semibold uppercase tracking-[0.12em] text-white shadow-[0_10px_24px_-10px_rgba(67,209,139,0.55)] transition hover:brightness-110 disabled:opacity-70 disabled:cursor-not-allowed"
       >
-        {isSaving && <Loader2 size={16} className="animate-spin" />}
+        {isSaving && <Loader2 aria-hidden size={16} className="animate-spin" />}
         {isSaving ? (soloMode ? 'Opening...' : 'Starting scanner...') : 'Open command centre'}
       </button>
     </div>

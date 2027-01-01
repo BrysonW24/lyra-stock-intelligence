@@ -79,6 +79,8 @@ export interface BotRun {
   ok?: boolean;
   reason?: string;
   status?: string;
+  /** The buy is saved and waits for the market to open. */
+  waits?: { id: string };
   verdict?: Verdict;
   intent?: Intent;
   report?: Report;
@@ -120,6 +122,10 @@ export interface AccountPosition {
   beforeCurrencyCost?: BeforeCurrencyCost;
   /** What selling it all would cost in changing money, in the share's own currency. */
   saleCurrencyCost?: number;
+  /** The trading day (YYYY-MM-DD) its price is from, when that is more than a session behind. */
+  oldPriceDay?: string;
+  /** The trading day its price is from, when the shares held on its exchange are not all priced on one day. */
+  priceDay?: string;
 }
 
 export interface Account {
@@ -161,9 +167,13 @@ export interface Account {
   priceSessions?: Array<{ market: string; open: boolean; day: string; oldest?: string; undated?: boolean }>;
   /** Signed in, and no currency is saved to open an account in. */
   needsCurrency?: boolean;
-  /** Limit buys still waiting, oldest first, and the practice cash they keep back. Absent when there are none. */
+  /** A practice buy waits for the market to open. */
+  buysWait?: true;
+  /** Orders still waiting, oldest first, and the practice cash they keep back. Absent when there are none. */
   waiting?: WaitingLine[];
   setAside?: number;
+  /** With no trade and nothing waiting: an order was placed before, so what the account starts with is fixed. */
+  ordered?: true;
   /** Limit buys that were bought or ended in the last month, newest first. */
   finished?: FinishedLine[];
   /** Which orders are over could not be read, so none are listed. */

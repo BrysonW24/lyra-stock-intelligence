@@ -26,6 +26,11 @@ GOLDEN = json.loads(
 )
 
 
+BOUNDARIES = json.loads(
+    (Path(__file__).resolve().parents[1] / "contracts" / "score-rule-boundaries.json").read_text()
+)["cases"]
+
+
 def _snapshot(v: dict) -> IndicatorSnapshot:
     """Build a snapshot carrying exactly the vector's scored fields (rest are unread placeholders)."""
     return IndicatorSnapshot(
@@ -86,3 +91,11 @@ def test_score_matches_golden(case: dict) -> None:
     assert result.trend_score == exp["trendScore"]
     assert result.volume_score == exp["volumeScore"]
     assert result.final_score == exp["final"]
+
+
+@pytest.mark.parametrize("case", BOUNDARIES, ids=[f"{c['rule']} {c['on']}" for c in BOUNDARIES])
+def test_each_rule_earns_its_points_exactly_on_its_edge(case: dict) -> None:
+    blank = {key: None for key in GOLDEN["cases"][0]["inputs"]}
+    off, on = ({**blank, **case[side]} for side in ("off", "on"))
+    before, after = (calculate_score(_snapshot(v), _previous(v)).final_score for v in (off, on))
+    assert after - before == case["points"]

@@ -259,6 +259,16 @@ describe('a new strong setup', () => {
     ]);
   });
 
+  it('says which parts moved the score, only with a change and only in the scanner’s own form', () => {
+    const line = (figures: Record<string, unknown>) => buildTelegramTextForEvent(setup(figures)).split('\n').find((said) => said.startsWith('Points gained or lost'));
+    expect(line({ score_moved: 'Momentum +8, Trading volume +5, Trend -4' })).toBe('Points gained or lost: Momentum +8, Trading volume +5, Trend -4.');
+    expect(line({ score_moved: 'RSI +10, Momentum -4' })).toBe('Points gained or lost: RSI +10, Momentum -4.');
+    expect(line({ score_moved: 'Momentum -4, RSI +10' })).toBe('Points gained or lost: Momentum -4, RSI +10.');
+    expect(line({})).toBeUndefined();
+    expect(line({ score_moved: 'Momentum +8', score_delta: null })).toBeUndefined();
+    for (const odd of ['', '<b>Momentum</b> +8', 'Momentum', 8, null]) expect(line({ score_moved: odd })).toBeUndefined();
+  });
+
   it('names a company Lyra has no words for by the name on the alert, and dates the reading by the exchange’s own day', () => {
     // 11:30pm UTC on the 14th is the 15th in Sydney, where this share trades.
     const text = buildTelegramTextForEvent(setup({ company_name: 'Zeta Minerals', close: 2.15, candle_time: '2026-12-14T23:30:00+00:00' }, { relatedEntityId: 'ZZM.AX', dedupeKey: 'signal_alert:ZZM.AX:strong_setup:2026-12-15' }));
@@ -276,7 +286,7 @@ describe('a new strong setup', () => {
 });
 
 describe('which prices a printed score is from', () => {
-  const times = (text: string) => text.split(HOURLY.replace("'", '&#39;')).length + text.split(HOURLY).length - 2;
+  const times = (text: string) => text.split(HOURLY.replaceAll("'", '&#39;')).length + text.split(HOURLY).length - 2;
   const digestText = (body: string) =>
     buildTelegramTextForEvent(event({ type: 'daily_digest', title: 'Today', body, triggerReason: 'Scheduled daily digest', relatedEntityType: undefined, relatedEntityId: undefined, dedupeKey: 'daily_digest:u1:x', payload: {} }));
 
@@ -796,7 +806,7 @@ describe('sent through the dispatcher', () => {
   type Sent = { text: string; reply_markup?: { inline_keyboard: { text: string; url?: string }[][] } };
   let fetchMock: ReturnType<typeof vi.fn>;
   const sent = (): Sent[] =>
-    fetchMock.mock.calls.filter(([target]) => String(target).includes('api.telegram.org')).map(([, init]) => JSON.parse(String((init as RequestInit).body)) as Sent);
+    fetchMock.mock.calls.filter(([target]) => String(target).startsWith('https://api.telegram.org/')).map(([, init]) => JSON.parse(String((init as RequestInit).body)) as Sent);
 
   const tables = (): Record<string, Row[]> => ({
     user_alert_preferences: [{ user_id: 'u1', quiet_hours_enabled: false, telegram_enabled: true, min_signal_score: 40, alert_mode: 'live' }],
@@ -1016,7 +1026,7 @@ describe('sent through the dispatcher', () => {
       url: '/watchlist',
       created_at: made,
     });
-    data.notification_deliveries.push({ event_id: 'evt-late-1', user_id: 'u1', channel: 'telegram', status: 'failed', error_message: '[refused_retry] telegram 429', idempotency_key: 'evt-late-1:telegram:ch-1', created_at: made });
+    data.notification_deliveries.push({ event_id: 'evt-late-1', user_id: 'u1', channel: 'telegram', destination: '4242', status: 'failed', error_message: '[refused_retry] telegram 429', idempotency_key: 'evt-late-1:telegram:ch-1', created_at: made });
 
     expect((await sweepNotifications(fakeSupabase(data), now)).retried).toBe(1);
     const [message] = sent();

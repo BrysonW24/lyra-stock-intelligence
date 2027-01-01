@@ -4,7 +4,7 @@ import { Suspense, use } from 'react';
 import { ListCard, Notice, SourceLine } from '@/components/ScreenKit';
 import { OpeningRow } from '@/components/ScreenKitForms';
 import { SKELETON } from '@/components/phone/Figure';
-import { dayNumber, spanWords, TOP, type ListName, type UpTheList } from '@/lib/market/up-the-list';
+import { changeReasons, dayNumber, missingScores, rankedWords, spanWords, TOP, type ListName, type UpTheList } from '@/lib/market/up-the-list';
 
 const ROW = 20;
 const LOOK = {
@@ -36,7 +36,7 @@ export function ListLines({ list }: { list: UpTheList }) {
       <span />
       <span>{Array.from({ length: TOP }, (_, i) => <span key={i} className="block h-[20px]">{i + 1}</span>)}</span>
       <span className="relative mx-[6px] block" style={{ height: TOP * ROW }}>
-        <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 h-full w-full overflow-visible">
+        <svg aria-hidden viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 h-full w-full overflow-visible">
           {drawn.map((name) => (
             <path
               key={name.symbol}
@@ -80,12 +80,13 @@ function Key({ mark, children }: { mark: string; children: string }) {
 
 /** The chart with its answer first and its source last. `list` is null when five closes could not be read. */
 export function UpTheListBody({ list, sample = false }: { list: UpTheList | null; sample?: boolean }) {
-  if (!list) return <Notice headline="Not drawn" lines={['Lyra could not read five closes for enough names.']} />;
+  if (!list) return <Notice headline="Not drawn" lines={['Lyra could not read five closes for enough names.', 'It needs 8 in every 10.']} />;
   const { days, names, answer, climbed, joined, leftOut } = list;
+  const reasons = changeReasons(list.changes);
   const called = (part: ListName['part']) => names.find((name) => name.part === part)?.symbol;
   return (
     <div className="grid gap-[12px]">
-      <p className="text-sub text-ink-2">{`The Radar's top eight by score, five closes, ${spanWords(days)}`}</p>
+      <p className="text-sub text-ink-2">{`Top eight among stocks scored at all five closes, ${spanWords(days)}`}</p>
       <div className="text-body font-semibold text-ink">{answer.map((line) => <p key={line}>{line}</p>)}</div>
       <ListLines list={list} />
       <ul aria-label="What the lines mean" className="flex flex-wrap gap-x-[12px] gap-y-[4px] text-small text-ink-2">
@@ -93,9 +94,17 @@ export function UpTheListBody({ list, sample = false }: { list: UpTheList | null
         {joined ? <Key mark="bg-series-2">{`${called('new')}: ${joined}`}</Key> : null}
         {names.some((name) => name.places.some((place, i) => place !== null && open(name, i))) ? <Key mark="border-2 border-ink-3">Joined or left</Key> : null}
       </ul>
+      {reasons.length ? (
+        <div data-why-moved className="text-sub text-ink-2">
+          <p>Scores at the first close, then the last.</p>
+          {reasons.map((line) => <p key={line}>{line}</p>)}
+        </div>
+      ) : null}
       <div className="text-sub text-ink-2">
-        <p>Rank hides how close two scores are, so each line ends in its score.</p>
-        {leftOut.length ? <p>{`${leftOut.length} ${leftOut.length === 1 ? 'name' : 'names'} left out, with no score at one of the closes: ${leftOut.slice(0, 4).join(', ')}${leftOut.length > 4 ? ` and ${leftOut.length - 4} more` : ''}`}</p> : null}
+        <p>List filters don’t change this chart.</p>
+        <p>The scores on the right are for the last close shown.</p>
+        <p>{rankedWords(list)}</p>
+        {leftOut.length ? <p>{missingScores(leftOut)}</p> : null}
       </div>
       <SourceLine words={`Scores: Lyra's Radar, five closes, ${spanWords(days, true)}${sample ? ' · Sample figures' : ''}`} />
     </div>
@@ -108,7 +117,7 @@ const Arrived = ({ list }: { list: Promise<UpTheList | null> }) => <UpTheListBod
 export function UpTheListRow({ list }: { list: Promise<UpTheList | null> }) {
   return (
     <ListCard label="Up the list">
-      <OpeningRow name="Up the list" second="What changed in the top eight over five closes">
+      <OpeningRow name="Up the list" second="Compare stocks with scores at all five closes" secondWraps>
         <Suspense fallback={<div role="status" aria-label="Reading five closes" className={`h-[320px] ${SKELETON}`} />}>
           <Arrived list={list} />
         </Suspense>

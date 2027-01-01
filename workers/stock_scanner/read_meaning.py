@@ -197,6 +197,8 @@ class ReadMeaning:
     group_names: dict[str, tuple[str, ...]] = field(default_factory=dict)  # group key -> names, lower case
     member: dict[str, str] = field(default_factory=dict)  # ticker -> group key
     status_now: dict[str, str] = field(default_factory=dict)  # ticker -> one of STATUSES, at the close
+    # False when the session before was not scanned: no count of its setups, or of what changed since, is known.
+    compared: bool = True
 
 
 def status_word(status: str) -> str:
@@ -252,6 +254,46 @@ _TOTAL_MOVED_RE = re.compile(
 )
 
 
+# "No strong setups", "no new watchlist setups", "no setups changed": a count of none.
+_NONE_RE = re.compile(r"\bno\s+(new\s+|newly\s+|fresh\s+)?(?:(strong|watch[- ]?list)[- ])?setups?\b", re.IGNORECASE)
+_CHANGED_RE = re.compile(r"\bchang(?:ed|es?|ing)\b", re.IGNORECASE)
+# "No names became strong setups", "no new names on the watchlist", "none of the strong setups dropped out".
+_NO_NAMES_RE = re.compile(r"\b(?:no\s+(new\s+|other\s+|more\s+)?(?:names?|stocks?|tickers?)|none|nothing)\b", re.IGNORECASE)
+_REACHED_RE = re.compile(r"\b(?:moved\s+(?:on)?to|added|reached)\b", re.IGNORECASE)
+_STATUS_CHANGED_RE = re.compile(r"\bchang(?:ed|es?|ing)\s+(?:its\s+|their\s+)?(?:status|setups?)\b", re.IGNORECASE)
+# "Strong setups held at 2", "watchlist setups were unchanged": the count now, said against the one before.
+_STEADY = r"(?:steady|flat|unchanged|level|the\s+same)"
+_HELD_RE = re.compile(
+    rf"\b(strong|watch[- ]?list)[- ]setups\s+(?:(?:held|stayed|remained|were|kept)\s+{_STEADY}\b|(?:held|stayed|remained|{_STEADY})\s+at\s+\d)",
+    re.IGNORECASE,
+)
+# "2 strong setups, up from 0", "2 strong setups now, the same as before".
+_FROM_BEFORE_RE = re.compile(
+    r"\b(?:\d{1,3}|one)\s+(strong|watch[- ]?list)[- ]setups?(?:\s+(?:now|today|at\s+(?:the|this)\s+close))?\s*[,(]?\s*"
+    r"(?:(?:up|down|unchanged|no\s+change)\s+from|the\s+same\s+(?:as|number))\b",
+    re.IGNORECASE,
+)
+
+
+def _none_since(text: str) -> list[str]:
+    """Each "no setups" or "no names" the sentence says of the session before, or of what changed since it."""
+    found: list[str] = []
+    for match in _NONE_RE.finditer(text):
+        around = " ".join(text[: match.start()].split()[-_REACH_WORDS:]) + " " + _reach_after(text, match.end())
+        if match.group(1) or any(pattern.search(around) for pattern in (_PRIOR_RE, _BECAME_RE, _DROPPED_RE, _CHANGED_RE)):
+            found.append(f"0 {_status_key(match.group(2))}" if match.group(2) else "0 setups")
+    for match in _NO_NAMES_RE.finditer(text):
+        after = _reach_after(text, match.end()).rstrip(".!?")
+        if _READERS_OWN_RE.search(after):
+            continue
+        status = next((key for key in ("strong", "watchlist") if _STATUS_RE[key].search(after)), None)
+        if status and (match.group(1) or any(pattern.search(after) for pattern in (_BECAME_RE, _DROPPED_RE, _REACHED_RE))):
+            found.append(f"0 {status}")
+        elif _STATUS_CHANGED_RE.search(after):
+            found.append("0 setups")
+    return found
+
+
 def _status_key(word: str) -> str:
     word = word.lower().replace("-", " ")
     return {"no signal": "no_signal", "watch list": "watchlist"}.get(word, word)
@@ -278,8 +320,15 @@ def count_problems(sentence: str, meaning: ReadMeaning) -> list[str]:
         status = match.group(1).lower()
         if 0 not in allowed(status, "any"):
             problems.append(f"0 {status}")
+    if not meaning.compared:
+        problems.extend(_none_since(text))
+        for pattern in (_HELD_RE, _FROM_BEFORE_RE):
+            problems.extend(f"{_status_key(match.group(1))} against the session before" for match in pattern.finditer(text))
     for match in _TOTAL_MOVED_RE.finditer(text):
         status = _status_key(match.group(1))
+        if not meaning.compared:  # "fell to 6" is said against the session before
+            problems.append(f"{match.group(2)} {status}")
+            continue
         now, prior = allowed(status, "now"), allowed(status, "prior")
         if now and int(match.group(2)) not in now:
             problems.append(f"{match.group(2)} {status}")
@@ -309,7 +358,8 @@ def count_problems(sentence: str, meaning: ReadMeaning) -> list[str]:
             elif _DROPPED_RE.search(lead):
                 movement = "dropped"
             elif _DROPPED_RE.search(tail) or _BECAME_RE.search(tail):
-                movement = "any"  # "7 strong setups dropped out": which 7 is said by the verb, not by a moment
+                # "7 strong setups dropped out": which 7 is said by the verb, not by a moment
+                movement = "any" if meaning.compared else "dropped" if _DROPPED_RE.search(tail) else "became"
             else:
                 # "There are now 7 strong setups" is a claim about this close; "7 at the previous
                 # close" is one about the last. Said of the wrong one, a true number is a false one.
@@ -327,7 +377,7 @@ def count_problems(sentence: str, meaning: ReadMeaning) -> list[str]:
                 claims.append((status, "any"))
         for status, movement in claims:
             pool = allowed(status, movement)
-            if pool and value not in pool:
+            if (pool and value not in pool) or (not meaning.compared and movement in ("prior", "became")):
                 problems.append(f"{value} {status.replace('_', ' ')}")
     return list(dict.fromkeys(problems))
 

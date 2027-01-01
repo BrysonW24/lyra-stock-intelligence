@@ -1,10 +1,9 @@
 // @vitest-environment jsdom
-/** The welcome subtitle and the product tour claim only what the mode they are shown in scans. */
+/** The welcome subtitle claims only what the mode it is shown in scans, and the quick tour claims no coverage at all. */
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ProductTour } from '@/components/ProductTour';
 import { WelcomeHero } from '@/components/onboarding/WelcomeHero';
-import { SOLO_SCORED } from '@/lib/onboarding';
 
 const account = vi.hoisted(() => ({ on: false }));
 vi.mock('@/lib/supabase/client', () => ({ isSupabaseConfigured: () => account.on }));
@@ -14,13 +13,17 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const radarStep = () => {
+const wholeTour = () => {
   vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} });
   Object.defineProperty(window, 'localStorage', { configurable: true, value: localStorage });
   const view = render(<ProductTour />);
-  fireEvent.click(screen.getByText('Next'));
-  expect(screen.getByRole('heading', { name: 'Each name gets a score' })).toBeTruthy();
-  return view.container.textContent;
+  const cards: (string | null)[] = [view.container.textContent];
+  for (const next of ['Ones to watch', 'Ask anything']) {
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    expect(screen.getByRole('heading', { name: next })).toBeTruthy();
+    cards.push(view.container.textContent);
+  }
+  return cards.join(' ');
 };
 
 describe('coverage wording per mode', () => {
@@ -32,17 +35,11 @@ describe('coverage wording per mode', () => {
     expect(shown).not.toMatch(/major US tech|momentum changes/i);
   });
 
-  it('says what Solo scores on the tour', () => {
-    account.on = false;
-    const shown = radarStep();
-    expect(shown).toContain(SOLO_SCORED);
-    expect(shown).not.toMatch(/every US tech|hourly/i);
-  });
-
-  it('names the hourly US scan on the account tour', () => {
-    account.on = true;
-    const shown = radarStep();
-    expect(shown).toContain('Each US name in the scan, about twice an hour,');
-    expect(shown).not.toMatch(/US tech/);
+  // The tour's second card said what is scanned; since onboarding-tour-v3.html it points at Ones to watch and says how to read a row.
+  it.each([['Solo', false], ['an account', true]])('says nothing on the tour of what is scanned, on %s', (_, on) => {
+    account.on = on;
+    const shown = wholeTour();
+    expect(shown).toContain('Tap a name for the reasons and its score.');
+    expect(shown).not.toMatch(/US tech|hourly|an hour|every US|Lyra scores/i);
   });
 });

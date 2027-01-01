@@ -64,6 +64,9 @@ const TRIED_IDEAS = [['src/lib/loop/trades.ts', /export function latestResult/],
 /** An idea with no risk to show is not shown at all. */
 const RISK_SHOWN = ['src/lib/loop/idea.ts', /idea\.risks\.length > 0/];
 
+/** A what-if sum of Ask's own. Portfolio's, for a sale, is another piece of code and does not answer a question. */
+const ASK_WHAT_IF = /\/(ai|chat)\/.*what[-_]?if/i;
+
 /*
  * Four lines that batch 43 and 44 rewrite. Each takes the line as it was and as the batch has it, and nothing else.
  */
@@ -89,7 +92,7 @@ const PART_EVIDENCE = {
   'hidden-orders': { has: [[CHAT, /detectInjectionAttempt\(/]] },
   'code-only': { has: [[CHAT, /alertRequest\(last\.content\)/], [CHAT, /addRequest\(last\.content\)/], [CHAT, /parseTradeLogIntent\(/], [CHAT, /asksForAdvice/]] },
   'one-pick': { has: [['src/lib/loop/read-idea.ts', /export async function readTodaysIdea/], ['src/app/test-an-idea/page.tsx', /<LoopIdeaCard/]], lacks: [/\/why[-_]this[-_]idea/i] },
-  'what-if-sums': { lacks: [/\/what[-_]?if/i] },
+  'what-if-sums': { has: [['src/components/portfolio/WhatIfSell.tsx', /sellSum\(/]], lacks: [ASK_WHAT_IF, [CHAT, /what[-_]?if/i]] },
   'draws-charts': { has: [[CHAT, /async function answerChart/]] },
   'small-gemma': { has: [[`${FLOWS}/free-daily-read.yml`, /local:gemma-4-e4b/]] },
   'your-key': { has: [[CHAT, /creds\.source === 'user'/]] },
@@ -207,7 +210,7 @@ const ROUTE_EVIDENCE = {
     NOT_HERE_YET([SEND, /goal-ideas|goal-note/]), [NOTE, /if \(!writer\.ready\(\)\) return null/], NOT_HERE_YET([SEND, /sendPhoto/]), [SEND, /io\.send\(member\.chatId, html, key/],
   ],
   trade: [
-    null, [CHAT, /const explicitSale = [^\n]*parseSellLogIntent\(last\.content/], [CHAT, /crossCurrency && !onDevice && !currencyKnown/], NOT_HERE_YET(/\/what[-_]?if/i),
+    null, [CHAT, /const explicitSale = [^\n]*parseSellLogIntent\(last\.content/], [CHAT, /crossCurrency && !onDevice && !currencyKnown/], NOT_HERE_YET(ASK_WHAT_IF),
     null, [TRADES, /log_buy_trade/], [TRADES, /supabase\.rpc\([^\n]*'undo_sell_trade' : 'undo_trade_log'/],
   ],
   alert: [

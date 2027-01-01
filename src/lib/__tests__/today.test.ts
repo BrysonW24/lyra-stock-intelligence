@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildTodayLines, reachedFacts, reportNextActions, reportPortfolioActions, type TodayInput } from '@/lib/today';
+import { buildTodayLines, largestPastLimit, reachedFacts, reportNextActions, reportPortfolioActions, type TodayInput } from '@/lib/today';
 import { computeNextBestActions } from '@/lib/next-best-actions';
 import { computePortfolioActions } from '@/lib/portfolio-actions';
 import { buildLocalPortfolioHoldings, buildLocalWatchlistRows } from '@/lib/local-dashboard';
@@ -52,6 +52,15 @@ describe('Today', () => {
     const changed = line(mixed, 'changed');
     expect(changed.text).toContain('US$150.00 in 2 holdings');
     expect(changed.note).toContain('10 Dec');
+  });
+
+  it("gives the largest holding's share only when it is past the one-name limit and every holding is settled", () => {
+    const { holdings } = input();
+    expect(largestPastLimit({ holdings, maxPositionPct: 60 })).toBeNull();
+    expect(largestPastLimit({ holdings, maxPositionPct: 40 })).toBeCloseTo(50, 5);
+    // No exchange rate for one of them, so no share of the whole can be said.
+    expect(largestPastLimit({ holdings: [holdings[0]!, { ...holdings[1]!, symbol: 'VOD.L', currency: undefined }], maxPositionPct: 40 })).toBeNull();
+    expect(largestPastLimit({ holdings: [], maxPositionPct: 40 })).toBeNull();
   });
 
   it('says nothing needs you when that is true', () => {

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 type Row = Record<string, unknown> & { id: string };
+const rpc = vi.hoisted(() => vi.fn());
 const db = vi.hoisted(() => ({ rows: [] as Record<string, unknown>[], user: { id: 'u1' } as { id: string } | null, refuse: null as { code: string; message: string; arrived: boolean } | null }));
 
 vi.mock('@/lib/supabase/ticker', () => ({
@@ -10,6 +11,23 @@ vi.mock('@/lib/supabase/ticker', () => ({
 vi.mock('@/lib/supabase/server', () => ({
   createSupabaseServerClient: async () => ({
     auth: { getUser: async () => ({ data: { user: db.user } }) },
+    rpc: vi.fn(async (name: string, args: Record<string, unknown>) => {
+      if (name !== 'replace_imported_holding') return rpc(name, args);
+      const symbol = args.p_symbol as string;
+      const rows = args.p_rows as Record<string, unknown>[];
+      const kept = new Set(rows.map(row => row.id).filter(Boolean));
+      if (db.refuse?.arrived === false) return { data: null, error: db.refuse };
+      for (const prior of db.rows) {
+        if (prior.symbol === symbol && prior.is_active && !kept.has(prior.id)) prior.is_active = false;
+      }
+      for (const row of rows) {
+        const old = row.id ? db.rows.find(item => item.id === row.id) : null;
+        if (old) Object.assign(old, row, { is_active: true });
+        else db.rows.push({ ...row, id: row.id ?? `new-${db.rows.length}`, symbol, is_active: true });
+      }
+      if (db.refuse) return { data: null, error: db.refuse };
+      return { data: rows.length, error: null };
+    }),
     from: () => ({
       select: () => ({ eq: async () => ({ data: db.rows, error: null }) }),
       insert: (row: Record<string, unknown>) => ({
@@ -47,6 +65,13 @@ const stored = (over: Record<string, unknown>) => ({
 const active = () => db.rows.filter((r) => r.is_active);
 
 beforeEach(() => {
+  rpc.mockReset().mockImplementation(async (_name, { p_holdings }) => {
+    if (db.refuse?.arrived !== false) {
+      for (const row of p_holdings) db.rows.push({ ...row, id: 'rpc-' + db.rows.length, is_active: true, currency: row.symbol.endsWith('.AX') ? 'AUD' : 'USD' });
+    }
+    if (db.refuse) return { error: db.refuse, data: null };
+    return { data: { added: [p_holdings[0].symbol], already_held: [], inserted: p_holdings.length }, error: null };
+  });
   db.rows = [];
   db.user = { id: 'u1' };
   db.refuse = null;
@@ -133,6 +158,29 @@ describe('POST /api/portfolio/import', () => {
     expect(active()).toMatchObject([{ id: 'old', quantity: 5 }]);
   });
 
+  // Nothing named a currency before migration 164, so the column's default, US dollars, is on older ASX lots.
+  it.each([['USD'], [null], [''], ['AUD']])('an ASX holding saved as %j is left alone unasked, and corrected when asked', async (currency) => {
+    db.rows = [stored({ average_buy_price: 120, purchase_date: '2026-03-05', quantity: 2, currency })];
+    expect((await send({ holdings: [lot] })).body).toMatchObject({ ok: true, added: 0, held: ['CBA.AX'], failed: [] });
+    expect(active()).toMatchObject([{ id: 'old', quantity: 2 }]);
+    expect((await send({ holdings: [lot], replace: ['CBA.AX'] })).body).toMatchObject({ ok: true, added: 1, failed: [] });
+    // Its mark is not rewritten.
+    expect(active()).toMatchObject([{ id: 'old', quantity: 5, currency }]);
+  });
+
+  it.each([['USD'], [null], ['']])('an ASX holding saved as %j, removed and imported again, comes back once', async (currency) => {
+    db.rows = [stored({ average_buy_price: 120, purchase_date: '2026-03-05', is_active: false, currency })];
+    expect((await send({ holdings: [lot] })).body).toMatchObject({ ok: true, added: 1, failed: [] });
+    expect(db.rows).toMatchObject([{ id: 'old', is_active: true, currency }]);
+  });
+
+  it.each([['CBA.AX', 'GBP'], ['ZZUSA', 'AUD'], ['ZZUSA', null]])('%s saved as %j still has to be checked, and is not changed', async (symbol, currency) => {
+    db.rows = [stored({ symbol, currency })];
+    const { body } = await send({ holdings: [{ ...lot, symbol }], replace: [symbol] });
+    expect(body).toMatchObject({ ok: false, added: 0, failed: [{ symbol, reason: 'Your saved holding is unchanged, so check the currency on your original statement.' }] });
+    expect(active()).toMatchObject([{ id: 'old', average_buy_price: 110, currency }]);
+  });
+
   it('says which rows did not save', async () => {
     const result = await send({ holdings: [lot, { ...lot, symbol: 'NOPE' }, { ...lot, symbol: 'BHP.AX', quantity: -1 }] });
     expect(result.body).toMatchObject({ ok: false, added: 1 });
@@ -143,4 +191,28 @@ describe('POST /api/portfolio/import', () => {
     db.user = null;
     expect((await send({ holdings: [lot] })).status).toBe(401);
   });
+});
+
+it('keeps the listing currency on a new dated ASX position', async () => {
+  await send({ holdings: [lot] });
+  expect(active()[0]).toMatchObject({ currency: 'AUD' });
+  expect(rpc).toHaveBeenCalledTimes(1);
+});
+
+it('accepts only a confirmed insert or held result for a new undated name', async () => {
+  const holdings = [{ ...lot, purchaseDate: undefined }];
+  rpc.mockResolvedValueOnce({ data: { added: [lot.symbol], already_held: [], inserted: 1 } });
+  expect((await send({ holdings })).body).toMatchObject({ added: 1, held: [] });
+  expect(rpc).toHaveBeenCalledWith('add_holdings_if_absent', {
+    p_holdings: [{ symbol: lot.symbol, quantity: 5, average_buy_price: 120, brokerage_fee: 5, purchase_date: null }],
+  });
+  rpc.mockResolvedValueOnce({ data: { added: [], already_held: [lot.symbol], inserted: 0 } });
+  expect((await send({ holdings, sales: [] })).body).toMatchObject({ added: 0, held: [lot.symbol] });
+  for (const response of [{ data: {} }, { error: { message: 'lost' } }, { data: { added: [lot.symbol], already_held: [lot.symbol], inserted: 1 } }]) {
+    rpc.mockResolvedValueOnce(response);
+    expect((await send({ holdings })).body).toMatchObject({ ok: false, added: 0, checkHoldings: [lot.symbol] });
+  }
+  rpc.mockResolvedValueOnce({ error: { code: 'PGRST202', message: 'missing function' } });
+  expect((await send({ holdings })).body).toMatchObject({ ok: false, added: 0 });
+  expect(active()).toEqual([]);
 });

@@ -8,7 +8,7 @@ import { holdingSplit, knownSplits, longDate } from '@/lib/holding-splits';
 import { readHoldingActions } from '@/lib/market/corporate-actions';
 import { sessionDay } from '@/lib/saved-price-since';
 import { readJsonCapped } from '@/lib/api/body';
-import { saveRefused } from '@/lib/api/save-refused';
+import { definitelyRefused, saveRefused } from '@/lib/api/save-refused';
 import { rateLimitShared } from '@/lib/ratelimit';
 import { createSupabaseServerClient, createSupabaseServiceClient } from '@/lib/supabase/server';
 import { lookupMarketQuote, lookupMarketQuoteUncached } from '@/lib/market/quote';
@@ -96,7 +96,8 @@ async function ensureTicker(symbol: string, quote: Awaited<ReturnType<typeof loo
       scan_enabled: false,
       updated_at: new Date().toISOString(),
     },
-    { onConflict: 'symbol' },
+    // One already on file is left as it is.
+    { onConflict: 'symbol', ignoreDuplicates: true },
   );
   if (error) return { ok: false, error: saveRefused(error, 'trades.ticker', `Lyra could not add ${symbol} to its list of stocks, so this trade was not logged.`) };
   return { ok: true };
@@ -315,11 +316,12 @@ export async function DELETE(request: NextRequest) {
     const { data: row } = await supabase.from('user_trade_logs').select('side').eq('id', body.id).maybeSingle();
     const { data, error } = await supabase.rpc((row as { side?: string } | null)?.side === 'sell' ? 'undo_sell_trade' : 'undo_trade_log', { p_log_id: body.id });
     if (error) {
-      // No code: the answer was lost on the way back, so the trade may be undone.
-      const words = error.code
+      // Any answer but the database's own refusal can follow an undo that went through.
+      const refused = definitelyRefused(error);
+      const words = refused
         ? 'Lyra could not undo this trade, so nothing was changed.'
         : 'Lyra could not confirm this was undone, so check your trade log before you try again.';
-      return NextResponse.json({ ok: false, error: saveRefused(error, 'trades.undo', words) }, { status: 400 });
+      return NextResponse.json({ ok: false, ...(refused ? {} : { unsure: true }), error: saveRefused(error, 'trades.undo', words) }, { status: 400 });
     }
 
     return NextResponse.json({ ok: true, data });

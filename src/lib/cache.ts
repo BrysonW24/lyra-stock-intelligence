@@ -56,6 +56,9 @@ class StoreError extends Error {
   }
 }
 
+/** A proved store quota refusal, without exposing response text or treating other failures as quota. */
+export const isStoreOverLimit = (error: unknown): boolean => error instanceof StoreError && error.why === 'over-limit';
+
 /** Upstash documents 401 for a bad key, and an error text, with no status, for a used-up plan. The text is read here and goes no further. */
 function whyRefused(status: number, said: string): StoreFailure {
   if (status === 429 || /\b(limit|quota)\b.*\bexceeded/i.test(said)) return 'over-limit';
@@ -119,6 +122,38 @@ const usedUpPlan = (said: string): boolean => /\brequests? limit exceeded/i.test
 /** The store turned the call away whatever it asked. Any other error is about one command, so the store is there. */
 const turnedAway = (status: number, why: StoreFailure): boolean => why === 'refused' || status === 429 || status >= 500;
 
+// --- How much of the month's plan is used --------------------------------------------------
+
+/**
+ * The plan allows so many requests a month, and the store says nothing until they are spent. So the live site keeps a
+ * count (src/lib/store-use.ts reads it). Counting each request would double them. Instead about one call in 500 adds
+ * for itself and the 499 like it: right on average, and close once there are many thousands. It works however many
+ * copies of the app run and however short their lives are. Both sites share the store, so they share the count.
+ */
+const COUNT_ONE_IN = 500;
+const COUNT_KEPT_SECONDS = 70 * 86_400;
+
+/** The month in UTC. The day the plan starts again is the store's own and is not known here. */
+export const storeUseKey = (now: Date): string => `${PREFIX}store-use:${now.toISOString().slice(0, 7)}`;
+
+/** Best effort, like every write here: a count that fails changes nothing for the call it follows. */
+async function countUse(cfg: { url: string; token: string }, requests: number): Promise<void> {
+  if (process.env.VERCEL_ENV !== 'production' || Math.random() * COUNT_ONE_IN >= 1) return;
+  const key = storeUseKey(new Date());
+  try {
+    await fetch(`${cfg.url}/pipeline`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${cfg.token}`, 'Content-Type': 'application/json' },
+      // The two requests of the count itself are in it.
+      body: JSON.stringify([['INCRBY', key, requests * COUNT_ONE_IN + 2], ['EXPIRE', key, COUNT_KEPT_SECONDS]]),
+      cache: 'no-store',
+      signal: AbortSignal.timeout(800),
+    });
+  } catch {
+    // The next one in 500 counts.
+  }
+}
+
 /** One request to the store. Every call but the health check goes through here. */
 async function send(cfg: { url: string; token: string }, path: '' | '/pipeline', body: unknown): Promise<unknown> {
   throwIfAway();
@@ -146,6 +181,7 @@ async function send(cfg: { url: string; token: string }, path: '' | '/pipeline',
   }
   if (res.ok && !said) {
     storeAnswered();
+    await countUse(cfg, path === '/pipeline' && Array.isArray(body) ? body.length : 1);
     return json;
   }
   const why = whyRefused(res.status, said);
@@ -156,14 +192,59 @@ async function send(cfg: { url: string; token: string }, path: '' | '/pipeline',
   throw new StoreError(why);
 }
 
+interface Batch {
+  keys: string[];
+  values: Promise<unknown[]>;
+}
+
+/** Most keys in one request, so a page with many reads does not hang them all on one very large answer. */
+const MOST_KEYS = 40;
+
+/**
+ * Reads asked for at the same moment go to the store as one request. The plan counts requests, and one that reads many
+ * keys counts once (upstash.com/docs/redis/sdks/ts/commands/string/mget, read 1 Jan 2027). Home alone asks for dozens.
+ * Nothing waits: a read leaves as soon as the code that is running has asked for all it wants. A request that fails
+ * fails each read in it, as it did when they went one by one.
+ */
+function readTogether(ask: (keys: string[]) => Promise<unknown[]>): (key: string) => Promise<string | null> {
+  const waiting = new Map<string, Promise<string | null>>();
+  let batch: Batch | null = null;
+  return (key) => {
+    const name = storePrefix() + key;
+    const asked = waiting.get(name);
+    if (asked) return asked;
+    if (!batch || batch.keys.length >= MOST_KEYS) {
+      const keys: string[] = [];
+      const own: Batch = {
+        keys,
+        values: Promise.resolve().then(() => {
+          // From here a new read starts a new request: this one has left.
+          if (batch === own) batch = null;
+          for (const sent of keys) waiting.delete(sent);
+          return ask(keys);
+        }),
+      };
+      batch = own;
+    }
+    const { keys, values } = batch;
+    const place = keys.push(name) - 1;
+    const read = values.then((all) => (typeof all[place] === 'string' ? (all[place] as string) : null));
+    waiting.set(name, read);
+    return read;
+  };
+}
+
 function upstashBackend(cfg: { url: string; token: string }): CacheBackend {
   const command = async (cmd: (string | number)[]): Promise<unknown> => ((await send(cfg, '', cmd)) as { result?: unknown } | null)?.result;
   return {
     name: 'upstash',
-    async get(key) {
-      const result = await command(['GET', storePrefix() + key]);
-      return typeof result === 'string' ? result : null;
-    },
+    get: readTogether(async (keys) => {
+      if (keys.length === 1) return [await command(['GET', keys[0]!])];
+      const values = await command(['MGET', ...keys]);
+      // An answer that does not line up with what was asked could give one key another's value.
+      if (!Array.isArray(values) || values.length !== keys.length) throw new StoreError('other');
+      return values;
+    }),
     async set(key, value, ttlSeconds) {
       await command(['SET', storePrefix() + key, value, 'EX', Math.max(1, Math.floor(ttlSeconds))]);
     },

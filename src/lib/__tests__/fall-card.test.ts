@@ -56,7 +56,10 @@ describe('everything you hold', () => {
     const long = held({ fall: fall(700, { 400: -30, 20: -5 }) });
     expect(fallCard(long, '6M', NONE, 'AUD')).toMatchObject({ label: 'Deepest fall in six months', value: '-5.0%' });
     expect(fallCard(long, 'Held', NONE, 'AUD')).toMatchObject({ label: 'Deepest fall since you bought', value: '-30.0%' });
-    expect(fallCard({ ...long, cutShort: true }, 'Held', NONE, 'AUD')!.label).toBe('Deepest fall in five years');
+    // Prices that start after the first purchase: five years only when there are five years of them, else the day they start.
+    expect(fallCard({ ...long, cutShort: true }, 'Held', NONE, 'AUD')!.label).toBe('Deepest fall since 23 Jan 2025');
+    expect(fallCard(held({ fall: fall(75, { 20: -5 }), cutShort: true }), 'Held', NONE, 'AUD')!.label).toBe('Deepest fall since 10 Oct');
+    expect(fallCard(held({ fall: fall(1810, { 400: -30 }), cutShort: true }), 'Held', NONE, 'AUD')!.label).toBe('Deepest fall in five years');
     // Held for four months, there is no year to speak of.
     expect(fallCard(held({ fall: fall(120, { 20: -5 }) }), '1Y', NONE, 'AUD')!.label).toBe('Deepest fall since you bought');
   });
@@ -129,6 +132,15 @@ describe('a small picture a name', () => {
     expect(bottom).toBeGreaterThanOrEqual(22);
   });
 
+  it('names the high when it came before the year, as the stock page counts only highs inside it', () => {
+    const year = Array.from({ length: 24 }, (_, at) => (at === 5 ? 66 : 80));
+    const old = { dates: ['2025-08-04', ...days(24)], closes: [100, ...year], lastDayFinished: true };
+    expect(fallTiles(['DBX'], { DBX: old }, null).tiles[0]!.words).toBe('20.0% below, 34% at worst from its Aug 2025 high');
+    // A later high inside the year is the one the worst fall counts from, so nothing is added.
+    const newer = { dates: ['2025-08-04', ...days(24)], closes: [100, 120, ...year.slice(1)], lastDayFinished: true };
+    expect(fallTiles(['DBX'], { DBX: newer }, null).tiles[0]!.words).toBe('33.3% below, 45% at worst');
+  });
+
   it('leaves the limit out of the words when there is none', () => {
     expect(fallTiles(['NWR'], { NWR: series([50, 51, 52]) }, null)).toMatchObject({ second: '1 year · all on one scale', tiles: [{ words: 'At its peak, no fall in a year' }] });
   });
@@ -151,6 +163,15 @@ describe('a share whose prices stopped', () => {
 });
 
 describe('one name opened', () => {
+  it('names a high before the selected period and distinguishes the unfinished endpoint from a close', () => {
+    const olderHigh = { dates: ['2025-08-04', ...days(24)], closes: [150, ...Array<number>(24).fill(120)], lastDayFinished: false };
+    const read = nameFall('NVDA', olderHigh, 'USD', '1Y', null, '2026-12-23')!;
+    expect(read.basis).toBe('Price so far on 23 Dec 2026 · US$120.00');
+    expect(read.value).toBe('-20.0%');
+    expect(read.facts).toContain('The deepest fall shown starts from US$150.00 on 4 Aug 2025, before this period.');
+    expect(nameFall('NVDA', olderHigh, 'USD', '5Y', null, '2026-12-23')?.facts).toEqual(['The last point is today so far, not a close.']);
+  });
+
   const closes = Array.from({ length: 366 }, (_, at) => (at < 20 ? 270 + at : at === 246 ? 220 : at > 246 ? 241 : 260));
   it('says where it is, when it went past, its peak and the rise back', () => {
     expect(nameFall('NWR.AX', series(closes), 'AUD', '1Y', 20, '2026-12-23')).toMatchObject({

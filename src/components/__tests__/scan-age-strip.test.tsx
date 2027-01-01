@@ -14,7 +14,7 @@ vi.mock('@/lib/supabase/client', () => ({ isSupabaseConfigured: () => true, crea
 vi.mock('@/components/DualLauncher', () => ({ DualLauncher: () => null }));
 vi.mock('@/components/RatingPrompt', () => ({ RatingPrompt: () => null }));
 vi.mock('@/components/DemoConversionCta', () => ({ DemoConversionCta: () => null }));
-vi.mock('@/components/AlertStatusBadge', () => ({ AlertStatusBadge: () => null, OPEN_ACCOUNT_MENU_EVENT: 'lyra:account-menu-open' }));
+vi.mock('@/components/AlertsBell', () => ({ AlertsBell: () => null }));
 vi.mock('@/components/TickerQuickSearch', () => ({ TickerQuickSearch: () => null }));
 vi.mock('@/components/simple/ViewModeToggle', () => ({ ViewModeToggle: () => null }));
 
@@ -90,9 +90,31 @@ describe('the strip', () => {
     expect(strip.querySelector('time')?.getAttribute('datetime')).toBe(before(0.5));
   });
 
+  it.each([
+    { status: 'skipped', finishedAt: '' },
+    { status: 'success', finishedAt: before(-1) },
+  ])('does not imply an empty scan when the run time is unusable ($status)', (run) => {
+    render(<ScanAgeStrip run={run} />);
+    const strip = screen.getByTestId('scan-age');
+    expect(words(strip)).toContain('Scan time unknown.');
+    expect(words(strip)).toContain('Check the date beside each price.');
+    expect(strip.querySelector('time')).toBeNull();
+  });
+
   it('draws nothing while the scan is fresh', () => {
     const { container } = render(<ScanAgeStrip run={{ status: 'success', finishedAt: before(0.4) }} />);
     expect(container.firstChild).toBeNull();
+  });
+
+  it('says how many names have no new price once that is more than one in ten, and nothing below it', () => {
+    const run = (count: number) => ({ status: 'success', finishedAt: before(0.2), late: { names: Array.from({ length: count }, (_, i) => `N${i}`), of: 99 } });
+    const { container, rerender } = render(<ScanAgeStrip run={run(9)} />);
+    expect(container.firstChild).toBeNull();
+    rerender(<ScanAgeStrip run={run(37)} />);
+    expect(words(screen.getByTestId('scan-age'))).toContain('37 of 99 names are not up to date.');
+    expect(words(screen.getByTestId('scan-age'))).toContain('Lists are missing them for now.');
+    expect(screen.getByRole('link', { name: '37 of 99 names are not up to date. Lists are missing them for now.' }).getAttribute('href')).toBe('/radar?show=behind');
+    expect(renderToString(<ScanAgeStrip run={run(37)} start={scanAge(run(37), NOW)} />)).toContain('37 of 99');
   });
 
   it('is for widths under 640px only, where the header mark is not drawn', () => {

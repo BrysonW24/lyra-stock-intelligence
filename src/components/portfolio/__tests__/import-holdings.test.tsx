@@ -62,6 +62,19 @@ afterEach(() => {
 });
 
 describe('ImportHoldings', () => {
+  it('moves focus to the mounted result when Save removes its button', async () => {
+    reply({ ok: true, added: 1, held: [], failed: [] });
+    render(<ImportHoldings held={[]} onView={() => {}} />);
+    choose('Date,Reference,Type,Code,Quantity,Unit Price,Brokerage\n03/02/2026,N1,B,CBA,10,100,10');
+    await screen.findByText('CBA.AX');
+    screen.getByRole('button', { name: /^save/i }).focus();
+    save();
+    const status = await screen.findByRole('status');
+    await waitFor(() => expect(document.activeElement).toBe(status));
+    expect(status.textContent).toContain('Saved 1 name.');
+    expect(screen.getByRole('button', { name: 'View holdings' })).toBeTruthy();
+  });
+
   it('saves on the device without a request in Solo', async () => {
     hoisted.account = false;
     reply({ ok: true });
@@ -90,10 +103,11 @@ describe('ImportHoldings', () => {
     fireEvent.click(await screen.findByRole('checkbox', { name: /BHP\.AX/ }));
     save();
     // The file also sells WOW.AX with no purchase. That sale is now offered and sent (#2164), so the count is of
-    // holdings, and an answer that says nothing of the sale did not save it.
+    // holdings, and an absent sale acknowledgement leaves the result uncertain.
     await screen.findByText('Saved 1 holding.');
-    expect(screen.getByText('Your sales of WOW.AX could not be saved.')).toBeTruthy();
-    expect(screen.getByText('Your holdings were.')).toBeTruthy();
+    expect(screen.getByText('Lyra couldn’t confirm the sales of WOW.AX.')).toBeTruthy();
+    expect(screen.getByText('Check your saved sales before trying again.')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'View sales' }).getAttribute('href')).toBe('/portfolio/sold');
     expect(sent[0].holdings.map((row) => row.symbol)).toEqual(['CBA.AX', 'CBA.AX']);
     expect((sent[0] as { sales?: { symbol: string }[] }).sales?.map((sale) => sale.symbol)).toEqual(['WOW.AX']);
     expect(sent[0].ifHeld).toBe('skip');
@@ -123,6 +137,20 @@ describe('ImportHoldings', () => {
     save();
     expect((await screen.findByRole('alert')).textContent).toMatch(/sign in to save/i);
     expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it('with no answer to a save, offers the holdings to look at', async () => {
+    const onView = vi.fn();
+    reply({ ok: true });
+    render(<ImportHoldings held={[]} onView={onView} />);
+    choose(FILE);
+    await screen.findByText('CBA.AX');
+    vi.stubGlobal('fetch', async () => { throw new TypeError('Failed to fetch'); });
+    save();
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(refresh).toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'View holdings' }));
+    expect(onView).toHaveBeenCalledTimes(1);
   });
 
   it('on Look around keeps the names on this device, and asks the account nothing', async () => {
@@ -259,9 +287,10 @@ describe('ImportHoldings', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Select all' }));
     save();
     // The file also sells WOW.AX with no purchase. That sale is now offered and sent (#2164), so the count is of
-    // holdings, and an answer that says nothing of the sale did not save it.
+    // holdings, and an absent sale acknowledgement leaves the result uncertain.
     await screen.findByText('Saved 1 holding.');
-    expect(screen.getByText('Your sales of WOW.AX could not be saved.')).toBeTruthy();
+    expect(screen.getByText('Lyra couldn’t confirm the sales of WOW.AX.')).toBeTruthy();
+    expect(screen.getByText('Check your saved sales before trying again.')).toBeTruthy();
     // One holding was not saved either, so the screen does not say the holdings were.
     expect(screen.queryByText('Your holdings were.')).toBeNull();
     expect(screen.getByText(/BHP.AX was not saved. Check the listing./)).toBeTruthy();

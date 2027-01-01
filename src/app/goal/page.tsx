@@ -8,7 +8,7 @@ import { PageHeader } from '@/components/ScreenKitForms';
 import { TryAgain } from '@/components/TryAgain';
 import { limitHref, pictureHref } from '@/components/goal/GoalPictureCard';
 import { NoAccountGoal, NoGoalYet } from '@/components/goal/NoGoal';
-import { NothingToDraw, RoadFailed } from '@/components/goal/RoadViews';
+import { NothingToDraw, RoadFailed, roadFix } from '@/components/goal/RoadViews';
 import { RoadPage } from '@/components/goal/RoadPage';
 import { MadeUpSwitch } from '@/components/goal/MadeUpControls';
 import { MadeUpPage } from '@/components/goal/MadeUpPage';
@@ -80,13 +80,13 @@ export default async function GoalPage({ searchParams }: { searchParams?: Promis
   // After Clear goal the months and reasons are still kept. They are listed under the card, with Clear: nothing is deleted unasked, and nothing kept is hidden.
   const left = saved.state === 'none' && kept ? monthsWithoutGoal(kept.months, localDayIso(new Date())) : null;
   // Where they stand on their path, for the way to the page that explains it.
-  const path = goal && start && 'amount' in start && !start.given ? pathNow(goal, localDayIso(new Date()), start.amount) : null;
+  const path = goal && start && 'amount' in start && !start.given && now.whole !== false ? pathNow(goal, localDayIso(new Date()), start.amount) : null;
   const madeUp = params?.view === 'made-up';
   const feePct = typeof params?.fee === 'string' ? (readFee(params.fee) ?? 0) : 0;
   const months = monthly && kept ? <YourMonths monthly={monthly} months={kept.months} /> : before ? before : goal && goal.monthlyAddition > 0 && !kept ? <MonthsNotLoaded /> : null;
   return (
     <AppShell data={data}>
-      <div className="mx-auto max-w-3xl space-y-[16px] pb-28 text-ink lg:max-w-[1160px] xl:pb-6">
+      <div data-follows-text className="mx-auto max-w-3xl space-y-[16px] pb-28 text-ink lg:max-w-[1160px] xl:pb-6">
         <PageHeader title="Your goal" sub={goal && start && !data.unavailable ? goalWords(goal, start) : undefined} backHref="/" />
         {saved.state === 'signed_out' || data.mode !== 'supabase' ? (
           <NoAccountGoal solo={data.mode === 'solo'} />
@@ -99,7 +99,7 @@ export default async function GoalPage({ searchParams }: { searchParams?: Promis
             {/* The monthly question, the same piece as in Home's goal card: asked once across the two. */}
             {monthly ? <MonthlyQuestion monthly={monthly} card /> : null}
             {'lines' in start ? (
-              <><section className={CARD}><NothingToDraw lines={start.lines} {...(start.fix === 'holdings' ? { button: 'Open your holdings', href: '/holdings' } : { button: 'Change your goal' })} /></section>{months}</>
+              <><section className={CARD}><NothingToDraw lines={start.lines} {...roadFix(start.fix)} /></section>{months}</>
             ) : (
               <Suspense key={madeUp ? `made-up ${feePct}` : 'past'} fallback={<div role="status" className={`${CARD} grid gap-[16px] p-[16px]`}>{/* Kept in place while the other view is worked out. */}{madeUp || withinRange(goal.targetDate, localDayIso(new Date())) ? <MadeUpSwitch view={madeUp ? 'made-up' : 'past'} /> : null}<span className="sr-only">{madeUp ? 'Loading the range for your goal' : 'Loading the road to your goal'}</span><ChartOutline tall={176} /></div>}>
                 {madeUp
@@ -118,6 +118,7 @@ export default async function GoalPage({ searchParams }: { searchParams?: Promis
           // One tap down: the goal explained in pictures, and what each of the reader's two limits means.
           <ListCard label="Your goal explained">
             <PlainRow name="See it in six pictures" second={PICTURES_ROW_LINE} href={pictureHref(1)} chevron />
+            <PlainRow name="Your limits" second="See and change both" href="/goal/limits" chevron />
             <PlainRow name="Most in one share" second="What this limit means" href={limitHref('one-share')} chevron />
             <PlainRow name="Deepest fall you would sit through" second="What this limit means" href={limitHref('fall')} chevron />
           </ListCard>

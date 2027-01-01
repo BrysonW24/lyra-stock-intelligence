@@ -110,6 +110,67 @@ describe('the read follows the data - no stored opinion survives a change', () =
     expect(q(read, 'growth').verdict).toBe('under-pressure');
     expect(q(read, 'growth').answer).toContain('output per person fell 0.3%');
     expect(read.headline).toContain('output per person fell 0.3%');
+    // Total output still grew 2.1%, so bigger is true.
+    expect(q(read, 'growth').answer).toContain('the economy is bigger and the average share is smaller');
+    expect(read.headline).toContain('it is getting bigger, not better off per person');
+  });
+
+  it('says "not better off" only beside a figure in the same sentence that shows it', () => {
+    // Pay and income flat, and only output per hour fell, which the headline does not quote.
+    const hoursOnly = { gdp: { annual: 0.9 }, gdpPerCapita: { annual: 0.5 }, realWages: { value: 0 }, incomePerCapita: { annual: 0.1 } };
+    const read = readEconomy(withChanges(JUNE_2026, hoursOnly));
+    expect(read.livingStandards).toBe('under-pressure');
+    expect(read.headline).toBe('The economy grew 0.9% over the year to the June quarter 2026 and output per person grew 0.5%.');
+    // Each of these is quoted, and shows it: a flat share, less pay, less income.
+    const closing = 'it is getting bigger, not better off per person.';
+    expect(readEconomy(withChanges(JUNE_2026, { ...hoursOnly, gdpPerCapita: { annual: 0 } })).headline).toContain(`output per person was flat - ${closing}`);
+    expect(readEconomy(withChanges(JUNE_2026, { ...hoursOnly, realWages: { value: -0.6 } })).headline).toContain(`pay bought 0.6% less after inflation - ${closing}`);
+    expect(readEconomy(withChanges(JUNE_2026, { ...hoursOnly, incomePerCapita: { annual: -0.4 } })).headline).toContain(`real income per person fell 0.4% - ${closing}`);
+  });
+
+  it('calls a move that rounds to nought flat, never "fell 0.0%" or "grew only 0.0%"', () => {
+    for (const annual of [-0.04, 0, 0.04]) {
+      for (const total of [0.2, 2.14]) {
+        const read = readEconomy(withChanges(JUNE_2026, { gdp: { annual: total }, gdpPerCapita: { annual }, productivity: { annual }, hoursWorked: { annual } }));
+        expect(read.headline).toContain('output per person was flat');
+        expect(q(read, 'growth').answer).toContain('output per person was flat');
+        expect(q(read, 'living').answer).toContain('Output per hour worked was flat over the year.');
+        expect([read.headline, q(read, 'growth').answer, q(read, 'living').answer].join(' ')).not.toContain(' 0.0%');
+      }
+    }
+  });
+
+  describe('when total output did not grow', () => {
+    const GREW = /bigger|economy grew|growth is|gains per person|sharing in/;
+    const said = (read: ReturnType<typeof readEconomy>) => [read.headline, q(read, 'growth').answer, q(read, 'living').answer].join('\n');
+
+    it('never says it is bigger when output and each person\'s part both fell', () => {
+      const read = readEconomy(withChanges(JUNE_2026, { gdp: { annual: -0.3 }, gdpPerCapita: { annual: -1.7 } }));
+      expect(read.livingStandards).toBe('under-pressure');
+      expect(said(read)).not.toMatch(GREW);
+      expect(read.headline).toBe('The economy fell 0.3% over the year to the June quarter 2026, and output per person fell 1.7% and pay bought 0.6% less after inflation.');
+      expect(q(read, 'growth').answer).toContain('Total output fell 0.3% over the year to the June quarter 2026, and output per person fell 1.7%.');
+      // Hours rose and each made less: the figures stay, without the growth they did not bring.
+      expect(q(read, 'living').answer).toContain('Output per hour worked fell 0.2% over the year.');
+    });
+
+    it('says no growth at a flat total, or at a fall that rounds to nought', () => {
+      for (const annual of [0, -0.04, 0.04]) {
+        const read = readEconomy(withChanges(JUNE_2026, { gdp: { annual }, gdpPerCapita: { annual: -1.4 } }));
+        expect(said(read)).not.toMatch(GREW);
+        expect(read.headline).toContain('The economy was flat over the year');
+      }
+    });
+
+    it('keeps the same rule when living standards are rising or mixed', () => {
+      const falling = { gdp: { annual: -0.2 }, gdpPerCapita: { annual: 0.1 } };
+      const rising = readEconomy(withChanges(JUNE_2026, { ...falling, incomePerCapita: { annual: 1.2 }, realWages: { value: 1.1 }, productivity: { annual: 1.4 } }));
+      expect(rising.livingStandards).toBe('improving');
+      expect(said(rising)).not.toMatch(GREW);
+      const mixed = readEconomy(withChanges(JUNE_2026, { ...falling, incomePerCapita: { annual: 1.2 }, realWages: { value: 0 } }));
+      expect(mixed.livingStandards).toBe('mixed');
+      expect(said(mixed)).not.toMatch(GREW);
+    });
   });
 
   it('flags a jobs warning when unemployment climbs half a point off its recent low', () => {
@@ -156,6 +217,26 @@ describe('missing data is said out loud and never filled in', () => {
   it('will not read living standards from a single number', () => {
     const read = readEconomy(withMissing(JUNE_2026, ['incomePerCapita', 'realWages']));
     expect(q(read, 'living').verdict).toBe('unknown');
+  });
+
+  it('never says a figure could not be loaded when the page shows it from a saved reading, and still makes no call', () => {
+    const saved = JUNE_2026.map((i) => ({ ...i, provenance: 'kept' as const, kept: { readAt: '2026-12-22T00:00:00.000Z' } }));
+    // As on 1 January 2027: headline inflation is shown from the RBA's copy, and the trimmed mean is missing.
+    for (const shown of [saved, withMissing(saved, ['cpiTrimmed', 'gdpPerCapita', 'productivity'])]) {
+      const read = readEconomy(shown);
+      expect(read.headline).toContain('not making a call');
+      for (const words of [read.headline, ...read.questions.map(({ answer }) => answer)]) {
+        expect(words).toContain('fresh from the ABS');
+        expect(words).not.toMatch(/load|\d/);
+      }
+      expect(read.questions.every(({ verdict, because }) => verdict === 'unknown' && because.length === 0)).toBe(true);
+    }
+  });
+
+  it('says the figures could not be loaded when none is shown', () => {
+    const read = readEconomy(withMissing(JUNE_2026, ['cpi', 'cpiTrimmed', 'unemployment']));
+    expect(q(read, 'prices').answer).toBe('The inflation figures could not be loaded just now.');
+    expect(q(read, 'jobs').answer).toBe('The labour force figures could not be loaded just now.');
   });
 
   it('marks the whole read empty when nothing at all loaded', () => {

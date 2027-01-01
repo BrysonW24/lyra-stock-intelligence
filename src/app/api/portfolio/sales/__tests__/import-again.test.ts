@@ -2,7 +2,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 type Row = Record<string, unknown>;
-const db = vi.hoisted(() => ({ sold: [] as Record<string, unknown>[], positions: [] as Record<string, unknown>[], user: 'me' }));
+type ImportArgs = { p_holdings: Row[] } | { p_seen: string[]; p_undo: string[]; p_rows: Row[] };
+const db = vi.hoisted(() => ({ sold: [] as Record<string, unknown>[], positions: [] as Record<string, unknown>[], user: 'me', fail: {} as Record<string, unknown> }));
 
 vi.mock('@/lib/supabase/ticker', () => ({ ensureTickerExists: async (symbol: string) => ({ ok: true, symbol }) }));
 vi.mock('@/lib/supabase/server', () => {
@@ -42,9 +43,37 @@ vi.mock('@/lib/supabase/server', () => {
     select: () => ({ eq: async () => ({ data: db.positions, error: null }) }),
     insert: (row: Row) => ({ select: () => ({ single: async () => (db.positions.push({ id: `h${db.positions.length}`, ...row }), { data: db.positions.at(-1), error: null }) }) }),
   };
+  const fakeRpc = async (name: string, args: ImportArgs, who: string) => {
+    if (name === 'add_holdings_if_absent' && 'p_holdings' in args) {
+      const input: Row[] = args.p_holdings;
+      const fresh = [...new Set(input.map((row) => String(row.symbol)))].filter((symbol) =>
+        !db.positions.some((row) => row.user_id === who && row.symbol === symbol && row.is_active !== false));
+      const rows = input.filter((row) => fresh.includes(String(row.symbol)));
+      db.positions.push(...rows.map((row) => ({ id: `h${db.positions.length}`, ...row, user_id: who, is_active: true })));
+      return { data: { added: fresh, already_held: [...new Set(input.map((row) => String(row.symbol)))].filter((s) => !fresh.includes(s)), inserted: rows.length }, error: null };
+    }
+    if (name === 'save_imported_sales' && 'p_rows' in args) {
+      const seen: string[] = args.p_seen, undo: string[] = args.p_undo, rows: Row[] = args.p_rows;
+      const activeIds = db.sold.filter(row => row.user_id === who && !row.undone_at).map(row => String(row.id)).sort();
+      if (JSON.stringify(activeIds) !== JSON.stringify([...seen].sort())) return { data: null, error: { code: '40001' } };
+      const before = db.sold.map((row) => ({ ...row }));
+      if (db.fail?.update && undo.length) return { data: null, error: db.fail.update };
+      for (const row of db.sold) if (row.user_id === who && undo.includes(String(row.id))) row.undone_at = new Date().toISOString();
+      const key = (row: Row) => JSON.stringify([row.user_id, row.trade_number ?? row.fingerprint, row.trade_number !== null, row.piece]);
+      const live = new Set(db.sold.filter((row) => !row.undone_at).map(key));
+      if (db.fail?.insert || rows.some((row) => live.has(key({ ...row, user_id: who })))) {
+        db.sold = before;
+        return { data: null, error: db.fail?.insert ?? { code: '23505' } };
+      }
+      db.sold.push(...rows.map((row, n) => ({ id: `00000000-0000-4000-8000-${String(db.sold.length + n).padStart(12, '0')}`, created_at: new Date().toISOString(), undone_at: null, ...row, user_id: who })));
+      return { data: rows.length, error: null };
+    }
+    return { data: null, error: { code: '42883' } };
+  };
   return {
     createSupabaseServerClient: async () => ({
       auth: { getUser: async () => ({ data: { user: { id: db.user } } }) },
+      rpc: async (name: string, args: ImportArgs) => fakeRpc(name, args, db.user),
       from: (table: string) => (table === 'sold_lots' ? sold() : positions),
     }),
   };
@@ -85,7 +114,7 @@ const kept = () => db.sold.filter((row) => !row.undone_at).map(({ sold_on, bough
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   at = 0;
-  Object.assign(db, { sold: [], positions: [], user: 'me' });
+  Object.assign(db, { sold: [], positions: [], user: 'me', fail: {} });
 });
 
 describe('a removed sale', () => {

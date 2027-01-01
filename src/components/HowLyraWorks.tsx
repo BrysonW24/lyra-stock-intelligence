@@ -397,6 +397,10 @@ export function HowLyraWorks({ feedback = false }: { /** Feedback becomes a GitH
                 <p>On an account, alerts go out at {STRONG_SCORE} or more.</p>
                 <p>Your plan level on a holding is the price where you would look at it again.</p>
                 <p>With a range, Lyra says whether the price is above it, below it or inside it.</p>
+                <p>A check-in is how confident you said you were in a holding that day, and why.</p>
+                <p>Other users cannot see it.</p>
+                <p>Your reason is matched to company facts in your browser.</p>
+                <p>No AI model reads it, and Lyra never says buy or sell.</p>
                 <p>
                   {"Cost basis, average price and gain use each holding's shares and price as the note on its row says: counted in today's shares, used as saved, or left out when Lyra cannot tell."}
                 </p>
@@ -406,6 +410,7 @@ export function HowLyraWorks({ feedback = false }: { /** Feedback becomes a GitH
                 <p>Solo sends no alerts.</p>
                 <p>On Solo, scores are recomputed from daily prices.</p>
                 <p>{SOLO_NOT_SCORED_NOTE}</p>
+                <p>Some of them have a score on their own page.</p>
               </>
             }
           >

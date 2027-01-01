@@ -14,6 +14,7 @@
 import type {
   Confidence,
   Entity,
+  EntityType,
   EvidenceItem,
   EvidenceSourceType,
   Finding,
@@ -50,6 +51,13 @@ export interface FindingLifecycle {
   state?: FindingState | null;
   dismissed_at?: string | null;
 }
+
+/**
+ * The kinds of name a finding can be about. An alert can also point at something that is not one: a practice fill
+ * carries its order's id, and a stock's alert says "symbol". Neither is a name to show a reader.
+ */
+const KINDS = new Set<string>(['company', 'theme', 'supply_chain_node', 'commodity', 'government_agency', 'contract', 'patent', 'filing', 'investor'] satisfies EntityType[]);
+const isKind = (type: string): type is EntityType => KINDS.has(type);
 
 const EVENT_TYPE_TO_FINDING: Record<string, FindingType> = {
   signal_alert: 'scanner_signal',
@@ -142,10 +150,10 @@ export function findingFromEvent(ev: NotificationEventRow, now: Date = new Date(
     entities.push({ id: themeId, type: 'theme', name: ev.theme, ref: ev.theme });
     if (symbol) relationships.push({ fromEntityId: symbol, toEntityId: themeId, relationshipType: 'exposed_to', confidence: 0.7, evidenceIds: [`ev-${ev.id}`] });
   }
-  if (ev.related_entity_id && ev.related_entity_type && ev.related_entity_id !== symbol && ev.related_entity_id !== themeId) {
-    const relType = (ev.related_entity_type as Entity['type']) ?? 'supply_chain_node';
-    entities.push({ id: ev.related_entity_id, type: relType, name: ev.related_entity_id.replace(/^[a-z_]+:/, '') });
-    if (symbol) relationships.push({ fromEntityId: symbol, toEntityId: ev.related_entity_id, relationshipType: 'supplies', confidence: 0.6, evidenceIds: [`ev-${ev.id}`] });
+  // A theme's own alert repeats its theme here without the prefix: it is the same name, not a second one.
+  if (ev.related_entity_id && ev.related_entity_type && isKind(ev.related_entity_type) && ![symbol, themeId, ev.theme].includes(ev.related_entity_id)) {
+    entities.push({ id: ev.related_entity_id, type: ev.related_entity_type, name: ev.related_entity_id.replace(/^[a-z_]+:/, '') });
+    // A related name does not establish a directed commercial supply relationship.
   }
 
   const evidence: EvidenceItem[] = [

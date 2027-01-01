@@ -2,6 +2,7 @@
  * The browser's read of /api/holdings/closes, shared by the pieces of a page. It sends ticker symbols
  * in a POST body, without quantity, price or date, and without the reader's session: these are public closes.
  */
+import { requestPortfolioJson } from './request-portfolio-json';
 import type { ClosesRange } from '@/lib/market/daily-closes';
 import type { ClosesBySymbol } from '@/lib/portfolio-lines';
 
@@ -17,14 +18,17 @@ interface Kept {
 }
 const cache = new Map<string, Kept>();
 
+/** For tests: closes are otherwise kept for up to half an hour. */
+export const forgetCloses = () => cache.clear();
+
 async function post(symbols: string[], range: ClosesRange): Promise<ClosesBySymbol | null> {
-  const response = await fetch('/api/holdings/closes', {
+  const response = await requestPortfolioJson<{ closes?: ClosesBySymbol }>('/api/holdings/closes', {
     method: 'POST',
     credentials: 'omit',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ symbols, range }),
   });
-  return response.ok ? (((await response.json()) as { closes?: ClosesBySymbol }).closes ?? null) : null;
+  return response?.closes ?? null;
 }
 
 /**
@@ -42,8 +46,9 @@ export function requestHoldingCloses(key: string, range: ClosesRange): Promise<C
     .then((parts) => (parts.every(Boolean) ? (Object.assign({}, ...parts) as ClosesBySymbol) : null))
     .catch(() => null)
     .then((closes) => {
-      if (!closes || !Object.values(closes).some((series) => series?.closes.length)) cache.delete(cacheKey);
-      else if (Object.values(closes).some((series) => series?.lastDayFinished === false)) kept.keep = OPEN_TTL_MS;
+      if (!closes || !Object.values(closes).some((series) => series?.closes.length)) {
+        if (cache.get(cacheKey) === kept) cache.delete(cacheKey);
+      } else if (Object.values(closes).some((series) => series?.lastDayFinished === false)) kept.keep = OPEN_TTL_MS;
       return closes;
     });
   cache.set(cacheKey, kept);

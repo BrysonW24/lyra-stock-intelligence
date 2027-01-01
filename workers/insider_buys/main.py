@@ -25,10 +25,11 @@ import xml.etree.ElementTree as ET
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Callable
 
-from workers.emerging_winner.form4_source import FORM4_DOC_URL
+from workers.emerging_winner.form4_source import FORM4_DOC_URL, form4_issuer_matches
 from workers.emerging_winner.submissions_source import compact_submissions, fetch_submissions
 from workers.emerging_winner.universe_source import DEFAULT_UA, cik_by_symbol
 from workers.stock_scanner.config import load_settings
+from workers.stock_scanner.leaving_watch import leaving_notice, moved_exchange
 from workers.stock_scanner.log_safety import describe_error
 from workers.stock_scanner.logger import get_logger
 from workers.stock_scanner.supabase_repo import SupabaseRepository
@@ -117,6 +118,8 @@ def fetch_text(url: str) -> str | None:
     try:
         request = urllib.request.Request(url, headers={"User-Agent": os.environ.get("SEC_USER_AGENT", DEFAULT_UA)})
         with urllib.request.urlopen(request, timeout=30) as response:  # noqa: S310 - fixed, trusted SEC host
+            if response.geturl() != url:
+                return None
             return response.read().decode("utf-8", errors="replace")
     except Exception:  # noqa: BLE001 - counted by the caller, read again tomorrow
         return None
@@ -147,6 +150,12 @@ def purchases_for(
         if text is None:
             failed += 1
             continue
+        if not form4_issuer_matches(text, cik):
+            failed += 1
+            continue
+        # An amended form can repeat the purchase of the form it corrects, which has a row of its own.
+        if entry.get("amended"):
+            continue
         purchase = parse_purchase(text)
         if purchase:
             rows.append({"accession": entry["accession"], "symbol": symbol, "filed_on": entry["filed"], "source_url": url, **purchase})
@@ -165,7 +174,17 @@ def missed_after_a_stop(last: dict[str, Any] | None, week: str, today: date, nam
     night, so after a very long stop a company read on a later night loses its earliest days."""
     if last is None:
         return None  # never ran: the first fill is done by hand
-    owed = (last.get("payload") or {}).get("missed")
+    payload = last.get("payload") or {}
+    owed = payload.get("missed")
+    # A partial run is successful overall. Once its oldest day leaves the rolling
+    # read, retry only the expired days via the existing bounded catch-up.
+    incomplete = payload.get("incomplete")
+    if incomplete and incomplete["since"] < week:
+        owed = {
+            "since": min(incomplete["since"], owed["since"]) if owed else incomplete["since"],
+            "before": week,
+            "left": list(dict.fromkeys((owed["left"] if owed else []) + incomplete["left"])),
+        }
     oldest = (today - timedelta(days=MISSED_DAYS)).isoformat()
     ran = datetime.fromisoformat(last["started_at"]).date()
     if (today - ran).days > STOPPED_AFTER_DAYS:
@@ -177,7 +196,8 @@ def missed_after_a_stop(last: dict[str, Any] | None, week: str, today: date, nam
     if not owed:
         return None
     since, left = max(owed["since"], oldest), [name for name in owed["left"] if name in names]
-    return {"since": since, "before": owed["before"], "left": left} if left and since < owed["before"] else None
+    before = min(week, owed["before"])
+    return {"since": since, "before": before, "left": left} if left and since < before else None
 
 
 def read_missed(
@@ -233,19 +253,39 @@ def main() -> None:
     try:
         last = last_good_run(repo.client)
         ciks = cik_by_symbol()
-        names = [ticker.symbol for ticker in repo.load_active_tickers() if ciks.get(ticker.symbol)]
+        followed = repo.load_active_tickers()
+        names = [ticker.symbol for ticker in followed if ciks.get(ticker.symbol)]
+        on_file = {ticker.symbol: getattr(ticker, "exchange", "") or "" for ticker in followed}
+        # A company that changed its ticker or left drops out of SEC's list. ASX names were never in it.
+        not_listed = sorted(ticker.symbol for ticker in followed if not ciks.get(ticker.symbol) and not ticker.symbol.endswith(".AX"))
         if not names:
             raise RuntimeError("SEC gave no company numbers")
         rows: list[dict[str, Any]] = []
         failed = 0
+        unread_names: list[str] = []
 
         def pause() -> None:
             time.sleep(SPACING_SECONDS)
 
+        leaving: dict[str, dict[str, str]] = {}
+        moved: dict[str, str] = {}
         for symbol in names:
-            found, unread = purchases_for(symbol, ciks[symbol], since, fetch_submissions, fetch_text, pause)
+            def filings(cik: int, symbol: str = symbol) -> dict[str, Any] | None:
+                # The same answer says when a listing ends or moves (leaving_watch.py names it later tonight).
+                submissions = fetch_submissions(cik)
+                notice = leaving_notice(submissions, datetime.now(timezone.utc))
+                if notice:
+                    leaving[symbol] = notice
+                place = moved_exchange(submissions, symbol, on_file[symbol])
+                if place:
+                    moved[symbol] = place
+                return submissions
+
+            found, unread = purchases_for(symbol, ciks[symbol], since, filings, fetch_text, pause)
             rows += found
             failed += unread
+            if unread:
+                unread_names.append(symbol)
         # One filing can reach two of our names only by mistake; the filing's own number keeps it to one row.
         unique = {row["accession"]: row for row in rows}
         if unique:
@@ -254,6 +294,9 @@ def main() -> None:
         # A night when SEC refused most reads must not look like a night when nobody bought.
         status = "failed" if failed > len(names) / 2 else "success"
         payload: dict[str, Any] = {"names": len(names), "purchases": len(unique), "reads_failed": failed}
+        payload |= {kind: found for kind, found in (("leaving", leaving), ("moved", moved), ("not_in_sec_list", not_listed)) if found}
+        if unread_names:
+            payload["incomplete"] = {"since": since, "left": unread_names}
         missed = missed_after_a_stop(last, since, today, names) if status == "success" else None
         if missed:
             owed, payload["missed_purchases"] = read_missed(repo.client, missed, ciks, fetch_submissions, fetch_text, pause)

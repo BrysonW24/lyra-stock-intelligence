@@ -30,7 +30,7 @@ function tokens(text: string): string[] {
     .toLowerCase()
     .replace(/[^a-z0-9.$]+/g, ' ')
     .split(/\s+/)
-    .map((t) => t.replace(/^[.$]+|[.$]+$/g, ''))
+    .map((t) => t.replace(/^[.$]+|(?<![.$])[.$]+$/g, ''))
     .filter((t) => t.length >= 2 && !STOPWORDS.has(t))
     .map(stem)
     .filter((t) => t.length >= 2 && !STOPWORDS.has(t));

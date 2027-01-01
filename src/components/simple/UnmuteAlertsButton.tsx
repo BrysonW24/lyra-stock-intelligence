@@ -2,12 +2,13 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { Sentences } from '@/components/Sentences';
 import { loadAlertPrefs, saveAlertPrefs } from '@/lib/alert-prefs';
 
 /**
  * Turns the account's mute off on the SERVER, which is where it is enforced.
  *
- * The alert mode shown in the account menu is a per-device copy (localStorage) that only syncs
+ * The alert mode shown under the bell is a per-device copy (localStorage) that only syncs
  * upward when it is changed on that device - nothing reads the server's state back down. So a mute
  * set on one browser is invisible on every other one: their menus keep saying "Live" while the
  * server holds everything back. This button does not depend on what this device believes.
@@ -46,7 +47,7 @@ export function UnmuteAlertsButton() {
       </button>
       {state === 'failed' ? (
         <span role="alert" className="text-xs text-negative">
-          That did not go through - try again, or pick an alert mode in the account menu.
+          <Sentences plain headline="That did not go through." lines={['Try again, or turn alerts back on in Notifications.']} />
         </span>
       ) : null}
     </span>

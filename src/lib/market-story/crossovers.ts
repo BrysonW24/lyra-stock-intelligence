@@ -7,7 +7,9 @@ const MAX_ROWS = 100;
 
 export type CrossoverRead =
   | { status: 'available'; crossovers: StoryCrossover[] }
-  | { status: 'unconfigured' | 'unavailable' | 'incomplete'; crossovers: [] };
+  /** Some of what is stored cannot be shown. The rest is here, and with nothing to show the page does not call it a quiet day. */
+  | { status: 'incomplete'; crossovers: StoryCrossover[] }
+  | { status: 'unconfigured' | 'unavailable'; crossovers: [] };
 
 function sourced(url: string, readAt: string): boolean {
   try { return new URL(url).protocol === 'https:' && Number.isFinite(Date.parse(readAt)); }
@@ -31,7 +33,8 @@ export function crossoverForStory(value: unknown): StoryCrossover | null {
       if (!value || typeof value !== 'object') return null;
       const source = value as Record<string, unknown>;
       if (typeof source.name !== 'string' || !source.name.trim() || typeof source.url !== 'string' || typeof source.read_at !== 'string') return null;
-      if (!sourced(source.url, source.read_at)) return null;
+      // One item that cannot be opened or dated is left out. The family stands on its others, and falls with none.
+      if (!sourced(source.url, source.read_at)) continue;
       sources.push({ name: source.name, url: source.url, readAt: source.read_at });
     }
     if (sources.length === 0) return null;
@@ -59,10 +62,9 @@ export async function readCrossovers(): Promise<CrossoverRead> {
       .order('id')
       .limit(MAX_ROWS);
     if (error || !data) return { status: 'unavailable', crossovers: [] };
-    if (data.length === MAX_ROWS) return { status: 'incomplete', crossovers: [] };
-    const crossovers = data.map(crossoverForStory);
-    if (crossovers.some((row) => row === null)) return { status: 'incomplete', crossovers: [] };
-    return { status: 'available', crossovers: crossovers as StoryCrossover[] };
+    const crossovers = data.map(crossoverForStory).filter((row): row is StoryCrossover => row !== null);
+    const all = data.length < MAX_ROWS && crossovers.length === data.length;
+    return { status: all ? 'available' : 'incomplete', crossovers };
   } catch {
     return { status: 'unavailable', crossovers: [] };
   }

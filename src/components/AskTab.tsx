@@ -26,9 +26,10 @@ export function AskTab({ place, pathname, pageFigures = false, look = '', word }
   const current = pathname === ASK_PATH;
   const beside = place !== 'bar' && !current && !ready;
   const icon = <Sparkles aria-hidden size={18} strokeWidth={1.75} />;
-  const dot = ready ? <span aria-hidden data-answer-ready className="absolute -right-[4px] -top-[4px] h-[14px] w-[14px] rounded-full border-2 border-panel bg-blue-info" /> : null;
+  // On the tile the dot is smaller and a pixel further out, so it sits on the corner and not on the icon.
+  const dot = ready ? <span aria-hidden data-answer-ready className={`absolute rounded-full border-2 border-panel bg-blue-info ${place === 'menu' ? '-right-[4px] -top-[4px] h-[14px] w-[14px]' : '-right-[5px] -top-[4px] h-[12px] w-[12px]'}`} /> : null;
   const className = place === 'menu'
-    ? `relative inline-flex min-h-11 shrink-0 items-center gap-[6px] rounded-control px-[14px] text-sub font-semibold ${BRAND}`
+    ? `relative inline-flex min-h-11 shrink-0 items-center gap-[6px] rounded-control px-[14px] text-sub font-semibold max-[1179px]:px-[10px] ${BRAND}`
     : `${look} ${current ? 'font-semibold text-blue-info' : 'text-ink-3'}`;
   const inside = place === 'menu' ? (
     <>
@@ -38,8 +39,9 @@ export function AskTab({ place, pathname, pageFigures = false, look = '', word }
     </>
   ) : (
     <>
-      {/* Taller than the other icons, so it takes back the room above and below and the bar keeps its height. */}
-      <span className={`relative grid h-[34px] w-[34px] shrink-0 place-items-center rounded-control ${place === 'bar' ? '-mb-[2px] -mt-[14px]' : ''} ${BRAND}`}>
+      {/* 28px in a row of 18px icons. On the phone it takes back 10px (8 above, 2 below), so it takes an icon's room:
+          the bar keeps its height, the word stays on the others' line, and 5px of the bar shows above the tile. */}
+      <span className={`relative grid h-[28px] w-[28px] shrink-0 place-items-center rounded-control ${place === 'bar' ? '-mb-[2px] -mt-[8px]' : ''} ${BRAND}`}>
         {icon}
         {dot}
       </span>

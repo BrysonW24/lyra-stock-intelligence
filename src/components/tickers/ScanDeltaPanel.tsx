@@ -1,3 +1,4 @@
+import { isPreviousTradingDay, NOT_COMPARED, rulesChanged } from '@/lib/score-comparison';
 import { dayLabel } from '@/lib/local-day';
 import type { SignalRow } from '@/types/scanner';
 import { formatNumber, formatSignedNumber, relativeTime, toneClass, trendArrow } from '@/lib/format';
@@ -28,9 +29,9 @@ function DeltaRow({
   words?: string;
 }) {
   return (
-    <div className="flex items-center justify-between gap-3 rounded-cell border border-line bg-panel px-3 py-2">
+    <div data-name-row className="flex items-center justify-between gap-3 rounded-cell border border-line bg-panel px-3 py-2">
       <span className="text-[12px] text-ink-2">{label}</span>
-      <span className="flex items-center gap-2 font-mono text-[12px] tabular-nums">
+      <span data-name-row className="flex items-center gap-2 font-mono text-[12px] tabular-nums">
         <span className="text-ink-3">{formatNumber(prev, digits)}</span>
         <span className="text-ink-dim">→</span>
         <span className="font-semibold text-ink-title">{formatNumber(now, digits)}</span>
@@ -71,27 +72,31 @@ export const SAMPLE_READ_NOTE = 'Sample figures - no price could be read for thi
 
 /**
  * The words for "compared with what", for any sentence about a row's score, RSI or histogram
- * change: the previous trading day for a daily read, the last scan for a stored hourly scan. A
- * sample row compares nothing, so it gets no words (an empty string): the caller says
- * SAMPLE_READ_NOTE instead of describing a change.
+ * change: the previous available close for a daily read, the last scan for a stored hourly scan, and
+ * that a trading day was missed in between when one was. A sample row compares nothing, so it gets
+ * no words (an empty string): the caller says SAMPLE_READ_NOTE instead of describing a change.
  */
 export function sinceRead(signal: SignalRow, solo: boolean): string {
   const basis = readBasis(signal, solo);
   if (basis === 'sample') return '';
-  return basis === 'daily' ? 'since the previous trading day' : 'since the last scan';
+  if (basis === 'stored') return signal.scanComparison?.skipped ? 'since the last scan, before a missed trading day' : 'since the last scan';
+  return isPreviousTradingDay(signal) ? 'since the previous trading day' : 'since the previous available close';
 }
 
 export function ScanDeltaPanel({ signal, solo = false }: { signal: SignalRow; solo?: boolean }) {
   const daily = isDailyRead(signal, solo);
+  const noPriorScore = !signal.sample && (!isKnown(signal.score) || !isKnown(signal.scoreDelta));
   return (
     <section className="terminal-panel flex flex-col gap-3 rounded-panel p-4">
       <div>
-        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-ink-3">{daily ? 'Since the previous day' : 'Since last scan'}</p>
+        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-ink-3">{noPriorScore ? 'No prior score comparison' : daily ? (isPreviousTradingDay(signal) ? 'Since the previous day' : 'Since the previous available close') : 'Since last scan'}</p>
         <p className="mt-1 text-xs leading-snug text-ink-2">
           {signal.sample
             ? SAMPLE_READ_NOTE
+            : noPriorScore
+              ? 'No previous score is available to compare with this read.'
             : daily
-              ? `Two daily reads - the previous trading day and ${signal.scoredDay ? `${dayLabel(signal.scoredDay)}'s close` : 'the latest'}, read ${relativeTime(signal.lastUpdated)}.`
+              ? `Two daily reads - ${isPreviousTradingDay(signal) ? 'the previous trading day' : 'the previous available close'} and ${signal.scoredDay ? `${dayLabel(signal.scoredDay)}'s close` : 'the latest'}, read ${relativeTime(signal.lastUpdated)}.`
               : `Two measured reads - the previous hourly scan and now, ${relativeTime(signal.lastUpdated)}.`}
         </p>
       </div>
@@ -100,11 +105,11 @@ export function ScanDeltaPanel({ signal, solo = false }: { signal: SignalRow; so
         {/* A missing score or a first scan has no earlier figure: "-" and the words, never a made-up 0. */}
         <DeltaRow
           label="Score"
-          prev={isKnown(signal.score) && isKnown(signal.scoreDelta) ? signal.score - signal.scoreDelta : Number.NaN}
+          prev={isKnown(signal.score) && isKnown(signal.scoreDelta) && !rulesChanged(signal) ? signal.score - signal.scoreDelta : Number.NaN}
           now={signal.score ?? Number.NaN}
           delta={signal.scoreDelta ?? 0}
           digits={0}
-          {...(!isKnown(signal.score) || !isKnown(signal.scoreDelta) ? { words: changeText(signal.scoreDelta, signal.score) } : {})}
+          {...(!isKnown(signal.score) || !isKnown(signal.scoreDelta) ? { words: changeText(signal.scoreDelta, signal.score) } : rulesChanged(signal) ? { words: NOT_COMPARED } : {})}
         />
         <DeltaRow label="RSI" prev={signal.rsi - signal.rsiDelta} now={signal.rsi} delta={signal.rsiDelta} digits={1} />
         <DeltaRow label="MACD histogram" prev={signal.macdHistogram - signal.histDelta} now={signal.macdHistogram} delta={signal.histDelta} digits={2} />

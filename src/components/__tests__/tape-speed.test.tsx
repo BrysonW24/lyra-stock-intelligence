@@ -78,6 +78,23 @@ describe('a tape', () => {
     }
   });
 
+  it('waits for a width, then offers Pause only when the row needs to move', () => {
+    row = 0;
+    render(tape(2));
+    const pause = () => screen.queryByRole('button', { name: 'Pause the News tape' });
+    expect(box().hasAttribute('data-waits')).toBe(true);
+    expect(pause()?.classList.contains('invisible')).toBe(true);
+    row = 1120;
+    act(() => resized.forEach((callback) => callback()));
+    expect(run()).toBeNull();
+    expect(pause()).toBeNull();
+    row = 343;
+    act(() => resized.forEach((callback) => callback()));
+    expect(pause()?.classList.contains('invisible')).toBe(false);
+    fireEvent.click(pause()!);
+    expect(screen.getByRole('button', { name: 'Play the News tape' })).toBeTruthy();
+  });
+
   it('stands still with no hold button and no second copy when everything fits, and moves again when it does not', () => {
     render(tape(2));
     expect(run()).toBeNull();

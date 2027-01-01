@@ -10,7 +10,7 @@ export default async function ProgressPage() {
   const data = await getDashboardData();
   return (
     <AppShell data={data}>
-      <div className="mx-auto max-w-xl space-y-3 pb-28 xl:max-w-[1160px] xl:pb-6">
+      <div data-follows-text className="mx-auto max-w-xl space-y-3 pb-28 xl:max-w-[1160px] xl:pb-6">
         <PageHeader title="Your progress" backHref="/education" />
         <ProgressScreen />
       </div>

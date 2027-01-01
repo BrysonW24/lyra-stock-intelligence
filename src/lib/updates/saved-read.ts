@@ -3,7 +3,7 @@
  *
  * The published read lives in the shared store (store.ts). When that store does not answer, a server
  * that has loaded no read yet had nothing to show (25 Dec 2026). The publish route writes each read
- * here as well, and the page reads the newest row only when the store fails (last-read.ts).
+ * here as well. The page reads the newest row when the store fails, is empty or falls behind (last-read.ts).
  *
  * The copy never decides a publish and never fails one: a refused write (the table not applied yet,
  * the database away) is logged and the publish carries on. A database that does not answer at all is
@@ -38,26 +38,34 @@ export async function saveReadCopy(read: PublishedRead, client: SupabaseLike | n
   }
 }
 
-/** The newest saved read, or null when there is none or it could not be read. */
-export async function loadSavedRead(client: SupabaseLike | null = createSupabaseServiceClient(), limitMs: number = COPY_LIMIT_MS): Promise<PublishedRead | null> {
-  if (!client) return null;
+/** Only a successful query with an empty list can confirm there is no published copy. */
+export type SavedReadLookup = PublishedRead | null | 'unreadable';
+
+export async function loadLatestReadCopy(client: SupabaseLike | null = createSupabaseServiceClient(), limitMs: number = COPY_LIMIT_MS): Promise<SavedReadLookup> {
+  if (!client) return 'unreadable';
   try {
     const found = (await within(limitMs, client.from(TABLE).select('session_day, read').order('session_day', { ascending: false }).limit(1))) as Answer;
-    if (found.error) {
+    if (found.error || !Array.isArray(found.data)) {
       note('copy_not_read', found.error);
-      return null;
+      return 'unreadable';
     }
-    const [row] = Array.isArray(found.data) ? (found.data as Array<{ session_day?: unknown; read?: unknown }>) : [];
-    if (!row) return null;
-    const read = Saved.safeParse(row.read);
+    if (found.data.length === 0) return null;
+    const [row] = found.data as Array<{ session_day?: unknown; read?: unknown }>;
+    const read = Saved.safeParse(row?.read);
     // The row's day and the read's own day must agree: a read is never shown under another day's key.
-    if (!read.success || read.data.session !== row.session_day) {
+    if (!read.success || read.data.session !== row?.session_day) {
       note('copy_not_whole', null);
-      return null;
+      return 'unreadable';
     }
     return read.data;
   } catch (error) {
     note('copy_not_read', error);
-    return null;
+    return 'unreadable';
   }
+}
+
+/** Best effort for callers already handling a failed primary read. */
+export async function loadSavedRead(client: SupabaseLike | null = createSupabaseServiceClient(), limitMs: number = COPY_LIMIT_MS): Promise<PublishedRead | null> {
+  const read = await loadLatestReadCopy(client, limitMs);
+  return read === 'unreadable' ? null : read;
 }

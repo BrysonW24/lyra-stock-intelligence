@@ -63,6 +63,10 @@ function moved(v: number, dp = 1, up = 'grew', down = 'fell'): string {
   return r > 0 ? `${up} ${fmt(v, dp)}%` : `${down} ${fmt(v, dp)}%`;
 }
 
+/** Whether a sentence may say it grew, or fell: judged as `moved` words it, so none says "fell 0.0%". */
+const grew = (v: number) => Number(v.toFixed(1)) > 0;
+const fell = (v: number) => Number(v.toFixed(1)) < 0;
+
 /** Compare at the displayed precision: 0.3 - 0.2 must equal 0.1, not 0.0999... */
 const tenths = (v: number) => Math.round(v * 10);
 
@@ -72,6 +76,11 @@ function pick(indicators: EconomyIndicator[], id: string): EconomyIndicator | un
 
 function live(i: EconomyIndicator | undefined): i is EconomyIndicator {
   return !!i && i.provenance === 'live' && isNum(i.value);
+}
+
+/** A figure the page shows but that feeds no verdict: a saved reading, or the RBA's copy. It loaded, so no answer may say it did not. */
+function shownNotFresh(...list: (EconomyIndicator | undefined)[]): boolean {
+  return list.some((i) => !!i && i.provenance === 'kept' && isNum(i.value));
 }
 
 function present(list: (EconomyIndicator | undefined)[]): EconomyIndicator[] {
@@ -104,7 +113,9 @@ function readGrowth(all: EconomyIndicator[]): EconomyQuestion {
   if (!live(gdp) || !isNum(gdpA) || !live(pc) || !isNum(pcA)) {
     return {
       ...base,
-      answer: 'The national accounts could not be loaded just now, so Lyra will not guess at growth.',
+      answer: shownNotFresh(gdp, pc)
+        ? 'The national accounts here did not come fresh from the ABS, so Lyra makes no call on growth.'
+        : 'The national accounts could not be loaded just now, so Lyra will not guess at growth.',
       verdict: 'unknown',
       because: [],
       wouldChange: '',
@@ -121,16 +132,18 @@ function readGrowth(all: EconomyIndicator[]): EconomyQuestion {
   const because = ['gdp', 'gdpPerCapita'];
   let answer = `Total output ${moved(gdpA)} over the year to the ${periodLabel(gdp.period)}`;
   const gap = gdpA - pcA;
-  if (pcA < 0) {
-    answer += `, but output per person fell ${fmt(pcA)}% - the economy is bigger and the average share is smaller.`;
+  if (fell(pcA)) {
+    answer += grew(gdpA)
+      ? `, but output per person fell ${fmt(pcA)}% - the economy is bigger and the average share is smaller.`
+      : `, and output per person fell ${fmt(pcA)}%.`;
   } else if (gap >= 0.5) {
-    answer += `, but output per person ${tenths(pcA) === 0 ? 'was flat' : `grew only ${fmt(pcA)}%`}.`;
+    answer += `, but output per person ${grew(pcA) ? `grew only ${fmt(pcA)}%` : 'was flat'}.`;
     if (live(pop)) {
       answer += ` Most of the gap is population: ${fmt(pop.value)}% more people than a year earlier (${periodLabel(pop.period)}).`;
       because.push('population');
     }
   } else {
-    answer += `, and output per person ${moved(pcA)} - growth is keeping pace with population.`;
+    answer += `, and output per person ${moved(pcA)}${grew(gdpA) ? ' - growth is keeping pace with population' : ''}.`;
   }
 
   // The latest quarter's drivers. The largest contributor first - naming every one that ties
@@ -212,7 +225,9 @@ function readLiving(all: EconomyIndicator[]): EconomyQuestion {
   if (signals.length < 2) {
     return {
       ...base,
-      answer: 'Too few of the living-standards figures loaded to say whether people are better off. Lyra will not read it from one number.',
+      answer: shownNotFresh(income, realWages, productivity)
+        ? 'Too few of these figures came fresh from the ABS, so Lyra makes no call on whether people are better off.'
+        : 'Too few of the living-standards figures loaded to say whether people are better off. Lyra will not read it from one number.',
       verdict: 'unknown',
       because: signals.map((s) => s.id),
       wouldChange: '',
@@ -259,7 +274,7 @@ function readLiving(all: EconomyIndicator[]): EconomyQuestion {
   // published hours figure, never inferred.
   const hoursA = hours?.annual ?? Number.NaN;
   if (live(productivity) && isNum(prodA)) {
-    if (prodA < 0 && live(hours) && isNum(hoursA) && hoursA > 0 && live(gdp) && isNum(gdp.annual)) {
+    if (fell(prodA) && live(hours) && isNum(hoursA) && grew(hoursA) && live(gdp) && isNum(gdp.annual) && grew(gdp.annual)) {
       answer += ` Output per hour worked fell ${fmt(prodA)}% while hours worked rose ${fmt(hoursA)}% - the economy grew because more hours were worked, not because each hour produced more.`;
     } else {
       answer += ` Output per hour worked ${moved(prodA)} over the year${prodA >= THRESHOLDS.productivitySolid ? ' - the kind of gain that lifts living standards over time' : ''}.`;
@@ -295,7 +310,10 @@ function readJobs(all: EconomyIndicator[]): EconomyQuestion {
     indicators,
   };
   if (!live(unemp)) {
-    return { ...base, answer: 'The labour force figures could not be loaded just now.', verdict: 'unknown', because: [], wouldChange: '' };
+    const answer = shownNotFresh(unemp)
+      ? 'The unemployment rate here did not come fresh from the ABS, so Lyra makes no call on jobs.'
+      : 'The labour force figures could not be loaded just now.';
+    return { ...base, answer, verdict: 'unknown', because: [], wouldChange: '' };
   }
 
   const recent = unemp.history.map((o) => o.value);
@@ -363,7 +381,10 @@ function readPrices(all: EconomyIndicator[]): EconomyQuestion {
   // The RBA targets underlying inflation; the headline is shown alongside, never instead.
   const core = live(trimmed) ? trimmed : live(cpi) ? cpi : undefined;
   if (!core) {
-    return { ...base, answer: 'The inflation figures could not be loaded just now.', verdict: 'unknown', because: [], wouldChange: '' };
+    const answer = shownNotFresh(trimmed, cpi)
+      ? 'The inflation figure here did not come fresh from the ABS, so Lyra makes no call on inflation.'
+      : 'The inflation figures could not be loaded just now.';
+    return { ...base, answer, verdict: 'unknown', because: [], wouldChange: '' };
   }
 
   const inBand = core.value >= THRESHOLDS.targetLow && core.value <= THRESHOLDS.targetHigh;
@@ -430,28 +451,40 @@ function buildHeadline(all: EconomyIndicator[], growth: EconomyQuestion, living:
   const realWages = pick(all, 'realWages');
   const income = pick(all, 'incomePerCapita');
   if (growth.verdict === 'unknown') {
+    if (shownNotFresh(gdp, pc)) return 'The national accounts below did not come fresh from the ABS, so Lyra is not making a call on the economy.';
     return 'The national accounts did not load just now, so Lyra is not making a call on the economy - the figures that did load are below.';
   }
   const gdpA = gdp!.annual;
   const pcA = pc!.annual;
 
   let s = `The economy ${moved(gdpA)} over the year to the ${periodLabel(gdp!.period)}`;
-  s += pcA < 0 ? `, but output per person fell ${fmt(pcA)}%` : gdpA - pcA >= 0.5 ? `, but output per person grew only ${fmt(pcA)}%` : ` and output per person ${moved(pcA)}`;
+  s += fell(pcA)
+    ? `, ${grew(gdpA) ? 'but' : 'and'} output per person fell ${fmt(pcA)}%`
+    : gdpA - pcA >= 0.5
+      ? `, but output per person ${grew(pcA) ? `grew only ${fmt(pcA)}%` : 'was flat'}`
+      : ` and output per person ${moved(pcA)}`;
 
+  // "Not better off" needs something in this sentence that shows it.
+  let shown = !grew(pcA);
   if (live(realWages) && realWages.value < -THRESHOLDS.realWageFlatBand) {
     // Wages come out about three weeks before the national accounts, so for a while they are a quarter ahead.
     const ownYear = realWages.period === gdp!.period ? '' : ` in the year to the ${periodLabel(realWages.period)}`;
     s += ` and pay bought ${fmt(realWages.value)}% less after inflation${ownYear}`;
+    shown = true;
   } else if (live(income) && isNum(income.annual) && income.annual < THRESHOLDS.incomeFalling) {
     s += ` and real income per person fell ${fmt(income.annual)}%`;
+    shown = true;
   }
 
+  // Each closing says the economy grew, and the last two that each person's part did. When the figures before it say
+  // otherwise, they stand alone.
+  const shared = grew(gdpA) && grew(pcA);
   s +=
-    living.verdict === 'under-pressure'
+    living.verdict === 'under-pressure' && grew(gdpA) && shown
       ? ' - it is getting bigger, not better off per person.'
-      : living.verdict === 'improving'
+      : living.verdict === 'improving' && shared
         ? ' - and people are sharing in it.'
-        : living.verdict === 'mixed'
+        : living.verdict === 'mixed' && shared
           ? ' - the gains per person are thin.'
           : '.';
   return s;

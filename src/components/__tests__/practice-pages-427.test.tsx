@@ -102,7 +102,8 @@ describe('Your trading twin while it learns (V4-047)', () => {
 describe('Government awards (V4-065)', () => {
   const base = { kind: 'contract' as const, recipient: 'R', tickers: [], theme: 'AI', summary: 's', why: 'w', source: { name: 'x', domain: 'x.gov', url: 'https://x.gov/' } };
   const awards: GovAward[] = [
-    { ...base, id: 'usa-pltr-1', region: 'US', agency: 'Live agency', amount: '$12M', date: '2026-12-01' },
+    // A live award links to its own record, which is what lets the total count it.
+    { ...base, id: 'usa-pltr-1', region: 'US', agency: 'Live agency', amount: '$12M', date: '2026-12-01', source: { name: 'USAspending', domain: 'usaspending.gov', url: 'https://www.usaspending.gov/award/CONT_AWD_1' } },
     { ...base, id: 'au-defence-aukus', region: 'AU', agency: 'AU example agency', amount: 'A$4.6B', date: '2026-06-01' },
     { ...base, id: 'us-chips-fab', region: 'US', agency: 'US example agency', amount: '$5.2B', date: '2026-05-01' },
   ];
@@ -110,8 +111,9 @@ describe('Government awards (V4-065)', () => {
   it('lists only the live awards, never the examples (V4-059)', () => {
     const { container } = render(<GovAwardsView awards={awards} source="mixed" fetchedAt="2026-12-10T00:00:00Z" liveAwardCount={1} />);
     const text = container.textContent ?? '';
-    expect(text).toContain('On record, small companies');
-    expect(text).toContain('United States, active in the last two years');
+    expect(text).toContain('Contracts on record · United States');
+    expect(text).toContain('Each small company\'s 3 largest, active in the last two years.');
+    expect(text).toContain('1 contract · 1 company');
     expect(text).toContain('Live agency');
     expect(text).not.toContain('AU example agency');
     expect(text).not.toContain('US example agency');
@@ -119,13 +121,14 @@ describe('Government awards (V4-065)', () => {
 
   it('names the currency of every amount', () => {
     render(<GovAwardsView awards={awards} source="mixed" liveAwardCount={1} />);
-    expect(screen.getByText('US$12M')).toBeTruthy();
+    // The total, and the one contract it is made of.
+    expect(screen.getAllByText('US$12M')).toHaveLength(2);
     expect(screen.queryByText('$12M')).toBeNull();
   });
 
   it('with no live rows shows the empty state instead of examples', () => {
     const { container } = render(<GovAwardsView awards={awards.slice(1)} source="sample" />);
-    expect(container.textContent).not.toContain('On record, small companies');
+    expect(container.textContent).not.toContain('Contracts on record');
     expect(container.textContent).not.toContain('example agency');
     expect(container.textContent).toContain('No live awards yet');
   });

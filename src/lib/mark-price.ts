@@ -2,7 +2,7 @@ import { marketSessions, moveSession, type MarketSession, type MoveSource } from
 import { localDayIso, noYear, sessionDayWords, withinTheWeek } from '@/lib/local-day';
 import { isPriced } from '@/lib/portfolio-totals';
 import { isKnown } from '@/lib/score-words';
-import { listingOf, priceAsOf, priceDayOf, priceSources, scanPriceReach } from '@/lib/price-as-of';
+import { lastFinishedSession, listingOf, priceAsOf, priceDayOf, priceSources, scanPriceReach } from '@/lib/price-as-of';
 import type { DashboardData, PortfolioHolding, SignalRow } from '@/types/scanner';
 
 /**
@@ -15,6 +15,24 @@ export function markPrice(signal: { close?: number | null; sample?: boolean } | 
   const close = Number(signal.close);
   return Number.isFinite(close) && close > 0 ? close : 0;
 }
+
+/**
+ * The trading day a mark is from when it is old: more than one trading day behind its exchange's own day now, the
+ * rule a row's price already goes by (price-as-of.ts). Null for a price from the last session or this one, for a name
+ * with no price, and for a row that carries no day. A sale at an old mark says its day.
+ */
+export function oldPriceDay(signal: { symbol: string; close?: number | null; sample?: boolean; priceDay?: string | null; lastUpdated?: string | null } | undefined, now: Date = new Date()): string | null {
+  if (!signal || !markPrice(signal)) return null;
+  const day = priceDayOf(signal);
+  return day && priceAsOf(`${day}T12:00:00Z`, signal.symbol, now)?.stale ? day : null;
+}
+
+/** "26 Oct": the day an old price is from, as a sale says it. */
+export const oldPriceDayWords = (day: string) => new Date(`${day}T00:00:00Z`).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+
+/** After a pretend sale at an old price: "7 NWR sold with pretend money, at the 26 Oct price". */
+export const soldAtOldPriceWords = (sold: { symbol: string; quantity: number; oldPriceDay: string }) =>
+  `${sold.quantity.toLocaleString('en-AU')} ${sold.symbol} sold with pretend money, at the ${oldPriceDayWords(sold.oldPriceDay)} price`;
 
 /**
  * An exchange's session, with the day of the oldest marked price when its marked prices are not all from one day, and
@@ -60,12 +78,15 @@ export function sessionsBehind(signals: readonly DatedPrice[], now?: Date): Mark
   return [...dated, ...[...undated].filter((market) => !seen.has(market)).sort().map((market): MarkSession => ({ market, open: false, day: '', undated: true }))];
 }
 
+/** What a held or a watched row carries of its own price: whose it is and when it is from. */
+export type PricedRow = Pick<PortfolioHolding, 'symbol' | 'pointQuote' | 'scanned' | 'priceAsOf' | 'priceBarDay' | 'priceFinal' | 'priceSessionDate' | 'priceSource'>;
+
 /**
  * A holding's price with the day it is from. Its session is open only until the exchange shuts, by its own hours. Once
  * it has shut, a price that does not reach the close is `early`, never the close. An exchange whose hours Lyra does not
  * hold is never called open.
  */
-function heldPrice(holding: PortfolioHolding, now: Date = new Date()): DatedPrice {
+function heldPrice(holding: PricedRow, now: Date = new Date()): DatedPrice {
   const { symbol, priceAsOf: stamp, priceBarDay: barDay } = holding;
   if (barDay && holding.priceFinal !== false) return { symbol, sessionDate: barDay };
   if (holding.priceSessionDate) return { symbol, sessionDate: holding.priceSessionDate };
@@ -74,6 +95,14 @@ function heldPrice(holding: PortfolioHolding, now: Date = new Date()): DatedPric
   if (!sessions) return priceAsOf(stamp, symbol, now)?.label.startsWith('close, ') ? { symbol, sessionDate: localDayIso(new Date(at), zone) } : { symbol };
   const day = barDay ?? priceDayOf({ symbol, lastUpdated: stamp });
   if (!day) return { symbol };
+  // A raw quote is a point in time. Only the worker's hourly bar can reach the close an hour after its stamp.
+  // A daily read marked unfinished stays unfinished even if its session has since ended.
+  if (holding.priceFinal === false || ((holding.pointQuote ?? (holding.scanned === false)) && holding.priceFinal === undefined)) {
+    if (!barDay && Number.isFinite(at) && localDayIso(new Date(at), zone) !== day) return { symbol };
+    if (lastFinishedSession(symbol, now) < day) return { symbol, sessionDate: day, priceFinal: false };
+    const early = holding.priceFinal === false || !Number.isFinite(at) || lastFinishedSession(symbol, new Date(at)) < day;
+    return { symbol, sessionDate: day, early };
+  }
   const reach = scanPriceReach(symbol, stamp, day, now);
   return reach === 'open' ? { symbol, sessionDate: day, priceFinal: false } : { symbol, sessionDate: day, early: reach === 'early' };
 }
@@ -83,15 +112,19 @@ function heldPrice(holding: PortfolioHolding, now: Date = new Date()): DatedPric
  * once, as `markSourceWords` says it. "Share prices", since a goal's page names consumer prices too. Null when none of them has a price.
  */
 export function heldPriceWords(holdings: readonly PortfolioHolding[], now?: Date, label = 'Share prices'): string | null {
-  const priced = holdings.filter(isPriced);
-  return markSourceWords(heldSessions(priced, now), now, `${label}: ${priceSources(priced)}`);
+  return pricedRowWords(holdings.filter(isPriced), now, label);
+}
+
+/** The same for rows that each show a price, whether or not what they are worth can be counted. The caller leaves out a row with no price. */
+export function pricedRowWords(rows: readonly PricedRow[], now?: Date, label = 'Share prices'): string | null {
+  return markSourceWords(sessionsBehind(rows.map((row) => heldPrice(row, now)), now), now, `${label}: ${priceSources(rows)}`);
 }
 
 /** The sessions behind these holdings' prices, one for each exchange. */
 export const heldSessions = (holdings: readonly PortfolioHolding[], now?: Date): MarkSession[] => sessionsBehind(holdings.filter(isPriced).map((holding) => heldPrice(holding, now)), now);
 
-/** The session one holding's own price is from, or null when no day came with it. */
-export const heldSession = (holding: PortfolioHolding, now?: Date) => moveSession(heldPrice(holding, now));
+/** The session one held or watched row's own price is from, or null when no day came with it. */
+export const heldSession = (holding: PricedRow, now?: Date) => moveSession(heldPrice(holding, now));
 
 type ScoredRow = Pick<SignalRow, 'symbol' | 'score' | 'scoredDay' | 'sample'>;
 

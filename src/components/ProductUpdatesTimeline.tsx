@@ -206,7 +206,7 @@ export function ProductUpdatesTimeline() {
         ) : null}
         {left > 0 ? (
           <div className="border-t border-line">
-            <button type="button" onClick={() => setPages((pressed) => pressed + 1)} className={`${ROW} transition hover:bg-panel`}>
+            <button type="button" data-name-row="first" onClick={() => setPages((pressed) => pressed + 1)} className={`${ROW} transition hover:bg-panel`}>
               <span className={`min-w-0 flex-1 ${NAME}`}>Show older</span>{' '}
               <span className="shrink-0 text-sub text-ink-2">{left.toLocaleString('en-AU')} more</span>
               <ChevronRight aria-hidden size={ICON.small} strokeWidth={ICON.stroke} className="shrink-0 text-ink-3" />

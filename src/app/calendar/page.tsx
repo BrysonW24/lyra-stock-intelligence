@@ -12,6 +12,7 @@ import { getDashboardData } from '@/lib/data';
 import { knownGroupName } from '@/lib/group-names';
 import { DEFAULT_DAY_ZONE, localDayIso } from '@/lib/local-day';
 import { savedZone } from '@/lib/local-day-server';
+import { readScanLines } from '@/lib/watch-lines';
 
 export const metadata = { title: 'Calendar' };
 // Applies to the statically-cacheable DEMO render only: configured deploys are
@@ -31,10 +32,15 @@ export default async function CalendarPage() {
     const days = daysUntil(eventInZone(event, zone ?? DEFAULT_DAY_ZONE).event.date, new Date(`${today}T00:00:00Z`));
     return days >= 0 && days < CALENDAR_WINDOW_DAYS;
   });
+  // The names the scan holds among those with a date: their 30-day lines are read after the page, never before it.
+  const dated = new Set(calendar.events.map((event) => event.ticker));
+  const named = data.unavailable || calendar.source !== 'live' ? [] : (data.signals ?? []).filter((signal) => !signal.sample && dated.has(signal.symbol));
   const lastRead = calendar.unavailable ? calendarLastReadLine(calendar.lastReadAt, now, zone) : null;
   const view = (partial: boolean) => (
     <CalendarView
       signals={data.signals}
+      mode={data.mode}
+      lines={named.length ? readScanLines({ ...data, signals: named }) : undefined}
       names={Object.fromEntries((data.tickers ?? []).map((ticker) => [ticker.symbol, { company: ticker.companyName, group: knownGroupName(ticker.category) }]))}
       ownSymbols={data.mode === 'demo' ? undefined : [...(data.portfolio ?? []), ...(data.watchlist ?? [])].map((item) => item.symbol)}
       holdingSymbols={data.mode === 'demo' ? undefined : data.portfolio?.map((item) => item.symbol)}
@@ -54,7 +60,7 @@ export default async function CalendarPage() {
 
   return (
     <AppShell data={data}>
-      <div className="grid min-w-0 grid-cols-1 gap-[12px] pb-28 xl:pb-6">
+      <div data-follows-text className="grid min-w-0 grid-cols-1 gap-[12px] pb-28 xl:pb-6">
         <PageHeader title="Calendar" sub="What is coming, by date" backHref="/" />
         {calendar.unavailable ? (
           <>

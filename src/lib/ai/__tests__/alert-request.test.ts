@@ -122,6 +122,16 @@ describe('what Lyra offers for it', () => {
     expect(say('Tell me if NVDA drops below $200').text).toContain('It is already below that, at US$172.30, so you would hear when it next crosses.');
   });
 
+  it('says a scanned name has no new price, never that it is not scanned', () => {
+    const late = [{ symbol: 'NVDA', companyName: 'NVIDIA', priceDay: '2026-12-08' }];
+    const reply = say('Tell me if NVDA drops below $150', { scanned: new Map([['AMD', 95]]), late });
+    expect(reply).toEqual({ text: 'Lyra has had no new price for NVDA since Tue 8 Dec.\nA price alert needs new prices to check.\nNothing was set.', symbol: null, offer: null });
+    expect(say('Tell me if NVDA drops below $150', { scanned: new Map(), late: [{ ...late[0]!, priceDay: null }] }).text).toContain('Lyra has no new price for NVDA.');
+    // One with a price from the last few days still has its row, so the alert is offered as before.
+    expect(say('Tell me if NVDA drops below $150', { late }).offer).toMatchObject({ symbol: 'NVDA', level: 150 });
+    expect(say('Tell me if CBA drops below $150', { late }).text).toContain('Lyra does not scan CBA.AX yet');
+  });
+
   it.each([
     ['Tell me if CBA drops below $150', undefined, 'Lyra does not scan CBA.AX yet'],
     ['Tell me if Alphabet drops below $150', undefined, 'I could not tell which share you mean by "Alphabet".'],
@@ -164,5 +174,14 @@ describe('what Lyra offers for it', () => {
   it('offers no card for a level that is already set', () => {
     const reply = say('Tell me if AMD drops below $80');
     expect(reply).toMatchObject({ offer: null, text: 'Your AMD alert is already set at US$80.00.' });
+  });
+
+  it('reads a very long run of marks once, and still knows the request in front of one', () => {
+    const marks = '.!?'.repeat(40_000);
+    const started = performance.now();
+    expect(alertRequest(`a${marks}a`)).toBeNull();
+    expect(alertRequest(`Tell me if AMD drops below $80${marks}`)).toEqual(alertRequest('Tell me if AMD drops below $80'));
+    expect(alertRequest('Tell me if AMD drops below $80')).not.toBeNull();
+    expect(performance.now() - started).toBeLessThan(1_000);
   });
 });

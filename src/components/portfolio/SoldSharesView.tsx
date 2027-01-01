@@ -1,5 +1,6 @@
 'use client';
 
+import { Sentences } from '@/components/Sentences';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { FileUp } from 'lucide-react';
 import { Action, EmptyState, ListCard, Notice, TextAction } from '@/components/ScreenKit';
@@ -25,6 +26,13 @@ function savedWhen(at: string): string {
   return `${writtenDay(localDayIso(when, deviceTimezone()))}, ${time}`;
 }
 
+const purchaseNote = {
+  both: ['No purchase record.', 'Excluded from gains and tax estimates.'],
+  cost: ['Cost not known.', 'Excluded from gains and tax estimates.'],
+  date: ['Purchase date missing.', 'Excluded from gains and tax estimates.'],
+  partial: ['Some purchase details are missing.', 'Only shares with a known cost and purchase date can count towards gains and tax estimates.'],
+};
+
 /** What was sold, at what price, and when. No figure is cut or broken over two lines. */
 function SaleWords({ sale }: { sale: SavedSale }) {
   return (
@@ -36,7 +44,7 @@ function SaleWords({ sale }: { sale: SavedSale }) {
       </span>
       <span className="block text-small text-ink-3">
         <span className="whitespace-nowrap">{writtenDay(sale.soldOn)}</span>
-        {sale.brokerage !== null && <> · <span className="whitespace-nowrap">{money(sale.brokerage, sale.currency)} brokerage</span></>}
+        {sale.brokerage !== null && <> · <span data-whole-line className="whitespace-nowrap">{money(sale.brokerage, sale.currency)} brokerage</span></>}
       </span>
     </span>
   );
@@ -117,7 +125,7 @@ export function SoldSharesView() {
   const them = asking && asking.sales.length > 1 ? 'them' : 'it';
 
   return (
-    <div data-sold-shares className="mx-auto max-w-[960px] space-y-3 pb-28 xl:pb-6">
+    <div data-sold-shares data-follows-text className="mx-auto max-w-[960px] space-y-3 pb-28 xl:pb-6">
       <PageHeader backHref="/portfolio" title="Shares you sold" sub={sales.length ? `${salesCount(sales.length)} saved` : undefined} />
 
       <div ref={start} tabIndex={-1} className="outline-none empty:hidden">
@@ -169,8 +177,11 @@ export function SoldSharesView() {
         <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
           <ListCard title="Newest first">
             {sales.map((sale) => (
-              <li key={sale.id} data-sale className={ROW}>
-                <SaleWords sale={sale} />
+              <li key={sale.id} data-sale data-name-row="first" className={ROW}>
+                <div className="min-w-0 flex-1">
+                  <SaleWords sale={sale} />
+                  {sale.missingPurchase && <p className="mt-1 text-small text-ink-2"><Sentences plain headline={purchaseNote[sale.missingPurchase][0]} lines={purchaseNote[sale.missingPurchase].slice(1)} /></p>}
+                </div>
                 <TextAction label="Remove" ariaLabel={`Remove ${shares(sale.shares)} ${sale.symbol} sold ${writtenDay(sale.soldOn)}`} disabled={busy} onClick={() => ask([sale], null)} />
               </li>
             ))}
@@ -178,7 +189,7 @@ export function SoldSharesView() {
           <div className="grid gap-3">
             <ListCard title="By import">
               {imports.map((from) => (
-                <li key={from.savedAt} data-import className={ROW}>
+                <li key={from.savedAt} data-import data-name-row="first" className={ROW}>
                   <span className="min-w-0 flex-1">
                     <b className="block text-body font-semibold text-ink">{savedWhen(from.savedAt)}</b>
                     <span className="block text-small text-ink-3">{[from.brokers, salesCount(from.sales.length)].filter(Boolean).join(' · ')}</span>
@@ -204,7 +215,7 @@ export function SoldSharesView() {
               {asking.sales.slice(0, NAMED).map((sale) => <li key={sale.id} className={ROW}><SaleWords sale={sale} /></li>)}
             </ul>
             {asking.sales.length > NAMED && <p className="text-sub text-ink-2">And {asking.sales.length - NAMED} more from this import.</p>}
-            <p className="text-sub text-ink-2">Your return on Portfolio stops counting {them}.</p>
+            <p className="text-sub text-ink-2">{asking.sales.every((sale) => sale.missingPurchase && sale.missingPurchase !== 'partial') ? `Gains and tax estimates are already excluded for these sales because purchase details are missing.` : `Your return on Portfolio stops counting ${them}.`}</p>
             <p className="text-sub text-ink-2">Your holdings do not change.</p>
             <p className="text-sub text-ink-2">To get {them} back later, import the file again.</p>
             <p className="text-small text-ink-3">Lyra keeps a record marked as removed until you delete your account.</p>

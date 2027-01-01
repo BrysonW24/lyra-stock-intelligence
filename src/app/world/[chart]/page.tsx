@@ -29,7 +29,7 @@ export default async function WorldChartPage({ params }: Props) {
   const failed = read.status === 'failed';
   return (
     <AppShell data={data}>
-      <div className="mx-auto max-w-3xl space-y-[12px] pb-28 xl:max-w-[1160px] xl:pb-6">
+      <div data-follows-text className="mx-auto max-w-3xl space-y-[12px] pb-28 xl:max-w-[1160px] xl:pb-6">
         <PageHeader title={facts.name} sub={failed ? 'Could not load' : facts.state === 'ok' && facts.day ? `${facts.group} · ${dayLabel(facts.day)}` : facts.group} backHref="/world" />
         {failed ? (
           <>

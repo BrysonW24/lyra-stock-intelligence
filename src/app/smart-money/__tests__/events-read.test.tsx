@@ -4,6 +4,7 @@ import { cleanup, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { sameCompany } from '@/lib/smart-money';
+import { getThemeCompanies } from '@/lib/world-radar';
 
 const read = vi.hoisted(() => ({ value: {} as unknown, mode: 'supabase', card: vi.fn() }));
 vi.mock('@/lib/smart-money-live', () => ({ fetchLiveSmartMoney: async () => read.value }));
@@ -33,7 +34,15 @@ describe('/smart-money with events', () => {
     // The second event's ticker is another company's: its score must not be borrowed.
     read.value = { status: 'extracted', readAt: READ_AT, items: [event('RKLB', 'Rocket Lab'), event('AMSC', 'Amaero Systems')] };
     render(await Page());
-    expect(read.card.mock.calls[0]![0]).toMatchObject({ live: true, groups: { RKLB: 'Semiconductors' }, scores: { RKLB: 82 }, readClock: '9pm' });
+    expect(read.card.mock.calls[0]![0]).toMatchObject({ live: true, groups: { RKLB: 'Semiconductors' }, scores: { RKLB: 82 }, readClock: '9pm', readAt: READ_AT, priced: ['RKLB'] });
+  });
+
+  it('prices a name outside the scan only where Lyra\'s research has the company the event names', async () => {
+    const known = getThemeCompanies().find(({ symbol }) => symbol !== 'RKLB' && symbol !== 'AMSC')!;
+    read.mode = 'supabase';
+    read.value = { status: 'extracted', readAt: READ_AT, since: '2026-12-16T10:00:00Z', items: [event(known.symbol, known.name), event('ZZZZ', 'Nobody Knows'), event('AMSC', 'Amaero Systems')] };
+    render(await Page());
+    expect(read.card.mock.calls[0]![0]).toMatchObject({ priced: [known.symbol], scores: {}, readFrom: '2026-12-16T10:00:00Z' });
   });
 
   it('never shows a sample scan\'s score beside a real event', async () => {
@@ -69,6 +78,7 @@ describe('sameCompany', () => {
     expect(screen.queryByText('events')).toBeNull();
     expect(read.card).not.toHaveBeenCalled();
     expect(screen.getByRole('heading', { name: 'Smart Money' })).toBeTruthy();
+    expect(document.querySelector('a[href="/"]'), 'a way back').not.toBeNull();
   });
 
   it('keeps Solo\'s own line, with nothing to retry, where this copy reads no news', async () => {

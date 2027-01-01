@@ -15,15 +15,15 @@ function opsChat(): { token: string; chat: string } | null {
 
 export const ownerAlertReady = (): boolean => opsChat() !== null;
 
-/** True only when Telegram said yes. Never throws, and never logs: the address holds the bot's token. */
-export async function sendOwnerAlert(text: string): Promise<boolean> {
+/** True only when Telegram said yes. Never throws, and never logs: the address holds the bot's token. `silent` makes no sound. */
+export async function sendOwnerAlert(text: string, silent = false): Promise<boolean> {
   const ops = opsChat();
   if (!ops) return false;
   try {
     const res = await fetch(`https://api.telegram.org/bot${ops.token}/sendMessage`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ chat_id: ops.chat, text }),
+      body: JSON.stringify({ chat_id: ops.chat, text, ...(silent ? { disable_notification: true } : {}) }),
       signal: AbortSignal.timeout(SEND_LIMIT_MS),
     });
     return res.ok;

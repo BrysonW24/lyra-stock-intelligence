@@ -24,7 +24,9 @@ beforeEach(() => {
   vi.stubEnv('UPSTASH_REDIS_REST_TOKEN', 'made-up');
   vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
     store.asked += 1;
-    const [command, key, value] = JSON.parse(String(init.body)) as string[];
+    const [command, key, value, ...more] = JSON.parse(String(init.body)) as string[];
+    // Reads asked for together go as one request (src/lib/cache.ts).
+    if (command === 'MGET') return Response.json({ result: [key, value, ...more].map((name) => store.kept.get(name) ?? null) });
     if (command === 'SET') store.kept.set(key, value);
     return Response.json({ result: command === 'GET' ? (store.kept.get(key) ?? null) : 'OK' });
   });

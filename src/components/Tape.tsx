@@ -42,7 +42,8 @@ function useTapeSize() {
   const loop = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState<{ loop: number; room: number } | null>(null);
 
-  useEffect(() => {
+  // Wait for the first real width before offering Pause. A short strip never moves.
+  useLayoutEffect(() => {
     const measure = () => {
       const width = loop.current?.getBoundingClientRect().width ?? 0;
       // The room without the hold button, which a tape that fits does not have.
@@ -130,7 +131,7 @@ export function Tape({ name, lead, items, kind, still = 'wrap', stack = false }:
   const wraps = still === 'wrap';
   const reduced = wraps ? `motion-reduce:flex motion-reduce:flex-wrap motion-reduce:gap-y-[4px] motion-reduce:overflow-visible ${NO_FADE}` : '';
   return (
-    <div ref={box} data-paused={paused || undefined} data-waits={away || touched || undefined} data-tape={name} className={`tape terminal-panel flex min-h-11 items-center overflow-hidden rounded-panel ${stack ? STACK.box : ''}`}>
+    <div ref={box} data-paused={paused || undefined} data-waits={size === null || away || touched || undefined} data-tape={name} className={`tape terminal-panel flex min-h-11 items-center overflow-hidden rounded-panel ${stack ? STACK.box : ''}`}>
       <span ref={leadBox} className={`flex shrink-0 items-center gap-1.5 pl-[16px] pr-[12px] ${stack ? STACK.lead : ''}`}>
         {lead}
       </span>
@@ -166,7 +167,7 @@ export function Tape({ name, lead, items, kind, still = 'wrap', stack = false }:
           ))}
         </div>
       </div>
-      {stands && !paused ? null : <TapePause name={name} paused={paused} onToggle={toggle} className={stack ? STACK.hold : ''} />}
+      {stands && !paused ? null : <TapePause name={name} paused={paused} onToggle={toggle} className={`${size === null ? 'invisible' : ''} ${stack ? STACK.hold : ''}`} />}
     </div>
   );
 }

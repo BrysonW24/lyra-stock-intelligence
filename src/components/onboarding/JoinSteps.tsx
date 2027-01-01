@@ -69,7 +69,7 @@ export function JoinSteps({ state, update, held: book, saved, account, busy, err
   return (
     <main ref={page} className="min-h-[100dvh] bg-[var(--lyra-ground)] text-ink">
       <fieldset disabled={busy} className="min-w-0">
-        <div data-setup-column className="mx-auto w-full max-w-[430px] px-4 pb-[max(24px,env(safe-area-inset-bottom))] pt-[max(10px,env(safe-area-inset-top))] lg:max-w-[1040px]">
+        <div data-setup-column data-follows-text className="mx-auto w-full max-w-[430px] px-4 pb-[max(24px,env(safe-area-inset-bottom))] pt-[max(10px,env(safe-area-inset-top))] lg:max-w-[1040px]">
           {at === LAST_AT ? (
             <JoinLast state={state} held={held} account={account} of={of} busy={busy} notice={notice} error={error} onBack={() => go(OWN_AT)} finish={finish} />
           ) : at === GOAL_AT ? (

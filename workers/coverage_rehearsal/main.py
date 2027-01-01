@@ -17,7 +17,7 @@ import time
 import urllib.parse
 import urllib.request
 from collections import Counter
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Any, Callable
 
 from workers.stock_scanner import added_names
@@ -25,7 +25,7 @@ from workers.stock_scanner.config import load_settings
 from workers.stock_scanner.logger import get_logger
 from workers.stock_scanner.market_data import create_provider
 from workers.stock_scanner.models import Candle, Ticker
-from workers.stock_scanner.ticker_health import unhealthy_reason
+from workers.stock_scanner.price_batch import market_session_reader
 
 LOGGER = get_logger("coverage_rehearsal")
 
@@ -113,19 +113,25 @@ class Recording:
         return self.candles
 
 
-def why_not(ticker: Ticker, seen: Recording, now: datetime) -> str:
+def why_not(ticker: Ticker, seen: Recording, now: datetime, market_session: Callable[[], date | None]) -> str:
     if seen.error:
         return f"Yahoo refused or failed ({seen.error})"
     if not seen.candles:
         return "Yahoo has no hourly prices"
     listings = seen.listings
-    reason = unhealthy_reason(ticker, seen.candles, listings.get(ticker.provider_symbol) if isinstance(listings, dict) else None, now) or ""
+    listing = listings.get(ticker.provider_symbol) if isinstance(listings, dict) else None
+    unhealthy, fault, behind = added_names.held_back(ticker, seen.candles, listing, now, market_session)
+    reason = unhealthy or ""
     if "calls it" in reason:
         return "Yahoo's name for it differs from ours"
     if "fund" in reason:
         return "the symbol is now a fund"
     if reason:
         return "no new price for over five trading days"
+    if fault:
+        return "its prices hold one that cannot be right"
+    if behind:
+        return "no new price since the market last traded"
     return "scoring failed" if added_names.last_skips.get("error") else "too little history"
 
 
@@ -135,9 +141,11 @@ def rehearse(
     """(one row a name, why it stopped early or None)."""
     now = now or datetime.now(timezone.utc)
     seen, rows, silent = Recording(provider), [], 0
+    # Asked of the provider itself: through `seen` it would replace the prices kept for the name being read.
+    market_session = market_session_reader(provider, lambda: now)
     for ticker in tickers:
         started = clock()
-        read = added_names.read_added_names(seen, settings, [ticker], now).get(ticker.symbol)
+        read = added_names.read_added_names(seen, settings, [ticker], now, market_session=market_session).get(ticker.symbol)
         row: dict[str, Any] = {"symbol": ticker.symbol, "seconds": clock() - started, "bars": len(seen.candles)}
         if seen.candles:
             volumes = [candle.volume or 0 for candle in seen.candles]
@@ -146,7 +154,7 @@ def rehearse(
         if read:
             row.update(score=float(read.signal.signal_score), status=read.signal.signal_status, volume_ratio=read.latest.volume_ratio)
         else:
-            row["why"] = why_not(ticker, seen, now)
+            row["why"] = why_not(ticker, seen, now, market_session)
         rows.append(row)
         if seen.error == RATE_LIMITED:
             return rows, "Yahoo said too many requests"

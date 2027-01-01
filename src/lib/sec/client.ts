@@ -1,8 +1,8 @@
 /**
  * The one way the web server asks SEC EDGAR for something outside company facts: the declared
  * User-Agent, requests started at least 150ms apart (SEC allows ten a second), one time budget for the
- * whole read, and a refusal (403 or 429) that ends it. Used by the Form 4 read (row 634) and the
- * filings list (row 524).
+ * whole read, and a refusal (403 or 429) that ends it and rests every read for ten minutes. Used by the
+ * Form 4 read (row 634) and the filings list (row 524).
  */
 import { cacheGet, cacheSet } from '@/lib/cache';
 import { env } from '@/lib/env';
@@ -14,6 +14,12 @@ const DEFAULT_USER_AGENT = 'Lyra research audit (contact: research@vivacityai.co
 const ALL_TICKERS_KEY = 'sec:tickers:all:v2';
 const TICKERS_KEEP_SECONDS = 7 * 86_400;
 const REQUEST_TIMEOUT_MS = 8_000;
+/**
+ * When SEC last refused, kept for every server. Without it each view of a page asked again while SEC was refusing. The
+ * company figures read (./read.ts) keeps and heeds the same note: SEC counts all of Lyra's requests as one caller's.
+ */
+const REFUSED_KEY = 'sec:refused:v1';
+const REST_SECONDS = 10 * 60;
 
 export const SPACING_MS = 150;
 
@@ -33,7 +39,10 @@ export interface SecGetter {
 export function secGetter({ fetchImpl = fetch, spacingMs = SPACING_MS, budgetMs = 6_000 }: SecGetterOptions = {}): SecGetter {
   const budget = AbortSignal.timeout(budgetMs);
   let nextStart = 0;
+  let resting: Promise<string | null> | null = null;
   const get = async (url: string, accept = 'application/json'): Promise<Response> => {
+    // Looked up once per read, so a read of many companies costs the store one question.
+    if (await (resting ??= cacheGet<string>(REFUSED_KEY))) throw new SecRefused('SEC refused in the last ten minutes');
     const start = Math.max(Date.now(), nextStart);
     nextStart = start + spacingMs;
     if (start > Date.now()) await new Promise((resolve) => setTimeout(resolve, start - Date.now()));
@@ -43,7 +52,12 @@ export function secGetter({ fetchImpl = fetch, spacingMs = SPACING_MS, budgetMs 
       cache: 'no-store',
       signal: AbortSignal.any([budget, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]),
     });
-    if (res.status === 403 || res.status === 429) throw new SecRefused(`SEC ${res.status}`);
+    if (res.status === 403 || res.status === 429) {
+      const now = new Date().toISOString();
+      resting = Promise.resolve(now);
+      await cacheSet(REFUSED_KEY, now, REST_SECONDS);
+      throw new SecRefused(`SEC ${res.status}`);
+    }
     return res;
   };
   return { get, budget };

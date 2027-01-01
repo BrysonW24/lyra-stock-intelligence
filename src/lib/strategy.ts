@@ -212,7 +212,7 @@ const AVERAGE: Partial<Record<keyof SignalRow, string>> = {
 };
 
 /** The bounds of a rule, whichever way it is written. null: open on that side. */
-function boundsOf(rule: StrategyRule): { low: number | null; high: number | null } {
+export function boundsOf(rule: StrategyRule): { low: number | null; high: number | null } {
   if (Array.isArray(rule.value)) return { low: rule.value[0] ?? null, high: rule.value[1] ?? null };
   const value = Number(rule.value);
   if (rule.operator === 'gt' || rule.operator === 'gte') return { low: value, high: null };

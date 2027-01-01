@@ -4,6 +4,8 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { MouseEvent, ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ChatWidget } from '@/components/chat/ChatWidget';
+import { SHARE_SWITCH } from '@/lib/ai/own-book-question';
+import { forgetOwner } from '@/lib/device-owner';
 
 const hoisted = vi.hoisted(() => ({ accounts: true, path: '/' }));
 vi.mock('@/lib/supabase/client', async (importOriginal) => ({
@@ -28,6 +30,7 @@ vi.mock('next/link', () => ({
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
   vi.useRealTimers();
   hoisted.accounts = true;
   hoisted.path = '/';
@@ -403,9 +406,17 @@ describe('the empty screen', () => {
     boot([], { authenticated: false });
     render(<ChatWidget open onClose={() => {}} />);
     const row = await screen.findByText('Include my portfolio');
-    expect(screen.getByText('Off: your portfolio stays on this device.')).toBeTruthy();
+    expect(screen.getByText('Off: your book stays on this device.')).toBeTruthy();
     const starters = screen.getByText('What moved the market today?').closest('ul')!;
     expect(starters.nextElementSibling?.contains(row)).toBe(true);
+  });
+
+  // Ask's own answer to "How is my portfolio doing?" names the switch, so the two names must stay one.
+  it("shows the switch by the name Ask's own answer gives it", async () => {
+    hoisted.accounts = false;
+    boot([], { authenticated: false });
+    render(<ChatWidget open onClose={() => {}} />);
+    expect(await screen.findByRole('switch', { name: SHARE_SWITCH })).toBeTruthy();
   });
 });
 
@@ -467,4 +478,135 @@ describe('Ask closes itself', () => {
     view.rerender(<ChatWidget open onClose={onClose} />);
     expect(onClose).toHaveBeenCalledTimes(2);
   });
+});
+
+it('does not let a foreign storage event reveal a changed same-owner saved list', async () => {
+  hoisted.accounts = false;
+  const key = 'lyra.savedPrompts.v1';
+  const first = 'Fictional question NOVA-TEST-73?';
+  const second = 'Fictional question ORBIT-TEST-91?';
+  const data: Record<string, string> = {};
+  Object.defineProperty(window, 'localStorage', { configurable: true, value: {
+    getItem: (name: string) => data[name] ?? null,
+    setItem: (name: string, value: string) => { data[name] = value; },
+    removeItem: (name: string) => { delete data[name]; },
+  } });
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ freeAvailable: true, authenticated: false })));
+  const view = render(<ChatWidget open onClose={() => {}} />);
+  await screen.findByPlaceholderText('Ask a question');
+  data[key] = JSON.stringify([first]);
+  fireEvent(window, new StorageEvent('storage', { key, newValue: data[key] }));
+  expect(screen.getByText(first)).toBeTruthy();
+  data[key] = JSON.stringify([first, second]);
+  fireEvent(window, new StorageEvent('storage', { key: 'lyra.savedPrompts.v1:account:other', newValue: '["Foreign"]' }));
+  expect(screen.queryByText(second)).toBeNull();
+  expect(screen.queryByText('Foreign')).toBeNull();
+  fireEvent(window, new StorageEvent('storage', { key, newValue: data[key] }));
+  expect(screen.getByText(second)).toBeTruthy();
+  view.unmount();
+});
+
+it('keeps a saved question through a failed storage read and removes the listener on close', async () => {
+  hoisted.accounts = false;
+  const key = 'lyra.savedPrompts.v1';
+  const prompt = 'Fictional saved question COMET-TEST-14?';
+  const data: Record<string, string> = {};
+  let blocked = false;
+  Object.defineProperty(window, 'localStorage', { configurable: true, value: {
+    getItem: (name: string) => { if (blocked) throw Error('read blocked'); return data[name] ?? null; },
+    setItem: (name: string, value: string) => { data[name] = value; },
+    removeItem: (name: string) => { delete data[name]; },
+  } });
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ freeAvailable: true, authenticated: false })));
+  const removed = vi.spyOn(window, 'removeEventListener');
+  const view = render(<ChatWidget open onClose={() => {}} />);
+  await screen.findByPlaceholderText('Ask a question');
+  data[key] = JSON.stringify([prompt]);
+  fireEvent(window, new StorageEvent('storage', { key, newValue: data[key] }));
+  expect(screen.getByText(prompt)).toBeTruthy();
+  blocked = true;
+  fireEvent(window, new StorageEvent('storage', { key, newValue: null }));
+  expect(screen.getByText(prompt)).toBeTruthy();
+  blocked = false;
+  view.rerender(<ChatWidget open={false} onClose={() => {}} />);
+  expect(removed).toHaveBeenCalledWith('storage', expect.any(Function));
+  expect(removed).toHaveBeenCalledWith('focus', expect.any(Function));
+  removed.mockRestore();
+  view.unmount();
+});
+
+it('restores a unique saved prompt while open and preserves it on a failed storage read', async () => {
+  hoisted.accounts = false;
+  const prompt = 'Fictional question about NOVA-TEST-73?';
+  const key = 'lyra.savedPrompts.v1';
+  const data: Record<string, string> = {};
+  let readFails = false;
+  Object.defineProperty(window, 'localStorage', { configurable: true, value: {
+    getItem: (name: string) => { if (readFails) throw Error('storage blocked'); return data[name] ?? null; },
+    setItem: (name: string, value: string) => { data[name] = value; },
+    removeItem: (name: string) => { delete data[name]; },
+  } });
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ freeAvailable: true, authenticated: false })));
+  const removed = vi.spyOn(window, 'removeEventListener');
+  const view = render(<ChatWidget open onClose={() => {}} />);
+  await screen.findByPlaceholderText('Ask a question');
+  expect(screen.queryByText(prompt)).toBeNull();
+  data[key] = JSON.stringify([prompt]);
+  fireEvent(window, new StorageEvent('storage', { key, newValue: data[key] }));
+  expect(screen.getByText(prompt)).toBeTruthy();
+  fireEvent(window, new StorageEvent('storage', { key: 'lyra.savedPrompts.v1:account:other', newValue: '["Private"]' }));
+  expect(screen.queryByText('Private')).toBeNull();
+  readFails = true;
+  fireEvent(window, new StorageEvent('storage', { key, newValue: null }));
+  expect(screen.getByText(prompt)).toBeTruthy();
+  view.unmount();
+  expect(removed).toHaveBeenCalledWith('storage', expect.any(Function));
+  removed.mockRestore();
+});
+
+it('recovers a same-owner saved question on focus after a missed storage event', async () => {
+  hoisted.accounts = false;
+  const key = 'lyra.savedPrompts.v1';
+  const first = 'Fictional question NOVA-TEST-73?';
+  const second = 'Fictional question ORBIT-TEST-91?';
+  const data: Record<string, string> = { [key]: JSON.stringify([first]) };
+  Object.defineProperty(window, 'localStorage', { configurable: true, value: {
+    getItem: (name: string) => data[name] ?? null,
+    setItem: (name: string, value: string) => { data[name] = value; },
+    removeItem: (name: string) => { delete data[name]; },
+  } });
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ freeAvailable: true, authenticated: false })));
+  const view = render(<ChatWidget open onClose={() => {}} />);
+  await screen.findByPlaceholderText('Ask a question');
+  expect(screen.getByText(first)).toBeTruthy();
+  data[key] = JSON.stringify([first, second]);
+  expect(screen.queryByText(second)).toBeNull();
+  fireEvent.focus(window);
+  expect(screen.getByText(second)).toBeTruthy();
+  view.unmount();
+});
+
+// The identity switch uses the same saved-sign-in cookie shape as device-owner.test.ts.
+it('does not copy a saved question into a second account on a same-tab save click', async () => {
+  vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://x.supabase.co');
+  const cookie = (id: string) => {
+    const user = { id, email: `${id}@example.test` };
+    document.cookie = `sb-x-auth-token=base64-${Buffer.from(JSON.stringify({ access_token: 'a.b.c', user })).toString('base64url')}; path=/`;
+  };
+  boot([]);
+  const data: Record<string, string> = { 'lyra.savedPrompts.v1:account:first': JSON.stringify(['First earlier question?']) };
+  Object.defineProperty(window, 'localStorage', { configurable: true, value: {
+    getItem: (key: string) => data[key] ?? null,
+    setItem: (key: string, value: string) => { data[key] = value; },
+    removeItem: (key: string) => { delete data[key]; },
+  } });
+  cookie('first');
+  forgetOwner();
+  await ask('How is ADBE?');
+  await screen.findByText('Noted.');
+  fireEvent.click(screen.getByText('How is ADBE?').closest('button')!);
+  cookie('second'); // Same tab: no storage or focus event before the next click.
+  fireEvent.click(screen.getByText('Save question', { selector: 'button' }));
+  expect(data['lyra.savedPrompts.v1:account:second']).toBeUndefined();
+  expect(JSON.parse(data['lyra.savedPrompts.v1:account:first'])).toEqual(['First earlier question?']);
 });

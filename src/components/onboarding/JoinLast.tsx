@@ -8,6 +8,7 @@ import { ChartOutline } from '@/components/ScreenKitCharts';
 import { formatShares } from '@/lib/format';
 import { handOver } from '@/lib/hand-over';
 import { moveWithDay } from '@/lib/home-words';
+import { pricedRowWords } from '@/lib/mark-price';
 import { moneyNamed, wholeMoneyNamed } from '@/lib/money-named';
 import type { OnboardingState } from '@/lib/onboarding';
 import { CHANGE_SETUP_HREF, FINISH_SETUP_HREF } from '@/lib/onboarding-beat';
@@ -40,7 +41,7 @@ const sharesOf = (lots: PortfolioHolding[]) => {
 };
 
 /** What a book with no purchase day can still say: what it has made so far. Nothing where any part of it is not known. */
-function SoFar({ rows }: { rows: PortfolioHolding[] }) {
+function SoFar({ rows, from }: { rows: PortfolioHolding[]; from: string | null }) {
   const book = bookTotals(rows, null);
   const known = new Set(rows.map(currencyOf)).size === 1 && rows.every((row) => hasCost(row) && !row.splitUnclear && !row.splitCheck) && Number.isFinite(book.pnl) && Number.isFinite(book.pnlPct);
   const gain = `${book.pnl > 0 ? '+' : ''}${wholeMoneyNamed(book.pnl, book.currency)}`;
@@ -65,6 +66,7 @@ function SoFar({ rows }: { rows: PortfolioHolding[] }) {
           );
         })}
       </ul>
+      {from ? <p className="pb-[12px] pt-[6px] text-small leading-[1.4] text-ink-3">{from}.</p> : null}
     </section>
   );
 }
@@ -95,6 +97,8 @@ export function JoinLast({ state, held, account, of, busy, notice, error, onBack
   /** Not in the book yet. Null while the book has not been read: then neither is claimed. */
   const unsaved = held ? names.filter((symbol) => !held.has(symbol)) : null;
   const rows = read?.rows ?? null;
+  /** Where every price drawn here is from, and each exchange's day: a row whose shares cannot be counted still shows one. Null while none has a price. */
+  const from = rows ? pricedRowWords(rows.filter((row) => Number.isFinite(row.currentPrice)), undefined, 'Prices') : null;
   const unpriced = rows ? byName(rows).filter(([row]) => !Number.isFinite(row.currentPrice)).map(([row]) => row.symbol) : [];
   const undated = lots.filter(({ purchaseDate }) => !purchaseDate).map(({ symbol }) => symbol);
   // Only a name held as one lot has a form with a day in it.
@@ -115,7 +119,7 @@ export function JoinLast({ state, held, account, of, busy, notice, error, onBack
           headline={`No price for ${unpriced.length > 3 ? `${unpriced.length} holdings` : unpriced.join(', ')} yet`}
           lines={['Your line starts when every price is read.']}
         />
-        <ListCard label="Your holdings">
+        <ListCard label="Your holdings" foot={from ? [`${from}.`] : undefined}>
           {byName(rows).map((held) => {
             const [row] = held;
             const priced = Number.isFinite(row.currentPrice);
@@ -132,7 +136,7 @@ export function JoinLast({ state, held, account, of, busy, notice, error, onBack
         </ListCard>
       </div>
     ) : lined ? <AgainstIndexCard holdings={rows} account={account} plain onDrawn={setDrawn} />
-    : <SoFar rows={rows} />;
+    : <SoFar rows={rows} from={from} />;
 
   const title = count > 0 ? (lined && drawn ? 'Your line is ready' : unsaved?.length === 0 ? holdingsIn(count) : holdingsNamed(count)) : held?.size ? holdingsIn(held.size) : 'You are set up';
   return (

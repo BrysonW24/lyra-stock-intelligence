@@ -18,7 +18,7 @@ const SHAPE_FILL = { up: 'fill-positive', flat: 'fill-ink-3', down: 'fill-negati
  */
 export function TrendTiles({ tiles, label, frame }: { tiles: TrendTile[]; label: string; frame?: string }) {
   return (
-    <ul aria-label={label} className="grid grid-cols-[repeat(auto-fill,minmax(74px,1fr))] gap-[4px]">
+    <ul data-trend-tiles aria-label={label} className="grid grid-cols-[repeat(auto-fill,minmax(74px,1fr))] gap-[4px]">
       {tiles.map(({ id, short, name, mark, why }) => (
         <li key={id} className="min-w-0">
           <Link
@@ -29,13 +29,13 @@ export function TrendTiles({ tiles, label, frame }: { tiles: TrendTile[]; label:
             data-mark={mark ?? 'none'}
             className={`grid min-h-[44px] content-between rounded-[6px] py-[4px] pl-[4px] pr-[3px] text-small font-medium transition hover:opacity-80 ${mark ? `${FILL[mark]} text-ink` : 'border border-dashed border-line-strong text-ink-3'}`}
           >
-            <span className="truncate">{short}</span>
+            <span data-whole-line className="truncate">{short}</span>
             {mark ? (
               <svg aria-hidden viewBox="0 0 10 10" className={`h-[10px] w-[10px] ${SHAPE_FILL[mark]}`}>
                 <path d={SHAPE[mark]} />
               </svg>
             ) : (
-              <span className="truncate">{why}</span>
+              <span data-whole-line className="truncate">{why}</span>
             )}
           </Link>
         </li>
