@@ -6,7 +6,7 @@ import { Action, EmptyState, ListCard, Notice, PlainRow, SampleTag, SourceLine }
 import { PageHeader } from '@/components/ScreenKitForms';
 import { EvidenceTimeline } from '@/components/research/EvidenceTimeline';
 import { TryAgain } from '@/components/TryAgain';
-import { QuestionRow, SOURCES } from '@/components/research/QuestionRow';
+import { QuestionRow, sourcesFor } from '@/components/research/QuestionRow';
 import { SaveQuestionSheet } from '@/components/research/QuestionSheets';
 import { figuresOf, lookWords, questionHref, UNDER_LIMIT } from '@/components/research/question-words';
 import type { CurrentSnapshot } from '@/components/research/ResearchQueueView';
@@ -14,6 +14,7 @@ import { howItWorks } from '@/lib/how-it-works-links';
 import { localDayIso, noYear } from '@/lib/local-day';
 import { crossedOnes, newOnes, OUTCOME_WORDS, tickerNow, type ResearchQuestion } from '@/lib/research-questions';
 import { useEvidence, useLimits, useQuestions } from '@/lib/use-research-questions';
+import type { DashboardData } from '@/types/scanner';
 
 const Outline = () => (
   <div aria-hidden data-questions-outline className="terminal-panel grid gap-[12px] rounded-panel p-[16px]">
@@ -38,7 +39,7 @@ const EXAMPLE: ResearchQuestion = {
 const EXAMPLE_END = new Date('2026-12-31T01:00:00Z');
 
 /** Saved, the Questions side (frame 1), with the archive one tap down. `current` is null when the scan was not read. */
-export function QuestionsList({ current }: { current: Record<string, CurrentSnapshot> | null }) {
+export function QuestionsList({ current, mode }: { current: Record<string, CurrentSnapshot> | null; mode: DashboardData['mode'] }) {
   const router = useRouter();
   const read = useQuestions();
   const { looks, looking, keeps, again } = useEvidence(read);
@@ -75,7 +76,7 @@ export function QuestionsList({ current }: { current: Record<string, CurrentSnap
           action={<Action wide onClick={() => setSaving(true)}>Save a question</Action>}
         />
         {archive}
-        <SourceLine lines={SOURCES} href={howItWorks('watchlistPortfolio')} />
+        <SourceLine lines={sourcesFor(mode)} href={howItWorks('watchlistPortfolio')} />
         {save}
       </>
     );
@@ -117,7 +118,7 @@ export function QuestionsList({ current }: { current: Record<string, CurrentSnap
       </ListCard>
       <Action wide onClick={() => setSaving(true)}>Save a question</Action>
       {archive}
-      <SourceLine lines={SOURCES} href={howItWorks('watchlistPortfolio')} />
+      <SourceLine lines={sourcesFor(mode)} href={howItWorks('watchlistPortfolio')} />
       {save}
     </>
   );

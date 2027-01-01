@@ -7,7 +7,7 @@ import { ConfirmSheet, PageHeader, Segmented } from '@/components/ScreenKitForms
 import { TickerLogo } from '@/components/TickerLogo';
 import { EvidenceTimeline, countWords, sideWords } from '@/components/research/EvidenceTimeline';
 import { ArchiveQuestionSheet, EditQuestionSheet, limitWords } from '@/components/research/QuestionSheets';
-import { SOURCES } from '@/components/research/QuestionRow';
+import { sourcesFor } from '@/components/research/QuestionRow';
 import { NotRead } from '@/components/research/QuestionsList';
 import { figuresOf, listed, lookWords, stampDay } from '@/components/research/question-words';
 import type { CurrentSnapshot } from '@/components/research/ResearchQueueView';
@@ -24,6 +24,7 @@ import {
 import { splitFactorSince } from '@/lib/saved-price-since';
 import { tradeCurrency } from '@/lib/symbols';
 import { readPrices, useEvidence, useQuestions, useScoreDays, type Prices } from '@/lib/use-research-questions';
+import type { DashboardData } from '@/types/scanner';
 
 const PANEL = 'terminal-panel rounded-panel p-[16px]';
 const SIDES = (Object.keys(SIDE_WORDS) as Side[]).map((value) => ({ value, label: SIDE_WORDS[value] }));
@@ -135,6 +136,15 @@ function LimitRow({ limit, symbol, now, checked, reading, factor, gone, wholeTim
   );
 }
 
+/** How a limit stood when its question was archived. A price is held to its limit only when share splits were read, as both must be in the same shares. */
+function endedAs(limit: Limit, then: Figures, factor: number | null): string {
+  if (limit.kind === 'own') return 'Yours';
+  if (limit.hit) return `Happened ${noYear(limit.hit.day)}`;
+  const at = limit.kind === 'price' ? then.price : then.score;
+  if (at === undefined || at >= (limit.kind === 'price' ? limit.under / (factor ?? 1) : limit.under)) return 'Not seen';
+  return limit.kind === 'price' && factor === null ? 'Not checked' : 'Under it then';
+}
+
 const Outline = () => (
   <div aria-hidden data-question-outline className={`${PANEL} grid gap-[12px]`}>
     <span className="h-[20px] w-[70%] rounded-control bg-well" />
@@ -143,7 +153,7 @@ const Outline = () => (
   </div>
 );
 
-export function QuestionRecord({ id, current, unavailable }: { id: string; current: Record<string, CurrentSnapshot>; unavailable: boolean }) {
+export function QuestionRecord({ id, current, mode, unavailable }: { id: string; current: Record<string, CurrentSnapshot>; mode: DashboardData['mode']; unavailable: boolean }) {
   const read = useQuestions();
   const item = read?.items.find((one) => one.id === id);
   if (read === null) return <><PageHeader title="Your question" backHref="/saved?show=questions" /><Outline /></>;
@@ -157,10 +167,10 @@ export function QuestionRecord({ id, current, unavailable }: { id: string; curre
       </>
     );
   }
-  return <Opened key={item.id} item={item} state={read} current={current} unavailable={unavailable} />;
+  return <Opened key={item.id} item={item} state={read} current={current} mode={mode} unavailable={unavailable} />;
 }
 
-function Opened({ item, state, current, unavailable }: { item: ResearchQuestion; state: NonNullable<ReturnType<typeof useQuestions>>; current: Record<string, CurrentSnapshot>; unavailable: boolean }) {
+function Opened({ item, state, current, mode, unavailable }: { item: ResearchQuestion; state: NonNullable<ReturnType<typeof useQuestions>>; current: Record<string, CurrentSnapshot>; mode: DashboardData['mode']; unavailable: boolean }) {
   const router = useRouter();
   const closed = item.closed;
   const symbol = tickerNow(item.symbol);
@@ -322,7 +332,7 @@ function Opened({ item, state, current, unavailable }: { item: ResearchQuestion;
           {closed && limits.length > 0 ? (
             <div className="order-3 min-w-0 lg:order-none">
               <ListCard title="What would have weakened it">
-                {limits.map((limit, index) => <PlainRow key={index} name={limitWords(limit, shown)} value={limit.kind === 'own' ? 'Yours' : limit.hit ? `Happened ${noYear(limit.hit.day)}` : 'Not seen'} />)}
+                {limits.map((limit, index) => <PlainRow key={index} name={limitWords(limit, shown)} value={endedAs(limit, now, factor)} />)}
               </ListCard>
             </div>
           ) : null}
@@ -347,7 +357,7 @@ function Opened({ item, state, current, unavailable }: { item: ResearchQuestion;
           </div>
         </div>
       </div>
-      <SourceLine lines={closed ? [{ text: `Kept as it stood on ${nowLabel}.` }, { text: 'Nothing new is added here.' }] : SOURCES} href={howItWorks('watchlistPortfolio')} />
+      <SourceLine lines={closed ? [{ text: `Kept as it stood on ${nowLabel}.` }, { text: 'Nothing new is added here.' }] : sourcesFor(mode)} href={howItWorks('watchlistPortfolio')} />
 
       {closed ? (
         <ConfirmSheet
