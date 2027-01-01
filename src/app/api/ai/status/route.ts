@@ -13,7 +13,10 @@ export const dynamic = 'force-dynamic';
 
 type Client = NonNullable<Awaited<ReturnType<typeof createSupabaseServerClient>>>;
 
-/** A stop or a target above nothing, which is what Ask is given as one (`positive` in src/lib/ai/context-card.ts). */
+/**
+ * A stop or a target above nothing, on a holding of more than no shares: what Ask is given as one (`positive`, and the
+ * rows it keeps, in src/lib/ai/context-card.ts). A level on a row Ask never reads is no reason to offer the question.
+ */
 const HAS_PLAN = 'stop_loss_price.gt.0,take_profit_price.gt.0';
 
 /**
@@ -23,7 +26,7 @@ const HAS_PLAN = 'stop_loss_price.gt.0,take_profit_price.gt.0';
 async function hasAny(supabase: Client, table: 'watchlist_items' | 'portfolio_positions', userId: string, plan = false): Promise<boolean | undefined> {
   try {
     const rows = supabase.from(table).select('id', { count: 'exact', head: true }).eq('user_id', userId).eq('is_active', true);
-    const { count, error } = await (plan ? rows.or(HAS_PLAN) : rows);
+    const { count, error } = await (plan ? rows.gt('quantity', 0).or(HAS_PLAN) : rows);
     return error || count === null ? undefined : count > 0;
   } catch {
     return undefined;

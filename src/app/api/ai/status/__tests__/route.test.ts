@@ -214,6 +214,10 @@ describe('GET /api/ai/status', () => {
                 filters[column] = value;
                 return query;
               },
+              gt(column: string, value: unknown) {
+                filters[`${column} above`] = value;
+                return query;
+              },
               or(either: string) {
                 filters.or = either;
                 return query;
@@ -239,8 +243,8 @@ describe('GET /api/ai/status', () => {
       expect(reads).toEqual([
         { table: 'watchlist_items', filters: own },
         { table: 'portfolio_positions', filters: own },
-        // A stop or a target above nothing, as Ask itself counts one.
-        { table: 'portfolio_positions', filters: { ...own, or: 'stop_loss_price.gt.0,take_profit_price.gt.0' } },
+        // A stop or a target above nothing, on a row of more than no shares: as Ask itself counts one.
+        { table: 'portfolio_positions', filters: { ...own, 'quantity above': 0, or: 'stop_loss_price.gt.0,take_profit_price.gt.0' } },
       ].map((read) => ({ ...read, options: { count: 'exact', head: true } })));
     });
 
