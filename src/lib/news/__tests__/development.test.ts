@@ -45,8 +45,6 @@ it('replays the twenty checked destinations through the feed adapter', () => {
     expect(story({ source: 'Yahoo', source_domain: outletHost, url: sourceUrl })).toMatchObject({ opensAt: outlet, sourceUrl });
   }
 });
-  }
-});
 
 it('orders actual metadata separately from the report and the observed edit', () => {
   const row = story({ payload: { event_at: '2026-11-10T15:03:00Z', publisher_updated_at: '2026-11-11T20:00:00Z',
