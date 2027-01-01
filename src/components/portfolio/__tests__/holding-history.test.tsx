@@ -71,6 +71,8 @@ describe('the way in', () => {
 
   it('says when the last entry was and how many there are, and opens the company’s history', async () => {
     const onOpen = await row(true);
+    // The row says it is reading until the answer is in, so the count is waited for.
+    expect(await screen.findByText('4 entries')).toBeTruthy();
     const button = screen.getByRole('button', { name: /History of NVDA/ });
     expect(button.textContent).toContain('Last one 20 May');
     expect(button.textContent).toContain('4 entries');

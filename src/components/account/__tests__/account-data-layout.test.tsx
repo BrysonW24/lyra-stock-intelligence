@@ -173,7 +173,8 @@ describe('Data and privacy layout', () => {
     }));
     await page();
     const toggle = () => screen.getByRole('switch', { name: 'Keep what I open, search and ask' });
-    fireEvent.click(toggle());
+    // No switch is drawn until the setting is read, so it is waited for.
+    fireEvent.click(await screen.findByRole('switch', { name: 'Keep what I open, search and ask' }));
     const alert = await screen.findByRole('alert');
     expect(alert.textContent?.replace(/\s+/g, ' ')).toBe('Not saved Check your connection and try again.');
     expect(toggle().getAttribute('aria-checked')).toBe('true');
