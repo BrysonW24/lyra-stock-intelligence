@@ -322,6 +322,19 @@ Generated from [release entries](src/lib/version.ts). See the [changelog](CHANGE
 ```text
 BUILD    DATE        FEATURE THEME
 -------  ----------  ----------------------------------------------------------------------
+0.1278.12  2027-01-01  Practice alerts: a fault that stopped the site from building is mended
+0.1278.11  2027-01-01  Ask gives the ABS and RBA dates the Calendar page shows
+0.1278.10  2027-01-01  Insider filings of foreign companies are read
+0.1278.9  2027-01-01  Theme evidence for nearly every company
+0.1278.8  2027-01-01  Prices stay whole at the largest text size
+0.1278.7  2027-01-01  Ask ranks companies when you ask in everyday words
+0.1278.6  2027-01-01  More ranked companies get a government contract figure
+0.1278.5  2027-01-01  Today in the market leads with the latest session
+0.1278.4  2027-01-01  A stopped scan is noticed sooner
+0.1278.3  2027-01-01  Portfolio says where a score is, and after tax can read the rates again
+0.1278.2  2027-01-01  One day's move is one figure everywhere
+0.1278.1  2027-01-01  Ask on Solo no longer says what an index did
+0.1278.0  2027-01-01  Supply records say what was supplied
 0.1277.4  2027-01-01  Share splits in practice trading
 0.1277.3  2027-01-01  Filter and sort is at the top of Today's scan
 0.1277.2  2027-01-01  Watchlist says when a score rule was last checked
@@ -2690,7 +2703,7 @@ BUILD    DATE        FEATURE THEME
 0.2.0    2026-06-12  Thematic intelligence + research platform
 0.1.0    2026-06-08  Initial release
 
-(2367 builds - full per-build highlights in CHANGELOG.md and in-app /whats-new)
+(2380 builds - full per-build highlights in CHANGELOG.md and in-app /whats-new)
 ```
 <!-- BUILD-HISTORY:END -->
 
