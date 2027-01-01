@@ -168,6 +168,7 @@ export function signalsForStory(data: DashboardData): StorySignal[] {
     // A daily row's time is when Lyra read it; a stored scan's is its price's own.
     readAt: s.scoredDay ? s.lastUpdated : null,
     dataSource: s.sample || data.mode === 'demo' ? 'sample' : 'live',
+    ...(s.late ? { late: true as const } : {}),
   }));
 }
 

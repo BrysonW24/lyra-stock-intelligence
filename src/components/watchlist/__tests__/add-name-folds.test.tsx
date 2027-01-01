@@ -52,6 +52,14 @@ describe('the add form', () => {
     expect(formShown()).toBe(true);
   });
 
+  it('stays open for a first name added after the last one was removed', () => {
+    const { rerender } = render(<AddName names={1} />);
+    expect(formShown()).toBe(false);
+    rerender(<AddName names={0} />);
+    rerender(<AddName names={1} />);
+    expect(formShown()).toBe(true);
+  });
+
   it('on this device folds by the saved list, and opens again when the last name goes', () => {
     addLocalWatchItem({ symbol: 'AMD' });
     render(<AddName />);

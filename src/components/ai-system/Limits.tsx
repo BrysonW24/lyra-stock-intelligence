@@ -17,7 +17,7 @@ export function Limits({ items }: { items: Item[] }) {
   return lists.map(([label, some]) => (
     <section key={label} aria-label={label} className="grid gap-[8px]">
       <h2 className={kitLabelClass}>{label}</h2>
-      <ul className="grid gap-[8px] lg:grid-cols-3 lg:gap-[12px]">
+      <ul data-stack className="grid gap-[8px] lg:grid-cols-3 lg:gap-[12px]">
         {some.map((item) => {
           const Icon = PICTURE[item.id] ?? Ban;
           return (

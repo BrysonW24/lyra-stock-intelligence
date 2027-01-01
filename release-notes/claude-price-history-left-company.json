@@ -1,0 +1,7 @@
+{
+  "title": "Saved prices say when a company that left has gaps",
+  "highlights": [
+    "Lyra keeps each company's daily closing price to test its ranking. When a company had been bought and the price source no longer had its older days, those days were not counted as missing. They are now, and Lyra asks for them again."
+  ],
+  "bump": "patch"
+}

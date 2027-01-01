@@ -2,6 +2,7 @@ import { createServerClient } from '@supabase/ssr';
 import { createClient } from '@supabase/supabase-js';
 import { cookies } from 'next/headers';
 import { cache } from 'react';
+import { fetchWithReadLimit } from './read-limit';
 
 /**
  * Catch the silent split where the worker fills the DB (unprefixed SUPABASE_URL set) but the
@@ -77,6 +78,7 @@ function askingOnce(client: ReadersClient, page: PageShare): ReadersClient {
 
 function readersClient(url: string, key: string, cookieStore: Awaited<ReturnType<typeof cookies>>) {
   return createServerClient(url, key, {
+    global: { fetch: fetchWithReadLimit },
     cookies: {
       getAll() {
         return cookieStore.getAll();
@@ -102,7 +104,7 @@ export function createSupabasePublicClient() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   if (!url || !key) return null;
-  return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+  return createClient(url, key, { global: { fetch: fetchWithReadLimit }, auth: { persistSession: false, autoRefreshToken: false } });
 }
 
 /** Convenience: the current authenticated user (or null). */

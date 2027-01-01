@@ -407,7 +407,7 @@ export function JoinOwn({ state, update, held, saved, account, step, of, busy, n
                       {held?.has(symbol) ? (
                         <p className="text-sub text-ink-2"><Sentences plain headline="Already held." lines={['Your saved figures will stay as they are.']} /></p>
                       ) : (
-                        <div className="grid grid-cols-2 items-start gap-[12px]">
+                        <div data-stack className="grid grid-cols-2 items-start gap-[12px]">
                           <TextField label="Shares" input={{ 'aria-label': `Shares of ${symbol}` }} inputMode="decimal" value={amount('quantity')} onChange={(raw) => edit(symbol, 'quantity', raw)} error={wrong('quantity')} />
                           <TextField label="Average price paid" input={{ 'aria-label': `Average price paid for ${symbol}` }} inputMode="decimal" placeholder={currency} value={amount('averageBuyPrice')} onChange={(raw) => edit(symbol, 'averageBuyPrice', raw)} error={wrong('averageBuyPrice')} />
                         </div>

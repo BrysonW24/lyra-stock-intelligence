@@ -68,7 +68,10 @@ function Tile({ figure, label, tone, onOpen }: { figure: number; label: string; 
   const inside = (
     <>
       <span className={`block font-mono text-title font-bold tracking-[-0.01em] tabular-nums ${tone}`}>{figure}</span>{' '}
-      <span className="block text-small text-ink-3">{label}</span>
+      <span className="flex items-center gap-[4px] text-small text-ink-3">
+        {label}
+        {onOpen ? <ChevronRight aria-hidden size={ICON.small} strokeWidth={ICON.stroke} className="shrink-0" /> : null}
+      </span>
     </>
   );
   const look = 'terminal-panel min-h-11 min-w-0 rounded-card p-[12px] text-left';

@@ -1,7 +1,0 @@
-{
-  "title": "A holding's score line respects a missed trading day",
-  "highlights": [
-    "When there is no score for the trading day before, the line under a holding now says it is not compared. It used to say the score was rising or slipping."
-  ],
-  "bump": "patch"
-}

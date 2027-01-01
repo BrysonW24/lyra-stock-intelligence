@@ -45,6 +45,12 @@ export const WIN_THRESHOLD_PCT = 0.3;
  */
 export const MIN_SAMPLE_FOR_CONFIDENCE = 20;
 
+/**
+ * Where the last measured record is kept (api/track-record keeps it there for 30 days). A page that only wants the
+ * verdict reads this copy and never measures. v4: kept with `measuredAt`. v5: `proof` is kept beside it.
+ */
+export const TRACK_RECORD_KEPT = 'track-record:v5';
+
 const RETURN_FIELD: Record<Horizon, keyof OutcomeRow> = {
   '1d': 'return_1d',
   '5d': 'return_5d',

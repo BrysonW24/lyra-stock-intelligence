@@ -197,6 +197,7 @@ export const CLEAR_LOCAL_REMOVES = [
   'Your holdings',
   'Your watchlist',
   'Your plan for each holding',
+  'Practice trades kept on this device',
   'Your trade log and the reasons you wrote',
   'Your profile (name, email, currency, region)',
   'Your PIN lock',
@@ -226,6 +227,8 @@ const LOCAL_COPY_KEYS: Readonly<Record<string, 'all' | readonly string[]>> = {
   'lyra.holding.plans': 'all',
   'lyra.trades.logs': 'all',
   'lyra.trade.reasons': 'all',
+  // Practice trades on a site with no accounts (src/lib/practice-on-device.ts).
+  'lyra.practice.book': 'all',
   'lyra.changes': 'all',
   'lyra.recent.tickers.v1': 'all',
   'lyra.recent.off': 'all',

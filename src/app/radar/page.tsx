@@ -1,5 +1,6 @@
 import { AppShell } from '@/components/AppShell';
 import { RadarList } from '@/components/radar/RadarList';
+import { cacheGet } from '@/lib/cache';
 import { getDashboardData } from '@/lib/data';
 import { themesOf } from '@/lib/emerging-winner/themes';
 import { groupsBySymbol } from '@/lib/group-names';
@@ -10,6 +11,9 @@ import { readScanLines } from '@/lib/watch-lines';
 import { scanWords, stockDots } from '@/lib/market/stock-dots';
 import { scanAge } from '@/lib/scan-freshness';
 import { parseScoreBand } from '@/lib/score-bands';
+import type { ScoreTest } from '@/lib/score-test';
+import { fundLine } from '@/lib/score-verdict';
+import { TRACK_RECORD_KEPT } from '@/lib/track-record';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 
 export const metadata = { title: "Today's scan" };
@@ -19,7 +23,9 @@ const sydneyDay = (at: Date) => at.toLocaleDateString('en-CA', { timeZone: 'Aust
 
 export default async function RadarPage({ searchParams }: { searchParams: Promise<{ show?: string; band?: string }> }) {
   const { show, band } = await searchParams;
-  const data = await getDashboardData();
+  // The last measured record, from where Track Record keeps it: one small read beside the page's own, which never
+  // measures. With no copy there is no line under the count.
+  const [data, kept] = await Promise.all([getDashboardData(), cacheGet<{ scoreTest?: ScoreTest | null }>(TRACK_RECORD_KEPT)]);
   // A name with no new price leaves the ranking, and everything counted from it, and is listed under it.
   const ranked = data.signals.filter((signal) => !signal.late);
   const scanned = new Set(ranked.map((signal) => signal.symbol));
@@ -66,6 +72,8 @@ export default async function RadarPage({ searchParams }: { searchParams: Promis
           portfolioSymbols={data.portfolio.map((holding) => holding.symbol)}
           watchlistSymbols={data.watchlist.map((item) => item.symbol)}
           solo={data.mode !== 'supabase'}
+          // How past Strong setups did against the fund, only once the test holds a real result (v4-18).
+          fund={data.mode === 'supabase' ? fundLine(kept?.scoreTest) : null}
           mode={data.mode}
           unavailable={data.unavailable === true}
           readAt={readAt}

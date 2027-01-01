@@ -1,0 +1,7 @@
+{
+  "title": "A level you just moved is heard in the same hour",
+  "highlights": [
+    "If you move a price level part way through an hour, just after an alert about the old one, Lyra now tells you when that hour closes at or past the new level."
+  ],
+  "bump": "patch"
+}

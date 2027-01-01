@@ -19,7 +19,7 @@ export default async function MarketMoodPage({ searchParams }: { searchParams: P
   const [{ close }, data, read] = await Promise.all([searchParams, getDashboardData(), readMarketMood()]);
   return (
     <AppShell data={data}>
-      <div data-mood-state="live" className="mx-auto max-w-3xl space-y-[12px] pb-28 xl:max-w-[1160px] xl:pb-6">
+      <div data-follows-text data-mood-state="live" className="mx-auto max-w-3xl space-y-[12px] pb-28 xl:max-w-[1160px] xl:pb-6">
         <MoodScreen read={read} past={<Suspense fallback={<MoodPastOutline />}><Past /></Suspense>} last={close === 'last'} lastHref="/world/mood?close=last" />
       </div>
     </AppShell>

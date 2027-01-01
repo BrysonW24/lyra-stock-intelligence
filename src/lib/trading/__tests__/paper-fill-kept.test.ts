@@ -27,12 +27,15 @@ function table(name: string) {
   let action = 'select';
   let payload: Row[] = [];
   let one = false;
+  /** Migration 178 is not applied here, so a buy is filled at once. One that waits for the open: practice-orders.test.ts. */
+  let missing = false;
   /** The points on the account's line are the one read here with more rows than it asks for, so its order and its limit count. */
   let sort: { column: string; up: boolean } | null = null;
   let most = Infinity;
   const newest = (found: Row[]) => (sort ? [...found].sort((a, b) => String(a[sort!.column] ?? '').localeCompare(String(b[sort!.column] ?? '')) * (sort!.up ? 1 : -1)) : found).slice(0, most);
   const matches = () => rows().filter((row) => tests.every((test) => test(row)));
   const run = async () => {
+    if (missing) return { data: null, error: { code: '42703' } };
     const next: Failure | undefined = db.fail[`${name}.${action}`];
     const failure = next?.after ? undefined : next;
     if (next?.after) next.after -= 1;
@@ -68,7 +71,7 @@ function table(name: string) {
     return { data: one ? (result[0] ?? null) : result, error: null };
   };
   const query = {
-    select: () => query,
+    select: (columns = '') => ((missing = name === 'paper_orders' && columns === 'placed'), query),
     insert: (given: Row[]) => ((action = 'insert'), (payload = given), query),
     upsert: (given: Row[]) => ((action = 'upsert'), (payload = given), query),
     update: (given: Row) => ((action = 'update'), (payload = [given]), query),
@@ -126,6 +129,7 @@ import { NextRequest } from 'next/server';
 import { GET as readAccount } from '@/app/api/trading/paper-account/route';
 import { POST as typeCommand } from '@/app/api/trading/paper-bot/command/route';
 import { POST as pressButton } from '@/app/api/trading/paper-bot/route';
+import { withDeviceBook } from '../device-book';
 import { signClaim } from '../intent-signing';
 import { buildPaperOrderIntent } from '../order-intent-builder';
 import { listFlags } from '../notifications-store';
@@ -282,9 +286,11 @@ describe('a pretend buy by a signed-in reader', () => {
 });
 
 describe('a pretend buy by nobody', () => {
-  it('fills for the session as before: the page has already said it is not saved', async () => {
+  it('with no accounts on the site, goes in the book their own browser sent, and nowhere else', async () => {
     Object.assign(db, { user: null, signInError: { name: 'AuthSessionMissingError' } });
-    expect((await executeBotRun(order(), owner)).status).toBe('paper_executed');
+    const done = await withDeviceBook(undefined, () => executeBotRun(order(), owner));
+    expect(done!.answer.status).toBe('paper_executed');
+    expect(done!.book).toMatchObject({ fills: 1, positions: [{ quantity: 1 }] });
     expect(trades()).toHaveLength(0);
   });
 });

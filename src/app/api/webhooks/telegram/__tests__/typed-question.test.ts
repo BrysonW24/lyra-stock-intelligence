@@ -16,7 +16,7 @@ vi.mock('@/lib/supabase/server', () => ({
   getSessionUser: async () => null,
 }));
 vi.mock('@/lib/notifications/telegram', async (original) => ({ ...(await original<typeof import('@/lib/notifications/telegram')>()), sendTelegramMessage: f.sent }));
-vi.mock('@/lib/notifications/telegram-question', () => ({ answerTypedQuestion: f.ask }));
+vi.mock('@/lib/notifications/telegram-question', async (original) => ({ ...(await original<typeof import('@/lib/notifications/telegram-question')>()), answerTypedQuestion: f.ask }));
 
 let id = 81000;
 async function say(text: string, more: Record<string, unknown> = {}, type = 'private') {
@@ -59,6 +59,14 @@ describe('typed words that are not a command', () => {
     f.unreadable = true;
     expect((await say('how is korea going?')).join()).toContain('Unknown command');
     expect(f.ask).not.toHaveBeenCalled();
+  });
+
+  it('are a new question when sent as a reply to an answer, and still a note under any other message', async () => {
+    const reply = (url: string) => ({ reply_to_message: { message_id: 1, from: { id: 1, is_bot: true }, reply_markup: { inline_keyboard: [[{ text: 'Open Ask', url }]] } } });
+    expect(await say('and japan?', reply('https://lyra.example/ask'))).toEqual([]);
+    expect(f.ask).toHaveBeenCalledOnce();
+    expect(await say('and japan?', reply('https://lyra.example/updates'))).toHaveLength(1);
+    expect(f.ask).toHaveBeenCalledOnce();
   });
 
   it('never take a command, a STOP, a request to stop or a reply to a message away from its own answer', async () => {

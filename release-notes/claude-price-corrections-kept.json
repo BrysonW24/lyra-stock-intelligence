@@ -1,0 +1,8 @@
+{
+  "title": "A corrected price keeps the first one",
+  "highlights": [
+    "When the price source changes a price Lyra already saved, the first price is now kept beside the new one, so a score can be traced back to the price it came from.",
+    "Prices the scan refuses because they cannot be right are now kept, so they can be looked at."
+  ],
+  "bump": "patch"
+}

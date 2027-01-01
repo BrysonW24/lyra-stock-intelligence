@@ -1,7 +1,0 @@
-{
-  "title": "Emerging Winner unavailable readings",
-  "highlights": [
-    "Nonfinite provider readings are treated as unavailable before the Emerging Winner score and their field names are logged."
-  ],
-  "bump": "patch"
-}

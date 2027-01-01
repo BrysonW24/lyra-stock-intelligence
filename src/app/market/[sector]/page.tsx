@@ -17,7 +17,7 @@ export default async function MarketSectorPage({ params }: { params: Promise<{ s
   const data = await getDashboardData();
   return (
     <AppShell data={data}>
-      <div className="mx-auto max-w-[1072px] pb-28 xl:pb-6">
+      <div data-follows-text className="mx-auto max-w-[1072px] pb-28 xl:pb-6">
         <SectorPage sector={sector} read={await readHeatMarket(data)} data={data} />
       </div>
     </AppShell>

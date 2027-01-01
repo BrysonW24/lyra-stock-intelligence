@@ -126,7 +126,7 @@ export function HoldingsMapCard({
               );
             })}
           </ListCard>
-          {every.length > BESIDE ? <p className="text-small text-ink-2">{`${every.length - BESIDE} more in ${sample ? 'the sample' : 'your holdings'} below`}</p> : null}
+          {every.length > BESIDE ? <p className="text-small text-ink-2">{`${every.length - BESIDE} more in ${sample ? 'the sample' : 'your holdings'} above`}</p> : null}
         </div>
       </div>
       <div className="mt-[12px]">

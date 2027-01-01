@@ -12,7 +12,7 @@ export default async function LessonsPage() {
   const data = await getDashboardData();
   return (
     <AppShell data={data}>
-      <div className="mx-auto grid max-w-xl grid-cols-[minmax(0,1fr)] gap-[12px] pb-28 xl:pb-6">
+      <div data-follows-text className="mx-auto grid max-w-xl grid-cols-[minmax(0,1fr)] gap-[12px] pb-28 xl:pb-6">
         <LessonsList />
       </div>
     </AppShell>

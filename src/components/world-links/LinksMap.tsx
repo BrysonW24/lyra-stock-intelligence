@@ -51,7 +51,7 @@ export function Star({ of, links, names, view, onPick }: { of: string; links: Ma
   const own = links.filter(({ a, b }) => a === of || b === of).sort((a, b) => size(b) - size(a));
   const tall = own.length * (ROW + GAP) - GAP;
   return (
-    <div className="grid grid-cols-[68px_minmax(20px,1fr)_minmax(0,auto)] items-center min-[360px]:grid-cols-[88px_minmax(20px,1fr)_minmax(0,auto)]">
+    <div data-keeps-size className="grid grid-cols-[68px_minmax(20px,1fr)_minmax(0,auto)] items-center min-[360px]:grid-cols-[88px_minmax(20px,1fr)_minmax(0,auto)]">
       <span className={`${NODE} ${kitChipOnClass} h-[48px]`}>{names[of]!.short}</span>
       <svg aria-hidden width="100%" height={tall} className="block">
         {own.map((link, at) => {
@@ -115,7 +115,7 @@ export function WholeMap({ of, links, names, view, onPick }: { of: string | null
   const near = new Set(own.flatMap(({ a, b }) => [a, b]));
   const tall = Math.max(...[...places.values()].map(({ y }) => y)) + BOX.tall / 2;
   return (
-    <div className="relative" style={{ height: tall }}>
+    <div data-keeps-size className="relative" style={{ height: tall }}>
       <svg aria-hidden width="100%" height={tall} className="absolute inset-0">
         {own.map((link) => {
           const shown = link.views[view];

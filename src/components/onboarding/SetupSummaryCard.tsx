@@ -84,7 +84,7 @@ export function SetupSummaryCard({ state, onFinish, isSaving }: SetupSummaryCard
       <div className="overflow-hidden rounded-cell border border-line-strong bg-panel">
         <div className="divide-y divide-line">
           {rows.map((r) => (
-            <div key={r.label} className="flex items-center justify-between gap-3 px-3 py-2">
+            <div key={r.label} data-name-row className="flex items-center justify-between gap-3 px-3 py-2">
               <span className="shrink-0 text-xs font-semibold uppercase tracking-[0.14em] text-ink-3">{r.label}</span>
               <span className="min-w-0 text-right font-mono text-[12px] tabular-nums text-ink-title">{r.value}</span>
             </div>
