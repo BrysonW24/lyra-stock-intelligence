@@ -32,7 +32,7 @@ function FourSides() {
           </li>
         ))}
       </ul>
-      <p className="px-[16px] pb-[12px] text-small text-ink-3">Left is a lower share price. Right is a higher one.</p>
+      <p className="px-[16px] pb-[12px] text-small text-ink-3">Left is a lower share price, and right is a higher one.</p>
     </section>
   );
 }

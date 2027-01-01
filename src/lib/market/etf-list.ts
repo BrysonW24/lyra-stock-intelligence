@@ -5,12 +5,12 @@
 export const FUND_ANGLES = [
   { id: 'broad', name: 'Whole market', about: 'Hundreds of companies in one unit.' },
   { id: 'dividends', name: 'Dividends', about: 'Companies that pay out more of their profit.' },
-  { id: 'growth', name: 'Growth', about: 'Companies expected to grow fast. Bigger swings.' },
+  { id: 'growth', name: 'Growth', about: 'Companies expected to grow fast, with bigger swings.' },
   { id: 'managed', name: 'Managed', about: 'People or rules choose the holdings, not a plain index.' },
-  { id: 'sector', name: 'Industries', about: 'One industry. Strong years and hard falls.' },
+  { id: 'sector', name: 'Industries', about: 'One industry, with strong years and hard falls.' },
   { id: 'small', name: 'Small companies', about: 'Smaller companies, which move more.' },
   { id: 'steady', name: 'Quality and steady', about: 'Chosen for sound finances or smaller swings.' },
-  { id: 'bonds', name: 'Bonds and gold', about: 'Loans and gold. They often move apart from shares.' },
+  { id: 'bonds', name: 'Bonds and gold', about: 'Loans and gold, which often move apart from shares.' },
 ] as const;
 
 export type FundAngle = (typeof FUND_ANGLES)[number]['id'];
