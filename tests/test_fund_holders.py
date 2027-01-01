@@ -58,7 +58,7 @@ def test_each_manager_counts_once_and_one_missing_a_quarter_is_only_a_holder():
     assert counts == {"holders": 5, "compared": 5, "new": 1, "increase": 1, "hold": 1, "reduce": 1, "exit": 1, "ratio": 1.01}
 
 
-def _count(monkeypatch, post):
+def _count(monkeypatch, post, names=b'{"0": {"cik_str": 97476, "ticker": "TXN", "title": "TEXAS INSTRUMENTS INC"}}'):
     monkeypatch.setattr(af, "MIN_MANAGERS", 2)
     monkeypatch.setattr("workers.investor_filings.main.FIGI_PAUSE_SECONDS", 0)
     newest = archive([report("n1", "1"), report("n2", "2"), report("late", "3", period="30-JUN-2026"), report("n3", "3")], [
@@ -70,7 +70,7 @@ def _count(monkeypatch, post):
 
     def get(url, timeout=60):
         if url.endswith("company_tickers.json"):
-            return b"{}"
+            return names
         return PAGE.encode() if url == af.PAGE else newest if "01sep2026" in url else older
 
     return af.count(SCANNED, get, post)
@@ -90,6 +90,11 @@ def test_the_count_reads_shares_only_and_a_late_report_from_the_newer_file(monke
     assert sorted(asked) == [TXI, TXN]
     said = af.report(SCANNED, period, prior, counts, managers)
     assert "found: 1 of 2. Not found: ASML" in said and "Probably split, so no change can be read: TXN" in said
+
+
+def test_an_unread_list_of_company_names_stops_the_count(monkeypatch):
+    with pytest.raises(RuntimeError, match="list of company names did not answer"):
+        _count(monkeypatch, lambda jobs: [{} for _ in jobs], names=b"down")
 
 
 def test_a_lookup_that_failed_stops_the_count(monkeypatch):

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import re
 import sys
@@ -22,9 +23,10 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Any, Callable
 
-from workers.investor_filings.parse import aggregate, build_positions, in_thousands, parse_info_table, tidy_name
+from workers.investor_filings.parse import _action, aggregate, build_positions, in_thousands, parse_info_table, tidy_name
 from workers.stock_scanner.config import load_settings
 from workers.stock_scanner.logger import get_logger
+from workers.stock_scanner.splits import YahooSplits
 from workers.stock_scanner.supabase_repo import SupabaseRepository
 
 LOGGER = get_logger("investor_filings")
@@ -244,8 +246,9 @@ def may_be_scanned(scanned: dict[str, str], by_name: dict[str, str]) -> Callable
 
     starts: dict[str, set[str]] = {}
     for title in [*scanned.values(), *(title for title, symbol in by_name.items() if symbol in scanned)]:
-        first, then = start(title)
-        starts.setdefault(first, set()).add(then)
+        for spelling in (title, title.replace(".", " ")):  # a filer writes C3.ai as "C3 AI INC"
+            first, then = start(spelling)
+            starts.setdefault(first, set()).add(then)
 
     def asks(name: str) -> bool:
         first, then = start(name)
@@ -323,24 +326,34 @@ def _full_report(cover: bytes, cik: int, filing: dict[str, str], count: int) -> 
             and count > 0 and field("tableEntryTotal") == str(count))
 
 
-def may_be_split(before: dict[str, Any], now: dict[str, Any]) -> bool:
-    """Whether a share count moved far one way while the filing's own price moved far the other, as a split does both.
+def split_between(symbol: str, before: dict[str, Any], now: dict[str, Any], start: str, end: str,
+                  splits: Callable[[str], list[tuple[str, float]]] | None) -> float | None:
+    """How many shares one became after `start` and by `end`: 1.0 for no split, None when that could not be read.
 
-    CrowdStrike's 4 for 1 in the September 2026 quarter read as every holder buying. A purchase after a fall that deep
-    looks the same, so neither is counted: the change is left unchecked, never called a hold."""
+    CrowdStrike's 4 for 1 in the September 2026 quarter read as every holder buying. The split history is asked for only
+    when the filings' own price moved by a quarter or more, as a split makes it: a large fall alone is no split."""
     if not all(r.get("shares") and r.get("value_usd") for r in (before, now)):
-        return False
-    shares = now["shares"] / before["shares"]
+        return 1.0
     price = (now["value_usd"] / now["shares"]) / (before["value_usd"] / before["shares"])
-    return (shares >= 1.4 and price <= 0.7) or (shares <= 1 / 1.4 and price >= 1 / 0.7)
+    if 0.8 < price < 1.25:
+        return 1.0
+    try:
+        if splits is None:
+            raise ConnectionError("no split history to read")
+        return math.prod(ratio for day, ratio in splits(symbol) if start < day <= end)
+    except Exception as exc:  # noqa: BLE001 - one unread history leaves one change unchecked, never the filing
+        LOGGER.warning("splits for %s unread: %s", symbol, type(exc).__name__)
+        return None
 
 
 def build_row(manager: dict[str, Any], filing: dict[str, str], current: str, previous: str | None,
               known: dict[str, str], post=None, by_name: dict[str, str] | None = None, *,
               previous_filing=None, covers=None, original_pair=False,
               added_later: list[dict[str, Any]] | None = None, added_lines: list[dict[str, Any]] | None = None,
-              scanned: dict[str, str] | None = None) -> dict[str, Any]:
-    """`scanned` is {symbol: company name} for the companies Lyra ranks: every line on one of them is kept."""
+              scanned: dict[str, str] | None = None,
+              splits: Callable[[str], list[tuple[str, float]]] | None = None) -> dict[str, Any]:
+    """`scanned` is {symbol: company name} for the companies Lyra ranks: every line on one of them is kept, and its
+    earlier share count is restated for a split in the quarter. `splits` gives one symbol's [(day, ratio)]."""
     prior = previous_filing or {}
     repeats: list[str] = []
     repeats_before: list[str] = []
@@ -368,8 +381,8 @@ def build_row(manager: dict[str, Any], filing: dict[str, str], current: str, pre
     # At most one extra batch (+ its existing non-US retry), even for a huge prior book.
     wanted = sorted(visible - set(known)) + [p["cusip"] for p in extra[:FIGI_BATCH]]
     classes: dict[str, str] = {}
-    symbols = {**known, **figi_symbols(wanted, post, classes)}
     failed: list[str] = []
+    symbols = {**known, **figi_symbols(wanted, post, classes, failed)}
     if more := sorted(ours - set(symbols) - set(wanted)):
         symbols.update(figi_symbols(more, post, classes, failed))
     # Be conservative about apparent exits/new stakes when the same issuer
@@ -385,8 +398,7 @@ def build_row(manager: dict[str, Any], filing: dict[str, str], current: str, pre
                      or (before and now and _name_key(before["name"]) != _name_key(now["name"])))
         item.update(previous_accession=prior.get("accession"), previous_period_end=prior.get("period_end"),
                     comparison_verified=verified and not ambiguous and item["action"] not in ("unknown", "options_only")
-                    and not any(r.get("has_debt") or r.get("has_option") for r in (before, now))
-                    and not may_be_split(before, now))
+                    and not any(r.get("has_debt") or r.get("has_option") for r in (before, now)))
     if built["positions"]:
         built["positions"][0].update(comparison_version=COMPARISON_VERSION, original_pair=original_pair)
         if added_later:
@@ -407,6 +419,17 @@ def build_row(manager: dict[str, Any], filing: dict[str, str], current: str, pre
         # A small line was kept only to be looked up: it goes again unless it is a scanned company's common shares.
         built["positions"] = [p for p in built["positions"]
                               if not p.pop("kept_for_scan", False) or (p["symbol"] in scanned and not p.get("share_class"))]
+        for item in built["positions"]:
+            if item["symbol"] not in scanned or item.get("share_class") or not item["comparison_verified"]:
+                continue
+            before, now = (prev or {}).get(item["cusip"], {}), cur.get(item["cusip"], {})
+            ratio = split_between(item["symbol"], before, now, prior.get("period_end") or "", filing["period_end"], splits)
+            if ratio is None:
+                item["comparison_verified"] = False
+                failed.append(item["cusip"])
+            elif ratio != 1.0:
+                item["prev_shares"] = float(round(before["shares"] * ratio))  # the page takes whole shares only
+                item["action"] = _action(now["shares"], item["prev_shares"])
         # A lookup that failed leaves the row unmarked, so the next run asks again.
         if built["positions"] and not failed:
             built["positions"][0]["scan_list"] = scan_mark(scanned)
@@ -418,7 +441,8 @@ def build_row(manager: dict[str, Any], filing: dict[str, str], current: str, pre
 
 
 def run(client: Any, get: Callable[[str], bytes] = http_get, post=None, *, scanned: dict[str, str] | None = None,
-        keep: Callable[[dict[str, Any]], None] | None = None) -> dict[str, int]:
+        keep: Callable[[dict[str, Any]], None] | None = None,
+        splits: Callable[[str], list[tuple[str, float]]] | None = None) -> dict[str, int]:
     """`keep` receives each new row instead of the database, for a run that only looks."""
     stored = client.table("investor_filings").select("manager_id,period_end,cik,accession,positions").execute().data or []
     have = {(r["manager_id"], r["period_end"]): r for r in stored}
@@ -476,7 +500,7 @@ def run(client: Any, get: Callable[[str], bytes] = http_get, post=None, *, scann
             if by_name is None:
                 by_name = name_symbols(get)
             row = build_row(manager, newest, current, previous, known, post, by_name,
-                            previous_filing=prior, covers=covers, original_pair=original_pair, added_later=added_later, added_lines=added_lines, scanned=scanned)
+                            previous_filing=prior, covers=covers, original_pair=original_pair, added_later=added_later, added_lines=added_lines, scanned=scanned, splits=splits)
             if keep:
                 keep(row)
             else:
@@ -529,7 +553,7 @@ def look(client: Any, scanned: dict[str, str]) -> None:
     """Print each scanned company's funds figure as stored and as it would be. Writes nothing."""
     stored = client.table("investor_filings").select("manager_id,period_end,positions").execute().data or []
     fresh: list[dict[str, Any]] = []
-    counts = run(client, scanned=scanned, keep=fresh.append)
+    counts = run(client, scanned=scanned, keep=fresh.append, splits=YahooSplits(scanned).splits)
     redone = {(r["manager_id"], r["period_end"]) for r in fresh}
     before = fund_moves(stored, scanned)
     after = fund_moves([r for r in stored if (r["manager_id"], r["period_end"]) not in redone] + fresh, scanned)
@@ -555,7 +579,7 @@ def main(argv: list[str] | None = None) -> None:
     if "--look" in (argv or []):
         look(repo.client, scanned)
         return
-    counts = run(repo.client, scanned=scanned)
+    counts = run(repo.client, scanned=scanned, splits=YahooSplits(scanned).splits)
     LOGGER.info("Investor filings: %s", counts)
     if counts["failed"] > counts["managers"] // 2:
         raise SystemExit(f"investor filings: more than half the managers failed ({counts})")

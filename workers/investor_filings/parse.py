@@ -43,7 +43,10 @@ def parse_info_table(xml_text: str, period_end: str, *, strict: bool = False, th
     out, the filing's own prices tell (`in_thousands`), which needs a whole book: one or two lines prove nothing.
 
     A fund may list two lots that read the same. With `repeats` given, a strict read puts such a line's CUSIP there and
-    counts it, and the caller must check the cover's own count of lines; without it, a repeat is refused."""
+    counts it, and the caller must check the cover's own count of lines; without it, a repeat is refused.
+
+    Less than one share is told as 0 shares with a value (ARK, 30 June 2026: $344 of an S&P 500 fund). Such a line
+    counts towards the cover's total and is never a holding."""
     scale = 1000 if period_end < "2023-01-01" else 1
     root = ET.fromstring(xml_text)
     if strict and (_local(root.tag) != "informationTable" or not len(root) or "\ufffd" in xml_text):
@@ -63,7 +66,7 @@ def parse_info_table(xml_text: str, period_end: str, *, strict: bool = False, th
                     or kind_raw not in ("", "put", "call") or unit not in ("PRN", "SH")
                     or not re.fullmatch(r"[0-9]{1,20}", _text(node, "value"))
                     or not re.fullmatch(r"[0-9]{1,20}", _text(node, "sshPrnamt"))
-                    or int(_text(node, "sshPrnamt")) <= 0):
+                    or (int(_text(node, "sshPrnamt")) == 0 and (kind_raw or unit != "SH"))):
                 raise ValueError(f"invalid 13F line {len(lines) + 1}, CUSIP {cusip[:12]!r}")
             if cells in seen:
                 if repeats is None:
