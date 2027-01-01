@@ -118,7 +118,7 @@ const MONITORED = [
   { table: 'market_events', ageColumn: 'session_date', horizonDays: 90, budgetMb: 5, prunedBy: 'nightly prune-old-rows.sql (under PRUNE_OLD_ROWS, on since 10 Dec 2026; skipped while the table is absent)', awaitingApply: true, feeds: 'nothing yet - the message jobs, once built' },
   // Eight managers x a few quarters of a small JSON list each: well under a megabyte a year.
   { table: 'investor_filings', ageColumn: 'filing_date', horizonDays: null, budgetMb: 5, prunedBy: 'keep', awaitingApply: true, feeds: 'Investor Radar page' },
-  // What every large US manager did in each scanned company (migration 181, applied by hand): 98 rows of about 200 bytes a quarter.
+  // What every large US manager did in each scanned company (migration 182, applied by hand): 98 rows of about 200 bytes a quarter.
   { table: 'fund_holders', ageColumn: 'period_end', horizonDays: null, budgetMb: 2, prunedBy: 'keep', awaitingApply: true, feeds: 'nothing yet - a funds figure for every company in the ranking' },
   // The indicator layer (migration 120, applied by hand): ~244 rows a weekday, ~6,100 at the 35-day horizon (~3 MB);
   // one summary a weekday (~5 KB), ~280 at the 400-day horizon (~1-2 MB). The job prunes both at the end of every run.

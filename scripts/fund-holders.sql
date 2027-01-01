@@ -1,4 +1,4 @@
--- fund-holders.sql - run by migrate-from-zero.sh after the migrations (181).
+-- fund-holders.sql - run by migrate-from-zero.sh after the migrations (182).
 -- A quarter's count comes back as it was saved and can be counted again; one that does not add up, or is not for a
 -- quarter end, is refused; the job cannot delete a row; and no reader, signed in or not, can reach any of it.
 -- Every count is made up, and everything here is rolled back.
