@@ -147,6 +147,42 @@ describe('buildScoreHistory', () => {
     expect(await buildLiveSession('NVDA', CLOSED)).toBeNull();
   });
 
+  it('calls a short answer for a company that has traded for years a failed read, not a new company', async () => {
+    const firstTraded = async (day: string | null) => {
+      const chart = yahooChart('2026-11-05', { periodDay: '2026-11-05' });
+      const [result] = chart.chart.result;
+      result!.timestamp = result!.timestamp.slice(-10);
+      const quote = result!.indicators.quote[0]!;
+      for (const key of ['close', 'high', 'low', 'volume'] as const) quote[key] = quote[key].slice(-10);
+      if (day) Object.assign(result!.meta, { firstTradeDate: Date.parse(`${day}T13:30:00Z`) / 1000 });
+      stubYahoo(chart);
+      return buildScoreLine('NVDA', 98, CLOSED);
+    };
+    // The first close sent is 27 October.
+    expect(await firstTraded('1999-01-22')).toBeNull();
+    expect((await firstTraded('2026-10-27'))!.since).toBe('2026-10-27');
+    // Its first days came without a close: still a new company.
+    expect((await firstTraded('2026-10-23'))!.since).toBe('2026-10-27');
+    // The source did not say, so nothing is claimed about it.
+    expect((await firstTraded(null))!.since).toBe('2026-10-27');
+  });
+
+  it('asks once more past the kept answer when it was cut short, so Try again can bring the line back', async () => {
+    const listed = { firstTradeDate: Date.parse('1999-01-22T13:30:00Z') / 1000 };
+    const [short, full] = [yahooChart('2026-11-05', { periodDay: '2026-11-05' }), yahooChart('2026-11-05', { periodDay: '2026-11-05' })];
+    for (const chart of [short, full]) Object.assign(chart.chart.result[0]!.meta, listed);
+    const cut = short.chart.result[0]!;
+    cut.timestamp = cut.timestamp.slice(-10);
+    for (const key of ['close', 'high', 'low', 'volume'] as const) cut.indicators.quote[0]![key] = cut.indicators.quote[0]![key].slice(-10);
+    // The kept answer stays short. Only an ask past it gets the whole year.
+    const ask = vi.fn(async (_address: string, how?: RequestInit) => ({ ok: true, json: async () => (how?.cache === 'no-store' ? full : short) }));
+    vi.stubGlobal('fetch', ask);
+    const line = (await buildScoreLine('NVDA', 30, CLOSED))!;
+    expect(line.days.at(-1)!.day).toBe('2026-11-05');
+    expect(line.days.length).toBeGreaterThan(20);
+    expect(ask).toHaveBeenCalledTimes(2);
+  });
+
   it("calls each of the same sessions strong or not by the engine's own rule", async () => {
     stubYahoo(yahooChart('2026-11-05', { periodDay: '2026-11-05' }));
     const [strong, scores, live] = [await buildStrongDays('NVDA', 30, CLOSED), await buildScoreHistory('NVDA', 30, CLOSED), (await buildLiveSession('NVDA', CLOSED))!];
