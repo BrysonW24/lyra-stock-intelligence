@@ -81,13 +81,23 @@ const USE_ALL = /\b(?:use|using|with|from|on) (?:everything|all) (?:that )?(?:yo
  */
 const FOR_AND_AGAINST = /\b(?:evidence|case|arguments?) (?:both )?for (?:and|or) against\b|\bpros and cons\b/i;
 /** One side only: "What is the evidence against Micron?", "the case for Micron", "what counts against Micron". */
-const ONE_SIDE = /\b(?:evidence|case|arguments?) (for|against)\b|\b(?:counts?|goes|weighs?) (against)\b/i;
+const ONE_SIDE = /\b(?:evidence|case|arguments?) (?:(?:is|are) there |there (?:is|are) |(?:do you|does lyra) (?:have|hold) )?(for|against)\b|\b(?:counts?|goes|weighs?) (against)\b/i;
+/** "The bull case for Micron" asks for what is for it, and "the bear case for Micron" for what is against it. */
+const BULL_CASE = /\bbull(?:ish)? (?:cases?|arguments?)\b/i;
+const BEAR_CASE = /\bbear(?:ish)? (?:cases?|arguments?)\b/i;
+/** Both at once: "the bull and bear cases for Micron". */
+const BULL_AND_BEAR = /\b(?:bull(?:ish)? (?:and|or|versus|vs) bear(?:ish)?|bear(?:ish)? (?:and|or|versus|vs) bull(?:ish)?) (?:cases?|arguments?)\b/i;
+/** Who is asked to have the evidence: "What evidence do you hold against Micron?". Taken out whole, so "hold" alone stays a word. */
+const WHO_HOLDS_IT = /\b(?:do you|does lyra) (?:have|hold)\b/i;
 /** The words of that question alone. The rest of it is asked of `wordsBeside`, as for how a company stands. */
-const EVIDENCE_WORDS = /\b(?:evidence|case|arguments?|both|or|pros|cons|there|counts?|goes|weighs?)\b/i;
+const EVIDENCE_WORDS = /\b(?:evidence|cases?|arguments?|both|or|pros|cons|there|counts?|goes|weighs?|make|any|bull(?:ish)?|bear(?:ish)?)\b/i;
 
 /** The side a question asks for, or null when it asks for no evidence. "For X and against Y" is taken as both. */
 function sideAsked(question: string): Weighs | null {
-  if (FOR_AND_AGAINST.test(question)) return 'both';
+  if (FOR_AND_AGAINST.test(question) || BULL_AND_BEAR.test(question)) return 'both';
+  const bull = BULL_CASE.test(question);
+  const bear = BEAR_CASE.test(question);
+  if (bull || bear) return bull && bear ? 'both' : bear ? 'against' : 'for';
   const one = ONE_SIDE.exec(question);
   if (!one) return null;
   const side = (one[1] ?? one[2] ?? '').toLowerCase();
@@ -210,7 +220,7 @@ export function rankingAsk(question: string, scanned: readonly Named[], known: r
   if (!ranks && !ASSESSES.test(asked) && !STANDS_OUT.test(asked)) {
     const weighs = sideAsked(asked);
     const onlyThat = symbols.length > 0 && (weighs !== null || horizon !== null) && !TRADES.test(asked) && !THE_FUTURE.test(asked)
-      && wordsBeside(without(asked, [STANDS_WORDS, USE_ALL, ...(weighs ? [EVIDENCE_WORDS] : [])]), named).length === 0;
+      && wordsBeside(without(asked, [STANDS_WORDS, USE_ALL, ...(weighs ? [WHO_HOLDS_IT, EVIDENCE_WORDS] : [])]), named).length === 0;
     return onlyThat ? { horizon, symbols, notScanned: [], ...(weighs ? { weighs } : {}) } : null;
   }
   const aboutCompanies = ranks
