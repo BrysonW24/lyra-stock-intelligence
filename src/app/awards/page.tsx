@@ -18,7 +18,7 @@ export default async function AwardsPage() {
   const data = await getDashboardData();
   return (
     <AppShell data={data}>
-      <div className="pb-28 xl:pb-6">
+      <div data-follows-text className="pb-28 xl:pb-6">
         <Suspense fallback={<GovAwardsLoading title={TITLE} />}>
           <GovAwardsRead title={TITLE} data={data} />
         </Suspense>

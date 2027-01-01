@@ -22,7 +22,7 @@ export default async function FindingsPage() {
 
   return (
     <AppShell data={data}>
-      <div className="space-y-3 pb-28 xl:pb-6">
+      <div data-follows-text className="space-y-3 pb-28 xl:pb-6">
         <PageHeader title="What Lyra found" sub="Setups written up, with their evidence" backHref="/" />
         {live.unavailable ? (
           <DataUnavailable what="your findings" />

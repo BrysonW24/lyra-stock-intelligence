@@ -1,0 +1,8 @@
+{
+  "title": "Larger text on the news, contracts and Rising names",
+  "highlights": [
+    "If your phone or browser asks for larger text, nine more pages follow it: News that matters, Latest news, AI Briefing, Today in the market, government contracts, Rising names, the Connections map, Stored data and Your activity.",
+    "At a larger size, a price beside a headline goes under it when both do not fit, and the name of an outlet is no longer cut short."
+  ],
+  "bump": "patch"
+}

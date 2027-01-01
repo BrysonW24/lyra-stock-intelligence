@@ -1,5 +1,0 @@
-{
-  "title": "Connections map says when only some prices are missing",
-  "highlights": ["When some prices on the Connections map load and others do not, it now says some prices could not be read, not all of them."],
-  "bump": "patch"
-}

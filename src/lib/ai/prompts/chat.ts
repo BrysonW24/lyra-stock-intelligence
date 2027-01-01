@@ -9,6 +9,7 @@ import { guardProse } from '@/lib/ai/guardrails/prose';
 import { picksAStock } from '@/lib/ai/stock-picks';
 import { maskPaymentCards } from '@/lib/ai/guardrails/privacy';
 import { withoutCutLine } from '@/lib/ai/cut-short';
+import { withoutUnaskedPublicLine } from '@/lib/ai/public-line';
 import { removeOrderClaims } from '@/lib/ai/order-claims';
 import { removeSavedClaims } from '@/lib/ai/saved-claims';
 import { guardWatchlistClaims, plainChips } from '@/lib/ai/watchlist-claims';
@@ -17,6 +18,7 @@ import { guardWatchlistSetupClaims } from '@/lib/ai/watchlist-setup-claims';
 import { answerWrongCount, checkBreadth, plainHyphens } from '@/lib/ai/breadth';
 import { withBottleneckMonth } from '@/lib/ai/bottleneck-month';
 import { datedCatalystAnswer, removeSampleClaims } from '@/lib/ai/scan-basis';
+import { guardIndexClaims } from '@/lib/ai/index-claims';
 import { withSmallCompanyRisk } from '@/lib/ai/small-company-risk';
 import type { PromptSpec } from '@/lib/ai/model';
 import { LYRA_IDENTITY, LYRA_GUARDRAILS, LYRA_CHAT_FORMAT, composeSystem } from '@/lib/ai/system-prompt';
@@ -201,7 +203,7 @@ export function parseChatReply(text: string, actionsEnabled: boolean, allowedSym
 
 export const CHAT_ANSWER: PromptSpec<ChatInput, ChatAnswer> = {
   feature: 'chat',
-  promptVersion: 'chat-answer-v13',
+  promptVersion: 'chat-answer-v14',
   agent: 'portfolio_assistant',
   words: {
     conversation: 'reader',
@@ -234,7 +236,9 @@ export const CHAT_ANSWER: PromptSpec<ChatInput, ChatAnswer> = {
       // record out, or gave a cause nobody recorded (6 of 12 joined answers right, runs of 24 Dec 2026).
       // v10: "what agrees" alone let one say the accounts supported the score and leave out the check they fail.
       // No digits in these two lines: every numeral in the system prompt is one an answer may repeat.
-      'SEVERAL RECORDS ON ONE NAME: COMPANY EVIDENCE, when it is below, is part of what you were given. When the reader asks what Lyra holds on a name, sets one record beside another, or asks whether one explains another, the one-second-source rule does not apply: use every record you were given that bears on the question, including a price or a headline that carries no ticker. Give each its own line: first the scan (what changed on it, then the score as it stands), then each record in COMPANY EVIDENCE with its source and its date. Leave none out: the word limit in the answer format does not apply here, so keep each line short and never drop a record to fit. Copy each figure as it is written, digit for digit, never rounded or restated in millions or billions. End with how they sit together, both ways every time: what agrees, and what does not. Name every check the company fails, however many it passes. If nothing here links the records, say so. Never say that a record supports, backs up or confirms the score, or that nothing goes against it. Never tell the reader what to weigh, consider or do. The score is worked out from price and volume alone, so no filing, award, headline or insider trade is the reason for it. Asked whether one caused the other, say that nothing here shows a link, and still give both figures.',
+      // v14. "Tell me about NAME" was answered as if it asked for every record: about twenty copied lines, which reached the
+      // length limit and stopped part way through one (live walk of 1 January 2027). No digits in this line either.
+      'SEVERAL RECORDS ON ONE NAME: COMPANY EVIDENCE, when it is below, is part of what you were given. A plain request to hear about a name ("tell me about NAME", "how is NAME doing", "what about NAME") is a stock read, not this: answer it in the short form above, with the one or two records that matter most to it, and never list every record. Only when the reader asks what Lyra holds on a name, sets one record beside another, or asks whether one explains another, the one-second-source rule does not apply: use every record you were given that bears on the question, including a price or a headline that carries no ticker. Give each its own line: first the scan (what changed on it, then the score as it stands), then each record in COMPANY EVIDENCE with its source and its date. Leave none out: the word limit in the answer format does not apply here, so keep each line short and never drop a record to fit. Copy each figure as it is written, digit for digit, never rounded or restated in millions or billions. End with how they sit together, both ways every time: what agrees, and what does not. Name every check the company fails, however many it passes. If nothing here links the records, say so. Never say that a record supports, backs up or confirms the score, or that nothing goes against it. Never tell the reader what to weigh, consider or do. The score is worked out from price and volume alone, so no filing, award, headline or insider trade is the reason for it. Asked whether one caused the other, say that nothing here shows a link, and still give both figures.',
       // v11. Asked how a holding was doing, Ask gave its score and left the reader's own gain out (review of 26 Dec).
       /^HOLDINGS \(/m.test(`${input.dashboard}\n${input.deviceBook}`)
         ? 'THE READER\'S OWN HOLDINGS: when asked how a holding, or all of them, is doing, open with the gain or loss since they bought it and the day of the price behind it, as HOLDINGS or SOLO DEVICE DATA gives them. Then give its score and the rest. When the gain or the day is not given, open by saying Lyra does not have it, and why when a reason is given. Never work one out.'
@@ -286,11 +290,16 @@ export const CHAT_ANSWER: PromptSpec<ChatInput, ChatAnswer> = {
     const plain = plainBeginnerPageAnswer(setups.text, input);
     // Lyra's figures called placeholder, illustrative or made up, when nothing the model was given is
     // a sample: the whole answer becomes the plain fallback (the walk of 17 Dec, Solo's market question).
-    const honest = removeSampleClaims(plain.text, rendered.system);
+    // "No. Everything I can see about it is already public." opens an answer only when the reader asked for a tip,
+    // for what is not out yet, or for what insiders know. On any other question code takes it off the front.
+    const openly = withoutUnaskedPublicLine(plain.text, input.conversation.at(-1)?.content ?? '');
+    const honest = removeSampleClaims(openly.text, rendered.system);
     // The catalyst list is kept by hand: an answer that uses it says so, and never says nothing is coming.
     const dated = datedCatalystAnswer(honest.text, rendered.system);
     // "All 62 names rose" against a read of 43 up and 17 down: code puts the read's own count in its place.
-    const breadth = checkBreadth(dated.text, rendered.system);
+    // With no index figure given, a sentence on what an index or the whole market did becomes what the read covers.
+    const indexed = guardIndexClaims(dated.text, rendered.system);
+    const breadth = checkBreadth(indexed.text, rendered.system);
     // "All 99 rose today, right?" is the reader's own wrong count: an answer never agrees with it.
     const last = input.conversation.at(-1);
     const counted = answerWrongCount(breadth.text, last?.role === 'user' ? last.content : '', rendered.system);
@@ -331,9 +340,12 @@ export const CHAT_ANSWER: PromptSpec<ChatInput, ChatAnswer> = {
         ...(strong?.corrected ? ['strong_setup_count'] : []),
         ...(setups.corrected ? ['watchlist_setup_count'] : []),
         ...(plain.changed ? ['beginner_page_hype'] : []),
+        ...(openly.removed ? ['public_line_unasked'] : []),
         ...(honest.removed ? ['stripped:sample_claim'] : []),
+        ...(dated.listDate ? ['list_date_as_calendar'] : []),
         ...(dated.noted ? ['catalyst_list_dated'] : []),
         ...(dated.corrected ? ['catalyst_nothing_coming'] : []),
+        ...(indexed.corrected ? ['index_claim'] : []),
         ...(breadth.corrected || counted.corrected ? ['breadth_corrected'] : []),
         ...(month.added ? ['bottleneck_month_added'] : []),
         ...(accounts.corrected ? ['accounts_claim'] : []),

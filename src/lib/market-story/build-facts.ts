@@ -549,7 +549,7 @@ function nextFacts(input: StoryInputs): Fact[] {
   const upcoming = input.catalysts
     .map((c) => ({ ...c, daysUntil: daysUntilInZone(c.date, input.now, input.timeZone) }))
     .filter((c) => c.daysUntil >= 0 && c.daysUntil <= 14)
-    .filter((c) => c.tickers.some((t) => book.has(t.toUpperCase())) || c.category === 'macro' || (book.size === 0 && c.dateConfidence === 'confirmed'))
+    .filter((c) => c.tickers.some((t) => book.has(t.toUpperCase())) || c.category === 'macro' || (book.size === 0 && c.dateConfidence !== 'rumored'))
     .sort((a, b) => a.daysUntil - b.daysUntil || a.id.localeCompare(b.id))
     .slice(0, 3);
   return upcoming.map((c) => ({

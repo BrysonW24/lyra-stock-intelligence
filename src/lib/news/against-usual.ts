@@ -10,7 +10,7 @@
  */
 import feeds from './counted-feeds.json';
 import themeCompanies from '@/lib/generated/theme-companies.json';
-import { dayWords, MARK_STORIES, MARK_TIMES } from './words';
+import { dayWords, MARK_STORIES, MARK_TIMES, storiesWords } from './words';
 
 export { dayWords, MARK_STORIES, MARK_TIMES, NEWS_IS_A_COUNT, shortDayWords, storiesWords, usualWords } from './words';
 
@@ -125,6 +125,11 @@ export function newsSource(read: NewsRead): string | null {
   if (read.state !== 'counted' || read.count === null) return null;
   return `News: ${read.feeds.length > 0 ? read.feeds.join(', ') : `${COUNTED_FEEDS.length} feeds`}, week to ${dayWords(read.to)}`;
 }
+
+/** What the count is of: "CISA, EIA, NASA and Robohub". Never every outlet, so a card with none must say where it looked. */
+export const COUNTED_IN = new Intl.ListFormat('en-AU', { type: 'conjunction' }).format(COUNTED_FEEDS.map((feed) => feed.name));
+/** "9 stories", or for none "No stories in the 4 feeds counted": "No stories" alone reads as no news at all. */
+export const countedWords = (count: number) => (count === 0 ? `No stories in the ${COUNTED_FEEDS.length} feeds counted` : storiesWords(count));
 
 export const feedName = (id: string) => COUNTED_FEEDS.find((feed) => feed.id === id)?.name ?? null;
 

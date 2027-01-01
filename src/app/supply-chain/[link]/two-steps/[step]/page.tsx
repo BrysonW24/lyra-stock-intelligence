@@ -28,7 +28,7 @@ export default async function SupplyStepPage({ params }: Params) {
 
   return (
     <AppShell data={data}>
-      <div className="mx-auto max-w-3xl pb-28 xl:pb-6">
+      <div data-follows-text className="mx-auto max-w-3xl pb-28 xl:pb-6">
         <SupplyStepRecord link={link} record={record} />
       </div>
     </AppShell>

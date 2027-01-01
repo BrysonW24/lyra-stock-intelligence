@@ -16,8 +16,14 @@ const EVERYDAY = new Set(
 /** First words too general to stand for the company: "Applied" is not Applied Materials. */
 const GENERAL = new Set('advanced american analog applied australian bank check commonwealth digital first general global international national new pacific palo southern super taiwan texas the united western'.split(' '));
 
-/** What people call a company the scan lists under another name: Google is Alphabet there, TSMC is Taiwan Semiconductor. */
-export const ALSO_CALLED: Readonly<Record<string, readonly string[]>> = { GOOGL: ['google'], GOOG: ['google'], META: ['facebook'], TSM: ['tsmc'] };
+/**
+ * What people call a company the scan lists under another name: Google is Alphabet there, TSMC is Taiwan Semiconductor,
+ * Lilly is Eli Lilly, and MercadoLibre is as often written in two words. In small letters; two words are looked for
+ * side by side.
+ */
+export const ALSO_CALLED: Readonly<Record<string, readonly string[]>> = {
+  GOOGL: ['google'], GOOG: ['google'], META: ['facebook'], TSM: ['tsmc'], LLY: ['lilly'], MELI: ['mercado libre'],
+};
 
 const LEGAL_WORDS = /\b(?:inc|corp|corporation|ltd|limited|plc|co|holdings?|group|class [a-z])\b/gi;
 const words = (text: string) => text.match(/[A-Za-z0-9]+/g) ?? [];
@@ -83,9 +89,9 @@ export function everyAskedName(signals: readonly Pick<SignalRow, 'symbol' | 'com
     const inLine = words(line);
     const shouted = inLine.length > 2 && !/[a-z]/.test(line);
     const tickers = tickersIn(line, shouted);
-    const lower = new Set(inLine.map((word) => word.toLowerCase()));
+    const spoken = ` ${inLine.map((word) => word.toLowerCase()).join(' ')} `;
     for (const { symbol, companyName } of signals) {
-      if (tickers.has(symbol) || tickers.has(symbol.split('.')[0]!) || saysCompany(inLine, companyName, shouted) || ALSO_CALLED[symbol]?.some((name) => lower.has(name))) said.add(symbol);
+      if (tickers.has(symbol) || tickers.has(symbol.split('.')[0]!) || saysCompany(inLine, companyName, shouted) || ALSO_CALLED[symbol]?.some((name) => spoken.includes(` ${name} `))) said.add(symbol);
     }
   }
   return [...new Set([...signals.filter((s) => s.symbol === open).map((s) => s.symbol), ...said])];

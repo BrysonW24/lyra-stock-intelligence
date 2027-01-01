@@ -50,6 +50,12 @@ describe('the reason, checked', () => {
     expect(card.textContent).toContain('You wrote, 28 SepFar more people than usual are trading it.');
   });
 
+  it('dates words that waited with an order by the day they were written, not the day it bought', () => {
+    show(trade({ reasonWrittenOn: '2026-07-06' }), ready({ reasons: { a: REASON } }));
+    expect(text()).toContain('You wrote, 6 JulFar more people than usual are trading it.');
+    expect(text()).not.toContain('You wrote, 28 Sep');
+  });
+
   it('never marks their own words', () => {
     show(trade(), ready({ reasons: { a: { ...REASON, wrongIf: 'own', wrongWords: 'Sales fall' } } }));
     expect(text()).toContain('Only you can say');

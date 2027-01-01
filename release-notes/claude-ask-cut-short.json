@@ -1,8 +1,0 @@
-{
-  "title": "Ask no longer ends an answer on half a line",
-  "highlights": [
-    "A long answer could reach its length limit and stop part way through a line. Ask now removes the unfinished part and says the answer stops early.",
-    "It tells you to ask about one record at a time for the rest."
-  ],
-  "bump": "patch"
-}

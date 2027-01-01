@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { SessionRow } from '@/lib/updates/facts';
-import { sessionView } from '@/lib/updates/session-view';
+import { demoDashboardData } from '@/lib/demo-data';
+import { sessionView, stillListed } from '@/lib/updates/session-view';
 
 /** The same file tests/test_session_view_counts.py gives the worker: one odd row of each kind. */
 const { rows, expected } = JSON.parse(readFileSync('tests/fixtures/session_view_rows.json', 'utf8')) as {
@@ -35,6 +36,18 @@ describe('the figures Updates draws as rows', () => {
   it('carries how many names are listed, read or not', () => {
     expect(sessionView({ rows, listed: 99 }, 'worker').listed).toBe(99);
     expect(sessionView({ rows }, 'worker').listed).toBeUndefined();
+  });
+
+  it('does not count a company that left the list after the facts were saved as one it could not read', () => {
+    const on = demoDashboardData.tickers.filter((ticker) => ticker.isActive !== false).map((ticker) => ({ ...rows[0]!, symbol: ticker.symbol }));
+    // Every name on today's list was read, and the one more that was listed has left.
+    expect(stillListed({ rows: on, listed: on.length + 1 }).listed).toBe(on.length);
+    // One still on the list was not read: that one is still said.
+    expect(stillListed({ rows: on.slice(1), listed: on.length + 1 }).listed).toBe(on.length);
+    // One that was read and has left since was read all the same, and so was not the one missed.
+    expect(stillListed({ rows: [...on.slice(1), { ...rows[0]!, symbol: 'GONE' }], listed: on.length + 1 }).listed).toBe(on.length + 1);
+    // A list that has grown since says nothing about that day.
+    expect(stillListed({ rows: on.slice(2), listed: on.length - 1 }).listed).toBe(on.length - 1);
   });
 
   it('does not turn missing or non-comparable closes into market breadth', () => {

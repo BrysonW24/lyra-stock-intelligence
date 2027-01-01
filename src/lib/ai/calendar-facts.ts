@@ -7,10 +7,15 @@
  * Each line says where it came from and the day it was read. A failed read is said as a failed read, and a
  * read with nothing in the window may say exactly that - never that nothing is coming beyond the window.
  * Listings are left to the LISTINGS block (ipo-facts.ts), so a listing is never stated twice.
+ *
+ * The ABS and RBA dates Lyra holds in code (economy/calendar-dates.ts) are added to a stored read, as the Calendar
+ * page adds them. Ask read the stored rows alone, so it said nothing was dated through 14 Jan while the page showed
+ * inflation figures on 6 Jan (live walk of 1 January 2027). Each such line is marked, and gives its own read day.
  */
 import { calendarReadWords, type CalendarEvent, type EventType } from '@/lib/calendar';
 import type { CalendarDataset } from '@/lib/calendar-live';
-import { dayLabel, localDayIso, writtenDay } from '@/lib/local-day';
+import { withOfficialDates } from '@/lib/economy/calendar-dates';
+import { DEFAULT_DAY_ZONE, dayLabel, localDayIso, writtenDay } from '@/lib/local-day';
 
 /** How far ahead the chat reads the calendar: today and the next thirteen days. */
 export const ASK_CALENDAR_DAYS = 14;
@@ -25,6 +30,8 @@ const MINE_EMPTY = '- Your held and watched names: nothing on the calendar in th
 const askedEmpty = (symbol: string) => `- ${symbol}, asked about: nothing on the calendar in this window.`;
 /** Capitals in an answer that are not a company. */
 const NOT_A_NAME: ReadonlySet<string> = new Set(['I', 'US', 'ASX']);
+/** Marks a date Lyra holds in code from a published schedule: the day it was read is the line's own, never today's. */
+const HELD_DATE = ', a date Lyra holds from the published schedule';
 /** Marks the asked company's next date when it falls after the window. */
 const AFTER_WINDOW = ', after this window;';
 
@@ -88,7 +95,10 @@ export function calendarGrounding(
   const scan = new Set(scanned);
   const about = asked.filter((symbol) => mine.has(symbol) || scan.has(symbol));
   const isAsked = ({ event }: Placed) => event.ticker !== null && about.includes(event.ticker);
-  const coming = data.events
+  // By Sydney's day, where the ABS and the RBA announce, as the Calendar page places them. A stored row for the
+  // same announcement has the same id and stays.
+  const stored = new Set(data.events.map((event) => event.id));
+  const coming = withOfficialDates(data.events, localDayIso(now, DEFAULT_DAY_ZONE))
     .flatMap((event): Placed[] => {
       if (event.type === 'ipo') return [];
       const days = daysBetween(today, event.date);
@@ -120,11 +130,11 @@ export function calendarGrounding(
   const more = placed.length - shown.length;
   const others = names.length > 0 ? 'your held and watched names first, then scanned names' : 'scanned names first';
   return [
-    `${CALENDAR_HEAD}, ${read ? `last read ${read}` : 'read time not recorded'}; the next ${ASK_CALENDAR_DAYS} days, today through ${through}, only; ${about.length > 0 ? `the company asked about first, then ${others.replace(' first', '')}` : others}, then market-wide dates; for dated events it comes before the hand-kept catalyst list, and when you use it say it is Lyra's calendar):`,
+    `${CALENDAR_HEAD}, ${read ? `last read ${read}` : 'read time not recorded'}; the next ${ASK_CALENDAR_DAYS} days, today through ${through}, only; ${about.length > 0 ? `the company asked about first, then ${others.replace(' first', '')}` : others}, then market-wide dates;${shown.some(({ event }) => !stored.has(event.id)) ? ' a line marked as a date Lyra holds comes from a published schedule read on the day that line gives, so give that source and that day with it, never the read time above;' : ''} for dated events it comes before the hand-kept catalyst list, and when you use it say it is Lyra's calendar):`,
     ...quiet.map((symbol) => later.get(symbol) ?? askedEmpty(symbol)),
     ...(names.length > 0 && !placed.some(({ group }) => group === 'mine') ? [MINE_EMPTY] : []),
     ...shown.map(({ event, kind, days, group }) =>
-      `- ${event.ticker ? `${event.ticker} ` : ''}${kind}: ${event.title} on ${dayLabel(event.date)} (${soon(days)}; ${GROUP_WORDS[group]}; source: ${sourceWords(event)})`),
+      `- ${event.ticker ? `${event.ticker} ` : ''}${kind}: ${event.title} on ${dayLabel(event.date)} (${soon(days)}; ${GROUP_WORDS[group]}; source: ${sourceWords(event)}${stored.has(event.id) ? '' : HELD_DATE})`),
     ...(more > 0 ? [`- ${more} more dated event${more === 1 ? '' : 's'} in this window ${more === 1 ? 'is' : 'are'} on the Calendar page.`] : []),
   ].join('\n');
 }
@@ -172,30 +182,61 @@ function saysReadTime(text: string, clock: string): boolean {
     .some((sentence) => /\bcalendar\b/i.test(sentence) && /\b(?:read|updated|refreshed|checked)\b/i.test(sentence) && time.test(sentence));
 }
 
-function calendarShown(context: string): { read: string; titles: string[] } | null {
+interface HeldLine { title: string; source: string; day: string }
+
+/** Does the text give this day, "18 Dec 2026", in its own words: "18 December 2026", "18th Dec" or "December 18"? */
+function saysDay(text: string, written: string): boolean {
+  const [day, month] = written.split(' ');
+  if (!day || !month) return text.includes(written);
+  return new RegExp(String.raw`\b${day}(?:st|nd|rd|th)?\s+(?:of\s+)?${month}[a-z]*\b|\b${month}[a-z]*\.?\s+${day}(?:st|nd|rd|th)?\b`, 'i').test(text);
+}
+
+/** The stored rows' titles, and each held date with the schedule it came from and the day that was read. */
+function calendarShown(context: string): { read: string; titles: string[]; held: HeldLine[] } | null {
   const start = context.indexOf(CALENDAR_HEAD);
   if (start < 0) return null;
   const read = /^[^\n]*?, last read ([^;]+);/.exec(context.slice(start))?.[1];
   if (!read) return null;
   const titles: string[] = [];
+  const held: HeldLine[] = [];
   for (const line of context.slice(start).split('\n').slice(1)) {
     if (!line.startsWith('- ')) break;
     const title = /^- (?:[A-Z0-9.^]+ )?[a-z ]+: (.+?) on [A-Z][a-z]{2} \d/.exec(line)?.[1];
-    if (title) titles.push(title);
+    if (!title) continue;
+    const from = line.endsWith(`${HELD_DATE})`) ? /; source: (.+), read ([^,)]+), a date Lyra holds/.exec(line) : null;
+    if (from) held.push({ title, source: from[1]!, day: from[2]! });
+    else titles.push(title);
   }
-  return { read, titles };
+  return { read, titles, held };
+}
+
+/** When the calendar the model was given was read, as one sentence. Undefined when it was given no calendar. */
+export function calendarReadSentence(context: string): string | undefined {
+  if (context.includes(CALENDAR_UNREAD)) return 'Lyra could not read its calendar just now.';
+  if (context.includes(CALENDAR_EMPTY)) return "Lyra's calendar was read just now.";
+  if (!context.includes(CALENDAR_HEAD)) return undefined;
+  const shown = calendarShown(context);
+  return shown ? `Lyra's calendar was last read ${shown.read}.` : "Lyra's calendar does not record when it was last read.";
 }
 
 /**
  * An answer from Lyra's calendar says when it was read: when it names a dated event from the block without that
  * time, code adds one line ("Lyra's calendar was last read 9:10am today."). A sentence about the calendar with no
  * event in it (nothing in the window for your names) is left as it is.
+ *
+ * A date Lyra holds from a published schedule was not read then: an answer that names one without the day its
+ * schedule was read gets a line for that schedule in place of the read time.
  */
 export function calendarReadNote(text: string, context: string): { text: string; noted: boolean } {
   const shown = calendarShown(context);
   if (!shown) return { text, noted: false };
   const lower = text.toLowerCase();
-  const uses = shown.titles.some((title) => lower.includes(title.toLowerCase()));
-  if (!uses || saysReadTime(text, shown.read.split(' ')[0]!)) return { text, noted: false };
-  return { text: `${text}\n\nLyra's calendar was last read ${shown.read}.`, noted: true };
+  // "RBA Monetary Policy Decision (2:30pm Sydney)" is named in an answer without its bracket.
+  const uses = (title: string) => lower.includes(title.replace(/\s*\([^)]*\)$/, '').toLowerCase());
+  const notes = shown.titles.some(uses) && !saysReadTime(text, shown.read.split(' ')[0]!) ? [`Lyra's calendar was last read ${shown.read}.`] : [];
+  for (const { title, source, day } of shown.held) {
+    const note = `Dates from the ${source} are as Lyra read them on ${day}.`;
+    if (uses(title) && !saysDay(text, day) && !notes.includes(note)) notes.push(note);
+  }
+  return notes.length ? { text: `${text}\n\n${notes.join(' ')}`, noted: true } : { text, noted: false };
 }

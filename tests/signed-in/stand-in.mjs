@@ -23,6 +23,7 @@ import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { goalRows } from './goal-rows.mjs';
+import { HELD_FOR_MS, heldRead, heldUsers } from './held-reads.mjs';
 import { practiceRows } from './practice-rows.mjs';
 import { themeRows } from './theme-rows.mjs';
 import { worldRows } from './world-rows.mjs';
@@ -30,7 +31,7 @@ import { companyRows } from './company-rows.mjs';
 import { newsRows } from './news-rows.mjs';
 import { talkRows } from './talk-rows.mjs';
 import { makeStore } from './store-stand-in.mjs';
-import { updatesStore } from './updates-rows.mjs';
+import { updatesStore, WEEKEND_SESSION } from './updates-rows.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 // Under 32768: Linux and macOS give the ports above it to any program that asks for a free one.
@@ -425,6 +426,7 @@ export function startStandIn({ port = STAND_IN_PORT, rowsFile = join(HERE, 'rows
     });
     for (const [table, more] of Object.entries(twinRows(started, rows.users))) rows.tables[table] = [...(rows.tables[table] ?? []), ...more];
     if (rows.scan) openScan(rows.tables, rows.scan, started);
+    rows.users = [...rows.users, ...heldUsers()];
     Object.assign(rows.tables, worldRows(started), themeRows(started));
     for (const [table, more] of [goalRows(started), practiceRows(started)].flatMap((made) => Object.entries(made))) rows.tables[table] = [...(rows.tables[table] ?? []), ...more];
     for (const [table, more] of [newsRows(started), talkRows(started)].flatMap((made) => Object.entries(made))) rows.tables[table] = [...(rows.tables[table] ?? []), ...more];
@@ -444,6 +446,8 @@ export function startStandIn({ port = STAND_IN_PORT, rowsFile = join(HERE, 'rows
   const note = (line) => logFile && appendFileSync(logFile, `${line}\n`);
   // The made-up shared store, for the one copy of the app that is given its address (store-stand-in.mjs).
   const store = makeStore(updatesStore());
+  // The same for the copy that runs on a weekend: its newest read is the Friday's.
+  const weekendStore = makeStore(updatesStore(WEEKEND_SESSION));
   const joining = makeJoining();
 
   const server = createServer(async (request, response) => {
@@ -458,6 +462,7 @@ export function startStandIn({ port = STAND_IN_PORT, rowsFile = join(HERE, 'rows
     if (request.method === 'OPTIONS') return send(204);
     if (url.pathname === '/') return send(200, { standIn: true });
     if (url.pathname === '/store' && request.method === 'POST') return send(...store.answer(body));
+    if (url.pathname === '/store-weekend' && request.method === 'POST') return send(...weekendStore.answer(body));
     if (url.pathname === '/store-away') {
       store.away(url.searchParams.get('on') === '1');
       return send(200, { away: url.searchParams.get('on') === '1' });
@@ -538,6 +543,16 @@ export function startStandIn({ port = STAND_IN_PORT, rowsFile = join(HERE, 'rows
       if (table === 'paper_orders' && (url.searchParams.get('select') ?? '').split(',').includes('placed')) {
         note(`read ${table}.placed not there`);
         return send(400, { code: '42703', details: null, hint: null, message: 'column paper_orders.placed does not exist' });
+      }
+      // Readers whose scan or past charts never come, or cannot be read (held-reads.mjs).
+      const held = heldRead(reader, table);
+      if (held === 'waits') {
+        note(`read ${table} -> held back on purpose`);
+        return setTimeout(() => send(200, []), HELD_FOR_MS).unref();
+      }
+      if (held === 'fails') {
+        note(`read ${table} -> failed on purpose`);
+        return send(500, { code: 'XX000', details: null, hint: null, message: 'made-up failure' });
       }
       if (request.method === 'PATCH' && table === 'paper_trade_ideas') {
         const rows = read(data.tables[table], url.searchParams);

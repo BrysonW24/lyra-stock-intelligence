@@ -17,7 +17,7 @@ export default function NewEvidenceError({ error, reset }: { error: Error & { di
 
   if (gone) return <AppErrorBoundary error={error} reset={reset} />;
   return (
-    <main className="mx-auto max-w-xl space-y-[12px] px-[16px] py-[12px]">
+    <main data-follows-text className="mx-auto max-w-xl space-y-[12px] px-[16px] py-[12px]">
       <PageHeader title="New evidence" sub={sevenDaysTo(localDayIso(new Date()))} backHref="/themes" />
       <Notice kind="trouble" headline="The sources did not load" lines={['The themes still show, with the last check of each.']} />
       <Action wide onClick={reset}>Try again</Action>

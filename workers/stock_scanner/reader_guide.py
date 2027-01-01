@@ -71,7 +71,7 @@ WEEKDAYS = frozenset(range(1, 6))  # the Sydney evenings that come before a US s
 _NO_TABLE = {"PGRST205", "42P01"}  # migration 062 not applied
 MAX_NAMES = 30  # keeps a message inside one Telegram bubble
 UPDATE_NAMES = 8  # a short update stays short
-PILOT_LINE = "Lyra is in pilot and covers only the US tech names it scans."
+PILOT_LINE = "Lyra is in pilot and covers only the US-listed companies it scans."
 _NON_US = mg._NON_US
 # What the live earnings calendar writes (workers/events_worker). Anything else in company_events is a
 # sample row and is never shown to a reader.

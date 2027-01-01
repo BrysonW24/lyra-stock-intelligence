@@ -35,7 +35,7 @@ export function ChangedCard({ comparison }: { comparison: FilingComparison }) {
   return (
     <ListCard title={form === '10-K' ? 'Against last year’s report' : 'Against the same quarter last year'}>
       {compared ? (
-        <li className="flex items-center gap-[12px] py-[12px] min-[360px]:gap-[16px]">
+        <li data-name-row className="flex items-center gap-[12px] py-[12px] min-[360px]:gap-[16px]">
           <svg role="img" aria-label={`Two reports side by side: ${figure} ${short} changed${unmatched ? `, ${unmatched} not matched` : ''}`} viewBox={`0 0 136 ${parts.length * 12 + 10}`} className="w-[119px] shrink-0 min-[360px]:w-[153px]">
             <Sheet parts={parts} side="removed" x={0} />
             <Sheet parts={parts} side="added" x={76} />

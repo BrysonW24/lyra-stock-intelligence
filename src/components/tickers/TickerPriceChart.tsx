@@ -5,7 +5,7 @@ import { LineChart } from '@/components/ScreenKitCards';
 import { Segmented } from '@/components/ScreenKitForms';
 import { useChartLevel } from '@/components/tickers/useChartLevel';
 import { formatSharePrice } from '@/lib/format';
-import { DEFAULT_PRICE_RANGE, PRICE_RANGES, canDrawAnyRange, rangeRead, type PriceRange } from '@/lib/price-range';
+import { DEFAULT_PRICE_RANGE, PRICE_RANGES, canDrawAnyRange, measuredRange, type PriceRange } from '@/lib/price-range';
 import type { DailyPriceSeries } from '@/lib/live-signals';
 
 /**
@@ -32,7 +32,7 @@ export function TickerPriceChart({
   const { level } = useChartLevel({ symbol, series, solo, accountLevel });
   if (!series) return null;
   const chosen = PRICE_RANGES.find((option) => option.value === range) ?? PRICE_RANGES[1];
-  const read = rangeRead(series, chosen.days);
+  const read = measuredRange(series, chosen.value);
   // Another range can only help when the read itself holds two priced closes.
   const pickable = canDrawAnyRange(series);
   return (

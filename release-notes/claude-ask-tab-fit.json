@@ -1,8 +1,0 @@
-{
-  "title": "The Ask button sits neatly in its bar",
-  "highlights": [
-    "On a phone, the coloured Ask button no longer touches the top edge of the bottom bar. It is a little smaller and has clear space above it.",
-    "The dot that says an answer is ready now sits on the button's corner and no longer covers its icon."
-  ],
-  "bump": "patch"
-}

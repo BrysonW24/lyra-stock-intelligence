@@ -13,7 +13,7 @@ function fall(count: number, back: Record<number, number>, peakBack = 11): Fall 
   const now = depths[count - 1]!;
   return { days: list, depths, now, peakDay: list[count - 1 - (now === 0 ? 0 : peakBack)]!, toGetBackPct: now === 0 ? 0 : (100 / (100 + now) - 1) * 100 };
 }
-const held = (over: Partial<HoldingsFall>): HoldingsFall => ({ fall: null, sincePeak: null, cutShort: false, leftOut: [], lastDayOpen: false, ...over });
+const held = (over: Partial<HoldingsFall>): HoldingsFall => ({ fall: null, sincePeak: null, cutShort: false, leftOut: [], lastDayOpen: false, currencyLeftOut: false, ...over });
 const TWENTY: LimitRead = { state: 'set', pct: 20 };
 const NONE: LimitRead = { state: 'none' };
 
@@ -50,6 +50,14 @@ describe('everything you hold', () => {
     expect(card.picture.worst).toMatchObject({ day: '10 Apr 2026', pct: '-8.0%' });
     expect(card.picture.depths[card.picture.worst!.at]).toBe(-8);
     expect(card.picture.days).toEqual(['Dec 2025', 'Jun', 'Dec']);
+  });
+
+  it('says currency moves are left out in every form the card takes, and only when they are', () => {
+    const forms = [fall(700, { 257: -8 }), fall(300, { 0: -21 }), fall(6, { 0: -1 }, 2)];
+    for (const one of forms) {
+      expect(fallCard(held({ fall: one, currencyLeftOut: true }), '1Y', TWENTY, 'AUD')!.facts).toContain('Currency moves are left out.');
+      expect(fallCard(held({ fall: one }), '1Y', TWENTY, 'AUD')!.facts.join(' ')).not.toContain('Currency');
+    }
   });
 
   it('names the period it can stand behind', () => {

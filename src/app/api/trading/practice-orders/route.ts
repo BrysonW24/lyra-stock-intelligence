@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { guardAiRoute } from '@/lib/api/ai-guard';
 import { alertOwner, SIGN_IN_UNREAD } from '@/lib/trading/paper-account-repo';
 import { PAPER_BOT_MAX_SHARES } from '@/lib/trading/paper-bot-link';
+import { LimitReasonInput } from '@/lib/trading/paper-reasons';
 import { cancelPracticeOrder, offerPracticeLimit, placePracticeLimit, viewPracticeOrder } from '@/lib/trading/practice-orders';
 import { offerPracticeSale, placePracticeSale, sellPracticeNow } from '@/lib/trading/practice-sales';
 import { SELL_KINDS } from '@/lib/trading/waiting-orders';
@@ -15,7 +16,7 @@ const id = z.string().uuid();
 const price = z.number().positive().finite();
 const Asked = z.discriminatedUnion('action', [
   z.object({ action: z.literal('offer'), symbol }).strict(),
-  z.object({ action: z.literal('place'), id, symbol, shares: z.number().int().min(1).max(PAPER_BOT_MAX_SHARES), limit: price }).strict(),
+  z.object({ action: z.literal('place'), id, symbol, shares: z.number().int().min(1).max(PAPER_BOT_MAX_SHARES), limit: price, reason: LimitReasonInput.optional() }).strict(),
   z.object({ action: z.literal('sell_offer'), symbol }).strict(),
   z.object({ action: z.literal('sell_now'), symbol, shares: price, quantity: price.optional(), selectionId: id.optional(), price }).strict(),
   z.object({ action: z.literal('sell'), id, symbol, sells: z.enum(SELL_KINDS), stop: price.optional(), limit: price.optional() }).strict(),

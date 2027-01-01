@@ -47,7 +47,7 @@ export const multiplesSince = (now: Date) => new Date(now.getTime() - MULTIPLE_M
 /** Dearer (or cheaper) than at least this share of the others before the words say so. */
 const MOST = 0.7;
 
-const usable = (value: number | null | undefined): value is number => typeof value === 'number' && Number.isFinite(value) && value > 0;
+export const usable = (value: number | null | undefined): value is number => typeof value === 'number' && Number.isFinite(value) && value > 0;
 
 // Both values are finite and positive, but their sum can overflow.
 function midpoint(a: number, b: number): number {
@@ -55,12 +55,15 @@ function midpoint(a: number, b: number): number {
   return Number.isFinite(sum) ? sum / 2 : a / 2 + b / 2;
 }
 
+/** What a name's price can be counted in. No profit figure at all is not a loss: sales stand in only when the figure says there was none. */
+export const priceMeasure = (own: PriceRow): PriceContext['measure'] | null =>
+  usable(own.pe) ? 'profit' : Number.isFinite(own.pe) && usable(own.priceToSales) ? 'sales' : null;
+
 /** Null when the name has neither figure, or too few others do. */
 export function priceContext(symbol: string, rows: readonly PriceRow[]): PriceContext | null {
   const own = rows.find((row) => row.symbol === symbol);
   if (!own) return null;
-  // No profit figure at all is not a loss: sales stand in only when the figure says there was none.
-  const measure = usable(own.pe) ? 'profit' : Number.isFinite(own.pe) && usable(own.priceToSales) ? 'sales' : null;
+  const measure = priceMeasure(own);
   if (!measure) return null;
   const read = (row: PriceRow) => (measure === 'profit' ? row.pe : row.priceToSales);
   const value = read(own)!;
@@ -79,7 +82,7 @@ export function priceContext(symbol: string, rows: readonly PriceRow[]): PriceCo
   };
 }
 
-const times = (value: number) => (value > 0 && value < 0.05 ? '<0.1' : value >= 100 ? value.toFixed(0) : value.toFixed(1));
+export const times = (value: number) => (value > 0 && value < 0.05 ? '<0.1' : value >= 100 ? value.toFixed(0) : value.toFixed(1));
 
 /** One sentence each, ready for a line of its own. */
 export function priceLines({ measure, value, middle, others, place }: PriceContext): string[] {

@@ -2492,7 +2492,8 @@
       "unit": "points",
       "kind": "yield",
       "exchange": "AU",
-      "table": "f2"
+      "table": "f2",
+      "published": "weekly"
     },
     {
       "id": "AU16",
@@ -2506,7 +2507,8 @@
       "unit": "points",
       "kind": "yield",
       "exchange": "AU",
-      "table": "f2"
+      "table": "f2",
+      "published": "weekly"
     },
     {
       "id": "AU17",

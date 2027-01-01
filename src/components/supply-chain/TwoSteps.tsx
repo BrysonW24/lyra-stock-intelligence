@@ -48,7 +48,7 @@ function Company({ name, known }: { name: string; known: Known }) {
     <span className="flex items-center gap-[12px]">
       <Logo name={name} known={known} />
       <span className="min-w-0">
-        <b className="block font-semibold leading-[1.3] text-ink">{name}</b>
+        <b className="block text-[15px] font-semibold leading-[1.3] text-ink">{name}</b>
         {does ? <small className="block text-xs text-ink-3">{does}</small> : null}
       </span>
     </span>
@@ -117,7 +117,7 @@ function Picture({ link, path: { supplier, company, customer, first, second }, k
 function Said({ record }: { record: SupplyRecord }) {
   return (
     <li>
-      <b className="block font-semibold text-ink">{record.supplier} {supplyVerb('supplies', record.stage)} {record.customer}</b>
+      <b className="block text-[15px] font-semibold text-ink">{record.supplier} {supplyVerb('supplies', record.stage)} {record.customer}</b>
       <span className="block text-sub text-ink-2">{record.product} · {shortStage(record.stage)}</span>
       <small className="block text-xs text-ink-3">{record.publisher}, {datedRecord(record)}</small>
     </li>
@@ -157,10 +157,10 @@ export function RecordCard({ record }: { record: SupplyRecord }) {
           <Tag kind="plain">{shortStage(record.stage)}</Tag>
           {record.publisher}, {datedRecord(record)}
         </p>
-        <p className="font-semibold text-ink">{record.finding}</p>
+        <p className="text-[15px] font-semibold text-ink">{record.finding}</p>
         <div className="border-t border-line pt-[12px]">
           <h2 className="text-xs text-ink-3">What it does not show</h2>
-          <p className="text-ink">{record.limit}</p>
+          <p className="text-[15px] text-ink">{record.limit}</p>
         </div>
       </section>
       <Action quiet block external href={record.url}>Read it at {new URL(record.url).hostname.replace(/^www\./, '')}</Action>

@@ -1,14 +1,14 @@
 import { cache } from 'react';
 import { filedItems } from '@/components/tickers/filed-items';
-import { newestResults, olderResults } from '@/components/tickers/results-item';
+import { everyResult } from '@/components/tickers/results-item';
 import { whatIsNew, type NewItem, type NewReason } from '@/components/tickers/what-is-new';
 import { stillOnRecord } from '@/lib/ingestion/awards-on-record';
 import { awardReason, insiderReason, usSymbols, withoutCopies, type SourcedReason } from '@/lib/ingestion/sourced-reasons';
 import { localDayIso } from '@/lib/local-day';
 import { keptRead } from '@/lib/reads/kept-read';
 import { SCANNED_NAMES } from '@/lib/sec/names';
-import { keptFilingIndex, keptFilingsOf, type CompanyFilingIndex } from '@/lib/sec/filings-live';
-import { keptQuarters, quartersAreDue, readQuarters, type CompanyQuarters } from '@/lib/sec/read';
+import { keptFilingIndex, keptFilingsOf } from '@/lib/sec/filings-live';
+import { keptQuarters, quartersAreDue, readQuarters } from '@/lib/sec/read';
 import { shownContracts } from '@/lib/small-contracts';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 
@@ -35,13 +35,6 @@ export interface EventsRead {
 }
 
 const newestFirst = (items: NewItem[]) => items.sort((a, b) => b.day.localeCompare(a.day));
-
-/** Every quarter's results kept for the company. */
-function resultRows(quarters: CompanyQuarters | null, index: CompanyFilingIndex | null): NewItem[] {
-  const filings = index?.filings ?? [];
-  const newest = newestResults(quarters, filings);
-  return [...(newest ? [newest] : []), ...olderResults(quarters, filings)];
-}
 
 type Row = Record<string, unknown>;
 interface Query extends PromiseLike<{ data: unknown; error: unknown }> {
@@ -126,7 +119,7 @@ export async function eventsFor(db: Db | null | 'none', symbol: string, now = ne
     .filter((reason): reason is SourcedReason => reason !== null && reason.date <= today);
   return {
     // A steady sort: two items of one day keep the order the reads gave them.
-    items: newestFirst([...whatIsNew(withoutCopies(reasons) as NewReason[], null, filedItems(filed)), ...resultRows(quarters, index)]),
+    items: newestFirst([...whatIsNew(withoutCopies(reasons) as NewReason[], null, filedItems(filed)), ...everyResult(quarters, index?.filings ?? [])]),
     failed: [...(buys ? [] : ['insider purchases']), ...(awards ? [] : ['contracts']), ...(noResults ? ['results'] : [])],
     ...(old.length ? { old } : {}),
     ...(noStore ? { noStore } : {}),
@@ -148,7 +141,7 @@ export async function withNewestResults(events: EventsRead, symbol: string): Pro
   const { quarters, answered } = await readQuarters(symbol).catch(() => ({ quarters: null, answered: false }));
   const index = quarters && (await keptFilingIndex(symbol).catch(() => null));
   const before = events.items.filter((item) => item.kind === 'results');
-  const rows = quarters ? resultRows(quarters, index) : answered ? [] : before;
+  const rows = quarters ? everyResult(quarters, index?.filings ?? []) : answered ? [] : before;
   const readAt = quarters?.readAt ?? (answered ? undefined : events.resultsReadAt);
   return {
     items: newestFirst([...events.items.filter((item) => item.kind !== 'results'), ...rows]),

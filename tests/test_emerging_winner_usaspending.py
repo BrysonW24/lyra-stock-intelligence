@@ -115,6 +115,50 @@ def test_bridge_exact_match_requires_uei_and_prefers_parent(monkeypatch, tmp_pat
     assert "registered_no_recent_awards" not in out
 
 
+DROPBOX = (1467623, "Dropbox, Inc.")
+DROPBOX_ROWS = [
+    # The Kentucky company of the same name, with the larger contracts.
+    {"id": "hash-k-P", "uei": "PHQ1D9CDYV21", "name": "DROPBOX INCORPORATED", "recipient_level": "P", "amount": 9e6},
+    {"id": "hash-d-C", "uei": "HAULH3E9MTU3", "name": "DROPBOX INC", "recipient_level": "C", "amount": 115000.0},
+    {"id": "hash-d-P", "uei": "HAULH3E9MTU3", "name": "DROPBOX INC", "recipient_level": "P", "amount": 0.0},
+]
+
+
+def test_a_checked_company_is_found_by_its_recipient_id_and_never_as_its_namesake(monkeypatch, tmp_path):
+    asked = []
+    monkeypatch.setattr(us, "_post_json", lambda url, body, **k: asked.append(body["keyword"]) or _recipient_response(DROPBOX_ROWS))
+    out = build_recipient_bridge(*DROPBOX, str(tmp_path))
+    assert asked == ["HAULH3E9MTU3"]
+    assert (out["match"], out["uei"], out["recipient_id"]) == ("checked", "HAULH3E9MTU3", "hash-d-P")
+
+
+def test_a_checked_company_whose_id_is_not_found_is_no_match_not_the_next_best_name(monkeypatch, tmp_path):
+    monkeypatch.setattr(us, "_post_json", lambda *a, **k: _recipient_response(DROPBOX_ROWS[:1]))
+    out = build_recipient_bridge(*DROPBOX, str(tmp_path))
+    assert out["match"] is None and out["reason"] == "checked_recipient_not_found"
+
+
+def test_an_unchecked_company_with_a_one_word_name_is_still_refused(monkeypatch, tmp_path):
+    _no_network(monkeypatch)
+    # SNAP, INC of Virginia holds large contracts. It is not Snap of Santa Monica.
+    assert build_recipient_bridge(1564408, "Snap Inc", str(tmp_path))["reason"] == "generic_single_token"
+
+
+def test_an_older_cached_refusal_does_not_hide_a_checked_company(monkeypatch, tmp_path):
+    _no_network(monkeypatch)
+    monkeypatch.setattr(us, "CHECKED_RECIPIENTS", {})
+    assert build_recipient_bridge(*DROPBOX, str(tmp_path))["reason"] == "generic_single_token"
+    monkeypatch.setattr(us, "CHECKED_RECIPIENTS", {DROPBOX[0]: "HAULH3E9MTU3"})
+    monkeypatch.setattr(us, "_post_json", lambda *a, **k: _recipient_response(DROPBOX_ROWS))
+    assert build_recipient_bridge(*DROPBOX, str(tmp_path))["match"] == "checked"
+
+
+def test_every_checked_recipient_id_is_well_formed_and_belongs_to_one_company():
+    ids = list(us.CHECKED_RECIPIENTS.values())
+    assert len(ids) == len(set(ids))
+    assert all(len(uei) == 12 and uei.isalnum() and uei.isupper() for uei in ids)
+
+
 def test_bridge_uei_less_shells_are_an_honest_no_match_and_cached(monkeypatch, tmp_path):
     # The WINGSTOP class: exact-normalized franchisee DBA shells with no UEI.
     rows = [{"id": "hash-s1-R", "uei": None, "name": "WINGSTOP INC", "recipient_level": "R",
@@ -305,6 +349,17 @@ def test_unmatched_bridge_reads_as_unavailable_reason(monkeypatch, tmp_path):
     _no_network(monkeypatch)
     out = government_features(1341766, "Celsius Holdings, Inc.", str(tmp_path), "2026-08-01")
     assert out == {"available": False, "reason": "no_recipient_match"}
+
+
+def test_only_a_search_that_ran_counts_as_searched(monkeypatch, tmp_path):
+    monkeypatch.setattr(us, "_post_json", lambda *a, **k: _recipient_response([]))
+    out = government_features(1090727, "CHIPOTLE MEXICAN GRILL INC", str(tmp_path), "2026-08-01")
+    assert out == {"available": False, "reason": "no_recipient_match", "searched": True}
+
+    def down(*_a, **_k):
+        raise OSError("down")
+    monkeypatch.setattr(us, "_post_json", down)
+    assert government_features(936468, "LOCKHEED MARTIN CORP", str(tmp_path), "2026-08-01") is None
 
 
 # --- (d) transient failure never cached / empty answer cached -------------------------------------

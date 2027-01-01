@@ -120,6 +120,7 @@ Typed builders live in `src/lib/notifications/whatsapp-templates.ts`; the canoni
 | `lyra_signal_alert` | `buildSignalAlertTemplate` | Symbol, score, delta, action state, deterministic trigger reason, evidence link. |
 | `lyra_summary_ready` | `buildSummaryReadyTemplate` | Which summary, date, link. |
 | `lyra_price_note` | `buildPriceNoteTemplate` | The engine's sentence about a price move or your level, link. |
+| `lyra_calendar_notice` | `buildCalendarNoticeTemplate` | An IPO or an earnings day: what and when, the engine's sentence, link. No score. |
 | `lyra_portfolio_risk` | `buildPortfolioRiskTemplate` | Symbol, deterministic risk state, one-line detail, evidence link. |
 | `lyra_order_approval_required` | `buildOrderApprovalRequiredTemplate` | Includes the hard-coded line "This is a research platform - live execution disabled." plus the server-minted approval code. |
 
@@ -150,7 +151,7 @@ Before pointing a real Meta app at a deployed webhook:
 - [ ] `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_APP_SECRET`, `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` set in the deployment's server env (never `NEXT_PUBLIC_*`, never committed)
 - [ ] "Require app secret" enabled in the Meta app so `appsecret_proof` is enforced
 - [ ] Webhook subscribed to the `messages` field and GET verification succeeded against the deployed URL
-- [ ] All four templates registered in Meta Business Manager with bodies byte-identical to `WHATSAPP_TEMPLATE_BODIES`
+- [ ] All six templates registered in Meta Business Manager with bodies byte-identical to `WHATSAPP_TEMPLATE_BODIES`
 - [ ] `npm run test` green - includes `whatsapp-signature.test.ts` (valid passes, tampered/missing/unset all fail)
 - [ ] `lookupPairedUser` wired to `notification_channels` before enabling any command execution
 - [ ] Access token is a long-lived system-user token with only `whatsapp_business_messaging` + `whatsapp_business_management`

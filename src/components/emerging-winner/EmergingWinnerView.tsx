@@ -123,7 +123,7 @@ const COVERAGE_STYLE: Record<string, string> = {
 function DomainRow({ domain, effect }: { domain: EWDomain; effect?: number }) {
   return (
     <div className="py-1.5">
-      <div className="flex items-baseline justify-between gap-2">
+      <div data-name-row="first" className="flex items-baseline justify-between gap-2">
         <span className="text-sub text-ink-2">
           {areaWords(domain.key, domain.label)}
           {effect !== undefined ? (
@@ -161,7 +161,7 @@ function DomainRow({ domain, effect }: { domain: EWDomain; effect?: number }) {
 function GateRow({ gate }: { gate: EWGate }) {
   return (
     <div className="py-1.5">
-      <div className="flex items-center justify-between gap-2">
+      <div data-name-row="first" className="flex items-center justify-between gap-2">
         <span className="text-sub text-ink-2">{gate.label}</span>
         <span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${RISK_STYLE[gate.verdict] ?? ''}`}>
           {gate.verdict}
@@ -444,7 +444,7 @@ function ModelRead({ result: d, demo, about, theme }: { result: EmergingWinnerRe
             A coarse distribution derived from the classifier probability and the risk penalty, not a trained
             competing-risk model. A modelled estimate, never a promise.
           </p>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <div data-part-tiles className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             <OutlookStat title="Doubles (2x)" sub="within 24 months" value={pct(dist.p_2x_24m)} />
             <OutlookStat title="5x" sub="within 36 months" value={pct(dist.p_5x_36m)} />
             <OutlookStat title="10x" sub="within 60 months" value={pct(dist.p_10x_60m)} />
@@ -694,7 +694,7 @@ export function EmergingWinnerView({ list: run }: { list: EmergingWinnerList }) 
   const also = [...(everyone.some(({ kind }) => kind) ? ['Names and industries: SEC.'] : []), ...(drawn.size > 0 ? ['Prices: Yahoo Finance.'] : [])];
 
   return (
-    <div className="mx-auto max-w-3xl space-y-3 pb-28 xl:max-w-none xl:pb-6">
+    <div data-follows-text className="mx-auto max-w-3xl space-y-3 pb-28 xl:max-w-none xl:pb-6">
       <PageHeader title="Rising names" sub={theme ? `${theme.name} · ${rankedCount(byTheme.get(theme.slug) ?? 0)} ranked` : 'Small companies that resemble past winners'} {...(theme ? { onBack: () => pickTheme(EVERY) } : { backHref: '/' })} />
       <Beside
         opened={

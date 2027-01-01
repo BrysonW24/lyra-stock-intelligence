@@ -54,6 +54,13 @@ describe('what the board does not show yet', () => {
     expect(screen.getByText('A company shows once its page has been checked twice.')).toBeTruthy();
     return screen.queryByText(/not shown yet/)?.textContent ?? null;
   };
+  it('says a padlock can be a lowest price, where the one hedge is a floor', () => {
+    const floored: MaterialRole = { ...ROWS[0]!, hedge: 'floor' };
+    render(<MaterialBoard sides={[sidesOf('Copper', [], [floored])]} />);
+    expect(screen.getByText('Hedges: a price fixed ahead, or a lowest price')).toBeTruthy();
+    expect(within(screen.getByRole('list', { name: 'Materials, maker to buyer' })).getByRole('link').textContent).toContain(`hedges: ${floored.name}`);
+  });
+
   it('names buyers and hedges in words until the first of each shows', () => {
     const release = { ...ROWS[0]!.source, kind: 'release' as const };
     const maker = row('ZZMA', 'Made Up Mines', { makes: true, source: release });

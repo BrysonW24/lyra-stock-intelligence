@@ -7,7 +7,7 @@ import { RecordOutline, TITLE, UNDER_TITLE } from '@/components/track-record/Rec
 export default function TrackRecordLoading() {
   return (
     <LoadingFrame>
-      <div className="mx-auto max-w-3xl space-y-[12px] xl:max-w-none">
+      <div data-follows-text className="mx-auto max-w-3xl space-y-[12px] xl:max-w-none">
         <PageHeader title={TITLE} sub={UNDER_TITLE} />
         <RecordOutline />
         <LoadingWatchdog />
