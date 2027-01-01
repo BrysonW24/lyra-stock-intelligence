@@ -10,9 +10,11 @@ or a comparison is out of date. SEC asks for a declared User-Agent and at most t
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
+import sys
 import time
 import urllib.request
 import xml.etree.ElementTree as ET
@@ -33,7 +35,7 @@ SUBMISSIONS = "https://data.sec.gov/submissions/CIK{cik:010d}.json"
 ARCHIVE = "https://www.sec.gov/Archives/edgar/data/{cik}/{acc}/"
 OPENFIGI = "https://api.openfigi.com/v3/mapping"
 PAUSE_SECONDS = 0.25
-COMPARISON_VERSION = 1
+COMPARISON_VERSION = 2  # 2: every line on a scanned company is kept, not only the large ones and the complete sales
 FIGI_BATCH = 10
 FIGI_PAUSE_SECONDS = 2.6  # 25 requests a minute without a key
 
@@ -154,12 +156,14 @@ def _same_later(stored: list[dict[str, Any]] | None, supplements: list[dict[str,
             and all("counted" in f for f in rows))
 
 
-def figi_symbols(cusips: list[str], post: Callable[[list[dict[str, str]]], list[Any]] | None = None, classes: dict[str, str] | None = None) -> dict[str, str]:
+def figi_symbols(cusips: list[str], post: Callable[[list[dict[str, str]]], list[Any]] | None = None, classes: dict[str, str] | None = None,
+                 failed: list[str] | None = None) -> dict[str, str]:
     """US ticker per CUSIP from OpenFIGI. A CUSIP with no listing is absent: it shows by name only.
 
     `classes`, when given, is filled for a CUSIP OpenFIGI knows but only as something that is not
     common shares (a bond, a preferred, a convertible): what OpenFIGI calls it, in words. The issuer's
-    ticker may still be found by name, but the line must not read as the common stock."""
+    ticker may still be found by name, but the line must not read as the common stock.
+    `failed`, when given, is filled with the CUSIPs whose lookup did not answer, which is not the same as no listing."""
     def default_post(jobs: list[dict[str, str]]) -> list[Any]:
         time.sleep(FIGI_PAUSE_SECONDS)
         req = urllib.request.Request(OPENFIGI, data=json.dumps(jobs).encode(), headers={"Content-Type": "application/json", "User-Agent": user_agent()})
@@ -174,6 +178,8 @@ def figi_symbols(cusips: list[str], post: Callable[[list[dict[str, str]]], list[
             answers = post(jobs)
         except Exception as exc:  # noqa: BLE001 - a failed lookup leaves those names unlabelled, never wrong
             LOGGER.warning("OpenFIGI lookup failed: %s", type(exc).__name__)
+            if failed is not None:
+                failed.extend(batch)
             return
         for cusip, answer in zip(batch, answers):
             data = (answer or {}).get("data") or []
@@ -220,6 +226,32 @@ def _name_key(name: str) -> str:
         words = words[:-2] + ["".join(words[-2:])]
     words = [_ABBREVIATIONS.get(w, w) for w in words]
     return " ".join(w for w in words if w not in _LEGAL_FORMS)
+
+
+def scan_mark(scanned: dict[str, str]) -> str:
+    """A short name for the list of scanned companies a row was read for, so a changed list is read for again."""
+    return hashlib.sha256(",".join(sorted(scanned)).encode()).hexdigest()[:12]
+
+
+def issuers_to_ask(names: set[str], scanned: dict[str, str], by_name: dict[str, str]) -> set[str]:
+    """The filing's issuer names that could be a scanned company, so their CUSIPs are worth a lookup. Never a match.
+
+    Filers shorten names ("TEXAS INSTRS INC"), so the first word and the next one's first letter are enough to ask."""
+    def start(name: str) -> tuple[str, str]:
+        first, _, rest = _name_key(name).partition(" ")
+        return first, rest[:1]
+
+    starts: dict[str, set[str]] = {}
+    for title in [*scanned.values(), *(title for title, symbol in by_name.items() if symbol in scanned)]:
+        first, then = start(title)
+        starts.setdefault(first, set()).add(then)
+    found = set()
+    for name in names:
+        first, then = start(name)
+        after = starts.get(first) if first else None
+        if after and (not then or then in after or "" in after):
+            found.add(name)
+    return found
 
 
 def name_symbols(get: Callable[[str], bytes] = http_get) -> dict[str, str]:
@@ -289,7 +321,9 @@ def _full_report(cover: bytes, cik: int, filing: dict[str, str], count: int) -> 
 def build_row(manager: dict[str, Any], filing: dict[str, str], current: str, previous: str | None,
               known: dict[str, str], post=None, by_name: dict[str, str] | None = None, *,
               previous_filing=None, covers=None, original_pair=False,
-              added_later: list[dict[str, Any]] | None = None, added_lines: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+              added_later: list[dict[str, Any]] | None = None, added_lines: list[dict[str, Any]] | None = None,
+              scanned: dict[str, str] | None = None) -> dict[str, Any]:
+    """`scanned` is {symbol: company name} for the companies Lyra ranks: every line on one of them is kept."""
     prior = previous_filing or {}
     current_lines = parse_info_table(current, filing["period_end"], strict=True)
     previous_lines = parse_info_table(previous, prior.get("period_end", "2023-01-01"), strict=True) if previous else []
@@ -300,15 +334,21 @@ def build_row(manager: dict[str, Any], filing: dict[str, str], current: str, pre
                     and _full_report(covers[1], int(manager["cik"]), prior, len(previous_lines)))
     # Direct parser callers can still inspect raw changes without attesting to the books.
     prev = aggregate(previous_lines) if previous_lines and (verified or previous_filing is None) else None
-    built = build_positions(cur, prev)
+    names = {c: row["name"] for c, row in [*(prev or {}).items(), *cur.items()]}
+    asking = issuers_to_ask(set(names.values()), scanned, by_name or {}) if scanned else set()
+    ours = {c for c, name in names.items() if name in asking}
+    built = build_positions(cur, prev, keep=ours)
     visible = {p["cusip"] for p in built["positions"] + built["options"] if not p.get("comparison_only")}
     extra = sorted((p for p in built["positions"] if p.get("comparison_only")
-                    and p["cusip"] not in known and p["cusip"] not in visible),
+                    and p["cusip"] not in known and p["cusip"] not in visible and p["cusip"] not in ours),
                    key=lambda p: -max(p["weight_pct"], p["prev_weight_pct"]))
     # At most one extra batch (+ its existing non-US retry), even for a huge prior book.
     wanted = sorted(visible - set(known)) + [p["cusip"] for p in extra[:FIGI_BATCH]]
     classes: dict[str, str] = {}
     symbols = {**known, **figi_symbols(wanted, post, classes)}
+    failed: list[str] = []
+    if more := sorted(ours - set(symbols) - set(wanted)):
+        symbols.update(figi_symbols(more, post, classes, failed))
     # Be conservative about apparent exits/new stakes when the same issuer
     # appears under another identifier, or one CUSIP names two issuers.
     current_names = {_name_key(r["name"]) for r in cur.values()}
@@ -339,6 +379,13 @@ def build_row(manager: dict[str, Any], filing: dict[str, str], current: str, pre
         if item["cusip"] in filed_later:
             filed = filed_later[item["cusip"]]  # the filing that reported this holding, after the row's own
             item.update(filed_later=filed["filing_date"], filed_later_accession=filed["accession"])
+    if scanned:
+        # A small line was kept only to be looked up: it goes again unless it is a scanned company's common shares.
+        built["positions"] = [p for p in built["positions"]
+                              if not p.pop("kept_for_scan", False) or (p["symbol"] in scanned and not p.get("share_class"))]
+        # A lookup that failed leaves the row unmarked, so the next run asks again.
+        if built["positions"] and not failed:
+            built["positions"][0]["scan_list"] = scan_mark(scanned)
     return {
         "manager_id": manager["id"], "period_end": filing["period_end"], "cik": str(manager["cik"]), "accession": filing["accession"],
         "form": filing["form"], "filing_date": filing["filing_date"],
@@ -346,7 +393,9 @@ def build_row(manager: dict[str, Any], filing: dict[str, str], current: str, pre
     }
 
 
-def run(client: Any, get: Callable[[str], bytes] = http_get, post=None) -> dict[str, int]:
+def run(client: Any, get: Callable[[str], bytes] = http_get, post=None, *, scanned: dict[str, str] | None = None,
+        keep: Callable[[dict[str, Any]], None] | None = None) -> dict[str, int]:
+    """`keep` receives each new row instead of the database, for a run that only looks."""
     stored = client.table("investor_filings").select("manager_id,period_end,cik,accession,positions").execute().data or []
     have = {(r["manager_id"], r["period_end"]): r for r in stored}
     known = {p["cusip"]: p["symbol"] for r in stored for p in (r.get("positions") or []) if p.get("symbol") and p.get("symbol_via") == "figi"}
@@ -390,6 +439,7 @@ def run(client: Any, get: Callable[[str], bytes] = http_get, post=None) -> dict[
                     first.get("comparison_version") == COMPARISON_VERSION and first.get("original_pair") == original_pair
                     and first.get("previous_period_end") == prior.get("period_end")
                     and first.get("previous_accession") == prior.get("accession")
+                    and (not scanned or first.get("scan_list") == scan_mark(scanned))
                     and _same_later(first.get("added_later"), later)))):
                 counts["current"] += 1
                 continue
@@ -402,8 +452,11 @@ def run(client: Any, get: Callable[[str], bytes] = http_get, post=None) -> dict[
             if by_name is None:
                 by_name = name_symbols(get)
             row = build_row(manager, newest, current, previous, known, post, by_name,
-                            previous_filing=prior, covers=covers, original_pair=original_pair, added_later=added_later, added_lines=added_lines)
-            client.table("investor_filings").upsert(row, on_conflict="manager_id,period_end").execute()
+                            previous_filing=prior, covers=covers, original_pair=original_pair, added_later=added_later, added_lines=added_lines, scanned=scanned)
+            if keep:
+                keep(row)
+            else:
+                client.table("investor_filings").upsert(row, on_conflict="manager_id,period_end").execute()
             known.update({p["cusip"]: p["symbol"] for p in row["positions"] if p.get("symbol") and p.get("symbol_via") == "figi"})
             counts["written"] += 1
         except AmendmentUnreadable as exc:
@@ -411,7 +464,8 @@ def run(client: Any, get: Callable[[str], bytes] = http_get, post=None) -> dict[
             LOGGER.warning("13F for %s: amendment unreadable (%s); stored rows kept", manager["id"], exc)
             counts["current"] += 1
         except Exception as exc:  # noqa: BLE001 - one manager failing must not stop the rest
-            LOGGER.warning("13F for %s failed: %s", manager["id"], type(exc).__name__)
+            # The reason is ours or the parser's and holds no secret. Without it two funds were refused nightly and nobody knew why.
+            LOGGER.warning("13F for %s failed: %s: %s", manager["id"], type(exc).__name__, str(exc)[:200])
             counts["failed"] += 1
     return counts
 
@@ -426,7 +480,46 @@ def table_missing(client: Any) -> bool:
         raise
 
 
-def main() -> None:
+FUND_STEP = {"new": 1, "increase": 1, "hold": 0, "reduce": -1, "exit": -1}  # as src/lib/research/factors.ts counts them
+
+
+def fund_moves(rows: list[dict[str, Any]], scanned: dict[str, str]) -> dict[str, tuple[int, int]]:
+    """{symbol: (funds that added less funds that cut, funds checked)}, from each fund's newest row."""
+    newest: dict[str, dict[str, Any]] = {}
+    for row in rows:
+        if row["manager_id"] not in newest or row["period_end"] > newest[row["manager_id"]]["period_end"]:
+            newest[row["manager_id"]] = row
+    found: dict[str, tuple[int, int]] = {}
+    for row in newest.values():
+        steps: dict[str, int] = {}
+        for p in row.get("positions") or []:
+            if p.get("symbol") in scanned and p.get("comparison_verified") and p.get("action") in FUND_STEP:
+                steps[p["symbol"]] = steps.get(p["symbol"], 0) + FUND_STEP[p["action"]]
+        for symbol, total in steps.items():
+            net, funds = found.get(symbol, (0, 0))
+            found[symbol] = (net + (total > 0) - (total < 0), funds + 1)
+    return found
+
+
+def look(client: Any, scanned: dict[str, str]) -> None:
+    """Print each scanned company's funds figure as stored and as it would be. Writes nothing."""
+    stored = client.table("investor_filings").select("manager_id,period_end,positions").execute().data or []
+    fresh: list[dict[str, Any]] = []
+    counts = run(client, scanned=scanned, keep=fresh.append)
+    redone = {(r["manager_id"], r["period_end"]) for r in fresh}
+    before = fund_moves(stored, scanned)
+    after = fund_moves([r for r in stored if (r["manager_id"], r["period_end"]) not in redone] + fresh, scanned)
+    print(f"Only looked, nothing written: {counts}")
+    print(f"Companies with a funds figure: {len(before)} before, {len(after)} after, of {len(scanned)}")
+    print("symbol, net before (funds), net after (funds)")
+    for symbol in sorted(scanned):
+        if before.get(symbol) != after.get(symbol):
+            print(symbol, *("none" if v is None else f"{v[0]:+d} ({v[1]})" for v in (before.get(symbol), after.get(symbol))), sep=", ")
+    for row in fresh:
+        print(f"{row['manager_id']}: {len(row['positions'])} lines, {len(json.dumps(row['positions'])) // 1024} KB")
+
+
+def main(argv: list[str] | None = None) -> None:
     repo = SupabaseRepository(load_settings())
     if not repo.enabled:
         print("::notice::investor filings skipped: the database is not set, so there is nothing to store.")
@@ -434,11 +527,15 @@ def main() -> None:
     if table_missing(repo.client):
         print("::notice::investor_filings does not exist yet (migration 091 not applied), so nothing was recorded.")
         return
-    counts = run(repo.client)
+    scanned = {t.symbol: t.company_name for t in repo.load_active_tickers()}
+    if "--look" in (argv or []):
+        look(repo.client, scanned)
+        return
+    counts = run(repo.client, scanned=scanned)
     LOGGER.info("Investor filings: %s", counts)
     if counts["failed"] > counts["managers"] // 2:
         raise SystemExit(f"investor filings: more than half the managers failed ({counts})")
 
 
 if __name__ == "__main__":
-    main()
+    main(sys.argv[1:])

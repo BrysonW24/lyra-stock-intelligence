@@ -7,7 +7,12 @@ name: Investor Filings
 on:
   schedule:
     - cron: '40 3 * * 1-5'
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      look:
+        description: 'Only print what would change in the funds figures. Writes nothing.'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -30,7 +35,7 @@ jobs:
       - uses: ./.github/actions/setup-worker
 
       - name: Read new 13F filings
-        run: python -m workers.investor_filings.main
+        run: python -m workers.investor_filings.main ${{ inputs.look && '--look' || '' }}
 
   notify:
     needs: [read]
