@@ -76,14 +76,17 @@ export function rangeStart(newest: string, range: PriceRange): string {
 
 /**
  * One range as "How it is doing" measures it, for a chart that prints the change beside it: from the close on the
- * range's first day, or the last one before it. Closes that start later are drawn from their first.
+ * range's first day, or the last one before it. Closes that start later are drawn from their first. A week is not measured
+ * from a close more than a week before it: after a gap in the closes that line would be of several weeks.
  */
 export function measuredRange(series: DailyPriceSeries, range: PriceRange): RangeRead {
   if (!canDrawAnyRange(series)) return { kind: 'too-few' };
   const ordered = [...series.points].sort((a, b) => a.date.localeCompare(b.date));
   const newest = ordered.at(-1)!.date;
   const start = rangeStart(newest, range);
-  const points = ordered.slice(Math.max(0, ordered.filter((point) => point.date <= start).length - 1));
+  const from = Math.max(0, ordered.filter((point) => point.date <= start).length - 1);
+  const stale = range === '1W' && Date.parse(start) - Date.parse(ordered[from]!.date) > SPAN_SLACK_DAYS * 86_400_000;
+  const points = ordered.slice(stale ? from + 1 : from);
   if (points.length < 2) return { kind: 'too-few' };
   const late = Date.parse(points[0]!.date) - Date.parse(start) > SPAN_SLACK_DAYS * 86_400_000;
   return late ? { kind: 'line', points, since: dayWords(points[0]!.date, newest) } : { kind: 'line', points };

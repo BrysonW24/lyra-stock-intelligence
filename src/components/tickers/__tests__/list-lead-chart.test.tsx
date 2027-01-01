@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 /** A name opened from Saved or the watchlist prints the stock page's own change over a year. Made-up figures. */
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
+import { RowOpener } from '@/components/ScreenKitOpen';
 import { ListLeadChart } from '../ListLeadChart';
 
 const ask = vi.hoisted(() => vi.fn());
@@ -23,6 +24,17 @@ it('keeps the chart the list can draw when they do not come back', async () => {
   ask.mockResolvedValue(null);
   chart();
   expect(await screen.findByText(/1Y closes [\u2212-]28\.0+%/)).toBeTruthy();
+});
+
+it('asks for nothing from a shut row, and once when the row is opened', async () => {
+  ask.mockResolvedValue({ AAA: long });
+  render(<RowOpener label="AAA details"><ListLeadChart symbol="AAA" series={{ currency: 'USD', points }} opensOn="1Y" /></RowOpener>);
+  expect(ask).not.toHaveBeenCalled();
+  const row = screen.getByRole('button', { name: 'AAA details' });
+  fireEvent.click(row);
+  expect(await screen.findByText(/1Y closes [\u2212-]25\.0+%/)).toBeTruthy();
+  fireEvent.click(row);
+  expect(ask).toHaveBeenCalledOnce();
 });
 
 it('asks for nothing when its closes already reach back a year', () => {

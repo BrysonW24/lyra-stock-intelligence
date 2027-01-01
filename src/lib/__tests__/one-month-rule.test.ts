@@ -32,6 +32,14 @@ describe('a month and a year', () => {
   });
 });
 
+describe('a week after a gap in the closes', () => {
+  const week = (days: string[]) => measuredRange({ currency: 'USD', points: points.filter(({ date }) => days.includes(date)) }, '1W');
+  it('is not drawn from a close weeks before it, and is from the last close just before it', () => {
+    expect(week(['2026-12-10', '2026-12-31'])).toEqual({ kind: 'too-few' });
+    expect(week(['2026-12-23', '2026-12-31'])).toMatchObject({ kind: 'line', points: [{ date: '2026-12-23' }, { date: '2026-12-31' }] });
+  });
+});
+
 describe('the closes a one-year read is missing', () => {
   const given = points.filter(({ date }) => date >= '2026-01-02');
   it('are the ones from a year back to its first', () => {
