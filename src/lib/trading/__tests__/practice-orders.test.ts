@@ -720,9 +720,9 @@ describe('a buy that waits for the open', () => {
   const REASON = { why: 'Sales are growing', lookAgainDays: 20 };
   let sent: Record<string, unknown> = {};
   /** Both taps of the sheet. */
-  const buy = async ({ symbol = 'AAPL', shares = 5, reason }: { symbol?: string; shares?: number; reason?: object } = {}) => {
+  const buy = async ({ symbol = 'AAPL', shares = 5, stopPrice = 170, reason }: { symbol?: string; shares?: number; stopPrice?: number; reason?: object } = {}) => {
     const offered = await tryIt<PaperTryOffer>({ action: 'offer', symbol, shares });
-    sent = { action: 'buy', id: offered.id, symbol, quantity: shares, token: offered.sizes[0]!.token, idea: { cameFrom: 'stock_page', stopPrice: 170 }, ...(reason ? { reason } : {}) };
+    sent = { action: 'buy', id: offered.id, symbol, quantity: shares, token: offered.sizes[0]!.token, idea: { cameFrom: 'stock_page', stopPrice }, ...(reason ? { reason } : {}) };
     return { offered, ...(await tryIt<Bought>(sent)) };
   };
   const waits = () => rowsOf('paper_orders').find((row) => row.reason_code === 'practice_open')!;
@@ -930,7 +930,7 @@ describe('a buy that waits for the open', () => {
 
   it('keeps its share from being shorted while it waits', async () => {
     shorting()();
-    expect((await buy()).ok).toBe(true);
+    expect((await buy({ stopPrice: 90 })).ok).toBe(true);
     const said = { ok: false, reason: 'You have a pretend order waiting to buy AAPL.', lines: ['Cancel that order before you short the share.'] };
     expect(await shortOffer()).toMatchObject(said);
     expect(await short()).toMatchObject(said);
