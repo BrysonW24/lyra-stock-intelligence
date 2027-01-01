@@ -43,6 +43,18 @@ def test_a_supplier_is_kept_when_the_sentence_also_speaks_of_rivals():
     assert (read["state"], read["passages"][0]["speaks_of_rivals"]) == ("named", True)
 
 
+def test_revenue_that_comes_from_a_company_is_a_customer_and_a_part_that_does_is_a_supplier():
+    assert one("A large part of our revenues comes from Bbb Cloud.")["passages"][0]["speaks_of"] == ["customer"]
+    assert one("Most of our wafers come from Foundry One.")["passages"][0]["speaks_of"] == ["supplier"]
+
+
+def test_a_share_is_never_the_sentence_cut():
+    plain = "".join(f"<p>Customer {n} of ours is Bbb Cloud in region {n}.</p>" for n in range(supply_names.MOST_KEPT))
+    read = supply_names.read_report(plain + "<p>Bbb Cloud, with whom we also compete, represented 21% of our revenue.</p>", NAMES, "AAA")
+    assert (read["sentences"], len(read["passages"])) == (supply_names.MOST_KEPT + 1, supply_names.MOST_KEPT)
+    assert (read["passages"][0]["gives_a_share"], read["passages"][0]["speaks_of_rivals"]) == (True, True)
+
+
 def test_a_name_with_nothing_to_say_what_it_is_leaves_the_report_unclear():
     table = supply_names.read_report("<p>Largest customers</p><table><tr><td>Bbb Cloud</td><td>21%</td></tr></table>", NAMES, "AAA")
     assert (table["state"], table["elsewhere"], table["elsewhere_words"]) == ("unclear", 1, ["Bbb Cloud 21%"])

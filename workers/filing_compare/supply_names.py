@@ -53,10 +53,12 @@ _MARK = "\u0001"
 
 CUSTOMER = re.compile(r"\b(?:customers?|clients?|distributors?|resellers?|channel partners?|sales to|sold to|sell to|revenue from|supply to)\b", re.IGNORECASE)
 SUPPLIER = re.compile(
-    r"\b(?:suppliers?|vendors?|foundry|foundries|contract manufacturers?|manufacturing partners?|(?:manufactured|fabricated|made|produced|supplied) by|comes? from|hosted (?:on|by)"
+    r"\b(?:suppliers?|vendors?|foundry|foundries|contract manufacturers?|manufacturing partners?|(?:manufactured|fabricated|made|produced|supplied) by|(?:comes?|came) from|hosted (?:on|by)"
     r"|sole[- ]sourced?|single[- ]sourced?|purchase[sd]? from|source[sd]? from|rely on|relies on|depend(?:s|ent)? on)\b",
     re.IGNORECASE,
 )
+# "Our revenue comes from" speaks of a customer, and "our wafers come from" of a supplier.
+REVENUE_COMES = re.compile(r"\b(?:revenues?|sales)\b[^.;]{0,80}?\b(?:comes?|came) from\b", re.IGNORECASE)
 SHARE = re.compile(r"\b(?:accounted for|represented|comprised|generated)\b.{0,160}?\d+(?:\.\d+)?\s?%|\d+(?:\.\d+)?\s?%.{0,80}?\b(?:of (?:our |total |net |consolidated )*(?:revenues?|sales|purchases|receivables?))", re.IGNORECASE)
 RIVALS = re.compile(r"\bcompet(?:e|es|itors?|ition|itive|ing)\b", re.IGNORECASE)
 
@@ -92,7 +94,8 @@ def read_report(html: str, names: dict[str, Any], own: str) -> dict[str, Any]:
     unnamed = too_long = 0
     for sentence in dict.fromkeys(sentences(html)):
         called = list(dict.fromkeys(pattern.findall(sentence)))
-        sides = [side for side, words in (("customer", CUSTOMER), ("supplier", SUPPLIER)) if words.search(sentence)]
+        rest = REVENUE_COMES.sub(" ", sentence)
+        sides = [side for side, speaks in (("customer", CUSTOMER.search(sentence) or rest != sentence), ("supplier", SUPPLIER.search(rest))) if speaks]
         share = bool(SHARE.search(sentence))
         if not called:
             unnamed += bool(sides and share)
@@ -102,8 +105,8 @@ def read_report(html: str, names: dict[str, Any], own: str) -> dict[str, Any]:
             kept.append({"words": sentence, "speaks_of": sides, "gives_a_share": share, "speaks_of_rivals": bool(RIVALS.search(sentence)), "names": [{"name": name, "symbol": ticker[name]} for name in called]})
         else:
             elsewhere.append(sentence)
-    # A share of the business says the most and a word about rivals the least, so neither order hides the better one.
-    kept.sort(key=lambda one: (one["speaks_of_rivals"], not one["gives_a_share"]))
+    # A share of the business says the most, whatever else is in the sentence, and a word about rivals alone the least.
+    kept.sort(key=lambda one: (one["speaks_of_rivals"] and not one["gives_a_share"], not one["gives_a_share"]))
     elsewhere.sort(key=lambda one: "%" not in one)
     state = "named" if kept else "unclear" if elsewhere or too_long else "none_named"
     return {
