@@ -1,0 +1,8 @@
+{
+  "title": "Portfolio says where a score is, and after tax can read the rates again",
+  "highlights": [
+    "Without an account, a holding Lyra lists but does not score on the Portfolio list now opens its own page for its score. It used to say Lyra does not scan it.",
+    "What you would keep after tax says when the exchange rates did not load, and Try again reads them again and counts the shares left out."
+  ],
+  "bump": "patch"
+}
