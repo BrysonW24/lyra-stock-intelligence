@@ -40,6 +40,38 @@ function from<K extends string>(inputs: Record<K, Known>, work: (known: Record<K
   return work(inputs as Record<K, number>);
 }
 
+// --- from the accounts --------------------------------------------------------------------------
+
+/** The last twelve months: the last whole year, plus this year so far, less the same part of the year before. */
+export function lastTwelveMonths(year: Known, soFar: Known, sameLastYear: Known): Sum {
+  return from({ year, soFar, sameLastYear }, (known) => answer(known.year + known.soFar - known.sameLastYear));
+}
+
+/** Operating profit before the wear on what the company owns: roughly the cash its trading brings in. */
+export function ebitda(operatingProfit: Known, depreciation: Known): Sum {
+  return from({ operatingProfit, depreciation }, (known) => answer(known.operatingProfit + known.depreciation));
+}
+
+/** How far a figure moved from the one before, as a fraction. A move from a loss, or from nothing, means nothing. */
+export function change(before: Known, now: Known): Sum {
+  return from({ before, now }, (known) => (known.before <= 0 ? none('not_positive') : answer(known.now / known.before - 1)));
+}
+
+/** One figure as a part of another, as a fraction: a margin, or spending beside sales. */
+export function partOf(figure: Known, whole: Known): Sum {
+  return from({ figure, whole }, (known) => (known.whole <= 0 ? none('not_positive') : answer(known.figure / known.whole)));
+}
+
+/** Cash from trading less what was spent on plant and software: what the accounts say was left over. */
+export function cashAfterSpending(operatingCash: Known, plant: Known, software: Known): Sum {
+  return from({ operatingCash, plant, software }, (known) => answer(known.operatingCash - known.plant - known.software));
+}
+
+/** Money tied up in trading: what customers owe and what is in stock, less what suppliers are owed and what customers paid ahead. */
+export function workingCapital(held: { receivables: Known; stock: Known; owedToSuppliers: Known; paidAhead: Known }): Sum {
+  return from(held, (known) => answer(known.receivables + known.stock - known.owedToSuppliers - known.paidAhead));
+}
+
 // --- from the whole company to one share ---------------------------------------------------------
 
 /** What is owed ahead of the shareholders, less cash. Leases, preferred shares and minorities count as owed. */
@@ -50,6 +82,11 @@ export function netDebt(owed: { debt: Known; leases: Known; preferred: Known; mi
 /** Enterprise value less net debt: what is left for the shareholders. */
 export function equityValue(enterpriseValue: Known, netDebtOwed: Known): Sum {
   return from({ enterpriseValue, netDebt: netDebtOwed }, (known) => answer(known.enterpriseValue - known.netDebt));
+}
+
+/** What the market says all the shares are worth. */
+export function marketValue(price: Known, dilutedShares: Known): Sum {
+  return from({ price, dilutedShares }, (known) => (known.price < 0 || known.dilutedShares <= 0 ? none('not_usable') : answer(known.price * known.dilutedShares)));
 }
 
 /** The other way: what the market's value of the shares says the whole company is worth. */
@@ -67,6 +104,41 @@ export function perShare(equity: Known, dilutedShares: Known): Sum {
 /** Cash the business makes for everyone who funds it, before interest. Working capital is the increase: money tied up. */
 export function freeCashFlow(year: { operatingProfit: Known; taxRate: Known; depreciation: Known; capitalSpending: Known; workingCapitalIncrease: Known }): Sum {
   return from(year, (known) => answer(known.operatingProfit * (1 - known.taxRate) + known.depreciation - known.capitalSpending - known.workingCapitalIncrease));
+}
+
+export interface YearAhead {
+  sales: Sum;
+  operatingProfit: Sum;
+  depreciation: Sum;
+  capitalSpending: Sum;
+  workingCapital: Sum;
+  workingCapitalIncrease: Sum;
+  freeCashFlow: Sum;
+}
+
+/** One forecast year from the year before it: every line is a part of that year's sales. */
+export function yearAhead(before: { sales: Known; workingCapital: Known }, plan: { growth: Known; margin: Known; taxRate: Known; depreciation: Known; capitalSpending: Known; workingCapital: Known }): YearAhead {
+  const sales = from({ sales: before.sales, growth: plan.growth }, (known) => answer(known.sales * (1 + known.growth)));
+  const part = (share: Known, name: string) => andThen(sales, (value) => from({ [name]: share }, (known) => answer(value * known[name]!)));
+  const operatingProfit = part(plan.margin, 'margin');
+  const depreciation = part(plan.depreciation, 'depreciation');
+  const capitalSpending = part(plan.capitalSpending, 'capitalSpending');
+  const held = part(plan.workingCapital, 'workingCapital');
+  const workingCapitalIncrease = andThen(held, (now) => from({ workingCapital: before.workingCapital }, (known) => answer(now - known.workingCapital)));
+  return {
+    sales,
+    operatingProfit,
+    depreciation,
+    capitalSpending,
+    workingCapital: held,
+    workingCapitalIncrease,
+    freeCashFlow: freeCashFlow({ operatingProfit: operatingProfit.value, taxRate: plan.taxRate, depreciation: depreciation.value, capitalSpending: capitalSpending.value, workingCapitalIncrease: workingCapitalIncrease.value }),
+  };
+}
+
+/** A measured beta moved towards the market's own, which is 1: a short record overstates how unusual a share is. */
+export function settledBeta(measured: Known, weight: Known): Sum {
+  return from({ measured, weight }, (known) => (known.weight < 0 || known.weight > 1 ? none('not_usable') : answer(known.measured * known.weight + 1 - known.weight)));
 }
 
 /** What a shareholder asks for a year: the safe rate, plus the share's part of the market's extra. */
