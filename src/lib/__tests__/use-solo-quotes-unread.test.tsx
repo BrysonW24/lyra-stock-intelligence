@@ -34,6 +34,17 @@ afterEach(() => {
   cleanup();
 });
 
+describe("a watched name's company", () => {
+  it("is the one the price's source gives, and is left out where it gives none", async () => {
+    lookup = async (symbol) => new Response(JSON.stringify({ valid: true, price: 12.5, currency: 'AUD', name: symbol === 'QHC.AX' ? ' Made Up Mining Limited ' : null }));
+    saveLocalWatchlist([{ symbol: 'QHC.AX' }, { symbol: 'QHD.AX' }]);
+    const { result } = renderHook(() => useSoloQuotes(NO_SIGNALS));
+    await waitFor(() => expect(result.current['QHD.AX']?.price).toBe(12.5));
+    expect(result.current['QHC.AX']?.name).toBe('Made Up Mining Limited');
+    expect(result.current['QHD.AX']).not.toHaveProperty('name');
+  });
+});
+
 describe('a price that could not be read', () => {
   it('a holding keeps the currency the splits read gave, and is marked as not read', async () => {
     lookup = async () => toldToWait();
