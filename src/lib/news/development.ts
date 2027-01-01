@@ -56,6 +56,7 @@ export function development(item: IntelligenceItem, feed: IntelligenceItem[], fe
     revision(item, e) || (target && creditedArticleAddress(e.originalUrl)?.href === target) ||
     (origin && article(e.sourceUrl)?.href === origin));
 
+  const sameDayUpdates = new Map<string, string>();
   const steps = related.flatMap(e => {
     const kind = attribution(e, related);
     const withheld = kind === 'Superseded' || kind === 'Disputed';
@@ -79,13 +80,16 @@ export function development(item: IntelligenceItem, feed: IntelligenceItem[], fe
     }
     const updateDay = reportDay(e.publisherUpdatedAt);
     if (updateDay && inReportWindow(updateDay, e.publishedAt, read(e))) {
-      steps.push({ ...row, id: e.id + '-publisher-update', kind: 'Publisher update', title: 'Article updated', at: updateDay, dayOnly: true });
+      const id = e.id + '-publisher-update';
+      // A day-only update cannot precede its own report. Keep the displayed day unaltered.
+      if (updateDay === published(e).slice(0, 10)) sameDayUpdates.set(id, published(e));
+      steps.push({ ...row, id, kind: 'Publisher update', title: 'Article updated', at: updateDay, dayOnly: true });
     } else {
       step(e.publisherUpdatedAt, 'Publisher update', 'Article updated');
     }
     step(e.editSeenAt, 'Edit observed', 'Lyra first saw a change');
     return steps;
   });
-  const order = (entry: (typeof steps)[number]) => entry.dayOnly ? entry.at : reportOrder(entry.at);
+  const order = (entry: (typeof steps)[number]) => entry.dayOnly ? sameDayUpdates.get(entry.id) ?? entry.at : reportOrder(entry.at);
   return steps.sort((a, b) => order(a).localeCompare(order(b)) || a.id.localeCompare(b.id));
 }
