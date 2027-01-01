@@ -44,6 +44,13 @@ export const askHolding = (page: Page, card: string, symbol: string, scanned: re
   signedIn(page) && scanned.some((row) => row.symbol === symbol && !row.late) ? { card, question: `What is happening with ${symbol}?`, about: symbol } : null;
 
 /**
+ * A name on an account's own Watchlist, opened: the same words a holding asks, by the same rule. `current` is whether
+ * the row's price and score are up to date. When they are not, Ask has only the old figures the row leaves out.
+ */
+export const askWatched = (page: Page, symbol: string, scanned: readonly { symbol: string }[], current: boolean): CardAsk | null =>
+  current ? askHolding(page, 'Watchlist', symbol, scanned) : null;
+
+/**
  * Needs a look, on Portfolio: about the holding its first row names. A row on a limit the reader set asks what Home's
  * Past your limit asks, since the two cards say that fact from one rule. Any other row asks what a holding's page asks.
  */
