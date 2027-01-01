@@ -18,8 +18,8 @@ import LinkPage from '@/app/supply-chain/[link]/page';
 import TwoStepsPage, { generateMetadata } from '@/app/supply-chain/[link]/two-steps/page';
 import StepPage from '@/app/supply-chain/[link]/two-steps/[step]/page';
 import { getThemes, getNodesForTheme } from '@/lib/world-radar';
-import { twoStepsThrough } from '@/lib/findings/supply-records';
-import { namesOf, shortStage } from '../two-step-words';
+import { supplyRecords, twoStepsThrough } from '@/lib/findings/supply-records';
+import { datedRecord, namesOf, shortStage } from '../two-step-words';
 import { knownIn, pathThrough } from '../two-steps';
 
 afterEach(cleanup);
@@ -127,6 +127,15 @@ describe('the two steps', () => {
     expect(await generateMetadata({ params: Promise.resolve({ link: 'space-launch-providers' }) })).toEqual({ title: 'Two steps through Launch providers' });
   });
 
+  it('says what a bare year is, so it never reads as a second date', () => {
+    const day = (supplier: string, customer: string) => datedRecord(supplyRecords(DAY).find((record) => record.supplier === supplier && record.customer === customer)!);
+    expect(day('NKT Photonics', 'IonQ')).toBe('7 Nov 2024, due 2025');
+    expect(day('GE Vernova T&D India', 'POWERGRID')).toBe('1 May 2025, due 2026 and 2027');
+    expect(day('Figure AI', 'BMW')).toBe('27 Feb 2026, period 2025');
+    // These already say what they are.
+    expect(day('Marvell', 'Amazon Web Services')).toBe('2 Dec 2024, over five years');
+  });
+
   it('never reads a record with no stage as a delivery', () => {
     expect(shortStage(undefined)).toBe('Stage not stated');
   });
@@ -141,6 +150,15 @@ describe('the way in, on a link\'s own screen', () => {
     expect(way.getAttribute('href')).toBe('/supply-chain/space-launch-providers/two-steps');
     expect(way.textContent).toContain('Blue Origin, United Launch Alliance, Amazon');
     expect(way.textContent).toContain('2 of 2 links have a record');
+  });
+
+  it('breaks the arrow only between two companies no record joins', async () => {
+    const broken = () => screen.getByRole('region', { name: 'Two steps through this link' }).querySelectorAll('[stroke-dasharray]').length;
+    await link('agi-neoclouds');
+    expect(broken()).toBe(1);
+    cleanup();
+    await link('space-launch-providers');
+    expect(broken()).toBe(0);
   });
 
   it('is left out where no record names both sides', async () => {
