@@ -71,8 +71,13 @@ const DENIES = /\b(?:not|cannot|never|nor|neither|no|none|zero|nil|without)\b|n[
 const INSIDER_TITLE = 'SEC insider filings, read ';
 /** The stored insider line opens with its counts: "34 sales in the last 90 days.", "2 purchases and 5 sales in the last 90 days.". */
 const INSIDER_COUNTS = /^(?:(\d+) purchases? and )?(\d+) sales?\b/;
-const SAYS_INSIDERS = /\b(?:insiders?|form 4|executives?|directors?|officers?)\b/i;
+const SAYS_INSIDERS = /\b(?:insiders?|form 4)\b/i;
 const SAYS_SOLD = /\b(?:sold|sales?|selling|sells?)\b/i;
+/**
+ * An executive, a director or an officer counts only with shares sold. "Its directors said sales grew 12%" is the
+ * company's own sales, and read as the insider sales it left them out (a reader's finding, 1 January 2027).
+ */
+const AN_OFFICER_SOLD = /\b(?:executives?|directors?|officers?|CEO|CFO)\b[^.]{0,60}\b(?:(?:sold|selling|sells?)\b[^.]{0,30}\b(?:shares?|stock)|(?:share|stock) sales?)\b/i;
 /** "No insider sales", "insiders did not sell": the words of the line, saying the opposite. */
 const DENIES_SALES = /\b(?:no|not|never|without|zero)\b[^.]{0,24}\b(?:sales?|sold|selling|sell)\b|n['\u2019]t (?:sold|sell)\b/i;
 
@@ -91,7 +96,7 @@ function insidersSold(symbol: string, lines: CompanyResearch['lines']): Pick<Sid
     next: `Whether ${symbol}'s insiders are still selling in the next filings Lyra reads.`,
     against: {
       text: `${symbol}: SEC insider filings, read ${read}, show ${line.detail} Lyra holds the counts, not the reason for any sale.`,
-      given: (sentences) => sentences.some((one) => SAYS_INSIDERS.test(one) && SAYS_SOLD.test(one) && !DENIES_SALES.test(one)),
+      given: (sentences) => sentences.some((one) => ((SAYS_INSIDERS.test(one) && SAYS_SOLD.test(one)) || AN_OFFICER_SOLD.test(one)) && !DENIES_SALES.test(one)),
     },
   };
 }

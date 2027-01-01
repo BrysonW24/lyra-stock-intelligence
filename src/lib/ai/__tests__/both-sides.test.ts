@@ -185,6 +185,15 @@ describe('insiders who sold more often than they bought (live walk of 1 January 
   it('is not repeated when the answer already gave the sales, and is added when the answer denies them', () => {
     expect(withBothSides('HLDN scores 82. Its insiders reported 34 sales in 90 days.', ASKED, sold).added).toEqual(['next_check']);
     expect(withBothSides('HLDN scores 82. There were no insider sales.', ASKED, sold).added).toEqual(['other_side', 'next_check']);
+    expect(withBothSides('HLDN scores 82. Two directors sold shares in December.', ASKED, sold).added).toEqual(['next_check']);
+  });
+
+  it.each([
+    'Its directors said sales grew 12% this year.',
+    'Executives expect higher sales next year.',
+    'The chief executive officer said the company sells more memory chips.',
+  ])("does not take the company's own sales, said by an officer, for the insider sales: %s", (said) => {
+    expect(withBothSides(`HLDN scores 82. ${said}`, ASKED, sold).added).toEqual(['other_side', 'next_check']);
   });
 
   it.each([
