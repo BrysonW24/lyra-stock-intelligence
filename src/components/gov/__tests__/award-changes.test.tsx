@@ -172,6 +172,7 @@ describe('the names and the sums', () => {
   it('never calls a change paperwork only when money moved, and names no kind it does not know', () => {
     expect(changeName(change('2026-01-01', 'P00001', 0, 'M'))).toBe('Paperwork only');
     expect(changeName(change('2026-01-01', 'P00001', 50_000, 'M'))).toBe('Other change');
+    expect(changeName(change('2026-01-01', 'P00001', null, 'M'))).toBe('Other change');
     expect(changeName(change('2026-01-01', 'P00001', 0, 'Z'))).toBe('Other change');
     expect(changeName(change('2026-01-01', 'P00001', 0))).toBe('Other change');
   });

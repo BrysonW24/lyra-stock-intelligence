@@ -36,8 +36,8 @@ export const isSigning = (change: Pick<AwardChange, 'number'>): boolean => /^0+$
 
 export function changeName(change: Pick<AwardChange, 'number' | 'code' | 'usd'>): string {
   if (isSigning(change)) return 'Contract signed';
-  // The record files some money under "other administrative action". Money moved, so it is not paperwork only.
-  if (change.code === 'M' && change.usd) return 'Other change';
+  // The record files some money under "other administrative action". Only a stated nought is paperwork only.
+  if (change.code === 'M' && change.usd !== 0) return 'Other change';
   return (change.code && NAMES[change.code]) || 'Other change';
 }
 

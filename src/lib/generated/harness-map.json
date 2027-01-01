@@ -537,6 +537,7 @@
         "src/lib/gov-awards.ts",
         "src/lib/award-identity.ts",
         "src/lib/award-money.ts",
+        "src/lib/award-changes.ts",
         "src/lib/award-subsidiaries.ts",
         "src/lib/insider-flow.ts",
         "src/lib/intelligence.ts",
