@@ -10,6 +10,12 @@ import { TryAgain } from '@/components/TryAgain';
 import { LineRoom, LinedList } from '@/components/radar/LinedList';
 import { scanReasons } from '@/components/radar/scan-reasons';
 import { useIndustryMoves, useScanLines } from '@/components/radar/useScanLines';
+import { PlaceLine } from '@/components/places/PlaceLine';
+import { PlaceSwitch } from '@/components/places/PlaceSwitch';
+import { RowQuote } from '@/components/places/RowQuote';
+import { rowScore } from '@/components/places/row-score';
+import { usePlaces } from '@/components/places/usePlaces';
+import { placesDay } from '@/components/places/words';
 import { ScanCard, ScanCardPending, type ScanGroup, type ScanView } from '@/components/radar/ScanDots';
 import { UpTheListRow } from '@/components/radar/UpTheList';
 import { WhyItScored, type StatusRecord } from '@/components/radar/WhyItScored';
@@ -40,6 +46,7 @@ import { isPennyPrice } from '@/lib/preferences/penny';
 import type { CapTier } from '@/lib/preferences/profile';
 import { useCompanyTiers } from '@/lib/use-company-tiers';
 import type { IndustryMoves } from '@/lib/market/against-industry-read';
+import type { Places } from '@/lib/research/places';
 import type { ScanLines } from '@/lib/watch-lines';
 import type { LateName, SignalRow } from '@/types/scanner';
 import { byChangeDesc, byScoreThenTicker, byTicker, isKnown, knownAsc, knownDesc, NO_SCORE_YET } from '@/lib/score-words';
@@ -54,10 +61,9 @@ import type { EWTheme } from '@/lib/emerging-winner/types';
  * row opens why it scored as its own view, and Open there goes to the ticker page. The engine decides
  * every score and status; this list only filters and orders them.
  *
- * One thing is not as the render draws it. A row leads with the price and the day's move, not the
- * score chip (the founder, 24 Dec 2026: "every single data point is useful like the stock price or
- * something and the movement not this random score thing, we can show that if it's clicked"). The list
- * is still in score order, and the score is the first thing on the opened name.
+ * A row leads with the day's score and its change, with the price and the day's move beside the company, and its place on all
+ * nine kinds of evidence under them (mockups/nine-factor-beside-score-v3.html, 1 Jan 2027). The switch over the list
+ * picks which of the three horizons the place is for. It never changes the order, which is the score's.
  *
  * Version 3 (mockups/explore-radar-v3.html) adds three pictures and drops nothing: the scan as one bar split
  * into strong, forming and neither; a 30-day line and the engine's reasons on every row; and, on the opened
@@ -116,9 +122,9 @@ const KEEPS: Record<Only, (signal: SignalRow) => boolean> = {
   weakening: (signal) => signal.status === 'weakening' || signal.status === 'invalidated' || signal.status === 'overextended',
 };
 
-/** The list card's title: the order the rows are in, in the drawing's words for the score ("Highest first"). */
+/** The list card's title: the order the rows are in. "Today" joins the score's only for a scan read today. */
 const ORDER: Record<Sort, string> = {
-  score: 'Highest first',
+  score: 'Highest score first',
   change: 'Biggest score change first',
   ticker: 'A to Z',
   size: 'Largest company first',
@@ -238,6 +244,7 @@ export function RadarList({
   topEight,
   lines,
   industryMoves,
+  places: placesRead,
   groups,
   themes = {},
   portfolioSymbols,
@@ -263,6 +270,8 @@ export function RadarList({
   lines?: Promise<ScanLines>;
   /** Each name's last move against its industry, still being worked out when the list is drawn. A name with none has no row. */
   industryMoves?: Promise<IndustryMoves>;
+  /** Every name's place on the nine kinds of evidence, still being read when the list is drawn; null when they did not load. Leave out where Lyra's own scan is not running. */
+  places?: Promise<Places | null>;
   /** Each scanned name's group from the scan list, by its group name. A name without one shows its company alone. */
   groups: Record<string, string>;
   /** The Lyra theme of each name that is in one. */
@@ -377,6 +386,7 @@ export function RadarList({
   besideNow.current = beside;
   const closes = useScanLines(lines);
   const againstIndustry = useIndustryMoves(industryMoves);
+  const places = usePlaces(placesRead);
   const lastOpened = useRef<string | null>(null);
   useEffect(() => {
     if (opened) {
@@ -735,20 +745,24 @@ export function RadarList({
             </div>
           ) : (
             <>
+              <PlaceSwitch read={places} />
               <div ref={list}>
-                <LinedList title={ORDER[sort]} lines={!examples} drawn={drawn.size > 0} range={range}>
+                <LinedList title={sort === 'score' && readToday && !examples ? 'Highest score today first' : ORDER[sort]} lines={!examples} drawn={drawn.size > 0} range={range}>
                   {visible.map((signal, row) => {
-                    // Price over the day's move, a 30-day line, then why. The score is on the opened name.
-                    const move = rowMove(signal, mode);
+                    // The score over its change, the price and the day's move, a 30-day line, why, then its place.
+                    const score = rowScore(signal, mode);
                     const theme = themes[signal.symbol];
                     return (
                       <TickerRow
                         key={signal.symbol}
                         symbol={signal.symbol}
                         company={groups[signal.symbol] ? `${signal.companyName} · ${groups[signal.symbol]}` : signal.companyName}
-                        value={priceText(signal, mode)}
-                        sub={move?.text}
-                        subTone={move?.tone ?? 'flat'}
+                        value={score.value}
+                        valueName="Score"
+                        sub={score.sub}
+                        subTone={score.tone}
+                        quote={<RowQuote price={priceText(signal, mode)} move={rowMove(signal, mode)} />}
+                        place={places.state === 'none' || places.state === 'failed' || signal.sample ? undefined : <PlaceLine symbol={signal.symbol} read={places} />}
                         onOpen={() => openName(signal.symbol, row)}
                         picked={signal.symbol === openedSignal?.symbol}
                         // The theme takes the first of the row's three places, as on Rising names.
@@ -788,7 +802,7 @@ export function RadarList({
       ) : null}
 
       {/* The render's own words; examples have no price source, so they keep the kit's line. */}
-      <SourceLine words={!examples && readAt ? `Prices: Yahoo Finance, ${allDaily(signals) ? 'read' : 'scanned'} ${scannedWords(readAt, zone)}` : undefined} />
+      <SourceLine words={!examples && readAt ? [`Prices: Yahoo Finance, ${allDaily(signals) ? 'read' : 'scanned'} ${scannedWords(readAt, zone)}`, placesDay(places.places)].filter(Boolean).join(' · ') : undefined} />
 
       <Sheet open={sheetOpen} title="Filter and sort" onClose={() => setSheetOpen(false)}>
         <div className="space-y-3">

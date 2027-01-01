@@ -20,7 +20,7 @@ type Step = {
 const BOOK = '[data-widget="book"]';
 const STEPS: Step[] = [
   { title: 'This is Home', body: ['Your own return against the index comes first.'], spot: ['[data-home-portfolio]', BOOK] },
-  { title: 'Ones to watch', body: ["Price and today's move lead.", 'Tap a name for the reasons and its score.'], spot: ['[data-widget="setups"]'] },
+  { title: 'Ones to watch', body: ['The score leads, with the price beside each name.', 'Tap a name for what is behind it.'], spot: ['[data-widget="setups"]'] },
   { title: 'Ask anything', body: ['Every answer shows where it came from.'], spot: ['a[aria-label^="Ask Lyra"], button[aria-label^="Ask Lyra"]'], button: true },
 ];
 

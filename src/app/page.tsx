@@ -73,6 +73,7 @@ import { HomeFootLink, homeWidgets } from '@/components/simple/SimpleHome';
 import { SimpleSetups } from '@/components/simple/SimpleSetups';
 import { SimpleSetupsLines } from '@/components/simple/SimpleSetupsLines';
 import { readHomeWatchReasons } from '@/components/simple/read-watch-reasons';
+import { readPlaces } from '@/lib/research/places-read';
 import { TalkedAbout, withTalk } from '@/components/simple/TalkedAbout';
 import { newsCountsOn } from '@/components/tickers/news-page-href';
 import { readTalkedToday } from '@/lib/news/read-talk';
@@ -244,6 +245,8 @@ export default async function OverviewPage({ searchParams }: { searchParams?: Pr
   const firstGoal = data.mode === 'supabase' && !asked && (ownGoal === 'none' || ownGoal === 'signed_out') ? ownGoal : null;
   // The setup row lists the goal among its steps, except where the card under Your portfolio offers it: Home asks once.
   const setupWithGoal = setupStatus.signedIn && !goalUnread && firstGoal !== 'none' && (savedGoal.state === 'none' || savedGoal.state === 'saved') ? { ...setupStatus, goal: savedGoal.state } : setupStatus;
+  // Not waited for: the card is drawn with its scores and each name's place joins them.
+  const places = data.mode === 'supabase' && !data.unavailable ? readPlaces() : undefined;
   const calm = new Map(
     homeWidgets({
       data,
@@ -259,8 +262,8 @@ export default async function OverviewPage({ searchParams }: { searchParams?: Pr
       comingUpSlot: <SimpleComingUp data={data} events={calendar?.events ?? []} source={calendar?.source ?? 'sample'} unavailable={!calendar || Boolean(calendar.unavailable)} />,
       // The card is drawn at once without its small lines; they join it when the 30 days of closes are read.
       setupsSlot: (
-        <Suspense fallback={<SimpleSetups data={data} sourced={watchReasons.bySymbol} size={ownSize} />}>
-          <SimpleSetupsLines data={data} sourced={watchReasons.bySymbol} size={ownSize} />
+        <Suspense fallback={<SimpleSetups data={data} sourced={watchReasons.bySymbol} size={ownSize} places={places} />}>
+          <SimpleSetupsLines data={data} sourced={watchReasons.bySymbol} size={ownSize} places={places} />
         </Suspense>
       ),
     }).map((widget) => [widget.id, widget]),

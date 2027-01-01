@@ -85,7 +85,7 @@ describe('Simple home leads with the reader’s names', () => {
     expect(within(container).getByText('Finish setting up')).toBeTruthy();
   });
 
-  it('shows up to three ones to watch, each leading with its price and move and opening the stock, with no score and no prefetch', () => {
+  it('shows up to three ones to watch, each with its score, price and move and opening the stock, with no prefetch', () => {
     render(<AllWidgets {...props} />);
     const section = screen.getByRole('heading', { name: 'Ones to watch' }).closest('section') as HTMLElement;
     const rows = within(section).getAllByRole('listitem').filter((row) => !within(row).queryByText(/^(Open radar|Ask about this)$/));
@@ -93,10 +93,11 @@ describe('Simple home leads with the reader’s names', () => {
     expect(rows.length).toBeLessThanOrEqual(3);
     expect(section.textContent).not.toContain('No Signal');
     for (const row of rows) {
-      // The founder, 24 Dec 2026: the row leads with the price and the movement. The score is on the stock page.
+      // nine-factor-beside-score-v3.html: the score leads, with the price and the movement beside the company.
+      expect(row.textContent).toMatch(/Score \d+/);
       expect(row.textContent).toMatch(/\$\d/);
       expect(row.textContent).toMatch(/[+-]?\d+\.\d%/);
-      expect(row.textContent).not.toMatch(/Score \d+|Strong|Watch/);
+      expect(row.textContent).not.toMatch(/Strong|Watch/);
       // The whole row is the one way in: nothing on it opens in place.
       expect(within(row).queryByRole('button')).toBeNull();
       const links = row.querySelectorAll('a');

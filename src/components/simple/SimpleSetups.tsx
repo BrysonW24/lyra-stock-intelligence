@@ -12,12 +12,20 @@ import { Sentences } from '@/components/Sentences';
 import { AskAbout } from '@/components/chat/AskAbout';
 import { askOnesToWatch } from '@/components/chat/card-questions';
 import { watchFacts } from '@/components/chat/card-facts';
+import { PlaceLine } from '@/components/places/PlaceLine';
+import { PlaceKey } from '@/components/places/PlaceMark';
+import { HorizonSwitch, PlacesFailed } from '@/components/places/PlaceSwitch';
+import { RowQuote } from '@/components/places/RowQuote';
+import { rowScore } from '@/components/places/row-score';
+import { usePlaces } from '@/components/places/usePlaces';
+import { PLACE_TITLE, placesDay } from '@/components/places/words';
 import { SimpleSection } from '@/components/simple/SimpleSection';
 import { isStoredRead } from '@/lib/bar-basis';
 import { formatNumber, formatSignedPercent } from '@/lib/format';
 import { companyLine, moveDayWords, sharedSession } from '@/lib/home-words';
 import { isKnown } from '@/lib/score-words';
 import { priceText } from '@/lib/ticker-screen';
+import type { Places } from '@/lib/research/places';
 import type { WatchLines } from '@/lib/watch-lines';
 import { onesToWatch, WATCH_SHOWN, type WatchReason } from '@/lib/watch-reasons';
 import { ScoreTag } from '@/components/track-record/ScoreLabel';
@@ -32,8 +40,9 @@ export function dayMove(signal: SignalRow): { text: string; tone: 'up' | 'down' 
 
 /**
  * "Ones to watch" on Home, as home-v3.html draws it (the founder's yes, 24 Dec 2026): each row is the
- * name, its price and the day's move, with the reasons why under it, and a tap on the row opens the
- * stock. The score is not on Home: it is on the stock page, with why. The last row opens the radar,
+ * name with its price and the day's move, the day's score with its change, the reasons why, and its place on all nine
+ * kinds of evidence (mockups/nine-factor-beside-score-v3.html, 1 Jan 2027). A tap on the row opens the stock. The
+ * switch under the names is the one on Signal Radar, and changes no order. The last row opens the radar,
  * which lists every name Lyra scores. A name with no reason to show is not listed, and neither is
  * one the reader already watches or holds (watch-reasons.ts).
  *
@@ -52,10 +61,13 @@ export function dayMove(signal: SignalRow): { text: string; tone: 'up' | 'down' 
  *
  * `size` is the list against the reader's own limit (`watchSize`), for a reader with a goal and a limit of their own. The list
  * leaves out what they hold, so it is the same for every row and is said once, under them.
+ *
+ * `places` is still being read when the card is drawn, and is left out where Lyra's own scan is not running.
  */
-export function SimpleSetups({ data, lines, sourced, size }: { data: DashboardData; lines?: WatchLines; sourced?: Record<string, readonly WatchReason[]>; size?: readonly string[] | null }) {
+export function SimpleSetups({ data, lines, sourced, size, places: placesRead }: { data: DashboardData; lines?: WatchLines; sourced?: Record<string, readonly WatchReason[]>; size?: readonly string[] | null; places?: Promise<Places | null> }) {
   const solo = data.mode === 'solo';
   const [local, setLocal] = useState<string[] | null>(null);
+  const places = usePlaces(placesRead);
   useEffect(() => {
     if (!solo) return;
     const sync = () => setLocal([...loadLocalWatchlist(), ...loadLocalHoldings()].map((item) => item.symbol));
@@ -121,22 +133,25 @@ export function SimpleSetups({ data, lines, sourced, size }: { data: DashboardDa
   );
   const reasonsOf = ({ signal, reasons }: (typeof shown)[number]) => [...(sourced?.[signal.symbol] ?? []), ...reasons];
   const top = shown[0]!;
-  return card(<>{count}{span}</>, (
+  return card(<>{count} · score of 100{span}</>, (
     <>
       {data.mode === 'demo' && <DataLabel kind="sample" phrase="Some of these are examples, not today's" />}
       <ul>
         {shown.map((one) => {
           const { signal } = one;
-          const move = dayMove(signal);
+          const score = rowScore(signal, data.mode);
           const line = lineOf(signal.symbol);
           return (
             <TickerRow
               key={signal.symbol}
               symbol={signal.symbol}
               company={companyLine(data, signal.symbol, signal.companyName)}
-              value={priceText(signal, data.mode)}
-              sub={move.text}
-              subTone={move.tone}
+              value={score.value}
+              valueName="Score"
+              sub={score.sub}
+              subTone={score.tone}
+              quote={<RowQuote price={priceText(signal, data.mode)} move={dayMove(signal)} />}
+              place={places.state === 'none' || places.state === 'failed' ? undefined : <PlaceLine symbol={signal.symbol} read={places} />}
               href={`/tickers/${signal.symbol}`}
               prefetch={false}
               reasons={reasonsOf(one)}
@@ -144,6 +159,20 @@ export function SimpleSetups({ data, lines, sourced, size }: { data: DashboardDa
             />
           );
         })}
+      </ul>
+      {places.state === 'none' ? null : (
+        <div data-home-places aria-busy={places.state === 'waiting' || undefined} className="-mx-[16px] grid gap-[8px] border-t border-line px-[16px] py-[12px]">
+          {places.state === 'failed' ? <PlacesFailed /> : (
+            <>
+              <p className="text-sub text-ink-2">{PLACE_TITLE}</p>
+              <HorizonSwitch read={places} />
+              <PlaceKey />
+              <p data-places-day className="min-h-[1lh] text-small text-ink-3">{placesDay(places.places)}</p>
+            </>
+          )}
+        </div>
+      )}
+      <ul className="border-t border-line">
         <PlainRow tall chevron name="Open radar" second={`All ${scored.length} names Lyra is watching`} href="/radar" />
       </ul>
       {size ? <p data-watch-size className="mt-[8px] text-sub text-ink-2"><Sentences plain headline={size[0]!} lines={size.slice(1)} /></p> : null}

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
- * A row on Today's scan leads with the price and the day's move (the founder, 24 Dec 2026); the score
- * is on the opened name. The rows here are the shape Production serves: mode 'supabase', a stored scan
+ * A row on Today's scan leads with the day's score, and keeps the price and the day's move beside the company
+ * (mockups/nine-factor-beside-score-v3.html, 1 Jan 2027). From 24 Dec it led with the price and carried no score. The rows here are the shape Production serves: mode 'supabase', a stored scan
  * row, and one whose day change was never stored.
  */
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
@@ -65,7 +65,7 @@ const draw = (props: Partial<Parameters<typeof RadarList>[0]> = {}) =>
 const rowOf = (symbol: string) => screen.getByText(symbol, { selector: '.truncate' }).closest('li') as HTMLElement;
 
 describe("a row on Today's scan", () => {
-  it('leads with the price over the day and its move, and carries no score', () => {
+  it('leads with the score, and carries the price and the day\'s move', () => {
     draw();
     const up = rowOf('NWRX');
     expect(within(up).getByText('US$84.10')).toBeTruthy();
@@ -73,16 +73,16 @@ describe("a row on Today's scan", () => {
     const down = rowOf('KSLX');
     expect(within(down).getByText('US$31.20')).toBeTruthy();
     expect(within(down).getByText('-0.4% Thu').className).toContain('text-negative');
-    // The list is still in score order, but no row says a score.
+    // The list is in score order, and every row says its score.
     expect([...document.querySelectorAll('li > button .truncate')].map((ticker) => ticker.textContent)).toEqual(['NWRX', 'KSLX', 'QTMX', 'FLTX']);
-    for (const signal of SIGNALS) expect(rowOf(signal.symbol).textContent).not.toContain(String(signal.score));
+    for (const signal of SIGNALS) expect(within(rowOf(signal.symbol)).getByText(String(signal.score))).toBeTruthy();
   });
 
   it('says a move that was not stored was not read, and never calls it flat', () => {
     draw();
     const unread = rowOf('QTMX');
     expect(within(unread).getByText('US$84.10')).toBeTruthy();
-    expect(within(unread).getByText(`${MOVE_NOT_READ} Price Thu`)).toBeTruthy();
+    expect(within(unread).getByText(`${MOVE_NOT_READ} · Price Thu`)).toBeTruthy();
     expect(unread.textContent).not.toMatch(/0\.0%/);
     // A day that really was flat says so.
     expect(within(rowOf('FLTX')).getByText('+0.0% Thu')).toBeTruthy();
@@ -100,9 +100,10 @@ describe("a row on Today's scan", () => {
     expect(within(screen.getByRole('group', { name: 'Why NWRX scored 91' })).getAllByText('91').length).toBeGreaterThan(0);
   });
 
-  it('gives an example beside real rows no price and no move', () => {
+  it('gives an example beside real rows no score, no price and no move', () => {
     draw({ signals: [...SIGNALS, stored('SMPX', 30, 'no_signal', { sample: true })] });
     const example = rowOf('SMPX');
+    expect(example.textContent).not.toContain('30');
     expect(example.textContent).not.toContain('$');
     expect(example.textContent).not.toContain('%');
   });

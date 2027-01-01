@@ -968,6 +968,12 @@ type TickerRowBase = {
    * no bell and nothing to open, the company takes the full width too on a phone, with `spark` at its end.
    */
   reasons?: Reason[];
+  /** A line under the company and inside the row's link or button: the price on a row that leads with the score. Not with `bell` or `opened`. */
+  quote?: ReactNode;
+  /** The last line inside the row's link or button, after `reasons`: a company's place on all nine kinds of evidence. Not with `bell` or `opened`. */
+  place?: ReactNode;
+  /** What `value` is, for a screen reader alone: "Score". */
+  valueName?: string;
   /**
    * What the row opens is showing, beside the list on a laptop or in a half-height sheet over it on a phone: the row is
    * tinted blue and a screen reader hears "current". One row a list, in a `ListCard` or a `Sheet`.
@@ -1032,6 +1038,9 @@ export function TickerRow({
   subTone,
   below,
   reasons,
+  quote,
+  place,
+  valueName,
   bell,
   opened,
   openLabel,
@@ -1055,7 +1064,7 @@ export function TickerRow({
       )
     ) : subTone ? (
       <span className={`${symbolWhole ? 'shrink' : 'shrink-0'} text-right font-mono tabular-nums`}>
-        <span className="block text-body font-semibold text-ink">{value}</span>
+        <span className="block text-body font-semibold text-ink">{valueName ? <span className="sr-only">{`${valueName} `}</span> : null}{value}</span>
         {sub ? <span className={`block whitespace-pre-line text-sub font-semibold ${TONE[subTone]}`}>{sub}</span> : null}
       </span>
     ) : (
@@ -1165,8 +1174,8 @@ export function TickerRow({
   // company under the symbol, the small line before the price. On a phone the company had under 50px there and its
   // words broke in the middle, so it takes the full width under the symbol and price, with the small line at its end.
   // Then the reasons, 12px above the line.
-  const twoLines = why.length > 0 || companyBelow;
-  const frame = why.length ? 'block min-w-0 pb-[12px]' : companyBelow ? 'block min-h-[52px] min-w-0' : look;
+  const twoLines = why.length > 0 || companyBelow || Boolean(quote) || Boolean(place);
+  const frame = why.length || place ? 'block min-w-0 pb-[12px]' : twoLines ? 'block min-h-[52px] min-w-0' : look;
   const body = twoLines ? (
     <>
       {/* The symbol keeps its whole width: where both do not fit, the day of the move goes to a second line. At larger
@@ -1177,10 +1186,11 @@ export function TickerRow({
           <LogoTile symbol={symbol} name={company} />
         </span>
         <span className="col-start-2 row-start-1 min-w-0 truncate text-body font-semibold text-ink">{symbol}</span>
-        {company || note || (spark && score === undefined) ? (
+        {company || quote || note || (spark && score === undefined) ? (
           <span data-company className="col-span-full row-start-2 flex min-h-[24px] min-w-0 items-center gap-[12px] sm:col-span-1 sm:col-start-2">
             <span className="min-w-0 flex-1 text-xs text-ink-3">
               {company ? <SecondLine slot={slot} look="break-words">{company}</SecondLine> : null}
+              {quote}
               {note}
             </span>
             {score === undefined ? spark : null}
@@ -1193,6 +1203,7 @@ export function TickerRow({
           {why.map((reason) => <ReasonTag key={reason.short} {...reason} />)}
         </span>
       ) : null}
+      {place ? <span className={`block ${why.length > 0 ? 'mt-[8px]' : ''}`}>{place}</span> : null}
     </>
   ) : (
     inside

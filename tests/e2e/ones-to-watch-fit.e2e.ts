@@ -42,17 +42,17 @@ for (const width of [320, 375, 393, 430]) {
       expect(found).toEqual([]);
 
       for (const row of await rows.all()) {
-        const [all, company, symbol, price] = await Promise.all([
+        const [all, company, symbol, score] = await Promise.all([
           row.boundingBox(),
           row.getByText(/·/).boundingBox(),
           row.getByText(/^(NWRX|HGDX\.AX|ADBX)$/).boundingBox(),
-          row.getByText(/^(US|A)\$/).boundingBox(),
+          row.getByText(/^Score \d+$/).boundingBox(),
         ]);
         expect(company!.width, 'the company has the row, less the small line').toBeGreaterThan(all!.width * 0.7);
         expect(company!.height, 'a long company takes three lines at most').toBeLessThan(56);
-        // The price is beside the symbol, not under it.
-        expect(price!.y).toBeLessThan(symbol!.y + symbol!.height);
-        expect(price!.x).toBeGreaterThan(symbol!.x + symbol!.width - 1);
+        // The score is beside the symbol, not under it.
+        expect(score!.y).toBeLessThan(symbol!.y + symbol!.height);
+        expect(score!.x).toBeGreaterThan(symbol!.x + symbol!.width - 1);
       }
       expect(await page.evaluate(() => document.documentElement.scrollWidth), 'the page scrolls sideways').toBeLessThanOrEqual(width);
     });
