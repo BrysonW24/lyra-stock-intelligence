@@ -739,13 +739,16 @@
     "source": {
       "kind": "release",
       "day": "2026-11-05",
-      "url": "https://www.wheatonpm.com/news/news-details/2026/Wheaton-Precious-Metals-Announces-Third-Quarter-2026-Results-and-Record-Year-to-Date-Production-Sales-Volume-Revenue-Earnings-and-Cash-Flow/default.aspx"
+      "url": "https://www.prnewswire.com/news-releases/wheaton-precious-metals-announces-third-quarter-2026-results-and-record-year-to-date-production-sales-volume-revenue-earnings-and-cash-flow-302931280.html"
     },
     "read": {
       "by": "lyra-source-to-screen",
       "on": "2027-01-01"
     },
-    "openedAgain": null
+    "openedAgain": {
+      "by": "lyra-wave7-a",
+      "on": "2027-01-01"
+    }
   },
   {
     "symbol": "WPM",
@@ -756,13 +759,16 @@
     "source": {
       "kind": "release",
       "day": "2026-11-05",
-      "url": "https://www.wheatonpm.com/news/news-details/2026/Wheaton-Precious-Metals-Announces-Third-Quarter-2026-Results-and-Record-Year-to-Date-Production-Sales-Volume-Revenue-Earnings-and-Cash-Flow/default.aspx"
+      "url": "https://www.prnewswire.com/news-releases/wheaton-precious-metals-announces-third-quarter-2026-results-and-record-year-to-date-production-sales-volume-revenue-earnings-and-cash-flow-302931280.html"
     },
     "read": {
       "by": "lyra-source-to-screen",
       "on": "2027-01-01"
     },
-    "openedAgain": null
+    "openedAgain": {
+      "by": "lyra-wave7-a",
+      "on": "2027-01-01"
+    }
   },
   {
     "symbol": "TSLA",
