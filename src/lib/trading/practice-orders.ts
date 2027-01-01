@@ -13,6 +13,7 @@
  *
  * A market buy waits here as well, for the next open (open-buys.ts places it). It is bought at the opening price, as
  * soon as that can be read, and the idea, the reason and Lyra's reading kept with the order are saved with the trade.
+ * A limit buy keeps the reader's reason the same way (practice-limit-reason-v3.html).
  *
  * A stop typed when a pretend trade is bought (paper_trade_ideas) is a note and never comes here: only an order sells.
  */
@@ -34,9 +35,11 @@ import {
 import type { PaperAccountSummary } from './paper-account-store';
 import { checkPracticeBuy, NO_CURRENCY, NO_RATE, UNREAD, whyNoBuy, type PaperFill } from './paper-fills';
 import { costIn, currencyCostOn, paperRates, practiceRoom, type PracticeRoom } from './paper-money';
-import { saveReason } from './paper-reasons-repo';
+import type { ReasonGiven } from './paper-reasons';
+import { daysToLook, ordersWithNoReason, reasonsKept, saveReason } from './paper-reasons-repo';
 import { buildOrder, moveOf, type PaperTryNoOffer, type PaperTryOffer } from './paper-try';
-import { OPEN_TICKET, readingOf, type PlacedBuy, type ShortBy } from './placed-buy';
+import { keepLimitReason, OPEN_TICKET, readingOf, type PlacedBuy, type ShortBy } from './placed-buy';
+import type { ResultDays } from './pretend-trades';
 import { closeShort, keepCheckedTo, lossOf, readOpenShorts, workOut as workOutShort, type SavedShort, type WorkedShort } from './short-repo';
 import type { ShortClosing } from './short-rules';
 import { siteHasAccounts } from './site-accounts';
@@ -147,12 +150,22 @@ async function tradeOf({ supabase, userId }: PaperWriter, id: string): Promise<S
   return error ? 'unread' : (data as SavedTrade | null);
 }
 
+/** What the reader wrote when they placed it. */
+const reasonFor = (row: OrderRow): ReasonGiven | null => (row.sells ? null : row.opens ? row.placed?.reason ?? null : row.reason);
+
 /** What the reader wrote about it, kept with the trade once there is one. The trade stands whether or not it can be, and the words stay with the order. */
 async function keepReason({ supabase, userId }: PaperWriter, row: OrderRow): Promise<void> {
-  const given = row.opens ? row.placed?.reason : undefined;
+  const given = reasonFor(row);
   if (!given) return;
   const kept = await saveReason(supabase, userId, row.id, given).catch(() => ({ saved: false as const, why: 'failed' as const }));
   if (!kept.saved) console.warn(JSON.stringify({ event: 'lyra.paper_open_reason_not_kept', why: kept.why }));
+}
+
+/** The same for orders that bought on an earlier visit, which could save the trade and not the words. */
+async function keepLateReasons(writer: PaperWriter, orders: OrderRow[]): Promise<void> {
+  const said = orders.filter((row) => row.status === 'filled' && reasonFor(row) !== null);
+  const without = await ordersWithNoReason(writer.supabase, writer.userId, said.map((row) => row.id));
+  for (const row of said) if (without.has(row.id)) await keepReason(writer, row);
 }
 
 /** What the shares cost at the open, and the practice cash there was for them. Null when either could not be read. */
@@ -179,7 +192,9 @@ async function buy(writer: PaperWriter, row: LimitRow | OpenRow, fill: OrderFill
   const placed = row.opens ? row.placed : null;
   const reading = placed && readingOf(row.id, placed);
   // The day is the one it was bought on, since a later split and the index fund's price are counted from it.
-  const signalSnapshot = { ...reading?.signal, symbol: row.symbol, priceDay: fill.on, ...(placed ? { pressed: { price: placed.price, priceDay: placed.priceDay } } : {}) };
+  // The reason's own row is dated by the database when the trade is saved, which can be months after it was written.
+  const wroteOn = reasonFor(row) ? { reasonWrittenOn: orderDays(row.symbol, row.created_at).placedOn } : {};
+  const signalSnapshot = { ...reading?.signal, symbol: row.symbol, priceDay: fill.on, ...wroteOn, ...(placed ? { pressed: { price: placed.price, priceDay: placed.priceDay } } : {}) };
   const intent = {
     ...buildPaperOrderIntent({ userId: 'local', symbol: row.symbol, side: 'buy', quantity: bought.quantity, referencePrice: bought.price, signalSnapshot, riskSnapshot: reading?.risk, evidenceRefs: [], aiExplanation: reading?.explanation, now }),
     id: row.id, quantity: bought.quantity, reasonCode: `order:${row.id}`, ...(row.opens ? { orderType: 'market' as const } : { orderType: 'limit' as const, limitPrice: row.limit_price }),
@@ -384,6 +399,8 @@ export async function settlePracticeOrders(now: Date = new Date()): Promise<Sett
         .in('status', ['filled', 'ended']).gte('updated_at', since).order('updated_at', { ascending: false }).limit(MOST_WAITING),
       stopsThatEnded(writer, accountId),
     ]);
+    const justNow = new Set(rows.map((row) => row.id));
+    await keepLateReasons(writer, [...(opened ?? []), ...(over ?? [])].map(orderRowOf).filter((row) => !justNow.has(row.id)));
     return { notChecked, finished: overUnread || openedUnread || !stops ? null : [...stops, ...(opened ?? []).map(orderRowOf).map(endOf), ...(over ?? []).map(orderRowOf).filter((row) => !endedStop(row)).map(endOf)] };
   } catch {
     return null;
@@ -435,6 +452,8 @@ export interface PracticeLimitOffer extends Pick<PaperTryOffer, 'symbol' | 'comp
   opens?: NextOpen;
   /** Three months of finished daily closes, oldest first, in the share's own currency. Empty when they could not be read. */
   line: Array<{ day: string; close: number }>;
+  /** The reader's reason can be kept with the order, and then with its trade. Left out where it cannot, and then none is asked for. */
+  asksReason?: true;
 }
 
 export const NO_ACCOUNTS = 'A waiting order is kept in an account, and this copy of Lyra has none.';
@@ -480,7 +499,11 @@ async function check(symbol: string, now: Date): Promise<Checked | PaperTryNoOff
 
 export async function offerPracticeLimit(symbol: string, now: Date = new Date()): Promise<PracticeLimitOffer | PaperTryNoOffer> {
   const checked = await check(symbol, now);
-  return 'offer' in checked ? checked.offer : checked;
+  if (!('offer' in checked)) return checked;
+  // `opens` is there only where an order has somewhere to keep words (migration 178), and the trade needs its own place for them (172).
+  const writer = checked.offer.opens ? await resolveWriter().catch(() => null) : null;
+  const asks = writer && writer !== 'not_saved' ? await reasonsKept(writer.supabase) : false;
+  return asks ? { ...checked.offer, asksReason: true } : checked.offer;
 }
 
 /** `lines`: more of why, a sentence each. `checkAgain`: the price or the cash has moved since the ticket was read. `unsure`: it may have been placed, and the same order sent again finds out. */
@@ -492,7 +515,7 @@ export const NOT_PLACED = 'No order was placed';
  * Place a limit buy. The browser picks the id, so the same order sent again after a lost answer is found and never
  * placed twice. Everything else is checked again here: the price now, the cash, and that the limit is under the price.
  */
-export async function placePracticeLimit(input: { id: string; symbol: string; shares: number; limit: number; now?: Date }): Promise<Placed> {
+export async function placePracticeLimit(input: { id: string; symbol: string; shares: number; limit: number; reason?: ReasonGiven; now?: Date }): Promise<Placed> {
   const now = input.now ?? new Date();
   const writer = await resolveWriter();
   if (!writer || writer === 'not_saved') return { ok: false, reason: `${NOT_PLACED} because Lyra could not check your sign-in, so try again.` };
@@ -519,7 +542,7 @@ export async function placePracticeLimit(input: { id: string; symbol: string; sh
   if (!account || account === 'no_currency') return { ok: false, reason: `${NOT_PLACED} because Lyra could not open your practice account, so try again.` };
   const { error } = await supabase.from('paper_orders').insert([{
     id: input.id, user_id: userId, paper_account_id: account.id, symbol, side: 'buy', order_type: 'limit', quantity: input.shares, limit_price: input.limit,
-    status: 'open', reason_code: `${TICKET}${built.priceDay}`, created_at: now.toISOString(), updated_at: now.toISOString(),
+    status: 'open', reason_code: `${TICKET}${built.priceDay}`, ...(input.reason ? { placed: keepLimitReason(input.reason) } : {}), created_at: now.toISOString(), updated_at: now.toISOString(),
   }]);
   if (!error) return { ok: true, id: input.id };
   // It is there all the same when only the answer was lost, or when the same order was sent twice at once.
@@ -581,11 +604,20 @@ export interface PracticeSaleView extends OrderViewBase {
     | { state: 'cancelled' };
 }
 
+/** What the reader wrote when they placed an order. */
+export interface OrderReason {
+  given: ReasonGiven;
+  /** The day it was bought and the days Lyra checks after it. Null until it buys: nobody knows that day yet. */
+  bought: { on: string; days: Array<{ days: ResultDays; on: string }> } | null;
+}
+
 /** A limit buy. */
 export interface PracticeOrderView extends OrderViewBase {
   opens?: undefined;
   sells?: undefined;
   limit: number;
+  /** Left out when they skipped it. */
+  reason?: OrderReason;
   /** The practice cash kept back, or that was, in the account's currency. Null when Lyra has no rate for it. */
   setAside: { amount: number; currency: string } | null;
   outcome:
@@ -609,6 +641,8 @@ export interface PracticeOpenView extends Omit<OrderViewBase, 'bars'> {
   pressed: number | null;
   /** Lyra's score then. Null: it had none, or it is not known. */
   score: number | null;
+  /** The reader wrote a reason, which is kept with it. */
+  reasonKept?: true;
   /** About what it costs, kept back while it waits. In the account's currency. Null when Lyra has no rate for it. */
   setAside: { amount: number; currency: string } | null;
   outcome:
@@ -738,6 +772,7 @@ async function viewOf(writer: PaperWriter, row: LimitRow, now: Date): Promise<Pr
     id: row.id, symbol: row.symbol, currency, quantity: row.quantity * factor, limit: row.limit_price / factor, split: factor !== 1, placedOn, firstDay, endsOn, today,
     setAside: into && perUnit !== null ? { amount: setAsideFor(row.quantity, row.limit_price, { perUnit, changes: changesMoney(currency, into) === true }), currency: into } : null,
     bars: barsTo(days, upTo),
+    ...(row.reason ? { reason: { given: row.reason, bought: outcome.state === 'filled' ? { on: outcome.on, days: daysToLook(row.symbol, outcome.on) } : null } } : {}),
     outcome,
   };
 }
@@ -772,7 +807,7 @@ async function openView(writer: PaperWriter, row: OpenRow, now: Date): Promise<P
 
   return {
     id: row.id, symbol: row.symbol, company: signals.find((signal) => signal.symbol === row.symbol)?.companyName ?? null, currency, quantity: row.quantity * factor, split: factor !== 1, placedOn, firstDay, endsOn, today, opens,
-    pressed: placed && placed.price / factor, score: typeof score === 'number' ? score : null,
+    pressed: placed && placed.price / factor, score: typeof score === 'number' ? score : null, ...(placed?.reason ? { reasonKept: true as const } : {}),
     setAside: into && perUnit !== null && placed ? { amount: setAsideFor(row.quantity, aboutAtOpen(placed.price), { perUnit, changes: changesMoney(currency, into) === true }), currency: into } : null,
     outcome,
   };

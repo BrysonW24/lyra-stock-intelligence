@@ -67,7 +67,7 @@ export default async function IntelligenceStoryPage({
 
   return (
     <AppShell data={data}>
-      <div className="mx-auto max-w-3xl space-y-[12px] pb-28 xl:pb-6">
+      <div data-follows-text className="mx-auto max-w-3xl space-y-[12px] pb-28 xl:pb-6">
         {fromTicker ? (
           <PageHeader title="Story" sub={sub} backHref={`/tickers/${encodeURIComponent(name)}`} backPrefetch={false} />
         ) : (

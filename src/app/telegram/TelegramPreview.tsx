@@ -101,25 +101,32 @@ function draw(nodes: Node[]): ReactNode[] {
   });
 }
 
+/** Lyra's chat with these messages in it, each one Telegram HTML as it is sent. */
+export function TelegramChat({ messages }: { messages: readonly string[] }) {
+  return (
+    <div className="terminal-panel overflow-hidden rounded-panel">
+      <div className="flex items-center gap-3 border-b border-line px-4 py-2">
+        <BrandLogo size={28} />
+        <p className="text-sub font-semibold text-ink">Lyra <span className="text-xs font-normal text-ink-3">bot</span></p>
+      </div>
+      <ul className="space-y-3 bg-well p-3">
+        {messages.map((html) => (
+          <li key={html} className="max-w-[92%] whitespace-pre-wrap break-words rounded-card bg-panel px-3 py-2 text-sm leading-5 text-ink-2">
+            {telegramHtmlToNodes(html)}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 /** "What reaches you": the chat a connected account sees, drawn from the real Telegram renderer. */
 export function TelegramPreview() {
   return (
     <section aria-labelledby="telegram-preview" className="space-y-2">
       <h2 id="telegram-preview" className={kitLabelClass}>What reaches you</h2>
       <DataLabel kind="example" phrase="Made-up names and prices" />
-      <div className="terminal-panel overflow-hidden rounded-panel">
-        <div className="flex items-center gap-3 border-b border-line px-4 py-2">
-          <BrandLogo size={28} />
-          <p className="text-sub font-semibold text-ink">Lyra <span className="text-xs font-normal text-ink-3">bot</span></p>
-        </div>
-        <ul className="space-y-3 bg-well p-3">
-          {PREVIEW_EVENTS.map((event) => (
-            <li key={event.id} className="max-w-[92%] whitespace-pre-wrap break-words rounded-card bg-panel px-3 py-2 text-sm leading-5 text-ink-2">
-              {telegramHtmlToNodes(buildTelegramTextForEvent(event))}
-            </li>
-          ))}
-        </ul>
-      </div>
+      <TelegramChat messages={PREVIEW_EVENTS.map((event) => buildTelegramTextForEvent(event))} />
       <p className="text-xs text-ink-2">A level you set and the daily digest, as Telegram shows them to a connected account.</p>
     </section>
   );

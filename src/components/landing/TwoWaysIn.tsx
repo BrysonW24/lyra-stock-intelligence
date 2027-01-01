@@ -28,7 +28,7 @@ export function TwoWaysIn({ soloMode, entry, researchLine }: { soloMode: boolean
       <h2 id="welcome-ways" className={`mb-[18px] ${H2}`}>
         Two ways in
       </h2>
-      <div className="grid grid-cols-2 gap-[10px] lg:gap-[18px]">
+      <div data-doors className="grid grid-cols-2 gap-[10px] lg:gap-[18px]">
         {soloMode ? (
           <ExploreFirstLink className={`${DOOR} cursor-pointer`}>{look}</ExploreFirstLink>
         ) : (

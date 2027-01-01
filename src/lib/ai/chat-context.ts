@@ -25,12 +25,13 @@ import { dataSourceWords } from '@/lib/data-source-words';
 import { isStrongSetup, strongSetups } from '@/lib/strong-setups';
 import { moveDayWords, moveSession } from '@/lib/home-words';
 import { watchReasons } from '@/lib/watch-reasons';
+import { lowSpan } from '@/lib/ticker-screen';
 import type { CloseSetups } from '@/lib/updates/solo-read';
 import { sessionLabel } from '@/lib/updates/view';
 import { derivePrimeSetups } from '@/lib/prime-setups';
 import { plainStatus } from '@/lib/ai/plain-signal-words';
 import { coveredNameLines } from '@/lib/ai/covered-names';
-import { NEAR_LOW_PCT, RSI_BAND, VOLUME_CONFIRMS, rsiBandWord } from '@/lib/reading-words';
+import { NEAR_LOW_PCT, RSI_BAND, VOLUME_CONFIRMS, locationBandWord, rsiBandWord } from '@/lib/reading-words';
 import { formatCurrency, formatNumber, formatSignedPercent, formatVolumeRatio } from '@/lib/format';
 import { notedRisk, riskLine } from '@/lib/ai/small-company-risk';
 import { RESEARCH_AS_OF } from '@/lib/research-as-of';
@@ -462,6 +463,7 @@ function moveAndReasons(s: SignalRow, solo: boolean): string {
  * name reached the model with no score at all, and it gave another figure about that name as its score.
  * A name the reader holds starts with their own figures: "How is my holding doing?" was answered from this line with
  * the score alone. `held` is their saved book, never the sample one; a book kept on the device has its own block.
+ * The points came without how far the price is above its low, so an answer said the scan does not show it (run 51858667359).
  */
 function askedNameLines(signals: SignalRow[], asked: string[], solo: boolean, held: PortfolioHolding[], cardOwnsBook: boolean, now: Date, publicData: boolean): string[] {
   const rows = asked.flatMap((symbol) => signals.find((s) => s.symbol === symbol) ?? []);
@@ -472,6 +474,7 @@ function askedNameLines(signals: SignalRow[], asked: string[], solo: boolean, he
     ...rows.map((s) => {
       const parts = buildScoreBreakdown(s.scoreBreakdown).filter((part) => part.value !== null);
       const holding = mine.get(s.symbol);
+      const low = Number.isFinite(s.distanceFromLow) ? `${s.distanceFromLow.toFixed(1)}% above its ${lowSpan(s, solo)} low (${locationBandWord(s.distanceFromLow).text})` : null;
       const close = publicData ? namedPublicClose(s, now) : null;
       const verified = publicData && !s.sample;
       const company = verified ? sourceText(s.companyName, 100) : null;
@@ -484,6 +487,7 @@ function askedNameLines(signals: SignalRow[], asked: string[], solo: boolean, he
         currentDay ? `Score bars through ${day}` : null,
         close,
         isKnown(s.score) && parts.length ? `Points: ${parts.map((part) => `${part.label} ${part.value} of ${part.max}`).join(', ')}` : null,
+        low,
         changeFacts(s)?.replace(/\.$/, ''),
         moveAndReasons(s, solo),
       ];

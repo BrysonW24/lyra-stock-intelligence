@@ -31,7 +31,8 @@ import { planPracticeSale, pricePracticeSale } from './practice-fifo';
 import { readTradeSplits } from './trade-splits-read';
 import { openingAllowed, type OpeningChange } from './opening-amount';
 import { nextOpen, orderDays } from './order-rules';
-import { OPEN_TICKET, placedOf, type PlacedBuy } from './placed-buy';
+import type { ReasonGiven } from './paper-reasons';
+import { limitReasonOf, OPEN_TICKET, placedOf, type PlacedBuy } from './placed-buy';
 import { cashAfter, keptCash, shortFigures, type ShortFigures, type ShortRow } from './short-figures';
 import { standingOf, type Standing } from './start-again';
 import { isShort, readTrades } from './trade-sides';
@@ -1004,6 +1005,8 @@ export interface LimitRow extends OrderLine {
   sells: null;
   opens?: undefined;
   limit_price: number;
+  /** What the reader wrote about it when they placed it. Null when they skipped it. */
+  reason: ReasonGiven | null;
 }
 /** One for a sale that waits, or did: the prices it uses are there, and the other is not. */
 export interface SaleRow extends OrderLine {
@@ -1031,7 +1034,7 @@ export function orderRowOf(saved: unknown): OrderRow {
   const row = { ...line, quantity: Number(line.quantity) };
   if (line.reason_code === OPEN_TICKET) return { ...row, sells: null, opens: true, limit_price: null, placed: placedOf(placed) };
   const price = (value: number | string | null) => (value === null || value === undefined ? null : Number(value));
-  return side === 'sell' ? { ...row, sells: order_type, limit_price: price(limit_price), stop_price: usesStop(order_type) ? price(stop_price) : null } : { ...row, sells: null, limit_price: Number(limit_price) };
+  return side === 'sell' ? { ...row, sells: order_type, limit_price: price(limit_price), stop_price: usesStop(order_type) ? price(stop_price) : null } : { ...row, sells: null, limit_price: Number(limit_price), reason: limitReasonOf(placed) };
 }
 
 /** The orders still waiting, oldest first. Null when they could not be read, which is never "there are none". */

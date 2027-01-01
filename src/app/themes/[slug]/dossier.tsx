@@ -10,6 +10,7 @@ import { RESEARCH_AS_OF } from '@/lib/research-as-of';
 import { noScoreFrom } from '@/lib/no-score';
 import { knownScores } from '@/lib/score-words';
 import { scanBehind } from '@/lib/small-caps-view';
+import { readThemeAccounts } from '@/lib/theme-accounts';
 import { withFilingQuestion } from '@/lib/theme-filings';
 import { getCapitalEvents, getNodesForTheme, getThemeCompanies, scoreThemeCompanies, type Theme } from '@/lib/world-radar';
 import { tickerPagesFor } from './ticker-pages';
@@ -20,7 +21,7 @@ import { tickerPagesFor } from './ticker-pages';
  */
 export async function DossierPage({ theme, backHref }: { theme: Theme; backHref?: string }) {
   const { slug } = theme;
-  const [data, filings] = await Promise.all([getDashboardData(), readFilingQuestions(getThemeCompanies(slug))]);
+  const [data, filings, accounts] = await Promise.all([getDashboardData(), readFilingQuestions(getThemeCompanies(slug)), readThemeAccounts(getThemeCompanies(slug))]);
   const momentumBySymbol = knownScores(data.signals.filter((s) => !s.sample));
 
   const nodes = getNodesForTheme(slug);
@@ -39,9 +40,9 @@ export async function DossierPage({ theme, backHref }: { theme: Theme; backHref?
 
   return (
     <AppShell data={data}>
-      <div className="space-y-3 pb-28 xl:pb-6">
+      <div data-follows-text className="space-y-3 pb-28 xl:pb-6">
         <TwinCaptureBeacon eventType="theme_open" entityType="theme" entityId={slug} />
-        <ThemeDossier theme={theme} filings={filings} backHref={backHref} nodes={nodes} companies={companies} events={events} tickerPages={tickerPages} noScores={noScores} investors={investors} investorsFailed={read.failed} scanFailed={data.unavailable === true} filingsConnected={Boolean(env.NEXT_PUBLIC_SUPABASE_URL && env.NEXT_PUBLIC_SUPABASE_ANON_KEY)} />
+        <ThemeDossier theme={theme} filings={filings} backHref={backHref} nodes={nodes} companies={companies} accounts={accounts && { read: accounts.rows.length, total: accounts.total }} events={events} tickerPages={tickerPages} noScores={noScores} investors={investors} investorsFailed={read.failed} scanFailed={data.unavailable === true} filingsConnected={Boolean(env.NEXT_PUBLIC_SUPABASE_URL && env.NEXT_PUBLIC_SUPABASE_ANON_KEY)} />
 
         {/* As the theme list: the research and the month it was written. Its scale and date sit by How it scores. */}
         <SourceLine words={`Lyra research, written ${RESEARCH_AS_OF}${scan ? `, with scores from ${scan}` : ''}`} />

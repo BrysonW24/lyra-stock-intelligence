@@ -18,6 +18,8 @@ export interface ComparedCompany {
   salesGrowth: number | null;
   operatingMargin: number | null;
   yearTo: string | null;
+  /** The yearly report those two are from, and the day it was filed (YYYY-MM-DD). */
+  report: { form: string; filed: string } | null;
 }
 
 export type ComparedCompanies = Record<string, ComparedCompany>;
@@ -38,6 +40,7 @@ export function comparedCompanies(signals: readonly Priced[], values: Record<str
       salesGrowth: figures?.revenueGrowth ?? null,
       operatingMargin: figures ? filingMargins({ figures }).operating : null,
       yearTo: figures?.periodEnd ?? null,
+      report: figures ? { form: figures.form, filed: figures.filed } : null,
     };
     if (company.loss || company.priceToProfit !== null || company.salesGrowth !== null || company.operatingMargin !== null) companies[symbol] = company;
   }

@@ -51,7 +51,8 @@ export const LYRA_SCORE_WEIGHTS = {
   volume: { ratioLow: 5, ratioLowThresh: 0.8, ratioHigh: 5, ratioHighThresh: 1.0, rising: 5 },
 } as const;
 
-/** The name of the rules above. The worker stores the same word on every scan (signal_type): change both when a rule or a weight changes. */
+/** The name of the rules above. The worker stores the same word on every scan (signal_type): change both when a rule or a weight changes.
+ * Settled prices (#3320, from the day it merged) kept the name: no rule or weight moved, and about 1 hourly bar in 6,000 scores differently. */
 export const SCORE_RULES_VERSION = 'momentum_recovery_v1';
 
 const W = LYRA_SCORE_WEIGHTS;

@@ -137,6 +137,8 @@ export interface HoldingsFall {
   leftOut: TimeWeightedLine<'Held'>['leftOut'];
   /** The last figure is of a day still trading as it was read. */
   lastDayOpen: boolean;
+  /** A share counted is in another currency than the one asked for. Every day is at one rate, so the currency's own move is not in the fall. */
+  currencyLeftOut: boolean;
 }
 
 interface Lot {
@@ -162,6 +164,7 @@ export function holdingsFall(holdings: PortfolioHolding[], closes: ClosesBySymbo
     cutShort: lots.some(({ since, series }) => midnight(series.dates[0]!) - midnight(since) > NEAR_MS),
     leftOut: line.leftOut,
     lastDayOpen: line.lastDayOpen,
+    currencyLeftOut: lots.some((lot) => lot.currency !== currency),
   };
 }
 

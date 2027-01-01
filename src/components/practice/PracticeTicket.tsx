@@ -7,7 +7,9 @@ import { ANSWER_LIMIT_MS, Bought, breakBeforeDay, NAME_WHOLE, percentWords, post
 import { forgetBuy, keepBuy, unansweredBuy, untilSettled } from '@/components/practice/unanswered-buy';
 import { BuysAtOpen } from '@/components/practice/OpenBuy';
 import { LimitTicket } from '@/components/practice/LimitTicket';
+import { useReasoning, type Reasoning } from '@/components/practice/OrderReason';
 import { KindRow, type OrderKind } from '@/components/practice/OrderPictures';
+import { ReasonQuestions, ReasonRow } from '@/components/practice/ReasonQuestions';
 import { Selling, type HeldShares, type SaleStart } from '@/components/practice/SellTicket';
 import { ShortTicket } from '@/components/practice/ShortTicket';
 import { useOffer } from '@/components/practice/waiting-ticket';
@@ -18,6 +20,7 @@ import { dayInWords } from '@/lib/local-day';
 import { orderPriceWords } from '@/lib/mark-price';
 import { moneyNamed, wholeMoneyNamed } from '@/lib/money-named';
 import { PAPER_BOT_MAX_SHARES } from '@/lib/trading/paper-bot-link';
+import { reasonGiven, type ReasonGiven } from '@/lib/trading/paper-reasons';
 import type { PaperTryChecks, PaperTryFill, PaperTryOffer, PaperTrySize } from '@/lib/trading/paper-try';
 import { isSupabaseConfigured } from '@/lib/supabase/client';
 import type { PracticeLimitOffer } from '@/lib/trading/practice-orders';
@@ -77,20 +80,24 @@ export function PracticeTicket({ onClose, onExample, onPlaced, onShorted, start,
   const again = start && !start.sells ? start : undefined;
   const [company, setCompany] = useState<{ symbol: string; name?: string } | null>(again ? { symbol: again.symbol } : null);
   const [buying, setBuying] = useState(false);
+  const reasoning = useReasoning();
   const body = useRef<HTMLDivElement>(null);
   // What was pressed has gone from the screen, so a keyboard and a screen reader go to what took its place.
   const focus = () => body.current?.focus();
   const go = (to: { symbol: string; name?: string } | null) => {
     setCompany(to);
+    // The words are about one company, so they do not follow the reader to another.
+    reasoning.clear();
     focus();
   };
+  const { asking } = reasoning;
 
   return (
     <div className="space-y-3">
       {/* Leaving while it buys would hide whether it did. */}
-      <PageHeader title="Practice trade" onBack={() => { if (!buying) onClose(); }} />
-      <div><Tag>Pretend money</Tag></div>
-      {signedOut || needsCurrency ? null : (
+      <PageHeader title={asking ? 'Your reason' : 'Practice trade'} onBack={() => { if (asking) reasoning.leave(); else if (!buying) onClose(); }} />
+      {asking ? null : <div><Tag>Pretend money</Tag></div>}
+      {signedOut || needsCurrency || asking ? null : (
         <Segmented label={onShorted ? 'Buying, selling or shorting' : 'Buying or selling'} value={side} onChange={(to) => { if (!buying) setSide(to); }}
           options={[{ value: 'buy', label: 'Buying' }, { value: 'sell', label: 'Selling' }, ...(onShorted ? [{ value: 'short' as const, label: 'Shorting' }] : [])]} />
       )}
@@ -108,12 +115,13 @@ export function PracticeTicket({ onClose, onExample, onPlaced, onShorted, start,
         ) : side === 'short' && onShorted && company ? (
           <ShortTicket key={`short-${company.symbol}`} symbol={company.symbol} busy={buying} setBusy={setBuying} onCompany={() => go(null)} onOpened={onShorted} onClose={onClose} />
         ) : company ? (
-          <Chosen key={company.symbol} {...company} start={again?.symbol === company.symbol ? again.limit : undefined} market={again?.symbol === company.symbol && again.market} buying={buying} setBuying={setBuying} onChange={() => go(null)} onKindPicked={focus} onPlaced={onPlaced} onClose={onClose} />
+          <Chosen key={company.symbol} {...company} start={again?.symbol === company.symbol ? again.limit : undefined} market={again?.symbol === company.symbol && again.market} buying={buying} setBuying={setBuying} onChange={() => go(null)} onKindPicked={focus} onPlaced={onPlaced} onClose={onClose} reasoning={{ ...reasoning, ask: () => { reasoning.ask(); focus(); } }} />
         ) : (
           <PickCompany onPick={go} />
         )}
       </div>
-      <NoRealMoney />
+      {/* The questions end on the same line. */}
+      {asking ? null : <NoRealMoney />}
     </div>
   );
 }
@@ -160,8 +168,8 @@ function PickCompany({ onPick }: { onPick: (company: { symbol: string; name: str
 }
 
 /** One company, from how it should buy to the ticket for that. The price is read while the reader picks, so the limit ticket has it. */
-function Chosen({ symbol, name, start, market = false, buying, setBuying, onChange, onKindPicked, onPlaced, onClose }: {
-  symbol: string; name?: string; start?: number; /** Opens on the market ticket. */ market?: boolean; buying: boolean; setBuying: (on: boolean) => void; onChange: () => void; onKindPicked: () => void; onPlaced: (id: string) => void; onClose: () => void;
+function Chosen({ symbol, name, start, market = false, buying, setBuying, onChange, onKindPicked, onPlaced, onClose, reasoning }: {
+  symbol: string; name?: string; start?: number; /** Opens on the market ticket. */ market?: boolean; buying: boolean; setBuying: (on: boolean) => void; onChange: () => void; onKindPicked: () => void; onPlaced: (id: string) => void; onClose: () => void; reasoning: Reasoning;
 }) {
   const [kind, setKind] = useState<OrderKind | null>(market ? 'market' : start === undefined ? null : 'limit');
   const { read, again } = useOffer<PracticeLimitOffer>('offer', symbol);
@@ -169,8 +177,8 @@ function Chosen({ symbol, name, start, market = false, buying, setBuying, onChan
     setKind(to);
     onKindPicked();
   };
-  if (kind === 'market') return <Order symbol={symbol} buying={buying} setBuying={setBuying} onChange={onChange} onKind={() => pick(null)} onPlaced={onPlaced} onClose={onClose} />;
-  if (kind === 'limit') return <LimitTicket read={read} again={again} start={start} placing={buying} setPlacing={setBuying} onKind={() => pick(null)} onCompany={onChange} onPlaced={onPlaced} onClose={onClose} />;
+  if (kind === 'market') return <Order symbol={symbol} buying={buying} setBuying={setBuying} onChange={onChange} onKind={() => pick(null)} onPlaced={onPlaced} onClose={onClose} reasoning={reasoning} />;
+  if (kind === 'limit') return <LimitTicket read={read} again={again} start={start} placing={buying} setPlacing={setBuying} onKind={() => pick(null)} onCompany={onChange} onPlaced={onPlaced} onClose={onClose} reasoning={reasoning} />;
   const offer = read.at === 'ready' ? read.offer : null;
   // A copy of Lyra with no accounts turns a waiting order away before it asks for a price, so none is said to be missing.
   const unread = read.at === 'reading' ? 'Reading...' : isSupabaseConfigured() ? 'No price read' : 'Price not read yet';
@@ -193,7 +201,7 @@ function Chosen({ symbol, name, start, market = false, buying, setBuying, onChan
   );
 }
 
-function Order({ symbol, buying, setBuying, onChange, onKind, onPlaced, onClose }: { symbol: string; buying: boolean; setBuying: (on: boolean) => void; onChange: () => void; /** Back to how it should buy. */ onKind: () => void; /** It waits for the open: its own screen is next. */ onPlaced: (id: string) => void; onClose: () => void }) {
+function Order({ symbol, buying, setBuying, onChange, onKind, onPlaced, onClose, reasoning }: { symbol: string; buying: boolean; setBuying: (on: boolean) => void; onChange: () => void; /** Back to how it should buy. */ onKind: () => void; /** It waits for the open: its own screen is next. */ onPlaced: (id: string) => void; onClose: () => void; reasoning: Reasoning }) {
   const [step, setStep] = useState<Step>({ at: 'reading' });
   const [picked, setPicked] = useState<number | null>(null);
   /** What the last press of buy came to, when it bought nothing. `look`: it may have, so buying again is not offered. */
@@ -251,7 +259,7 @@ function Order({ symbol, buying, setBuying, onChange, onKind, onPlaced, onClose 
     void read();
   };
 
-  const buy = async (offer: PaperTryOffer, size: PaperTrySize) => {
+  const buy = async (offer: PaperTryOffer, size: PaperTrySize, reason: ReasonGiven | null) => {
     if (buying || !size.token) return;
     asked.current += 1;
     setBuying(true);
@@ -262,6 +270,7 @@ function Order({ symbol, buying, setBuying, onChange, onKind, onPlaced, onClose 
       // Never more than the amount picked, or the cost shown where that is higher.
       upTo: size.amount === null ? size.costOwn : Math.max(size.costOwn, size.amount / (offer.rate?.rate ?? 1)),
       idea: { cameFrom: 'own_idea' },
+      ...(reason ? { reason } : {}),
     });
     // Kept until the reader has been told how it ended, so the ticket opened again never buys it a second time.
     keepBuy({ ...order, settledAt: Date.now() + ANSWER_LIMIT_MS }, answer.then(saysHowItEnded));
@@ -327,6 +336,12 @@ function Order({ symbol, buying, setBuying, onChange, onKind, onPlaced, onClose 
 
   const { offer } = step;
   const { account } = offer;
+  // Only a buy that waits keeps the words with it, and they are the trade's once it is bought.
+  const asks = offer.opens && offer.reasonDays ? { from: offer.opens.day, days: offer.reasonDays } : null;
+  const given = asks ? reasonGiven(reasoning.draft, false) : null;
+  if (asks && reasoning.asking) {
+    return <ReasonQuestions draft={reasoning.draft} stop={null} {...asks} onChange={reasoning.setDraft} onDone={reasoning.leave} />;
+  }
   const whole = (amount: number) => wholeMoneyNamed(amount, account);
   const size = offer.sizes.find((one) => one.amount === picked) ?? offer.sizes[Math.min(1, offer.sizes.length - 1)];
   // One share costs more than the amount picked: the smallest amount that does buy one is the button.
@@ -371,13 +386,14 @@ function Order({ symbol, buying, setBuying, onChange, onKind, onPlaced, onClose 
         </>
       ) : null}
       <PriceFrom offer={offer} />
+      {asks && size?.shares && !size.refused ? <ReasonRow given={given} onOpen={buying || trouble?.look ? undefined : reasoning.ask} cameBack={reasoning.cameBack} /> : null}
       {trouble ? <Notice kind="caution" headline={trouble.said.headline} lines={trouble.said.lines} /> : null}
       {trouble?.look || !size || (size.shares === 0 && !enough) || size.refused ? (
         <Action block quiet onClick={onClose}>Back to your practice account</Action>
       ) : enough ? (
         <Action block onClick={() => pick(enough.amount)}>Use {whole(enough.amount ?? 0)} instead</Action>
       ) : (
-        <Action block disabled={buying} onClick={() => void buy(offer, size)}>
+        <Action block disabled={buying} onClick={() => void buy(offer, size, given)}>
           {buying ? (offer.opens ? 'Placing...' : 'Buying...') : `Buy ${size.shares.toLocaleString('en-AU')} ${offer.opens ? 'at the open' : 'with pretend money'}`}
         </Action>
       )}

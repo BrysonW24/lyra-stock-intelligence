@@ -6,6 +6,7 @@
  */
 import type { IndexSeries } from '@/lib/portfolio-frame';
 import { priceDayOf } from '@/lib/price-as-of';
+import { monthsBefore } from '@/lib/price-range';
 import { costOf, currencyOf, hasCost, isPriced, noWorth } from '@/lib/portfolio-totals';
 import type { ClosesRange } from '@/lib/market/daily-closes';
 import type { PortfolioHolding } from '@/types/scanner';
@@ -75,13 +76,9 @@ export interface HoldingLines {
   leftOut: LeftOutOfLine[];
 }
 
-/** The day that long before another. A day the earlier month does not have becomes that month's last day. */
+/** The day that long before another. Months are counted as the stock page counts them. */
 export function dayBefore(end: string, back: { days: number } | { months: number }): string {
-  const [year, month, date] = end.split('-').map(Number) as [number, number, number];
-  if ('days' in back) return new Date(Date.UTC(year, month - 1, date - back.days)).toISOString().slice(0, 10);
-  const day = new Date(Date.UTC(year, month - 1 - back.months, date));
-  if (day.getUTCDate() !== date) day.setUTCDate(0);
-  return day.toISOString().slice(0, 10);
+  return 'months' in back ? monthsBefore(end, back.months) : new Date(Date.parse(`${end}T00:00:00Z`) - back.days * 86_400_000).toISOString().slice(0, 10);
 }
 
 const BACK: Record<Exclude<HeldSpan, 'Held'>, Parameters<typeof dayBefore>[1]> = { '1W': { days: 7 }, '30D': { days: 30 }, '1M': { months: 1 }, '3M': { months: 3 }, '1Y': { months: 12 } };

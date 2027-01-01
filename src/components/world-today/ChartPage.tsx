@@ -30,7 +30,7 @@ function Change({ title, dir, record }: ChartFacts['changes'][number]) {
   );
 }
 
-/** One chart's facts, as daily-charts/index.html draws a chart with no line: a late or stuck one shows its last figure and no trend. */
+/** One chart's facts, as daily-charts/index.html draws a chart with no line: a late, weekly or stuck one shows its last figure and no trend. */
 export function ChartPage({ facts }: { facts: ChartFacts }) {
   const { state, day, level, label, move, publisher, trends, changes, gaps, held, line } = facts;
   if (state === 'none' || !day || !level) {
@@ -38,12 +38,13 @@ export function ChartPage({ facts }: { facts: ChartFacts }) {
   }
   const when = dayLabel(day);
   if (state !== 'ok') {
+    const weekly = state === 'weekly';
     return (
       <div className="grid gap-[12px]">
         <Notice
-          kind="caution"
-          headline={state === 'stuck' ? 'This price has stopped moving' : publisher ? `Waiting on ${publisher === 'Yahoo' || publisher === 'Norges Bank' ? '' : 'the '}${publisher.replace(/^The /, '')}` : 'Waiting on a newer figure'}
-          lines={state === 'stuck' ? ['The source keeps sending the same one.', 'No trend is shown.'] : [`Last figure is ${when}.`, 'It is left out of every count.']}
+          kind={weekly ? 'info' : 'caution'}
+          headline={weekly ? 'Published once a week' : state === 'stuck' ? 'This price has stopped moving' : publisher ? `Waiting on ${publisher === 'Yahoo' || publisher === 'Norges Bank' ? '' : 'the '}${publisher.replace(/^The /, '')}` : 'Waiting on a newer figure'}
+          lines={weekly ? [`The latest figure is for ${when}.`, 'It is left out of the daily counts.'] : state === 'stuck' ? ['The source keeps sending the same one.', 'No trend is shown.'] : [`Last figure is ${when}.`, 'It is left out of every count.']}
         />
         <section className="terminal-panel rounded-card p-[16px]">
           <HeadlineFigure label="Last figure" value={level} note={when} />

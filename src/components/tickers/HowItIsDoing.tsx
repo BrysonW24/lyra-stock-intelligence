@@ -7,6 +7,7 @@ import { HowItIsDoingCard } from './HowItIsDoingCard';
 import { pinsOn } from './numbered-dots';
 import { dotsFor, readDoing } from './read-doing';
 import { actionsForChart } from './read-actions';
+import { readDotItems } from './read-dot-items';
 import { readNewRows } from './read-new';
 import { shareMarks } from './share-marks';
 
@@ -27,12 +28,12 @@ export function HowItIsDoingLoading() {
 /**
  * One stock's past year against its market's index, read from the public daily closes when the page is opened.
  * Nothing is stored. Its splits and dividends come from a third read, which may fail without the chart. The numbered
- * dots are the rows under What is new that have a day on the line. The candles come from a second read, of each day's
+ * dots are the rows under What is new, and every quarter's results, that have a day on the line. The candles come from a second read, of each day's
  * open, high, low and shares traded. A stock with under a month of closes shows its few bars, and with none the card
  * is left out; a read that did not come back says so, because that is missing and not empty.
  */
 export async function HowItIsDoing({ symbol, rowsShown }: { symbol: string; /** False where the page draws no What is new card. */ rowsShown?: boolean }) {
-  const [doing, items, days, actions] = await Promise.all([readDoing(symbol), readNewRows(symbol).catch(() => []), readDayBars(symbol, '1y').catch(() => ({ status: 'unread' as const })), actionsForChart(symbol)]);
+  const [doing, rows, items, days, actions] = await Promise.all([readDoing(symbol), readNewRows(symbol).catch(() => []), readDotItems(symbol).catch(() => []), readDayBars(symbol, '1y').catch(() => ({ status: 'unread' as const })), actionsForChart(symbol)]);
   if (!doing) {
     return (
       <section aria-label="How it is doing" data-testid="ticker-doing-unread" className={CARD}>
@@ -44,9 +45,11 @@ export async function HowItIsDoing({ symbol, rowsShown }: { symbol: string; /** 
   const { views, indexName, own } = doing;
   const numbered = dotsFor(symbol, doing, items);
   const { dots } = numbered;
+  // An older quarter's results have a dot and no row on this page, and the key then names no row.
+  const allHaveRows = dots.every(({ number }) => rows.some(({ id }) => numbered.rows[id] === number));
   const candles = candlesFrom(days, dots);
   // Under a month of closes there is no line yet, only the bars of the days so far.
   if (views.length === 0 && (candles.status === 'unread' || candles.views.length === 0)) return null;
   const currency = days.status === 'read' ? days.currency : tradingCurrency(symbol);
-  return <HowItIsDoingCard symbol={symbol} indexName={indexName} views={views} pins={views.map((view) => pinsOn(view, dots, own.dates))} stories={dotStories(items, numbered, own, symbol, currency)} marks={shareMarks(actions, own, currency, symbol, views, candles.status === 'read' ? candles.views : [])} candles={candles} rowsShown={rowsShown} />;
+  return <HowItIsDoingCard symbol={symbol} indexName={indexName} views={views} pins={views.map((view) => pinsOn(view, dots, own.dates))} stories={dotStories(items, numbered, own, symbol, currency)} marks={shareMarks(actions, own, currency, symbol, views, candles.status === 'read' ? candles.views : [])} candles={candles} rowsShown={rowsShown !== false && allHaveRows} />;
 }

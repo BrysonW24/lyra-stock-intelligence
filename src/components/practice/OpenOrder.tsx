@@ -143,6 +143,7 @@ export function OpenOrder({ order, share, cancelling, trouble, onCancel, onRetry
           {kept ? <KeyValueRow label="Set aside" value={kept} /> : null}
         </ul>
         {split}
+        {order.reasonKept ? <p className="text-xs text-ink-3">Your reason is kept with it.</p> : null}
       </section>
       {trouble ? <Notice kind="caution" headline={trouble} /> : null}
       {opened ? <Action block onClick={onRetry}>Try again</Action> : null}

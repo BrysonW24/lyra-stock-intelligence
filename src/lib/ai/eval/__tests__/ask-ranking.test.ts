@@ -65,10 +65,10 @@ interface RankingCase {
 const CASES = (JSON.parse(readFileSync(join(process.cwd(), 'lyra-evals', 'ask', 'ranking.json'), 'utf8')) as { cases: RankingCase[] }).cases;
 const SYMBOLS = Object.keys(ASK_COMPANIES);
 
-/** One stored row of each kind a company. The funds' filings could not be read, and some companies have a gap elsewhere. */
+/** One stored row of each kind a company. The funds' filings could not be read, and some companies have a gap elsewhere. The last one was listed too lately for a fall over the whole time. */
 const STORED: StoredFactors = {
   symbols: SYMBOLS,
-  scores: ASK_SCAN.signals.map(({ symbol, score }) => ({ symbol, candle_time: '2026-12-18T20:30:00Z', final_score: score })),
+  scores: ASK_SCAN.signals.map(({ symbol, score }) => ({ symbol, scored_day: '2026-12-18', score })),
   company: SYMBOLS.slice(0, 7).map((symbol, i) => ({ symbol, snapshot_date: '2026-12-17', read_at: '2026-12-17T09:00:00Z', revenue_growth_yoy: 40 - i * 6, operating_margin: 24 - i * 3 })),
   funds: null,
   insiders: SYMBOLS.slice(0, 6).map((symbol, i) => ({ symbol, as_of: '2026-12-15', read_at: '2026-12-16T09:00:00Z', value: { months: { '2026-11': { officer: [900_000 - i * 150_000, i * 100_000, 0] } } } })),
@@ -76,7 +76,7 @@ const STORED: StoredFactors = {
   sessions: new Map(),
   news: SYMBOLS.slice(1).map((symbol, i) => ({ ticker: symbol, published_at: '2026-12-16T03:00:00Z', created_at: '2026-12-16T03:05:00Z', sentiment_score: 0.6 - i * 0.1 })),
   industries: [],
-  closes: SYMBOLS.flatMap((symbol, i) => [['2026-10-01', 100], ['2026-11-02', 96 - i * 4], ['2026-12-18', 99]].map(([day, close]) => ({ symbol, candle_time: `${day}T20:30:00Z`, close: close! }))),
+  closes: SYMBOLS.flatMap((symbol, i) => [['2026-10-01', 100], ['2026-11-02', 96 - i * 4], ['2026-12-18', 99]].slice(i === SYMBOLS.length - 1 ? 1 : 0).map(([day, close]) => ({ symbol, candle_time: `${day}T20:30:00Z`, close: close! }))),
 };
 const ROWS = companyFactors(STORED, ASK_NOW);
 const SOURCES = [...new Set(ROWS.flatMap(({ readings }) => readings.map(({ source }) => source)))];

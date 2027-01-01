@@ -17,7 +17,7 @@ import { SETUP_FIRST_DRAW_SCRIPT } from '@/lib/setup-first-draw';
 import { CHUNK_GUARD_SCRIPT } from '@/lib/chunk-reload';
 
 const SOCIAL_IMAGE = '/landing/lyra-social.jpg';
-const WHAT_LYRA_DOES = 'Lyra finds US tech stocks that have fallen, and ranks the ones starting to turn up.';
+const WHAT_LYRA_DOES = 'Lyra finds US-listed stocks that have fallen, and ranks the ones starting to turn up.';
 const SOCIAL_IMAGE_ALT = `${BRAND_NAME}. Market intelligence that never sleeps.`;
 
 export const metadata: Metadata = {

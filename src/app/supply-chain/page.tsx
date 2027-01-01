@@ -15,7 +15,7 @@ export default async function SupplyChainPage({ searchParams }: { searchParams?:
 
   return (
     <AppShell data={data}>
-      <div className="mx-auto max-w-3xl pb-28 xl:max-w-none xl:pb-6">
+      <div data-follows-text className="mx-auto max-w-3xl pb-28 xl:max-w-none xl:pb-6">
         <SupplyChainGraph initialSlug={theme} />
       </div>
     </AppShell>

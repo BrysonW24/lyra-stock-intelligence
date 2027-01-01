@@ -29,7 +29,7 @@ export function DomainProfileBars({ results, focus = [] }: { results: LabResult[
       {rows.map((r) => (
         // The name sits on its own line so a long one ("Technical structure") wraps instead of being cut.
         <div key={r.key}>
-          <div className="flex items-baseline justify-between gap-2 text-small">
+          <div data-name-row="first" className="flex items-baseline justify-between gap-2 text-small">
             <span className={`min-w-0 break-words ${focus.includes(r.key) ? 'font-semibold text-blue-info' : 'text-ink-2'}`}>{r.label}</span>
             <span className="shrink-0 font-mono text-ink-3">
               {r.avg != null ? Math.round(r.avg) : '-'}

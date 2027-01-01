@@ -55,7 +55,7 @@ describe('/comparison', () => {
     const signals = demoDashboardData.signals.slice(0, 2).map((signal) => ({ ...signal, sample: false }));
     const [first, second] = signals;
     vi.mocked(getDashboardData).mockResolvedValue(visitor({ signals, portfolio: [first!, second!].map(({ symbol }) => ({ ...demoDashboardData.portfolio[0]!, symbol })) }));
-    vi.mocked(readComparedCompanies).mockResolvedValueOnce({ companies: { [first!.symbol]: { priceToProfit: 31.2, loss: false, salesGrowth: 12, operatingMargin: 24, yearTo: '2026-09-30' } }, unread: 'P/E, sales growth and margin' });
+    vi.mocked(readComparedCompanies).mockResolvedValueOnce({ companies: { [first!.symbol]: { priceToProfit: 31.2, loss: false, salesGrowth: 12, operatingMargin: 24, yearTo: '2026-09-30', report: { form: '10-K', filed: '2026-11-01' } } }, unread: 'P/E, sales growth and margin' });
     render(await ComparisonPage(opened()));
     expect(vi.mocked(readComparedCompanies).mock.calls.at(-1)![0]).toBe(signals);
     expect(within(screen.getByRole('table', { name: /side by side/ })).getByText('31.2')).toBeTruthy();

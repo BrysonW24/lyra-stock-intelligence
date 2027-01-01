@@ -50,7 +50,7 @@ function Checked({ trade, reason, check, waiting, stop, money, now }: { trade: P
       {wrong ? <WordsRow name="Wrong if">{wrong}</WordsRow> : null}
       {wrong && waiting ? <li role="status" className="border-b border-line py-[10px] text-sub text-ink-3 last:border-b-0">Checking the daily prices</li> : null}
       {found && !waiting ? <WordsRow mark={<Icon aria-hidden size={ICON.small} strokeWidth={ICON.stroke} className="shrink-0 text-ink-2" />} under={found.under}>{found.line}</WordsRow> : null}
-      {reason.why ? <WordsRow name={`You wrote, ${writtenOn(trade, reason.writtenAt, now)}`}>{reason.why}</WordsRow> : null}
+      {reason.why ? <WordsRow name={`You wrote, ${trade.reasonWrittenOn ? dayOf(trade.reasonWrittenOn, now) : writtenOn(trade, reason.writtenAt, now)}`}>{reason.why}</WordsRow> : null}
       {!wrong && !reason.why ? <WordsRow>You picked a day to look again</WordsRow> : null}
     </ListCard>
   );

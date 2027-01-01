@@ -32,6 +32,10 @@ const ORDER: PracticeOrderView = {
 };
 const FILLED: PracticeOrderView = { ...ORDER, today: '2026-12-11', bars: [...BARS.slice(1), bar('2026-12-11', 183.4, 184.2, 179.6, 181.3)], outcome: { state: 'filled', on: '2026-12-11', price: 180, paid: 903, open: false, low: 179.6 } };
 const CHECKED = weekdays('2026-12-09', 64);
+/** The reader's own reason on an order (practice-limit-reason-v3.html). */
+const GIVEN = { why: 'It is a good company, but only at a lower price.', wrongIf: 'fund' as const, lookAgainDays: 20 as const };
+const WAITING_WHY: PracticeOrderView = { ...ORDER, reason: { given: GIVEN, bought: null } };
+const FILLED_WHY: PracticeOrderView = { ...FILLED, reason: { given: GIVEN, bought: { on: '2026-12-11', days: [{ days: 5, on: '2026-12-18' }, { days: 20, on: '2027-01-12' }, { days: 60, on: '2027-03-11' }] } } };
 const ENDED: PracticeOrderView = { ...ORDER, today: '2027-03-09', outcome: { state: 'ended', unreadDay: null, lows: CHECKED.map((day, place) => ({ day, low: day === '2027-02-03' ? 181.2 : Math.max(182.4, walk(place, CHECKED.length, 188)) })) } };
 const UNREAD: PracticeOrderView = { ...ORDER, today: '2027-03-09', outcome: { state: 'ended', unreadDay: '2027-01-14', lows: [] } };
 const NOT_CHECKED: PracticeOrderView = { ...ORDER, today: '2026-12-16', outcome: { state: 'not_checked', what: { day: '2026-12-15' } } };
@@ -114,7 +118,7 @@ const answers = (order: PracticeOrderView | PracticeSaleView) => async (page: Pa
   await page.route('**/api/trading/paper-account', (route) => route.fulfill({ json: order.sells ? HOLDING : ACCOUNT }));
   await page.route('**/api/trading/practice-orders', (route) => {
     const { action } = route.request().postDataJSON() as { action: string };
-    if (action === 'offer') return route.fulfill({ json: OFFER });
+    if (action === 'offer') return route.fulfill({ json: order.sells ? OFFER : { ...OFFER, asksReason: true } });
     if (action === 'sell_offer') return route.fulfill({ json: SALE_OFFER });
     if (action === 'sell_now') return route.fulfill({ json: { ok: true, symbol: 'NWR', shares: 6, price: 149.85, currency: 'USD', made: -6.9 } });
     if (action === 'place' || action === 'sell') return route.fulfill({ json: { ok: true, id: order.id } });
@@ -186,7 +190,22 @@ export const PRACTICE_ORDER_STATES = [
   { ...at, name: 'practice-order-kind', open: async (page: Page) => { await picker(page); await fits(page); } },
   { ...at, name: 'practice-order-limit', open: limit('180', 'Place the pretend order') },
   { ...at, name: 'practice-order-limit-wrong', open: limit('195', 'Fix your price first') },
+  {
+    ...at, name: 'practice-order-limit-reason',
+    open: async (page: Page) => {
+      await limit('180', 'Place the pretend order')(page);
+      await page.getByRole('button', { name: /^Your reason/ }).click();
+      await page.getByRole('textbox', { name: 'Why this one?' }).fill(GIVEN.why);
+      await page.getByText('It trails the index fund').click();
+      await page.getByRole('button', { name: 'Day 20' }).click();
+      await expect(page.getByText('The dates are set when it buys.')).toBeVisible();
+      await fits(page);
+    },
+  },
   { ...at, name: 'practice-order-waiting', open: opened('Still waiting') },
+  { ...at, name: 'practice-order-waiting-reason', before: answers(WAITING_WHY), open: opened('Your reason, as you wrote it') },
+  { ...at, name: 'practice-order-bought-reason', before: answers(FILLED_WHY), open: opened('See it in Track Record') },
+  { ...at, name: 'practice-order-ended-reason', before: answers({ ...ENDED, reason: { given: GIVEN, bought: null } }), open: opened('Nothing was bought, so there is nothing to check.') },
   { ...at, name: 'practice-order-bought', before: answers(FILLED), open: opened('Bought Fri 11 Dec') },
   { ...at, name: 'practice-order-ended', before: answers(ENDED), open: opened('It came within US$1.20.') },
   { ...at, name: 'practice-order-ended-unread', before: answers(UNREAD), open: opened('Nothing bought') },

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { buildFacts } from '../build-facts';
 import { noteText } from '../compose';
 import { NEWS_PER_DAY_LIMIT, fetchNewsByDay, headlinesForStory, newsDayWindows, newsSince, previousUsClose, US_MARKET_CALENDAR_END } from '@/lib/market-story/load';
 import { payloadForStory } from '@/lib/market-story/payload';
@@ -143,5 +144,25 @@ describe('payloadForStory always sets the previous close', () => {
     expect(noteText({ kind: 'cut', at: '2027-01-17T12:00:00.000Z', limit: 200 }, 'America/New_York')).toBe('For Sun 17 Jan, Lyra checked the latest 200 headlines and looked for earlier reports on companies it follows closely.');
     expect(logged).toEqual(['market-story: news query failed for 2027-01-17: timeout']);
     expect(out.rows.length).toBeGreaterThan(0);
+  });
+});
+
+describe('a calendar date is called confirmed only when its source published it', () => {
+  const now = new Date('2026-12-31T23:00:00Z');
+  const source = { name: 'Finnhub earnings and economic calendar', url: null, readAt: '2026-12-31T22:12:00Z' };
+  const calendar = {
+    source: 'live' as const, updatedAt: '2026-12-31T22:12:00Z',
+    events: [
+      { id: 'earnings-EXA-2027-01-05', date: '2027-01-05', type: 'earnings' as const, ticker: 'EXA', title: 'EXA Earnings', importance: 'medium' as const, source },
+      { id: 'earnings-OLD-2027-01-06', date: '2027-01-06', type: 'earnings' as const, ticker: 'OLD', title: 'OLD Earnings', importance: 'medium' as const },
+      { id: 'fomc-decision-2027-01-07', date: '2027-01-07', type: 'macro' as const, ticker: null, title: 'FOMC rate decision', importance: 'high' as const, source: { name: 'Federal Reserve FOMC calendar', url: null, readAt: '2026-12-07T00:00:00Z', dayOnly: true } },
+    ],
+  };
+  const data = { mode: 'supabase', signals: [], portfolio: [], watchlist: [] } as unknown as Parameters<typeof payloadForStory>[0]['data'];
+
+  it('says expected for a results day, and confirmed for a central bank day, to a reader with no names yet', () => {
+    const payload = payloadForStory({ now, data, snapshot: null, calendar, news: [] });
+    const next = buildFacts({ ...payload, now, timeZone: 'Australia/Sydney' }).filter((fact) => fact.beat === 'next').map((fact) => fact.text);
+    expect(next).toEqual(['Tue, 5 Jan: EXA Earnings (expected).', 'Wed, 6 Jan: OLD Earnings (expected).', 'Thu, 7 Jan: FOMC rate decision (confirmed).']);
   });
 });

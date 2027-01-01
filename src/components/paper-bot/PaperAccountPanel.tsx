@@ -193,7 +193,7 @@ export function PaperAccountPanel({ account, closing, loading, stale, onClosePos
     {account && hasTrades && <ListCard label="Practice details">
       <>
         <OpeningRow name="Account over time" icon={BarChart3} group="practice">
-          <p>{account.fillCount} fills · {account.dataSource === 'persisted' ? 'Saved' : 'Session only'}</p>
+          <p>{account.fillCount} fills · {account.dataSource === 'persisted' ? 'Saved' : 'Saved on this device'}</p>
           {left ? null : <KeyValueLine label="Started with" value={cash(account.startingEquity)} />}
           {usual ? <p className="text-sub text-ink-3">{usual}</p> : null}
           <KeyValueLine label="Invested" value={left ? 'No total' : cash(account.totalInvested)} />

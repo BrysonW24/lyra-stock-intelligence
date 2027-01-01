@@ -60,8 +60,8 @@ export function PreviousRuns({
       <ListCard label="Previous runs">
         {runs.map((r) => (
           <li key={r.id} className="border-b border-line last:border-b-0">
-            <button type="button" onClick={() => onReplay(r.config)} className="flex min-h-11 w-full items-center gap-[12px] py-[10px] text-left">
-              <span className="min-w-0 flex-1">
+            <button type="button" onClick={() => onReplay(r.config)} data-fact-row className="flex min-h-11 w-full items-center gap-[12px] py-[10px] text-left">
+              <span data-row-words className="min-w-0 flex-1">
                 <span className="block break-words text-body font-semibold text-ink">
                   {r.modelName}
                   {r.sample ? ' · sample set' : ''}
@@ -73,7 +73,7 @@ export function PreviousRuns({
                   {r.stoppedAt === 1 ? '' : ` · ${r.reviewed.toLocaleString('en-US')} considered`}
                 </span>
               </span>{' '}
-              <span className="shrink-0">
+              <span data-row-figure className="shrink-0">
                 {r.stoppedAt ? (
                   <Tag kind="caution">{`Stopped at ${r.stoppedAt}`}</Tag>
                 ) : (

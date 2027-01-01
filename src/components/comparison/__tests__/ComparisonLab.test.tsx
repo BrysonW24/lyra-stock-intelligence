@@ -79,8 +79,8 @@ describe('Compare names', () => {
   });
 
   it('sets each company\'s P/E, sales growth and margin beside the others, names a loss, and says whose figures they are', () => {
-    const company = { priceToProfit: 31.24, loss: false, salesGrowth: 12.5, operatingMargin: 24.04, yearTo: '2026-09-30' };
-    const companies = { AAA: company, BBB: { ...company, priceToProfit: null, loss: true, salesGrowth: -3, operatingMargin: -8 } };
+    const company = { priceToProfit: 31.24, loss: false, salesGrowth: 12.5, operatingMargin: 24.04, yearTo: '2026-09-30', report: { form: '10-K', filed: '2026-11-01' } };
+    const companies = { AAA: company, BBB: { ...company, priceToProfit: null, loss: true, salesGrowth: -3, operatingMargin: -8, report: { form: '20-F', filed: '2026-12-02' } } };
     const { container } = render(<ComparisonLab data={data} companies={companies} />);
     const cells = (name: string) => {
       const row = within(figures()).getByRole('rowheader', { name: new RegExp(name) }).closest('tr')!;
@@ -92,6 +92,10 @@ describe('Compare names', () => {
     expect(cells('Operating margin')).toEqual(['24.0%', '-8.0%', '-']);
     expect(container.textContent).toContain('P/E: SEC filings, last four quarters');
     expect(container.textContent).toContain('Sales, margin: SEC, year to 30 Sep 2026');
+    // The report each company's own figures are from. CCC has none to name.
+    expect(container.textContent).toContain('AAA: 10-K filed 1 Nov 2026');
+    expect(container.textContent).toContain('BBB: 20-F filed 2 Dec 2026');
+    expect(container.textContent).not.toContain('CCC: ');
     // A loss is not the lowest P/E: it sorts last, with the ones not known.
     fireEvent.click(screen.getByRole('button', { name: 'Sort by P/E' }));
     fireEvent.click(screen.getByRole('button', { name: 'Sort by P/E' }));
@@ -99,7 +103,7 @@ describe('Compare names', () => {
   });
 
   it('draws a row only when a chosen name has that figure', () => {
-    const company = { priceToProfit: 20, loss: false, salesGrowth: null, operatingMargin: null, yearTo: null };
+    const company = { priceToProfit: 20, loss: false, salesGrowth: null, operatingMargin: null, yearTo: null, report: null };
     render(<ComparisonLab data={data} companies={{ AAA: company }} />);
     expect(heads(figures())).toContain('P/E');
     expect(heads(figures())).not.toContain('Sales growth');
@@ -130,9 +134,11 @@ describe('Compare names', () => {
   });
 
   it('says so when the companies\' years end on different days, and draws no company row when none has a figure', () => {
-    const company = { priceToProfit: null, loss: false, salesGrowth: 12.5, operatingMargin: null, yearTo: '2026-09-30' };
-    const { container, unmount } = render(<ComparisonLab data={data} companies={{ AAA: company, BBB: { ...company, yearTo: '2026-01-31' } }} />);
+    const company = { priceToProfit: null, loss: false, salesGrowth: 12.5, operatingMargin: null, yearTo: '2026-09-30', report: { form: '10-K', filed: '2026-11-01' } };
+    const { container, unmount } = render(<ComparisonLab data={data} companies={{ AAA: company, BBB: { ...company, yearTo: '2026-01-31', report: { form: '10-K', filed: '2026-03-15' } } }} />);
     expect(container.textContent).toContain('Sales, margin: SEC, latest full years');
+    expect(container.textContent).toContain('AAA: year to 30 Sep 2026, 10-K filed 1 Nov 2026');
+    expect(container.textContent).toContain('BBB: year to 31 Jan 2026, 10-K filed 15 Mar 2026');
     expect(container.textContent).not.toContain('P/E: SEC');
     unmount();
     render(<ComparisonLab data={data} companies={{ DDD: company }} />);

@@ -71,6 +71,8 @@ export interface SetupAnswers {
   defaultTradeAmount?: number | null;
   primaryOutcome?: string | null;
   goalTarget?: number | null;
+  /** Which horizon's places the lists show, in words. Left out while none was chosen. */
+  placeView?: string | null;
 }
 
 export function setupSection(answers: SetupAnswers | null, home: Home): KnowsSection {
@@ -93,6 +95,7 @@ export function setupSection(answers: SetupAnswers | null, home: Home): KnowsSec
   const facts = [
     ...fact('Name', answers.displayName, (v: string) => v),
     ...fact('Currency', answers.baseCurrency, (v: string) => v),
+    ...fact('Places shown for', answers.placeView, (v: string) => v),
     // This device keeps that one answer when the rest are cleared, so it is not offered as clearable.
     ...(home === 'device' ? fact('Traded before', answers.tradedBefore) : []),
   ];

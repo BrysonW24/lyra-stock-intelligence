@@ -14,6 +14,9 @@ describe('what a question with no company is about', () => {
   it.each([
     ['What moved the market today?', 'market'], ['What is on the calendar this week?', 'calendar'], ['What is new on the radar today?', 'radar'],
     ['What small companies stand out today?', 'small'], ['What changed on my watchlist?', 'watchlist'],
+    ['What moved my portfolio today?', 'day'], ['Why is my portfolio down today?', 'day'],
+    ['Is any holding past its stop or target?', 'plan'], ['Which of my holdings are near their stop?', 'plan'], ['Which holdings have no stop?', 'plan'],
+    ['Which names on my watchlist are closest to their level?', 'levels'],
     ['What does RSI mean?', 'lesson rsi'], ["What's the P/E?", 'lesson earnings-per-share'], ['what is free cash flow', 'lesson free-cash-flow'],
     ['Is the market open today?', 'hours'], ['When does the ASX close?', 'hours'], ['what time do US markets open', 'hours'],
     ['Is the ASX open on Australia Day?', 'hours'], ['Is the market open on Monday?', 'hours'], ['When does the market open tomorrow?', 'hours'],
@@ -21,7 +24,7 @@ describe('what a question with no company is about', () => {
     ['How did the market close?', 'market'], ['What is the market doing today?', 'market'], ['What are small companies doing today?', 'small'],
   ])('%s', (question, topic) => expect(topicName(question)).toBe(topic));
 
-  it.each(['How is my portfolio doing?', 'How did my holdings do against the market?', 'What does RSI mean for my book?', 'What is its market cap?', 'what happened today?'])(
+  it.each(['How is my portfolio doing?', 'Is my portfolio close to its target?', 'Does my portfolio stop at the weekend?', 'How do I set a stop on my holding?', 'How did my holdings do against the market?', 'What does RSI mean for my book?', 'What is its market cap?', 'what happened today?'])(
     'leaves the rest as they were: %s', (question) => expect(askedTopic(question)).toBeNull(),
   );
 });

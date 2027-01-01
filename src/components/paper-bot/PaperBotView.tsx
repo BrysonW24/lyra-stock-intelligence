@@ -439,13 +439,13 @@ export function PaperBotView({ isTour, guest = false, start }: {
   if (short) return <div className="mx-auto max-w-xl pb-8"><ShortView key={short} id={short} onClose={backToAccount} /></div>;
   if (startingAgain) return <div className="mx-auto max-w-xl pb-8"><StartAgain onClose={backToAccount} onStarted={backToAccount} /></div>;
   if (order) {
-    return <div className="mx-auto max-w-xl pb-8 lg:has-[[data-open-bought]]:max-w-[1160px]"><PracticeOrder key={order} id={order} onClose={closeOrder} onAgain={(start) => { setOrder(null); setTicket(start); void loadAccount(); }} /></div>;
+    return <div data-follows-text className="mx-auto max-w-xl pb-8 lg:has-[[data-open-bought]]:max-w-[1160px]"><PracticeOrder key={order} id={order} onClose={closeOrder} onAgain={(start) => { setOrder(null); setTicket(start); void loadAccount(); }} /></div>;
   }
-  if (ticket) return <div className="mx-auto max-w-xl pb-8"><PracticeTicket start={ticket === true ? undefined : ticket} held={account?.positions} onPlaced={openOrder} onShorted={account?.shortsKept ? openShort : undefined} onClose={closeTicket} onExample={startTour} signedOut={unsaved} needsCurrency={needsCurrency} /></div>;
+  if (ticket) return <div data-follows-text className="mx-auto max-w-xl pb-8"><PracticeTicket start={ticket === true ? undefined : ticket} held={account?.positions} onPlaced={openOrder} onShorted={account?.shortsKept ? openShort : undefined} onClose={closeTicket} onExample={startTour} signedOut={unsaved} needsCurrency={needsCurrency} /></div>;
 
   // The account takes the width of a laptop once it has something for two columns. An order stays one narrow column.
   const wide = !form && !guest && !notTheirs && !needsCurrency && (!account || hasPaperTrades(account));
-  return <div className={`mx-auto max-w-xl space-y-3 pb-8 ${wide ? 'lg:max-w-[1160px]' : ''}`}>
+  return <div data-follows-text className={`mx-auto max-w-xl space-y-3 pb-8 ${wide ? 'lg:max-w-[1160px]' : ''}`}>
     <PageHeader title={form ? 'Practice trade' : 'Practice account'} onBack={form ? exit : undefined} />
     <p className="flex flex-wrap gap-[8px] px-1"><Tag>Pretend money</Tag>{form && start?.fromAsk && symbol === start.symbol ? <Tag kind="plain">From Ask</Tag> : null}</p>
     {form ? <>
@@ -458,7 +458,7 @@ export function PaperBotView({ isTour, guest = false, start }: {
             onSymbolChange={setSymbol} onQuantityChange={setQuantityInput} onQuoteResolved={setLiveQuote} />
           {!tour && <TextField compact label={`Stop${liveQuote?.currency === 'USD' ? ' (US$)' : liveQuote?.currency === 'AUD' ? ' (A$)' : ''}, optional`} inputMode="decimal" value={stop} onChange={(price) => setTypedStop({ symbol, price })} placeholder="None" error={stopWrong && stopTooHigh ? <Sentences plain headline="That stop is not below the price." lines={[`A stop has to be under ${sharePrice(liveQuote!.price!, liveQuote!.currency)}.`]} /> : stopWrong} hint="For this check only: nothing is sold there and no alert is sent." />}
         </fieldset>
-        {!tour && liveQuote && <p className="text-sub text-ink-2">{liveQuote.symbol} · {liveQuote.name} · {liveQuote.currency} {liveQuote.price ?? 'Price unavailable'}
+        {!tour && liveQuote && <p className="text-sub text-ink-2">{liveQuote.symbol} · {liveQuote.name} · {liveQuote.price == null ? 'Price unavailable' : sharePrice(liveQuote.price, liveQuote.currency)}
           {liveQuote.changePercent != null && ` (${formatSignedPercent(liveQuote.changePercent, 2)})`}
           {liveQuote.price != null && ` ${quoteWhenWords(quoteWhen({ symbol: liveQuote.symbol, asOf: liveQuote.asOf, sessionDate: liveQuote.sessionDate }))}${liveQuote.source ? `, ${liveQuote.source}` : ''}`}</p>}
         {!tour && estimate !== null && <p className="text-sub">About {quoted(estimate)}. {free !== null && sameCurrency &&

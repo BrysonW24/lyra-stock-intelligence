@@ -184,7 +184,9 @@ export function catalystsForStory(calendar: CalendarDataset | null): StoryCataly
     id: e.id,
     title: e.title,
     date: e.date,
-    dateConfidence: 'confirmed',
+    // Only the Reserve Bank's and the Fed's own published schedules are confirmed. Finnhub gives a results day with no
+    // word on whether the company has named it, so it is expected.
+    dateConfidence: e.source?.dayOnly ? 'confirmed' : 'expected',
     tickers: e.ticker ? [upper(e.ticker)] : [],
     category: e.type,
     dataSource: calendar.source === 'live' ? 'live' : 'sample',

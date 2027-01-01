@@ -1,0 +1,7 @@
+{
+  "title": "A count of every large fund's holdings is ready to try",
+  "highlights": [
+    "A job run by hand can count what every large US manager did in each company Lyra ranks, from the SEC's own quarterly files. It only prints the counts: nothing in the app or the ranking changes."
+  ],
+  "bump": "patch"
+}

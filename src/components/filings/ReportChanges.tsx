@@ -49,7 +49,7 @@ function PartsCard({ comparison, picked, onOpen }: { comparison: FilingCompariso
         <HeadlineFigure label={`Since ${againstWords(form)}`} value={figure} />
         <p className="mt-[2px] text-sub text-ink-2">{words}</p>
       </div>
-      <div className={`${COLUMNS} px-[16px]`}>
+      <div data-two-sides className={`${COLUMNS} px-[16px]`}>
         {[earlier!.filed, filed].map((day, at) => (
           <p key={at} className={`rounded-t-control border border-b-0 border-line-strong pb-[2px] pt-[6px] leading-[1.2] ${at ? 'col-start-3' : ''}`}>
             <span className="block text-body font-semibold text-ink">{yearOf(day)}</span>
@@ -62,7 +62,7 @@ function PartsCard({ comparison, picked, onOpen }: { comparison: FilingCompariso
           const end = at === parts.length - 1 ? ' rounded-b-control border-b' : '';
           return (
             <li key={part.id}>
-              <button type="button" onClick={() => onOpen(part.id)} aria-current={part.id === picked ? 'true' : undefined} className={`${COLUMNS} min-h-[52px] px-[16px] hover:bg-well ${part.id === picked ? 'xl:bg-blue-tint' : ''}`}>
+              <button type="button" onClick={() => onOpen(part.id)} aria-current={part.id === picked ? 'true' : undefined} data-two-sides="named" className={`${COLUMNS} min-h-[52px] px-[16px] hover:bg-well ${part.id === picked ? 'xl:bg-blue-tint' : ''}`}>
                 <span className={PAGE + end}><PartPicture part={part} side="removed" /></span>
                 <span className="min-w-0 break-words px-[6px] leading-[1.25]">
                   <span className="block text-sub font-semibold text-ink">{part.name}</span>{' '}
@@ -115,7 +115,7 @@ function Version({ side, runs, source }: { side: 'before' | 'after'; runs: Run[]
   );
 }
 
-const STEP = '!w-11 !px-0';
+const STEP = '!w-11 shrink-0 !px-0';
 
 function Changes({ part, before, after }: { part: ComparedPart; before: Source; after: Source }) {
   const [at, setAt] = useState(0);
@@ -126,7 +126,7 @@ function Changes({ part, before, after }: { part: ComparedPart; before: Source; 
     <>
       <div className="flex items-center justify-between">
         <Action quiet className={STEP} disabled={at === 0} onClick={() => setAt(at - 1)}><ChevronLeft aria-hidden size={ICON.body} strokeWidth={ICON.stroke} /><span className="sr-only">Change before</span></Action>
-        <p aria-live="polite" className="text-body font-semibold text-ink">Change {at + 1} of {part.total}</p>
+        <p aria-live="polite" className="text-center text-body font-semibold text-ink">Change {at + 1} of {part.total}</p>
         <Action quiet className={STEP} disabled={at === last} onClick={() => setAt(at + 1)}><ChevronRight aria-hidden size={ICON.body} strokeWidth={ICON.stroke} /><span className="sr-only">Next change</span></Action>
       </div>
       {part.total > part.changes.length && at === last ? <p className="text-small text-ink-3">Lyra keeps the first {part.changes.length} of {part.total} changes</p> : null}

@@ -8,7 +8,9 @@
  * five others is no comparison (MIN_PEERS), and gives no value.
  *
  * THE FIGURES
- * - technical: the recovery score at the newest close, from hourly prices.
+ * - technical: the recovery score of the newest finished day, from daily closes: the one the company's own page and Radar
+ *   show. The timer /api/ingestion/radar-scores keeps it after each session (radar_score_days, migration 168) and never
+ *   changes a kept one. A company with none has no value: the hourly score is another measure, and never stands in.
  * - financial: sales growth on the year before, and operating margin. Each is placed, and the value is the mean of the two.
  * - funds: tracked funds that opened or added to it in their newest filed quarter, less those that cut or left it.
  *   Read from the whole stored filing. The app's own fund reader keeps only the holdings it shows, the largest, and
@@ -18,7 +20,9 @@
  *   not apply), and one whose filings have not been read has none either (not collected).
  * - awards: net US federal contract dollars over two years, against the company's market value. None won is nought, but
  *   only for a company that was matched to a contract record.
- * - chain: how far its links of the AI supply chain have moved over about three months.
+ * - chain: how far its links of the AI supply chain have moved over about three months. A person put each company on its
+ *   links (contracts/world/instruments.json), and no filing was read for it. So a company on no link is one Lyra holds
+ *   nothing for, never one with no suppliers or customers.
  * - theme: the same for its wider themes, or for its industry when it is in no theme.
  *   In both, everyone in a group has the group's one figure, so equal places. Without its own price each would have a
  *   slightly different one, in the exact reverse of how they did: the company that fell most would have the best others.
@@ -37,6 +41,7 @@ import { FACT_DAYS, INSIDER_DAYS, MIN_PEERS } from '@/lib/ingestion/company-fact
 import type { FilingRow } from '@/lib/investor-filings';
 import { closeOn, isTradingDayOn, nyParts } from '@/lib/market-calendar';
 import type { SupabaseLike } from '@/lib/subscribe-store';
+import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { fetchAllRows } from '@/lib/supabase/paging';
 import { WORLD_INSTRUMENTS, type WorldInstrument } from '@/lib/world/instruments';
 import { readStoredSessions, type StoredSeries } from '@/lib/world/stored';
@@ -91,7 +96,7 @@ export interface CompanyFactors extends RankingInput {
 }
 
 const SOURCES: Record<Factor, string> = {
-  technical: 'Lyra recovery score, from hourly prices',
+  technical: 'Lyra recovery score, from daily prices',
   financial: 'Finnhub company figures',
   funds: 'SEC 13F filings',
   insiders: 'SEC Form 4 filings',
@@ -128,13 +133,14 @@ export interface StoredFactors {
   /** The companies scanned. */
   symbols: readonly string[];
   /** Each part is null when it could not be read. */
-  scores: readonly { symbol: string; candle_time: string; final_score: Numeric }[] | null;
+  /** The kept daily scores. One with no score says only that the day had none, and `scored_day` is the session it was made from. */
+  scores: readonly { symbol: string; scored_day: string | null; score: Numeric }[] | null;
   company: readonly { symbol: string; snapshot_date: string; read_at: string | null; revenue_growth_yoy: Numeric; operating_margin: Numeric }[] | null;
   /** The tracked funds' filings, whole. */
   funds: readonly (Pick<FilingRow, 'manager_id' | 'period_end' | 'filing_date' | 'positions'> & { fetched_at: string | null })[] | null;
   insiders: readonly { symbol: string; as_of: string; read_at: string; value: unknown }[] | null;
   /** The nightly research run, which holds the two-year contract totals. */
-  research: readonly { symbol: string; predicted_at: string; market_cap: Numeric; domains: unknown }[] | null;
+  research: readonly { symbol: string; predicted_at: string; market_cap: Numeric; domains: unknown; contract_search?: string | null }[] | null;
   sessions: ReadonlyMap<string, StoredSeries> | null;
   news: readonly { ticker: string | null; published_at: string; created_at: string | null; sentiment_score: Numeric }[] | null;
   /** Finnhub's industry for each company, from the weekly list. */
@@ -186,14 +192,17 @@ function newest<T>(rows: readonly T[], symbolOf: (row: T) => string, at: (row: T
 
 function technical({ scores }: StoredFactors, now: Date): Finder {
   if (!scores) return unread;
-  const rows = newest(scores, (r) => r.symbol, (r) => r.candle_time);
+  const held = scores.flatMap(({ symbol, scored_day: day, score }) => {
+    const figure = num(score);
+    return day && figure !== null ? [{ symbol, day, score: figure }] : [];
+  });
+  const rows = newest(held, (r) => r.symbol, (r) => r.day);
+  const today = new Date(nyParts(now).date);
   return (symbol) => {
     const row = rows.get(symbol);
-    const score = num(row?.final_score);
-    if (!row || score === null) return NONE;
-    const asOf = marketDay(row.candle_time);
-    const dates = { asOf, publicOn: asOf, readAt: null };
-    return ageDays(row.candle_time, now) > NIGHTLY_DAYS ? { missing: 'too-old', ...dates } : { figures: { score }, ...dates };
+    if (!row) return NONE;
+    const dates = { asOf: row.day, publicOn: row.day, readAt: null };
+    return ageDays(row.day, today) > NIGHTLY_DAYS ? { missing: 'too-old', ...dates } : { figures: { score: row.score }, ...dates };
   };
 }
 
@@ -282,9 +291,12 @@ function awards({ research }: StoredFactors, now: Date): Finder {
   if (!research) return unread;
   // The newest run that knew the total: a run that could not match the company says nothing against an earlier one.
   const rows = newest(research.filter((r) => awardDollars(r.domains) !== null && (num(r.market_cap) ?? 0) > 0), (r) => r.symbol, (r) => r.predicted_at);
+  // A search that ran and found no record keeps its day. Without one the company has not been read, which is never "no match".
+  const searched = newest(research.filter((r) => r.contract_search === 'no-match' && ageDays(r.predicted_at, now) <= FACT_DAYS), (r) => r.symbol, (r) => r.predicted_at);
   return (symbol) => {
     const row = rows.get(symbol);
-    if (!row) return NONE;
+    const none = searched.get(symbol);
+    if (!row) return none ? { ...NONE, asOf: dayOf(none.predicted_at) } : NONE;
     const dates = { asOf: dayOf(row.predicted_at), publicOn: null, readAt: null };
     // Totals over two years move slowly, so they keep as long as the company facts do.
     if (ageDays(row.predicted_at, now) > FACT_DAYS) return { missing: 'too-old', ...dates };
@@ -332,7 +344,8 @@ function neighbours({ sessions }: StoredFactors, now: Date, wanted: (theme: stri
   return (symbol) => {
     const own = instrumentOf(symbol, stocks);
     const themes = (own?.themes ?? []).filter(wanted);
-    if (!themes.length) return { missing: 'not-applicable' };
+    // Nobody has placed it. That is a gap in Lyra's list, not a fact about the company.
+    if (!themes.length) return NONE;
     const groups = themes
       .map((theme) => {
         const members = stocks.filter((i) => i.themes?.includes(theme));
@@ -513,17 +526,22 @@ const PAGES_AT_ONCE = 5;
  * Call it with the present time, and save the result if a day is to be looked back on. Each part is what was stored by
  * then, so already public. A past `now` cannot rebuild that day: insider facts are replaced in place, and headlines,
  * filings and prices are kept by their own dates, not by when they reached Lyra.
+ *
+ * `server` reads the daily scores alone. Only the server may read that table, and most callers hold a reader's own
+ * client, which the store refuses. The scores are the same for everyone and Radar shows them to everyone.
  */
 export async function readStoredFactors(
   db: SupabaseLike,
   now: Date,
   sessions: (nowMs: number) => Promise<ReadonlyMap<string, StoredSeries>> = readStoredSessions,
+  server: SupabaseLike | null = createSupabaseAdminClient() as unknown as SupabaseLike | null,
 ): Promise<StoredFactors | null> {
   // `order` names enough columns that a page boundary never repeats or skips a row. A part cut short is not a part.
-  const all = async <T>(table: string, columns: string, order: readonly string[], narrow: (query: ReturnType<SupabaseLike['from']>) => ReturnType<SupabaseLike['from']>): Promise<T[] | null> => {
+  const all = async <T>(table: string, columns: string, order: readonly string[], narrow: (query: ReturnType<SupabaseLike['from']>) => ReturnType<SupabaseLike['from']>, store: SupabaseLike | null = db): Promise<T[] | null> => {
+    if (!store) return null;
     try {
       const { rows, complete } = await fetchAllRows<T>(
-        (from, to) => order.reduce((query, column) => query.order(column), narrow(db.from(table).select(columns))).range(from, to),
+        (from, to) => order.reduce((query, column) => query.order(column), narrow(store.from(table).select(columns))).range(from, to),
         { atOnce: PAGES_AT_ONCE },
       );
       return complete ? rows : null;
@@ -557,11 +575,11 @@ export async function readStoredFactors(
 
   // Twice the limit is asked for, so a figure that has just gone too old is told from one never held.
   const [scores, company, funds, insiders, research, news, industries, closes, series] = await Promise.all([
-    all<NonNullable<StoredFactors['scores']>[number]>('stock_signal_scores', 'symbol,candle_time,final_score', ['candle_time', 'symbol'], (q) => q.eq('timeframe', '1h').in('candle_time', closingBars(now, NIGHTLY_DAYS * 2))),
+    all<NonNullable<StoredFactors['scores']>[number]>('radar_score_days', 'symbol,scored_day,score', ['day', 'symbol'], (q) => q.gte('day', dayOf(new Date(Date.parse(today) - NIGHTLY_DAYS * 2 * DAY_MS).toISOString())).lte('day', today), server),
     all<NonNullable<StoredFactors['company']>[number]>('fundamental_snapshots', 'symbol,snapshot_date,read_at,revenue_growth_yoy,operating_margin', ['snapshot_date', 'symbol'], (q) => q.gte('snapshot_date', dayOf(since(NIGHTLY_DAYS * 2))).lte('snapshot_date', dayOf(until))),
     all<NonNullable<StoredFactors['funds']>[number]>('investor_filings', 'manager_id,period_end,filing_date,fetched_at,positions', ['period_end', 'manager_id'], (q) => q.gte('period_end', oldestCountingPeriod(now))),
     all<NonNullable<StoredFactors['insiders']>[number]>('company_facts', 'symbol,as_of,read_at,value', ['symbol'], (q) => q.eq('fact', 'insiders').lte('read_at', until)),
-    all<NonNullable<StoredFactors['research']>[number]>('emerging_winner_predictions', 'symbol,predicted_at,market_cap:payload->market_cap,domains:payload->domains', ['predicted_at', 'symbol'], (q) => q.in('symbol', symbols).gte('predicted_at', since(FACT_DAYS * 2)).lte('predicted_at', until)),
+    all<NonNullable<StoredFactors['research']>[number]>('emerging_winner_predictions', 'symbol,predicted_at,market_cap:payload->market_cap,domains:payload->domains,contract_search:payload->>contract_search', ['predicted_at', 'symbol'], (q) => q.in('symbol', symbols).gte('predicted_at', since(FACT_DAYS * 2)).lte('predicted_at', until)),
     all<NonNullable<StoredFactors['news']>[number]>('ticker_news_map', 'ticker,published_at,created_at,sentiment_score', ['published_at', 'id'], (q) => q.gte('published_at', since(NEWS_DAYS)).lte('published_at', until)),
     all<NonNullable<StoredFactors['industries']>[number]>('reference_stocks', 'symbol,industry', ['symbol'], (q) => q.in('symbol', symbols)),
     storedCloses(),

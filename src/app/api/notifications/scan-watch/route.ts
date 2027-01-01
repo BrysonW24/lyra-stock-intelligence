@@ -1,5 +1,5 @@
 import { timingSafeEqual } from 'node:crypto';
-import { checkScanIsCurrent } from '@/lib/notifications/scan-late';
+import { checkScanIsCurrent, type ScanSeen } from '@/lib/notifications/scan-late';
 import { createSupabaseServiceClient } from '@/lib/supabase/server';
 
 export const runtime = 'nodejs';
@@ -32,7 +32,9 @@ export async function GET(req: Request) {
   if (!authorized(req)) return reply('unauthorized', 401);
   const client = createSupabaseServiceClient();
   if (!client) return reply('unconfigured', 503);
-  await checkScanIsCurrent(client, Date.now(), { silent: true });
-  // What it found is not said here: the answer is for the host's own log.
+  let seen: ScanSeen | { seen: false } = { seen: false };
+  const found = await checkScanIsCurrent(client, Date.now(), { silent: true, saw: (what) => { seen = what; } });
+  // What it found is said in the host's own log and never in the reply. Nothing seen: no ops chat is set, or the database did not answer.
+  console.info(JSON.stringify({ at: 'scan.watch', found, ...seen }));
   return reply('checked');
 }

@@ -111,12 +111,13 @@ function QuestionRow({
         aria-haspopup="dialog"
         aria-label={`${name}, ${value}`}
         onClick={onOpen}
+        data-fact-row
         className="flex min-h-[52px] w-full items-center gap-3 py-1.5 text-left">
-        <span className="flex min-w-0 flex-1 flex-col justify-center">
+        <span data-row-words className="flex min-w-0 flex-1 flex-col justify-center">
           <span className="text-[16px] font-semibold leading-6 text-ink">{name}</span>
           {second ? <span className="block text-xs text-ink-3">{second}</span> : null}
         </span>
-        <span className="min-w-0 max-w-[45%] break-words text-right text-sub text-ink-2">{value}</span>
+        <span data-row-figure className="min-w-0 max-w-[45%] break-words text-right text-sub text-ink-2">{value}</span>
         <ChevronRight aria-hidden size={ICON.small} strokeWidth={ICON.stroke} className="shrink-0 text-ink-3" />
       </button>
       {children}
@@ -144,7 +145,7 @@ function ToggleChip({ on, onClick, children, title }: { on: boolean; onClick: ()
 /** A small capitals heading inside a sheet, with an optional word that acts at its end. */
 function SheetLabel({ children, clear }: { children: string; clear?: () => void }) {
   return (
-    <div className="mb-1.5 flex min-h-11 items-center justify-between">
+    <div data-name-row={clear ? 'first' : undefined} className="mb-1.5 flex min-h-11 items-center justify-between">
       <h3 className={kitLabelClass}>{children}</h3>
       {clear ? (
         <button type="button" onClick={clear} className="-mr-2 inline-flex min-h-11 min-w-11 items-center justify-center text-sub text-blue-info">
@@ -497,8 +498,8 @@ export function ConfigurePanel({
           {allSources.map((s) => {
             const display: (typeof SOURCE_DISPLAY)[string] = SOURCE_DISPLAY[s.key] ?? { name: s.label };
             return (
-              <li key={s.key} className="flex min-h-[52px] items-center justify-between gap-3 border-b border-line py-1.5 last:border-b-0">
-                <span className="min-w-0">
+              <li key={s.key} data-fact-row className="flex min-h-[52px] items-center justify-between gap-3 border-b border-line py-1.5 last:border-b-0">
+                <span data-row-words className="min-w-0">
                   <span className="block break-words text-body font-semibold text-ink">{display.name}</span>
                   {display.blurb ? (
                     <span className="flex items-center gap-[6px] text-xs text-ink-3">
@@ -559,7 +560,7 @@ export function AboutModel({ model, engineVersion, engineRan = false }: { model:
 
 function Row({ k, v }: { k: string; v: string }) {
   return (
-    <div className="flex items-baseline justify-between gap-3">
+    <div data-name-row="first" className="flex items-baseline justify-between gap-3">
       <dt className="shrink-0 text-ink-3">{k}</dt>
       <dd className="text-right text-ink-2">{v}</dd>
     </div>
