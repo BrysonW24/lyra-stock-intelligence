@@ -201,7 +201,7 @@ describe('GET /api/ai/status', () => {
   });
 
   describe('whether the reader watches or holds anything, for the questions Ask opens on', () => {
-    /** Live rows by table, and what was asked for: the reader's own, live, and only a count. */
+    /** Live rows by table, and what was asked for: the reader's own, live, and only a count. `plans` is the holdings with a stop or target. */
     function rowsClient(rows: Record<string, number | Error>) {
       const reads: unknown[] = [];
       hoisted.client = {
@@ -214,9 +214,13 @@ describe('GET /api/ai/status', () => {
                 filters[column] = value;
                 return query;
               },
+              or(either: string) {
+                filters.or = either;
+                return query;
+              },
               then(resolve: (value: unknown) => void) {
                 reads.push({ table, options, filters });
-                const found = rows[table];
+                const found = rows['or' in filters ? 'plans' : table];
                 resolve(found instanceof Error ? { count: null, error: found } : { count: found, error: null });
               },
             };
@@ -228,23 +232,35 @@ describe('GET /api/ai/status', () => {
     }
 
     it('says yes or no from the reader\'s own live rows, and reads no row itself', async () => {
-      const reads = rowsClient({ watchlist_items: 0, portfolio_positions: 3 });
-      expect(await (await GET()).json()).toMatchObject({ authenticated: true, watches: false, owns: true });
-      // A count of each, and nothing else: which names, and how many, never leave the database.
-      expect(reads).toEqual(['watchlist_items', 'portfolio_positions'].map((table) => ({ table, options: { count: 'exact', head: true }, filters: { user_id: 'u5', is_active: true } })));
+      const reads = rowsClient({ watchlist_items: 0, portfolio_positions: 3, plans: 1 });
+      expect(await (await GET()).json()).toMatchObject({ authenticated: true, watches: false, owns: true, plans: true });
+      // A count of each, and nothing else: which names, how many, and what the levels are never leave the database.
+      const own = { user_id: 'u5', is_active: true };
+      expect(reads).toEqual([
+        { table: 'watchlist_items', filters: own },
+        { table: 'portfolio_positions', filters: own },
+        // A stop or a target above nothing, as Ask itself counts one.
+        { table: 'portfolio_positions', filters: { ...own, or: 'stop_loss_price.gt.0,take_profit_price.gt.0' } },
+      ].map((read) => ({ ...read, options: { count: 'exact', head: true } })));
+    });
+
+    it('says no stop or target is written when a reader holds something and wrote none', async () => {
+      rowsClient({ watchlist_items: 0, portfolio_positions: 3, plans: 0 });
+      expect(await (await GET()).json()).toMatchObject({ owns: true, plans: false });
     });
 
     it('says no holding is saved when none is', async () => {
-      rowsClient({ watchlist_items: 2, portfolio_positions: 0 });
-      expect(await (await GET()).json()).toMatchObject({ watches: true, owns: false });
+      rowsClient({ watchlist_items: 2, portfolio_positions: 0, plans: 0 });
+      expect(await (await GET()).json()).toMatchObject({ watches: true, owns: false, plans: false });
     });
 
     it('leaves out what it could not read, never a "no"', async () => {
-      rowsClient({ watchlist_items: new Error('timeout'), portfolio_positions: new Error('timeout') });
+      rowsClient({ watchlist_items: new Error('timeout'), portfolio_positions: new Error('timeout'), plans: new Error('timeout') });
       const body = await (await GET()).json();
       expect(body).toMatchObject({ authenticated: true });
       expect(body).not.toHaveProperty('watches');
       expect(body).not.toHaveProperty('owns');
+      expect(body).not.toHaveProperty('plans');
     });
   });
 });

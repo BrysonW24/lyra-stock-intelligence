@@ -13,10 +13,17 @@ export const dynamic = 'force-dynamic';
 
 type Client = NonNullable<Awaited<ReturnType<typeof createSupabaseServerClient>>>;
 
-/** Whether the reader has a row of their own in a table. Left out when it could not be read: never a "no". */
-async function hasAny(supabase: Client, table: 'watchlist_items' | 'portfolio_positions', userId: string): Promise<boolean | undefined> {
+/** A stop or a target above nothing, which is what Ask is given as one (`positive` in src/lib/ai/context-card.ts). */
+const HAS_PLAN = 'stop_loss_price.gt.0,take_profit_price.gt.0';
+
+/**
+ * Whether the reader has a row of their own in a table, or with `plan` a holding with a stop or target written. Left
+ * out when it could not be read: never a "no".
+ */
+async function hasAny(supabase: Client, table: 'watchlist_items' | 'portfolio_positions', userId: string, plan = false): Promise<boolean | undefined> {
   try {
-    const { count, error } = await supabase.from(table).select('id', { count: 'exact', head: true }).eq('user_id', userId).eq('is_active', true);
+    const rows = supabase.from(table).select('id', { count: 'exact', head: true }).eq('user_id', userId).eq('is_active', true);
+    const { count, error } = await (plan ? rows.or(HAS_PLAN) : rows);
     return error || count === null ? undefined : count > 0;
   } catch {
     return undefined;
@@ -75,8 +82,9 @@ async function figuresLeft(signedIn: boolean): Promise<FiguresLeft> {
  * `freeUsedUp` is there only when the day's free answers, one count shared by everyone, are known to be spent and nobody
  * else would answer: Ask says so before anything is typed.
  *
- * `watches` says only that a signed-in reader has a watched name, and `owns` only that they have a saved holding, so
- * Ask opens on questions about what is there. Neither says which names, or how many.
+ * `watches` says only that a signed-in reader has a watched name, `owns` only that they have a saved holding, and
+ * `plans` only that one of those has a stop or target written, so Ask opens on questions about what is there. None
+ * says which names, or how many.
  */
 export async function GET() {
   const status = getAiRuntimeStatus();
@@ -102,7 +110,11 @@ export async function GET() {
   const { user } = check;
   // Every signed-in account is included; `granted` only marks the owner's account (AI_INCLUDED_EMAILS).
   const { included, granted } = resolveHostedEntitlement(user);
-  const [watches, owns] = await Promise.all([hasAny(supabase, 'watchlist_items', user.id), hasAny(supabase, 'portfolio_positions', user.id)]);
+  const [watches, owns, plans] = await Promise.all([
+    hasAny(supabase, 'watchlist_items', user.id),
+    hasAny(supabase, 'portfolio_positions', user.id),
+    hasAny(supabase, 'portfolio_positions', user.id, true),
+  ]);
 
   return NextResponse.json({
     ...status,
@@ -118,6 +130,7 @@ export async function GET() {
     authenticated: true,
     watches,
     owns,
+    plans,
     ...(await usedUp(true)),
     breakers: providerBreakerStatus(),
   });

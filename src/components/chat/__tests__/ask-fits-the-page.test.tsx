@@ -43,7 +43,7 @@ beforeEach(() => {
   forgetChat();
   rememberPage('/');
   nav.path = '/ask';
-  reader = { authenticated: true, account: 'reader-1', watches: true, owns: true };
+  reader = { authenticated: true, account: 'reader-1', watches: true, owns: true, plans: true };
   Element.prototype.scrollTo = () => {};
   vi.stubGlobal('fetch', vi.fn(async (url: string) => {
     if (url === '/api/ai/status') return Response.json({ freeAvailable: true, ...reader });
@@ -87,6 +87,15 @@ describe('the five on the Ask page', () => {
   it('lead with the portfolio when Ask was opened from Portfolio', async () => {
     fromPage('/portfolio');
     expect(await offered(DAY)).toEqual([DAY, PLAN, 'What small companies stand out today?', WATCHLIST, MARKET]);
+  });
+
+  it('never ask about a stop or target of a reader with none written, or one whose levels could not be read', async () => {
+    for (const plans of [false, undefined]) {
+      reader = { ...reader, plans };
+      fromPage('/portfolio');
+      expect(await offered(DAY)).toEqual([DAY, 'What small companies stand out today?', WATCHLIST, MARKET, CALENDAR]);
+      cleanup();
+    }
   });
 
   it('lead with the watchlist when Ask was opened from Watchlist', async () => {

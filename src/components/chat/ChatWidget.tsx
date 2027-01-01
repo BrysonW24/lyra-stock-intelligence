@@ -324,6 +324,8 @@ interface AiRuntimeStatus {
   watches?: boolean;
   // Whether a signed-in reader has a saved holding. Absent when it could not be read.
   owns?: boolean;
+  // Whether one of those holdings has a stop or target written. Absent when it could not be read.
+  plans?: boolean;
   // The day's free answers are spent. Then also the names the scan has figures for, one of them the reader watches, and
   // whether they hold any of them, for what figures can still say.
   freeUsedUp?: boolean;
@@ -1200,7 +1202,7 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
     ? { watches: false }
     : soloMode
       ? { watches: loadLocalWatchlist().length > 0 }
-      : { watches: runtime?.watches !== false, holds: ownAccount && runtime?.owns === true };
+      : { watches: runtime?.watches !== false, holds: ownAccount && runtime?.owns === true, plans: ownAccount && runtime?.owns === true && runtime?.plans === true };
   const usual = (onPage ? pageStarters : starterQuestions)(reader);
   const starters = learning ? learnStarters({ holds: !visitor }) : freeSpent ? figureStarters({
     symbol: [page?.from?.symbol, watchedInScan, 'NVDA', scanned[0]].find(inScan) ?? null,
