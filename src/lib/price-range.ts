@@ -54,7 +54,10 @@ function dayWords(date: string, newest: string): string {
   return day.toLocaleDateString('en-AU', { day: 'numeric', month: 'short', ...(sameYear ? {} : { year: 'numeric' }), timeZone: 'UTC' });
 }
 
-/** The same day of the month, that many months earlier; the month's last day when it has no such day. */
+/**
+ * The same day of the month, that many months earlier; the month's last day when it has no such day. The one rule for a
+ * month, three months and a year: the stock page, its candles, Portfolio, Saved and the watchlist all count with it.
+ */
 export function monthsBefore(day: string, months: number): string {
   const [year, month, date] = day.split('-').map(Number) as [number, number, number];
   const first = new Date(Date.UTC(year, month - 1 - months, 1));
@@ -84,6 +87,23 @@ export function measuredRange(series: DailyPriceSeries, range: PriceRange): Rang
   if (points.length < 2) return { kind: 'too-few' };
   const late = Date.parse(points[0]!.date) - Date.parse(start) > SPAN_SLACK_DAYS * 86_400_000;
   return late ? { kind: 'line', points, since: dayWords(points[0]!.date, newest) } : { kind: 'line', points };
+}
+
+/**
+ * The closes a one-year read is missing: from the one its year is measured from, up to the first it holds. They come from
+ * a longer read of the same stock, oldest first. None when it holds them already, when the longer read does not reach
+ * back that far, or when the two differ on the day they share, as they do just after a share split.
+ */
+export function closesMissing(given: DailyPriceSeries['points'], longer: DailyPriceSeries['points']): DailyPriceSeries['points'] {
+  const first = given[0];
+  const newest = given.at(-1);
+  if (!first || !newest) return [];
+  const start = rangeStart(newest.date, '1Y');
+  const shared = longer.find((point) => point.date === first.date);
+  if (first.date <= start || !shared || Math.abs(shared.value / first.value - 1) > 0.005) return [];
+  const older = longer.filter((point) => point.date < first.date);
+  const from = older.filter((point) => point.date <= start).length - 1;
+  return from < 0 ? [] : older.slice(from).filter((point) => point.value > 0);
 }
 
 /** What the price card can draw for one range of a read. */
