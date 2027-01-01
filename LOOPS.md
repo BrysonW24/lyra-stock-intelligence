@@ -686,7 +686,7 @@ Three sub-loops sharing one nightly run (`workers/scout/main.py`):
 
 ```text
 NOTICE (every night)
-  fetch 37 free sources (36 open RSS; 1 API on a free   workers/scout/sources.py,
+  fetch 36 free sources (35 open RSS; 1 API on a free   workers/scout/sources.py,
   Finnhub key)                                          providers.py
   |
   v
