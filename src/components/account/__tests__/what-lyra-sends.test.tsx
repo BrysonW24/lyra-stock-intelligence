@@ -78,6 +78,13 @@ describe('what an account is sent', () => {
     expect(placesOf({ ...chosen, pushEnabled: true, whatsappEnabled: true, slackEnabled: true })).toEqual(['Telegram', 'Phone notification', 'WhatsApp', 'Slack']);
   });
 
+  it('puts one place at the right and two or more under the name, where a line wraps', () => {
+    // At the right a value keeps its width: all four are wider than a phone's row.
+    expect(row(sendsOf(facts({}, { pushEnabled: true })), 'places')).toEqual([undefined, 'Telegram, Phone notification']);
+    expect(row(sendsOf(facts({}, { pushEnabled: true, whatsappEnabled: true, slackEnabled: true })), 'places')).toEqual([undefined, 'Telegram, Phone notification, WhatsApp, Slack']);
+    expect(row(sendsOf(facts({}, { telegramEnabled: false, slackEnabled: true })), 'places')).toEqual(['Slack', undefined]);
+  });
+
   it('a mute stops the summaries and a level too, and no row says On', () => {
     const sends = sendsOf(facts({ marketReads: { on: true } }, { muteAll: true, alertMode: 'muted' }));
     expect(row(sends, 'stock')).toEqual(['Off', 'Muted until you turn them on']);
@@ -214,6 +221,18 @@ describe('the page', () => {
     // One way back, on the title's row.
     expect(link(/^Back$/).getAttribute('href')).toBe('/account');
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('What Lyra sends');
+  });
+
+  it('draws four places under the name, in the part of a row that wraps, with nothing at the right', async () => {
+    answers(account({}, { pushEnabled: true, whatsappEnabled: true, slackEnabled: true }));
+    render(<WhatLyraSends />);
+    const sentTo = await screen.findByRole('link', { name: /Sent to/ });
+    expect(sentTo.textContent).toBe('Sent toTelegram, Phone notification, WhatsApp, Slack');
+    const places = within(sentTo).getByText('Telegram, Phone notification, WhatsApp, Slack');
+    expect(places.className).toContain('break-words');
+    // A value at the right keeps its width: the row has none.
+    expect(sentTo.querySelector('.shrink-0.text-right')).toBeNull();
+    expect(link(/Quiet hours/).querySelector('.shrink-0.text-right')).not.toBeNull();
   });
 
   it('uses the times the account holds, when it holds some', async () => {
