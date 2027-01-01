@@ -339,6 +339,18 @@ describe('a ranking question in everyday words (live walk of 1 January 2027)', (
     ['What is the case against Micron over six months?', 'six-month', ['MU'], 'against'],
     ['What counts against Micron?', null, ['MU'], 'against'],
     ['What is the evidence for Micron?', null, ['MU'], 'for'],
+    // More ways to ask (a reader's note, 1 January 2027). A bear case is what is against a company, whatever "for" follows it.
+    ['Make the case for Micron', null, ['MU'], 'for'],
+    ['Make the case against Micron', null, ['MU'], 'against'],
+    ['What is the bull case for Micron?', null, ['MU'], 'for'],
+    ['What is the bear case for Micron?', null, ['MU'], 'against'],
+    ['Give me the bear case on Micron over six months', 'six-month', ['MU'], 'against'],
+    ['What are the bull and bear cases for Micron?', null, ['MU'], 'both'],
+    ['Give me the bull case and the bear case for AMD', null, ['AMD'], 'both'],
+    ['What evidence is there for Micron?', null, ['MU'], 'for'],
+    ['Is there any evidence against Micron?', null, ['MU'], 'against'],
+    ['What evidence do you hold against Micron?', null, ['MU'], 'against'],
+    ['What evidence does Lyra have for Palantir over three years?', 'three-year', ['PLTR'], 'for'],
   ] as [string, RankHorizon | null, string[], 'both' | 'for' | 'against'][])('takes the evidence for or against a scanned company for its nine factors: %s', (question, horizon, symbols, weighs) => {
     expect(mayAskForRanking(question)).toBe(true);
     expect(rankingAsk(question, SCANNED, KNOWN)).toEqual({ horizon, symbols, notScanned: [], weighs });
@@ -359,6 +371,16 @@ describe('a ranking question in everyday words (live walk of 1 January 2027)', (
     "What is the evidence for and against Micron's dividend?",
     "What is the evidence against Micron's margins?",
     'What is the evidence for and against Micron in the last quarter?',
+    // The new ways of asking, with a trade, the future, a company Lyra does not scan, or one part of a business.
+    'Make the case for buying Micron',
+    'Make the case for Tesla',
+    'What is the bull case for the market?',
+    'What is the bear case for Micron if rates rise?',
+    'What is the bull case for Micron hitting $200?',
+    "What is the bull case for Micron's memory business?",
+    'What evidence is there for holding Micron?',
+    'Should I hold Micron? Is there evidence for it?',
+    'What is the bear case for Micron and Tesla?',
     // "Against" and "case" in another sense.
     'How does Micron look against its peers?',
     'In case of a fall, how does Micron look?',
@@ -392,6 +414,14 @@ describe('a ranking question in everyday words (live walk of 1 January 2027)', (
     const bare = rankedReply(rankingAsk('What are the pros and cons of ZZZ?', SCANNED, KNOWN) as RankingAsk, ALL, SCANNED).text;
     expect(bare).toContain('For it: no measured factor places it above the middle of the scanned companies.');
     expect(bare).toMatch(/On neither side: not measured, recovery score, .* and deepest fall in 180 days\./);
+  });
+
+  it('gives a bear case what is against the company first', () => {
+    const bear = rankedReply(rankingAsk('What is the bear case for Palantir?', SCANNED, KNOWN) as RankingAsk, ALL, SCANNED).text;
+    expect(bear.indexOf('Against it, placed under the middle')).toBeGreaterThan(-1);
+    expect(bear.indexOf('Against it, placed under the middle')).toBeLessThan(bear.indexOf('For it, placed above the middle'));
+    const bull = rankedReply(rankingAsk('What is the bull case for Palantir?', SCANNED, KNOWN) as RankingAsk, ALL, SCANNED).text;
+    expect(bull.indexOf('For it, placed above the middle')).toBeLessThan(bull.indexOf('Against it, placed under the middle'));
   });
 
   it('leaves a plain place question without the two sides', () => {
