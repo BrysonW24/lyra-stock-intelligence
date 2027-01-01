@@ -13,6 +13,10 @@ on:
         description: 'Only print what would change in the funds figures. Writes nothing.'
         type: boolean
         default: false
+      all_funds:
+        description: "Only count what every large manager did in each scanned company, from SEC's quarterly files. Writes nothing."
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -34,12 +38,17 @@ jobs:
 
       - uses: ./.github/actions/setup-worker
 
+      - name: Count every manager from SEC's quarterly files
+        if: ${{ inputs.all_funds }}
+        run: python -m workers.investor_filings.all_funds
+
       - name: Read new 13F filings
+        if: ${{ !inputs.all_funds }}
         run: python -m workers.investor_filings.main ${{ inputs.look && '--look' || '' }}
 
   notify:
     needs: [read]
-    if: ${{ failure() && !inputs.look }}
+    if: ${{ failure() && !inputs.look && !inputs.all_funds }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

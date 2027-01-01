@@ -6,6 +6,10 @@ import { dayLabel } from '@/lib/local-day';
 import { moneyNamed } from '@/lib/money-named';
 import type { StillOpen, TradeStopped } from './start-again';
 
+/** Whether the cash is all that was lost: something is still open, or was sold since and brought it back over nought. */
+export const onlyTheCash = (account: { belowNought?: number; positions: readonly unknown[]; shorts?: readonly unknown[] }) =>
+  account.positions.length > 0 || Boolean(account.shorts?.length) || (account.belowNought ?? 0) >= 0;
+
 /** "Had" is not true while shares are still held: they are worth something too, and only the cash is gone. */
 const lostMore = (stillHolds: boolean) => (stillHolds ? 'You lost more than the cash you had.' : 'You lost more than you had.');
 

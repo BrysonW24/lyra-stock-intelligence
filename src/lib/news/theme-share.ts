@@ -3,7 +3,7 @@
  *
  * Two steps, because stories are kept for ten days and twenty sessions are longer than that. `countSession` turns one
  * session's stories into a few numbers that can be kept. `themeShares` compares one session's numbers with earlier ones.
- * `theme-days.ts` saves the first once a session. No screen shows either yet: nothing here reads or saves anything.
+ * `theme-days.ts` saves the first once a session, and /story draws both (market-story/server-news-share.ts). Nothing here reads or saves anything.
  *
  * A share is of stories, never of money or price. It says what was written about, not what it was worth.
  */

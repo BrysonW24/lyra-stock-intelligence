@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { Lock } from 'lucide-react';
+import { RESET_DEVICE_LABEL, ResetDeviceSheet } from '@/components/account/ResetDeviceSheet';
 import { UNLOCK_FLAG, clearAllLocalData, hashPin, loadLock } from '@/lib/account';
 
 /**
@@ -18,6 +19,7 @@ export function PinGate() {
   const [pinHash, setPinHash] = useState<string | null>(null);
   const [entry, setEntry] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [resetting, setResetting] = useState(false);
 
   useEffect(() => {
     setMounted(true);
@@ -42,62 +44,65 @@ export function PinGate() {
     }
   }
 
-  function resetLock() {
-    if (!window.confirm('Reset Lyra on this device? This clears your local data (including the PIN) so you can get back in. It cannot be undone.')) return;
+  /** Pressed in the sheet, and nowhere else. The page loads afresh, so nothing it had already read is left on screen. */
+  function resetDevice() {
     clearAllLocalData();
-    setLocked(false);
+    window.location.reload();
   }
 
   if (!mounted || !locked) return null;
 
   return (
-    <div className="fixed inset-0 z-[100] grid place-items-center bg-ground/95 px-4 backdrop-blur-sm">
-      <div className="w-full max-w-xs rounded-panel border border-line-strong bg-panel-deep p-6 text-center shadow-2xl">
-        <span className="mx-auto grid h-12 w-12 place-items-center rounded-full border border-line-strong bg-panel text-accent">
-          <Lock aria-hidden size={20} />
-        </span>
-        <h1 className="mt-4 text-sm font-semibold uppercase tracking-[0.16em] text-ink-title">Lyra is locked</h1>
-        <p className="mt-1 text-xs text-ink-3">Enter your PIN to continue on this device.</p>
+    <div className="fixed inset-0 z-[100]">
+      <div className="absolute inset-0 grid place-items-center bg-ground/95 px-4 backdrop-blur-sm">
+        <div className="w-full max-w-xs rounded-panel border border-line-strong bg-panel-deep p-6 text-center shadow-2xl">
+          <span className="mx-auto grid h-12 w-12 place-items-center rounded-full border border-line-strong bg-panel text-accent">
+            <Lock aria-hidden size={20} />
+          </span>
+          <h1 className="mt-4 text-sm font-semibold uppercase tracking-[0.16em] text-ink-title">Lyra is locked</h1>
+          <p className="mt-1 text-xs text-ink-3">Enter your PIN to continue on this device.</p>
 
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (entry.length < 4) return;
-            void attempt();
-          }}
-          className="mt-4 space-y-3"
-        >
-          <input
-            autoFocus
-            type="password"
-            inputMode="numeric"
-            maxLength={6}
-            value={entry}
-            onChange={(event) => setEntry(event.target.value.replace(/\D/g, ''))}
-            placeholder="••••"
-            className="w-full rounded-cell border border-line-strong bg-well px-3 py-2.5 text-center font-mono text-lg tracking-[0.4em] text-ink outline-none focus:border-blue-focus/60 focus:ring-1 focus:ring-blue-focus/30"
-            aria-label="PIN"
-          />
-          {error && <p className="text-xs text-negative">{error}</p>}
-          {entry.length < 4 && (
-            <p id="pin-unlock-why" className="text-xs text-ink-3">
-              Enter all four digits to unlock.
-            </p>
-          )}
-          <button
-            type="submit"
-            aria-disabled={entry.length < 4}
-            aria-describedby={entry.length < 4 ? 'pin-unlock-why' : undefined}
-            className="w-full rounded-cell border border-accent-border bg-accent-tint px-4 py-2.5 text-sm font-semibold uppercase tracking-[0.12em] text-accent transition hover:brightness-110 disabled:opacity-40 aria-disabled:opacity-40"
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (entry.length < 4) return;
+              void attempt();
+            }}
+            className="mt-4 space-y-3"
           >
-            Unlock
-          </button>
-        </form>
+            <input
+              autoFocus
+              type="password"
+              inputMode="numeric"
+              maxLength={6}
+              value={entry}
+              onChange={(event) => setEntry(event.target.value.replace(/\D/g, ''))}
+              placeholder="••••"
+              className="w-full rounded-cell border border-line-strong bg-well px-3 py-2.5 text-center font-mono text-lg tracking-[0.4em] text-ink outline-none focus:border-blue-focus/60 focus:ring-1 focus:ring-blue-focus/30"
+              aria-label="PIN"
+            />
+            {error && <p className="text-xs text-negative">{error}</p>}
+            {entry.length < 4 && (
+              <p id="pin-unlock-why" className="text-xs text-ink-3">
+                Enter all four digits to unlock.
+              </p>
+            )}
+            <button
+              type="submit"
+              aria-disabled={entry.length < 4}
+              aria-describedby={entry.length < 4 ? 'pin-unlock-why' : undefined}
+              className="w-full rounded-cell border border-accent-border bg-accent-tint px-4 py-2.5 text-sm font-semibold uppercase tracking-[0.12em] text-accent transition hover:brightness-110 disabled:opacity-40 aria-disabled:opacity-40"
+            >
+              Unlock
+            </button>
+          </form>
 
-        <button type="button" onClick={resetLock} className="mt-4 text-[11px] text-ink-dim underline-offset-2 hover:text-ink-2 hover:underline">
-          Forgot PIN? Reset this device
-        </button>
+          <button type="button" onClick={() => setResetting(true)} className="mt-2 inline-flex min-h-11 items-center justify-center text-sub font-semibold text-blue-info hover:underline">
+            Forgot PIN? {RESET_DEVICE_LABEL}
+          </button>
+        </div>
       </div>
+      <ResetDeviceSheet open={resetting} onClose={() => setResetting(false)} onReset={resetDevice} />
     </div>
   );
 }

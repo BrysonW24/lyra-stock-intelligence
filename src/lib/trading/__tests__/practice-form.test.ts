@@ -59,6 +59,11 @@ describe('the shares the practice form opens on', () => {
     expect(await practiceFormStart({ symbol: 'ZZZZ' }, at(640))).toEqual({ symbol: 'ZZZZ', quantity: 10, cameFrom: 'message' });
     account.read = async () => null;
     expect(await opensOn(640)).toMatchObject({ quantity: 10 });
+    // Nothing can be bought of a share that is shorted, or of any once the cash is below nought. The form's own check says so.
+    withCash(5_000, { shorts: [{ symbol: NAME }] });
+    expect(await opensOn(640)).toEqual({ symbol: NAME, quantity: 10, cameFrom: 'message' });
+    withCash(5_000, { belowNought: -10 });
+    expect(await opensOn(640)).toEqual({ symbol: NAME, quantity: 10, cameFrom: 'message' });
     account.read = async () => { throw new Error('the read broke'); };
     expect(await opensOn(640)).toMatchObject({ quantity: 10 });
   });

@@ -1,5 +1,5 @@
 import { missingLine } from '@/lib/reading-words';
-import type { SignalRow, SignalStatus } from '@/types/scanner';
+import type { LifecycleState, SignalRow, SignalStatus } from '@/types/scanner';
 import type { TickerIntelProps } from '@/components/tickers/TickerInsightsPanel';
 import { SetupScorecard } from '@/components/tickers/SetupScorecard';
 import { ScoreLabel } from '@/components/track-record/ScoreLabel';
@@ -48,7 +48,7 @@ function MetricBar({ label, value }: { label: string; value: number }) {
   );
 }
 
-function ExplanationList({ title, items, tone }: { title: string; items: string[]; tone: string }) {
+function ExplanationList({ title, items, none, tone }: { title: string; items: string[]; none: string; tone: string }) {
   return (
     <div>
       <p className={`text-[11px] font-semibold uppercase tracking-[0.16em] ${tone}`}>{title}</p>
@@ -56,7 +56,7 @@ function ExplanationList({ title, items, tone }: { title: string; items: string[
         {items.length > 0 ? items.map((item) => (
           <p className="text-sm leading-5 text-ink-title" key={item}>{item}</p>
         )) : (
-          <p className="text-sm text-ink-3">Nothing listed.</p>
+          <p className="text-sm text-ink-3">{none}</p>
         )}
       </div>
     </div>
@@ -76,6 +76,17 @@ const SCORE_BAND_CLAUSE: Record<SignalStatus, string> = {
   overextended: 'but the price has already run, so Lyra reads it as overextended',
 };
 
+/** What the engine's word for the change since the score before means. Two have no line: one says nothing moved, and the headline says the other. */
+const SINCE_BEFORE: Record<LifecycleState, string | null> = {
+  new_signal: 'Its first score is already a setup.',
+  continuing: 'It is in the same band as at the score before.',
+  upgraded: 'Its score rose since the one before.',
+  downgraded: 'Its score fell since the one before.',
+  recovered: 'It is a setup again, after fading.',
+  invalidated: null,
+  unchanged: null,
+};
+
 /** The setup read: the score in words, the link to the quote page, the scorecard and the three lists. */
 export function SetupReadPanel({ signal, solo }: { signal: SignalRow; solo: boolean }) {
   return (
@@ -86,7 +97,7 @@ export function SetupReadPanel({ signal, solo }: { signal: SignalRow; solo: bool
           plain
           headline={isKnown(signal.score) ? `${signal.sample === true ? 'Sample score' : 'Score'} ${signal.score} out of 100, ${SCORE_BAND_CLAUSE[signal.status]}.` : 'No score yet.'}
           lines={[
-            signal.lifecycleState !== 'unchanged' && `Signal state: ${signal.lifecycleState === 'new_signal' ? 'new signal' : signal.lifecycleState}.`,
+            isKnown(signal.score) && SINCE_BEFORE[signal.lifecycleState],
             'This is the oversold-recovery score: higher means a more beaten-down stock that has started to turn up.',
             'It is research, not a call to buy or sell.',
           ]}
@@ -97,9 +108,9 @@ export function SetupReadPanel({ signal, solo }: { signal: SignalRow; solo: bool
       <SetupScorecard signal={signal} solo={solo} />
       <section className="terminal-panel rounded-panel p-4" data-testid="ticker-explanation">
         <div className="grid gap-5 md:grid-cols-3">
-          <ExplanationList title="Triggered because" items={signal.explanation.triggeredBecause} tone="text-positive" />
-          <ExplanationList title="Missing confirmation" items={signal.explanation.missingConfirmation.map((line) => missingLine(line, signal))} tone="text-accent" />
-          <ExplanationList title="Risk notes" items={signal.explanation.riskNotes} tone="text-negative" />
+          <ExplanationList title="Signs it shows" items={signal.explanation.triggeredBecause} none="None of the signs Lyra looks for." tone="text-positive" />
+          <ExplanationList title="Signs still missing" items={signal.explanation.missingConfirmation.map((line) => missingLine(line, signal))} none="None." tone="text-accent" />
+          <ExplanationList title="Risks to know" items={signal.explanation.riskNotes} none="Lyra has none noted." tone="text-negative" />
         </div>
       </section>
     </div>

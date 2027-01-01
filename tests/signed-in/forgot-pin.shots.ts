@@ -114,3 +114,45 @@ for (const width of [320, 375, 1280]) {
     });
   }
 }
+
+/** The lock on this device, and the sheet its "Forgot PIN?" link opens (frames 10 and 11). Nothing goes until its button is pressed. */
+const LOCK = 'lyra.account.lock';
+for (const width of [320, 375, 1280]) {
+  for (const theme of ['light', 'dark'] as const) {
+    test(`a forgotten device PIN says what a reset clears, at ${width} in ${theme}`, async ({ page }, { project }) => {
+      await page.setViewportSize({ width, height: width < 700 ? 812 : 900 });
+      await page.addInitScript((chosen) => window.localStorage.setItem('lyra-theme', chosen), theme);
+      const shot = async (name: string) => {
+        await expectNoCrash(page);
+        await page.screenshot({ path: `signed-in-pictures/forgot-pin/${name}-${project.name}-${width}-${theme}.png` });
+      };
+      const kept = () => page.evaluate((key) => window.localStorage.getItem(key), LOCK);
+
+      await signIn(page, reader('alerts-reader@example.test'));
+      await page.goto('/account/data');
+      await page.evaluate((key) => window.localStorage.setItem(key, JSON.stringify({ enabled: true, pinHash: 'made-up' })), LOCK);
+      await page.reload();
+      const locked = page.getByRole('heading', { name: 'Lyra is locked' });
+      await expect(locked).toBeVisible();
+      await shot('10-locked');
+
+      const opener = page.getByRole('button', { name: 'Forgot PIN? Reset this device' });
+      await opener.click();
+      const sheet = page.getByRole('dialog', { name: 'Reset this device?' });
+      await expect(sheet.getByText('Your account, and everything saved to it')).toBeVisible();
+      await expect(sheet.getByText('It cannot be undone.')).toBeVisible();
+      for (const button of await sheet.getByRole('button').all()) expect((await button.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(43.5);
+      await shot('11-reset');
+
+      await sheet.getByRole('button', { name: 'Cancel' }).click();
+      await expect(sheet).toHaveCount(0);
+      await expect(locked).toBeVisible();
+      expect(await kept()).not.toBeNull();
+
+      await opener.click();
+      await sheet.getByRole('button', { name: 'Reset this device' }).click();
+      await expect(locked).toHaveCount(0);
+      await expect.poll(kept).toBeNull();
+    });
+  }
+}

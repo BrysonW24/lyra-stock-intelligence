@@ -7,6 +7,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { CircleAlert, Newspaper, RotateCw, Sparkles } from 'lucide-react';
 import { AgreeCard, FactsCard, MovedCard, NextCard, StoryOutline, YoursCard, sourceNames, sourceWords } from '@/components/market-story/StoryCards';
 import { NewsCutPicture, NewsReadCard, isCutDay } from '@/components/market-story/NewsCut';
+import { NewsShareCard } from '@/components/market-story/NewsShareCard';
 import { DisputedReports } from '@/components/market-story/HeadlineLinks';
 import { ScoreLabel } from '@/components/track-record/ScoreLabel';
 import { localDayIso } from '@/lib/local-day';
@@ -168,11 +169,14 @@ export function MarketStoryCard({ full = false }: { full?: boolean }) {
             <div data-story-columns className={COLUMNS}>
               <div data-stack="left" className={STACK}>
                 <MovedCard facts={beat('moved').facts} pictures={pictures} timeZone={story.timeZone} now={new Date(loaded.payload.now)} empty={EMPTY_MOVED} headingDay={figuresSession(loaded.payload.snapshot)?.date ?? null} />
+                {/* Under what moved on a phone, and beside it on a laptop (theme-news-share-v3.html): one of the two is shown. */}
+                {pictures?.news ? <div className="xl:hidden"><NewsShareCard news={pictures.news} onRetry={retry} /></div> : null}
                 <FactsCard title="Why" facts={beat('why').facts} timeZone={story.timeZone} empty={EMPTY_WHY} />
                 {/* A read that did not answer keeps its own words: "could not look" is never "there is none". */}
                 <AgreeCard beat={beat('agree')} timeZone={story.timeZone} looked={(loaded.payload.crossoverStatus ?? 'available') === 'available'} />
               </div>
               <div data-stack="right" className={STACK}>
+                {pictures?.news ? <div className="hidden xl:block"><NewsShareCard news={pictures.news} onRetry={retry} /></div> : null}
                 <YoursCard beat={beat('yours')} pictures={pictures} timeZone={story.timeZone} held={loaded.held} hasBook={loaded.held.length + loaded.watched.length > 0} />
                 <NextCard beat={beat('next')} timeZone={story.timeZone} today={localDayIso(new Date(loaded.payload.now), story.timeZone)} />
                 {/* Your names are told by their score. On Home the line is in the page's foot. */}

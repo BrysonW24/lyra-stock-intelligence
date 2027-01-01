@@ -6,6 +6,7 @@ import type { IndexSeries } from '@/lib/portfolio-frame';
 import { accountLine, covers, fillsOf, sessionOf, type AccountLineReply, type HeldLine, type LineTrade } from './account-line';
 import { inTime, readAccount, resolveWriter, withResults } from './paper-account-repo';
 import { paperRates } from './paper-money';
+import { isShort, readTrades } from './trade-sides';
 import { buyBecame, exchangeDay, soldBuyBecame, type SavedBuy } from './trade-splits';
 import { readTradeSplits } from './trade-splits-read';
 
@@ -21,6 +22,7 @@ interface TradeRow extends SavedBuy {
   exit_price: number | null;
   realised_pnl: number | null;
   risk_snapshot?: unknown;
+  side?: string | null;
 }
 
 const NOTHING: AccountLineReply = { line: null, why: 'none', fills: [], held: {} };
@@ -45,9 +47,9 @@ async function readLine(now: Date): Promise<AccountLineReply | null> {
   const { data: account, error } = await readAccount(reader.supabase, reader.userId);
   if (error) return null;
   if (!account) return NOTHING;
-  const read = await reader.supabase.from('paper_trades').select(COLUMNS).eq('paper_account_id', account.id).order('entry_time', { ascending: true });
-  if (read.error) return null;
-  const rows = (read.data ?? []) as unknown as TradeRow[];
+  const read = await readTrades<TradeRow>((columns) => reader.supabase.from('paper_trades').select(columns).eq('paper_account_id', account.id).order('entry_time', { ascending: true }), COLUMNS);
+  if (!read) return null;
+  const { rows } = read;
   if (rows.length === 0) return NOTHING;
   const symbols = [...new Set(rows.map((row) => row.symbol))];
   if (symbols.length > MOST_SHARES) return { ...NOTHING, why: 'many' };
@@ -82,15 +84,15 @@ async function readLine(now: Date): Promise<AccountLineReply | null> {
     const quantity = Number(row.quantity);
     const factor = row.exit_time ? soldBuyBecame(row, row.exit_time, splitsOf) : null;
     return [{
-      symbol: row.symbol, currency: tradingCurrency(row.symbol), quantity, price, fees: Number(row.fees ?? 0), boughtAt: row.entry_time, became,
+      symbol: row.symbol, currency: tradingCurrency(row.symbol), quantity, price, fees: Number(row.fees ?? 0), boughtAt: row.entry_time, became, ...(isShort(row) ? { short: true as const } : {}),
       sold: row.exit_time ? { at: row.exit_time, price: Number(row.exit_price) > 0 ? Number(row.exit_price) : null, made: Number(row.realised_pnl), quantity: factor === null ? null : quantity * factor } : null,
     }];
   });
 
   const held: Record<string, HeldLine> = {};
-  for (const symbol of new Set(rows.filter((row) => !row.exit_time).map((row) => row.symbol))) {
+  for (const symbol of new Set(rows.filter((row) => !row.exit_time && !isShort(row)).map((row) => row.symbol))) {
     // A name with one buy left out would show a price paid that is not the whole holding's.
-    if (!noPrices.has(symbol) && !noSplits.has(symbol)) held[symbol] = heldLine(trades.filter((trade) => trade.symbol === symbol && !trade.sold), closes[symbol]!);
+    if (!noPrices.has(symbol) && !noSplits.has(symbol)) held[symbol] = heldLine(trades.filter((trade) => trade.symbol === symbol && !trade.sold && !trade.short), closes[symbol]!);
   }
   const noRates = symbols.filter((symbol) => rates.perUnit(symbol) === null);
   const reply = (why: AccountLineReply['why'], names: Iterable<string>): AccountLineReply => ({ line: null, why, names: [...names], fills: [], held });

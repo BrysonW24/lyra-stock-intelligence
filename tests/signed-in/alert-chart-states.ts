@@ -42,6 +42,8 @@ const openSheet = (says: string, symbol = 'NVDA', scope: 'sheet' | 'chart' = 'sh
   // The loading card also shows the held-back moves. Its copy is replaced when the chart mounts.
   const message = (scope === 'chart' ? chart : sheet).getByText(says);
   await expect(message).toBeVisible({ timeout: 45_000 });
+  // The words under the chart are there while its prices load, and are drawn again when they arrive.
+  await expect(sheet.locator('[aria-busy="true"]')).toHaveCount(0);
   await message.scrollIntoViewIfNeeded();
   await phoneFit(page, chart);
 };

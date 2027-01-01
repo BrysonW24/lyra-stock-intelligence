@@ -10,6 +10,7 @@ import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { getUserConstraints } from '@/lib/ai/user-context';
 import { tradingCurrency } from '@/lib/fx';
 import { paperRates } from '@/lib/trading/paper-money';
+import { isShort, readTrades, type Sided } from '@/lib/trading/trade-sides';
 import {
   computeTwinProfile,
   LATE_STAGES,
@@ -97,27 +98,27 @@ async function loadTwinContext({ practice }: { practice: boolean }): Promise<{
     if (!user) return null;
 
     const unasked = { data: null, error: null };
+    const noTrades: { rows: Array<Record<string, unknown> & Sided> } = { rows: [] };
     const [tradesRes, watchRes, acctRes, attnRes, constraints] = await Promise.all([
       practice
-        ? supabase
-            .from('paper_trades')
-            .select('symbol, entry_time, exit_time, entry_price, quantity, realised_pnl, signal_snapshot')
-            .eq('user_id', user.id)
-            .order('entry_time', { ascending: false })
-            .limit(500)
-        : unasked,
+        ? readTrades<Record<string, unknown>>(
+            (columns) => supabase.from('paper_trades').select(columns).eq('user_id', user.id).order('entry_time', { ascending: false }).limit(500),
+            'symbol, entry_time, exit_time, entry_price, quantity, realised_pnl, signal_snapshot',
+          )
+        : noTrades,
       supabase
         .from('watchlist_items')
         .select('*')
         .eq('user_id', user.id)
         .order('created_at', { ascending: false })
         .limit(500),
-      // The oldest one, as the practice page does. Asked for as a single row, two accounts would come back as an error.
+      // The one in use, as the practice page reads it (paper-account-repo.ts). Asked for as a single row, two accounts would come back as an error.
       practice
         ? supabase
             .from('paper_accounts')
             .select('starting_cash, currency')
             .eq('user_id', user.id)
+            .order('name', { ascending: false })
             .order('created_at', { ascending: true })
             .limit(1)
         : unasked,
@@ -134,9 +135,10 @@ async function loadTwinContext({ practice }: { practice: boolean }): Promise<{
     // Supabase answers a failed read with { error } and does not throw, so a failed read of the trades
     // or the watchlist arrived here as no rows: an empty history. The page then told a reader with
     // history that Lyra is still learning how they trade. A history that could not be read is no profile.
-    if (tradesRes.error || watchRes.error) return null;
+    if (!tradesRes || watchRes.error) return null;
 
-    const trades: TwinTradeEvent[] = (tradesRes.data ?? []).map((row) => {
+    // A short is not a name they bought, so how they trade is not read from one.
+    const trades: TwinTradeEvent[] = tradesRes.rows.filter((row) => !isShort(row)).map((row) => {
       const snap = asRecord((row as { signal_snapshot?: unknown }).signal_snapshot);
       const symbol = String((row as { symbol?: unknown }).symbol ?? '');
       const entryPrice = Number((row as { entry_price?: unknown }).entry_price ?? NaN);
