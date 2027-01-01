@@ -117,6 +117,8 @@ def count(scanned: dict[str, str], get: Callable[[str], bytes] = http_get, post=
     """(quarter end, the one before, {symbol: counts}, managers compared)."""
     files = newest_files(get(PAGE).decode("utf-8", "replace"))
     by_name = name_symbols(get)
+    if not by_name:
+        raise RuntimeError("SEC's list of company names did not answer, so the count would be short")
     archives = [zipfile.ZipFile(io.BytesIO(get(href, timeout=600))) for href, _ in files]
     period, prior = files[0][1], files[1][1]
     asks = cache(may_be_scanned(scanned, by_name))  # millions of lines, a few thousand names

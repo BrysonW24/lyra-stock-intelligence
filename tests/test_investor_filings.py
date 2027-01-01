@@ -415,6 +415,12 @@ def test_a_run_that_only_looks_writes_nothing(monkeypatch):
 def test_an_issuer_is_asked_about_by_its_first_word_and_the_next_letter():
     names = {"TEXAS INSTRS INC", "TEXAS ROADHOUSE INC", "ASML HOLDING N V", "ALPHABET INC", "INTEL CORP", ""}
     assert issuers_to_ask(names, {**SCANNED, "GOOG": "Alphabet Class C"}, {}) == {"TEXAS INSTRS INC", "ASML HOLDING N V", "ALPHABET INC"}
+    assert issuers_to_ask({"C3 AI INC", "C3.AI INC", "C3 BANCORP"}, {"AI": "C3.ai"}, {}) == {"C3 AI INC", "C3.AI INC"}
+
+
+def test_a_failed_lookup_of_a_listed_holding_is_asked_again_too(monkeypatch):
+    _, rows = _import(monkeypatch, scanned={"ZZZ": "Nobody Holds This"}, tickers="down")
+    assert "scan_list" not in rows[0]["positions"][0]
 
 
 def test_all_exits_beyond_rank_15_while_display_and_lookups_remain_bounded(monkeypatch):

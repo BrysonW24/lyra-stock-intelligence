@@ -246,8 +246,9 @@ def may_be_scanned(scanned: dict[str, str], by_name: dict[str, str]) -> Callable
 
     starts: dict[str, set[str]] = {}
     for title in [*scanned.values(), *(title for title, symbol in by_name.items() if symbol in scanned)]:
-        first, then = start(title)
-        starts.setdefault(first, set()).add(then)
+        for spelling in (title, title.replace(".", " ")):  # a filer writes C3.ai as "C3 AI INC"
+            first, then = start(spelling)
+            starts.setdefault(first, set()).add(then)
 
     def asks(name: str) -> bool:
         first, then = start(name)
@@ -380,8 +381,8 @@ def build_row(manager: dict[str, Any], filing: dict[str, str], current: str, pre
     # At most one extra batch (+ its existing non-US retry), even for a huge prior book.
     wanted = sorted(visible - set(known)) + [p["cusip"] for p in extra[:FIGI_BATCH]]
     classes: dict[str, str] = {}
-    symbols = {**known, **figi_symbols(wanted, post, classes)}
     failed: list[str] = []
+    symbols = {**known, **figi_symbols(wanted, post, classes, failed)}
     if more := sorted(ours - set(symbols) - set(wanted)):
         symbols.update(figi_symbols(more, post, classes, failed))
     # Be conservative about apparent exits/new stakes when the same issuer
