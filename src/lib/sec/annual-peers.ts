@@ -9,11 +9,11 @@ const OPERATING_MEASURES = {
 const BANK_MEASURES = { returnOnAssets: 'Return on average assets' } as const;
 
 const INSURER_MEASURES = { premiumGrowth: 'Net premium growth', claimsRatio: 'Claims / net premiums' } as const;
-const PROPERTY_MEASURES = { leaseGrowth: 'Operating lease income growth' } as const;
+const PROPERTY_MEASURES = { leaseGrowth: 'Operating lease income growth', totalLeaseGrowth: 'Total lease income growth' } as const;
 type Measure = keyof typeof OPERATING_MEASURES | keyof typeof BANK_MEASURES | keyof typeof INSURER_MEASURES | keyof typeof PROPERTY_MEASURES;
 const measureOf = (period: PerformancePeriod, key: Measure): number | null => {
   if (key === 'cashConversion' && period.discontinuedOperations) return null;
-  if (key === 'premiumGrowth' || key === 'claimsRatio' || key === 'leaseGrowth') return period.specialist?.[key] ?? null;
+  if (key === 'premiumGrowth' || key === 'claimsRatio' || key === 'leaseGrowth' || key === 'totalLeaseGrowth') return period.specialist?.[key] ?? null;
   return period[key];
 };
 type Available = Extract<FundamentalsRow, { state: 'ok' }> & { annual: PerformancePeriod };
@@ -71,9 +71,12 @@ export function annualPeers(own: Available, rows: readonly FundamentalsRow[], re
   }
 
   const code = Number(sic);
+  const propertyMeasure = own.annual.specialist?.operatingLeaseIncome == null && own.annual.specialist?.totalLeaseIncome != null
+    ? { totalLeaseGrowth: PROPERTY_MEASURES.totalLeaseGrowth }
+    : { leaseGrowth: PROPERTY_MEASURES.leaseGrowth };
   const measures = own.figures.bank ? BANK_MEASURES
     : code >= 6300 && code < 6400 ? INSURER_MEASURES
-    : code === 6798 ? PROPERTY_MEASURES
+    : code === 6798 ? propertyMeasure
     : OPERATING_MEASURES;
   return {
     industry, industryReadAt: target.read_at, unclassified, excluded,

@@ -44,3 +44,17 @@ it('uses SEC industry, one filing per company and comparable fiscal years, and n
   expect(view?.unclassified).toEqual(['REUSED']);
   expect(annualPeers(own, rows, [industry('OWN', 1, '7372', '2026-01-01T10:00:00Z')], '2026-12-31')).toBeNull();
 });
+
+it('compares a reported lease total only with peer totals', () => {
+  const result = { earnedPremiums: null, premiumGrowth: null, claimsRatio: null, operatingLeaseIncome: null, leaseGrowth: null };
+  const total = (growth: number) => ({ specialist: { ...result, totalLeaseIncome: 70, totalLeaseGrowth: growth } });
+  const own = reading('OWN', 1, total(8));
+  const rows = [
+    own, reading('A', 2, total(3)), reading('B', 3, total(5)), reading('C', 4, total(8)),
+    reading('D', 5, { specialist: { ...result, operatingLeaseIncome: 100, leaseGrowth: -50 } }),
+  ];
+  const records = rows.map(({ symbol, cik }) => industry(symbol, cik, '6798'));
+  expect(annualPeers(own, rows, records, '2026-12-31')?.measures).toEqual([
+    { label: 'Total lease income growth', own: 8, included: 3, omitted: ['D'], range: { low: 3, median: 5, high: 8 } },
+  ]);
+});

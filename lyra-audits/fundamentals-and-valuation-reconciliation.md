@@ -25,6 +25,14 @@ Microsoft's 2026 fourth-quarter revenue grew 17.7% from the prior fourth quarter
 
 Primary sources for spot checks include [Apple's consolidated statements](https://www.sec.gov/Archives/edgar/data/320193/000032019324000123/aapl-20240928.htm), [Microsoft's 2016 annual report](https://www.microsoft.com/investor/reports/ar16/index.html), [JPMorgan's 2025 10-K](https://www.sec.gov/Archives/edgar/data/19617/000162828026008131/jpm-20251231.htm), and the [FASB net-premium and net-claims definitions](https://fasb.org/reinsurance_1#page=17).
 
+### Specialist statements
+
+The 2025 SEC Company Facts for three issuers were replayed through the reporting history and compared with the printed financial statements.
+
+- JPMorgan Chase reports USD 95,443m of net interest income, USD 2,559,320m of deposits and USD 57,048m of consolidated net income. Opening and closing assets of USD 4,002,814m and USD 4,424,900m give a return on average assets of 1.4% at one decimal. The bank view withholds corporate gross margin and cash conversion. [JPMorgan Chase 2025 Form 10-K](https://www.sec.gov/Archives/edgar/data/19617/000162828026008131/jpm-20251231.htm)
+- Travelers reports net earned premiums of USD 43,914m and USD 41,941m, up 4.7%, with USD 27,221m of claims and claim adjustment expense. The two income-statement lines give a claims-to-premiums ratio of 62.0%. The calculation uses the consolidated statement lines and is separate from the company's published underwriting ratios. [Travelers 2025 Form 10-K](https://www.sec.gov/Archives/edgar/data/86312/000008631226000065/trv-20251231.htm)
+- Realty Income's rental line, including reimbursements, is tagged as total lease income. The amounts are USD 5,437.332m and USD 5,043.748m, up 7.8%. The replay rendered the total with its filing link. An operating-lease-only amount or a variable payment cannot supply the total for a peer. [Realty Income 2025 Form 10-K](https://www.sec.gov/Archives/edgar/data/726728/000072672826000011/o-20251231.htm)
+
 ### Source cross-check
 
 The independent transcription review compared 360 statement fields. It matched 355 and documented five mixed short-term lines where the filing combines current portions of term debt with other borrowing. All 18 checked amounts from six restated periods matched. The additional debt sample matched its 19 issuer-period rows on their specified definition.

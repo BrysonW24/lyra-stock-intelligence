@@ -15,6 +15,7 @@ const COMMON = [
   ['cashConversion', 'Cash conversion'], ['longTermDebt', 'Long-term debt'],
 ] as const;
 const BANK = [['netInterestIncome', 'Net interest income'], ['profit', 'Net income'], ['deposits', 'Deposits'], ['returnOnAssets', 'Return on average assets']] as const;
+const LEASES = [['operatingLeaseIncome', 'leaseGrowth', 'Operating lease income'], ['totalLeaseIncome', 'totalLeaseGrowth', 'Total lease income']] as const;
 type Measure = { [K in keyof PerformancePeriod]-?: PerformancePeriod[K] extends number | null ? K : never }[keyof PerformancePeriod];
 const RATIOS = new Set<keyof PerformancePeriod>(['growth', 'grossMargin', 'operatingMargin', 'cashConversion', 'returnOnAssets']);
 const optionalRate = (value: number | null | undefined) => value == null ? 'Unavailable' : `${value.toFixed(1)}%`;
@@ -30,7 +31,7 @@ function Report({ filing, cik }: { filing: Filing; cik: number | null }) {
 
 function Periods({ rows, span, bank, cik }: { rows: PerformancePeriod[]; span: 'Quarter' | 'Year'; bank: boolean; cik: number | null }) {
   const insurer = rows.some((row) => row.specialist?.earnedPremiums != null);
-  const lease = rows.some((row) => row.specialist?.operatingLeaseIncome != null);
+  const leases = LEASES.filter(([income]) => rows.some((row) => row.specialist?.[income] != null));
   const measures = bank ? BANK.filter(([key]) => span === 'Year' || key !== 'returnOnAssets')
     : insurer ? COMMON.filter(([key]) => key === 'profit' || key === 'longTermDebt')
     : COMMON;
@@ -56,12 +57,13 @@ function Periods({ rows, span, bank, cik }: { rows: PerformancePeriod[]; span: '
                     <div className="flex flex-wrap justify-between gap-x-2"><dt>Claims / net premiums</dt><dd className="tabular-nums">{optionalRate(period.specialist?.claimsRatio)}</dd></div>
                   </>
                 ) : null}
-                {lease ? (
-                  <>
-                    <div className="flex flex-wrap justify-between gap-x-2"><dt>Operating lease income</dt><dd className="tabular-nums">{period.specialist?.operatingLeaseIncome == null ? 'Unavailable' : signedMoney(period.specialist.operatingLeaseIncome)}</dd></div>
-                    <div className="flex flex-wrap justify-between gap-x-2"><dt>Operating lease income growth</dt><dd className="tabular-nums">{optionalRate(period.specialist?.leaseGrowth)}</dd></div>
-                  </>
-                ) : null}
+                {leases.flatMap(([income, growth, label]) => {
+                  const amount = period.specialist?.[income];
+                  return [
+                    <div key={income} className="flex flex-wrap justify-between gap-x-2"><dt>{label}</dt><dd className="tabular-nums">{amount == null ? 'Unavailable' : signedMoney(amount)}</dd></div>,
+                    <div key={growth} className="flex flex-wrap justify-between gap-x-2"><dt>{label} growth</dt><dd className="tabular-nums">{optionalRate(period.specialist?.[growth])}</dd></div>,
+                  ];
+                })}
               </dl>
               {period.discontinuedOperations ? <p className="mt-2 text-small text-ink-3">SEC filings identify discontinued operations for this period. Net income is consolidated.</p> : null}
               <p className="mt-2 flex flex-wrap gap-x-2 text-small text-ink-3">

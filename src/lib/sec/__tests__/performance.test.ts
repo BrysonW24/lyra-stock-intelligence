@@ -139,6 +139,19 @@ it('calculates specialist growth and claims on like-for-like periods in the same
   expect(year?.specialist).toEqual({ earnedPremiums: 80, premiumGrowth: 25, claimsRatio: 50, operatingLeaseIncome: 9, leaseGrowth: 12.5 });
 });
 
+it('keeps Realty Income’s reported lease total and growth separate from operating leases', () => {
+  const year = filing('0000726728-26-000011', '2026-02-25', '10-K');
+  const end = '2025-12-31';
+  const row = (val: number) => flow(year, end, val, '2025-01-01');
+  const [performance] = annualPerformance(factsOf({
+    Revenues: [row(5_749_377_000)],
+    LeaseIncome: [row(5_437_332_000), flow(year, '2024-12-31', 5_043_748_000, '2024-01-01')],
+    OperatingLeaseVariableLeaseIncome: [row(18_200_000)],
+  }), false);
+  expect(performance?.specialist).toMatchObject({ totalLeaseIncome: 5_437_332_000, operatingLeaseIncome: null, leaseGrowth: null });
+  expect(performance?.specialist?.totalLeaseGrowth).toBeCloseTo((5_437_332 / 5_043_748 - 1) * 100, 8);
+});
+
 
 it('preserves Western Digital’s consolidated figures and marks the Sandisk separation for valuation', () => {
   const period = '2025-06-27';

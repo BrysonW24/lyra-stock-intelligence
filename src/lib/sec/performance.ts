@@ -29,6 +29,9 @@ export interface PerformancePeriod {
     claimsRatio: number | null;
     operatingLeaseIncome: number | null;
     leaseGrowth: number | null;
+    /** The broader filed lease total, kept separate from income specifically from operating leases. */
+    totalLeaseIncome?: number;
+    totalLeaseGrowth?: number | null;
   };
 }
 
@@ -104,12 +107,16 @@ function specialistFigures(report: ReturnType<typeof statementOf>, start: string
   const earnedPremiums = report.flow(['PremiumsEarnedNet'], start);
   const claims = report.flow(['PolicyholderBenefitsAndClaimsIncurredNet'], start);
   const operatingLeaseIncome = report.flow(['OperatingLeaseLeaseIncome'], start);
+  const totalLeaseIncome = report.flow(['LeaseIncome'], start);
   const claimsRatio = percentage(claims, earnedPremiums);
-  if (earnedPremiums === null && operatingLeaseIncome === null) return undefined;
+  if (earnedPremiums === null && operatingLeaseIncome === null && totalLeaseIncome === null) return undefined;
   return {
     earnedPremiums, claimsRatio, operatingLeaseIncome,
     premiumGrowth: growthIn(report, start, end, earnedPremiums, ['PremiumsEarnedNet']),
     leaseGrowth: growthIn(report, start, end, operatingLeaseIncome, ['OperatingLeaseLeaseIncome']),
+    ...(totalLeaseIncome === null ? {} : {
+      totalLeaseIncome, totalLeaseGrowth: growthIn(report, start, end, totalLeaseIncome, ['LeaseIncome']),
+    }),
   };
 }
 
