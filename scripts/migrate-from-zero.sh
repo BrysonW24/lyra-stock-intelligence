@@ -102,6 +102,8 @@ echo "migrate-from-zero: asserting a session's Radar scores come back in Radar's
 $PSQL -f scripts/radar-score-days.sql
 echo "migrate-from-zero: asserting a kept close stands after ten days, a gap says why, and no reader can reach either (scripts/price-history.sql)"
 $PSQL -f scripts/price-history.sql
+echo "migrate-from-zero: asserting a corrected price leaves the first one behind, and a broken trail never stops a save (scripts/price-trail.sql)"
+$PSQL -f scripts/price-trail.sql
 echo "migrate-from-zero: asserting a purchase and every change to it are kept, before and after, for their owner alone (scripts/holding-changes.sql)"
 $PSQL -f scripts/holding-changes.sql
 

@@ -9,8 +9,9 @@ from unittest.mock import MagicMock
 import pytest
 
 from tests.test_scanner_safety import _finished, _Provider, _repo, _run
+from workers.stock_scanner import supabase_repo
 from workers.stock_scanner.models import Candle
-from workers.stock_scanner.price_batch import behind_reason, checked_bars, market_session_reader, missing_hours
+from workers.stock_scanner.price_batch import REFUSED_BARS_KEPT, behind_reason, checked_bars, market_session_reader, missing_hours, refused_bars
 
 AFTER_28_DEC = datetime(2026, 12, 29, 3, 0, tzinfo=timezone.utc)  # Monday's session is over in New York
 
@@ -169,3 +170,49 @@ def test_a_bar_with_no_close_is_left_out_of_what_is_stored(monkeypatch) -> None:
     stored = [c for call in repo.save_candles.call_args_list for c in call.args[0]]
     assert len([c for c in stored if c.symbol == "BBB"]) == 89
     assert all(c.close is not None for c in stored)
+
+
+def test_a_refused_set_is_kept_for_a_look_with_the_bar_that_was_wrong(monkeypatch) -> None:
+    repo = _repo()
+    _run(monkeypatch, repo, provider=_Changed(lambda bars: [*bars[:-1], replace(bars[-1], high=1.0)]))
+
+    [kept] = [call.args for call in repo.keep_refusal.call_args_list]
+    symbol, timeframe, kind, reason, bars, _day = kept
+    assert (symbol, timeframe, kind) == ("BBB", "1h", "impossible") and "high below the low" in reason
+    assert len(bars) == REFUSED_BARS_KEPT and bars[-1][2] == 1.0
+    assert [each[0] for each in bars] == sorted(each[0] for each in bars)
+
+
+def test_a_price_that_does_not_follow_on_is_kept_as_a_jump_and_a_late_name_is_not_kept(monkeypatch) -> None:
+    repo = _repo()
+    repo.latest_stored_candle.side_effect = lambda symbol, _timeframe: (datetime.now(timezone.utc) - timedelta(days=1), 0.01) if symbol == "BBB" else None
+    _run(monkeypatch, repo)
+    assert [(call.args[0], call.args[2]) for call in repo.keep_refusal.call_args_list] == [("BBB", "jump")]
+
+    late = _repo()
+    monkeypatch.setattr("workers.stock_scanner.price_batch.sessions_since", lambda last, now: (now.date() - last).days // 3)
+    _run(monkeypatch, late, provider=_Changed(lambda bars: [replace(c, candle_time=c.candle_time - timedelta(days=4)) for c in bars]))
+    assert _finished(late)["payload"]["symbols_not_scored"] == ["BBB"]
+    late.keep_refusal.assert_not_called()
+
+
+def test_the_hour_at_fault_is_kept_however_far_back_it_is_and_a_number_that_is_not_one_is_left_empty() -> None:
+    bars = [bar(f"2026-12-{day:02d}T{hour}:30") for day in (21, 22, 23) for hour in range(10, 20)]
+    bars[0] = replace(bars[0], high=float("nan"))
+    kept = refused_bars(bars, "the price source sent two bars for 2026-12-21 10:30 UTC")
+    assert len(kept) == REFUSED_BARS_KEPT and kept[0][0].startswith("2026-12-21T10:30") and kept[0][2] is None
+    assert kept[1][0].startswith("2026-12-21T17:30")
+
+
+@pytest.mark.parametrize("broken", [False, True])
+def test_a_refusal_is_added_once_a_day_and_one_that_cannot_be_saved_stops_nothing(broken) -> None:
+    repo = supabase_repo.SupabaseRepository.__new__(supabase_repo.SupabaseRepository)
+    repo.client = MagicMock()
+    save = repo.client.table.return_value.upsert
+    if broken:
+        save.return_value.execute.side_effect = RuntimeError("no such table")
+    assert repo.keep_refusal("BBB", "1h", "jump", "x" * 900, [["t", 1, 1, 1, 1, 1]], date(2026, 12, 23)) is not broken
+    repo.client.table.assert_called_once_with("price_refusals")
+    assert save.call_args.args[0]["day"] == "2026-12-23" and len(save.call_args.args[0]["reason"]) == 500
+    assert save.call_args.kwargs["ignore_duplicates"] is True and save.call_args.kwargs["on_conflict"] == "symbol,timeframe,day,kind"
+    assert repo.keep_refusal("BBB", "1h", "jump", "x", [], date(2026, 12, 23)) is False
