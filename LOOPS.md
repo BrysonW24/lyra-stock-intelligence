@@ -937,11 +937,27 @@ reader opens the practice account -> settle: finished days' open, high and low, 
   +--> a day or the splits could not be read: it waits as it was, and the page says "not checked"
 ```
 
+A pretend short is one `paper_trades` row with `side` `short` (migration 182), and nothing watches it either:
+
+```text
+reader opens one -> the sale is saved, and half of it is set aside from the practice cash
+  |
+  v
+reader opens the practice account -> shorts are settled before orders, in date order: finished days' open and high, splits
+  |
+  +--> a day reached the price that uses up what was set aside: bought back there, dated that day
+  +--> a day opened past it: bought back at the open, and the rest of the loss comes out of the practice cash
+  |      +--> below nought: no new practice trade until the reader starts again. Everything open is closed first, the
+  |           account is kept with its loss, and the next one opens in `paper_accounts`
+  +--> the reader buys it back at the latest price
+  +--> a day or the splits could not be read: it stays open, and its screen says Lyra cannot tell if it has closed
+```
+
 The account's line is not kept anywhere. Each time the page opens, and after a trade, `/api/trading/paper-account/line`
 works it out again from the reader's own `paper_trades` and the shares' daily closes.
 
 What closes it: the reader opening the account. No job runs, so a fill is found on the next visit
-and is the same whenever it is found. Code: `src/lib/trading/practice-orders.ts`, and `practice-sales.ts` for a sale.
+and is the same whenever it is found. Code: `src/lib/trading/practice-orders.ts`, `practice-sales.ts` for a sale, and `practice-shorts.ts` for a short and starting again.
 
 ## 10. The data-economics loop - the database watches its own weight
 
@@ -1357,11 +1373,11 @@ means no code reads it back. A pull request opened before this check is covered 
 | `chat_turns` | 8 |  |
 | `person_facts` | 8 | written and shown to the reader; no answer reads it yet |
 | `interaction_events` | 8, 5 | read by the twin reflection; recently opened and searched tickers via `recentTickers` (no screen or answer calls it yet), pruned to 100 and 90 days by migration 111 |
-| `paper_accounts` | 9 |  |
+| `paper_accounts` | 9 | one in use, the newest by name; the ones before it are kept with their loss after a reader starts again |
 | `paper_equity_snapshots` | 9 |  |
 | `paper_orders` | 9 | a buy at the next open, a limit buy or a sale waits here and is read each time the practice account opens (`placed` keeps what a buy at the open needs until there is a trade); any other market line is a record beside its trade |
 | `paper_positions` | 9 |  |
-| `paper_trades` | 9 |  |
+| `paper_trades` | 9 | a buy, or with `side` `short` a pretend short, which is never a row of `paper_positions` |
 | `emerging_winner_outcomes` | 13 |  |
 | `emerging_winner_predictions` | 13 |  |
 | `emerging_winner_runs` | 13 |  |

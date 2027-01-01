@@ -26,6 +26,8 @@ export interface LineTrade {
   boughtAt: string;
   /** How many shares one of them is today: 10 after a 10-for-1 split. The daily closes are in today's shares. */
   became: number;
+  /** A pretend short: `boughtAt`, `price` and `fees` are its sale, and `sold` is when it was bought back. */
+  short?: true;
   sold: { at: string; price: number | null; made: number; /** Null when a split leaves it unclear. */ quantity: number | null } | null;
 }
 
@@ -108,7 +110,8 @@ export function accountLine(trades: LineTrade[], closes: Record<string, IndexSer
       }
       // Two exchanges close on different days, so a share with no close that day stands at its last one.
       while (trade.at + 1 < trade.series.dates.length && trade.series.dates[trade.at + 1]! <= day) trade.at += 1;
-      sum += (trade.series.closes[trade.at]! * trade.quantity * trade.became - trade.price * trade.quantity - trade.fees) * trade.rate;
+      const moved = trade.series.closes[trade.at]! * trade.quantity * trade.became - trade.price * trade.quantity;
+      sum += ((trade.short ? -moved : moved) - trade.fees) * trade.rate;
     }
     return cents(sum);
   });
@@ -123,9 +126,10 @@ export function fillsOf(trades: LineTrade[]): LineFill[] {
     const known = fills.get(key);
     fills.set(key, known ? { ...known, quantity: known.quantity === null || fill.quantity === null ? null : known.quantity + fill.quantity, price: known.price === fill.price ? fill.price : null } : fill);
   };
-  for (const { symbol, currency, quantity, price, boughtAt, sold } of trades) {
-    add({ kind: 'buy', symbol, currency, day: sessionOf(boughtAt, symbol), quantity, price });
-    if (sold) add({ kind: 'sell', symbol, currency, day: sessionOf(sold.at, symbol), quantity: sold.quantity, price: sold.price });
+  for (const { symbol, currency, quantity, price, boughtAt, sold, short } of trades) {
+    // A short is sold first and bought back after.
+    add({ kind: short ? 'sell' : 'buy', symbol, currency, day: sessionOf(boughtAt, symbol), quantity, price });
+    if (sold) add({ kind: short ? 'buy' : 'sell', symbol, currency, day: sessionOf(sold.at, symbol), quantity: sold.quantity, price: sold.price });
   }
   return [...fills.values()].sort((a, b) => a.day.localeCompare(b.day) || a.symbol.localeCompare(b.symbol));
 }
@@ -133,7 +137,7 @@ export function fillsOf(trades: LineTrade[]): LineFill[] {
 /**
  * The line as the page shows it, ending on the worth printed over it. The page's prices are the scan's, which can be a
  * session behind or an hour ahead of the daily closes, so the line stops at the day they are from (`day`, null when no
- * share is held) and its last point is the page's own figure.
+ * share is held or shorted) and its last point is the page's own figure.
  */
 export function endOnWorth(line: AccountLine, gain: number, day: string | null): AccountLine {
   const kept = day === null ? line.dates.length : line.dates.filter((date) => date <= day).length;

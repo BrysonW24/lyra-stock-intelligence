@@ -109,7 +109,7 @@ type Summary = NonNullable<Awaited<ReturnType<typeof getPaperAccountSummary>>>;
 const noTotal = (s: Summary) => `No total right now: Lyra ${whyNoTotal(s)}.`;
 /** The gain on what is held, or why there is none: a share whose splits could not be read has no gain to add. */
 const gainWords = (s: Summary) => {
-  const unread = s.positions.filter((p) => p.splitsUnread).map((p) => p.symbol);
+  const unread = [...s.positions, ...(s.shorts ?? [])].filter((p) => p.splitsUnread).map((p) => p.symbol);
   return unread.length ? `unrealised P/L not known, as Lyra could not read the share splits for ${unread.join(', ')}` : `unrealised P/L ${signed(s.unrealisedPnl)} (${signed(s.unrealisedPnlPct)}%)`;
 };
 
@@ -117,7 +117,7 @@ const UNREAD: CommandResult = { ok: false, kind: 'error', lines: ['Lyra could no
 
 /** Where the figures' prices and exchange rates are from, and their day, in the words the practice page uses. Nothing for a price that was not read. */
 function sourceLines(s: Summary): string[] {
-  const prices = s.positions.some((p) => !p.priceMissing) ? markSourceWords(s.priceSessions ?? []) : null;
+  const prices = [...s.positions, ...(s.shorts ?? [])].some((p) => !p.priceMissing) ? markSourceWords(s.priceSessions ?? []) : null;
   return [...(prices ? [prices] : []), ...rateSourceWords(s.rates)];
 }
 
@@ -164,8 +164,9 @@ export async function runPaperBotCommand(rawLine: string, creds: AiCreds, identi
       const s = await getPaperAccountSummary();
       if (!s) return UNREAD;
       if (s.needsCurrency) return NO_CURRENCY;
-      if (!s.positions.length) return { ok: true, kind: 'positions', lines: ['No open paper positions. Try `propose NVDA 10`.'] };
-      return { ok: true, kind: 'positions', lines: [...s.positions.map((p) => p.splitsUnread ? `${p.symbol}  ${p.quantity} @ ${ownPrice(p.avgEntryPrice, p.currency)}  result not known, as its share splits could not be read` : `${p.symbol}  ${p.quantity} @ ${ownPrice(p.avgEntryPrice, p.currency)} -> ${ownPrice(p.currentPrice, p.currency)}  ${p.notCounted ? signedMoneyNamed(p.unrealisedPnl, p.currency) : signed(p.unrealisedPnl)} (${signed(p.unrealisedPnlPct)}%)`), ...sourceLines(s)] };
+      const shorts = (s.shorts ?? []).map((p) => `${p.symbol} short  ${p.quantity} @ ${ownPrice(p.soldAt, p.currency)}  ${p.splitsUnread ? 'result not known, as its share splits could not be read' : p.priceMissing ? 'no price right now' : `-> ${ownPrice(p.currentPrice, p.currency)}  ${p.notCounted ? signedMoneyNamed(p.made, p.currency) : signed(p.made)}`}`);
+      if (!s.positions.length && !shorts.length) return { ok: true, kind: 'positions', lines: ['No open paper positions. Try `propose NVDA 10`.'] };
+      return { ok: true, kind: 'positions', lines: [...s.positions.map((p) => p.splitsUnread ? `${p.symbol}  ${p.quantity} @ ${ownPrice(p.avgEntryPrice, p.currency)}  result not known, as its share splits could not be read` : `${p.symbol}  ${p.quantity} @ ${ownPrice(p.avgEntryPrice, p.currency)} -> ${ownPrice(p.currentPrice, p.currency)}  ${p.notCounted ? signedMoneyNamed(p.unrealisedPnl, p.currency) : signed(p.unrealisedPnl)} (${signed(p.unrealisedPnlPct)}%)`), ...shorts, ...sourceLines(s)] };
     }
 
     case 'pnl': {

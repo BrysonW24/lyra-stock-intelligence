@@ -18,6 +18,7 @@ import { exchangeOf } from '@/lib/market-calendar';
 import { deviceBook, DEVICE_CURRENCY, type DeviceBook } from './device-book';
 import { maybeFlagPositionMove, DEMO_OWNER } from './notifications-store';
 import { currencyCostOn, paperRates } from './paper-money';
+import type { LastAccount, ShortEnd, ShortLine } from './short-rules';
 import { siteHasAccounts } from './site-accounts';
 import { buyBecame, exchangeDay, heldInLaterShares, type SavedBuy, type SplitsOf } from './trade-splits';
 import { readTradeSplits } from './trade-splits-read';
@@ -248,6 +249,25 @@ export interface PaperAccountSummary {
   finished?: FinishedLine[];
   /** Which orders are over could not be read, so none are listed. That is not the same as none. */
   finishedNotRead?: true;
+  /** Pretend shorts still open. Absent when there are none. */
+  shorts?: ShortLine[];
+  /** What is set aside behind them, with what they have made or lost so far. A loss past what was set aside comes out of the free cash instead. */
+  behindShorts?: number;
+  /** Shorts that are over, newest first. */
+  closedShorts?: ShortEnd[];
+  /**
+   * The practice cash now, less what is set aside behind open shorts, set only once a short whose price jumped has taken it below nought. Nothing new can be bought
+   * or shorted from then until they start again, even when selling a share has brought it back over.
+   */
+  belowNought?: number;
+  /** Whether one did could not be told, so nothing new can be bought or shorted until it can. */
+  standingUnread?: true;
+  /** The database can keep a short (migration 182). Without it none is offered. */
+  shortsKept?: true;
+  /** They have started again, so there is an account before this one. */
+  startedAgain?: true;
+  /** That account. Only the practice account's own page asks for it. */
+  last?: LastAccount;
 }
 
 /**
@@ -256,7 +276,7 @@ export interface PaperAccountSummary {
  * on an exchange are not all from one day, each position carries its own.
  */
 export function withPriceSessions(summary: PaperAccountSummary, data: Parameters<typeof markSessions>[0], now?: Date): PaperAccountSummary {
-  const sessions = markSessions(data, summary.positions.filter((position) => !position.priceMissing).map((position) => position.symbol), now);
+  const sessions = markSessions(data, [...summary.positions, ...(summary.shorts ?? [])].filter((position) => !position.priceMissing).map((position) => position.symbol), now);
   const positions = summary.positions.map((position) => {
     const signal = position.priceMissing || data.unavailable ? undefined : data.signals.find((one) => one.symbol === position.symbol);
     const day = signal ? oldPriceDay(signal, now) : null;
@@ -264,9 +284,11 @@ export function withPriceSessions(summary: PaperAccountSummary, data: Parameters
     const own = signal && sessions.some((session) => session.oldest) ? priceDayOf(signal) : null;
     return day || own ? { ...position, ...(day ? { oldPriceDay: day } : {}), ...(own ? { priceDay: own } : {}) } : position;
   });
-  const dated = positions.some((position, at) => position !== summary.positions[at]);
+  const dayOf = (symbol: string) => priceDayOf(data.signals.find((one) => one.symbol === symbol)!);
+  const shorts = sessions.some((session) => session.oldest) ? summary.shorts?.map((short) => (short.priceMissing ? short : { ...short, priceDay: dayOf(short.symbol) ?? undefined })) : undefined;
+  const dated = shorts !== undefined || positions.some((position, at) => position !== summary.positions[at]);
   if (!sessions.length && !dated) return summary;
-  return { ...summary, ...(dated ? { positions } : {}), ...(sessions.length ? { priceSessions: sessions } : {}) };
+  return { ...summary, ...(dated ? { positions } : {}), ...(shorts ? { shorts } : {}), ...(sessions.length ? { priceSessions: sessions } : {}) };
 }
 
 /**

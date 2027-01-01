@@ -14,7 +14,7 @@ export const ORDERS_ADDRESS = '/api/trading/practice-orders';
 export type OfferRead<T> = { at: 'reading' } | { at: 'stopped'; refused: Refused | null } | { at: 'ready'; offer: T };
 
 /** What a ticket works from. Read once for a company, and again when it is asked for. */
-export function useOffer<T extends { ok: true }>(action: 'offer' | 'sell_offer', symbol: string): { read: OfferRead<T>; again: () => Promise<void> } {
+export function useOffer<T extends { ok: true }>(action: 'offer' | 'sell_offer' | 'short_offer', symbol: string): { read: OfferRead<T>; again: () => Promise<void> } {
   const [read, setRead] = useState<OfferRead<T>>({ at: 'reading' });
   const turn = useRef(0);
   const again = useCallback(async () => {
@@ -48,7 +48,7 @@ export function OfferStopped({ refused, signIn, nothing, again, onKind, onClose 
   return (
     <>
       <Notice kind={asks || refused ? 'caution' : 'trouble'} headline={signIn ? 'Sign in to keep a pretend order.' : refused?.reason ?? 'Lyra could not read a price just now.'}
-        lines={asks || refused?.needsCurrency || refused?.wait ? undefined : [nothing]} />
+        lines={refused?.lines ?? (asks || refused?.needsCurrency || refused?.wait ? undefined : [nothing])} />
       {asks ? <Action block href="/auth/login">Sign in</Action>
         : refused?.needsCurrency ? <Action block href={CURRENCY_SETUP_HREF}>Set your currency</Action>
         : refused?.wait ? <Action block quiet onClick={onClose}>Back to your practice account</Action>
@@ -81,7 +81,7 @@ export function usePlacing<Order extends object>({ placing, setPlacing, again, o
     return () => void (here.current = false);
   }, []);
 
-  const place = async (action: 'place' | 'sell', symbol: string, ready: Order | null) => {
+  const place = async (action: 'place' | 'sell' | 'short', symbol: string, ready: Order | null) => {
     const order = sent ?? ready;
     if (!order || placing) return;
     setPlacing(true);
@@ -94,7 +94,7 @@ export function usePlacing<Order extends object>({ placing, setPlacing, again, o
     if (!refused?.reason || reply!.status >= 500 || refused.unsure) {
       // It may be placed with its answer lost. The same order again finds it, and a changed one could be a second order.
       setSent(order);
-      return setTrouble({ headline: 'Lyra did not get an answer.', lines: ['Press it again: the order is never placed twice.'] });
+      return setTrouble({ headline: 'Lyra did not get an answer.', lines: [action === 'short' ? 'Press it again: the short is never opened twice.' : 'Press it again: the order is never placed twice.'] });
     }
     setSent(null);
     if (refused.signIn) return setSignIn(true);

@@ -100,6 +100,10 @@ export async function placeOpenBuy(input: { signedIn: boolean; intent: OrderInte
     const summary = await readPersistedSummary(supabase, userId, account);
     if (!summary) return 'not_saved';
     if ((summary.waiting?.length ?? 0) >= MOST_WAITING) return 'too_many';
+    // Refused when it is saved too (paper-account-repo.ts), and then its money would have been set aside for nothing.
+    if (summary.belowNought !== undefined) return 'below_nought';
+    if (summary.standingUnread) return 'not_saved';
+    if (summary.shorts?.some((short) => short.symbol === fill.symbol)) return 'shorted';
     const room = await practiceRoom(summary, fill.symbol);
     if (!room) return 'no_rate';
     if (isOverCash(room, { ...fill, currencyCost: currencyCostOn(fill.notional, fill.symbol, account.currency) })) return 'over_cash';
