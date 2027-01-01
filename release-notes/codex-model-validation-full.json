@@ -1,0 +1,7 @@
+{
+  "title": "Model checks preserve an independent test",
+  "highlights": [
+    "The monthly model check now measures development results without repeatedly treating the historical confirmation period as a fresh test."
+  ],
+  "bump": "patch"
+}
