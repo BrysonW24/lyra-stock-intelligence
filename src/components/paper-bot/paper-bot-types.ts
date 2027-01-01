@@ -6,6 +6,7 @@
 import type { OrderPriceFrom } from '@/lib/mark-price';
 import type { PracticeEvidence } from '@/lib/trading/practice-evidence';
 import type { BeforeCurrencyCost } from '@/lib/trading/paper-money';
+import type { LastAccount, ShortEnd, ShortLine } from '@/lib/trading/short-rules';
 import type { FinishedLine, WaitingLine } from '@/lib/trading/waiting-orders';
 import { aiFailureMessage, normaliseAiFailureReason } from '@/lib/ai/failures';
 
@@ -178,6 +179,17 @@ export interface Account {
   finished?: FinishedLine[];
   /** Which orders are over could not be read, so none are listed. */
   finishedNotRead?: boolean;
+  /** Pretend shorts still open, and what is set aside behind them with what they have made or lost. Absent when there are none. */
+  shorts?: ShortLine[];
+  behindShorts?: number;
+  /** Shorts that are over, newest first. */
+  closedShorts?: ShortEnd[];
+  /** The practice cash now, once a short that jumped has taken it below nought: nothing new can be opened until they start again. Over nought when shares were sold since. */
+  belowNought?: number;
+  /** A pretend short can be kept, so the ticket offers one. */
+  shortsKept?: boolean;
+  /** The account before this one, when they have started again. */
+  last?: LastAccount;
 }
 
 export interface Flag {

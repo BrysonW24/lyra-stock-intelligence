@@ -15,6 +15,8 @@ import { loadAi } from '@/lib/account';
 import { practiceFetch } from '@/lib/practice-on-device';
 import { PracticeOrder } from '@/components/practice/PracticeOrder';
 import { PracticeTicket, type TicketStart } from '@/components/practice/PracticeTicket';
+import { ShortView } from '@/components/practice/ShortView';
+import { StartAgain } from '@/components/practice/StartAgain';
 import { freeCash } from '@/lib/trading/waiting-orders';
 import { PaperTickerInput } from './PaperTickerInput';
 import { PracticeApprove, PracticeStopped, ReadLines } from './PracticeApprove';
@@ -121,6 +123,9 @@ export function PaperBotView({ isTour, guest = false, start }: {
   const [ticket, setTicket] = useState<TicketStart | boolean>(false);
   /** The waiting or finished order whose own screen is up. */
   const [order, setOrder] = useState<string | null>(null);
+  /** The pretend short whose own screen is up, open or over. */
+  const [short, setShort] = useState<string | null>(null);
+  const [startingAgain, setStartingAgain] = useState(false);
   const [opened, setOpened] = useState<string[]>([]);
   useEffect(() => setOpened(openedOrders()), []);
   const [loading, setLoading] = useState(true);
@@ -421,10 +426,22 @@ export function PaperBotView({ isTour, guest = false, start }: {
     setOrder(null);
     void loadAccount();
   };
+  const openShort = (id: string) => {
+    setTicket(false);
+    setShort(id);
+  };
+  /** Back to the account, read again: a short bought back or a new account changes all of it. */
+  const backToAccount = () => {
+    setShort(null);
+    setStartingAgain(false);
+    void loadAccount();
+  };
+  if (short) return <div className="mx-auto max-w-xl pb-8"><ShortView key={short} id={short} onClose={backToAccount} /></div>;
+  if (startingAgain) return <div className="mx-auto max-w-xl pb-8"><StartAgain onClose={backToAccount} onStarted={backToAccount} /></div>;
   if (order) {
     return <div className="mx-auto max-w-xl pb-8 lg:has-[[data-open-bought]]:max-w-[1160px]"><PracticeOrder key={order} id={order} onClose={closeOrder} onAgain={(start) => { setOrder(null); setTicket(start); void loadAccount(); }} /></div>;
   }
-  if (ticket) return <div className="mx-auto max-w-xl pb-8"><PracticeTicket start={ticket === true ? undefined : ticket} held={account?.positions} onPlaced={openOrder} onClose={closeTicket} onExample={startTour} signedOut={unsaved} needsCurrency={needsCurrency} /></div>;
+  if (ticket) return <div className="mx-auto max-w-xl pb-8"><PracticeTicket start={ticket === true ? undefined : ticket} held={account?.positions} onPlaced={openOrder} onShorted={account?.shortsKept ? openShort : undefined} onClose={closeTicket} onExample={startTour} signedOut={unsaved} needsCurrency={needsCurrency} /></div>;
 
   // The account takes the width of a laptop once it has something for two columns. An order stays one narrow column.
   const wide = !form && !guest && !notTheirs && !needsCurrency && (!account || hasPaperTrades(account));
@@ -504,7 +521,7 @@ export function PaperBotView({ isTour, guest = false, start }: {
     </> : <>
       {guest && <Notice headline={VISITOR.headline} lines={VISITOR.lines} link={VISITOR.link} />}
       {ended && <Notice kind="caution" headline={SIGNED_OUT.headline} lines={[notTheirs ? 'Sign in to see your practice account.' : 'These figures are from the last reading.']} link={SIGNED_OUT.link} />}
-      {notTheirs ? <Action wide onClick={() => setTicket(true)}>Propose a practice trade</Action> : <PaperAccountPanel account={account} loading={loading} stale={stale} onPropose={() => setTicket(true)} onOpenOrder={openOrder} onReload={loadAccount} opened={opened} closing={closing}
+      {notTheirs ? <Action wide onClick={() => setTicket(true)}>Propose a practice trade</Action> : <PaperAccountPanel account={account} loading={loading} stale={stale} onPropose={() => setTicket(true)} onOpenOrder={openOrder} onOpenShort={openShort} onStartAgain={() => setStartingAgain(true)} onReload={loadAccount} opened={opened} closing={closing}
         saleAnswer={closeError || soldOld ? <div ref={saleAnswer} className="scroll-mb-[96px] scroll-mt-[76px]">{closeError ? <Notice kind="trouble" headline={closeError} /> : <Notice kind="good" headline={soldOld} />}</div> : undefined} onClosePosition={closePosition}>
         <OpeningRow name="Practice alerts" icon={Bell} group="practice" second={alertsLine(flags)}>
           <FlagsPanel flags={flags} channels={channels} />

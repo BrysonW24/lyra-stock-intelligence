@@ -55,7 +55,7 @@ type Step =
   /** A buy sent from here before has no end the reader was told of, so that is found out first. */
   | { at: 'settling' }
   /** What to press next: sign in, set a currency, or nothing but close when trying again now cannot help. */
-  | { at: 'stopped'; said: Said; signIn?: boolean; needsCurrency?: boolean; wait?: boolean }
+  | { at: 'stopped'; said: Said; signIn?: boolean; needsCurrency?: boolean; wait?: boolean; belowNought?: boolean }
   | { at: 'ready'; offer: PaperTryOffer }
   /** `checks` left out: it was bought before the sheet was opened again. */
   | { at: 'done'; shares: number; symbol: string; checks?: PaperTryChecks | null }
@@ -174,7 +174,7 @@ export function PretendTradeSheet({ symbol, cameFrom, plan, goalQuote, onClose }
     if (turn !== asked.current) return;
     if (reply?.answer.ok) return setStep({ at: 'ready', offer: reply.answer });
     const refused = reply?.answer as Refused | undefined;
-    setStep({ at: 'stopped', signIn: refused?.signIn, needsCurrency: refused?.needsCurrency, wait: refused?.wait, said: { headline: refused?.reason ?? 'Lyra could not read a price just now, so try again.' } });
+    setStep({ at: 'stopped', signIn: refused?.signIn, needsCurrency: refused?.needsCurrency, wait: refused?.wait, belowNought: refused?.belowNought, said: { headline: refused?.reason ?? 'Lyra could not read a price just now, so try again.', lines: refused?.lines } });
   }, [symbol, settle]);
 
   // The first tap, and again when the number of shares is changed, once the typing rests.
@@ -301,6 +301,7 @@ export function PretendTradeSheet({ symbol, cameFrom, plan, goalQuote, onClose }
           <Notice kind="caution" headline={step.said.headline} lines={step.said.lines} />
           {step.signIn ? <Action block href="/auth/login">Sign in</Action>
             : step.needsCurrency ? <Action block href={CURRENCY_SETUP_HREF}>Set your currency</Action>
+            : step.belowNought ? <Action block quiet href="/paper-bot">See your practice account</Action>
             : step.wait ? <Action block quiet onClick={onClose}>Done</Action>
             : <Action block onClick={again}>Try again</Action>}
           <Small>No real money and no real order.</Small>
