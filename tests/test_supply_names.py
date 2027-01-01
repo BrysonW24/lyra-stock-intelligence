@@ -22,9 +22,36 @@ def test_a_sentence_is_kept_when_it_names_a_company_and_speaks_of_supply():
     assert [(p["names"], p["speaks_of"]) for p in read["passages"]] == [
         ([{"name": "Foundry One Asia", "symbol": None}], ["supplier"]),
         ([{"name": "Bbb Cloud", "symbol": "BBB"}], ["customer"]),
+        ([{"name": "Bbb Cloud", "symbol": "BBB"}], ["customer"]),
     ]
+    assert [p["speaks_of_rivals"] for p in read["passages"]] == [False, False, True]
     assert read["passages"][0]["words"] == "We rely on Foundry One Asia, Inc. to make most of our chips."
-    assert read["unnamed"] == 1
+    assert (read["unnamed"], read["elsewhere"]) == (1, 1)
+
+
+def one(words):
+    return supply_names.read_report(f"<p>{words}</p>", NAMES, "AAA")
+
+
+def test_a_share_of_the_business_is_enough_without_the_word_customer():
+    read = one("Bbb Cloud accounted for 21% of our total net revenue in fiscal 2026.")
+    assert (read["state"], read["passages"][0]["gives_a_share"], read["passages"][0]["speaks_of"]) == ("named", True, [])
+
+
+def test_a_supplier_is_kept_when_the_sentence_also_speaks_of_rivals():
+    read = one("We rely on Foundry One to make our chips, and a loss of its capacity would harm our competitive position.")
+    assert (read["state"], read["passages"][0]["speaks_of_rivals"]) == ("named", True)
+
+
+def test_a_name_with_nothing_to_say_what_it_is_leaves_the_report_unclear():
+    table = supply_names.read_report("<p>Largest customers</p><table><tr><td>Bbb Cloud</td><td>21%</td></tr></table>", NAMES, "AAA")
+    assert (table["state"], table["elsewhere"], table["elsewhere_words"]) == ("unclear", 1, ["Bbb Cloud 21%"])
+    long = one("We rely on Foundry One, " + "and on many others, " * 60 + "for our parts.")
+    assert (long["state"], long["too_long"]) == ("unclear", 1)
+
+
+def test_a_name_in_capitals_is_the_same_company():
+    assert one("OUR CHIPS ARE FABRICATED BY FOUNDRY ONE.")["passages"][0]["names"] == [{"name": "FOUNDRY ONE", "symbol": None}]
 
 
 def test_a_company_is_never_its_own_customer():

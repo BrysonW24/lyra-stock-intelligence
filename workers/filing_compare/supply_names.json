@@ -5,7 +5,7 @@
     "CDNS": ["Cadence"], "COHR": ["Coherent Corp"], "COIN": ["Coinbase"], "CRM": ["Salesforce"], "CRWD": ["CrowdStrike"], "CRWV": ["CoreWeave"], "CSCO": ["Cisco"], "CTSH": ["Cognizant"], "DASH": ["DoorDash"],
     "DBX": ["Dropbox"], "DDOG": ["Datadog"], "DELL": ["Dell"], "DOCN": ["DigitalOcean"], "DOCU": ["DocuSign", "Docusign"], "ENTG": ["Entegris"], "ESTC": ["Elasticsearch", "Elastic N.V."], "FTNT": ["Fortinet"],
     "GFS": ["GlobalFoundries"], "GOOG": ["Google", "Alphabet"], "GOOGL": ["Google", "Alphabet"], "GTLB": ["GitLab"], "HOOD": ["Robinhood"], "HUBS": ["HubSpot"], "IBM": ["IBM", "International Business Machines"],
-    "INTC": ["Intel"], "INTU": ["Intuit"], "KLAC": ["KLA"], "LRCX": ["Lam Research"], "MAR": ["Marriott"], "MCHP": ["Microchip Technology"], "MDB": ["MongoDB"], "META": ["Meta Platforms", "Facebook"],
+    "INTC": ["Intel"], "INTU": ["Intuit"], "KLAC": ["KLA"], "LRCX": ["Lam Research"], "MAR": ["Marriott"], "MCHP": ["Microchip Technology"], "MDB": ["MongoDB"], "META": ["Meta", "Meta Platforms", "Facebook"],
     "MRVL": ["Marvell"], "MSFT": ["Microsoft"], "MU": ["Micron"], "NBIS": ["Nebius"], "NET": ["Cloudflare"], "NFLX": ["Netflix"], "NOW": ["ServiceNow"], "NTAP": ["NetApp"], "NVDA": ["NVIDIA", "Nvidia"],
     "NXPI": ["NXP"], "OKTA": ["Okta"], "ON": ["onsemi", "ON Semiconductor"], "ORCL": ["Oracle"], "P": ["Everpure", "Pure Storage"], "PANW": ["Palo Alto Networks"], "PATH": ["UiPath"], "PINS": ["Pinterest"],
     "PLTR": ["Palantir"], "PTC": ["PTC Inc"], "PYPL": ["PayPal"], "QCOM": ["Qualcomm"], "QLYS": ["Qualys"], "RBLX": ["Roblox"], "RDDT": ["Reddit"], "ROP": ["Roper"], "RPD": ["Rapid7"], "S": ["SentinelOne"],
