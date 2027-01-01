@@ -14,7 +14,8 @@
  *   Read from the whole stored filing. The app's own fund reader keeps only the holdings it shows, the largest, and
  *   most of what it leaves out are cuts. Only a line checked against the quarter before counts.
  * - insiders: over twelve months of filings, (bought - sold) / (bought + sold) in dollars, without sales planned ahead.
- *   No trades is nought: the filings were read.
+ *   No trades is nought: the filings were read. A company whose insiders file nothing with SEC has no value (it does
+ *   not apply), and one whose filings have not been read has none either (not collected).
  * - awards: net US federal contract dollars over two years, against the company's market value. None won is nought, but
  *   only for a company that was matched to a contract record.
  * - chain: how far the other companies on its links of the AI supply chain have moved over about three months.
@@ -247,16 +248,22 @@ function newestFiled(value: unknown): string | null {
   return days.sort().pop() ?? null;
 }
 
+/** The worker read SEC's list and none of the company's insiders has a filing there (insiders.py, NONE_FILED). */
+const noneFiled = (value: unknown) => (value as { none_filed?: unknown } | null)?.none_filed === true;
+
 function insiders({ insiders: facts }: StoredFactors, now: Date): Finder {
   if (!facts) return unread;
   const rows = newest(facts, (r) => r.symbol, (r) => r.read_at);
   return (symbol) => {
     const row = rows.get(symbol);
     const dollars = insiderDollars(row?.value);
-    if (!row || !dollars) return NONE;
+    // No row, or one with no months: the filings have not been read, which is never "no trades".
+    if (!row || (!dollars && !noneFiled(row.value))) return NONE;
     // as_of is the day the filings were read up to. The day the newest one was filed is in the row itself.
     const dates = { asOf: dayOf(row.as_of), publicOn: newestFiled(row.value), readAt: latest([row.read_at]) };
     if (ageDays(row.read_at, now) > INSIDER_DAYS) return { missing: 'too-old', ...dates };
+    // Its insiders may report at home instead: nothing here to weigh, and no nought either.
+    if (!dollars) return { missing: 'not-applicable', ...dates };
     const { bought, sold } = dollars;
     return { figures: { balance: bought + sold ? (bought - sold) / (bought + sold) : 0, boughtUsd: bought, soldUsd: sold }, ...dates };
   };

@@ -94,6 +94,29 @@ describe('the nine factors', () => {
     expect(read.G).toMatchObject({ value: null, missing: 'too-old' });
   });
 
+  it('insiders: filings Lyra has not read are not nought, and neither is a company whose insiders file nothing with SEC', () => {
+    const at = { as_of: '2026-12-29', read_at: '2026-12-29T06:45:00Z' };
+    const strips = each([500, 400, 300, 200, 100, 0], (symbol, sold) => ({ symbol, ...at, value: { months: { '2026-11': { o: [0, sold, 0] } } } }));
+    const insiders = [
+      ...strips,
+      // What the worker used to store for every foreign company, whatever it had filed: no value, and so no day.
+      { symbol: 'G', as_of: null as unknown as string, read_at: at.read_at, value: null },
+      { symbol: 'H', ...at, value: { v: 2, none_filed: true } },
+      { symbol: 'I', as_of: '2026-12-10', read_at: '2026-12-10T06:45:00Z', value: { v: 2, none_filed: true } },
+    ];
+    const companies = companyFactors({ ...EMPTY, symbols: [...SYMBOLS, 'G', 'H', 'I', 'J'], insiders }, NOW);
+    const read = Object.fromEntries(companies.map((row) => [row.symbol, row.readings[FACTORS.indexOf('insiders')]!]));
+    // A year with no trade is read, and is nought.
+    expect(read.F).toMatchObject({ figures: { balance: 0, boughtUsd: 0, soldUsd: 0 }, missing: null });
+    expect(read.G).toMatchObject({ value: null, figures: {}, missing: 'not-collected', asOf: null, readAt: null });
+    expect(read.J).toMatchObject({ value: null, figures: {}, missing: 'not-collected' });
+    expect(read.H).toMatchObject({ value: null, figures: {}, missing: 'not-applicable', asOf: '2026-12-29', publicOn: null, readAt: '2026-12-29T06:45:00.000Z' });
+    expect(read.I).toMatchObject({ value: null, missing: 'too-old', asOf: '2026-12-10' });
+    // None of the four is placed among the six that were read, so they move nobody's place.
+    expect(SYMBOLS.map((symbol) => read[symbol]!.value)).toEqual([-0.2, -0.2, -0.2, -0.2, -0.2, 1].map((v) => expect.closeTo(v, 10)));
+    expect(factorCoverage(companies)[3]).toEqual({ factor: 'insiders', measured: 6, missing: { 'not-collected': 2, 'not-applicable': 1, 'too-old': 1 } });
+  });
+
   it('awards: dollars against the company\'s size, none won is measured, and an unmatched company is not nought', () => {
     const row = (symbol: string, usd: number | null, market_cap = 1000, predicted_at = '2026-12-29T22:24:00Z') => ({ symbol, predicted_at, market_cap, domains: [{ key: 'government', subsignals: usd === null ? [] : [{ name: 'contract_value_usd', value: usd }] }] });
     const research = [row('A', 0), row('B', 0), row('C', 0), row('D', 50, 100_000), row('E', 10), row('F', 20), row('F', null, 1000, '2026-12-30T22:24:00Z'), row('G', null)];
