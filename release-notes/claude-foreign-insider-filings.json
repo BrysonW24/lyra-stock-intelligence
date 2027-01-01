@@ -1,9 +1,0 @@
-{
-  "title": "Insider filings of foreign companies are read",
-  "highlights": [
-    "Lyra now reads the insider filings of companies based outside the US, such as TSMC, Arm and Spotify. Since March 2026 the insiders of many of them have had to file with SEC. Some countries are excused. Each company is read within a week.",
-    "Where Lyra has not read a company's insider filings yet, What Lyra has read says Not read yet. It used to say none were held.",
-    "Where a company's insiders file nothing with SEC, it says so, and the ranking does not count that as a year without trades."
-  ],
-  "bump": "patch"
-}
