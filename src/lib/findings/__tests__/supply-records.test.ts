@@ -31,8 +31,7 @@ describe('what was supplied', () => {
       const words = plain('product' in report ? `${report.product!} ${report.short!}` : '').filter((word) => /\d/.test(word) || word.length > 3);
       return words.filter((word) => !given.has(stem(word))).map((word) => `${'supplier' in report ? report.supplier : ''}: ${word}`);
     });
-    // Amazon's page says "AWS technologies", and names its own Trainium and Graviton chips. The record quotes only the sum.
-    expect(extra).toEqual(['Amazon Web Services: technology', 'Amazon Web Services: including', 'Amazon Web Services: chips', 'Amazon Web Services: technology']);
+    expect(extra).toEqual([]);
   });
 });
 
@@ -57,6 +56,15 @@ describe('a company’s own records', () => {
 
   it('lists a supply named at two links of a chain once', () => {
     expect(companySupply('NVDA', DAY).suppliedBy.map(pair).sort()).toEqual(['Amkor > NVIDIA', 'TSMC > NVIDIA']);
+  });
+
+  it('finds the records of an Australian listing, and of both classes of Alphabet share', () => {
+    expect(companySupply('LYC.AX', DAY).supplies).toHaveLength(1);
+    expect(companySupply('S32.AX', DAY).suppliedBy).toHaveLength(1);
+    expect(companySupply('ORG.AX', DAY).suppliedBy).toHaveLength(1);
+    const google = companySupply('GOOGL', DAY);
+    expect(google.supplies.length + google.suppliedBy.length).toBeGreaterThan(0);
+    expect(companySupply('GOOG', DAY)).toEqual(google);
   });
 
   it('is empty for a company with no record, even one that shares a link with others', () => {

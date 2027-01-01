@@ -50,7 +50,7 @@ export const NAMED_EXAMPLES: Record<string, { source: string; supplier: string; 
 
 /**
  * The listed company behind a name in a record, by ticker. A part of a company counts as that company. Left out: a
- * name with no US listing, and a part with its own listing or other owners (GE Vernova T&D India, Hitachi Energy India,
+ * name with no US or Australian listing, and a part with its own listing or other owners (GE Vernova T&D India, Hitachi Energy India,
  * GE Hitachi), whose records are not the parent's.
  */
 const SYMBOL_OF: Record<string, string> = {
@@ -60,6 +60,7 @@ const SYMBOL_OF: Record<string, string> = {
   'Lockheed Martin': 'LMT', 'MP Materials': 'MP', Marvell: 'MRVL', Medtronic: 'MDT', Meta: 'META', Microsoft: 'MSFT', NVIDIA: 'NVDA',
   Oracle: 'ORCL', Ouster: 'OUST', Planet: 'PL', 'Pratt & Whitney': 'RTX', Raytheon: 'RTX', 'Rocket Lab': 'RKLB', Synopsys: 'SNPS', TSMC: 'TSM',
   Telos: 'TLS', onsemi: 'ON',
+  'Lynas Rare Earths': 'LYC.AX', 'Origin Energy': 'ORG.AX', South32: 'S32.AX',
 };
 
 /** The ticker behind a name in a record, or null when Lyra ties it to none. */
@@ -105,9 +106,13 @@ function once(records: SupplyRecord[]): SupplyRecord[] {
   });
 }
 
+/** A second class of share, by the ticker its records are kept under. */
+const SAME_COMPANY: Record<string, string> = { GOOG: 'GOOGL' };
+
 /** A company's own records, both ways. Empty lists mean Lyra holds no record, never that there is no supplier or customer. */
 export function companySupply(symbol: string, day: string): { supplies: SupplyRecord[]; suppliedBy: SupplyRecord[] } {
-  const asked = symbol.toUpperCase();
+  const upper = symbol.toUpperCase();
+  const asked = Object.hasOwn(SAME_COMPANY, upper) ? SAME_COMPANY[upper]! : upper;
   const records = once(supplyRecords(day));
   return {
     supplies: records.filter(({ supplierSymbol }) => supplierSymbol === asked),
