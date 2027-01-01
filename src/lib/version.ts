@@ -23,6 +23,120 @@ export interface Release {
 /** Newest first. The first entry is the current build; APP_VERSION + APP_VERSION_DATE derive from it. */
 export const RELEASES: Release[] = [
   {
+    version: '0.1278.12',
+    date: '2027-01-01',
+    title: 'Practice alerts: a fault that stopped the site from building is mended',
+    highlights: [
+      'The practice alerts feed reads each request as it did before. One line was written in a way the site\'s build refused, so the release did not go out; it is written plainly now and nothing you see changes.',
+    ],
+  },
+  {
+    version: '0.1278.11',
+    date: '2027-01-01',
+    title: 'Ask gives the ABS and RBA dates the Calendar page shows',
+    highlights: [
+      'Asked what is on the calendar, Ask could say nothing was dated while the Calendar page showed Australian inflation figures. Ask now reads the same published ABS and RBA dates, each with its source and the day it was read.',
+      'Ask no longer gives the date its hand-kept catalyst list was last updated as the date the calendar was read.',
+    ],
+  },
+  {
+    version: '0.1278.10',
+    date: '2027-01-01',
+    title: 'Insider filings of foreign companies are read',
+    highlights: [
+      'Lyra now reads the insider filings of companies based outside the US, such as TSMC, Arm and Spotify. Since March 2026 the insiders of many of them have had to file with SEC. Some countries are excused. Each company is read within a week.',
+      'Where Lyra has not read a company\'s insider filings yet, What Lyra has read says Not read yet. It used to say none were held.',
+      'Where a company\'s insiders file nothing with SEC, it says so, and the ranking does not count that as a year without trades.',
+    ],
+  },
+  {
+    version: '0.1278.9',
+    date: '2027-01-01',
+    title: 'Theme evidence for nearly every company',
+    highlights: [
+      'A company in no theme is now placed by how its industry has moved, so 94 of 98 companies have this evidence, up from 43.',
+      'Companies in the same theme or on the same supply chain link now share a place. Before, the one that fell most was placed highest.',
+      'The ranking\'s places change with this, and its track record starts counting again.',
+    ],
+  },
+  {
+    version: '0.1278.8',
+    date: '2027-01-01',
+    title: 'Prices stay whole at the largest text size',
+    highlights: [
+      'On a phone set to a much larger text size, a price in Today\'s scan is no longer broken over two lines. Where it does not fit beside the ticker it takes the next line, at the right.',
+      'The line under the score ("A reading list...") now grows with its words, so it no longer runs into the words above it or out of its card. This holds on Home too.',
+    ],
+  },
+  {
+    version: '0.1278.7',
+    date: '2027-01-01',
+    title: 'Ask ranks companies when you ask in everyday words',
+    highlights: [
+      'Rank the whole database over three years now gets the ranking. It used to get an answer that Lyra had no data.',
+      'Where does TSMC rank? now gives Taiwan Semiconductor\'s place. A company is known by what people call it.',
+    ],
+  },
+  {
+    version: '0.1278.6',
+    date: '2027-01-01',
+    title: 'More ranked companies get a government contract figure',
+    highlights: [
+      'Each night Lyra now checks up to 20 of the companies it ranks for US government contracts, those never checked first. Before, more than half of them had never had their turn.',
+    ],
+  },
+  {
+    version: '0.1278.5',
+    date: '2027-01-01',
+    title: 'Today in the market leads with the latest session',
+    highlights: [
+      'Today in the market now leads with the latest session\'s Pulse and group moves, the same day Updates shows.',
+    ],
+  },
+  {
+    version: '0.1278.4',
+    date: '2027-01-01',
+    title: 'A stopped scan is noticed sooner',
+    highlights: [
+      'If no scan has finished since the last hourly price was due, the owner\'s quiet night note now comes after 35 minutes, not 85.',
+    ],
+  },
+  {
+    version: '0.1278.3',
+    date: '2027-01-01',
+    title: 'Portfolio says where a score is, and after tax can read the rates again',
+    highlights: [
+      'Without an account, a holding Lyra lists but does not score on the Portfolio list now opens its own page for its score. It used to say Lyra does not scan it.',
+      'What you would keep after tax says when the exchange rates did not load, and Try again reads them again and counts the shares left out.',
+    ],
+  },
+  {
+    version: '0.1278.2',
+    date: '2027-01-01',
+    title: 'One day\'s move is one figure everywhere',
+    highlights: [
+      'A company Lyra does not score now shows the same move for a day on its own page and in its theme',
+      'When the close before was not sent, no move is shown',
+    ],
+  },
+  {
+    version: '0.1278.1',
+    date: '2027-01-01',
+    title: 'Ask on Solo no longer says what an index did',
+    highlights: [
+      'Solo\'s market read covers the names Lyra lists and holds no index figure. Ask is now told so plainly, so it does not say a day was or was not driven by an index.',
+    ],
+  },
+  {
+    version: '0.1278.0',
+    date: '2027-01-01',
+    title: 'Supply records say what was supplied',
+    highlights: [
+      'Each supply record now keeps what was supplied, in its source\'s own words, ready for a company\'s own suppliers and customers.',
+      'Nothing looks different yet.',
+    ],
+  },
+  {
     version: '0.1277.4',
     date: '2027-01-01',
     title: 'Share splits in practice trading',
