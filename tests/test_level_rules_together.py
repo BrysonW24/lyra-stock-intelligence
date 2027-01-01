@@ -45,7 +45,7 @@ def _sent(decisions, told_at: str | None, read_at: str, monkeypatch) -> list[str
     for told in decisions:
         rows = [{"id": "a", "user_id": "fictional", "symbol": told.symbol, "alert_type": told.alert_type, "sent_status": "sent", "created_at": told_at}] if told_at else []
         repo.client = SimpleNamespace(table=lambda _name, rows=rows: _Query(rows))
-        if not repo.recently_alerted(told.symbol, told.alert_type, told.cooldown_hours, user_id="fictional", **_told_since(told.alert_type, told.payload)):
+        if not repo.recently_alerted(told.symbol, told.alert_type, told.cooldown_hours, user_id="fictional", **_told_since(told.alert_type, told.payload, told.symbol)):
             left.append(told.alert_type)
     return left
 
@@ -72,16 +72,15 @@ def test_a_level_moved_before_the_hour_is_told_whatever_the_old_one_said(symbol,
 
 
 @pytest.mark.parametrize("symbol", HOURS)
-def test_a_level_moved_during_the_hour_counts_but_keeps_the_old_wait(symbol, monkeypatch):
-    """The one place the two rules pull apart. The level was there by the close, so the crossing counts. The hour had
-    begun without it, so the price may have crossed first, and an alert told in the last 12 hours still holds it back.
-    With no earlier alert it is told."""
+def test_a_level_moved_during_the_hour_is_told_at_its_close_whatever_the_old_one_said(symbol, monkeypatch):
+    """Both rules ask the same thing: was the level there by the close? An alert about the old level holds nothing back,
+    and one told since the move still does."""
     older, newer = HOURS[symbol]
     found = _decide(symbol, older, newer, 101.0, 99.0, set_at=_later(newer, 20))
-    assert [each.alert_type for each in found] == ["reader_level_below"]
     read_at = _later(newer, 60)
-    assert _sent(found, told_at=None, read_at=read_at, monkeypatch=monkeypatch) == ["reader_level_below"]
-    assert _sent(found, told_at=_later(newer, -40), read_at=read_at, monkeypatch=monkeypatch) == []
+    for told_at in (None, _later(newer, -40), _later(newer, 19)):
+        assert _sent(found, told_at=told_at, read_at=read_at, monkeypatch=monkeypatch) == ["reader_level_below"]
+    assert _sent(found, told_at=_later(newer, 21), read_at=read_at, monkeypatch=monkeypatch) == []
 
 
 @pytest.mark.parametrize("symbol", HOURS)
