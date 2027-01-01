@@ -1,5 +1,5 @@
 {
-  "note": "The real SEC filings for the hand check (P09), each pinned to its accession number. An independent lane found and labelled them (labels.json). There are 49: no scanned company filed a 10-Q/A between since and as_of, so number 48 has no filing, and no other form was put in its place.",
+  "note": "The real SEC filings for the hand check (P09), each pinned to its accession number. An independent lane found and labelled them (labels.json). Number 48 is the one exception to the list's own rule: no scanned company filed a 10-Q/A between since and as_of, so it is from a company in Lyra's themes that is not scanned.",
   "as_of": "2026-12-18",
   "since": "2023-12-18",
   "picks": [
@@ -50,6 +50,7 @@
     {"id": 45, "kind": "amended", "form": "4/A", "cik": 1045810, "accession": "0002152188-26-000007", "amends": "0002152188-26-000005"},
     {"id": 46, "kind": "amended", "form": "10-K/A", "cik": 2488, "accession": "0000002488-26-000021", "amends": "0000002488-26-000018"},
     {"id": 47, "kind": "amended", "form": "10-K/A", "cik": 1318605, "accession": "0001104659-26-053166", "amends": "0001628280-26-003952"},
+    {"id": 48, "kind": "amended", "form": "10-Q/A", "cik": 1486957, "accession": "0001486957-26-000044", "amends": "0001486957-26-000042"},
     {"id": 49, "kind": "amended", "form": "13F-HR/A", "cik": 1135730, "accession": "0000919574-26-003414"},
     {"id": 50, "kind": "amended", "form": "13F-HR/A", "cik": 1067983, "accession": "0000950123-25-008361"}
   ]

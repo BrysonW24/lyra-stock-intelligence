@@ -1,6 +1,6 @@
 /** A read of one company carries a fact, what goes the other way and what to check next, all from stored evidence. */
 import { describe, expect, it } from 'vitest';
-import { opensWithScore, sidesOf, withBothSides } from '@/lib/ai/both-sides';
+import { opensWithScore, sidesOf, withBothSides, type Sides } from '@/lib/ai/both-sides';
 import type { CompanyResearch, ResearchLine } from '@/lib/ai/company-research';
 import { companyLines, type CompanyFacts } from '@/lib/ai/company-research-live';
 import { askInput, loadAskCases } from '@/lib/ai/eval/ask-cases';
@@ -16,6 +16,8 @@ const accounts = (figures: AnnualFigures) => companyLines('HLDN', Date.parse('20
 const scan = (points: string): ResearchLine => ({ title: 'Score changes', detail: `HLDN ${points} points.`, more: ['Of 4 other names with comparable scores, 1 rose.', 'Lyra daily close 2026-12-18.'] });
 const theme: ResearchLine[] = [{ title: 'Theme notes, June 2026', detail: 'Data centres.' }, { title: 'What could weaken the theme', detail: 'Orders for new sites slow.' }];
 const sides = (...lines: ResearchLine[]) => sidesOf([{ symbol: 'HLDN', lines }]);
+/** The fact of a read of one company; a comparison has none of its own. */
+const factOf = (read: Sides | null | undefined) => (read && 'fact' in read ? read.fact : undefined);
 const burning = sides(scan('+4'), ...accounts({ ...sound, freeCashFlow: -5 }), ...theme);
 const ASKED = 'How is HLDN doing?';
 const OTHER = "The other side: In HLDN's SEC annual accounts for the year to 30 Jun 2026, it did not bring in more cash than it spent.";
@@ -55,12 +57,12 @@ describe('which side is the other one', () => {
   it('is still what went right when the fall names the parts that moved', () => {
     const split: ResearchLine = { ...scan('-9'), detail: 'HLDN -9 points: Momentum -6, Price position -3.' };
     const fell = sides(split, ...accounts({ ...sound, freeCashFlow: -5 }));
-    expect(fell?.fact).toBe("HLDN's score fell 9 points (Lyra daily close 2026-12-18).");
+    expect(factOf(fell)).toBe("HLDN's score fell 9 points (Lyra daily close 2026-12-18).");
     const { text } = withBothSides('HLDN scores 40, down 9.', ASKED, fell);
     expect(text).toContain('The other side: HLDN: Sales rose 8%');
     expect(text).not.toContain('did not bring in');
     // A rise that names its parts is read by its first figure too, never by a part's.
-    expect(sides({ ...scan('+4'), detail: 'HLDN +4 points: Momentum +6, Price position -2.' }, ...accounts({ ...sound, freeCashFlow: -5 }))?.fact).toBe("HLDN's score rose 4 points (Lyra daily close 2026-12-18).");
+    expect(factOf(sides({ ...scan('+4'), detail: 'HLDN +4 points: Momentum +6, Price position -2.' }, ...accounts({ ...sound, freeCashFlow: -5 })))).toBe("HLDN's score rose 4 points (Lyra daily close 2026-12-18).");
   });
 
   it('is the theme\'s own weak point, with its month, when every check passed', () => {

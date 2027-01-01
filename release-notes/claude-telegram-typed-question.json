@@ -1,0 +1,7 @@
+{
+  "title": "Type a question to Lyra in Telegram",
+  "highlights": [
+    "In the Telegram chat you connected to your account, type a question about a market or a company and Lyra answers there. Your holdings are not shared with the AI."
+  ],
+  "bump": "patch"
+}
