@@ -238,7 +238,7 @@ function Listed({ award, names, close, opened, onOpen, head, list }: ChangesProp
         ) : (
           steps.some((step) => step.usd === null) ? (
             <Notice kind="caution" headline="A change has no amount" lines={[`The contract says ${usd(list.committedUsd)} committed.`, 'The running total cannot be checked.']} />
-          ) : <Notice kind="caution" headline="These do not add up" lines={[`The changes come to ${comesTo}.`, `The contract says ${says}.`]} facts={['One may be missing from the list USAspending gave, so no line is drawn.']} />
+          ) : <Notice kind="caution" headline="The contract totals differ" lines={[`The changes come to ${comesTo}.`, `The contract says ${says}.`]} facts={['One may be missing from the list USAspending gave, so no line is drawn.']} />
         )}
         {unchanged ? (
           <div className="terminal-panel rounded-card"><EmptyState icon={File} group="research" line="No changes on record" second="It stands as it was signed." /></div>

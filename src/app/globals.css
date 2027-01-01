@@ -649,7 +649,7 @@ html[data-larger-text] [data-follows-text] [data-part-tiles] > .col-span-2 { gri
 }
 /* So is Lyra on Telegram's. */
 @media (min-width: 640px) {
-  html[data-larger-text] [data-follows-text] .sm\:text-3xl { font-size: calc(1.875rem * min(var(--lyra-text), 1.3)); line-height: calc(2.25rem * min(var(--lyra-text), 1.3)); }
+  :where(html[data-larger-text] [data-follows-text]) .sm\:text-3xl { font-size: calc(1.875rem * min(var(--lyra-text), 1.3)); line-height: calc(2.25rem * min(var(--lyra-text), 1.3)); }
 }
 /* A company's two bars go under its name and its figures, the whole width of the card, so every row's nought still lines up. */
 html[data-larger-text] [data-follows-text] [data-pair-row] { display: flex; flex-wrap: wrap; }

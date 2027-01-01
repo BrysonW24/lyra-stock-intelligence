@@ -108,7 +108,7 @@ function PricesCard({ view }: { view: ShownView }) {
   const { format } = priceLabels(view);
   return (
     <CompanyCard title="The prices used">
-      <p className={SAYS}>{`Yahoo Finance, fiscal year-end closes through ${writtenDay(periodEnd ?? '')}. Prices are adjusted for splits.`}</p>
+      <p className={SAYS}><Sentences plain headline={`Yahoo Finance, fiscal year-end closes through ${writtenDay(periodEnd ?? '')}.`} lines={['Prices are adjusted for splits.']} /></p>
       <ul>{[...pastRatios].reverse().map((year) => {
         const dated = year.closeDay && year.closeDay !== year.periodEnd ? `Close on ${writtenDay(year.closeDay)}` : null;
         const excluded = year.close !== null && year.sales === null && year.profit === null && year.freeCash === null;
@@ -137,7 +137,7 @@ function AnnualInputsCard({ view }: { view: ShownView }) {
               <p className={SMALL}>Sales {money(year.sales)} · Net income {money(year.netIncome)} · Free cash {money(year.freeCash)} · Stock pay {money(year.stockPay)}</p>
               {change && year.periodEnd <= change ? (
                 <p className={SMALL}>{year.discontinuedOperations
-                  ? 'SEC filings identify discontinued operations for this period. This year is excluded from valuation calculations.'
+                  ? <Sentences plain headline="SEC filings identify discontinued operations for this period." lines={['This year is excluded from valuation calculations.']} />
                   : 'This period predates the reported change in the business and is left out of the historical ranges.'}</p>
               ) : null}
               <p className={SMALL}>Diluted shares as filed {year.dilutedShares === null ? 'unavailable' : sharesWords(year.dilutedShares)} · {url ? <a href={url} target="_blank" rel="noopener noreferrer" className="text-blue-info underline">{text}</a> : text}</p>

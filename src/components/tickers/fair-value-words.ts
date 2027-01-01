@@ -184,7 +184,7 @@ export function noEstimateWords(view: FairValueView): string[] | null {
     case 'loss':
       return ['This company lost money last year, and these sums need a profit.'];
     case 'discontinued_operations':
-      return ['The latest annual filing includes discontinued operations. An estimate needs accounts comparable with the business that trades today.'];
+      return ['The latest annual filing includes discontinued operations.', 'An estimate needs accounts comparable with the business that trades today.'];
     case 'no_free_cash':
       // With one year kept, three years on average is not something Lyra knows.
       return [view.pastKept ? 'It has not had cash left over in the last three years, on average.' : 'It had no cash left over last year.'];

@@ -95,7 +95,11 @@ describe('Compare names', () => {
     // The report each company's own figures are from. CCC has none to name.
     expect(container.textContent).toContain('AAA: 10-K filed 1 Nov 2026');
     expect(container.textContent).toContain('BBB: 20-F filed 2 Dec 2026');
-    expect(container.textContent).not.toContain('CCC: ');
+    // The comparison caption names CCC too. Only source lines can attribute a filing.
+    const sources = Array.from(container.querySelectorAll('[data-source-line]'), (line) => line.textContent ?? '').join(' ');
+    expect(sources).toContain('AAA: 10-K filed 1 Nov 2026');
+    expect(sources).toContain('BBB: 20-F filed 2 Dec 2026');
+    expect(sources).not.toContain('CCC: ');
     // A loss is not the lowest P/E: it sorts last, with the ones not known.
     fireEvent.click(screen.getByRole('button', { name: 'Sort by P/E' }));
     fireEvent.click(screen.getByRole('button', { name: 'Sort by P/E' }));

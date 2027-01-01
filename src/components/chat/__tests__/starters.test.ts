@@ -112,9 +112,9 @@ describe('the page Ask was opened from', () => {
   });
 
   it('is about the right names when no model answers: the watchlist question the names watched, the other two the holdings', () => {
-    // With the free answers spent Ask answers by code (figures-topics.ts). Null there leaves the reader's own holdings.
-    expect(askedTopic(LEVEL)).toBe('watchlist');
-    expect([DAY, PLAN].map(askedTopic)).toEqual([null, null]);
+    // The fallback has separate handlers for watch levels, daily moves and holding plans.
+    expect(askedTopic(LEVEL)).toBe('levels');
+    expect([DAY, PLAN].map(askedTopic)).toEqual(['day', 'plan']);
   });
 });
 

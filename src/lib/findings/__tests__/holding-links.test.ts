@@ -9,7 +9,10 @@ const links = (...symbols: string[]) => holdingLinks(symbols, records);
 describe('links between holdings', () => {
   it('finds the customer several holdings supply, with one record for each', () => {
     const { shared } = links('TSM', 'AMKR', 'MP', 'CBA.AX');
-    expect(shared.map(({ name, symbol, from }) => [name, symbol, from.map(({ supplierSymbol }) => supplierSymbol).sort()])).toEqual([['Apple', 'AAPL', ['AMKR', 'MP', 'TSM']]]);
+    expect(shared.map(({ name, symbol, from }) => [name, symbol, from.map(({ supplierSymbol }) => supplierSymbol).sort()])).toEqual([
+      ['Apple', 'AAPL', ['AMKR', 'MP', 'TSM']],
+      ['NVIDIA', 'NVDA', ['AMKR', 'TSM']],
+    ]);
   });
 
   it('counts a part of a company as that company, and calls it by the company\'s own name', () => {

@@ -1,3 +1,4 @@
+import { Sentences } from '@/components/Sentences';
 import { Suspense, type ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { Action, HeadlineRow, ICON, Notice } from '@/components/ScreenKit';
@@ -84,7 +85,7 @@ export function NewsAgainstUsualCard({ symbol, read, stories, list }: { symbol: 
         <b className="font-semibold text-ink">{countedWords(read.count)}</b>
         {`, ${usualWords(read.count, read.usual)}`}
       </p>
-      <p className="text-small text-ink-3">{`Only ${COUNTED_IN} are counted. Other outlets' stories are not in this number.`}</p>
+      <p className="text-small text-ink-3"><Sentences plain headline={`Only ${COUNTED_IN} are counted.`} lines={["Other outlets' stories are not in this number."]} /></p>
       <WeekColumns weeks={read.weeks} usual={read.usual} label={`Stories that named ${symbol} in each of 13 weeks to ${dayWords(read.to)}: this week, ${words}`} />
       <ChartKeys label="What the chart shows" keys={[{ name: 'This week', slot: 0 }, ...(read.usual === null ? [] : [{ name: 'Usual week', slot: 'index' as const }])]} />
       {read.usual === null ? <div data-no-usual className="text-small text-ink-3">{noUsualWords(read).map((line) => <p key={line}>{line}</p>)}</div> : null}

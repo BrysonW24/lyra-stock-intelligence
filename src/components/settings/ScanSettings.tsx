@@ -229,7 +229,7 @@ function Names({ data, lines }: { data: DashboardData; lines: Promise<ScanLines>
       )}
       {more ? (
         <ul className="border-t border-line">
-          <PlainRow tall name={`Show all ${tickers.length}`} second={outside.join(' · ') || undefined} onClick={() => setOpenAll(true)} chevron />
+          <PlainRow tall name={`Show all ${tickers.length}`} buttonLabel={outside.length ? `Show all ${tickers.length}, ${outside.join(' · ')}` : undefined} second={outside.join(' · ') || undefined} onClick={() => setOpenAll(true)} chevron />
         </ul>
       ) : null}
       {/* The last thing in the card, so its words changing with a search move nothing above them. */}

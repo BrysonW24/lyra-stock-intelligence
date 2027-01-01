@@ -68,11 +68,20 @@ describe('shared intelligence transition', () => {
 
   it('lists a story the read holds twice once, and keeps two stories that open alike apart', async () => {
     const opening = 'Chip maker beats on data centre demand as hyperscalers lift spending again, and the shares';
-    const rise = { headline: `${opening} rise`, source: 'Yahoo', published_at: '2026-12-12T11:00:00Z', tickers: ['NVDA'] };
+    const rise = { headline: `${opening} rise`, url: 'https://desk.example/rise', source: 'Yahoo', published_at: '2026-12-12T11:00:00Z', tickers: ['NVDA'] };
     const fall = { headline: `${opening} fall`, source: 'Yahoo', published_at: '2026-12-12T10:00:00Z', tickers: ['AMD'] };
     setup({ data: { articles: [rise, fall, { ...rise, published_at: '2026-12-12T09:00:00Z' }] }, error: null });
     const feed = (await getIntelligenceLive()).feed;
     expect(feed.map((item) => item.headline)).toEqual([rise.headline, fall.headline]);
+    expect(new Set(feed.map((item) => item.id)).size).toBe(2);
+  });
+
+  it('keeps different publication times when an address cannot confirm a duplicate', async () => {
+    const row = { headline: 'Trading update', source: 'Desk', tickers: ['NVDA'] };
+    const hours = ['2026-12-12T11:00:00Z', '2026-12-12T09:00:00Z'];
+    setup({ data: { articles: hours.map((published_at) => ({ ...row, published_at })) }, error: null });
+    const feed = (await getIntelligenceLive()).feed;
+    expect(feed.map((item) => item.publishedAt)).toEqual(hours);
     expect(new Set(feed.map((item) => item.id)).size).toBe(2);
   });
 

@@ -183,6 +183,7 @@ const PICKED = ' -mx-4 bg-blue-tint px-4';
 
 /** One thing in a list: its name, its value or state, and at most one muted line under them. */
 export function PlainRow({
+  buttonLabel,
   name,
   value,
   tone = 'flat',
@@ -209,6 +210,8 @@ export function PlainRow({
   picked = false,
   slot,
 }: {
+  /** Spoken name for a button whose adjacent lines would otherwise run together. */
+  buttonLabel?: string;
   name: string;
   /** Leave out for a menu row, which names a place and has no value. */
   value?: string;
@@ -366,7 +369,7 @@ export function PlainRow({
           {inside}
         </Link>
       ) : onClick ? (
-        <button type="button" onClick={onClick} aria-current={picked || undefined} className={`${look} w-full text-left transition${picked ? '' : ' hover:bg-panel'}`}>
+        <button type="button" aria-label={buttonLabel} onClick={onClick} aria-current={picked || undefined} className={`${look} w-full text-left transition${picked ? '' : ' hover:bg-panel'}`}>
           {inside}
         </button>
       ) : (

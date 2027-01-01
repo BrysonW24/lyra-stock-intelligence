@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
 /** The support address goes onto a second line after its @, and is still one address to read, copy and search for. */
 import { cleanup, render, screen } from '@testing-library/react';
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import TermsPage from '@/app/terms/page';
 import { CopyAddress } from '../CopyAddress';
 import { SUPPORT_EMAIL } from '../rows';
+
+vi.mock('next/navigation', () => ({ useRouter: () => ({ back: vi.fn(), push: vi.fn() }) }));
 
 afterEach(cleanup);
 

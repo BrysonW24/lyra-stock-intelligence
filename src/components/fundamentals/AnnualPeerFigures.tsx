@@ -1,3 +1,4 @@
+import { Sentences } from '@/components/Sentences';
 import { OpeningRow } from '@/components/ScreenKitForms';
 import { edgarFilingUrl } from '@/lib/investor-filings';
 import { writtenDay } from '@/lib/local-day';
@@ -12,7 +13,7 @@ export function AnnualPeerFigures({ comparison }: { comparison: AnnualPeers | nu
         <OpeningRow name="Compare with industry peers" second={comparison?.industry ?? 'Data unavailable'}>
           {!comparison ? <p className="text-small text-ink-3">A comparable annual filing and an SEC industry record are needed.</p> : (
             <div className="grid gap-3 pb-3 text-small text-ink-2">
-              <p>US companies on the Company figures list in the same SEC industry. Fiscal year ends can differ by up to 92 days. Medians and ranges require three other companies with the measure.</p>
+              <p><Sentences plain headline="US companies on the Company figures list in the same SEC industry." lines={["Fiscal year ends can differ by up to 92 days.", "Medians and ranges require three other companies with the measure."]} /></p>
               <dl className="grid gap-2">
                 {comparison.measures.map(({ label, own, included, omitted, range }) => (
                   <div key={label} className="border-t border-line pt-2">

@@ -187,7 +187,7 @@ describe.each([['all', false], ['some', true]])('the stock list, from %s rows', 
     search('added');
     expect(screen.getByRole('status').textContent).toBe('1 of 3 names');
     search('');
-    fireEvent.click(screen.getByRole('button', { name: 'Show all 3' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Show all 3, 1 on file, not scanned' }));
     expect(screen.getByRole('region', { name: 'Names' }).textContent).toContain('Ann Added');
     expect(document.body.textContent).not.toMatch(OWN.bob!);
   });

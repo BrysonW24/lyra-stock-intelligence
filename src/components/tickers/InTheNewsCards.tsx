@@ -236,7 +236,7 @@ export function WhoIsSayingIt({ symbol, outlets, since }: { symbol: string; outl
     <ListCard
       title="Who is saying it?"
       sub={`${storiesWords(total)} from ${outlets.length} ${outlets.length === 1 ? 'outlet' : 'outlets'} since ${dayWords(since)}`}
-      foot={['Grouped by feed source. Headlines name the publisher when Lyra can verify it.', 'The same story can appear under several feed sources.']}
+      foot={['Grouped by feed source.', 'Headlines name the publisher when Lyra can verify it.', 'The same story can appear under several feed sources.']}
     >
       {outlets.slice(0, OUTLETS).map((outlet) => (
         <PlainRow key={outlet.name} tall name={outlet.name} value={String(outlet.stories)} strong progress={outlet.stories / most} href={newsPageHref(symbol, { outlet: outlet.name })} chevron />

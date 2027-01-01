@@ -135,7 +135,7 @@ describe('how it got here', () => {
 
   it('draws no line, and gives no before or after, where the changes do not come to the amount', async () => {
     await openChanges(list(FIVE, 5_200_000));
-    expect(screen.getByText('These do not add up')).toBeTruthy();
+    expect(screen.getByText('The contract totals differ')).toBeTruthy();
     expect(document.body.textContent).toMatch(/The changes come to US\$5\.0M\.\s*The contract says US\$5\.2M\./);
     expect(screen.queryByRole('img', { name: /Money committed/ })).toBeNull();
     expect(rows()).toHaveLength(5);

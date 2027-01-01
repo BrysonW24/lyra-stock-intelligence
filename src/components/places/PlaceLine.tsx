@@ -1,3 +1,4 @@
+import { Sentences } from '@/components/Sentences';
 import { PlaceMark } from '@/components/places/PlaceMark';
 import type { PlacesRead } from '@/components/places/usePlaces';
 import { KINDS, THIN, placeText, readText } from '@/components/places/words';
@@ -28,8 +29,7 @@ export function PlaceLine({ symbol, read: { state, places, view } }: { symbol: s
       </span>
       {place && kinds <= THIN ? (
         <span data-thin className="mt-[2px] block text-small text-ink-3">
-          <span className="block">{` ${kinds} of ${KINDS.length} kinds read.`}</span>
-          <span className="block">{' A gap counts as the middle, so this place can move a lot.'}</span>
+          <Sentences plain headline={`${kinds} of ${KINDS.length} kinds read.`} lines={['A gap counts as the middle, so this place can move a lot.']} />
         </span>
       ) : null}
     </span>
