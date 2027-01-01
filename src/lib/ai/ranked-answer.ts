@@ -61,8 +61,13 @@ const COMPANIES = /\b(?:compan(?:y|ies)|stocks?|shares|names|businesses)\b/i;
  * stands over a view. What Lyra holds on that is its place in the view with every factor behind it. The live question
  * went to a model and its answer was stopped by a check, so the reader got nothing (live walk of 1 January 2027).
  */
-/** "After its results six months ago", "over the last three years": time gone, which is not a view. */
-const TIME_GONE = /\b(?:ago|last|past|previous|since|back)\b/i;
+/**
+ * The how-it-stands words alone, and a plain request to use all Lyra holds. Taken out before asking what else the
+ * question holds: "How does Micron's revenue look over three years?" asks about revenue, and got Micron's place
+ * (a reader's finding, 1 January 2027).
+ */
+const STANDS_WORDS = /\bin (?:good|bad|poor|great|decent|better|worse|what) shape\b|\bshaping up\b|\bwell[\s-]placed\b|\b(?:well|badly|poorly) positioned\b|\b(?:look|looks|looking|stand|stands|placed|positioned)\b/i;
+const USE_ALL = /\b(?:use|using|with|from|on) (?:everything|all) (?:that )?(?:you|lyra) (?:hold|holds|have|has|know|knows)\b/i;
 const HOW_IT_STANDS = /\bin (?:good|bad|poor|great|decent|better|worse|what) shape\b|\bshaping up\b|\bwell[\s-]placed\b|\b(?:well|badly|poorly) positioned\b|\bhow (?:does|do|is|are) .{0,60}\b(?:look|looks|looking|stand|stands|placed|positioned)\b/i;
 const ALL_OF_THEM = /\b(?:whole|entire|full) (?:database|universe|scan|list)\b|\bevery (?:company|stock|name)\b|\ball (?:of )?(?:the |your |lyra['\u2019]s )?(?:companies|stocks|names)\b|\brank (?:everything|them all|all of them|it all|the lot)\b/i;
 /** Another list, one of the scan's own readings, or the reader's own book: those go where they went before. */
@@ -172,10 +177,13 @@ export function rankingAsk(question: string, scanned: readonly Named[], known: r
   const symbols = askedNames(scanned, asked, null);
   const named = scanned.filter((row) => symbols.includes(row.symbol));
   const ranks = RANKS.test(asked);
-  // How a company stands: only with a company named and a view said, and never with a word of trading or of the
-  // future. "How does Micron look?" with no view goes on as it did, to the stock's own read.
+  // How a company stands: only with a company named and a view said, never with a word of trading or of the future,
+  // and only when the question holds nothing else. "How does Micron look?" with no view goes on as it did, to the
+  // stock's own read. One word more ("revenue", "recent", "Tesla", "ago") and it asks something this answer does not give.
   if (!ranks && !ASSESSES.test(asked) && !STANDS_OUT.test(asked)) {
-    return symbols.length > 0 && horizon !== null && !TRADES.test(asked) && !THE_FUTURE.test(asked) && !TIME_GONE.test(asked) ? { horizon, symbols, notScanned: [] } : null;
+    const onlyThat = symbols.length > 0 && horizon !== null && !TRADES.test(asked) && !THE_FUTURE.test(asked)
+      && wordsBeside(without(asked, [STANDS_WORDS, USE_ALL]), named).length === 0;
+    return onlyThat ? { horizon, symbols, notScanned: [] } : null;
   }
   const aboutCompanies = ranks
     ? // "Where do I rank?" names no company and speaks of none. "Rank the whole database" speaks of them all.

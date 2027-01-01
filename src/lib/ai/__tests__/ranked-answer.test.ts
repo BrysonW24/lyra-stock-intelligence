@@ -285,6 +285,8 @@ describe('a ranking question in everyday words (live walk of 1 January 2027)', (
     ['Is Micron in good shape for the next six months? Use everything you hold.', 'six-month'],
     ['How does Micron look over three years?', 'three-year'],
     ['Is MU well placed for a recovery?', 'recovery'],
+    ['How is Micron shaping up over the next six months?', 'six-month'],
+    ["How does Micron's stock look over three years, using everything Lyra holds?", 'three-year'],
   ] as [string, RankHorizon][])('takes how a named company stands over a view for its place in that view: %s', (question, horizon) => {
     expect(mayAskForRanking(question)).toBe(true);
     expect(rankingAsk(question, SCANNED)).toEqual({ horizon, symbols: ['MU'], notScanned: [] });
@@ -302,6 +304,16 @@ describe('a ranking question in everyday words (live walk of 1 January 2027)', (
     // Time gone is not a view.
     'Is Micron in good shape after its results six months ago?',
     'How does Micron look over the last three years?',
+    // It asks about one thing, not how the company stands.
+    "How does Micron's revenue look over three years?",
+    "How does Micron's debt look over the long term?",
+    'How does the dividend of Micron look over three years?',
+    "How do Micron's insider sales look over six months?",
+    // Words of time that are not a view.
+    'How does Micron look in recent months?',
+    'How does Micron look after a few weeks of falls?',
+    // A company Lyra does not scan is never dropped in silence.
+    'How do Micron and Tesla look over three years?',
   ])('leaves: %s', (question) => {
     expect(rankingAsk(question, SCANNED)).toBeNull();
   });
