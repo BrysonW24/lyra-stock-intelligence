@@ -38,6 +38,14 @@ describe('a claim about an index with no index figure', () => {
     });
   });
 
+  it.each([
+    ['HLDN rose 6.2% while the S&P 500 fell 0.9%.', `${NO_INDEX_READ} HLDN rose 6.2%.`],
+    ['The broader market sold off, but HLDN closed at US$134.85.', `${NO_INDEX_READ} HLDN closed at US$134.85.`],
+    ['The S&P 500 fell today, which may weigh on HLDN.', NO_INDEX_READ],
+  ])('keeps the rest of the sentence: %s', (said, put) => {
+    expect(guardIndexClaims(said, SOLO)).toEqual({ text: put, corrected: true });
+  });
+
   it('is said once, however many sentences made the claim', () => {
     const out = guardIndexClaims('The S&P 500 fell. The Nasdaq fell too. 43 names closed higher.', SOLO);
     expect(out.text).toBe(`${NO_INDEX_READ} 43 names closed higher.`);
@@ -56,6 +64,16 @@ describe('a claim about an index with no index figure', () => {
     'The market read is the same one Updates shows.',
     "HLDN's relative strength index rose to 45, inside the reset band.",
     'DOWC rose 2.1% and closed higher.',
+    // Two readers' sentences, each true and each replaced by the first rule. The Nasdaq as an exchange:
+    'Halden closed at US$134.85 on the Nasdaq on Thursday.',
+    'Halden (NASDAQ: HLDN) fell 1.3% on Thursday.',
+    'HLDN is a Nasdaq-listed chip maker and it rose 6.2%.',
+    // A general statement, a past year, and joining an index.
+    'When the whole market falls, most shares fall with it.',
+    'In 2008 the S&P 500 fell 38%.',
+    'It was added to the S&P 500 in 2024 and its shares rose 6%.',
+    // The read's own count, with what it covers, as the prompt asks for it.
+    'Of the 62 names Lyra lists (not an index or the whole market), 43 closed higher and 17 closed lower.',
   ])('leaves alone: %s', (said) => {
     expect(guardIndexClaims(said, SOLO)).toEqual({ text: said, corrected: false });
   });
