@@ -34,3 +34,13 @@ export type LauncherRequest = { slot: LauncherSlot; ask?: CardAsk };
 export function openLauncher(slot: LauncherSlot, ask?: CardAsk): void {
   window.dispatchEvent(new CustomEvent<LauncherRequest>(OPEN_LAUNCHER_EVENT, { detail: { slot, ask } }));
 }
+
+/**
+ * The Ask page has its own question box, so words typed in the search box while it is open go there, not to a second
+ * chat over the page. Like a card's question they travel in a window event, never in an address.
+ */
+export const ASK_HERE_EVENT = 'lyra:ask-here';
+
+export function askHere(words: string): void {
+  window.dispatchEvent(new CustomEvent<string>(ASK_HERE_EVENT, { detail: words }));
+}

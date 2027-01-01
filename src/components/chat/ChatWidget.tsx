@@ -67,7 +67,7 @@ import { PretendTradeSheet } from '@/components/practice/PretendTradeSheet';
 import type { AccountsPicture, AskSource, BookPicture } from '@/lib/ai/answer-pictures';
 import type { IdeaAnswer } from '@/lib/ai/idea-question';
 import { tutorAsked, withoutBookTurns, type TutorCardData } from '@/lib/ai/tutor-question';
-import type { CardAsk, CardFacts } from '@/lib/launcher-events';
+import { ASK_HERE_EVENT, type CardAsk, type CardFacts } from '@/lib/launcher-events';
 
 interface ProposedAction {
   type: 'add_watchlist' | 'add_portfolio' | 'log_trade' | 'set_level';
@@ -674,6 +674,18 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
   // open and back to the launcher on close, Tab stays inside the sheet, Escape closes, and the
   // page behind stops scrolling.
   useModalDialog({ open: open && !onPage, container: sheetRef, initialFocus: closeBtnRef, onEscape: onClose });
+
+  // One search (v4-03): a question typed in the search box while the Ask page is open lands in this page's own box,
+  // with the keyboard on it. It is not sent: the reader sees their words where Ask answers, and sends them.
+  useEffect(() => {
+    if (!onPage) return;
+    const take = (event: Event) => {
+      setInput((event as CustomEvent<string>).detail);
+      sheetRef.current?.querySelector('textarea')?.focus();
+    };
+    window.addEventListener(ASK_HERE_EVENT, take);
+    return () => window.removeEventListener(ASK_HERE_EVENT, take);
+  }, [onPage]);
 
   // The first question moves the box from the top of the sheet to its foot, and the one being typed in is gone: the
   // keyboard's place would fall to the page behind. With a mouse it goes to the new box, ready for a follow-up. On a
