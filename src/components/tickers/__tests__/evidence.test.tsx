@@ -21,7 +21,7 @@ const gone = (missing: FactorReading['missing'], more: Partial<FactorReading> = 
 const AMD = company('AMD', 0, {
   funds: gone('not-applicable'),
   insiders: gone('too-old', { asOf: '2026-12-11', readAt: '2026-12-12T02:00:00Z' }),
-  awards: gone('not-collected'),
+  awards: gone('not-collected', { asOf: '2026-12-30' }),
   news: gone('not-read'),
 });
 const evidence = (rows = [company('TOP', 1), AMD, company('LOW', -1)], symbol = 'AMD') => evidenceOf(rows, symbol)!;
@@ -115,6 +115,12 @@ it('never calls insiders Lyra has not read "none", and says when a company\'s in
   render(<EvidenceScreen evidence={evidence([company('TOP', 1), company('TSM', 0, { insiders: gone('not-collected') }), company('LOW', -1)], 'TSM')} />);
   expect(within(area('Missing, 7 points')).getAllByRole('listitem').map(words)).toEqual(['Insiders 7Not read yet']);
   expect(screen.queryByText(/No insider filings held/)).toBeNull();
+});
+
+it('says no contract match only for a search that ran, and not read yet for a company nobody has looked for', () => {
+  const awards = (asOf: string | null) => evidence([company('MSFT', 0, { awards: gone('not-collected', { asOf }) })], 'MSFT').horizons['six-month'].parts.find((part) => part.factor === 'awards')!;
+  expect(missingWords(awards('2026-12-30'))).toBe('No match in US contract records');
+  expect(missingWords(awards(null))).toBe('Not read yet');
 });
 
 it('never says buy, sell or a chance', () => {

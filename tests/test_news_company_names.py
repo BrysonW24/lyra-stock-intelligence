@@ -1,6 +1,6 @@
 """News is tagged to every company Lyra scans, by a rule strict enough that an ordinary word is never a company.
 
-Each of the 84 companies outside the message names has a headline that names it and one that only looks as if it does.
+Each of the 86 companies outside the message names has a headline that names it and one that only looks as if it does.
 """
 
 import json
@@ -102,6 +102,8 @@ CASES = [
     ("XYZ", "Block", "Block, Inc. grows its profit", "Senators Move to Block a Merger"),
     ("ZM", "Zoom Communications", "Zoom Communications lifts its forecast", "Zoom In on These Five Charts"),
     ("ZS", "Zscaler", "Zscaler grows its billings", "Scalers of Everest"),
+    ("MELI", "MercadoLibre", "Mercado Libre lifts its sales", "Mercado opens in Lisbon"),
+    ("LLY", "Eli Lilly", "Eli Lilly raises its outlook", "Lilly Pulitzer opens a store"),
     ("GOOG", "Alphabet Class C", "Google opens a data centre", "Alphabet soup of new funds"),
 ]
 SCANNED = [SimpleNamespace(symbol=symbol, company_name=name) for symbol, name, _, _ in CASES]
@@ -113,8 +115,8 @@ def tagged(headline: str, summary: str = "", companies=COMPANIES) -> list[str]:
     return sorted(symbol for symbol, _, _ in map_news_to_tickers(headline, summary, "example.test", NOW, companies=companies))
 
 
-def test_the_cases_cover_the_84_companies_outside_the_message_names():
-    assert len({symbol for symbol, *_ in CASES}) == 84
+def test_the_cases_cover_the_86_companies_outside_the_message_names():
+    assert len({symbol for symbol, *_ in CASES}) == 86
     assert not MESSAGE_NAMES.keys() & {symbol for symbol, *_ in CASES}
 
 

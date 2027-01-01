@@ -281,6 +281,43 @@ describe('a ranking question in everyday words (live walk of 1 January 2027)', (
     expect(rankingAsk(question, WITH_TSM)).toBeNull();
   });
 
+  it.each([
+    ['Is Micron in good shape for the next six months? Use everything you hold.', 'six-month'],
+    ['How does Micron look over three years?', 'three-year'],
+    ['Is MU well placed for a recovery?', 'recovery'],
+    ['How is Micron shaping up over the next six months?', 'six-month'],
+    ["How does Micron's stock look over three years, using everything Lyra holds?", 'three-year'],
+  ] as [string, RankHorizon][])('takes how a named company stands over a view for its place in that view: %s', (question, horizon) => {
+    expect(mayAskForRanking(question)).toBe(true);
+    expect(rankingAsk(question, SCANNED)).toEqual({ horizon, symbols: ['MU'], notScanned: [] });
+  });
+
+  it.each([
+    // No view said: the stock's own read, as before.
+    'How does Micron look?',
+    'Is Micron in good shape?',
+    // No company named.
+    'How is the market looking over the next six months?',
+    // A trade, or the future: those go where they went.
+    'Is Micron in good shape to buy for the next six months?',
+    'Will Micron be in good shape in six months?',
+    // Time gone is not a view.
+    'Is Micron in good shape after its results six months ago?',
+    'How does Micron look over the last three years?',
+    // It asks about one thing, not how the company stands.
+    "How does Micron's revenue look over three years?",
+    "How does Micron's debt look over the long term?",
+    'How does the dividend of Micron look over three years?',
+    "How do Micron's insider sales look over six months?",
+    // Words of time that are not a view.
+    'How does Micron look in recent months?',
+    'How does Micron look after a few weeks of falls?',
+    // A company Lyra does not scan is never dropped in silence.
+    'How do Micron and Tesla look over three years?',
+  ])('leaves: %s', (question) => {
+    expect(rankingAsk(question, SCANNED)).toBeNull();
+  });
+
   it('does not take a kind of company, or somebody else\'s ranking, for a name beside a ranked one', () => {
     expect(rankingAsk('Where does Micron rank among Australian companies?', SCANNED)).toBeNull();
     expect(rankingAsk('What is the Zacks ranking of Micron?', SCANNED)).toBeNull();
@@ -395,13 +432,22 @@ describe("one company's place", () => {
     expect(rankedReply(taken('Where does Micron rank?'), inNoTheme, SCANNED).text).toContain('from the companies in its industry moved -3.2% over');
   });
 
-  it('names the companies it left out when more than two are asked', () => {
+  it('gives a third company its place on one line, when more than two are asked', () => {
     const { text, suggestions } = rankedReply(taken('Rank Micron, Palantir and AMD'), ALL, SCANNED);
     expect(text).toContain('Micron Technology (MU):');
     expect(text).toContain('Palantir Technologies (PLTR):');
+    // Its place in each view, and not the factors behind it: those are one question away.
     expect(text).not.toContain('Advanced Micro Devices (AMD):');
-    expect(text).toContain('Not shown here, to keep the answer short: Advanced Micro Devices (AMD).');
+    expect(text).toMatch(/^Advanced Micro Devices \(AMD\), not shown in full to keep the answer short: Recovery view (?:place \d of \d|not placed), Six-month view (?:place \d of \d|not placed) and Three-year view (?:place \d of \d|not placed)\.$/m);
     expect(suggestions).toEqual(['Where does AMD rank?']);
+  });
+
+  it('gives that place in the one view asked for, and says so of a company not placed in it', () => {
+    const { text } = rankedReply(taken('Rank Micron, Palantir and AMD over three years'), ALL, SCANNED);
+    expect(text).toMatch(/^Advanced Micro Devices \(AMD\), not shown in full to keep the answer short: Three-year view place \d of \d\.$/m);
+    expect(text).not.toContain('Six-month view');
+    const unplaced = rankedReply(taken('Rank Micron, Palantir and ZZZ over three years'), ALL, SCANNED).text;
+    expect(unplaced).toContain('ZZZ, not shown in full to keep the answer short: Three-year view not placed.');
   });
 
   it('says so of a company with nothing measured, and of one with no factors', () => {

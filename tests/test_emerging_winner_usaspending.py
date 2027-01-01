@@ -307,6 +307,17 @@ def test_unmatched_bridge_reads_as_unavailable_reason(monkeypatch, tmp_path):
     assert out == {"available": False, "reason": "no_recipient_match"}
 
 
+def test_only_a_search_that_ran_counts_as_searched(monkeypatch, tmp_path):
+    monkeypatch.setattr(us, "_post_json", lambda *a, **k: _recipient_response([]))
+    out = government_features(1090727, "CHIPOTLE MEXICAN GRILL INC", str(tmp_path), "2026-08-01")
+    assert out == {"available": False, "reason": "no_recipient_match", "searched": True}
+
+    def down(*_a, **_k):
+        raise OSError("down")
+    monkeypatch.setattr(us, "_post_json", down)
+    assert government_features(936468, "LOCKHEED MARTIN CORP", str(tmp_path), "2026-08-01") is None
+
+
 # --- (d) transient failure never cached / empty answer cached -------------------------------------
 
 def test_transient_bridge_failure_returns_none_and_caches_nothing(monkeypatch, tmp_path):

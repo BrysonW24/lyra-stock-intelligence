@@ -13,6 +13,7 @@ const GROUP_NAMES: Record<string, string> = {
   enterprise_software: 'Enterprise software',
   mega_cap_platform: 'Mega-cap platforms',
   fintech_tech: 'Fintech',
+  healthcare: 'Health care',
 };
 
 /** A group's name for a row; a key the table does not hold is written out with spaces. */

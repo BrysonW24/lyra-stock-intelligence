@@ -54,6 +54,16 @@ export const rowFaults = (page: Page) => page.evaluate(() => {
   return found;
 });
 
+/** A large figure with no space in it ("US$1,029.95") that is broken over two lines, seen on Charts at 320 (1 Jan 2027). */
+export const brokenFigures = (page: Page) => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('[data-follows-text] .text-figure')]
+  .filter((one) => one.innerText.trim() && !/\s/.test(one.innerText.trim()))
+  .filter((one) => {
+    const words = document.createRange();
+    words.selectNodeContents(one);
+    return new Set([...words.getClientRects()].map((line) => Math.round(line.top))).size > 1;
+  })
+  .map((one) => one.innerText));
+
 /** Words held to one line that run past the edge of their card, which the page itself does not scroll for. */
 export const pastCard = (page: Page) => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('[data-follows-text] .terminal-panel *')]
   .filter((one) => !one.childElementCount && one.innerText?.trim() && getComputedStyle(one).whiteSpace === 'nowrap' && !one.closest('.sr-only, [role="img"], svg, .overflow-x-auto, [data-tape]'))

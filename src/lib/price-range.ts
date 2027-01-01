@@ -54,6 +54,38 @@ function dayWords(date: string, newest: string): string {
   return day.toLocaleDateString('en-AU', { day: 'numeric', month: 'short', ...(sameYear ? {} : { year: 'numeric' }), timeZone: 'UTC' });
 }
 
+/** The same day of the month, that many months earlier; the month's last day when it has no such day. */
+export function monthsBefore(day: string, months: number): string {
+  const [year, month, date] = day.split('-').map(Number) as [number, number, number];
+  const first = new Date(Date.UTC(year, month - 1 - months, 1));
+  const lastOfMonth = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
+  first.setUTCDate(Math.min(date, lastOfMonth));
+  return first.toISOString().slice(0, 10);
+}
+
+const MONTHS_IN: Partial<Record<PriceRange, number>> = { '1M': 1, '3M': 3, '1Y': 12 };
+
+/** The day a range is measured from: the same day of an earlier month, as "How it is doing" has it. A week is seven days. */
+export function rangeStart(newest: string, range: PriceRange): string {
+  const months = MONTHS_IN[range];
+  return months ? monthsBefore(newest, months) : new Date(Date.parse(newest) - 7 * 86_400_000).toISOString().slice(0, 10);
+}
+
+/**
+ * One range as "How it is doing" measures it, for a chart that prints the change beside it: from the close on the
+ * range's first day, or the last one before it. Closes that start later are drawn from their first.
+ */
+export function measuredRange(series: DailyPriceSeries, range: PriceRange): RangeRead {
+  if (!canDrawAnyRange(series)) return { kind: 'too-few' };
+  const ordered = [...series.points].sort((a, b) => a.date.localeCompare(b.date));
+  const newest = ordered.at(-1)!.date;
+  const start = rangeStart(newest, range);
+  const points = ordered.slice(Math.max(0, ordered.filter((point) => point.date <= start).length - 1));
+  if (points.length < 2) return { kind: 'too-few' };
+  const late = Date.parse(points[0]!.date) - Date.parse(start) > SPAN_SLACK_DAYS * 86_400_000;
+  return late ? { kind: 'line', points, since: dayWords(points[0]!.date, newest) } : { kind: 'line', points };
+}
+
 /** What the price card can draw for one range of a read. */
 export function rangeRead(series: DailyPriceSeries, days: number): RangeRead {
   if (!canDrawAnyRange(series)) return { kind: 'too-few' };
