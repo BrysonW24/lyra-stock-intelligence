@@ -572,7 +572,7 @@ pre[class*='font-mono'] {
 /*
  * Larger text (src/lib/text-size.ts). When the reader's phone or browser asks for larger text, <html> says so and how much,
  * and a page marked `data-follows-text` grows its words with it. Home, a stock's page and every page under it, Market, How Lyra's AI works, Plan a trade, Sold shares, What's new, Charts, Setup, Radar, Portfolio, the watchlist, Ask as a page, Saved, Updates,
- * Account with every page under it, Settings, Calculators, Guides, Goal, New listings, Calendar, Small caps, World, Economy, Commodities, signing in, Support, the legal pages and the briefing sign-up with every page under them, Track record, Well-known investors, Smart Money, Company filings and Supply chains with every page under them, Themes with every page under it, New evidence, News that matters, Latest news, AI Briefing, Today in the market, US government contracts, Rising names, the Connections map, Stored data, Your activity, Holdings, the Trade log, Live trading, Practice account, What-if tests, Test a rule, How you trade, Compare names, What Lyra found, Insiders and expansion, Company figures, and Portfolio's After tax and Index fund or stocks are marked so far, and so are the shared sheet and side panel, over any page; the bars and every other page keep their size. Nothing here applies at the usual size. Big figures and titles grow less, as
+ * Account with every page under it, Settings, Calculators, Guides, Goal, New listings, Calendar, Small caps, World, Economy, Commodities, signing in, Support, the legal pages and the briefing sign-up with every page under them, Track record, Well-known investors, Smart Money, Company filings and Supply chains with every page under them, Themes with every page under it, New evidence, News that matters, Latest news, AI Briefing, Today in the market, US government contracts, Rising names, the Connections map, Stored data, Your activity, Holdings, the Trade log, Live trading, Practice account, What-if tests, Test a rule, How you trade, the Model Lab, AI Ops, Compare names, What Lyra found, Insiders and expansion, Company figures, and Portfolio's After tax and Index fund or stocks are marked so far, and so are the shared sheet and side panel, over any page; the bars and every other page keep their size. Nothing here applies at the usual size. Big figures and titles grow less, as
  * Apple's do, so an amount still fits a phone. A drawn chart keeps its own labels: its figures are also in words.
  */
 [data-follows-text] { --lyra-text: var(--lyra-phone-text, 1); }
@@ -614,6 +614,8 @@ html[data-larger-text] [data-follows-text] [data-fact-row] > [data-row-figure] {
 html[data-larger-text] [data-follows-text] [data-when-box] { width: calc(44px * var(--lyra-text)); height: calc(44px * var(--lyra-text)); }
 /* As many tiles to a row as have room for their words. */
 html[data-larger-text] [data-follows-text] [data-part-tiles] { grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(140px * var(--lyra-text))), 1fr)); }
+/* A tile that takes two places takes the whole row, so one column stays one. */
+html[data-larger-text] [data-follows-text] [data-part-tiles] > .col-span-2 { grid-column: 1 / -1; }
 /* The title of Setup's detailed steps is a set size on a laptop, which would leave it smaller than the words under it. */
 :where(html[data-larger-text] [data-follows-text]) h1[data-setup-title] { font-size: calc(1.125rem * min(var(--lyra-text), 1.7)); }
 @media (min-width: 768px) {
@@ -690,11 +692,14 @@ html[data-larger-text] [data-follows-text] [data-day-number] { width: calc(28px 
   :where(html[data-larger-text] [data-follows-text]) .text-base { font-size: calc(16px * var(--lyra-text)); line-height: calc(1.5rem * var(--lyra-text)); }
   :where(html[data-larger-text] [data-follows-text]) .text-body { font-size: calc(16px * var(--lyra-text)); }
   :where(html[data-larger-text] [data-follows-text]) .text-\[16px\] { font-size: calc(16px * var(--lyra-text)); }
+  :where(html[data-larger-text] [data-follows-text]) .text-\[17px\] { font-size: calc(17px * var(--lyra-text)); }
+  :where(html[data-larger-text] [data-follows-text]) .text-\[19px\] { font-size: calc(19px * min(var(--lyra-text), 1.5)); }
   :where(html[data-larger-text] [data-follows-text]) .text-lg { font-size: calc(1.125rem * min(var(--lyra-text), 1.5)); line-height: calc(1.75rem * min(var(--lyra-text), 1.5)); }
   :where(html[data-larger-text] [data-follows-text]) .text-xl { font-size: calc(1.25rem * min(var(--lyra-text), 1.5)); line-height: calc(1.75rem * min(var(--lyra-text), 1.5)); }
   :where(html[data-larger-text] [data-follows-text]) :is(.text-title, .text-\[20px\]) { font-size: calc(20px * min(var(--lyra-text), 1.5)); }
   :where(html[data-larger-text] [data-follows-text]) .text-\[22px\] { font-size: calc(22px * min(var(--lyra-text), 1.5)); }
   :where(html[data-larger-text] [data-follows-text]) .text-2xl { font-size: calc(1.5rem * min(var(--lyra-text), 1.3)); line-height: calc(2rem * min(var(--lyra-text), 1.3)); }
+  :where(html[data-larger-text] [data-follows-text]) .text-\[24px\] { font-size: calc(24px * min(var(--lyra-text), 1.3)); }
   :where(html[data-larger-text] [data-follows-text]) .text-\[28px\] { font-size: calc(28px * min(var(--lyra-text), 1.3)); }
   :where(html[data-larger-text] [data-follows-text]) .text-3xl { font-size: calc(1.875rem * min(var(--lyra-text), 1.3)); line-height: calc(2.25rem * min(var(--lyra-text), 1.3)); }
   :where(html[data-larger-text] [data-follows-text]) .text-figure { font-size: calc(34px * min(var(--lyra-text), 1.3)); }
