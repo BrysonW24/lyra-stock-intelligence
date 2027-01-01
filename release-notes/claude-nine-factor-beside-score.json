@@ -1,11 +1,11 @@
 {
-  "title": "Where each company stands on all nine kinds of evidence, beside its score",
+  "title": "Where each company stands on all nine kinds of evidence, on the lists too",
   "highlights": [
-    "Signal Radar, Ones to watch and Compare names now show each company's place among every company Lyra follows, under the day's score.",
+    "Signal Radar, Ones to watch and Compare names now show each company's place among every company Lyra follows.",
     "Nine small squares show which kinds of evidence were read and which are not read yet, with the points of 100 behind the place.",
     "One switch moves the places between recovery, 6 months and 3 years, and your choice is kept for all three screens.",
-    "The day's score leads each row again and still sets the order. The price and the day's move stay beside the company's name.",
-    "Compare names lists what has not been read for each company."
+    "The price and the day's move still lead each row, and the places never change a list's order.",
+    "Compare names shows the score in the open, and lists what has not been read for each company."
   ],
   "bump": "minor"
 }

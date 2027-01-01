@@ -48,7 +48,7 @@ describe('what each card says', () => {
     expect(lit()).toBe(1);
     next();
     expect(screen.getByRole('heading', { name: 'Ones to watch' })).toBeTruthy();
-    expect(said()).toEqual(['The score leads, with the price beside each name.', 'Tap a name for what is behind it.']);
+    expect(said()).toEqual(["Price and today's move lead.", 'Tap a name for the reasons and its score.']);
     expect(lit()).toBe(2);
     next();
     expect(screen.getByRole('heading', { name: 'Ask anything' })).toBeTruthy();

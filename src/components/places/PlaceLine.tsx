@@ -4,8 +4,8 @@ import { KINDS, THIN, placeText, readText } from '@/components/places/words';
 import { HORIZON } from '@/components/tickers/evidence-words';
 
 /**
- * A company's place under its row: nine squares, then "18th of 98 · 75 of 100 read". It is smaller than the score and under
- * it, and no list is in its order. While the places are read it is an empty line of the same height, so the rows do not
+ * A company's place under its row: nine squares, then "18th of 98 · 75 of 100 read". No list
+ * is in its order. While the places are read it is an empty line of the same height, so the rows do not
  * move when they arrive; where they did not load there is no line, and the switch says so.
  */
 export function PlaceLine({ symbol, read: { state, places, view } }: { symbol: string; read: PlacesRead }) {

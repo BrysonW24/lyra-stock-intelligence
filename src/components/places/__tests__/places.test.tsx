@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 /**
- * The place on all nine kinds of evidence, beside the day's score, on Signal Radar, Ones to watch and Compare names
- * (mockups/nine-factor-beside-score-v3.html). The score leads and orders every list; the place only stands under it.
+ * The place on all nine kinds of evidence on Signal Radar, Ones to watch and Compare names
+ * (mockups/nine-factor-beside-score-v3.html). The price and the day's move lead a row and the score orders the list; the
+ * place is a row's last, small line and orders nothing.
  */
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComparisonLab } from '@/components/comparison/ComparisonLab';
-import { rowScore } from '@/components/places/row-score';
 import { forgetPressedForTests } from '@/components/places/usePlaces';
 import { RadarList } from '@/components/radar/RadarList';
 import { SimpleSetups } from '@/components/simple/SimpleSetups';
@@ -68,13 +68,15 @@ afterEach(() => {
 });
 
 describe('a Signal Radar row', () => {
-  it('leads with the score and its change, keeps the price and the move, and puts the place under them', async () => {
+  it('leads with the price and the move, says no score, and puts the place under them', async () => {
     radar(Promise.resolve(PLACES));
     await settled();
     const top = row('TOP');
-    expect(within(top).getByText('91').className).toContain('font-semibold');
-    expect(within(top).getByText('+9 pts').className).toContain('text-positive');
-    expect(top.querySelector('[data-quote]')!.textContent).toBe('US$52.30 +2.4% Thu');
+    expect(within(top).getByText('US$52.30').className).toContain('font-semibold');
+    expect(within(top).getByText('+2.4% Thu').className).toContain('text-positive');
+    for (const { symbol, score } of SIGNALS) expect(within(row(symbol)).queryByText(String(score))).toBeNull();
+    const price = within(top).getByText('US$52.30');
+    expect(price.compareDocumentPosition(place('TOP')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(place('TOP')!.textContent).toContain('18th of 98 · 75 of 100 read');
     // The whole row is one press, the place included.
     expect(place('TOP')!.closest('button')).toBe(within(top).getByRole('button'));
@@ -117,19 +119,19 @@ describe('a Signal Radar row', () => {
     await settled();
   });
 
-  it('keeps an empty line while the places are read, so no row moves, with every score already there', () => {
+  it('keeps an empty line while the places are read, so no row moves, with every price already there', () => {
     radar(new Promise(() => {}));
     expect(place('TOP')!.getAttribute('data-place')).toBe('waiting');
     expect(place('TOP')!.className).toContain('h-[20px]');
-    expect(within(row('TOP')).getByText('91')).toBeTruthy();
+    expect(within(row('TOP')).getByText('US$52.30')).toBeTruthy();
   });
 
-  it('says so when the places did not load, offers another try, and keeps the scores', async () => {
+  it('says so when the places did not load, offers another try, and keeps the prices', async () => {
     radar(Promise.resolve(null));
     await settled();
     expect(screen.getByRole('alert').textContent).toContain('The places did not load');
     expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
-    expect(within(row('TOP')).getByText('91')).toBeTruthy();
+    expect(within(row('TOP')).getByText('US$52.30')).toBeTruthy();
     expect(document.querySelector('[data-place]')).toBeNull();
     expect(screen.queryByRole('radiogroup', { name: 'How far ahead' })).toBeNull();
   });
@@ -142,7 +144,7 @@ describe('a Signal Radar row', () => {
     radar(Promise.resolve(PLACES), [...SIGNALS, signal('XMPL', 40, { sample: true })]);
     await settled();
     expect(place('XMPL')).toBeNull();
-    expect(row('XMPL').textContent).not.toContain('40');
+    expect(row('XMPL').textContent).not.toContain('$');
   });
 
   it('dates the places by the scores in them', async () => {
@@ -223,23 +225,25 @@ describe('the choice of horizon', () => {
 describe('Ones to watch on Home', () => {
   const draw = (places?: Promise<Places | null>) => render(<SimpleSetups data={account(SIGNALS)} places={places} />);
 
-  it('puts the place under the reasons, inside the one link, with the switch under the names', async () => {
+  it('puts the place under the reasons, inside the one link, with the switch over the names and no score on the card', async () => {
     const { container } = draw(Promise.resolve(PLACES));
     await settled();
     const link = screen.getAllByRole('link').find((a) => a.getAttribute('href') === '/tickers/TOP')!;
     expect(link.textContent).toContain('18th of 98 · 75 of 100 read');
     const [reasons, line] = [link.querySelector('[data-reasons]')!, link.querySelector('[data-place]')!];
     expect(reasons.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByRole('radiogroup', { name: 'How far ahead' }).compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(container.textContent).not.toMatch(/\b91\b|score/i);
     fireEvent.click(screen.getByRole('radio', { name: 'Recovery' }));
     expect(link.textContent).toContain('42nd of 97');
     expect(container.textContent).toContain('Places: Thu 31 Dec');
     await settled();
   });
 
-  it('keeps its names, scores and way to the radar when the places did not load', async () => {
+  it('keeps its names, prices and way to the radar when the places did not load', async () => {
     draw(Promise.resolve(null));
     await settled();
-    expect(screen.getByRole('alert').textContent).toContain("Today's scores are still here.");
+    expect(screen.getByRole('alert').textContent).toContain('The names and prices are still here.');
     expect(screen.getByRole('link', { name: /Open radar/ })).toBeTruthy();
     expect(screen.getAllByRole('link').some((a) => a.getAttribute('href') === '/tickers/TOP')).toBe(true);
   });
@@ -292,20 +296,5 @@ describe('Compare names', () => {
     await draw(Promise.resolve(PLACES), 'TOP', 'GONE');
     expect(listed()[1]).toContain('Not placed yet');
     expect(listed()[1]).not.toMatch(/Missing|read/);
-  });
-});
-
-describe('the score on a row', () => {
-  it('gives a change only where two scores can be set side by side', () => {
-    expect(rowScore(signal('A', 84), 'supabase')).toEqual({ value: '84', sub: '+9 pts', tone: 'up' });
-    expect(rowScore(signal('A', 84, { scoreDelta: -1 }), 'supabase')).toEqual({ value: '84', sub: '-1 pt', tone: 'down' });
-    expect(rowScore(signal('A', 84, { scoreDelta: 0 }), 'supabase')).toEqual({ value: '84', sub: 'no change', tone: 'flat' });
-    expect(rowScore(signal('A', 84, { scoreDelta: Number.NaN }), 'supabase')).toEqual({ value: '84', sub: 'first scan', tone: 'flat' });
-    expect(rowScore(signal('A', 84, { dailyComparison: null }), 'supabase')).toEqual({ value: '84', sub: 'not compared', tone: 'flat' });
-    expect(rowScore(signal('A', Number.NaN), 'supabase')).toEqual({ value: '-', sub: 'no score yet', tone: 'flat' });
-  });
-  it("shows a made-up score only where examples are the whole list", () => {
-    expect(rowScore(signal('A', 84, { sample: true }), 'supabase')).toEqual({ value: '-', tone: 'flat' });
-    expect(rowScore(signal('A', 84, { sample: true }), 'demo')).toMatchObject({ value: '84', sub: '+9 pts' });
   });
 });

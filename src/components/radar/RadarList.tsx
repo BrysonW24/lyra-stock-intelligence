@@ -12,8 +12,6 @@ import { scanReasons } from '@/components/radar/scan-reasons';
 import { useIndustryMoves, useScanLines } from '@/components/radar/useScanLines';
 import { PlaceLine } from '@/components/places/PlaceLine';
 import { PlaceSwitch } from '@/components/places/PlaceSwitch';
-import { RowQuote } from '@/components/places/RowQuote';
-import { rowScore } from '@/components/places/row-score';
 import { usePlaces } from '@/components/places/usePlaces';
 import { placesDay } from '@/components/places/words';
 import { ScanCard, ScanCardPending, type ScanGroup, type ScanView } from '@/components/radar/ScanDots';
@@ -61,9 +59,11 @@ import type { EWTheme } from '@/lib/emerging-winner/types';
  * row opens why it scored as its own view, and Open there goes to the ticker page. The engine decides
  * every score and status; this list only filters and orders them.
  *
- * A row leads with the day's score and its change, with the price and the day's move beside the company, and its place on all
- * nine kinds of evidence under them (mockups/nine-factor-beside-score-v3.html, 1 Jan 2027). The switch over the list
- * picks which of the three horizons the place is for. It never changes the order, which is the score's.
+ * One thing is not as the render draws it. A row leads with the price and the day's move, not the score chip (ruled on
+ * 24 Dec 2026, and kept on 1 Jan 2027). The list is still in score order, and the score is the first thing on the opened name.
+ *
+ * A row's last line is the company's place on all nine kinds of evidence (mockups/nine-factor-beside-score-v3.html). The
+ * switch over the list picks which of the three horizons it is for. It never changes the order, which is the score's.
  *
  * Version 3 (mockups/explore-radar-v3.html) adds three pictures and drops nothing: the scan as one bar split
  * into strong, forming and neither; a 30-day line and the engine's reasons on every row; and, on the opened
@@ -122,7 +122,7 @@ const KEEPS: Record<Only, (signal: SignalRow) => boolean> = {
   weakening: (signal) => signal.status === 'weakening' || signal.status === 'invalidated' || signal.status === 'overextended',
 };
 
-/** The list card's title: the order the rows are in. "Today" joins the score's only for a scan read today. */
+/** The list card's title: the order the rows are in. It names the score, as a row shows its place and not its score. */
 const ORDER: Record<Sort, string> = {
   score: 'Highest score first',
   change: 'Biggest score change first',
@@ -747,21 +747,19 @@ export function RadarList({
             <>
               <PlaceSwitch read={places} />
               <div ref={list}>
-                <LinedList title={sort === 'score' && readToday && !examples ? 'Highest score today first' : ORDER[sort]} lines={!examples} drawn={drawn.size > 0} range={range}>
+                <LinedList title={ORDER[sort]} lines={!examples} drawn={drawn.size > 0} range={range}>
                   {visible.map((signal, row) => {
-                    // The score over its change, the price and the day's move, a 30-day line, why, then its place.
-                    const score = rowScore(signal, mode);
+                    // Price over the day's move, a 30-day line, why, then its place. The score is on the opened name.
+                    const move = rowMove(signal, mode);
                     const theme = themes[signal.symbol];
                     return (
                       <TickerRow
                         key={signal.symbol}
                         symbol={signal.symbol}
                         company={groups[signal.symbol] ? `${signal.companyName} · ${groups[signal.symbol]}` : signal.companyName}
-                        value={score.value}
-                        valueName="Score"
-                        sub={score.sub}
-                        subTone={score.tone}
-                        quote={<RowQuote price={priceText(signal, mode)} move={rowMove(signal, mode)} />}
+                        value={priceText(signal, mode)}
+                        sub={move?.text}
+                        subTone={move?.tone ?? 'flat'}
                         place={places.state === 'none' || places.state === 'failed' || signal.sample ? undefined : <PlaceLine symbol={signal.symbol} read={places} />}
                         onOpen={() => openName(signal.symbol, row)}
                         picked={signal.symbol === openedSignal?.symbol}

@@ -203,9 +203,6 @@ describe('a 30-day line on every row', () => {
   it('names the list by the order it is in', () => {
     draw();
     expect(screen.getByRole('heading', { level: 2, name: 'Highest score first' })).toBeTruthy();
-    cleanup();
-    draw({ readToday: true });
-    expect(screen.getByRole('heading', { level: 2, name: 'Highest score today first' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Filter and sort' }));
     fireEvent.click(within(screen.getByRole('dialog', { name: 'Filter and sort' })).getByText('Ticker, A to Z'));
     expect(screen.getByRole('heading', { level: 2, name: 'A to Z' })).toBeTruthy();

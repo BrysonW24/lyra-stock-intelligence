@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
 /**
- * A row of "Ones to watch" on Home, as home-v3.html and then nine-factor-beside-score-v3.html draw it. It reads the
- * name with its price and the day's move, the day's score with its change, and the reasons under them; a tap on the row
- * opens the stock. From 24 Dec 2026 to 1 Jan 2027 the price led and no score was on Home.
+ * A row of "Ones to watch" on Home, as home-v3.html draws it (the founder's yes, 24 Dec 2026). His words on
+ * this card: "every single data point is useful like the stock price or something and the movement not
+ * this random score thing", then "I really want to see the list of stocks that are ones to watch, then
+ * have the reasons why". So a row reads the name, its price and the day's move, with the reasons under
+ * it; a tap on the row opens the stock; and the score is not on Home at all.
  */
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -28,15 +30,12 @@ const account = (signals: SignalRow[]): DashboardData => ({ ...demoDashboardData
 /** The rows that are names, without the card's last two rows, which open the radar and ask Lyra. */
 const names = () => screen.getAllByRole('listitem').filter((row) => !within(row).queryByText(/^(Open radar|Ask about this)$/));
 
-it('reads the score, the price and the move on the day it closed', () => {
+it('reads the price and the move on the day it closed, and no score anywhere on the card', () => {
   const { container } = render(<SimpleSetups data={account([strong('AAA')])} />);
   const [row] = names();
   expect(row?.textContent).toContain('US$182.40');
   expect(row?.textContent).toContain('+1.2% on Friday');
-  expect(within(row!).getByText('91')).toBeTruthy();
-  expect(container.textContent).toContain('1 on Friday · score of 100');
-  // The score is a figure and never a verdict.
-  expect(container.textContent).not.toMatch(/Strong|buy/i);
+  expect(container.textContent).not.toMatch(/91|Strong|out of 100|score/i);
 });
 
 it('says "today" for the move while the session is still open, and shows a fall as a fall', () => {
@@ -82,11 +81,11 @@ it('opens the stock from anywhere on the row, the reasons included, without load
   expect(links).toHaveLength(1);
   expect(links[0]?.getAttribute('href')).toBe('/tickers/AAA');
   expect(within(links[0]!).getByText('Volume 3x usual')).toBeTruthy();
-  // Nothing on the row opens in place: what is behind the score is on the stock page.
+  // Nothing on the row opens in place any more: the score and its read are on the stock page.
   expect(within(row!).queryByRole('button')).toBeNull();
 });
 
-it('keeps the order by score, highest first', () => {
+it('keeps the order by score, highest first, though no row prints it', () => {
   render(<SimpleSetups data={account([strong('LOW', { score: 76 }), strong('TOP', { score: 95 }), strong('MID', { score: 84 })])} />);
   expect(names().map((row) => within(row).getByRole('link').getAttribute('href'))).toEqual(['/tickers/TOP', '/tickers/MID', '/tickers/LOW']);
 });

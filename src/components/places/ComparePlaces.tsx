@@ -17,7 +17,7 @@ type Name = { symbol: string; companyName: string; /** The colour of its line, w
 export function ComparePlaces({ names, read }: { names: readonly Name[]; read: PlacesRead }) {
   const { state, places, view } = read;
   if (state === 'none') return null;
-  if (state === 'failed') return <PlacesFailed />;
+  if (state === 'failed') return <PlacesFailed kept="The scores are still here." />;
   const rows = names.map((name) => {
     const company = places?.companies[name.symbol];
     const reading = readText(company, view);

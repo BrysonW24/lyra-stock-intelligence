@@ -39,7 +39,7 @@ describe('coverage wording per mode', () => {
   it.each([['Solo', false], ['an account', true]])('says nothing on the tour of what is scanned, on %s', (_, on) => {
     account.on = on;
     const shown = wholeTour();
-    expect(shown).toContain('Tap a name for what is behind it.');
+    expect(shown).toContain('Tap a name for the reasons and its score.');
     expect(shown).not.toMatch(/US tech|hourly|an hour|every US|Lyra scores/i);
   });
 });

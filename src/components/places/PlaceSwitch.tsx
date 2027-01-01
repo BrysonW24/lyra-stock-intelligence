@@ -21,11 +21,11 @@ export function HorizonSwitch({ read }: { read: PlacesRead }) {
   );
 }
 
-/** The places did not load. The scores on the same screen did, and it says so. */
-export function PlacesFailed() {
+/** The places did not load. What the same screen does show is still there, and it says so. */
+export function PlacesFailed({ kept = 'The names and prices are still here.' }: { kept?: string }) {
   return (
     <div data-places-failed className="grid gap-[12px]">
-      <Notice kind="trouble" headline="The places did not load" lines={["Today's scores are still here."]} />
+      <Notice kind="trouble" headline="The places did not load" lines={[kept]} />
       <TryAgain />
     </div>
   );
