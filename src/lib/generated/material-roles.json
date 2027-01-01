@@ -679,7 +679,10 @@
       "by": "lyra-wave7-a",
       "on": "2027-01-01"
     },
-    "openedAgain": null
+    "openedAgain": {
+      "by": "lyra-reader-1",
+      "on": "2027-01-01"
+    }
   },
   {
     "symbol": "GM",
@@ -701,6 +704,9 @@
       "by": "lyra-wave7-a",
       "on": "2027-01-01"
     },
-    "openedAgain": null
+    "openedAgain": {
+      "by": "lyra-reader-1",
+      "on": "2027-01-01"
+    }
   }
 ]
