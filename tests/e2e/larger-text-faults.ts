@@ -31,9 +31,10 @@ export const faults = (page: Page) => page.evaluate(() => {
 });
 
 /**
- * Two faults `faults` does not see, as a reader found them on Radar at twice the text size (1 Jan 2027): a row's price
+ * Faults `faults` does not see. Two as a reader found them on Radar at twice the text size (1 Jan 2027): a row's price
  * broken over two lines ("US$312" then ".80"), and the line beside the score with its words outside its own box, where
- * they ran into the words above and out of the card below.
+ * they ran into the words above and out of the card below. Two in the row with a bell (Watchlist, Portfolio): a figure
+ * drawn over its ticker, and a bell left on a line of its own.
  */
 export const rowFaults = (page: Page) => page.evaluate(() => {
   const found: string[] = [];
@@ -50,6 +51,17 @@ export const rowFaults = (page: Page) => page.evaluate(() => {
     const box = label.getBoundingClientRect();
     const words = drawn(label).getBoundingClientRect();
     if (box.height && (words.top < box.top - 4 || words.bottom > box.bottom + 4)) found.push(`the line beside the score has words outside its box: ${label.innerText}`);
+  }
+  // Two boxes share a line when they overlap by more than a sliver of its height.
+  const sameLine = (one: DOMRect, other: DOMRect) => Math.min(one.bottom, other.bottom) - Math.max(one.top, other.top) > 6;
+  for (const row of document.querySelectorAll<HTMLElement>('[data-follows-text] [data-figure-row]')) {
+    const name = row.children[1]?.querySelector('a, span') ?? row.children[1];
+    const figure = row.querySelector(':scope > [data-row-figure]')?.getBoundingClientRect();
+    if (!row.offsetWidth || !name || !figure) continue;
+    const ticker = drawn(name).getBoundingClientRect();
+    if (figure.width && sameLine(ticker, figure) && figure.left < ticker.right - 1) found.push(`a figure is drawn over its ticker: ${row.children[1]!.textContent}`);
+    const bell = row.querySelector(':scope > [data-row-bell]')?.getBoundingClientRect();
+    if (bell && !sameLine(bell, ticker) && !(figure.width && sameLine(bell, figure))) found.push(`a bell is on a line of its own: ${row.children[1]!.textContent}`);
   }
   return found;
 });
